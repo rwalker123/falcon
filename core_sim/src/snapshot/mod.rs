@@ -42,7 +42,7 @@ use sim_runtime::{
 
 use sim_runtime::{
     ArmyLearningState, BattleState, BorderOverrideState, OccupationState, SightedArmyState,
-    StandingLinkState, TradeRecordState, TreatyState, UnitState,
+    StandingLinkState, StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -1204,6 +1204,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1302,6 +1303,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1395,6 +1397,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1476,6 +1479,7 @@ mod tests {
             predators_kept_off: 0,
             last_cohesion: Default::default(),
             pending_war_shock: Default::default(),
+            last_camp_battle: None,
             wounds: Default::default(),
             last_leadership: Default::default(),
         };
@@ -1497,6 +1501,7 @@ mod tests {
         let equipment_config = crate::equipment_config::EquipmentConfig::builtin();
         let combat_config = crate::combat_config::CombatConfig::builtin();
         let kit_levers = population::BandKitLevers {
+            tuning: combat_config.tuning(),
             config: &equipment_config,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
             baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
@@ -1534,6 +1539,7 @@ mod tests {
         };
         population_state(PopulationStateInputs {
             camp_orders: None,
+            garrison: None,
             levy_government: String::new(),
             chief_proposals: Vec::new(),
             spoilage: Default::default(),

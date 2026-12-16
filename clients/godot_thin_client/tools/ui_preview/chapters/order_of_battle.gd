@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 73
+const EXPECTED_CHECKPOINTS := 90
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -30,6 +30,9 @@ func run(harness) -> void:
 	await _city(oob)
 	await _soldiers_want(oob)
 	await _nation(oob)
+	await _at_home_names_the_band(oob)
+	await _unit_header(oob)
+	await _width_cap(oob)
 	_assert_command_lines()
 	oob.close()
 	h._hud.update_army([])
@@ -77,7 +80,7 @@ func _tribe_ten(oob) -> void:
 		and _figure(tab, HudArmyVocab.FIGURE_LEARNED) == "Squad")
 	h._assert_hud("oob tab: one row for the one army, and no problem lines",
 		tab.find_child(HudArmyVocab.ARMY_ROW_NODE_FORMAT % ArmyFx.BAND_UNIT, true, false) != null
-		and tab.find_child(HudArmyVocab.PROBLEM_LINES_NAME, true, false) == null)
+		and tab.find_children("ArmyProblem_*", "RichTextLabel", true, false).is_empty())
 	h._assert_hud("oob tab: the view is not open", not oob.is_open())
 	(tab.find_child(HudArmyVocab.OPEN_VIEW_NAME, true, false) as Button).pressed.emit()
 	_drop_tab()
@@ -163,8 +166,8 @@ func _soldiers_want(oob) -> void:
 	var bar = box.find_child("TroopBar", true, false)
 	var tip_before: String = bar.tooltip_text
 	var shares_before := [bar.stand, bar.fallen, bar.wounded]
-	h._assert_hud("oob soldiers: the bar's tooltip says it started with 14 (10 standing + 4 fallen), not the want (got '%s')" % tip_before,
-		tip_before == "Ashfell Squad started with 14. Blue still standing, red fallen in its last battle (10 standing, 4 fallen). The white tick is where it breaks.")
+	h._assert_hud("oob soldiers: the bar's tooltip says 14 soldiers last battle (10 standing + 4 fallen), not the want (got '%s')" % tip_before,
+		tip_before == "Ashfell Squad: 14 soldiers last battle. Blue still standing, red fallen (10 standing, 4 fallen). The white tick is where it breaks.")
 	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()
@@ -333,6 +336,46 @@ func _nation(oob) -> void:
 	h._assert_hud("oob view: Fit leaves the whole tree in view at or under 100%", chart.zoom() <= 1.0)
 	oob.close()
 
+const HOME_BAND_NAME := "Rushford"
+
+## A unit at home reads `At <its band>` everywhere its status shows; a unit with no home band keeps `At home`.
+func _at_home_names_the_band(oob) -> void:
+	var units: Array = ArmyFx.marching()
+	var squad: Dictionary = {}
+	var idle: Array = ArmyFx.tribe_ten()
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			squad = unit
+	var bands := {ArmyFx.BAND_ID: {"name": HOME_BAND_NAME}}
+	var at_band := "At %s" % HOME_BAND_NAME
+	h._assert_hud("at home: a home Squad's row status reads 'At <its band>' (%s)" % ArmyReport.status_text(units, squad, bands),
+		ArmyReport.status_text(units, squad, bands) == at_band)
+	h._assert_hud("at home: its status line and tag read the same",
+		HudArmyVocab.status_line(squad, HOME_BAND_NAME) == at_band and HudArmyVocab.status_tag(squad, HOME_BAND_NAME) == at_band)
+	h._assert_hud("at home: a band the roster does not hold, and the army root (no home band), keep 'At home'",
+		ArmyReport.status_text(units, squad, {}) == HudArmyVocab.AT_HOME_TEXT
+		and ArmyReport.status_text(idle, idle[0], bands) == HudArmyVocab.AT_HOME_TEXT
+		and HudArmyVocab.status_line(squad) == HudArmyVocab.AT_HOME_TEXT)
+	var rows: Array = OrderOfBattleRoot.chooser_rows(units, HudArmyVocab.CHOOSER_MODE_MARCH, {}, bands)
+	var named := false
+	for row in rows:
+		named = named or (bool(row["squad"]) and String(row["label"]).contains(at_band))
+	h._assert_hud("at home: the March chooser rows read 'At <band>'", named)
+	var provider: Callable = oob._bands_provider
+	oob.set_bands_provider(func() -> Array: return [{"band_id": ArmyFx.BAND_ID, "name": HOME_BAND_NAME,
+		"faction": HudConst.PLAYER_FACTION_ID}])
+	h._hud.update_army(units)
+	oob.refresh_bands()
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	var status := oob.view_node().find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	h._assert_hud("at home: the detail column's status reads 'At <its band>' (%s)" % (status.text if status != null else "none"),
+		status != null and status.text == at_band)
+	await h._save("oob_view_at_band")
+	oob.close()
+	oob.set_bands_provider(provider)
+	oob.refresh_bands()
+
 func _assert_command_lines() -> void:
 	var f := func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_unit_order(p).get("line", ""))
 	h._assert_hud("oob cmd: new", f.call({"verb": "new", "faction": 0, "unit": 2}) == "unit_new 0 2")
@@ -386,3 +429,78 @@ func _any_label_contains(root: Node, needle: String) -> bool:
 		if (node as Label).text.find(needle) >= 0:
 			return true
 	return false
+
+## The selected unit's header (#1003): Strength beside soldiers, the Readiness gauge with its word and reasons, and the two
+## amber warnings (Hungry, Near breaking) that never move the gauge. A second, well-fed unit shows neither warning.
+func _unit_header(oob) -> void:
+	var units := ArmyFx.marching()
+	for i in range(units.size()):
+		var unit: Dictionary = units[i]
+		if int(unit["id"]) == 5:
+			# The marching squad is out of food (`in_supply` false) and near breaking, half-fit, wounded and tired.
+			unit["food_turns"] = 0
+			unit["in_supply"] = false
+			units[i] = ArmyFx.readied(unit, 0.55, "worn", 3, 0.2, true)
+	h._hud.update_army(units)
+	h._hud.update_army_learning(ArmyFx.learning())
+	oob.open_view(5)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("oob header: Strength sits beside the soldiers (got '%s')" % _text_of(view, HudArmyVocab.STRENGTH_NAME),
+		_text_of(view, "SoldiersCount") == "8" and _text_of(view, HudArmyVocab.STRENGTH_NAME) == "· 24 strength")
+	var block := view.find_child(HudArmyVocab.READINESS_NAME, true, false)
+	h._assert_hud("oob header: Readiness reads Worn with 6 of 10 pips lit and its reasons as chips",
+		block != null and _text_of(block, "Word") == "Worn" and (block.find_child("Gauge", true, false)).lit == 6
+		and _chip_texts(block, "Chip") == ["3 wounded", "Tired"])
+	h._assert_hud("oob header: the amber warnings Hungry and Near breaking sit beside the reasons",
+		_chip_texts(block, "Warning") == ["Hungry", "Near breaking"])
+	await h._save("oob_unit_header_warnings")
+	oob.open_view(4)
+	await h._settle()
+	view = oob.view_node()
+	block = view.find_child(HudArmyVocab.READINESS_NAME, true, false)
+	h._assert_hud("oob header: a fed, steady unit shows Fresh and no warnings",
+		_text_of(block, "Word") == "Fresh" and _chip_texts(block, "Warning").is_empty())
+	oob.close()
+	h._hud.update_army([])
+	await h._settle()
+
+## The text of every chip of one kind (`Chip` = a reason, `Warning` = an amber warning) under a Readiness block.
+func _chip_texts(root: Node, kind: String) -> Array:
+	var out: Array = []
+	for chip in root.find_children(kind + "_*", "PanelContainer", true, false):
+		out.append(((chip as Node).find_child("Text", true, false) as Label).text)
+	return out
+
+## The view's width cap (`HudArmyVocab.VIEW_MAX_WIDTH`): at a viewport wider than it the card is exactly the cap and
+## centred; at a narrower one it fills as before. The viewport is imitated by sizing the full-rect view.
+func _width_cap(oob) -> void:
+	oob.open_view()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	var cap := HudArmyVocab.VIEW_MAX_WIDTH
+	var margin := float(HudArmyVocab.VIEW_MARGIN)
+	var narrow := cap - 4.0 * margin
+	var height := view.size.y
+	view.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	view.size = Vector2(narrow, height)
+	await h._settle()
+	h._assert_hud("view width: at a viewport under the cap (%d) the card fills as before" % int(narrow),
+		is_equal_approx(view.card().size.x, narrow - 2.0 * margin) and is_equal_approx(view.card().global_position.x, margin))
+	var wide := cap * 1.6
+	view.size = Vector2(wide, height)
+	await h._settle()
+	h._assert_hud("view width: wider than the cap the card is exactly the cap (%d)" % int(view.card().size.x),
+		is_equal_approx(view.card().size.x, cap))
+	h._assert_hud("view width: and centred, the map showing either side",
+		is_equal_approx(view.card().global_position.x, (wide - cap) * 0.5))
+	var top := view.top_bar()
+	var detail := view.detail()
+	h._assert_hud("view width: the top bar, chart and detail column sit inside the card",
+		top.get_global_rect().end.x <= view.card().get_global_rect().end.x + 1.0
+		and detail.get_global_rect().end.x <= view.card().get_global_rect().end.x + 1.0
+		and view.chart().get_global_rect().position.x >= view.card().get_global_rect().position.x - 1.0)
+	await h._save("oob_wide_viewport")
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await h._settle()
+	oob.close()

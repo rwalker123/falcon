@@ -31,7 +31,7 @@ use super::{
 use crate::board::{Demand, Resource};
 use crate::geometry::Tile;
 use crate::ground::{BandGround, GroundReadings, StartKind};
-use crate::orchestrator::{Alarm, AlarmKind, Plan, Stance};
+use crate::orchestrator::{Alarm, AlarmKind, Plan};
 use crate::profile::LandFloors;
 use crate::view::{band_tile, SeatMemory, SeatView};
 
@@ -49,7 +49,7 @@ const REASON_BLIND: &str = "few known tiles";
 const REASON_BETTER_GROUND: &str = "better ground in view";
 const REASON_MOVE_ALL: &str = "move everyone";
 const REASON_ROOM: &str = "room to split";
-/// **The score of the reading's move-everyone move**, before the weight: *better ground*'s own
+/// **The score of the reading's move-everyone move**: *better ground*'s own
 /// score is the gain as a fraction of the target's take, always under one, so a whole-band move
 /// the reading asked for outranks any in-view gain.
 const MOVE_ALL_SCORE: f32 = 1.0;
@@ -69,16 +69,17 @@ const NEVER_DEAD: &IsDead<'static> = &|_| false;
 pub struct Land {
     faction: u32,
     floors: LandFloors,
-    /// The profile's `land_claim` weight: this specialist's scores are scaled by it.
-    weight: f32,
+    /// `modifiers.expansionist`: only an expansionist people splits a large band onto new ground
+    /// (*room*).
+    expansionist: bool,
 }
 
 impl Land {
-    pub fn new(faction: u32, floors: LandFloors, weight: f32) -> Self {
+    pub fn new(faction: u32, floors: LandFloors, expansionist: bool) -> Self {
         Self {
             faction,
             floors,
-            weight,
+            expansionist,
         }
     }
 
@@ -243,7 +244,7 @@ impl Land {
             cost: Cost::claimed(self.floors.scout_range, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_LAND, INTENT_SCOUT, band.band_id),
-            score: (floor - known) as f32 / floor as f32 * self.weight,
+            score: (floor - known) as f32 / floor as f32,
             reason: REASON_BLIND.to_owned(),
             memo: None,
             standing: false,
@@ -327,7 +328,7 @@ impl Land {
             cost: Cost::claimed(0, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_LAND, INTENT_MOVE, band.band_id),
-            score: score * self.weight,
+            score,
             reason,
             memo: Some(Memo::Move {
                 band: band.band_id,
@@ -367,15 +368,14 @@ impl Land {
         )
     }
 
-    /// *Room*: under `Expand`, a large band on owned ground splits.
+    /// *Room*: for an expansionist people, a large band on owned ground splits.
     pub fn room(
         &self,
         view: &SeatView,
-        plan: &Plan,
+        _plan: &Plan,
         band: &PopulationCohortState,
     ) -> Option<Proposal> {
-        if plan.stance != Stance::Expand || band.size <= self.floors.split_size || band.is_traveling
-        {
+        if !self.expansionist || band.size <= self.floors.split_size || band.is_traveling {
             return None;
         }
         let owned = view
@@ -397,7 +397,7 @@ impl Land {
             cost: Cost::claimed(workers, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_LAND, INTENT_SPLIT, band.band_id),
-            score: (band.size - self.floors.split_size) as f32 / band.size as f32 * self.weight,
+            score: (band.size - self.floors.split_size) as f32 / band.size as f32,
             reason: REASON_ROOM.to_owned(),
             memo: None,
             standing: false,
@@ -467,16 +467,19 @@ mod tests {
 
     fn land(profile: &str) -> Land {
         let profile = AiProfiles::builtin().profile(profile).unwrap().clone();
-        Land::new(FACTION, profile.land, profile.weight("land_claim"))
+        Land::new(FACTION, profile.land, profile.modifiers.expansionist)
     }
 
-    fn plan(stance: Stance) -> Plan {
+    fn plan() -> Plan {
         Plan {
-            stance,
+            stances: vec![crate::orchestrator::Stance::Growth],
+            triggers: Vec::new(),
             budgets: BTreeMap::from([(SPECIALIST_LAND, Budget { worker_share: 1.0 })]),
             priorities: BTreeMap::from([(SPECIALIST_LAND, 1.0)]),
             goals: BTreeMap::new(),
             since_turn: TICK,
+            reason: String::new(),
+            source: crate::orchestrator::SOURCE_RULES,
         }
     }
 
@@ -612,10 +615,7 @@ mod tests {
             .blind(&view, &memory, own_band(&view))
             .expect("blind");
         assert_eq!(proposal.intent, "land:scout:7001");
-        assert!(
-            (proposal.score - 0.3).abs() < 1e-6,
-            "full shortfall × land_claim"
-        );
+        assert!((proposal.score - 1.0).abs() < 1e-6, "the full shortfall");
         assert!(
             matches!(&proposal.commands[0], CommandPayload::AssignLabor { role, workers: 2, .. } if role == ROLE_SCOUT)
         );
@@ -1075,7 +1075,7 @@ mod tests {
         assert_eq!(move_target(&proposal), EAST);
         assert_eq!(proposal.intent, "land:move:7001");
         assert!(
-            (proposal.score - MOVE_ALL_SCORE * specialist.weight).abs() < 1e-6,
+            (proposal.score - MOVE_ALL_SCORE).abs() < 1e-6,
             "{}",
             proposal.score
         );
@@ -1107,9 +1107,7 @@ mod tests {
         view.snapshot.populations[0].size = 30;
         view.snapshot.populations[0].working_age = 17;
         assert!(
-            specialist
-                .room(&view, &plan(Stance::Expand), own_band(&view))
-                .is_none(),
+            specialist.room(&view, &plan(), own_band(&view)).is_none(),
             "standing on no owned patch"
         );
         view.snapshot.forage_patches.push(ForagePatchState {
@@ -1120,7 +1118,7 @@ mod tests {
             ..Default::default()
         });
         let proposal = specialist
-            .room(&view, &plan(Stance::Expand), own_band(&view))
+            .room(&view, &plan(), own_band(&view))
             .expect("room");
         assert_eq!(proposal.intent, "land:split:7001");
         assert!(matches!(
@@ -1128,12 +1126,15 @@ mod tests {
             CommandPayload::SplitBand { workers: 8, .. }
         ));
         assert_eq!(proposal.cost.workers, 8);
-        assert!(specialist
-            .room(&view, &plan(Stance::Consolidate), own_band(&view))
-            .is_none());
+        assert!(
+            Land::new(FACTION, specialist.floors, false)
+                .room(&view, &plan(), own_band(&view))
+                .is_none(),
+            "a people that holds what it has does not split for room"
+        );
         assert!(
             land("forager")
-                .room(&view, &plan(Stance::Expand), own_band(&view))
+                .room(&view, &plan(), own_band(&view))
                 .is_none(),
             "below the forager's split size of 40"
         );

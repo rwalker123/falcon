@@ -78,6 +78,7 @@ var _left_dock_scroll: ScrollContainer = null
 # --- Owned state (moved off HudLayer, all drawer-only) ---
 # One drawer fit in flight at a time — see `fit_subject_drawer`.
 var _enemy_card: EnemyArmyCard = null
+var _force_card: ForceCard = null
 var _camp_story: CampStoryController = null
 var _subject_fit_pending: bool = false
 # A request that arrived while a fit was in flight, and whether any of them FORCED — folded into the
@@ -159,7 +160,11 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     if _enemy_card != null and is_instance_valid(_enemy_card):
         _enemy_card.visible = false
         _enemy_card.actions.visible = false
-    if _selection.subject() == HudSelectionState.SUBJECT_LAND:
+    if _force_card != null and is_instance_valid(_force_card):
+        _force_card.visible = false
+        _force_card.actions.visible = false
+    # A lit battle row keeps the land card in the drawer: the battle itself is its own panel.
+    if _selection.subject() == HudSelectionState.SUBJECT_LAND or _selection.subject() == HudSelectionState.SUBJECT_BATTLE:
         _render_land_drawer()
     elif _selection.subject() == HudSelectionState.SUBJECT_ARMY:
         _render_army_drawer()
@@ -218,19 +223,66 @@ func _render_army_drawer() -> void:
     if _allocation_panel != null:
         HudWidgets.clear_children(_allocation_panel)
         _allocation_panel.visible = false
-    var card := _ensure_enemy_card()
     var unit := int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
     var camp: Dictionary = _camp_story.camp_view(army) if _camp_story != null else {}
+    var members: Array = army.get(SelectionCardController.FORCE_MEMBERS_KEY, [])
+    if ArmyTree.is_force(members):
+        # A hex holding several of their units: the force card, its Attack / Send recon acting on its largest unit.
+        var lead: Dictionary = ArmyTree.force_target(members)
+        unit = int(lead.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+        camp = _force_camp(members, camp)
+        var force := _ensure_force_card()
+        force.render(members, _band_labor.current_turn(), camp, _recon_of(lead, unit))
+        force.visible = true
+        _subject_fit_last_height = -1.0
+        return
+    var card := _ensure_enemy_card()
+    card.render(army, _band_labor.current_turn(), camp, _recon_of(army, unit))
+    card.visible = true
+    # The action row's height moves the room the body may take, and the body's own height may not have changed.
+    _subject_fit_last_height = -1.0
+
+## `{following, free}` for the recon buttons of the card on `army` (`unit` its id).
+func _recon_of(army: Dictionary, unit: int) -> Dictionary:
     var following := false
     for party_variant in _band_labor.player_expeditions():
         if int((party_variant as Dictionary).get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0)) == unit and unit != 0:
             following = true
-    var recon := {EnemyArmyCard.RECON_FOLLOWING_KEY: following,
+    return {EnemyArmyCard.RECON_FOLLOWING_KEY: following,
         EnemyArmyCard.RECON_FREE_KEY: _camp_story != null and _camp_story.recon_free(army)}
-    card.render(army, _band_labor.current_turn(), camp, recon)
-    card.visible = true
-    # The action row's height moves the room the body may take, and the body's own height may not have changed.
-    _subject_fit_last_height = -1.0
+
+## The camp a force closes on: the first of its units that names one (they march together), else `camp`.
+func _force_camp(members: Array, camp: Dictionary) -> Dictionary:
+    if _camp_story == null:
+        return camp
+    for member in members:
+        var view: Dictionary = _camp_story.camp_view(member)
+        if not view.is_empty():
+            return view
+    return camp
+
+## The one force card, kept beside the enemy-army card in the drawer body.
+func _ensure_force_card() -> ForceCard:
+    if _force_card == null or not is_instance_valid(_force_card):
+        _force_card = ForceCard.new()
+        _force_card.attack_requested.connect(func(enemy: int) -> void: army_attack_requested.emit(enemy))
+        _force_card.recon_requested.connect(func(enemy: int) -> void:
+            var army := _selection.army()
+            if _camp_story == null:
+                return
+            for member in army.get(SelectionCardController.FORCE_MEMBERS_KEY, []):
+                if int((member as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == enemy:
+                    _camp_story.send_recon(member))
+        _force_card.recall_requested.connect(func(enemy: int) -> void:
+            if _camp_story != null:
+                _camp_story.recall_recon(enemy))
+        _force_card.unit_requested.connect(func(unit: int) -> void: _selectioncard.open_force_unit(unit))
+        _subject_body.add_child(_force_card)
+        _subject_body.move_child(_force_card, _occupant_detail.get_index() + 1)
+        var card_content := _subject_scroll.get_parent()
+        card_content.add_child(_force_card.actions)
+        card_content.move_child(_force_card.actions, _subject_scroll.get_index() + 1)
+    return _force_card
 
 ## The one enemy-army card, built on first use and kept in the drawer body right under the occupant text.
 func _ensure_enemy_card() -> EnemyArmyCard:
@@ -418,7 +470,8 @@ func _clear_hover_if_still_ended(payload: String) -> void:
 
 ## A land sheet opened or closed: the selected wash follows. Only the land card carries doors.
 func _on_door_selection_changed() -> void:
-    if _selection.subject() == HudSelectionState.SUBJECT_LAND:
+    # A lit battle row keeps the land card in the drawer: the battle itself is its own panel.
+    if _selection.subject() == HudSelectionState.SUBJECT_LAND or _selection.subject() == HudSelectionState.SUBJECT_BATTLE:
         _apply_land_markup()
 
 ## How many times the land markup was actually rewritten (the harness asserts a repeated ended -> started
@@ -556,11 +609,15 @@ func fit_subject_drawer(force: bool = false) -> void:
 ## The room the pinned enemy-card action row takes under the scroll (its height plus the card's row separation), 0 when
 ## it is hidden: the scroll's cap is the dock's room less this, so the row is never pushed out of the dock.
 func _pinned_actions_height() -> float:
-    if _enemy_card == null or not is_instance_valid(_enemy_card) or not _enemy_card.actions.visible:
+    var row: HBoxContainer = null
+    if _enemy_card != null and is_instance_valid(_enemy_card) and _enemy_card.actions.visible:
+        row = _enemy_card.actions
+    elif _force_card != null and is_instance_valid(_force_card) and _force_card.actions.visible:
+        row = _force_card.actions
+    if row == null:
         return 0.0
     var card_content := _subject_scroll.get_parent() as Control
-    return _enemy_card.actions.get_combined_minimum_size().y \
-        + float(card_content.get_theme_constant("separation"))
+    return row.get_combined_minimum_size().y + float(card_content.get_theme_constant("separation"))
 
 # ---- The land-drawer content producer -------------------------------------------------------
 
@@ -1325,7 +1382,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         # controller (`BandPanelController.launched_party_denial_view` — one seam, one request-id
         # stream). It answers `{}` for anything else, which renders no row at all.
         lines = _banddetail.unit_summary_lines(
-            _selection.unit(), _selectioncard.selected_terrain_label(), ctx, false, true,
+            _selection.unit(), _selectioncard.selected_terrain_label(), ctx, true,
             _bandpanel.launched_party_denial_view(_selection.unit()),
             _band_labor.terrain_rating_at(int(_selection.unit().get("current_x", -1)),
                 int(_selection.unit().get("current_y", -1))) if _band_labor != null else "")

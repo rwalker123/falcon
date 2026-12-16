@@ -28,6 +28,8 @@ signal roster_occupant_selected(kind: String, id: Variant)
 ## An OWN unit's row was chosen (or auto-picked): the HUD opens the order of battle on it. The payload is the
 ## `ArmyTree.armies_on_tile` row; the unit to open is its `id` (the lowest unit above all of mine on the hex).
 signal army_unit_requested(row: Dictionary)
+## A "Battle this turn" row was chosen: open that battle's panel (`{id, title}`), and the map's ring re-anchors on it.
+signal battle_requested(id: int)
 
 # --- Collaborators handed in by HudLayer ---
 var _tile_panel: PanelCard = null
@@ -42,8 +44,12 @@ var _band_labor: HudBandLaborState = null
 var _tile_chip_slots: Array = []
 ## The armies on a hex: `Callable(x, y) -> Array` of `ArmyTree.armies_on_tile` rows (one per people), set by the HUD (this controller
 ## holds neither the army section nor the order of battle).
+## The latest sighted set, which a force is gathered from (`refresh_army` keeps it).
+var _sighted_cache: Array = []
 var _units_provider: Callable = Callable()
 var _subject_row_keys: Array = []
+## The battles held on a hex: `Callable(x, y) -> [{id, title}]` (`BattleController.battles_on_tile`), set by the HUD.
+var _battles_provider: Callable = Callable()
 
 func _init(tile_panel: PanelCard, tile_chips: HFlowContainer, subject_list: VBoxContainer,
 		selection: HudSelectionState, band_labor: HudBandLaborState) -> void:
@@ -307,6 +313,28 @@ func tile_contents_unseen(tile_info: Dictionary) -> bool:
 func set_units_provider(provider: Callable) -> void:
 	_units_provider = provider
 
+func set_battles_provider(provider: Callable) -> void:
+	_battles_provider = provider
+
+## The battles held on the selected hex, in the ring's order (id order): `[{id, title}]`.
+func battles_here() -> Array:
+	if not _battles_provider.is_valid() or _selection.tile_info().is_empty():
+		return []
+	var tile := _selected_tile_coords()
+	return _battles_provider.call(tile.x, tile.y)
+
+## A battle row was chosen: the HUD side, then the map's select-then-cycle re-anchors on it and the panel opens.
+func _on_battle_row_pressed(row: Dictionary) -> void:
+	apply_battle_row(row)
+	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_BATTLE, int(row["id"]))
+	emit_signal("battle_requested", int(row["id"]))
+	emit_signal("subject_changed")
+
+## The HUD half of choosing a battle row, with no echo to the map (the map-originated path calls this directly).
+func apply_battle_row(row: Dictionary) -> void:
+	_selection.note_choice_tile(_selected_tile_coords())
+	_selection.select_battle(row.duplicate(true))
+
 ## The army rows on the selected hex: one for my people (all my placed units there) and one per other people sighted.
 func armies_here() -> Array:
 	if not _units_provider.is_valid() or _selection.tile_info().is_empty():
@@ -338,26 +366,50 @@ func apply_army_row(row: Dictionary) -> void:
 		_selection.select_army(row.duplicate(true))
 		emit_signal("army_unit_requested", row)
 		return
-	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
+	_select_sighted((row["unit"] as Dictionary).duplicate(true))
+
+## The key a lit sighted army carries when its hex holds a force (`ArmyTree.is_force`): the force's entries, which the drawer
+## renders as the force card in place of the single unit's. Absent for a lone unit or once a unit row of the force was opened.
+const FORCE_MEMBERS_KEY := "force_members"
+
+## Light a sighted entry: as the force card when two or more in-sight army units of its people stand on its hex, else as
+## its own card.
+func _select_sighted(army: Dictionary, as_force: bool = true) -> void:
+	army.erase(FORCE_MEMBERS_KEY)
+	if as_force:
+		var members := ArmyTree.force_members(_sighted_cache, army)
+		if ArmyTree.is_force(members):
+			army[FORCE_MEMBERS_KEY] = members.duplicate(true)
+	_selection.select_army(army)
+
+## A unit row of the force card: open that unit's own enemy-army card.
+func open_force_unit(unit: int) -> void:
+	for variant in _sighted_cache:
+		if int((variant as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == unit:
+			_select_sighted((variant as Dictionary).duplicate(true), false)
+			emit_signal("subject_changed")
+			return
 
 ## **THE ENEMY-ARMY CARD, OPENED FROM A LINK** (the warning / at-the-gates cards' "See their army ›"): lights the read-only
 ## army card on this sighted entry and tells the map, exactly as the tile card's army row does. The caller has already
 ## put the selection on the army's hex.
 func show_sighted_army(army: Dictionary) -> void:
 	_selection.note_choice_tile(_selected_tile_coords())
-	_selection.select_army(army.duplicate(true))
+	_select_sighted(army.duplicate(true))
 	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(army))
 	emit_signal("subject_changed")
 
 ## A new `sighted_armies` list: the lit army follows it, or the card falls back to the land when it left the list.
 func refresh_army(sighted: Array) -> void:
+	_sighted_cache = sighted
 	# My own army row is not in the sighted list; `refresh_own_army` follows it.
 	if not _selection.has_army() or _is_own_army(_selection.army()):
 		return
 	var id := int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+	var was_force := _selection.army().has(FORCE_MEMBERS_KEY)
 	for army in sighted:
 		if int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == id:
-			_selection.select_army((army as Dictionary).duplicate(true))
+			_select_sighted((army as Dictionary).duplicate(true), was_force)
 			emit_signal("subject_changed")
 			return
 	select_land_subject()
@@ -392,7 +444,8 @@ func _selected_tile_coords() -> Vector2i:
 ## selection — see `_on_land_row_selected`. The auto-pick emits ONLY `roster_occupant_selected` (never
 ## `subject_changed`): it runs mid-`render`, so the list/drawer are already about to be drawn.
 func _resolve_auto_selected_subject() -> void:
-	if not _selection.unit().is_empty() or not _selection.herd().is_empty() or _selection.has_army():
+	if not _selection.unit().is_empty() or not _selection.herd().is_empty() or _selection.has_army() \
+			or _selection.has_battle():
 		return
 	# THE DEFAULT ONLY APPLIES WHERE THE PLAYER HAS NOT ALREADY CHOSEN. Both occupant dicts are
 	# empty either because this is a fresh hex (auto-select) or because the player picked the LAND
@@ -474,6 +527,15 @@ func _subject_row_descriptors() -> Array:
 			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(army_row)
 		rows.append({"key": ["army", army_row["key"], army_row["id"], lit, army_row["name"],
 			HudArmyVocab.row_count_text(army_row), army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
+	# One row per battle held on the hex, between the armies and the wildlife: the ring's order.
+	var battles := battles_here()
+	if not battles.is_empty():
+		rows.append({"key": ["header", "battles"], "kind": "header", "title": HudSelectionVocab.BATTLES_HEADER,
+			"count": battles.size()})
+	for battle_row in battles:
+		var battle_lit: bool = _selection.has_battle() and int(_selection.battle().get("id", 0)) == int(battle_row["id"])
+		rows.append({"key": ["battle", int(battle_row["id"]), String(battle_row["title"]), battle_lit], "kind": "battle",
+			"data": battle_row, "lit": battle_lit})
 	if not _selection.roster_herds().is_empty():
 		rows.append({"key": ["header", "wildlife"], "kind": "header",
 			"title": "Wildlife", "count": _selection.roster_herds().size()})
@@ -499,6 +561,8 @@ func _build_subject_row(descriptor: Dictionary) -> Control:
 			return _build_herd_row(descriptor["data"])
 		"army":
 			return _build_army_row(descriptor["data"], bool(descriptor["lit"]))
+		"battle":
+			return _build_battle_row(descriptor["data"], bool(descriptor["lit"]))
 		_:
 			return HudWidgets.alloc_hint_label(HudConst.OCCUPANTS_UNSEEN_OTHERS_HINT)
 
@@ -733,6 +797,20 @@ func _army_count_label(text: String) -> Label:
 	label.clip_text = false
 	label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	return label
+
+## One "Battle this turn" row: the battle's title and the link that opens its results panel.
+func _build_battle_row(row_data: Dictionary, lit: bool) -> Button:
+	var button := _make_roster_button(lit)
+	button.set_meta(HudSelectionVocab.BATTLE_ROW_ID_META, int(row_data["id"]))
+	button.tooltip_text = HudSelectionVocab.BATTLE_ROW_TOOLTIP
+	var row := _make_roster_row(lit, HudStyle.DANGER)
+	row.add_child(_row_icon(null, HudSelectionVocab.BATTLE_ROW_GLYPH, lit))
+	row.add_child(_army_name_label(String(row_data["title"]), lit))
+	row.add_child(_army_count_label(HudStageVocab.REOPEN_LABEL))
+	button.add_child(row)
+	var captured: Dictionary = row_data
+	button.pressed.connect(func() -> void: _on_battle_row_pressed(captured))
+	return button
 
 func _roster_group_header(title: String, count: int) -> Label:
 	var label := Label.new()

@@ -1008,15 +1008,9 @@ const FLORA_COMPOSITION_SUBLINE_FORMAT := "%s%s %s"
 const GROWTH_ROW_FORMAT := "Growth: %d%% of normal"
 # A fraction -> whole percent.
 const GROWTH_PERCENT_SCALE := 100.0
-# The same reading with the anchor DROPPED, for the SHORT band-zone tier's MERGED Morale+Growth line
-# (`BandDetailLines.BAND_MORALE_GROWTH_CLAUSE_FORMAT`). The anchor is what makes a standalone `150%`
-# legible, and it is exactly what a merged line cannot afford: the vitals label is `AUTOWRAP_WORD`, so
-# a run too wide for the column WRAPS and costs back the very row the merge bought. The suffix is
-# recoverable — the Growth disclosure the clause still opens restates the factors in full — and the
-# `%` is unambiguous beside a `%` morale reading on the same line.
+# The value half of the Growth reading, before its anchor.
 const GROWTH_VALUE_SHORT_FORMAT := "%d%%"
-# The anchor itself, so a reader asserting that the TALL/COMPACT tiers KEPT the full row has a needle
-# that cannot drift from the format above.
+# The anchor itself, so a reader asserting the row KEPT it has a needle that cannot drift from the format above.
 const GROWTH_ROW_ANCHOR_SUFFIX := " of normal"
 const FERTILITY_BREAKDOWN_ROW_FORMAT := "%s%s ×%.2f  %s"
 # The three factor labels, in the display order of `docs/plan_population_growth_model.md` §2:
@@ -1073,7 +1067,7 @@ class Context extends RefCounted:
     ## The FODDER larder's runway, for the `Fodder:` row's value tint — the food field's twin, filled
     ## by `BandDetailLines._band_fodder_line` and read by `_value_hex` through the same
     ## `BandFoodStatus.hex_for_turns` map. NAN when no fodder row was emitted (a band with no fodder
-    ## economy, or the `compact` tier, which carries the stock as a clause on Food instead).
+    ## economy).
     var fodder_turns: float = NAN
     ## The STANDING MATERIAL BILL's runway — the worst good's shelf against the gap its arrivals leave,
     ## for the `Upkeep:` row's value tint, through the same `BandFoodStatus.hex_for_turns` map both
@@ -3863,8 +3857,7 @@ static func band_fodder_store(band: Dictionary) -> float:
 ## unbankable hay; `HudFloraVocab.STOCK_UNKNOWN_GLYPH`, a fogged stock), read from that const rather
 ## than typed again.
 ##
-## **THE DIM IS A SELF-TINTED RUN INSIDE THE VALUE CELL**, the `BandDetailLines
-## .BAND_FOOD_FODDER_CLAUSE_FORMAT` idiom: `_value_hex`'s `Fodder` case keys on the RUNWAY spelling
+## **THE DIM IS A SELF-TINTED RUN INSIDE THE VALUE CELL**: `_value_hex`'s `Fodder` case keys on the RUNWAY spelling
 ## and leaves anything else in neutral ink, so the row has to carry its own colour.
 const FODDER_DORMANT_ROW_FORMAT := HudDisclosureVocab.DETAIL_ROW_FODDER + ": [color=#%s]%s[/color]"
 
@@ -3901,8 +3894,7 @@ static func fodder_dormant_row() -> String:
 ## **THE ROW NO LONGER HANGS ON THIS, AND THAT IS THE WHOLE OF THE CHANGE.** It was the gate on
 ## whether the `Fodder:` row rendered at all; the row is unconditional now (a band that cannot do
 ## fodder yet renders it DORMANT, so the account is discoverable before there is one), and this test
-## says which of the two the row is. Its other readers are unmoved: the `compact` tier's merged
-## clause still fires on it, and `BandDetailLines` still refuses to register a disclosure without it.
+## says which of the two the row is. Its other readers are unmoved: `BandDetailLines` still refuses to register a disclosure without it.
 ##
 ## It lives here, beside the fodder arithmetic, because the faction rollup asks it too — one test
 ## behind every spelling of "this band has a fodder larder", so no two surfaces can disagree about
@@ -4052,12 +4044,6 @@ static func growth_value_text(band: Dictionary) -> String:
     if growth_is_stopped(band):
         return GROWTH_STOPPED_TEXT
     return (GROWTH_VALUE_SHORT_FORMAT + GROWTH_ROW_ANCHOR_SUFFIX) % int(round(band_fertility(band) * GROWTH_PERCENT_SCALE))
-
-## The Growth value for the merged short-tier clause: `150%`, or `Births stopped`.
-static func growth_value_short_text(band: Dictionary) -> String:
-    if growth_is_stopped(band):
-        return GROWTH_STOPPED_TEXT
-    return GROWTH_VALUE_SHORT_FORMAT % int(round(band_fertility(band) * GROWTH_PERCENT_SCALE))
 
 ## One `    ▼ ×0.60  short rations`-style fertility breakdown row. It reuses the morale breakdown's
 ## indent + ▲/▼ sign glyph so `detail_bbcode`'s shared indented-sub-line branch tints it (▲ above

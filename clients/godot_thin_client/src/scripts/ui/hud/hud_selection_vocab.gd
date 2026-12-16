@@ -18,6 +18,11 @@ const ROSTER_ROW_H_PADDING := 10.0
 const ROSTER_ACCENT_WIDTH := 3.0
 
 const ROSTER_HEADER_FONT_SIZE := 10
+## The tile card's battle rows: a header, one row per battle held on the hex (the button carries its battle id as meta, so a harness can find and press it).
+const BATTLES_HEADER := "Battle this turn"
+const BATTLE_ROW_ID_META := "battle_id"
+const BATTLE_ROW_GLYPH := "⚔"
+const BATTLE_ROW_TOOLTIP := "Open this battle's results."
 
 # The leading MARK on a land / herd row — the species or site's bundled art where the client has any
 # (issue #439), the emoji where it does not. A square box, sized to sit inside `ROSTER_ROW_MIN_HEIGHT`

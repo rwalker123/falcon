@@ -97,42 +97,18 @@ static func remembered_line(tie: Dictionary, current_turn: int) -> String:
 	return HudComposeVocab.COMPOSE_DESTINATION_REMEMBERED_FORMAT % [
 		x, y, int(tie.get("last_seen_turn", 0))]
 
-## **THE PEOPLES TAB** — the band page's narrow-shell zone of its own (`BandCityPanel.ZONE_PEOPLES`):
-## the head counting the ties, then EVERY tie in a sanctioned `ScrollContainer`
-## (`HudConnectionsVocab.LIST_NAME`) that fills the tab under the head. No row cap and no `+N more`:
-## the list scrolls. The scroll reports no minimum on its axis; its declared viewport is
-## `list_viewport_height(<the zone's box height>)`, so the list's own height never reaches the panel.
+## **THE PEOPLES TAB** - the band page's narrow-shell zone of its own (`BandCityPanel.ZONE_PEOPLES`): the head counting the
+## ties, then EVERY tie. No row cap and no `+N more`, and no scroll of its own: the page's one vertical scroll carries it, and
+## the controller makes each row a block of that column (`HudWidgets.add_flow`).
 static func build_tab(band_id: int, band_labor: HudBandLaborState,
-		box_height: float, on_station: Callable = Callable(),
-		diplomacy: Dictionary = {}) -> VBoxContainer:
+		on_station: Callable = Callable(), diplomacy: Dictionary = {}) -> VBoxContainer:
 	var column := HudWidgets.make_zone_column()
 	column.name = HudConnectionsVocab.BLOCK_NAME
 	column.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
 	var ties := ordered(band_labor.connections_for_band(band_id))
 	column.add_child(_build_head(ties.size() + band_labor.known_through_siblings(band_id).size()))
-	var scroll := ScrollContainer.new()
-	scroll.name = HudConnectionsVocab.LIST_NAME
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.custom_minimum_size = Vector2(0.0, list_viewport_height(box_height))
-	# The rows sit in a gutter the scrollbar's own width wide, reserved whether or not it shows —
-	# Trade's list popover's gutter, the same measure — so the bar never touches a row's state word and
-	# the rows do not jump sideways when the list starts to scroll.
-	var gutter := MarginContainer.new()
-	gutter.name = HudConnectionsVocab.GUTTER_NAME
-	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# A scrolled child must not claim the viewport's height as its own, or a short list would stretch
-	# its rows down the tab; the width still fills, since horizontal scrolling is disabled.
-	gutter.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	gutter.add_theme_constant_override("margin_right",
-		int(scroll.get_v_scroll_bar().get_combined_minimum_size().x))
-	scroll.add_child(gutter)
 	var rows := _make_rows_box()
-	rows.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	gutter.add_child(rows)
-	column.add_child(scroll)
+	column.add_child(rows)
 	_fill_rows(rows, ties, band_labor, band_id, on_station, diplomacy)
 	return column
 
@@ -178,13 +154,6 @@ static func badge_text(band_id: int, band_labor: HudBandLaborState) -> String:
 	var count := band_labor.connections_for_band(band_id).size() \
 		+ band_labor.known_through_siblings(band_id).size()
 	return HudConnectionsVocab.HEAD_COUNT_FORMAT % count if count > 0 else ""
-
-## The tab's declared scroll viewport: the zone box less the head and the gap under it, floored at the
-## parties list's own floor (`HudWorkVocab.PARTIES_LIST_MIN_HEIGHT`) so an unknown or tiny box never
-## collapses the list into a bare scrollbar.
-static func list_viewport_height(box_height: float) -> float:
-	return maxf(HudWorkVocab.PARTIES_LIST_MIN_HEIGHT,
-		box_height - HudWorkVocab.ZONE_HEAD_HEIGHT - float(HudWorkVocab.ZONE_BLOCK_SEPARATION))
 
 static func _build_head(count: int) -> Control:
 	return HudWidgets.zone_head(HudConnectionsVocab.HEAD,

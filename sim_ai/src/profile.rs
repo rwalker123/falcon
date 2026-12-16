@@ -1,9 +1,10 @@
 //! **Personality and difficulty** — `data/ai_profiles.json` (`docs/plan_ai_opponents.md` §4, §6;
 //! `docs/plan_ai_driver.md` §6).
 //!
-//! A profile says *who* this people is: an archetype (the stance it starts from), behaviours (whole
-//! action classes gated on or off), weights (the budget split and priorities), commitment (the
-//! hysteresis term, ⛔ not optional), and the floors its specialists alarm at. A difficulty says
+//! A profile says *who* this people is: its primary stances (the purposes it holds when nothing
+//! presses it), behaviours (whole action classes gated on or off), modifiers (the few values that
+//! shape a choice within a purpose), commitment (the hysteresis term, ⛔ not optional), and the
+//! floors its specialists alarm at. A difficulty says
 //! *how well it follows through* and is chosen independently. Each key has exactly one consumer,
 //! named on its field. **No lever anywhere grants material** — a seat has nowhere to receive it.
 //!
@@ -22,60 +23,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::orchestrator::{GroundRung, Stance};
 use crate::specialists::food::ledger::BEST_FLOOR;
-use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 
 /// The shipped file.
 pub const BUILTIN_PROFILES: &str = include_str!("../data/ai_profiles.json");
 /// The difficulty a seat plays at when none is named.
 pub const DEFAULT_DIFFICULTY: &str = "normal";
 
-/// **A weight key → the specialist it funds.** `contact_seeking` is in the schema with no consumer
-/// until `Contact` exists (`plan_ai_driver.md` §4 roster), so it is read, kept, and funds nothing.
-pub const WEIGHT_FOOD_SECURITY: &str = "food_security";
-pub const WEIGHT_LAND_CLAIM: &str = "land_claim";
-pub const WEIGHT_CONTACT_SEEKING: &str = "contact_seeking";
-/// **How much a war is wanted**, `0..=1`, consumed by `War` (it multiplies the plunder gain). It
-/// funds no budget share: `will_raid` stays the gate, this weighs a war against the other wants.
-pub const WEIGHT_WAR_APPETITE: &str = "war_appetite";
-pub const WEIGHT_TO_SPECIALIST: [(&str, SpecialistId); 2] = [
-    (WEIGHT_FOOD_SECURITY, SPECIALIST_FOOD),
-    (WEIGHT_LAND_CLAIM, SPECIALIST_LAND),
-];
-/// Every key `weights` may carry.
-const KNOWN_WEIGHTS: [&str; 4] = [
-    WEIGHT_FOOD_SECURITY,
-    WEIGHT_LAND_CLAIM,
-    WEIGHT_CONTACT_SEEKING,
-    WEIGHT_WAR_APPETITE,
-];
 /// The goodwill scale's bounds (`core_sim`'s `GOODWILL_FLOOR` / `GOODWILL_CEILING`, restated: this
 /// crate cannot link the sim) — what `dealings.treaty_goodwill` is measured on.
 pub const GOODWILL_MIN: f32 = -1.0;
 pub const GOODWILL_MAX: f32 = 1.0;
+/// The lowest `modifiers.fight_odds`: attacking at less than even strength is not a plan.
+pub const MIN_FIGHT_ODDS: f32 = 1.0;
 /// A difficulty's `selection_top_k` at which selection is argmax.
 pub const ARGMAX_TOP_K: u32 = 1;
 /// A difficulty's `memory_horizon_turns` meaning "never decay".
 pub const NO_MEMORY_DECAY: u64 = 0;
-
-/// The goal an archetype pursues — the stance it resolves to (`plan_ai_driver.md` §3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Archetype {
-    Expand,
-    Consolidate,
-    Seek,
-}
-
-impl Archetype {
-    /// Consumed by the orchestrator: the stance it starts from.
-    pub fn stance(self) -> Stance {
-        match self {
-            Archetype::Expand => Stance::Expand,
-            Archetype::Consolidate => Stance::Consolidate,
-            Archetype::Seek => Stance::Seek,
-        }
-    }
-}
 
 /// Consumed by the arbiter's behaviour gate: intent classes gated off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -133,20 +96,59 @@ pub struct FoodFloors {
     pub survival_floor: f32,
 }
 
-/// Consumed by the orchestrator: what `Food` is *for* this cadence (`plan_ai_driver.md` §3). The
-/// targets are in the units the frame reports, so a specialist scores a proposal by the gap it
-/// closes rather than by a number times a weight.
+/// **What `Food` is for under one stance** (`docs/plan_ai_opponents.md` §4): the targets in the
+/// units the frame reports, so a specialist scores a proposal by the gap it closes rather than by
+/// a number times a weight. The runway target is the profile's `modifiers.reserve_turns`, not a
+/// per-stance figure.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct FoodGoalLevers {
+pub struct FoodPurpose {
     /// Target food income minus consumption, per turn, over the seat's bands. Positive: build
-    /// stock, do not merely break even.
+    /// stock, do not merely break even. Divided by in `goal_progress`, so `> 0`.
     pub net_income_per_turn: f32,
-    /// Target minimum own-band runway, in turns — what `Food` scores toward; distinct from
-    /// `food.runway_floor_turns`, which is where it alarms.
-    pub runway_turns: f32,
     /// The rung the seat should be climbing toward: `tended` (cultivate) or `field` (sow).
     pub ground_rung: GroundRung,
+}
+
+/// Consumed by `RulesOrchestrator`: the food goals of each stance (`tuning.purposes`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Purposes {
+    pub growth: FoodPurpose,
+    pub military: FoodPurpose,
+    pub trade: FoodPurpose,
+    pub faith: FoodPurpose,
+}
+
+impl Purposes {
+    /// The food goals of `stance`.
+    pub fn of(&self, stance: Stance) -> FoodPurpose {
+        match stance {
+            Stance::Growth => self.growth,
+            Stance::Military => self.military,
+            Stance::Trade => self.trade,
+            Stance::Faith => self.faith,
+        }
+    }
+}
+
+/// **The few values that shape a choice within a purpose** (`docs/plan_ai_opponents.md` §4): kept
+/// to the ones that change a decision the AI actually makes. Army size is not one — it follows the
+/// goal layer's intentions.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Modifiers {
+    /// Consumed by `Land` (*room*), `War` (a won fight is conquered, not raided) and
+    /// `RulesOrchestrator` (only an expansionist people plans an attack): whether the people takes
+    /// new ground for its purpose or holds what it has.
+    pub expansionist: bool,
+    /// Consumed by `RulesOrchestrator`: the runway target `Food` scores toward, in turns — the
+    /// larder the people keeps in hand. `> 0`.
+    pub reserve_turns: f32,
+    /// Consumed by `War` and `RulesOrchestrator`: the strength ratio wanted before an attack — a
+    /// force is sized to the opposing warriors (or the rival's people ÷ `war_people_per_warrior`)
+    /// times this. Low is bold, high is cautious. `>= 1`.
+    pub fight_odds: f32,
 }
 
 /// Consumed by `Land`: its floors and reach.
@@ -202,28 +204,25 @@ pub struct DealingsLevers {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiProfile {
-    pub archetype: Archetype,
+    /// Consumed by `RulesOrchestrator`: the **primary stances** — the purposes this people holds
+    /// when nothing presses it. Non-empty, no duplicates, canonical order (`growth`, `military`,
+    /// `trade`, `faith`).
+    pub stances: Vec<Stance>,
     pub behaviors: Behaviors,
-    /// Consumed by the orchestrator: normalised over the enabled specialists as budgets, and as
-    /// priorities un-normalised.
-    pub weights: BTreeMap<String, f32>,
+    pub modifiers: Modifiers,
     /// Consumed twice, as `plan_ai_driver.md` §5 says: the orchestrator's stance switch margin and
     /// the arbiter's intent bonus (`score *= 1 + commitment` on an intent chosen last turn).
     pub commitment: f32,
     pub food: FoodFloors,
-    /// Consumed by the orchestrator: `Food`'s goals, written into every plan that funds it.
-    pub goals: FoodGoalLevers,
     pub land: LandFloors,
     /// Consumed by `Dealings`.
     pub dealings: DealingsLevers,
 }
 
-impl AiProfile {
-    /// The weight under `key`, or zero: a profile that omits a weight funds nothing with it.
-    pub fn weight(&self, key: &str) -> f32 {
-        self.weights.get(key).copied().unwrap_or_default()
-    }
-}
+/// How long one `decide` may take. Well inside the server's `seat_turn_timeout_seconds` (120 s):
+/// a brain that blocks loses flavour, not the turn — the loop submits `ready` after it regardless
+/// and says so. Lives here because `tuning.llm.reply_wait_seconds` is validated against it.
+pub const DECIDE_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// How well a seat follows through (`plan_ai_opponents.md` §6): three levers on one brain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -244,7 +243,7 @@ pub struct Difficulty {
 pub struct Tuning {
     #[serde(default, rename = "_comment_alarm_budget_shift", skip_serializing)]
     _comment_alarm_budget_shift: Option<String>,
-    /// Consumed by `ConstantStance`: the worker share moved to an alarming specialist for one
+    /// Consumed by `RulesOrchestrator`: the worker share moved to an alarming specialist for one
     /// cadence.
     pub alarm_budget_shift: f32,
     #[serde(
@@ -272,38 +271,81 @@ pub struct Tuning {
     _comment_war_reach_tiles: Option<String>,
     /// Consumed by `War`: the furthest, in hex steps, a rival band may stand and still be a target.
     pub war_reach_tiles: u32,
-    #[serde(default, rename = "_comment_war_party_share", skip_serializing)]
-    _comment_war_party_share: Option<String>,
-    /// Consumed by `War`: the share of a lone band's militia raised into one war party: the party is
-    /// `max(1, round(militia x this))` warriors. `0..=1`.
-    pub war_party_share: f32,
-    #[serde(default, rename = "_comment_war_conquer_appetite", skip_serializing)]
-    _comment_war_conquer_appetite: Option<String>,
-    /// Consumed by `War`: the `war_appetite` at or above which a won fight is answered with
-    /// `conquer` instead of `raid`.
-    pub war_conquer_appetite: f32,
     #[serde(default, rename = "_comment_war_people_per_warrior", skip_serializing)]
     _comment_war_people_per_warrior: Option<String>,
     /// Consumed by `War`: how many of a rival band's people one warrior of the party is judged to
     /// out-match. A band is "weaker" when its visible population is at most `party x this`.
     pub war_people_per_warrior: f32,
-    #[serde(default, rename = "_comment_war_army_odds", skip_serializing)]
-    _comment_war_army_odds: Option<String>,
-    /// Consumed by `War`: the ratio of own warriors to a sighted army's warriors needed to send a
-    /// unit at it (`enemy x this <= own`).
-    pub war_army_odds: f32,
+    #[serde(default, rename = "_comment_threat_clear_turns", skip_serializing)]
+    _comment_threat_clear_turns: Option<String>,
+    /// Consumed by `RulesOrchestrator`: quiet turns after the last threat observed before the
+    /// threat trigger clears and the people returns to its primary stances.
+    pub threat_clear_turns: u32,
+    #[serde(default, rename = "_comment_attack_rest_turns", skip_serializing)]
+    _comment_attack_rest_turns: Option<String>,
+    /// Consumed by `RulesOrchestrator`: turns after a planned attack is made or dropped before
+    /// the rules plan another.
+    pub attack_rest_turns: u32,
+    #[serde(default, rename = "_comment_craft_skip_after_turns", skip_serializing)]
+    _comment_craft_skip_after_turns: Option<String>,
+    /// Consumed by `Craft`: consecutive turns an auto-craft order short of materials may wait at
+    /// the head of a bench before the seat skips it (`bench_auto_skip`); `> 0`.
+    pub craft_skip_after_turns: u32,
+    #[serde(default, rename = "_comment_purposes", skip_serializing)]
+    _comment_purposes: Option<String>,
+    /// Consumed by `RulesOrchestrator`: the food goals of each stance.
+    pub purposes: Purposes,
+    /// Consumed by the live LLM orchestrator (`orchestrator/llm_live.rs`): which model server to
+    /// ask and how.
+    pub llm: LlmTuning,
+}
+
+/// **The model server's levers** (`tuning.llm`), read by `LlmOrchestrator` and nothing else.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LlmTuning {
+    #[serde(default, rename = "_comment_endpoint", skip_serializing)]
+    _comment_endpoint: Option<String>,
+    /// The base URL of an Ollama-compatible server; `/api/chat` is appended.
+    pub endpoint: String,
+    #[serde(default, rename = "_comment_model", skip_serializing)]
+    _comment_model: Option<String>,
+    /// The model tag the request names.
+    pub model: String,
+    #[serde(default, rename = "_comment_temperature", skip_serializing)]
+    _comment_temperature: Option<String>,
+    /// Sampling temperature; `>= 0`.
+    pub temperature: f32,
+    #[serde(default, rename = "_comment_seed", skip_serializing)]
+    _comment_seed: Option<String>,
+    /// The sampling seed sent with every request.
+    pub seed: u64,
+    #[serde(default, rename = "_comment_num_ctx", skip_serializing)]
+    _comment_num_ctx: Option<String>,
+    /// The context window requested, in tokens; `> 0`.
+    pub num_ctx: u32,
+    #[serde(default, rename = "_comment_keep_alive", skip_serializing)]
+    _comment_keep_alive: Option<String>,
+    /// How long the server keeps the model loaded after a request (`"30m"`).
+    pub keep_alive: String,
+    #[serde(default, rename = "_comment_reply_wait_seconds", skip_serializing)]
+    _comment_reply_wait_seconds: Option<String>,
+    /// How long one `decide` waits for the reply before playing the rules' plan; `> 0` and under
+    /// [`DECIDE_BUDGET`].
+    pub reply_wait_seconds: f32,
+    #[serde(default, rename = "_comment_request_timeout_seconds", skip_serializing)]
+    _comment_request_timeout_seconds: Option<String>,
+    /// How long the worker thread waits on one request before giving it up; `> 0`.
+    pub request_timeout_seconds: f32,
 }
 
 impl Tuning {
-    /// The war levers `War` reads.
+    /// The war levers `War` and the rules' targeting read.
     pub fn war(&self) -> WarTuning {
         WarTuning {
             min_warriors_to_raid: self.war_min_warriors_to_raid,
             reach_tiles: self.war_reach_tiles,
-            party_share: self.war_party_share,
-            conquer_appetite: self.war_conquer_appetite,
             people_per_warrior: self.war_people_per_warrior,
-            army_odds: self.war_army_odds,
         }
     }
 }
@@ -313,10 +355,7 @@ impl Tuning {
 pub struct WarTuning {
     pub min_warriors_to_raid: u32,
     pub reach_tiles: u32,
-    pub party_share: f32,
-    pub conquer_appetite: f32,
     pub people_per_warrior: f32,
-    pub army_odds: f32,
 }
 
 /// **The shipped file, parsed once** — the source of every default a component needs before a
@@ -419,18 +458,28 @@ impl AiProfiles {
             return invalid(format!("no `{DEFAULT_DIFFICULTY}` difficulty"));
         }
         for (id, profile) in &self.profiles {
-            for (key, weight) in &profile.weights {
-                if !KNOWN_WEIGHTS.contains(&key.as_str()) {
-                    return invalid(format!("profile `{id}`: unknown weight `{key}`"));
-                }
-                if !weight.is_finite() || *weight < 0.0 {
-                    return invalid(format!("profile `{id}`: weight `{key}` = {weight}"));
-                }
-                if key == WEIGHT_WAR_APPETITE && *weight > 1.0 {
+            if profile.stances.is_empty() {
+                return invalid(format!("profile `{id}`: stances is empty"));
+            }
+            for (index, stance) in profile.stances.iter().enumerate() {
+                if profile.stances[..index].contains(stance) {
                     return invalid(format!(
-                        "profile `{id}`: weight `{key}` = {weight} is above 1"
+                        "profile `{id}`: stance `{}` is named twice",
+                        stance.as_str()
                     ));
                 }
+            }
+            let reserve = profile.modifiers.reserve_turns;
+            if !reserve.is_finite() || reserve <= 0.0 {
+                return invalid(format!(
+                    "profile `{id}`: modifiers.reserve_turns = {reserve} is not positive"
+                ));
+            }
+            let odds = profile.modifiers.fight_odds;
+            if !odds.is_finite() || odds < MIN_FIGHT_ODDS {
+                return invalid(format!(
+                    "profile `{id}`: modifiers.fight_odds = {odds} is under {MIN_FIGHT_ODDS}"
+                ));
             }
             if !profile.commitment.is_finite() || profile.commitment < 0.0 {
                 return invalid(format!("profile `{id}`: commitment {}", profile.commitment));
@@ -522,18 +571,6 @@ impl AiProfiles {
                     "profile `{id}`: dealings.treaty_goodwill = {treaty} is not on the goodwill scale {GOODWILL_MIN}..={GOODWILL_MAX}"
                 ));
             }
-            let net = profile.goals.net_income_per_turn;
-            if !net.is_finite() || net <= 0.0 {
-                return invalid(format!(
-                    "profile `{id}`: goals.net_income_per_turn = {net} is not positive"
-                ));
-            }
-            let runway = profile.goals.runway_turns;
-            if !runway.is_finite() || runway <= 0.0 {
-                return invalid(format!(
-                    "profile `{id}`: goals.runway_turns = {runway} is not positive"
-                ));
-            }
         }
         for (id, difficulty) in &self.difficulties {
             if difficulty.selection_top_k < ARGMAX_TOP_K {
@@ -549,6 +586,52 @@ impl AiProfiles {
                 "tuning.alarm_budget_shift = {shift} is not a share"
             ));
         }
+        for stance in [
+            Stance::Growth,
+            Stance::Military,
+            Stance::Trade,
+            Stance::Faith,
+        ] {
+            let net = self.tuning.purposes.of(stance).net_income_per_turn;
+            if !net.is_finite() || net <= 0.0 {
+                return invalid(format!(
+                    "tuning.purposes.{}.net_income_per_turn = {net} is not positive",
+                    stance.as_str()
+                ));
+            }
+        }
+        if self.tuning.craft_skip_after_turns == 0 {
+            return invalid("tuning.craft_skip_after_turns must be at least 1".to_owned());
+        }
+        let llm = &self.tuning.llm;
+        let budget = DECIDE_BUDGET.as_secs_f32();
+        if !llm.reply_wait_seconds.is_finite()
+            || llm.reply_wait_seconds <= 0.0
+            || llm.reply_wait_seconds >= budget
+        {
+            return invalid(format!(
+                "tuning.llm.reply_wait_seconds = {} must be positive and under the decide budget of {budget} s",
+                llm.reply_wait_seconds
+            ));
+        }
+        if !llm.request_timeout_seconds.is_finite() || llm.request_timeout_seconds <= 0.0 {
+            return invalid(format!(
+                "tuning.llm.request_timeout_seconds = {} is not positive",
+                llm.request_timeout_seconds
+            ));
+        }
+        if !llm.temperature.is_finite() || llm.temperature < 0.0 {
+            return invalid(format!(
+                "tuning.llm.temperature = {} is not a non-negative number",
+                llm.temperature
+            ));
+        }
+        if llm.num_ctx == 0 {
+            return invalid("tuning.llm.num_ctx is 0".to_owned());
+        }
+        if llm.endpoint.trim().is_empty() || llm.model.trim().is_empty() {
+            return invalid("tuning.llm.endpoint and tuning.llm.model must be named".to_owned());
+        }
         Ok(())
     }
 }
@@ -560,13 +643,10 @@ mod tests {
     #[test]
     fn the_shipped_file_parses_validates_and_matches_its_own_schema() {
         let profiles = AiProfiles::builtin();
-        assert!(
-            profiles.profiles.len() >= 2,
-            "two shipped profiles that differ"
-        );
+        assert!(profiles.profiles.len() >= 2, "shipped profiles that differ");
         assert_ne!(
-            profiles.profile("forager").unwrap().weights,
-            profiles.profile("rover").unwrap().weights
+            profiles.profile("forager").unwrap().modifiers,
+            profiles.profile("rover").unwrap().modifiers
         );
         profiles.difficulty(DEFAULT_DIFFICULTY).unwrap();
         let schema = serde_json::to_value(schemars::schema_for!(AiProfiles)).unwrap();
@@ -578,6 +658,29 @@ mod tests {
         if let Err(errors) = outcome {
             panic!("ai_profiles.json does not match its schema: {errors:?}");
         }
+    }
+
+    #[test]
+    fn the_llm_levers_are_validated() {
+        let wait = DECIDE_BUDGET.as_secs_f32();
+        for (key, value) in [
+            ("reply_wait_seconds", serde_json::json!(wait)),
+            ("reply_wait_seconds", serde_json::json!(0.0)),
+            ("request_timeout_seconds", serde_json::json!(-1.0)),
+            ("temperature", serde_json::json!(-0.5)),
+            ("num_ctx", serde_json::json!(0)),
+            ("model", serde_json::json!(" ")),
+        ] {
+            let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
+            document["tuning"]["llm"][key] = value;
+            let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
+            assert!(
+                matches!(err, ProfileError::Invalid(ref detail) if detail.contains(key) || key == "model"),
+                "{key}: {err}"
+            );
+        }
+        let shipped = &AiProfiles::builtin().tuning.llm;
+        assert!(shipped.reply_wait_seconds < wait);
     }
 
     #[test]
@@ -606,11 +709,60 @@ mod tests {
     }
 
     #[test]
-    fn every_shipped_weight_names_a_known_key_and_a_stranger_is_refused() {
+    fn the_stances_are_validated_and_the_shipped_set_covers_every_primary_purpose() {
+        let profiles = AiProfiles::builtin();
+        assert_eq!(
+            profiles.profile("forager").unwrap().stances,
+            vec![Stance::Growth]
+        );
+        for id in ["warband", "garrison"] {
+            assert_eq!(
+                profiles.profile(id).unwrap().stances,
+                vec![Stance::Military]
+            );
+        }
+        assert_eq!(
+            profiles.profile("trader").unwrap().stances,
+            vec![Stance::Trade]
+        );
+        for stances in [
+            serde_json::json!([]),
+            serde_json::json!(["growth", "growth"]),
+        ] {
+            let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
+            document["profiles"]["forager"]["stances"] = stances;
+            let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
+            assert!(matches!(err, ProfileError::Invalid(_)), "{err}");
+        }
         let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
-        document["profiles"]["forager"]["weights"]["warlike"] = serde_json::json!(0.5);
+        document["profiles"]["forager"]["stances"] = serde_json::json!(["conquest"]);
+        assert!(matches!(
+            AiProfiles::parse(&document.to_string(), "<test>"),
+            Err(ProfileError::Parse { .. })
+        ));
+    }
+
+    #[test]
+    fn the_modifiers_and_purposes_are_validated() {
+        for (path, value) in [
+            ("reserve_turns", serde_json::json!(0.0)),
+            ("fight_odds", serde_json::json!(0.5)),
+        ] {
+            let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
+            document["profiles"]["forager"]["modifiers"][path] = value;
+            let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
+            assert!(
+                matches!(err, ProfileError::Invalid(ref detail) if detail.contains(path)),
+                "{path}: {err}"
+            );
+        }
+        let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
+        document["tuning"]["purposes"]["military"]["net_income_per_turn"] = serde_json::json!(0.0);
         let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
-        assert!(matches!(err, ProfileError::Invalid(_)), "{err}");
+        assert!(
+            matches!(err, ProfileError::Invalid(ref detail) if detail.contains("military")),
+            "{err}"
+        );
     }
 
     #[test]

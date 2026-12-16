@@ -409,7 +409,7 @@ pub fn apply_unit_attack(
     let found = own_unit(world, faction, unit)?;
     let sighted = resolve_army_target(world, faction, enemy_unit, VERB)?;
     let target = sighted.target;
-    if !(found.holds_soldiers() || found.kind == UnitKind::WarParty) {
+    if !found.can_be_sent_at_army() {
         return Err(refused(
             kind(),
             format!("{VERB}: only a Squad or a war party can be sent."),
@@ -442,16 +442,7 @@ fn retarget(
     verb: &str,
 ) -> Result<UnitApplied, CommandRefusal> {
     let phase = found.march.as_ref().map(|march| march.phase);
-    if !matches!(
-        phase,
-        Some(
-            MarchPhase::Marching
-                | MarchPhase::Assembling { .. }
-                | MarchPhase::Arrived
-                | MarchPhase::AtGates { .. }
-                | MarchPhase::Returning
-        )
-    ) {
+    if !phase.is_some_and(MarchPhase::can_be_retargeted) {
         return Err(refused(
             kind(),
             format!("{verb}: that unit is fighting or waiting on a victory order; it cannot be retargeted now."),
@@ -520,6 +511,12 @@ pub(crate) fn check_launchable(
             format!("{verb}: that unit is already away."),
         ));
     }
+    if found.station_walk.is_some() {
+        return Err(refused(
+            kind(),
+            format!("{verb}: that unit is walking to its station."),
+        ));
+    }
     let heads = squad_soldiers(world, found.id);
     if heads == 0 {
         return Err(refused(
@@ -556,11 +553,21 @@ pub(crate) fn launch_party(
     let expedition_cfg = world.resource::<ExpeditionConfigHandle>().get();
     let pack = pack_of(world, faction);
     let battle = world.resource::<CombatConfigHandle>().get();
+    // **A stationed unit sets out from where it stands**: its station band's camp, not its home's.
+    // The party still belongs to its home band: it walks home to fold back into it.
+    let station_tile = found
+        .station
+        .and_then(|station| self::band_entity(world, station))
+        .and_then(|entity| world.get::<PopulationCohort>(entity))
+        .map(|station| station.current_tile);
     let (band_pos, cohort_template) = {
-        let cohort = world
+        let mut cohort = world
             .get::<PopulationCohort>(band_entity)
             .expect("the launch checked the band has people")
             .clone();
+        if let Some(tile) = station_tile {
+            cohort.current_tile = tile;
+        }
         (tile_position(world, &cohort), cohort)
     };
     let sim = world.resource::<SimulationConfig>();

@@ -133,7 +133,8 @@ const ATTENTION_TURN_PLURAL_SUFFIX := "s"
 
 ## The Telling (docs/plan_the_telling.md): a narrative fork awaiting the player's answer.
 ##
-## CRITICAL and, uniquely, `blocking` — it is the one producer that holds the end-turn. That is a
+## CRITICAL and `blocking` — it holds the end-turn, as do the camp-gates rows (`TurnOrbController._gates_blocking_attention`,
+## an army at a camp's gates awaiting an answer); no other producer does. That is a
 ## deliberate asymmetry with every other row: a starving band is a loss you can choose to accept,
 ## but a fork is the game asking who your people ARE, and letting it scroll past unanswered is the
 ## one outcome the arc cannot afford. The out is not "ignore it" but the DEFER choice, which the
@@ -362,6 +363,9 @@ const ATTENTION_AWAITING_DETAIL_FORMAT := "%s · %s"
 const ATTENTION_TILE_FORMAT := "(%d, %d)"
 
 # Why a band is losing population — appended to the losing_population alert label.
+## **A FIGHT AT THE CAMP IS THE MOST SPECIFIC REASON** (#975), checked first: `7 of Rushford's people fell (T2)`, the band's whole loss, worded apart from
+## the Militia card's `6 fell at the gates` (the militia's share) so two counts never read as one. Its Jump opens the battle panel.
+const DECLINE_REASON_BATTLE_FORMAT := "%d of %s's people fell (%s)"
 const DECLINE_REASON_STARVING := "starving"
 ## The starving row's detail when the band came SHORT of its meal — the shortfall is what is killing
 ## people, so it is named ahead of any runway figure, with the remedy.

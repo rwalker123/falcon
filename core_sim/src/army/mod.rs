@@ -18,6 +18,7 @@ pub mod march;
 pub mod orders;
 pub mod requested;
 pub mod sighting;
+pub mod station;
 pub mod system;
 pub mod victory;
 
@@ -33,6 +34,7 @@ use crate::components::BandId;
 use crate::orders::FactionId;
 use crate::tribe::TribeId;
 
+pub use station::{station_walk_turns, StationPlan};
 pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
 /// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".
@@ -121,6 +123,23 @@ pub struct Unit {
     pub march: Option<UnitMarch>,
     /// The last battle this unit fought in (its own group's ledger), for the OOB readout.
     pub last_battle: Option<LastBattle>,
+    /// **Where it stands** when that is not its home band: the band whose camp it defends. `None` =
+    /// at home. Only a unit that holds soldiers carries one. While a walk is under way this is
+    /// where the unit stood before it set out.
+    pub station: Option<BandId>,
+    /// **A walk to a new station** under way; the unit defends no camp until it lands.
+    pub station_walk: Option<StationWalk>,
+}
+
+/// **A unit on its way to a new station**: the band whose camp it set out from, the band it is
+/// walking to, the turn it set out and the turn it arrives. Where it has got to on the map is
+/// [`StationPlan::walk_position`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StationWalk {
+    pub from: BandId,
+    pub to: BandId,
+    pub since_turn: u64,
+    pub arrives_turn: u64,
 }
 
 /// What a unit's group lost in the last battle it fought in.
@@ -169,6 +188,19 @@ impl MarchPhase {
         matches!(
             self,
             MarchPhase::Engaged | MarchPhase::AwaitingVictory { .. } | MarchPhase::Meeting { .. }
+        )
+    }
+
+    /// Whether an away unit in this phase may be pointed at a new target (`unit_attack`'s retarget):
+    /// every phase but a fight or the wait on a victory order.
+    pub fn can_be_retargeted(self) -> bool {
+        matches!(
+            self,
+            MarchPhase::Marching
+                | MarchPhase::Assembling { .. }
+                | MarchPhase::Arrived
+                | MarchPhase::AtGates { .. }
+                | MarchPhase::Returning
         )
     }
 
@@ -249,6 +281,26 @@ impl Unit {
     pub fn holds_soldiers(&self) -> bool {
         self.level == 0 && matches!(self.kind, UnitKind::Squad | UnitKind::Guard)
     }
+
+    /// **Whether this kind of unit can be sent at an army** (`unit_attack`): a unit that holds
+    /// soldiers itself, or a war party.
+    pub fn can_be_sent_at_army(&self) -> bool {
+        self.holds_soldiers() || self.kind == UnitKind::WarParty
+    }
+
+    /// **The band whose camp this unit defends right now**: its station, else its home band; `None`
+    /// while it walks to a new station or is away.
+    pub fn stands_at(&self) -> Option<BandId> {
+        if self.station_walk.is_some() || self.is_away() {
+            return None;
+        }
+        self.station.or(self.band)
+    }
+
+    /// **The band the unit stands at, or last stood at**: its station, else its home band.
+    pub fn station_or_home(&self) -> Option<BandId> {
+        self.station.or(self.band)
+    }
 }
 
 /// **Every army in the world** and the counters that name and grow them.
@@ -266,6 +318,31 @@ pub struct OrderOfBattle {
 }
 
 impl OrderOfBattle {
+    /// **The camp an enemy army stands at the gates of**: the band its march targets while it is
+    /// `AtGates`, or `Arrived` with no battle opened yet (the battle pass opens it the turn it
+    /// arrives). `None` for any other army.
+    pub fn camp_besieged_by(&self, enemy: UnitId) -> Option<BandId> {
+        let march = self.units.get(&enemy)?.march.as_ref()?;
+        matches!(
+            march.phase,
+            MarchPhase::AtGates { .. } | MarchPhase::Arrived
+        )
+        .then(|| march.target.band())
+        .flatten()
+    }
+
+    /// **The camp a chaser goes to defend**: the camp besieged by the army it chases
+    /// ([`Self::camp_besieged_by`]). A unit that stands at that camp (its station, else
+    /// its home band: [`Unit::station_or_home`]) is exempt: it is the garrison, and sent at the army
+    /// it sorties and fights it in the open. The caller checks the camp is of the chaser's own
+    /// people.
+    pub fn camp_besieged_by_target_of(&self, chaser: UnitId) -> Option<BandId> {
+        let unit = self.units.get(&chaser)?;
+        let enemy = unit.march.as_ref()?.target.army_unit()?;
+        self.camp_besieged_by(enemy)
+            .filter(|camp| unit.station_or_home() != Some(*camp))
+    }
+
     /// Hand out the next unit id.
     pub fn mint(&mut self) -> UnitId {
         let id = self.next_id.max(FIRST_UNIT_ID);
@@ -320,6 +397,25 @@ impl OrderOfBattle {
         self.units
             .values()
             .filter(|unit| unit.holds_soldiers() && unit.band == Some(band) && !unit.is_away())
+            .map(|unit| unit.id)
+            .collect()
+    }
+
+    /// **The soldier-holding units that defend `band`'s camp**, in id order: not away, not walking,
+    /// standing there (their station, else their home band). What the camp musters.
+    pub fn stationed_squads(&self, band: BandId) -> Vec<UnitId> {
+        self.units
+            .values()
+            .filter(|unit| unit.holds_soldiers() && unit.stands_at() == Some(band))
+            .map(|unit| unit.id)
+            .collect()
+    }
+
+    /// **The soldier-holding units at or under `id`** (itself when it holds soldiers), in id order.
+    pub fn soldier_units_under(&self, id: UnitId) -> Vec<UnitId> {
+        self.units
+            .values()
+            .filter(|unit| unit.holds_soldiers() && self.is_within(unit.id, id))
             .map(|unit| unit.id)
             .collect()
     }
@@ -411,9 +507,9 @@ impl OrderOfBattle {
     }
 
     /// **The unit whose orders a camp musters its soldiers with**: the lowest unit containing every
-    /// Squad homed there and at home (one Squad: itself). `None` for a band with no home Squad.
+    /// Squad standing there (one Squad: itself). `None` for a band with no home Squad.
     pub fn camp_unit(&self, band: BandId) -> Option<UnitId> {
-        let squads = self.home_squads(band);
+        let squads = self.stationed_squads(band);
         let (&first, rest) = squads.split_first()?;
         let mut common = first;
         for squad in rest {

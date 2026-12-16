@@ -357,6 +357,7 @@ pub(crate) struct SeatPublishState {
     sighted_armies: Whole<Vec<SightedArmyState>>,
     occupations: Whole<Vec<OccupationState>>,
     army_learning: Whole<ArmyLearningState>,
+    station_walks: Whole<Vec<StationWalkState>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -741,6 +742,7 @@ struct CampaignParts {
     sighted_armies: Option<Vec<SightedArmyState>>,
     occupations: Option<Vec<OccupationState>>,
     army_learning: Option<ArmyLearningState>,
+    station_walks: Option<Vec<StationWalkState>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -779,6 +781,7 @@ struct CampaignBaselines<'a> {
     sighted_armies: &'a mut Whole<Vec<SightedArmyState>>,
     occupations: &'a mut Whole<Vec<OccupationState>>,
     army_learning: &'a mut Whole<ArmyLearningState>,
+    station_walks: &'a mut Whole<Vec<StationWalkState>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -836,6 +839,7 @@ fn diff_campaign(
         sighted_armies: diff_whole(baseline.sighted_armies, &snapshot.sighted_armies, write),
         occupations: diff_whole(baseline.occupations, &snapshot.occupations, write),
         army_learning: diff_whole(baseline.army_learning, &snapshot.army_learning, write),
+        station_walks: diff_whole(baseline.station_walks, &snapshot.station_walks, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1074,6 +1078,7 @@ impl SeatPublishState {
             sighted_armies: Whole::default(),
             occupations: Whole::default(),
             army_learning: Whole::default(),
+            station_walks: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1255,6 +1260,7 @@ impl SeatPublishState {
             sighted_armies,
             occupations,
             army_learning,
+            station_walks,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1388,6 +1394,7 @@ impl SeatPublishState {
                             sighted_armies,
                             occupations,
                             army_learning,
+                            station_walks,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1510,6 +1517,7 @@ impl SeatPublishState {
             sighted_armies: campaign_parts.sighted_armies,
             occupations: campaign_parts.occupations,
             army_learning: campaign_parts.army_learning,
+            station_walks: campaign_parts.station_walks,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1731,6 +1739,8 @@ impl SeatPublishState {
         self.occupations.reset(entry.snapshot.occupations.clone());
         self.army_learning
             .reset(entry.snapshot.army_learning.clone());
+        self.station_walks
+            .reset(entry.snapshot.station_walks.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -1978,6 +1988,7 @@ impl SeatPublishState {
             sighted_armies: None,
             occupations: None,
             army_learning: None,
+            station_walks: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2140,6 +2151,7 @@ impl SeatPublishState {
             sighted_armies: None,
             occupations: None,
             army_learning: None,
+            station_walks: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2286,6 +2298,7 @@ impl SeatPublishState {
             sighted_armies: None,
             occupations: None,
             army_learning: None,
+            station_walks: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -3328,6 +3341,7 @@ pub fn capture_snapshot(
             // second axis the one wayfinding item lifts.
             equipped_expedition_sight_range: expedition_cfg.observe_sight_range as f32,
             battle: &combat_config.battle,
+            tuning: combat_config.tuning(),
         };
         // **The crafting readout's config half, resolved ONCE for the capture.** `craftOffers` is
         // bands × recipes, and everything that is a function of the recipe alone — its group, its bench
@@ -3496,6 +3510,48 @@ pub fn capture_snapshot(
             &demographics_config,
             &supply_network_cfg,
         );
+        // **What each of the viewer's camps fields**: the soldiers standing there wherever their home
+        // is, armed from their home shelves (`battle::garrison`), the army the Warrior card previews.
+        let garrisons: std::collections::BTreeMap<BandId, crate::battle::garrison::Force> = {
+            {
+                let oob = order_of_battle.as_deref();
+                let mut homes = crate::battle::garrison::Homes::default();
+                let mut shelves: std::collections::BTreeMap<
+                    BandId,
+                    Vec<crate::battle::muster::Weapon>,
+                > = std::collections::BTreeMap::new();
+                for (_, cohort, allocation, _, expedition, band_id, _, gear, ..) in
+                    populations.iter()
+                {
+                    let (Some(id), Some(allocation)) = (band_id, allocation) else {
+                        continue;
+                    };
+                    if cohort.faction != viewer || expedition.is_some() {
+                        continue;
+                    }
+                    let row = allocation.workers_on(&crate::components::LaborTarget::Warrior);
+                    homes.push(*id, row, cohort.fighting_warriors(row));
+                    if let Some(gear) = gear {
+                        shelves.insert(
+                            *id,
+                            crate::battle::camp_weapons(&equipment_config, gear, allocation),
+                        );
+                    }
+                }
+                let deployed = crate::battle::garrison::deployment(oob, &homes);
+                let shelf = |band: BandId| shelves.get(&band).cloned().unwrap_or_default();
+                homes
+                    .row
+                    .keys()
+                    .map(|id| {
+                        (
+                            *id,
+                            crate::battle::garrison::force_at(*id, &deployed, &shelf),
+                        )
+                    })
+                    .collect()
+            }
+        };
         let mut population_states: Vec<PopulationCohortState> = populations
             .iter()
             .filter_map(
@@ -3739,8 +3795,13 @@ pub fn capture_snapshot(
                             .to_string(),
                         _ => String::new(),
                     };
+                    let garrison = match (expedition.is_none(), band_id) {
+                        (true, Some(band)) => garrisons.get(band).cloned(),
+                        _ => None,
+                    };
                     Some(population_state(PopulationStateInputs {
                         camp_orders,
+                        garrison,
                         levy_government,
                         chief_proposals,
                         spoilage,
@@ -4523,6 +4584,25 @@ pub fn capture_snapshot(
                     .filter(|(_, cohort, ..)| cohort.faction == viewer)
                     .filter_map(|(_, _, _, _, _, band_id, _, _, _, _)| band_id.copied())
                     .collect();
+                // Every camp band's people, name and tile, for naming the camp side and placing it.
+                let camps: std::collections::BTreeMap<BandId, crate::snapshot::battles::CampInfo> =
+                    populations
+                        .iter()
+                        .filter_map(|(_, cohort, _, _, _, band_id, band_name, ..)| {
+                            let band = *band_id?;
+                            Some((
+                                band,
+                                crate::snapshot::battles::CampInfo {
+                                    faction: cohort.faction,
+                                    name: band_name.map(|n| n.0.clone()).unwrap_or_default(),
+                                    tile: tile_positions
+                                        .get(&cohort.current_tile.to_bits())
+                                        .copied(),
+                                },
+                            ))
+                        })
+                        .collect();
+                let visible = |tile: UVec2| foreign_band_is_visible(Some(tile));
                 // The attacking units' names, whichever people they belong to.
                 let unit_names = order_of_battle
                     .as_deref()
@@ -4551,8 +4631,13 @@ pub fn capture_snapshot(
                     &crate::snapshot::battles::BattleViewer {
                         faction: viewer,
                         own_bands: &own_bands,
+                        camps: &camps,
+                        visible: &visible,
                         oob: order_of_battle.as_deref(),
                         unit_names: &unit_names,
+                        person: creatures.get().person(),
+                        tuning: &combat_config.tuning(),
+                        fauna: Some(&fauna_config),
                     },
                     &combat_config.battle,
                 )
@@ -4619,13 +4704,37 @@ pub fn capture_snapshot(
                         size_low: army.size_low,
                         size_high: army.size_high,
                         certainty: army.certainty,
-                        weapons: army
-                            .weapons
+                        weapons: {
+                            let mut by_item: std::collections::BTreeMap<&str, u32> =
+                                std::collections::BTreeMap::new();
+                            for held in &army.weapons {
+                                *by_item.entry(held.item.as_str()).or_default() += held.count;
+                            }
+                            by_item
+                                .into_iter()
+                                .map(|(item, count)| sim_runtime::SightedWeaponState {
+                                    item: item.to_string(),
+                                    name: equipment_config.item_display_name(item).to_string(),
+                                    count,
+                                })
+                                .collect()
+                        },
+                        has_strength: army.weapons_seen_turn.is_some(),
+                        strength_low: army.strength_low,
+                        strength_high: army.strength_high,
+                        has_readiness: army.wounded_seen_turn.is_some(),
+                        readiness: army.readiness,
+                        readiness_word: army.readiness_word.clone(),
+                        fatigue: army.fatigue,
+                        made_out: army.made_out,
+                        chain: army
+                            .chain
                             .iter()
-                            .map(|(item, count)| sim_runtime::SightedWeaponState {
-                                item: item.clone(),
-                                name: equipment_config.item_display_name(item).to_string(),
-                                count: *count,
+                            .map(|leader| sim_runtime::SightedLeaderState {
+                                unit: leader.unit.0,
+                                name: leader.name.clone(),
+                                level: leader.level,
+                                level_word: leader.level_word.clone(),
                             })
                             .collect(),
                         has_weapons: army.weapons_seen_turn.is_some(),
@@ -4648,6 +4757,27 @@ pub fn capture_snapshot(
                     .collect()
             })
             .unwrap_or_default();
+        // **WHERE A STATION WALK IS TIMED**: the turn, the map and each own camp's tile.
+        let station_plan = crate::army::StationPlan {
+            tick: tick.0,
+            tiles: populations
+                .iter()
+                .filter(|(_, cohort, _, _, expedition, band_id, ..)| {
+                    cohort.faction == viewer && expedition.is_none() && band_id.is_some()
+                })
+                .filter_map(|(_, cohort, _, _, _, band_id, ..)| {
+                    Some((
+                        *band_id?,
+                        tile_positions
+                            .get(&cohort.current_tile.to_bits())
+                            .copied()?,
+                    ))
+                })
+                .collect(),
+            grid_width: config.grid_size.x,
+            wrap: config.map_topology.wrap_horizontal,
+            tiles_per_turn: labor_config.band_move_tiles_per_turn,
+        };
         // **THE VIEWER'S OWN ARMY** - the order of battle of the viewer's faction only.
         let army_states = order_of_battle
             .as_deref()
@@ -4692,6 +4822,15 @@ pub fn capture_snapshot(
                                                         wear,
                                                         allocation,
                                                     ),
+                                                )
+                                            })
+                                            .unwrap_or_default(),
+                                        weapons: band_equipment
+                                            .map(|wear| {
+                                                crate::battle::camp_weapons(
+                                                    &equipment_config,
+                                                    wear,
+                                                    allocation,
                                                 )
                                             })
                                             .unwrap_or_default(),
@@ -4764,6 +4903,34 @@ pub fn capture_snapshot(
                             ))
                         })
                         .collect();
+                // **Each away unit's weapons**: everything its party's own pack holds.
+                let away_weapons: std::collections::BTreeMap<
+                    crate::army::UnitId,
+                    Vec<crate::battle::muster::Weapon>,
+                > = populations
+                    .iter()
+                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                    .filter_map(|(_, _, _, _, expedition, _, _, gear, ..)| {
+                        let crate::components::ExpeditionMission::Attack { unit, .. } =
+                            &expedition?.mission
+                        else {
+                            return None;
+                        };
+                        Some((
+                            *unit,
+                            gear.map(|gear| {
+                                crate::battle::system::weapons_on_hand(
+                                    &equipment_config,
+                                    gear,
+                                    &std::collections::BTreeMap::new(),
+                                )
+                            })
+                            .unwrap_or_default(),
+                        ))
+                    })
+                    .collect();
+                let army_person = creatures.get().person();
+                let army_tuning = combat_config.tuning();
                 let in_battle = battles
                     .as_deref()
                     .map(|battles| {
@@ -4786,8 +4953,25 @@ pub fn capture_snapshot(
                         in_battle: &in_battle,
                         away_at: &away_at,
                         away_wounded: &away_wounded,
+                        away_weapons: &away_weapons,
+                        person: &army_person,
+                        tuning: &army_tuning,
+                        war: &combat_config.war,
+                        station_plan: &station_plan,
                     },
                 )
+            })
+            .unwrap_or_default();
+        // **THE WALKS BETWEEN A GUARD'S MEMBER BANDS**, from the one `station_walk_turns` function.
+        let station_walk_states = order_of_battle
+            .as_deref()
+            .zip(tribes.as_deref())
+            .map(|(oob, registry)| {
+                let members = registry
+                    .iter()
+                    .map(|tribe| (tribe.id, tribe.members.clone()))
+                    .collect();
+                crate::snapshot::army::station_walk_states(oob, viewer, &members, &station_plan)
             })
             .unwrap_or_default();
         // **WHAT THE VIEWER'S PEOPLE HAS LEARNED OF UNIT SIZES.**
@@ -4798,7 +4982,7 @@ pub fn capture_snapshot(
                     .as_deref()
                     .map(|handle| handle.get())
                     .unwrap_or_default();
-                crate::snapshot::army::learning_state(oob, viewer, &army_cfg)
+                crate::snapshot::army::learning_state(oob, viewer, &army_cfg, &combat_config.war)
             })
             .unwrap_or_default();
         // **THE VIEWER'S PEOPLE'S TRADE HISTORY**, oldest first — another people's trades are theirs to
@@ -5112,6 +5296,7 @@ pub fn capture_snapshot(
             sighted_armies: sighted_states,
             occupations: occupation_states,
             army_learning: army_learning_state,
+            station_walks: station_walk_states,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

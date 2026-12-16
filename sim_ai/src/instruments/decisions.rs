@@ -59,29 +59,57 @@ pub fn command_text(payload: &CommandPayload) -> String {
     render_command_line(payload)
 }
 
-/// A specialist's goals as the plan record carries them (§3) — flat, one shape for every
-/// specialist, so the JSON is a row and not a tagged union. `Food` is the one specialist with
-/// goals today; a specialist without any has no entry.
+/// A specialist's goals as the plan record carries them (§3) — one row per specialist with
+/// goals, in the shape of that specialist's goals (untagged: a `Food` row has `net_income_per_turn`,
+/// a `War` row has `aim`). A specialist without any has no entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct GoalsRecord {
-    pub net_income_per_turn: f32,
-    pub runway_turns: f32,
-    /// The plant rung the seat is climbing toward (`wild` / `tended` / `field`).
-    pub ground_rung: String,
+#[serde(untagged)]
+pub enum GoalsRecord {
+    Food {
+        net_income_per_turn: f32,
+        runway_turns: f32,
+        /// The plant rung the seat is climbing toward (`wild` / `tended` / `field`).
+        ground_rung: String,
+    },
+    War {
+        /// `attack` or `defend`.
+        aim: String,
+        /// The band an `attack` aims at; absent for `defend`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_band: Option<u64>,
+        /// The warriors the aim needs.
+        army_wanted: u32,
+        /// The order a winning unit takes: `raid`, `raze` or `conquer`.
+        after_win: String,
+        /// Whether sighted armies are attacked (`false`: hold against them).
+        engage_armies: bool,
+        /// The odds over an army wanted before it is attacked.
+        army_odds: f32,
+    },
 }
 
 /// A plan adopted by the orchestrator (§3).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanRecord {
     pub tick: u64,
+    /// The active stances, joined by `+` (`growth+military`) — `Plan::stance_token`.
     pub stance: String,
     pub since_tick: u64,
     pub budgets: BTreeMap<String, f32>,
     pub priorities: BTreeMap<String, f32>,
+    /// The triggers in force, one sentence each; empty when the primary stances hold.
+    #[serde(default)]
+    pub triggers: Vec<String>,
     /// `default` (no goals) for the same reason `Decision::commands_text` carries it: a log
     /// written before goals existed still reads, or `read_jsonl` fails the whole run.
     #[serde(default)]
     pub goals: BTreeMap<String, GoalsRecord>,
+    /// Where the plan came from: `rules`, `llm`, `llm_alarm` (a model's plan with the
+    /// alarm shift applied) or `llm_fallback` (the rules' plan, because the model failed or was
+    /// late).
+    pub source: String,
+    /// Why this plan, in a sentence.
+    pub reason: String,
 }
 
 /// An alarm a specialist raised (§4).
@@ -90,6 +118,40 @@ pub struct AlarmRecord {
     pub tick: u64,
     pub specialist: String,
     pub alarm: String,
+}
+
+/// **One ask of the model and what became of it** (`kind: llm`, `docs/plan_ai_driver.md` §3).
+/// `tick` is the tick the ask was made; `adopted_tick` the tick its plan was adopted (a late reply's
+/// is later than `tick`; `None` when the reply changed nothing). Enough to replay the run with no
+/// network: the `prompt` and the `raw` reply are verbatim.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LlmRecord {
+    pub tick: u64,
+    pub adopted_tick: Option<u64>,
+    pub model: String,
+    /// `adopted` | `late` | `fallback` | `superseded` | `replay_miss` (`llm_live::OUTCOME_*`).
+    pub outcome: String,
+    pub latency_seconds: Option<f32>,
+    /// `timeout: …`, `http: …` or `parse: …`.
+    pub error: Option<String>,
+    /// The situation report the model read.
+    pub prompt: String,
+    /// The reply text, when one arrived.
+    pub raw: Option<String>,
+    /// The planned attack's band as adopted (`0` for none), when the reply parsed.
+    pub attack_band: Option<u64>,
+    /// The army the model asked for as adopted (clamped to what the bands can raise), when the
+    /// reply parsed.
+    pub army_wanted: Option<u32>,
+    /// The order after a win the model chose (`raid` / `raze` / `conquer`), when the reply parsed.
+    pub after_win: Option<String>,
+    /// How the model meets armies (`hold` / `cautious` / `bold`), when the reply parsed.
+    pub engage: Option<String>,
+    /// The stances in force the plan adopted (their `+` token), when a plan was adopted.
+    pub stance: Option<String>,
+    /// Every value that was outside its range and was clamped.
+    pub clamped: Vec<String>,
+    pub reason: String,
 }
 
 /// One `ready` submission. Written by the turn loop, not a brain, because the loop is what
@@ -172,6 +234,7 @@ pub enum DecisionRecord {
     Link(LinkRecord),
     Demand(DemandRecord),
     IncomeSearch(IncomeSearchRecord),
+    Llm(LlmRecord),
 }
 
 /// Where a brain's records go. The loop hands one to `decide`; a brain that has nothing to record
@@ -234,18 +297,45 @@ mod tests {
             }),
             DecisionRecord::Plan(PlanRecord {
                 tick: A_TICK,
-                stance: "settle".into(),
+                stance: "growth+military".into(),
                 since_tick: A_TICK - 1,
                 budgets: BTreeMap::from([("food".to_owned(), 3.0)]),
                 priorities: BTreeMap::from([("food".to_owned(), 1.0)]),
-                goals: BTreeMap::from([(
-                    "food".to_owned(),
-                    GoalsRecord {
-                        net_income_per_turn: 1.0,
-                        runway_turns: 12.0,
-                        ground_rung: "field".to_owned(),
-                    },
-                )]),
+                triggers: vec!["threat: army 41 (6 warriors) 3 hexes from band 2".to_owned()],
+                goals: BTreeMap::from([
+                    (
+                        "food".to_owned(),
+                        GoalsRecord::Food {
+                            net_income_per_turn: 1.0,
+                            runway_turns: 12.0,
+                            ground_rung: "field".to_owned(),
+                        },
+                    ),
+                    (
+                        "war".to_owned(),
+                        GoalsRecord::War {
+                            aim: "attack".to_owned(),
+                            target_band: Some(12),
+                            army_wanted: 6,
+                            after_win: "conquer".to_owned(),
+                            engage_armies: true,
+                            army_odds: 1.25,
+                        },
+                    ),
+                    (
+                        "war_defend".to_owned(),
+                        GoalsRecord::War {
+                            aim: "defend".to_owned(),
+                            target_band: None,
+                            army_wanted: 9,
+                            after_win: "raze".to_owned(),
+                            engage_armies: false,
+                            army_odds: 1.0,
+                        },
+                    ),
+                ]),
+                source: "llm".into(),
+                reason: "llm: food first".into(),
             }),
             DecisionRecord::Alarm(AlarmRecord {
                 tick: A_TICK,
@@ -273,6 +363,23 @@ mod tests {
                 fired: true,
                 ended: SEARCH_BLOCKED.into(),
                 gate: Some("room_wanted".into()),
+            }),
+            DecisionRecord::Llm(LlmRecord {
+                tick: A_TICK,
+                adopted_tick: Some(A_TICK + 2),
+                model: "qwen3.5:9b".into(),
+                outcome: "late".into(),
+                latency_seconds: Some(21.5),
+                error: None,
+                prompt: "TURN 12".into(),
+                raw: Some("{}".into()),
+                attack_band: Some(12),
+                army_wanted: Some(6),
+                after_win: Some("raze".into()),
+                engage: Some("bold".into()),
+                stance: Some("growth+military".into()),
+                clamped: vec!["goals.runway_turns 60 -> 40".into()],
+                reason: "llm: food first".into(),
             }),
         ]
     }
@@ -324,8 +431,9 @@ mod tests {
     /// `commands_text` defaults: one unreadable line fails the whole viewer page.
     #[test]
     fn a_plan_line_without_goals_parses_with_none_and_goals_are_flat() {
-        let line = r#"{"kind":"plan","tick":7,"stance":"consolidate","since_tick":7,
-            "budgets":{"food":0.75},"priorities":{"food":0.9}}"#;
+        let line = r#"{"kind":"plan","tick":7,"stance":"growth","since_tick":7,
+            "budgets":{"food":0.75},"priorities":{"food":0.9},
+            "source":"rules","reason":"growth people"}"#;
         let record: DecisionRecord = serde_json::from_str(line).expect("parses without goals");
         match record {
             DecisionRecord::Plan(plan) => assert!(plan.goals.is_empty()),
@@ -334,6 +442,14 @@ mod tests {
         let plan: serde_json::Value = serde_json::to_value(&every_record()[2]).unwrap();
         assert_eq!(plan["goals"]["food"]["ground_rung"], "field");
         assert_eq!(plan["goals"]["food"]["runway_turns"], 12.0);
+        assert_eq!(plan["goals"]["war"]["aim"], "attack");
+        assert_eq!(plan["goals"]["war"]["target_band"], 12);
+        assert_eq!(plan["goals"]["war"]["army_wanted"], 6);
+        assert!(plan["goals"]["war_defend"].get("target_band").is_none());
+        assert_eq!(
+            plan["triggers"][0],
+            "threat: army 41 (6 warriors) 3 hexes from band 2"
+        );
     }
 
     #[test]

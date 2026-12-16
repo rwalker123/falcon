@@ -14,8 +14,9 @@ use super::muster::{muster, Bare, MusterInput};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext};
 use super::surprise::{is_surprised, WorldView};
 use super::system::{
-    battle_seed, camp_muster, camp_weapons, end_battle, line, weapons_on_hand, BattleConfigs, Camp,
-    CampParts, TurnTotals,
+    army_skill_mix, battle_seed, camp_muster, credit_army_skill, end_battle, garrison_of, line,
+    record_last_camp_battle, round_tally, scaled_skill_change, settle_camp, weapons_on_hand,
+    BattleConfigs, Camp, CampParts, Settle, TurnTotals,
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
@@ -27,6 +28,7 @@ use crate::components::{
     ResidentBand, Tile,
 };
 use crate::equipment_config::WearQuantum;
+use crate::grid_utils::hex_distance_wrapped;
 use crate::movement::MovementGrid;
 use crate::orders::FactionId;
 use crate::resources::{CommandEventEntry, CommandEventKind, CommandEventLog};
@@ -119,11 +121,13 @@ pub(super) fn resolve_unit_battles(
     for (camp_id, camp_entity) in camps {
         // ---- Opening ----
         if battles.at_camp(camp_id).is_none() {
-            let Ok((_, _, cohort, alloc, camp_gear)) = bands.get_mut(camp_entity) else {
+            let force = garrison_of(camp_id, Some(&*oob), bands, &equipment);
+            let Ok((_, _, cohort, alloc, _)) = bands.get_mut(camp_entity) else {
                 continue;
             };
             let camp_faction = cohort.faction;
-            let camp = Camp::of(&cohort, &alloc);
+            let camp_tile = cohort.current_tile;
+            let camp = Camp::of(&cohort, &alloc).garrisoned(&force);
             if camp.working <= 0.0 {
                 continue;
             }
@@ -151,10 +155,7 @@ pub(super) fn resolve_unit_battles(
                 .map(|(id, _)| *id)
                 .collect();
 
-            let weapons = camp_gear
-                .as_deref()
-                .map(|wear| camp_weapons(&equipment, wear, &alloc))
-                .unwrap_or_default();
+            let weapons = force.weapons.clone();
             let mustered = camp_muster(
                 &camp,
                 &alloc,
@@ -201,6 +202,69 @@ pub(super) fn resolve_unit_battles(
                     party_tiles.push(tile.position);
                 }
             }
+            // **The camp's own people's units in place at the camp for this army** (they walked
+            // there to defend it, `war::advance_war`) stand with the camp from the first round, each
+            // as its own Unit group on the defending side.
+            let camp_at = tiles.get(camp_tile).map(|t| t.position).ok();
+            let assault_radius = combat.war.assault_radius;
+            let reliefs: Vec<UnitId> = oob
+                .units
+                .values()
+                .filter(|unit| unit.faction == camp_faction && party_of.contains_key(&unit.id))
+                .filter(|unit| {
+                    unit.march
+                        .as_ref()
+                        .is_some_and(|march| march.phase == MarchPhase::Arrived)
+                        && oob.camp_besieged_by_target_of(unit.id) == Some(camp_id)
+                        && unit
+                            .march
+                            .as_ref()
+                            .and_then(|march| march.target.army_unit())
+                            .is_some_and(|target| joining.contains(&target))
+                })
+                .filter(|unit| {
+                    let at = parties
+                        .get_mut(party_of[&unit.id])
+                        .ok()
+                        .and_then(|(_, _, cohort, _)| tiles.get(cohort.current_tile).ok())
+                        .map(|t| t.position);
+                    at.zip(camp_at).is_some_and(|(at, camp)| {
+                        hex_distance_wrapped(at, camp, pass.grid.width, pass.grid.wrap)
+                            <= assault_radius
+                    })
+                })
+                .map(|unit| unit.id)
+                .collect();
+            for unit in &reliefs {
+                let Ok((_, _, party_cohort, party_gear)) = parties.get_mut(party_of[unit]) else {
+                    continue;
+                };
+                let weapons = party_gear
+                    .as_deref()
+                    .map(|wear| weapons_on_hand(&equipment, wear, &BTreeMap::new()))
+                    .unwrap_or_default();
+                let orders = oob.effective_orders(*unit, &combat.battle).0;
+                let mut group = muster(&MusterInput {
+                    warriors: party_cohort.fight_pool() as f32,
+                    defence_share: orders.defence_share,
+                    workers_in_camp: 0.0,
+                    militia: 0.0,
+                    weapons: &weapons,
+                    bare: Bare {
+                        attack: person.attack,
+                        defense: person.defense,
+                    },
+                    army_order: GroupOrder::Hold,
+                    front: orders.front,
+                    pursuit: orders.pursue,
+                    battle: &combat.battle,
+                })
+                .army;
+                group.kind = GroupKind::Unit;
+                group.unit = Some(*unit);
+                group.holds_side = true;
+                groups.push(group);
+            }
             // A marching party has no turn-before position: it is unseen unless the camp's people
             // had one of its tiles in sight.
             let surprised = is_surprised(
@@ -222,9 +286,22 @@ pub(super) fn resolve_unit_battles(
             if let Some(opened) = battles.by_id.get_mut(&id) {
                 opened.surprise.defence = surprised;
             }
-            for unit in &joining {
+            for unit in joining.iter().chain(&reliefs) {
                 if let Some(march) = oob.units.get_mut(unit).and_then(|u| u.march.as_mut()) {
                     march.phase = MarchPhase::Engaged;
+                }
+            }
+            if !reliefs.is_empty() {
+                if let Some(at) = camp_at {
+                    super::field::announce(
+                        tick,
+                        event_log,
+                        oob,
+                        id,
+                        at,
+                        &reliefs,
+                        "A relieving force stands with the camp from the first round",
+                    );
                 }
             }
             let detail = format!(
@@ -352,6 +429,7 @@ fn fight_camp(
             None => group.broken = true,
         }
     }
+    let force = garrison_of(camp_id, Some(&*oob), bands, equipment);
     let (camp_faction, camp_pos, camp) = {
         let Ok((_, _, cohort, alloc, _)) = bands.get_mut(camp_entity) else {
             return;
@@ -359,7 +437,11 @@ fn fight_camp(
         let Ok(pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
             return;
         };
-        (cohort.faction, pos, Camp::of(&cohort, &alloc))
+        (
+            cohort.faction,
+            pos,
+            Camp::of(&cohort, &alloc).garrisoned(&force),
+        )
     };
     let attackers_fighting = battle
         .groups
@@ -408,52 +490,49 @@ fn fight_camp(
                 .map_or(camp_entity, |(_, expedition, ..)| expedition.home_band)
         })
         .collect();
-    for (f, home) in fielded.iter().zip(&homes) {
-        battle.groups[f.index].skill = bands
-            .get_mut(*home)
-            .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
-    }
+    let unit_before: Vec<f32> = fielded
+        .iter()
+        .zip(&homes)
+        .map(|(f, home)| {
+            let skill = bands
+                .get_mut(*home)
+                .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
+            battle.groups[f.index].skill = skill;
+            skill
+        })
+        .collect();
     // The camp side: skill in, the rounds, casualties and weapon wear.
+    let army_before = army_skill_mix(bands, camp_id, &force);
     let reports;
+    let camp_totals;
     {
-        let Ok((_, _, mut cohort, mut alloc, mut camp_gear)) = bands.get_mut(camp_entity) else {
+        let Ok((_, _, _, mut alloc, _)) = bands.get_mut(camp_entity) else {
             return;
         };
-        alloc.skill.settle_headcount(camp.warriors);
         for group in &mut battle.groups {
             match group.kind {
-                GroupKind::Army => group.skill = alloc.skill.army,
+                GroupKind::Army => group.skill = army_before,
                 GroupKind::Militia => group.skill = alloc.skill.militia,
                 GroupKind::Pack | GroupKind::Unit => {}
             }
         }
         reports = fight_turn(battle, &ctx);
+        let mut army_after = army_before;
         for group in &battle.groups {
             match group.kind {
-                GroupKind::Army => alloc.skill.army = group.skill,
+                GroupKind::Army => army_after = group.skill,
                 GroupKind::Militia => alloc.skill.militia = group.skill,
                 GroupKind::Pack | GroupKind::Unit => {}
             }
         }
-        let totals = TurnTotals::of(&reports);
-        if let Some(wear) = camp_gear.as_mut() {
-            for tally in reports
-                .iter()
-                .flat_map(|report| &report.strikes)
-                .filter(|t| t.group != GroupKind::Unit)
-            {
-                if let Some(item) = tally.weapon.as_deref() {
-                    wear.wear_item(equipment, item, WearQuantum::Strike, tally.strikes);
-                }
-            }
-        }
-        let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
-        cohort.apply_wounded(
-            scalar_from_f32(totals.people_wounded),
-            scalar_from_f32(totals.army_wounded),
-            crate::wounds::wound_clock(combat.war.wound_heal_turns),
+        credit_army_skill(
+            bands,
+            camp_id,
+            &force,
+            army_after - army_before,
+            combat.battle.skill_max,
         );
-        belief.credit_deaths(camp_pos, died.to_f32(), belief_cfg);
+        let totals = TurnTotals::of(&reports);
         // Warriors lost at the camp shake the band (`war.warrior_lost_morale_shock` each).
         let warriors_lost: f32 = reports
             .iter()
@@ -461,8 +540,34 @@ fn fight_camp(
             .filter(|loss| loss.kind == GroupKind::Army)
             .map(|loss| loss.killed)
             .sum();
-        cohort.pending_war_shock +=
-            scalar_from_f32(warriors_lost * combat.war.warrior_lost_morale_shock);
+        if let Ok((_, _, mut cohort, _, _)) = bands.get_mut(camp_entity) {
+            cohort.pending_war_shock +=
+                scalar_from_f32(warriors_lost * combat.war.warrior_lost_morale_shock);
+        }
+        settle_camp(
+            bands,
+            camp_id,
+            &force,
+            &reports,
+            &totals,
+            &Settle {
+                equipment,
+                belief: belief_cfg,
+                wound_turns: combat.war.wound_heal_turns,
+                camp_pos,
+            },
+            belief,
+        );
+        // Record the camp's last battle on its own cohort (#975), after the casualties settle.
+        if let Ok((_, _, mut cohort, _, _)) = bands.get_mut(camp_entity) {
+            record_last_camp_battle(
+                &mut cohort,
+                battle,
+                tick,
+                totals.people_wounded > 0.0,
+                &combat.war,
+            );
+        }
         event_log.push(line(
             tick,
             CommandEventKind::BattleRound,
@@ -473,20 +578,25 @@ fn fight_camp(
                 totals.people_killed.round() as u32
             ),
             format!(
-                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3}",
+                "band={} battle={} rounds={} {}",
                 camp_id.0,
                 battle_id.0,
                 reports.len(),
-                totals.people_killed,
-                totals.people_wounded,
-                totals.hidden_killed,
+                round_tally(totals.people_killed, totals.people_wounded, totals.theirs()),
             ),
         ));
+        camp_totals = totals;
     }
     // Skill out, and each unit group's dead and worn weapons come off its own party.
-    for (f, home) in fielded.iter().zip(&homes) {
-        if let Ok((_, _, _, mut alloc, _)) = bands.get_mut(*home) {
-            alloc.skill.army = battle.groups[f.index].skill;
+    // One line per attacking people, summing its groups: (killed, wounded) by people.
+    let mut march_losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();
+    for ((f, home), before) in fielded.iter().zip(&homes).zip(&unit_before) {
+        // Only the party fought: its band's skill moves by the party's share of the band's army.
+        if let Ok((_, _, cohort, mut alloc, _)) = bands.get_mut(*home) {
+            let raised = cohort.fighting_warriors(alloc.workers_on(&crate::LaborTarget::Warrior));
+            let change = battle.groups[f.index].skill - *before;
+            let share = scaled_skill_change(change, battle.groups[f.index].start_count, raised);
+            alloc.skill.army = (*before + share).clamp(0.0, combat.battle.skill_max);
         }
         let killed: f32 = reports
             .iter()
@@ -528,14 +638,26 @@ fn fight_camp(
             }
         }
         let own_people = oob.units.get(&f.unit).map_or(people, |u| u.faction);
+        let entry = march_losses.entry(own_people).or_default();
+        entry.0 += killed;
+        entry.1 += hurt;
+    }
+    for (own_people, (killed, wounded)) in march_losses {
         event_log.push(attacker_line(
             tick,
             CommandEventKind::BattleRound,
             own_people,
             format!("{} of the march fell at the camp", killed.round() as u32),
             format!(
-                "band={} battle={} unit={} killed={:.3}",
-                camp_id.0, battle_id.0, f.unit.0, killed
+                "band={} battle={} rounds={} {}",
+                camp_id.0,
+                battle_id.0,
+                reports.len(),
+                round_tally(
+                    killed,
+                    wounded,
+                    (camp_totals.people_killed, camp_totals.people_wounded)
+                )
             ),
         ));
     }

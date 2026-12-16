@@ -88,6 +88,11 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   inspector is not mounted on the tribe page.
 - Shared works: one row per `tribe_works` entry: branch label and `(x, y)`; the target rung (or the standing one when
   `target_rung` is empty); `handed to Greyfen` / `handed to Greyfen, then Pinewold` with the worker count; a `✕ Stop`.
+- The Guard box (#983) says where the guard STANDS and never lists units: `<N> soldiers[ in <k> units]` with `at <band>` /
+  `at <n> bands` (wards for a city) from `ArmyStation.where_of`, a unit away reading its status line in amber as before,
+  and an amber `GuardWalking` line (`<k> unit(s) walking to a new station`). Each Defence box counts the soldiers STANDING
+  in the camp (the cohort's `stationed_soldiers`, whatever their home band), and when none stand there but a unit walks to
+  it, amber `<unit> on the way · N turns` replaces `no soldiers`. Stationing itself is done only in the order of battle.
 
 ## The `Band:` picker (tile card)
 

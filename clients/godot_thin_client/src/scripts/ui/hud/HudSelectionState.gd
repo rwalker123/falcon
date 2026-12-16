@@ -20,12 +20,15 @@ const SUBJECT_UNIT := "unit"
 const SUBJECT_HERD := "herd"
 ## Another people's sighted army: a read-only card in the drawer.
 const SUBJECT_ARMY := "army"
+## A battle held on this hex (`BattleController.battles_on_tile` row): the land card stays, the battle's panel is open.
+const SUBJECT_BATTLE := "battle"
 
 var _selected_tile_info: Dictionary = {}
 var _selected_unit: Dictionary = {}
 var _selected_herd: Dictionary = {}
 var _selected_subject: String = SUBJECT_LAND
 var _selected_army: Dictionary = {}
+var _selected_battle: Dictionary = {}
 # The assembled Occupants roster for the current hex (full unit markers + herd dicts).
 var _roster_units: Array = []
 var _roster_herds: Array = []
@@ -50,6 +53,13 @@ func army() -> Dictionary:
 
 func has_army() -> bool:
 	return not _selected_army.is_empty()
+
+## The battle row the battle subject shows (`{id, title}`), `{}` when none is lit.
+func battle() -> Dictionary:
+	return _selected_battle
+
+func has_battle() -> bool:
+	return not _selected_battle.is_empty()
 
 func subject() -> String:
 	return _selected_subject
@@ -79,6 +89,7 @@ func is_land() -> bool:
 func select_tile(tile: Dictionary) -> void:
 	_selected_tile_info = tile
 	_selected_army = {}
+	_selected_battle = {}
 	_selected_unit = {}
 	_selected_herd = {}
 	_selected_subject = SUBJECT_LAND
@@ -95,6 +106,7 @@ func set_tile_info(tile: Dictionary) -> void:
 func select_unit(u: Dictionary) -> void:
 	_selected_unit = u
 	_selected_army = {}
+	_selected_battle = {}
 	_selected_herd = {}
 	_selected_subject = SUBJECT_UNIT
 	changed.emit(&"unit")
@@ -103,6 +115,7 @@ func select_unit(u: Dictionary) -> void:
 func select_herd(h: Dictionary) -> void:
 	_selected_herd = h
 	_selected_army = {}
+	_selected_battle = {}
 	_selected_unit = {}
 	_selected_subject = SUBJECT_HERD
 	changed.emit(&"herd")
@@ -111,6 +124,7 @@ func select_herd(h: Dictionary) -> void:
 ## the LAND drawer, but KEEP the tile — unlike `select_tile`, no new hex was picked.
 func select_land() -> void:
 	_selected_army = {}
+	_selected_battle = {}
 	_selected_unit = {}
 	_selected_herd = {}
 	_selected_subject = SUBJECT_LAND
@@ -119,10 +133,20 @@ func select_land() -> void:
 ## A sighted army is the lit subject: drop any band and herd, light the ARMY drawer.
 func select_army(a: Dictionary) -> void:
 	_selected_army = a
+	_selected_battle = {}
 	_selected_unit = {}
 	_selected_herd = {}
 	_selected_subject = SUBJECT_ARMY
 	changed.emit(&"army")
+
+## A battle held on the hex is the lit subject: drop any band, herd and army, light the BATTLE row (the drawer keeps the land).
+func select_battle(b: Dictionary) -> void:
+	_selected_battle = b
+	_selected_army = {}
+	_selected_unit = {}
+	_selected_herd = {}
+	_selected_subject = SUBJECT_BATTLE
+	changed.emit(&"battle")
 
 func set_subject(kind: String) -> void:
 	_selected_subject = kind
@@ -139,6 +163,7 @@ func note_choice_tile(tile: Vector2i) -> void:
 
 func clear() -> void:
 	_selected_army = {}
+	_selected_battle = {}
 	_selected_tile_info = {}
 	_selected_unit = {}
 	_selected_herd = {}

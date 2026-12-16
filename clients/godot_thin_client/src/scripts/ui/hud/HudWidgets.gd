@@ -775,23 +775,104 @@ static func make_zone_block() -> VBoxContainer:
     block.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     return block
 
-## Wrap a zone column in the plain `Control` the panel parents into its fixed-size zone host (the host
-## reports no minimum size, so the content must anchor itself — see BandCityPanel `_make_zone_host`).
-static func wrap_zone(content: VBoxContainer) -> Control:
-    var host := Control.new()
-    host.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    host.add_child(content)
-    content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    return host
-
 ## Detach-then-free a container's children. `queue_free` alone leaves them parented for the rest of
 ## the frame, so a rebuild-in-place (the work zone's re-page) would briefly stack old rows under new.
 static func clear_children(node: Node) -> void:
     for child in node.get_children():
         node.remove_child(child)
         child.queue_free()
+
+## Meta that keeps a plain `VBoxContainer` whole as ONE flow block (`add_flow` would otherwise descend into it): a container
+## something else holds a reference to and anchors against (the Trade popover's column).
+const FLOW_ATOMIC_META := &"flow_atomic"
+
+## **MOVE A BUILT TREE INTO A ZONE COLUMN AS FLOW BLOCKS.** Descends through every plain `VBoxContainer` (a section, a rows
+## box - containers that only stack) and makes every other control a block of its own, so a list is rows in the flow and
+## never one block. The first block of each descended container keeps with the next (a head stays with its first row).
+## The emptied husks are freed. A stack that is not `_is_flow_stack` (it carries meta or `FLOW_ATOMIC_META`, or holds text of its own) is one block.
+static func add_flow(col: Control, root: Control) -> void:
+    var section := String(root.name)
+    for block in _flow_blocks(root):
+        # Which named section a block came from, so a reader (and the harness) can still tell one section's rows from the next.
+        if not section.is_empty() and not section.begins_with("@"):
+            block.set_meta(FLOW_SECTION_META, section)
+        col.add_child(block)
+
+const FLOW_SECTION_META := &"flow_section"
+
+## A plain `VBoxContainer` that only STACKS blocks: no meta (a row someone addresses carries one), no `FLOW_ATOMIC_META`, and
+## no text child of its own (a two-line row is a VBox of labels - splitting it would cut a row across two columns).
+static func _is_flow_stack(node: Control) -> bool:
+    if node.get_class() != "VBoxContainer" or node.has_meta(FLOW_ATOMIC_META) or not node.get_meta_list().is_empty():
+        return false
+    for child in node.get_children():
+        if child is Label or child is RichTextLabel:
+            return false
+    return true
+
+static func _flow_blocks(root: Control) -> Array[Control]:
+    var out: Array[Control] = []
+    if root.get_parent() != null:
+        root.get_parent().remove_child(root)
+    if not _is_flow_stack(root):
+        out.append(root)
+        return out
+    for child in root.get_children():
+        if child is Control and (child as Control).visible:
+            out.append_array(_flow_blocks(child as Control))
+    if out.size() > 1:
+        FlowColumns.keep_with_next(out[0])
+    root.queue_free()
+    return out
+
+## **A LIST IS NEVER ONE BLOCK.** Move every child of `block` (a head and its rows) up into `col` as blocks of their own, so
+## the Band/City dock's flow can carry a long list on into the next column. The first (the head) keeps with the next.
+static func flatten_into(col: Control, block: Control) -> void:
+    var first := true
+    for child in block.get_children():
+        block.remove_child(child)
+        col.add_child(child)
+        if first and child is Control:
+            FlowColumns.keep_with_next(child as Control)
+        first = false
+    block.queue_free()
+
+## Meta on a box piece: which part of its box it draws, `BOX_PIECE_*`.
+const BOX_PIECE_META := &"box_piece"
+const BOX_PIECE_ONLY := "only"
+const BOX_PIECE_FIRST := "first"
+const BOX_PIECE_MIDDLE := "middle"
+const BOX_PIECE_LAST := "last"
+
+## **A BOX AS A RUN OF PIECES** (the bottom dock, where a box may run past a column's end). `blocks` are the box's content in
+## order. With `first_is_box` the first is already a `PanelContainer` (the band box, bar and all), which takes the first
+## piece's border; every other block is wrapped in a `PanelContainer` wearing the box's side borders, the last one its
+## bottom border. Pieces after the first sit tight against the one before (`FlowColumns.TIGHT_META`) so the borders read
+## unbroken inside a column, and the first keeps with the next so a box is never cut right after its head (only the first: a run of kept pieces would be one block taller than the strip).
+## `base` is the box's own stylebox. Returns the pieces, in order.
+static func box_pieces(blocks: Array[Control], base: StyleBoxFlat, first_is_box: bool = false) -> Array[Control]:
+    var out: Array[Control] = []
+    for i in range(blocks.size()):
+        var is_first := i == 0
+        var is_last := i == blocks.size() - 1
+        var kind := BOX_PIECE_ONLY if is_first and is_last else (BOX_PIECE_FIRST if is_first \
+            else (BOX_PIECE_LAST if is_last else BOX_PIECE_MIDDLE))
+        var style := HudStyle.piece_stylebox(base, is_first, is_last)
+        var piece: PanelContainer
+        if is_first and first_is_box:
+            piece = blocks[i] as PanelContainer
+        else:
+            piece = PanelContainer.new()
+            piece.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            piece.add_child(blocks[i])
+        piece.add_theme_stylebox_override("panel", style)
+        piece.set_meta(BOX_PIECE_META, kind)
+        if is_first and not is_last:
+            FlowColumns.keep_with_next(piece)
+        if not is_first:
+            FlowColumns.tight_with_previous(piece)
+        out.append(piece)
+    return out
 
 ## A zone section head: an uppercase title on the left, a dim readout on the right, and an optional
 ## trailing `⋯` menu button. The one head vocabulary all three zones use.

@@ -450,6 +450,20 @@ impl UnseatedConnection {
         let request_id = self.next_request_id;
         self.next_request_id += 1;
         self.send(CommandPayload::Query { request_id, query })?;
+        self.await_reply(request_id, timeout)
+    }
+
+    /// Load the scenario file at `path` (a world verb, answered with a `ScenarioOp` reply on this
+    /// connection) and block for the answer.
+    pub fn load_scenario(&mut self, path: String, timeout: Duration) -> io::Result<QueryReply> {
+        let request_id = self.next_request_id;
+        self.next_request_id += 1;
+        self.send(CommandPayload::LoadScenario { request_id, path })?;
+        self.await_reply(request_id, timeout)
+    }
+
+    /// Read frames until the reply to `request_id` arrives.
+    fn await_reply(&mut self, request_id: u64, timeout: Duration) -> io::Result<QueryReply> {
         self.socket.set_read_timeout(Some(timeout))?;
         loop {
             let bytes = read_frame(&mut self.socket, MAX_PROTO_FRAME)?;

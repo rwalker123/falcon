@@ -239,6 +239,7 @@ fn spawn_the_farming_band(app: &mut App, tile: bevy::prelude::Entity, source: UV
             predators_kept_off: 0,
             last_cohesion: Default::default(),
             pending_war_shock: Default::default(),
+            last_camp_battle: None,
             wounds: Default::default(),
             last_leadership: Default::default(),
         },

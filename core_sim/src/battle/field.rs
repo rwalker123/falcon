@@ -141,6 +141,16 @@ fn open_field_battles(
     let (width, wrap) = (pass.grid.width, pass.grid.wrap);
     let near = |a: UVec2, b: UVec2| hex_distance_wrapped(a, b, width, wrap) <= radius;
     let mut free = roamers(oob, party_of, parties, tiles);
+    // A chaser of an army at the gates of its own people's camp is on its way to defend that camp
+    // (`war::advance_war`): it is no roamer, and the camp battle takes it in on the defending side.
+    let camp_owner: BTreeMap<BandId, FactionId> = bands
+        .iter()
+        .map(|(_, id, cohort, ..)| (*id, cohort.faction))
+        .collect();
+    free.retain(|r| {
+        !oob.camp_besieged_by_target_of(r.unit)
+            .is_some_and(|band| camp_owner.get(&band) == Some(&r.faction))
+    });
     let tile_of: BTreeMap<UnitId, UVec2> = free.iter().map(|r| (r.unit, r.tile)).collect();
     let position = |unit: UnitId| tile_of.get(&unit).copied();
 
@@ -433,7 +443,7 @@ fn meet(
 }
 
 /// A feed line to every people with a unit in `units`.
-fn announce(
+pub(super) fn announce(
     tick: u64,
     event_log: &mut CommandEventLog,
     oob: &OrderOfBattle,
@@ -538,6 +548,8 @@ fn fight_field(
             .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
     }
     let reports = fight_turn(battle, &ctx);
+    // One line per people, summing its groups: (killed, wounded) by people.
+    let mut losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();
     for ((index, unit, party), home) in fielded.iter().zip(&homes) {
         if let Some((_, _, _, mut alloc, _)) = home.and_then(|h| bands.get_mut(h).ok()) {
             alloc.skill.army = battle.groups[*index].skill;
@@ -569,17 +581,34 @@ fn fight_field(
             }
         }
         if let Some(people) = oob.units.get(unit).map(|u| u.faction) {
-            event_log.push(attacker_line(
-                tick,
-                CommandEventKind::BattleRound,
-                people,
-                format!("{} of the march fell in the open", killed.round() as u32),
-                format!(
-                    "battle={} field={},{} unit={} killed={:.3}",
-                    battle_id.0, site.x, site.y, unit.0, killed
-                ),
-            ));
+            let entry = losses.entry(people).or_default();
+            entry.0 += killed;
+            entry.1 += hurt;
         }
+    }
+    // Each people's other side is every other people's groups (a meeting has two).
+    let total: (f32, f32) = losses
+        .values()
+        .fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+    for (people, (killed, wounded)) in &losses {
+        event_log.push(attacker_line(
+            tick,
+            CommandEventKind::BattleRound,
+            *people,
+            format!("{} of the march fell in the open", killed.round() as u32),
+            format!(
+                "battle={} field={},{} rounds={} {}",
+                battle_id.0,
+                site.x,
+                site.y,
+                reports.len(),
+                super::system::round_tally(
+                    *killed,
+                    *wounded,
+                    (total.0 - killed, total.1 - wounded)
+                )
+            ),
+        ));
     }
     let peoples: BTreeSet<FactionId> = battle
         .groups

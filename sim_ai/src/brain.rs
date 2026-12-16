@@ -9,9 +9,9 @@
 //! |---|---|---|---|
 //! | [`PassBrain`] | none | none | emits only `ready` — the **control** |
 //! | [`ScriptedBrain`] | none | `Scripted` | pass-through — the **fixture** |
-//! | [`UtilityBrain`] | `ConstantStance` | `Food`, `Land` | the six steps — the opponent |
+//! | [`UtilityBrain`] | `RulesOrchestrator` | `Food`, `Land` | the six steps — the opponent |
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rand::rngs::StdRng;
 use sim_runtime::CommandPayload;
@@ -28,10 +28,14 @@ use crate::instruments::decisions::{
 };
 use crate::instruments::scoreboard::{COMMAND_FAILED_LABEL_SUFFIX, EVENT_TICK_LAG};
 use crate::oracle::{CrewTakeOracle, Unasked};
-use crate::orchestrator::constant::ConstantStance;
-use crate::orchestrator::{Alarm, Orchestrator, Plan, INTENT_OUTFIT, ORCHESTRATOR_ID};
+use crate::orchestrator::llm_live::LlmOrchestrator;
+use crate::orchestrator::rules::RulesOrchestrator;
+use crate::orchestrator::{
+    Alarm, Orchestrator, OrchestratorKind, Plan, INTENT_OUTFIT, ORCHESTRATOR_ID,
+};
 use crate::orders::release_chief_rows;
 use crate::profile::{AiProfile, AiProfiles, Difficulty, ProfileError, Tuning};
+use crate::specialists::craft::Craft;
 use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
@@ -127,6 +131,8 @@ pub enum BrainError {
         "`{0}` is not a specialist that can be disabled; the roster is {DISABLEABLE_SPECIALISTS:?}"
     )]
     NoSuchSpecialist(String),
+    #[error("--llm-replay could not be read: {0}")]
+    LlmReplay(String),
 }
 
 /// The layered shape: orchestrator → specialists → arbiter, over one memory and one board.
@@ -277,14 +283,21 @@ impl Composite {
         let tick = view.tick();
         let alarms = self.memory.take_alarms();
         if let Some(orchestrator) = self.orchestrator.as_mut() {
-            if let Some(plan) = orchestrator.plan(view, &self.memory, &self.profile, &alarms) {
+            let planned = orchestrator.plan(view, &self.memory, &self.profile, &alarms);
+            for record in orchestrator.drain_records() {
+                sink.record(record);
+            }
+            if let Some(plan) = planned {
                 sink.record(DecisionRecord::Plan(PlanRecord {
                     tick,
-                    stance: plan.stance.as_str().to_owned(),
+                    stance: plan.stance_token(),
                     since_tick: plan.since_turn,
                     budgets: plan.budgets_record(),
                     priorities: plan.priorities_record(),
+                    triggers: plan.triggers.clone(),
                     goals: plan.goals_record(),
+                    source: plan.source.to_owned(),
+                    reason: plan.reason.clone(),
                 }));
                 self.plan = Some(plan);
             }
@@ -510,17 +523,63 @@ impl ScriptedBrain {
     }
 }
 
-/// The opponent: `ConstantStance`, `Food`, `Land`, the six-step arbiter.
+/// **Which orchestrator a utility seat plays under**, and the model-server overrides the LLM one
+/// takes (`--orchestrator`, `--llm-endpoint`, `--llm-model`, `--llm-replay`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrchestratorOptions {
+    pub kind: OrchestratorKind,
+    /// Replaces `tuning.llm.endpoint`.
+    pub llm_endpoint: Option<String>,
+    /// Replaces `tuning.llm.model`.
+    pub llm_model: Option<String>,
+    /// Answer the model's asks from this `decisions.jsonl` instead of the network.
+    pub llm_replay: Option<PathBuf>,
+}
+
+impl Default for OrchestratorOptions {
+    fn default() -> Self {
+        Self {
+            kind: OrchestratorKind::Rules,
+            llm_endpoint: None,
+            llm_model: None,
+            llm_replay: None,
+        }
+    }
+}
+
+/// The opponent: `RulesOrchestrator` (or the LLM one), `Food`, `Land`, `War`, the six-step arbiter.
 pub struct UtilityBrain;
 
 impl UtilityBrain {
-    /// The composite for `profile_id` at `difficulty_id`, minus the `disabled` specialists.
+    /// The composite for `profile_id` at `difficulty_id`, minus the `disabled` specialists, under
+    /// the rules orchestrator.
+    #[cfg(test)]
     pub fn build(
         faction: u32,
         profiles: &AiProfiles,
         profile_id: &str,
         difficulty_id: &str,
         disabled: &[String],
+    ) -> Result<Composite, BrainError> {
+        Self::build_with(
+            faction,
+            profiles,
+            profile_id,
+            difficulty_id,
+            disabled,
+            &OrchestratorOptions::default(),
+        )
+    }
+
+    /// The composite for `profile_id` at `difficulty_id`, minus the `disabled` specialists,
+    /// under the orchestrator `options` names (`build`, test-only, is this with the defaults).
+    pub fn build_with(
+        faction: u32,
+        profiles: &AiProfiles,
+        profile_id: &str,
+        difficulty_id: &str,
+        disabled: &[String],
+        options: &OrchestratorOptions,
     ) -> Result<Composite, BrainError> {
         for name in disabled {
             if !DISABLEABLE_SPECIALISTS.contains(&name.as_str()) {
@@ -532,38 +591,64 @@ impl UtilityBrain {
         let enabled = |id: SpecialistId| !disabled.iter().any(|name| name == id);
         let mut specialists: Vec<Box<dyn Specialist>> = Vec::new();
         if enabled(SPECIALIST_FOOD) {
-            specialists.push(Box::new(Food::new(
-                faction,
-                profile.food,
-                profile.weight(crate::profile::WEIGHT_FOOD_SECURITY),
-            )));
+            specialists.push(Box::new(Food::new(faction, profile.food)));
         }
         if enabled(SPECIALIST_LAND) {
             specialists.push(Box::new(Land::new(
                 faction,
                 profile.land,
-                profile.weight(crate::profile::WEIGHT_LAND_CLAIM),
+                profile.modifiers.expansionist,
             )));
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
         specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
-        // The appetite for war: always on, gated by `will_raid` at the arbiter and zeroed by the
-        // profile's `war_appetite`.
+        // A duty, always on: each band's bench auto-craft follows its food.
+        specialists.push(Box::new(Craft::new(
+            faction,
+            profile.food.runway_floor_turns,
+            profiles.tuning.craft_skip_after_turns,
+        )));
+        // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's
+        // war goals.
         specialists.push(Box::new(War::new(
             faction,
-            profile.weight(crate::profile::WEIGHT_WAR_APPETITE),
+            profile.modifiers,
             profiles.tuning.war(),
         )));
         let roster: Vec<SpecialistId> = specialists.iter().map(|s| s.id()).collect();
-        let orchestrator = ConstantStance::new(
+        let rules = RulesOrchestrator::new(
+            faction,
             &roster,
             difficulty.goal_cadence_turns,
-            profiles.tuning.alarm_budget_shift,
+            &profiles.tuning,
         );
+        let orchestrator: Box<dyn Orchestrator> = match options.kind {
+            OrchestratorKind::Rules => Box::new(rules),
+            OrchestratorKind::Llm => {
+                let mut tuning = profiles.tuning.llm.clone();
+                if let Some(endpoint) = &options.llm_endpoint {
+                    tuning.endpoint = endpoint.clone();
+                }
+                if let Some(model) = &options.llm_model {
+                    tuning.model = model.clone();
+                }
+                Box::new(
+                    LlmOrchestrator::new(
+                        rules,
+                        faction,
+                        profile_id,
+                        &tuning,
+                        options.llm_replay.as_deref(),
+                    )
+                    .map_err(|err| BrainError::LlmReplay(err.to_string()))?,
+                )
+            }
+        };
         info!(
             faction,
             profile = profile_id,
             difficulty = difficulty_id,
+            orchestrator = options.kind.as_str(),
             ?roster,
             "utility brain"
         );
@@ -572,7 +657,7 @@ impl UtilityBrain {
             profile,
             difficulty,
             &profiles.tuning,
-            Some(Box::new(orchestrator)),
+            Some(orchestrator),
             specialists,
             Arbiter::Weighing,
         ))
@@ -740,6 +825,7 @@ mod tests {
                 SPECIALIST_FOOD,
                 SPECIALIST_LAND,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::war::SPECIALIST_WAR
             ]
         );
@@ -786,6 +872,7 @@ mod tests {
             vec![
                 SPECIALIST_FOOD,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::war::SPECIALIST_WAR
             ],
             "the dealings duty is never ablated"

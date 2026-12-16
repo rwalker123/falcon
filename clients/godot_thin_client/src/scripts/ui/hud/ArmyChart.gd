@@ -140,6 +140,14 @@ func set_model(model: Dictionary) -> void:
 	_apply_view()
 	_flush_pending()
 
+## Help mode's badge for a box (`ArmyStation.help_badge`), `{}` outside help mode so the box builds no badge node.
+func _help_badge(units: Array, id: int) -> Dictionary:
+	var help: Dictionary = _model.get("help", {})
+	if help.is_empty():
+		return {}
+	return ArmyStation.help_badge(units, id, int(help.get(HudArmyVocab.HELP_BAND_KEY, 0)), _model.get("bands", {}),
+		_model.get("station_walks", []), int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))
+
 func _rebuild(units: Array, selected: int) -> void:
 	for child in _canvas.get_children():
 		if child != _lines:
@@ -164,7 +172,8 @@ func _rebuild(units: Array, selected: int) -> void:
 		var id := int(node["id"])
 		var unit: Dictionary = by_id[id]
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
-			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)))
+			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
+			ArmyStation.where_of(units, id, _model.get("bands", {})), _help_badge(units, id))
 		box.position = rect.position
 		_canvas.add_child(box)
 		_box_rects[id] = rect
@@ -367,7 +376,9 @@ func _get_tooltip(at_position: Vector2) -> String:
 			return String(_ghost_hit.get("tip", ""))
 		_:
 			var by_id := ArmyTree.index(_model.get("units", []))
-			return ArmyBox.tooltip(by_id.get(int(hit["id"]), {}), int(_model.get("turn", 0)))
+			var tip := ArmyBox.tooltip(by_id.get(int(hit["id"]), {}), int(_model.get("turn", 0)))
+			var badge := _help_badge(_model.get("units", []), int(hit["id"]))
+			return tip + "\n" + String(badge["tip"]) if bool(badge.get("show", false)) else tip
 
 ## The connector lines, drawn under the boxes.
 class ChartLines extends Control:

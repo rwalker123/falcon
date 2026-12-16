@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Militia card</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.ghost{background:#1d1812;border:1px solid #46372a;border-radius:7px;color:#f4ead7;font-family:inherit;cursor:pointer}
+.kn{flex:1;background:#f6f3ec;border:1px solid #cfc6b6;color:#2b2219;font:inherit;font-size:13px;padding:10px 8px;cursor:pointer;border-radius:4px;min-height:44px}
+.kn-on{background:#2b2219;color:#fbf3e2;border-color:#2b2219}
+.step{width:44px;height:44px;background:#f6f3ec;border:1px solid #cfc6b6;border-radius:4px;font:inherit;font-size:18px;cursor:pointer;color:#2b2219}
+.chip{display:flex;align-items:center;gap:8px;background:#2a1f17;border:1px solid #7a5a3a;border-radius:16px;padding:5px 10px;color:#f4ead7;text-decoration:none;font-size:13px;min-height:32px;box-sizing:border-box}
+.chip:hover{border-color:#e0a63c}
+</style>
+</helmet>
+<div style="width: 1320px; height: 620px; box-sizing: border-box; display: flex; font-family: 'Noto Sans', system-ui, sans-serif">
+
+<div style="width: 1030px; height: 620px; flex-shrink: 0; background: #2b2219; display: flex; align-items: flex-start; justify-content: center; padding-top: 40px; box-sizing: border-box">
+<div style="width: 460px; background: #221b15; border: 1px solid #46372a; padding: 14px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; color: #f4ead7">
+<div style="display: flex; flex-direction: column"><span style="font-size: 15px">Highmere</span><span style="font-size: 11px; color: #8d7e68">Town (41, 22)</span></div>
+<div style="display: flex; gap: 12px; font-size: 11px; color: #8d7e68"><span style="color: #f4ead7; border-bottom: 1px solid #f4ead7">Band</span><span>Work</span><span>Parties</span><span>Peoples</span></div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 10px; color: #8d7e68"><span>PEOPLE</span><span>214</span></div>
+<div style="display: flex; height: 6px; gap: 2px"><div style="flex: 8; background: #bdab90"></div><div style="flex: 1; background: #e0a63c"></div><div style="flex: 5; background: #6b5d4a"></div></div>
+<div style="font-size: 10px; color: #8d7e68">{{homeLine}}</div>
+<sc-if value="{{fresh}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: #e0a63c">−12 workers: fell at Highmere (T5)</span></sc-if>
+</div>
+
+<div style="display: flex; gap: 8px; align-items: stretch">
+<div style="width: 150px; flex-shrink: 0; background: #1b1611; border: 1px solid #46372a; border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box">
+<span style="font-size: 12px">Scouting range</span>
+<div style="display: flex; align-items: center; justify-content: center; gap: 6px"><button class="ghost" style="width: 30px; height: 30px" aria-label="Fewer scouts">−</button><span style="font-size: 13px">+3 tiles</span><button class="ghost" style="width: 30px; height: 30px" aria-label="More scouts">+</button></div>
+<span style="font-size: 11px; color: #8d7e68">6 scouts</span>
+</div>
+
+<div style="flex: 1; background: #1b1611; border: 1px solid {{cardEdge}}; border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12px">Militia</span>
+<span title="{{titleTip}}" aria-label="{{titleTip}}" tabindex="0" style="width: 18px; height: 18px; border: 1px solid #6b5d4a; border-radius: 50%; font-size: 11px; color: #bdab90; display: flex; align-items: center; justify-content: center; cursor: help">i</span>
+</div>
+<div style="display: flex; align-items: center; justify-content: center; gap: 12px">
+<button class="ghost" onClick="{{less}}" style="width: 34px; height: 34px; font-size: 16px" aria-label="Fewer militia">−</button>
+<input type="number" min="0" max="500" value="{{set}}" onChange="{{typeSet}}" aria-label="Militia setting" style="width: 64px; font: inherit; font-size: 22px; text-align: center; background: transparent; color: #f4ead7; border: 1px solid transparent; border-radius: 4px">
+<button class="ghost" onClick="{{more}}" style="width: 34px; height: 34px; font-size: 16px" aria-label="More militia">+</button>
+</div>
+<div title="{{pipTip}}" aria-label="{{pipTip}}" tabindex="0" style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; height: 8px; border-radius: 3px; overflow: hidden; background: #2f261d">
+<div style="width: {{readyPct}}%; background: #e6dcc8"></div>
+<div style="width: {{shortPct}}%; background: repeating-linear-gradient(135deg, #e0a63c 0 3px, #5a4220 3px 6px)"></div>
+</div>
+<sc-if value="{{isShort}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: #e0a63c; text-align: center">{{readyText}}</span></sc-if>
+</div>
+<sc-if value="{{fresh}}" hint-placeholder-val="{{ true }}">
+<a class="chip" href="Panel.dc.html" title="{{chipTip}}" aria-label="{{chipTip}}" style="align-self: center">
+<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#e8746a" stroke-width="2" stroke-linecap="round"></path></svg>
+<span style="color: #bdab90">T5</span>
+<span>12 dead</span>
+<span style="color: #e0a63c">8 wounded</span>
+<span style="color: #bdab90">›</span>
+</a>
+</sc-if>
+<div style="display: flex; align-items: center; gap: 6px"><div style="display: flex; gap: 2px"><div style="width: 14px; height: 5px; background: #bdab90"></div><div style="width: 14px; height: 5px; background: #3a2f24"></div><div style="width: 14px; height: 5px; background: #3a2f24"></div><div style="width: 14px; height: 5px; background: #3a2f24"></div></div><span style="font-size: 11px; color: #8d7e68">Raw</span></div>
+<button class="ghost" style="height: 34px; font-size: 13px">War party…</button>
+</div>
+</div>
+<span style="font-size: 11px; color: #8d7e68">Hover the bar and the fight chip for their sentences. The chip opens board 2.</span>
+</div>
+</div>
+
+<div style="flex: 1; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; color: #2b2219; box-sizing: border-box">
+<span style="font-size: 12px; letter-spacing: .08em; color: #6b5d4a">PROTOTYPE CONTROLS · NOT IN THE GAME</span>
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600">When</span>
+<div style="display: flex; gap: 4px"><button class="{{freshCls}}" onClick="{{setFresh}}">After the fight</button><button class="{{laterCls}}" onClick="{{setLater}}">Next turn</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600">Workers at home (±10)</span>
+<div style="display: flex; align-items: center; gap: 8px"><button class="step" onClick="{{homeLess}}" aria-label="Fewer workers at home">−</button><span style="width: 30px; text-align: center; font-size: 15px">{{home}}</span><button class="step" onClick="{{homeMore}}" aria-label="More workers at home">+</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600">Wounded (±2)</span>
+<div style="display: flex; align-items: center; gap: 8px"><button class="step" onClick="{{hurtLess}}" aria-label="Fewer wounded">−</button><span style="width: 30px; text-align: center; font-size: 15px">{{hurt}}</span><button class="step" onClick="{{hurtMore}}" aria-label="More wounded">+</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; color: #4a3f31">
+<span style="font-weight: 600; color: #2b2219">What changed</span>
+<span>The stepper shows the setting alone.</span>
+<span>Below it, one bar for any size: the share who can answer, and an amber hatched share who can't. Hovering says why. Type a number, or step it.</span>
+<span>The last fight is one chip on the turn after it: turn, dead, wounded. Click it to open the battle. The next turn it folds into the ⓘ tooltip.</span>
+<span>The card's description moved into ⓘ.</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":620}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { set: 70, home: 74, hurt: 8, fresh: true }; }
+  renderVals() {
+    const { set, home, hurt, fresh } = this.state;
+    const fit = Math.max(0, home - hurt);
+    const can = Math.min(set, fit);
+    const shortBy = set - can;
+    const readyPct = set ? 100 * can / set : 0, shortPct = set ? 100 * shortBy / set : 0;
+    const why = [];
+    if (hurt) why.push(Math.min(hurt, shortBy) + ' wounded, back in 3 turns');
+    if (home < set) why.push('only ' + home + ' workers at home');
+    const pipTip = shortBy ? can + ' of ' + set + ' can answer. ' + why.join(' · ') + '.' : 'All ' + set + ' can answer.';
+    const base = 'Workers who take up weapons when the camp is attacked.';
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    return {
+      set, home, hurt, fresh, readyPct, shortPct, pipTip,
+      isShort: shortBy > 0, readyText: can + ' ready',
+      cardEdge: shortBy ? '#7a5a2a' : '#46372a',
+      homeLine: '128 working · ' + hurt + ' wounded · 78 dependents',
+      chipTip: 'Fight at the gates, turn 5: 12 dead, 8 wounded (back in 3 turns). Open the battle.',
+      titleTip: fresh ? base : base + ' Last fight (T5): 12 dead, 8 wounded.',
+      less: () => this.setState({ set: clamp(set - 1, 0, 500) }), more: () => this.setState({ set: clamp(set + 1, 0, 500) }), typeSet: (e) => this.setState({ set: clamp(Math.round(Number(e.target.value) || 0), 0, 500) }),
+      homeLess: () => this.setState({ home: clamp(home - 10, 0, 500) }), homeMore: () => this.setState({ home: clamp(home + 10, 0, 500) }),
+      hurtLess: () => this.setState({ hurt: clamp(hurt - 2, 0, 200) }), hurtMore: () => this.setState({ hurt: clamp(hurt + 2, 0, 200) }),
+      freshCls: 'kn' + (fresh ? ' kn-on' : ''), laterCls: 'kn' + (fresh ? '' : ' kn-on'),
+      setFresh: () => this.setState({ fresh: true }), setLater: () => this.setState({ fresh: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

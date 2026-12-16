@@ -46,6 +46,8 @@ use sim_runtime::{CommandPayload, QueryReply};
 use tracing::info;
 
 use crate::link::{Endpoints, Link, UnseatedConnection};
+use crate::orchestrator::llm_live::replay_file;
+use crate::orchestrator::OrchestratorKind;
 use crate::BrainKind;
 use measures::{measures_for_seat, Labels, Measures};
 use ratchet::{BaselinesFile, CheckOutcome, Report, RunLabels, RunMeasures, REPORT_FILE};
@@ -224,16 +226,20 @@ const SEAT_SPEC_BRAIN_SEPARATOR: char = '=';
 const SEAT_SPEC_ARG_SEPARATOR: char = ':';
 const SEAT_SPEC_DIFFICULTY_SEPARATOR: char = '@';
 const SEAT_SPEC_DISABLE_SEPARATOR: char = '~';
-const SEAT_SPEC_USAGE: &str = "<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*";
+/// Introduces the orchestrator, last in the spec: `…~land+llm`.
+const SEAT_SPEC_ORCHESTRATOR_SEPARATOR: char = '+';
+const SEAT_SPEC_USAGE: &str =
+    "<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*[+<orchestrator>]";
 
 // =================================================================================================
 // Arguments
 // =================================================================================================
 
-/// One seat to fill: `<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*` —
-/// `1=pass`, `2=scripted:orders.txt`, `1=utility:forager`, `1=utility:rover@hard~land`. The
-/// token after `:` is a script for `scripted` and a profile for `utility`; `@` names a difficulty
-/// and each `~` a specialist left off the roster (both `utility` only).
+/// One seat to fill: `<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*[+<orchestrator>]` —
+/// `1=pass`, `2=scripted:orders.txt`, `1=utility:forager`, `1=utility:rover@hard~land`,
+/// `1=utility:forager@hard+llm`. The token after `:` is a script for `scripted` and a profile for
+/// `utility`; `@` names a difficulty, each `~` a specialist left off the roster, and a trailing
+/// `+` the orchestrator (`rules` | `llm`) — all `utility` only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatSpec {
     pub faction: u32,
@@ -242,6 +248,8 @@ pub struct SeatSpec {
     pub profile: Option<String>,
     pub difficulty: Option<String>,
     pub disabled: Vec<String>,
+    /// Who plans: `rules` unless a trailing `+<orchestrator>` says otherwise.
+    pub orchestrator: OrchestratorKind,
     /// The spec as given, the key the report and baselines carry.
     text: String,
 }
@@ -257,9 +265,18 @@ impl FromStr for SeatSpec {
             .trim()
             .parse()
             .map_err(|_| format!("`{faction}` is not a faction id"))?;
-        // Peel the trailing `~specialist` tokens, then the `@difficulty`, then the `:arg`.
-        let mut disabled = Vec::new();
+        // Peel the trailing `+orchestrator`, then the `~specialist` tokens, the `@difficulty`, and
+        // the `:arg`. A `+` that does not name an orchestrator stays in the text (a script path
+        // may hold one).
+        let mut orchestrator = None;
         let mut rest = rest;
+        if let Some((head, tail)) = rest.rsplit_once(SEAT_SPEC_ORCHESTRATOR_SEPARATOR) {
+            if let Some(kind) = OrchestratorKind::parse(tail.trim()) {
+                orchestrator = Some(kind);
+                rest = head;
+            }
+        }
+        let mut disabled = Vec::new();
         while let Some((head, tail)) = rest.rsplit_once(SEAT_SPEC_DISABLE_SEPARATOR) {
             disabled.insert(0, tail.trim().to_owned());
             rest = head;
@@ -282,9 +299,11 @@ impl FromStr for SeatSpec {
                 ))
             }
         };
-        if brain != BrainKind::Utility && (difficulty.is_some() || !disabled.is_empty()) {
+        if brain != BrainKind::Utility
+            && (difficulty.is_some() || !disabled.is_empty() || orchestrator.is_some())
+        {
             return Err(format!(
-                "`{text}`: only utility takes a difficulty or a disabled specialist"
+                "`{text}`: only utility takes a difficulty, a disabled specialist or an orchestrator"
             ));
         }
         if brain == BrainKind::Pass && arg.is_some() {
@@ -307,6 +326,7 @@ impl FromStr for SeatSpec {
             profile,
             difficulty,
             disabled,
+            orchestrator: orchestrator.unwrap_or(OrchestratorKind::Rules),
             text: text.to_owned(),
         })
     }
@@ -339,7 +359,7 @@ pub struct BenchArgs {
     /// The world's size, one of the New Game menu's (`MapSizes.gd`).
     #[arg(long, value_enum, default_value_t = MapSize::default())]
     pub map_size: MapSize,
-    /// A seat to fill, `<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*`; repeatable.
+    /// A seat to fill, `<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*[+<orchestrator>]`; repeatable.
     #[arg(long = "seats", required = true)]
     pub seats: Vec<SeatSpec>,
     /// Where the run's logs and `report.json` go.
@@ -354,6 +374,21 @@ pub struct BenchArgs {
     /// Regenerate a baselines file from this run.
     #[arg(long)]
     pub write_baselines: Option<PathBuf>,
+    /// The model server's base URL for `+llm` seats, replacing `tuning.llm.endpoint`.
+    #[arg(long)]
+    pub llm_endpoint: Option<String>,
+    /// The model tag for `+llm` seats, replacing `tuning.llm.model`.
+    #[arg(long)]
+    pub llm_model: Option<String>,
+    /// A previous bench `--out` directory: each `+llm` seat is answered from that run's
+    /// `<seed>/seat_<f>/decisions.jsonl` instead of the network.
+    #[arg(long)]
+    pub llm_replay: Option<PathBuf>,
+    /// A scenario file to load instead of `new_game` (`core_sim/scenarios/*.json`): its world,
+    /// seed and peoples are the scenario's, so `--seeds` only names the output directories and
+    /// `--map-size` is not read. The seats play the factions the scenario seats.
+    #[arg(long)]
+    pub scenario: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -362,6 +397,8 @@ pub enum BenchError {
     NoServer(PathBuf),
     #[error("the seat specs name faction {0} twice")]
     DuplicateSeat(u32),
+    #[error("--llm-replay and --out are both {0}; the run would erase the records it replays")]
+    ReplayIsOut(PathBuf),
     #[error("the seat specs name the human seat {HUMAN_SEAT}; the bench holds it")]
     HumanSeat,
     #[error("no free port block found from {PORT_PROBE_START} upwards")]
@@ -477,6 +514,15 @@ pub fn run(args: BenchArgs) -> Result<(), BenchError> {
         None => serde_json::from_str(SHIPPED_CONFIG)?,
     };
     fs::create_dir_all(&args.out).map_err(|source| io_at(&args.out, source))?;
+    if let Some(replay) = &args.llm_replay {
+        let same = fs::canonicalize(replay)
+            .ok()
+            .zip(fs::canonicalize(&args.out).ok())
+            .is_some_and(|(replay, out)| replay == out);
+        if same {
+            return Err(BenchError::ReplayIsOut(args.out.clone()));
+        }
+    }
 
     let mut measures: RunMeasures = BTreeMap::new();
     let mut labels: RunLabels = BTreeMap::new();
@@ -624,6 +670,32 @@ fn run_seed(
         };
         let mut builder = UnseatedConnection::connect(endpoints.command)
             .map_err(|err| world_build(err.to_string()))?;
+        if let Some(scenario) = &args.scenario {
+            let path = fs::canonicalize(scenario).map_err(|source| io_at(scenario, source))?;
+            match builder
+                .load_scenario(path.display().to_string(), WORLD_BUILD_TIMEOUT)
+                .map_err(|err| world_build(err.to_string()))?
+            {
+                QueryReply::ScenarioOp(reply) if reply.ok => {}
+                other => {
+                    return Err(world_build(format!(
+                        "the scenario load was answered with {other:?}"
+                    )))
+                }
+            }
+            builder
+                .sync(WORLD_BUILD_TIMEOUT)
+                .map_err(|err| world_build(err.to_string()))?;
+            return run_seats(
+                seed,
+                args,
+                &endpoints,
+                &ports_path,
+                seed_dir,
+                &server_log,
+                server,
+            );
+        }
         let (width, height) = args.map_size.dimensions();
         let capacity = builder
             .ask(
@@ -675,14 +747,37 @@ fn run_seed(
             .and_then(|()| builder.sync(WORLD_BUILD_TIMEOUT))
             .map_err(|err| world_build(err.to_string()))?;
     }
+    run_seats(
+        seed,
+        args,
+        &endpoints,
+        &ports_path,
+        seed_dir,
+        &server_log,
+        server,
+    )
+}
 
+/// Seat the rivals on the built world and wait for every one to play its turns.
+fn run_seats(
+    seed: u64,
+    args: &BenchArgs,
+    endpoints: &Endpoints,
+    ports_path: &Path,
+    seed_dir: &Path,
+    server_log: &Path,
+    server: Process,
+) -> Result<(), BenchError> {
+    let endpoints = *endpoints;
+    let ports_path = ports_path.to_path_buf();
+    let server_log = server_log.to_path_buf();
     // Hold the human seat until every rival has claimed (module docs).
     let human_seat = Link::connect(endpoints, HUMAN_SEAT)?;
     let mut seats = Vec::with_capacity(args.seats.len());
     for seat in &args.seats {
         seats.push((
             seat.faction,
-            spawn_seat(seat, &ports_path, seed_dir, args.turns)?,
+            spawn_seat(seat, &ports_path, seed_dir, args, seed)?,
         ));
     }
     await_claims(&args.seats, &server_log, seed)?;
@@ -822,8 +917,10 @@ fn spawn_seat(
     seat: &SeatSpec,
     ports_path: &Path,
     seed_dir: &Path,
-    turns: u64,
+    args: &BenchArgs,
+    seed: u64,
 ) -> Result<Process, BenchError> {
+    let turns = args.turns;
     let log_dir = seat_dir(seed_dir, seat.faction);
     fs::create_dir_all(&log_dir).map_err(|source| io_at(&log_dir, source))?;
     let log_path = log_dir.join(SEAT_LOG_FILE);
@@ -872,6 +969,22 @@ fn spawn_seat(
             }
             for specialist in &seat.disabled {
                 command.args(["--disable", specialist]);
+            }
+            command.args(["--orchestrator", seat.orchestrator.as_str()]);
+            // The model's flags go only to a seat that asks one.
+            if seat.orchestrator == OrchestratorKind::Llm {
+                if let Some(endpoint) = &args.llm_endpoint {
+                    command.args(["--llm-endpoint", endpoint]);
+                }
+                if let Some(model) = &args.llm_model {
+                    command.args(["--llm-model", model]);
+                }
+                if let Some(replay) = &args.llm_replay {
+                    let seat_log = seat_dir(&replay.join(seed.to_string()), seat.faction);
+                    let file = std::path::absolute(replay_file(&seat_log))
+                        .map_err(|source| io_at(&seat_log, source))?;
+                    command.arg("--llm-replay").arg(file);
+                }
             }
         }
     }
@@ -959,6 +1072,23 @@ mod tests {
             (utility.profile, utility.difficulty, utility.disabled),
             (None, None, vec![])
         );
+        let live: SeatSpec = "1=utility:forager@hard+llm".parse().expect("an llm seat");
+        assert_eq!(live.orchestrator, OrchestratorKind::Llm);
+        assert_eq!(live.profile.as_deref(), Some("forager"));
+        assert_eq!(live.difficulty.as_deref(), Some("hard"));
+        let both: SeatSpec = "1=utility@hard~land+rules"
+            .parse()
+            .expect("with an ablation");
+        assert_eq!(both.orchestrator, OrchestratorKind::Rules);
+        assert_eq!(both.disabled, vec!["land"]);
+        assert_eq!(utility.orchestrator, OrchestratorKind::Rules);
+        for refused in ["1=pass+llm", "2=scripted:orders.txt+rules"] {
+            assert!(refused.parse::<SeatSpec>().is_err(), "{refused}");
+        }
+        let path: SeatSpec = "2=scripted:a+b.txt"
+            .parse()
+            .expect("a plus in a path is a path");
+        assert_eq!(path.script, Some(PathBuf::from("a+b.txt")));
         let full: SeatSpec = "1=utility:rover@hard~land~food".parse().expect("full form");
         assert_eq!(full.profile.as_deref(), Some("rover"));
         assert_eq!(full.difficulty.as_deref(), Some("hard"));

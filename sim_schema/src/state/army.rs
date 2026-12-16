@@ -104,6 +104,40 @@ pub struct UnitState {
     /// Warriors the unit fielded going into its last battle, before casualties (`0` before any).
     #[serde(default)]
     pub strength_last_battle: u32,
+    /// Strength on the roll (wounded included, armed best-first, skill not counted). Appended.
+    #[serde(default)]
+    pub strength: u32,
+    /// Share of the Strength it could field today, `0..=1`. Appended.
+    #[serde(default)]
+    pub readiness: f32,
+    /// `"fresh"`, `"worn"` or `"battered"`. Appended.
+    #[serde(default)]
+    pub readiness_word: String,
+    /// In a battle and morale under `war.near_breaking_morale`. Appended.
+    #[serde(default)]
+    pub near_breaking: bool,
+    /// The band the unit's soldiers stand at (`has_station`). Appended last.
+    #[serde(default)]
+    pub station_band: u64,
+    /// The band the unit is walking to (`0` = not walking). Appended last.
+    #[serde(default)]
+    pub walking_to: u64,
+    /// Turns until the walk ends (`0` = not walking). Appended last.
+    #[serde(default)]
+    pub walk_turns_left: u32,
+    /// Whether `station_band` is set (band id `0` is real). Appended last.
+    #[serde(default)]
+    pub has_station: bool,
+}
+
+/// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`
+/// to `to_band`. Viewer-scoped; rides `ArmySection`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StationWalkState {
+    pub from_band: u64,
+    pub to_band: u64,
+    /// `0` = the unit arrives at once.
+    pub turns: u32,
 }
 
 /// **What the viewer's people has learned of unit sizes** and how far it is from the next.
@@ -128,6 +162,21 @@ pub struct ArmyLearningState {
     pub ladder: Vec<String>,
     /// Battles your people fight to learn each next size (`army_config.json` `battles_per_size`).
     pub battles_per_size: u32,
+    /// Tiles a weapons read reaches (`war.intel_weapons_tiles`). Appended last.
+    #[serde(default)]
+    pub intel_weapons_tiles: u32,
+    /// Tiles a wounded read reaches (`war.intel_wounded_tiles`). Appended last.
+    #[serde(default)]
+    pub intel_wounded_tiles: u32,
+    /// Readiness at and above which a force reads "fresh" (`war.readiness_fresh_at`). Appended last.
+    #[serde(default)]
+    pub readiness_fresh_at: f32,
+    /// Readiness at and above which a force reads "worn" (`war.readiness_worn_at`). Appended last.
+    #[serde(default)]
+    pub readiness_worn_at: f32,
+    /// Morale under which a unit in a battle is flagged near breaking (`war.near_breaking_morale`). Appended last.
+    #[serde(default)]
+    pub near_breaking_morale: f32,
 }
 
 /// **One of the viewer's camps held by an enemy unit** awaiting its victory order.
@@ -238,6 +287,36 @@ pub struct SightedArmyState {
     /// The turn its orders were last read.
     #[serde(default)]
     pub orders_seen_turn: u64,
+    /// The Strength range learned from the weapons seen, valid when `has_strength`. Appended.
+    #[serde(default)]
+    pub has_strength: bool,
+    #[serde(default)]
+    pub strength_low: u32,
+    #[serde(default)]
+    pub strength_high: u32,
+    /// Readiness read from right beside it, valid when `has_readiness`, with its word and mean tiredness.
+    #[serde(default)]
+    pub has_readiness: bool,
+    #[serde(default)]
+    pub readiness: f32,
+    #[serde(default)]
+    pub readiness_word: String,
+    #[serde(default)]
+    pub fatigue: f32,
+    /// Made out at `war.intel_units_certainty`: `chain` is published (nearest leader first). Appended.
+    #[serde(default)]
+    pub made_out: bool,
+    #[serde(default)]
+    pub chain: Vec<SightedLeaderState>,
+}
+
+/// **One leader above a sighted army's unit** in its chain of command.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct SightedLeaderState {
+    pub unit: u64,
+    pub name: String,
+    pub level: u32,
+    pub level_word: String,
 }
 
 /// **One weapon item a sighted army was read to hold.**

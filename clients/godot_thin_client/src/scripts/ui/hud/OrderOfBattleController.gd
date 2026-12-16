@@ -61,6 +61,10 @@ var _turn_provider: Callable = Callable()
 ## the turn moves on and the sim has had its say).
 var _pending_wants: Dictionary = {}
 var _band_slices: Dictionary = {}
+## The snapshot's `army.station_walks` (`[{from_band, to_band, turns}]`): the turns a unit takes between two member bands.
+var _station_walks: Array = []
+## Help mode (`HudArmyVocab.HELP_*_KEY`): the camp and army a threat card's "Call for help →" opened the view for, `{}` = off.
+var _help: Dictionary = {}
 ## The snapshot's `army_learning` (`{learned_word, next_word, battles_to_next, ...}`).
 var _learning: Dictionary = {}
 ## The armies of other peoples the viewer's people has sighted (`ArmySection.sighted`), a whole-section
@@ -107,7 +111,11 @@ func update_sighted(list: Variant) -> void:
 
 ## One army row per people on one hex (`ArmyTree.armies_on_tile`): the tile panel's rows and the map's re-click stops.
 func armies_at(x: int, y: int) -> Array:
-	return ArmyTree.armies_on_tile(_units, _sighted, x, y)
+	var labels: Dictionary = {}
+	var slices := _slices_now()
+	for band_id in slices:
+		labels[band_id] = String((slices[band_id] as Dictionary).get("label", ""))
+	return ArmyTree.armies_on_tile(_units, _sighted, x, y, labels)
 
 ## The units on one hex (`ArmyTree.units_on_tile`): my own placed units and the sighted armies of other peoples.
 func units_at(x: int, y: int) -> Array:
@@ -238,6 +246,12 @@ func _slices_now() -> Dictionary:
 			"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
 			"name": HudFormat.band_name(band),
 			"working_age": int(band.get(HudBattleVocab.WORKING_AGE_KEY, 0)),
+			# What the Station… chooser and a box's `at <band>` read: the band or ward as the tribe page names it, the
+			# militia that defends it alone, and the tribe it belongs to.
+			"label": TribeRoster.band_label(band),
+			"militia": MilitiaCard.militia_of(band),
+			"tribe_id": TribeRoster.tribe_id_of(band),
+			"is_ward": TribeRoster.is_ward(band),
 		}
 	return out
 
@@ -256,6 +270,13 @@ func update_army(list: Variant) -> void:
 	_units = list
 	_settle_pending_wants()
 	_settle_view()
+	_render()
+
+## The snapshot's `army.station_walks`: a whole-section replace.
+func update_station_walks(list: Variant) -> void:
+	if not (list is Array) or list == _station_walks:
+		return
+	_station_walks = list
 	_render()
 
 ## The snapshot's `army_learning`: what the people has learned of army size, and the battles to the next word.
@@ -278,7 +299,8 @@ func _settle_view() -> void:
 		_menu_open = false
 	if _problem_index >= ArmyReport.problem_squads(_units).size():
 		_problem_index = -1
-	if _units.is_empty():
+	if _units.is_empty() or (String(_chooser.get("mode", "")) == HudArmyVocab.CHOOSER_MODE_STATION
+			and not by_id.has(int(_chooser.get("unit", HudArmyVocab.NO_UNIT)))):
 		_chooser = {}
 
 func _first_army() -> int:
@@ -321,6 +343,31 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 		_selected = _first_army()
 	_render()
 
+## **HELP MODE**: the view opened for one camp under threat. The chart is the usual one; the banner names the camp and
+## the army, and the selected unit's detail says when it would stand there. `request` is `CampStoryController.help_requested`'s.
+func open_help(request: Dictionary) -> void:
+	_help = request.duplicate()
+	open_view()
+
+func leave_help() -> void:
+	_help = {}
+	_render()
+
+func help() -> Dictionary:
+	return _help
+
+## The one-press Station at <camp>: the same `unit_station` the Station… chooser sends.
+func _on_help_station() -> void:
+	if _help.is_empty() or not bool(ArmyStation.help_line(_units, _selected, int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0)),
+			_slices_now(), _station_walks, int(_help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))["can_station"]):
+		return
+	_send_station(_selected, int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0)))
+	_render()
+
+func _send_station(unit_id: int, band_id: int) -> void:
+	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_STATION, HudArmyVocab.PAYLOAD_UNIT: unit_id,
+		HudArmyVocab.PAYLOAD_BAND: band_id})
+
 ## The guard link on the tribe page, or the tab's button: the view on whatever was last selected.
 func open() -> void:
 	open_view()
@@ -344,6 +391,7 @@ func escape() -> void:
 
 func close() -> void:
 	_view_open = false
+	_help = {}
 	_pending_wants.clear()
 	_chooser = {}
 	_reset_detail_state()
@@ -391,6 +439,7 @@ func reset_world_state() -> void:
 	close_attack_picker()
 	close()
 	_units = []
+	_station_walks = []
 	_selected = HudArmyVocab.NO_UNIT
 	_tab = HudArmyVocab.TAB_ORDERS
 	_folds = {}
@@ -421,6 +470,10 @@ func _ensure_view() -> void:
 	_view.chooser_food_edited.connect(_on_chooser_food)
 	_view.chooser_confirmed.connect(_on_chooser_confirmed)
 	_view.chooser_cancelled.connect(_close_chooser)
+	_view.station_requested.connect(_open_station_chooser)
+	_view.station_band_picked.connect(_on_station_pick)
+	_view.help_station_requested.connect(_on_help_station)
+	_view.help_left.connect(leave_help)
 	_view_host.add_child(_view)
 	# The first child of its layer: the attack picker (added to the same layer) must stay above it.
 	_view_host.move_child(_view, 0)
@@ -430,7 +483,7 @@ func _ensure_view() -> void:
 func _chart_width() -> float:
 	var viewport := _host.get_viewport() if _host != null else null
 	var width := viewport.get_visible_rect().size.x if viewport != null else 0.0
-	return width - float(HudArmyVocab.VIEW_MARGIN) * 2.0 - HudArmyVocab.DETAIL_COLUMN_WIDTH
+	return OrderOfBattleView.card_width_for(width) - HudArmyVocab.DETAIL_COLUMN_WIDTH
 
 # ---- view state, driven by the view's intents -------------------------------------------------------------
 
@@ -627,8 +680,30 @@ func _commit_march(target: Dictionary) -> String:
 	_render()
 	return TargetingController.PICK_COMMITTED
 
-## Recall: one `unit_recall` per ticked Squad.
+## **STATION…** (issue #983): the band chooser for the selected unit, in the detail column's place. One `unit_station` on
+## confirm; the unit and every unit under it walk together (the sim spreads the order over the leaves).
+func _open_station_chooser() -> void:
+	if not ArmyStation.offers_station(_units, ArmyTree.index(_units).get(_selected, {})):
+		return
+	_chooser = {"mode": HudArmyVocab.CHOOSER_MODE_STATION, "unit": _selected, "band": HudArmyVocab.NO_STATION_PICK}
+	_reset_detail_state()
+	_render()
+
+func _on_station_pick(band_id: int) -> void:
+	if String(_chooser.get("mode", "")) != HudArmyVocab.CHOOSER_MODE_STATION:
+		return
+	_chooser["band"] = band_id
+	_render()
+
+## Recall: one `unit_recall` per ticked Squad. Station: the one `unit_station`.
 func _on_chooser_confirmed() -> void:
+	if String(_chooser.get("mode", "")) == HudArmyVocab.CHOOSER_MODE_STATION:
+		var band := int(_chooser.get("band", HudArmyVocab.NO_STATION_PICK))
+		if band != HudArmyVocab.NO_STATION_PICK:
+			_send_station(int(_chooser.get("unit", HudArmyVocab.NO_UNIT)), band)
+		_chooser = {}
+		_render()
+		return
 	for id in _chooser.get("picked", {}):
 		_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RECALL, HudArmyVocab.PAYLOAD_UNIT: int(id)})
 	_chooser = {}
@@ -645,7 +720,7 @@ func _relay(payload: Dictionary) -> void:
 
 func _render() -> void:
 	if _panel != null and is_instance_valid(_panel) and not _panel.is_queued_for_deletion():
-		_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
+		_panel.render({"units": _units, "learning": _learning, "item_names": _item_names, "bands": _band_slices})
 	if not is_open():
 		return
 	_view.render(_model())
@@ -690,9 +765,10 @@ func _model() -> Dictionary:
 	if not chooser.is_empty():
 		chooser["armed"] = _pick_is_armed()
 	return {
-		"bands": _band_slices, "units": _shown_units(), "folds": _folds, "selected": _selected, "tab": _tab,
+		"bands": _band_slices, "station_walks": _station_walks, "units": _shown_units(), "folds": _folds, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "chooser": chooser, "learning": _learning, "problem_index": _problem_index,
 		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
+		"help": _help,
 	}
 
 ## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,
@@ -701,5 +777,5 @@ func build_zone() -> OrderOfBattlePanel:
 	_panel = OrderOfBattlePanel.new()
 	_panel.open_requested.connect(open_view)
 	_panel.knowledge_requested.connect(func() -> void: knowledge_requested.emit())
-	_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
+	_panel.render({"units": _units, "learning": _learning, "item_names": _item_names, "bands": _band_slices})
 	return _panel

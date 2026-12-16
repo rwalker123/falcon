@@ -72,6 +72,8 @@ signal open_borders_requested(payload: Dictionary)
 # The tribe page's guard line was pressed: open the order of battle. Relayed to HudLayer's order-of-battle controller.
 ## The tribe page's guard link: the unit the order of battle opens on.
 signal order_of_battle_requested(unit_id: int)
+## A fight's link was pressed (the Militia card's loss line): open that battle's panel. `HudLayer` relays it to `BattleController.reopen`.
+signal battle_requested(battle_id: int)
 # The militia card's count stepper (`{ faction, band_id, militia }`, spelled by `Main.format_warrior_settings`) and its
 # war party form (`{ verb: war_party, faction, band_id, warriors, target_band, food? }`, spelled by
 # `Main.format_unit_order`): both relayed by HudLayer.
@@ -179,6 +181,8 @@ signal knowledge_requested
 signal band_verb_opened(mission: String)
 
 # --- Collaborators handed in by HudLayer (the SAME instances it holds) ---
+# `Callable(battle_id) -> bool`: whether that battle is still held (`BattleController.holds`), handed in by `HudLayer`. Unset = nothing is held.
+var _battle_holds := Callable()
 var _band_labor: HudBandLaborState = null
 # The party compose's quarry + autofill one-shots live on the shared compose state.
 var _compose: ComposeState = null
@@ -219,15 +223,12 @@ var _work_sort: StringName = HudWorkVocab.WORK_SORT_NAME
 ## Which Work-tab sections the player has folded (`HudWorkVocab.WORK_SECTION_*` → true). Zone MODE,
 ## which is the player's, so it survives a band change — `_work_sort`'s reasoning.
 var _collapsed_sections: Dictionary = {}
-## The sections list's scroll, and the player's place in it across the rebuilds a press causes.
-var _work_sections_scroll: ScrollContainer = null
 ## The source key open in the work inspector ("" = none), and WHICH of its expansions is out.
 ## One row at a time — the dialog shows ONE source, and opening a second re-targets it.
 ##
-## ⛔ **IT COSTS THE BOARD NOTHING NOW** (`docs/plan_standing_upkeep.md` §4.9 item 12d). It used to
-## read *"the strip costs board rows, which `_work_board_capacity` subtracts"*, and that is exactly the
-## coupling the rehost deleted: the inspector is a viewport-centred `WorkInspectorDialog`, so this key
-## decides what a WINDOW shows and no longer takes a pixel off the zone.
+## ⛔ **IT COSTS THE PAGE NOTHING** (`docs/plan_standing_upkeep.md` §4.9 item 12d): the inspector is a
+## viewport-centred `WorkInspectorDialog`, so this key decides what a WINDOW shows and takes no room
+## from the zone.
 ##
 ## ⛔ **AND IT IS THE ONLY STATE THE INSPECTOR HAS.** `_work_picker_open` sat beside it and is retired
 ## (`docs/plan_standing_upkeep.md` §4.9 item 12d, second pass) — the card draws POLICY, PRIORITY and
@@ -255,30 +256,6 @@ var _work_inspector_dialog: WorkInspectorDialog = null
 ## The party (expedition entity, as a string) whose parties-zone inspector strip is open ("" = none),
 ## the parties twin of `_work_open_key`. One at a time — clicking a row body toggles it.
 var _party_open_key: String = ""
-## **WHICH ROSTER IS DRAWN OVER THE WHOLE WORK ZONE** — `&""` for none, else that roster's own kind
-## key (`HudConst.LABOR_KIND_ROADWORK`, the zone's one roster since the workings roster's
-## `quarrywork` pool retired).
-##
-## ⛔ **AND AN EMPTY ROSTER FALLS THROUGH TO THE COLLAPSED PATH WITH THE FLAG LEFT ALONE.** No models
-## and no bill means no block, no block means no head, and the head is the way back — but the
-## fall-through draws no block either, so nothing is stranded. CLEARING the flag there would cancel the
-## mode for every band the moment one holding nothing is selected, which is the band-change fold this
-## flag is documented as not doing.
-var _roster_expanded: StringName = &""
-## The expanded ROSTER list's `ScrollContainer` while it is mounted, held so the offset can be read off
-## a node at the top of the next fill. `null` in every collapsed render.
-var _roster_expanded_scroll: ScrollContainer = null
-## **HOW FAR DOWN THE EXPANDED ROSTER THE PLAYER IS, CARRIED ACROSS EVERY REBUILD OF IT.** A press on a
-## row's `⌃` or `✕` re-renders the zone, and a snapshot re-renders it once a turn; a list rebuilt at 0
-## would throw the player back to the top on each of them, and the rows only a scrolled list can reach
-## are exactly the ones the mode exists to reach. It resets on ENTERING the mode.
-## The player's place in each of the panel's OTHER per-snapshot scrolls, by the scroll's node name, and
-## the subject (band entity, or `HudWorkVocab.SCROLL_CARRY_FACTION_SUBJECT`) they were taken for.
-## See `_capture_carried_scrolls`.
-var _carried_scroll_offsets: Dictionary = {}
-var _carried_scroll_subject: int = HudWorkVocab.SCROLL_CARRY_NO_SUBJECT
-## The parties zone's list, held so the NEXT render can read the player's place off it.
-var _parties_scroll: ScrollContainer = null
 ## **THE RUNG CARD** (`RungCardController`), shared with the compose sheet: the "Take it to…" card, the
 ## crop step, the ring card and a working's deposit track. It is a Window and so is not zone state; this
 ## controller opens it from a row's strip and relays its signals. Set by `Hud` (`set_rung_card`).
@@ -303,21 +280,6 @@ var _role_kit_ids: Dictionary = {}
 ## re-rendering all three zones.
 var _work_zone_host: VBoxContainer = null
 var _work_zone_band: Dictionary = {}
-## The band-zone height tier the current render was built for. Written by `build_band_zone`, read by
-## `_on_zones_resized` — the one straddle the band and work halves shared, resolved by keeping BOTH
-## ends in this controller.
-var _band_zone_tier: int = HudWorkVocab.BAND_ZONE_TIER_TALL
-## How many columns the band zone was last BUILT across, beside the tier and read the same way: a
-## column change needs the zones rebuilt (the split is authored, so it cannot be re-flowed in place),
-## exactly as a tier change does.
-var _band_zone_columns: int = 1
-## The band zone's live scrolling host, kept so `_on_zones_resized` can RE-DECLARE its reserved height
-## without rebuilding the zone. See `_sync_band_zone_scroll` for why a build-time declaration is not
-## final.
-var _band_zone_scroll: ScrollContainer = null
-## The faction page's army zone: its own sanctioned scroll, and the HUD's seam that builds the order of battle (a
-## `Callable() -> Control`; the panel owns and frees the content, so it is asked for a fresh one every render).
-var _army_zone_scroll: ScrollContainer = null
 var _army_zone_provider: Callable = Callable()
 ## The live "Peoples we know" content — the Peoples tab in the narrow shell, its section under Parties
 ## in the wide one — the band it lists, and what it was built from (the band's ties and the turn),
@@ -357,12 +319,11 @@ var _treaty_draft: Dictionary = {}
 var _treaty_target: int = HudConst.NO_BAND_ID
 ## **THE PANEL'S SUBJECT IS THE FACTION PAGE, not a band** (issue #450). The pinned first entry of the
 ## cycler, and the one bit of state that decides which of `render_band` / `render_faction` every
-## re-entry into this panel resolves to — `refresh_snapshot`, `rerender` and `_on_zones_resized`'s
-## tier branch all route through it, so a snapshot tick can never drop the player back onto a band.
+## re-entry into this panel resolves to — `refresh_snapshot`, `rerender` and `_on_zones_resized`
+## all route through it, so a snapshot tick can never drop the player back onto a band.
 ##
 ## It lives HERE rather than on `HudBandLaborState` because it is a fact about what this PANEL is
-## showing, not about the world — the same test that keeps `_band_zone_tier` and `_work_page` on the
-## controller. `_band_labor.panel_band()` is deliberately left ALONE while it is true, so cycling off
+## showing, not about the world — the same test that keeps `_work_sort` on the controller. `_band_labor.panel_band()` is deliberately left ALONE while it is true, so cycling off
 ## the faction page returns to the band the player was on rather than to the roster's first.
 var _panel_is_faction: bool = false
 ## Which row of the faction page's Work / Parties summaries is expanded, by the entity it is about
@@ -382,7 +343,6 @@ var _city_page_id: int = HudTribeVocab.NO_CITY
 var _tribe_former_members: Array[int] = []
 ## Open band lines on the tribe page: `"<tribe_id>:<band_id>" -> true` (`BandOrdersController._open_folds`' shape).
 var _tribe_open_folds: Dictionary = {}
-var _tribe_scrolls: Dictionary = {}
 
 ## No row expanded. Not `AttentionController.OWNER_NONE` (-1), which is a REAL row on this page — the
 ## faction's own land alerts — so the two sentinels must differ or opening that row is indistinguishable
@@ -404,6 +364,11 @@ const FACTION_CYCLER_INDEX := 0
 
 const FACTION_CYCLER_ENTRIES := 1
 
+## The page keys the panel keeps one scroll offset per (`BandCityPanel.set_page_key`): a band's page is its own, the faction's
+## is one.
+const BAND_PAGE_KEY_FORMAT := "band:%d"
+const FACTION_PAGE_KEY := "faction"
+
 ## **THE TWO SUBJECTS' BODIES, each naming its own zones, its own tab words and its own column
 ## widths** (`BandCityPanel.set_zone_layout`). A band's page is three zones — who they are, what they
 ## are doing, who is out; the faction page is those three one scale up plus a fourth, KNOWLEDGE, and
@@ -419,36 +384,31 @@ const FACTION_CYCLER_ENTRIES := 1
 ## CALL inside a `const` initializer, which evaluates at class load and is a load-order dependency
 ## this file does not need.
 ##
-## **ONLY A BAND'S `band` ZONE DECLARES `ZONE_SPEC_MAX_COLUMNS`, and that is a statement about the
-## BUILDER rather than about the width available.** `build_band_zone` below authors a two-way split of
-## its blocks (they are heterogeneous, so nothing can reflow them), so a horizontal dock with room may
-## hand it two columns; `FactionRollup.build_band_zone` authors no such split, so the faction page's
-## `band` zone leaves the field out and stays at one — a two-column host with a one-column builder in
-## it renders half a box of blank card, which is the emptiness the widening exists to REMOVE.
+## **EVERY ZONE DECLARES `ZONE_SPEC_FLOW`**: its builder returns a column of blocks, and the panel places them (a column-major
+## flow on a bottom dock, one vertical stack on a side dock).
 const BAND_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_BAND,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH,
-        BandCityPanel.ZONE_SPEC_MAX_COLUMNS: BandCityPanel.BAND_ZONE_MAX_COLUMNS},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     # **TRADE IS NARROW-ONLY** (issue #731, option iii): a fourth tab on a side dock, and NO fourth
     # flank on a wide shell — its content rides under Parties there (`build_parties_zone`), so the
     # shell threshold stays the three flanks' 1190 rather than rising to 1569 and tabbing every laptop
     # bottom dock between the two. The width is declared for completeness and summed by nothing.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_TRADE,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_TRADE,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
         BandCityPanel.ZONE_SPEC_NARROW_ONLY: true},
     # **PEOPLES IS NARROW-ONLY TOO** (issue #549), for Trade's reason: a fifth tab on a side dock, and
     # on a wide shell a section under Parties after Trade's, so the threshold stays 1190.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
         BandCityPanel.ZONE_SPEC_NARROW_ONLY: true},
 ]
 
@@ -464,16 +424,16 @@ const BAND_ZONE_LAYOUT: Array[Dictionary] = [
 const FACTION_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_FACTION,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
 ]
 ## --- THE SHIPMENT MANIFEST'S OWN HANDLES (arc #527, see `_fill_trade_compose_sheet`) -------------
 ## The food row's key in `_trade_cargo_rows`. It is a MANIFEST-ROW handle, not a store key: the food
@@ -723,64 +683,20 @@ func set_army_zone_provider(provider: Callable) -> void:
     _army_zone_provider = provider
 
 ## **THE ORDER OF BATTLE'S ZONE OF THE FACTION PAGE** (issues #968, #981): the faction page's `army` zone, a REPORT
-## (three figures, a row per army, a line per army with a problem, the button into the full view), in a scroll of its
-## own (`_build_army_zone_scroll`), so a box shorter than the report reaches the rest by scrolling. A people with no
+## (three figures, a row per army, a line per army with a problem, the button into the full view). The report's own
+## children are its blocks, in that order, and it owns no scroll: the page's one scroll carries it. A people with no
 ## army yet reads the zone's one line, which the panel renders itself.
-func _faction_army_zone_column() -> VBoxContainer:
-    var col := HudWidgets.make_zone_column()
+func _faction_army_zone_column() -> Control:
     if not _army_zone_provider.is_valid():
-        return col
+        return HudWidgets.make_zone_column()
     var content: Control = _army_zone_provider.call()
-    var scroll := _build_army_zone_scroll()
-    if scroll == null:
-        col.add_child(content)
-        return col
-    col.add_child(scroll)
-    content.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    scroll.add_child(content)
-    return col
+    content.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
+    return content
 
-func _build_army_zone_scroll() -> ScrollContainer:
-    _army_zone_scroll = null
-    if _panel == null:
-        return null
-    var scroll := ScrollContainer.new()
-    scroll.name = HudWorkVocab.ARMY_ZONE_SCROLL_NAME
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    # No zone scrolls sideways: the Army tab is a report that wraps to the zone's width (rows ellipsise, problem lines
-    # wrap), so the one sanctioned scroll runs vertically only.
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    scroll.custom_minimum_size = Vector2(0.0, _zone_box().y)
-    _army_zone_scroll = scroll
-    _carry_scroll_in(scroll, HudWorkVocab.ARMY_ZONE_SCROLL_NAME,
-        func() -> bool: return _army_zone_scroll == scroll)
-    return scroll
-
-func _sync_army_zone_scroll() -> void:
-    if not is_instance_valid(_army_zone_scroll):
-        return
-    var box := _zone_box().y
-    if not is_equal_approx(_army_zone_scroll.custom_minimum_size.y, box):
-        _army_zone_scroll.custom_minimum_size.y = box
-
-## The FACTION page's band zone: every block of `FactionRollup.build_band_zone`, inside the band
-## page's own sanctioned scroll (`_build_band_zone_scroll`) so a box shorter than the content reaches
-## the rest by scrolling rather than losing it. The no-dock host gets no scroll, as on the band page.
+## The FACTION page's band zone: every block of `FactionRollup.build_band_zone`, which are the zone's blocks as they stand.
 func _faction_band_zone_column() -> VBoxContainer:
-    var content := FactionRollup.build_band_zone(_band_labor, _disclosures, _faction_settling(),
+    return FactionRollup.build_band_zone(_band_labor, _disclosures, _faction_settling(),
         _faction_mobility(), _faction_discoveries(), _faction_policy(), _emit_open_borders)
-    var scroll := _build_band_zone_scroll()
-    if scroll == null:
-        return content
-    var col := HudWidgets.make_zone_column()
-    col.add_child(scroll)
-    # A scrolled child must not claim the viewport's height as its own, or a short stack would space
-    # its blocks down the zone; the width still fills, horizontal scrolling being disabled.
-    content.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    scroll.add_child(content)
-    return col
 
 # ---- Typed adapters over the two injected HudLayer helpers -------------------------------------
 
@@ -911,7 +827,7 @@ func handle_issue_action(action: StringName, band_entity: int) -> void:
 ## — the block is omitted — for a non-player band, a band with no real food flow (same gate as the Food
 ## breakdown), or one whose sources carry no projected schedule. The block is its own section rather
 ## than a summary line because BBCode cannot host a drawn chart.
-func _build_food_outlook_block(band: Dictionary, compact: bool = false) -> VBoxContainer:
+func _build_food_outlook_block(band: Dictionary) -> VBoxContainer:
     if not (HudConst.is_player_unit(band) and DetailFormat.band_has_food_flow(band)):
         return null
     var arrivals := DetailFormat.merged_arrival_schedule(band)
@@ -931,11 +847,10 @@ func _build_food_outlook_block(band: Dictionary, compact: bool = false) -> VBoxC
         DetailFormat.band_provisions(band), arrivals,
         DetailFormat.band_food_need(band), _band_labor.current_turn(),
         DetailFormat.band_pooling_steady_net(band))
-    # A short zone gets a COMPACT chart — same series, same empty marker, less height. This is the
-    # whole of what the band zone's tier now buys: the chart is built either way, and drawing it
-    # denser is cheaper for the reader than pushing the blocks below it under the scroll.
-    if compact:
-        chart.custom_minimum_size = Vector2(chart.custom_minimum_size.x, HudWorkVocab.FOOD_CHART_COMPACT_HEIGHT)
+    # **A DRAWN CHART TAKES ITS HEIGHT FROM THE STRIP**, capped at its natural height and floored at the compact one, so the
+    # block (head + chart) is never taller than the strip it flows in.
+    var room := _zone_box().y - HudWorkVocab.ZONE_HEAD_HEIGHT - float(HudWorkVocab.ALLOC_BLOCK_SEPARATION)
+    chart.custom_minimum_size.y = clampf(room, HudWorkVocab.FOOD_CHART_COMPACT_HEIGHT, chart.custom_minimum_size.y)
     block.add_child(chart)
     return block
 
@@ -952,21 +867,14 @@ func _make_alloc_block() -> VBoxContainer:
 ## Band/City panel ZONES (docs/band_panel_ux_proposal.html §02/§05)
 ## ----------------------------------------------------------------------------
 ## The panel hosts three named zones at a FIXED size (see BandCityPanel): `band`
-## (who they are + what they do), `work` (the paged board of worked sources) and
-## `parties`. Each builder below returns a bare VBox; `HudWidgets.wrap_zone` anchors it into
-## the plain-Control zone host the panel hands out, and the legacy flat host
+## (who they are + what they do), `work` (the sections of worked sources) and
+## `parties`. Each builder below returns a bare VBox of blocks, and the legacy flat host
 ## (`_build_allocation_panel`, the no-dock ui_preview fallback) simply stacks the
 ## same three VBoxes — ONE set of builders, never a second layout.
 ##
-## TWO of the three zones scroll — the parties zone's LIST and the BAND zone's stack —
-## and the WORK board does not: it is PAGED against `BandCityPanel.work_zone_size()`,
-## because rows are homogeneous and a page is a better answer than a gesture for them.
-## What the two scrollers have in common is why they are exempt rather than in spite of
-## it: a `ScrollContainer` reports no minimum on its scrolling axis, and each declares a
-## FIXED one of its own (`HudWorkVocab.PARTIES_LIST_MIN_HEIGHT`; the band zone's own
-## box), so what either holds never reaches the panel and the strip's cross-axis size —
-## hence `MapView`'s inset, hence its cache — stays off the snapshot's critical path.
-## See `_build_parties_list` and `_build_band_zone_scroll`.
+## NO ZONE SCROLLS. Each builder returns a column of BLOCKS (rows are blocks, a list is never one block) and the panel places them
+## along the dock's long axis: stacked in ONE vertical scroll on a side dock, flowed column-major across the strip in ONE
+## horizontal scroll on a bottom dock. `BandCityPanel.zone_size` is the strip a flow column is laid out at.
 ## ============================================================================
 
 ## The interior box a zone's content may fill, in canvas px. The panel answers it from its FIXED
@@ -1002,215 +910,59 @@ func _confirm_destructive(body: String, ok_text: String, on_confirm: Callable) -
 
 # ---- zone `band` ------------------------------------------------------------
 
-## Zone `band`: vitals · the one PEOPLE bar (+ its idle card) · food outlook · roles (the homeward
-## lines and the two role cards).
-## `with_vitals` is false for the legacy flat host, whose Occupants card already renders the very
-## same Food/Morale/Position rows in its own `%OccupantDetail` drawer above this.
-## **ON A HORIZONTAL DOCK THE BAND ZONE GROWS WIDE, NOT TALL** — the design rule for the whole panel
-## ("vertical docking favours height, horizontal favours width"), and it is the architecture's rule as
-## much as a preference: the panel reserves its CROSS axis, so growth along the LONG one is the one
-## direction that cannot re-emit `reservation_changed` and re-invalidate the map's cache.
-##
-## **THE SPLIT IS AUTHORED HERE, NOT REFLOWED.** These blocks are heterogeneous — a wrapped BBCode
-## label, a composition bar with its key and idle card, a chart, a row of role cards — so a generic
-## "fill column A then spill into B" would separate a bar from its key and break the pairs that read
-## together. The PANEL decides how many columns there are (`band_zone_columns()`, purely geometric);
-## this decides what goes in them. ONE split serves the charted and chartless cases alike; its
-## measurements are in the table below `build_band_zone`'s block list and in `band-city-panel.md`.
-##
-## **ONE column is byte-identical to the flat build**, deliberately: the blocks are emitted in BUILD
-## order there, not column order, so the flat stack is vitals · PEOPLE · outlook · roles.
-##
-## **EVERY BLOCK IS BUILT AT EVERY TIER, and the stack SCROLLS when the box cannot hold it.** A tier
-## chooses DENSITY — the compact chart against the full-height one — and nothing else; it may not
-## decide that a block does not exist. The zone used to answer a short box by building no chart and
-## hint-less role cards, which at a 1920 logical viewport on a horizontal dock meant the chart and the
-## hints were simply absent (one column, 299px of a 300px box) until roughly a 2250 viewport bought
-## the flank a second column. See `_build_band_zone_scroll` for why that is safe.
+## **THE BAND ZONE, AS BLOCKS.** Zone `band`: the occupied banner, the leader, the tribe line, the next stage, the vitals,
+## the PEOPLE bar (+ its idle card), the food outlook and the roles. The returned column's top-level children ARE the
+## blocks, in that order, and nothing is authored into columns: the bottom dock flows them column-major at the strip's
+## height (`FlowColumns`) and the side dock stacks them in the page's one scroll. The zone owns no scroll.
+## `with_vitals` is false for the legacy flat host, whose Occupants card already renders the very same
+## Food/Morale/Position rows in its own `%OccupantDetail` drawer above this.
 func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
-    # COUNT FIRST, then the tier: the tier is chosen against the flank's whole stacking budget, which
-    # is the column count times the box (see `_band_zone_tier_height`).
-    _band_zone_columns = _band_zone_column_count()
-    _band_zone_tier = _band_zone_tier_for(_band_zone_tier_height())
-    # `{control, column}` in BUILD order. The two orders are deliberately separate: the flat
-    # one-column stack follows this list as-is, while the split reads the `column` field — so the
-    # authored pairing can put two blocks together without reordering the stack that does not use it.
-    var vitals: Control = _build_vitals_label(band) if with_vitals else null
-    # The leader block is FIRST in the flat stack and in the left column (#859).
-    var leader: Control = _build_leader_block(band) if with_vitals else null
-    var tribe: Control = _build_tribe_block(band) if with_vitals else null
-    # A band in no tribe shows its own next stage here; a tribe member's belongs to the tribe page.
-    var toward: Control = null
-    if with_vitals and String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")) == "":
-        toward = TribePage.build_settlement_block(band.get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
-    var people := _build_people_block(band)
-    # The chart is ALWAYS built; only its height answers the tier. `TALL` gets the full series, every
-    # shorter tier the compact one — same series, same empty marker, drawn denser.
-    var outlook: Control = _build_food_outlook_block(band,
-        _band_zone_tier != HudWorkVocab.BAND_ZONE_TIER_TALL)
-    var roles := _build_roles_block(band)
-    # **ONE AUTHORED SPLIT, RE-AUTHORED AND RE-MEASURED WHEN THE WORKFORCE BAR JOINED THE PEOPLE BAR**
-    # (issue #878). The Workforce bar and its head left the flank for the one People bar and its idle
-    # card, so the block that used to be `WORKFORCE` is only the homeward lines and the two role cards
-    # (`ROLES` below) and the PEOPLE block grew an idle card. All five orderings that could fit were
-    # re-measured, chartless and charted, rather than reasoned:
-    #
-    # | split (left \| right) | chartless | charted |
-    # |---|---|---|
-    # | vitals + PEOPLE + outlook \| ROLES | 260/175 = 67% | 376/175 = **47%** |
-    # | vitals + outlook \| PEOPLE + ROLES | 104/331 = **31%** | 220/331 = 66% |
-    # | vitals \| PEOPLE + outlook + ROLES | 104/331 = **31%** | 104/447 = **23%** |
-    # | **vitals + PEOPLE \| outlook + ROLES** | **260/175 = 67%** | **260/291 = 89%** |
-    # | vitals + ROLES \| PEOPLE + outlook | 291/144 = **49%** | 291/260 = 89% |
-    #
-    # The fourth is the only one that clears the 65% floor charted AND chartless, so ONE split still
-    # serves both and `people_column` stays retired. It also keeps the PEOPLE block and its idle card
-    # beside the vitals, which is the pairing the approved prototype draws. It reads as *the band and
-    # its people | the larder's outlook and what the hands can be set to*, which is defensible and NOT
-    # why it was chosen: it is the arrangement that fits (the charted column is 291 of a 358px box).
-    #
-    # **BACK TO THE FOURTH SPLIT WHEN THE WARRIOR CARD LOST ITS BATTLE SETTINGS (#850)**: the card is
-    # the skill bar, the armed line and one link now, so ROLES measures 186 against vitals + PEOPLE 260
-    # and outlook 116. `vitals + PEOPLE | outlook + ROLES` is the fit again: 260/186 = 72% chartless,
-    # 260/302 = 86% charted. (`vitals + PEOPLE + outlook | ROLES` is 376/186 = 49% charted: it was the
-    # fit only while the card carried the settings.)
-    #
-    # **THE FLOOR STAYS AT 0.65**: the chartless flank's 67% is its arithmetic ceiling here, as it has
-    # been, since its two columns hold what they hold however the blocks are dealt out.
-    #
-    # **RE-MEASURE BEFORE MOVING A BLOCK, AND NEVER DERIVE ONE ROW FROM ANOTHER.** The two column
-    # CONSTANTS are named for an older pairing and are positional: they are left and right.
-    var blocks: Array[Dictionary] = []
-    # THE OCCUPIED BANNER comes first in the flank: an enemy unit holds this camp and decides its fate on a clock.
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
+    # THE OCCUPIED BANNER comes first: an enemy unit holds this camp and decides its fate on a clock.
     var occupation := _occupation_of(band)
     if not occupation.is_empty():
-        blocks.append({"control": CampAftermathCard.build_occupied_banner(occupation, _band_labor.current_turn()),
-            "column": BAND_COLUMN_LARDER})
-    if leader != null:
-        blocks.append({"control": leader, "column": BAND_COLUMN_LARDER})
-    if tribe != null:
-        blocks.append({"control": tribe, "column": BAND_COLUMN_LARDER})
-    if toward != null:
-        blocks.append({"control": toward, "column": BAND_COLUMN_LARDER})
-    if vitals != null:
-        blocks.append({"control": vitals, "column": BAND_COLUMN_LARDER})
+        col.add_child(OccupiedBanner.build_banner(occupation, _band_labor.current_turn()))
+    # The leader block is first among the band's own blocks (#859).
+    if with_vitals:
+        var leader := _build_leader_block(band)
+        if leader != null:
+            col.add_child(leader)
+        var tribe := _build_tribe_block(band)
+        if tribe != null:
+            col.add_child(tribe)
+        # A band in no tribe shows its own next stage here; a tribe member's belongs to the tribe page.
+        if String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")) == "":
+            var toward := TribePage.build_settlement_block(band.get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
+            if toward != null:
+                col.add_child(toward)
+        col.add_child(_build_vitals_label(band))
+    var people := _build_people_block(band)
     if people != null:
-        blocks.append({"control": people, "column": BAND_COLUMN_LARDER})
+        col.add_child(people)
+    var outlook: Control = _build_food_outlook_block(band)
     if outlook != null:
-        blocks.append({"control": outlook, "column": BAND_COLUMN_PEOPLE})
-    blocks.append({"control": roles, "column": BAND_COLUMN_PEOPLE})
-
-    # BOTH layouts go inside the scroll — the flat stack and the two-column row alike. A widened flank
-    # halves what each column carries but does not make either of them unable to overflow, and a rule
-    # that scrolled one layout and clipped the other would be the same content loss on a wider monitor.
-    # In the no-dock host there is no scroll and the blocks stack straight into the column, which is
-    # what keeps that host byte-identical to the build before this zone could scroll at all.
-    var stack := col
-    var scroll := _build_band_zone_scroll()
-    if scroll != null:
-        col.add_child(scroll)
-        stack = HudWidgets.make_zone_column()
-        # A scrolled child must not claim the viewport's height as its own, or a short stack would
-        # space its blocks down the zone; the width still fills, horizontal scrolling being disabled.
-        stack.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-        scroll.add_child(stack)
-    if _band_zone_columns <= 1:
-        for block in blocks:
-            stack.add_child(block["control"])
-        return col
-    var row := HBoxContainer.new()
-    row.name = "BandZoneColumns"
-    row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    row.add_theme_constant_override("separation", HudWidgets.ZONE_SECTION_SEPARATION)
-    row.add_child(_band_zone_column(blocks, BAND_COLUMN_LARDER))
-    row.add_child(_band_zone_column(blocks, BAND_COLUMN_PEOPLE))
-    stack.add_child(row)
+        col.add_child(outlook)
+    col.add_child(_build_roles_block(band))
     return col
 
-## The band zone's scrolling host — a `ScrollContainer` whose single child is the stack (flat, or the
-## two-column row) that `build_band_zone` fills. `_build_parties_list` one flank over is the idiom, and
-## the same three settings carry the same contract:
-##   * **vertical AUTO** — the bar appears only when the stack really overflows, so every dock that
-##     already held its band zone looks exactly as it did before this zone could scroll at all.
-##   * **horizontal DISABLED** — the blocks are fitted to the flank's fixed width; a horizontal bar
-##     would mean a block had been built too wide, which is a layout bug rather than something to
-##     offer the player a control for. DISABLED also forces the child to the container's width, which
-##     is what keeps the vitals label and both composition bars full-bleed.
-##   * **a declared `custom_minimum_size.y`** — the ONE number this zone contributes to its column's
-##     minimum, and it is the zone's own BOX. A `ScrollContainer` reports nothing on a scrolling axis,
-##     so without it the zone would claim to need nothing and `band_panel_preview`'s content-fit walk
-##     would descend past it and measure the unbounded stack instead.
-##
-## **THE DECLARED MINIMUM IS GEOMETRY, NEVER CONTENT, which is what keeps the flicker invariant
-## intact.** `_zone_box()` is `BandCityPanel.work_zone_size()` — the panel's fixed answer from its dock
-## edge, its collapse flag and the window, exactly the terms `_band_zone_tier_height()` reads — so
-## nothing the snapshot says can reach it. It cannot feed back into the reservation either: the zone
-## HOST is a plain `Control` that aggregates no child minimum, and this column is anchored full-rect
-## into it rather than laid out by a container.
-##
-## **THE NO-DOCK FLAT HOST GETS NO SCROLL AT ALL — `null`, and that is not a second layout.** This
-## control exists to bound a stack against a FIXED box; `_build_allocation_panel`'s host has none, it
-## simply grows, and it already sits inside the subject drawer's own `DockScrollFit` scroll. Giving it
-## one anyway means reserving `ZONE_FALLBACK_SIZE`'s flat 360px whatever the band holds — measured, a
-## strip of dead card under the role cards and the band's verb row pushed off the bottom of the
-## drawer. Same builders, same blocks, same order; only the thing that bounds them differs, because
-## only one of the two hosts has something to bound against.
-func _build_band_zone_scroll() -> ScrollContainer:
-    # Dropped BEFORE the no-dock fork, so the flat host cannot leave the previous dock's scroll behind
-    # for `_sync_band_zone_scroll` to keep re-declaring.
-    _band_zone_scroll = null
-    if _panel == null:
-        return null
-    var scroll := ScrollContainer.new()
-    scroll.name = HudWorkVocab.BAND_ZONE_SCROLL_NAME
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    scroll.custom_minimum_size = Vector2(0.0, _zone_box().y)
-    _band_zone_scroll = scroll
-    _carry_scroll_in(scroll, HudWorkVocab.BAND_ZONE_SCROLL_NAME,
-        func() -> bool: return _band_zone_scroll == scroll)
-    return scroll
-
-## Re-declare the band zone's reserved height against the box the panel is offering NOW.
-##
-## **THE BUILD-TIME DECLARATION IS NOT FINAL, and the reason is that `zone_size()` is composed out of
-## LIVE sub-measurements.** `BandCityPanel.zone_size()` subtracts `_header_height()` — the header row's
-## own combined minimum — from the card's interior, and a zone built before that row has finished
-## laying out reads a box several pixels TALLER than the host it is about to be parented into. The
-## scroll bakes that read into `custom_minimum_size`, so the zone column's minimum then exceeds its
-## CLIPPING host and the bottom of the strip, its scrollbar included, is silently cut. Measured on a
-## 1.35-scale bottom dock: **394 declared against a 385px host**, where the settled box reads 383.
-##
-## **IT BELONGS ON THE RESIZE RATHER THAN IN THE BUILDER**, because the panel emits `zones_resized`
-## once the layout it is applying is the one it means — the first moment an honest number exists. A
-## full `rerender()` would answer it too and costs three zones to correct one number.
-##
-## It cannot feed back: the column is anchored full-rect into a plain `Control` host that aggregates no
-## child minimum, so shrinking this declaration moves no rect the panel measures, and the equality
-## guard keeps an unchanged box from touching the node at all.
-func _sync_band_zone_scroll() -> void:
-    if not is_instance_valid(_band_zone_scroll):
-        return
-    var box := _zone_box().y
-    if is_equal_approx(_band_zone_scroll.custom_minimum_size.y, box):
-        return
-    _band_zone_scroll.custom_minimum_size.y = box
-
-## **RE-FILL THE "PEOPLES WE KNOW" CONTENT IN PLACE** when the `connections` section moves
+## **REFRESH THE "PEOPLES WE KNOW" CONTENT** when the `connections` section moves
 ## (`HudLayer.update_connections`). A frame can change the ties and no population, and the band render
 ## rides `update_band_alerts` alone, so without this the roster would read a turn stale. Only the head
 ## and the rows are rebuilt (`ConnectionsRoster.refill`) — the tab's scroll keeps its node and its
 ## offset, and nothing else in the panel is touched — and the Peoples tab badge is re-pushed. A tie set
 ## unchanged for the shown band (same rows, same turn) does nothing at all.
 func refresh_connections() -> void:
-    if not is_instance_valid(_connections_block) or _connections_block.is_queued_for_deletion():
+    if _connections_block_band_id == HudConst.NO_BAND_ID:
         return
     var source := _connections_source(_connections_block_band_id)
     if source == _connections_block_source:
+        return
+    if not is_instance_valid(_connections_block) or _connections_block.is_queued_for_deletion():
+        # On the bottom dock the section's rows are blocks of the page's flow (`HudWidgets.add_flow`), so there is no block to
+        # refill: the page is redrawn (and keeps its one scroll offset). A frame that left the ties alone never gets here.
+        if _panel != null and not _is_aggregate_page():
+            rerender()
         return
     ConnectionsRoster.refill(_connections_block, _connections_block_band_id, _band_labor,
         _station_press(), _peoples_diplomacy())
@@ -1228,21 +980,7 @@ func _push_peoples_badge(band_id: int) -> void:
         return
     _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, ConnectionsRoster.badge_text(band_id, _band_labor), false)
 
-## Re-declare the Peoples tab's scroll viewport against the zone's current box — the band zone
-## scroll's own correction (`_sync_band_zone_scroll`), for the same reason: a box the panel was still
-## settling at build time, or a resize that kept the shell. The wide section has no scroll of its own.
-func _sync_peoples_scroll() -> void:
-    if _panel == null or _trade_wide or not is_instance_valid(_connections_block):
-        return
-    var scroll := _connections_block.find_child(HudConnectionsVocab.LIST_NAME, true, false) \
-        as ScrollContainer
-    if scroll == null:
-        return
-    var want := ConnectionsRoster.list_viewport_height(_panel.zone_size(BandCityPanel.ZONE_PEOPLES).y)
-    if not is_equal_approx(scroll.custom_minimum_size.y, want):
-        scroll.custom_minimum_size.y = want
-
-## **RE-FILL THE TRADE TAB'S TWO LISTS IN PLACE** when `dealings` or `trade_history` moves
+## **REFRESH THE TRADE TAB'S TWO LISTS** when `dealings` or `trade_history` moves
 ## (`HudLayer.update_dealings` / `update_trade_history`). The sections move on a command (an answer
 ## recapture) as often as on a turn, so a frame can carry them and no population; only `Waiting on an
 ## answer` and `History` are rebuilt (`TradeZoneController.refill_lists`), the tab's scroll keeps its
@@ -1256,10 +994,14 @@ func refresh_dealings() -> void:
         close_verb_form()
         return
     refresh_connections()
-    if not is_instance_valid(_trade_block) or _trade_block.is_queued_for_deletion():
+    if _trade_block_band_id == HudConst.NO_BAND_ID:
         return
     var source := _trade_source(_trade_block_band_id)
     if source == _trade_block_source:
+        return
+    if not is_instance_valid(_trade_block) or _trade_block.is_queued_for_deletion():
+        if _panel != null and not _is_aggregate_page():
+            rerender()
         return
     TradeZoneController.refill_lists(_trade_block, _trade_block_band_id, _band_labor, _dealing_actions(),
         _faction_policy())
@@ -1279,19 +1021,6 @@ func _push_trade_badge(band_id: int) -> void:
         return
     var badge := DealingsRoster.badge(band_id, _band_labor)
     _panel.set_tab_badge(BandCityPanel.ZONE_TRADE, String(badge["text"]), bool(badge["hot"]))
-
-## Re-declare the Trade tab's scroll viewport against the zone's current box (`_sync_peoples_scroll`'s
-## twin). The wide section has no scroll of its own.
-func _sync_trade_scroll() -> void:
-    if _panel == null or _trade_wide or not is_instance_valid(_trade_block):
-        return
-    var scroll := _trade_block.find_child(TradeZoneController.TAB_SCROLL_NAME, true, false) \
-        as ScrollContainer
-    if scroll == null:
-        return
-    var want := TradeZoneController.tab_viewport_height(_panel.zone_size(BandCityPanel.ZONE_TRADE).y)
-    if not is_equal_approx(scroll.custom_minimum_size.y, want):
-        scroll.custom_minimum_size.y = want
 
 func _track_trade_block(block: Control, band: Dictionary) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
@@ -1354,31 +1083,6 @@ func _connections_source(band_id: int) -> Array:
         PeoplesDiplomacy.signature(_band_labor, _faction_policy()),
         DealingsRoster.treaty_rows(band_id, _band_labor)]
 
-## The two authored columns of a widened band flank, named for what they are ABOUT rather than by
-## index: what the band has to eat, and who the band is. See `build_band_zone` for the measurement
-## that forces this pairing over the other three.
-const BAND_COLUMN_LARDER := 0
-const BAND_COLUMN_PEOPLE := 1
-
-
-## One column of a multi-column band zone. `EXPAND_FILL` on both, so the two share the flank evenly
-## whatever their content demands: the flank's width is the PANEL's decision and neither column may
-## claim more of it by being the busier one.
-func _band_zone_column(blocks: Array[Dictionary], which: int) -> VBoxContainer:
-    var column := HudWidgets.make_zone_column()
-    for block in blocks:
-        if int(block["column"]) == which:
-            column.add_child(block["control"])
-    return column
-
-## How many columns the band zone lays out across. **The PANEL answers it**: the count is geometric —
-## what the span affords — and the panel is what knows the span. Asking the CONTENT would put the
-## strip's height, and therefore the map's inset, on the snapshot's critical path. One for the no-dock
-## fallback host, which has no span to answer with.
-func _band_zone_column_count() -> int:
-    if _panel == null:
-        return 1
-    return _panel.band_zone_columns()
 
 ## **THE LEADER BLOCK** (#859): a `LeaderPortrait` square beside the chief line. A chief reads `Chief
 ## Orrin`, a council `Elders' council — Orrin speaks` (its portrait wearing the group badge); before a
@@ -1488,15 +1192,11 @@ func _build_vitals_label(band: Dictionary) -> RichTextLabel:
     detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _disclosures.wire_label(detail_label)
     var ctx := DetailFormat.Context.new()
-    # The SHORT tier re-spends its optional ROW: the hay larder MERGES onto the Food line. That is a
-    # change of shape rather than a loss of content, which is why it survives the rule that a tier may
-    # not delete a BLOCK. (It also dropped the Trade row, which arc #527 retired outright.) See
-    # `band-readouts.md` for the clause and the width it was measured against.
-    # No Position row either: the coordinates are IDENTITY and the panel HEADER states them
+    # No Position row: the coordinates are IDENTITY and the panel HEADER states them
     # (`_panel_position_label`), so a vitals row would be a second telling — and one this zone pays
     # for in height. The drawer host keeps it (it has no header and renders foreign bands).
     var vitals_lines := _banddetail.unit_summary_lines(band, _selectioncard.selected_terrain_label(), ctx,
-        _band_zone_tier == HudWorkVocab.BAND_ZONE_TIER_SHORT, false, {},
+        false, {},
         _band_labor.terrain_rating_at(int(band.get("current_x", -1)), int(band.get("current_y", -1))))
     detail_label.set_meta(HudWorkVocab.BAND_VITALS_LABEL_META, true)
     detail_label.text = DetailFormat.detail_bbcode(vitals_lines, ctx)
@@ -1546,6 +1246,9 @@ func _build_people_block(band: Dictionary) -> VBoxContainer:
     var wounds := _build_wounds_row(band)
     if wounds != null:
         block.add_child(wounds)
+    var battle_loss := _build_battle_loss_row(band)
+    if battle_loss != null:
+        block.add_child(battle_loss)
     if idle > 0:
         block.add_child(HudWidgets.build_idle_card(HudWorkVocab.IDLE_CARD_NUMBER_FORMAT % idle,
             HudWorkVocab.IDLE_CARD_REASON_BAND))
@@ -1585,6 +1288,28 @@ func _build_heart_rows(band: Dictionary) -> VBoxContainer:
         rows.add_child(_heart_row_label(HudWorkVocab.HEART_BOND_FORMAT % meter
             + HudWorkVocab.HEART_SEGMENT_SEPARATOR + seen, HudStyle.INK_DIM, tooltip))
     return rows
+
+## Whether the band's last camp battle is still this turn's: it has one and `BattleController` still holds it.
+func _last_battle_held(band: Dictionary) -> bool:
+    return MilitiaCard.has_last_battle(band) and _battle_holds.is_valid() \
+        and bool(_battle_holds.call(MilitiaCard.last_battle_id(band)))
+
+func set_battle_holds_provider(provider: Callable) -> void:
+    _battle_holds = provider
+
+## **THE CAMP'S LOSS IN WORK** (#975): ONE amber line under the PEOPLE key while the battle is held, the band's whole count of dead
+## (the battle panel's "yours" cost line) -- fewer hands at work that turn. Null when nothing fell or the turn has moved on.
+func _build_battle_loss_row(band: Dictionary) -> Label:
+    var killed := MilitiaCard.last_battle_killed(band)
+    if killed <= 0 or not _last_battle_held(band):
+        return null
+    var stamp := HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))
+    var band_name := HudFormat.band_name(band)
+    var text := HudBattleVocab.PEOPLE_LOSS_ONE_FORMAT % [band_name, stamp] if killed == 1 \
+        else HudBattleVocab.PEOPLE_LOSS_FORMAT % [killed, band_name, stamp]
+    var row := _heart_row_label(text, HudStyle.WARN, HudBattleVocab.PEOPLE_LOSS_TOOLTIP)
+    row.name = HudBattleVocab.PEOPLE_LOSS_NODE
+    return row
 
 ## **THE BAND'S WOUNDED** (`docs/plan_battles.md`, "Scouts and wounds"): ONE amber line under the PEOPLE key, the
 ## wire's three counts with a short phrase each. Null when all three are 0 (nothing to say).
@@ -1641,7 +1366,7 @@ func _build_dependency_chip(children: int, working: int, elders: int) -> Control
 ## Workforce block kept when its bar and head moved into the one People bar. It has no head of its own.
 ##
 ## **THE ROLE CARDS ALWAYS CARRY THEIR DESCRIPTIONS.** A `compact_cards` flag used to drop the hint
-## line to a tooltip in a short box, and it is gone rather than left unused: the zone scrolls now, so
+## line to a tooltip in a short box, and it is gone rather than left unused: the page scrolls as one, so
 ## there is nothing to buy by deleting the one line that says what a standing role IS.
 func _build_roles_block(band: Dictionary) -> VBoxContainer:
     var idle := _band_labor.effective_idle(band)
@@ -1955,39 +1680,46 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         col.add_child(hint_label)
     return card
 
-## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its
-## militia. Name · the count stepper with the amber `⚠ N short of weapons` alert beside it (pressing it opens the
-## militia's equipment grid) · the militia's skill · one line naming who levies soldiers from the band · the hint ·
-## `War party…` for a band in no tribe. The count is the band's own setting (`warrior_settings militia=<n>`), sent
-## one step per press; the cohort carries the answer back.
+## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its militia.
+## Title row (`Militia` and an ⓘ holding the description, and from the turn after a fight the last fight's losses) · the
+## stepper, whose number is the setting ALONE and can be TYPED (Enter or leaving the field commits, clamped to the working-age
+## cap; one `militia_requested` either way) · the answer bar (who can answer, then an amber hatched share who cannot, with
+## `N ready` in amber only when short) · the FIGHT CHIP while the battle is held · the militia's skill · one line naming who
+## levies soldiers from the band · `War party…` for a band in no tribe. The count is the band's own setting
+## (`warrior_settings militia=<n>`); the cohort carries the answer back.
 func _build_militia_card(band: Dictionary) -> PanelContainer:
     var card := PanelContainer.new()
     card.name = "MilitiaCard"
     card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     card.size_flags_vertical = Control.SIZE_FILL
     card.add_theme_stylebox_override("panel", HudStyle.role_card_stylebox())
-    card.tooltip_text = HudBattleVocab.MILITIA_COUNT_TOOLTIP
+    var held := _last_battle_held(band)
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
     card.add_child(col)
-    var title := Label.new()
-    title.text = HudBattleVocab.MILITIA_CARD_TITLE
-    title.add_theme_font_size_override("font_size", HudWorkVocab.ROLE_CARD_NAME_FONT_SIZE)
-    title.add_theme_color_override("font_color", HudStyle.INK)
-    col.add_child(title)
+    col.add_child(_build_militia_title_row(MilitiaCard.info_tooltip(band, held)))
     var count := MilitiaCard.militia_of(band)
     var cap := MilitiaCard.working_age_of(band)
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
+    var set_militia := func(n: int) -> void:
+        militia_requested.emit({"faction": faction, "band_id": band_id, "militia": clampi(n, 0, cap)})
     var stepper := HBoxContainer.new()
     stepper.name = "MilitiaStepper"
     stepper.alignment = BoxContainer.ALIGNMENT_CENTER
     stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    HudWidgets.add_stepper_controls(stepper, count, count < cap,
-        func(n: int) -> void:
-            militia_requested.emit({"faction": faction, "band_id": band_id, "militia": clampi(n, 0, cap)}),
-        false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
+    var value_label := HudWidgets.add_stepper_controls(stepper, count, count < cap, set_militia, false, {},
+        HudWorkVocab.STEPPER_NO_IDLE_REASON)
+    var slot := value_label.get_index()
+    stepper.remove_child(value_label)
+    value_label.queue_free()
+    var number := _build_militia_number(count, cap, set_militia)
+    stepper.add_child(number)
+    stepper.move_child(number, slot)
     col.add_child(stepper)
+    col.add_child(_build_militia_answer(band))
+    if held:
+        col.add_child(_build_fight_chip(band))
     var short := MilitiaCard.short_of(band)
     if short > 0:
         var alert := Button.new()
@@ -2005,15 +1737,11 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         var levied_label := HudWidgets.alloc_hint_label(levied)
         levied_label.name = "MilitiaLevied"
         col.add_child(levied_label)
-    var hint := HudBattleVocab.MILITIA_CARD_HINT
-    var threat := _band_predator_threat_present(band)
-    if threat:
-        hint = HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % count
-    var hint_label := HudWidgets.alloc_hint_label(hint)
-    if threat:
-        hint_label.add_theme_color_override("font_color", HudStyle.THREAT_ACCENT)
-    hint_label.custom_minimum_size = Vector2(0.0, HudWorkVocab.ROLE_CARD_HINT_HEIGHT)
-    col.add_child(hint_label)
+    if _band_predator_threat_present(band):
+        var threat_label := HudWidgets.alloc_hint_label(HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % count)
+        threat_label.add_theme_color_override("font_color", HudStyle.THREAT_ACCENT)
+        threat_label.custom_minimum_size = Vector2(0.0, HudWorkVocab.ROLE_CARD_HINT_HEIGHT)
+        col.add_child(threat_label)
     if not HudBandLaborState.in_tribe(band):
         var party := Button.new()
         party.name = "WarPartyButton"
@@ -2022,12 +1750,160 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         party.disabled = count <= 0
         party.focus_mode = Control.FOCUS_NONE
         HudStyle.apply_button(party, "ghost")
+        # The Scouting card's kit picker's size: the shared compact stepper font and padding.
+        HudWidgets.compact(party, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
         party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
         party.pressed.connect(func() -> void:
             MilitiaCard.open_war_party(_host, band,
                 func(people: int, food: int) -> void: _arm_war_party_pick(band, people, food)))
         col.add_child(party)
     return card
+
+## The title row: `Militia` and the round ⓘ whose tooltip is the card's description.
+func _build_militia_title_row(info: String) -> Control:
+    var row := HBoxContainer.new()
+    row.name = "MilitiaTitleRow"
+    var title := Label.new()
+    title.text = HudBattleVocab.MILITIA_CARD_TITLE
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    title.add_theme_font_size_override("font_size", HudWorkVocab.ROLE_CARD_NAME_FONT_SIZE)
+    title.add_theme_color_override("font_color", HudStyle.INK)
+    row.add_child(title)
+    var badge := PanelContainer.new()
+    badge.name = HudBattleVocab.MILITIA_INFO_NODE
+    badge.custom_minimum_size = Vector2(HudWorkVocab.MILITIA_INFO_SIZE, HudWorkVocab.MILITIA_INFO_SIZE)
+    badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    badge.mouse_filter = Control.MOUSE_FILTER_STOP
+    badge.tooltip_text = info
+    var ring := StyleBoxFlat.new()
+    ring.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+    ring.border_color = HudStyle.INK_FAINT
+    ring.set_border_width_all(1)
+    ring.set_corner_radius_all(int(HudWorkVocab.MILITIA_INFO_SIZE * 0.5))
+    badge.add_theme_stylebox_override("panel", ring)
+    var glyph := Label.new()
+    glyph.text = HudBattleVocab.MILITIA_INFO_GLYPH
+    glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    glyph.add_theme_font_size_override("font_size", HudWorkVocab.MILITIA_INFO_FONT_SIZE)
+    glyph.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    badge.add_child(glyph)
+    row.add_child(badge)
+    return row
+
+## **THE NUMBER IS A FIELD** (`MilitiaCount`): the setting alone, digits only, committed on Enter or on leaving it, clamped to
+## `cap`, and sent through the same callable as the buttons. A `LineEdit` holding focus is what `TextEntryFocus` reads, so typing
+## here never moves the map (`.claude/rules/client/keyboard-arbiter.md`).
+func _build_militia_number(count: int, cap: int, send: Callable) -> LineEdit:
+    var field := LineEdit.new()
+    field.name = HudBattleVocab.MILITIA_COUNT_NODE
+    field.text = str(count)
+    field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+    field.custom_minimum_size = Vector2(HudWorkVocab.MILITIA_NUMBER_WIDTH, 0.0)
+    field.max_length = HudWorkVocab.MILITIA_NUMBER_MAX_DIGITS
+    field.select_all_on_focus = true
+    # The Scouting stepper's value is a plain Label at the theme's size; this field wears the same size and ink (and, through
+    # `apply_line_edit`, the buttons' own vertical padding) so the two stepper rows are one height.
+    HudStyle.apply_line_edit(field)
+    field.add_theme_color_override("font_color", HudStyle.INK if count > 0 else HudStyle.INK_FAINT)
+    # The last value this field sent, so Enter (which commits, then releases focus, which commits again) sends once.
+    var sent := [count]
+    var commit := func() -> void:
+        var typed := field.text.strip_edges()
+        var value := clampi(int(typed) if typed.is_valid_int() else sent[0], 0, cap)
+        field.text = str(value)
+        if value != sent[0]:
+            sent[0] = value
+            send.call(value)
+    field.text_changed.connect(func(text: String) -> void:
+        var digits := ""
+        for character in text:
+            if character >= "0" and character <= "9":
+                digits += character
+        if digits != text:
+            var caret := field.caret_column
+            field.text = digits
+            field.caret_column = mini(caret, digits.length()))
+    field.text_submitted.connect(func(_text: String) -> void:
+        commit.call()
+        field.release_focus())
+    field.focus_exited.connect(func() -> void: commit.call())
+    return field
+
+## The bar under the stepper (who can answer, then the amber hatched share who cannot), with `N ready` in amber only when short.
+func _build_militia_answer(band: Dictionary) -> Control:
+    var box := VBoxContainer.new()
+    box.name = HudBattleVocab.MILITIA_ANSWER_BAR_NODE
+    box.mouse_filter = Control.MOUSE_FILTER_STOP
+    box.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
+    box.tooltip_text = MilitiaCard.answer_tooltip(band, _band_labor.band_party_workers(band),
+        int(_band_labor.effective_role_workers(band, HudConst.LABOR_KIND_WARRIOR)["workers"]))
+    var shares := MilitiaCard.answer_shares(band)
+    var bar := MilitiaCard.AnswerBar.new()
+    bar.ready_share = float(shares[0])
+    bar.short_share = float(shares[1])
+    bar.mouse_filter = Control.MOUSE_FILTER_PASS
+    box.add_child(bar)
+    if MilitiaCard.is_short_to_answer(band):
+        var ready := Label.new()
+        ready.name = HudBattleVocab.MILITIA_READY_NODE
+        ready.text = HudBattleVocab.MILITIA_READY_FORMAT % MilitiaCard.can_answer_of(band)
+        ready.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        ready.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ready.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        ready.add_theme_color_override("font_color", HudStyle.WARN)
+        box.add_child(ready)
+    return box
+
+## **THE FIGHT CHIP**, only while the battle is held: a pill link `⚔ T5 · 12 dead · 8 wounded · ›` (a part that is 0 dropped)
+## that opens the battle panel; its tooltip is the whole sentence.
+func _build_fight_chip(band: Dictionary) -> Control:
+    var chip := Button.new()
+    chip.name = HudBattleVocab.FIGHT_CHIP_NODE
+    chip.focus_mode = Control.FOCUS_NONE
+    chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    chip.tooltip_text = MilitiaCard.fight_chip_tooltip(band, _band_labor.current_turn())
+    var pill := HudStyle.chip_stylebox(HudStyle.LINE)
+    pill.set_corner_radius_all(HudWorkVocab.MILITIA_CHIP_RADIUS)
+    var hover := pill.duplicate() as StyleBoxFlat
+    hover.border_color = HudStyle.WARN
+    for style_name in ["normal", "pressed", "focus", "disabled"]:
+        chip.add_theme_stylebox_override(style_name, pill)
+    chip.add_theme_stylebox_override("hover", hover)
+    var content := HBoxContainer.new()
+    content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    content.add_theme_constant_override("separation", HudWorkVocab.MILITIA_CHIP_SEPARATION)
+    content.alignment = BoxContainer.ALIGNMENT_CENTER
+    var glyph := MilitiaCard.CrossedSwordsGlyph.new()
+    glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    content.add_child(glyph)
+    for part_variant in MilitiaCard.fight_chip_parts(band):
+        var part: Dictionary = part_variant
+        var label := Label.new()
+        label.text = String(part["text"])
+        label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        label.add_theme_color_override("font_color", part["ink"] as Color)
+        content.add_child(label)
+    var arrow := Label.new()
+    arrow.text = HudBattleVocab.FIGHT_CHIP_ARROW
+    arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    arrow.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    arrow.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    content.add_child(arrow)
+    chip.add_child(content)
+    # The content sits INSIDE the pill: inset by the pill's own margins, every child centred on the row's middle.
+    content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    content.offset_left = pill.content_margin_left
+    content.offset_right = -pill.content_margin_right
+    content.offset_top = pill.content_margin_top
+    content.offset_bottom = -pill.content_margin_bottom
+    chip.custom_minimum_size = content.get_combined_minimum_size() + pill.get_minimum_size()
+    var battle_id := MilitiaCard.last_battle_id(band)
+    chip.pressed.connect(func() -> void: battle_requested.emit(battle_id))
+    return chip
 
 ## **A WAR PARTY'S TARGET IS PICKED ON THE MAP**: arms the one verb pick under the raid mission. The click on a
 ## sighted army (in sight now, `ArmyTree.sighted_in_sight_at`, the same hit test March on... uses) sends the `unit=`
@@ -2158,10 +2034,10 @@ func _on_role_kit_picked(band: Dictionary, kind: String, kit_id: String, workers
         return
     rerender()
 
-# ---- zone `work` (the paged board) ------------------------------------------
+# ---- zone `work` (the sections) ------------------------------------------
 
-## Zone `work`: header · filter chips · the paged board · pager · inspector strip. The column keeps a
-## reference to itself so `zones_resized` can RE-PAGE in place rather than re-render the whole panel.
+## Zone `work`: the head, then the four sections' heads and rows, each a block of the returned column. The column keeps a
+## reference to itself so a fold or a sort can refill this zone in place rather than re-render the whole panel.
 func build_work_zone(band: Dictionary) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
     col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
@@ -2170,39 +2046,11 @@ func build_work_zone(band: Dictionary) -> VBoxContainer:
     _fill_work_zone(col, band)
     return col
 
-## The panel's `zones_resized` handler. Re-paging the work board is the cheap common case, but the
-## BAND zone picks a DENSITY tier at build time (the chart's height), so a tier change needs the zones
-## rebuilt rather than the board re-paged — the chart's `custom_minimum_size` is written once and
-## cannot be re-flowed in place.
+## The panel's `zones_resized` handler: the strip's geometry moved (a dock, a window, a collapse), and what the zones drew
+## answers to it - the food chart's height is taken from the strip - so the zones are redrawn. A page that did not move its
+## strip never gets here, and the page's one scroll keeps its offset across the redraw.
 func _on_zones_resized() -> void:
-    # The faction page has no height tier and no paged board — its lists are bounded by a row COUNT
-    # rather than measured against the box — so a resize is simply a re-render. Falling through would
-    # compare against the tier the last BAND render left behind and, on a match, re-page a work host
-    # this page does not own.
-    if _is_aggregate_page():
-        rerender()
-        return
-    # **A SHELL FLIP MOVES THE TRADE CONTENT** between its own zone and the foot of Parties, so it is a
-    # re-render, never a re-page (`_trade_wide`).
-    if _panel.is_wide_shell() != _trade_wide:
-        rerender()
-        return
-    # The COLUMN COUNT is the second reason to rebuild rather than re-page, and for the same reason as
-    # the tier: the band zone's split across columns is AUTHORED at build time, so a flank that has
-    # gained or lost a column cannot be re-flowed in place — it would keep a layout built for a
-    # different geometry, one column of it clipped by a host that no longer matches.
-    if _band_zone_tier != _band_zone_tier_for(_band_zone_tier_height()) \
-            or _band_zone_columns != _band_zone_column_count():
-        rerender()
-        return
-    # The band zone keeps its build, but the height it RESERVED was taken against a box the panel was
-    # still settling — see `_sync_band_zone_scroll`. Correcting it is one assignment; rebuilding the
-    # zone for it would be three.
-    _sync_band_zone_scroll()
-    _sync_army_zone_scroll()
-    _sync_peoples_scroll()
-    _sync_trade_scroll()
-    _repage_work_zone()
+    rerender()
 
 ## The panel's `shown_zone_changed` handler — the narrow shell swapped the zone its body draws.
 ##
@@ -2220,47 +2068,16 @@ func _on_shown_zone_changed() -> void:
     if not _trade_zone_is_on_screen():
         _trade.dismiss()
 
-## The height the band zone's TIER is chosen against: the box times the number of columns the flank
-## lays out across.
-##
-## **A SECOND COLUMN IS A SECOND COLUMN'S WORTH OF STACKING ROOM**, and the tier is the question "how
-## much room do these blocks have?" — so the budget it is asked about has to be the whole flank's, not
-## one column's. Measured at 1920 on a bottom dock: one column packs vitals + PEOPLE + WORKFORCE into
-## 299px of a 300px box and can afford only the densest drawing; two columns carry 148px each and
-## leave 152px of every column blank, which is the same emptiness the widening was supposed to remove,
-## moved down the card. Times the count, that 300px box reads as the 600px of stacking the flank
-## actually offers, and the tier rises to the full-height food-outlook chart.
-##
-## **WHAT THE TIER NO LONGER DECIDES IS WHETHER A BLOCK EXISTS.** It used to: below the chart
-## threshold the zone built no chart and hint-less role cards, so at this very geometry the chart and
-## the hints were GONE and came back only when a second column was earned. Every block is built at
-## every tier now and the stack scrolls (`_build_band_zone_scroll`); the tier is density alone.
-##
-## **STILL PURELY GEOMETRIC.** Both terms are: the box is the panel's fixed geometry and the count is
-## `band_zone_columns()`, which reads only the span. So the tier cannot become a function of the
-## snapshot, and the strip's height — hence `MapView`'s inset — stays off the content's critical path.
-##
-## **ONE column multiplies by one**, so every vertical dock, every narrow shell and every one-column
-## horizontal dock is arithmetically untouched.
-func _band_zone_tier_height() -> float:
-    return _zone_box().y * float(_band_zone_column_count())
-
-## Which DENSITY tier the band zone's height affords (see `BAND_ZONE_*_MIN_HEIGHT`). It chooses how
-## tightly the blocks are drawn and never which of them are built.
-func _band_zone_tier_for(zone_height: float) -> int:
-    if zone_height >= HudWorkVocab.BAND_ZONE_TALL_MIN_HEIGHT:
-        return HudWorkVocab.BAND_ZONE_TIER_TALL
-    if zone_height >= HudWorkVocab.BAND_ZONE_CHART_MIN_HEIGHT:
-        return HudWorkVocab.BAND_ZONE_TIER_COMPACT
-    return HudWorkVocab.BAND_ZONE_TIER_SHORT
-
-## Re-page the live work board against the panel's new zone box. Only the board is rebuilt — the
-## other two zones are untouched.
+## Refill the live work zone in place (a fold, a sort, a stepper press): only this zone's blocks are rebuilt. The blocks live
+## where the panel put them - the zone's `FlowColumns` on the bottom dock, the zone's own column on the side dock.
 func _repage_work_zone() -> void:
     if _work_zone_host == null or not is_instance_valid(_work_zone_host) or _work_zone_band.is_empty():
         return
-    HudWidgets.clear_children(_work_zone_host)
-    _fill_work_zone(_work_zone_host, _work_zone_band)
+    var host: Control = _work_zone_host
+    if _panel != null:
+        host = _panel.block_host(BandCityPanel.ZONE_WORK, _work_zone_host)
+    HudWidgets.clear_children(host)
+    _fill_work_zone(host, _work_zone_band)
 
 ## The work zone's fill, plus the one thing that is no longer IN the zone: the inspector dialog.
 ##
@@ -2269,7 +2086,7 @@ func _repage_work_zone() -> void:
 ## and a dialog left up over a board that no longer lists its row is the worst outcome available. So
 ## the column builder records what it resolved (`_work_inspected`) and this function — the ONE door
 ## every fill goes through — mounts or dismisses on the way out.
-func _fill_work_zone(col: VBoxContainer, band: Dictionary) -> void:
+func _fill_work_zone(col: Control, band: Dictionary) -> void:
     _work_inspected = {}
     _fill_work_zone_column(col, band)
     _sync_work_inspector_dialog(band)
@@ -2277,35 +2094,19 @@ func _fill_work_zone(col: VBoxContainer, band: Dictionary) -> void:
 ## **THE WORK ZONE IS FOUR COLLAPSIBLE SECTIONS IN ONE SCROLLING LIST** (`docs/plan_site_crews.md` §3):
 ## AGRICULTURE (every harvest row), HUSBANDRY (every hunt row), ROADWORK (its pool line and the roads it
 ## keeps) and GROUNDWORK (every extract row). The sections ARE the filter — the Gathering chips are
-## retired — and each head's chevron folds its section away. **THE ROSTER EXPANSION SURVIVES**: the
-## whole road roster (`_roster_expanded`) still takes the zone, above the collapsed sections path.
+## retired — and each head's chevron folds its section away. The ROADWORK section lists EVERY road the
+## band keeps.
 ##
 ## ⛔ **ONE SPINNER PER SITE.** A site's crew keeps it before it collects, and builds on it, so a patch,
 ## a herd and a working are staffed on their OWN row and nowhere else; the Agriculture, Husbandry and
 ## Groundwork pool cards are retired with the pools. Roadwork is the one band-wide pool left, and it is
 ## ONE LINE at the top of its own section.
 ##
-## **THE LIST SCROLLS, AND THAT REPLACED THE PAGED BOARD.** The board was a fixed-height page of
-## uniform rows with a pager, sized by `_work_board_capacity` against the zone's box; the sections are
-## of different heights and fold, so they flow COLUMN-MAJOR across the columns the card grants
-## (`_flow_work_sections`) inside one `ScrollContainer`. What the list holds never reaches the panel:
-## a scroll reports no minimum on its scrolling axis, the contract every sanctioned scroll in this
-## panel is admitted under.
-func _fill_work_zone_column(col: VBoxContainer, band: Dictionary) -> void:
-    # ⛔ **THE PLAYER'S PLACE IN EACH LIST IS TAKEN OFF THE OUTGOING NODE, HERE, BECAUSE THIS IS THE
-    # LAST MOMENT IT EXISTS.** Both fill paths reach this line with the previous list still readable —
-    # `_repage_work_zone` has `queue_free`d it (deferred, so it is still a valid instance) and
-    # `render_band` builds the new zone BEFORE `set_zones` frees the old one.
-    if _roster_expanded_scroll != null and is_instance_valid(_roster_expanded_scroll):
-        _carried_scroll_offsets[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME] = _scroll_offset_of(
-            _roster_expanded_scroll, _carry_offset(HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME))
-    # …and the SECTIONS list's, for the same reason: a chevron, a stepper press and every snapshot
-    # rebuild this zone, and a list rebuilt at 0 throws the player back to the top on each.
-    if _work_sections_scroll != null and is_instance_valid(_work_sections_scroll):
-        _carried_scroll_offsets[HudWorkVocab.WORK_SECTIONS_SCROLL_NAME] = _scroll_offset_of(
-            _work_sections_scroll, _carry_offset(HudWorkVocab.WORK_SECTIONS_SCROLL_NAME))
-    _roster_expanded_scroll = null
-    _work_sections_scroll = null
+## **THE LIST IS BLOCKS OF THE PAGE.** Every item (a section head with its first row, then each row) is a
+## block of the zone's column: the bottom dock flows them column-major at the strip's height, the side
+## dock stacks them down the page's one scroll. Nothing here declares a height, a column count or a
+## scroll, and no row is left out for want of room.
+func _fill_work_zone_column(col: Control, band: Dictionary) -> void:
     # **THE DESTINATION TRACK IS DISMISSED BY ANY RE-FILL** (`docs/plan_standing_upkeep.md` §2.8): the
     # card is anchored to a row this pass is about to free.
     _rung.dismiss()
@@ -2319,14 +2120,6 @@ func _fill_work_zone_column(col: VBoxContainer, band: Dictionary) -> void:
         _work_component_sum(models, "fodder_rate")))
     var roster_models := _roadwork_roster_models(band)
     var roster_unseen := _roadwork_roster_unseen(band, roster_models.size())
-    # ⛔ **THE ROSTER DOOR — the whole of the road roster over the whole zone.** An empty roster falls
-    # through and leaves the flag alone: the builder answers `null` exactly where the collapsed block
-    # would draw no rows and no unseen line, so nothing is stranded.
-    if _roster_expanded == HudConst.LABOR_KIND_ROADWORK:
-        var expanded_roster := _build_roster_expanded(band, roster_models, roster_unseen)
-        if expanded_roster != null:
-            col.add_child(expanded_roster)
-            return
     _sort_work_models(models)
     # Drop an inspector pinned to a source that has left the board.
     # A GROUNDWORK row opens the same card, so the search spans its models too.
@@ -2334,18 +2127,16 @@ func _fill_work_zone_column(col: VBoxContainer, band: Dictionary) -> void:
     if inspected.is_empty():
         _work_open_key = ""
     _work_inspected = inspected
-    col.add_child(_flow_work_sections(_work_section_items(band, models, extract_models,
-        roster_models, roster_unseen, tile_models)))
+    _add_work_blocks(col, _work_section_items(band, models, extract_models,
+        roster_models, roster_unseen, tile_models))
 
 ## One placeable ITEM of the sections list: a control, the height it reserves, and whether it must
 ## stay in the same column as the item after it (a section's gap and head ride with its first row).
 const WORK_ITEM_NODE := "node"
-const WORK_ITEM_HEIGHT := "height"
 const WORK_ITEM_KEEP := "keep_with_next"
 
 func _work_item(node: Control, keep_with_next: bool = false) -> Dictionary:
-    return {WORK_ITEM_NODE: node, WORK_ITEM_HEIGHT: node.custom_minimum_size.y,
-        WORK_ITEM_KEEP: keep_with_next}
+    return {WORK_ITEM_NODE: node, WORK_ITEM_KEEP: keep_with_next}
 
 ## **THE FOUR SECTIONS, AS PLACEABLE ITEMS, IN THE SPEC'S ORDER.** There is no build section: a
 ## declared build is worked by its own site's crew and is drawn on that site's row. ROADWORK draws where the band has roads to keep (`_roadwork_section_shows`); AGRICULTURE, HUSBANDRY
@@ -2376,10 +2167,9 @@ func _work_section_items(band: Dictionary, models: Array, extract_models: Array,
         _append_work_section(items, spec[0], _build_work_section_head(spec[0], rows), nodes)
     var roadwork := int(_band_labor.effective_role_workers(
         band, HudConst.LABOR_KIND_ROADWORK).get("workers", 0))
-    var roster_drawn := mini(roster_models.size(), HudWorkVocab.ROADWORK_ROSTER_ROWS_MAX)
     if _roadwork_section_shows(roster_models, roster_unseen, roadwork):
         _append_work_section(items, HudWorkVocab.WORK_SECTION_ROADWORK,
-            _build_roadwork_head(roster_models.size() - roster_drawn),
+            _build_work_section_head(HudWorkVocab.WORK_SECTION_ROADWORK),
             [_build_roadwork_block(band, roster_models, roster_unseen)])
     if not extract_models.is_empty() or not tile_models.is_empty():
         var nodes: Array = []
@@ -2445,8 +2235,7 @@ func _orders_items(band: Dictionary, models: Array, extract_models: Array) -> Di
     var items: Array = []
     var group := BandOrdersView.build_group(band, _orders, rows_by_kind, also_by_kind, kit_by_kind,
         _item_display_names)
-    items.append({WORK_ITEM_NODE: group,
-        WORK_ITEM_HEIGHT: group.get_combined_minimum_size().y, WORK_ITEM_KEEP: false})
+    items.append(_work_item(group))
     var by_products := BandOrdersView.by_product_lines(band)
     if not by_products.is_empty():
         _append_work_section(items, HudWorkVocab.WORK_SECTION_BY_PRODUCTS,
@@ -2498,16 +2287,10 @@ func _note_also_lines(band: Dictionary, model: Dictionary, listed_under: String,
 func _roadwork_section_shows(roster_models: Array, roster_unseen: bool, road_crew: int) -> bool:
     return not roster_models.is_empty() or roster_unseen or road_crew > 0
 
-## Append one section: a gap (not before the first), its head with the collapse chevron installed, and
-## its body unless the section is folded. The gap and the head keep with what follows them, so a
-## column never ends on a bare head.
+## Append one section: its head with the collapse chevron installed, and
+## its body unless the section is folded. The head keeps with what follows it, so a column never ends on a bare head.
 func _append_work_section(items: Array, key: StringName, head: HBoxContainer,
         body: Array) -> void:
-    if not items.is_empty():
-        var gap := Control.new()
-        gap.custom_minimum_size = Vector2(0.0, float(HudWorkVocab.ZONE_BLOCK_SEPARATION))
-        gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        items.append(_work_item(gap, true))
     var collapsed := _collapsed_sections.has(key)
     _install_work_section_chevron(head, key, collapsed)
     head.custom_minimum_size.y = maxf(head.custom_minimum_size.y,
@@ -2557,8 +2340,7 @@ func _attach_muster_sources(band: Dictionary, models: Array, extract_models: Arr
         if bool((model as Dictionary).get("need_row", false)):
             (model as Dictionary)["need_from"] = from_line
 
-## **THE COLLAPSE CHEVRON, THE HEAD'S FIRST CHILD.** A `Button`, so it consumes its own press and a
-## head that is also the roster's `+N more` door keeps that door behaviour untouched.
+## **THE COLLAPSE CHEVRON, THE HEAD'S FIRST CHILD.** A `Button`, so it consumes its own press.
 ## It fires on the RELEASE (`BaseButton`'s default), because the toggle rebuilds the zone and a
 ## rebuild on the press kills any gesture that could start under it (PR #574's autopsy).
 func _install_work_section_chevron(head: HBoxContainer, key: StringName, collapsed: bool) -> void:
@@ -2596,99 +2378,14 @@ func _toggle_work_section(key: StringName) -> void:
         _collapsed_sections[key] = true
     _repage_work_zone()
 
-## **FLOW THE ITEMS COLUMN-MAJOR ACROSS THE COLUMNS THE CARD GRANTS, INSIDE ONE SCROLL.**
-##
-## The width follows the content, the issue-#377 contract: the want is how many columns the items
-## need at the zone's height (`ceil(total / room)`, clamped to `WORK_MAX_COLUMNS`), the panel answers
-## with what the strip can pay for, and the card is built to that answer. **It stays acyclic** — the
-## want comes from the zone's HEIGHT and the items' declared heights, never from a width.
-##
-## Each column then fills to `max(room, total / columns)`, so a band that fits never scrolls and a band
-## that does not spreads evenly before it does. A gap-and-head chain keeps with its first row, and a
-## gap never opens a column.
-##
-## **WITHOUT A PANEL (the no-dock host) there is no fixed box to scroll in**, so the columns are
-## returned bare and the host's own layout grows with them.
-func _flow_work_sections(items: Array) -> Control:
-    var room := maxf(_zone_box().y - HudWorkVocab.ZONE_HEAD_HEIGHT
-        - float(HudWorkVocab.ZONE_BLOCK_SEPARATION), HudWorkVocab.WORK_ROW_HEIGHT)
-    var total := 0.0
+## **THE ITEMS AS BLOCKS OF THE ZONE'S COLUMN.** Each item is one block (see `_item_blocks`); the bottom dock flows them
+## column-major at the strip's height, the side dock stacks them in the page's one scroll. Nothing is declared: no height, no
+## column count, no scroll.
+func _add_work_blocks(col: Control, items: Array) -> void:
     for item in items:
-        total += float((item as Dictionary)[WORK_ITEM_HEIGHT])
-    var want := clampi(ceili(total / room), 1, HudWorkVocab.WORK_MAX_COLUMNS)
-    var cols := _declare_work_columns(want)
-    var target := maxf(room, total / float(cols))
-    var columns: Array = []
-    var current: Array = []
-    var current_h := 0.0
-    var chained := false
-    for index in range(items.size()):
-        var item: Dictionary = items[index]
-        # Break only at the START of a keep-with-next chain, never inside one.
-        if not chained and not current.is_empty() and columns.size() < cols - 1:
-            var need := float(item[WORK_ITEM_HEIGHT])
-            var probe := index
-            while bool((items[probe] as Dictionary)[WORK_ITEM_KEEP]) and probe + 1 < items.size():
-                probe += 1
-                need += float((items[probe] as Dictionary)[WORK_ITEM_HEIGHT])
-            if current_h + need > target:
-                columns.append(current)
-                current = []
-                current_h = 0.0
-                # A gap never opens a column.
-                if bool(item[WORK_ITEM_KEEP]) and not (item[WORK_ITEM_NODE] is HBoxContainer) \
-                        and (item[WORK_ITEM_NODE] as Control).get_child_count() == 0:
-                    (item[WORK_ITEM_NODE] as Control).queue_free()
-                    chained = true
-                    continue
-        current.append(item)
-        current_h += float(item[WORK_ITEM_HEIGHT])
-        chained = bool(item[WORK_ITEM_KEEP])
-    columns.append(current)
-    var board := HBoxContainer.new()
-    board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    board.add_theme_constant_override("separation", HudWorkVocab.WORK_COLUMN_SEPARATION)
-    for c in range(columns.size()):
-        if c > 0:
-            var rule := ColorRect.new()
-            rule.color = HudStyle.LINE_SOFT
-            rule.custom_minimum_size = Vector2(HudWorkVocab.WORK_COLUMN_RULE_WIDTH, 0.0)
-            rule.size_flags_vertical = Control.SIZE_EXPAND_FILL
-            rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-            board.add_child(rule)
-        var column := VBoxContainer.new()
-        column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-        column.add_theme_constant_override("separation", 0)
-        board.add_child(column)
-        for item in columns[c]:
-            column.add_child((item as Dictionary)[WORK_ITEM_NODE] as Control)
-    if _panel == null:
-        return board
-    var scroll := ScrollContainer.new()
-    scroll.name = HudWorkVocab.WORK_SECTIONS_SCROLL_NAME
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    scroll.custom_minimum_size = Vector2(0.0, room)
-    board.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    scroll.add_child(board)
-    _work_sections_scroll = scroll
-    _restore_scroll_offset(scroll, _carry_offset(HudWorkVocab.WORK_SECTIONS_SCROLL_NAME),
-        func() -> bool: return _work_sections_scroll == scroll)
-    return scroll
-
-## How many board columns the sections want, declared to the panel so the card is drawn that wide
-## (issue #377), and the panel's ANSWER back — the grant, never the want, since a list built to an
-## unclamped want overflows its clipping zone host. Without a panel (the `ui_preview` no-dock
-## fallback) the columns are measured off the fixed-width host instead.
-func _declare_work_columns(want: int) -> int:
-    var ask := clampi(want, 1, HudWorkVocab.WORK_MAX_COLUMNS)
-    if _panel == null:
-        return clampi(mini(ask, int(_zone_box().x / HudWorkVocab.WORK_COLUMN_MIN_WIDTH)), 1,
-            HudWorkVocab.WORK_MAX_COLUMNS)
-    return _panel.set_work_columns(ask)
+        var item_dict: Dictionary = item
+        for block in _item_blocks(item_dict[WORK_ITEM_NODE] as Control, bool(item_dict[WORK_ITEM_KEEP])):
+            col.add_child(block)
 
 ## The zone's head row: WORK · n sources · the band's total rate(s) · the `⋯` section menu.
 func _build_work_head(band: Dictionary, models: Array, income: float,
@@ -2750,12 +2447,6 @@ func _build_work_head(band: Dictionary, models: Array, income: float,
         head.move_child(output_item, head.get_child_count() - 2)
     return head
 
-## The ROADWORK section's head — its name, carrying the road roster's `+N more` door.
-func _build_roadwork_head(remaining: int) -> HBoxContainer:
-    var head := _build_work_section_head(HudWorkVocab.WORK_SECTION_ROADWORK)
-    _make_roster_head_a_toggle(head, HudConst.LABOR_KIND_ROADWORK, remaining)
-    return head
-
 ## **THE ROADWORK SECTION'S BODY** — the pool's own line, the Spread/Priority pick where the pool owes
 ## anything, the unseen line where it owes roads the band cannot see, and the roads it keeps.
 ##
@@ -2766,15 +2457,9 @@ func _build_roadwork_block(band: Dictionary, models: Array, unseen: bool) -> VBo
     var block := VBoxContainer.new()
     block.set_meta(HudWorkVocab.ROADWORK_ROSTER_BLOCK_META, models.size())
     block.add_theme_constant_override("separation", 0)
-    var height := 0.0
-    var line := _build_roadwork_pool_line(band, unseen)
-    block.add_child(line)
-    height += line.custom_minimum_size.y
-    for index in range(mini(models.size(), HudWorkVocab.ROADWORK_ROSTER_ROWS_MAX)):
-        var road_row := _build_roadwork_roster_row(band, models[index] as Dictionary)
-        block.add_child(road_row)
-        height += road_row.custom_minimum_size.y
-    block.custom_minimum_size = Vector2(0.0, height)
+    block.add_child(_build_roadwork_pool_line(band, unseen))
+    for model in models:
+        block.add_child(_build_roadwork_roster_row(band, model as Dictionary))
     return block
 
 ## **THE ROADWORK LINE** — the band's one remaining keeping pool, with the cohort's own published
@@ -4260,257 +3945,6 @@ func _pool_toe_settled_rows(band: Dictionary, kind: String, effective: Dictionar
 
 
 
-## **A SCROLL REBUILT PER SNAPSHOT KEEPS THE PLAYER'S PLACE, AND IT IS SET BEFORE THE FIRST FRAME IS
-## DRAWN.** A fresh `ScrollContainer` clamps `scroll_vertical` to 0 until its scrollbar range exists,
-## and the range is set when it sorts its children — a deferred pass that runs at the end of the frame
-## the scroll was built in, BEFORE that frame is drawn. Waiting a frame and then setting the value (what
-## this did) therefore drew one whole frame at the top of the list and jumped back on the next: the
-## flash reported from play on every turn advance of a scrolled panel.
-##
-## So the value is applied from the scroll's own `sort_children` signal — the sort that fixes the range
-## is the sort that restores the place, in the same layout flush — on EVERY sort until the frame ends
-## (a first sort can run against a box that is not final, and a later one in the same flush then
-## corrects the clamp). A scroll that is not on screen (an unselected narrow-shell tab) does not sort
-## for the player, so it keeps waiting until it is shown. `still_current` guards the node and a
-## content that shrank clamps naturally. One helper for every list, so none re-derives the timing.
-func _restore_scroll_offset(scroll: ScrollContainer, want: int,
-        still_current: Callable) -> void:
-    if want <= 0 or scroll == null:
-        return
-    scroll.set_meta(HudWorkVocab.SCROLL_CARRY_PENDING_META, true)
-    var state := {}
-    state[HudWorkVocab.SCROLL_CARRY_STATE_ARMED] = false
-    var apply := _apply_carried_offset.bind(scroll, want, still_current, state)
-    state[HudWorkVocab.SCROLL_CARRY_STATE_APPLY] = apply
-    scroll.sort_children.connect(apply)
-
-func _apply_carried_offset(scroll: ScrollContainer, want: int, still_current: Callable,
-        state: Dictionary) -> void:
-    if not is_instance_valid(scroll) or not bool(still_current.call()):
-        return
-    if not scroll.is_visible_in_tree():
-        return
-    scroll.scroll_vertical = want
-    if bool(state[HudWorkVocab.SCROLL_CARRY_STATE_ARMED]):
-        return
-    state[HudWorkVocab.SCROLL_CARRY_STATE_ARMED] = true
-    await _host.get_tree().process_frame
-    if not is_instance_valid(scroll):
-        return
-    scroll.sort_children.disconnect(state[HudWorkVocab.SCROLL_CARRY_STATE_APPLY])
-    scroll.set_meta(HudWorkVocab.SCROLL_CARRY_PENDING_META, false)
-
-## The player's place in `scroll` — or `stored` while a restore into it has not finished, because a
-## scroll still waiting for its first sort reads 0 and a second render in the same frame would
-## otherwise take that 0 as the player's place.
-func _scroll_offset_of(scroll: ScrollContainer, stored: int) -> int:
-    if bool(scroll.get_meta(HudWorkVocab.SCROLL_CARRY_PENDING_META, false)):
-        return stored
-    return scroll.scroll_vertical
-
-## Read the player's place off every per-snapshot scroll that is about to be replaced, for a render of
-## `subject`. A different subject starts every list at the top, as a fresh page does.
-func _capture_carried_scrolls(subject: int) -> void:
-    if subject != _carried_scroll_subject:
-        _carried_scroll_offsets.clear()
-        _carried_scroll_subject = subject
-        # The Work lists are read off their outgoing node at the next fill; drop the node so a
-        # different subject's fill finds nothing to read and starts at the top.
-        _work_sections_scroll = null
-        _roster_expanded_scroll = null
-        return
-    var live := {
-        HudWorkVocab.BAND_ZONE_SCROLL_NAME: _band_zone_scroll,
-        HudWorkVocab.ARMY_ZONE_SCROLL_NAME: _army_zone_scroll,
-        HudWorkVocab.PARTIES_LIST_NAME: _parties_scroll,
-        HudTribeVocab.WORK_SCROLL_NAME: _tribe_scrolls.get(HudTribeVocab.WORK_SCROLL_NAME),
-        HudTribeVocab.BAND_SCROLL_NAME: _tribe_scrolls.get(HudTribeVocab.BAND_SCROLL_NAME),
-        HudConnectionsVocab.LIST_NAME: _find_scroll_in(_connections_block, HudConnectionsVocab.LIST_NAME),
-        TradeZoneController.TAB_SCROLL_NAME:
-            _find_scroll_in(_trade_block, TradeZoneController.TAB_SCROLL_NAME),
-    }
-    for key in live:
-        var scroll: Variant = live[key]
-        if scroll != null and is_instance_valid(scroll):
-            _carried_scroll_offsets[key] = _scroll_offset_of(scroll, int(_carried_scroll_offsets.get(key, 0)))
-
-func _carry_offset(key: String) -> int:
-    return int(_carried_scroll_offsets.get(key, 0))
-
-func _find_scroll_in(block: Variant, scroll_name: String) -> ScrollContainer:
-    if block == null or not is_instance_valid(block):
-        return null
-    return block.find_child(scroll_name, true, false) as ScrollContainer
-
-func _carry_scroll_in(scroll: ScrollContainer, key: String, still_current: Callable) -> void:
-    _restore_scroll_offset(scroll, int(_carried_scroll_offsets.get(key, 0)), still_current)
-
-## **THE ROAD ROSTER OVER THE WHOLE WORK ZONE — every road it keeps, in a scrolling list**, or `null`
-## where the band keeps nothing and owes nothing (the collapsed section draws no rows either, so
-## nothing is stranded). The Groundwork roster that shared this door is retired: its workings are
-## ordinary site rows in the GROUNDWORK section, which scrolls with the rest.
-##
-## **IT RE-SPELLS NOTHING** — the head is `_build_roadwork_head`, the pool line `_build_roadwork_pool_line`
-## and the rows `_build_roadwork_roster_row`, so every gate they carry is inherited. The list declares
-## a fixed viewport off the zone's own box (`HudWorkVocab.zone_expanded_scroll_height`).
-func _build_roster_expanded(band: Dictionary, models: Array, unseen: bool) -> VBoxContainer:
-    if models.is_empty() and not unseen:
-        return null
-    var block := VBoxContainer.new()
-    block.set_meta(HudWorkVocab.ROADWORK_ROSTER_BLOCK_META, models.size())
-    block.add_theme_constant_override("separation", 0)
-    block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    block.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    block.add_child(_build_roadwork_head(ZONE_NOTHING_HIDDEN))
-    var pool_line := _build_roadwork_pool_line(band, unseen)
-    block.add_child(pool_line)
-    var chrome := HudWorkVocab.ROADWORK_ROSTER_HEAD_HEIGHT + pool_line.custom_minimum_size.y
-    var scroll := ScrollContainer.new()
-    scroll.name = HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    scroll.custom_minimum_size = Vector2(0.0,
-        HudWorkVocab.zone_expanded_scroll_height(_zone_box().y, chrome))
-    var list := VBoxContainer.new()
-    list.add_theme_constant_override("separation", 0)
-    list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    scroll.add_child(list)
-    for model_variant in models:
-        list.add_child(_build_roadwork_roster_row(band, model_variant as Dictionary))
-    block.add_child(scroll)
-    _roster_expanded_scroll = scroll
-    _restore_scroll_offset(scroll, _carry_offset(HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME),
-        func() -> bool: return _roster_expanded_scroll == scroll)
-    return block
-
-## **THE DOOR AND THE WAY BACK ARE ONE CONTROL, IN ONE PLACE** — the roster's own head, in whichever
-## mode it is drawn and on both rosters. It shipped for one slice as two controls in two places: a
-## full-width `+N more` button UNDER the rows to open, and the bare head to fold back. Reported from
-## play — *"it is not obvious at all how to get back"* — the way back having been found by accident.
-##
-## > ⛔ **THREE STATES, AND THE ASYMMETRY BETWEEN THE LAST TWO IS THE WHOLE RULE.**
-## >
-## > | state | affordance | head is a toggle? |
-## > |---|---|---|
-## > | collapsed, rows over the cap | `+N more ▾` | yes |
-## > | **expanded** | `Show less ▴` | yes, **always**, whatever the row count |
-## > | collapsed, rows at or under the cap | **nothing** | **no** |
-## >
-## > A head that toggles but SHOWS nothing is the invisible affordance this whole arrangement exists
-## > to remove, which is why the third row draws neither. **But `expanded` is unconditional**: a band
-## > that abandons a working while the list is open drops under the cap, and a toggle that vanished
-## > there would strand the player in the expanded view with no way back at all.
-##
-func _make_roster_head_a_toggle(head: HBoxContainer, kind: StringName, remaining: int) -> void:
-    _make_zone_head_a_toggle(head, _roster_expanded == kind,
-        HudWorkVocab.ZONE_DISCLOSURE_NOUN_ROSTER, _toggle_roster_expanded.bind(kind),
-        remaining, HudWorkVocab.ROSTER_OVERFLOW_META)
-
-## **A LIST WITH NOTHING BEHIND ITS CAP** — the count `_make_zone_head_a_toggle` reads as *there is no
-## list to open*, and what either expanded builder passes, every one of its rows being drawn.
-const ZONE_NOTHING_HIDDEN := 0
-
-## Open a roster over the whole Work zone, or fold it back to the summary block — the mode's ONE
-## mutator, driven by the roster's own head both ways and by its `+N more` row inward.
-##
-## ⛔ **ONE EXPANSION OPEN AT A TIME IN THE WHOLE ZONE.** Opening a roster clears the work inspector's
-## key: a board row and a roster row are two different subjects, and a `_work_open_key` left set would
-## spring the inspector back on the collapse. **The other direction is in the OTHER mutator**
-## (`_toggle_work_inspector`), never at a call site.
-##
-## **ENTERING IT ALSO OPENS THE LIST AT THE TOP.** The offset is a place in ONE list and is carried
-## across that list's rebuilds; a fresh entry into the mode is not one of those.
-func _toggle_roster_expanded(kind: StringName) -> void:
-    _roster_expanded = &"" if _roster_expanded == kind else kind
-    if _roster_expanded != &"":
-        _work_open_key = ""
-        _carried_scroll_offsets[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME] = 0
-    _repage_work_zone()
-
-## One helper over every disclosable block: each head is a `HudWidgets.zone_head` `HBoxContainer` with
-## the title at index 0 and an expanding spacer at 1, so the glyph insertion is the same in each.
-##
-## `expanded` is the state the affordance and the meta report; `on_toggle` is what the release fires;
-## `remaining` is how many rows the collapsed block is NOT drawing; `noun` and `count_meta` are the
-## block saying what kind of list it holds and under which handle its count can be read.
-##
-## > ⛔ **THREE STATES, AND THE ASYMMETRY BETWEEN THE LAST TWO IS THE WHOLE RULE.**
-## >
-## > | state | affordance | head is a toggle? |
-## > |---|---|---|
-## > | collapsed, rows over the cap | `+N more ▾` | yes |
-## > | **expanded** | `Show less ▴` | yes, **always**, whatever the row count |
-## > | collapsed, rows all drawn | **nothing** | **no** |
-## >
-## > A head that toggles but SHOWS nothing is the invisible affordance this whole arrangement exists
-## > to remove, which is why the third row draws neither. **But `expanded` is unconditional**: a band
-## > that abandons a working (or finishes a job) while the list is open drops under the cap, and a
-## > toggle that vanished there would strand the player in the expanded view with no way back at all.
-##
-## ⛔ **THE AFFORDANCE IS A GHOST `Button`, NOT A BARE GLYPH.** It was a `▾` at head type size while
-## the way IN was a separate full-width row below the rows; the caret was read from play as *"the
-## little dot next to Groundwork"* and the way back was found by accident. The door and the way back
-## are ONE control in ONE place now: a small `HudWidgets.compact` Button at `WORK_ROW_FONT_SIZE`,
-## keeping the discoverability the full-width row had. **The head around it stays clickable too** —
-## the bigger target, and the behaviour the player already discovered — and both paths call the one
-## mutator, the Button's own press being what a `Button` consumes rather than passing to `gui_input`.
-##
-## A `Button` on a head consumes its own click and does not propagate to the parent's `gui_input`, so
-## it keeps working and does not toggle the expansion.
-##
-## ⛔ **THE BUTTON SIZES THE HEAD ROW IT SITS IN**, an `HBoxContainer` growing to its tallest child —
-## so `ROADWORK_ROSTER_HEAD_HEIGHT` is MEASURED against it and not derived. It declares no
-## `custom_minimum_size` of its own: a floor here would be a second opinion about a height that
-## constant records.
-##
-## **THE `Label` → `MOUSE_FILTER_PASS` SWEEP IS KEPT AND IS LOAD-BEARING.** A readout Label takes
-## `STOP` for its own tooltip (`HudWidgets.set_label_tooltip`) and would otherwise swallow a press
-## landing on it; `PASS` keeps the hover and lets the event carry on up to the row. It is scoped to
-## Labels precisely so a head's Buttons keep consuming their own clicks.
-##
-func _make_zone_head_a_toggle(head: HBoxContainer, expanded: bool, noun: String,
-        on_toggle: Callable, remaining: int, count_meta: String) -> void:
-    if not expanded and remaining <= ZONE_NOTHING_HIDDEN:
-        return
-    var tooltip := HudWorkVocab.zone_disclosure_tooltip(noun)
-    var mark := Button.new()
-    mark.set_meta(HudWorkVocab.ZONE_DISCLOSURE_META, expanded)
-    mark.set_meta(count_meta, ZONE_NOTHING_HIDDEN if expanded else remaining)
-    mark.text = HudWorkVocab.zone_disclosure_face(expanded, remaining)
-    mark.tooltip_text = tooltip
-    mark.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    mark.focus_mode = Control.FOCUS_NONE
-    mark.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    HudStyle.apply_button(mark, "ghost")
-    HudWidgets.compact(mark, HudWorkVocab.WORK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    mark.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    # ⛔ **IT FIRES ON THE RELEASE, INSIDE THE CONTROL** — `BaseButton`'s own default
-    # (`ACTION_MODE_BUTTON_RELEASE`), deliberately not re-implemented on `gui_input`, for the reason
-    # the head's own handler is written that way below.
-    mark.pressed.connect(func() -> void: on_toggle.call())
-    head.add_child(mark)
-    # **IMMEDIATELY AFTER THE TITLE**, so the head reads left to right as `GROUNDWORK  +1 more ▾` and
-    # the expanding spacer at what is now index 2 still pushes the readout and the stepper right —
-    # the readout may not give up a character (`ZONE_DISCLOSURE_AFTER_TITLE_INDEX`).
-    head.move_child(mark, HudWorkVocab.ZONE_DISCLOSURE_AFTER_TITLE_INDEX)
-    head.set_meta(HudWorkVocab.ZONE_DISCLOSURE_META, expanded)
-    head.mouse_filter = Control.MOUSE_FILTER_STOP
-    head.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    head.tooltip_text = tooltip
-    for child in head.get_children():
-        if child is Label and (child as Label).mouse_filter == Control.MOUSE_FILTER_STOP:
-            (child as Label).mouse_filter = Control.MOUSE_FILTER_PASS
-    head.gui_input.connect(func(event: InputEvent) -> void:
-        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
-                and not event.pressed \
-                and Rect2(Vector2.ZERO, head.size).has_point(event.position):
-            on_toggle.call())
-
-
-
 
 
 
@@ -4584,12 +4018,7 @@ func _work_component_sum(models: Array, key: String) -> float:
 ## `Hunt Red Deer`. On its own full-width line the list is stated IN FULL and the name column roughly
 ## doubles, which is what puts `Hunt Woolly Mammoth` on the board whole. The elide survives on both
 ## labels as a FLOOR — a `Label` with no overrun behaviour reports its whole text as its minimum
-## width, which in this clipping zone lays every row out past the box — but it should not be reachable
-## in normal play.
-##
-## **THE COST IS PAGING, AND IT IS ACCEPTED.** A page falls from 8 rows to 5, so nine sources is two
-## pages in most states; the pager already exists for it and the board must not shrink back to fit
-## more.
+## width, which lays every row out past its column — but it should not be reachable in normal play.
 ##
 ## The rung mark and the policy marks are TWO AXES and both are needed: the rung says what the source
 ## IS (wild / Tended Patch / Field, wild / pastoral / penned), the marks say what is being done to it
@@ -4600,9 +4029,8 @@ func _chief_row_pill_saving(model: Dictionary) -> float:
 
 func _build_work_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     var row := PanelContainer.new()
-    # **THE ROW GROWS BY ITS PARTY BLOCK, and it is reserved at exactly what it draws at.** The same
-    # `work_row_height` the board's capacity arithmetic spends, so a zone that `clip_contents` can
-    # never slice a line off the bottom of the page — the rule every height in this zone follows.
+    # **THE ROW GROWS BY ITS PARTY BLOCK, and it is reserved at exactly what it draws at**, so the
+    # flow never places a row shorter than its lines.
     row.custom_minimum_size = Vector2(0.0,
         HudWorkVocab.site_row_height(_work_row_party_lines(model)) - _chief_row_pill_saving(model))
     row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4688,9 +4116,8 @@ func _build_work_row(band: Dictionary, model: Dictionary) -> PanelContainer:
 ## has no such choice to make, so it makes none.
 ##
 ## **THE ELIDE IS A FLOOR AND SHOULD NOT BE REACHABLE.** A `Label` with autowrap off reports its whole
-## text as its minimum width, and this zone's content is anchored full-rect into a host that
-## `clip_contents` — so one long line clamps the entire tab's column up to its own width and slices
-## the right edge off every row's stepper. `OVERRUN_TRIM_ELLIPSIS` drops that minimum to a pixel; what
+## text as its minimum width, and this zone's content fills its column — so one long line clamps the entire tab's column up to its own width and pushes
+## the right edge of every row's stepper out of it. `OVERRUN_TRIM_ELLIPSIS` drops that minimum to a pixel; what
 ## keeps it from being SEEN is the width, which is now the whole row rather than 46px of it.
 ##
 ## **THE WHOLE LINE RIDES ITS OWN HOVER, and that is what keeps the elide honest.** The floor's ONLY
@@ -4881,8 +4308,8 @@ func _build_follow_toggle(band: Dictionary, model: Dictionary) -> Button:
 ##
 ## `OVERRUN_TRIM_ELLIPSIS` and the unconditional hover are the accounts line's treatment, taken for
 ## its reason: a `Label` with autowrap off reports its whole text as its minimum width, and this zone
-## is anchored full-rect into a host that `clip_contents`, so one long line would clamp the tab's
-## column to its own width and slice the right edge off every row's stepper. `MOUSE_FILTER_PASS`
+## fills its column, so one long line would clamp the tab's column to its own width and push the
+## right edge of every row's stepper out of it. `MOUSE_FILTER_PASS`
 ## likewise — the whole row is a click target and STOP would punch a full-width hole in it.
 func _build_work_row_party_line(text: String) -> Label:
     var label := Label.new()
@@ -6147,8 +5574,6 @@ func _focus_work_source(model: Dictionary) -> void:
 ##
 func _toggle_work_inspector(key: String) -> void:
     _work_open_key = "" if _work_open_key == key else key
-    if _work_open_key != "":
-        _roster_expanded = &""
     _repage_work_zone()
 
 ## Mount, re-target or take down the inspector card against what the fill just resolved.
@@ -6266,34 +5691,28 @@ func build_flat_sections(band: Dictionary) -> Array[Control]:
 
 # ---- zone `peoples` ---------------------------------------------------------
 
-## Zone `peoples` (issue #549) — the narrow shell's fifth tab: every tie the band holds, in a sanctioned
-## scroll whose viewport is declared off this zone's own box (`ConnectionsRoster.list_viewport_height`).
+## Zone `peoples` (issue #549) - the narrow shell's fifth tab: the head and every tie the band holds, stacked in the page's one
+## vertical scroll (the narrow shell never splits, so the tab keeps its own sections).
 func build_peoples_zone(band: Dictionary) -> VBoxContainer:
-    var box := _panel.zone_size(BandCityPanel.ZONE_PEOPLES) if _panel != null else Vector2.ZERO
     var tab := ConnectionsRoster.build_tab(int(band.get("band_id", HudConst.NO_BAND_ID)), _band_labor,
-        box.y, _station_press(), _peoples_diplomacy())
+        _station_press(), _peoples_diplomacy())
     _track_connections_block(tab, band)
-    var peoples_scroll := tab.find_child(HudConnectionsVocab.LIST_NAME, true, false) as ScrollContainer
-    if peoples_scroll != null:
-        _carry_scroll_in(peoples_scroll, HudConnectionsVocab.LIST_NAME,
-            func() -> bool: return is_instance_valid(_connections_block) and _connections_block.is_ancestor_of(peoples_scroll))
-    return tab
+    var col := HudWidgets.make_zone_column()
+    col.add_child(tab)
+    return col
 
 # ---- zone `trade` -----------------------------------------------------------
 
-## Zone `trade` (issue #731, merged with the dealings tab) — the narrow shell's fourth tab, ONE sanctioned
-## scroll of three sections: waiting on an answer, this turn, history. `TradeZoneController` authors it;
-## this hands it the band, the box and the answers. A wide shell never calls this: the same sections are
-## a section under Parties there (`build_parties_zone`).
+## Zone `trade` (issue #731, merged with the dealings tab) - the narrow shell's fourth tab: three sections (waiting on an
+## answer, this turn, history) stacked in the page's one vertical scroll. `TradeZoneController` authors it; this hands it the
+## band and the answers. A wide shell never calls this: the same sections are a section under Parties there
+## (`build_parties_zone`).
 func build_trade_zone(band: Dictionary) -> VBoxContainer:
-    var box := _panel.zone_size(BandCityPanel.ZONE_TRADE) if _panel != null else HudWorkVocab.ZONE_FALLBACK_SIZE
-    var tab := _trade.build_tab(band, box.y, _dealing_actions(), _faction_policy())
+    var tab := _trade.build_tab(band, _dealing_actions(), _faction_policy())
     _track_trade_block(tab, band)
-    var trade_scroll := tab.find_child(TradeZoneController.TAB_SCROLL_NAME, true, false) as ScrollContainer
-    if trade_scroll != null:
-        _carry_scroll_in(trade_scroll, TradeZoneController.TAB_SCROLL_NAME,
-            func() -> bool: return is_instance_valid(_trade_block) and _trade_block.is_ancestor_of(trade_scroll))
-    return tab
+    var col := HudWidgets.make_zone_column()
+    col.add_child(tab)
+    return col
 
 ## Is the Trade content on screen — its own tab in the narrow shell, the Parties flank in the wide?
 func _trade_zone_is_on_screen() -> bool:
@@ -6310,20 +5729,9 @@ func _trade_zone_is_on_screen() -> bool:
 ## (`HudComposeVocab.BAND_VERBS`), and a verb's sheet opens in its band's drawer rather than in this
 ## zone. What is left is the list of who is out, which is what the zone is named for.
 ##
-## **THE LIST UNDER THE HEAD SCROLLS, AND IT IS THE ONLY THING IN THE PANEL THAT DOES.** The head is
-## fixed chrome, while the rows and the open inspector strip are unbounded content, and the strip's seven-line worst case measured **294px of the 300px
-## box**, i.e. it was the tallest thing in the panel and what pinned the strip's height for BOTH
-## column counts.
-##
-## **IT DOES NOT REOPEN THE FLICKER BUG, and that is the whole argument for the exception.** The panel
-## is no-scroll because a zone whose content height fed back into a FIXED reservation would re-emit
-## `reservation_changed` → `MapView.set_reserved_inset` on every edit. This scroll declares
-## `HudWorkVocab.PARTIES_LIST_MIN_HEIGHT` and NOTHING ELSE as its minimum, so what the list holds never
-## reaches the column's minimum, never reaches the panel, and never reaches the reservation. The work
-## zone answers the same requirement by PAGING; this zone cannot page, because the strip is a
-## disclosure that must sit under the row it was opened from.
-##
-## The scroll takes `SIZE_EXPAND_FILL`, so the list fills the zone under its head.
+## **THE ZONE'S TOP-LEVEL CHILDREN ARE ITS BLOCKS** - the head, the empty hint, one block per party (and the open party's
+## strip), then the Trade and Peoples sections' rows on a wide shell - and the zone owns no scroll: the bottom dock flows them
+## column-major, the side dock stacks them in the page's one scroll.
 func build_parties_zone(band: Dictionary, with_trade: bool = false,
         with_peoples: bool = false) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
@@ -6343,74 +5751,29 @@ func build_parties_zone(band: Dictionary, with_trade: bool = false,
     # scroll away from; the list below it is simply empty.
     if parties.is_empty():
         col.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.PARTIES_EMPTY_HINT))
-    var list := _build_parties_list()
-    col.add_child(list)
-    var rows: VBoxContainer = list.get_child(0)
     for exp in parties:
-        rows.add_child(_build_party_row(exp))
-    # Order inside the scrolled list: rows → inspector (if open), so the strip sits under the clicked
-    # row (the strip is a row → detail disclosure, the parties twin of the work board's inspector).
-    # Drop a strip pinned to a party that has left the list (recalled, moved to another band),
-    # mirroring `_fill_work_zone`'s stale-key clear. The strip's own line separation stays tightened
-    # (PARTIES_INSPECTOR_LINE_SEPARATION) — scrolling to read a strip is a fallback, not the intent.
+        col.add_child(_build_party_row(exp))
+    # Order: rows, then the inspector strip of the party opened from one of them. Drop a strip pinned to a party that has
+    # left the list (recalled, moved to another band), mirroring `_fill_work_zone`'s stale-key clear.
     var inspected := _party_by_open_key(parties)
     if inspected.is_empty():
         _party_open_key = ""
     else:
-        rows.add_child(_build_parties_inspector(inspected))
-    # **THE WIDE SHELL'S HOME FOR THE TRADE CONTENT** (issue #731, option iii): a section at the foot of
-    # this zone's own scrolling list — one scroll down, no fourth flank, the shell threshold unchanged.
-    # Inside the sanctioned scroll, so it adds no `ScrollContainer` of its own. Only the DOCK asks for it
-    # (`with_trade`): the drawer's flat host stacks the same sections after this zone itself
-    # (`build_flat_sections`).
+        col.add_child(_build_parties_inspector(inspected))
+    # **THE WIDE SHELL'S HOME FOR THE TRADE CONTENT** (issue #731, option iii): a section at the foot of this zone, its rows
+    # blocks of the flow - no fourth flank, the shell threshold unchanged. Only the DOCK asks for it (`with_trade`): the
+    # drawer's flat host stacks the same sections after this zone itself (`build_flat_sections`).
     if with_trade:
         var trade := _trade.build_section(band, _dealing_actions(), _faction_policy())
-        rows.add_child(trade)
         _track_trade_block(trade, band)
-    # **…AND FOR THE PEOPLES ROSTER** (issue #549), after Trade's section: every tie, no cap, inside the
-    # same sanctioned scroll — Trade's wide section scrolls rather than capping, and so does this one.
+        HudWidgets.add_flow(col, trade)
+    # **...AND FOR THE PEOPLES ROSTER** (issue #549), after Trade's section: every tie, no cap.
     if with_peoples:
         var peoples := ConnectionsRoster.build_section(int(band.get("band_id", HudConst.NO_BAND_ID)),
             _band_labor, _station_press(), _peoples_diplomacy())
-        rows.add_child(peoples)
         _track_connections_block(peoples, band)
+        HudWidgets.add_flow(col, peoples)
     return col
-
-## The parties zone's scrolling list host — a `ScrollContainer` whose single child is the VBox the rows
-## and the inspector strip go into. Returned with that VBox as child 0, which is what the builder above
-## fills.
-##
-## Three settings carry the contract:
-##   * **vertical AUTO** — the bar appears only when the content really overflows, so a band with one
-##     party looks exactly as it did before this zone could scroll at all.
-##   * **horizontal DISABLED** — the rows are already fitted to the flank's fixed width; a horizontal
-##     bar here would mean a row had been built too wide, which is a layout bug rather than something
-##     to offer the player a control for. DISABLED also forces the child to the container's width,
-##     which is what keeps the rows full-bleed.
-##   * **a declared `custom_minimum_size.y`** — the ONE number this zone contributes to the column's
-##     minimum. A `ScrollContainer` reports no minimum on a scrolling axis, so without it the zone
-##     would claim to need nothing at all and `band_panel_preview`'s content-fit walk would descend
-##     past it and measure the unbounded list instead.
-func _build_parties_list() -> ScrollContainer:
-    var scroll := ScrollContainer.new()
-    scroll.name = HudWorkVocab.PARTIES_LIST_NAME
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    scroll.custom_minimum_size = Vector2(0.0, HudWorkVocab.PARTIES_LIST_MIN_HEIGHT)
-    _parties_scroll = scroll
-    _carry_scroll_in(scroll, HudWorkVocab.PARTIES_LIST_NAME,
-        func() -> bool: return _parties_scroll == scroll)
-    var rows := HudWidgets.make_zone_column()
-    # The zone's own block spacing, not the column's section spacing: these are sibling ROWS plus the
-    # strip that belongs to one of them, exactly the spacing they had as direct children of `col`.
-    rows.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-    # A scrolled child must not claim the viewport's height as its own, or a short list would stretch
-    # its rows down the zone; the width still fills, since horizontal scrolling is disabled.
-    rows.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    scroll.add_child(rows)
-    return scroll
 
 ## The party in `parties` whose entity matches `_party_open_key`, or `{}` when none is open / the open
 ## one has left the list (the caller then clears the stale key).
@@ -9441,7 +8804,6 @@ func _on_split_band_pressed(band: Dictionary, workers: int) -> void:
 func render_band(unit: Dictionary) -> void:
     if _panel == null or unit.is_empty():
         return
-    _capture_carried_scrolls(int(unit.get("entity", -1)))
     # Leaving the faction page is a subject change like any other, so the composing act it interrupted
     # is closed on the way back the same way a band-to-band cycle closes one. The page itself composes
     # nothing, but the player may have opened a sheet, cycled away to read the rollup and cycled back.
@@ -9465,6 +8827,7 @@ func render_band(unit: Dictionary) -> void:
     # threshold is a sum over the declared zones, so arriving from the four-zone faction page can flip
     # the shell — and every builder below pages against `zone_size()`, which the flip moves.
     _panel.set_zone_layout(BAND_ZONE_LAYOUT)
+    _panel.set_page_key(BAND_PAGE_KEY_FORMAT % int(unit.get("entity", -1)))
     # No tint-context reset here either: `_build_vitals_label` (inside the band zone below) builds its
     # own `DetailFormat.Context` per render, so the context cannot survive from the previous one.
     # The zone contents. Ownership passes to the panel, which frees the previous render's zones
@@ -9478,17 +8841,15 @@ func render_band(unit: Dictionary) -> void:
     # a Trade zone of its own.
     _trade_wide = _panel.is_wide_shell()
     var zones := {
-        BandCityPanel.ZONE_BAND: HudWidgets.wrap_zone(build_band_zone(_band_labor.panel_band())),
-        BandCityPanel.ZONE_WORK: HudWidgets.wrap_zone(build_work_zone(_band_labor.panel_band())),
-        BandCityPanel.ZONE_PARTIES: HudWidgets.wrap_zone(build_parties_zone(_band_labor.panel_band(),
-            _trade_wide, _trade_wide)),
+        BandCityPanel.ZONE_BAND: build_band_zone(_band_labor.panel_band()),
+        BandCityPanel.ZONE_WORK: build_work_zone(_band_labor.panel_band()),
+        BandCityPanel.ZONE_PARTIES: build_parties_zone(_band_labor.panel_band(), _trade_wide, _trade_wide),
     }
     # The Peoples roster moves on the same flip and reads the same record: a tab of its own in the
     # narrow shell, a section after Trade's under Parties in the wide one.
     if not _trade_wide:
-        zones[BandCityPanel.ZONE_TRADE] = HudWidgets.wrap_zone(build_trade_zone(_band_labor.panel_band()))
-        zones[BandCityPanel.ZONE_PEOPLES] = HudWidgets.wrap_zone(
-            build_peoples_zone(_band_labor.panel_band()))
+        zones[BandCityPanel.ZONE_TRADE] = build_trade_zone(_band_labor.panel_band())
+        zones[BandCityPanel.ZONE_PEOPLES] = build_peoples_zone(_band_labor.panel_band())
     _panel.set_zones(zones)
     _trade_cargo_zones_rebuilding = false
     _push_zone_badges(_band_labor.panel_band())
@@ -9529,7 +8890,6 @@ func render_faction() -> void:
     _panel_is_faction = true
     _tribe_page_id = HudTribeVocab.NO_TRIBE
     _city_page_id = HudTribeVocab.NO_CITY
-    _capture_carried_scrolls(HudWorkVocab.SCROLL_CARRY_FACTION_SUBJECT)
     # A pending verb belongs to the BAND it was pressed for, so leaving that band for this page ends it
     # — the identical rule `render_band` applies to a band-to-band cycle.
     if _compose.has_verb():
@@ -9553,21 +8913,21 @@ func render_faction() -> void:
     # FOUR zones here (the army is the fourth), declared BEFORE the builders run — see
     # `render_band`.
     _panel.set_zone_layout(FACTION_ZONE_LAYOUT)
+    _panel.set_page_key(FACTION_PAGE_KEY)
     _panel.set_zones({
-        # The band zone scrolls inside the same sanctioned host the band page uses, so a horizontal
-        # dock's ~300px box never drops a block — see `_faction_band_zone_column`.
-        BandCityPanel.ZONE_BAND: HudWidgets.wrap_zone(_faction_band_zone_column()),
+        # Every zone of this page is a column of BLOCKS the panel flows (bottom dock) or stacks (side dock).
+        BandCityPanel.ZONE_BAND: _faction_band_zone_column(),
         BandCityPanel.ZONE_WORK:
-            HudWidgets.wrap_zone(FactionRollup.build_work_zone(_band_labor,
-                attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity)),
+            FactionRollup.build_work_zone(_band_labor,
+                attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity),
         # **THE PARTIES ROW'S JUMP GOES TO THE HOME BAND, which is what the row is NAMED for.** A
         # party's own tile means nothing without the map and there is nothing to DO to a party from
         # here — acting on it means cycling to the band it left, so that is where its link lands. The
         # row's TOGGLE still keys on the party (`FactionRollup.build_parties_zone`).
         BandCityPanel.ZONE_PARTIES:
-            HudWidgets.wrap_zone(FactionRollup.build_parties_zone(_band_labor, _herd_label_for_id,
-                attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity)),
-        BandCityPanel.ZONE_ARMY: HudWidgets.wrap_zone(_faction_army_zone_column()),
+            FactionRollup.build_parties_zone(_band_labor, _herd_label_for_id,
+                attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity),
+        BandCityPanel.ZONE_ARMY: _faction_army_zone_column(),
     })
     _push_faction_zone_badges()
     # No stage id ⇒ no bundled art resolves and the emoji stands; the band count takes the stage word's
@@ -9585,20 +8945,20 @@ func render_faction() -> void:
 const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.ZONE_TAB_TRIBE,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
 ]
 
 ## The city page's two zones: the same two as the tribe's, the first tab named for the city.
 const CITY_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.CITY_ZONE_TAB,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND},
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
 ]
 
 ## **RENDER A TRIBE'S PAGE** (`.claude/rules/client/tribe-panel.md`): the same panel, one scale up from a
@@ -9634,7 +8994,6 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _tribe_former_members.clear()
     for band in members:
         _tribe_former_members.append(int((band as Dictionary).get("band_id", HudConst.NO_BAND_ID)))
-    _capture_carried_scrolls(HudWorkVocab.SCROLL_CARRY_TRIBE_SUBJECT)
     if _compose.has_verb():
         _reset_verb_state()
         _targeting.disarm_verb_picks()
@@ -9671,18 +9030,24 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     var government := HudArmyVocab.GUARD_GOVERNMENT_CITY if is_city else HudArmyVocab.GUARD_GOVERNMENT_TRIBE
     if _army_units_provider.is_valid():
         var army: Array = _army_units_provider.call()
+        page.army_units = army
         page.guard = ArmyTree.guard_unit(army, TribeRoster.tribe_id_of(first), government)
         if not page.guard.is_empty():
             page.guard_want = ArmyTree.guard_want(army, page.guard)
             page.guard_target = ArmyTree.guard_open_target(army, page.guard)
     page.build_rows = _build_tribe_band_rows
+    page.split_blocks = _panel.is_wide_shell()
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
-    page.make_scroll = _build_tribe_zone_scroll
     _panel.set_zone_layout(CITY_ZONE_LAYOUT if is_city else TRIBE_ZONE_LAYOUT)
+    _panel.set_page_key(("city:%d" if is_city else "tribe:%d") % group_id)
+    # The boxes flow to the zones' widths; 0 (not settled yet) reads as the side dock's, and `zones_resized` re-renders
+    # an aggregate page once the real width arrives or the dock moves.
+    page.band_zone_width = _panel.zone_size(BandCityPanel.ZONE_BAND).x
+    page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
     _panel.set_zones({
-        BandCityPanel.ZONE_BAND: HudWidgets.wrap_zone(page.build_band_zone()),
-        BandCityPanel.ZONE_WORK: HudWidgets.wrap_zone(page.build_work_zone()),
+        BandCityPanel.ZONE_BAND: page.build_band_zone(),
+        BandCityPanel.ZONE_WORK: page.build_work_zone(),
     })
     # The member count rides the stage slot and the gathering place the position slot, exactly as a band's stage
     # word and coordinates do: the position slot trims with an ellipsis, so a long subtitle cannot widen the card.
@@ -9705,25 +9070,6 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _panel.set_tab_badge(BandCityPanel.ZONE_WORK, str(work_count) if work_count > 0 else "", false)
     _panel.set_shown(true)
 
-## A tribe-page zone's scroll host: the sanctioned vertical-only scroll, `null` in the no-dock host.
-func _build_tribe_zone_scroll(scroll_name: String) -> ScrollContainer:
-    if _panel == null:
-        return null
-    var scroll := ScrollContainer.new()
-    scroll.name = scroll_name
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    # **NO MEASURED HEIGHT, ON PURPOSE.** The band zone declares its box as a minimum and corrects it on
-    # `zones_resized`, because `zone_size()` is read while the header is still settling and a minimum taller than
-    # the host pushes the scroll's bottom (and so the last rows) past the panel. This scroll simply FILLS its
-    # zone host - bounded by the panel's own layout on every dock edge - so there is no number to go stale.
-    scroll.custom_minimum_size = Vector2.ZERO
-    _carry_scroll_in(scroll, scroll_name, func() -> bool: return is_instance_valid(scroll))
-    _tribe_scrolls[scroll_name] = scroll
-    return scroll
-
 ## One member band's rows on the tribe page - exactly the Work zone's sections for that band, through the
 ## SAME producers and row builders, so a row drawn here and on the band's own page cannot differ.
 func _build_tribe_band_rows(band: Dictionary) -> Control:
@@ -9739,8 +9085,31 @@ func _build_tribe_band_rows(band: Dictionary) -> Control:
     col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     col.add_theme_constant_override("separation", 0)
     for item in items:
-        col.add_child((item as Dictionary)[WORK_ITEM_NODE] as Control)
+        var node := (item as Dictionary)[WORK_ITEM_NODE] as Control
+        for block in _item_blocks(node, bool((item as Dictionary)[WORK_ITEM_KEEP])):
+            col.add_child(block)
     return col
+
+## **ONE WORK ITEM AS FLOW BLOCKS.** An item is one block, except the chief's ORDERS GROUP: a bordered card holding a header,
+## an order line per order, and that order's rows, which would be one block taller than the strip once an order is opened.
+## On the bottom dock (the only place blocks are split) it is unwrapped into its own children - header, order lines, rows,
+## summary - each a block, so the list continues into the next column instead of being clipped, and each is drawn as a PIECE
+## of the card (`HudWidgets.box_pieces`: the card's side borders on every piece, the top border on the first, the bottom
+## on the last) so the outline survives the split. The side dock never splits, so the card stays whole. `keep` marks the
+## item's last block keep-with-next.
+func _item_blocks(node: Control, keep: bool) -> Array[Control]:
+    var out: Array[Control] = []
+    if node.has_meta(HudOrdersVocab.ORDER_GROUP_META) and _panel != null and _panel.is_wide_shell():
+        var card := node.get_child(0) as PanelContainer
+        var column := card.get_child(0) as Control
+        for child in column.get_children():
+            column.remove_child(child)
+            out.append(child as Control)
+        return HudWidgets.box_pieces(out, HudStyle.readout_stylebox())
+    if keep:
+        FlowColumns.keep_with_next(node)
+    out.append(node)
+    return out
 
 func _tribe_branch_label(branch: String) -> String:
     return HudRouteVocab.branch_name(_topbar.ladder_branches() if _topbar != null else [], branch)

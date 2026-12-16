@@ -948,10 +948,10 @@ Two separate rules, both learned elsewhere in this HUD:
 
   Both heights are still dominated by absolute caps. The strip's is unchanged: a one-line title bar
   + `LOG_HEIGHT` + the section gap = **304**. The panel's is no longer `PANEL_HEIGHT_WIDE` — a
-  horizontal dock sizes itself as `_horizontal_panel_height()` = `_body_budget() +
-  _shell_chrome_height()`, whose worst case is the ONE-column body (360) plus the narrow shell's tab
-  bar, i.e. **395**. The two-column body is the shorter of the two (335), so the tall case is the
-  narrow window, which is also the case the co-edge pair cares about.
+  horizontal dock sizes itself as `_horizontal_panel_height()` = `PANEL_HEIGHT_WIDE` (418) +
+  `_shell_chrome_height()`, capped by `MAX_WIDE_HEIGHT_FRACTION`. The strip height is the same at
+  every bottom dock, so the tall case is the narrow window, where the narrow shell adds its tab bar,
+  which is also the case the co-edge pair cares about.
 
   **And the viewport floor of 1080 is gone.** It used to hold because `project.godot` stretches
   `canvas_items` from a 1920×1080 base with an `expand` aspect, so a short WINDOW yielded a WIDE
@@ -1364,7 +1364,7 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 
 ## Battle rows read in words
 
-`EventDockPanel.battle_detail_phrase` turns a `battle_round` / `battle_ended` detail into `4 of yours fell · 2 of theirs` / `2 rounds`; `battle_started` and `battle_group_broke` carry no phrase, so engine fields (`killed=0.597`, `index=`, the Debug `outcome`) never reach a row. Strings live in `HudEventVocab` (`BATTLE_*`). Asserted in `ui_preview/chapters/camp_story.gd`.
+`EventDockPanel.battle_detail_phrase` turns a `battle_round` / `battle_ended` detail into `6 of yours dead, 1 wounded · 4 of theirs dead, 1 wounded` / `2 rounds`: the `battle_round` tokens are `killed= wounded= theirs_killed= theirs_wounded=`, whole people from the receiving people's point of view, dead and wounded apart, and a side that lost nobody says nothing. They are the same integers the battle panel's cost lines show (`HudCampStoryVocab.losses`); `battle_started` and `battle_group_broke` carry no phrase, so engine fields (`killed=0.597`, `index=`, the Debug `outcome`) never reach a row. Strings live in `HudEventVocab` (`BATTLE_*`). Asserted in `ui_preview/chapters/camp_story.gd`.
 
 ## `scouts_sighted` (#850)
 
@@ -1372,4 +1372,4 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 
 ## `army_closing` / `army_at_gates` (#850)
 
-Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" count reads `pack_killed`.
+Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" counts read `theirs_killed` / `theirs_wounded`.

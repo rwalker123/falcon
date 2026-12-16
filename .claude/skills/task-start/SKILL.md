@@ -43,6 +43,8 @@ Read the issue and its linked `docs/plan_*.md` spec so you understand the work b
   self-verified, commit it to the worktree branch, push, and open the PR with `gh` — this
   is the repo default for worktree work, not something to ask about each time
   (CLAUDE.md → Git, Branches & PRs).
+- **Open it as a draft** — `gh pr create --draft`. CI does not run on a draft; the
+  `review-pr` skill marks the PR ready after its fixes are pushed, which starts CI.
 - **The human owns the MERGE.** Never merge the PR — that is the human's call through their
   own review flow.
 - Stage only the specific files you changed, by explicit path (never `git add -A`/`.`/`<dir>`).

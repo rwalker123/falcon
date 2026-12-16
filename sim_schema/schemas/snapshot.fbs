@@ -1836,6 +1836,28 @@ table PopulationCohortState {
   // Working-age workers not already soldiers (the Warrior row): the bound on a recon follow party and on a
   // war party's head count. Own resident bands only (0 elsewhere). Appended last.
   spareWorkers:uint = 0;
+  // Strength of the camp's home guard plus the militia it would call (own bands only). Appended.
+  campStrength:uint = 0;
+  // Strength of the camp's home Squads alone (warriors on the roll armed best-first from the camp's weapons,
+  // no militia): what "Send the Squad out" sends. Own bands only. Appended.
+  guardStrength:uint = 0;
+  // Appended: the fighting soldiers STANDING in this band's camp, wherever their home band is (own
+  // resident bands only). The levy (`leviedSoldiers`) stays the home band's.
+  stationedSoldiers:uint = 0;
+  // The band's last camp battle (#975), own resident bands only; `hasLastBattle` false = none fought.
+  // `lastBattleKilled` / `lastBattleWounded` are the camp side's whole count (army + militia + the hidden
+  // people), `lastBattleMilitia*` the militia group's alone, `lastBattleTurn` the tick of its latest round
+  // and `lastBattleHealTurn` the turn its wounded are back. `militiaCanAnswer` is the militia the camp
+  // would call to a battle now (the muster's own called count). Appended last.
+  hasLastBattle:bool = false;
+  lastBattleId:uint = 0;
+  lastBattleTurn:uint = 0;
+  lastBattleKilled:uint = 0;
+  lastBattleWounded:uint = 0;
+  lastBattleMilitiaKilled:uint = 0;
+  lastBattleMilitiaWounded:uint = 0;
+  lastBattleHealTurn:uint = 0;
+  militiaCanAnswer:uint = 0;
 }
 
 
@@ -7250,6 +7272,9 @@ table BattleGroupState {
   // (empty / 0 for an army or militia group). Appended last.
   unitName:string;
   unitFaction:uint = 0;
+  // The group's standing soldiers' Strength (each contingent's standing at its weapon and tier; a pack's
+  // soldier is its species' combat stats). Skill excluded. Appended last.
+  strength:uint = 0;
 }
 
 // ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own
@@ -7283,12 +7308,29 @@ table BattleState {
   // THIS TURN'S ROUNDS, one row per round fought this turn (empty on a battle that fought none), for
   // the client's replay. Appended last.
   roundLog:[BattleRoundState];
+  // THE CAMP'S HIDDEN PEOPLE (non-combatants a stray blow reached), whole, cumulative over the battle's
+  // life: the dead and the wounded no group's ledger carries. 0 on a field battle. Appended last.
+  hiddenKilled:float = 0;
+  hiddenWounded:float = 0;
+  // BOTH SIDES NAMED, for an onlooker: a battle also reaches a people with no part in it when its site tile is in
+  // that people's sight. The camp band's people (valid when `hasCampFaction`, false for a field battle) and the camp
+  // band's name. Appended last.
+  campFaction:uint = 0;
+  hasCampFaction:bool = false;
+  campName:string;
+  // The camp band's tile (valid for a camp battle, 0 for a field battle, whose hex is `fieldX`/`fieldY`), so an
+  // onlooker who does not know the band can still place the battle. Appended last.
+  campX:uint = 0;
+  campY:uint = 0;
 }
 
 // One round of the turn: its number and every group's ledger after it, in `groups` order.
 table BattleRoundState {
   round:uint = 0;
   groups:[BattleRoundGroupState];
+  // The battle's hidden dead and wounded, cumulative after this round (as each group's ledger is). Appended last.
+  hiddenKilled:float = 0;
+  hiddenWounded:float = 0;
 }
 
 table BattleRoundGroupState {
@@ -7373,6 +7415,31 @@ table UnitState {
   wounded:uint = 0;
   // Appended: warriors the unit fielded going into its last battle (before casualties).
   strengthLastBattle:uint = 0;
+  // Strength on the roll (soldiers incl. the wounded, armed best-first, skill not counted), a whole number. Appended.
+  strength:uint = 0;
+  // Share of the Strength it could field today, 0..=1 (wounded out, tiredness applied). Appended.
+  readiness:float = 0;
+  // "fresh" / "worn" / "battered" (war.readiness_fresh_at / readiness_worn_at). Appended.
+  readinessWord:string;
+  // In a battle and morale under war.near_breaking_morale. Appended.
+  nearBreaking:bool = false;
+  // Appended: the band the unit's soldiers STAND at. For a soldier-holding unit always
+  // `station.unwrap_or(home)`; a container and the root leave it 0 (see hasStation).
+  stationBand:ulong = 0;
+  // Appended: the band the unit is walking to (0 = not walking).
+  walkingTo:ulong = 0;
+  // Appended: turns until it arrives (0 = not walking).
+  walkTurnsLeft:uint = 0;
+  // Appended: whether stationBand is set (band id 0 is a real band).
+  hasStation:bool = false;
+}
+
+// ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after
+// `fromBand`, from the one sim function (`army::station_walk_turns`). Viewer-scoped; 0 = arrives at once.
+table StationWalkState {
+  fromBand:ulong = 0;
+  toBand:ulong = 0;
+  turns:uint = 0;
 }
 
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet
@@ -7437,6 +7504,26 @@ table SightedArmyState {
   hasPursue:bool = false;
   pursue:bool = false;
   ordersSeenTurn:ulong = 0;
+  // Strength range learned from the seen weapons (valid when hasStrength). Appended.
+  hasStrength:bool = false;
+  strengthLow:uint = 0;
+  strengthHigh:uint = 0;
+  // Readiness learned from beside it (valid when hasReadiness), its word and mean tiredness. Appended.
+  hasReadiness:bool = false;
+  readiness:float = 0;
+  readinessWord:string;
+  fatigue:float = 0;
+  // Made out at war.intel_units_certainty: the chain of command above it, nearest leader first. Appended.
+  madeOut:bool = false;
+  chain:[SightedLeaderState];
+}
+
+// ONE LEADER ABOVE A SIGHTED ARMY'S UNIT in its chain of command (published only when made out).
+table SightedLeaderState {
+  unit:ulong = 0;
+  name:string;
+  level:uint = 0;
+  levelWord:string;
 }
 
 table ArmySection {
@@ -7447,6 +7534,9 @@ table ArmySection {
   occupations:[OccupationState];
   // What the viewer's people has learned of unit sizes; appended last.
   learning:ArmyLearning;
+  // Appended: every ordered pair of distinct member bands of each guard the viewer owns, with the
+  // turns a unit takes to walk from one to the other. Whole list.
+  stationWalks:[StationWalkState];
 }
 
 // THE VIEWER'S PEOPLE'S LEARNING OF UNIT SIZES. `learnedLevel` is the biggest unit size it has learned
@@ -7466,6 +7556,14 @@ table ArmyLearning {
   ladder:[string];
   // How many battles your people fight to learn each next size (`army_config.json` -> `battles_per_size`).
   battlesPerSize:uint = 0;
+  // The `war` levers the viewer reads a force's word from: the tiles a weapons / wounded read reaches, and
+  // the Readiness cuts for "fresh" and "worn" (`combat_config.json`). Appended last.
+  intelWeaponsTiles:uint = 0;
+  intelWoundedTiles:uint = 0;
+  readinessFreshAt:float = 0;
+  readinessWornAt:float = 0;
+  // Morale under which a unit in a battle is flagged near breaking (`war.near_breaking_morale`). Appended last.
+  nearBreakingMorale:float = 0;
 }
 
 table OccupationState {

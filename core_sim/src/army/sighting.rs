@@ -15,13 +15,18 @@ use serde::{Deserialize, Serialize};
 
 use super::{OrderOfBattle, UnitId};
 use crate::army_config::ArmyConfigHandle;
+use crate::battle::muster::Weapon;
+use crate::battle::strength::{readiness_word, roster_reading, strength, Wielder};
 use crate::battle::system::weapons_on_hand;
 use crate::battle::FrontOrder;
+use crate::combat::{CombatStats, CombatTuning};
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
     BandEquipment, BandId, BandName, Expedition, ExpeditionMission, PopulationCohort, ResidentBand,
     Tile,
 };
+use crate::creatures_config::CreaturesConfigHandle;
+use crate::equipment_config::EquipmentConfig;
 use crate::equipment_config::EquipmentConfigHandle;
 use crate::faction_names::FactionNames;
 use crate::grid_utils::hex_distance_wrapped;
@@ -161,10 +166,10 @@ pub struct SightedArmy {
     pub size_low: u32,
     #[serde(default)]
     pub size_high: u32,
-    /// The party's weapon units on hand per item id, as last read (nearest eye within
-    /// `war.intel_weapons_tiles`), and the turn it was read.
+    /// The party's weapon units on hand per `(item, tier)`, as last read (nearest eye within
+    /// `war.intel_weapons_tiles`), and the turn it was read. The wire sums them by item.
     #[serde(default)]
-    pub weapons: Vec<(String, u32)>,
+    pub weapons: Vec<SightedWeapon>,
     #[serde(default)]
     pub weapons_seen_turn: Option<u64>,
     /// The party's wounded, as last read (nearest eye within `war.intel_wounded_tiles`), and when.
@@ -186,6 +191,47 @@ pub struct SightedArmy {
     pub pursue: Option<bool>,
     #[serde(default)]
     pub orders_seen_turn: Option<u64>,
+    /// **The Strength range the people reads of it**, held once its weapons have been seen
+    /// (`weapons_seen_turn`): soldiers at `size_low` / `size_high` armed from the weapons seen, the
+    /// rest bare-handed at both ends (a weapons read is the army's whole stock). The true size never
+    /// enters it.
+    #[serde(default)]
+    pub strength_low: u32,
+    #[serde(default)]
+    pub strength_high: u32,
+    /// **Readiness as last read** (nearest eye within `war.intel_wounded_tiles`, so it shares
+    /// `wounded_seen_turn`): the stored value and word, and the tiredness it was read at.
+    #[serde(default)]
+    pub readiness: f32,
+    #[serde(default)]
+    pub readiness_word: String,
+    #[serde(default)]
+    pub fatigue: f32,
+    /// Whether the entry's certainty has reached `war.intel_units_certainty`: the chain of command
+    /// is "made out". Held with the chain.
+    #[serde(default)]
+    pub made_out: bool,
+    /// **The chain of command above the unit**, parent first, up to (not including) its people's
+    /// root. Empty until made out.
+    #[serde(default)]
+    pub chain: Vec<SightedLeader>,
+}
+
+/// One weapon stock a people has read: units of an `(item, tier)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SightedWeapon {
+    pub item: String,
+    pub tier: String,
+    pub count: u32,
+}
+
+/// One unit above a sighted unit in its chain of command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SightedLeader {
+    pub unit: UnitId,
+    pub name: String,
+    pub level: u32,
+    pub level_word: String,
 }
 
 /// The seeded draw that places an enemy's true count inside its published range: a pure function of
@@ -256,6 +302,13 @@ type PartyRow = (
     Option<&'static BandEquipment>,
 );
 
+/// What the Strength and Readiness reads need beyond the sweep's own inputs.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct StrengthReads<'w> {
+    battles: Option<Res<'w, crate::battle::Battles>>,
+    creatures: Option<Res<'w, CreaturesConfigHandle>>,
+}
+
 /// An away unit as the sweep reads it.
 struct Away {
     kind: SightKind,
@@ -263,10 +316,12 @@ struct Away {
     faction: FactionId,
     pos: UVec2,
     size: u32,
-    /// The weapon units per item the party holds.
-    weapons: Vec<(String, u32)>,
+    /// The weapons the party holds, per tier.
+    weapons: Vec<Weapon>,
     /// Its wounded.
     wounded: u32,
+    /// Its mean tiredness (its group's, in a battle; `0` out of one).
+    tiredness: f32,
     /// The unit a recon party is following, `None` for an army.
     follows: Option<UnitId>,
 }
@@ -315,6 +370,7 @@ pub fn advance_sightings(
     parties: Query<PartyRow>,
     bands: Query<(&BandId, &BandName, &PopulationCohort), With<ResidentBand>>,
     tiles: Query<&Tile>,
+    reads: StrengthReads,
 ) {
     let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
     let tuning = crate::movement::MovementTuning::from_labor(&labor.get());
@@ -323,16 +379,21 @@ pub fn advance_sightings(
     let war = &combat_cfg.war;
     let fade = u64::from(war.last_seen_fade_turns);
     let equipment = equipment.get();
-    let party_weapons = |gear: Option<&BandEquipment>| -> Vec<(String, u32)> {
-        let mut by_item: BTreeMap<String, u32> = BTreeMap::new();
-        for weapon in gear
-            .map(|wear| weapons_on_hand(&equipment, wear, &BTreeMap::new()))
+    let party_weapons = |gear: Option<&BandEquipment>| -> Vec<Weapon> {
+        gear.map(|wear| weapons_on_hand(&equipment, wear, &BTreeMap::new()))
             .unwrap_or_default()
-        {
-            *by_item.entry(weapon.item).or_default() += weapon.count.round() as u32;
-        }
-        by_item.into_iter().filter(|(_, n)| *n > 0).collect()
     };
+    let person = reads.creatures.as_deref().map_or_else(
+        || crate::creatures_config::CreaturesConfig::builtin().person(),
+        |h| h.get().person(),
+    );
+    let strength_tuning = combat_cfg.tuning();
+    let in_battle = reads
+        .battles
+        .as_deref()
+        .map(|battles| crate::snapshot::battles::unit_battle_readings(battles, &combat_cfg.battle))
+        .unwrap_or_default();
+    let tiredness_of = |unit: UnitId| in_battle.get(&unit).map_or(0.0, |f| f.fatigue);
 
     let mut aways: Vec<Away> = parties
         .iter()
@@ -350,6 +411,7 @@ pub fn advance_sightings(
                 size,
                 weapons: party_weapons(gear),
                 wounded: cohort.wounds.wounded_warriors().to_u32(),
+                tiredness: tiredness_of(*unit),
                 follows: None,
             })
         })
@@ -370,6 +432,7 @@ pub fn advance_sightings(
                     size: cohort.work_pool(),
                     weapons: party_weapons(gear),
                     wounded: cohort.wounds.wounded().to_u32(),
+                    tiredness: 0.0,
                     follows: expedition.scout_pack.follow.as_ref().map(|f| f.unit),
                 },
                 name.map(|n| n.0.clone()).unwrap_or_default(),
@@ -468,6 +531,11 @@ pub fn advance_sightings(
                     map_seed: config.map_seed,
                     oob: &oob,
                     battle: &combat_cfg.battle,
+                    equipment: &equipment,
+                    person: &person,
+                    tuning: &strength_tuning,
+                    names: &names,
+                    army: &army_cfg,
                     followed: recon
                         .iter()
                         .any(|(a, _)| a.faction == people && a.follows == Some(enemy.unit)),
@@ -527,6 +595,13 @@ pub fn advance_sightings(
                 front: intel.front,
                 pursue: intel.pursue,
                 orders_seen_turn: intel.orders_seen_turn,
+                strength_low: intel.strength_low,
+                strength_high: intel.strength_high,
+                readiness: intel.readiness,
+                readiness_word: std::mem::take(&mut intel.readiness_word),
+                fatigue: intel.fatigue,
+                made_out: intel.made_out,
+                chain: std::mem::take(&mut intel.chain),
             };
             // Closing on a camp of this people: it moved this sweep and got nearer that camp.
             let closing = (army.prev_tile != army.tile && !scouts)
@@ -572,6 +647,54 @@ pub fn advance_sightings(
         .collect();
 }
 
+/// **The Strength range of a sighted unit** read from the weapons seen. A weapons read is the
+/// army's whole stock, so the soldiers past it are bare-handed for certain: each end arms its own
+/// head count (`low`, `high`) from the same seen weapons and the range comes from the count alone.
+pub fn strength_range(
+    low: u32,
+    high: u32,
+    seen: &[SightedWeapon],
+    equipment: &EquipmentConfig,
+    person: &CombatStats,
+    tuning: &CombatTuning,
+) -> (u32, u32) {
+    let weapons: Vec<Weapon> = seen
+        .iter()
+        .map(|w| Weapon::from_config(equipment, &w.item, &w.tier, w.count as f32))
+        .collect();
+    let at =
+        |count: u32| strength(count, &weapons, Wielder::Warrior, person, tuning).round() as u32;
+    (at(low), at(high))
+}
+
+/// A unit's ancestors, parent first, up to (not including) its people's root.
+fn chain_of_command(
+    oob: &OrderOfBattle,
+    enemy: &Away,
+    names: &super::ArmyNames<'_>,
+    army: &crate::army_config::ArmyConfig,
+) -> Vec<SightedLeader> {
+    let mut chain = Vec::new();
+    if enemy.kind != SightKind::Army {
+        return chain;
+    }
+    let mut at = oob.get(enemy.unit).and_then(|unit| unit.parent);
+    while let Some(id) = at {
+        let Some(unit) = oob.get(id) else { break };
+        if unit.kind == super::UnitKind::Root {
+            break;
+        }
+        chain.push(SightedLeader {
+            unit: id,
+            name: oob.unit_name(id, names),
+            level: u32::from(unit.level),
+            level_word: oob.level_word(id, army).to_string(),
+        });
+        at = unit.parent;
+    }
+    chain
+}
+
 /// What the sweep reads to update one entry's knowledge.
 struct Learning<'a> {
     tick: u64,
@@ -579,6 +702,11 @@ struct Learning<'a> {
     map_seed: u64,
     oob: &'a OrderOfBattle,
     battle: &'a crate::combat_config::BattleConfig,
+    equipment: &'a EquipmentConfig,
+    person: &'a CombatStats,
+    tuning: &'a CombatTuning,
+    names: &'a super::ArmyNames<'a>,
+    army: &'a crate::army_config::ArmyConfig,
     /// One of the viewing people's recon parties follows this unit.
     followed: bool,
 }
@@ -623,21 +751,64 @@ fn learn(
         front: None,
         pursue: None,
         orders_seen_turn: None,
+        strength_low: 0,
+        strength_high: 0,
+        readiness: 0.0,
+        readiness_word: String::new(),
+        fatigue: 0.0,
+        made_out: false,
+        chain: Vec::new(),
     });
     if let Some(distance) = eye {
         known.certainty = (known.certainty + certainty_gain(distance, war)).min(1.0);
         if distance <= war.intel_weapons_tiles {
-            known.weapons = enemy.weapons.clone();
+            known.weapons = enemy
+                .weapons
+                .iter()
+                .map(|w| SightedWeapon {
+                    item: w.item.clone(),
+                    tier: w.tier.clone(),
+                    count: w.count.round() as u32,
+                })
+                .filter(|w| w.count > 0)
+                .collect();
             known.weapons_seen_turn = Some(cx.tick);
         }
         if distance <= war.intel_wounded_tiles {
             known.wounded = enemy.wounded;
             known.wounded_seen_turn = Some(cx.tick);
+            // Readiness is read off the TRUE roster at this moment, through the own-unit function.
+            let reading = roster_reading(
+                enemy.size,
+                enemy.wounded,
+                &enemy.weapons,
+                cx.person,
+                cx.tuning,
+                enemy.tiredness,
+                cx.battle.tiredness_floor,
+            );
+            known.readiness = reading.readiness;
+            known.readiness_word = readiness_word(reading.readiness, war).to_string();
+            known.fatigue = enemy.tiredness;
         }
     }
     let draw = range_draw(cx.map_seed, people, enemy.unit);
     (known.size_low, known.size_high) =
         count_range(enemy.size, known.certainty, war.intel_count_spread, draw);
+    if known.weapons_seen_turn.is_some() {
+        (known.strength_low, known.strength_high) = strength_range(
+            known.size_low,
+            known.size_high,
+            &known.weapons,
+            cx.equipment,
+            cx.person,
+            cx.tuning,
+        );
+    }
+    if known.certainty >= war.intel_units_certainty {
+        known.made_out = true;
+        known.chain = chain_of_command(cx.oob, enemy, cx.names, cx.army);
+    }
     if cx.followed && enemy.kind == SightKind::Army {
         known.followed_turns += 1;
         let (orders, _) = cx.oob.effective_orders(enemy.unit, cx.battle);
@@ -704,7 +875,7 @@ fn sighting_event(
         army.tile.x,
         army.tile.y,
         count_label(army),
-        if scouts { "people" } else { "warriors" }
+        if scouts { "people" } else { "soldiers" }
     );
     let mut detail = format!(
         "unit={} faction={} x={} y={} size_low={} size_high={} kind={} status={}",

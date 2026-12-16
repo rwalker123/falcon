@@ -12,11 +12,13 @@
 
 pub mod field;
 pub mod front;
+pub mod garrison;
 pub mod muster;
 pub mod orders;
 mod recon;
 pub mod round;
 pub mod skill;
+pub mod strength;
 pub mod surprise;
 pub mod system;
 pub mod unit_battle;
@@ -29,8 +31,8 @@ use serde::{Deserialize, Serialize};
 pub use skill::{BandSkill, SkillTier};
 pub use surprise::{is_surprised, WorldView};
 pub use system::{
-    camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles,
-    BattleConfigs,
+    camp_preview, camp_strength_of, camp_weapons, guard_strength_of, muster_carried_battles,
+    pack_pursuit, record_last_camp_battle, resolve_battles, BattleConfigs, CampKit,
 };
 
 use crate::army::UnitId;
@@ -385,6 +387,11 @@ pub struct Battle {
     /// Hidden people killed or wounded so far this turn (reset by [`round::fight_turn`]): the hidden
     /// count is fixed for a turn, so the rounds share one cap.
     pub hidden_lost_this_turn: f32,
+    /// Hidden people killed over the battle's life (whole, cumulative): the dead no group's ledger
+    /// carries. Always 0 off a camp battle.
+    pub hidden_killed: f32,
+    /// Hidden people wounded over the battle's life (whole, cumulative).
+    pub hidden_wounded: f32,
 }
 
 /// One group's ledger after a round (a [`Battle::round_log`] row).
@@ -402,6 +409,10 @@ pub struct RoundLogGroup {
 pub struct RoundLogEntry {
     pub round: u32,
     pub groups: Vec<RoundLogGroup>,
+    /// [`Battle::hidden_killed`] after the round.
+    pub hidden_killed: f32,
+    /// [`Battle::hidden_wounded`] after the round.
+    pub hidden_wounded: f32,
 }
 
 /// **Which sides of a battle are surprised.** Its effect is round 1 only
@@ -502,6 +513,8 @@ impl Battles {
                 round_log: Vec::new(),
                 hidden_killed_carry: 0.0,
                 hidden_wounded_carry: 0.0,
+                hidden_killed: 0.0,
+                hidden_wounded: 0.0,
                 hidden_lost_this_turn: 0.0,
             },
         );

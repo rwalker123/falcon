@@ -23,6 +23,8 @@ signal herd_selected(herd: Dictionary)
 ## The select-then-cycle click reached an ARMY stop (one army row of the tile panel, one per people): the
 ## `ArmyTree.armies_on_tile` row, mine or another people's.
 signal army_selected(row: Dictionary)
+## The select-then-cycle click reached a BATTLE stop of the hex: the HUD opens that battle's results panel.
+signal battle_selected(id: int)
 # ⛔ **RETIRED: `herd_quick_hunt_requested(herd_id)`** — *"Double-click on a herd (Early-Game Labor
 # slice 3b): a convenience that assigns the player band's idle workers to hunt this herd (Main →
 # Hud.quick_assign_hunters)."*
@@ -301,6 +303,9 @@ const OCCUPANT_KIND_UNIT := "unit"
 # An ARMY is a row of the tile panel's army rows (`ArmyTree.armies_on_tile`, ONE per people): mine, or another
 # people's sighted army. Its id is the `ArmyTree.occupant_key` string: "own", or "other:<faction>".
 const OCCUPANT_KIND_ARMY := "army"
+# A BATTLE is a held battle's mark on the hex (`{id, tile}`, one per battle: `CampStoryRenderer.battlefields`), the ring's
+# stop between the armies and the herds. Its id is the battle's int id.
+const OCCUPANT_KIND_BATTLE := "battle"
 const OCCUPANT_KIND_HERD := "herd"
 const OCCUPANT_KIND_LAND := "land"
 # The keys of an `_occupants_on_tile` entry: which kind it is, and the underlying marker dict.
@@ -1234,6 +1239,9 @@ var selected_herd_id: String = ""
 ## The selected army's `ArmyTree.occupant_key`, "" when none. Mutually exclusive with `selected_unit_id` and
 ## `selected_herd_id`; all three empty means the LAND is selected.
 var selected_army_key: String = ""
+## The battle the click cycle sits on (`NO_BATTLE_ID` when none): mutually exclusive with the band, army and herd selections.
+var selected_battle_id: int = NO_BATTLE_ID
+const NO_BATTLE_ID := 0
 # Select-then-cycle: which member of the selected tile's cycle is active — an index into
 # `_selection_cycle_on_tile` (every band, then every herd, then the LAND), not into the bands alone.
 # Advanced by re-clicking the selected tile; reset to 0 (top card) on a fresh tile; synced from a
@@ -2302,6 +2310,10 @@ func _draw() -> void:
 	# draws no roam-range above, so exactly one of the two ever renders.
 	_band_overlays.draw_pen_footprint_highlight(radius, origin)
 
+	# Every held BATTLE is drawn into its hex here, under the band tokens and the markers: swords behind the token, its label and
+	# the corner icons, a double line just inside the hex edge. It takes no slot.
+	_camp_story_marks.draw_battlefields(radius, origin)
+
 	# Selected + hovered hex outlines: the TOPMOST tile border, drawn after every per-tile overlay
 	# border above — each of those stamps an outline on EVERY tile of its disk, so a selection drawn
 	# earlier is erased on any tile inside one. Still under the markers, so tokens read on top.
@@ -2695,6 +2707,7 @@ func reset_world_state() -> void:
 	selected_unit_id = -1
 	selected_herd_id = ""
 	selected_army_key = ""
+	selected_battle_id = NO_BATTLE_ID
 	selected_tile = Vector2i(-1, -1)
 	cycle_index = 0
 	highlighted_culture_layer_ids = PackedInt32Array()
@@ -3449,22 +3462,32 @@ func select_occupant(kind: String, id) -> void:
 		selected_unit_id = int(id)
 		selected_herd_id = ""
 		selected_army_key = ""
+		selected_battle_id = NO_BATTLE_ID
 		# Surface the roster-picked band as the active stack card, and seed cycling from it.
 		cycle_index = _occupant_cycle_index(kind, id)
 	elif kind == OCCUPANT_KIND_ARMY:
 		selected_army_key = String(id)
+		selected_battle_id = NO_BATTLE_ID
 		selected_unit_id = -1
 		selected_herd_id = ""
+		cycle_index = _occupant_cycle_index(kind, id)
+	elif kind == OCCUPANT_KIND_BATTLE:
+		selected_battle_id = int(id)
+		selected_unit_id = -1
+		selected_herd_id = ""
+		selected_army_key = ""
 		cycle_index = _occupant_cycle_index(kind, id)
 	elif kind == OCCUPANT_KIND_HERD:
 		selected_herd_id = String(id)
 		selected_unit_id = -1
 		selected_army_key = ""
+		selected_battle_id = NO_BATTLE_ID
 		cycle_index = _occupant_cycle_index(kind, id)
 	elif kind == OCCUPANT_KIND_LAND:
 		selected_unit_id = -1
 		selected_herd_id = ""
 		selected_army_key = ""
+		selected_battle_id = NO_BATTLE_ID
 		# The land is the cycle's LAST stop, so seeding from it makes the next map re-click advance
 		# to the top occupant — the same coherence a roster band/herd row already gets.
 		cycle_index = _occupant_cycle_index(kind, id)
@@ -3491,8 +3514,8 @@ func _occupant_cycle_index(kind: String, id) -> int:
 func _occupant_home_tile(kind: String, id) -> Vector2i:
 	if kind == OCCUPANT_KIND_LAND:
 		return selected_tile
-	if kind == OCCUPANT_KIND_ARMY:
-		# An army row is always on the hex the panel is showing, which is the selected one — like the land.
+	if kind == OCCUPANT_KIND_ARMY or kind == OCCUPANT_KIND_BATTLE:
+		# An army or battle row is always on the hex the panel is showing, which is the selected one — like the land.
 		return selected_tile
 	if kind == OCCUPANT_KIND_UNIT:
 		for unit in units:
@@ -3522,6 +3545,8 @@ func _occupant_matches(entry: Dictionary, kind: String, id) -> bool:
 		return int(data.get("entity", -1)) == int(id)
 	if kind == OCCUPANT_KIND_ARMY:
 		return ArmyTree.occupant_key(data) == String(id)
+	if kind == OCCUPANT_KIND_BATTLE:
+		return int(data.get("id", NO_BATTLE_ID)) == int(id)
 	return String(data.get("id", "")) == String(id)
 
 ## Re-resolve the current selection against the freshly-rebuilt markers/tiles so the
@@ -3573,6 +3598,13 @@ func refresh_selection_payload() -> Dictionary:
 				break
 		if not still_here:
 			selected_army_key = ""
+	if selected_battle_id != NO_BATTLE_ID:
+		# The battle stays selected only while it is still held on the selected hex (its turn may have ended).
+		var held_here := false
+		for mark in _battles_on_tile(selected_tile.x, selected_tile.y):
+			held_here = held_here or int((mark as Dictionary)["id"]) == selected_battle_id
+		if not held_here:
+			selected_battle_id = NO_BATTLE_ID
 	if selected_tile.x >= 0 and selected_tile.y >= 0:
 		var info := _apply_visibility_to_info(
 			_tile_info_at(selected_tile.x, selected_tile.y), selected_tile.x, selected_tile.y
@@ -3581,7 +3613,7 @@ func refresh_selection_payload() -> Dictionary:
 	return {"kind": "none"}
 
 ## Select ONE member of the hex's cycle — `occupant_index` picks which of `occupants` (bands, then
-## armies, then herds, then the LAND), and becomes the stored `cycle_index`. BOTH the list and the index are
+## armies, then battles, then herds, then the LAND), and becomes the stored `cycle_index`. BOTH the list and the index are
 ## PARAMETERS rather than reads of `_selection_cycle_on_tile`/`cycle_index`, because the caller's
 ## `_emit_tile_selection` runs first and can re-enter `select_occupant` synchronously (the HUD's
 ## fresh-hex auto-pick relays `roster_occupant_selected` → `Main` → `select_occupant`), which
@@ -3604,6 +3636,7 @@ func _handle_entity_selection(col: int, row: int, occupants: Array, occupant_ind
 			selected_unit_id = -1
 			selected_herd_id = ""
 			selected_army_key = ""
+			selected_battle_id = NO_BATTLE_ID
 			emit_signal("land_selected")
 			queue_redraw()
 			return
@@ -3612,10 +3645,20 @@ func _handle_entity_selection(col: int, row: int, occupants: Array, occupant_ind
 		# the click returns. So stamping `tile_info` below mutates nothing the decoder or any other
 		# surface holds — the "never write into a held snapshot sub-tree" rule is satisfied by that
 		# first copy.
+		if kind == OCCUPANT_KIND_BATTLE:
+			# A battle stop: the HUD opens its panel (verdict showing, never replaying); the land card stays.
+			selected_battle_id = int(data.get("id", NO_BATTLE_ID))
+			selected_unit_id = -1
+			selected_herd_id = ""
+			selected_army_key = ""
+			emit_signal("battle_selected", selected_battle_id)
+			queue_redraw()
+			return
 		if kind == OCCUPANT_KIND_ARMY:
 			# The row is the entry's private deep copy (`_armies_on_tile`); the HUD decides what an own
 			# vs a sighted row opens.
 			selected_army_key = ArmyTree.occupant_key(data)
+			selected_battle_id = NO_BATTLE_ID
 			selected_unit_id = -1
 			selected_herd_id = ""
 			emit_signal("army_selected", data)
@@ -3623,6 +3666,7 @@ func _handle_entity_selection(col: int, row: int, occupants: Array, occupant_ind
 			selected_unit_id = int(data.get("entity", -1))
 			selected_herd_id = ""
 			selected_army_key = ""
+			selected_battle_id = NO_BATTLE_ID
 			var unit_payload: Dictionary = data
 			var pos := Array(unit_payload.get("pos", []))
 			var unit_col := col
@@ -3635,6 +3679,7 @@ func _handle_entity_selection(col: int, row: int, occupants: Array, occupant_ind
 		else:
 			selected_unit_id = -1
 			selected_army_key = ""
+			selected_battle_id = NO_BATTLE_ID
 			selected_herd_id = String(data.get("id", ""))
 			var herd_payload: Dictionary = data
 			var herd_col: int = int(herd_payload.get("x", col))
@@ -3645,10 +3690,11 @@ func _handle_entity_selection(col: int, row: int, occupants: Array, occupant_ind
 		return
 
 	cycle_index = 0
-	if selected_unit_id != -1 or selected_herd_id != "" or selected_army_key != "":
+	if selected_unit_id != -1 or selected_herd_id != "" or selected_army_key != "" or selected_battle_id != NO_BATTLE_ID:
 		selected_unit_id = -1
 		selected_herd_id = ""
 		selected_army_key = ""
+		selected_battle_id = NO_BATTLE_ID
 		emit_signal("selection_cleared")
 		# The OCCUPANT selection clears; the TILE selection does NOT. The click that reached here ran
 		# _emit_tile_selection one call earlier and selected this hex, and the land card is what the hex
@@ -4206,9 +4252,24 @@ func _roads_on_tile(col: int, row: int) -> Array:
 ## chokepoints, so a click's payload mutates nothing the army lists hold.
 func _armies_on_tile(col: int, row: int) -> Array:
 	var rows: Array = []
-	for army_row in ArmyTree.armies_on_tile(army_units, sighted_armies, col, row):
+	var labels: Dictionary = {}
+	for band in units:
+		if HudConst.is_player_unit(band) and not bool(band.get("is_expedition", false)):
+			labels[int(band.get("band_id", HudConst.NO_BAND_ID))] = HudFormat.band_name(band)
+	for army_row in ArmyTree.armies_on_tile(army_units, sighted_armies, col, row, labels):
 		rows.append((army_row as Dictionary).duplicate(true))
 	return rows
+
+## The battles held on a hex, `[{id, tile}]` in id order: the battlefield marks `CampStoryRenderer` draws (the HUD's held
+## battles, pushed through `set_camp_story`), so the ring, the mark and the tile card list the same battles.
+func _battles_on_tile(col: int, row: int) -> Array:
+	var found: Array = []
+	if _camp_story_marks == null:
+		return found
+	for mark in (_camp_story_marks.story().get("battlefields", []) as Array):
+		if (mark as Dictionary)["tile"] == Vector2i(col, row):
+			found.append((mark as Dictionary).duplicate(true))
+	return found
 
 ## EVERYTHING standing on a hex, as one ordered stack of `{kind, data}` entries: every band first,
 ## then every army, then every herd — the tile panel's own order. Bands still win the first click on
@@ -4223,14 +4284,16 @@ func _occupants_on_tile(col: int, row: int) -> Array:
 		occupants.append({OCCUPANT_KEY_KIND: OCCUPANT_KIND_UNIT, OCCUPANT_KEY_DATA: unit})
 	for army_row in _armies_on_tile(col, row):
 		occupants.append({OCCUPANT_KEY_KIND: OCCUPANT_KIND_ARMY, OCCUPANT_KEY_DATA: army_row})
+	for battle_mark in _battles_on_tile(col, row):
+		occupants.append({OCCUPANT_KEY_KIND: OCCUPANT_KIND_BATTLE, OCCUPANT_KEY_DATA: battle_mark})
 	for herd in _herds_on_tile(col, row):
 		occupants.append({OCCUPANT_KEY_KIND: OCCUPANT_KIND_HERD, OCCUPANT_KEY_DATA: herd})
 	return occupants
 
-## The full select-then-cycle ring for a hex: every occupant (bands, then armies, then herds),
+## The full select-then-cycle ring for a hex: every occupant (bands, then armies, then battles, then herds),
 ## then the LAND LAST. Membership is exactly what the tile panel lists, so re-clicking reaches every
-## row of it — on a one-animal hex the click toggles herd ↔ land, on a band + army + herd hex it runs
-## band → army → herd → land → band.
+## row of it — on a one-animal hex the click toggles herd ↔ land, on a band + army + battle + herd hex it runs
+## band → army → battle → herd → land → band.
 ##
 ## The land goes LAST so the FIRST click on a fresh hex still lands on the top occupant, which is
 ## also the HUD's own fresh-hex precedence (`_resolve_auto_selected_subject`: first unit → first
@@ -4255,7 +4318,8 @@ func _selection_cycle_on_tile(col: int, row: int) -> Array:
 ## state names the land stop of THIS hex. Answering the land's own index is what makes the next
 ## click advance OFF the land to the first occupant instead of falling back to `cycle_index`.
 func _selected_cycle_index(cycle: Array) -> int:
-	var land_selected := selected_unit_id < 0 and selected_herd_id == "" and selected_army_key == ""
+	var land_selected := selected_unit_id < 0 and selected_herd_id == "" and selected_army_key == "" \
+		and selected_battle_id == NO_BATTLE_ID
 	for i in range(cycle.size()):
 		var entry: Dictionary = cycle[i]
 		if land_selected:
@@ -4265,6 +4329,8 @@ func _selected_cycle_index(cycle: Array) -> int:
 		if selected_unit_id >= 0 and _occupant_matches(entry, OCCUPANT_KIND_UNIT, selected_unit_id):
 			return i
 		if selected_army_key != "" and _occupant_matches(entry, OCCUPANT_KIND_ARMY, selected_army_key):
+			return i
+		if selected_battle_id != NO_BATTLE_ID and _occupant_matches(entry, OCCUPANT_KIND_BATTLE, selected_battle_id):
 			return i
 		if selected_herd_id != "" and _occupant_matches(entry, OCCUPANT_KIND_HERD, selected_herd_id):
 			return i
@@ -5823,8 +5889,11 @@ func _process(delta: float) -> void:
 	if _annotations.has_targeting_overlay():
 		_annotations.advance_targeting_time(delta)
 		queue_redraw()
-	# Animate the battle ring on any hex whose unit symbols are fighting.
-	if _unit_symbols != null and _unit_symbols.has_engaged():
+	# Animate the battle ring on any hex whose unit symbols are fighting, and the battle marks of every held battle still being
+	# fought: ONE clock (`_symbol_time`), advanced and redrawn only while one of them pulses.
+	var engaged := _unit_symbols != null and _unit_symbols.has_engaged()
+	var fighting := _camp_story_marks != null and _camp_story_marks.has_fighting()
+	if engaged or fighting:
 		_symbol_time += delta
 		queue_redraw()
 	# Animate the awaiting-orders pulse on any expedition idle at its objective.
