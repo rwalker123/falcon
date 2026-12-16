@@ -381,23 +381,27 @@ const HELP_LEAVE_TOOLTIP := "Stop choosing who stands at this camp."
 const HELP_BANNER_FORMAT := "Call for help · %s"
 const HELP_BANNER_PADDING_H := 14
 const HELP_BANNER_PADDING_V := 6
-## The banner's one button, acting on the unit selected in the chart. It is FILLED: green when the unit gets there before
-## the army, amber after, a muted green once answered, grey when it cannot go. The turns are its own bolder segment inside it.
+## The banner's one button, acting on the unit selected in the chart. Text only, in the header buttons' own size: it is
+## FILLED, which is what makes it the loudest thing on the view. Green when the unit gets there before the army, amber
+## after, a muted green once answered, grey when it cannot go.
 const HELP_ANSWER_NAME := "HelpAnswer"
 const HELP_ANSWER_TEXT := "Answer call for help"
-const HELP_ANSWER_TEXT_NAME := "HelpAnswerText"
-const HELP_ANSWER_TURNS_NAME := "HelpAnswerTurns"
-const HELP_ANSWER_TURNS_FORMAT := "· %d"
 const HELP_ANSWERED_TEXT := "Answered ✓"
-const HELP_ANSWER_FONT_SIZE := 18
-const HELP_ANSWER_TURNS_FONT_SIZE := 24
-const HELP_ANSWER_PADDING_H := 18
-const HELP_ANSWER_PADDING_V := 8
-const HELP_ANSWER_RADIUS := 6
-const HELP_ANSWER_SEPARATION := 6
 ## The answered fill is the green darkened by this; the greyed fill is the panel ground lightened by this.
 const HELP_ANSWERED_DARKEN := 0.45
 const HELP_DISABLED_LIGHTEN := 0.18
+## The line under the button: the turns the selected leaves need, `3 turns` or `2–5 turns`.
+const HELP_RANGE_NAME := "HelpRange"
+const HELP_RANGE_FORMAT := "%d–%d turns"
+## The small badge on every chart box in help mode: its turns, or a ✓ for a unit already standing at the camp.
+const HELP_BADGE_NAME := "HelpBadge"
+const HELP_BADGE_TEXT_NAME := "HelpBadgeText"
+const HELP_BADGE_STANDS_TEXT := "✓"
+const HELP_BADGE_FONT_SIZE := 11
+const HELP_BADGE_PADDING_H := 5
+const HELP_BADGE_PADDING_V := 0
+const HELP_BADGE_RADIUS := 4
+const HELP_BADGE_STANDS_FORMAT := "Stands at %s"
 const HELP_ROW_SEPARATION := 8
 const HELP_ARRIVES_BEFORE_FORMAT := "Reaches %s in %s, before them"
 const HELP_ARRIVES_AFTER_FORMAT := "Reaches %s in %s, after them"

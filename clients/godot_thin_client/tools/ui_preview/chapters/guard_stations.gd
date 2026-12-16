@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 57
+const EXPECTED_CHECKPOINTS := 65
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -242,23 +242,39 @@ func _fill(button: Button) -> Color:
 	return (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color
 
 func _answer_text(button: Button) -> String:
-	var label := button.find_child(HudArmyVocab.HELP_ANSWER_TEXT_NAME, true, false) as Label
-	return label.text if label != null else ""
+	return button.text
 
-func _answer_turns(button: Button) -> String:
-	var label := button.find_child(HudArmyVocab.HELP_ANSWER_TURNS_NAME, true, false) as Label
-	return label.text if label != null else ""
+## The badge on a chart box: `{text, fill}`, `{}` when the box carries none.
+func _badge(view: Node, unit_id: int) -> Dictionary:
+	var box := view.find_child("Unit_%d" % unit_id, true, false)
+	var chip := box.find_child(HudArmyVocab.HELP_BADGE_NAME, true, false) if box != null else null
+	if chip == null:
+		return {}
+	return {"text": (chip.find_child(HudArmyVocab.HELP_BADGE_TEXT_NAME, true, false) as Label).text,
+		"fill": ((chip as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).bg_color}
+
+func _range(view: Node) -> Label:
+	return view.find_child(HudArmyVocab.HELP_RANGE_NAME, true, false) as Label
+
+## Units for help mode: the 4th Squad stands at Ashby (3 turns from Millstone) so 2nd Platoon's leaves differ (3 and 2).
+func _help_units() -> Array:
+	var units := _units()
+	for unit in units:
+		if int(unit["id"]) == SQUAD_FOUR:
+			unit["station_band"] = ASHBY
+			unit["home_band"] = ASHBY
+	return units
 
 func _help_nodes(view: Node) -> int:
 	var count := 0
 	for node_name in [HudArmyVocab.HELP_BANNER_NAME, HudArmyVocab.HELP_ANSWER_NAME,
-			HudArmyVocab.HELP_LEAVE_NAME]:
+			HudArmyVocab.HELP_LEAVE_NAME, HudArmyVocab.HELP_RANGE_NAME, HudArmyVocab.HELP_BADGE_NAME]:
 		if view.find_child(node_name, true, false) != null:
 			count += 1
 	return count
 
 ## Call for help's order of battle (the threat cards' link) is a VIEW STATE of the shared panel: a banner `Call for help ·
-## <camp>` with the `Answer call for help` button (a turns chip: green before the army, amber after; `Answered ✓` once every
+## <camp>` with the `Answer call for help` button (filled green before the army, amber after, with a range line under it and a turns badge on each chart box; `Answered ✓` once every
 ## leaf stands at or walks to the camp) and a ✕. The button sends the same `unit_station` the chooser does. Outside the mode
 ## the panel carries no help node and the same node set as ever, however it was reached or left.
 func _help_mode(oob) -> void:
@@ -273,6 +289,7 @@ func _help_mode(oob) -> void:
 	await h._save("oob_normal_open")
 	var request := {HudArmyVocab.HELP_BAND_KEY: MILLSTONE, HudArmyVocab.HELP_CAMP_KEY: "Millstone",
 		HudArmyVocab.HELP_ARMY_KEY: "Rookhollow tribe Guard", HudArmyVocab.HELP_TURNS_KEY: 3}
+	h._hud.update_army(_help_units())
 	oob.open_help(request)
 	oob.select_unit(PLATOON_ONE)
 	await h._settle()
@@ -287,13 +304,41 @@ func _help_mode(oob) -> void:
 	var answer := view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
 	h._assert_hud("help mode: the button reads Answer call for help and is live (got '%s')" % (_answer_text(answer) if answer != null else "none"),
 		answer != null and _answer_text(answer) == "Answer call for help" and not answer.disabled)
-	h._assert_hud("help mode: the turns (2) are their own segment inside it, and the tooltip holds the sentence (got '%s')" % answer.tooltip_text,
-		_answer_turns(answer) == "· 2" and answer.tooltip_text == "Reaches Millstone in 2 turns, before them"
-		and answer.find_child("HelpChip", true, false) == null)
-	h._assert_hud("help mode: before the army the button is filled green",
-		_fill(answer) == HudStyle.HEALTHY)
+	h._assert_hud("help mode: the button carries no number and the tooltip holds the sentence (got '%s')" % answer.tooltip_text,
+		not _answer_text(answer).contains("2") and answer.tooltip_text == "Reaches Millstone in 2 turns, before them")
+	h._assert_hud("help mode: before the army the button is filled green", _fill(answer) == HudStyle.HEALTHY)
 	var green := _fill(answer)
+	var range_line := _range(view)
+	h._assert_hud("help mode: the range line under it reads '2 turns' (leaves 2, 2; the one standing is excluded), in green (got '%s')" % (range_line.text if range_line != null else "none"),
+		range_line != null and range_line.text == "2 turns" and range_line.get_theme_color("font_color") == HudStyle.HEALTHY)
+	var one := _badge(view, SQUAD_ONE)
+	var plat1 := _badge(view, PLATOON_ONE)
+	var stands := _badge(view, SQUAD_THREE)
+	h._assert_hud("help mode: a leaf's badge is its turns in green (got %s)" % [one],
+		one.get("text", "") == "2" and one.get("fill", Color.BLACK) == HudStyle.HEALTHY)
+	h._assert_hud("help mode: a parent whose leaves agree shows that number (got %s)" % [plat1],
+		plat1.get("text", "") == "2" and plat1.get("fill", Color.BLACK) == HudStyle.HEALTHY)
+	h._assert_hud("help mode: a unit already standing there shows a green ✓ (got %s)" % [stands],
+		stands.get("text", "") == "✓" and stands.get("fill", Color.BLACK) == HudStyle.HEALTHY)
+	var plat2 := _badge(view, PLATOON_TWO)
+	h._assert_hud("help mode: a parent whose leaves differ (3 and 2) shows the SLOWEST, amber, equal to the army's 3 (got %s; leaf 5th %s)" % [plat2, _badge(view, SQUAD_FIVE)],
+		plat2.get("text", "") == "3" and plat2.get("fill", Color.BLACK) == HudStyle.WARN
+		and _badge(view, SQUAD_FIVE).get("text", "") == "2" and _badge(view, SQUAD_FIVE).get("fill", Color.BLACK) == HudStyle.HEALTHY)
+	h._assert_hud("help mode: the people's box, which cannot go, shows no badge", _badge(view, oob.units()[0]["id"]).is_empty())
 	await h._save("help_mode_before")
+	oob.select_unit(PLATOON_TWO)
+	await h._settle()
+	view = oob.view_node()
+	answer = view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
+	range_line = _range(view)
+	h._assert_hud("help mode: leaves that differ read '2–3 turns' in amber and the button is amber (got '%s')" % (range_line.text if range_line != null else "none"),
+		range_line != null and range_line.text == "2–3 turns" and range_line.get_theme_color("font_color") == HudStyle.WARN
+		and _fill(answer) == HudStyle.WARN)
+	await h._save("help_mode_range")
+	oob.select_unit(PLATOON_ONE)
+	await h._settle()
+	view = oob.view_node()
+	answer = view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
 	sent.clear()
 	answer.pressed.emit()
 	await h._settle()
@@ -304,8 +349,8 @@ func _help_mode(oob) -> void:
 	await h._settle()
 	view = oob.view_node()
 	answer = view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
-	h._assert_hud("help mode: a unit already there reads Answered ✓, disabled, muted green, no turns (got '%s')" % _answer_text(answer),
-		_answer_text(answer) == "Answered ✓" and answer.disabled and _answer_turns(answer) == ""
+	h._assert_hud("help mode: a unit already there reads Answered ✓, disabled, muted green, no range line (got '%s')" % _answer_text(answer),
+		_answer_text(answer) == "Answered ✓" and answer.disabled and _range(view) == null
 		and _fill(answer) == HudStyle.HEALTHY.darkened(HudArmyVocab.HELP_ANSWERED_DARKEN)
 		and answer.tooltip_text == "Stands at Millstone")
 	await h._save("help_mode_answered")

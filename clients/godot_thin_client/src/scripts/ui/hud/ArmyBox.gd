@@ -11,7 +11,7 @@ extends RefCounted
 ## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it; `where` is
 ## `ArmyStation.where_of`'s answer (`{text, walking}`).
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
-		current_turn: int, where: Dictionary = {}) -> PanelContainer:
+		current_turn: int, where: Dictionary = {}, help_badge: Dictionary = {}) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var box := PanelContainer.new()
 	box.name = HudArmyVocab.CHART_BOX_NODE_FORMAT % id
@@ -93,6 +93,8 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 		at.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
 		at.add_theme_color_override("font_color", HudStyle.WARN if bool(where.get("walking", false)) else HudStyle.INK_DIM)
 		line.add_child(at)
+	if bool(help_badge.get("show", false)):
+		line.add_child(_help_badge(help_badge))
 	column.add_child(line)
 
 	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit) else null
@@ -103,6 +105,31 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	if readout != null:
 		column.add_child(readout)
 	return box
+
+## HELP MODE ONLY: the small number (or ✓) saying when this unit would stand at the camp, green before the army, amber after.
+## A box built without `help_badge` carries none of these nodes.
+static func _help_badge(badge: Dictionary) -> Control:
+	var tint := HudStyle.HEALTHY if bool(badge.get("before", false)) else HudStyle.WARN
+	var chip := PanelContainer.new()
+	chip.name = HudArmyVocab.HELP_BADGE_NAME
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var style := StyleBoxFlat.new()
+	style.bg_color = tint
+	style.set_corner_radius_all(HudArmyVocab.HELP_BADGE_RADIUS)
+	style.content_margin_left = HudArmyVocab.HELP_BADGE_PADDING_H
+	style.content_margin_right = HudArmyVocab.HELP_BADGE_PADDING_H
+	style.content_margin_top = HudArmyVocab.HELP_BADGE_PADDING_V
+	style.content_margin_bottom = HudArmyVocab.HELP_BADGE_PADDING_V
+	chip.add_theme_stylebox_override("panel", style)
+	var label := Label.new()
+	label.name = HudArmyVocab.HELP_BADGE_TEXT_NAME
+	label.text = String(badge.get("text", ""))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", HudArmyVocab.HELP_BADGE_FONT_SIZE)
+	label.add_theme_color_override("font_color", HudStyle.GROUND)
+	chip.add_child(label)
+	return chip
 
 ## The tooltip on a box: `name · size · led by <leader>` or `… · no leader`.
 static func tooltip(unit: Dictionary, current_turn: int) -> String:

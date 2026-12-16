@@ -289,22 +289,36 @@ func _render_help_banner(model: Dictionary) -> void:
 	row.add_theme_constant_override("separation", HudArmyVocab.HELP_ROW_SEPARATION)
 	frame.add_child(row)
 	var text := _text(HudArmyVocab.HELP_BANNER_FORMAT % String(help.get(HudArmyVocab.HELP_CAMP_KEY, "")),
-		HudStyle.INK, HudArmyVocab.VIEW_PEOPLE_FONT_SIZE)
+		HudStyle.INK, HudArmyVocab.NAME_FONT_SIZE)
 	text.name = HudArmyVocab.HELP_BANNER_TEXT_NAME
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
 	var line := ArmyStation.help_line(model.get("units", []), int(model.get("selected", HudArmyVocab.NO_UNIT)),
 		int(help.get(HudArmyVocab.HELP_BAND_KEY, 0)), model.get("bands", {}), model.get("station_walks", []),
 		int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))
-	row.add_child(_build_answer_button(line))
+	row.add_child(_build_answer(line))
 	var leave := _button(HudArmyVocab.HELP_LEAVE_NAME, HudArmyVocab.HELP_LEAVE_TEXT, "ghost", HudArmyVocab.HELP_LEAVE_TOOLTIP)
 	leave.pressed.connect(func() -> void: help_left.emit())
 	row.add_child(leave)
 	_help_holder.add_child(frame)
 
-## The banner's filled button. Green fill when the unit gets there before the army, amber after (dark ink on both), a muted
-## green with light ink once answered, grey when it cannot go. The label and the turns are children of an empty-`text`
-## Button (one `Button.text` cannot hold two sizes), the way `HudWidgets` builds a policy rung.
+## The banner's answer: the filled button with the range line under it (`3 turns` / `2–5 turns`, green when every leaf is
+## before the army, else amber; absent when the unit cannot go or is answered).
+func _build_answer(line: Dictionary) -> Control:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_child(_build_answer_button(line))
+	var range_line := String(line.get("range", ""))
+	if range_line != "":
+		var label := _text(range_line, HudStyle.HEALTHY if bool(line["before"]) else HudStyle.WARN, HudArmyVocab.NAME_FONT_SIZE)
+		label.name = HudArmyVocab.HELP_RANGE_NAME
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(label)
+	return column
+
+## Text only, in the header buttons' own face and padding (`HudStyle.apply_button`), with the fill recoloured: green when the
+## unit gets there before the army, amber after, a muted green with light ink once answered, grey when it cannot go.
 func _build_answer_button(line: Dictionary) -> Button:
 	var answered := bool(line["answered"])
 	var can_go := bool(line["can_station"])
@@ -316,39 +330,15 @@ func _build_answer_button(line: Dictionary) -> Button:
 	elif not can_go:
 		fill = HudStyle.PANEL_SOLID.lightened(HudArmyVocab.HELP_DISABLED_LIGHTEN)
 		ink = HudStyle.INK_FAINT
-	var go := Button.new()
-	go.name = HudArmyVocab.HELP_ANSWER_NAME
-	go.tooltip_text = String(line["text"])
-	go.focus_mode = Control.FOCUS_NONE
+	var go := _button(HudArmyVocab.HELP_ANSWER_NAME,
+		HudArmyVocab.HELP_ANSWERED_TEXT if answered else HudArmyVocab.HELP_ANSWER_TEXT, "primary", String(line["text"]))
 	go.disabled = not can_go
-	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var box := StyleBoxFlat.new()
+		var box := go.get_theme_stylebox(state).duplicate() as StyleBoxFlat
 		box.bg_color = fill
-		box.set_corner_radius_all(HudArmyVocab.HELP_ANSWER_RADIUS)
-		box.set_content_margin(SIDE_LEFT, HudArmyVocab.HELP_ANSWER_PADDING_H)
-		box.set_content_margin(SIDE_RIGHT, HudArmyVocab.HELP_ANSWER_PADDING_H)
-		box.set_content_margin(SIDE_TOP, HudArmyVocab.HELP_ANSWER_PADDING_V)
-		box.set_content_margin(SIDE_BOTTOM, HudArmyVocab.HELP_ANSWER_PADDING_V)
 		go.add_theme_stylebox_override(state, box)
-	var cell := HBoxContainer.new()
-	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cell.add_theme_constant_override("separation", HudArmyVocab.HELP_ANSWER_SEPARATION)
-	cell.alignment = BoxContainer.ALIGNMENT_CENTER
-	var label := _text(HudArmyVocab.HELP_ANSWERED_TEXT if answered else HudArmyVocab.HELP_ANSWER_TEXT, ink,
-		HudArmyVocab.HELP_ANSWER_FONT_SIZE)
-	label.name = HudArmyVocab.HELP_ANSWER_TEXT_NAME
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cell.add_child(label)
-	if can_go:
-		var turns := _text(HudArmyVocab.HELP_ANSWER_TURNS_FORMAT % int(line["turns"]), ink, HudArmyVocab.HELP_ANSWER_TURNS_FONT_SIZE)
-		turns.name = HudArmyVocab.HELP_ANSWER_TURNS_NAME
-		turns.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(turns)
-	go.add_child(cell)
-	cell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	go.custom_minimum_size = cell.get_combined_minimum_size() + Vector2(2.0 * HudArmyVocab.HELP_ANSWER_PADDING_H,
-		2.0 * HudArmyVocab.HELP_ANSWER_PADDING_V)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		go.add_theme_color_override(key, ink)
 	go.pressed.connect(func() -> void: help_station_requested.emit())
 	return go
 
