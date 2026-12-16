@@ -64,8 +64,13 @@ var faction_mode: bool = false
 var works_of: Callable = Callable()
 ## `Callable(band) -> String` — the worst attention severity on the band (`""` for none).
 var severity_of: Callable = Callable()
-## Blocks the faction page appends after the boxes (its land-alerts row).
-var trailing_blocks: Array[Control] = []
+## The faction page's lead blocks (HANDS, NEEDS YOU, BUILDING NOW), drawn above the WORK head.
+var lead_blocks: Array[Control] = []
+## `HudFactionWorkVocab.MODE_BY_BAND` / `MODE_BY_WORK`, and `Callable(mode: StringName)` the switch reports a press through.
+var work_mode: StringName = HudFactionWorkVocab.MODE_BY_BAND
+var on_mode: Callable = Callable()
+## `Callable() -> Array` - the By work list's blocks (sections and rows), built by the controller from the band tab's row builders.
+var build_by_work: Callable = Callable()
 
 # ---- "Toward <stage>" ------------------------------------------------------------------------------------
 
@@ -797,12 +802,15 @@ func _build_militia_alert(band: Dictionary, short: int) -> Button:
 func build_work_zone() -> VBoxContainer:
 	var col := HudWidgets.make_zone_column()
 	col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-	for block in _build_bands_blocks():
-		col.add_child(block)
 	if faction_mode:
-		for block in trailing_blocks:
+		for block in lead_blocks:
+			col.add_child(block)
+		var by_work := work_mode == HudFactionWorkVocab.MODE_BY_WORK and build_by_work.is_valid()
+		for block in ([_faction_head()] if by_work else []) + (build_by_work.call() if by_work else _build_bands_blocks()):
 			col.add_child(block)
 		return col
+	for block in _build_bands_blocks():
+		col.add_child(block)
 	for block in _build_works_blocks():
 		col.add_child(block)
 	return col
@@ -820,9 +828,33 @@ func _faction_head() -> Control:
 	for band in members:
 		if _severity_of(band) != "":
 			flagged += 1
-	return HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK,
+	var head := HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK,
 		HudWorkVocab.FACTION_FLAGGED_FORMAT % [flagged, members.size()] if flagged > 0 else str(members.size()),
 		null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM)
+	head.add_child(_build_mode_toggle())
+	FlowColumns.keep_with_next(head)
+	return head
+
+## The `By band | By work` switch on the WORK head: two buttons, the active one in the primary face.
+func _build_mode_toggle() -> HBoxContainer:
+	var toggle := HBoxContainer.new()
+	toggle.add_theme_constant_override("separation", HudFactionWorkVocab.MODE_TOGGLE_SEPARATION)
+	toggle.tooltip_text = HudFactionWorkVocab.MODE_TOGGLE_TIP
+	toggle.set_meta(HudFactionWorkVocab.MODE_TOGGLE_META, work_mode)
+	for spec in [[HudFactionWorkVocab.MODE_BY_BAND, HudFactionWorkVocab.MODE_BY_BAND_LABEL],
+			[HudFactionWorkVocab.MODE_BY_WORK, HudFactionWorkVocab.MODE_BY_WORK_LABEL]]:
+		var mode: StringName = spec[0]
+		var button := Button.new()
+		button.text = String(spec[1])
+		button.focus_mode = Control.FOCUS_NONE
+		HudStyle.apply_button(button, "primary" if mode == work_mode else "ghost")
+		HudWidgets.compact(button, HudFactionWorkVocab.MODE_TOGGLE_FONT_SIZE, HudFactionWorkVocab.MODE_TOGGLE_PADDING_V)
+		button.set_meta(HudFactionWorkVocab.MODE_TOGGLE_META, mode)
+		button.pressed.connect(func() -> void:
+			if mode != work_mode and on_mode.is_valid():
+				on_mode.call(mode))
+		toggle.add_child(button)
+	return toggle
 
 func _fold_key(band: Dictionary) -> String:
 	var prefix := HudTribeVocab.CITY_FOLD_KEY_PREFIX if city_mode else (

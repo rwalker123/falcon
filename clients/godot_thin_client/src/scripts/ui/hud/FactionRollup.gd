@@ -602,8 +602,8 @@ static func _trend_glyph(delta: float) -> String:
         BandDetailLines.MORALE_TREND_RISING_GLYPH if delta > 0.0 else BandDetailLines.MORALE_TREND_FALLING_GLYPH]
 
 ## **ZONE `work` IS NOT BUILT HERE.** It is `TribePage`'s band-box list over every band (`faction_mode`), each opened
-## box carrying that band's own Work rows, so the page manages work exactly as a band's page does; the one block this
-## layer still owns is the faction's land alerts (`build_land_alerts_block`), appended after the boxes.
+## box carrying that band's own Work rows, so the page manages work exactly as a band's page does. The faction's own
+## (ownerless) alerts are NEEDS YOU rows (`FactionWorkView`), beside the band-owned ones.
 ##
 ## **THE ALERTS ARE READ, NEVER RE-DERIVED.** `AttentionController.build_band_attention` is already the
 ## faction's one answer to "which band needs you", and the turn orb already renders it — so this page
@@ -618,7 +618,7 @@ static func _trend_glyph(delta: float) -> String:
 
 ## Group an attention array by the entity each entry is ABOUT. Entries with no owner (the
 ## unworked-rung producer, whose patches belong to the faction rather than to any band) collect under
-## `AttentionController.OWNER_NONE`, where the caller renders them as their own row.
+## `AttentionController.OWNER_NONE`.
 static func group_attention(attention: Array) -> Dictionary:
     var by_owner := {}
     for entry_variant in attention:
@@ -991,22 +991,6 @@ static func _discovery_tooltip(category: String, found_at: Array) -> String:
     return found if line == "" else "%s\n%s" % [line, found]
 
 # ---- work zone blocks -------------------------------------------------------
-
-## The faction's own alerts — a patch is owned by the FACTION, so an unworked rung has no band whose box it
-## could sit on. Its own row rather than dropped: it is a real call to act, and the turn orb already raises it,
-## so a Work tab that silently omitted it would disagree with the orb. `null` when there are none.
-static func build_land_alerts_block(attention: Array, open_owner: int, on_toggle: Callable,
-        on_jump: Callable) -> VBoxContainer:
-    var orphans: Array = group_attention(attention).get(AttentionController.OWNER_NONE, [])
-    if orphans.is_empty():
-        return null
-    var block := HudWidgets.make_zone_block()
-    block.add_child(_summary_row(HudWorkVocab.FACTION_LAND_ROW, "",
-        worst_severity(orphans), AttentionController.OWNER_NONE, AttentionController.OWNER_NONE,
-        on_toggle, on_jump))
-    if open_owner == AttentionController.OWNER_NONE:
-        block.add_child(_summary_detail([], orphans))
-    return block
 
 # ---- leaves -----------------------------------------------------------------
 

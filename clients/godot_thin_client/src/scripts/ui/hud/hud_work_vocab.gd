@@ -390,10 +390,6 @@ const FACTION_FLAG_GLYPH := "●"
 ## because the count alone (`2`) is indistinguishable from the roster size on a small faction.
 const FACTION_FLAGGED_FORMAT := "%d of %d"
 
-## The faction's own alerts — the unworked-rung producer's, whose patches belong to the FACTION and so
-## have no band's row to sit on.
-const FACTION_LAND_ROW := "The land"
-
 ## An expanded party's own facts.
 const FACTION_PARTY_MISSION := "Mission"
 

@@ -339,6 +339,17 @@ var _city_page_id: int = HudTribeVocab.NO_CITY
 var _tribe_former_members: Array[int] = []
 ## Open band lines on the tribe page: `"<tribe_id>:<band_id>" -> true` (`BandOrdersController._open_folds`' shape).
 var _tribe_open_folds: Dictionary = {}
+## **THE FACTION PAGE'S WORK ZONE STATE** (`FactionWorkView`): which view of the list is up (`HudFactionWorkVocab.MODE_*`), whether the
+## NEEDS YOU and BUILDING NOW sections are folded, and the row a jump highlights (`"<band_id>|<source tail>"`, `""` for none).
+## All of it is the player's, so it survives a snapshot; the highlight alone ends with a fold, a new jump or leaving the page.
+var _faction_work_mode: StringName = HudFactionWorkVocab.MODE_BY_BAND
+var _faction_needs_collapsed: bool = false
+var _faction_building_collapsed: bool = false
+var _faction_highlight_key: String = ""
+## A jump asked for its target to be brought into view once the page it re-renders has laid out.
+var _faction_reveal_pending: bool = false
+## The band name `_build_site_crew_line` leads line two with while the By work list builds its rows (`""` = no tag).
+var _site_row_band_tag: String = ""
 
 ## No row expanded. Not `AttentionController.OWNER_NONE` (-1), which is a REAL row on this page — the
 ## faction's own land alerts — so the two sentinels must differ or opening that row is indistinguishable
@@ -1988,7 +1999,7 @@ func _work_section_items(band: Dictionary, models: Array, extract_models: Array,
             continue
         var nodes: Array = []
         for model in rows:
-            nodes.append(_build_work_row(band, model as Dictionary))
+            nodes.append(_tag_row(_build_work_row(band, model as Dictionary), band, model as Dictionary))
         _append_work_section(items, spec[0], _build_work_section_head(spec[0], rows), nodes)
     var roadwork := int(_band_labor.effective_role_workers(
         band, HudConst.LABOR_KIND_ROADWORK).get("workers", 0))
@@ -1999,13 +2010,13 @@ func _work_section_items(band: Dictionary, models: Array, extract_models: Array,
     if not extract_models.is_empty() or not tile_models.is_empty():
         var nodes: Array = []
         for model in extract_models:
-            nodes.append(_build_extract_row(band, model as Dictionary))
+            nodes.append(_tag_row(_build_extract_row(band, model as Dictionary), band, model as Dictionary))
         # Tile crews are site crews like a working's, so they ride the same section.
         for model in tile_models:
             if String((model as Dictionary).get("kind", "")) == HudConst.LABOR_KIND_BAND:
-                nodes.append(_build_band_improvement_row(band, model as Dictionary))
+                nodes.append(_tag_row(_build_band_improvement_row(band, model as Dictionary), band, model as Dictionary))
             else:
-                nodes.append(_build_tile_row(band, model as Dictionary))
+                nodes.append(_tag_row(_build_tile_row(band, model as Dictionary), band, model as Dictionary))
         _append_work_section(items, HudWorkVocab.WORK_SECTION_GROUNDWORK,
             _build_work_section_head(HudWorkVocab.WORK_SECTION_GROUNDWORK), nodes)
     if items.is_empty() and models.is_empty() and extract_models.is_empty() and tile_models.is_empty():
@@ -2043,6 +2054,7 @@ func _orders_items(band: Dictionary, models: Array, extract_models: Array) -> Di
                     node = _build_extract_row(band, model) \
                         if String(model.get("kind", "")) == HudConst.LABOR_KIND_EXTRACT \
                         else _build_work_row(band, model)
+                    _tag_row(node, band, model)
                     if not rows_by_kind.has(kind):
                         rows_by_kind[kind] = []
                     (rows_by_kind[kind] as Array).append({
@@ -2054,7 +2066,7 @@ func _orders_items(band: Dictionary, models: Array, extract_models: Array) -> Di
                     node = _build_extract_row(band, model) \
                         if String(model.get("kind", "")) == HudConst.LABOR_KIND_EXTRACT \
                         else _build_work_row(band, model)
-                    yours.append(node)
+                    yours.append(_tag_row(node, band, model))
                 _:
                     pair[1].append(model)
     var items: Array = []
@@ -3350,6 +3362,16 @@ func _build_site_crew_line(text: String,
     line.mouse_filter = Control.MOUSE_FILTER_IGNORE
     line.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
     margin.add_child(line)
+    # **THE FACTION PAGE'S BY WORK LIST TAGS EACH ROW WITH ITS BAND**, in READY ink leading line two (`Stagmoor · Wild`).
+    # Empty everywhere else, so the band and tribe pages draw exactly what they did.
+    if _site_row_band_tag != "":
+        var tag := Label.new()
+        tag.text = HudFactionWorkVocab.BAND_TAG_FORMAT % _site_row_band_tag
+        tag.add_theme_color_override("font_color", HudStyle.READY)
+        tag.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        tag.set_meta(HudFactionWorkVocab.BAND_TAG_META, _site_row_band_tag)
+        line.add_child(tag)
     var label := Label.new()
     label.text = text
     label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -8633,6 +8655,7 @@ func render_band(unit: Dictionary) -> void:
     # is closed on the way back the same way a band-to-band cycle closes one. The page itself composes
     # nothing, but the player may have opened a sheet, cycled away to read the rollup and cycled back.
     if _panel_is_faction:
+        _faction_highlight_key = ""
         _panel_is_faction = false
     _tribe_page_id = HudTribeVocab.NO_TRIBE
     _city_page_id = HudTribeVocab.NO_CITY
@@ -8753,6 +8776,7 @@ func render_faction() -> void:
         BandCityPanel.ZONE_ARMY: _faction_army_zone_column(),
     })
     _push_faction_zone_badges()
+    _reveal_faction_target()
     # No stage id ⇒ no bundled art resolves and the emoji stands; the band count takes the stage word's
     # slot, and the empty position label hides the coordinate slot outright.
     _panel.set_header("", HudFormat.FACTION_PAGE_GLYPH, HudFormat.faction_page_title(),
@@ -8764,9 +8788,10 @@ func render_faction() -> void:
     _panel.set_subject_jumpable(false)
     _panel.set_shown(true)
 
-## **THE FACTION PAGE'S WORK ZONE** (`.claude/rules/client/band-city-panel.md`): `TribePage`'s band-box list in faction mode over
-## EVERY player band - a folding box per band whose opened rows are `_build_tribe_band_rows`, the band's own Work rows, live -
-## then the faction's land alerts. The attention array is the one the turn orb reads, grouped by owner.
+## **THE FACTION PAGE'S WORK ZONE** (`.claude/rules/client/band-city-panel.md`): the HANDS block, NEEDS YOU and BUILDING NOW (all
+## read off models the band surfaces and the turn orb already answer), then the WORK list - by band (`TribePage` in faction mode, a
+## folding box per band whose opened rows are `_build_tribe_band_rows`) or by work (`_faction_by_work_blocks`). `attention` is the
+## array the turn orb reads.
 func _faction_work_zone_column(attention: Array) -> VBoxContainer:
     var by_owner := FactionRollup.group_attention(attention)
     var bands := _band_labor.player_bands()
@@ -8776,7 +8801,7 @@ func _faction_work_zone_column(attention: Array) -> VBoxContainer:
     page.members = bands
     page.name_of = func(band: Dictionary) -> String: return HudFormat.band_name(band)
     page.open_folds = _tribe_open_folds
-    page.on_changed = rerender
+    page.on_changed = _on_faction_fold_changed
     page.on_open_band = func(band: Dictionary) -> void: _select_band_on_map(band)
     page.build_rows = _build_tribe_band_rows
     page.works_of = func(band: Dictionary) -> Array:
@@ -8786,11 +8811,250 @@ func _faction_work_zone_column(attention: Array) -> VBoxContainer:
         return FactionRollup.worst_severity(by_owner.get(int(band.get("entity", -1)), []))
     page.split_blocks = _panel.is_wide_shell()
     page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
-    var land := FactionRollup.build_land_alerts_block(attention, _faction_open_row,
-        _toggle_faction_row, jump_to_band_entity)
-    if land != null:
-        page.trailing_blocks.append(land)
+    page.work_mode = _faction_work_mode
+    page.on_mode = func(mode: StringName) -> void:
+        _faction_work_mode = mode
+        rerender()
+    page.build_by_work = _faction_by_work_blocks
+    page.lead_blocks = _faction_lead_blocks(attention, bands)
     return page.build_work_zone()
+
+func _on_faction_fold_changed() -> void:
+    _faction_highlight_key = ""
+    rerender()
+
+## The fold key `TribePage._fold_key` gives a band box on the faction page (no tribe id, the faction prefix).
+func _faction_fold_key(band: Dictionary) -> String:
+    return "%s%d:%d" % [HudTribeVocab.FACTION_FOLD_KEY_PREFIX, HudTribeVocab.NO_TRIBE, int(band.get("band_id", -1))]
+
+## HANDS, NEEDS YOU and BUILDING NOW, in page order.
+func _faction_lead_blocks(attention: Array, bands: Array) -> Array[Control]:
+    var out: Array[Control] = []
+    var hands := {"rows": 0, "building": 0, "idle": 0}
+    var food_net := 0.0
+    var sources := 0
+    for band_variant in bands:
+        var band: Dictionary = band_variant
+        var split := _band_labor.people_split(band)
+        var working := int(split["working"])
+        var building := mini(_band_labor.builders_of(band), working)
+        hands["rows"] = int(hands["rows"]) + working - building
+        hands["building"] = int(hands["building"]) + building
+        hands["idle"] = int(hands["idle"]) + int(split["idle"])
+        food_net += DetailFormat.band_net_food(band)
+        for assignment_variant in HudBandLaborState.labor_assignments_of(band):
+            if String((assignment_variant as Dictionary).get("kind", "")) in [SourceForecast.LABOR_KIND_FORAGE,
+                    SourceForecast.LABOR_KIND_HUNT, HudConst.LABOR_KIND_EXTRACT, HudConst.LABOR_KIND_TILE]:
+                sources += 1
+    out.append_array(FactionWorkView.build_hands_blocks(hands, food_net, sources))
+    out.append_array(FactionWorkView.build_needs_blocks(_faction_needs_rows(attention),
+        _faction_needs_collapsed, func() -> void:
+            _faction_needs_collapsed = not _faction_needs_collapsed
+            _on_faction_fold_changed(), _faction_pick))
+    out.append_array(FactionWorkView.build_building_blocks(_faction_builds(bands),
+        _faction_building_collapsed, func() -> void:
+            _faction_building_collapsed = not _faction_building_collapsed
+            _on_faction_fold_changed(), _faction_pick))
+    return out
+
+## One NEEDS YOU row per attention entry - the orb's own array, read and not re-derived. The source tail is the entry's herd or
+## patch where it names one (`""` otherwise), so a jump can light the row it is about.
+func _faction_needs_rows(attention: Array) -> Array:
+    var rows: Array = []
+    for entry_variant in attention:
+        if not (entry_variant is Dictionary):
+            continue
+        var entry: Dictionary = entry_variant
+        var entity := int(entry.get("owner", AttentionController.OWNER_NONE))
+        var band := _band_labor.player_band_by_entity(entity)
+        var tail := ""
+        if String(entry.get("herd_id", "")) != "":
+            tail = "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, String(entry["herd_id"])]
+        elif String(entry.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG:
+            tail = "%s:%d,%d" % [SourceForecast.LABOR_KIND_FORAGE, int(entry.get("x", -1)), int(entry.get("y", -1))]
+        rows.append({"severity": String(entry.get("severity", "")), "label": String(entry.get("label", "")),
+            "band_name": HudFormat.band_name(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
+            "entity": entity, "tail": tail})
+    return rows
+
+## **EVERY BUILD IN FLIGHT, AS THE WORK BOARDS ALREADY DRAW IT**: each band's rows are built by the band tab's own producers and the
+## build chips (the strips' `WORK_STRIP_META`, kind building / stalled) are read off them, so the verb, the progress and the crew
+## are the chip's and cannot differ. The scratch rows are freed. Stalled first, then furthest along.
+func _faction_builds(bands: Array) -> Array:
+    var out: Array = []
+    for band_variant in bands:
+        var band: Dictionary = band_variant
+        var scratch := _build_tribe_band_rows(band)
+        _collect_builds(scratch, band, out)
+        scratch.free()
+    out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        var a_stalled := int(a["builders"]) <= 0
+        if a_stalled != (int(b["builders"]) <= 0):
+            return a_stalled
+        if not is_equal_approx(float(a["progress"]), float(b["progress"])):
+            return float(a["progress"]) > float(b["progress"])
+        return String(a["band_name"]) < String(b["band_name"]))
+    return out
+
+func _collect_builds(node: Node, band: Dictionary, out: Array) -> void:
+    if node.has_meta(HudWorkVocab.WORK_STRIP_META):
+        var strip: Dictionary = node.get_meta(HudWorkVocab.WORK_STRIP_META)
+        if String(strip.get(WorkStrip.M_LADDER_KIND, "")) in [WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
+            var row_node: Node = node
+            while row_node != null and not row_node.has_meta(HudFactionWorkVocab.ROW_KEY_META):
+                row_node = row_node.get_parent()
+            var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
+            var verb := HudComposeVocab.improvement_running_label(String(row.get("building_policy", "")))
+            if verb == "":
+                verb = String(row.get("building_name", HudFactionWorkVocab.BUILD_VERB_FALLBACK))
+            out.append({
+                "band_name": HudFormat.band_name(band), "entity": int(band.get("entity", -1)),
+                "tail": String(row_node.get_meta(HudFactionWorkVocab.ROW_KEY_META)).split("|", true, 1)[1] \
+                    if row_node != null else "",
+                "verb": verb, "subject": String(row.get("label", row.get("name", ""))),
+                "progress": float(strip.get(WorkStrip.M_LADDER_PROGRESS, 0.0)),
+                "builders": int(strip.get(WorkStrip.M_BUILDERS, 0)),
+                "texture": HudSprites.for_mark(String(strip.get(WorkStrip.M_LADDER_MARK, ""))),
+                "glyph": String(strip.get(WorkStrip.M_LADDER_GLYPH, "")),
+            })
+    for child in node.get_children():
+        _collect_builds(child, band, out)
+
+## A NEEDS YOU or BUILDING NOW row was pressed: open that band's fold in the By band list, light the source's row (when the
+## entry names one that is on the board) and ask the page to bring it into view.
+func _faction_pick(data: Dictionary) -> void:
+    var band := _band_labor.player_band_by_entity(int(data.get("entity", -1)))
+    _faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+    if not band.is_empty():
+        _tribe_open_folds[_faction_fold_key(band)] = true
+    var tail := String(data.get("tail", ""))
+    _faction_highlight_key = "%d|%s" % [int(band.get("band_id", HudFactionWorkVocab.ROW_KEY_ANY_BAND)), tail] \
+        if tail != "" else ""
+    _faction_reveal_pending = true
+    rerender()
+
+## **THE BY WORK LIST**: the band tab's sections in its order, each holding EVERY band's rows of that web - built by the SAME row
+## builders, each row leading its second line with its band (`_site_row_band_tag`) - sorted by name, the head saying
+## `N sources · N working`.
+func _faction_by_work_blocks() -> Array:
+    var sections: Array = [
+        {"title": HudWorkVocab.WORK_SECTION_AGRICULTURE, "rows": []},
+        {"title": HudWorkVocab.WORK_SECTION_HUSBANDRY, "rows": []},
+        {"title": HudWorkVocab.WORK_SECTION_ROADWORK, "rows": []},
+        {"title": HudWorkVocab.WORK_SECTION_GROUNDWORK, "rows": []},
+    ]
+    for band_variant in _band_labor.player_bands():
+        var band: Dictionary = band_variant
+        _site_row_band_tag = HudFormat.band_name(band)
+        var models := _work_source_models(band)
+        var extract_models := _extract_source_models(band)
+        var tile_models := _tile_source_models(band)
+        tile_models.append_array(_band_improvement_models(band))
+        var roster_models := _roadwork_roster_models(band)
+        var roster_unseen := _roadwork_roster_unseen(band, roster_models.size())
+        _sort_work_models(models)
+        _attach_muster_sources(band, models, extract_models)
+        for model_variant in models:
+            var model: Dictionary = model_variant
+            var web := 0 if String(model["kind"]) == SourceForecast.LABOR_KIND_FORAGE else 1
+            (sections[web]["rows"] as Array).append({"name": String(model.get("label", "")),
+                "workers": int(model.get("workers", 0)), "band": _site_row_band_tag,
+                "node": _tag_row(_build_work_row(band, model), band, model)})
+        var roadwork := int(_band_labor.effective_role_workers(band, HudConst.LABOR_KIND_ROADWORK).get("workers", 0))
+        if _roadwork_section_shows(roster_models, roster_unseen, roadwork):
+            (sections[2]["rows"] as Array).append({"name": _site_row_band_tag, "workers": roadwork,
+                "band": _site_row_band_tag, "node": _build_roadwork_block(band, roster_models, roster_unseen)})
+        for model_variant in extract_models:
+            var model: Dictionary = model_variant
+            (sections[3]["rows"] as Array).append({"name": String(model.get("name", "")),
+                "workers": int(model.get("workers", 0)), "band": _site_row_band_tag,
+                "node": _tag_row(_build_extract_row(band, model), band, model)})
+        for model_variant in tile_models:
+            var model: Dictionary = model_variant
+            var node := _build_band_improvement_row(band, model) \
+                if String(model.get("kind", "")) == HudConst.LABOR_KIND_BAND else _build_tile_row(band, model)
+            (sections[3]["rows"] as Array).append({"name": String(model.get("name", model.get("label", ""))),
+                "workers": int(model.get("workers", 0)), "band": _site_row_band_tag,
+                "node": _tag_row(node, band, model)})
+    _site_row_band_tag = ""
+    var out: Array = []
+    for section in sections:
+        var rows: Array = section["rows"]
+        if rows.is_empty():
+            continue
+        rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+            if String(a["name"]) != String(b["name"]):
+                return String(a["name"]) < String(b["name"])
+            return String(a["band"]) < String(b["band"]))
+        var working := 0
+        for row in rows:
+            working += int(row["workers"])
+        var sources := HudFactionWorkVocab.SOURCES_ONE if rows.size() == 1 \
+            else HudFactionWorkVocab.SOURCES_FORMAT % rows.size()
+        var head := HudWidgets.zone_head(String(HudWorkVocab.WORK_SECTION_TITLES[section["title"]]),
+            HudFactionWorkVocab.SECTION_READOUT_FORMAT % [sources, working])
+        FlowColumns.keep_with_next(head)
+        out.append(head)
+        for row in rows:
+            out.append(row["node"])
+    return out
+
+## Stamp a built work row with its `"<band_id>|<source tail>"` key and, on the faction page, light it when a jump named it.
+## Returns the node so a builder call can be wrapped in place.
+func _tag_row(node: Control, band: Dictionary, model: Dictionary) -> Control:
+    var band_id := int(band.get("band_id", HudFactionWorkVocab.ROW_KEY_ANY_BAND))
+    var tail := _work_row_tail(model)
+    node.set_meta(HudFactionWorkVocab.ROW_KEY_META, "%d|%s" % [band_id, tail])
+    if _panel_is_faction and _faction_highlight_key != "" and node is PanelContainer:
+        var parts := _faction_highlight_key.split("|", true, 1)
+        if parts[1] == tail and (int(parts[0]) == HudFactionWorkVocab.ROW_KEY_ANY_BAND or int(parts[0]) == band_id):
+            (node as PanelContainer).add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(true))
+    return node
+
+## What identifies a source within its band: the patch by tile, the herd by id, anything else by kind, tile, material and branch.
+func _work_row_tail(model: Dictionary) -> String:
+    var kind := String(model.get("kind", ""))
+    if kind == SourceForecast.LABOR_KIND_FORAGE:
+        return "%s:%d,%d" % [kind, int(model.get("x", -1)), int(model.get("y", -1))]
+    if kind == SourceForecast.LABOR_KIND_HUNT:
+        return "%s:%s" % [kind, String(model.get("herd_id", ""))]
+    return "%s:%d,%d:%s:%s" % [kind, int(model.get("x", -1)), int(model.get("y", -1)),
+        String(model.get("material", "")), String(model.get("branch", ""))]
+
+## After the page is up: bring a jump's target into view - its highlighted row, else the band's own box.
+func _reveal_faction_target() -> void:
+    if not _faction_reveal_pending:
+        return
+    _faction_reveal_pending = false
+    var target: Node = null
+    if _faction_highlight_key != "":
+        target = _find_row_for_highlight(_panel)
+    if target == null:
+        var band_id := int(_faction_highlight_key.split("|")[0]) if _faction_highlight_key != "" else -1
+        target = _find_meta_node(_panel, HudTribeVocab.BAND_LINE_META, band_id)
+    if target is Control:
+        _panel.reveal_control(target as Control)
+
+func _find_row_for_highlight(root: Node) -> Node:
+    if root.has_meta(HudFactionWorkVocab.ROW_KEY_META):
+        var parts := String(root.get_meta(HudFactionWorkVocab.ROW_KEY_META)).split("|", true, 1)
+        var want := _faction_highlight_key.split("|", true, 1)
+        if parts[1] == want[1] and (int(want[0]) == HudFactionWorkVocab.ROW_KEY_ANY_BAND or parts[0] == want[0]):
+            return root
+    for child in root.get_children():
+        var found := _find_row_for_highlight(child)
+        if found != null:
+            return found
+    return null
+
+func _find_meta_node(root: Node, meta: String, value: Variant) -> Node:
+    if root.has_meta(meta) and root.get_meta(meta) == value:
+        return root
+    for child in root.get_children():
+        var found := _find_meta_node(child, meta, value)
+        if found != null:
+            return found
+    return null
 
 ## The tribe page's two zones: the tribe's own tab (`band` key), then the Work tab.
 const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [
@@ -8842,6 +9106,7 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _tribe_page_id = HudTribeVocab.NO_TRIBE if is_city else group_id
     _city_page_id = group_id if is_city else HudTribeVocab.NO_CITY
     _panel_is_faction = false
+    _faction_highlight_key = ""
     _tribe_former_members.clear()
     for band in members:
         _tribe_former_members.append(int((band as Dictionary).get("band_id", HudConst.NO_BAND_ID)))
