@@ -395,7 +395,9 @@ of another people as a detached party; the unit stays in the order of battle, ma
   home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
 - **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `contact_radius` 1, `starving_desertion_share` 0.25 are
   read by the march; `unit_sight_tiles` 2 and `last_seen_fade_turns` 5 by the sighted set; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
-  `conquest_grievance` 1.0 are read by the victory order.
+  `conquest_grievance` 1.0 are read by the victory order. `readiness_fresh_at` 0.8 and `readiness_worn_at` 0.5 (the
+  fresh / worn / battered cuts, `worn_at <= fresh_at`) and `near_breaking_morale` 0.5 word the force card; `intel_units_certainty` 0.5 gates the
+  chain of command on a sighting. All four are validated in `[0, 1]`.
 
 ### The march fights (`battle/unit_battle.rs`)
 
@@ -567,8 +569,45 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   - *Levers* (`combat_config.json` -> `war`, validated in `from_json_str`; opening values to playtest):
     `intel_gain_per_turn` 0.25 and `intel_gain_falloff` 0.6 (both in `[0, 1]`), `intel_count_spread` 0.5 (finite, `>= 0`),
     `intel_weapons_tiles` 2, `intel_wounded_tiles` 1, `intel_stance_follow_turns` 1, `intel_front_follow_turns` 2,
-    `intel_pursuit_follow_turns` 3. The sim_ai War specialist judges an army by the midpoint of `sizeLow` / `sizeHigh`.
-- Pinned by `tests/sighting.rs`.
+    `intel_pursuit_follow_turns` 3, `intel_units_certainty` 0.5 (the certainty at which the chain of command is made out;
+    `[0, 1]`). The sim_ai War specialist judges an army by the midpoint of `sizeLow` / `sizeHigh`.
+  - *Strength, Readiness and the chain (#1003, `SAVE_FORMAT_VERSION` 109)*. `weapons` keeps the tier
+    (`SightedWeapon { item, tier, count }`; the wire still sums by item). **Strength** is the sum of soldier worths
+    (`battle/strength.rs`, the ONE function every reader calls: a bare person is worth 1.0, a soldier takes the best-worth
+    weapon left, a weapon worth less than bare hands is never taken, skill is not applied; the wire rounds to `uint`).
+    Whenever `weapons_seen_turn` is set, `strength_low` / `strength_high` are the soldiers at `size_low` / `size_high` armed from
+    the weapons seen; a weapons read is the army's whole stock, so the soldiers past it are bare-handed at both ends and the
+    range comes from the count alone (`low == high` at certainty 1). A weapon worth less than bare hands is never taken, so
+    it cannot lower a soldier's worth. Weapons never seen -> `hasStrength` false. The true size never enters either end. **Readiness**
+    (fit-only strength / strength x the fatigue multiplier of the unit's group tiredness, `0` out of battle) is struck from
+    the TRUE roster through the same function an own unit uses, learned within `intel_wounded_tiles` and sharing
+    `wounded_seen_turn`, then stale like `wounded`: `hasReadiness`, `readiness`, `readinessWord`, `fatigue`. When `certainty`
+    reaches `intel_units_certainty` the entry stores `made_out` and the chain of command (`SightedLeader { unit, name,
+    level, level_word }`, parent first, up to but not including its people's root; armies only); below the lever nothing is
+    published. Wire: `hasStrength`, `strengthLow`, `strengthHigh`, `hasReadiness`, `readiness`, `readinessWord`,
+    `fatigue`, `madeOut`, `chain: [SightedLeaderState { unit, name, level, levelWord }]`.
+- **Own Strength and Readiness (#1003).** `UnitState.strength` is the soldiers on the roll (wounded included) armed with the
+  unit's weapons: an away unit's party `BandEquipment` (`weapons_on_hand`), a home Squad's share of the camp shelf (the same
+  per-item `has` the interim `requested` rows deal, Squads in unit-id order, best worth first); a container sums its
+  children. `readiness` is fit-only strength over strength x `fatigue_multiplier(mean tiredness, tiredness_floor)` (tiredness
+  is the unit's group's in a battle, `0` out), a container the strength-weighted mean of its children, `1` at Strength 0;
+  `readinessWord` is fresh / worn / battered at `war.readiness_fresh_at` (0.8) / `war.readiness_worn_at` (0.5);
+  `nearBreaking` is in a battle with morale under `war.near_breaking_morale` (0.5). `PopulationCohortState.campStrength`
+  (own bands) is the home guard warriors on the roll plus the militia the muster preview would field, armed best-first from
+  the camp shelf, warriors first. Native keys: `strength`, `readiness`, `readiness_word`, `near_breaking`, `camp_strength`
+  and the sighted keys above in snake_case.
+- **Home-guard Strength.** `PopulationCohortState.guardStrength` (own bands, appended; native `guard_strength`) is
+  `campStrength` with the militia left at home: the home Squads' warriors on the roll armed best-first from `camp_weapons`
+  through `battle::guard_strength_of` (the same `camp_strength` function and inputs).
+- **The levers a force's word is read with** ride `ArmyLearningState` (`intelWeaponsTiles`, `intelWoundedTiles`,
+  `readinessFreshAt`, `readinessWornAt`, `nearBreakingMorale`, read from `war`; native `intel_weapons_tiles`,
+  `intel_wounded_tiles`, `readiness_fresh_at`, `readiness_worn_at`, `near_breaking_morale`), so the client never
+  restates a cut.
+- **Battle Strength.** `BattleGroupState.strength` (native `strength`) is the group's standing soldiers' worth: each
+  contingent's standing at its mustered `attack` / `defense`, on the people's `person` body or, for a pack, the species'
+  `combat` profile (`strength::blocks_strength`, worth measured against the bare person like every other); skill is not
+  counted. `BattleViewer` carries the `person` row, the tuning and the fauna config it reads.
+- Pinned by `tests/sighting.rs` and the `battle::strength` unit tests.
 
 ### Camp under attack (`war.rs`, `army/sighting.rs`, `battle/unit_battle.rs`)
 

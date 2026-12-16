@@ -60,7 +60,7 @@ func _battle(camp: int) -> void:
 	h._assert_hud("battle: a new battle opens its panel", battles.is_battle_open() and panel != null)
 	var header := panel.find_child("AttackerLine", true, false) as Label
 	h._assert_hud("battle: the header names the attacker and its count",
-		header != null and header.text.begins_with("Wolf: 9"))
+		header != null and header.text == "Wolf: 9, strength %d" % BattleFx.PACK_STRENGTH)
 	for kind in [HudBattleVocab.GROUP_ARMY, HudBattleVocab.GROUP_MILITIA, HudBattleVocab.GROUP_PACK]:
 		h._assert_hud("battle: a row for %s" % kind, panel.find_child("Row_" + kind, true, false) != null)
 	h._assert_hud("battle: the army's Hold is the current order (primary)",

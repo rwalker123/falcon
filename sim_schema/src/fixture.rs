@@ -1137,6 +1137,7 @@ fn seed_snapshot() -> WorldSnapshot {
     s.sighted_armies = rows();
     for army in &mut s.sighted_armies {
         army.weapons = rows();
+        army.chain = rows();
     }
     s.occupations = rows();
     s.station_walks = rows();

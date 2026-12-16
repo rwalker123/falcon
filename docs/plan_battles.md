@@ -898,6 +898,73 @@ The client never holds more than the player has earned.
 - **One card shows it.** *See their army ›* on the warning and *At the gates* cards, and the army's row on the tile
   card, open the same enemy-army card.
 
+## Decided: Strength, Readiness and the force card (#1003)
+
+A head count does not say how hard an army hits once one side carries spears and the other bare hands, and a list of
+kit does not fit a division with dozens of kinds of it. Two figures replace both, the same for every army.
+
+### Strength
+
+- **Strength is soldiers times what they fight with, by one sim function** for the player's own units, a camp and an
+  enemy alike. The weapons on hand go to the soldiers best first, by the worth below (so a stance, which a scout may not
+  know, does not enter it), the rest bare-handed. Each soldier is worth the damage they deal before they
+  fall, against a bare-handed untrained person:
+  `expected_damage_per_blow(soldier → person) ÷ expected_damage_per_blow(person → soldier)`. That is the *Wear them
+  down* measure the front already ranks by, and it makes a bare-handed person worth exactly 1, so Strength reads as
+  "worth this many bare-handed people". A unit's Strength is the sum over its soldiers, rounded to a whole number.
+- **Strength counts the soldiers on the roll**, the wounded included: how hard the army hits once it is whole. What it
+  can field today is Readiness. Those wounded for good are off the roll and out of both.
+- **Skill is not in Strength.** It stays on the Warrior card's bar. Strength is the army's soldiers and kit, which
+  scouting can see; skill cannot be seen from a hill.
+- **A camp's Strength** is its home guard plus the militia it would call, from the same muster preview the Warrior card
+  reads (`camp_preview`); a band moving off has no militia, as the odds bar counts it today.
+- **An enemy's Strength is a range from what the viewer has learned**, computed in the sim and published per viewer,
+  like the count. The low end takes the low count with the seen weapons, best first, and the rest bare-handed. The high
+  end takes the high count with the same seen weapons. The soldiers past the seen weapons are bare-handed at both ends,
+  because a weapons read is the army's whole stock, so the range comes from the count alone and is one number once the
+  count is certain. The learned weapons keep their tier.
+- **Until its weapons are seen there is no Strength to show.** An army whose weapons the viewer has never read
+  (`war.intel_weapons_tiles`) has no range: the card says there is not enough to judge and how to learn it ("Get within
+  2 hexes to see their arms"), the soldiers line still gives the count, and the odds bar draws the camp's Strength with
+  theirs unknown. A force's Strength is known only when every unit in it is.
+- **Where it shows.** It replaces the enemy-army card's Weapons tile as the headline, a bar with a solid part (sure)
+  and a striped part (could be), and a blue mark for the viewer's camp it is closing on. Under it one line gives the
+  soldiers and the main arms: "850–1,300 soldiers · mostly spears, some bows" (the two commonest seen weapons, the
+  first "mostly" when it is over half). The full kit list stays on a single unit's own card. In the order of battle,
+  the selected unit's header and each army row of the Army tab show Strength beside soldiers; a box keeps its three
+  things. The *At the gates* odds bar compares the camp's Strength with the force's Strength range, not heads. The
+  AI's War specialist weighs Strength in place of heads in
+  [#1010](https://github.com/rwalker123/falcon/issues/1010).
+- "Strength" only ever means this. A unit's *full strength* and *strength last battle* on its row become "full roll"
+  and "soldiers last battle", since they count heads.
+
+### Readiness
+
+- **Readiness is the share of its Strength an army could field today**, from 0 to 1: the wounded's share of Strength
+  taken out, times the fatigue multiplier of its mean tiredness (`fatigue_multiplier`, the battle's own). Tiredness
+  lives only in a battle that carries over, so out of battle Readiness is the wounded alone.
+- **On screen a 10-step gauge and a word**: Fresh at or above `war.readiness_fresh_at` (opening 0.8), Worn at or above
+  `war.readiness_worn_at` (opening 0.5), Battered below. Reason chips name what took it down: "~90 wounded",
+  "Tired". Two warning chips sit beside them without moving the gauge, because the sim gives them no effect on the
+  fight today: "Hungry" (a marching unit out of food, whose soldiers desert) and, in battle, "Near breaking" (morale
+  under half).
+- **An enemy's Readiness is learned from right beside it** (`war.intel_wounded_tiles`), with its seen turn, as the
+  wounded are now. Further off the gauge says "Get right beside them to see how fit they are."
+- It replaces the enemy-army card's Wounded tile, and shows on the selected unit's header in the order of battle.
+
+### The force card
+
+- **A hex holding several units of another people shows the whole force.** The card's header, Strength and Readiness
+  are the force's: Strength is the sum of its units' ranges, Readiness is weighted by Strength over the units whose
+  Readiness is known.
+- **Below them, its units as rows, indented by chain of command.** A row has the level mark, the name, a small Strength
+  bar with its range, and a mark for each order learned. Clicking a row opens that unit's own enemy-army card.
+- **The viewer makes a unit out at `war.intel_units_certainty`** (opening 0.5) of its own certainty. Units it cannot
+  make out fold into one dashed "can't make them out" row carrying their summed Strength range. A unit hangs under its
+  leader's unit only when both are made out; otherwise it sits at the top.
+- **A hex with one unit opens that unit's card directly**, as today. The player's own units on one hex keep the
+  order of battle; the force card is for armies the player only sees.
+
 ## Decided: a charge is a test of nerve (#996)
 
 Settled with Ray (#996; built in #1016). A charge is settled by nerve before blows, never by `attack`

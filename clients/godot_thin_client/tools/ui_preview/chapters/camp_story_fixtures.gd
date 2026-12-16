@@ -10,6 +10,12 @@ const ENEMY_NAME := "Spear company"
 const ENEMY_PEOPLE := "Riverfolk"
 const ENEMY_SIZE := 14
 const HOME_WARRIORS := 8
+## The camp's Strength as the sim states it (`camp_strength`): its home guard plus the militia it would call, weapon-weighted.
+const CAMP_STRENGTH := 21
+## The home Squads' Strength alone (`guard_strength`), without the militia.
+const GUARD_STRENGTH := 15
+const ENEMY_STRENGTH_LOW := 24
+const ENEMY_STRENGTH_HIGH := 32
 const HOME_UNIT_ID := 3
 const CAMP_WORKERS := 40
 const ROUND_COUNT := 3
@@ -34,6 +40,8 @@ static func camp() -> Dictionary:
 	band["idle_workers"] = 0
 	band["spare_workers"] = CAMP_WORKERS
 	band["morale"] = 0.82
+	band["camp_strength"] = CAMP_STRENGTH
+	band["guard_strength"] = GUARD_STRENGTH
 	return band
 
 static func BandFx_band() -> Dictionary:
@@ -96,6 +104,8 @@ static func sighted(band_id: int, away: int, at_gates: bool) -> Array:
 		"status": "at_gates" if at_gates else "marching",
 		"toward_band": band_id, "toward_band_name": String(camp().get("name", "")),
 		"hexes_away": away, "turns_to_reach": maxi(away - 1, 1), "kind": "army",
+		"has_strength": true, "strength_low": ENEMY_STRENGTH_LOW, "strength_high": ENEMY_STRENGTH_HIGH,
+		"has_readiness": false, "readiness": 0.0, "readiness_word": "", "fatigue": 0.0, "made_out": false, "chain": [],
 	}]
 
 ## An enemy recon party in sight, as the sighted list carries it (`kind` scouts, `size_low`/`size_high` its working hands).

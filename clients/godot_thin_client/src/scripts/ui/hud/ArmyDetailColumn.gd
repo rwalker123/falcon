@@ -229,6 +229,7 @@ func _build_soldiers_block() -> Control:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 0)
 	block.add_child(_build_soldiers_row())
+	block.add_child(_build_readiness())
 	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	if ArmyTree.holds_soldiers(_unit) and standing < int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) \
 			and not HudArmyVocab.is_away(_unit):
@@ -236,6 +237,27 @@ func _build_soldiers_block() -> Control:
 		note.name = HudArmyVocab.SOLDIERS_LEVY_NOTE_NAME
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		block.add_child(note)
+	return block
+
+## The unit's Readiness: the gauge and word, "N wounded" / "Tired" as reasons, and the two warnings that sit beside them without
+## moving the gauge (Hungry: away and out of supply; Near breaking).
+func _build_readiness() -> Control:
+	var warnings: Array = []
+	if ArmyReport.is_out_of_supply(_unit):
+		warnings.append({"text": HudArmyVocab.READINESS_CHIP_HUNGRY, "tip": HudArmyVocab.READINESS_CHIP_HUNGRY_TIP})
+	if bool(_unit.get(HudArmyVocab.UNIT_NEAR_BREAKING_KEY, false)):
+		warnings.append({"text": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING,
+			"tip": HudArmyVocab.near_breaking_tip()})
+	var block := ReadinessBlock.build({
+		"known": true,
+		"readiness": float(_unit.get(HudArmyVocab.UNIT_READINESS_KEY, 1.0)),
+		"tier": HudArmyVocab.unit_readiness_tier(_unit),
+		"chips": HudArmyVocab.readiness_chips(int(_unit.get(HudArmyVocab.UNIT_WOUNDED_ON_ROW_KEY, 0)),
+			float(_unit.get(HudArmyVocab.UNIT_FATIGUE_KEY, 0.0)) > 0.0),
+		"warnings": warnings,
+		"show_title": false,
+	})
+	block.name = HudArmyVocab.READINESS_NAME
 	return block
 
 ## `10 of 28 soldiers  − +` on a Squad (the count alone above it), the unit's status on the right.
@@ -257,6 +279,12 @@ func _build_soldiers_row() -> Control:
 	var caption := _label(HudArmyVocab.SOLDIERS_CAPTION, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(caption)
+	var strength := _label(HudArmyVocab.STRENGTH_BESIDE_FORMAT % HudArmyVocab.grouped(
+		int(_unit.get(HudArmyVocab.UNIT_STRENGTH_ON_ROLL_KEY, 0))), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	strength.name = HudArmyVocab.STRENGTH_NAME
+	strength.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	HudWidgets.set_label_tooltip(strength, HudArmyVocab.STRENGTH_TOOLTIP)
+	row.add_child(strength)
 	if ArmyTree.holds_soldiers(_unit):
 		row.add_child(_build_stepper())
 	var spacer := Control.new()

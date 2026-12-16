@@ -262,6 +262,7 @@ pub(super) fn camp_muster(
 
 /// **Where a preview's army and weapons come from**: the band's own shelf, or the garrison the
 /// order of battle stations in the camp (`garrison::force_at`).
+#[derive(Clone, Copy)]
 pub enum CampKit<'a> {
     Own(Option<&'a BandEquipment>),
     Garrison(&'a Force),
@@ -298,6 +299,62 @@ pub fn camp_preview(
         },
         battle,
     )
+}
+
+/// **The weapons and the warriors a camp's Strength is read over**: the band's own shelf and
+/// Warrior row, or, when the order of battle stations soldiers in the camp, the garrison standing
+/// there (`garrison::force_at`) with the weapons it carries - the same split [`camp_preview`] makes.
+fn standing_stock(
+    equipment: &EquipmentConfig,
+    allocation: &LaborAllocation,
+    kit: CampKit<'_>,
+) -> (Vec<Weapon>, u32) {
+    match kit {
+        CampKit::Garrison(force) => (
+            force.weapons.clone(),
+            force.warriors.max(0.0).floor() as u32,
+        ),
+        CampKit::Own(wear) => (
+            wear.map(|wear| camp_weapons(equipment, wear, allocation))
+                .unwrap_or_default(),
+            allocation.workers_on(&LaborTarget::Warrior),
+        ),
+    }
+}
+
+/// **A camp's Strength** — the home guard's warriors on the roll (the wounded included: they are
+/// still on it) plus the militia the muster preview would field, armed best-first from the camp's
+/// own weapons ([`camp_weapons`]), warriors first. Read from the same inputs [`camp_preview`] is, so
+/// the card's Strength and the preview's headcounts cannot disagree.
+#[allow(clippy::too_many_arguments)]
+pub fn camp_strength_of(
+    equipment: &EquipmentConfig,
+    battle: &crate::combat_config::BattleConfig,
+    person: crate::combat::CombatStats,
+    tuning: &crate::combat::CombatTuning,
+    cohort: &PopulationCohort,
+    allocation: &LaborAllocation,
+    orders: UnitOrders,
+    kit: CampKit<'_>,
+) -> f32 {
+    let (weapons, warriors) = standing_stock(equipment, allocation, kit);
+    let muster = camp_preview(equipment, battle, person, cohort, allocation, orders, kit);
+    let militia = muster.militia.start_count.max(0.0).floor() as u32;
+    super::strength::camp_strength(warriors, militia, &weapons, &person, tuning)
+}
+
+/// **A camp's home-guard Strength** - the home Squads' warriors on the roll alone, armed best-first
+/// from the camp's own weapons ([`camp_weapons`]), no militia: what "Send the Squad out" sends. The
+/// same function and inputs as [`camp_strength_of`] with the militia left at home.
+pub fn guard_strength_of(
+    equipment: &EquipmentConfig,
+    person: crate::combat::CombatStats,
+    tuning: &crate::combat::CombatTuning,
+    allocation: &LaborAllocation,
+    kit: CampKit<'_>,
+) -> f32 {
+    let (weapons, warriors) = standing_stock(equipment, allocation, kit);
+    super::strength::camp_strength(warriors, 0, &weapons, &person, tuning)
 }
 
 /// **The force a camp fields**, read off every band's Warrior row and shelf and the order of

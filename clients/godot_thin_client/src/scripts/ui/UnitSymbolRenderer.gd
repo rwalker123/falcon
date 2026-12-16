@@ -12,7 +12,7 @@ extends RefCounted
 ## order of battle.
 ##
 ## **MY UNIT'S BAR IS ITS WARRIORS OVER THE SOLDIERS IT WANTS, IN ITS READINESS COLOUR** (`ArmyTree.staffing_share`,
-## `ArmyTree.readiness`: green ready, yellow short, red critical). **A SIGHTED ARMY'S BAR** is its size against the most this
+## `ArmyTree.readiness_tier`: green Fresh, amber Worn, red Battered). **A SIGHTED ARMY'S BAR** is its size against the most this
 ## client has seen it field (`_peak`), in a neutral ink, because its wants and weapons are not known; a unit that has taken
 ## casualties shows a
 ## shortening bar. Morale reads on the order of battle and the battle panel, where it means something: out of
@@ -60,7 +60,7 @@ const SPEC_ENTITY := "entity"
 ## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
 ## the caption and the heading itself.
 const SPEC_DECK := "deck"
-## An own unit's `ArmyTree.readiness`; absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
+## An own unit's Readiness tier (`ArmyTree.readiness_tier`, from the sim's `readiness`); absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
 const SPEC_READINESS := "readiness"
 const NO_READINESS := -1
 
@@ -283,7 +283,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_NAME: String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			SPEC_WARRIORS: warriors,
 			SPEC_STRENGTH: ArmyTree.staffing_share(unit),
-			SPEC_READINESS: ArmyTree.readiness([unit]),
+			SPEC_READINESS: ArmyTree.readiness_tier([unit]),
 			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,

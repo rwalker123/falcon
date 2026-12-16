@@ -2,8 +2,8 @@
 
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
-    ArmyLearningState, OccupationState, SightedArmyState, SightedWeaponState, StationWalkState,
-    UnitItemState, UnitState,
+    ArmyLearningState, OccupationState, SightedArmyState, SightedLeaderState, SightedWeaponState,
+    StationWalkState, UnitItemState, UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -41,6 +41,7 @@ fn create_units<'a>(
             let front_order = builder.shared_string(&unit.front_order);
             let status = builder.shared_string(&unit.status);
             let target_name = builder.shared_string(&unit.target_name);
+            let readiness_word = builder.shared_string(&unit.readiness_word);
             fb::UnitState::create(
                 builder,
                 &fb::UnitStateArgs {
@@ -82,6 +83,10 @@ fn create_units<'a>(
                     breakPoint: unit.break_point,
                     wounded: unit.wounded,
                     strengthLastBattle: unit.strength_last_battle,
+                    strength: unit.strength,
+                    readiness: unit.readiness,
+                    readinessWord: Some(readiness_word),
+                    nearBreaking: unit.near_breaking,
                     stationBand: unit.station_band,
                     walkingTo: unit.walking_to,
                     walkTurnsLeft: unit.walk_turns_left,
@@ -204,6 +209,10 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         break_point: unit.breakPoint(),
         wounded: unit.wounded(),
         strength_last_battle: unit.strengthLastBattle(),
+        strength: unit.strength(),
+        readiness: unit.readiness(),
+        readiness_word: text(unit.readinessWord()),
+        near_breaking: unit.nearBreaking(),
         station_band: unit.stationBand(),
         walking_to: unit.walkingTo(),
         walk_turns_left: unit.walkTurnsLeft(),
@@ -235,6 +244,11 @@ fn create_learning<'a>(
             guardCapCity: learning.guard_cap_city,
             ladder: Some(ladder),
             battlesPerSize: learning.battles_per_size,
+            intelWeaponsTiles: learning.intel_weapons_tiles,
+            intelWoundedTiles: learning.intel_wounded_tiles,
+            readinessFreshAt: learning.readiness_fresh_at,
+            readinessWornAt: learning.readiness_worn_at,
+            nearBreakingMorale: learning.near_breaking_morale,
         },
     )
 }
@@ -250,6 +264,11 @@ fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
         guard_cap_city: learning.guardCapCity(),
         ladder: decode_strings(learning.ladder()),
         battles_per_size: learning.battlesPerSize(),
+        intel_weapons_tiles: learning.intelWeaponsTiles(),
+        intel_wounded_tiles: learning.intelWoundedTiles(),
+        readiness_fresh_at: learning.readinessFreshAt(),
+        readiness_worn_at: learning.readinessWornAt(),
+        near_breaking_morale: learning.nearBreakingMorale(),
     }
 }
 
@@ -345,6 +364,25 @@ fn create_sighted<'a>(
                 })
                 .collect();
             let weapons = builder.create_vector(&weapon_offsets);
+            let readiness_word = builder.shared_string(&army.readiness_word);
+            let chain_offsets: Vec<_> = army
+                .chain
+                .iter()
+                .map(|leader| {
+                    let name = builder.shared_string(&leader.name);
+                    let level_word = builder.shared_string(&leader.level_word);
+                    fb::SightedLeaderState::create(
+                        builder,
+                        &fb::SightedLeaderStateArgs {
+                            unit: leader.unit,
+                            name: Some(name),
+                            level: leader.level,
+                            levelWord: Some(level_word),
+                        },
+                    )
+                })
+                .collect();
+            let chain = builder.create_vector(&chain_offsets);
             fb::SightedArmyState::create(
                 builder,
                 &fb::SightedArmyStateArgs {
@@ -384,6 +422,15 @@ fn create_sighted<'a>(
                     hasPursue: army.has_pursue,
                     pursue: army.pursue,
                     ordersSeenTurn: army.orders_seen_turn,
+                    hasStrength: army.has_strength,
+                    strengthLow: army.strength_low,
+                    strengthHigh: army.strength_high,
+                    hasReadiness: army.has_readiness,
+                    readiness: army.readiness,
+                    readinessWord: Some(readiness_word),
+                    fatigue: army.fatigue,
+                    madeOut: army.made_out,
+                    chain: Some(chain),
                 },
             )
         })
@@ -433,6 +480,20 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         has_pursue: army.hasPursue(),
         pursue: army.pursue(),
         orders_seen_turn: army.ordersSeenTurn(),
+        has_strength: army.hasStrength(),
+        strength_low: army.strengthLow(),
+        strength_high: army.strengthHigh(),
+        has_readiness: army.hasReadiness(),
+        readiness: army.readiness(),
+        readiness_word: text(army.readinessWord()),
+        fatigue: army.fatigue(),
+        made_out: army.madeOut(),
+        chain: map_rows(army.chain(), |leader| SightedLeaderState {
+            unit: leader.unit(),
+            name: text(leader.name()),
+            level: leader.level(),
+            level_word: text(leader.levelWord()),
+        }),
     }
 }
 

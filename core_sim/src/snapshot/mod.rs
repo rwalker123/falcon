@@ -1500,6 +1500,7 @@ mod tests {
         let equipment_config = crate::equipment_config::EquipmentConfig::builtin();
         let combat_config = crate::combat_config::CombatConfig::builtin();
         let kit_levers = population::BandKitLevers {
+            tuning: combat_config.tuning(),
             config: &equipment_config,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
             baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
