@@ -378,21 +378,33 @@ const HELP_BANNER_TEXT_NAME := "HelpBannerText"
 const HELP_LEAVE_NAME := "HelpLeave"
 const HELP_LEAVE_TEXT := "✕"
 const HELP_LEAVE_TOOLTIP := "Stop choosing who stands at this camp."
-const HELP_BANNER_FORMAT := "Helping %s · %s"
-const HELP_REACHES_FORMAT := "%s reaches it in %s"
-const HELP_AT_GATES_FORMAT := "%s is at the gates"
+const HELP_BANNER_FORMAT := "Call for help · %s"
 const HELP_BANNER_PADDING_H := 14
 const HELP_BANNER_PADDING_V := 6
-const HELP_BLOCK_NAME := "HelpBlock"
-const HELP_LINE_NAME := "HelpLine"
-const HELP_STATION_NAME := "HelpStation"
-const HELP_STATION_FORMAT := "Station at %s"
-const HELP_STATION_TOOLTIP := "Send this unit to stand at this camp. It walks there and defends no band on the way."
+## The banner's one button, acting on the unit selected in the chart. It is FILLED: green when the unit gets there before
+## the army, amber after, a muted green once answered, grey when it cannot go. The turns are its own bolder segment inside it.
+const HELP_ANSWER_NAME := "HelpAnswer"
+const HELP_ANSWER_TEXT := "Answer call for help"
+const HELP_ANSWER_TEXT_NAME := "HelpAnswerText"
+const HELP_ANSWER_TURNS_NAME := "HelpAnswerTurns"
+const HELP_ANSWER_TURNS_FORMAT := "· %d"
+const HELP_ANSWERED_TEXT := "Answered ✓"
+const HELP_ANSWER_FONT_SIZE := 18
+const HELP_ANSWER_TURNS_FONT_SIZE := 24
+const HELP_ANSWER_PADDING_H := 18
+const HELP_ANSWER_PADDING_V := 8
+const HELP_ANSWER_RADIUS := 6
+const HELP_ANSWER_SEPARATION := 6
+## The answered fill is the green darkened by this; the greyed fill is the panel ground lightened by this.
+const HELP_ANSWERED_DARKEN := 0.45
+const HELP_DISABLED_LIGHTEN := 0.18
+const HELP_ROW_SEPARATION := 8
 const HELP_ARRIVES_BEFORE_FORMAT := "Reaches %s in %s, before them"
 const HELP_ARRIVES_AFTER_FORMAT := "Reaches %s in %s, after them"
 const HELP_STANDS_FORMAT := "Stands at %s"
+const HELP_WALKING_FORMAT := "Walking to %s"
 const HELP_NOT_MEMBER_FORMAT := "%s is not one of this guard's camps"
-## The camp's name when the roster no longer holds it.
+const HELP_PICK_TOOLTIP := "Select a unit in the chart first."
 const HELP_CAMP_FALLBACK := "the camp"
 ## The guard box on the tribe page.
 const GUARD_IN_UNITS_FORMAT := " in %d units"
@@ -473,6 +485,11 @@ const VIEW_NAME := "OrderOfBattleView"
 const VIEW_CARD_NAME := "ViewCard"
 const VIEW_SCRIM_ALPHA := 0.55
 const VIEW_MARGIN := 24
+## The widest the order of battle's card gets, in logical px (a playtest lever). Beyond it the card stays this wide and
+## centred with the map either side; below it nothing changes. 1600 holds the widest chart a tribe's order of battle draws
+## (about ten boxes) with room to spare, so it only trims windows wider than 1648 (a 1920 window shows 1600, a 2576 one is no
+## longer stretched).
+const VIEW_MAX_WIDTH := 1600.0
 const VIEW_CORNER_RADIUS := 6
 const VIEW_TOPBAR_NAME := "TopBar"
 const VIEW_TOPBAR_SEPARATION := 28

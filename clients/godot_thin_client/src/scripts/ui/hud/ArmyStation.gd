@@ -141,19 +141,27 @@ static func soldiers_standing(units: Array, band_id: int, moving: Dictionary) ->
 			total += int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	return total
 
-## **HELP MODE'S ARRIVAL LINE** for the unit under `unit_id` and the camp `band_id`: `{text, can_station}`. A unit that is not
-## a guard's, or whose guard's tribe does not hold the camp, gets the one line saying so and no button. A unit whose leaves
-## all stand there reads `Stands at <camp>`; otherwise the LONGEST walk over its leaves (timed as `chooser_rows` times it)
-## is set against `army_turns` (the army's turns to the camp, 0 at the gates): strictly sooner is "before them".
+## **HELP MODE'S ANSWER** for the unit under `unit_id` and the camp `band_id`: `{text, can_station, answered, turns, before}`.
+## `text` is the button's tooltip. Nothing selected, a unit `offers_station` refuses or a camp outside the guard's tribe
+## cannot go (`can_station` false, `text` says why). When every leaf stands at or walks to the camp it is `answered`. Else
+## `turns` is the LONGEST walk over its leaves (timed as `chooser_rows` times it) and `before` is true when that is strictly
+## under `army_turns` (the army's turns to the camp; 0 at the gates, so every walk is after).
 static func help_line(units: Array, unit_id: int, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
 	var camp := band_label(bands, band_id) if bands.has(band_id) else HudArmyVocab.HELP_CAMP_FALLBACK
 	var unit: Dictionary = ArmyTree.index(units).get(unit_id, {})
+	var out := {"text": "", "can_station": false, "answered": false, "turns": 0, "before": false}
+	if unit.is_empty():
+		out["text"] = HudArmyVocab.HELP_PICK_TOOLTIP
+		return out
 	if not offers_station(units, unit) or not member_bands(units, unit_id, bands).has(band_id):
-		return {"text": HudArmyVocab.HELP_NOT_MEMBER_FORMAT % camp, "can_station": false}
+		out["text"] = HudArmyVocab.HELP_NOT_MEMBER_FORMAT % camp
+		return out
 	var longest := 0
 	var all_there := true
+	var any_walking := false
 	for leaf_variant in leaves(units, unit_id):
 		var leaf: Dictionary = leaf_variant
+		any_walking = any_walking or is_walking(leaf)
 		if destination(leaf) != band_id:
 			all_there = false
 		if is_walking(leaf) and destination(leaf) == band_id:
@@ -161,10 +169,25 @@ static func help_line(units: Array, unit_id: int, band_id: int, bands: Dictionar
 			continue
 		var origin := destination_from(leaf) if is_walking(leaf) else destination(leaf)
 		longest = maxi(longest, walk_turns(walks, origin, band_id))
-	if all_there and not leaves(units, unit_id).any(func(leaf: Dictionary) -> bool: return is_walking(leaf)):
-		return {"text": HudArmyVocab.HELP_STANDS_FORMAT % camp, "can_station": false}
-	var format := HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if longest < army_turns else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT
-	return {"text": format % [camp, turns_text(longest)], "can_station": not all_there}
+	if all_there:
+		out["answered"] = true
+		out["text"] = (HudArmyVocab.HELP_WALKING_FORMAT if any_walking else HudArmyVocab.HELP_STANDS_FORMAT) % camp
+		return out
+	out["can_station"] = true
+	out["turns"] = longest
+	out["before"] = longest < army_turns
+	out["text"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
+		% [camp, turns_text(longest)]
+	return out
+
+## Whether any of the player's soldier-holding units is walking to `band_id` (read off the unit rows, never remembered).
+static func walking_to_band(units: Array, band_id: int) -> bool:
+	for unit_variant in units:
+		var unit: Dictionary = unit_variant
+		if ArmyTree.holds_soldiers(unit) and bool(unit.get(HudArmyVocab.UNIT_HAS_STATION_KEY, false)) and is_walking(unit) \
+				and destination(unit) == band_id:
+			return true
+	return false
 
 ## One row per member band: `{band, label, held, walk, already}`. `held` reads `<n> soldiers · <m> militia` (the soldiers
 ## dropped at 0), `walk` the longest walk over the unit's leaves (a walking leaf timed from the band it set out from; that band's row reads "turns back" since picking it cancels), `already` is true when every leaf stands (or is walking)

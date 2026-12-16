@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 141
+const EXPECTED_CHECKPOINTS := 150
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -523,7 +523,7 @@ func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) 
 	h._assert_hud("help: it opens the order of battle in help mode for the camp (%s)" % [requests],
 		requests.size() == 1 and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and oob.is_open() and not oob.help().is_empty())
 	var banner := view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
-	var expected := "Helping %s · %s reaches it in 2 turns" % [HudFormat.band_name(camp), StoryFx.ENEMY_NAME]
+	var expected := "Call for help · %s" % HudFormat.band_name(camp)
 	h._assert_hud("help: the banner reads '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
 		banner != null and banner.text == expected)
 	oob.close()
@@ -544,12 +544,32 @@ func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) 
 	await h._settle()
 	view = oob.view_node()
 	banner = view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
-	expected = "Helping %s · %s is at the gates" % [HudFormat.band_name(camp), StoryFx.ENEMY_NAME]
-	h._assert_hud("help: at the gates the banner reads '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
+	expected = "Call for help · %s" % HudFormat.band_name(camp)
+	h._assert_hud("help: at the gates the banner reads the same '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
 		banner != null and banner.text == expected)
 	h._assert_hud("help: the gates question is still unanswered",
 		h._hud.turn_orb_controller()._camp_answered.is_empty() and story.threat_card() != null)
 	await h._save("camp_gates_help_oob")
+	oob.close()
+	# A unit of ours walking to the camp: the link reads Call for help ✓ (derived from the unit rows) and still opens help mode.
+	h._assert_hud("help: the link reads '%s' before anyone walks" % HudCampStoryVocab.HELP_LINK,
+		(story.threat_card().find_child("CallForHelp", true, false) as Button).text == HudCampStoryVocab.HELP_LINK)
+	var walking := StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home")
+	for unit in walking:
+		if int(unit["id"]) == StoryFx.HOME_UNIT_ID:
+			unit["has_station"] = true
+			unit["station_band"] = band_id + 1
+			unit["walking_to"] = band_id
+			unit["walk_turns_left"] = 1
+	h._hud.update_army(walking)
+	await h._settle()
+	link = story.threat_card().find_child("CallForHelp", true, false) as Button
+	h._assert_hud("help: a unit walking to the camp makes the link read '%s' (got '%s')" % [HudCampStoryVocab.HELP_LINK_DONE, link.text],
+		link.text == HudCampStoryVocab.HELP_LINK_DONE)
+	await h._save("camp_gates_help_answered")
+	link.pressed.emit()
+	await h._settle()
+	h._assert_hud("help: the ticked link still opens help mode", oob.is_open() and not oob.help().is_empty())
 	oob.close()
 	h._hud.update_sighted_armies([])
 	story.reset_world_state()

@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 79
+const EXPECTED_CHECKPOINTS := 90
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -32,6 +32,7 @@ func run(harness) -> void:
 	await _nation(oob)
 	await _at_home_names_the_band(oob)
 	await _unit_header(oob)
+	await _width_cap(oob)
 	_assert_command_lines()
 	oob.close()
 	h._hud.update_army([])
@@ -470,3 +471,36 @@ func _chip_texts(root: Node, kind: String) -> Array:
 	for chip in root.find_children(kind + "_*", "PanelContainer", true, false):
 		out.append(((chip as Node).find_child("Text", true, false) as Label).text)
 	return out
+
+## The view's width cap (`HudArmyVocab.VIEW_MAX_WIDTH`): at a viewport wider than it the card is exactly the cap and
+## centred; at a narrower one it fills as before. The viewport is imitated by sizing the full-rect view.
+func _width_cap(oob) -> void:
+	oob.open_view()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	var cap := HudArmyVocab.VIEW_MAX_WIDTH
+	var margin := float(HudArmyVocab.VIEW_MARGIN)
+	var narrow := cap - 4.0 * margin
+	var height := view.size.y
+	view.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	view.size = Vector2(narrow, height)
+	await h._settle()
+	h._assert_hud("view width: at a viewport under the cap (%d) the card fills as before" % int(narrow),
+		is_equal_approx(view.card().size.x, narrow - 2.0 * margin) and is_equal_approx(view.card().global_position.x, margin))
+	var wide := cap * 1.6
+	view.size = Vector2(wide, height)
+	await h._settle()
+	h._assert_hud("view width: wider than the cap the card is exactly the cap (%d)" % int(view.card().size.x),
+		is_equal_approx(view.card().size.x, cap))
+	h._assert_hud("view width: and centred, the map showing either side",
+		is_equal_approx(view.card().global_position.x, (wide - cap) * 0.5))
+	var top := view.top_bar()
+	var detail := view.detail()
+	h._assert_hud("view width: the top bar, chart and detail column sit inside the card",
+		top.get_global_rect().end.x <= view.card().get_global_rect().end.x + 1.0
+		and detail.get_global_rect().end.x <= view.card().get_global_rect().end.x + 1.0
+		and view.chart().get_global_rect().position.x >= view.card().get_global_rect().position.x - 1.0)
+	await h._save("oob_wide_viewport")
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await h._settle()
+	oob.close()

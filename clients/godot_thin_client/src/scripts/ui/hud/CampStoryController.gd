@@ -452,6 +452,7 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
 		CampThreatCard.M_ARMY_UNIT: unit,
 		CampThreatCard.M_HELP_OFFERED: _help_offered(),
+		CampThreatCard.M_HELP_ANSWERED: _help_answered(band),
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
@@ -490,6 +491,7 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_CHOICE_SUBS: subs,
 		CampThreatCard.M_FORCE_UNIT: ArmyTree.id_of(own[0]) if not own.is_empty() else 0,
 		CampThreatCard.M_HELP_OFFERED: _help_offered(),
+		CampThreatCard.M_HELP_ANSWERED: _help_answered(band),
 		CampThreatCard.M_ODDS: odds,
 		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
 		CampThreatCard.M_ARMY_UNIT: int(army.get("unit", 0)),
@@ -498,6 +500,10 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 ## Whether the player has a unit that could be stationed at some camp: the link opens the order of battle to pick it.
 func _help_offered() -> bool:
 	return not ArmyTree.index(_units).is_empty()
+
+## Whether a unit of the player's is already walking to this camp, read off the unit rows.
+func _help_answered(band: Dictionary) -> bool:
+	return ArmyStation.walking_to_band(_units, int(band.get("band_id", 0)))
 
 ## The band's units at home that can attack: what the send-out answer sends.
 func _home_squads(band_id: int) -> Array:

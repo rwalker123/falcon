@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 29
+const EXPECTED_CHECKPOINTS := 57
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -229,13 +229,48 @@ func _row_text(view: Node, band_id: int) -> String:
 		parts.append((label as Label).text)
 	return " | ".join(parts)
 
-## Call for help's order of battle (the threat cards' link): a banner for the camp and the army, an arrival line for the
-## selected unit (before / after the army, or already standing there), a one-press Station at <camp> that sends the same
-## `unit_station` the chooser does, and a ✕ that leaves the mode. Units are picked in the chart as ever.
+## The explicitly named nodes under `root` (auto-named ones differ run to run), sorted: a view's node set.
+func _node_names(root: Node) -> Array:
+	var out: Array = []
+	for node in root.find_children("*", "", true, false):
+		if not String(node.name).begins_with("@"):
+			out.append("%s:%s" % [node.get_class(), node.name])
+	out.sort()
+	return out
+
+func _fill(button: Button) -> Color:
+	return (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color
+
+func _answer_text(button: Button) -> String:
+	var label := button.find_child(HudArmyVocab.HELP_ANSWER_TEXT_NAME, true, false) as Label
+	return label.text if label != null else ""
+
+func _answer_turns(button: Button) -> String:
+	var label := button.find_child(HudArmyVocab.HELP_ANSWER_TURNS_NAME, true, false) as Label
+	return label.text if label != null else ""
+
+func _help_nodes(view: Node) -> int:
+	var count := 0
+	for node_name in [HudArmyVocab.HELP_BANNER_NAME, HudArmyVocab.HELP_ANSWER_NAME,
+			HudArmyVocab.HELP_LEAVE_NAME]:
+		if view.find_child(node_name, true, false) != null:
+			count += 1
+	return count
+
+## Call for help's order of battle (the threat cards' link) is a VIEW STATE of the shared panel: a banner `Call for help ·
+## <camp>` with the `Answer call for help` button (a turns chip: green before the army, amber after; `Answered ✓` once every
+## leaf stands at or walks to the camp) and a ✕. The button sends the same `unit_station` the chooser does. Outside the mode
+## the panel carries no help node and the same node set as ever, however it was reached or left.
 func _help_mode(oob) -> void:
 	oob.close()
 	h._hud.update_army(_units())
 	h._hud.update_station_walks(_feed_walks())
+	oob.open_view(PLATOON_ONE)
+	await h._settle()
+	var normal_all := _node_names(oob.view_node())
+	var normal_detail := _node_names(oob.view_node().detail())
+	h._assert_hud("help mode: a normal open carries no help node", _help_nodes(oob.view_node()) == 0)
+	await h._save("oob_normal_open")
 	var request := {HudArmyVocab.HELP_BAND_KEY: MILLSTONE, HudArmyVocab.HELP_CAMP_KEY: "Millstone",
 		HudArmyVocab.HELP_ARMY_KEY: "Rookhollow tribe Guard", HudArmyVocab.HELP_TURNS_KEY: 3}
 	oob.open_help(request)
@@ -243,55 +278,81 @@ func _help_mode(oob) -> void:
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
 	var banner := view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
-	h._assert_hud("help mode: the banner reads the camp and the army's turns (got '%s')" % (banner.text if banner != null else "none"),
-		banner != null and banner.text == "Helping Millstone · Rookhollow tribe Guard reaches it in 3 turns")
+	h._assert_hud("help mode: the banner reads only the camp (got '%s')" % (banner.text if banner != null else "none"),
+		banner != null and banner.text == "Call for help · Millstone")
 	h._assert_hud("help mode: the chart is not filtered (every box still there)",
 		view.find_child("Unit_%d" % SQUAD_ONE, true, false) != null and view.find_child("Unit_%d" % SQUAD_FOUR, true, false) != null)
-	var line := _label_in(view, HudArmyVocab.HELP_LINE_NAME)
-	h._assert_hud("help mode: a unit that walks in sooner reads 'before them' (got '%s')" % line,
-		line == "Reaches Millstone in 2 turns, before them")
-	h._assert_hud("help mode: the Station at button names the camp",
-		(view.find_child(HudArmyVocab.HELP_STATION_NAME, true, false) as Button).text == "Station at Millstone")
+	h._assert_hud("help mode: the detail column carries no help block (same node set as a normal open)",
+		_node_names(view.detail()) == normal_detail)
+	var answer := view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
+	h._assert_hud("help mode: the button reads Answer call for help and is live (got '%s')" % (_answer_text(answer) if answer != null else "none"),
+		answer != null and _answer_text(answer) == "Answer call for help" and not answer.disabled)
+	h._assert_hud("help mode: the turns (2) are their own segment inside it, and the tooltip holds the sentence (got '%s')" % answer.tooltip_text,
+		_answer_turns(answer) == "· 2" and answer.tooltip_text == "Reaches Millstone in 2 turns, before them"
+		and answer.find_child("HelpChip", true, false) == null)
+	h._assert_hud("help mode: before the army the button is filled green",
+		_fill(answer) == HudStyle.HEALTHY)
+	var green := _fill(answer)
 	await h._save("help_mode_before")
 	sent.clear()
-	(view.find_child(HudArmyVocab.HELP_STATION_NAME, true, false) as Button).pressed.emit()
+	answer.pressed.emit()
 	await h._settle()
-	h._assert_hud("help mode: Station at sends `unit_station 0 <unit> <camp>` (%s)" % [sent],
+	h._assert_hud("help mode: the button sends `unit_station 0 <unit> <camp>` (%s)" % [sent],
 		sent.size() == 1 and String(MAIN_SCRIPT.format_unit_order(sent[0]).get("line", "")) == "unit_station 0 %d %d" % [PLATOON_ONE, MILLSTONE])
 	h._assert_hud("help mode: the order leaves the mode on", not oob.help().is_empty() and oob.is_open())
 	oob.select_unit(SQUAD_THREE)
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("help mode: a unit already there reads 'Stands at Millstone' and offers no button (got '%s')" % _label_in(view, HudArmyVocab.HELP_LINE_NAME),
-		_label_in(view, HudArmyVocab.HELP_LINE_NAME) == "Stands at Millstone"
-		and view.find_child(HudArmyVocab.HELP_STATION_NAME, true, false) == null)
-	await h._save("help_mode_stands")
-	oob.select_unit(SQUAD_FOUR)
-	await h._settle()
-	view = oob.view_node()
-	h._assert_hud("help mode: Duskmere's Squad, two turns off, vs an army 3 turns off reads before (got '%s')" % _label_in(view, HudArmyVocab.HELP_LINE_NAME),
-		_label_in(view, HudArmyVocab.HELP_LINE_NAME) == "Reaches Millstone in 2 turns, before them")
-	# The army already at the gates: every walk is after it.
+	answer = view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
+	h._assert_hud("help mode: a unit already there reads Answered ✓, disabled, muted green, no turns (got '%s')" % _answer_text(answer),
+		_answer_text(answer) == "Answered ✓" and answer.disabled and _answer_turns(answer) == ""
+		and _fill(answer) == HudStyle.HEALTHY.darkened(HudArmyVocab.HELP_ANSWERED_DARKEN)
+		and answer.tooltip_text == "Stands at Millstone")
+	await h._save("help_mode_answered")
+	# The army already at the gates: every walk is after it, so amber.
 	request[HudArmyVocab.HELP_TURNS_KEY] = 0
 	oob.open_help(request)
 	oob.select_unit(PLATOON_ONE)
 	await h._settle()
 	view = oob.view_node()
-	banner = view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
-	h._assert_hud("help mode: at the gates the banner says so (got '%s')" % banner.text,
-		banner.text == "Helping Millstone · Rookhollow tribe Guard is at the gates")
-	h._assert_hud("help mode: at the gates a walk reads 'after them' (got '%s')" % _label_in(view, HudArmyVocab.HELP_LINE_NAME),
-		_label_in(view, HudArmyVocab.HELP_LINE_NAME) == "Reaches Millstone in 2 turns, after them")
+	answer = view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
+	h._assert_hud("help mode: at the gates the button is filled amber, not green, and the tooltip says after (got '%s')" % answer.tooltip_text,
+		_fill(answer) == HudStyle.WARN and _fill(answer) != green
+		and answer.tooltip_text == "Reaches Millstone in 2 turns, after them")
 	await h._save("help_mode_after")
 	oob.select_unit(oob.units()[0]["id"])
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("help mode: the people's box is told why (got '%s')" % _label_in(view, HudArmyVocab.HELP_LINE_NAME),
-		_label_in(view, HudArmyVocab.HELP_LINE_NAME) == "Millstone is not one of this guard's camps"
-		and view.find_child(HudArmyVocab.HELP_STATION_NAME, true, false) == null)
-	(view.find_child(HudArmyVocab.HELP_LEAVE_NAME, true, false) as Button).pressed.emit()
+	answer = view.find_child(HudArmyVocab.HELP_ANSWER_NAME, true, false) as Button
+	h._assert_hud("help mode: the people's box greys the button, the tooltip says why (got '%s')" % answer.tooltip_text,
+		answer.disabled and answer.tooltip_text == "Millstone is not one of this guard's camps"
+		and _fill(answer) == HudStyle.PANEL_SOLID.lightened(HudArmyVocab.HELP_DISABLED_LIGHTEN))
+	await h._save("help_mode_disabled")
+	oob.select_unit(PLATOON_ONE)
+	await h._settle()
+	(oob.view_node().find_child(HudArmyVocab.HELP_LEAVE_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("help mode: ✕ leaves it (banner and lines gone, view still open)",
-		oob.help().is_empty() and oob.is_open() and view.find_child(HudArmyVocab.HELP_BANNER_NAME, true, false) == null
-		and view.find_child(HudArmyVocab.HELP_BLOCK_NAME, true, false) == null)
+	h._assert_hud("help mode: ✕ leaves it, the view stays open with no help node and the normal node set",
+		oob.help().is_empty() and oob.is_open() and _help_nodes(view) == 0 and _node_names(view) == normal_all
+		and _node_names(view.detail()) == normal_detail)
+	await h._save("oob_after_help")
+	oob.open_help(request)
+	oob.close()
+	oob.open_view(PLATOON_ONE)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("help mode: Close, then a normal open, shows no help node and the same node set",
+		oob.help().is_empty() and _help_nodes(view) == 0 and _node_names(view) == normal_all
+		and _node_names(view.detail()) == normal_detail)
+	oob.open_help(request)
+	await h._settle()
+	oob.escape()
+	await h._settle()
+	h._assert_hud("help mode: Esc closes the view and leaves the mode", not oob.is_open() and oob.help().is_empty())
+	oob.open_view(PLATOON_ONE)
+	await h._settle()
+	h._assert_hud("help mode: opened normally after Esc, no help node", _help_nodes(oob.view_node()) == 0)
+	# The card's link reads Call for help ✓ once a unit of ours walks to the camp (read off the unit rows).
+	h._assert_hud("help mode: a unit walking to Duskmere answers a call there, not at Millstone",
+		ArmyStation.walking_to_band(oob.units(), DUSKMERE) and not ArmyStation.walking_to_band(oob.units(), MILLSTONE))

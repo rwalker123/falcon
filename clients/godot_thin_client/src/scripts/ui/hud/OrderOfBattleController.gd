@@ -483,7 +483,7 @@ func _ensure_view() -> void:
 func _chart_width() -> float:
 	var viewport := _host.get_viewport() if _host != null else null
 	var width := viewport.get_visible_rect().size.x if viewport != null else 0.0
-	return width - float(HudArmyVocab.VIEW_MARGIN) * 2.0 - HudArmyVocab.DETAIL_COLUMN_WIDTH
+	return OrderOfBattleView.card_width_for(width) - HudArmyVocab.DETAIL_COLUMN_WIDTH
 
 # ---- view state, driven by the view's intents -------------------------------------------------------------
 

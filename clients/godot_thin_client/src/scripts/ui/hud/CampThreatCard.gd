@@ -49,6 +49,8 @@ const M_CHOICES := "choices"
 const M_CHOICE_TITLES := "choice_titles"
 ## Whether the "Call for help →" link shows: the player holds a unit elsewhere that could stand at this camp.
 const M_HELP_OFFERED := "help_offered"
+## Whether one of the player's units already walks to this camp: the link then reads "Call for help ✓".
+const M_HELP_ANSWERED := "help_answered"
 ## The unit the "Your force" link opens (`0` = the band has no units, no link).
 const M_FORCE_UNIT := "force_unit"
 ## The answer on record (a reopened card): that button is outlined and every button is live so another can replace it.
@@ -146,7 +148,7 @@ func render(model: Dictionary) -> void:
 	if not gates:
 		column.add_child(_build_buttons(model))
 		if bool(model.get(M_HELP_OFFERED, false)):
-			column.add_child(_build_help_link())
+			column.add_child(_build_help_link(model))
 		column.add_child(_label(_hint(model), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Hint", true))
 	set_process(gates)
 
@@ -161,10 +163,10 @@ func _build_see_army(unit: int) -> Control:
 	return link
 
 ## "Call for help →": a link like `OwnForce`. It opens the order of battle in help mode and answers nothing.
-func _build_help_link() -> Button:
+func _build_help_link(model: Dictionary) -> Button:
 	var link := Button.new()
 	link.name = "CallForHelp"
-	link.text = HudCampStoryVocab.HELP_LINK
+	link.text = HudCampStoryVocab.HELP_LINK_DONE if bool(model.get(M_HELP_ANSWERED, false)) else HudCampStoryVocab.HELP_LINK
 	link.tooltip_text = HudCampStoryVocab.HELP_LINK_TOOLTIP
 	link.flat = true
 	link.focus_mode = Control.FOCUS_NONE
@@ -335,7 +337,7 @@ func _build_confirm_row(model: Dictionary) -> Control:
 		link.pressed.connect(func() -> void: own_force_requested.emit(force_unit))
 		row.add_child(link)
 	if bool(model.get(M_HELP_OFFERED, false)):
-		row.add_child(_build_help_link())
+		row.add_child(_build_help_link(model))
 	row.add_child(spacer)
 	var picked := String(model.get(M_CHOICE, ""))
 	var can_confirm := picked != ""

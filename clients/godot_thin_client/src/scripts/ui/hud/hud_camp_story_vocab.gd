@@ -153,6 +153,7 @@ const CHOICE_SUBS := {
 }
 ## CALL FOR HELP: a link on both cards that opens the order of battle in help mode for the camp (the card answers nothing).
 const HELP_LINK := "Call for help →"
+const HELP_LINK_DONE := "Call for help ✓"
 const HELP_LINK_TOOLTIP := "Open the order of battle to pick who stands at this camp."
 const TURNS_ONE := "1 turn"
 const TURNS_FORMAT := "%d turns"

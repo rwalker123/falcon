@@ -26,8 +26,6 @@ signal chooser_confirmed
 signal chooser_cancelled
 signal station_requested
 signal station_band_picked(band_id: int)
-## Help mode's one-press "Station at <camp>".
-signal help_station_requested
 
 var _units: Array = []
 var _unit: Dictionary = {}
@@ -67,9 +65,6 @@ func build(model: Dictionary) -> void:
 	add_child(_build_soldiers_block())
 	if ArmyStation.offers_station(_units, _unit):
 		add_child(_build_station_block())
-	var help: Dictionary = model.get("help", {})
-	if not help.is_empty():
-		add_child(_build_help_block(help))
 	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
@@ -368,34 +363,6 @@ func _build_station_block() -> Control:
 		line.name = HudArmyVocab.STATION_WALK_LINE_NAME
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(line)
-	return frame
-
-## **HELP MODE** (`model["help"]`, from a threat card's "Call for help →"): when the selected unit would stand at the camp, and
-## the one-press Station at <camp> where it can be sent.
-func _build_help_block(help: Dictionary) -> Control:
-	var band_id := int(help.get(HudArmyVocab.HELP_BAND_KEY, 0))
-	var bands: Dictionary = _model.get("bands", {})
-	var line := ArmyStation.help_line(_units, _id(), band_id, bands, _model.get("station_walks", []),
-		int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))
-	var frame := PanelContainer.new()
-	frame.name = HudArmyVocab.HELP_BLOCK_NAME
-	var style := HudStyle.card_stylebox()
-	style.bg_color = HudStyle.GROUND_2
-	style.set_content_margin_all(HudArmyVocab.LEADER_CARD_PADDING)
-	frame.add_theme_stylebox_override("panel", style)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	frame.add_child(column)
-	var text := _label(String(line["text"]), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
-	text.name = HudArmyVocab.HELP_LINE_NAME
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(text)
-	if bool(line["can_station"]):
-		var camp := ArmyStation.band_label(bands, band_id)
-		var button := _button(HudArmyVocab.HELP_STATION_NAME, HudArmyVocab.HELP_STATION_FORMAT % camp, "primary",
-			HudArmyVocab.HELP_STATION_TOOLTIP)
-		button.pressed.connect(func() -> void: help_station_requested.emit())
-		column.add_child(button)
 	return frame
 
 func _build_tabs(current: String) -> Control:
