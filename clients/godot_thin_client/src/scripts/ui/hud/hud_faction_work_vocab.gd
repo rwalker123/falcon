@@ -46,9 +46,14 @@ const ROW_SEPARATION := 6
 const ROW_FONT_SIZE := 12
 const ROW_SUB_FONT_SIZE := 11
 const BAND_JUMP_FORMAT := "%s ›"
+## The link alone, where the attention label already names the band ("Teasel starving").
+const BAND_JUMP_BARE := "›"
 const LAND_BAND_LABEL := "The land"
 const BUILD_NO_HANDS := "Nobody building"
 const BUILD_CREW_FORMAT := "%d building"
+## `2 building · ~5 turns`: the sim's own estimate, shown only where the source row carries one.
+const BUILD_CREW_TURNS_FORMAT := "%d building · ~%d turns"
+const BUILD_CREW_TURNS_ONE_FORMAT := "%d building · ~1 turn"
 const BUILD_ICON_BOX := 22.0
 const BUILD_ROW_TIP_FORMAT := "%s %s: %d%% done. Open %s's work list."
 const NEEDS_ROW_TIP_FORMAT := "Open %s's work list"

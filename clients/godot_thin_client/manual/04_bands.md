@@ -40,7 +40,7 @@ The Faction page's **Work** tab is where you can run every band at once.
 
 - **Hands** shows all your working-age people as one bar: on work rows, building, and idle, with the food your bands make per turn.
 - **Needs you** lists everything that wants your attention, the same list the turn orb shows. Click a row to open that band's work.
-- **Building now** lists every build in progress, those with nobody building first. Click one to jump to its row.
+- **Building now** lists every build in progress, those with nobody building first. Each shows how many are building and, where the game can tell, roughly how many turns are left. Click one to jump to its row.
 - **Work** lists the work itself, **By band** or **By work**. By band shows a box for each band; open it to see and change that band's work, just as on its own page. By work groups the same rows into Agriculture, Husbandry, Roadwork and Groundwork across all your bands, each row marked with its band.
 
 Needs you and Building now can each be folded away.

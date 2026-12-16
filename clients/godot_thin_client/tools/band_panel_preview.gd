@@ -8376,6 +8376,25 @@ func _assert_faction_work_at_scale() -> void:
 	var needs := _collect_meta_controls(zone, HudFactionWorkVocab.NEEDS_ROW_META, [])
 	_assert_band_panel("scale: NEEDS YOU has one row per attention entry (%d rows, %d entries)" % [needs.size(), attention.size()],
 		attention.size() > 0 and needs.size() == attention.size())
+	# The link repeats the band only where the label does not already name it.
+	var bare_links := 0
+	var named_links := 0
+	var link_ok := true
+	for row in needs:
+		var texts := _label_texts_under(row)
+		var label_text := texts[texts.size() - 2]
+		var link_text := texts[texts.size() - 1]
+		var label_names_band := false
+		for band_name in SCALE_BAND_NAMES:
+			label_names_band = label_names_band or label_text.contains(band_name)
+		if label_names_band:
+			bare_links += 1
+			link_ok = link_ok and link_text == HudFactionWorkVocab.BAND_JUMP_BARE
+		else:
+			named_links += 1
+			link_ok = link_ok and link_text.ends_with(" " + HudFactionWorkVocab.BAND_JUMP_BARE) and link_text.length() > 2
+	_assert_band_panel("scale: NEEDS YOU links read `›` where the label names the band (%d) and `<band> ›` where not (%d)"
+		% [bare_links, named_links], link_ok and bare_links > 0 and named_links > 0)
 	# BUILDING NOW: every declared build, stalled first.
 	var building := _collect_meta_controls(zone, HudFactionWorkVocab.BUILDING_ROW_META, [])
 	_assert_band_panel("scale: BUILDING NOW lists the %d declared builds (got %d)" % [SCALE_BUILD_BANDS, building.size()],
@@ -8393,6 +8412,19 @@ func _assert_faction_work_at_scale() -> void:
 	_assert_band_panel("scale: the %d stalled builds read `Nobody building` and sort before the crewed ones"
 			% (SCALE_BUILD_BANDS - SCALE_FIRST_STALLED_BUILD),
 		stalled_seen == SCALE_BUILD_BANDS - SCALE_FIRST_STALLED_BUILD and order_ok)
+	# A forage build carries the sim's estimate: crewed rows read `N building · ~T turns`, stalled ones stay bare.
+	var turns_rows := 0
+	var stalled_with_turns := 0
+	for row in building:
+		for text in _label_texts_under(row):
+			if text.contains("~") and text.contains("building"):
+				turns_rows += 1
+			elif text == HudFactionWorkVocab.BUILD_NO_HANDS and _label_texts_under(row).any(
+					func(other: String) -> bool: return other.contains("~")):
+				stalled_with_turns += 1
+	_assert_band_panel("scale: the %d crewed builds show `~N turns` (got %d) and a stalled one shows none (%d)"
+		% [SCALE_FIRST_STALLED_BUILD, turns_rows, stalled_with_turns],
+		turns_rows == SCALE_FIRST_STALLED_BUILD and stalled_with_turns == 0)
 	# COLLAPSE: each section hides its rows, and the fold survives a snapshot.
 	for spec in [[HudFactionWorkVocab.NEEDS_META, HudFactionWorkVocab.NEEDS_ROW_META],
 			[HudFactionWorkVocab.BUILDING_META, HudFactionWorkVocab.BUILDING_ROW_META]]:

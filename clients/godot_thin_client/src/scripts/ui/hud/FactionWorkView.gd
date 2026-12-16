@@ -97,13 +97,15 @@ static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, 
 		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(glyph)
 		line.add_child(_text(String(data["label"]), HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.INK, true))
-		line.add_child(_text(HudFactionWorkVocab.BAND_JUMP_FORMAT % String(data["band_name"]),
+		var names_band: bool = String(data["label"]).contains(String(data["band_name"]))
+		line.add_child(_text(HudFactionWorkVocab.BAND_JUMP_BARE if names_band
+			else HudFactionWorkVocab.BAND_JUMP_FORMAT % String(data["band_name"]),
 			HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.READY, false))
 		row.add_child(line)
 		out.append(row)
 	return out
 
-## **BUILDING NOW**: `rows` is `[{band_name, entity, tail, verb, subject, progress, builders, texture, glyph}]`, already sorted.
+## **BUILDING NOW**: `rows` is `[{band_name, entity, tail, verb, subject, progress, builders, turns, texture, glyph}]`, already sorted (`turns` 0 where the source row carries no estimate).
 static func build_building_blocks(rows: Array, collapsed: bool, on_fold: Callable, on_pick: Callable) -> Array[Control]:
 	var out: Array[Control] = []
 	if rows.is_empty():
@@ -140,8 +142,14 @@ static func build_building_blocks(rows: Array, collapsed: bool, on_fold: Callabl
 		var foot := HBoxContainer.new()
 		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		foot.add_child(_text(String(data["band_name"]), HudFactionWorkVocab.ROW_SUB_FONT_SIZE, HudStyle.READY, true))
-		foot.add_child(_text(HudFactionWorkVocab.BUILD_CREW_FORMAT % builders if builders > 0
-			else HudFactionWorkVocab.BUILD_NO_HANDS, HudFactionWorkVocab.ROW_SUB_FONT_SIZE,
+		var turns := int(data["turns"])
+		var crew_text := HudFactionWorkVocab.BUILD_NO_HANDS
+		if builders > 0:
+			crew_text = HudFactionWorkVocab.BUILD_CREW_FORMAT % builders
+			if turns > 0:
+				crew_text = (HudFactionWorkVocab.BUILD_CREW_TURNS_ONE_FORMAT % builders if turns == 1
+					else HudFactionWorkVocab.BUILD_CREW_TURNS_FORMAT % [builders, turns])
+		foot.add_child(_text(crew_text, HudFactionWorkVocab.ROW_SUB_FONT_SIZE,
 			HudStyle.INK_DIM if builders > 0 else HudStyle.WARN, false))
 		column.add_child(foot)
 		body.add_child(column)

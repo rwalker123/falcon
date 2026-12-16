@@ -8914,6 +8914,7 @@ func _collect_builds(node: Node, band: Dictionary, out: Array) -> void:
                 "verb": verb, "subject": String(row.get("label", row.get("name", ""))),
                 "progress": float(strip.get(WorkStrip.M_LADDER_PROGRESS, 0.0)),
                 "builders": int(strip.get(WorkStrip.M_BUILDERS, 0)),
+                "turns": maxi(int(row.get("build_turns", 0)), 0),
                 "texture": HudSprites.for_mark(String(strip.get(WorkStrip.M_LADDER_MARK, ""))),
                 "glyph": String(strip.get(WorkStrip.M_LADDER_GLYPH, "")),
             })
