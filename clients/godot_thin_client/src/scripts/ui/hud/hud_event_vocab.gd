@@ -147,6 +147,22 @@ static func camp_event_label(kind: String, side: String, band_name: String, peop
 ## so every round reads whatever the player's own settings are. The player's settings are held aside
 ## and restored when the battle closes (`EventDockPanel.begin_battle_focus` / `end_battle_focus`).
 const BATTLE_FOCUS_CHANNELS: Array[String] = [CHANNEL_BATTLES]
+## The `key=` a PACK's `battle_started` detail carries and a unit battle's (camp or field) never does
+## (`band= battle= army= militia= pack= species=<display>`): a pack fight does not take the dock over.
+const DETAIL_KEY_SPECIES := "species"
+const DETAIL_PAIR_SEPARATOR := " "
+const DETAIL_KEY_VALUE_SEPARATOR := "="
+
+## Whether a row's `detail` carries the whole `key=` fragment (a token, never a substring of another).
+static func detail_has_key(detail: String, key: String) -> bool:
+	for fragment in detail.split(DETAIL_PAIR_SEPARATOR, false):
+		if fragment.begins_with(key + DETAIL_KEY_VALUE_SEPARATOR):
+			return true
+	return false
+
+## Whether a `battle_started` row is a pack of wild animals attacking (so it opens no battle focus).
+static func is_pack_battle_started(detail: String) -> bool:
+	return detail_has_key(detail, DETAIL_KEY_SPECIES)
 const BATTLE_FOCUS_DETAIL_LEVEL := "routine"
 const DEFAULT_CHANNEL := CHANNEL_WORLD
 

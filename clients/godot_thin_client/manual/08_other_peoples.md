@@ -21,6 +21,7 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 - Packs of predators attack camps, and your militia fights them. See **War**.
 - A pack comes for a camp when it is close, when it is hungry, or both. A fed pack next to camp attacks now and then; a starving one comes from far off and goes looking for a camp. Overhunting the game around you leaves the wolves hungry.
 - A pack that has set off for a camp walks there at its own pace and attacks by moving into the camp. A pack moves at its ordinary pace, so you see it beside your camp before it attacks. Your scouts keep fed packs away from camp, but not one that has set off.
+- When animals attack a camp, the battle names them ("Grey wolves at the camp") and does not interrupt you. Open it from its mark on the map or its row in the turn list.
 - After a fight the pack moves away. It comes back only if it sets off for you again.
 - You hear of a pack when your people can see it: an event when one comes into sight, and an alert when one heads for your camp. The Warrior card shows the packs in sight near that camp and warns when one is on its way.
 - Some rivals raid, and you can send your own units against other peoples. See **War**.

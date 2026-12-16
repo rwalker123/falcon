@@ -141,6 +141,12 @@ pub struct BattleState {
     pub camp_x: u32,
     #[serde(default)]
     pub camp_y: u32,
+    /// A pack's one animal ("grey wolf"), from the species' fauna config; empty for a unit attacker.
+    #[serde(default)]
+    pub attacker_animal: String,
+    /// A pack's animals ("grey wolves"), from the species' fauna config; empty for a unit attacker.
+    #[serde(default)]
+    pub attacker_animals: String,
 }
 
 /// **One round of a turn**: its number and every group's ledger after it, in `groups` order.

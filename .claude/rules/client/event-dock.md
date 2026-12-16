@@ -170,7 +170,10 @@ Five kinds ride the `battles` channel and replaced `predator_raid`: `battle_star
 `battle_group_broke` and `battle_ended` are Alert, `battle_round` and `militia_short` are Notable
 (`militia_short` wears the `hunt_danger` amber, the rest the threat crimson).
 
-`ingest_events` calls `begin_battle_focus()` when a row of kind `battle_started` is ingested. The dock
+`ingest_events` calls `begin_battle_focus()` when a row of kind `battle_started` is ingested, **except a
+pack's**: its detail carries the whole `species=` token (`HudEventVocab.DETAIL_KEY_SPECIES`, matched by
+`is_pack_battle_started`, a fragment match and never a substring; a unit battle's camp or field detail has
+none), and a fight with wild animals is held like the battle panel's never-asked rule, so the dock stays as it is. The dock
 expands, the floor goes to `HudEventVocab.BATTLE_FOCUS_DETAIL_LEVEL` (`routine`) and only
 `BATTLE_FOCUS_CHANNELS` stay on, so a round log reads without the world's rows between them. The
 player's own expanded state, floor and channel toggles are held in `_focus_saved`, and `_save_prefs`

@@ -518,7 +518,7 @@ fn sightings_tell_once_on_each_edge() {
         .find(|e| e.kind.as_str() == "predator_closing")
         .unwrap()
         .clone();
-    assert!(line.label.contains("Grey Wolf Pack"), "{}", line.label);
+    assert!(line.label.contains("Grey wolves"), "{}", line.label);
     let detail = line.detail.unwrap();
     for token in [
         "herd=wolf",
@@ -596,6 +596,77 @@ fn the_cohort_row_publishes_the_pack_watch_pair() {
         .for_each(|herd| herd.raid_target = Some(band));
     sight(&mut app);
     assert_eq!(read(&mut app), (1, true));
+}
+
+/// The published `(packsInSight, packClosing)` of `band_entity`'s cohort row, read off the encoded frame.
+fn published_watch(app: &mut App, band_entity: Entity) -> (u32, bool) {
+    publish_baseline_snapshot(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let row = envelope
+        .payload_as_snapshot()
+        .expect("a snapshot payload")
+        .population()
+        .and_then(|section| section.populations())
+        .expect("the cohort list is published")
+        .iter()
+        .find(|row| row.entity() == band_entity.to_bits())
+        .expect("the band is on the wire");
+    (row.packsInSight(), row.packClosing())
+}
+
+/// **The heading-for-camp warning ends with the battle.** A pack set off for the camp is published
+/// `packClosing` until the fight ends; the turn the battle resolves and clears its `raid_target`, the
+/// published cohort row reads `false`, and it reads `true` again only when a new roll sets the pack off.
+#[test]
+fn the_closing_warning_ends_the_turn_the_battle_does() {
+    let (mut app, band_entity, band, camp) = arena();
+    app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    seat(&mut app, "wolf", WOLF, camp, 120.0);
+    seat(&mut app, "deer", DEER, camp, 1200.0);
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .iter_mut()
+        .filter(|herd| herd.id == "wolf")
+        .for_each(|herd| herd.raid_target = Some(band));
+    sight(&mut app);
+    assert!(
+        published_watch(&mut app, band_entity).1,
+        "the pack set off: the camp is warned"
+    );
+
+    // The turn's order: the herds move and roll (Logistics), the battle resolves (Population), the
+    // sightings are rebuilt (Visibility).
+    raid_turn(&mut app);
+    assert_eq!(
+        herd(&app, "wolf").raid_target,
+        None,
+        "the battle cleared the target"
+    );
+    sight(&mut app);
+    assert!(
+        !published_watch(&mut app, band_entity).1,
+        "the warning ended with the battle"
+    );
+
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .iter_mut()
+        .filter(|herd| herd.id == "wolf")
+        .for_each(|herd| herd.raid_target = Some(band));
+    sight(&mut app);
+    assert!(
+        published_watch(&mut app, band_entity).1,
+        "a new roll sets the pack off again"
+    );
 }
 
 // --- determinism, checkpoint, save ---------------------------------------------------------------

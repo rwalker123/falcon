@@ -439,6 +439,15 @@ pub struct SpeciesDef {
     /// produce "deers".
     #[serde(default)]
     pub plural: Option<String>,
+    /// **One animal of the species**, lowercase, reading mid-sentence ("grey wolf"). Battle text
+    /// names a pack's animals with it. Optional, defaulting to `display_name`.
+    #[serde(default)]
+    pub animal_name: Option<String>,
+    /// **The animals themselves**, lowercase ("grey wolves"), as battle text counts them ("faced
+    /// 6 grey wolves"); unlike [`SpeciesDef::plural`] it names the animals, not the packs.
+    /// Optional, defaulting to [`SpeciesDef::plural_or_name`].
+    #[serde(default)]
+    pub animal_plural: Option<String>,
     /// **Adjectival form** of the species, lowercase ("*deer* bones"). Optional, defaulting to
     /// `display_name`. Same rationale as [`SpeciesDef::plural`].
     #[serde(default)]
@@ -617,10 +626,32 @@ pub(crate) fn default_tire_rate_pub() -> f32 {
     DEFAULT_TIRE_RATE
 }
 
+/// `text` with its first character upper-cased — a lowercase config name ("grey wolves") opening
+/// a sentence.
+pub fn capitalize_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 impl SpeciesDef {
     /// The species' plural form, falling back to its display name when the table omits one.
     pub fn plural_or_name(&self) -> &str {
         self.plural.as_deref().unwrap_or(&self.display_name)
+    }
+
+    /// One animal of the species, falling back to its display name when the table omits one.
+    pub fn animal_name_or(&self) -> &str {
+        self.animal_name.as_deref().unwrap_or(&self.display_name)
+    }
+
+    /// The animals of the species, falling back to [`SpeciesDef::plural_or_name`].
+    pub fn animal_plural_or(&self) -> &str {
+        self.animal_plural
+            .as_deref()
+            .unwrap_or_else(|| self.plural_or_name())
     }
 
     /// The species' adjectival form, falling back to its display name when the table omits one.

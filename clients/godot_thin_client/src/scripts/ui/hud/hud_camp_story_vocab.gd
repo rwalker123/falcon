@@ -265,6 +265,9 @@ const REPLAY_THEM_FALLBACK := "Their side"
 const REPLAY_LOG_EVENT_SEPARATOR := " "
 const REPLAY_LOG_YOU_BREAK := "Your line breaks."
 const REPLAY_LOG_THEY_BREAK := "Theirs breaks."
+## A pack of animals breaking: "The grey wolves flee."
+const REPLAY_LOG_PACK_FLEE_FORMAT := "The %s flee."
+const REPLAY_LOG_PACK_FLEES_FORMAT := "The %s flees."
 
 const VERDICT_FALLEN := "%s HAS FALLEN"
 const VERDICT_HELD := "%s HELD"
@@ -275,12 +278,18 @@ const VERDICT_WON := "YOU WON THE FIELD"
 const VERDICT_SPARED := "BOTH SIDES BROKE"
 const VERDICT_PENDING := "THE FIGHT GOES ON"
 const WHY_FACED_FORMAT := "Your %s faced %d."
+## The same line when the other side is a pack of animals: "Your 8 militia faced 6 grey wolves."
+const WHY_FACED_PACK_FORMAT := "Your %s faced %d %s."
 const WHY_FORCE_SOLDIERS_FORMAT := "%d soldiers"
 const WHY_FORCE_MILITIA_FORMAT := "%d militia"
 const WHY_FORCE_JOIN := " and "
 const WHY_FORCE_NO_ONE := "camp"
 const WHY_MILITIA_HOME_FORMAT := " The militia stayed home (called: %d)."
 const WHY_THEY_BROKE := " They broke first."
+## The same line when the other side is a pack of animals: " The grey wolves fled."
+const WHY_PACK_FLED_FORMAT := " The %s fled."
+## A pack of animals driven off the camp: "GREY WOLVES DRIVEN OFF".
+const VERDICT_PACK_DRIVEN_OFF_FORMAT := "%s DRIVEN OFF"
 const WHY_YOU_BROKE := " Your line broke."
 const WHY_CAUGHT_UNREADY := " Caught unready: the first round was theirs."
 const WHY_SPARED := " Both sides broke and the camp was spared."
@@ -382,6 +391,8 @@ const LOSS_WOUNDED_FORMAT := "%d wounded"
 const LOSS_SEPARATOR := ", "
 const COST_YOURS_FORMAT := "Yours: %s"
 const COST_THEIRS_FORMAT := "Theirs: %s"
+## A pack of animals' side names them, capitalised: "Grey wolves: 2 dead, 1 wounded".
+const COST_PACK_FORMAT := "%s: %%s"
 ## An ONLOOKER's panel names each side by its people instead of Yours / Theirs: "<People>: 6 dead, 1 wounded".
 const PEOPLE_SIDE_SUFFIX := ": %s"
 const ONLOOKER_TITLE_FORMAT := "Battle: %s and %s"
@@ -639,7 +650,12 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 	var head := VERDICT_PENDING
 	var ink := HudStyle.WARN
 	var won := false
+	var pack := is_pack_attack(battle)
+	var animals := pack_label(battle) if pack else ""
+	var they_broke := WHY_PACK_FLED_FORMAT % animals if pack and animals != "" else WHY_THEY_BROKE
 	var why := WHY_FACED_FORMAT % [force_phrase(mine, militia), theirs]
+	if pack and animals != "":
+		why = WHY_FACED_PACK_FORMAT % [force_phrase(mine, militia), theirs, animals]
 	if outcome == HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CONTINUES
 	elif outcome == HudBattleVocab.OUTCOME_SPARED:
@@ -649,19 +665,21 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 		won = _viewer_prevailed(battle, my_units, taken)
 		head = VERDICT_WON if won else VERDICT_BEATEN
 		ink = HudStyle.HEALTHY if won else HudStyle.DANGER
-		why += WHY_THEY_BROKE if won else WHY_YOU_BROKE
+		why += they_broke if won else WHY_YOU_BROKE
 	elif camp_mine:
 		won = held
 		head = (VERDICT_HELD if held else VERDICT_FALLEN) % camp_name.to_upper()
+		if held and pack and animals != "":
+			head = VERDICT_PACK_DRIVEN_OFF_FORMAT % animals.to_upper()
 		ink = HudStyle.HEALTHY if held else HudStyle.DANGER
-		why += WHY_THEY_BROKE if held else WHY_YOU_BROKE
+		why += they_broke if held else WHY_YOU_BROKE
 		if militia == 0 and not held:
 			why += WHY_MILITIA_HOME_FORMAT % militia_set
 	else:
 		won = taken
 		head = (VERDICT_TOOK if taken else VERDICT_HELD_AGAINST) % camp_name.to_upper()
 		ink = HudStyle.HEALTHY if taken else HudStyle.DANGER
-		why += WHY_THEY_BROKE if taken else WHY_YOU_BROKE
+		why += they_broke if taken else WHY_YOU_BROKE
 	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY, false)) and camp_mine and not is_field \
 			and outcome != HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CAUGHT_UNREADY
@@ -760,6 +778,41 @@ static func cost_line(side_format: String, dead: int, wounded: int) -> String:
 ## The format of a side named by its people (an onlooker's cost lines and replay log): "<People>: %s".
 static func people_format(people: String) -> String:
 	return people.replace("%", "%%") + PEOPLE_SIDE_SUFFIX
+
+## Whether the attacker is a pack of wild animals (the sim's predator herd, any species).
+static func is_pack_attack(battle: Dictionary) -> bool:
+	return String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KIND_KEY, "")) == HudBattleVocab.ATTACKER_KIND_PACK
+
+## How many animals the pack fielded at the start: the `pack` groups' starting strength, summed.
+static func pack_count(battle: Dictionary) -> int:
+	var total := 0
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_PACK:
+			total += roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
+	return total
+
+## The pack's animals in lowercase, from the wire: the one-animal name when `count` is 1, the plural otherwise, the species'
+## display name when the wire sent neither.
+static func pack_name(battle: Dictionary, count: int) -> String:
+	var animal := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_ANIMAL_KEY, ""))
+	var animals := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_ANIMALS_KEY, ""))
+	var named := animal if count == 1 and animal != "" else animals
+	if named == "":
+		named = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
+	return named.to_lower()
+
+## `pack_name` for the pack the battle started with (the count the headline, the title and the sentences agree on).
+static func pack_label(battle: Dictionary) -> String:
+	return pack_name(battle, pack_count(battle))
+
+## The first letter upper-cased, the rest as it is ("grey wolves" -> "Grey wolves").
+static func capitalise_first(text: String) -> String:
+	return text.substr(0, 1).to_upper() + text.substr(1)
+
+## The format of the pack's side in the cost line: "Grey wolves: %s".
+static func pack_side_format(battle: Dictionary) -> String:
+	return COST_PACK_FORMAT % capitalise_first(pack_label(battle)).replace("%", "%%")
 
 ## **THE ONLOOKER'S VERDICT** -- a battle the viewer has no part in, said of the two peoples rather than of "you". The
 ## sides are the camp's people (`you_*` of the tally) against the attacker's. `{head, color, why, outcome, won}` like `verdict`.
@@ -876,12 +929,16 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 
 ## The one-line log of a replay frame: only what HAPPENED that round (a side breaking), `""` when nothing did. The numbers are
 ## the field box's, never repeated here.
-static func frame_log(frame: Dictionary) -> String:
+static func frame_log(frame: Dictionary, battle: Dictionary = {}) -> String:
 	var events: Array = []
 	if bool(frame["you_broke"]):
 		events.append(REPLAY_LOG_YOU_BREAK)
 	if bool(frame["them_broke"]):
-		events.append(REPLAY_LOG_THEY_BREAK)
+		var animals := pack_name(battle, int(frame["them_start"])) if is_pack_attack(battle) else ""
+		if animals == "":
+			events.append(REPLAY_LOG_THEY_BREAK)
+		else:
+			events.append((REPLAY_LOG_PACK_FLEES_FORMAT if int(frame["them_start"]) == 1 else REPLAY_LOG_PACK_FLEE_FORMAT) % animals)
 	return REPLAY_LOG_EVENT_SEPARATOR.join(events)
 
 ## **THE REPLAY AT TIME `t`** (seconds, `0..frames.size() * REPLAY_ROUND_SECONDS`), a pure function of the frames and the

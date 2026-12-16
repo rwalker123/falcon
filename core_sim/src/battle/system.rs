@@ -32,7 +32,7 @@ use crate::components::{
 use crate::creatures_config::CreaturesConfigHandle;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob, WearQuantum};
 use crate::fauna::HerdRegistry;
-use crate::fauna_config::{BattleSuccess, Diet, FaunaConfigHandle, SpeciesDef};
+use crate::fauna_config::{capitalize_first, BattleSuccess, Diet, FaunaConfigHandle, SpeciesDef};
 use crate::graze::GrazeRegistry;
 use crate::movement::MovementGrid;
 use crate::resources::TileRegistry;
@@ -822,7 +822,10 @@ pub fn resolve_battles(
                 CommandEventKind::BattleStarted,
                 faction,
                 band_id,
-                format!("A {} pack attacks the camp", def.display_name),
+                format!(
+                    "{} attack the camp",
+                    capitalize_first(def.animal_plural_or())
+                ),
                 format!(
                     "band={} battle={} army={:.3} militia={:.3} pack={:.3} species={}",
                     band_id.0,
@@ -979,7 +982,7 @@ pub fn resolve_battles(
                 let who = match loss.kind {
                     GroupKind::Army => "The warriors broke".to_string(),
                     GroupKind::Militia => "The militia broke".to_string(),
-                    GroupKind::Pack => format!("The {} pack broke", def.display_name),
+                    GroupKind::Pack => format!("The {} fled", def.animal_plural_or()),
                     GroupKind::Unit => "The attackers broke".to_string(),
                 };
                 event_log.push(line(

@@ -494,7 +494,8 @@ func ingest_events(events_variant: Variant) -> void:
 			_current_turn = tick
 		_append(tick, kind, int(entry.get("faction", -1)), label, detail, seq, "")
 		appended = true
-		if kind == HudEventVocab.KIND_BATTLE_STARTED:
+		# A pack of animals at the camp is held, not asked: it does not take the dock over either.
+		if kind == HudEventVocab.KIND_BATTLE_STARTED and not HudEventVocab.is_pack_battle_started(detail):
 			battle_started = true
 	if appended:
 		_prune()

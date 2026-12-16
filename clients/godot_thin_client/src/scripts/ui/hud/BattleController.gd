@@ -137,8 +137,9 @@ func _take(id: int, battle: Dictionary) -> void:
 	if not had or not log.is_empty() or _is_settled(battle):
 		_closed.erase(id)
 		# An onlooker's battle is held (its mark, its orb row, a click on its hex) but never asked: other peoples' fights
-		# in sight would otherwise take the stage every turn.
-		if not bool(_view(battle)["onlooker"]):
+		# in sight would otherwise take the stage every turn. A pack of wild animals at the viewer's camp is held the same
+		# way: reachable from its mark, its hex and its orb row, never asked (a people's attack still is).
+		if not bool(_view(battle)["onlooker"]) and not HudCampStoryVocab.is_pack_attack(battle):
 			_present(id)
 
 func _is_settled(battle: Dictionary) -> bool:
@@ -164,6 +165,10 @@ func _title_of(id: int) -> String:
 	if bool(sides["onlooker"]):
 		return HudCampStoryVocab.ONLOOKER_TITLE_FORMAT % [sides["people_camp"], sides["people_attacker"]]
 	var camp_name := String(sides["camp_name"])
+	var battle: Dictionary = _battles.get(id, {})
+	if camp_name != "" and HudCampStoryVocab.is_pack_attack(battle) and HudCampStoryVocab.pack_label(battle) != "":
+		return HudStageVocab.TITLE_BATTLE_PACK_FORMAT % [
+			HudCampStoryVocab.capitalise_first(HudCampStoryVocab.pack_label(battle)), camp_name]
 	return HudStageVocab.TITLE_BATTLE_FORMAT % camp_name if camp_name != "" else HudStageVocab.TITLE_BATTLE_FIELD
 
 func _render(id: int) -> void:

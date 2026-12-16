@@ -69,6 +69,8 @@ var _people_camp := ""
 var _people_attacker := ""
 var _my_units: Dictionary = {}
 var _attacker_name := ""
+## The battle as last rendered: the replay log and the cost line read the pack's animals from it.
+var _battle: Dictionary = {}
 var _attacker_unit := 0
 var _field := false
 var _camp_name := ""
@@ -152,6 +154,7 @@ func render(payload: Dictionary) -> void:
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
 	_militia = int(payload.get(PAYLOAD_MILITIA, 0))
 	_camp_id = int(payload.get(PAYLOAD_CAMP_ID, 0))
+	_battle = battle
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
 	_field = String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
@@ -270,9 +273,9 @@ func _apply_time() -> void:
 	for side in [SIDE_YOU, SIDE_THEM]:
 		_apply_side(side, at[side], int(frame[side + "_start"]), landed and bool(frame[side + "_broke"]), done)
 	if done:
-		_log_label.text = HudCampStoryVocab.frame_log(_frames[_frames.size() - 1])
+		_log_label.text = HudCampStoryVocab.frame_log(_frames[_frames.size() - 1], _battle)
 	elif float(at["into"]) > HudCampStoryVocab.REPLAY_LOG_APPEAR_SHARE:
-		_log_label.text = HudCampStoryVocab.frame_log(frame)
+		_log_label.text = HudCampStoryVocab.frame_log(frame, _battle)
 	else:
 		_log_label.text = ""
 	if _slider != null:
@@ -633,6 +636,8 @@ func _set_title_tags(battle: Dictionary) -> void:
 func _side_format(yours: bool) -> String:
 	if _onlooker:
 		return HudCampStoryVocab.people_format(_people_camp if yours else _people_attacker)
+	if not yours and HudCampStoryVocab.is_pack_attack(_battle) and HudCampStoryVocab.pack_label(_battle) != "":
+		return HudCampStoryVocab.pack_side_format(_battle)
 	return HudCampStoryVocab.COST_YOURS_FORMAT if yours else HudCampStoryVocab.COST_THEIRS_FORMAT
 
 ## Whether the viewer may order this group: an onlooker never can, whatever side the group is on.
@@ -675,8 +680,8 @@ func _build_stayed_home_row() -> Control:
 
 # ---- whose group is it -----------------------------------------------------------
 
-## A unit marching on a camp is titled by the camp it fights at; a pack at the viewer's camp keeps the
-## panel's plain title.
+## A unit marching on a camp is titled by the camp it fights at; a pack at the viewer's camp is titled by its animals
+## ("GREY WOLVES AT THE CAMP"), or keeps the panel's plain title when the wire named none.
 func _title_for(battle: Dictionary, camp_name: String) -> String:
 	if _field:
 		return HudBattleVocab.BATTLE_FIELD_TITLE
@@ -684,6 +689,9 @@ func _title_for(battle: Dictionary, camp_name: String) -> String:
 		== HudBattleVocab.ATTACKER_KIND_UNIT
 	if unit_attack and camp_name != "":
 		return HudBattleVocab.BATTLE_TITLE_FORMAT % camp_name.to_upper()
+	var animals := HudCampStoryVocab.pack_label(battle) if HudCampStoryVocab.is_pack_attack(battle) else ""
+	if animals != "":
+		return HudBattleVocab.BATTLE_TITLE_PACK_FORMAT % animals.to_upper()
 	return HudBattleVocab.BATTLE_TITLE
 
 ## Whether the viewer's people fields this group: the camp's army and militia when the camp is the

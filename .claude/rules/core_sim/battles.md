@@ -182,6 +182,15 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   because faction 0 is a real people), `attackerUnit` (0 = none) and `attackerName` (the unit's resolved name, or the
   pack's species display); `attacker` and `species` keep their meaning (herd id or `unit-<id>`; species display).
   `BattleGroupState.unitId` is the unit that fights as the group (0 = none).
+- `BattleState` appends `attackerAnimal` / `attackerAnimals` (state `attacker_animal` / `attacker_animals`): the pack species'
+  `animal_name_or()` / `animal_plural_or()` ("grey wolf" / "grey wolves", lowercase), empty for a unit attacker. Derived from
+  `fauna_config.json` at capture, never saved. Feed labels use the plural: a pack's `BattleStarted` reads "Grey wolves attack
+  the camp", its `BattleGroupBroke` reads "The grey wolves fled", and a unit battle's pack group reads "The pack fled".
+- **The camp's "heading for camp" warning is per pack.** `packClosing` is true while any sighted pack's `closing_band` is the
+  band; `Herd::raid_target` is cleared where the battle ends (`resolve_battles`, Population) before the Visibility sweep
+  rebuilds `SightedPacks`, so the frame after a battle no longer counts the pack that fought. A second pack that has set off
+  for the camp keeps it lit (`battles_playtest`: `far_pack` has a `raid_target`); `tests/emergent_raids.rs`
+  `the_closing_warning_ends_the_turn_the_battle_does` pins the single-pack case on the encoded row.
 - `UnitState` also carries `battle` (the battle the unit is in, 0 = none), `morale` (`1 - loss_share / break_point`
   of its group, clamped `0..=1`; `1` out of battle), `fatigue` (its group's mean tiredness; `0`) and `routed` (its
   group broke), read by `unit_battle_readings` off the same `break_point` the engine breaks on.

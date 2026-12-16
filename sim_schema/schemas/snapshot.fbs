@@ -7314,6 +7314,10 @@ table BattleState {
   // onlooker who does not know the band can still place the battle. Appended last.
   campX:uint = 0;
   campY:uint = 0;
+  // A PACK'S ANIMALS, from the species' fauna config (empty for a unit attacker): one animal ("grey wolf") and the
+  // animals themselves ("grey wolves"), lowercase, for battle text that names them. Appended last.
+  attackerAnimal:string;
+  attackerAnimals:string;
 }
 
 // One round of the turn: its number and every group's ledger after it, in `groups` order.

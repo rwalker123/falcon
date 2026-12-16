@@ -599,6 +599,8 @@
       "keeping": "flesh",
       "display_name": "Grey Wolf Pack",
       "plural": "wolf packs",
+      "animal_name": "grey wolf",
+      "animal_plural": "grey wolves",
       "adjective": "wolf",
       "size_class": "big",
       "migratory": false,

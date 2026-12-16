@@ -31,6 +31,7 @@ func run(harness) -> void:
 	await _battle(camp)
 	await _under_event_bar()
 	await _settled(camp)
+	await _pack(camp)
 	h._hud.battles().close_battle_panel()
 	h._hud.update_battles([])
 	await h._settle()
@@ -180,6 +181,30 @@ func _settled(camp: int) -> void:
 	await h._settle()
 	h._assert_hud("settled: closing the panel closes it", not battles.is_battle_open())
 	# A settled battle is kept for its mark's turns: the harness starts the next chapter from a clean world.
+	battles.reset_world_state()
+
+## **A PACK OF ANIMALS AT THE CAMP IS HELD, NOT ASKED**: no panel opens by itself, and opening it by hand names the animals.
+func _pack(camp: int) -> void:
+	var battles = h._hud.battles()
+	h._hud.update_battles([BattleFx.pack_battle(camp, HudBattleVocab.OUTCOME_CAMP_HELD)])
+	await h._settle()
+	h._assert_hud("pack: the battle is not asked (no panel by itself)", not battles.is_battle_open())
+	h._assert_hud("pack: it is still held (reachable by hand)", battles.reopen(BattleFx.BATTLE_ID))
+	await h._settle()
+	var panel: BattlePanel = battles.battle_panel()
+	h._assert_hud("pack: opening it by hand shows the panel", battles.is_battle_open() and panel != null)
+	var head := panel.find_child("OutcomeLine", true, false) as Label
+	var why := panel.find_child("VerdictWhy", true, false) as Label
+	var cost := panel.find_child("VerdictCost", true, false) as Label
+	h._assert_hud("pack: headline names the animals (%s)" % (head.text if head else "none"),
+		head != null and head.text == "GREY WOLVES DRIVEN OFF")
+	h._assert_hud("pack: faced line names them (%s)" % (why.text if why else "none"),
+		why != null and why.text.contains("faced 9 grey wolves.") and why.text.ends_with("The grey wolves fled."))
+	h._assert_hud("pack: loss line names them (%s)" % (cost.text if cost else "none"),
+		cost != null and cost.text.contains("Grey wolves: "))
+	await h._save("battle_pack")
+	battles.close_battle_panel()
+	await h._settle()
 	battles.reset_world_state()
 
 func _label_with(root: Node, text: String) -> Label:

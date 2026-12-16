@@ -423,10 +423,15 @@ field today; a future tamed wolf→dog would keep its rung's `drift_to_owner`).
     `closing_band` is its `raid_target` when that band is one of the people's own. It is not a unit and never a
     `unit_attack` target. `CommandEventKind::PredatorSighted` (`predator_sighted`, Notable) fires the turn a
     pack enters sight, `PredatorClosing` (`predator_closing`, Alert) the turn a sighted pack first has a
-    `closing_band`; label `<species>: pack sighted|closing at (x, y); D hexes <compass> of <camp>`, detail `herd=
+    `closing_band`; label `<Animals> sighted at (x, y); D hexes <compass> of <camp>` / `<Animals> are heading for <camp> from (x, y); D hexes
+    <compass> of <camp>` (`<Animals>` is the species' `animal_plural`, first letter capitalised: "Grey wolves"), detail `herd=
     species=<key> x= y= band= band_name= distance=`, filed to the people against the camp (`with_band`). The
     client owns the importance rung per kind. Wire: `PopulationCohortState.packsInSight` / `packClosing`
     (`battles.md`). Pinned by `tests/emergent_raids.rs`, `tests/battle_camp.rs`, `tests/watched_ground.rs`.
+- **A species names its animals** (`SpeciesDef.animal_name` / `animal_plural`, both optional lowercase strings, `animal_name_or()` /
+  `animal_plural_or()`; the fallbacks are `display_name` and `plural_or_name()`). Battle and sighting text count a pack's animals
+  with them ("grey wolf" / "grey wolves", `fauna_config.rs::capitalize_first` for a sentence start); `plural` ("wolf packs") stays the
+  Telling's noun and is not used for them. Every rule keys on the attacker being a pack, never on a species.
 - **`fixed`** (pen) — pinned at `corralled_at`, no roam, no heading arrow.
 
 Movement is **deterministic under rollback** — a per-herd/​per-turn `SmallRng` seeded from `map_seed ^

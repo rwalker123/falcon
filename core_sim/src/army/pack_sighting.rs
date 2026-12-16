@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::sighting::compass_word;
 use crate::components::{BandId, BandName, PopulationCohort, ResidentBand, Tile};
 use crate::fauna::HerdRegistry;
-use crate::fauna_config::{Diet, FaunaConfigHandle};
+use crate::fauna_config::{capitalize_first, Diet, FaunaConfigHandle};
 use crate::grid_utils::hex_distance_wrapped;
 use crate::orders::{FactionId, FactionRegistry};
 use crate::resources::{
@@ -121,13 +121,17 @@ pub fn advance_pack_sightings(
                     })
                     .copied()
             };
+            let animals = fauna
+                .species_by_display(&herd.species)
+                .map(|def| capitalize_first(def.animal_plural_or()))
+                .unwrap_or_else(|| herd.species.clone());
             if previous.is_none() {
                 events.push(pack_event(
                     CommandEventKind::PredatorSighted,
                     tick.0,
                     people,
                     herd,
-                    key,
+                    (key, &animals),
                     nearest(),
                     (width, wrap),
                 ));
@@ -138,7 +142,7 @@ pub fn advance_pack_sightings(
                     tick.0,
                     people,
                     herd,
-                    key,
+                    (key, &animals),
                     closing_camp,
                     (width, wrap),
                 ));
@@ -159,16 +163,22 @@ fn pack_event(
     tick: u64,
     people: FactionId,
     herd: &crate::fauna::Herd,
-    species_key: &str,
+    (species_key, animals): (&str, &str),
     camp: Option<&Camp>,
     (width, wrap): (u32, bool),
 ) -> CommandEventEntry {
     let pos = herd.current_pos;
-    let verb = match kind {
-        CommandEventKind::PredatorClosing => "closing",
-        _ => "sighted",
+    let closing = kind == CommandEventKind::PredatorClosing;
+    let mut label = match (closing, camp) {
+        (true, Some((_, name, ..))) => {
+            format!(
+                "{animals} are heading for {name} from ({}, {})",
+                pos.x, pos.y
+            )
+        }
+        (true, None) => format!("{animals} are heading for camp from ({}, {})", pos.x, pos.y),
+        (false, _) => format!("{animals} sighted at ({}, {})", pos.x, pos.y),
     };
-    let mut label = format!("{}: pack {verb} at ({}, {})", herd.species, pos.x, pos.y);
     let mut detail = format!(
         "herd={} species={species_key} x={} y={}",
         herd.id, pos.x, pos.y

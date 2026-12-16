@@ -232,6 +232,11 @@ const BATTLE_FIELD_X_KEY := "field_x"
 const BATTLE_FIELD_Y_KEY := "field_y"
 const SITE_FIELD := "field"
 const ATTACKER_KIND_UNIT := "unit"
+## `attacker_kind` of a wild-animal pack: the sim's predator herd, whatever its species (never named by species here).
+const ATTACKER_KIND_PACK := "pack"
+## `attacker_animal` / `attacker_animals`: the pack species' one-animal name and plural, lowercase ("grey wolf" / "grey wolves"); empty for a unit.
+const BATTLE_ATTACKER_ANIMAL_KEY := "attacker_animal"
+const BATTLE_ATTACKER_ANIMALS_KEY := "attacker_animals"
 
 const OUTCOME_ONGOING := ""
 const OUTCOME_CAMP_HELD := "camp_held"
@@ -305,6 +310,8 @@ const TOE_ROW_SEPARATION := 3
 const BATTLE_TITLE := "BATTLE AT THE CAMP"
 ## A battle against a people's camp is titled by the camp, whoever marched.
 const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
+## A pack of animals at the viewer's camp titles the panel by the animals: "GREY WOLVES AT THE CAMP".
+const BATTLE_TITLE_PACK_FORMAT := "%s AT THE CAMP"
 const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
 ## The sim's per-group `strength` (soldiers times their Readiness-weighted Strength), summed into a side's strength in the field box.
 const GROUP_STRENGTH_KEY := "strength"
