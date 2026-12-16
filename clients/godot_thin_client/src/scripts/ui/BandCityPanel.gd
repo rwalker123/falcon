@@ -35,12 +35,11 @@ class_name BandCityPanel
 ## while a band's page stays abreast. That is why the layout is DECLARED BEFORE the zones are built —
 ## see `set_zone_layout`.
 ##
-## There is deliberately **no ScrollContainer anywhere in this panel except the
-## parties zone's list** — the design is no-scroll (the work zone pages itself
-## against `work_zone_size()`), because a scroll whose content height reached the
-## panel would silently reintroduce content-dependent sizing. The one exception
-## declares a fixed minimum and so reaches nothing; see
-## `BandPanelController.build_parties_zone`.
+## **THE PAGE SCROLLS AS ONE, and nothing inside it has a scroller.** Every zone's content is a column of
+## BLOCKS placed along the dock's long axis: the narrow shell (side dock) stacks them top to bottom in ONE
+## vertical `PageScroll`; the wide shell (bottom dock) flows each zone's blocks column-major into fixed-width
+## `FlowColumns` at the strip's height, zones in order left to right, in ONE horizontal `PageScroll`. The
+## strip's height is still fixed (`PANEL_HEIGHT_WIDE`), so the reservation never follows content.
 ##
 ## All geometry/typography flows from named constants + `HudStyle` (no magic
 ## numbers, one visual-language source).
@@ -56,12 +55,9 @@ const PANEL_WIDTH := 440.0
 ## Cross-axis size of the expanded panel when docked T/B. Fixed, so a content edit never moves the
 ## reservation. It is the BODY's budget: `_horizontal_panel_height()` adds whatever the active shell spends
 ## on its own chrome (the narrow shell's tab bar) before clamping to `MAX_WIDE_HEIGHT_FRACTION`, so both
-## shells hand their zones the same box. It is the one-column budget: a two-column flank needs far less
-## stacking room, so `_horizontal_panel_height()` picks `PANEL_HEIGHT_WIDE_TWO_COLUMN` there instead,
-## declared below beside the column cap it keys off. 418 is MEASURED against the whole `band_panel_preview`
-## matrix (nothing clips at any dock or viewport in it) and stays above `PANEL_HEIGHT_WIDE_TWO_COLUMN`
-## (335), so that function's `maxf` resolves to it at both column counts. The box it hands the zones stays
-## under `HudWorkVocab.BAND_ZONE_TALL_MIN_HEIGHT` (420), so a one-column flank stays COMPACT.
+## shells hand their zones the same box. It is also the STRIP HEIGHT every flow column is laid out at
+## (`zone_size`), so the reserved strip never depends on what a page holds. 418 is MEASURED against the whole
+## `band_panel_preview` matrix.
 const PANEL_HEIGHT_WIDE := 418.0
 ## FLOOR on the cross-axis size when collapsed to a thin rail (both orientations) — the rail is at
 ## least this thin, and thicker when its own chrome needs more (`_collapsed_cross_axis_size`).
@@ -136,21 +132,6 @@ const PANEL_CHROME_H := 2.0 * (float(PANEL_CONTENT_MARGIN_H) + PANEL_BORDER_WIDT
 ## two are independent: the band column is the wide shell's flank, `PANEL_WIDTH` the narrow shell's strip.
 ## 380 is also `ZONE_WORK_MIN_WIDTH`'s value, which it matches in kind, not by derivation.
 const ZONE_BAND_WIDTH := 380.0
-## The most columns the BAND flank will lay its blocks out across on a horizontal dock.
-##
-## **GROW THE LONG AXIS, NEVER THE RESERVED ONE.** The panel reserves its CROSS axis — width on a
-## vertical dock, height on a horizontal one — so growth along the reserved axis re-emits
-## `reservation_changed`, re-insets `MapView` and invalidates its cache, which is the map flicker the
-## fixed cross-axis size exists to prevent. Growth along the LONG axis costs nothing. A horizontal
-## dock therefore spends a wide monitor on band COLUMNS rather than on a taller strip. It does NOT buy
-## the strip's height back — see `PANEL_HEIGHT_WIDE` for the two constraints that turned out to pin
-## that, neither of them this flank.
-##
-## **TWO, because the split is AUTHORED** (`BandPanelController.build_band_zone`): the blocks are
-## heterogeneous — a wrapped vitals label, two composition bars, a row of role cards — so a generic
-## reflow produces nonsense, and a third column would need a third authored split with nothing
-## measured to put in it. Measured at 380px on the SHORT tier: vitals 52, PEOPLE 58, WORKFORCE 139.
-const BAND_ZONE_MAX_COLUMNS := 2
 ## **THE PARTIES ZONE IS 354 WIDE, A MEASURED CEILING AND NOT A DERIVATION.** It was the narrow shell's zone
 ## width (the strip less the card chrome) while that strip was 380, and it is no longer tied to the strip:
 ## it is the width that keeps the wide shell's work board at TWO columns, and the four-rung compose picker
@@ -166,8 +147,8 @@ const ZONE_PARTY_WIDTH := 354.0
 ## stacked column (chart, then detail) so it needs no more.
 const ZONE_ARMY_WIDTH := 354.0
 ## The NARROWEST the WORK zone may be for the wide shell to be worth choosing: one readable board
-## column. MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` (380) — the width below which `_work_board_capacity`
-## clamps to a single column, and a single column crammed into less than that clips its row labels.
+## column. MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` (380): a column crammed into less than that clips its
+## row labels.
 ## Kept here rather than read from Hud — the panel must not depend on its content's internals — but
 ## this and `ZONE_WORK_MAX_WIDTH` are a PAIR with Hud's column consts: change the board's column
 ## width or cap and change both of these with it.
@@ -177,10 +158,6 @@ const ZONE_WORK_MIN_WIDTH := 380.0
 ## rather than read from Hud — the panel must not depend on its content's internals — but the two are
 ## a PAIR: change the board's column cap and change this with it (and `ZONE_WORK_MIN_WIDTH` with it).
 const ZONE_WORK_MAX_WIDTH := 1520.0
-## The most board columns the work zone will ever draw — the pair above stated as a count, since since
-## issue #377 the card's width is built UP from a column count rather than clamped DOWN from a width.
-## Derived, so it cannot drift from the two widths it comes from.
-const WORK_MAX_COLUMNS := int(ZONE_WORK_MAX_WIDTH / ZONE_WORK_MIN_WIDTH)
 ## Hairline separator drawn between adjacent zones in the wide shell.
 const ZONE_SEPARATOR_THICKNESS := 1.0
 ## Gap either side of a zone separator, so the hairline is not flush against zone content.
@@ -190,55 +167,6 @@ const ZONE_SEPARATION := 12
 ## (`_rail_span()`), so the rail's gutter costs the same as any inter-zone gutter by construction
 ## rather than by a matching pair of literals.
 const RAIL_SEPARATOR_SPAN := ZONE_SEPARATOR_THICKNESS + 2.0 * float(ZONE_SEPARATION)
-## The tallest content a **TWO-column** band flank has to hold: its CHARTED split (vitals + outlook |
-## PEOPLE + WORKFORCE) at the TALL tier, measured **263px** on `band_panel_band_columns_two_charted`.
-##
-## **MEASURED, never derived.** The authored splits' separations and label wrapping differ per
-## grouping, so the flank's height does not decompose by subtracting a block from another split's
-## total — both attempts to predict one from the other came out ~12px wrong. Re-measure all four
-## candidates (`BandPanelController.build_band_zone`) before moving it.
-const BAND_ZONE_TWO_COLUMN_EXTENT := 263.0
-## The slack the two-column body budget carries over that extent. **A measurement tolerance, not
-## padding**: 263 is a laid-out extent off float rects summed through nine block separations, and a
-## budget set to exactly it would fail `band_panel_preview._assert_zone_content_fits` on sub-pixel
-## drift in any one of them. Stated as one `ZONE_SEPARATION` — the smallest unit of vertical air this
-## panel already spends — rather than as a fresh number of its own.
-const BAND_ZONE_TWO_COLUMN_SLACK := float(ZONE_SEPARATION)
-## What a horizontal strip spends before a zone sees its box: the header row plus the card's own
-## vertical chrome (`_interior_size`'s `chrome_v` = 2 × (`PANEL_CONTENT_MARGIN_V` +
-## `PANEL_BORDER_WIDTH`) = 22, and a 38px header). **The header is PURE CHROME** — two text rows
-## beside fixed icon controls — which is what lets its height be a constant here at all, and it is
-## the same 60px `PANEL_HEIGHT_WIDE`'s 360 already spends to hand its zones a 300px box.
-const HORIZONTAL_BODY_CHROME := 60.0
-## **THE BODY'S BUDGET WHEN THE BAND FLANK HAS TWO COLUMNS**, chosen by `_horizontal_panel_height()`.
-##
-## **STILL CONTENT-INDEPENDENT, which is the only reason it may exist.** The selector is
-## `band_zone_columns()`, a function of the viewport, the dock edge, the rail's declared span and the
-## lateral bounds — not one term is content — so the strip's height stays off the snapshot's critical
-## path, exactly as `_shell_chrome_height()`'s geometric term does. A budget that tracked what the
-## band HOLDS would re-emit `reservation_changed` → `MapView.set_reserved_inset` on every `+` press,
-## which is the map flicker the fixed cross-axis size exists to prevent.
-##
-## **DERIVED FROM WHAT THE ZONES NEED AT TWO COLUMNS, never a round number.** The saving is unlocked by
-## the parties LIST learning to scroll (`BandPanelController.build_parties_zone`). The binding zone is
-## the band flank (`BAND_ZONE_TWO_COLUMN_EXTENT`); the parties zone's fixed chrome is well under it, and
-## the work zone pages its board, so a shorter box costs it board rows. `_body_budget()` takes the MAX of
-## the two budgets so the work zone is never handed less than the one-column floor.
-##
-## **A ONE-column horizontal dock keeps `PANEL_HEIGHT_WIDE` EXACTLY**, and must: its flank still
-## stacks 299px into the 300px box, and a flat lower budget would slice it. Top docks are one column
-## (the lateral bounds cost them 704px of span), so no top-dock frame moves.
-##
-## **THE FLOOR IS THE PARKED CHROME STACK, and it is asserted rather than assumed.** On a BOTTOM dock
-## `DockRowController._required_height()` — the nav cluster + the turn cluster + `RAIL_SLOT_SEPARATION`
-## + the card's chrome, **322px measured** — is the strip below which the reflow gate DECLINES,
-## `BottomBar` keeps the minimap and orb, and issue #324's whole dock-row reflow silently un-does
-## itself. And it does not merely un-do: the gate FEEDS BACK, because a declined park restores the
-## HUD's lateral bounds, which costs the span, which drops the flank to one column, which restores the
-## 360 strip, which parks again. `band_panel_preview._assert_parked_chrome_margin` pins the margin on
-## a two-column bottom dock, and `_assert_band_columns_converge` is what would catch the oscillation.
-const PANEL_HEIGHT_WIDE_TWO_COLUMN := BAND_ZONE_TWO_COLUMN_EXTENT + BAND_ZONE_TWO_COLUMN_SLACK \
-	+ HORIZONTAL_BODY_CHROME
 ## Safety net so a short window can never let the T/B strip eat the screen: the reserved wide-dock
 ## height is the body budget clamped to this fraction of the window height.
 const MAX_WIDE_HEIGHT_FRACTION := 0.6
@@ -275,22 +203,6 @@ const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_T
 const ZONE_SPEC_KEY := "key"
 const ZONE_SPEC_LABEL := "label"
 const ZONE_SPEC_WIDTH := "width"
-## **HOW MANY COLUMNS OF `ZONE_SPEC_WIDTH` THIS ZONE MAY LAY ITS BLOCKS OUT ACROSS**, when the row can
-## pay for them. Absent means ONE, so every zone that has never asked is bit-identical to before.
-##
-## **A DECLARED WIDTH IS A BASE, NOT AN EXTENT — that is the whole of how a variable-width zone fits
-## the ordered-list model.** `ZONE_SPEC_WIDTH` stays the width of ONE readable column and is what
-## `wide_shell_min_width()` sums, because the threshold asks the minimum the shell needs to be worth
-## choosing; `_zone_span()` multiplies it by what `zone_columns()` GRANTED and is what every width
-## reader takes. Writing the granted extent into the spec instead would put a function of the card's
-## own span inside the sum the shell test reads, i.e. a cycle.
-##
-## **THE CAP IS THE SUBJECT'S TO DECLARE, because the SPLIT IS AUTHORED.** A band's `band` zone
-## declares `BAND_ZONE_MAX_COLUMNS` and `BandPanelController.build_band_zone` authors a two-way split
-## to fill it; the faction page's `band` zone is `FactionRollup`'s, which authors none, so it declares
-## nothing and stays at one — a widened flank with a one-column builder in it renders half a box of
-## blank card, which is the emptiness the widening exists to remove rather than move.
-const ZONE_SPEC_MAX_COLUMNS := "max_columns"
 ## **A ZONE THAT EXISTS ONLY IN THE NARROW SHELL** — a tab there, and NOTHING in the wide shell: no
 ## host, no separator, no term in `wide_shell_min_width()`, `_fixed_zone_span()` or
 ## `_wide_separator_span()`. Absent means `false`, so every zone that has never asked is unchanged.
@@ -302,11 +214,15 @@ const ZONE_SPEC_MAX_COLUMNS := "max_columns"
 ## the SUBJECT's call, since only it knows what its zones hold. Every wide-shell reader walks
 ## `_wide_layout()`, never `_zone_layout`, so the exclusion is one filter rather than five checks.
 const ZONE_SPEC_NARROW_ONLY := "narrow_only"
-## What an undeclared `ZONE_SPEC_MAX_COLUMNS` means, and the floor `zone_columns()` clamps to.
-const ZONE_COLUMNS_MIN := 1
+## **A FLOW ZONE** (`true` on a layout descriptor): the zone's content is a column of BLOCKS (its top-level children), not a
+## box-sized tree. The wide shell flows those blocks column-major into `FlowColumns` at the strip's height and the whole
+## page scrolls sideways as ONE; the narrow shell stacks the same blocks in a single vertical scroll. A flow zone owns no
+## scroll of its own.
+const ZONE_SPEC_FLOW := "flow"
+## Frames after a re-render during which the carried scroll offset is re-applied as the content's extent settles.
+const CARRY_SETTLE_FRAMES := 3
 ## A zone whose wide-shell width is `ZONE_WIDTH_EXPAND` takes whatever the fixed flanks leave. Exactly
-## one zone in a layout should carry it — the work board, whose column count is what the card's width
-## is built up from (`set_work_columns`).
+## one zone in a layout should carry it — the work board, which takes the readable column the flanks leave.
 const ZONE_WIDTH_EXPAND := 0.0
 ## The BOOTSTRAP layout, standing until the first subject declares one. It exists so the panel has a
 ## sane geometry (hosts, card width, shell threshold) from `_build` — before any controller has
@@ -314,10 +230,9 @@ const ZONE_WIDTH_EXPAND := 0.0
 ## subject has spoken (`_update_body_visibility` gates it on `_band_present`, which only `set_zones`
 ## turns on), and a default word here would be a second home for a label the subject already owns.
 const DEFAULT_ZONE_LAYOUT: Array[Dictionary] = [
-	{ZONE_SPEC_KEY: ZONE_BAND, ZONE_SPEC_LABEL: "", ZONE_SPEC_WIDTH: ZONE_BAND_WIDTH,
-		ZONE_SPEC_MAX_COLUMNS: BAND_ZONE_MAX_COLUMNS},
-	{ZONE_SPEC_KEY: ZONE_WORK, ZONE_SPEC_LABEL: "", ZONE_SPEC_WIDTH: ZONE_WIDTH_EXPAND},
-	{ZONE_SPEC_KEY: ZONE_PARTIES, ZONE_SPEC_LABEL: "", ZONE_SPEC_WIDTH: ZONE_PARTY_WIDTH},
+	{ZONE_SPEC_KEY: ZONE_BAND, ZONE_SPEC_LABEL: "", ZONE_SPEC_WIDTH: ZONE_BAND_WIDTH, ZONE_SPEC_FLOW: true},
+	{ZONE_SPEC_KEY: ZONE_WORK, ZONE_SPEC_LABEL: "", ZONE_SPEC_WIDTH: ZONE_WIDTH_EXPAND, ZONE_SPEC_FLOW: true},
+	{ZONE_SPEC_KEY: ZONE_PARTIES, ZONE_SPEC_LABEL: "", ZONE_SPEC_WIDTH: ZONE_PARTY_WIDTH, ZONE_SPEC_FLOW: true},
 ]
 ## The tab a fresh session opens on: work is the zone the player acts in.
 const DEFAULT_TAB := ZONE_WORK
@@ -622,13 +537,18 @@ var _rail_turn_width: float = 0.0
 ## row entirely and both are 0.
 var _bound_leading: float = 0.0
 var _bound_trailing: float = 0.0
-## How many columns the WORK board wants, DECLARED by `BandPanelController` (`set_work_columns`). It is
-## what the card's wide-shell width is built from. Seeded at the maximum so the first layout pass — which
-## happens before any controller has counted anything — draws the widest card rather than a one-column
-## sliver that then jumps wider.
-var _work_columns: int = WORK_MAX_COLUMNS
 var _body_host: VBoxContainer
 var _wide_shell: HBoxContainer
+## The ONE scroll of the wide shell: horizontal only, holding every zone side by side (`_wide_shell`).
+var _wide_scroll: ScrollContainer
+## The ONE scroll of the narrow shell for a flow zone: vertical only, inside `_narrow_zone_host`.
+var _narrow_scroll: ScrollContainer
+## The page the scroll offset belongs to (`set_page_key`), and the offsets carried across a re-render of that same page:
+## `x` along the bottom dock's scroll, `y` down the side dock's.
+var _page_key: String = ""
+var _carried_offset: Vector2i = Vector2i.ZERO
+var _carry_pending: bool = false
+var _flows: Dictionary = {}   # zone:StringName -> FlowColumns (a flow zone's wide-shell blocks)
 var _wide_zone_hosts: Dictionary = {}   # zone:StringName -> Control (a plain, clipping zone host)
 var _narrow_shell: VBoxContainer
 var _tab_bar: HBoxContainer
@@ -655,9 +575,6 @@ var _subject_jumpable: bool = true
 var _tab_buttons: Dictionary = {}   # zone:StringName -> Control (the tab cell)
 ## The last `work_zone_size()` reported, so `zones_resized` fires on a real change only.
 var _last_work_zone_size: Vector2 = Vector2.ZERO
-## The last `band_zone_columns()` reported, beside it — see `_notify_zones_resized` for why the work
-## box alone is not enough of a trigger.
-var _last_band_columns: int = 0
 var _dock_cells: Dictionary = {}   # edge:int -> Button
 
 func _ready() -> void:
@@ -729,8 +646,8 @@ func set_cycler(index: int, count: int) -> void:
 ## against `zone_size()`, which the flip moves. A subject that built its zones first and declared the
 ## layout second would page a board against the previous subject's shell.
 ##
-## **IT REFRESHES THE CACHED ZONE SIZE SILENTLY — no `zones_resized`** — which is `set_work_columns`'
-## contract for the same reason: the caller is the controller at the START of a render and is about to
+## **IT REFRESHES THE CACHED ZONE SIZE SILENTLY — no `zones_resized`** — for the reason a render's
+## own caller must not re-enter it: the caller is the controller at the START of a render and is about to
 ## build every zone against the new box, and emitting would re-enter that render from inside itself.
 ##
 ## A repeat declaration early-outs, so a band-to-band cycle costs one Array compare.
@@ -784,6 +701,7 @@ func set_zones(contents: Dictionary) -> void:
 		_rebuild_tab_bar()   # which zones exist can move `_effective_tab`, hence the highlight
 	_reparent_zones()
 	_update_body_visibility()
+	_restore_page_scroll()
 
 ## The box a ZONE's content may fill, in canvas px — the zone's INTERIOR, after the panel's own
 ## chrome (card border + content margins + header, and in the narrow shell the tab bar). Purely a
@@ -804,16 +722,18 @@ func zone_size(zone: StringName) -> Vector2:
 	# ride the subject row and `_header_height()` has already counted them.
 	var body_height: float = maxf(interior.y - _header_height() - _action_bar_height(), 0.0)
 	if not _shell_is_wide():
-		return Vector2(interior.x, maxf(body_height - _tab_bar_height(), 0.0))
+		return Vector2(maxf(interior.x - (_vertical_scrollbar_width() if _zone_is_flow(zone) else 0.0), 0.0),
+			maxf(body_height - _tab_bar_height(), 0.0))
 	# A FIXED zone's width is its declared column times however many columns it was GRANTED, so this is
 	# also the answer for the band flank once it widens — there is no second accessor for that.
+	if _zone_is_flow(zone):
+		return Vector2(_flow_column_width(zone), maxf(body_height - _page_scrollbar_height(), 0.0))
 	var fixed := _zone_fixed_width(zone)
 	if fixed > 0.0:
 		return Vector2(fixed, body_height)
-	# The card is built UP from the declared column count (issue #377), so its interior is the fixed
-	# flanks + the separators + the board — no cap to clamp against, and this comes back as exactly
-	# `_work_columns × ZONE_WORK_MIN_WIDTH`. The `max` still guards the clamped-card case, where a
-	# window narrower than the content leaves less than the flanks alone want.
+	# The board takes what the fixed flanks and the separators leave of the card's interior. The `max`
+	# guards the clamped-card case, where a window narrower than the content leaves less than the
+	# flanks alone want.
 	return Vector2(maxf(interior.x - _fixed_zone_span() - _wide_separator_span(), 0.0), body_height)
 
 ## **WHICH SHELL THE PANEL IS DRAWING RIGHT NOW** — the same test `zone_size()` and the reparenting
@@ -923,15 +843,73 @@ func set_band_present(present: bool) -> void:
 		_empty_state.visible = not present
 	_update_body_visibility()
 
+## **NAME THE PAGE THE ZONES ABOUT TO BE HANDED BELONG TO.** The page's ONE scroll keeps its offset across a re-render of the
+## same page (a snapshot redraws it every turn) and starts at the top on a different one.
+func set_page_key(key: String) -> void:
+	if key == _page_key:
+		return
+	_page_key = key
+	_carried_offset = Vector2i.ZERO
+	# The live scrolls too: `set_zones` captures their offset before it re-fills them, so a page change that left them where
+	# the last page was would carry that offset onto this one.
+	if _wide_scroll != null:
+		_wide_scroll.scroll_horizontal = 0
+	if _narrow_scroll != null:
+		_narrow_scroll.scroll_vertical = 0
+
+## Read the live offsets, so the next `set_zones` can put them back.
+func _capture_page_scroll() -> void:
+	if _wide_scroll == null or _narrow_scroll == null:
+		return
+	if _wide_scroll.visible:
+		_carried_offset.x = _wide_scroll.scroll_horizontal
+	if _narrow_scroll.visible:
+		_carried_offset.y = _narrow_scroll.scroll_vertical
+
+## Put the carried offsets back. A scroll clamps an offset to its content's extent, which is not laid out yet when the zones
+## have just been parented, so the offset is re-applied each time the scrollbar's range changes until it holds.
+func _restore_page_scroll() -> void:
+	_apply_page_scroll(_wide_scroll.get_h_scroll_bar(), true)
+	_apply_page_scroll(_narrow_scroll.get_v_scroll_bar(), false)
+	_carry_pending = true
+	for _frame in range(CARRY_SETTLE_FRAMES):
+		await get_tree().process_frame
+	_carry_pending = false
+
+func _apply_page_scroll(bar: ScrollBar, horizontal: bool) -> void:
+	var want := _carried_offset.x if horizontal else _carried_offset.y
+	if want <= 0:
+		return
+	var scroll: ScrollContainer = _wide_scroll if horizontal else _narrow_scroll
+	if horizontal:
+		scroll.scroll_horizontal = want
+	else:
+		scroll.scroll_vertical = want
+	if bar.has_meta("carry_hooked"):
+		return
+	bar.set_meta("carry_hooked", true)
+	bar.changed.connect(func() -> void:
+		var target := _carried_offset.x if horizontal else _carried_offset.y
+		if _carry_pending and target > 0:
+			if horizontal:
+				scroll.scroll_horizontal = target
+			else:
+				scroll.scroll_vertical = target)
+
 ## Free (and detach) the zone contents from the previous render. Ownership is unambiguous: the panel
 ## owns exactly what it was last handed, and drops it here before taking the next set.
 func _free_zones() -> void:
+	_capture_page_scroll()
 	for key in _zones:
 		var zone_variant: Variant = _zones[key]
 		if zone_variant is Node:
 			_detach(zone_variant)
 			(zone_variant as Node).queue_free()
 	_zones.clear()
+	for flow in _flows.values():
+		for block in (flow as FlowColumns).get_children():
+			(flow as FlowColumns).remove_child(block)
+			block.queue_free()
 
 ## Dock the panel to an edge (a Godot SIDE_* const). Re-anchors, persists, and
 ## re-emits the reservation so the map + HUD reflow.
@@ -1094,7 +1072,15 @@ func _build() -> void:
 	_wide_shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_wide_shell.add_theme_constant_override("separation", ZONE_SEPARATION)
 	_wide_shell.visible = false
-	_body_host.add_child(_wide_shell)
+	_wide_scroll = ScrollContainer.new()
+	_wide_scroll.name = "PageScroll"
+	_wide_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wide_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_wide_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_wide_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_wide_scroll.visible = false
+	_body_host.add_child(_wide_scroll)
+	_wide_scroll.add_child(_wide_shell)
 	_rebuild_wide_shell()
 
 	# NARROW shell: a tab bar directly under the header + exactly one zone filling the rest.
@@ -1111,6 +1097,13 @@ func _build() -> void:
 	_narrow_shell.add_child(_tab_bar)
 	_narrow_zone_host = _make_zone_host("NarrowZoneHost", 0.0)
 	_narrow_shell.add_child(_narrow_zone_host)
+	_narrow_scroll = ScrollContainer.new()
+	_narrow_scroll.name = "PageScroll"
+	_narrow_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_narrow_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_narrow_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_narrow_scroll.visible = false
+	_narrow_zone_host.add_child(_narrow_scroll)
 	_rebuild_tab_bar()
 
 	# The accent seam sits on the map-facing edge, above the card fill.
@@ -1781,21 +1774,19 @@ func _relayout_body() -> void:
 	_body_is_wide = _shell_is_wide()
 	if _body_is_wide != was_wide:
 		_rebuild_tab_bar()
-	# A multi-column zone's host width is not a constant — it is its declared column times the count
-	# `zone_columns()` grants — so every FIXED host's pinned minimum is re-declared on each layout pass
-	# rather than only at `_build`. A single-column zone re-declares the same number it already had, so
-	# this is a no-op for the parties and knowledge flanks.
+	# Every FIXED host's pinned minimum is re-declared on each layout pass rather than only at `_build`,
+	# so a zone whose spec width changes with the subject is followed.
 	for spec in _wide_layout():
 		var host: Control = _wide_zone_hosts.get(StringName(spec.get(ZONE_SPEC_KEY, &"")))
-		if host != null and _spec_width(spec) > 0.0:
+		if host != null and _spec_width(spec) > 0.0 and not bool(spec.get(ZONE_SPEC_FLOW, false)):
 			host.custom_minimum_size.x = _zone_span(spec)
 	_reparent_zones()
 	_update_body_visibility()
 
 ## What the wide shell's separators + their gaps cost its interior width: **ONE `RAIL_SEPARATOR_SPAN`
 ## per GAP between adjacent columns**, so the term follows the live zone list instead of being pinned
-## at the two gaps three zones happen to have. Shared by the threshold, `_card_width`,
-## `_affordable_work_columns` and `zone_size`, so none of them can disagree about how much width the
+## at the two gaps three zones happen to have. Shared by the threshold, `_card_width`
+## and `zone_size`, so none of them can disagree about how much width the
 ## chrome eats.
 func _wide_separator_span() -> float:
 	return float(maxi(_wide_layout().size() - 1, 0)) * RAIL_SEPARATOR_SPAN
@@ -1822,6 +1813,10 @@ func _wide_separator_span() -> float:
 ## THIS — so folding the grant in would make the threshold call the count that calls the threshold. It
 ## is also the right answer on its own terms: this is the MINIMUM the shell needs to be worth
 ## choosing, and one band column is exactly that minimum.
+##
+## **STILL READ, by three callers, and that is why it stays**: `_shell_is_wide()` (the narrow/wide choice),
+## `_rail_split()` (the chrome rail's split gate) and `affords_wide_shell_with_bounds()` (the HUD's strip fork). It is no
+## longer a card-width driver: the card takes the whole span.
 func wide_shell_min_width() -> float:
 	var span := _wide_separator_span() + PANEL_CHROME_H
 	for spec in _wide_layout():
@@ -1947,80 +1942,13 @@ func affords_wide_shell_with_bounds(leading: float, trailing: float, rail_width:
 ## How wide the CARD draws. A vertical dock is the fixed strip; a horizontal one is exactly what its
 ## content needs, which is what stops a bottom dock spanning an ultrawide.
 ##
-## **The wide shell's width is DECLARED, not measured** — the flanks are fixed, and the work board's
-## column count arrives through `set_work_columns` from the controller that knows how many sources
-## there are. That direction is the `set_rail_width` contract again, and it is what keeps this
-## acyclic: the SHELL is still chosen from the room the strip has (`_shell_is_wide`), never from the
-## card, so nothing here can feed back into the choice that produced it.
-##
-## The narrow shell takes the whole available strip: it is reached only when there is too little room
-## for the declared zones abreast, i.e. exactly when there is nothing to give back.
+## **EVERY PAGE IS A FLOW PAGE, so the card takes the whole available span** and the page scrolls sideways
+## as ONE when its zones' columns outrun it. Nothing here follows content, which is what keeps this acyclic:
+## the SHELL is chosen from the room the strip has (`_shell_is_wide`), never from the card.
 func _card_width() -> float:
 	if _is_vertical_edge(_dock_edge):
 		return PANEL_WIDTH
-	var available: float = _available_card_span()
-	if not _shell_is_wide():
-		return available
-	var work: float = float(clampi(_work_columns, 1, WORK_MAX_COLUMNS)) * ZONE_WORK_MIN_WIDTH
-	return _fixed_zone_span() + work + _wide_separator_span() + PANEL_CHROME_H
-
-## Declare how many columns the WORK board wants — the count `BandPanelController` derives from its
-## source list and the zone's HEIGHT. The panel then draws a card exactly that wide.
-##
-## **DECLARED, never measured here**, the `set_rail_width` contract: the controller owns the sources, so
-## the controller counts them. It is also what keeps the handshake ACYCLIC — the column count follows
-## from the zone's height and the source count, neither of which depends on the width this sets. A
-## repeat declaration early-outs, so the `zones_resized` → repage → declare loop settles in one pass.
-##
-## It can NEVER re-emit `reservation_changed`: the reservation is the CROSS axis, and this spends the
-## long one.
-##
-## **AND IT MUST NOT EMIT `zones_resized` EITHER**, which is the one non-obvious part. The caller is the
-## controller in the middle of BUILDING the board, and `zones_resized` is what makes it re-page — so
-## emitting here would re-enter `_fill_work_zone` from inside itself. It is also unnecessary: the
-## controller already holds the column count (it is the call's return value) and is about to fill the
-## resized host with exactly that many columns. So the cached size is refreshed SILENTLY, which both
-## breaks the loop and stops the next genuine resize firing a spurious re-page against a stale value.
-## **It RETURNS the count it actually applied, and the caller must build to that** — a want is not a
-## grant. The board can ask for four columns on a band with 34 sources while the strip can only pay for
-## one (a narrow side dock, or the wide shell at its own minimum width), and a board built to the want
-## rather than the grant overflows its zone by ~190px in a side dock and ~725px at the shell
-## threshold — silently, since the zone hosts CLIP.
-func set_work_columns(columns: int) -> int:
-	var want := clampi(columns, 1, WORK_MAX_COLUMNS)
-	want = maxi(mini(want, _affordable_work_columns()), 1)
-	if want != _work_columns:
-		_work_columns = want
-		_apply_dock_layout()
-		_last_work_zone_size = work_zone_size()
-	return _work_columns
-
-## How many board columns the strip can pay for RIGHT NOW — the cap `set_work_columns` applies to a
-## declaration, published so the controller can weigh two candidate layouts against the same number
-## instead of declaring twice to find out what it would be cut to.
-##
-## **It does NOT invert the declare direction.** This is GEOMETRY — the strip, the dock edge, the
-## shell, the lateral bounds — none of which depend on the source count, exactly like `work_zone_size()`
-## which the controller already reads. The controller still owns "how many columns do I want"; this only
-## says what a want above the affordance would become.
-func work_columns_affordable() -> int:
-	return _affordable_work_columns()
-
-## The most board columns the STRIP can pay for, whatever the source count wants. The card grows to fit
-## its content, but only up to the room it actually has — past that the board has to page instead.
-##
-## The narrow shell hands its ONE zone the whole interior, so the question there is simply how many
-## readable columns that interior holds. The wide shell has to pay for both flanks and the separators
-## out of the same strip first, and the chrome cluster before any of it.
-func _affordable_work_columns() -> int:
-	if not _shell_is_wide():
-		return maxi(int(_interior_size().x / ZONE_WORK_MIN_WIDTH), 1)
-	# `_available_card_span()`, not the raw strip: the HUD columns a top dock must keep clear of come off
-	# the card's room BEFORE the board gets any of it, so counting columns against the whole row builds a
-	# board the clamped card cannot hold — measured as 135px of it hanging out of a clipping zone host.
-	var room: float = _available_card_span() - PANEL_CHROME_H - _fixed_zone_span() \
-		- _wide_separator_span()
-	return maxi(int(room / ZONE_WORK_MIN_WIDTH), 1)
+	return _available_card_span()
 
 ## True when the panel is wide enough for the LIVE zone list side by side. A WIDTH test, never a
 ## dock-edge test — see `wide_shell_min_width()`.
@@ -2066,20 +1994,12 @@ func _panel_width_extent() -> float:
 ## strip eat the screen.
 ##
 ## **THE SHELL TERM IS THE FIX FOR A ZONE SLICED BY THE STRIP'S OWN TAB BAR.** `PANEL_HEIGHT_WIDE` is
-## the budget the zones' content is tuned against — the band zone's SHORT tier reads 299px of the
-## 300px box a wide horizontal dock offers — and it was spent as a FLAT strip height, so the narrow
-## shell paid for its tab bar out of the zone: measured, a 265px box for content that needs 273
-## (`band_panel_scale_bottom`), which the `clip_contents` zone host then sliced with no scrollbar and
-## no affordance. On a BOTTOM dock that cut lands at the window's own edge, which is what makes it
-## read as the panel "running off the bottom of the screen" rather than as a clipped zone.
+## the height the zones' blocks flow into — and it was spent as a FLAT strip height, so the narrow
+## shell paid for its tab bar out of the zone's box. On a BOTTOM dock that cut lands at the window's
+## own edge, which reads as the panel "running off the bottom of the screen".
 ##
 ## It is deliberately NOT a scale question — the narrow shell is reached at `ui_scale` 1.0 in a window
-## under ~1511px too, and paid the same 35px there. The two shells now hand their zones the SAME box,
-## which is the only arrangement under which one set of tier thresholds can be right for both.
-##
-## **AND THE COLUMN TERM IS THE SAME ARGUMENT AGAIN.** `_body_budget()` picks the budget from
-## `band_zone_columns()`, which is as purely geometric as `_shell_chrome_height()` is — so the strip
-## can get shorter when the flank widens without the height ever becoming a function of content.
+## under ~1511px too, and paid the same 35px there. The two shells hand their zones the SAME box.
 ##
 ## **THE ACTION BAR IS NOT A TERM HERE, AND ITS ABSENCE IS THE POINT.** A horizontal dock mounts the
 ## registered actions on the SUBJECT ROW, so the bar is hidden and measures 0 — the strip reads the
@@ -2087,68 +2007,8 @@ func _panel_width_extent() -> float:
 ## plus the active shell's chrome. Height is the axis this dock reserves off the map, so a row of
 ## glyphs charged here would be map given up for chrome the subject row had width to carry.
 func _horizontal_panel_height() -> float:
-	return minf(_body_budget() + _shell_chrome_height(),
+	return minf(PANEL_HEIGHT_WIDE + _shell_chrome_height(),
 		_viewport_size().y * MAX_WIDE_HEIGHT_FRACTION)
-
-## The body budget for the CURRENT flank layout: a two-column flank stacks its blocks side by side and
-## needs a shorter box than the one-column stack does, so it may take `PANEL_HEIGHT_WIDE_TWO_COLUMN`.
-##
-## **AT THE CURRENT NUMBERS THE TWO-COLUMN BRANCH IS INERT** (329 against 440) and this always answers
-## `PANEL_HEIGHT_WIDE`. It is written as a MAX rather than deleted because the branch is a live
-## derivation whose terms move — `BAND_ZONE_TWO_COLUMN_EXTENT` is re-measured whenever the flank's
-## blocks change — and the max is what makes it unable to come back as a REGRESSION rather than as a
-## saving. **Do not "simplify" it to the constant**: that would delete the guard along with the branch.
-##
-## **BOTH TERMS ARE GEOMETRIC, so the flicker invariant is untouched.** `band_zone_columns()` reads the
-## span, the dock edge, the rail and the lateral bounds and nothing else, and `PANEL_HEIGHT_WIDE` is a
-## constant — a max over two content-independent numbers is content-independent, so the strip's height
-## still cannot become a function of what the band holds.
-##
-## A vertical dock and the narrow shell both answer ONE column by construction, so neither is touched.
-func _body_budget() -> float:
-	if band_zone_columns() > 1:
-		return maxf(PANEL_HEIGHT_WIDE_TWO_COLUMN, PANEL_HEIGHT_WIDE)
-	return PANEL_HEIGHT_WIDE
-
-## How many columns of its DECLARED width a zone lays its blocks out across, capped by the
-## `ZONE_SPEC_MAX_COLUMNS` its subject declared (see that const for why the cap is the subject's).
-##
-## **PURELY GEOMETRIC — what the span AFFORDS, never what the content holds.** That is the whole
-## safety argument. Every term below is a function of the viewport, the dock edge, the rail's declared
-## span and the lateral bounds; not one of them is content, so the strip's height (which keys off this)
-## stays content-independent and the reservation cannot move when the player edits the band. A count
-## that grew with the roster would put `MapView`'s inset on the snapshot's critical path — the flicker
-## bug the fixed cross-axis size exists to prevent.
-##
-## The room measured is what is left AFTER EVERY OTHER declared zone is paid at ONE column: the wide
-## shell exists to give the work board a readable column, so a second band column is only affordable
-## once the parties flank (and, on the faction page, knowledge) and one `ZONE_WORK_MIN_WIDTH` are
-## already covered. `_affordable_work_columns()`'s idiom, one flank over.
-##
-## **THAT SUM IS `wide_shell_min_width()` LESS THIS ZONE'S OWN COLUMN, never a hand-listed pair of
-## flanks** — which is what makes the count correct for a four-zone page without a second formula, and
-## what stops the two drifting the way the retired `WIDE_SEPARATOR_SPAN` pair did.
-##
-## ONE on a vertical dock and one in the narrow shell, both by construction: those layouts hand a zone
-## a single strip-width column, which is what `PANEL_WIDTH` means. ONE also for any zone that declared
-## no `ZONE_SPEC_MAX_COLUMNS`, and for the EXPANDING zone, which spends the row's remainder rather than
-## a count of columns (`set_work_columns`).
-func zone_columns(zone: StringName) -> int:
-	var spec := _spec_for(zone)
-	var cap: int = maxi(int(spec.get(ZONE_SPEC_MAX_COLUMNS, ZONE_COLUMNS_MIN)), ZONE_COLUMNS_MIN)
-	var column: float = _spec_width(spec)
-	if cap <= ZONE_COLUMNS_MIN or column <= 0.0:
-		return ZONE_COLUMNS_MIN
-	if _is_vertical_edge(_dock_edge) or not _shell_is_wide():
-		return ZONE_COLUMNS_MIN
-	var room: float = _available_card_span() - (wide_shell_min_width() - column)
-	return clampi(int(room / column), ZONE_COLUMNS_MIN, cap)
-
-## How many `ZONE_BAND_WIDTH` columns the BAND flank lays its blocks out across — a NAMED reader of the
-## generic answer above, kept because `BandPanelController.build_band_zone` authors its split against
-## this one zone and `_body_budget()` keys the strip's height off it.
-func band_zone_columns() -> int:
-	return zone_columns(ZONE_BAND)
 
 ## What the ACTIVE shell spends on the strip's CROSS axis before any zone sees the box. The wide shell
 ## spends none — its separators are vertical hairlines, paid out of the width — while the narrow shell
@@ -2160,8 +2020,7 @@ func _shell_chrome_height() -> float:
 
 ## The card's INTERIOR box — what the card DRAWS AT, less the border and the content margins it draws
 ## with (`panel_card_stylebox`). Chrome only; never content.
-## `work_zone_size()` and `_affordable_work_columns()` read this, so both follow the card's width with no
-## edit of their own.
+## `work_zone_size()` reads this, so it follows the card's width with no edit of its own.
 func _interior_size() -> Vector2:
 	var chrome_v := 2.0 * (PANEL_CONTENT_MARGIN_V + PANEL_BORDER_WIDTH)
 	# The WIDTH comes off the CARD, not the strip (issue #377): the card no longer spans a horizontal
@@ -2208,6 +2067,9 @@ func _reparent_zones() -> void:
 		if not (zone_variant is Control):
 			continue
 		var control: Control = zone_variant
+		if _zone_is_flow(zone):
+			_place_flow_zone(zone, control)
+			continue
 		var host: Control = null
 		if _body_is_wide:
 			host = _wide_zone_hosts.get(zone)
@@ -2221,12 +2083,95 @@ func _reparent_zones() -> void:
 			host.add_child(control)
 		# The host is a plain Control, so the zone content anchors itself to fill it.
 		control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sync_flow_geometry()
+	if _narrow_scroll != null:
+		_narrow_scroll.visible = not _body_is_wide and _zone_is_flow(_effective_tab()) \
+			and _zones.get(_effective_tab()) is Control
+
+## **PLACE A FLOW ZONE'S BLOCKS.** The zone Control the caller handed in is a column whose top-level children are the
+## blocks. In the wide shell they move into the zone's `FlowColumns`; in the narrow shell they are stacked in that Control,
+## which sits in the one vertical scroll. A zone that is not on screen keeps its blocks wherever they were.
+func _place_flow_zone(zone: StringName, control: Control) -> void:
+	if _body_is_wide:
+		var flow: FlowColumns = _flows.get(zone)
+		if flow == null:
+			_detach(control)
+			return
+		_move_blocks(control, flow)
+		# The page's handles (`tribe_page`, `city_page`, ...) ride the zone Control, which the flow replaces.
+		for meta_key in control.get_meta_list():
+			flow.set_meta(meta_key, control.get_meta(meta_key))
+		_detach(control)
+		return
+	if zone != _effective_tab():
+		_detach(control)
+		return
+	var carried: FlowColumns = _flows.get(zone)
+	if carried != null:
+		_move_blocks(carried, control)
+	if control.get_parent() != _narrow_scroll:
+		_detach(control)
+		_narrow_scroll.add_child(control)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	control.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+
+## **WHERE A FLOW ZONE'S BLOCKS LIVE RIGHT NOW**, for a builder that refills them in place: the zone's `FlowColumns` on the wide
+## shell, the zone Control itself on the narrow one. `fallback` is answered when the zone is not mounted.
+func block_host(zone: StringName, fallback: Control) -> Control:
+	if _body_is_wide:
+		var flow: FlowColumns = _flows.get(zone)
+		return flow if flow != null else fallback
+	var control: Variant = _zones.get(zone)
+	return control as Control if control is Control else fallback
+
+func _move_blocks(from: Node, to: Node) -> void:
+	for block in from.get_children():
+		from.remove_child(block)
+		to.add_child(block)
+
+func _zone_is_flow(zone: StringName) -> bool:
+	return bool(_spec_for(zone).get(ZONE_SPEC_FLOW, false))
+
+## True when every zone the wide shell lays out is a flow zone, so the card takes the whole strip and the page scrolls.
+func _page_is_flow() -> bool:
+	var wide := _wide_layout()
+	if wide.is_empty():
+		return false
+	for spec in wide:
+		if not bool(spec.get(ZONE_SPEC_FLOW, false)):
+			return false
+	return true
+
+## One flow column's width: the zone's declared width, or one work column for the expanding zone.
+func _flow_column_width(zone: StringName) -> float:
+	var width := _spec_width(_spec_for(zone))
+	return width if width > 0.0 else ZONE_WORK_MIN_WIDTH
+
+func _page_scrollbar_height() -> float:
+	if _wide_scroll == null:
+		return 0.0
+	return _wide_scroll.get_h_scroll_bar().get_combined_minimum_size().y
+
+func _vertical_scrollbar_width() -> float:
+	if _narrow_scroll == null:
+		return 0.0
+	return _narrow_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+
+## Hand every flow its column width and the strip's height, both pure geometry (never content).
+func _sync_flow_geometry() -> void:
+	for zone in _flows:
+		var flow: FlowColumns = _flows[zone]
+		flow.column_width = _flow_column_width(zone)
+		flow.strip_height = zone_size(zone).y if _body_is_wide else 0.0
+		flow.block_separation = float(HudWorkVocab.ZONE_BLOCK_SEPARATION)
+		flow.column_separation = float(ZONE_SEPARATION)
 
 ## Show the active shell when a band is present, else neither (the empty-state placeholder shows
 ## instead). Collapse is handled separately by `_refresh_collapse_state` hiding the whole `_body_host`.
 func _update_body_visibility() -> void:
 	if _wide_shell != null:
 		_wide_shell.visible = _band_present and _body_is_wide
+		_wide_scroll.visible = _band_present and _body_is_wide
 	if _narrow_shell != null:
 		_narrow_shell.visible = _band_present and not _body_is_wide
 
@@ -2246,12 +2191,16 @@ func _rebuild_wide_shell() -> void:
 		_wide_shell.remove_child(child)
 		child.queue_free()
 	_wide_zone_hosts.clear()
+	_flows.clear()
 	var wide := _wide_layout()
 	for i in range(wide.size()):
 		if i > 0:
 			_wide_shell.add_child(_make_zone_separator())
 		var zone := StringName(wide[i].get(ZONE_SPEC_KEY, &""))
-		_wide_zone_hosts[zone] = _add_wide_zone_host(zone, _spec_width(wide[i]))
+		if bool(wide[i].get(ZONE_SPEC_FLOW, false)):
+			_wide_zone_hosts[zone] = _add_flow_zone_host(zone)
+		else:
+			_wide_zone_hosts[zone] = _add_wide_zone_host(zone, _spec_width(wide[i]))
 
 ## **THE LAYOUT THE WIDE SHELL LAYS OUT** — the live layout less every `ZONE_SPEC_NARROW_ONLY` zone.
 ## Every wide-shell reader (the hosts, the separators, the threshold, the fixed-flank span) walks this
@@ -2281,7 +2230,7 @@ func _zone_order() -> Array[StringName]:
 
 ## A descriptor's ONE-column wide-shell width: its declared flank, or `ZONE_WIDTH_EXPAND` for the
 ## expanding zone. **The BASE, not the extent** — `_zone_span()` below is what the zone actually
-## spends; see `ZONE_SPEC_MAX_COLUMNS` for why the two are separate.
+## spends.
 func _spec_width(spec: Dictionary) -> float:
 	return maxf(float(spec.get(ZONE_SPEC_WIDTH, ZONE_WIDTH_EXPAND)), 0.0)
 
@@ -2293,15 +2242,11 @@ func _spec_for(zone: StringName) -> Dictionary:
 			return spec
 	return {}
 
-## What ONE fixed zone actually spends of the row: its declared column times the count `zone_columns()`
-## granted it. **The ONE definition**, so `_card_width`, `zone_size` and `_affordable_work_columns`
-## cannot disagree about how wide a widened flank is — exactly as `_wide_separator_span()` is the one
+## What ONE fixed zone actually spends of the row: its declared column width. **The ONE definition**, so
+## `zone_size` and `_fixed_zone_span` cannot disagree about how wide a widened flank is — exactly as `_wide_separator_span()` is the one
 ## definition of what the separators cost. The expanding zone answers `ZONE_WIDTH_EXPAND` unchanged.
 func _zone_span(spec: Dictionary) -> float:
-	var column := _spec_width(spec)
-	if column <= 0.0:
-		return ZONE_WIDTH_EXPAND
-	return column * float(zone_columns(StringName(spec.get(ZONE_SPEC_KEY, &""))))
+	return _spec_width(spec)
 
 ## One zone's FIXED wide-shell width, or `ZONE_WIDTH_EXPAND` if it is the expanding one (or absent).
 func _zone_fixed_width(zone: StringName) -> float:
@@ -2314,6 +2259,20 @@ func _fixed_zone_span() -> float:
 	for spec in _wide_layout():
 		span += _zone_span(spec)
 	return span
+
+## A flow zone's wide-shell slot: a container that is exactly as wide as its `FlowColumns` needs (so the page grows with
+## its content and scrolls), and as tall as the strip. It never clips.
+func _add_flow_zone_host(zone: StringName) -> Control:
+	var slot := MarginContainer.new()
+	slot.name = "Zone_%s" % String(zone)
+	slot.size_flags_horizontal = Control.SIZE_FILL
+	slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var flow := FlowColumns.new()
+	flow.name = "Flow_%s" % String(zone)
+	slot.add_child(flow)
+	_flows[zone] = flow
+	_wide_shell.add_child(slot)
+	return slot
 
 ## One wide-shell zone column. `fixed_width > 0` pins the column (band / parties / knowledge);
 ## `ZONE_WIDTH_EXPAND` makes it the expanding one (work).
@@ -2512,29 +2471,9 @@ func _rail_lead_width() -> float:
 ## the wide shell, the wide→narrow flip width is UNMOVED by this feature.
 ##
 ## **IT IS THE SHELL'S MINIMUM, NOT `_card_width()`'s CURRENT ANSWER, AND THAT IS DELIBERATE.** The
-## declared card width follows the work board's column count, so gating on it would move the minimap to
-## the other end of the screen when a band gains a source. The minimum is geometric and per-subject
-## (it is a sum over the live zone list), so the arrangement changes only when the WINDOW or the SUBJECT
-## does.
-##
-## ⛔ **AND IT DELIBERATELY DOES NOT TRY TO PROTECT THE BOARD'S COLUMN COUNT, WHICH WAS TRIED AND
-## REMOVED.** The original rejection's real complaint was that two gutters "pushed the band zone
-## inward", so the obvious stronger gate is to cost both arrangements in BOARD COLUMNS and split only
-## where the count is unchanged. It cannot be written honestly here. The columns a span affords depend
-## on `_fixed_zone_span()`, which is the flanks at their CURRENT column counts — and
-## `_zone_span()` → `zone_columns()` → `_shell_is_wide()` → `_available_card_span()` → `_rail_span()`
-## is this verdict again (measured, as a 1000-frame stack overflow on the first bottom dock of the run).
-## Restating it through `wide_shell_min_width()` compiles and terminates but silently answers a
-## DIFFERENT question — that sum is the flanks at ONE column each, so on the wide docks where the band
-## flank has two it over-counts the room by 380 and the gate never fires.
-##
-## **So the cost is REAL, MEASURED AND ACCEPTED rather than gated away**: on a 3440 bottom dock with 34
-## sources and a two-column band flank, the extra span costs the work board one of its four columns
-## (`band_panel_dockrow_ultrawide`, zone 1522 → 1142), against 648px of open map still beside the card.
-## Every narrower dock is unaffected — the flank is one column there and the split is refused long
-## before the board is squeezed. A gate that could see the flank's real width would need the settled
-## layout's span cached from the previous pass, and a verdict that reads the previous pass is the
-## oscillation `band_panel_preview._assert_band_columns_converge` exists to catch.
+## card width is the whole available span, which itself depends on this verdict, so gating on it would
+## be circular. The minimum is geometric and per-subject (a sum over the live zone list), so the
+## arrangement changes only when the WINDOW or the SUBJECT does.
 ##
 ## Acyclic by construction: every term is the viewport, the two declared cluster widths and the lateral
 ## bounds. It must not read `_available_card_span()`, which is defined in terms of `_rail_span()` and
@@ -2716,12 +2655,11 @@ func _on_viewport_resized() -> void:
 ## growing while the board keeps taking the rest, so a span change can hold `work_zone_size()` fixed
 ## across a count change, and the band zone would then keep a split authored for the other layout.
 func _notify_zones_resized() -> void:
+	_sync_flow_geometry()
 	var size := work_zone_size()
-	var columns := band_zone_columns()
-	if size.is_equal_approx(_last_work_zone_size) and columns == _last_band_columns:
+	if size.is_equal_approx(_last_work_zone_size):
 		return
 	_last_work_zone_size = size
-	_last_band_columns = columns
 	zones_resized.emit()
 
 ## The current window (viewport) size, the basis for the panel's long-axis extent + the height clamp.

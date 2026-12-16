@@ -1138,15 +1138,6 @@ arithmetic** — the `deposits` rows are fog-filtered, and that rule is unchange
 **The hint rides the TITLE's own hover** rather than the mark's: the mark is conditional, and a calm
 band would otherwise have nowhere to read what this pool does.
 
-**ITS HEIGHT IS `WORKINGS_ROSTER_HEAD_HEIGHT` = 22.0px, MEASURED — re-measured on the drawn head once
-the overflow DOOR joined the stepper on it.** `HudWidgets.zone_head` declares 20 as a MINIMUM and an
-`HBoxContainer` grows to its tallest child, so the controls the head carries set the row. The block's height is
-resolved once and reserved ahead of the board, so nothing in the zone's arithmetic learns about the
-head separately.
-`_assert_workings_roster_head` ends in `_assert_zone_head_reserves`, which prints reserved beside drawn
-against `WORKINGS_ROSTER_HEAD_HEIGHT` itself — which is what makes the constant a measurement rather
-than a guess, and what makes the const, not this paragraph, the figure of record.
-
 **`HudWidgets.zone_head` gained a trailing `title_tooltip`** for it, the way `readout_tooltip` was
 added: the readout Label is built only where a readout is stated, so a head whose readout is a
 CONDITIONAL mark would lose its hover on exactly the calm band that most needs the words.

@@ -754,6 +754,13 @@ func _drive_warrior_verbs() -> void:
 	_record("unit_attack", attack, MAIN_SCRIPT.format_unit_order(attack))
 	if not MAIN_SCRIPT.format_unit_order({"faction": 0, "verb": HudArmyVocab.VERB_ATTACK, "unit": 5}).is_empty():
 		_fail("unit_attack: a line was built with no army to attack")
+	# `unit_station <f> <unit> <band>` (band id 0 is a real band), and its refusal without a band.
+	for station_band in [0, 31]:
+		var station := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_STATION, "unit": 5,
+			HudArmyVocab.PAYLOAD_BAND: station_band}
+		_record("unit_station", station, MAIN_SCRIPT.format_unit_order(station))
+	if not MAIN_SCRIPT.format_unit_order({"faction": 0, "verb": HudArmyVocab.VERB_STATION, "unit": 5}).is_empty():
+		_fail("unit_station: a line was built with no band to stand at")
 	# `war_party <f> <band> <count> <target_band>` and `... unit=<enemy_unit>`: exactly one target.
 	var party_band := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
 		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3, HudArmyVocab.PAYLOAD_TARGET: 31}
@@ -1573,6 +1580,8 @@ const EXPECTED_KINDS := {
 	"battle_order": 6,
 	# The sighted-army chase.
 	"unit_attack": 1,
+	# The order of battle's Station…: band 0, then another band.
+	"unit_station": 2,
 	# The war party at a band, then at a sighted army (`unit=`).
 	"war_party": 2,
 }

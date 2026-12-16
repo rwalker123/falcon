@@ -240,7 +240,7 @@ fn create_crisis_overlay_annotations<'a>(
         .iter()
         .map(|annotation| {
             let path = builder.create_vector(&annotation.path);
-            let label = builder.create_string(&annotation.label);
+            let label = builder.shared_string(&annotation.label);
             fb::CrisisOverlayAnnotationState::create(
                 builder,
                 &fb::CrisisOverlayAnnotationStateArgs {

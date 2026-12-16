@@ -82,6 +82,7 @@ fn groups_to_array(
         // The unit's own name and people on a Unit group (empty / 0 on an army or militia group).
         let _ = dict.insert("unit_name", group.unitName().unwrap_or_default());
         let _ = dict.insert("unit_faction", i64::from(group.unitFaction()));
+        let _ = dict.insert("strength", i64::from(group.strength()));
         let _ = dict.insert("contingents", &contingents_to_array(group.contingents()));
         array.push(&dict.to_variant());
     }
@@ -222,15 +223,27 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));
         // Warriors of this unit out of the fight while they heal: they still hold a place on the row.
         let _ = dict.insert("wounded", i64::from(unit.wounded()));
+        // Strength (soldiers on the roll, weapon-weighted) and Readiness (fit share x freshness, with its word).
+        let _ = dict.insert("strength", i64::from(unit.strength()));
+        let _ = dict.insert("readiness", f64::from(unit.readiness()));
+        let _ = dict.insert("readiness_word", unit.readinessWord().unwrap_or_default());
+        let _ = dict.insert("near_breaking", unit.nearBreaking());
+        // Where a Squad stands (`has_station`; band id 0 is real), the band it is walking to (0 = not walking) and
+        // the turns left. A container leaves all three 0: the client folds its leaves.
+        let _ = dict.insert("station_band", unit.stationBand() as i64);
+        let _ = dict.insert("has_station", unit.hasStation());
+        let _ = dict.insert("walking_to", unit.walkingTo() as i64);
+        let _ = dict.insert("walk_turns_left", i64::from(unit.walkTurnsLeft()));
         array.push(&dict.to_variant());
     }
     array
 }
 
-/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next,
+/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next, battles_per_size,
 /// guard_cap_tribe, guard_cap_city, ladder}` (caps are ladder indices; `ladder` is every
 /// word of the people's naming ladder, an Array of String, index = level) -- what the viewer's people
-/// has learned of unit sizes (`next_word` empty at the top of its ladder).
+/// has learned of unit sizes (`next_word` empty at the top of its ladder; `battles_per_size` is the
+/// battles each size takes to learn).
 pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let _ = dict.insert("learned_level", i64::from(learning.learnedLevel()));
@@ -238,8 +251,23 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     let _ = dict.insert("next_word", learning.nextWord().unwrap_or_default());
     let _ = dict.insert("battles_fought", i64::from(learning.battlesFought()));
     let _ = dict.insert("battles_to_next", i64::from(learning.battlesToNext()));
+    let _ = dict.insert("battles_per_size", i64::from(learning.battlesPerSize()));
     let _ = dict.insert("guard_cap_tribe", i64::from(learning.guardCapTribe()));
     let _ = dict.insert("guard_cap_city", i64::from(learning.guardCapCity()));
+    let _ = dict.insert(
+        "intel_weapons_tiles",
+        i64::from(learning.intelWeaponsTiles()),
+    );
+    let _ = dict.insert(
+        "intel_wounded_tiles",
+        i64::from(learning.intelWoundedTiles()),
+    );
+    let _ = dict.insert("readiness_fresh_at", f64::from(learning.readinessFreshAt()));
+    let _ = dict.insert("readiness_worn_at", f64::from(learning.readinessWornAt()));
+    let _ = dict.insert(
+        "near_breaking_morale",
+        f64::from(learning.nearBreakingMorale()),
+    );
     let ladder = learning
         .ladder()
         .map(crate::dict::strings_to_variant_array)
@@ -248,7 +276,7 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     dict
 }
 
-/// `[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn, ..., relief: [{unit, arrives_in_turns, in_time}]}]` -- the other peoples' armies the
+/// `[{unit, faction, unit_name, people_name, x, y, size_low, size_high, certainty, weapons.., first_seen_turn}]` -- the other peoples' armies the
 /// viewer's people has sighted ("Sighting is a decision"), a whole-section replace on both paths.
 pub(crate) fn sighted_to_array(
     list: Vector<'_, ForwardsUOffset<fb::SightedArmyState<'_>>>,
@@ -262,7 +290,6 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("people_name", army.peopleName().unwrap_or_default());
         let _ = dict.insert("x", i64::from(army.x()));
         let _ = dict.insert("y", i64::from(army.y()));
-        let _ = dict.insert("size", i64::from(army.size()));
         let _ = dict.insert("first_seen_turn", army.firstSeenTurn() as i64);
         let _ = dict.insert("level", i64::from(army.level()));
         let _ = dict.insert("level_word", army.levelWord().unwrap_or_default());
@@ -281,17 +308,81 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("turns_to_reach", i64::from(army.turnsToReach()));
         // What was sighted: "army" or "scouts" (an enemy recon party following an army).
         let _ = dict.insert("kind", army.kind().unwrap_or_default());
-        // When each of the viewer's units a `unit_attack` would send arrives; only for an army at one of the
-        // viewer's camps' gates, empty otherwise.
-        let mut relief = VarArray::new();
-        for eta in army.relief().into_iter().flatten() {
-            let mut row = VarDictionary::new();
-            let _ = row.insert("unit", eta.unit() as i64);
-            let _ = row.insert("arrives_in_turns", i64::from(eta.arrivesInTurns()));
-            let _ = row.insert("in_time", eta.inTime());
-            relief.push(&row.to_variant());
-        }
-        let _ = dict.insert("relief", &relief);
+        // What scouting has learned ("What a sighting tells"): the count range, the certainty, and each
+        // fact with its own has-flag and the turn it was last read.
+        let _ = dict.insert("size_low", i64::from(army.sizeLow()));
+        let _ = dict.insert("size_high", i64::from(army.sizeHigh()));
+        let _ = dict.insert("certainty", f64::from(army.certainty()));
+        let _ = dict.insert("weapons", &sighted_weapons_to_array(army.weapons()));
+        let _ = dict.insert("has_weapons", army.hasWeapons());
+        let _ = dict.insert("weapons_seen_turn", army.weaponsSeenTurn() as i64);
+        let _ = dict.insert("wounded", i64::from(army.wounded()));
+        let _ = dict.insert("has_wounded", army.hasWounded());
+        let _ = dict.insert("wounded_seen_turn", army.woundedSeenTurn() as i64);
+        let _ = dict.insert("followed_turns", i64::from(army.followedTurns()));
+        let _ = dict.insert("has_stance", army.hasStance());
+        let _ = dict.insert("defence_share", f64::from(army.defenceShare()));
+        let _ = dict.insert("has_front", army.hasFront());
+        let _ = dict.insert("front_order", army.frontOrder().unwrap_or_default());
+        let _ = dict.insert("has_pursue", army.hasPursue());
+        let _ = dict.insert("pursue", army.pursue());
+        let _ = dict.insert("orders_seen_turn", army.ordersSeenTurn() as i64);
+        // Strength range (weapons seen), Readiness (within the wounded range) and the chain of command (once made out).
+        let _ = dict.insert("has_strength", army.hasStrength());
+        let _ = dict.insert("strength_low", i64::from(army.strengthLow()));
+        let _ = dict.insert("strength_high", i64::from(army.strengthHigh()));
+        let _ = dict.insert("has_readiness", army.hasReadiness());
+        let _ = dict.insert("readiness", f64::from(army.readiness()));
+        let _ = dict.insert("readiness_word", army.readinessWord().unwrap_or_default());
+        let _ = dict.insert("fatigue", f64::from(army.fatigue()));
+        let _ = dict.insert("made_out", army.madeOut());
+        let _ = dict.insert("chain", &sighted_chain_to_array(army.chain()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{unit, name, level, level_word}]` -- the units above a sighted army, parent first.
+fn sighted_chain_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::SightedLeaderState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for leader in list.into_iter().flatten() {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("unit", leader.unit() as i64);
+        let _ = dict.insert("name", leader.name().unwrap_or_default());
+        let _ = dict.insert("level", i64::from(leader.level()));
+        let _ = dict.insert("level_word", leader.levelWord().unwrap_or_default());
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{item, name, count}]` -- the weapons a sighted army was read carrying.
+fn sighted_weapons_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::SightedWeaponState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for weapon in list.into_iter().flatten() {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("item", weapon.item().unwrap_or_default());
+        let _ = dict.insert("name", weapon.name().unwrap_or_default());
+        let _ = dict.insert("count", i64::from(weapon.count()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{from_band, to_band, turns}]` -- the turns a Squad takes to walk between two member bands of a guard's tribe.
+pub(crate) fn station_walks_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::StationWalkState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("from_band", row.fromBand() as i64);
+        let _ = dict.insert("to_band", row.toBand() as i64);
+        let _ = dict.insert("turns", i64::from(row.turns()));
         array.push(&dict.to_variant());
     }
     array

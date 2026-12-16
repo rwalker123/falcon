@@ -7,6 +7,7 @@ use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
 use crate::dict::battles::{
     army_learning_to_dict, army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
+    station_walks_to_array,
 };
 use crate::dict::campaign::{
     campaign_profiles_to_array, command_events_to_array, faction_names_to_array,
@@ -908,6 +909,10 @@ fn decode_delta_against(
     // The viewer's camps an enemy unit holds: its own whole-section replace (absent = unchanged).
     if let Some(rows) = delta.army().and_then(|s| s.occupations()) {
         frame.insert_changed("occupations", &occupations_to_array(rows));
+    }
+    // The walks between a guard's member bands: its own whole-section replace (absent = unchanged).
+    if let Some(rows) = delta.army().and_then(|s| s.stationWalks()) {
+        frame.insert_changed("station_walks", &station_walks_to_array(rows));
     }
     // What the viewer's people has learned of unit sizes: absent = unchanged.
     if let Some(learning) = delta.army().and_then(|s| s.learning()) {

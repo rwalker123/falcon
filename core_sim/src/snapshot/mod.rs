@@ -42,7 +42,7 @@ use sim_runtime::{
 
 use sim_runtime::{
     ArmyLearningState, BattleState, BorderOverrideState, OccupationState, SightedArmyState,
-    StandingLinkState, TradeRecordState, TreatyState, UnitState,
+    StandingLinkState, StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -1204,6 +1204,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1302,6 +1303,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1395,6 +1397,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1497,6 +1500,7 @@ mod tests {
         let equipment_config = crate::equipment_config::EquipmentConfig::builtin();
         let combat_config = crate::combat_config::CombatConfig::builtin();
         let kit_levers = population::BandKitLevers {
+            tuning: combat_config.tuning(),
             config: &equipment_config,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
             baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
@@ -1534,6 +1538,7 @@ mod tests {
         };
         population_state(PopulationStateInputs {
             camp_orders: None,
+            garrison: None,
             levy_government: String::new(),
             chief_proposals: Vec::new(),
             spoilage: Default::default(),
@@ -2846,12 +2851,29 @@ mod tests {
         // Faction 5 has only unrelated discovery progress → no intensification row.
         ledger.add_progress(FactionId(5), 1, Scalar::one());
 
-        let rows = snapshot_intensification_knowledge(&ledger, &ladder, FactionId(2));
+        let mut practice = crate::knowledge_practice::KnowledgePracticeThisTurn::default();
+        practice.record_practice(
+            FactionId(2),
+            Some(crate::components::BandId(1)),
+            HERDING_DISCOVERY_ID,
+            0.125,
+        );
+        let rows = snapshot_intensification_knowledge(&ledger, &ladder, &practice, FactionId(2));
         assert_eq!(rows.len(), 1, "only factions on the ladders appear");
         let f2 = &rows[0];
         assert_eq!(f2.faction, 2);
         assert!((track(f2, "cultivation") - 1.0).abs() < 1e-6);
         assert!((track(f2, "herding") - 0.5).abs() < 1e-6);
+        // The pace rides the same row; a knowledge nobody practiced reads `0` beside it.
+        let pace = |id: &str| {
+            f2.knowledges
+                .iter()
+                .find(|row| row.knowledge_id == id)
+                .map(|row| (row.practice_per_turn, row.practitioners))
+                .expect("the row is published")
+        };
+        assert_eq!(pace("herding"), (0.125, 1));
+        assert_eq!(pace("cultivation"), (0.0, 0));
         // ⛔ **SPARSE IN VALUE, NEVER IN MEMBERSHIP.** An untouched knowledge rides at `0` rather
         // than being dropped, so no reader has to tell "not begun" from "not published".
         assert_eq!(

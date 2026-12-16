@@ -108,7 +108,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   multiplies attack and defence by `(1 + skill)` (so it scales blow damage as well as the chance to land). The army trains in
   peace toward `skill_trained` at `train_rate_per_turn` on turns no pack reaches the camp; each round adds
   `battle_gain x (1 - skill / skill_max)` to an engaged Army or Militia group, never past `skill_max`; recruits dilute the army
-  by headcount-weighted mean (`settle_headcount`); the militia's skill is band-level and only battle raises it.
+  by headcount-weighted mean (`settle_headcount`, against the soldiers the band raised); the militia's skill is band-level and only battle raises it.
   `SkillTier::of` gives raw/trained/seasoned/veteran from the three tier cuts.
 - **Front order** (`FrontOrder::StrikeHard` default / `WearThemDown`) is `LaborAllocation::front_order` (inside its `PartialEq`),
   copied onto the army group at the muster and changeable mid-battle per group by `battle_order`.
@@ -221,7 +221,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
 (`SimState::order_of_battle`, checkpoint and save; `sim_state_coverage` lists it). It is state, not config.
 
 - **Types.** `UnitId` (never 0, minted from `OrderOfBattle::next_id`), `UnitKind` (`Root` the people's box, `Guard`, `Unit`
-  a bigger-than-Squad unit, `Squad`, `WarParty`), `Unit { id, faction, parent, kind, level, band (home band), tribe, city,
+  a bigger-than-Squad unit, `Squad`, `WarParty`), `Unit { id, faction, parent, kind, level, band (home band), station, station_walk, tribe, city,
   sent, name, leader, warriors, orders, requested, march, last_battle }`, `UnitOrders { defence_share, front, pursue }`
   (always a **whole set**), and `OrderOfBattle { next_id, units, ladders, learned, battles_fought }`. `Unit.level` is
   **stored** (a ladder index; a Squad is 0), never derived from the shape. `Unit.warriors` is the **want** of a Squad
@@ -236,7 +236,19 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `sync_order_of_battle_world` is the same pass for a command or a hand-built world; every command body calls it first.
 - **Squads hold soldiers; every other unit is a container.** Each Squad has a **home band**; the soldiers a Squad
   stands are dealt from its home band's staffed Warrior row (the **levy row**, below) in unit-id order, each up to its
-  want (`squad_actuals`). `home_squads(band)` is the Squads at home on a band, which the camp musters.
+  want (`squad_actuals`). `home_squads(band)` is the Squads that band pays for (the levy row and `squad_actuals` read
+  it); `stationed_squads(band)` is the Squads standing in that band's camp (`Unit::stands_at`), which the camp musters.
+- **A station is where a Squad stands; its home is who pays.** `Unit.station: Option<BandId>` is the member band of the
+  guard's tribe whose camp the Squad defends (`None` = its home band); `Unit.station_walk: Option<StationWalk { from, to,
+  since_turn, arrives_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
+  a walking unit defends no camp. `unit_station` times a walk with `army::station_walk_turns(from, to, grid_width, wrap,
+  tiles_per_turn)` (`work_party::walk_turns` of the hex distance at `band_move_tiles_per_turn`, `0` = there at once); the
+  sync (`OrderOfBattle::advance_stations`) lands a walk when `arrives_turn <= tick`, and a unit whose station or walk
+  target left the tribe (or no longer exists) walks to the tribe's `best_home`.
+  A walking unit has a place on the map: `StationPlan::walk_position` is `min(distance, (tick - since_turn) x pace)`
+  hexes along `systems::step_toward` (a band's own step) from the `from` camp toward the `to` camp's current tile, and
+  `UnitState.x/y` reads it while `station_walk` is set; at arrival it is the station camp's tile. `unit_new` gives a new Squad the station
+  of the first soldier-holding sibling, and `grow_guard` moves the guard's station and walk onto the new `1st Squad`.
 - **Learning.** `OrderOfBattle.learned[faction]` is the biggest unit size the people has learned (a ladder index) and
   `battles_fought[faction]` the battles it has fought in. `register_battle(faction, config)` (called by
   `resolve_battles` for every faction that fought in a settled battle) counts one and learns the next size every
@@ -244,7 +256,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `min(learned, cap)` with `cap` = `army.guard_cap_tribe` (2) or `army.guard_cap_city` (3).
 - **Growth.** A guard that grows is **given a unit one size up**, never edited in place: `grow_guard` inserts a new
   parent one size up (the old guard becomes it), and a size-0 guard hands its soldiers, want and home band to a new
-  `1st Squad`. A size-0 guard that is away waits to be home before it grows.
+  `1st Squad` (with its station and walk). A size-0 guard that is away waits to be home before it grows.
 - **Levels and words** come off the faction's naming ladder (`army_config.json`, `ladders`; the id is the faction's
   start archetype's `unit_ladder`, stored in `OrderOfBattle.ladders` when the faction's root first appears). Names:
   `<tribe> tribe Guard` / `<city> City Guard` (`army.guard_word`, `army.city_word`), `<ordinal> <word>` for a unit
@@ -269,33 +281,66 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   war party, a Squad (nothing is below it) and a unit in no guard), `unit_resize <faction> <squad> <soldiers>` (sets a
   Squad's want), `unit_disband <faction> <unit>` (a non-guard unit that is not its parent's only child; a Squad's soldiers go
   back to work and its children are removed), `unit_rename`, `unit_orders`, `unit_request`, `unit_move <faction> <unit>
-  <new_parent>` (under a unit one size up in the same guard; never a guard, the root or a war party). A unit is
+  <new_parent>` (under a unit one size up in the same guard; never a guard, the root or a war party),
+  `unit_station <faction> <unit> <band>` (`UnitOrderAction::Station { unit, band }`, action `"station"`, `band_id = 3`):
+  stations every soldier-holding unit under `unit` (a Squad, a size-0 guard or any container) at a member band of the
+  guard's tribe. Per Squad: already there is unchanged; picking the band it stood at before a walk cancels the walk; else a
+  walk of `station_walk_turns` from that pre-walk band's camp begins. Refused for the root, a war party, a unit in no
+  guard, a container with no Squad under it, an away unit or a container holding one ("that unit is away; recall it
+  first."), and a band that is not a member of the tribe. `unit_march` and `unit_attack` refuse a walking unit. A unit is
   resolved among the commanding faction's own units, so another people's id reads as not yours. An away unit is
   refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request`.
   `unit_march`, `unit_recall`, `unit_attack` and `unit_victory` take a Squad or a war party ("War between peoples").
   There is no national army and no call-up.
 - **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState], sighted,
-  occupations, learning }` on `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list),
+  occupations, learning, stationWalks }` on `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list),
   **viewer-scoped** to the viewer's own faction's units in id order. `UnitState { id, parent, kind (root / guard / squad / unit /
   war_party), level, levelWord, name, leader, homeBand, hasHomeBand (Squads and guards that hold soldiers), warriors
   (soldiers actually standing, aggregated), soldiersWant (want, aggregated), tribe, hasTribe, government, ownOrders,
-  ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. `ArmyLearningState
-  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder }` is
+  ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. A soldier-holding unit also
+  carries `stationBand` (`station.unwrap_or(home)`, valid when `hasStation`), `walkingTo` (`0` = not walking) and
+  `walkTurnsLeft`; a container leaves them `0`, and `x`/`y` for a stationed unit is the station band's tile.
+  `ArmySection.stationWalks: [StationWalkState { fromBand, toBand, turns }]` lists every ordered pair of distinct member
+  bands of each guard the viewer owns, timed by `station_walk_turns`. `PopulationCohortState.stationedSoldiers` is the
+  fighting soldiers standing in that band's camp wherever their home is (own resident bands only), beside
+  `leviedSoldiers`, which stays the band's own staffed row. `ArmyLearningState
+  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder, battlesPerSize }` is
   the viewer's people's learning, a whole section on the snapshot. The two caps are levels in the viewer's ladder,
   filled from `ArmyConfig::guard_cap` (the function the guard's growth reads, so the screen and the sim cannot
   disagree). `ladder` is every word of the viewer's naming ladder (`ArmyConfig::ladder_words`, the lookup
   `level_word` uses), so the client can word a cap the people has not reached yet.
-- `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`); a camp with no Squad
-  (a band in no tribe, or a hand-built world with no tree) opens with the levers.
+- `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`, read over
+  `stationed_squads`); a camp with no Squad (a band in no tribe, or a hand-built world with no tree) opens with the levers.
+- **A camp's garrison (`battle/garrison.rs`).** What a camp fields is the fighting soldiers of every unit standing there,
+  wherever their home is: `deployment` deals each home band's fighting heads to its home Squads in unit-id order (each up
+  to its actual) and credits each share to where the Squad stands (a walking Squad counts in no camp); `force_at(camp,
+  ..)` returns the camp's `Force { parts, warriors, weapons, origin }`. Weapons come off the soldiers' HOME shelves: a
+  camp other than the home takes whole units off the front of the home's sorted weapon list for the heads it receives,
+  camps in band order, and the home camp keeps the remainder. The opening muster, the carried rounds
+  (`unit_battle.rs` opening and `fight_camp`), `resolve_battles` and the Warrior card's preview (`camp_preview` with
+  `CampKit::Garrison`) all read this one path. A band's own soldiers standing elsewhere or walking are not in its
+  `Camp.warriors` nor its in-camp workers; the camp's militia and hidden people, and belief credit, stay at the camp.
+  `settle_camp` puts the result back: the army's dead and wounded are whole people split over the homes by heads with
+  largest remainder (`Force::split_losses`, each capped at its heads) and come off those cohorts' working bracket and
+  Warrior row; the army's weapon wear is split by units over the shelves each item was drawn from
+  (`Force::strike_wear` -> `Force::wear_shares`), while the militia's strikes wear the camp's own shelf only. **Army skill
+  belongs to the home band**: `settle_raised_skill` settles each band's skill against the fighting soldiers of its own
+  Warrior row wherever they stand (home, stationed or walking), never against a camp's garrison headcount. A camp's army
+  fights at the soldier-weighted mean of its origin homes' skill (`army_skill_mix`). A band's skill is the average of all
+  the soldiers it raised, so only the soldiers who fought are taught: each origin band's level moves by the group's change
+  x `fought / raised` (`scaled_skill_change`; `fought` = its heads in the fight, `raised` = its fighting Warrior row, none
+  raised = no credit), clamped to `[0, skill_max]`, on both the pack path and the marching-unit path
+  (`credit_army_skill`). Guests neither dilute the station band nor lose their own skill, and a Squad left at home earns nothing. A march
+  from a stationed Squad sets out from the station band's tile and folds home to its home band.
 
 ## War between peoples (`army/march.rs`, `war.rs`)
 
 Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Squad or a war party is sent against a band
 of another people as a detached party; the unit stays in the order of battle, marked away.
 
-- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`target` is a `MarchTarget`: `Band(BandId)`
+- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase, resume }>`** (`target` is a `MarchTarget`: `Band(BandId)`
   for `unit_march`, `Army { faction, unit }` for `unit_attack`, see "Sighting is a decision"; `MarchPhase`: `Assembling { since_turn }`, `Marching`,
-  `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
+  `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved; `resume` is the `(Band target, name)` a unit was marching on when `unit_attack` turned it aside at an army or recon party, see "A chase" — `SAVE_FORMAT_VERSION` 108). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
   (the levy row is short those heads, so the Squad's home actual is 0 while it is out). An away unit is refused
   `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
 - **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
@@ -350,7 +395,9 @@ of another people as a detached party; the unit stays in the order of battle, ma
   home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
 - **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `contact_radius` 1, `starving_desertion_share` 0.25 are
   read by the march; `unit_sight_tiles` 2 and `last_seen_fade_turns` 5 by the sighted set; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
-  `conquest_grievance` 1.0 are read by the victory order.
+  `conquest_grievance` 1.0 are read by the victory order. `readiness_fresh_at` 0.8 and `readiness_worn_at` 0.5 (the
+  fresh / worn / battered cuts, `worn_at <= fresh_at`) and `near_breaking_morale` 0.5 word the force card; `intel_units_certainty` 0.5 gates the
+  chain of command on a sighting. All four are validated in `[0, 1]`.
 
 ### The march fights (`battle/unit_battle.rs`)
 
@@ -445,14 +492,15 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   within `war.unit_sight_tiles` hexes (`combat_config.json` -> `war`, opening **2**) of any of P's own away units.
   A marching unit's sight is only that radius: `calculate_visibility` still skips `Expedition` parties, so a march
   never lights P's map.
-- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 98,
+- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 98 (107 with what a sighting tells),
   classified in `sim_state_coverage`): per people, enemy `UnitId` -> `SightedArmy { faction, name, people_name, tile,
-  size, first_seen_turn, level, level_word, status, prev_tile, in_sight, last_seen_turn }`, plus `positions` (every away
+  size, first_seen_turn, level, level_word, status, prev_tile, in_sight, last_seen_turn, ...what the people knows
+  (below) }`, plus `positions` (every away
   unit's tile at the last sweep, which `prev_tile` reads). Saved because the edge trigger reads last turn's set (a load must not re-announce every
   army), a `unit_attack` is judged against it before any turn runs, and `first_seen_turn` is a fact nothing rebuilds.
 - **The event is edge-triggered.** `CommandEventKind::ArmySighted` (`"army_sighted"`, appended) files one line to P the turn
   an enemy unit enters its set, and again after it leaves and re-enters. Label: `<people>: <unit> sighted at (x, y), N
-  soldiers; D hexes <compass> of <own unit>`. Detail tokens: `unit= faction= x= y= size= kind= status=<unit status word> near_unit=<id> | near_band=<id>
+  soldiers; D hexes <compass> of <own unit>`, where the count is `N` only when the published range is a point, else `L–H` (an en dash). Detail tokens: `unit= faction= x= y= size_low= size_high= kind= status=<unit status word> near_unit=<id> | near_band=<id>
   near_name= distance= direction=`. The "near" part names P's nearest own away unit, else its nearest own band.
 - **`unit_attack <faction> <unit> <enemy_unit>`** (`UnitOrderAction::Attack`, `UnitOrderCommand` field 109, action
   `"attack"`, `target_unit = 14`; `apply_unit_attack`) is refused with `own_unit` when the enemy is the sender's own, and
@@ -462,7 +510,15 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   refused. There is no sally: the camp's soldiers are its Squads, which are sent as Squads.
 - **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
-  turns home.
+  turns home — unless it was turned aside from a camp.
+  **A chase resumes the march it turned aside from** (`UnitMarch.resume`, `war::resume_march`). `retarget` (an away unit
+  turned by `unit_attack`) saves the camp (`Band` target and name) when a unit that is not `Returning` switches from a `Band` to an `Army`/`Recon`
+  target; Army/Recon to Army/Recon keeps what was saved; any retarget onto a `Band`, `unit_recall` and `send_home` clear it;
+  a unit launched from home at its quarry, or retargeted while `Returning`, has nothing saved. Contact on a resume turn is judged against the camp's halt (the gates), not the chase's. When the quarry is gone (scattered recon party, army home or
+  destroyed) `step_party` takes the saved camp back if it is still another people's (the same check as any march target):
+  march target and party mission return to the camp, phase `Marching`, and the unit steps toward it that same turn. A camp
+  that is gone or now the marching people's own sends the chaser home as before; a chaser whose own group broke always goes
+  home. The rule is the same for every people.
   **A chaser fights its target whatever the target's phase** (`chase_contacts`, `battle/field.rs`): in contact with it
   (`war.contact_radius`; a chaser that walked onto the army halts `Arrived` and still counts), it joins the target's
   unsettled battle, or the camp battle at the camp the target waits at. In the open it takes the side opposite the
@@ -480,8 +536,11 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   (`battle/unit_battle.rs`), every such unit `Arrived` at the camp joins the opening on the defending side as its own
   Unit group (`holds_side`, `Engaged`), from the first round; one that arrives after joins under way by the contact
   rule above. If the army leaves the gates first (halted for a victory order, sent home, retargeted) the unit chases
-  its tile as any chaser. A unit whose home band **is** the besieged camp is exempt: sent at the army it is the camp's
-  sortie and fights it in the open. A chase of an army that is not at the gates of the chaser's own camp is unchanged.
+  its tile as any chaser. A unit that **stands at** the besieged camp (`Unit::station_or_home`: its station, else its
+  home band, the same notion the garrison muster uses) is exempt: it is the camp's garrison, and sent at the army it
+  sorties and fights it in the open. A unit homed at the camp but stationed elsewhere is not exempt, and one homed
+  elsewhere but stationed at the camp is. A unit walking to defend is away, so it is never in the garrison the camp
+  fields (`stands_at` is `None` while away): the camp battle's own side and the units joining it are disjoint. A chase of an army that is not at the gates of the chaser's own camp is unchanged.
 - **Last seen.** An enemy army that is still away but out of sight stays in the set with `in_sight` false at its last
   known tile, size, level and status for `war.last_seen_fade_turns` turns (`combat_config.json` -> `war`, opening **5**;
   kept while `tick - last_seen_turn <= fade`, `0` keeps none), then drops. It is **not a target**: `SightedArmies::get`
@@ -489,7 +548,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   The `army_sighted` event fires whenever an army enters sight from not-in-sight (never sighted, or last seen), and
   `first_seen_turn` restarts then. An army that is destroyed or folds home (no longer an away unit) is dropped at once.
   `prev_tile` is where the unit stood at the previous sweep (itself when new), for the client's heading arrow.
-- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, size, firstSeenTurn,
+- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, firstSeenTurn,
   level, levelWord, status, prevX, prevY, inSight, lastSeenTurn }]` (the last seven appended; `level`/`levelWord`/`status`
   are the words `UnitState` carries)
   (`WorldSnapshot.sighted_armies` / `WorldDelta.sighted_armies`, whole-section replace, **viewer-scoped** to the viewer's own
@@ -497,24 +556,70 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   army's name for an army target.
   `UnitState.x` / `y` (appended last) is the hex the unit stands on: its party's tile while away, its band's camp tile
   at home, `0, 0` for the army root (no band); viewer-scoped like the rest of the army section.
-- **Relief** (`army/relief.rs`, `SightedArmyState.relief: [ReliefEta { unit, arrivesInTurns, inTime }]`, appended last;
-  `unit` is a `ulong` like every unit id). Filled in capture, so the delta carries it wherever `sighted_armies` goes,
-  and only for an in-sight army whose status is `at_gates` at one of the **viewer's** camps; empty otherwise. One
-  entry per viewer unit `Unit::can_take_attack_order` accepts (the one rule `apply_unit_attack` is judged by:
-  `can_be_sent_at_army`, `MarchPhase::can_be_retargeted`, and for a unit at home a band and soldiers to send), in
-  unit-id order, **except the besieged camp's own units** (home band = that camp): they are the camp's sortie, not
-  relief. The client never works the walk out: the stride is `hexes_this_turn`.
-  - `reach()` replays `advance_war` for a unit sent now: a unit at home spends `war::ASSEMBLING_TURNS` in camp (an
-    assembling unit the rest of its assembling turn, any other away unit none), then each turn strides by
-    `hexes_this_turn(&[Mover::People], ..)`, capped at `war.assault_radius`, toward the besieged **camp** while the camp
-    battle has not yet opened, and toward the army's tile once it has. The army becomes `Arrived`, and the battle pass
-    opens the camp battle, on the first turn whose tick reaches `since_turn + war.standoff_turns` (turn `opens`).
-  - A unit within `war.assault_radius` of the camp by turn `opens` is **in the camp battle from its opening round**:
-    `inTime` true, `arrivesInTurns` the turn it is in place at the camp (it waits there `Arrived` if early). Otherwise
-    it chases the army's tile and joins the battle under way on the first turn it is within `war.contact_radius` of
-    it: `inTime` false, `arrivesInTurns` that turn. A unit that never gets there has no entry.
-- Pinned by `tests/sighting.rs` (the relief tests play the published turns against the real sim: in place by the opening,
-  late, target leaves the gates, the besieged camp's sortie).
+- **What a sighting tells** (`docs/plan_battles.md` -> "Decided: what a sighting tells (#971)"). The sim tracks, per
+  viewing people and per entry (armies and recon parties), only what that people has learned, and publishes only
+  that; the true `size` stays server-side and is on no wire field.
+  - *State on `SightedArmy`* (saved, `SAVE_FORMAT_VERSION` 107): `certainty` (0..=1, kept across a last-seen gap while
+    the entry survives, `0` again once it drops), `size_low` / `size_high`, `weapons` (item id -> units, from
+    `weapons_on_hand` over the party's `BandEquipment`) + `weapons_seen_turn`, `wounded` (the party cohort's
+    `WoundLedger`) + `wounded_seen_turn`, `followed_turns`, and for armies only `stance` (effective `defence_share`),
+    `front`, `pursue` + `orders_seen_turn` (read off `OrderOfBattle::effective_orders`).
+  - *Each in-sight sweep*: `d` = the nearest eye's wrapped hex distance (any camp, away unit or recon party), at least 1;
+    `certainty = min(1, certainty + intel_gain_per_turn x intel_gain_falloff^(d-1))`; the range is `w = round(size x
+    intel_count_spread x (1 - certainty))` on each side, placed by `sighting::range_draw(map_seed, viewer, unit)` (a
+    seeded splitmix of the three, never turn-dependent) via `sighting::count_range`, so `low <= size <= high`, `low` is floored at 1 for any army
+    that holds someone (never "0–N"), and `low == high == size` at certainty 1. Weapons refresh when `d <= intel_weapons_tiles`, wounded when `d <=
+    intel_wounded_tiles`, otherwise the last read stands. `followed_turns` counts sweeps on which a recon party of the
+    viewer's has `scout_pack.follow.unit == enemy` with the army in sight; it is never reset. Stance, front and pursuit
+    are read on a followed sweep once `followed_turns` reaches `intel_stance_follow_turns` / `intel_front_follow_turns` /
+    `intel_pursuit_follow_turns`, else kept. A last-seen entry is cloned unchanged, so nothing is learned out of sight.
+  - *Wire*: `SightedArmyState` drops `size` and appends `sizeLow`, `sizeHigh`, `certainty`, `weapons:
+    [SightedWeaponState { item, name, count }]` (`name` from `EquipmentConfig::item_display_name`), `hasWeapons`,
+    `weaponsSeenTurn`, `wounded`, `hasWounded`, `woundedSeenTurn`, `followedTurns`, `hasStance`, `defenceShare`,
+    `hasFront`, `frontOrder` (the `front_word` words), `hasPursue`, `pursue`, `ordersSeenTurn`. The `has*` bits are the
+    seen-turn `Option`s (turn 0 is a real turn). Viewer-scoped as before.
+  - *Levers* (`combat_config.json` -> `war`, validated in `from_json_str`; opening values to playtest):
+    `intel_gain_per_turn` 0.25 and `intel_gain_falloff` 0.6 (both in `[0, 1]`), `intel_count_spread` 0.5 (finite, `>= 0`),
+    `intel_weapons_tiles` 2, `intel_wounded_tiles` 1, `intel_stance_follow_turns` 1, `intel_front_follow_turns` 2,
+    `intel_pursuit_follow_turns` 3, `intel_units_certainty` 0.5 (the certainty at which the chain of command is made out;
+    `[0, 1]`). The sim_ai War specialist judges an army by the midpoint of `sizeLow` / `sizeHigh`.
+  - *Strength, Readiness and the chain (#1003, `SAVE_FORMAT_VERSION` 109)*. `weapons` keeps the tier
+    (`SightedWeapon { item, tier, count }`; the wire still sums by item). **Strength** is the sum of soldier worths
+    (`battle/strength.rs`, the ONE function every reader calls: a bare person is worth 1.0, a soldier takes the best-worth
+    weapon left, a weapon worth less than bare hands is never taken, skill is not applied; the wire rounds to `uint`).
+    Whenever `weapons_seen_turn` is set, `strength_low` / `strength_high` are the soldiers at `size_low` / `size_high` armed from
+    the weapons seen; a weapons read is the army's whole stock, so the soldiers past it are bare-handed at both ends and the
+    range comes from the count alone (`low == high` at certainty 1). A weapon worth less than bare hands is never taken, so
+    it cannot lower a soldier's worth. Weapons never seen -> `hasStrength` false. The true size never enters either end. **Readiness**
+    (fit-only strength / strength x the fatigue multiplier of the unit's group tiredness, `0` out of battle) is struck from
+    the TRUE roster through the same function an own unit uses, learned within `intel_wounded_tiles` and sharing
+    `wounded_seen_turn`, then stale like `wounded`: `hasReadiness`, `readiness`, `readinessWord`, `fatigue`. When `certainty`
+    reaches `intel_units_certainty` the entry stores `made_out` and the chain of command (`SightedLeader { unit, name,
+    level, level_word }`, parent first, up to but not including its people's root; armies only); below the lever nothing is
+    published. Wire: `hasStrength`, `strengthLow`, `strengthHigh`, `hasReadiness`, `readiness`, `readinessWord`,
+    `fatigue`, `madeOut`, `chain: [SightedLeaderState { unit, name, level, levelWord }]`.
+- **Own Strength and Readiness (#1003).** `UnitState.strength` is the soldiers on the roll (wounded included) armed with the
+  unit's weapons: an away unit's party `BandEquipment` (`weapons_on_hand`), a home Squad's share of the camp shelf (the same
+  per-item `has` the interim `requested` rows deal, Squads in unit-id order, best worth first); a container sums its
+  children. `readiness` is fit-only strength over strength x `fatigue_multiplier(mean tiredness, tiredness_floor)` (tiredness
+  is the unit's group's in a battle, `0` out), a container the strength-weighted mean of its children, `1` at Strength 0;
+  `readinessWord` is fresh / worn / battered at `war.readiness_fresh_at` (0.8) / `war.readiness_worn_at` (0.5);
+  `nearBreaking` is in a battle with morale under `war.near_breaking_morale` (0.5). `PopulationCohortState.campStrength`
+  (own bands) is the home guard warriors on the roll plus the militia the muster preview would field, armed best-first from
+  the camp shelf, warriors first. Native keys: `strength`, `readiness`, `readiness_word`, `near_breaking`, `camp_strength`
+  and the sighted keys above in snake_case.
+- **Home-guard Strength.** `PopulationCohortState.guardStrength` (own bands, appended; native `guard_strength`) is
+  `campStrength` with the militia left at home: the home Squads' warriors on the roll armed best-first from `camp_weapons`
+  through `battle::guard_strength_of` (the same `camp_strength` function and inputs).
+- **The levers a force's word is read with** ride `ArmyLearningState` (`intelWeaponsTiles`, `intelWoundedTiles`,
+  `readinessFreshAt`, `readinessWornAt`, `nearBreakingMorale`, read from `war`; native `intel_weapons_tiles`,
+  `intel_wounded_tiles`, `readiness_fresh_at`, `readiness_worn_at`, `near_breaking_morale`), so the client never
+  restates a cut.
+- **Battle Strength.** `BattleGroupState.strength` (native `strength`) is the group's standing soldiers' worth: each
+  contingent's standing at its mustered `attack` / `defense`, on the people's `person` body or, for a pack, the species'
+  `combat` profile (`strength::blocks_strength`, worth measured against the bare person like every other); skill is not
+  counted. `BattleViewer` carries the `person` row, the tuning and the fauna config it reads.
+- Pinned by `tests/sighting.rs` and the `battle::strength` unit tests.
 
 ### Camp under attack (`war.rs`, `army/sighting.rs`, `battle/unit_battle.rs`)
 
@@ -526,7 +631,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   re-read: the standoff is exactly where the sim_ai seat's Squads answer a weaker army (`at_gates` is a sighted
   status like `marching`) and the militia call is read when the battle opens.
   Units of the camp's own people that were sent at the army (`unit_attack`) from another camp wait at the besieged camp
-  and stand with it from the opening round (see "A chase"; `SightedArmyState.relief` publishes when each is in place).
+  and stand with it from the opening round (see "A chase").
 - **The closing warning.** A sighted army that moved this sweep and got nearer one of the viewer's camps is `army_closing`
   (Alert), not `army_sighted` (Notable); the kind carries the difference because the client rung is per kind. Detail adds
   `toward_band`, `toward_band_name`, `hexes_away`, `turns_to_reach`; `SightedArmyState` gained `towardBand`,
@@ -551,8 +656,8 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `SightedArmy.kind = Scouts`, `size` its working hands, `level_word` "recon", name `<band> recon`; it is never "closing".
   Entering sight tells the viewer **`scouts_sighted`** (`CommandEventKind::ScoutsSighted`, Notable, label `... recon
   sighted ..., N people`, detail `unit=<key> ... kind=scouts`). `unit_attack <unit> <key>` takes it: the march target is
-  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so the
-  chaser turns home). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
+  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so a
+  chaser with no camp to resume turns home; one turned aside from a camp marches on to it, see "A chase"). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
   (`battle::recon::resolve_recon_skirmishes`: the unit's own muster against the party's bare hands with
   `break_point = war.scout_break_share`, opening 0.15); both cohorts take deaths and wounds, a broken party turns home with
   its follow cleared, and a broken chaser goes home. Both peoples get a `battle_ended`-kind line (`recon=1`).

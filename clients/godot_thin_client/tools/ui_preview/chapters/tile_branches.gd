@@ -859,8 +859,9 @@ func _held_rack_claims() -> void:
 	var unbuilt := {"spoil_ahead": [{"keeping": "flesh", "food": 2.0}], "storage_saves": [
 		{"rung": RACK_RUNG, "keeping": "flesh", "food_saved": RACK_SAVED_FLESH, "lesson_known": true},
 		{"rung": RACK_RUNG, "keeping": "fresh_plant", "food_saved": RACK_SAVED_PLANT, "lesson_known": true}]}
-	h._assert_hud("unbuilt rack: the spoil line lists each class's saving, never a sum",
-		HudStorageVocab.spoil_line(unbuilt, []).contains("would save " + RACK_SAVES_TEXT))
+	h._assert_hud("unbuilt rack: the spoil card's action lists each class's saving, never a sum",
+		VitalsIssues.food_issues(unbuilt, []).any(func(i): return (i["actions"] as Array).any(
+			func(a): return String(a["label"]).contains("saves " + RACK_SAVES_TEXT))))
 	band["held_stores"] = [
 		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
 		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]

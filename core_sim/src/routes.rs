@@ -1847,7 +1847,14 @@ pub fn credit_route_lessons(
     sim_config: Res<crate::resources::SimulationConfig>,
     tile_registry: Res<TileRegistry>,
     mut discovery: ResMut<crate::resources::DiscoveryProgressLedger>,
-    bands: Query<&crate::components::PopulationCohort, With<crate::components::ResidentBand>>,
+    mut practice: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
+    bands: Query<
+        (
+            &crate::components::PopulationCohort,
+            Option<&crate::components::BandId>,
+        ),
+        With<crate::components::ResidentBand>,
+    >,
     tiles: Query<&Tile>,
 ) {
     // **No roads, no lesson** — the shipped turn-1 state, and the whole pass is skipped rather than
@@ -1864,18 +1871,18 @@ pub fn credit_route_lessons(
     let free_reach = cfg.reach_tiles;
     let widest = max_route_reach_tiles(&ladder).max(free_reach);
 
-    let camps: Vec<(UVec2, FactionId)> = bands
+    let camps: Vec<(UVec2, FactionId, Option<crate::components::BandId>)> = bands
         .iter()
-        .filter_map(|cohort| {
+        .filter_map(|(cohort, band)| {
             tiles
                 .get(cohort.current_tile)
                 .ok()
-                .map(|tile| (tile.position, cohort.faction))
+                .map(|tile| (tile.position, cohort.faction, band.copied()))
         })
         .collect();
 
-    for (index, &(from, from_faction)) in camps.iter().enumerate() {
-        for &(to, to_faction) in camps.iter().skip(index + 1) {
+    for (index, &(from, from_faction, from_band)) in camps.iter().enumerate() {
+        for &(to, to_faction, to_band) in camps.iter().skip(index + 1) {
             let distance = hex_distance_wrapped(from, to, width, wrap);
             if distance > widest {
                 continue;
@@ -1901,6 +1908,13 @@ pub fn credit_route_lessons(
             let taught: BTreeSet<FactionId> = [from_faction, to_faction].into_iter().collect();
             for faction in taught {
                 discovery.add_progress(faction, lesson, crate::scalar::scalar_from_f32(amount));
+                practice.record_practice(faction, None, lesson, amount);
+            }
+            // The camps at the two ends are the practitioners of what the connection taught.
+            for (faction, band) in [(from_faction, from_band), (to_faction, to_band)] {
+                if let Some(band) = band {
+                    practice.join_practice(faction, band, lesson);
+                }
             }
         }
     }

@@ -187,6 +187,9 @@ pub struct ExpeditionConfigs<'w> {
     /// **What each people has learned** (#799) — a party hunts under its home people's `drives`.
     /// Optional, for the minimal worlds that never insert a ledger: no ledger knows nothing.
     pub discovery: Option<ResMut<'w, DiscoveryProgressLedger>>,
+    /// **What practice credited last turn** - the lessons credited through `discovery` above are
+    /// recorded here too (`crate::knowledge_practice`). Optional beside the ledger it shadows.
+    pub practice: Option<ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
     /// **Every people's Open Borders** — a stationed party's host of another people must keep its
     /// borders open for the post to last. `None` reads as open (the seeded value), for the hand-rolled
     /// test worlds that never installed the resource. In the bundle for the 16-parameter reason.
@@ -705,6 +708,9 @@ pub struct BandMovementParams<'w> {
     /// beside a migrating herd, travois on a departure's shed) and travois lifts the pack the shed
     /// is measured against.
     pub discovery: Option<ResMut<'w, DiscoveryProgressLedger>>,
+    /// **What practice credited last turn** - the lessons credited through `discovery` above are
+    /// recorded here too (`crate::knowledge_practice`). Optional beside the ledger it shadows.
+    pub practice: Option<ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
     /// **Where each travelling party started this turn's walk** (`crate::war::PartyMoves`), which
     /// the war system replays in lockstep so two armies' paths cannot cross unseen.
     pub party_moves: Option<ResMut<'w, crate::war::PartyMoves>>,
@@ -838,10 +844,14 @@ pub fn advance_band_movement(
                     let practice =
                         crate::roaming_skills::travois_practice(shed_share, &ladder.knowledge);
                     if let Some(ledger) = params.discovery.as_deref_mut() {
+                        let mut unrecorded =
+                            crate::knowledge_practice::KnowledgePracticeThisTurn::default();
                         crate::roaming_skills::credit(
                             ledger,
+                            params.practice.as_deref_mut().unwrap_or(&mut unrecorded),
                             &ladder,
                             cohort.faction,
+                            band_id.copied(),
                             crate::roaming_skills::TRAVOIS,
                             crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
                             practice,
@@ -889,10 +899,14 @@ pub fn advance_band_movement(
                 let practice =
                     crate::roaming_skills::herd_lore_practice(hexes, herd, &ladder.knowledge);
                 if let Some(ledger) = params.discovery.as_deref_mut() {
+                    let mut unrecorded =
+                        crate::knowledge_practice::KnowledgePracticeThisTurn::default();
                     crate::roaming_skills::credit(
                         ledger,
+                        params.practice.as_deref_mut().unwrap_or(&mut unrecorded),
                         &ladder,
                         cohort.faction,
+                        band_id.copied(),
                         crate::roaming_skills::HERD_LORE,
                         crate::roaming_skills::HERD_LORE_DISCOVERY_ID,
                         practice,
@@ -2465,9 +2479,12 @@ pub fn advance_expeditions(
                                 if let (Some(launch), Some(discovery)) =
                                     (expedition.launch_tile, configs.discovery.as_deref_mut())
                                 {
+                                    let mut unrecorded =
+                                        crate::knowledge_practice::KnowledgePracticeThisTurn::default();
                                     crate::messengers::credit_trip_lesson(
                                         &ladder.knowledge,
                                         faction,
+                                        home_band_id,
                                         crate::grid_utils::hex_distance_wrapped(
                                             launch,
                                             host_pos,
@@ -2475,6 +2492,7 @@ pub fn advance_expeditions(
                                             wrap_horizontal,
                                         ),
                                         discovery,
+                                        configs.practice.as_deref_mut().unwrap_or(&mut unrecorded),
                                     );
                                 }
                             }

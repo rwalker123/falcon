@@ -89,6 +89,24 @@ const TURN_SECOND := 41
 ## populations section at all, and that needs a turn the diff has not already been rolled on.
 const TURN_THIRD := 42
 
+## Pace fixtures. A rate and a band count per shape, and the turns each must read as, derived by hand
+## from `ceil((1 - progress) / rate)` with a quotient off a whole number so float rounding cannot move
+## the ceiling.
+const PRACTICE_RATE_MANY := 0.02
+const PRACTITIONERS_MANY := 3
+const PRACTICE_RATE_ONE := 0.02
+const PRACTICE_RATE_ALONE := 0.06
+const PROGRESS_ROADBUILDING := 0.35
+const PROGRESS_WOODCRAFT := 0.55
+## 0.29 / 0.02, 0.65 / 0.02 and 0.45 / 0.06, each rounded up.
+const PACE_TURNS_MANY := 15
+const PACE_TURNS_ONE_BAND := 33
+const PACE_TURNS_ALONE := 8
+## The finished-things count a learning craft reads.
+const CRAFT_ITEMS_LEFT := 4
+## The step between the progresses of the crowded model's knowledges (small enough that all stay under 1).
+const MANY_LEARNING_STEP := 0.03
+
 func run(harness) -> void:
 	h = harness
 	# ⛔ **THE ROSTER GOES IN FIRST, AND WITHOUT IT THERE IS NO LADDER AT ALL.** The rows are built
@@ -96,47 +114,666 @@ func run(harness) -> void:
 	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
 	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
 	# …and the SUBJECT AREAS' display order beside it, the same per-world declaration one level up.
-	# Without it the screen still groups — it just orders the headings by first-seen branch — so a
-	# chapter that pushed no order would be asserting the fallback rather than the shipped shape.
 	h._hud.update_ladder_areas(KnowledgeFx.ladder_areas())
 	_assert_greyed_zero_tracks()
 	_assert_the_roster_builds_the_rows()
 	_assert_ladder_usage()
 	_assert_craft_usage()
-	_assert_filter_counts()
+	_assert_six_more_webs()
+	_assert_pill_counts_are_the_lists()
+	_assert_now_sections()
+	_assert_pace_lines()
+	_assert_copy_coverage()
+	_assert_the_areas_gather_the_domains()
 	await _assert_source_ownership()
+	await _assert_six_more_sources()
 	await _assert_new_this_turn()
 	await _knowledge_frames()
+	await _assert_interaction()
 	await _assert_launcher_pip()
-	await _assert_opens_on_filter()
 	await _assert_late_catalogue_is_not_learned()
 	await _assert_loaded_world_is_not_learned()
-	await _assert_a_long_domain_name_cannot_move_the_chips()
-	await _assert_a_narrow_room_keeps_the_last_row_reachable()
-	_assert_the_areas_gather_the_domains()
-	_assert_the_fold_rule()
-	await _area_frames()
-	await _contact_lesson_frames()
+	await _assert_a_section_arriving_late_on_a_transition_turn_is_learned()
+	await _contact_lessons_on_screen()
+	await _unit_sizes_on_screen()
 
-# ---- learning by contact (#531) ---------------------------------------------
+# ---- the live panel's parts, found by the metas the panel stamps on them --------------------
 
-## The people the contact fixture is learning FROM, and the name the sim minted for it.
-const CONTACT_SUBJECT_FACTION := 4
-const CONTACT_SUBJECT_NAME := "Red Hill"
-const CONTACT_FACTION_NAMES := [{"faction": CONTACT_SUBJECT_FACTION, "name": CONTACT_SUBJECT_NAME}]
-## One lesson's per-turn credit, and the tooltip it reads as on Penning: 82% of the track left
-## (`_tracks_mixed` has it at `PROGRESS_EARLY`, 0.18) over 0.025 a turn is 32.8, rounded UP to 33.
-const CONTACT_CREDIT := 0.025
-const CONTACT_RATE_TEXT := "~33 turns at this rate"
-## A SHIPPED-SCALE credit — Seed Selection by watching at a tie of 0.25 — which a one-decimal percent
-## printed as `+0.0%`. At `PROGRESS_EARLY` it is 0.82 / 0.00025 = 3280 turns; asserted as a FLOOR,
-## since that quotient lands on a whole number and float rounding may carry the ceiling one past it.
-const CONTACT_CREDIT_TINY := 0.00025
-const CONTACT_TINY_TURNS_FLOOR := 3280
-## A channel code no build has assigned — the line must keep its WHO and drop only its HOW.
-const CONTACT_CHANNEL_UNASSIGNED := 99
-## The craft the contact fixture teaches, by the display name `_craft_knowledge_mixed` gives it.
-const CONTACT_CRAFT_LABEL := "Weaving"
+func _panel() -> KnowledgePanel:
+	return h._hud.knowledge_panel().panel()
+
+## The first node under `root` whose `meta` equals `value` (a string compare), or `null`.
+func _find_meta(root: Node, meta: String, value: String) -> Node:
+	if root == null:
+		return null
+	if root.has_meta(meta) and str(root.get_meta(meta)) == value:
+		return root
+	for child in root.get_children():
+		var found: Node = _find_meta(child, meta, value)
+		if found != null:
+			return found
+	return null
+
+## The pressable thing for a knowledge: its token in a domain row, else its row in a list.
+func _pressable(key: String) -> Control:
+	var panel := _panel()
+	if panel == null:
+		return null
+	var candidates: Array[Node] = panel.find_children("*", "Control", true, false)
+	for candidate in candidates:
+		var control := candidate as Control
+		if control.has_meta(HudKnowledgeVocab.NODE_META) \
+				and String(control.get_meta(HudKnowledgeVocab.NODE_META)) == key \
+				and control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			return control
+	return _find_meta(panel, HudKnowledgeVocab.ROW_META, key) as Control
+
+func _press_node(key: String) -> bool:
+	var control := _pressable(key)
+	if control == null:
+		return false
+	await _click(control)
+	return true
+
+func _press_tab(key: StringName) -> bool:
+	var tab := _find_meta(_panel(), HudKnowledgeVocab.TAB_META, String(key)) as Control
+	if tab == null:
+		return false
+	await _click(tab)
+	return true
+
+func _press_pill(key: StringName) -> bool:
+	var pill := _find_meta(_panel(), HudKnowledgeVocab.PILL_META, String(key)) as Control
+	if pill == null:
+		return false
+	await _click(pill)
+	return true
+
+func _press_clear() -> bool:
+	var clear := _find_meta(_panel(), HudKnowledgeVocab.CLEAR_META, "true") as Control
+	if clear == null:
+		return false
+	await _click(clear)
+	return true
+
+## A real left click at a control's own centre, through the viewport. **The control is FREED by the
+## press** — every one of these rebuilds the panel — so nothing may touch it after this returns.
+func _click(control: Control) -> void:
+	var viewport: Viewport = h.get_viewport()
+	var point := InputProbe.canvas_to_window(viewport, h.get_window(),
+		control.get_global_rect().get_center())
+	InputProbe.hover(viewport, point)
+	await h.get_tree().process_frame
+	InputProbe.press_left(viewport, point)
+	await h.get_tree().process_frame
+	InputProbe.release_left(viewport, point)
+	await h._settle()
+
+## The size the first frame gave the card; every later frame is held to it.
+var _card_base := Vector2.ZERO
+
+## ⛔ **THE CARD NEVER CHANGES SIZE**, whatever tab, pill or reading is up. Asserted on EVERY frame
+## this chapter saves, so a view that breathes the card fails on its own frame rather than in a
+## dedicated test that did not think to open it.
+func _frame(frame_name: String) -> void:
+	await h._settle()
+	var card := _panel().card().size
+	if _card_base == Vector2.ZERO:
+		_card_base = card
+	h._assert_hud("knowledge — `%s` holds the card's size (%s, first frame %s)"
+			% [frame_name, str(card), str(_card_base)],
+		card.is_equal_approx(_card_base))
+	await h._save(frame_name)
+
+# ---- the models the frames and asserts stage ------------------------------------------------
+
+## A practice entry, `{knowledge_id: {practice_per_turn, practitioners}}`, for each shape Pace has.
+func _practice_all_shapes() -> Dictionary:
+	return {
+		"seed_selection": KnowledgeFx.practice_entry(PRACTICE_RATE_MANY, PRACTITIONERS_MANY),
+		"penning": KnowledgeFx.practice_entry(0.0, 0),
+		"roadbuilding": KnowledgeFx.practice_entry(PRACTICE_RATE_ONE, 1),
+		"woodcraft": KnowledgeFx.practice_entry(PRACTICE_RATE_ALONE, 0),
+	}
+
+## The tracks the frames stage: the mixed set plus two more learning ladder knowledges, so every Pace
+## shape (many bands, paused, one band, no band named) has a node to be read on.
+func _tracks_with_pace() -> Dictionary:
+	var tracks := _tracks_mixed()
+	tracks["roadbuilding"] = PROGRESS_ROADBUILDING
+	tracks["woodcraft"] = PROGRESS_WOODCRAFT
+	return tracks
+
+## The three crafts, weaving partly learned with a finished-things count and two bands working it.
+func _craft_knowledge_with_pace() -> Array:
+	return [
+		_craft(CRAFT_TANNING, "Tanning", true, CRAFT_THRESHOLD),
+		_craft(CRAFT_WEAVING, "Weaving", false, CRAFT_PROGRESS_CLOSE, CRAFT_ITEMS_LEFT, PRACTITIONERS_MANY),
+		_craft(CRAFT_BONE, "Bone-working", false, 0.0),
+	]
+
+## The ladder ids at distinct progress under the cap's reach, for the Coming along cap.
+func _tracks_many_learning() -> Dictionary:
+	var tracks := {}
+	var step := 0.0
+	for track in KnowledgeFx.ladder_track_ids():
+		step += MANY_LEARNING_STEP
+		tracks[track] = step
+	return tracks
+
+# ---- pills, now sections, pace, copy: asserted PNG-less -------------------------------------
+
+## **A PILL'S COUNT AND ITS LIST ARE ONE PREDICATE.** Four filters over the mixed model, each counted,
+## listed and grouped, and the three must agree — a count and a list built apart agree on a screenshot
+## and disagree in play.
+func _assert_pill_counts_are_the_lists() -> void:
+	var model := _mixed_model()
+	var domains := KnowledgeRoster.build_domains(model)
+	var nodes := KnowledgeRoster.flatten(domains)
+	var areas := KnowledgeRoster.group_areas(domains, KnowledgeFx.ladder_areas())
+	var wanted := {
+		HudKnowledgeVocab.FILTER_KNOWN: 3,
+		HudKnowledgeVocab.FILTER_LEARNING: 3,
+		HudKnowledgeVocab.FILTER_READY: 1,
+		HudKnowledgeVocab.FILTER_NEW: 1,
+	}
+	var counts := KnowledgeRoster.pill_counts(nodes)
+	for filter in wanted:
+		var counted := KnowledgeRoster.count_matching(nodes, filter)
+		var listed := KnowledgeRoster.matching(nodes, filter).size()
+		var grouped := 0
+		for group in KnowledgeRoster.pill_groups(areas, filter):
+			grouped += int((group[HudKnowledgeVocab.DOMAIN_NODES] as Array).size())
+		h._assert_hud("knowledge — the `%s` pill counts %d, lists %d, groups %d (wanted %d)"
+				% [filter, counted, listed, grouped, int(wanted[filter])],
+			counted == int(wanted[filter]) and listed == counted and grouped == counted
+				and (not counts.has(filter) or int(counts[filter]) == counted))
+	# …and a known node is never `learning`, and `new` implies known.
+	var leaked := 0
+	for node in nodes:
+		if KnowledgeRoster.matches(node, HudKnowledgeVocab.FILTER_LEARNING) \
+				and String(node[HudKnowledgeVocab.NODE_STATE]) == HudKnowledgeVocab.NODE_STATE_KNOWN:
+			leaked += 1
+		if KnowledgeRoster.matches(node, HudKnowledgeVocab.FILTER_NEW) \
+				and String(node[HudKnowledgeVocab.NODE_STATE]) != HudKnowledgeVocab.NODE_STATE_KNOWN:
+			leaked += 1
+	h._assert_hud("knowledge — no known node is `learning` and no unknown node is `new` (%d leaked)" % leaked,
+		leaked == 0)
+
+## The Now tab's three sections: LEARNED THIS TURN, COMING ALONG (closest first, capped), READY TO USE.
+func _assert_now_sections() -> void:
+	var model := _mixed_model()
+	var nodes := KnowledgeRoster.flatten(KnowledgeRoster.build_domains(model))
+	var sections := KnowledgeRoster.now_sections(nodes)
+	h._assert_hud("knowledge — Now: one learned this turn, three coming along, one ready (%d/%d/%d)"
+			% [(sections[HudKnowledgeVocab.FILTER_NEW] as Array).size(),
+				(sections[HudKnowledgeVocab.FILTER_LEARNING] as Array).size(),
+				(sections[HudKnowledgeVocab.FILTER_READY] as Array).size()],
+		(sections[HudKnowledgeVocab.FILTER_NEW] as Array).size() == 1
+			and (sections[HudKnowledgeVocab.FILTER_LEARNING] as Array).size() == 3
+			and (sections[HudKnowledgeVocab.FILTER_READY] as Array).size() == 1)
+	var closest: Array = sections[HudKnowledgeVocab.FILTER_LEARNING]
+	var sorted := true
+	for index in range(1, closest.size()):
+		if float(closest[index - 1][HudKnowledgeVocab.NODE_PROGRESS]) \
+				< float(closest[index][HudKnowledgeVocab.NODE_PROGRESS]):
+			sorted = false
+	h._assert_hud("knowledge — Now: coming along runs closest first", sorted)
+	# Herding is BOTH new and ready in this model, so the tab counts it once: 3 learning + 1 node that is
+	# new and ready = 4 distinct nodes, not 5.
+	var herding := KnowledgeRoster.find_node(nodes, "herding")
+	h._assert_hud("knowledge — Now: the fixture has a node that is both new and ready",
+		KnowledgeRoster.matches(herding, HudKnowledgeVocab.FILTER_NEW)
+			and KnowledgeRoster.matches(herding, HudKnowledgeVocab.FILTER_READY))
+	h._assert_hud("knowledge — Now: the tab counts DISTINCT nodes, a new-and-ready one once (%d)"
+			% KnowledgeRoster.now_count(nodes), KnowledgeRoster.now_count(nodes) == 4)
+	# The cap: every ladder knowledge learning at once still lists only COMING_ALONG_CAP.
+	var crowded := _model(_tracks_many_learning(), [], [])
+	var crowded_nodes := KnowledgeRoster.flatten(KnowledgeRoster.build_domains(crowded))
+	var crowded_learning: Array = KnowledgeRoster.now_sections(crowded_nodes)[HudKnowledgeVocab.FILTER_LEARNING]
+	h._assert_hud("knowledge — Now: coming along stops at %d however many are learning (%d, of %d learning)"
+			% [HudKnowledgeVocab.COMING_ALONG_CAP, crowded_learning.size(),
+				KnowledgeRoster.count_matching(crowded_nodes, HudKnowledgeVocab.FILTER_LEARNING)],
+		crowded_learning.size() == HudKnowledgeVocab.COMING_ALONG_CAP
+			and KnowledgeRoster.count_matching(crowded_nodes, HudKnowledgeVocab.FILTER_LEARNING)
+				> HudKnowledgeVocab.COMING_ALONG_CAP)
+
+## Every Pace shape, asserted on the composed line.
+func _assert_pace_lines() -> void:
+	var model := _model(_tracks_with_pace(), [], [])
+	model[KnowledgeRoster.MODEL_PRACTICE] = _practice_all_shapes()
+	model[KnowledgeRoster.MODEL_CRAFT_KNOWLEDGE] = _craft_knowledge_with_pace()
+	var nodes := KnowledgeRoster.flatten(KnowledgeRoster.build_domains(model))
+	var many := KnowledgeRoster.find_node(nodes, "seed_selection")
+	h._assert_hud("knowledge — pace: many bands (%s)" % HudKnowledgeVocab.pace_line(many),
+		HudKnowledgeVocab.pace_line(many)
+			== HudKnowledgeVocab.PACE_TURNS_FORMAT % PACE_TURNS_MANY
+				+ HudKnowledgeVocab.PACE_BANDS_FORMAT % PRACTITIONERS_MANY)
+	var paused := KnowledgeRoster.find_node(nodes, "penning")
+	h._assert_hud("knowledge — pace: nothing practising reads Paused (%s)" % HudKnowledgeVocab.pace_line(paused),
+		HudKnowledgeVocab.pace_line(paused) == HudKnowledgeVocab.PACE_PAUSED)
+	h._assert_hud("knowledge — a paused ROW names the work itself (%s)"
+			% HudKnowledgeVocab.row_line(paused, HudKnowledgeVocab.FILTER_LEARNING),
+		HudKnowledgeVocab.row_line(paused, HudKnowledgeVocab.FILTER_LEARNING)
+			== HudKnowledgeVocab.PACE_PAUSED_ROW_FORMAT % HudKnowledgeVocab.learned_by_tail(paused)
+		and not HudKnowledgeVocab.row_line(paused, HudKnowledgeVocab.FILTER_LEARNING).contains("above"))
+	var one := KnowledgeRoster.find_node(nodes, "roadbuilding")
+	h._assert_hud("knowledge — pace: one band (%s)" % HudKnowledgeVocab.pace_line(one),
+		HudKnowledgeVocab.pace_line(one)
+			== HudKnowledgeVocab.PACE_TURNS_FORMAT % PACE_TURNS_ONE_BAND + HudKnowledgeVocab.PACE_BAND_ONE)
+	var alone := KnowledgeRoster.find_node(nodes, "woodcraft")
+	h._assert_hud("knowledge — pace: a rate with no band named says only the turns (%s)"
+			% HudKnowledgeVocab.pace_line(alone),
+		HudKnowledgeVocab.pace_line(alone) == HudKnowledgeVocab.PACE_TURNS_FORMAT % PACE_TURNS_ALONE)
+	var weaving := KnowledgeRoster.find_node(nodes, CRAFT_WEAVING)
+	h._assert_hud("knowledge — pace: a craft counts finished things (%s)" % HudKnowledgeVocab.pace_line(weaving),
+		HudKnowledgeVocab.pace_line(weaving) == HudKnowledgeVocab.PACE_CRAFT_FORMAT % CRAFT_ITEMS_LEFT
+			+ HudKnowledgeVocab.PACE_BANDS_FORMAT % PRACTITIONERS_MANY)
+	var known := KnowledgeRoster.find_node(nodes, "cultivation")
+	h._assert_hud("knowledge — pace: a known knowledge has none", HudKnowledgeVocab.pace_line(known) == "")
+
+## ⛔ **EVERY KNOWLEDGE ON THE SCREEN READS, AND EVERY ONE THAT CAN BE READY SAYS WHAT TO DO.** The
+## whole shipped roster plus the crafts: a note, a learned-by line, and — for each one the unspent
+## question can be asked of — a hint. Plus an authored blurb for every area the screen draws.
+func _assert_copy_coverage() -> void:
+	var model := _model({}, [], [])
+	model[KnowledgeRoster.MODEL_LADDER_ROSTER] = KnowledgeFx.ladder_roster_complete()
+	model[KnowledgeRoster.MODEL_CRAFT_KNOWLEDGE] = _craft_knowledge_all_known()
+	model[KnowledgeRoster.MODEL_RECIPES] = _recipes()
+	model[KnowledgeRoster.MODEL_ARMY_LEARNING] = KnowledgeFx.decimal_army_learning()
+	var domains := KnowledgeRoster.build_domains(model)
+	var nodes := KnowledgeRoster.flatten(domains)
+	var no_note: Array[String] = []
+	var no_learned_by: Array[String] = []
+	var no_hint: Array[String] = []
+	for node in nodes:
+		var key := String(node[HudKnowledgeVocab.NODE_KEY])
+		if String(node[HudKnowledgeVocab.NODE_NOTE]) == "":
+			no_note.append(key)
+		if HudKnowledgeVocab.learned_by_tail(node) == "":
+			no_learned_by.append(key)
+		if bool(node[HudKnowledgeVocab.NODE_UNSPENT_TESTABLE]) \
+				and String(node[HudKnowledgeVocab.NODE_HINT]) == "":
+			no_hint.append(key)
+	h._assert_hud("knowledge — every node states what it lets your people do (missing %s)" % str(no_note),
+		no_note.is_empty())
+	h._assert_hud("knowledge — every node states how it is learned (missing %s)" % str(no_learned_by),
+		no_learned_by.is_empty())
+	h._assert_hud("knowledge — every node that can be ready to use says what to do (missing %s)" % str(no_hint),
+		no_hint.is_empty())
+	var no_blurb: Array[String] = []
+	var area_keys: Array[StringName] = []
+	for area in KnowledgeRoster.group_areas(domains, KnowledgeFx.ladder_areas()):
+		area_keys.append(StringName(area[HudKnowledgeVocab.AREA_KEY]))
+	for area_key in area_keys:
+		if HudKnowledgeVocab.area_blurb(area_key) == "":
+			no_blurb.append(String(area_key))
+	h._assert_hud("knowledge — every area drawn carries its one-line blurb (%s; missing %s)"
+			% [str(area_keys), str(no_blurb)],
+		no_blurb.is_empty() and area_keys.size() >= 4)
+	h._assert_hud("knowledge — an area with no authored blurb draws none",
+		HudKnowledgeVocab.area_blurb(&"nowhere") == "")
+	# The retired words stay retired, in every line the roster composes.
+	var banned := ["rung", "climb"]
+	var offenders: Array[String] = []
+	for node in nodes:
+		for text in [String(node[HudKnowledgeVocab.NODE_NOTE]), String(node[HudKnowledgeVocab.NODE_HINT]),
+				HudKnowledgeVocab.learned_by_tail(node), String(node[HudKnowledgeVocab.NODE_VERB])]:
+			for word in banned:
+				if text.to_lower().contains(word):
+					offenders.append("%s: %s" % [node[HudKnowledgeVocab.NODE_KEY], text])
+	h._assert_hud("knowledge — no copy says rung or climb (%s)" % str(offenders), offenders.is_empty())
+
+# ---- the frames -------------------------------------------------------------
+
+## Turns the frame walk rolls the diff over, so a discovery is staged on a real transition.
+const TURN_FRAME_SEED := 80
+const TURN_FRAME_NEW := 81
+
+func _knowledge_frames() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	controller.reset_world_state()
+	_card_base = Vector2.ZERO
+	h._hud.update_band_alerts([_band([_hunt_assignment("worked")])])
+	h._hud.update_forage_patches([_patch(6, 6, true, false)])
+	h._set_world_herds([_herd("worked", RungFx.DOMESTICATION_COMPLETE, true)])
+	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_untouched())
+
+	# EARLY — one thing learning, nothing known: Now holds a coming-along list and nothing else.
+	h._hud.update_overlay(TURN_FRAME_SEED, {})
+	h._hud.update_intensification([_wire_tracks({"penning": PROGRESS_EARLY},
+		{"penning": KnowledgeFx.practice_entry(PRACTICE_RATE_ALONE, 1)})])
+	await h._settle()
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	h._assert_hud("knowledge — opens on the Now tab, with its coming-along list",
+		_find_meta(_panel(), HudKnowledgeVocab.SECTION_META, String(HudKnowledgeVocab.FILTER_LEARNING)) != null)
+	h._assert_hud("knowledge — early: the ready-to-use pill is disabled at zero",
+		(_find_meta(_panel(), HudKnowledgeVocab.PILL_META, String(HudKnowledgeVocab.FILTER_READY)) as Button).disabled)
+	await _frame("knowledge_now_early")
+	h._hud.close_knowledge_panel()
+
+	# MID — a discovery this turn, three coming along, one ready to use.
+	h._hud.update_overlay(TURN_FRAME_NEW, {})
+	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_with_pace())
+	h._hud.update_intensification([_wire_tracks(_tracks_with_pace(), _practice_all_shapes())])
+	await h._settle()
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	h._assert_hud("knowledge — mid: the Now tab draws all three sections",
+		_find_meta(_panel(), HudKnowledgeVocab.SECTION_META, String(HudKnowledgeVocab.FILTER_NEW)) != null
+		and _find_meta(_panel(), HudKnowledgeVocab.SECTION_META, String(HudKnowledgeVocab.FILTER_LEARNING)) != null
+		and _find_meta(_panel(), HudKnowledgeVocab.SECTION_META, String(HudKnowledgeVocab.FILTER_READY)) != null)
+	_assert_pace_row_unclipped("seed_selection", HudKnowledgeVocab.FILTER_LEARNING)
+	await _frame("knowledge_now_mid")
+	_assert_art_marks()
+
+	# Every AREA tab, in the roster's order.
+	for area_key in _area_keys(controller.areas()):
+		var pressed := await _press_tab(area_key)
+		h._assert_hud("knowledge — the `%s` tab is on screen" % area_key, pressed)
+		h._assert_hud("knowledge — the `%s` tab draws its blurb exactly when one is authored" % area_key,
+			(_find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(area_key)) != null)
+				== (HudKnowledgeVocab.area_blurb(area_key) != ""))
+		await _frame("knowledge_area_%s" % area_key)
+
+	# Every PILL, then Clear.
+	for filter in [HudKnowledgeVocab.FILTER_KNOWN, HudKnowledgeVocab.FILTER_LEARNING,
+			HudKnowledgeVocab.FILTER_READY]:
+		var pressed_pill := await _press_pill(filter)
+		h._assert_hud("knowledge — the `%s` pill opens its list" % filter,
+			pressed_pill and _find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(filter)) != null)
+		if filter == HudKnowledgeVocab.FILTER_LEARNING:
+			_assert_pace_row_unclipped("seed_selection", filter)
+		await _frame("knowledge_pill_%s" % filter)
+	var cleared := await _press_clear()
+	h._assert_hud("knowledge — Clear returns to the tab (%s)" % str(cleared),
+		cleared and _find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(HudKnowledgeVocab.FILTER_READY)) == null)
+	await _frame("knowledge_pill_cleared")
+
+	# The READING, one per shape of what it says.
+	await _press_tab(HudKnowledgeVocab.TAB_NOW)
+	await _frame("knowledge_reading_none")
+	await _reading_frame("seed_selection", "knowledge_reading_pace_bands")
+	await _reading_frame("penning", "knowledge_reading_paused")
+	await _reading_frame(CRAFT_WEAVING, "knowledge_reading_craft_pace")
+	await _reading_frame("herding", "knowledge_reading_ready")
+	await _reading_frame("cultivation", "knowledge_reading_in_use")
+	await _reading_frame("woodcraft", "knowledge_reading_pace_alone")
+	h._hud.close_knowledge_panel()
+	controller.reset_world_state()
+
+## ⛔ A ROW'S PACE TEXT IS THE POINT OF THE ROW: its whole line, `· N bands doing it now` clause included,
+## is on screen in at most two lines with nothing elided.
+func _assert_pace_row_unclipped(key: String, mode: StringName) -> void:
+	var row := _find_meta(_panel(), HudKnowledgeVocab.ROW_META, key)
+	var node := KnowledgeRoster.find_node(h._hud.knowledge_panel().nodes(), key)
+	var want := HudKnowledgeVocab.row_line(node, mode)
+	var shown: Label = null
+	for label in row.find_children("*", "Label", true, false):
+		if (label as Label).text == want:
+			shown = label
+	h._assert_hud("knowledge — `%s` row in %s carries its full pace line (`%s`)" % [key, mode, want],
+		shown != null and want.contains(HudKnowledgeVocab.PACE_BANDS_FORMAT % PRACTITIONERS_MANY))
+	h._assert_hud("knowledge — …wrapped to %d lines at most with none hidden (%d lines, %d visible)"
+			% [HudKnowledgeVocab.ROW_LINE_MAX_LINES, shown.get_line_count(), shown.get_visible_line_count()],
+		shown.get_line_count() <= HudKnowledgeVocab.ROW_LINE_MAX_LINES
+			and shown.get_visible_line_count() == shown.get_line_count())
+
+## Open one knowledge's reading, assert it is the one mounted, save the frame, close it.
+func _reading_frame(key: String, frame_name: String) -> void:
+	var pressed := await _press_node(key)
+	h._assert_hud("knowledge — `%s` can be pressed" % key, pressed)
+	var reading := _find_meta(_panel(), HudKnowledgeVocab.READING_META, key)
+	h._assert_hud("knowledge — pressing `%s` mounts its own reading" % key, reading != null)
+	await _frame(frame_name)
+	await _press_node(key)
+
+# ---- interaction: selection, Esc, the orb's hand-over ---------------------------------------
+
+func _assert_interaction() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	await _press_node("seed_selection")
+	h._assert_hud("knowledge — pressing a knowledge opens its reading",
+		_find_meta(_panel(), HudKnowledgeVocab.READING_META, "seed_selection") != null and controller.is_detail_open())
+	await _press_node("seed_selection")
+	h._assert_hud("knowledge — pressing it again closes the reading", not controller.is_detail_open())
+	await _press_node("seed_selection")
+	await _press_node("penning")
+	h._assert_hud("knowledge — a second knowledge MOVES the reading, one at a time",
+		_find_meta(_panel(), HudKnowledgeVocab.READING_META, "penning") != null
+			and _find_meta(_panel(), HudKnowledgeVocab.READING_META, "seed_selection") == null)
+	h._assert_hud("knowledge — Esc closes only the reading", controller.close_detail() and controller.is_open()
+		and not controller.is_detail_open())
+	h._assert_hud("knowledge — Esc with no reading open claims nothing", not controller.close_detail())
+	# Any tab returns from a pill.
+	await _press_pill(HudKnowledgeVocab.FILTER_KNOWN)
+	await _press_tab(HudKnowledgeVocab.TAB_NOW)
+	h._assert_hud("knowledge — a tab press leaves the pill view",
+		_find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(HudKnowledgeVocab.FILTER_KNOWN)) == null)
+	await _press_pill(HudKnowledgeVocab.FILTER_KNOWN)
+	await _press_pill(HudKnowledgeVocab.FILTER_KNOWN)
+	h._assert_hud("knowledge — the pill again returns to the tab",
+		_find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(HudKnowledgeVocab.FILTER_KNOWN)) == null)
+	h._assert_hud("knowledge — the card held its size through every press (%s of %s)"
+			% [str(_panel().card().size), str(_card_base)],
+		_panel().card().size.is_equal_approx(_card_base))
+
+	# The orb's hand-over: a discovery lands on Now, a ready row on the Ready-to-use pill, and a hand-over
+	# opens an already-open screen rather than closing it.
+	await _press_pill(HudKnowledgeVocab.FILTER_KNOWN)
+	controller.open_on_filter(HudKnowledgeVocab.FILTER_NEW)
+	await h._settle()
+	h._assert_hud("knowledge — a freshly-learned row lands on the Now tab",
+		controller.is_open()
+			and _find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(HudKnowledgeVocab.FILTER_KNOWN)) == null
+			and _find_meta(_panel(), HudKnowledgeVocab.SECTION_META, String(HudKnowledgeVocab.FILTER_LEARNING)) != null)
+	controller.open_on_filter(HudKnowledgeVocab.FILTER_READY)
+	await h._settle()
+	h._assert_hud("knowledge — an unspent row lands on the Ready-to-use pill",
+		controller.is_open()
+			and _find_meta(_panel(), HudKnowledgeVocab.BLURB_META, String(HudKnowledgeVocab.FILTER_READY)) != null)
+	controller.close()
+	await h._settle()
+
+# ---- learning by contact, on the screen ----------------------------------------------------
+
+func _contact_lessons_on_screen() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	FactionNames.update(CONTACT_FACTION_NAMES)
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
+	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
+	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
+	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
+	h._hud.update_contact_lessons(_contact_lessons())
+	controller.open()
+	await h._settle()
+	var by_key := {}
+	for node in controller.nodes():
+		by_key[String(node[HudKnowledgeVocab.NODE_KEY])] = node
+	var penning: Dictionary = by_key.get(KnowledgeFx.KNOWLEDGE_PENNING, {})
+	var expected_penning := _expected_contact_line(
+		KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_PENNING), HudKnowledgeVocab.CONTACT_CHANNEL_TRADE)
+	h._assert_hud("contact — a learning ladder node names its teacher and channel (got `%s`)"
+			% HudKnowledgeVocab.contact_line(penning),
+		HudKnowledgeVocab.contact_line(penning) == expected_penning)
+	h._assert_hud("contact — …and its rate (got `%s`)" % HudKnowledgeVocab.contact_rate(penning),
+		HudKnowledgeVocab.contact_rate(penning) == CONTACT_RATE_TEXT)
+	h._assert_hud("contact — a learning CRAFT joins by its craft id, by their road",
+		HudKnowledgeVocab.contact_line(by_key.get(CRAFT_WEAVING, {})) == _expected_contact_line(
+			CONTACT_CRAFT_LABEL, HudKnowledgeVocab.CONTACT_CHANNEL_ROAD))
+	h._assert_hud("contact — a NOT-BEGUN node can be taught, by watching",
+		HudKnowledgeVocab.contact_line(by_key.get(KnowledgeFx.KNOWLEDGE_PAVING, {})) == _expected_contact_line(
+			KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_PAVING), HudKnowledgeVocab.CONTACT_CHANNEL_WATCHING))
+	h._assert_hud("contact — a KNOWN node never reads as being learned, whatever the list says",
+		HudKnowledgeVocab.contact_line(by_key.get(KnowledgeFx.KNOWLEDGE_CULTIVATION, {})) == "")
+	h._assert_hud("contact — a node with no lesson says nothing",
+		HudKnowledgeVocab.contact_line(by_key.get(CRAFT_BONE, {})) == "")
+	var tiny := penning.duplicate()
+	var tiny_lesson := _contact_lesson(KnowledgeFx.KNOWLEDGE_PENNING, HudKnowledgeVocab.CONTACT_CHANNEL_WATCHING)
+	tiny_lesson[HudKnowledgeVocab.CONTACT_LESSON_CREDIT] = CONTACT_CREDIT_TINY
+	tiny[HudKnowledgeVocab.NODE_CONTACT_LESSON] = tiny_lesson
+	var tiny_text := HudKnowledgeVocab.contact_rate(tiny)
+	var tiny_turns := _turns_in(tiny_text)
+	h._assert_hud("contact — a shipped-scale credit reads as a finite turn count (got `%s`)" % tiny_text,
+		tiny_turns >= CONTACT_TINY_TURNS_FLOOR and tiny_turns <= CONTACT_TINY_TURNS_FLOOR + 1
+			and tiny_text == HudKnowledgeVocab.CONTACT_RATE_FORMAT % tiny_turns)
+	var stalled := tiny.duplicate()
+	var stalled_lesson := tiny_lesson.duplicate()
+	stalled_lesson[HudKnowledgeVocab.CONTACT_LESSON_CREDIT] = 0.0
+	stalled[HudKnowledgeVocab.NODE_CONTACT_LESSON] = stalled_lesson
+	h._assert_hud("contact — a zero credit draws no rate line", HudKnowledgeVocab.contact_rate(stalled) == "")
+	var unassigned := penning.duplicate()
+	unassigned[HudKnowledgeVocab.NODE_CONTACT_LESSON] = _contact_lesson(
+		KnowledgeFx.KNOWLEDGE_PENNING, CONTACT_CHANNEL_UNASSIGNED)
+	h._assert_hud("contact — an unknown channel keeps the WHO and drops only the HOW",
+		HudKnowledgeVocab.contact_line(unassigned) == HudKnowledgeVocab.CONTACT_LINE_FORMAT % [
+			KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_PENNING), CONTACT_SUBJECT_NAME])
+	# On the reading: the contact line rides under the checklist, its rate as the tooltip.
+	await _press_node(KnowledgeFx.KNOWLEDGE_PENNING)
+	var clause := _find_meta(_panel(), HudKnowledgeVocab.CONTACT_META, KnowledgeFx.KNOWLEDGE_PENNING) as Label
+	h._assert_hud("contact — the open reading carries the line for its own node",
+		clause != null and expected_penning in clause.text)
+	h._assert_hud("contact — …with the per-turn rate on the same line",
+		clause != null and CONTACT_RATE_TEXT in clause.text)
+	await _frame("knowledge_reading_contact")
+	await _press_node(KnowledgeFx.KNOWLEDGE_PENNING)
+	h._hud.update_contact_lessons([])
+	await h._settle()
+	h._assert_hud("contact — an empty list clears the line",
+		HudKnowledgeVocab.contact_line(KnowledgeRoster.find_node(controller.nodes(),
+			KnowledgeFx.KNOWLEDGE_PENNING)) == "")
+	FactionNames.reset()
+	controller.close()
+	await h._settle()
+
+# ---- unit sizes (#986): derived, drawn under War, no pace --------------------------------------
+
+const TURN_SIZES_FIRST := 60
+const TURN_SIZES_SECOND := 61
+
+func _unit_sizes_on_screen() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	controller.reset_world_state()
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
+	h._hud.update_ladder_areas(KnowledgeFx.ladder_areas())
+	h._hud.update_army_learning({})
+	h._hud.update_overlay(TURN_SIZES_FIRST, {})
+	h._hud.update_intensification([_wire_tracks({})])
+	await h._settle()
+	h._assert_hud("unit sizes — an empty army_learning builds no domain",
+		_domain_by_key(controller.domains(), HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES).is_empty())
+	h._hud.update_army_learning(KnowledgeFx.decimal_army_learning())
+	await h._settle()
+	var sizes := _domain_by_key(controller.domains(), HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES)
+	h._assert_hud("unit sizes — the domain is built under War (%s)" % str(sizes.get(HudKnowledgeVocab.DOMAIN_AREA, "")),
+		not sizes.is_empty() and sizes.get(HudKnowledgeVocab.DOMAIN_AREA, &"") == &"war"
+			and HudKnowledgeVocab.area_label(&"war") == "War")
+	h._assert_hud("unit sizes — a chain, not a fan",
+		sizes.get(HudKnowledgeVocab.DOMAIN_SHAPE, "") == HudKnowledgeVocab.DOMAIN_SHAPE_LADDER)
+	var labels: Array[String] = []
+	var states := {}
+	for node in sizes.get(HudKnowledgeVocab.DOMAIN_NODES, []):
+		labels.append(String(node[HudKnowledgeVocab.NODE_LABEL]))
+		states[String(node[HudKnowledgeVocab.NODE_LABEL])] = String(node[HudKnowledgeVocab.NODE_STATE])
+		h._assert_hud("unit sizes — %s is never ready to use and has no pace" % node[HudKnowledgeVocab.NODE_LABEL],
+			not bool(node[HudKnowledgeVocab.NODE_UNSPENT]) and not bool(node[HudKnowledgeVocab.NODE_UNSPENT_TESTABLE])
+				and HudKnowledgeVocab.pace_line(node) == "")
+	h._assert_hud("unit sizes — labels are the ladder's own words (%s)" % str(labels),
+		labels == ["Squad", "Ten", "Hundred", "Thousand"])
+	h._assert_hud("unit sizes — Squad and Ten known, Hundred learning, Thousand not begun (%s)" % str(states),
+		states == {"Squad": "known", "Ten": "known", "Hundred": "learning", "Thousand": "not_begun"})
+	var hundred := _node_of(sizes, "unit_size_2")
+	h._assert_hud("unit sizes — Hundred is a third learned",
+		is_equal_approx(float(hundred[HudKnowledgeVocab.NODE_PROGRESS]), 1.0 / 3.0))
+	h._assert_hud("unit sizes — the first sight of known sizes is not new (%s)" % str(controller.learned_this_turn().keys()),
+		controller.learned_this_turn().is_empty())
+	h._assert_hud("unit sizes — the note names the cap off the ladder",
+		String(hundred[HudKnowledgeVocab.NODE_NOTE]).begins_with("A guard can grow to a Hundred and hold more than one Ten.")
+			and String(hundred[HudKnowledgeVocab.NODE_NOTE]).contains("A tribe's guard grows to a Ten"))
+	var thousand := _node_of(sizes, "unit_size_3")
+	h._assert_hud("unit sizes — a size beyond the city cap names itself and the size below",
+		String(thousand[HudKnowledgeVocab.NODE_NOTE]).begins_with(
+			HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP_FORMAT % ["Thousand", "Hundred"]))
+	h._assert_hud("unit sizes — learned by fighting battles, naming no count",
+		HudKnowledgeVocab.learned_by_tail(hundred) == "fight battles")
+	h._hud.update_overlay(TURN_SIZES_SECOND, {})
+	h._hud.update_intensification([_wire_tracks({})])
+	h._hud.update_army_learning(KnowledgeFx.decimal_army_learning(2, 3))
+	await h._settle()
+	h._assert_hud("unit sizes — a size learned on a rolled turn is announced, and only it (%s)"
+			% str(controller.learned_this_turn().keys()),
+		controller.learned_this_turn().size() == 1 and controller.learned_this_turn().has("unit_size_2"))
+	# Frames: the War tab and a unit-size reading (a learning one, whose Pace says nothing).
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	await _press_tab(&"war")
+	await _frame("knowledge_area_war_sizes")
+	await _press_node("unit_size_3")
+	h._assert_hud("unit sizes — a unit size reads, with no pace line",
+		_find_meta(_panel(), HudKnowledgeVocab.READING_META, "unit_size_3") != null
+			and _find_meta(_panel(), HudKnowledgeVocab.PACE_META, "unit_size_3") == null)
+	await _frame("knowledge_reading_unit_size")
+	# (b) the 8-word modern ladder: its words come off the ladder and the card keeps its size.
+	controller.reset_world_state()
+	h._hud.update_army_learning(KnowledgeFx.modern_army_learning())
+	await h._settle()
+	var modern := _domain_by_key(controller.domains(), HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES)
+	var modern_labels: Array[String] = []
+	for node in modern.get(HudKnowledgeVocab.DOMAIN_NODES, []):
+		modern_labels.append(String(node[HudKnowledgeVocab.NODE_LABEL]))
+	h._assert_hud("unit sizes — a modern people reads Platoon and never Hundred (%s)" % str(modern_labels),
+		modern_labels.has("Platoon") and not modern_labels.has("Hundred") and modern_labels.size() == 8)
+	await _frame("knowledge_area_war_modern")
+	h._hud.close_knowledge_panel()
+	h._hud.update_army_learning({})
+	controller.reset_world_state()
+	await h._settle()
+
+
+
+## **THE SIM RESOLVES DISCOVERIES AT THE TURN BOUNDARY, BUT `Main` DISPATCHES THE SECTIONS ONE BY ONE.**
+## The intensification section rolls the diff on the new turn before the crafting catalogues arrive,
+## so a craft finished at that boundary shows up AFTER the roll, on the same turn. It is still this
+## turn's news: staged as seed turn, then a new turn whose ladder refresh rolls first (craft still
+## unknown) and whose catalogue lands second with the craft known.
+func _assert_a_section_arriving_late_on_a_transition_turn_is_learned() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	h._hud.update_crafting_catalogues([], [], [], [])
+	controller.reset_world_state()
+	var before := [_craft(CRAFT_TANNING, "Tanning", false, 0.0)]
+	var after := [_craft(CRAFT_TANNING, "Tanning", true, CRAFT_THRESHOLD)]
+	h._hud.update_overlay(TURN_LATE_SECTION_SEED, {})
+	h._hud.update_intensification([_wire_tracks({})])
+	h._hud.update_crafting_catalogues([], [], _recipes(), before)
+	await h._settle()
+	h._hud.update_overlay(TURN_LATE_SECTION, {})
+	h._hud.update_intensification([_wire_tracks({"cultivation": PROGRESS_KNOWN})])
+	await h._settle()
+	h._hud.update_crafting_catalogues([], [], _recipes(), after)
+	await h._settle()
+	h._assert_hud("knowledge late-section — a craft that becomes known in a section arriving AFTER the roll, on a new turn, is new this turn (%s)"
+			% str(controller.learned_this_turn().keys()),
+		controller.learned_this_turn().has(CRAFT_TANNING)
+		and controller.learned_this_turn().has("cultivation"))
+	var tanning := _node_in(controller.nodes(), CRAFT_TANNING)
+	h._assert_hud("knowledge late-section — …and its roster node carries the flag",
+		bool(tanning.get(HudKnowledgeVocab.NODE_NEW, false)))
+	# A second snapshot in the same turn keeps it.
+	h._hud.update_crafting_catalogues([], [], _recipes(), after)
+	await h._settle()
+	h._assert_hud("knowledge late-section — …and a re-render in the same turn keeps it",
+		controller.learned_this_turn().has(CRAFT_TANNING))
+	h._hud.update_crafting_catalogues([], [], [], [])
+	controller.reset_world_state()
+
+# ---- the unit sizes under War (#986) ----------------------------------------
+
+## Turns for the unit-size diff walk. Their own pair so the walk is independent of the ones above.
+## The width the HUD renders at, which an 8-word chain must not push the card past.
+const SIZES_ROOM := Vector2(1920, 1080)
 
 ## One `contact_lessons` row, in the native decoder's own shape.
 func _contact_lesson(knowledge_id: String, channel: int) -> Dictionary:
@@ -172,114 +809,6 @@ func _expected_contact_line(knowledge_label: String, channel: int) -> String:
 	return (HudKnowledgeVocab.CONTACT_LINE_FORMAT % [knowledge_label, CONTACT_SUBJECT_NAME]) \
 		+ HudKnowledgeVocab.CONTACT_CLAUSE_SEPARATOR \
 		+ String(HudKnowledgeVocab.CONTACT_CHANNEL_CLAUSES[channel])
-
-## **WHAT THE PLAYER'S PEOPLE IS LEARNING FROM ANOTHER PEOPLE** — the `contact_lessons` rows joined
-## onto the knowledge screen's nodes by knowledge id, the `⇄` mark on the chip, and the clause on the
-## reading's state line. The sentence is asked of the roster PNG-less (a frame naming the wrong people
-## is a plausible frame); the frame is for where the clause sits.
-func _contact_lesson_frames() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	# The people's NAME is staged the way `Main` ingests `faction_names`, and reset at the end.
-	FactionNames.update(CONTACT_FACTION_NAMES)
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	h._hud.update_contact_lessons(_contact_lessons())
-	controller.open()
-	await h._settle()
-
-	var by_key := {}
-	for node in controller.nodes():
-		by_key[String(node[HudKnowledgeVocab.NODE_KEY])] = node
-	var penning: Dictionary = by_key.get(KnowledgeFx.KNOWLEDGE_PENNING, {})
-	var expected_penning := _expected_contact_line(
-		KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_PENNING), HudKnowledgeVocab.CONTACT_CHANNEL_TRADE)
-	h._assert_hud("contact — a learning ladder node names its teacher and channel (got `%s`)"
-			% HudKnowledgeVocab.contact_line(penning),
-		HudKnowledgeVocab.contact_line(penning) == expected_penning)
-	h._assert_hud("contact — …and its rate rides the tooltip (got `%s`)"
-			% HudKnowledgeVocab.contact_rate(penning),
-		HudKnowledgeVocab.contact_rate(penning) == CONTACT_RATE_TEXT)
-	var weaving: Dictionary = by_key.get(CRAFT_WEAVING, {})
-	h._assert_hud("contact — a learning CRAFT joins by its craft id, by their road (got `%s`)"
-			% HudKnowledgeVocab.contact_line(weaving),
-		HudKnowledgeVocab.contact_line(weaving) == _expected_contact_line(
-			CONTACT_CRAFT_LABEL, HudKnowledgeVocab.CONTACT_CHANNEL_ROAD))
-	var paving: Dictionary = by_key.get(KnowledgeFx.KNOWLEDGE_PAVING, {})
-	h._assert_hud("contact — a NOT-BEGUN node can be taught, by watching (got `%s`)"
-			% HudKnowledgeVocab.contact_line(paving),
-		HudKnowledgeVocab.contact_line(paving) == _expected_contact_line(
-			KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_PAVING),
-			HudKnowledgeVocab.CONTACT_CHANNEL_WATCHING))
-	h._assert_hud("contact — a KNOWN node never reads as being learned, whatever the list says",
-		HudKnowledgeVocab.contact_line(by_key.get(KnowledgeFx.KNOWLEDGE_CULTIVATION, {})) == "")
-	h._assert_hud("contact — a node with no lesson says nothing",
-		HudKnowledgeVocab.contact_line(by_key.get(CRAFT_BONE, {})) == "")
-	var tiny := penning.duplicate()
-	var tiny_lesson := _contact_lesson(KnowledgeFx.KNOWLEDGE_PENNING,
-		HudKnowledgeVocab.CONTACT_CHANNEL_WATCHING)
-	tiny_lesson[HudKnowledgeVocab.CONTACT_LESSON_CREDIT] = CONTACT_CREDIT_TINY
-	tiny[HudKnowledgeVocab.NODE_CONTACT_LESSON] = tiny_lesson
-	var tiny_text := HudKnowledgeVocab.contact_rate(tiny)
-	var tiny_turns := _turns_in(tiny_text)
-	h._assert_hud("contact — a shipped-scale credit reads as a finite, non-zero turn count (got `%s`)"
-			% tiny_text,
-		tiny_turns >= CONTACT_TINY_TURNS_FLOOR and tiny_turns <= CONTACT_TINY_TURNS_FLOOR + 1
-			and tiny_text == HudKnowledgeVocab.CONTACT_RATE_FORMAT % tiny_turns)
-	var stalled := tiny.duplicate()
-	var stalled_lesson := tiny_lesson.duplicate()
-	stalled_lesson[HudKnowledgeVocab.CONTACT_LESSON_CREDIT] = 0.0
-	stalled[HudKnowledgeVocab.NODE_CONTACT_LESSON] = stalled_lesson
-	h._assert_hud("contact — a zero credit draws no rate line at all (got `%s`)"
-			% HudKnowledgeVocab.contact_rate(stalled),
-		HudKnowledgeVocab.contact_rate(stalled) == "")
-	var unassigned := penning.duplicate()
-	unassigned[HudKnowledgeVocab.NODE_CONTACT_LESSON] = _contact_lesson(
-		KnowledgeFx.KNOWLEDGE_PENNING, CONTACT_CHANNEL_UNASSIGNED)
-	h._assert_hud("contact — an unknown channel keeps the WHO and drops only the HOW (got `%s`)"
-			% HudKnowledgeVocab.contact_line(unassigned),
-		HudKnowledgeVocab.contact_line(unassigned) == HudKnowledgeVocab.CONTACT_LINE_FORMAT % [
-			KnowledgeFx.label_for(KnowledgeFx.KNOWLEDGE_PENNING), CONTACT_SUBJECT_NAME])
-
-	# **THE MARK IS ON THE CHIP, so the state is legible without a click.**
-	var penning_chip := _rendered_chip(KnowledgeFx.KNOWLEDGE_PENNING)
-	h._assert_hud("contact — the taught chip wears the contact mark",
-		penning_chip != null
-			and NodeQuery.has_label_containing(penning_chip, HudKnowledgeVocab.CONTACT_MARK))
-	var bone_chip := _rendered_chip(CRAFT_BONE)
-	h._assert_hud("contact — …and a chip nothing teaches does not",
-		bone_chip != null
-			and not NodeQuery.has_label_containing(bone_chip, HudKnowledgeVocab.CONTACT_MARK))
-	h._assert_hud("contact — …and the chip's tooltip carries the sentence",
-		penning_chip != null and expected_penning in penning_chip.tooltip_text)
-
-	# **THE READING'S STATE LINE CARRIES THE CLAUSE.**
-	await _press_node(KnowledgeFx.KNOWLEDGE_PENNING)
-	var clause := NodeQuery.find_meta_node(controller.panel(), HudKnowledgeVocab.CONTACT_META) as Label
-	h._assert_hud("contact — the open reading carries the clause for its own node",
-		clause != null and String(clause.get_meta(HudKnowledgeVocab.CONTACT_META, ""))
-			== KnowledgeFx.KNOWLEDGE_PENNING and expected_penning in clause.text)
-	h._assert_hud("contact — …with the per-turn rate as its tooltip",
-		clause != null and clause.tooltip_text == CONTACT_RATE_TEXT)
-	await h._save("knowledge_panel_contact")
-	await _press_node(KnowledgeFx.KNOWLEDGE_PENNING)
-
-	# ⛔ **THE CLAUSE RIDES ON THE STATE LINE, SO NO READING GROWS THE CARD.** The whole-roster walk is
-	# re-run with the lessons staged: a clause on a row of its own would breathe on exactly these nodes.
-	await _assert_card_does_not_breathe()
-
-	h._hud.update_contact_lessons([])
-	await h._settle()
-	var cleared_chip := _rendered_chip(KnowledgeFx.KNOWLEDGE_PENNING)
-	h._assert_hud("contact — an empty list clears the mark",
-		cleared_chip != null
-			and not NodeQuery.has_label_containing(cleared_chip, HudKnowledgeVocab.CONTACT_MARK))
-	FactionNames.reset()
-	controller.close()
-	await h._settle()
-
-# ---- the greyed `0.0` track --------------------------------------------------
 
 ## **A TRACK AT `0.0` IS A NODE.** The faction page's old knowledge block skipped those outright
 ## (`if progress <= 0.0: continue`), and that skip is what made the whole ladder invisible to a new
@@ -496,52 +1025,235 @@ func _assert_craft_usage() -> void:
 
 # ---- the filter counts ------------------------------------------------------
 
-## **THE PILL COUNTS, BY EQUALITY, over a model whose five filters all answer DIFFERENTLY.** A fixture
-## in which two counts coincide cannot tell those two filters apart, which is how a filter that
-## silently answered its neighbour's question would survive.
-func _assert_filter_counts() -> void:
-	var model := _mixed_model()
-	var nodes := KnowledgeRoster.flatten(KnowledgeRoster.build_domains(model))
-	# `all` is every node: **every knowledge the ROSTER carries** — which is the whole ladder, route
-	# branch included — plus the wire's craft vector. Written as a sum rather than as a literal,
-	# because the roster's length is the config's and a literal here would have to be re-typed every
-	# time the ladder grew, which is exactly the coupling this arc removed.
-	var wanted := {
-		HudKnowledgeVocab.FILTER_ALL: KnowledgeFx.ladder_roster().size() + _craft_knowledge_mixed().size(),
-		HudKnowledgeVocab.FILTER_LEARNING: 3,
-		HudKnowledgeVocab.FILTER_CLOSE: 2,
-		HudKnowledgeVocab.FILTER_UNUSED: 1,
-		HudKnowledgeVocab.FILTER_NEW: 1,
-	}
-	for key in wanted:
-		var got := KnowledgeRoster.count_matching(nodes, key)
-		h._assert_hud("knowledge — the `%s` pill counts %d (got %d)" % [key, int(wanted[key]), got],
-			got == int(wanted[key]))
-	# **`close` IS A SUBSET OF `learning`, NOT OF EVERYTHING.** A known node sits at 1.0 and would pass
-	# a bare `progress >= CLOSE_FRACTION`, which would put every FINISHED track in a filter whose whole
-	# question is "what would finish if I kept at it".
-	var known_in_close := 0
-	for node in nodes:
-		if String(node[HudKnowledgeVocab.NODE_STATE]) == HudKnowledgeVocab.NODE_STATE_KNOWN \
-				and KnowledgeRoster.matches(node, HudKnowledgeVocab.FILTER_CLOSE):
-			known_in_close += 1
-	h._assert_hud("knowledge — a KNOWN track is never `close` (%d leaked)" % known_in_close,
-		known_in_close == 0)
-	# …behind the precondition that there ARE known tracks for one to have leaked from.
-	var tally := KnowledgeRoster.tally(nodes)
-	h._assert_hud("knowledge — …and the model really holds known tracks, so that is not vacuous (%d)"
-			% int(tally[HudKnowledgeVocab.NODE_STATE_KNOWN]),
-		int(tally[HudKnowledgeVocab.NODE_STATE_KNOWN]) > 0)
-	# The header's tally is taken over the SAME flattened list the rows draw, so the three state
-	# counts must partition it exactly — a tally that had drifted onto its own walk would not.
-	var summed := int(tally[HudKnowledgeVocab.NODE_STATE_KNOWN]) \
-		+ int(tally[HudKnowledgeVocab.NODE_STATE_LEARNING]) \
-		+ int(tally[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN])
-	h._assert_hud("knowledge — the tally's three states partition the node list (%d of %d)"
-			% [summed, nodes.size()],
-		summed == nodes.size())
+# ---- ART: a mark with a PNG is drawn, a mark without one falls back with no warning ------------------
 
-# ---- which sources are the faction's ----------------------------------------
+## A mark id no PNG will ever be shipped under: the art-less fallback is asserted on it, never on a
+## knowledge that merely has no art YET (that claim fails the day the art lands).
+const ART_ABSENT_MARK := "knowledge_mark_with_no_art"
+
+func _mark_png_exists(mark: String) -> bool:
+	return mark != "" and ResourceLoader.exists(HudSprites.SPRITE_DIR + mark + ".png")
+
+## Every named mark resolves to a texture exactly when its PNG exists (the optional resolver never
+## warns: the run's log is grepped for `no texture at` by the caller). At least one existing mark (so the
+## drawn path is exercised) must be in the table; the fallback is asked of `ART_ABSENT_MARK`.
+func _assert_art_marks() -> void:
+	var drawn := 0
+	var waiting := 0
+	for knowledge in HudKnowledgeVocab.KNOWLEDGE_MARKS:
+		var mark := String(HudKnowledgeVocab.KNOWLEDGE_MARKS[knowledge])
+		var node := {HudKnowledgeVocab.NODE_KEY: knowledge}
+		var has_art := HudKnowledgeVocab.art_for_node(node) != null
+		h._assert_hud("knowledge art — %s (%s) draws art iff its PNG exists" % [knowledge, mark],
+			has_art == _mark_png_exists(mark))
+		if has_art:
+			drawn += 1
+		else:
+			waiting += 1
+	# Every knowledge may carry art (the shipped set did, once the last PNG landed), so the fallback is
+	# asked of a mark that has no PNG by construction rather than of whichever one is still un-drawn.
+	h._assert_hud("knowledge art — some marks drawn (%d; %d waiting on art)" % [drawn, waiting], drawn > 0)
+	h._assert_hud("knowledge art — a mark with no PNG resolves to no texture, so the token keeps its letter",
+		HudSprites.for_mark_optional(ART_ABSENT_MARK) == null and not _mark_png_exists(ART_ABSENT_MARK))
+	h._assert_hud("knowledge art — a unit size takes the warrior mark",
+		HudKnowledgeVocab.mark_for_node({HudKnowledgeVocab.NODE_DOMAIN: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES})
+			== HudKnowledgeVocab.UNIT_SIZE_MARK)
+	h._assert_hud("knowledge art — an unnamed knowledge has no mark and no texture",
+		HudKnowledgeVocab.art_for_node({HudKnowledgeVocab.NODE_KEY: "no_such_knowledge"}) == null)
+	# The tabs: an icon sits left of the name exactly when its PNG exists.
+	var tabs := {HudKnowledgeVocab.TAB_NOW: HudKnowledgeVocab.NOW_MARK}
+	for area in HudKnowledgeVocab.AREA_MARKS:
+		tabs[area] = HudKnowledgeVocab.AREA_MARKS[area]
+	for key in tabs:
+		var tab := _find_meta(_panel(), HudKnowledgeVocab.TAB_META, String(key))
+		if tab == null:
+			continue
+		var icon := _find_icon(tab)
+		h._assert_hud("knowledge art — the %s tab shows its icon iff `%s.png` exists" % [key, tabs[key]],
+			(icon != null) == _mark_png_exists(String(tabs[key])))
+		if icon != null:
+			h._assert_hud("knowledge art — the %s tab icon carries a texture" % key, icon.texture != null)
+
+func _find_icon(root: Node) -> TextureRect:
+	if root is TextureRect and root.has_meta("tab_icon"):
+		return root as TextureRect
+	for child in root.get_children():
+		var found := _find_icon(child)
+		if found != null:
+			return found
+	return null
+
+# ---- the six knowledges that were never askable: deposits, the monument, the books, dry fields ----
+
+## One staged deposit row: the live row a working's `(tile, material)` pair is joined to.
+func _deposit(x: int, y: int, material: String, rung: String) -> Dictionary:
+	return {"tile_x": x, "tile_y": y, "material": material, "rung": rung}
+
+## One staged `tile_improvements` row.
+func _tile_row(x: int, y: int, branch: String, rung: String) -> Dictionary:
+	return {"tile_x": x, "tile_y": y, "branch": branch, "current_rung": rung}
+
+## A model over the COMPLETE roster and the catalog that carries the deposit and tile branches, with every
+## knowledge known, so only what the faction's sources stand on decides the verdict.
+func _six_model() -> Dictionary:
+	var model := _model(_complete_tracks(), [], [])
+	model[KnowledgeRoster.MODEL_LADDER_ROSTER] = KnowledgeFx.ladder_roster_complete()
+	return model
+
+## One knowledge's verdict AND count off a model: it is askable, it is in use with `count` (or ready when
+## `count` is 0), and the Ready-to-use list carries it exactly when it is ready.
+func _assert_in_use_count(label: String, model: Dictionary, track: String, count: int) -> void:
+	var node := _roster_node(model, track)
+	h._assert_hud("knowledge six — %s is askable (unspent_testable)" % label,
+		bool(node.get(HudKnowledgeVocab.NODE_UNSPENT_TESTABLE, false)))
+	h._assert_hud("knowledge six — %s: %s (count %d, wanted %d)"
+			% [label, "ready to use" if count == 0 else "in use",
+				int(node.get(HudKnowledgeVocab.NODE_IN_USE_COUNT, -1)), count],
+		int(node.get(HudKnowledgeVocab.NODE_IN_USE_COUNT, -1)) == count
+			and bool(node.get(HudKnowledgeVocab.NODE_UNSPENT, false)) == (count == 0))
+	var nodes := KnowledgeRoster.flatten(KnowledgeRoster.build_domains(model))
+	var ready_keys: Array[String] = []
+	for ready in KnowledgeRoster.matching(nodes, HudKnowledgeVocab.FILTER_READY):
+		ready_keys.append(String(ready[HudKnowledgeVocab.NODE_KEY]))
+	h._assert_hud("knowledge six — %s %s the Ready-to-use list" % [label, "is on" if count == 0 else "is not on"],
+		ready_keys.has(track) == (count == 0))
+	if count > 0:
+		h._assert_hud("knowledge six — %s reads `%s`" % [label, HudKnowledgeVocab.in_use_line(node)],
+			HudKnowledgeVocab.in_use_line(node).begins_with(
+				HudKnowledgeVocab.IN_USE_FORMAT % [count, HudKnowledgeVocab.IN_USE_NOUNS[track]]))
+	else:
+		h._assert_hud("knowledge six — %s says what to do" % label,
+			HudKnowledgeVocab.in_use_line(node).contains(String(HudKnowledgeVocab.READY_HINTS[track])))
+
+func _assert_six_more_webs() -> void:
+	var model := _six_model()
+	# Woodcraft (Fell) and Conservationism (Coppice) share the forestry branch, so ONE felled working
+	# stands on Fell and below Coppice: at-or-above is what separates them.
+	var felled := model.duplicate()
+	felled[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(3, 3, "wood", KnowledgeFx.RUNG_FELLING)]
+	_assert_in_use_count("Woodcraft (a felled working)", felled, "woodcraft", 1)
+	_assert_in_use_count("Conservationism (a felled working is BELOW coppice)", felled, "conservationism", 0)
+	var coppiced := model.duplicate()
+	coppiced[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(3, 3, "wood", KnowledgeFx.RUNG_COPPICE),
+		_deposit(4, 3, "wood", KnowledgeFx.RUNG_FELLING)]
+	_assert_in_use_count("Conservationism (one coppiced working of two)", coppiced, "conservationism", 1)
+	_assert_in_use_count("Woodcraft (a coppice stands ABOVE fell: both count)", coppiced, "woodcraft", 2)
+	var deadfall := model.duplicate()
+	deadfall[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(3, 3, "wood", KnowledgeFx.RUNG_DEADFALL)]
+	_assert_in_use_count("Woodcraft (deadfall is below fell)", deadfall, "woodcraft", 0)
+	# Quarrying is the EXTRACTION branch: a forestry working never satisfies it.
+	var quarried := model.duplicate()
+	quarried[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(5, 5, "stone", KnowledgeFx.RUNG_QUARRY),
+		_deposit(6, 5, "stone", KnowledgeFx.RUNG_QUARRY)]
+	_assert_in_use_count("Quarrying (two quarried workings)", quarried, "quarrying", 2)
+	_assert_in_use_count("Woodcraft (a quarry is another branch)", quarried, "woodcraft", 0)
+	var gathered := model.duplicate()
+	gathered[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(5, 5, "stone", KnowledgeFx.RUNG_GATHERING)]
+	_assert_in_use_count("Quarrying (surface gathering is below the quarry)", gathered, "quarrying", 0)
+	# The monument is a TILE branch, read off `tile_improvements`.
+	var raised := model.duplicate()
+	raised[KnowledgeRoster.MODEL_TILE_IMPROVEMENTS] = [
+		_tile_row(7, 7, KnowledgeFx.BRANCH_BELIEF, KnowledgeFx.RUNG_MONUMENT)]
+	_assert_in_use_count("Ritual (a monument stands)", raised, "ritual", 1)
+	var ground := model.duplicate()
+	ground[KnowledgeRoster.MODEL_TILE_IMPROVEMENTS] = [
+		_tile_row(7, 7, KnowledgeFx.BRANCH_BELIEF, KnowledgeFx.RUNG_GATHERING_GROUND)]
+	_assert_in_use_count("Ritual (a gathering ground is below the monument)", ground, "ritual", 0)
+	# Granaries is the faction's own books.
+	var booked := model.duplicate()
+	booked[KnowledgeRoster.MODEL_SEDENTARIZATION] = {HudKnowledgeVocab.BOOKS_GRANARIES_KEY: 3}
+	_assert_in_use_count("Granaries (three on the books)", booked, "granaries", 3)
+	var unbooked := model.duplicate()
+	unbooked[KnowledgeRoster.MODEL_SEDENTARIZATION] = {HudKnowledgeVocab.BOOKS_GRANARIES_KEY: 0}
+	_assert_in_use_count("Granaries (none on the books)", unbooked, "granaries", 0)
+	# Worked Land is the capability test: fields on ground with no fresh water.
+	var dry := model.duplicate()
+	dry[KnowledgeRoster.MODEL_DRY_FIELDS] = [_patch(8, 8, false, true), _patch(9, 8, false, true)]
+	_assert_in_use_count("Worked Land (two dry fields)", dry, "worked_land", 2)
+	_assert_in_use_count("Worked Land (no dry field)", model, "worked_land", 0)
+
+## The CONTROLLER's own resolution of the new attributions, through real band labor: a deposit is ours
+## only when a band of ours works its `(tile, material)`; a monument only when a band crews it; a field
+## counts for Worked Land only on a tile with no fresh water.
+func _assert_six_more_sources() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	controller.reset_world_state()
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_complete())
+	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
+	h._hud.update_intensification([_wire_tracks(_complete_tracks())])
+	h._hud.update_deposits([_deposit(3, 3, "wood", KnowledgeFx.RUNG_FELLING),
+		_deposit(5, 5, "stone", KnowledgeFx.RUNG_QUARRY)])
+	h._hud.update_tile_improvements([_tile_row(7, 7, KnowledgeFx.BRANCH_BELIEF, KnowledgeFx.RUNG_MONUMENT)])
+	# Nobody works any of it: a standing deposit nobody of ours works is not evidence of anything.
+	h._hud.update_band_alerts([_band([])])
+	await h._settle()
+	_assert_controller_unspent("Woodcraft (a deposit no band of ours works)", "woodcraft", controller, true)
+	_assert_controller_unspent("Quarrying (a deposit no band of ours works)", "quarrying", controller, true)
+	_assert_controller_unspent("Ritual (a monument no band crews)", "ritual", controller, true)
+	h._hud.update_band_alerts([_band([
+		{"kind": HudConst.LABOR_KIND_EXTRACT, "target_x": 3, "target_y": 3, "material": "wood", "workers": 2},
+		{"kind": HudConst.LABOR_KIND_EXTRACT, "target_x": 5, "target_y": 5, "material": "stone", "workers": 2},
+		{"kind": HudConst.LABOR_KIND_TILE, "target_x": 7, "target_y": 7, "branch": KnowledgeFx.BRANCH_BELIEF,
+			"workers": 1},
+	])])
+	await h._settle()
+	_assert_controller_unspent("Woodcraft (the band cuts the working)", "woodcraft", controller, false)
+	_assert_controller_unspent("Quarrying (the band quarries it)", "quarrying", controller, false)
+	_assert_controller_unspent("Ritual (the band crews the monument)", "ritual", controller, false)
+	# The MATERIAL is half the working's identity: a band cutting WOOD on a tile does not work its stone.
+	h._hud.update_band_alerts([_band([
+		{"kind": HudConst.LABOR_KIND_EXTRACT, "target_x": 5, "target_y": 5, "material": "wood", "workers": 2}])])
+	await h._settle()
+	_assert_controller_unspent("Quarrying (the band's crew is on a different material)", "quarrying",
+		controller, true)
+	# Worked Land: an owned field on dry ground, then beside fresh water.
+	h._hud.update_forage_patches([_patch(8, 8, false, true)])
+	var dry_tags := PackedInt32Array()
+	dry_tags.resize(WORLD_TILES)
+	h._hud.update_tile_terrain_tags(dry_tags, WORLD_WIDTH)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (a field on dry ground)", "worked_land", controller, false)
+	var watered := PackedInt32Array()
+	watered.resize(WORLD_TILES)
+	watered[8 * WORLD_WIDTH + 8] = HudKnowledgeVocab.TERRAIN_TAG_FRESHWATER
+	h._hud.update_tile_terrain_tags(watered, WORLD_WIDTH)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (the same field beside fresh water)", "worked_land", controller, true)
+	# The sim's `tile_is_fresh_watered` is THREE tests: own tile, a river on any edge, a FRESHWATER neighbour.
+	# Each is asserted as a pair against the isolated dry field, which counts.
+	var neighbour_water := PackedInt32Array()
+	neighbour_water.resize(WORLD_TILES)
+	neighbour_water[9 * WORLD_WIDTH + 7] = HudKnowledgeVocab.TERRAIN_TAG_FRESHWATER  # (8,8)'s SW neighbour
+	h._hud.update_tile_terrain_tags(neighbour_water, WORLD_WIDTH)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (a dry field with a FRESHWATER neighbour is watered)",
+		"worked_land", controller, true)
+	h._hud.update_tile_terrain_tags(dry_tags, WORLD_WIDTH, {Vector2i(8, 8): 1})
+	await h._settle()
+	_assert_controller_unspent("Worked Land (a dry field with a river on one edge is watered)",
+		"worked_land", controller, true)
+	h._hud.update_tile_terrain_tags(dry_tags, WORLD_WIDTH, {Vector2i(2, 2): 1})
+	await h._settle()
+	_assert_controller_unspent("Worked Land (an isolated dry field, a river elsewhere, DOES count)",
+		"worked_land", controller, false)
+	h._hud.update_tile_terrain_tags(PackedInt32Array(), 0)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (no terrain tags ingested yet: unknown, counts nothing)",
+		"worked_land", controller, true)
+	h._hud.update_deposits([])
+	h._hud.update_tile_improvements([])
+	h._hud.update_forage_patches([])
+	h._hud.update_band_alerts([_band([])])
+	controller.reset_world_state()
+	await h._settle()
+
+## Every knowledge of the COMPLETE roster at full progress (the default roster omits ritual and granaries).
+func _complete_tracks() -> Dictionary:
+	return KnowledgeFx.tracks_all_at(PROGRESS_KNOWN, KnowledgeFx.ladder_roster_complete())
+
+## The staged terrain grid the Worked Land test reads: width and tile count.
+const WORLD_WIDTH := 10
+const WORLD_TILES := 100
 
 ## **A RIVAL'S GROUND AND A HERD NOBODY WORKS ARE NOT THE FACTION'S**, asked of the CONTROLLER, which
 ## is where the two resolutions live — and they are different resolutions, forced by the wire: a patch
@@ -642,826 +1354,6 @@ func _assert_new_this_turn() -> void:
 		rolled.size() == 1 and rolled.has("penning"))
 
 # ---- the frames -------------------------------------------------------------
-
-## The LAYOUT, which is the one thing a picture is the right witness for: the ladder rows with the
-## rails between their chips, a craft fan with none, the filter pills, and the inline reading.
-func _knowledge_frames() -> void:
-	h._hud.update_band_alerts([_band([_hunt_assignment("worked")])])
-	h._hud.update_forage_patches([_patch(6, 6, true, false)])
-	h._set_world_herds([_herd("worked", RungFx.DOMESTICATION_COMPLETE, true)])
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	await h._settle()
-
-	# STATE 1 — the whole screen. A known track, one close, one barely begun, one untouched, and the
-	# craft fan under them.
-	h._hud.open_knowledge_panel()
-	await h._settle()
-	_assert_panel_renders()
-	await h._save("knowledge_panel")
-
-	# **STATE 2 — THE FACTION THAT KNOWS NOTHING**, which is the frame the whole arc is about: every
-	# node drawn and greyed, so a new player can see there is something to learn. The old faction-page
-	# block rendered this state as an EMPTY zone.
-	h._hud.update_intensification([_wire_tracks({})])
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_untouched())
-	await h._settle()
-	await h._save("knowledge_panel_untouched")
-
-	# STATE 3 — a node SELECTED, so the inline reading's three sections render, under the row that
-	# owns it: what it lets you do, where it stands now, and how it is learned.
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	await h._settle()
-	var chip := NodeQuery.find_meta_node(h._hud.knowledge_panel().panel(), HudKnowledgeVocab.NODE_META)
-	h._assert_hud("knowledge — a node chip is a control the harness can find by identity",
-		chip != null)
-	# **THE CARD'S SIZE IS RECORDED BEFORE THE FIRST PRESS**, because the claim the whole layout rests
-	# on is that opening and closing a reading does not move it. See `_assert_card_does_not_breathe`.
-	await _assert_card_does_not_breathe()
-	# **DRIVEN AS A REAL POINTER PRESS, never `pressed.emit()`.** A chip is a `PanelContainer` with a
-	# `gui_input` handler (a Button is not a Container, so it could not lay its face out), and it has no
-	# signal of its own to fake — but the rule is the harness contract's either way: an emitted signal
-	# calls the connected lambda by hand and passes on a control that is covered, zero-size or filtered
-	# out of the hit test, which is exactly the shape this chip shipped in first.
-	await _press_node("cultivation")
-	_assert_detail_pane()
-	_assert_detail_sits_under_its_own_row("cultivation")
-	await h._save("knowledge_panel_detail")
-	await _assert_selection_toggles()
-
-	# STATE 3b — a roaming skill selected (#799): the standalone `roam` fan, its unlock note and the
-	# practice line, in the roster-driven reading.
-	await _press_node(KnowledgeFx.KNOWLEDGE_HERD_LORE)
-	await h._save("knowledge_panel_roam")
-	await _press_node(KnowledgeFx.KNOWLEDGE_HERD_LORE)
-	# STATE 3c — the far-kin standalone knowledge (docs/plan_far_kin.md): both copy columns filled.
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_with_messengers())
-	await h._settle()
-	await _press_node(KnowledgeFx.KNOWLEDGE_MESSENGERS)
-	await h._save("knowledge_panel_messengers")
-	await _press_node(KnowledgeFx.KNOWLEDGE_MESSENGERS)
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	await h._settle()
-	await _writing_reading()
-	await _help_text_reading()
-
-	# **STATE 4 — A FILTER LIVE, so the DIMMING is in a frame.** Non-matching nodes keep their place
-	# at `FILTERED_OUT_ALPHA`; the shape of the tree is most of what this screen teaches.
-	var pill := NodeQuery.find_meta_node(h._hud.knowledge_panel().panel(), HudKnowledgeVocab.FILTER_META)
-	h._assert_hud("knowledge — a filter pill is a control the harness can find by identity",
-		pill != null)
-	await _press_filter(HudKnowledgeVocab.FILTER_LEARNING)
-	_assert_filter_dims_rather_than_hides()
-	await h._save("knowledge_panel_filtered")
-
-	await _assert_the_empty_filter_note_does_not_move_the_card()
-	await _assert_escape_closes_only_the_reading()
-	h._hud.close_knowledge_panel()
-	await h._settle()
-	await _assert_the_card_survives_a_planned_domain_count()
-
-## The rows are there, the ladder domains draw their rails and the craft fan does not, and a `0.0`
-## track is on screen as a chip rather than absent.
-func _assert_panel_renders() -> void:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	h._assert_hud("knowledge — the panel is open", panel != null and panel.is_open())
-	if panel == null:
-		return
-	h._assert_hud("knowledge — the LAND row rendered",
-		NodeQuery.has_label_containing(panel, "Land".to_upper()))
-	h._assert_hud("knowledge — the CRAFT row rendered",
-		NodeQuery.has_label_containing(panel, HudKnowledgeVocab.DOMAIN_CRAFT_LABEL.to_upper()))
-	# **THE RAIL IS THE DOMAIN'S SHAPE, DRAWN**, and it is the one thing that says the ladder rows are
-	# ORDERED. Rotated ninety degrees it is the CONNECTOR between two chips, but the claim is
-	# unchanged: a ladder domain draws one; the craft fan must not.
-	var land := _domain_node(panel, HudKnowledgeVocab.DOMAIN_KEY_LAND)
-	var craft := _domain_node(panel, HudKnowledgeVocab.DOMAIN_KEY_CRAFT)
-	h._assert_hud("knowledge — a LADDER row draws its rail",
-		land != null and NodeQuery.find_meta_node(land, HudKnowledgeVocab.RAIL_META) != null)
-	h._assert_hud("knowledge — …and the CRAFT fan draws none",
-		craft != null and NodeQuery.find_meta_node(craft, HudKnowledgeVocab.RAIL_META) == null)
-	# **AN UNTOUCHED TRACK IS A DRAWN CHIP, GREYED.** The `not begun` WORD moved into the reading's
-	# state line when the chip replaced the row (there is no room for a value cell on a chip), so the
-	# claim is made against the carrier the chip has: the node is in the tree, wearing the `not_begun`
-	# glyph. A track that had been skipped would have neither.
-	var untouched := _node_chip(panel, KnowledgeFx.KNOWLEDGE_ROADBUILDING)
-	h._assert_hud("knowledge — an untouched track is drawn as a chip (`%s`)"
-			% KnowledgeFx.KNOWLEDGE_ROADBUILDING,
-		untouched != null)
-	h._assert_hud("knowledge — …wearing the `%s` glyph `%s`, i.e. GREYED rather than absent"
-			% [HudKnowledgeVocab.NODE_STATE_NOT_BEGUN,
-				HudKnowledgeVocab.NODE_GLYPHS[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN]],
-		untouched != null and NodeQuery.has_label_containing(untouched,
-			HudKnowledgeVocab.NODE_GLYPHS[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN]))
-
-## The detail pane's three heads, once a node is selected. **The unlock copy is `FactionReadouts`'
-## own table**, which OUTLIVED the one-shot announcement it was written for: that note is retired and
-## this pane is the table's reader now, so this also pins that the panel reads it rather than
-## re-authoring a second wording of the same sentence.
-func _assert_detail_pane() -> void:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		h._assert_hud("knowledge detail — the panel is open", false)
-		return
-	h._assert_hud("knowledge detail — `%s` is a head" % HudKnowledgeVocab.DETAIL_HEAD_PRACTISE,
-		NodeQuery.has_label_containing(panel, HudKnowledgeVocab.DETAIL_HEAD_PRACTISE.to_upper()))
-	# **THE PRACTISE LINE EXISTS NOWHERE ELSE IN THE CLIENT**, so this is the one place it can be
-	# wrong. Matched against the vocabulary's own sentence for the track the harness selected.
-	var practise := String(HudKnowledgeVocab.PRACTISE_NOTES["cultivation"])
-	h._assert_hud("knowledge detail — the PRACTISE line is the authored sentence",
-		NodeQuery.has_label_containing(panel, practise))
-	var unlock := String(FactionReadouts.KNOWLEDGE_UNLOCK_NOTES["cultivation"])
-	h._assert_hud("knowledge detail — the unlock line is `FactionReadouts`' own, not a second copy",
-		NodeQuery.has_label_containing(panel, unlock))
-
-## **DIM, NEVER HIDE — WITHIN AN OPEN AREA.** The non-matching rows are still in the tree at
-## `FILTERED_OUT_ALPHA`, which is what keeps the shape of the tree legible while a filter is on.
-## Asserted as a PAIR: a matching row at full opacity beside a non-matching one faded, since a
-## renderer that faded everything satisfies the second half alone.
-##
-## ⛔ **THE SCOPE IS THE OPEN AREAS, AND THAT IS THE ARC'S OWN NARROWING RATHER THAN A RELAXATION**
-## (`docs/plan_knowledge_rows.md` §5). A filter FOLDS the areas it does not match, so a claim over
-## every node on the roster now asks whether a folded area's rows are on screen — which they are
-## not, by design, and which is what makes a filter useful at twenty-four domains. The promise the
-## dim rule was making is kept one level up: the folded area's HEADING stays, still saying what is
-## inside it, which is asserted here beside the dimming so the narrowing cannot become a hole.
-func _assert_filter_dims_rather_than_hides() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge filter — the panel is open", false)
-		return
-	var areas := controller.areas()
-	var folded := KnowledgeRoster.folded_areas(areas, controller._filter, controller._hand_folds)
-	var open_nodes: Array[Dictionary] = []
-	var folded_away := 0
-	var folded_headings := 0
-	for area_variant in areas:
-		var area: Dictionary = area_variant
-		var area_key := StringName(String(area[HudKnowledgeVocab.AREA_KEY]))
-		var area_nodes := KnowledgeRoster.area_nodes(area)
-		if folded.has(area_key):
-			folded_away += area_nodes.size()
-			if _rendered_heading(area_key) != null:
-				folded_headings += 1
-			continue
-		open_nodes.append_array(area_nodes)
-	var rendered := 0
-	var dimmed := 0
-	var bright := 0
-	for node in open_nodes:
-		# **READ OFF THE CHIP ITSELF.** It used to be read off a `VBoxContainer` host walked up to from
-		# the row; there is no row host any more, and the chip is what carries the `modulate`.
-		var chip := _node_chip(panel, String(node[HudKnowledgeVocab.NODE_KEY]))
-		if chip == null:
-			continue
-		rendered += 1
-		var alpha := chip.modulate.a
-		if alpha < 1.0:
-			dimmed += 1
-		else:
-			bright += 1
-	h._assert_hud("knowledge filter — every node of an OPEN area is still rendered under a filter (%d of %d)"
-			% [rendered, open_nodes.size()],
-		rendered == open_nodes.size() and open_nodes.size() > 0)
-	h._assert_hud("knowledge filter — the non-matching ones are DIMMED (%d) and the matching ones are not (%d)"
-			% [dimmed, bright],
-		dimmed > 0 and bright > 0)
-	# ⛔ …and what the filter FOLDED is not merely gone: its heading is still on screen. Without this
-	# the claim above narrows to whatever happens to be open and the fold becomes the old
-	# `_build_knowledge_block` skip with extra steps.
-	h._assert_hud("knowledge filter — …and the %d nodes it FOLDED away keep their heading (%d of %d areas)"
-			% [folded_away, folded_headings, folded.size()],
-		folded_away > 0 and folded_headings == folded.size())
-
-# ---- the row layout's own claims (`docs/plan_knowledge_rows.md`) ------------
-
-## **A ZERO-MATCH FILTER MUST NOT MOVE THE CARD EITHER.** §4 words its claim about READINGS, and the
-## intent is the card: this one is centred in its room, so anything that changes its height on a press
-## is a lurch in both directions from the middle of the screen. The empty-filter note is a child of
-## `_header`, and `_header_height()` feeds `fit_to_content` — so a caption mounted on a filter press
-## is exactly the same failure the reading's reserve exists to prevent, arriving through the other
-## surface.
-##
-## **`new` IS THE FILTER THAT IS GENUINELY EMPTY ON THIS BLOCK'S MODEL.** Nothing completes on the
-## turn these frames render, so the pill reads `New this turn 0` while `Learning now` reads 3 — which
-## makes this a real before/after on ONE card rather than two cards compared. Both counts are asserted
-## as preconditions, because a fixture in which `new` had quietly gained a member would make the whole
-## block a measurement of a filter that matches something.
-##
-## **The note is found by `EMPTY_NOTE_META`, never by its text** — the wording is copy and the claim is
-## about the control — and the walk presses BACK afterwards, which is what says the note really came
-## and went rather than being a permanent fixture the size claim was measured around.
-func _assert_the_empty_filter_note_does_not_move_the_card() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge empty-filter — the panel is open", false)
-		return
-	var nodes := controller.nodes()
-	var empty_count := KnowledgeRoster.count_matching(nodes, HudKnowledgeVocab.FILTER_NEW)
-	var live_count := KnowledgeRoster.count_matching(nodes, HudKnowledgeVocab.FILTER_LEARNING)
-	h._assert_hud("knowledge empty-filter — `%s` really matches nothing and `%s` really matches something (%d, %d)"
-			% [HudKnowledgeVocab.FILTER_NEW, HudKnowledgeVocab.FILTER_LEARNING,
-				empty_count, live_count],
-		empty_count == 0 and live_count > 0)
-	h._assert_hud("knowledge empty-filter — …and no note is on screen before the press",
-		NodeQuery.find_meta_node(panel, HudKnowledgeVocab.EMPTY_NOTE_META) == null)
-
-	# ⛔ **THE MEASUREMENT IS THE HEADER'S OWN HEIGHT, NOT THE CARD'S, AND THE ARC IS WHY.** A
-	# zero-match filter also FOLDS every area (§5), so the card legitimately gets shorter on this
-	# press — that shrink is the feature, not the defect. What the note could still break is the
-	# term it was always measured through: `_header` is OUTSIDE the scroll and `_header_height()`
-	# feeds `fit_to_content`, so a caption mounted as a row of its own grows the card by its own
-	# height whatever the body is doing. That is the number held fixed here, and it is immune to the
-	# fold.
-	var before_header := panel._header_height()
-	await _press_filter(HudKnowledgeVocab.FILTER_NEW)
-	h._assert_hud("knowledge empty-filter — the zero-match filter renders its note",
-		NodeQuery.find_meta_node(panel, HudKnowledgeVocab.EMPTY_NOTE_META) != null)
-	h._assert_hud("knowledge empty-filter — …and the HEADER does not grow around it (%.0f → %.0f)"
-			% [before_header, panel._header_height()],
-		is_equal_approx(before_header, panel._header_height()))
-	# ⛔ **THE NOTE RIDES THE FILTER ROW, SO WIDTH IS THE TERM IT COULD BREAK.** `_header` is outside
-	# the scroll, so its minimum reaches the card — and Godot renders a Control at its combined
-	# minimum whatever the fit asked for, which is how the old clamp was overruled. The title row is
-	# the wider of the two today; a longer clause or a sixth pill is what would change that.
-	var minimum := panel.card().get_combined_minimum_size().x
-	h._assert_hud("knowledge empty-filter — …and the note has not pushed the card's minimum past `PANEL_WIDTH` (%.0f <= %.0f)"
-			% [minimum, HudKnowledgeVocab.PANEL_WIDTH],
-		minimum <= HudKnowledgeVocab.PANEL_WIDTH)
-	# **THE PLACEMENT IS A LAYOUT CLAIM, so it gets a picture.** Every assertion above is about height
-	# and identity; whether the note reads as a remark on the pills or as a crowded sixth one is the
-	# one thing only a frame can answer.
-	await h._save("knowledge_panel_empty_filter")
-
-	# Back to the filter the frame was left on, which restores the walk AND makes the claim above
-	# non-vacuous: a note that never went away would be part of both measurements.
-	await _press_filter(HudKnowledgeVocab.FILTER_LEARNING)
-	h._assert_hud("knowledge empty-filter — the note goes away again with the filter",
-		NodeQuery.find_meta_node(panel, HudKnowledgeVocab.EMPTY_NOTE_META) == null)
-	h._assert_hud("knowledge empty-filter — …and the header is where it started (%.0f → %.0f)"
-			% [before_header, panel._header_height()],
-		is_equal_approx(before_header, panel._header_height()))
-
-## **THE CARD DOES NOT RESIZE AS READINGS OPEN AND CLOSE — the claim the whole layout rests on.**
-##
-## A reading is wider and taller than a bare ladder row, so a card fitted to its CONTENT narrows on
-## every close and widens on every open; on a card centred in its room that is a lurch in both
-## directions from the middle of the screen, on every click (§4). Two things make it not happen —
-## `refit` applies `PANEL_WIDTH` rather than the content's demand, and the detail block is mounted in
-## BOTH states at `DETAIL_BLOCK_MIN_HEIGHT` — and this asserts the consequence rather than either
-## mechanism, so it survives a different implementation of the same promise.
-##
-## **BOTH AXES, AND THE TOGGLE BACK AS WELL.** Width alone would pass with the height reserve
-## deleted; opening alone would pass with a card that grew on the open and never came back.
-func _assert_card_does_not_breathe() -> void:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		h._assert_hud("knowledge size — the panel is open", false)
-		return
-	var closed_size := panel.size
-	var closed_card := panel.card().size
-	await _press_node("cultivation")
-	var open_size := panel.size
-	var open_card := panel.card().size
-	h._assert_hud("knowledge size — the panel does not resize when a reading OPENS (%s → %s)"
-			% [str(closed_size), str(open_size)],
-		open_size.is_equal_approx(closed_size))
-	h._assert_hud("knowledge size — …nor does the card inside it (%s → %s)"
-			% [str(closed_card), str(open_card)],
-		open_card.is_equal_approx(closed_card))
-	# …and back again, through the TOGGLE: the same chip pressed a second time.
-	await _press_node("cultivation")
-	h._assert_hud("knowledge size — …and it comes back to the same size when the reading CLOSES (%s → %s)"
-			% [str(open_size), str(panel.size)],
-		panel.size.is_equal_approx(closed_size))
-	h._assert_hud("knowledge size — …card too (%s → %s)" % [str(open_card), str(panel.card().size)],
-		panel.card().size.is_equal_approx(closed_card))
-	# ⛔ **AND IT IS THE TALLEST READING THE RESERVE HAS TO COVER, NOT THE ONE THE FRAME HAPPENS TO
-	# OPEN.** `DETAIL_BLOCK_MIN_HEIGHT` is a MINIMUM: a reading whose three columns wrap past it makes
-	# the block taller than the reserve, and the card breathes again for that node alone — which would
-	# be a defect nobody ever sees on `cultivation`. So every node on the roster is opened in turn and
-	# the card is required not to move for any of them.
-	var tallest := ""
-	var tallest_size := closed_size
-	for node in h._hud.knowledge_panel().nodes():
-		var key := String(node[HudKnowledgeVocab.NODE_KEY])
-		await _press_node(key)
-		if panel.size.y > tallest_size.y:
-			tallest = key
-			tallest_size = panel.size
-		await _press_node(key)
-	h._assert_hud("knowledge size — no reading on the roster makes the card grow (worst `%s` at %s, floor %s)"
-			% [tallest, str(tallest_size), str(closed_size)],
-		tallest == "")
-
-## **SELECTION IS A TOGGLE, AND ONLY EVER ONE READING IS OPEN** (§4).
-##
-## Entered with `cultivation` open (the detail frame's state). Pressing the OPEN chip clears the
-## selection and leaves the block MOUNTED, reading nothing — the reserve that stops the card
-## breathing is the block's own, so the close must not unmount it; pressing a DIFFERENT chip moves the
-## reading rather than opening a second one — which is asserted by COUNTING the blocks, because a
-## renderer that appended a second one produces a perfectly ordinary-looking card with two paragraphs
-## in it.
-func _assert_selection_toggles() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge toggle — the panel is open", false)
-		return
-	h._assert_hud("knowledge toggle — precondition: `cultivation` is the open reading (got `%s`)"
-			% controller._selected,
-		controller._selected == "cultivation")
-	await _press_node("cultivation")
-	h._assert_hud("knowledge toggle — pressing the OPEN chip clears the selection (got `%s`)"
-			% controller._selected,
-		controller._selected == "")
-	var closed_blocks := _detail_blocks(panel)
-	h._assert_hud("knowledge toggle — …and the block stays MOUNTED with nothing open (%d)"
-			% closed_blocks.size(),
-		closed_blocks.size() == 1)
-	h._assert_hud("knowledge toggle — …carrying no key (`%s`)"
-			% (String(closed_blocks[0].get_meta(HudKnowledgeVocab.DETAIL_META, "")) \
-				if closed_blocks.size() == 1 else "<no block>"),
-		closed_blocks.size() == 1 \
-			and String(closed_blocks[0].get_meta(HudKnowledgeVocab.DETAIL_META, "")) == "")
-	# A DIFFERENT chip MOVES the reading. `herding` sits on another domain, so this is also the leg
-	# that proves the block travels between rows rather than staying where the last one was.
-	await _press_node("cultivation")
-	await _press_node("herding")
-	h._assert_hud("knowledge toggle — a different chip moves the reading (got `%s`)"
-			% controller._selected,
-		controller._selected == "herding")
-	var blocks := _detail_blocks(panel)
-	h._assert_hud("knowledge toggle — …and there is exactly ONE reading in the tree (%d)" % blocks.size(),
-		blocks.size() == 1)
-	_assert_detail_sits_under_its_own_row("herding")
-	# Left as the frame found it, so nothing after this block inherits a moved selection.
-	await _press_node("herding")
-
-## **THE READING SITS UNDER ITS OWN DOMAIN'S ROW, not merely somewhere in the tree.** Asserted as an
-## INDEX inside `_rows`: exactly one past the row carrying the selected node. "It is in the panel"
-## would pass with the block appended at the bottom of a twelve-row list, which is the arrangement
-## this layout exists to replace.
-func _assert_detail_sits_under_its_own_row(key: String) -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge placement — the panel is open", false)
-		return
-	var node := _node_in(controller.nodes(), key)
-	var domain := String(node.get(HudKnowledgeVocab.NODE_DOMAIN, "")) if not node.is_empty() else ""
-	var rows: VBoxContainer = panel._rows
-	var row_index := -1
-	var detail_index := -1
-	for i in rows.get_child_count():
-		var child := rows.get_child(i)
-		if not (child is Control):
-			continue
-		if (child as Control).get_meta(HudKnowledgeVocab.DOMAIN_META, "") == domain:
-			row_index = i
-		if (child as Control).has_meta(HudKnowledgeVocab.DETAIL_META):
-			detail_index = i
-	h._assert_hud("knowledge placement — `%s`'s domain row `%s` is in the list (index %d)"
-			% [key, domain, row_index],
-		row_index >= 0)
-	h._assert_hud("knowledge placement — …and its reading is the very next child (row %d, reading %d)"
-			% [row_index, detail_index],
-		row_index >= 0 and detail_index == row_index + 1)
-
-## Every detail block mounted in the panel. A LIST rather than a first hit, because the claim that
-## matters is *exactly one*.
-func _detail_blocks(root: Node) -> Array[Control]:
-	var found: Array[Control] = []
-	if root is Control and (root as Control).has_meta(HudKnowledgeVocab.DETAIL_META):
-		found.append(root as Control)
-	for child in root.get_children():
-		found.append_array(_detail_blocks(child))
-	return found
-
-## **ESCAPE CLOSES THE READING AND NOTHING ELSE** (§4). The plan asks ESC to close the reading and
-## asks nothing about closing the screen, so with nothing selected the claim test must answer `false`
-## and let the key fall through to the pause menu exactly as it did before this arc.
-##
-## Driven through the two methods `Main._unhandled_input` reaches BY NAME — a `has_method` probe that
-## fails SILENTLY, so a rename here is a key that quietly stops working — and the ORDER is asked of
-## `Main.escape_claimant` itself, with the real HUD's own readers rather than literals.
-func _assert_escape_closes_only_the_reading() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	await _press_node("cultivation")
-	h._assert_hud("knowledge esc — precondition: a reading is open (`%s`)" % controller._selected,
-		h._hud.is_knowledge_detail_open())
-	h._assert_hud("knowledge esc — ESC claims the reading ahead of the pause menu",
-		h.MAIN_SCRIPT.escape_claimant(false, h._hud.is_compose_sheet_open(),
-			h._hud.is_targeting_active(), h._hud.is_work_inspector_open(),
-			h._hud.is_knowledge_detail_open()) == h.MAIN_SCRIPT.ESC_KNOWLEDGE_DETAIL)
-	# …and yields to the WORK INSPECTOR, which is a dialog rather than a paragraph inside a card.
-	h._assert_hud("knowledge esc — …and yields to the work inspector",
-		h.MAIN_SCRIPT.escape_claimant(false, false, false, true, true)
-			== h.MAIN_SCRIPT.ESC_WORK_INSPECTOR)
-	h._hud.close_knowledge_detail()
-	await h._settle()
-	h._assert_hud("knowledge esc — the closer takes the reading down (`%s`)" % controller._selected,
-		not h._hud.is_knowledge_detail_open())
-	# **THE SCREEN IS STILL OPEN** — this is the half that says ESC closed the reading rather than the
-	# card, and it is the one a "close the panel" implementation would fail.
-	h._assert_hud("knowledge esc — …and the SCREEN is still open", controller.is_open())
-	# …and with nothing selected the key falls through, exactly as it did before this arc.
-	h._assert_hud("knowledge esc — with no reading open ESC falls through to the pause menu",
-		h.MAIN_SCRIPT.escape_claimant(false, h._hud.is_compose_sheet_open(),
-			h._hud.is_targeting_active(), h._hud.is_work_inspector_open(),
-			h._hud.is_knowledge_detail_open()) == h.MAIN_SCRIPT.ESC_PAUSE)
-
-## **THE CARD SURVIVES THE DOMAIN COUNT THIS WHOLE ARC IS ABOUT** — §1's claim, asserted rather than
-## argued. The column layout's content minimum was `230 × domains + 336`, so the ten to twelve
-## branches `docs/plan_civilization_steps.md` commits wanted 2,636–3,096px on a 1,920 viewport. In
-## rows, width is a function of ladder DEPTH and not of the branch count at all.
-##
-## **TWENTY-FOUR, which is the plan's own stress figure** and twice the planned shape. Built here out
-## of `KnowledgeFx.ladder_roster()`'s own ROW SHAPE rather than out of a config or a sim: the panel
-## builds itself from the roster, so a synthetic roster is exactly what tests that.
-##
-## **THE MINIMUM IS ASSERTED BESIDE THE WIDTH**, because a card can be SET to 820 while demanding
-## more — Godot renders a Control at its `get_combined_minimum_size()` whatever the fit asked for,
-## which is precisely how the clamp was overruled before (see `KnowledgePanel`'s docstring).
-func _assert_the_card_survives_a_planned_domain_count() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	h._hud.update_ladder_knowledge(_stress_roster())
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	# ⛔ **OPENED ON `All`, AND THAT IS LOAD-BEARING NOW.** A filter FOLDS the areas it does not match
-	# (`docs/plan_knowledge_rows.md` §5), and none of these synthetic tracks matches the filter the
-	# previous state left live — so the walk would otherwise measure a card holding two folded
-	# headings and no rows at all, which is a claim about nothing. `All` is also the honest state for
-	# a "24 domains fit" measurement: it is the one that has all 24 on screen.
-	controller.open_on_filter(HudKnowledgeVocab.FILTER_ALL)
-	await h._settle()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge stress — the panel is open", false)
-		return
-	# NON-VACUOUS FIRST: a roster that failed to reach the panel would keep the card at 820 for a
-	# reason that has nothing to do with the layout, and a folded screen would keep it short.
-	h._assert_hud("knowledge stress — every area is OPEN, so all %d domains are really drawn (%d folded)"
-			% [STRESS_DOMAIN_COUNT + 1,
-				KnowledgeRoster.folded_areas(controller.areas(), HudKnowledgeVocab.FILTER_ALL,
-					controller._hand_folds).size()],
-		KnowledgeRoster.folded_areas(controller.areas(), HudKnowledgeVocab.FILTER_ALL,
-			controller._hand_folds).is_empty())
-	var drawn := controller.domains().size()
-	h._assert_hud("knowledge stress — the panel really is drawing %d domains (got %d)"
-			% [STRESS_DOMAIN_COUNT + 1, drawn],
-		drawn == STRESS_DOMAIN_COUNT + 1)
-	h._assert_hud("knowledge stress — the card is still `PANEL_WIDTH` at %d domains (%.0f, want %.0f)"
-			% [drawn, panel.size.x, HudKnowledgeVocab.PANEL_WIDTH],
-		is_equal_approx(panel.size.x, HudKnowledgeVocab.PANEL_WIDTH))
-	var minimum := panel.card().get_combined_minimum_size().x
-	h._assert_hud("knowledge stress — …and it is not being rendered above a minimum it cannot hold (%.0f <= %.0f)"
-			% [minimum, HudKnowledgeVocab.PANEL_WIDTH],
-		minimum <= HudKnowledgeVocab.PANEL_WIDTH)
-	# ⛔ **AND THE OTHER AXIS — the one the growth MOVED ONTO, which the two claims above cannot
-	# see.** §1's promise is that a branch costs one row of HEIGHT "on an axis that already scrolls",
-	# and at 24 domains that containment rests entirely on `AutoSizingPanel.fit_to_content` flipping
-	# `_scroll.vertical_scroll_mode` from `DISABLED` (its value at `_ready`) to `AUTO`. With that flip
-	# regressed the card simply renders past the room's bottom edge — every width claim above stays
-	# green, and the frame beside them looks like a long list.
-	var room := panel.available_room(HudKnowledgeVocab.VIEWPORT_MARGIN)
-	h._assert_hud("knowledge stress — …and the card is still INSIDE the room's height at %d domains (%.0f <= %.0f)"
-			% [drawn, panel.size.y, room.size.y],
-		panel.size.y <= room.size.y + LAYOUT_EPSILON)
-	var scroll := _scroll_of(panel)
-	h._assert_hud("knowledge stress — …because the LIST scrolls at %d domains rather than the card growing (vertical mode %d)"
-			% [drawn, -1 if scroll == null else scroll.vertical_scroll_mode],
-		scroll != null and scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO)
-	await h._save("knowledge_panel_stress")
-	controller.close()
-	await h._settle()
-	# **PUT THE SHIPPED ROSTER BACK.** This HUD is long-lived and the chapters after this one — and
-	# the blocks after this in THIS chapter — are written against the real ladder.
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
-	await h._settle()
-
-## The stress roster's branch count. `docs/plan_knowledge_rows.md` §1's own figure, and twice the
-## ten-to-twelve the civilization-steps plan commits.
-const STRESS_DOMAIN_COUNT := 24
-## How deep each synthetic branch runs. The design caps a ladder at about four rungs and forbids it
-## growing, so this is the shape the card's width is actually a function of.
-const STRESS_RUNGS_PER_DOMAIN := 3
-const STRESS_BRANCH_FORMAT := "branch_%02d"
-const STRESS_KNOWLEDGE_FORMAT := "branch_%02d_step_%d"
-const STRESS_DISPLAY_FORMAT := "Branch %02d Step %d"
-
-## `STRESS_DOMAIN_COUNT` ladder branches in the wire's own roster shape — built from
-## `KnowledgeFx.ladder_roster()`'s row shape, which is the thing the panel is made of. No config and
-## no sim: this is a claim about the CLIENT rendering whatever roster arrives.
-func _stress_roster() -> Array:
-	var roster: Array = []
-	for branch in STRESS_DOMAIN_COUNT:
-		for step in STRESS_RUNGS_PER_DOMAIN:
-			roster.append({
-				KnowledgeFx.KEY_ID: STRESS_KNOWLEDGE_FORMAT % [branch, step + 1],
-				KnowledgeFx.KEY_DISPLAY: STRESS_DISPLAY_FORMAT % [branch, step + 1],
-				KnowledgeFx.KEY_BRANCH: STRESS_BRANCH_FORMAT % branch,
-				KnowledgeFx.KEY_ORDER: step + 1,
-				KnowledgeFx.KEY_IS_STEP: true,
-			})
-	return roster
-
-# ---- the gutter is a cap, and the narrow room is reachable ------------------
-
-## Float slack for a comparison between two FITTED pixel rects. Both sides are rounded layout
-## numbers, so this is about the last bit rather than about tolerance.
-const LAYOUT_EPSILON := 0.5
-
-## A branch token no label table has ever heard of, chosen so `HudKnowledgeVocab.domain_label`'s
-## fallback (`String(branch).capitalize()`) produces a name far wider than `ROW_NAME_WIDTH` — which is
-## the SHIPPABLE way to reach this state, a new branch drawing with no client edit being the point of
-## that fallback. `STRESS_BRANCH_FORMAT` cannot reach it: `BRANCH 07` is short.
-const LONG_DOMAIN_BRANCH := "water_management_and_irrigation"
-## Two ordinary branches beside it, so "every row's first chip is on one vertical" is a claim about
-## more than one row.
-const PLAIN_DOMAIN_BRANCHES := ["kilnwork", "netting"]
-const GUTTER_RUNGS_PER_DOMAIN := 2
-
-## **THE DOMAIN-NAME GUTTER IS A CAP AS WELL AS A FLOOR.** `custom_minimum_size` is only the floor,
-## and a `Label` that neither clips nor trims reports its whole text as its minimum width — so a
-## domain label wider than `ROW_NAME_WIDTH` widened THAT ROW'S gutter alone, breaking the one vertical
-## the chips start on and desynchronising `DETAIL_INDENT` from it, so a reading no longer lined up
-## under the chip it belonged to.
-##
-## **ASSERTED AS THE VERTICAL, not as the label's width** — that is the promise the constant's own
-## comment makes, and it survives a different way of capping the gutter. The label's width is asserted
-## beside it as the MECHANISM, and the tooltip as the rule that truncating is only allowed while the
-## whole name stays reachable.
-func _assert_a_long_domain_name_cannot_move_the_chips() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	h._hud.update_ladder_knowledge(_gutter_roster())
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	controller.open()
-	await h._settle()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge gutter — the panel is open", false)
-		return
-
-	# NON-VACUOUS FIRST: the fixture has to have produced a name that really does overflow the gutter,
-	# or every claim below passes on three short labels.
-	var long_label := HudKnowledgeVocab.domain_label(StringName(LONG_DOMAIN_BRANCH)).to_upper()
-	var long_row := _domain_node(panel, StringName(LONG_DOMAIN_BRANCH))
-	var long_name := _domain_name_label(long_row)
-	var natural := 0.0 if long_name == null else EventDockPanel.natural_label_width(long_name)
-	h._assert_hud("knowledge gutter — the fixture's `%s` really is wider than the gutter (%.0f > %.0f)"
-			% [long_label, natural, HudKnowledgeVocab.ROW_NAME_WIDTH],
-		natural > HudKnowledgeVocab.ROW_NAME_WIDTH)
-
-	# THE CLAIM: every row's first chip starts on ONE vertical, the over-long name included.
-	var branches: Array[StringName] = [StringName(LONG_DOMAIN_BRANCH)]
-	for plain in PLAIN_DOMAIN_BRANCHES:
-		branches.append(StringName(plain))
-	var lefts: Array[float] = []
-	for branch in branches:
-		var row := _domain_node(panel, branch)
-		var chip := _first_chip_in(row)
-		if chip == null:
-			h._assert_hud("knowledge gutter — `%s`'s row has a first chip" % branch, false)
-			return
-		lefts.append(chip.global_position.x)
-	var spread := 0.0
-	for left in lefts:
-		spread = maxf(spread, absf(left - lefts[0]))
-	h._assert_hud("knowledge gutter — every row's first chip starts on ONE vertical, the over-long name included (%s)"
-			% str(lefts),
-		spread <= LAYOUT_EPSILON)
-
-	# …and the mechanism, so a failure above says WHICH half moved.
-	h._assert_hud("knowledge gutter — …because the name label is held to the gutter (%.0f, want %.0f)"
-			% [0.0 if long_name == null else long_name.size.x, HudKnowledgeVocab.ROW_NAME_WIDTH],
-		long_name != null and is_equal_approx(long_name.size.x, HudKnowledgeVocab.ROW_NAME_WIDTH))
-	# **TRUNCATING IS ONLY ALLOWED WHILE THE WHOLE NAME STAYS REACHABLE.** Through
-	# `HudWidgets.set_label_tooltip`, so the hover is actually reachable — a `Label` defaults to
-	# `MOUSE_FILTER_IGNORE`, where a bare `tooltip_text` is a silent no-op.
-	h._assert_hud("knowledge gutter — …and the trimmed name keeps the WHOLE label on its hover (`%s`)"
-			% ("" if long_name == null else long_name.tooltip_text),
-		long_name != null and long_name.tooltip_text == long_label)
-	h._assert_hud("knowledge gutter — …and it can receive that hover at all (a Label ignores the mouse by default)",
-		long_name != null and long_name.mouse_filter != Control.MOUSE_FILTER_IGNORE)
-	# A name that FITS gets NO tooltip — a hover repeating what is on screen is noise, and the claim
-	# above would pass on a panel that tooltipped every row.
-	var plain_name := _domain_name_label(_domain_node(panel, StringName(PLAIN_DOMAIN_BRANCHES[0])))
-	h._assert_hud("knowledge gutter — …while a name that FITS carries none (`%s`)"
-			% ("" if plain_name == null else plain_name.tooltip_text),
-		plain_name != null and plain_name.tooltip_text == "")
-
-	controller.close()
-	await h._settle()
-
-## `LONG_DOMAIN_BRANCH` plus the two plain ones, in the roster's own row shape.
-func _gutter_roster() -> Array:
-	var roster: Array = []
-	var branches: Array[String] = [LONG_DOMAIN_BRANCH]
-	for plain in PLAIN_DOMAIN_BRANCHES:
-		branches.append(String(plain))
-	for branch in branches:
-		for step in GUTTER_RUNGS_PER_DOMAIN:
-			roster.append({
-				KnowledgeFx.KEY_ID: "%s_step_%d" % [branch, step + 1],
-				KnowledgeFx.KEY_DISPLAY: "%s Step %d" % [branch.capitalize(), step + 1],
-				KnowledgeFx.KEY_BRANCH: branch,
-				KnowledgeFx.KEY_ORDER: step + 1,
-				KnowledgeFx.KEY_IS_STEP: true,
-			})
-	return roster
-
-## The room the reachability claim is staged in: `PANEL_MIN_WIDTH` plus the margin the card insets
-## itself by on each side, so `refit` clamps the card to exactly `PANEL_MIN_WIDTH` and the claim is
-## made at the narrowest the card is allowed to be.
-const NARROW_ROOM_WIDTH := HudKnowledgeVocab.PANEL_MIN_WIDTH \
-	+ 2.0 * HudKnowledgeVocab.VIEWPORT_MARGIN
-## A SHORT roster for it, because the state under test is the one where the room's HEIGHT does not
-## bind: a body taller than the room turns the vertical scroll on for a reason that has nothing to do
-## with the horizontal bar, and the claim would pass with the bar's reserve deleted.
-const NARROW_ROOM_DOMAINS := 2
-const NARROW_ROOM_RUNGS := 2
-## How much shorter than the card the squeezed room is made — inside one scrollbar's height (8px in
-## this theme) and not zero, so the room genuinely binds and does so by less than the bar.
-const NARROW_ROOM_SQUEEZE := 4.0
-const NARROW_ROOM_BRANCH_FORMAT := "narrow_%02d"
-const NARROW_ROOM_KNOWLEDGE_FORMAT := "narrow_%02d_step_%d"
-## **WIDE ON PURPOSE, and it is the SIM's own field** (`display_name`): one chip wearing a name this
-## long is wider than the whole interior of a `PANEL_MIN_WIDTH` card, so the horizontal bar is up for
-## a reason that survives the reading's columns being re-derived at the narrow width. A name of
-## ordinary length leaves the bar's appearance resting on the detail block alone, which is exactly the
-## term the fix in `_detail_section_width` removes.
-const NARROW_ROOM_DISPLAY_FORMAT := "Terraced Hillside Irrigation Works %02d-%d"
-
-## ⛔ **A ROOM NARROWER THAN THE NOMINAL CARD MUST NOT PUT THE LAST ROW OUT OF REACH.**
-##
-## The horizontal axis became `SCROLL_MODE_AUTO` in this arc, so an h-scrollbar is reachable for the
-## first time — and `ScrollContainer` takes that bar's height off the CHILD'S VIEWPORT. A height fit
-## that did not include it returns `desired == clamped`, `AutoSizingPanel` therefore DISABLES the
-## vertical scroll, and `_body` (vertically `SIZE_FILL`, not `SIZE_EXPAND`) lays out at its full
-## minimum from `y = 0`: the bottom of the list is clipped with no way to scroll to it.
-##
-## **THE ROOM IS SWAPPED, WHICH IS THE PANEL'S OWN SEAM FOR IT.** `room_bounds` is how a card is told
-## what rectangle it may use (`AutoSizingPanel`), and a probe Control standing in for it drives the
-## real `_room()` → `refit` path rather than a hand-set width. The card is then asked the question the
-## player would: **is the bottom of the list inside the scroll's own VISIBLE area, or can the card be
-## scrolled to it** — with the precondition that the bar is up and that the room's height is NOT what
-## put it there, so neither leg can pass for the other's reason.
-##
-## **THE ROOM CHANGE IS DRIVEN AS A REFIT AND THEN A RE-RENDER**, which is the order the app produces
-## one in: a window resize re-fits alone (`KnowledgePanelController.refit_room`) and the next snapshot
-## re-renders. The claim is made on the SETTLED state, because the interim is where the body's
-## minimum is still a frame behind the width it was measured at — and that lag is not a detail: the
-## first form of this block asserted on it and an 8px discrepancy between the two measurements masked
-## a deleted reserve exactly, so the sabotage passed.
-func _assert_a_narrow_room_keeps_the_last_row_reachable() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	h._hud.update_ladder_knowledge(_narrow_room_roster())
-	h._hud.update_crafting_catalogues([], [], [], [])
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	controller.open()
-	await h._settle()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge narrow-room — the panel is open", false)
-		return
-
-	# **WITH A READING OPEN**, the state that has the most to lose — the reading is what sits at the
-	# bottom of the list, so it is what a clipped viewport takes first.
-	await _press_node(NARROW_ROOM_KNOWLEDGE_FORMAT % [0, 1])
-
-	var home_bounds: Control = panel.room_bounds
-	var full_room := panel.available_room(0.0)
-	var probe := Control.new()
-	probe.name = "KnowledgeNarrowRoomProbe"
-	probe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h._hud.add_child(probe)
-	probe.position = full_room.position
-	probe.size = Vector2(NARROW_ROOM_WIDTH, full_room.size.y)
-	panel.room_bounds = probe
-	# The room change alone, which is all a window resize does
-	# (`KnowledgePanelController.refit_room` re-fits rather than re-rendering)…
-	panel.refit()
-	await h._settle()
-	# …and then the RE-RENDER the next snapshot brings, which is the state the claim is made on: it is
-	# the settled one, where the body's minimum has stopped moving between the fit and the frame after
-	# it. Measured on the interim instead, an 8px lag between the two measurements happened to mask a
-	# deleted reserve exactly — the sabotage passed.
-	controller.render()
-	await h._settle()
-	panel.refit()
-	await h._settle()
-
-	# NON-VACUOUS, LEG 1: the card really did narrow to the room it was given.
-	h._assert_hud("knowledge narrow-room — the card narrows to the room (%.0f, want %.0f)"
-			% [panel.size.x, HudKnowledgeVocab.PANEL_MIN_WIDTH],
-		is_equal_approx(panel.size.x, HudKnowledgeVocab.PANEL_MIN_WIDTH))
-	var scroll := _scroll_of(panel)
-	if scroll == null:
-		h._assert_hud("knowledge narrow-room — the card has its scroll", false)
-		return
-	# NON-VACUOUS, LEG 2: the horizontal bar is actually up. Read HERE, a settled frame later — which
-	# is exactly why `KnowledgePanel` may not read it: inside the fit it answers for the previous
-	# layout.
-	var hbar := scroll.get_h_scroll_bar()
-	h._assert_hud("knowledge narrow-room — …and the horizontal scrollbar is UP, which is the state under test (%s)"
-			% str(hbar.visible),
-		hbar.visible)
-
-	# ⛔ **AND NOW THE ROOM IS SQUEEZED INTO THE BAR'S OWN HEIGHT, which is the ONLY band where the
-	# reserve decides anything.** Anywhere else the answer is the same either way: a room with room to
-	# spare lets the card simply grow, and a room several rows short turns the vertical scroll on
-	# whatever the bar costs. Between them lies the case the reserve is for — a room shorter than the
-	# card by LESS than one scrollbar — so the probe is resized to exactly that, off the height the
-	# card has just told us it wants rather than off a typed number.
-	var wanted_height := panel.card().size.y
-	probe.size = Vector2(NARROW_ROOM_WIDTH,
-		wanted_height - NARROW_ROOM_SQUEEZE + 2.0 * HudKnowledgeVocab.VIEWPORT_MARGIN)
-	panel.refit()
-	await h._settle()
-	var ceiling := panel.available_room(HudKnowledgeVocab.VIEWPORT_MARGIN).size.y
-	h._assert_hud("knowledge narrow-room — …and the room is now shorter than the card by less than the bar (%.0f short, bar %.0f)"
-			% [wanted_height - ceiling, hbar.size.y],
-		wanted_height - ceiling > 0.0 and wanted_height - ceiling <= hbar.size.y)
-
-	# THE CLAIM: the card stays INSIDE that room, and what does not fit is scrollable.
-	#
-	# ⛔ **ASSERTED ON `card()`, THE DRAWN RECT, NEVER ON `panel.size`** — the panel is a plain Control
-	# whose size is arithmetic, while the card is a real Container and Godot will not draw one below
-	# its own combined minimum. That minimum is where the bar is actually charged: a `ScrollContainer`
-	# with its vertical axis DISABLED reports its child's whole height PLUS the horizontal bar, so a
-	# fit that did not budget the bar leaves the card demanding more than the fit gave it, and the card
-	# spills out of the bottom of the room with the vertical scroll switched off — measured on a
-	# sabotaged build at 455 against a 451 room.
-	var drawn_inside := panel.card().size.y <= ceiling + LAYOUT_EPSILON
-	var can_scroll := scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO
-	h._assert_hud("knowledge narrow-room — the card stays inside the squeezed room (%.0f <= %.0f) and the rest SCROLLS (%s)"
-			% [panel.card().size.y, ceiling, str(can_scroll)],
-		drawn_inside and can_scroll)
-
-	# **PUT THE ROOM BACK**, then the shipped roster: this HUD is long-lived and three chapters run
-	# after this one. A stranded probe would keep every later card measured against a 384px room.
-	panel.room_bounds = home_bounds
-	controller.close()
-	await h._settle()
-	probe.queue_free()
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
-	h._hud.update_crafting_catalogues([], [], [], [])
-	await h._settle()
-
-## Two short synthetic branches — see `NARROW_ROOM_DOMAINS` for why the body has to stay short.
-func _narrow_room_roster() -> Array:
-	var roster: Array = []
-	for branch in NARROW_ROOM_DOMAINS:
-		for step in NARROW_ROOM_RUNGS:
-			roster.append({
-				KnowledgeFx.KEY_ID: NARROW_ROOM_KNOWLEDGE_FORMAT % [branch, step + 1],
-				KnowledgeFx.KEY_DISPLAY: NARROW_ROOM_DISPLAY_FORMAT % [branch, step + 1],
-				KnowledgeFx.KEY_BRANCH: NARROW_ROOM_BRANCH_FORMAT % branch,
-				KnowledgeFx.KEY_ORDER: step + 1,
-				KnowledgeFx.KEY_IS_STEP: true,
-			})
-	return roster
-
-## The panel's own scroll, by the name the panel builds it under — the layout claims are about THAT
-## node, and a subtree search for a `ScrollContainer` would find whichever one happened to match.
-func _scroll_of(panel: KnowledgePanel) -> ScrollContainer:
-	var found := panel.find_child("KnowledgeScroll", true, false)
-	return found as ScrollContainer if found is ScrollContainer else null
-
-## A domain row's NAME label — the first Label in the row, which is how `_build_domain_row` mounts it
-## (name, then the chips' flow). Found structurally rather than by text, the text being the thing
-## under test.
-func _domain_name_label(row: Node) -> Label:
-	if row == null:
-		return null
-	if row is Label:
-		return row as Label
-	for child in row.get_children():
-		var found := _domain_name_label(child)
-		if found != null:
-			return found
-	return null
-
-## A domain row's FIRST chip, in child order — the one every row's gutter is supposed to line up.
-func _first_chip_in(row: Node) -> Control:
-	if row == null:
-		return null
-	if row is Control and String((row as Control).get_meta(HudKnowledgeVocab.NODE_META, "")) != "":
-		return row as Control
-	for child in row.get_children():
-		var found := _first_chip_in(child)
-		if found != null:
-			return found
-	return null
-
-# ---- the launcher and its pip ----------------------------------------------
 
 ## **THE LAUNCHER'S PIP, on a REAL `BandCityPanel`.** A literal would prove nothing: the pip is drawn
 ## into the button's own rect and the count is retained across a mount rebuild, and both of those are
@@ -1568,170 +1460,6 @@ func _assert_launcher_pip() -> void:
 const TURN_FILTER_ROUTE_SEED := 43
 
 const TURN_FILTER_ROUTE := 44
-
-## **THE ORB'S KNOWLEDGE ROW OPENS THIS SCREEN ON THE FILTER IT ASKED ABOUT**
-## (`docs/plan_knowledge_screen.md` §5, slice C). Driven through `TurnOrb.panel_requested`, which is
-## the signal a non-locating row really emits when pressed, so the branch under test is
-## `TurnOrbController._on_turn_orb_panel_requested` and not a method this chapter called directly.
-##
-## **THE FILTER IS ASSERTED, NEVER LOOKED AT.** A screen opened on the wrong filter renders a perfectly
-## ordinary card — the rows are the same, the pills are the same, and only which pill is lit says
-## anything — so the claim is read off the drawn chrome (`_live_filter`) rather than saved as a frame.
-##
-## **THE SCREEN IS DELIBERATELY LEFT ON A DIFFERENT FILTER FIRST, and that is what makes the landing
-## falsifiable.** `open_on_filter` exists precisely to OVERRIDE the retained view state, so a fixture
-## that opened a panel already sitting on `new` would pass with the branch deleted. The screen is
-## parked on `unused` — through the real pill, with real pointer input — before the row is pressed,
-## and the fixture keeps BOTH filters non-empty so neither is an empty-handed card.
-func _assert_opens_on_filter() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	controller.close()
-	# Two discoveries, neither in use (no patches, no herds), and `herding` finishing on the SECOND of
-	# the two turns — so the `unused` filter counts two and the `new` filter counts one.
-	h._hud.update_forage_patches([])
-	h._set_world_herds([])
-	h._hud.update_overlay(TURN_FILTER_ROUTE_SEED, {})
-	h._hud.update_intensification([_wire_tracks({"cultivation": PROGRESS_KNOWN})])
-	h._hud.update_band_alerts([_band([])])
-	await h._settle()
-	h._hud.update_overlay(TURN_FILTER_ROUTE, {})
-	h._hud.update_intensification([_wire_tracks({
-		"cultivation": PROGRESS_KNOWN, "herding": PROGRESS_KNOWN})])
-	h._hud.update_band_alerts([_band([])])
-	await h._settle()
-	var nodes := controller.nodes()
-	var unused_count := KnowledgeRoster.count_matching(nodes, HudKnowledgeVocab.FILTER_UNUSED)
-	var new_count := KnowledgeRoster.count_matching(nodes, HudKnowledgeVocab.FILTER_NEW)
-	h._assert_hud("knowledge route — the fixture has something under BOTH filters (%d unused, %d new)"
-			% [unused_count, new_count],
-		unused_count > 0 and new_count > 0)
-	# **PARK THE SCREEN ON A DIFFERENT FILTER FIRST** — through the pill itself, so what the row has to
-	# override is the state a real player would have left behind.
-	controller.toggle()
-	await h._settle()
-	await _press_filter(HudKnowledgeVocab.FILTER_UNUSED)
-	controller.close()
-	await h._settle()
-	# **THE FRESHLY-LEARNED ROW.** It named a discovery; it has to land the player on the list holding
-	# it, not on the `unused` the screen was last left on.
-	h._hud.turn_orb.panel_requested.emit(HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED,
-		TurnOrb.PANEL_SUBJECT_NONE)
-	await h._settle()
-	h._assert_hud("knowledge route — the orb's knowledge row OPENS the screen", controller.is_open())
-	h._assert_hud("knowledge route — …on `%s`, overriding the `%s` it was left on (lit pill: `%s`)"
-			% [HudKnowledgeVocab.FILTER_NEW, HudKnowledgeVocab.FILTER_UNUSED, _live_filter()],
-		_live_filter() == HudKnowledgeVocab.FILTER_NEW)
-	# **PRESSED AGAIN WHILE THE SCREEN IS ALREADY OPEN, it must not toggle shut.** The launcher glyph is
-	# a toggle because pressing it means *show me / hide it*; an attention row means *take me to this*,
-	# and a press that closed the thing it points at would answer a question nobody asked.
-	h._hud.turn_orb.panel_requested.emit(HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED,
-		TurnOrb.PANEL_SUBJECT_NONE)
-	await h._settle()
-	h._assert_hud("knowledge route — a row pressed while the screen is open does NOT toggle it shut",
-		controller.is_open())
-	h._assert_hud("knowledge route — …and it is still on `%s` (lit pill: `%s`)"
-			% [HudKnowledgeVocab.FILTER_NEW, _live_filter()],
-		_live_filter() == HudKnowledgeVocab.FILTER_NEW)
-	# ⛔ **AND WITH A READING OPEN IT MUST NOT TOGGLE THAT EITHER** (`docs/plan_knowledge_rows.md` §4).
-	# Selection is a toggle now, so an external open routed through `_on_node_selected` would CLOSE the
-	# row in the one case where the player already had that exact knowledge open — the one case where
-	# the orb's row appears to do nothing. Staged with a reading genuinely open, which is what makes
-	# the claim falsifiable: with nothing selected, "the selection is untouched" is vacuous.
-	await _press_node("cultivation")
-	h._assert_hud("knowledge route — precondition: a reading is open before the hand-over (`%s`)"
-			% controller._selected,
-		controller._selected == "cultivation")
-	h._hud.turn_orb.panel_requested.emit(HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED,
-		TurnOrb.PANEL_SUBJECT_NONE)
-	await h._settle()
-	h._assert_hud("knowledge route — the hand-over leaves the screen OPEN", controller.is_open())
-	h._assert_hud("knowledge route — …and leaves the reading UNTOUCHED (`%s`)" % controller._selected,
-		controller._selected == "cultivation")
-	await _press_node("cultivation")
-	# ⛔ **AND A HAND FOLD MUST NOT SWALLOW THE ROW THE ORB JUST NAMED** (`docs/plan_knowledge_rows.md`
-	# §5). A hand entry BEATS the filter, so a fold the player left standing outlives the hand-over:
-	# fold Food, tick a turn, press *Herding learned*, and the screen lands on `new` with Food shut and
-	# Herding's chip not drawn at all — the exact outcome this entry point exists to prevent. The fold
-	# is made through the CARET, as a player makes it, and the claim is that the CHIP IS REACHABLE
-	# rather than merely that `_hand_folds` is empty: an empty dict is the mechanism, a drawn chip is
-	# the promise.
-	var folded_area := StringName(KnowledgeFx.AREA_FOOD)
-	var handed_over := KnowledgeFx.KNOWLEDGE_HERDING
-	h._assert_hud("knowledge route — precondition: the `%s` hand-over's discovery `%s` lives under `%s`"
-			% [HudKnowledgeVocab.FILTER_NEW, handed_over, folded_area],
-		_domain_keys_of(controller.areas(), folded_area).has(HudKnowledgeVocab.DOMAIN_KEY_HERDS))
-	await _press_area(folded_area)
-	h._assert_hud("knowledge route — precondition: the caret shut `%s` by hand, and its rows are gone (%d drawn)"
-			% [folded_area, _rendered_domain_rows(folded_area)],
-		bool(controller._hand_folds.get(folded_area, false))
-			and _rendered_domain_rows(folded_area) == 0
-			and _rendered_chip(handed_over) == null)
-	h._hud.turn_orb.panel_requested.emit(HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED,
-		TurnOrb.PANEL_SUBJECT_NONE)
-	await h._settle()
-	h._assert_hud("knowledge route — the hand-over re-presents the screen, so `%s` is OPEN again (%d rows)"
-			% [folded_area, _rendered_domain_rows(folded_area)],
-		_rendered_domain_rows(folded_area) > 0)
-	h._assert_hud("knowledge route — …and the discovery the row named is DRAWN (`%s`)" % handed_over,
-		_rendered_chip(handed_over) != null)
-	# **WHY THE ENTRY POINT HAS TO EXIST AT ALL.** The live filter is CONTROLLER state that survives a
-	# close, so a plain launcher open reopens on whatever was last set. Parked on `unused` again and
-	# reopened through `toggle`, the screen comes back on `unused` — which is what the row would have
-	# got had it called `open()`, leaving the player hunting for the discovery it had just named.
-	await _press_filter(HudKnowledgeVocab.FILTER_UNUSED)
-	controller.close()
-	await h._settle()
-	controller.toggle()
-	await h._settle()
-	h._assert_hud("knowledge route — a plain launcher open keeps the LAST filter (`%s`), which is why the row needs its own entry point"
-			% _live_filter(),
-		_live_filter() == HudKnowledgeVocab.FILTER_UNUSED)
-	controller.close()
-	await h._settle()
-
-## **THE FILTER THE PANEL IS ACTUALLY RENDERING ON, read off the drawn pills.** The live pill is styled
-## `HudStyle.apply_pill_toggle(_, true)` and so carries an OPAQUE `normal` fill, while every quiet pill
-## sits at `HudStyle.PILL_QUIET_ALPHA` — zero. Taken from the chrome rather than from the controller's
-## own `_filter`, so a panel handed a filter and rendering the previous one fails here.
-##
-## Answers `&""` unless EXACTLY ONE pill is lit: two lit pills is a rendering fault of its own, and a
-## helper that returned the first of them would report a correct-looking filter over a broken row.
-func _live_filter() -> StringName:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		return &""
-	var lit: Array[StringName] = []
-	for spec in HudKnowledgeVocab.FILTERS:
-		var key := String(spec[HudKnowledgeVocab.FILTER_SPEC_KEY])
-		var pill := _filter_pill(panel, key)
-		if not (pill is Button):
-			continue
-		var box := (pill as Button).get_theme_stylebox("normal")
-		if box is StyleBoxFlat and (box as StyleBoxFlat).bg_color.a > HudStyle.PILL_QUIET_ALPHA:
-			lit.append(StringName(key))
-	return lit[0] if lit.size() == 1 else &""
-
-# ---- a SECTION that arrives after the baseline was seeded -------------------
-
-## The two turns the late-catalogue block walks. **Its own pair**, for the reason the routing block
-## has one: the claim is about a baseline this block seeds ITSELF, and a turn the diff has already
-## been rolled on would seed it from whatever the previous block left behind.
-const TURN_LATE_CATALOGUE_SEED := 45
-const TURN_LATE_CATALOGUE := 46
-
-## The loaded-world block's own turn pair, for the same reason the block above has one: it seeds a
-## baseline of its OWN, and a turn the diff has already rolled on would seed it from what the
-## previous block left. Deliberately far from every other turn in this file, and high — a load
-## restores a world mid-campaign, which is the whole premise.
-const TURN_LOADED_WORLD_SEED := 71
-const TURN_LOADED_WORLD := 72
-
-## The three tracks the reported save (`thirdsave.shdw`, turn 71) carried as long-finished.
-const LOADED_WORLD_KNOWN_TRACKS := ["cultivation", "seed_selection", "herding"]
-
-## …and one the save did NOT carry, so the block can prove the diff still WORKS after a load rather
-## than merely that it has gone quiet.
-const LOADED_WORLD_LEARNED_TRACK := "penning"
 
 ## **A CRAFT THE FACTION ALREADY KNEW MUST NOT REPORT AS LEARNED — and the real dispatch ORDER is what
 ## makes that hard.** `Main._apply_snapshot` sends `update_intensification` BEFORE
@@ -1996,336 +1724,6 @@ func _assert_the_areas_gather_the_domains() -> void:
 		not _node_in(KnowledgeRoster.flatten_areas(degenerate),
 			KnowledgeFx.KNOWLEDGE_UNPLACED).is_empty())
 
-## ⛔ **FOLDING IS NOT HIDING, AND THE RULE IS ONE SENTENCE** — a hand entry wins; otherwise an area
-## is folded exactly when the filter is not `all` and no node in it matches.
-##
-## Asked of `KnowledgeRoster.folded_areas` directly, because a folded heading and an open one are
-## both perfectly ordinary pictures and only the SET says which is which.
-##
-## The defaults are asserted first and they are the ones the plan argues hardest for: **everything
-## starts open**, and an area is never folded for being empty of progress — that is the retired
-## `_build_knowledge_block` skip wearing a caret, and for a new player it would fold the entire
-## screen.
-func _assert_the_fold_rule() -> void:
-	var areas := KnowledgeRoster.group_areas(
-		KnowledgeRoster.build_domains(_mixed_model()), KnowledgeFx.ladder_areas())
-	h._assert_hud("knowledge fold — under `%s` NOTHING is folded, however little has been learned"
-			% HudKnowledgeVocab.FILTER_ALL,
-		KnowledgeRoster.folded_areas(areas, HudKnowledgeVocab.FILTER_ALL, {}).is_empty())
-	# …and the faction that knows NOTHING is the state that rule exists for: every area empty of
-	# progress, every heading still open.
-	var untouched := KnowledgeRoster.group_areas(
-		KnowledgeRoster.build_domains({
-			KnowledgeRoster.MODEL_LADDER_ROSTER: KnowledgeFx.ladder_roster()}),
-		KnowledgeFx.ladder_areas())
-	h._assert_hud("knowledge fold — …including for a faction that has learned nothing at all (%d areas)"
-			% untouched.size(),
-		KnowledgeRoster.folded_areas(untouched, HudKnowledgeVocab.FILTER_ALL, {}).is_empty()
-			and untouched.size() > 0)
-
-	# **A FILTER FOLDS WHAT IT DOES NOT MATCH, and the PAIR is the claim**: an area folded beside one
-	# left open. `learning` matches inside Food and Making and nowhere in Works on this model.
-	var learning := KnowledgeRoster.folded_areas(areas, HudKnowledgeVocab.FILTER_LEARNING, {})
-	h._assert_hud("knowledge fold — a filter folds the area it does not match (%s)"
-			% str(learning.keys()),
-		learning.has(StringName(KnowledgeFx.AREA_WORKS))
-			and not learning.has(StringName(KnowledgeFx.AREA_FOOD)))
-
-	# **A HAND FOLD WINS, AND IT OUTLIVES THE FILTER CHANGE.** Folded by hand under `all`, it is
-	# still folded under a filter that matches inside it — and still folded on the way back.
-	var hand := {StringName(KnowledgeFx.AREA_FOOD): true}
-	h._assert_hud("knowledge fold — a HAND fold holds under `%s`" % HudKnowledgeVocab.FILTER_ALL,
-		KnowledgeRoster.folded_areas(areas, HudKnowledgeVocab.FILTER_ALL, hand) \
-			.has(StringName(KnowledgeFx.AREA_FOOD)))
-	h._assert_hud("knowledge fold — …and survives a filter that WOULD have opened it",
-		KnowledgeRoster.folded_areas(areas, HudKnowledgeVocab.FILTER_LEARNING, hand) \
-			.has(StringName(KnowledgeFx.AREA_FOOD)))
-	# …while everything the player has NOT touched still follows the filter, which is what stops the
-	# hand entries becoming a second, permanent state of their own.
-	h._assert_hud("knowledge fold — …and the UNTOUCHED areas still follow that filter",
-		KnowledgeRoster.folded_areas(areas, HudKnowledgeVocab.FILTER_LEARNING, hand) \
-			.has(StringName(KnowledgeFx.AREA_WORKS)))
-	# …and the UNFOLD is the other half of that third state: an area the filter folded, opened by
-	# hand, stays open. Without it "a hand entry wins" is only half-asserted — `true` alone is
-	# satisfied by a rule that simply ORs the hand set onto the filter's.
-	var unfold := {StringName(KnowledgeFx.AREA_WORKS): false}
-	h._assert_hud("knowledge fold — a HAND unfold holds against the filter that folded it",
-		not KnowledgeRoster.folded_areas(areas, HudKnowledgeVocab.FILTER_LEARNING, unfold) \
-			.has(StringName(KnowledgeFx.AREA_WORKS)))
-
-# ---- the area frames --------------------------------------------------------
-
-## The four states the grouping adds, and each is one a picture is the right witness for: how a
-## heading reads beside the rows it gathers, and what a FOLDED one still says.
-func _area_frames() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
-	h._hud.update_ladder_areas(KnowledgeFx.ladder_areas())
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	h._hud.update_forage_patches([_patch(6, 6, true, false)])
-	controller.open()
-	await h._settle()
-
-	# **STATE 1 — EVERYTHING OPEN, which is the default and the one the plan argues for.** Three
-	# headings over six domain rows, each heading carrying the tally of what is inside it.
-	_assert_the_headings_are_drawn()
-	await h._save("knowledge_panel_areas")
-
-	# **STATE 2 — A FILTER FOLDING WHAT IT DOES NOT MATCH.** `learning` matches inside Food and
-	# Making, so Works folds to one line — and that line still says what is inside it, which is the
-	# whole distinction between folding and hiding.
-	await _press_filter(HudKnowledgeVocab.FILTER_LEARNING)
-	_assert_a_folded_heading_still_says_what_it_holds(StringName(KnowledgeFx.AREA_WORKS))
-	await h._save("knowledge_panel_area_filtered")
-
-	# **STATE 3 — A HAND-MADE FOLD OUTLIVING A FILTER CHANGE.** Back to `all` first, so the press is
-	# a genuine fold rather than a filter fold the player happened to agree with; then the caret,
-	# then the filter, then back to `all`. The frame is the LAST of those, where Food is still shut
-	# and Works has opened again — the state a rule keyed off the filter alone cannot produce.
-	await _press_filter(HudKnowledgeVocab.FILTER_ALL)
-	await _press_area(StringName(KnowledgeFx.AREA_FOOD))
-	h._assert_hud("knowledge fold — the caret press records a HAND fold (%s)"
-			% str(controller._hand_folds),
-		bool(controller._hand_folds.get(StringName(KnowledgeFx.AREA_FOOD), false)))
-	await _press_filter(HudKnowledgeVocab.FILTER_LEARNING)
-	await _press_filter(HudKnowledgeVocab.FILTER_ALL)
-	h._assert_hud("knowledge fold — …and the hand fold is still shut on the way back to `%s`"
-			% HudKnowledgeVocab.FILTER_ALL,
-		_rendered_heading(StringName(KnowledgeFx.AREA_FOOD)) != null
-			and _rendered_domain_rows(StringName(KnowledgeFx.AREA_FOOD)) == 0)
-	h._assert_hud("knowledge fold — …while the area the FILTER folded has opened again",
-		_rendered_domain_rows(StringName(KnowledgeFx.AREA_WORKS)) > 0)
-	await h._save("knowledge_panel_area_hand_fold")
-	# **…AND THE FIRST PRESS ON A FILTER-FOLDED AREA OPENS IT.** The negation is of the EFFECTIVE
-	# fold, not of the stored one, so pressing an area the filter shut unfolds it rather than
-	# recording a redundant fold and leaving the heading closed.
-	await _press_filter(HudKnowledgeVocab.FILTER_LEARNING)
-	await _press_area(StringName(KnowledgeFx.AREA_WORKS))
-	h._assert_hud("knowledge fold — the first press on a FILTER-folded area unfolds it",
-		_rendered_domain_rows(StringName(KnowledgeFx.AREA_WORKS)) > 0)
-	await _press_filter(HudKnowledgeVocab.FILTER_ALL)
-	await _press_area(StringName(KnowledgeFx.AREA_FOOD))
-
-	# **STATE 4 — THE TWO FALLBACKS, DRAWING.** A branch whose descriptor names no area and an area
-	# the client has no word for, both beside the ordinary headings rather than alone — which is
-	# what makes "they still draw" a claim about placement and not only about presence.
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_with_fallbacks())
-	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
-	await h._settle()
-	_assert_both_fallbacks_are_on_screen()
-	await h._save("knowledge_panel_area_fallbacks")
-
-	# **PUT THE SHIPPED ROSTER BACK** before anything else is asked of the screen.
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
-	await h._settle()
-	await _assert_a_folded_area_closes_its_reading()
-
-	# …and shut the screen: this HUD is long-lived and this chapter is not guaranteed to stay last.
-	controller.close()
-	await h._settle()
-
-## ⛔ **A FOLDED AREA CLOSES THE READING IT HOLDS** (`docs/plan_knowledge_rows.md` §5, and the ⛔ block
-## in `KnowledgePanelController.render()`). The toggle already says only one reading is ever open, so
-## an open reading sitting under a folded heading is the screen lying about where it came from — the
-## row it belongs to is not on screen to point at.
-##
-## **IT WAS STATED THREE TIMES AND TESTED NOWHERE.** `_area_frames` never selects a node, and every
-## other `_selected` claim in this chapter runs with the owning area OPEN — so deleting the branch
-## left the whole run green. Both seams are asked, because the rule says ONE thing about both and
-## they reach it by different routes:
-##
-## - **the CARET**, which writes a hand entry, and
-## - **the FILTER**, which folds an area with no match and writes nothing at all.
-##
-## The filter leg reopens the screen first, since `close()` is what clears the hand entries — and a
-## hand entry BEATS the filter, so without that the filter would have nothing left to fold.
-##
-## ⛔ **THE SECOND CLAIM IS MADE AFTER THE AREA IS OPENED AGAIN, and that is not belt-and-braces.**
-## *"No reading is mounted while the area is folded"* is TRUE OF THE DEFECT — a folded area draws no
-## row for the block to sit under, so the panel falls back to its empty reserve and the picture looks
-## right while `_selected` still names a knowledge. What the player then meets is the consequence: the
-## heading comes back open with the reading REAPPEARING under it, and the next press on that chip
-## CLOSES it instead of opening it. So the fold is undone and the reading is required to stay shut,
-## which is the half of the rule a rendered surface can actually see. Measured: with the branch
-## disabled, the while-folded form passes on both seams and this one fails on both.
-func _assert_a_folded_area_closes_its_reading() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		h._assert_hud("knowledge fold — the panel is open", false)
-		return
-	# ---- the CARET, on the area holding the reading ------------------------------------------
-	var caret_knowledge := KnowledgeFx.KNOWLEDGE_CULTIVATION
-	var caret_area := StringName(KnowledgeFx.AREA_FOOD)
-	await _press_node(caret_knowledge)
-	h._assert_hud("knowledge fold — precondition: `%s`'s reading is open under `%s` (got `%s`)"
-			% [caret_knowledge, caret_area, controller._selected],
-		controller._selected == caret_knowledge
-			and _mounted_reading_key() == caret_knowledge)
-	await _press_area(caret_area)
-	h._assert_hud("knowledge fold — folding the area by hand CLOSES the reading it holds (got `%s`)"
-			% controller._selected,
-		controller._selected == "")
-	await _press_area(caret_area)
-	h._assert_hud("knowledge fold — …and opening `%s` again does not bring that reading back (`%s`)"
-			% [caret_area, _mounted_reading_key()],
-		_rendered_domain_rows(caret_area) > 0 and _mounted_reading_key() == "")
-
-	# ---- the FILTER, on an area it does not match --------------------------------------------
-	# A fresh screen, so the caret's hand entry is gone and the filter is free to decide. `roadbuilding`
-	# is untouched on this model and so is everything else under WORKS, which is what makes `learning`
-	# a filter that folds the very area the reading sits in.
-	controller.close()
-	await h._settle()
-	controller.open()
-	await h._settle()
-	var filter_knowledge := KnowledgeFx.KNOWLEDGE_ROADBUILDING
-	var filter_area := StringName(KnowledgeFx.AREA_WORKS)
-	await _press_node(filter_knowledge)
-	h._assert_hud("knowledge fold — precondition: `%s`'s reading is open under `%s` (got `%s`)"
-			% [filter_knowledge, filter_area, controller._selected],
-		controller._selected == filter_knowledge
-			and _mounted_reading_key() == filter_knowledge)
-	await _press_filter(HudKnowledgeVocab.FILTER_LEARNING)
-	h._assert_hud("knowledge fold — precondition: that filter really folded `%s` (%d rows drawn)"
-			% [filter_area, _rendered_domain_rows(filter_area)],
-		_rendered_domain_rows(filter_area) == 0)
-	h._assert_hud("knowledge fold — a FILTER fold closes the reading too (got `%s`)"
-			% controller._selected,
-		controller._selected == "")
-	await _press_filter(HudKnowledgeVocab.FILTER_ALL)
-	h._assert_hud("knowledge fold — …and lifting the filter does not bring that reading back (`%s`)"
-			% _mounted_reading_key(),
-		_rendered_domain_rows(filter_area) > 0 and _mounted_reading_key() == "")
-
-## The knowledge the MOUNTED detail block is a reading of — `""` for the empty reserve the panel keeps
-## mounted with nothing open, which is exactly the state a folded area must leave behind. Answers
-## `"<%d blocks>"` when the tree does not hold exactly one, so "no reading is mounted" cannot pass on
-## a panel that has stopped mounting the reserve at all.
-func _mounted_reading_key() -> String:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		return "<no panel>"
-	var blocks := _detail_blocks(panel)
-	if blocks.size() != 1:
-		return "<%d blocks>" % blocks.size()
-	return String(blocks[0].get_meta(HudKnowledgeVocab.DETAIL_META, ""))
-
-## Every area the roster carries has a heading in the tree, and its DOMAIN ROWS are under it.
-func _assert_the_headings_are_drawn() -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var areas := controller.areas()
-	var drawn := 0
-	for area_variant in areas:
-		var area: Dictionary = area_variant
-		if _rendered_heading(StringName(String(area[HudKnowledgeVocab.AREA_KEY]))) != null:
-			drawn += 1
-	h._assert_hud("knowledge areas — every heading is in the tree (%d of %d)" % [drawn, areas.size()],
-		drawn == areas.size() and areas.size() > 0)
-	# …and the rows are still there beneath them, which is what says the grouping added a level
-	# rather than replacing one.
-	h._assert_hud("knowledge areas — …and FOOD's three domain rows are drawn under its heading (%d)"
-			% _rendered_domain_rows(StringName(KnowledgeFx.AREA_FOOD)),
-		_rendered_domain_rows(StringName(KnowledgeFx.AREA_FOOD)) == 3)
-	# …and MAKING's THREE, which is the heading that gathers more than one branch off the wire. Asked
-	# beside Food because "the rows are under their heading" is satisfied by a panel that draws one
-	# row per area — a shape the two-row heading alone cannot rule out.
-	h._assert_hud("knowledge areas — …and MAKING's three are drawn under its own (%d)"
-			% _rendered_domain_rows(HudKnowledgeVocab.CRAFT_FAN_AREA),
-		_rendered_domain_rows(HudKnowledgeVocab.CRAFT_FAN_AREA) == 3)
-
-## ⛔ **A FOLDED HEADING DRAWS NO ROWS AND STILL SAYS WHAT IS INSIDE IT.** The rows going is what
-## makes it a fold; the TALLY staying is what makes it not the retired `_build_knowledge_block` skip.
-##
-## The tally is asserted against `KnowledgeRoster.tally` over the area's OWN nodes, so a heading that
-## quoted the header's whole-screen counts fails here rather than looking plausible.
-func _assert_a_folded_heading_still_says_what_it_holds(area_key: StringName) -> void:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var heading := _rendered_heading(area_key)
-	h._assert_hud("knowledge fold — the folded `%s` heading is STILL ON SCREEN" % area_key,
-		heading != null)
-	h._assert_hud("knowledge fold — …and draws none of its domain rows (%d)"
-			% _rendered_domain_rows(area_key),
-		_rendered_domain_rows(area_key) == 0)
-	if heading == null:
-		return
-	var nodes := KnowledgeRoster.area_nodes(_area_by_key(controller.areas(), area_key))
-	var counts := KnowledgeRoster.tally(nodes)
-	var clause := HudKnowledgeVocab.TALLY_NOT_BEGUN_FORMAT 		% int(counts[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN])
-	h._assert_hud("knowledge fold — …and goes on saying what it holds (`%s`)" % clause,
-		NodeQuery.has_label_containing(heading, clause))
-	# …and the count is the AREA's own, not the header's. The two differ on this model, which is
-	# what makes the claim above falsifiable rather than a coincidence.
-	var whole := KnowledgeRoster.tally(controller.nodes())
-	h._assert_hud("knowledge fold — …counted over the AREA, not the screen (%d of %d not begun)"
-			% [int(counts[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN]),
-				int(whole[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN])],
-		int(counts[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN])
-			!= int(whole[HudKnowledgeVocab.NODE_STATE_NOT_BEGUN]))
-
-## Both degenerate branches reach the SCREEN — a heading apiece, each carrying its knowledge's chip.
-## Asserted on the rendered tree rather than on the roster, the roster half having been made above:
-## the failure this guards is a panel that groups correctly and draws nothing for a key it has no
-## word for.
-func _assert_both_fallbacks_are_on_screen() -> void:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		h._assert_hud("knowledge fallbacks — the panel is open", false)
-		return
-	h._assert_hud("knowledge fallbacks — the UNPLACED branch draws under `%s`"
-			% HudKnowledgeVocab.AREA_FALLBACK_LABEL,
-		_rendered_heading(HudKnowledgeVocab.AREA_KEY_NONE) != null
-			and _node_chip(panel, KnowledgeFx.KNOWLEDGE_UNPLACED) != null)
-	h._assert_hud("knowledge fallbacks — …and the UNLABELLED area draws under `%s`"
-			% KnowledgeFx.AREA_UNLABELLED.capitalize(),
-		_rendered_heading(StringName(KnowledgeFx.AREA_UNLABELLED)) != null
-			and _node_chip(panel, KnowledgeFx.KNOWLEDGE_UNLABELLED) != null)
-	# …and the ordinary headings are still there beside them, which is what makes the two claims
-	# above about PLACEMENT rather than about a screen holding nothing else.
-	h._assert_hud("knowledge fallbacks — …beside the ordinary headings, not instead of them",
-		_rendered_heading(StringName(KnowledgeFx.AREA_FOOD)) != null)
-
-## One area's heading in the rendered tree, found by the area it IS rather than by its word — the
-## `_node_chip` / `_domain_node` idiom one level up.
-func _rendered_heading(area_key: StringName) -> Control:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	return null if panel == null else _find_area_heading(panel, area_key)
-
-func _find_area_heading(root: Node, area_key: StringName) -> Control:
-	if root is Control and (root as Control).has_meta(HudKnowledgeVocab.AREA_META) 			and String((root as Control).get_meta(HudKnowledgeVocab.AREA_META)) == String(area_key):
-		return root as Control
-	for child in root.get_children():
-		var found := _find_area_heading(child, area_key)
-		if found != null:
-			return found
-	return null
-
-## How many of an area's DOMAIN ROWS are drawn. `0` is a folded heading — the rows are gone and the
-## heading is not, which is the whole of "folding is not hiding".
-func _rendered_domain_rows(area_key: StringName) -> int:
-	var controller: KnowledgePanelController = h._hud.knowledge_panel()
-	var panel: KnowledgePanel = controller.panel()
-	if panel == null:
-		return 0
-	var drawn := 0
-	for domain_variant in _area_by_key(controller.areas(), area_key) 			.get(HudKnowledgeVocab.AREA_DOMAINS, []):
-		var domain: Dictionary = domain_variant
-		if _domain_node(panel, StringName(String(domain[HudKnowledgeVocab.DOMAIN_KEY]))) != null:
-			drawn += 1
-	return drawn
-
-## Press an area's heading, as a player does — see `_knowledge_frames` for why nothing here fakes a
-## signal.
-func _press_area(area_key: StringName) -> bool:
-	var heading := _rendered_heading(area_key)
-	if heading == null:
-		return false
-	await _click(heading)
-	return true
-
 ## The area keys a grouping produced, in the order it drew them.
 func _area_keys(areas: Array) -> Array[StringName]:
 	var keys: Array[StringName] = []
@@ -2382,9 +1780,9 @@ func _assert_controller_unspent(label: String, track: String,
 ## node says in use" are not the same failure.
 func _assert_verdict(category: String, label: String, node: Dictionary, wanted: bool) -> void:
 	var found := "no such node" if node.is_empty() \
-		else (HudKnowledgeVocab.UNSPENT_CLAUSE if bool(node[HudKnowledgeVocab.NODE_UNSPENT]) else "in use")
+		else (VERDICT_READY if bool(node[HudKnowledgeVocab.NODE_UNSPENT]) else "in use")
 	h._assert_hud("%s — %s: want `%s`, got `%s`" % [category, label,
-			HudKnowledgeVocab.UNSPENT_CLAUSE if wanted else "in use", found],
+			VERDICT_READY if wanted else "in use", found],
 		not node.is_empty() and bool(node[HudKnowledgeVocab.NODE_UNSPENT]) == wanted)
 
 ## Which nodes are unspent, by key — so a count that comes back wrong says WHICH discovery it counted
@@ -2407,77 +1805,6 @@ func _node_in(roster: Array, key: String) -> Dictionary:
 		if String(node[HudKnowledgeVocab.NODE_KEY]) == key:
 			return node
 	return {}
-
-func _domain_node(root: Node, key: StringName) -> Node:
-	if root is Control and (root as Control).get_meta(HudKnowledgeVocab.DOMAIN_META, "") == String(key):
-		return root
-	for child in root.get_children():
-		var found := _domain_node(child, key)
-		if found != null:
-			return found
-	return null
-
-## One node's CHIP, found by the key it carries rather than by the face it wears.
-func _node_chip(root: Node, key: String) -> Control:
-	if root is Control and (root as Control).get_meta(HudKnowledgeVocab.NODE_META, "") == key:
-		return root as Control
-	for child in root.get_children():
-		var found := _node_chip(child, key)
-		if found != null:
-			return found
-	return null
-
-## One knowledge's chip in the LIVE panel, or `null` when nothing draws it — the `_rendered_heading`
-## idiom one level down. `null` is what a folded area answers for every knowledge it holds, which is
-## the whole of *"a folded heading draws no rows"* asked about one chip.
-func _rendered_chip(key: String) -> Control:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	return null if panel == null else _node_chip(panel, key)
-
-## Press a node row, as a player does. See `_knowledge_frames` for why nothing here fakes a signal.
-func _press_node(key: String) -> bool:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		return false
-	var chip := _node_chip(panel, key)
-	if chip == null:
-		return false
-	await _click(chip)
-	return true
-
-func _press_filter(key: StringName) -> bool:
-	var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-	if panel == null:
-		return false
-	var pill := _filter_pill(panel, String(key))
-	if pill == null:
-		return false
-	await _click(pill)
-	return true
-
-## A real left click at a control's own centre, through the viewport. **The control is FREED by the
-## press** — every one of these rebuilds the panel — so nothing may touch it after this returns.
-func _click(control: Control) -> void:
-	var viewport: Viewport = h.get_viewport()
-	var point := InputProbe.canvas_to_window(viewport, h.get_window(),
-		control.get_global_rect().get_center())
-	InputProbe.hover(viewport, point)
-	await h.get_tree().process_frame
-	InputProbe.press_left(viewport, point)
-	await h.get_tree().process_frame
-	InputProbe.release_left(viewport, point)
-	await h._settle()
-
-func _filter_pill(root: Node, key: String) -> Control:
-	if root is Control and (root as Control).get_meta(HudKnowledgeVocab.FILTER_META, "") == key:
-		return root as Control
-	for child in root.get_children():
-		var found := _filter_pill(child, key)
-		if found != null:
-			return found
-	return null
-
-# ---- fixtures ---------------------------------------------------------------
 
 ## A `KnowledgeRoster` model. Every field is passed because a partial one produces a roster whose
 ## verdicts were silently derived from an empty world, which is the shape of a plausible frame with a
@@ -2537,12 +1864,13 @@ func _tracks_all_known() -> Dictionary:
 
 ## The wire's shape for the intensification vector — a per-faction row, which is what
 ## `FactionReadouts` filters to the player faction.
-func _wire_tracks(tracks: Dictionary) -> Dictionary:
-	return KnowledgeFx.progress_row(HudConst.PLAYER_FACTION_ID, tracks)
+func _wire_tracks(tracks: Dictionary, practice: Dictionary = {}) -> Dictionary:
+	return KnowledgeFx.progress_row(HudConst.PLAYER_FACTION_ID, tracks, practice)
 
 ## One craft row, in the wire's own shape. `completion_threshold` rides because the client draws no
 ## scale of its own — a fixture that omitted it would put every craft meter at zero.
-func _craft(craft_id: String, display: String, known: bool, progress: float) -> Dictionary:
+func _craft(craft_id: String, display: String, known: bool, progress: float,
+		items_to_learn: int = 0, practitioners: int = 0) -> Dictionary:
 	return {
 		HudCraftingVocab.CRAFT_KNOWLEDGE_FACTION_KEY: HudConst.PLAYER_FACTION_ID,
 		HudCraftingVocab.CRAFT_KNOWLEDGE_CRAFT_ID_KEY: craft_id,
@@ -2550,6 +1878,8 @@ func _craft(craft_id: String, display: String, known: bool, progress: float) -> 
 		HudCraftingVocab.CRAFT_KNOWLEDGE_KNOWN_KEY: known,
 		HudCraftingVocab.CRAFT_KNOWLEDGE_PROGRESS_KEY: progress,
 		HudCraftingVocab.CRAFT_KNOWLEDGE_THRESHOLD_KEY: CRAFT_THRESHOLD,
+		HudKnowledgeVocab.CRAFT_ITEMS_TO_LEARN_KEY: items_to_learn,
+		HudKnowledgeVocab.PRACTITIONERS_KEY: practitioners,
 	}
 
 func _craft_knowledge_all_known() -> Array:
@@ -2661,59 +1991,6 @@ func _books_entry(kept: int, share: float) -> Dictionary:
 		HudBooksVocab.GRANARIES_KEY: kept, HudBooksVocab.ROUTES_KEY: 0,
 		HudBooksVocab.SHARE_KEY: share}
 
-## `knowledge_panel_writing`: the known `writing` node's reading with both note columns filled and the
-## `Where, now` sentence for each of the books' three shapes, plus the no-sedentarization fallback.
-func _writing_reading() -> void:
-	var tracks := _tracks_mixed()
-	tracks[KnowledgeFx.KNOWLEDGE_WRITING] = PROGRESS_KNOWN
-	h._hud.update_intensification([_wire_tracks(tracks)])
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_with_writing())
-	var cases := [
-		[_books_entry(WRITING_KEPT_EMPTY, 0.0), HudBooksVocab.WHERE_EMPTY, "empty"],
-		[_books_entry(WRITING_KEPT_WITHIN, 0.0),
-			"Your books hold 7 granaries and routes; your people can keep track of 9, so nothing goes missing.", "within"],
-		[{}, HudKnowledgeVocab.DETAIL_WHERE_UNLOCKLESS, "fallback"],
-		[_books_entry(WRITING_KEPT_OVER, WRITING_SHARE_OVER),
-			"Your books hold 12 granaries and routes; your people can keep track of 9, so 6% of the food going through them goes missing.", "over"],
-	]
-	for case in cases:
-		var entry: Dictionary = case[0]
-		h._hud.update_sedentarization([] if entry.is_empty() else [entry])
-		await h._settle()
-		var closed_card: Vector2 = h._hud.knowledge_panel().panel().card().size
-		await _press_node(KnowledgeFx.KNOWLEDGE_WRITING)
-		var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-		h._assert_hud("knowledge writing (%s) — Where, now reads `%s`" % [case[2], case[1]],
-			NodeQuery.has_label_containing(panel, String(case[1])))
-		h._assert_hud("knowledge writing (%s) — the unlock column is filled" % case[2],
-			NodeQuery.has_label_containing(panel,
-				String(FactionReadouts.KNOWLEDGE_UNLOCK_NOTES[KnowledgeFx.KNOWLEDGE_WRITING])))
-		h._assert_hud("knowledge writing (%s) — the practise column is filled" % case[2],
-			NodeQuery.has_label_containing(panel,
-				String(HudKnowledgeVocab.PRACTISE_NOTES[KnowledgeFx.KNOWLEDGE_WRITING])))
-		h._assert_hud("knowledge writing (%s) — the card does not breathe (%s -> %s)"
-				% [case[2], str(closed_card), str(panel.card().size)],
-			panel.card().size.is_equal_approx(closed_card))
-		if case[2] == "over":
-			await h._save("knowledge_panel_writing")
-		await _press_node(KnowledgeFx.KNOWLEDGE_WRITING)
-	var within_tip := HudBooksVocab.tooltip(_books_entry(WRITING_KEPT_WITHIN, 0.0))
-	h._assert_hud("books tooltip (within room) says nothing goes missing and has no `0%`",
-		within_tip.contains("can keep track of 9, so nothing goes missing.") and not within_tip.contains("0%"))
-	var over_tip := HudBooksVocab.tooltip(_books_entry(WRITING_KEPT_OVER, WRITING_SHARE_OVER))
-	h._assert_hud("books tooltip (over room) states the current percent",
-		over_tip.contains("can keep track of 9, and 6% of the food going through them is going missing."))
-	h._hud.update_sedentarization([])
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	await h._settle()
-
-# ---- every knowledge has help text, and no reading breathes -------------------------------------------
-
-const CRAFT_KNAPPING := "knapping"
-## Seven knapping recipes: more than `CRAFT_MAKES_NAME_CAP`, so the "+N more" tail is in a frame.
-const KNAPPING_RECIPE_NAMES := ["Spear", "Scraper", "Knife", "Blade", "Axe", "Adze", "Awl head"]
-
 func _knapping_recipes() -> Array:
 	var recipes := []
 	for name in KNAPPING_RECIPE_NAMES:
@@ -2725,66 +2002,57 @@ func _knapping_recipes() -> Array:
 		})
 	return recipes
 
-## `knowledge_panel_help_craft` / `knowledge_panel_help_ladder`: the screen over the COMPLETE roster, every
-## node known. Asserts every node carries a note and a practise line, the crafts' unlock line names recipes
-## the fixture carries (and falls back to the generic line for a craft with none), and that opening any
-## reading leaves the card where it was.
-func _help_text_reading() -> void:
-	var tracks := KnowledgeFx.tracks_all_at(PROGRESS_KNOWN)
-	for key in [KnowledgeFx.KNOWLEDGE_WRITING, KnowledgeFx.KNOWLEDGE_GRANARIES, KnowledgeFx.KNOWLEDGE_RITUAL,
-			KnowledgeFx.KNOWLEDGE_MESSENGERS]:
-		tracks[key] = PROGRESS_KNOWN
-	h._hud.update_intensification([_wire_tracks(tracks)])
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_complete())
-	var crafts := _craft_knowledge_all_known()
-	crafts.append(_craft(CRAFT_KNAPPING, "Knapping", true, CRAFT_THRESHOLD))
-	var recipes := _recipes()
-	recipes.append_array(_knapping_recipes())
-	h._hud.update_crafting_catalogues([], [], recipes, crafts)
-	await h._settle()
-	var controller = h._hud.knowledge_panel()
-	var seen := 0
-	for node in controller.nodes():
-		var key := String(node[HudKnowledgeVocab.NODE_KEY])
-		seen += 1
-		h._assert_hud("knowledge help (%s) — has an unlock note" % key,
-			String(node[HudKnowledgeVocab.NODE_NOTE]).strip_edges() != "")
-		h._assert_hud("knowledge help (%s) — has a practise line" % key,
-			String(node[HudKnowledgeVocab.NODE_PRACTISE]).strip_edges() != "")
-	var expected := KnowledgeFx.ladder_roster_complete().size() + crafts.size()
-	h._assert_hud("knowledge help — the complete roster was walked (%d of %d nodes)" % [seen, expected],
-		seen == expected)
-	# Falsifiable against the fixture's recipes: the line names exactly what the fixture's recipes make.
-	var tanning := String(_node_in(controller.nodes(), CRAFT_TANNING)[HudKnowledgeVocab.NODE_NOTE])
-	h._assert_hud("knowledge help — tanning's line is built from its recipes (`%s`)" % tanning,
-		tanning == "Your people can make: tunic, leather.")
-	var weaving := String(_node_in(controller.nodes(), CRAFT_WEAVING)[HudKnowledgeVocab.NODE_NOTE])
-	h._assert_hud("knowledge help — weaving names its basket (`%s`)" % weaving,
-		weaving == "Your people can make: basket.")
-	var knapping := String(_node_in(controller.nodes(), CRAFT_KNAPPING)[HudKnowledgeVocab.NODE_NOTE])
-	h._assert_hud("knowledge help — knapping lists %d names then `+3 more` (`%s`)"
-			% [HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP, knapping],
-		knapping == "Your people can make: spear, scraper, knife, blade, +3 more.")
-	h._assert_hud("knowledge help — a craft with no recipe keeps the generic line",
-		KnowledgeRoster.craft_unlock_note("nothing", "Nothing", recipes)
-			== HudKnowledgeVocab.CRAFT_UNLOCK_NOTE_FORMAT % "Nothing")
-	var panel: KnowledgePanel = controller.panel()
-	var closed_card: Vector2 = panel.card().size
-	var tallest := ""
-	for node in controller.nodes():
-		var key := String(node[HudKnowledgeVocab.NODE_KEY])
-		await _press_node(key)
-		if not panel.card().size.is_equal_approx(closed_card):
-			h._assert_hud("knowledge help (%s) — the card does not breathe (%s -> %s)"
-					% [key, str(closed_card), str(panel.card().size)], false)
-			tallest = key
-		if key == CRAFT_KNAPPING:
-			await h._save("knowledge_panel_help_craft")
-		elif key == "woodcraft":
-			await h._save("knowledge_panel_help_ladder")
-		await _press_node(key)
-	h._assert_hud("knowledge help — no reading on the complete roster breathes", tallest == "")
-	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
-	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
-	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
-	await h._settle()
+const TURN_LATE_SECTION_SEED := 50
+
+const TURN_LATE_SECTION := 51
+
+## The people the contact fixture is learning FROM, and the name the sim minted for it.
+const CONTACT_SUBJECT_FACTION := 4
+
+const CONTACT_SUBJECT_NAME := "Red Hill"
+
+## One lesson's per-turn credit, and the tooltip it reads as on Penning: 82% of the track left
+## (`_tracks_mixed` has it at `PROGRESS_EARLY`, 0.18) over 0.025 a turn is 32.8, rounded UP to 33.
+const CONTACT_CREDIT := 0.025
+
+## The two turns the late-catalogue block walks. **Its own pair**, for the reason the routing block
+## has one: the claim is about a baseline this block seeds ITSELF, and a turn the diff has already
+## been rolled on would seed it from whatever the previous block left behind.
+const TURN_LATE_CATALOGUE_SEED := 45
+
+const TURN_LATE_CATALOGUE := 46
+
+## The loaded-world block's own turn pair, for the same reason the block above has one: it seeds a
+## baseline of its OWN, and a turn the diff has already rolled on would seed it from what the
+## previous block left. Deliberately far from every other turn in this file, and high — a load
+## restores a world mid-campaign, which is the whole premise.
+const TURN_LOADED_WORLD_SEED := 71
+
+const TURN_LOADED_WORLD := 72
+
+## The three tracks the reported save (`thirdsave.shdw`, turn 71) carried as long-finished.
+const LOADED_WORLD_KNOWN_TRACKS := ["cultivation", "seed_selection", "herding"]
+
+## …and one the save did NOT carry, so the block can prove the diff still WORKS after a load rather
+## than merely that it has gone quiet.
+const LOADED_WORLD_LEARNED_TRACK := "penning"
+
+const CRAFT_KNAPPING := "knapping"
+
+## Seven knapping recipes: more than `CRAFT_MAKES_NAME_CAP`, so the "+N more" tail is in a frame.
+const KNAPPING_RECIPE_NAMES := ["Spear", "Scraper", "Knife", "Blade", "Axe", "Adze", "Awl head"]
+
+## The people the contact fixture is learning FROM is named by this `faction_names` row.
+const CONTACT_FACTION_NAMES := [{"faction": CONTACT_SUBJECT_FACTION, "name": CONTACT_SUBJECT_NAME}]
+## 82% of the track left (`_tracks_mixed` has Penning at `PROGRESS_EARLY`) over 0.025 a turn is 32.8, rounded UP.
+const CONTACT_RATE_TEXT := "~33 turns at this rate"
+## A SHIPPED-SCALE credit, which a one-decimal percent printed as `+0.0%`; 0.82 / 0.00025 = 3280 turns,
+## asserted as a FLOOR since float rounding may carry the ceiling one past it.
+const CONTACT_CREDIT_TINY := 0.00025
+const CONTACT_TINY_TURNS_FLOOR := 3280
+## A channel code no build has assigned: the line must keep its WHO and drop only its HOW.
+const CONTACT_CHANNEL_UNASSIGNED := 99
+## The craft the contact fixture teaches, by the display name `_craft_knowledge_mixed` gives it.
+const CONTACT_CRAFT_LABEL := "Weaving"
+## The word an unspent verdict is reported as in a failure message.
+const VERDICT_READY := "ready to use"

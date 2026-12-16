@@ -87,6 +87,7 @@ fn world_of(terrain: TerrainType) -> (World, Entity) {
     world.insert_resource(core_sim::BeliefConfigHandle::default());
     world.insert_resource(FactionInventory::default());
     world.insert_resource(DiscoveryProgressLedger::default());
+    world.insert_resource(core_sim::knowledge_practice::KnowledgePracticeThisTurn::default());
     world.insert_resource(CommandEventLog::default());
     world.insert_resource(SimulationTick::default());
     world.insert_resource(core_sim::RoadRegistry::default());

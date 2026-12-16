@@ -129,6 +129,8 @@ impl OrderOfBattle {
                 requested: BTreeMap::new(),
                 march: None,
                 last_battle: None,
+                station: None,
+                station_walk: None,
             },
         );
         id
@@ -181,12 +183,16 @@ impl OrderOfBattle {
                 squad.warriors = old.warriors;
                 squad.requested = old.requested.clone();
                 squad.last_battle = old.last_battle;
+                squad.station = old.station;
+                squad.station_walk = old.station_walk;
             }
             if let Some(unit) = self.units.get_mut(&guard) {
                 unit.band = None;
                 unit.warriors = 0;
                 unit.requested.clear();
                 unit.last_battle = None;
+                unit.station = None;
+                unit.station_walk = None;
             }
         } else {
             for other in self.units.values_mut() {
@@ -209,6 +215,7 @@ impl OrderOfBattle {
         tribes: &[TribeFacts],
         config: &ArmyConfig,
         ladder_for: &dyn Fn(FactionId) -> String,
+        plan: &super::StationPlan,
     ) {
         let live: BTreeMap<BandId, &BandFacts> =
             bands.iter().map(|facts| (facts.band, facts)).collect();
@@ -326,6 +333,7 @@ impl OrderOfBattle {
             self.fill_chain(guard, home);
         }
         self.prune_empty_units();
+        self.advance_stations(&live, &tribe_facts, plan);
     }
 
     /// Remove every non-guard unit above Squad size that holds nothing, until none is left.
@@ -426,6 +434,9 @@ pub fn sync_order_of_battle(
     profile: Option<Res<ActiveStartProfile>>,
     tribes: Option<Res<TribeRegistry>>,
     cities: Option<Res<CityRegistry>>,
+    tick: Res<crate::resources::SimulationTick>,
+    labor: Option<Res<crate::labor_config::LaborConfigHandle>>,
+    tiles: Query<&crate::components::Tile>,
 ) {
     let army = army.map(|handle| handle.get()).unwrap_or_default();
     let inputs = SyncInputs::new(&sim, profile.as_deref(), &army);
@@ -436,9 +447,28 @@ pub fn sync_order_of_battle(
     let tribes = tribes
         .map(|registry| tribe_facts(&registry, cities.as_deref()))
         .unwrap_or_default();
-    oob.sync(&facts, &tribes, &army, &|faction| {
-        inputs.ladder_for(faction)
-    });
+    let plan = super::StationPlan {
+        tick: tick.0,
+        tiles: bands
+            .iter()
+            .filter_map(|(band, cohort)| {
+                tiles
+                    .get(cohort.current_tile)
+                    .ok()
+                    .map(|tile| (*band, tile.position))
+            })
+            .collect(),
+        grid_width: sim.grid_size.x,
+        wrap: sim.map_topology.wrap_horizontal,
+        tiles_per_turn: labor.map_or(1, |handle| handle.get().band_move_tiles_per_turn),
+    };
+    oob.sync(
+        &facts,
+        &tribes,
+        &army,
+        &|faction| inputs.ladder_for(faction),
+        &plan,
+    );
 }
 
 /// **The same sync, from a bare `World`** - what every command body calls before it reads the tree,
@@ -451,6 +481,7 @@ pub fn sync_order_of_battle_world(world: &mut World) {
         .iter(world)
         .map(|(band, cohort)| BandFacts::of(*band, cohort))
         .collect();
+    let plan = super::StationPlan::of_world(world);
     let army = world
         .get_resource::<ArmyConfigHandle>()
         .map(|handle| handle.get())
@@ -466,9 +497,13 @@ pub fn sync_order_of_battle_world(world: &mut World) {
     let Some(mut oob) = world.get_resource_mut::<OrderOfBattle>() else {
         return;
     };
-    oob.sync(&facts, &tribes, &army, &|faction| {
-        inputs.ladder_for(faction)
-    });
+    oob.sync(
+        &facts,
+        &tribes,
+        &army,
+        &|faction| inputs.ladder_for(faction),
+        &plan,
+    );
 }
 
 #[cfg(test)]
@@ -496,9 +531,13 @@ mod tests {
     }
 
     fn sync(oob: &mut OrderOfBattle, bands: &[BandFacts], tribes: &[TribeFacts]) {
-        oob.sync(bands, tribes, &ArmyConfig::default(), &|_| {
-            "modern".to_string()
-        });
+        oob.sync(
+            bands,
+            tribes,
+            &ArmyConfig::default(),
+            &|_| "modern".to_string(),
+            &super::super::StationPlan::default(),
+        );
     }
 
     #[test]
@@ -615,5 +654,127 @@ mod tests {
         sync(&mut oob, &bands, &[tribe(1, &[1, 2], None)]);
         assert!(oob.get(second).is_none(), "its home band left");
         assert!(oob.get(first).is_some());
+    }
+
+    /// A plan with each band's camp on its own tile along the first row, one hex a turn.
+    fn plan_at(tick: u64, camps: &[(u64, u32)]) -> super::super::StationPlan {
+        super::super::StationPlan {
+            tick,
+            tiles: camps
+                .iter()
+                .map(|(band, x)| (BandId(*band), UVec2::new(*x, 0)))
+                .collect(),
+            grid_width: 64,
+            wrap: false,
+            tiles_per_turn: 1,
+        }
+    }
+
+    fn sync_with(
+        oob: &mut OrderOfBattle,
+        bands: &[BandFacts],
+        tribes: &[TribeFacts],
+        plan: &super::super::StationPlan,
+    ) {
+        oob.sync(
+            bands,
+            tribes,
+            &ArmyConfig::default(),
+            &|_| "modern".to_string(),
+            plan,
+        );
+    }
+
+    fn the_squad(oob: &OrderOfBattle) -> UnitId {
+        oob.guard_of(TribeId(1)).expect("the guard")
+    }
+
+    #[test]
+    fn a_walk_lands_on_the_turn_it_arrives_and_not_before() {
+        use super::super::StationWalk;
+        let mut oob = OrderOfBattle::default();
+        let bands = [band(1, 10), band(2, 14), band(3, 12)];
+        let tribes = [tribe(1, &[1, 2, 3], None)];
+        sync_with(
+            &mut oob,
+            &bands,
+            &tribes,
+            &plan_at(0, &[(1, 0), (2, 1), (3, 4)]),
+        );
+        let squad = the_squad(&oob);
+        oob.units.get_mut(&squad).unwrap().station_walk = Some(StationWalk {
+            from: BandId(2),
+            to: BandId(3),
+            since_turn: 0,
+            arrives_turn: 3,
+        });
+        sync_with(
+            &mut oob,
+            &bands,
+            &tribes,
+            &plan_at(2, &[(1, 0), (2, 1), (3, 4)]),
+        );
+        assert_eq!(oob.get(squad).unwrap().stands_at(), None, "still walking");
+        sync_with(
+            &mut oob,
+            &bands,
+            &tribes,
+            &plan_at(3, &[(1, 0), (2, 1), (3, 4)]),
+        );
+        let unit = oob.get(squad).unwrap();
+        assert_eq!(unit.station, Some(BandId(3)));
+        assert_eq!(unit.station_walk, None);
+        assert_eq!(unit.stands_at(), Some(BandId(3)));
+        assert_eq!(unit.band, Some(BandId(2)), "the home band never changes");
+    }
+
+    #[test]
+    fn a_station_that_left_the_tribe_sends_the_unit_back_to_the_best_home() {
+        let mut oob = OrderOfBattle::default();
+        let bands = [band(1, 10), band(2, 14), band(3, 12)];
+        let plan = plan_at(0, &[(1, 0), (2, 1), (3, 4)]);
+        sync_with(&mut oob, &bands, &[tribe(1, &[1, 2, 3], None)], &plan);
+        let squad = the_squad(&oob);
+        assert_eq!(oob.get(squad).unwrap().band, Some(BandId(2)));
+        oob.units.get_mut(&squad).unwrap().station = Some(BandId(3));
+        // Band 3 leaves the tribe: its station is gone, and the best home is the home band itself.
+        sync_with(&mut oob, &bands, &[tribe(1, &[1, 2], None)], &plan);
+        let unit = oob.get(squad).unwrap();
+        assert_eq!(
+            unit.station, None,
+            "it no longer stands at a band outside the tribe"
+        );
+        assert_eq!(unit.stands_at(), Some(BandId(2)));
+        // Band 1 now has the most workers: a unit stationed at band 3 walks to it from band 3's camp.
+        let bands = [band(1, 30), band(2, 14), band(3, 12)];
+        oob.units.get_mut(&squad).unwrap().station = Some(BandId(3));
+        sync_with(&mut oob, &bands, &[tribe(1, &[1, 2], None)], &plan);
+        let unit = oob.get(squad).unwrap();
+        let walk = unit.station_walk.expect("it walks to the best home");
+        assert_eq!(walk.to, BandId(1), "the band with the most workers");
+        assert_eq!(unit.stands_at(), None, "walking defends no camp");
+    }
+
+    #[test]
+    fn a_walk_whose_target_left_the_tribe_is_re_pointed() {
+        use super::super::StationWalk;
+        let mut oob = OrderOfBattle::default();
+        let bands = [band(1, 10), band(2, 14), band(3, 12)];
+        let plan = plan_at(0, &[(1, 0), (2, 1), (3, 4)]);
+        sync_with(&mut oob, &bands, &[tribe(1, &[1, 2, 3], None)], &plan);
+        let squad = the_squad(&oob);
+        oob.units.get_mut(&squad).unwrap().station_walk = Some(StationWalk {
+            from: BandId(2),
+            to: BandId(3),
+            since_turn: 0,
+            arrives_turn: 9,
+        });
+        sync_with(&mut oob, &bands, &[tribe(1, &[1, 2], None)], &plan);
+        let unit = oob.get(squad).unwrap();
+        assert_ne!(
+            unit.station_walk.map(|walk| walk.to),
+            Some(BandId(3)),
+            "the walk no longer heads for a band outside the tribe"
+        );
     }
 }

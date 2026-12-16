@@ -834,8 +834,8 @@ func run(harness) -> void:
 			- DetailFormat.band_net_food(raided_band)
 			- DetailFormat.band_food_left_behind(raided_band)) < LEDGER_EPSILON)
 	# State 1e-books — the books (#712): five kept against room for three (2 granaries + 3 routes), a
-	# 10% share lost, 4.0 food miscounted this turn. The amber `Books: 5 kept, room for 3` line sits under
-	# the Food row and the `Lost to miscount` row sits in the ledger popover beside Spoiled.
+	# 10% share lost, 4.0 food miscounted this turn. The `Losing count` card opens the Food popover and the
+	# `Lost to miscount` row sits in the ledger popover beside Spoiled.
 	var books_band := raided_band.duplicate()
 	books_band["food_miscounted"] = BOOKS_FIXTURE_MISCOUNTED
 	h._hud._band_labor._player_band = books_band
@@ -848,6 +848,18 @@ func run(harness) -> void:
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
 	await h._settle()
 	await h._save("books_miscount")
+	# #1008: the books are a `Losing count` card (warn, pips, `Learn Writing ›`) plus a plain `Books` breakdown row
+	# at the bottom of the ledger -- never a sentence under the Food row.
+	var books_cards := _cards_text()
+	h._assert_hud("books over room: the Food popover opens on a `Losing count` card with its pips and Learn Writing",
+		books_cards.contains(HudVitalsVocab.TITLE_LOSING_COUNT) and books_cards.contains("%d%% goes missing" % roundi(BOOKS_FIXTURE_SHARE * 100.0))
+		and books_cards.contains("%d kept · room for %d" % [BOOKS_FIXTURE_KEPT, BOOKS_FIXTURE_ROOM])
+		and books_cards.contains(HudVitalsVocab.ACTION_LEARN_WRITING)
+		and _has_graph_mode(_popover_cards().back(), VitalsIssueGraph.Mode.PIPS))
+	h._assert_hud("...and the ledger ends on the plain Books row (`%s`)" % HudBooksVocab.BOOKS_HOVER_KEY,
+		_popover_text().strip_edges().ends_with("%d kept · room for %d" % [BOOKS_FIXTURE_KEPT, BOOKS_FIXTURE_ROOM]))
+	h._assert_hud("...and no `Books:` sentence sits under the Food row",
+		not String(h._hud.occupant_detail.get_parsed_text()).contains("kept, room for"))
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
 	var miscount_row_found := false
 	for line in h._hud._disclosures.food_breakdown_lines(books_band):
@@ -1308,11 +1320,13 @@ func _ancestors_states() -> void:
 	h._hud.show_unit_selection(far)
 	await h._settle()
 	var far_vitals := String(h._hud.occupant_detail.get_parsed_text())
-	h._assert_hud("the morale headline names the cause `%s`" % ANCESTORS_FAR_HEADLINE_CAUSE,
-		far_vitals.contains(ANCESTORS_FAR_HEADLINE_CAUSE))
+	h._assert_hud("the morale headline no longer names the cause `%s` (#1008: the card does, with Move)" % ANCESTORS_FAR_HEADLINE_CAUSE,
+		not far_vitals.contains(ANCESTORS_FAR_HEADLINE_CAUSE))
 	_click_disclosure(BAND_DISCLOSURE_MORALE_ANCESTORS_FAR)
 	await h._settle()
 	await h._save("band_morale_ancestors_far")
+	h._assert_hud("...the card is titled `Far from its sacred ground` and offers Move",
+		_cards_text().contains("Far from its sacred ground") and _cards_text().contains(HudVitalsVocab.ACTION_MOVE_LABEL))
 	var far_popover := _popover_text()
 	h._assert_hud("a band beyond reach of its belief place itemizes `%s`" % ANCESTORS_FAR_ROW,
 		_kit_breakdown_line(far_popover, "far from its sacred ground").contains(ANCESTORS_FAR_ROW)
@@ -1459,10 +1473,12 @@ func _cohesion_states() -> void:
 	h._hud.show_unit_selection(over)
 	await h._settle()
 	var vitals := String(h._hud.occupant_detail.get_parsed_text())
-	h._assert_hud("the morale headline names the cause `%s`" % COHESION_HEADLINE_CAUSE,
-		vitals.contains(COHESION_HEADLINE_CAUSE))
+	h._assert_hud("the morale headline no longer names the cause `%s` (#1008: the card does)" % COHESION_HEADLINE_CAUSE,
+		not vitals.contains(COHESION_HEADLINE_CAUSE))
 	_click_disclosure(BAND_DISCLOSURE_MORALE_COHESION)
 	await h._settle()
+	h._assert_hud("...the card's title is the cause with a Split action",
+		_cards_text().contains("Too many to hold together") and _cards_text().contains(HudVitalsVocab.ACTION_SPLIT_LABEL))
 	await h._save("band_morale_cohesion")
 	var row := _kit_breakdown_line(_popover_text(), "too many to hold together")
 	h._assert_hud("an over-ceiling band itemizes `%s`" % COHESION_ROW,
@@ -1604,7 +1620,7 @@ func _wording_band(cell: Vector2i, label: String, cause: int) -> Dictionary:
 		band["tile_info"].erase("habitability")
 	return band
 
-## Select `band`, then return [headline vitals text, opened morale popover text].
+## Select `band`, then return [headline vitals text, opened morale popover text, its issue cards' text].
 func _wording_read(band: Dictionary) -> Array[String]:
 	h._hud.show_unit_selection(band)
 	await h._settle()
@@ -1612,8 +1628,9 @@ func _wording_read(band: Dictionary) -> Array[String]:
 	_click_disclosure(BAND_DISCLOSURE_MORALE_COHESION)
 	await h._settle()
 	var popover := _popover_text()
+	var cards := _cards_text()
 	_click_disclosure(BAND_DISCLOSURE_MORALE_COHESION)
-	return [vitals, popover]
+	return [vitals, popover, cards]
 
 func _morale_wording_states() -> void:
 	h._hud.update_tile_habitability({
@@ -1622,18 +1639,27 @@ func _morale_wording_states() -> void:
 	# HARSH ground keeps the word, and its recovery line sends the band somewhere better.
 	var harsh: Array[String] = await _wording_read(
 		_wording_band(WORDING_HARSH_CELL, "Karst Cavern Mouth", DetailFormat.MORALE_CAUSE_TERRAIN))
-	h._assert_hud("a band on Harsh ground reads `harsh terrain (Karst Cavern Mouth)` in the headline",
-		harsh[0].contains("harsh terrain (Karst Cavern Mouth)"))
+	h._assert_hud("a band on Harsh ground says no cause in the headline (#1008): the card says `Harsh terrain` with the tile chip and Move",
+		not harsh[0].contains("harsh terrain") and harsh[2].contains("Harsh terrain")
+		and harsh[2].contains("Karst Cavern Mouth") and harsh[2].contains(HudVitalsVocab.ACTION_MOVE_LABEL))
 	h._assert_hud("…and in the breakdown row, with `harsh climate`",
 		harsh[1].contains("harsh terrain (Karst Cavern Mouth)") and harsh[1].contains("harsh climate"))
 	h._assert_hud("…and its recovery line still says move to Hospitable ground",
 		harsh[1].contains(DetailFormat.RECOVERY_GUIDANCE_PREFIX + DetailFormat.RECOVERY_GUIDANCE_MOVE))
+	# The open Morale card with its Move action, as a frame (#1008).
+	_click_disclosure(BAND_DISCLOSURE_MORALE_COHESION)
+	await h._settle()
+	await h._save("band_morale_card_move")
+	h._assert_hud("the harsh-ground Morale popover opens on a WARN or DANGER card with a Move button",
+		_popover_cards().size() == 1 and _cards_text().contains(HudVitalsVocab.ACTION_MOVE_LABEL))
+	_click_disclosure(BAND_DISCLOSURE_MORALE_COHESION)
 	# HOSPITABLE ground: plain words, no move clause.
 	var hospitable: Array[String] = await _wording_read(
 		_wording_band(WORDING_HOSPITABLE_CELL, "Alluvial Plain", DetailFormat.MORALE_CAUSE_TERRAIN))
 	await h._save("band_morale_hospitable")
-	h._assert_hud("a band on Hospitable ground reads `terrain (Alluvial Plain)` in the headline",
-		hospitable[0].contains("— terrain (Alluvial Plain)"))
+	h._assert_hud("a band on Hospitable ground: no cause in the headline; the card reads `Terrain` + chip and offers no Move",
+		not hospitable[0].contains("Alluvial") and hospitable[2].contains("Terrain")
+		and hospitable[2].contains("Alluvial Plain") and not hospitable[2].contains(HudVitalsVocab.ACTION_MOVE_LABEL))
 	h._assert_hud("…and never `harsh` in the headline",
 		not hospitable[0].contains(WORDING_HARSH_WORD))
 	h._assert_hud("…its breakdown rows read `terrain (Alluvial Plain)` and `climate`",
@@ -1645,22 +1671,25 @@ func _morale_wording_states() -> void:
 	# FAIR ground: plain words, but the move clause stays (only Hospitable ground is already the answer).
 	var fair: Array[String] = await _wording_read(
 		_wording_band(WORDING_FAIR_CELL, "Prairie Steppe", DetailFormat.MORALE_CAUSE_TERRAIN))
-	h._assert_hud("a band on Fair ground reads plain `terrain (Prairie Steppe)`, not harsh",
-		fair[0].contains("— terrain (Prairie Steppe)") and not fair[0].contains(WORDING_HARSH_WORD))
+	h._assert_hud("a band on Fair ground: the card reads plain `Terrain` + chip, not harsh, and still offers Move",
+		not fair[0].contains("Prairie") and fair[2].contains("Terrain") and fair[2].contains("Prairie Steppe")
+		and not fair[2].contains("Harsh") and fair[2].contains(HudVitalsVocab.ACTION_MOVE_LABEL))
 	h._assert_hud("…and is still told to move to Hospitable ground",
 		fair[1].contains(DetailFormat.RECOVERY_GUIDANCE_MOVE))
 	# NO RATING published: never claim harsh without evidence.
 	var unknown: Array[String] = await _wording_read(
 		_wording_band(WORDING_UNKNOWN_CELL, "Prairie Steppe", DetailFormat.MORALE_CAUSE_TERRAIN))
 	h._assert_hud("a band on a tile with no habitability reads plain, never `harsh`",
-		unknown[0].contains("— terrain (Prairie Steppe)") and not unknown[0].contains(WORDING_HARSH_WORD)
-		and not unknown[1].contains(WORDING_HARSH_WORD))
+		unknown[2].contains("Prairie Steppe") and not unknown[0].contains(WORDING_HARSH_WORD)
+		and not unknown[1].contains(WORDING_HARSH_WORD) and not unknown[2].contains("Harsh"))
 	# COHESION cause on Hospitable ground: split, never "move to Hospitable ground".
 	var crowded := _wording_band(WORDING_HOSPITABLE_CELL, "Alluvial Plain", DetailFormat.MORALE_CAUSE_COHESION)
 	crowded["morale_cohesion"] = COHESION_CONTRIB
 	crowded["cohesion_headcount"] = COHESION_HEADCOUNT
 	crowded["cohesion_ceiling"] = COHESION_CEILING
 	var split: Array[String] = await _wording_read(crowded)
+	h._assert_hud("a crowded band's card offers Split, never Move",
+		split[2].contains(HudVitalsVocab.ACTION_SPLIT_LABEL) and not split[2].contains(HudVitalsVocab.ACTION_MOVE_LABEL))
 	h._assert_hud("a crowded band's recovery line says `split the band`",
 		split[1].contains(DetailFormat.RECOVERY_GUIDANCE_PREFIX + DetailFormat.RECOVERY_GUIDANCE_SPLIT))
 	h._assert_hud("…and does not send it to Hospitable ground",
@@ -2013,52 +2042,66 @@ const PRESSURE_ROWS := [
 	{"faction": 14, "pressure": 1.2, "phase": 1, "close": true, "turns_to_next": 9},
 	{"faction": 15, "pressure": 1.1, "phase": 1, "close": true, "turns_to_next": 0},
 ]
-const PRESSURE_FAR_NEEDLE := "Pulled by Ashfolk's culture ×1.8 — too different to join."
-const PRESSURE_ASKED_NEEDLE := "Wants to join Reedwalkers ×2.4 — forced in 6 turns."
-const PRESSURE_FORCED_NEEDLE := "Will be forced to join Tidecallers ×3.1."
-const PRESSURE_MORE_NEEDLE := "+2 more"
-## Three shown rows' worth of two-line entries is the most the block may add over the no-pressure band.
-const PRESSURE_MAX_LINES_PER_ENTRY := 2
+const PRESSURE_BELIEFS_KEY := "beliefs:%d"
+## The three shown cards' tones, strongest-first as the sim sorts: far (info), asked (warn), forced (danger).
+const PRESSURE_CARD_TONES := ["info", "warn", "danger"]
 
 func _culture_pressure_states() -> void:
 	FactionNames.update(PRESSURE_PEOPLES)
 	var calm := BandFx.band_fixture()
 	calm["entity"] = PRESSURE_BAND_ENTITY
 	calm["culture_traits"] = _culture_vector(BELIEFS_TIED_DEVOUT, BELIEFS_TIED_TRADITIONAL)
-	h._hud.show_unit_selection(calm)
-	await h._settle()
-	var baseline_height: int = h._hud.occupant_detail.get_content_height()
 	var band := calm.duplicate(true)
 	band["culture_pressures"] = PRESSURE_ROWS.duplicate(true)
 	h._hud.show_unit_selection(band)
 	await h._settle()
+	# #1008: the pressure is NO line under the Beliefs row; the row wears its worst-tone mark (a pulsing
+	# danger one, count 5: 3 cards + 2 hidden) and the popover opens on one card per pulling people.
+	var plain := _flat(String(h._hud.occupant_detail.get_parsed_text()))
+	h._assert_hud("culture pressure: no pressure sentence is printed under the Beliefs row",
+		not plain.contains("Pulled by") and not plain.contains("Wants to join") and not plain.contains("forced to join"))
+	h._assert_hud("...the Beliefs row wears the worst tone's (danger) mark with its count",
+		String(h._hud.occupant_detail.text).contains("[color=#%s]%d[/color]" % [HudStyle.DANGER_HEX, PRESSURE_ROWS.size()]))
+	_click_disclosure(PRESSURE_BELIEFS_KEY % PRESSURE_BAND_ENTITY)
+	await h._settle()
 	await h._save("band_culture_pressure")
-	var text := _flat(String(h._hud.occupant_detail.get_parsed_text()))
-	h._assert_hud("phase 1 not close says the ways are too different",
-		text.contains(PRESSURE_FAR_NEEDLE))
-	h._assert_hud("phase 2 names the people and the forced-join clock",
-		text.contains(PRESSURE_ASKED_NEEDLE))
-	h._assert_hud("phase 3 says it will be forced", text.contains(PRESSURE_FORCED_NEEDLE))
-	h._assert_hud("a fourth and fifth row collapse to `+2 more`, not drawn",
-		text.contains(PRESSURE_MORE_NEEDLE) and not text.contains("Stonekin")
-		and not text.contains("Dunemen"))
-	h._assert_hud("phases 2 and 3 are in the WARNING ink",
-		Readout.art_to_glyph(String(h._hud.occupant_detail.text)).contains("[color=#%s]%s" % [
-			HudStyle.WARN_HEX, HudSelectionVocab.RUNG_HAZARD_GLYPH]))
-	var line_height := float(baseline_height) / BELIEFS_BASELINE_ROWS
-	var added := float(h._hud.occupant_detail.get_content_height() - baseline_height)
-	# Three two-line entries plus the one-line `+N more`; the half line absorbs separator spacing.
-	var max_lines := HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES * PRESSURE_MAX_LINES_PER_ENTRY + 1.5
-	h._assert_hud("each entry fits in at most two lines", added <= line_height * max_lines)
+	h._assert_hud("culture pressure: the cards-only popover stays at least CARD_WIDTH wide",
+		h._hud._disclosures._breakdown_popover.size.x >= int(HudVitalsVocab.CARD_WIDTH))
+	var cards := _popover_cards()
+	var tones: Array = cards.map(func(c): return String(c.get_meta("vitals_issue_tone")))
+	h._assert_hud("culture pressure: three cards, tones info / warn / danger (got %s)" % str(tones),
+		tones == PRESSURE_CARD_TONES)
+	var text := _flat(_cards_text())
+	h._assert_hud("phase 1 not close: `Pulled by Ashfolk`, x1.8, the `too different to join` chip",
+		text.contains("Pulled by Ashfolk") and text.contains("×1.8") and text.contains(HudVitalsVocab.CHIP_TOO_DIFFERENT))
+	h._assert_hud("phase 2 names the people, the factor and the forced-join clock",
+		text.contains("Wants to join Reedwalkers") and text.contains("×2.4") and text.contains("forced in 6 turns"))
+	h._assert_hud("phase 3 says it will be forced, with its factor",
+		text.contains("Will be forced to join Tidecallers") and text.contains("×3.1"))
+	h._assert_hud("a fourth and fifth row collapse to a `+2 more` chip, not drawn",
+		text.contains("+2 more") and not text.contains("Stonekin") and not text.contains("Dunemen"))
+	var pip_card: Control = cards[1]
+	h._assert_hud("the asked card carries its clock as pips",
+		_has_graph_mode(pip_card, VitalsIssueGraph.Mode.PIPS))
+	_click_disclosure(PRESSURE_BELIEFS_KEY % PRESSURE_BAND_ENTITY)
 	var none := BandFx.band_fixture()
 	none["entity"] = PRESSURE_BAND_ENTITY
 	none["culture_traits"] = _culture_vector(BELIEFS_TIED_DEVOUT, BELIEFS_TIED_TRADITIONAL)
 	none["culture_pressures"] = [{"faction": 11, "pressure": 0.4, "phase": 0, "close": false, "turns_to_next": 0}]
 	h._hud.show_unit_selection(none)
 	await h._settle()
-	h._assert_hud("a phase-0 row draws no line",
-		not _flat(String(h._hud.occupant_detail.get_parsed_text())).contains("Pulled by"))
+	h._assert_hud("a phase-0 row draws no issue",
+		VitalsIssues.beliefs_issues(none).is_empty()
+		and not _flat(String(h._hud.occupant_detail.get_parsed_text())).contains("Pulled by"))
 	FactionNames.reset()
+
+func _has_graph_mode(node: Node, mode: int) -> bool:
+	if node is VitalsIssueGraph and (node as VitalsIssueGraph).mode == mode:
+		return true
+	for child in node.get_children():
+		if _has_graph_mode(child, mode):
+			return true
+	return false
 
 ## THE BREAK-AWAY WARNING (#702): `Beliefs  devout · traditional · may break away`, the clause in the
 ## warning ink and the Beliefs hover one sentence longer. A flag false draws none.
@@ -2247,6 +2290,31 @@ func _show_metas(markup: String) -> Array[String]:
 		metas.append(markup.substr(start, markup.find("]", start) - start))
 		from = markup.find(marker, start)
 	return metas
+
+## The issue cards (#1008) the open popover carries, in order.
+func _popover_cards() -> Array:
+	var box = h._hud._disclosures._breakdown_cards_box
+	if box == null:
+		return []
+	return box.get_children().filter(func(c): return c.has_meta("vitals_issue_tone"))
+
+## Every Label / Button text under `node`, one per line -- a card's title, figure, legend, chips, actions.
+func _texts_under(node: Node) -> String:
+	var out := ""
+	if node is Label:
+		out += (node as Label).text + "\n"
+	elif node is Button:
+		out += (node as Button).text + "\n"
+	for child in node.get_children():
+		out += _texts_under(child)
+	return out
+
+## The open popover's cards as plain text.
+func _cards_text() -> String:
+	var out := ""
+	for card in _popover_cards():
+		out += _texts_under(card)
+	return out
 
 func _popover_text() -> String:
 	var label = h._hud._disclosures._breakdown_popover_label
@@ -2510,9 +2578,7 @@ func _hay_ledger_states() -> void:
 	hay_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
 		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, hay_panel)))
-	# Docked RIGHT: a vertical dock is the TALL tier, which keeps the Fodder row STANDALONE rather than
-	# merging it onto the Food line — the merge is the SHORT tier's trade, and `band_panel_preview`
-	# owns that half.
+	# Docked RIGHT, where the Fodder row is standalone.
 	hay_panel.set_dock(SIDE_RIGHT)
 	hay_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(hay_panel)
@@ -2581,7 +2647,7 @@ func _hay_ledger_states() -> void:
 		var vitals_nodes := _find_all_meta(leader_panel, HudWorkVocab.BAND_VITALS_LABEL_META)
 		var vitals: RichTextLabel = vitals_nodes[0] if not vitals_nodes.is_empty() else null
 		var vitals_plain := vitals.get_parsed_text() if vitals != null else ""
-		var work_scroll := _find_named(leader_panel, HudWorkVocab.WORK_SECTIONS_SCROLL_NAME)
+		var work_zone: Node = leader_panel.block_host(BandCityPanel.ZONE_WORK, null)
 		var want_leader := String(leader_case[2])
 		# The leader is its OWN BLOCK at the head of the Band tab's zone (#859), not a vitals row.
 		var block_nodes := _find_all_meta(leader_panel, HudWorkVocab.BAND_LEADER_BLOCK_META)
@@ -2625,7 +2691,7 @@ func _hay_ledger_states() -> void:
 				and block_raw.count(HudFormat.CHIEF_BAR_EMPTY_GLYPH) == empty_cells
 				and block != null and (block as Control).tooltip_text.contains("Splits: ")))
 		h._assert_hud("%s: the Work tab's sections hold no chief or leader row" % leader_case[0],
-			work_scroll == null or (not _scroll_text_has(work_scroll, "Leader:") and not _scroll_text_has(work_scroll, "Chief:")))
+			work_zone == null or (not _scroll_text_has(work_zone, "Leader:") and not _scroll_text_has(work_zone, "Chief:")))
 		# A wide line in the zone must not widen the docked card past the strip the dock reserves.
 		var card_min := leader_panel._panel.get_combined_minimum_size().x
 		var reserved := leader_panel.current_reservation_size()
@@ -3039,9 +3105,7 @@ func _fodder_dormant_states() -> void:
 	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
 		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	# Docked RIGHT — a vertical dock is the TALL tier, which keeps the Fodder row STANDALONE. The
-	# SHORT tier trades that row for a stock clause on the Food line and states no dormant anything,
-	# which is a different claim and `band_panel_preview`'s.
+	# Docked RIGHT, where the Fodder row is standalone.
 	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	# **THE SELECTION COMES FIRST, AND THE PANEL IS INJECTED AFTER IT — the order IS the trick.** A

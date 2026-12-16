@@ -474,15 +474,29 @@ func _refresh_battle_caption() -> void:
 		box.content_margin_top = HudCampStoryVocab.CHIP_PAD_Y
 		box.content_margin_bottom = HudCampStoryVocab.CHIP_PAD_Y
 		_battle_caption.add_theme_stylebox_override("panel", box)
-		_battle_caption.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		_battle_caption.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		_battle_caption.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_battle_caption.offset_right = -HudCampStoryVocab.CHIP_MARGIN_RIGHT
-		_battle_caption.offset_bottom = -HudCampStoryVocab.CHIP_MARGIN_BOTTOM
 		_battle_caption.z_index = HudCampStoryVocab.CHIP_Z
 		_host.add_child(_battle_caption)
+		_battle_caption.resized.connect(_place_battle_caption)
+		_turn_orb.resized.connect(_place_battle_caption)
+		_turn_orb.item_rect_changed.connect(_place_battle_caption)
+		_turn_orb.get_viewport().size_changed.connect(_place_battle_caption)
 	(_battle_caption.get_node("Text") as Label).text = _battle_caption_text
 	_battle_caption.visible = true
+	_battle_caption.reset_size()
+	_place_battle_caption()
+	# The orb's own layout may not have settled the frame the chip is first shown on.
+	_place_battle_caption.call_deferred()
+
+## The chip sits to the orb disc's LEFT, vertically centred on it, from the orb's live rect so it follows a resize,
+## an interface-scale change or the orb moving. The orb's popover opens ABOVE the disc, so the left side is clear.
+func _place_battle_caption() -> void:
+	if _battle_caption == null or _turn_orb == null or not _battle_caption.visible:
+		return
+	var orb := _turn_orb.orb_rect()
+	var size := _battle_caption.get_combined_minimum_size()
+	_battle_caption.global_position = Vector2(
+		orb.position.x - HudCampStoryVocab.CHIP_ORB_GAP - size.x,
+		orb.position.y + (orb.size.y - size.y) * 0.5)
 
 ## Open the panel automatically the FIRST time a fork appears — an identity-defining moment should not
 ## wait behind a click. Tracked by beat_id so a dismissed fork does not re-open every snapshot.

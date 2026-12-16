@@ -4,7 +4,7 @@ use super::*;
 
 use crate::belief::BeliefRegistry;
 use crate::belief_config::{BeliefConfig, BeliefConfigHandle};
-use crate::components::{BandWorkforce, BuildCrew, ExcessRejoining};
+use crate::components::{BandId, BandWorkforce, BuildCrew, ExcessRejoining};
 use crate::intensification::{CostScale, RungStanding, SourceKind};
 use crate::ladder_ids::BranchId;
 use crate::work_party::{WorkParty, WALKS_BACK_TO_ITS_ROW, WALKS_PLAIN};
@@ -130,16 +130,20 @@ fn source_is_workable(take_room: f32) -> bool {
 /// resolved against the pre-take biomass. Each of the four branches (a Field, a wild gather, a pen's
 /// tend, a wild hunt) calls this with its own answer; the *rule* stays in one place so the two webs
 /// cannot drift.
+#[allow(clippy::too_many_arguments)] // one lesson's facts plus the ledger and the practice record
 fn credit_rung_lesson(
     rung: &RungDef,
     floor: f32,
     eligible: bool,
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<BandId>,
     discovery: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     if let Some((lesson, amount)) = rung.knowledge_accrual(floor, eligible, knowledge) {
         discovery.add_progress(faction, lesson, scalar_from_f32(amount));
+        record.record_practice(faction, band, lesson, amount);
     }
 }
 
@@ -151,7 +155,9 @@ fn credit_tier_lesson(
     crew_is_present: bool,
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<BandId>,
     discovery: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     /// The floor at which `learn_multiplier` is the identity - the food peak.
     const THE_FLOOR_AXIS_HAS_COLLAPSED: f32 = crate::fauna::MSY_BIOMASS_FRACTION;
@@ -159,6 +165,7 @@ fn credit_tier_lesson(
         tier.knowledge_accrual(THE_FLOOR_AXIS_HAS_COLLAPSED, crew_is_present, knowledge)
     {
         discovery.add_progress(faction, lesson, scalar_from_f32(amount));
+        record.record_practice(faction, band, lesson, amount);
     }
 }
 
@@ -184,7 +191,9 @@ fn credit_managed_rung_lesson(
     crew_is_present: bool,
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<BandId>,
     discovery: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     /// The floor at which `learn_multiplier` is the identity — the food peak.
     const THE_FLOOR_AXIS_HAS_COLLAPSED: f32 = crate::fauna::MSY_BIOMASS_FRACTION;
@@ -194,7 +203,9 @@ fn credit_managed_rung_lesson(
         crew_is_present,
         knowledge,
         faction,
+        band,
         discovery,
+        record,
     );
 }
 
@@ -288,6 +299,9 @@ pub struct PerTileWorks<'w> {
     pub visibility: Option<Res<'w, crate::visibility::VisibilityLedger>>,
     /// The cities: a ward's food order reads its head-count share of the city's stores.
     pub cities: Option<Res<'w, crate::city::CityRegistry>>,
+    /// What practice credited each people this turn - every lesson the pass credits to the ledger
+    /// is recorded here too (`crate::knowledge_practice`).
+    pub practice: ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>,
 }
 
 /// The config handles [`advance_labor_allocation`] reads, bundled into one `SystemParam` so the
@@ -6009,6 +6023,7 @@ pub fn advance_labor_allocation(
         mut tile_improvements,
         visibility,
         cities,
+        mut practice,
     } = per_tile;
     // # ⛔ THIS PASS MAY RUN ONCE PER LOGISTICS CLEAR, AND A SECOND RUN OVERSTATES THE KEEPING
     //
@@ -8420,7 +8435,9 @@ pub fn advance_labor_allocation(
                         crew_at_the_source && working_the_patch,
                         knowledge_dials,
                         faction,
+                        band_id,
                         &mut discovery,
+                        &mut practice,
                     );
                     // **AND THROUGH THIS ROW'S WORK PARTY, IF IT HAS ONE.** The whole take goes
                     // into the load and walks home a pack at a time — the home band feeds its party
@@ -9483,7 +9500,9 @@ pub fn advance_labor_allocation(
                             crew_at_the_source,
                             knowledge_dials,
                             faction,
+                            band_id,
                             &mut discovery,
+                            &mut practice,
                         );
                         // **AND THE SIZE TIER'S OWN LESSON** - keeping a Ranch-sized pen teaches
                         // Selective breeding - the only knowledge a pen teaches. A tier is a
@@ -9495,7 +9514,9 @@ pub fn advance_labor_allocation(
                                 crew_at_the_source,
                                 knowledge_dials,
                                 faction,
+                                band_id,
                                 &mut discovery,
+                                &mut practice,
                             );
                         }
                         // **A pen changes the INTENSITY, never the PRODUCT** — so the keeper is paid
@@ -9996,7 +10017,9 @@ pub fn advance_labor_allocation(
                         crew_at_the_source && working_the_herd,
                         knowledge_dials,
                         faction,
+                        band_id,
                         &mut discovery,
+                        &mut practice,
                     );
                     // **A DRIVE IS PRACTICED BY A CAMP KILL ON A FOLLOWED HERD** (#799, the `drives`
                     // roaming skill): the band is camped in the herd it follows
@@ -10013,8 +10036,10 @@ pub fn advance_labor_allocation(
                     if *move_with_herd && crew_at_the_source && working_the_herd && camp_kill {
                         crate::roaming_skills::credit(
                             &mut discovery,
+                            &mut practice,
                             &ladder,
                             faction,
+                            band_id,
                             crate::roaming_skills::DRIVES,
                             crate::roaming_skills::DRIVES_DISCOVERY_ID,
                             crate::roaming_skills::drives_practice(knowledge_dials),
@@ -11204,7 +11229,9 @@ pub fn advance_labor_allocation(
                             ),
                         &ladder.knowledge,
                         faction,
+                        band_id,
                         &mut discovery,
+                        &mut practice,
                     );
                 }
                 LaborTarget::Tile { tile, branch } => {
@@ -11282,7 +11309,9 @@ pub fn advance_labor_allocation(
                             crew_at_the_source,
                             &ladder.knowledge,
                             faction,
+                            band_id,
                             &mut discovery,
+                            &mut practice,
                         );
                     }
                     if let Some(destination) = declared
@@ -15448,6 +15477,7 @@ mod labor_yield_tests {
         world.insert_resource(crate::belief_config::BeliefConfigHandle::default());
         world.insert_resource(FactionInventory::default());
         world.insert_resource(DiscoveryProgressLedger::default());
+        world.insert_resource(crate::knowledge_practice::KnowledgePracticeThisTurn::default());
         world.insert_resource(CommandEventLog::default());
         world.insert_resource(SimulationTick::default());
         // **An empty road ledger is the shipped turn-1 state** — no traffic has run anywhere yet —

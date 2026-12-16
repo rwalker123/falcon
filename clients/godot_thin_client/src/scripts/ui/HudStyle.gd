@@ -53,6 +53,10 @@ static var TRADE         := Color("ffd23f")                   # #ffd23f  trade /
 ## glyph) and the outline of the region within walking reach of it (`BandOverlayRenderer`). A light
 ## VIOLET in every palette — purple is the ancestors' hue, and no other map mark wears it.
 static var BELIEF        := Color("b679ff")                   # #b679ff  the ancestors / belief
+## **INFO — a vitals row's "worth knowing" mark** (`VitalsIssues`' info tone): a cool blue the three
+## severity inks do not use. Not themed — it is the info tone's ring on every palette.
+const INFO_HEX := "7fb8d6"
+static var INFO := Color(INFO_HEX)                           # #7fb8d6  worth knowing
 # The two DANGER-overlay hues (Predators Phase 3), shared by the HUD alert surfaces so the command
 # feed's threat/casualty accents and the band panel's predator-nearby warning speak the SAME danger
 # language as the map's `threat` / `hunt_danger` washes. Values MIRROR MapView.THREAT_OVERLAY_COLOR /
@@ -238,6 +242,29 @@ static func card_stylebox() -> StyleBoxFlat:
 	sb.shadow_color = SHADOW_COLOR
 	sb.shadow_size = 10
 	sb.shadow_offset = Vector2(0.0, 8.0)
+	return sb
+
+# ---- the vitals issue card (the card at the top of a vitals row's popover) -----------------
+## How much of the tone colour tints the card's dark wash, and how far the tone colour is darkened
+## for the border.
+const VITALS_CARD_WASH_ALPHA := 0.10
+const VITALS_CARD_BORDER_DARKEN := 0.35
+const VITALS_CARD_RADIUS := 8
+const VITALS_CARD_PAD_H := 10
+const VITALS_CARD_PAD_V := 8
+
+## A bordered box tinted by `tone` (the colour of the issue it holds): a dark wash of the tone over the
+## ground, the border in a darkened tone.
+static func vitals_issue_card_stylebox(tone: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = GROUND.lerp(tone, VITALS_CARD_WASH_ALPHA)
+	sb.set_corner_radius_all(VITALS_CARD_RADIUS)
+	sb.set_border_width_all(1)
+	sb.border_color = tone.darkened(VITALS_CARD_BORDER_DARKEN)
+	sb.content_margin_left = VITALS_CARD_PAD_H
+	sb.content_margin_right = VITALS_CARD_PAD_H
+	sb.content_margin_top = VITALS_CARD_PAD_V
+	sb.content_margin_bottom = VITALS_CARD_PAD_V
 	return sb
 
 ## Fully transparent stylebox — for stripping a control's default background
@@ -466,6 +493,23 @@ static func role_card_stylebox() -> StyleBoxFlat:
 	sb.content_margin_right = ROLE_CARD_PADDING
 	sb.content_margin_top = ROLE_CARD_PADDING
 	sb.content_margin_bottom = ROLE_CARD_PADDING
+	return sb
+
+## **ONE PIECE OF A BOX THAT RUNS PAST A COLUMN'S END.** The bottom dock flows a box's content column-major, so the box is
+## drawn as a run of pieces, one per block. Every piece wears the box's side borders; only the FIRST has the top border and
+## top corners and only the LAST has the bottom border and bottom corners, so a box that continues in the next column reads
+## as the same box. A piece's vertical padding is kept only on the edge that has a border, so two pieces in one column abut
+## with no seam. `base` is the box's own stylebox (`role_card_stylebox`, `readout_stylebox`, ...) and is never mutated.
+static func piece_stylebox(base: StyleBoxFlat, is_first: bool, is_last: bool) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = base.duplicate()
+	sb.border_width_top = base.border_width_top if is_first else 0
+	sb.border_width_bottom = base.border_width_bottom if is_last else 0
+	sb.corner_radius_top_left = base.corner_radius_top_left if is_first else 0
+	sb.corner_radius_top_right = base.corner_radius_top_right if is_first else 0
+	sb.corner_radius_bottom_left = base.corner_radius_bottom_left if is_last else 0
+	sb.corner_radius_bottom_right = base.corner_radius_bottom_right if is_last else 0
+	sb.content_margin_top = base.content_margin_top if is_first else 0.0
+	sb.content_margin_bottom = base.content_margin_bottom if is_last else 0.0
 	return sb
 
 ## The IDLE CARD under the People block: the role card's chrome (bordered, rounded) in the WARN amber

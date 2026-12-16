@@ -957,6 +957,8 @@ func _ready() -> void:
     _order_of_battle.setup(self, _stage, _army_view_layer)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
+    # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
+    _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
     _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
     # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
@@ -977,6 +979,7 @@ func _ready() -> void:
     _camp_story.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     _camp_story.move_band_requested.connect(func(band: Dictionary) -> void: _targeting.begin_move_band(band))
+    _camp_story.see_army_requested.connect(show_sighted_army)
     _camp_story.map_story_changed.connect(func(story: Dictionary) -> void: camp_story_map_changed.emit(story))
     _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
@@ -993,6 +996,7 @@ func _ready() -> void:
     _turnorb.gates_focus_requested.connect(func(band_id: int) -> void: _camp_story.focus_gates(band_id))
     _camp_story.unanswered_gates_changed.connect(func(rows: Array) -> void: _turnorb.set_gates_attention(rows))
     _camp_story.own_force_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
+    _camp_story.help_requested.connect(func(request: Dictionary) -> void: _order_of_battle.open_help(request))
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
         _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
@@ -1014,6 +1018,12 @@ func _ready() -> void:
     # **THE LAUNCHER CARRIES NO SUBJECT**, unlike the ⚒'s: what your people know is a FACTION fact and
     # no band owns it, so there is nothing for the relay to resolve.
     _bandpanel.knowledge_requested.connect(func() -> void: _knowledge.toggle())
+    # A vitals issue card's button (#1008): the knowledge screen is this layer's, every other act the panel's.
+    _disclosures.issue_action_requested.connect(func(action: StringName, entity: int) -> void:
+        if action == HudVitalsVocab.ACTION_KNOWLEDGE:
+            _knowledge.open()
+        else:
+            _bandpanel.handle_issue_action(action, entity))
     # **AND THE ORB'S KNOWLEDGE ROWS NEED THE SAME SCREEN TO OPEN** (§5): both are non-locating, so a
     # press routes through `panel_requested` and `TurnOrbController` decides what that opens. Handed
     # over HERE rather than in that controller's construction, which happens well above this line —
@@ -1099,6 +1109,7 @@ func _ready() -> void:
     # The sighted-army card's `Attack` opens the same picker the event dock's does.
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack_picker(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
+    _drawer.set_camp_story(_camp_story)
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
@@ -1561,6 +1572,11 @@ func update_tile_habitability(habitability_variant: Variant) -> void:
 func update_tile_beliefs(beliefs_variant: Variant) -> void:
     _band_labor.set_tile_beliefs(beliefs_variant)
 
+## The per-tile terrain tags the map ingested (`MapView.terrain_tags_overlay`) and the grid width, for the
+## knowledge screen's Worked Land test (a field on ground with no fresh water).
+func update_tile_terrain_tags(tags: PackedInt32Array, width: int, river_edges: Dictionary = {}) -> void:
+    _band_labor.set_terrain_tags(tags, width, river_edges)
+
 func update_food_modules(modules_variant: Variant) -> void:
     _band_labor.set_food_modules(modules_variant)
 
@@ -1634,7 +1650,13 @@ func battles() -> BattleController:
 
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army_learning(learning: Variant) -> void:
+    if learning is Dictionary and not (learning as Dictionary).is_empty():
+        HudArmyVocab.apply_learning(learning)
     _order_of_battle.update_learning(learning)
+    # The knowledge screen's Unit sizes domain is built off the same section.
+    if _knowledge != null:
+        _knowledge.set_army_learning(learning)
+        _refresh_knowledge_readouts()
 
 func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
@@ -1642,6 +1664,11 @@ func update_army(units: Variant) -> void:
     _camp_story.update_army(units)
     _selectioncard.refresh_own_army()
     _selectioncard.refresh_rows()
+
+## The snapshot's `army.station_walks`: the turns between a guard's member bands (a whole-section replace).
+## Reached BY NAME from `Main`.
+func update_station_walks(list: Variant) -> void:
+    _order_of_battle.update_station_walks(list)
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.
@@ -2510,6 +2537,14 @@ func show_army_selection(row: Dictionary) -> void:
 ## Clicking the camp under threat, or the army at its gates, brings that camp's gates card forward.
 func _open_gates_card_at(tile_info: Dictionary) -> void:
     _camp_story.open_gates_at(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
+
+## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
+## the SAME read-only enemy-army card the tile card's army row opens.
+func show_sighted_army(army: Dictionary) -> void:
+    alert_focus_requested.emit(int(army.get("x", 0)), int(army.get("y", 0)))
+    _bandpanel.note_selection_occupant({})
+    _selectioncard.show_sighted_army(army)
+    _on_selection_subject_changed()
 
 ## The map's select-then-cycle reached the LAND stop of an occupied hex — the third map→HUD
 ## selection entry point beside `show_unit_selection` / `show_herd_selection`. It takes no payload:

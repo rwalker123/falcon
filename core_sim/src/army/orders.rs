@@ -1,5 +1,5 @@
 //! **The order-of-battle commands' bodies** - `unit_new`, `unit_resize`, `unit_disband`,
-//! `unit_rename`, `unit_orders`, `unit_request` and `unit_move`
+//! `unit_rename`, `unit_orders`, `unit_request`, `unit_move` and `unit_station`
 //! (`.claude/rules/core_sim/battles.md` -> "The order of battle").
 //!
 //! Each body syncs the tree to the tribes first (a command issued before the turn's own sync still
@@ -172,6 +172,20 @@ pub fn apply_unit_new(
         if level == 0 { home } else { None },
     );
     oob.fill_chain(id, home);
+    // A new Squad stands where its first soldier-holding sibling stands.
+    if level == 0 {
+        let sibling = oob
+            .units
+            .values()
+            .find(|unit| unit.parent == Some(found.id) && unit.id != id && unit.holds_soldiers())
+            .map(|unit| (unit.station_or_home(), unit.station_walk));
+        if let Some((stands, walk)) = sibling {
+            if let Some(unit) = oob.units.get_mut(&id) {
+                unit.station = stands.filter(|band| Some(*band) != unit.band);
+                unit.station_walk = walk;
+            }
+        }
+    }
     Ok(applied(world, id, "raised"))
 }
 
@@ -475,4 +489,112 @@ pub fn apply_unit_move(
 /// The wire word of a unit's front order (re-exported for the snapshot).
 pub fn front_word_of(order: crate::battle::FrontOrder) -> &'static str {
     front_word(order)
+}
+
+/// **STATION A UNIT** - `unit_station <faction> <unit> <band>`: every soldier-holding unit at or under
+/// `unit` walks to `band`'s camp and defends it; the band it was raised from keeps paying and
+/// feeding it. `unit` may be a Squad, a size-0 guard or any container in a guard. Refused for the
+/// root, a war party, a unit in no guard, a container with no soldiers' unit under it, an away unit
+/// (or a container with one under it), and a band that is not a member of the guard's tribe.
+///
+/// Per soldier-holding unit: already standing at `band` is unchanged; walking back to the band it
+/// stood at cancels the walk; otherwise a walk of [`super::station_walk_turns`] from where it stood
+/// before any walk in progress begins (`0` turns lands at once).
+pub fn apply_unit_station(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+    band: u64,
+) -> Result<UnitApplied, CommandRefusal> {
+    const VERB: &str = "unit_station";
+    let found = own_unit(world, faction, unit)?;
+    if matches!(found.kind, UnitKind::Root | UnitKind::WarParty) {
+        return Err(refused(
+            kind(),
+            format!(
+                "{VERB}: only a guard's units are stationed, not the people's box or a war party."
+            ),
+        ));
+    }
+    let (guard_tribe, soldiers) = {
+        let oob = world.resource::<OrderOfBattle>();
+        let tribe = oob
+            .guard_above(found.id)
+            .and_then(|guard| oob.get(guard))
+            .and_then(|guard| guard.tribe);
+        (tribe, oob.soldier_units_under(found.id))
+    };
+    let Some(tribe_id) = guard_tribe else {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: that unit is in no guard."),
+        ));
+    };
+    if soldiers.is_empty() {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: no Squad under that unit holds soldiers."),
+        ));
+    }
+    {
+        let oob = world.resource::<OrderOfBattle>();
+        if soldiers
+            .iter()
+            .any(|id| oob.get(*id).is_some_and(Unit::is_away))
+        {
+            return Err(refused(
+                kind(),
+                format!("{VERB}: that unit is away; recall it first."),
+            ));
+        }
+    }
+    let target = BandId(band);
+    let (tribe_name, is_member) = world
+        .get_resource::<crate::tribe::TribeRegistry>()
+        .and_then(|registry| registry.get(tribe_id))
+        .map(|tribe| (tribe.name.clone(), tribe.members.contains(&target)))
+        .unwrap_or_default();
+    if !is_member {
+        let name = world
+            .iter_entities()
+            .find(|entity| world.get::<BandId>(entity.id()) == Some(&target))
+            .and_then(|entity| world.get::<crate::components::BandName>(entity.id()))
+            .map_or_else(|| crate::band_label(target), |name| name.0.clone());
+        return Err(refused(
+            kind(),
+            format!("{VERB}: {name} is not a band of {tribe_name}."),
+        ));
+    }
+    let plan = super::StationPlan::of_world(world);
+    let mut oob = world.resource_mut::<OrderOfBattle>();
+    for id in soldiers {
+        let Some(squad) = oob.units.get_mut(&id) else {
+            continue;
+        };
+        let Some(home) = squad.band else { continue };
+        let from = squad.station_or_home().unwrap_or(home);
+        if squad.station_walk.is_none() && from == target {
+            continue;
+        }
+        if squad.station_walk.is_some() && from == target {
+            squad.station_walk = None;
+            continue;
+        }
+        if squad.station_walk.is_some_and(|walk| walk.to == target) {
+            continue;
+        }
+        let turns = plan.turns(from, target);
+        if turns == 0 {
+            squad.station = (target != home).then_some(target);
+            squad.station_walk = None;
+        } else {
+            squad.station_walk = Some(super::StationWalk {
+                from,
+                to: target,
+                since_turn: plan.tick,
+                arrives_turn: plan.tick + u64::from(turns),
+            });
+        }
+    }
+    Ok(applied(world, found.id, "stationed"))
 }

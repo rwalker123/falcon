@@ -226,6 +226,10 @@ pub struct SimState {
     pub crisis_telemetry: CrisisTelemetry,
     pub discovered_sites: DiscoveredSites,
     pub discovery_progress: DiscoveryProgressLedger,
+    /// What practice credited each people last turn - the pace the knowledge screen quotes. **State,
+    /// not derived**: a restored world is captured before it runs a turn, so a checkpoint that
+    /// dropped it would publish a pace of zero on every load (`knowledge_practice`).
+    pub knowledge_practice: crate::knowledge_practice::KnowledgePracticeThisTurn,
     pub espionage_missions: EspionageMissionState,
     pub espionage_roster: EspionageRoster,
     pub faction_inventory: FactionInventory,
@@ -506,6 +510,9 @@ pub fn capture_sim_state(world: &World) -> SimState {
         crisis_telemetry: world.resource::<CrisisTelemetry>().clone(),
         discovered_sites: world.resource::<DiscoveredSites>().clone(),
         discovery_progress: world.resource::<DiscoveryProgressLedger>().clone(),
+        knowledge_practice: world
+            .resource::<crate::knowledge_practice::KnowledgePracticeThisTurn>()
+            .clone(),
         espionage_missions: world.resource::<EspionageMissionState>().clone(),
         espionage_roster: world.resource::<EspionageRoster>().clone(),
         faction_inventory: world.resource::<FactionInventory>().clone(),
@@ -773,6 +780,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.crisis_telemetry.clone());
     world.insert_resource(state.discovered_sites.clone());
     world.insert_resource(state.discovery_progress.clone());
+    world.insert_resource(state.knowledge_practice.clone());
     world.insert_resource(state.espionage_missions.clone());
     world.insert_resource(state.espionage_roster.clone());
     world.insert_resource(state.faction_inventory.clone());

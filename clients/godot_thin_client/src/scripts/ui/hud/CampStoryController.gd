@@ -31,6 +31,9 @@ signal recall_expedition_requested(payload: Dictionary)
 signal cancel_travel_requested(band: Dictionary)
 ## The player's own force at a camp is opened in the order of battle, on this unit (`Hud` relays it).
 signal own_force_requested(unit_id: int)
+## "Call for help →" on a threat card: the order of battle opens in help mode for `{band_id, camp, army, turns}`
+## (`turns` = the army's turns to the camp, 0 at the gates). It answers nothing.
+signal help_requested(request: Dictionary)
 ## The camps with an army at their gates and no answer yet, `[{label, detail, subject}]`: the turn orb holds End Turn
 ## on each (the Telling fork's mechanism), whether or not the card is on the stage.
 signal unanswered_gates_changed(rows: Array)
@@ -42,6 +45,8 @@ signal answers_changed(rows: Array)
 signal end_turn_caption_changed(text: String)
 ## The map's reach rings, arrows, flags and battlefield marks changed.
 signal map_story_changed(story: Dictionary)
+## "See their army ›" on either card: the sighted entry whose enemy-army card the HUD opens.
+signal see_army_requested(army: Dictionary)
 
 var _host: Node = null
 var _band_labor: HudBandLaborState = null
@@ -62,10 +67,6 @@ var _fought: Dictionary = {}
 ## The stage surface the threat card is showing (`ID_CAMP_WARNING` / `ID_CAMP_GATES`), for its ✕.
 var _threat_id := ""
 var _unanswered_gates: Array = []
-## Call for help: the relief units ticked at each camp, `{band id: {unit id: true}}` (absent = the defaults), and the
-## units a confirmed call sent, `{band id: [unit id]}`, which a changed answer recalls. Both clear with the gates answers.
-var _ticks: Dictionary = {}
-var _help_sent: Dictionary = {}
 ## Set only while `note_bands` refreshes: a recon answer is judged against a roster that has caught up with the turn.
 var _parties_fresh := false
 ## **THE ANSWERS, AND THE ORDERS THEY SENT** (`docs/plan_panel_stage.md`): `{surface id: {subject, choice, detail,
@@ -138,8 +139,6 @@ func set_turn(turn: int) -> void:
 		_reopened.clear()
 		_sallied.clear()
 		_choices.clear()
-		_ticks.clear()
-		_help_sent.clear()
 		_emit_answers()
 	_turn = turn
 	_expire_battlefields()
@@ -355,7 +354,6 @@ func _prune_answers() -> void:
 	for band_id in _choices.keys():
 		if not gates_bands.has(band_id):
 			_choices.erase(band_id)
-			_ticks.erase(band_id)
 	for key in _answers.keys():
 		var answer: Dictionary = _answers[key]
 		var surface := String(answer["surface"])
@@ -417,6 +415,18 @@ func _sync_surface(id: String, subject: int, model: Dictionary) -> String:
 func _militia_of(band: Dictionary) -> int:
 	return int(band.get(HudBattleVocab.MILITIA_KEY, 0))
 
+## The band's Strength as the sim states it (`camp_strength`: home guard plus the militia it would call).
+func _camp_strength(band: Dictionary) -> int:
+	return int(band.get(HudArmyVocab.BAND_CAMP_STRENGTH_KEY, 0))
+
+## The home Squads' Strength alone, without the militia (`guard_strength`): what a sally takes out.
+func _guard_strength(band: Dictionary) -> int:
+	return int(band[HudArmyVocab.BAND_GUARD_STRENGTH_KEY])
+
+## The Strength range of the enemy force `army` belongs to: the sum over its units on the hex, known only when every one is.
+func _them_strength(army: Dictionary) -> Dictionary:
+	return ArmyTree.force_strength(ArmyTree.force_members(_sighted, army))
+
 func _home_warriors(band: Dictionary) -> int:
 	return ArmyTree.camp_soldiers(_units, int(band.get("band_id", 0)))
 
@@ -428,19 +438,20 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var away := int(army.get(HudCampStoryVocab.SIGHTED_HEXES_AWAY_KEY, 0))
 	var turns := int(army.get(HudCampStoryVocab.SIGHTED_TURNS_TO_REACH_KEY, 0))
 	var unit_name := String(army.get("unit_name", ""))
-	var size := int(army.get("size", 0))
+	var size_text := HudArmyVocab.sighted_count_text(army)
 	var reach := HudCampStoryVocab.SAW_REACH_NEXT if turns <= 1 \
 		else HudCampStoryVocab.SAW_REACH_FORMAT % turns
 	var unit := int(army.get("unit", 0))
-	var odds := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, _home_warriors(band), _workers(band), size,
-		_militia_of(band))
+	var odds := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, _camp_strength(band), _guard_strength(band), _them_strength(army))
 	return {
 		CampThreatCard.M_MODE: CampThreatCard.MODE_WARNING,
 		CampThreatCard.M_HEADLINE: (HudCampStoryVocab.WARNING_HEADLINE_FORMAT % [_with_people(army, unit_name), away, camp])
 			if away > 1 else (HudCampStoryVocab.WARNING_HEADLINE_ADJACENT_FORMAT % [_with_people(army, unit_name), camp]),
-		CampThreatCard.M_SAW: HudCampStoryVocab.SAW_FORMAT % [size, camp, reach],
+		CampThreatCard.M_SAW: HudCampStoryVocab.SAW_FORMAT % [size_text, camp, reach],
 		CampThreatCard.M_ODDS: odds,
-		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
+		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
+		CampThreatCard.M_ARMY_UNIT: unit,
+		CampThreatCard.M_HELP_OFFERED: _help_offered(),
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
@@ -452,21 +463,16 @@ func _with_people(army: Dictionary, unit_name: String) -> String:
 func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var band_id := int(band.get("band_id", 0))
 	var senders := _home_squads(band_id)
-	var relief := _relief_of(army)
-	var offered := HudCampStoryVocab.choices_offered(not senders.is_empty(), not relief.is_empty())
+	var offered := HudCampStoryVocab.choices_offered(not senders.is_empty())
 	var picked := String(_choices.get(band_id, ""))
 	if not offered.has(picked):
 		picked = ""
-	var ticks := _ticks_for(band_id, relief)
-	var helping := picked == HudCampStoryVocab.CHOICE_HELP
-	var size := int(army.get("size", 0))
 	var warriors := _home_warriors(band)
 	var workers := _workers(band)
 	var effective := picked if picked != "" else HudCampStoryVocab.CHOICE_HOLD
+	var odds := HudCampStoryVocab.odds(effective, _camp_strength(band), _guard_strength(band), _them_strength(army))
 	var subs: Dictionary = HudCampStoryVocab.CHOICE_SUBS.duplicate()
 	subs[HudCampStoryVocab.CHOICE_HOLD] = HudCampStoryVocab.hold_sub(warriors, workers, _militia_of(band))
-	if not relief.is_empty():
-		subs[HudCampStoryVocab.CHOICE_HELP] = HudCampStoryVocab.help_sub(relief)
 	var titles: Dictionary = HudCampStoryVocab.CHOICE_TITLES.duplicate()
 	titles[HudCampStoryVocab.CHOICE_SALLY] = HudCampStoryVocab.sally_title(_names_of(senders))
 	var own := ArmyTree.squads_of_band(_units, band_id)
@@ -483,60 +489,15 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_CHOICE_TITLES: titles,
 		CampThreatCard.M_CHOICE_SUBS: subs,
 		CampThreatCard.M_FORCE_UNIT: ArmyTree.id_of(own[0]) if not own.is_empty() else 0,
-		CampThreatCard.M_HELP_ROWS: HudCampStoryVocab.help_rows(_units, relief, ticks) if helping else [],
-		CampThreatCard.M_CAN_CONFIRM: not helping or not _ticked_relief(relief, ticks).is_empty(),
-		CampThreatCard.M_ODDS: HudCampStoryVocab.odds(effective, warriors, workers, size, _militia_of(band),
-			_help_soldiers(relief, ticks) if helping else 0),
-		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
+		CampThreatCard.M_HELP_OFFERED: _help_offered(),
+		CampThreatCard.M_ODDS: odds,
+		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
+		CampThreatCard.M_ARMY_UNIT: int(army.get("unit", 0)),
 	}
 
-## The army's relief rows for units the order of battle still holds: the units Call for help can send.
-func _relief_of(army: Dictionary) -> Array:
-	var by_id := ArmyTree.index(_units)
-	var out: Array = []
-	for row in army.get(HudCampStoryVocab.RELIEF_KEY, []):
-		if by_id.has(int((row as Dictionary).get(HudCampStoryVocab.RELIEF_UNIT_KEY, 0))):
-			out.append(row)
-	return out
-
-## The ticks at a camp: the ones the player set, else every unit that is in time.
-func _ticks_for(band_id: int, relief: Array) -> Dictionary:
-	if _ticks.has(band_id):
-		return _ticks[band_id]
-	return HudCampStoryVocab.help_default_ticks(relief)
-
-## The relief rows that are ticked, in the wire's order.
-func _ticked_relief(relief: Array, ticks: Dictionary) -> Array:
-	var out: Array = []
-	for row in relief:
-		if ticks.has(int((row as Dictionary).get(HudCampStoryVocab.RELIEF_UNIT_KEY, 0))):
-			out.append(row)
-	return out
-
-## The soldiers of the ticked units that arrive in time: they stand on the player's side from the first round.
-func _help_soldiers(relief: Array, ticks: Dictionary) -> int:
-	var by_id := ArmyTree.index(_units)
-	var total := 0
-	for row in _ticked_relief(relief, ticks):
-		if bool((row as Dictionary).get(HudCampStoryVocab.RELIEF_IN_TIME_KEY, false)):
-			var unit: Dictionary = by_id.get(int(row.get(HudCampStoryVocab.RELIEF_UNIT_KEY, 0)), {})
-			total += int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
-	return total
-
-## A row of the tick list was (un)ticked.
-func _on_help_toggled(ids: Array, on: bool) -> void:
-	var gates := _gates_target()
-	if gates.is_empty():
-		return
-	var band_id := int((gates["band"] as Dictionary).get("band_id", 0))
-	var ticks: Dictionary = _ticks_for(band_id, _relief_of(gates["army"])).duplicate()
-	for id in ids:
-		if on:
-			ticks[int(id)] = true
-		else:
-			ticks.erase(int(id))
-	_ticks[band_id] = ticks
-	refresh()
+## Whether the player has a unit that could be stationed at some camp: the link opens the order of battle to pick it.
+func _help_offered() -> bool:
+	return not ArmyTree.index(_units).is_empty()
 
 ## The band's units at home that can attack: what the send-out answer sends.
 func _home_squads(band_id: int) -> Array:
@@ -544,12 +505,6 @@ func _home_squads(band_id: int) -> Array:
 	for squad in ArmyTree.squads_of_band(_units, band_id):
 		if ArmyTree.can_attack(_units, squad) and not HudArmyVocab.is_away(squad):
 			out.append(squad)
-	return out
-
-func _unit_ids(rows: Array) -> Array:
-	var out: Array = []
-	for row in rows:
-		out.append(int((row as Dictionary).get(HudCampStoryVocab.RELIEF_UNIT_KEY, 0)))
 	return out
 
 func _names_of(units: Array) -> Array:
@@ -574,8 +529,9 @@ func _show_threat(id: String, model: Dictionary) -> void:
 		_threat_card.choice_selected.connect(_on_choice_selected)
 		_threat_card.choice_confirmed.connect(_on_choice)
 		_threat_card.not_now_requested.connect(_on_not_now)
-		_threat_card.help_toggled.connect(_on_help_toggled)
+		_threat_card.help_requested.connect(_on_help_requested)
 		_threat_card.own_force_requested.connect(func(unit_id: int) -> void: own_force_requested.emit(unit_id))
+		_threat_card.see_army_requested.connect(_on_see_army)
 		_host.add_child(_threat_card)
 	_threat_card.render(model)
 	_threat_card.visible = true
@@ -588,6 +544,91 @@ func _show_threat(id: String, model: Dictionary) -> void:
 	_stage.ask(id, _threat_card, title, _nothing, _nothing, true, _on_parked.bind(id))
 	if held:
 		_stage.refit_surface(id)
+
+# ---- the enemy-army card's camp and recon (the same sources the warning and gates cards read) ----------------------
+
+## Our camp this army closes on or stands at the gates of, with our soldiers there -- the figure the At the gates card's
+## "You: N soldiers" starts from: `{name, soldiers}`, `{}` when it is neither closing on one of our camps nor at its gates.
+func camp_view(army: Dictionary) -> Dictionary:
+	var closing := String(army.get(HudCampStoryVocab.SIGHTED_TOWARD_NAME_KEY, "")) != ""
+	var at_gates := String(army.get("status", "")) == HudArmyVocab.STATUS_AT_GATES
+	if not closing and not at_gates:
+		return {}
+	var band := HudCampStoryVocab.camp_near(army, _bands())
+	if band.is_empty():
+		return {}
+	return {HudArmyVocab.ENEMY_RECON_NAME_KEY: HudFormat.band_name(band),
+		HudArmyVocab.ENEMY_RECON_STRENGTH_KEY: int(band.get(HudArmyVocab.BAND_CAMP_STRENGTH_KEY, 0))}
+
+## The camp that would send recon after this army: the one it closes on, else the one it stands near, else the nearest.
+func _recon_band(army: Dictionary) -> Dictionary:
+	var band := HudCampStoryVocab.camp_near(army, _bands())
+	if not band.is_empty():
+		return band
+	var best: Dictionary = {}
+	var best_distance := -1
+	for variant in _bands():
+		var candidate: Dictionary = variant
+		var distance := SourceForecast.hex_distance_wrapped(int(candidate.get("current_x", 0)),
+			int(candidate.get("current_y", 0)), int(army.get("x", 0)), int(army.get("y", 0)),
+			_band_labor.grid_width(), _band_labor.wrap_horizontal())
+		if distance == SourceForecast.HEX_DISTANCE_UNKNOWN:
+			continue
+		if best_distance < 0 or distance < best_distance:
+			best_distance = distance
+			best = candidate
+	return best
+
+## Whether a hand is free at the camp that would send recon.
+func recon_free(army: Dictionary) -> bool:
+	var band := _recon_band(army)
+	return not band.is_empty() and _spare_of(band) > 0
+
+## "Send recon" on the enemy-army card: exactly what the warning card's button issues. The answer is recorded only when
+## the army is closing on a camp (the warning card's own subject).
+func send_recon(army: Dictionary) -> void:
+	var band := _recon_band(army)
+	var unit := int(army.get("unit", 0))
+	if band.is_empty() or _spare_of(band) <= 0 or unit == 0:
+		return
+	var closing := String(army.get(HudCampStoryVocab.SIGHTED_TOWARD_NAME_KEY, "")) != ""
+	if closing:
+		_undo_warning(_previous_choice(HudStageVocab.ID_CAMP_WARNING, unit), unit)
+	_scouted[unit] = true
+	send_expedition_requested.emit({
+		"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+		"band_id": int(band.get("band_id", 0)),
+		"party_workers": HudConst.WORKER_STEP,
+		"x": int(army.get("x", 0)), "y": int(army.get("y", 0)),
+		"follow_unit": unit,
+	})
+	if closing:
+		_record_answer(HudStageVocab.ID_CAMP_WARNING, unit, HudCampStoryVocab.CHOICE_RECON, HudCampStoryVocab.SCOUTS_TEXT)
+
+## "Recall recon" on the enemy-army card: the warning card's Change undo, which recalls every party following the army.
+func recall_recon(unit: int) -> void:
+	_undo_warning(HudCampStoryVocab.CHOICE_RECON, unit)
+	if _previous_choice(HudStageVocab.ID_CAMP_WARNING, unit) == HudCampStoryVocab.CHOICE_RECON:
+		_answers.erase("%s:%d" % [HudStageVocab.ID_CAMP_WARNING, unit])
+		_emit_answers()
+	refresh()
+
+func _on_help_requested() -> void:
+	var at_gates := _threat_id == HudStageVocab.ID_CAMP_GATES
+	var subject := _gates_target() if at_gates else _warning_target()
+	if subject.is_empty():
+		return
+	var army: Dictionary = subject["army"]
+	var band: Dictionary = subject["band"]
+	help_requested.emit({HudArmyVocab.HELP_BAND_KEY: int(band.get("band_id", 0)),
+		HudArmyVocab.HELP_CAMP_KEY: HudFormat.band_name(band),
+		HudArmyVocab.HELP_ARMY_KEY: String(army.get("unit_name", "")),
+		HudArmyVocab.HELP_TURNS_KEY: 0 if at_gates else int(army.get(HudCampStoryVocab.SIGHTED_TURNS_TO_REACH_KEY, 0))})
+
+func _on_see_army(unit: int) -> void:
+	var army := _find_army(unit)
+	if not army.is_empty():
+		see_army_requested.emit(army)
 
 func threat_card() -> CampThreatCard:
 	return _threat_card if _threat_card != null and is_instance_valid(_threat_card) and _threat_card.visible else null
@@ -685,18 +726,10 @@ func _on_choice(choice: String) -> void:
 	var army: Dictionary = gates["army"]
 	var band_id := int(band.get("band_id", 0))
 	var previous := _previous_choice(HudStageVocab.ID_CAMP_GATES, band_id)
-	var relief := _relief_of(army)
-	var called := _ticked_relief(relief, _ticks_for(band_id, relief))
-	if previous == choice and (choice != HudCampStoryVocab.CHOICE_HELP or _unit_ids(called) == _help_sent.get(band_id, [])):
+	if previous == choice:
 		_settle_answer(HudStageVocab.ID_CAMP_GATES)
 		return
-	if choice == HudCampStoryVocab.CHOICE_HELP and called.is_empty():
-		return
-	# Re-confirming a help call with other ticks only adjusts it: units now unticked are recalled, units newly ticked are
-	# sent, units already sent are left alone.
-	var adjusting := previous == HudCampStoryVocab.CHOICE_HELP and choice == HudCampStoryVocab.CHOICE_HELP
-	if not adjusting:
-		_undo_gates(previous, band)
+	_undo_gates(previous, band)
 	_choices[band_id] = choice
 	match choice:
 		HudCampStoryVocab.CHOICE_SALLY:
@@ -711,29 +744,9 @@ func _on_choice(choice: String) -> void:
 			_sallied[band_id] = sent
 		HudCampStoryVocab.CHOICE_MOVE:
 			move_band_requested.emit(band)
-		HudCampStoryVocab.CHOICE_HELP:
-			var sent_help := _unit_ids(called)
-			var already: Array = _help_sent.get(band_id, []) if adjusting else []
-			for unit_id in already:
-				if not sent_help.has(unit_id):
-					unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RECALL,
-						HudArmyVocab.PAYLOAD_UNIT: int(unit_id), "faction": HudConst.PLAYER_FACTION_ID})
-			for unit_id in sent_help:
-				if already.has(unit_id):
-					continue
-				unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK,
-					HudArmyVocab.PAYLOAD_UNIT: unit_id,
-					HudArmyVocab.PAYLOAD_ENEMY: int(army.get("unit", 0)), "faction": HudConst.PLAYER_FACTION_ID})
-			_help_sent[band_id] = sent_help
 	var detail := String(HudCampStoryVocab.CHOICE_TITLES[choice])
 	if choice == HudCampStoryVocab.CHOICE_SALLY:
 		detail = HudCampStoryVocab.sally_title(_names_of(_home_squads(band_id)))
-	elif choice == HudCampStoryVocab.CHOICE_HELP:
-		var by_id := ArmyTree.index(_units)
-		var names: Array = []
-		for unit_id in _help_sent.get(band_id, []):
-			names.append(String((by_id.get(unit_id, {}) as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, "")))
-		detail = HudCampStoryVocab.help_detail(HudFormat.band_name(band), names)
 	_record_answer(HudStageVocab.ID_CAMP_GATES, band_id, choice, detail)
 
 ## The gates' previous answer is cancelled: hold sends nothing and so undoes nothing; the Squads sent out are
@@ -741,11 +754,6 @@ func _on_choice(choice: String) -> void:
 func _undo_gates(previous: String, band: Dictionary) -> void:
 	var band_id := int(band.get("band_id", 0))
 	match previous:
-		HudCampStoryVocab.CHOICE_HELP:
-			for unit_id in _help_sent.get(band_id, []):
-				unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RECALL,
-					HudArmyVocab.PAYLOAD_UNIT: int(unit_id), "faction": HudConst.PLAYER_FACTION_ID})
-			_help_sent.erase(band_id)
 		HudCampStoryVocab.CHOICE_SALLY:
 			for unit_id in _sallied.get(band_id, []):
 				unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RECALL,
@@ -1005,8 +1013,6 @@ func reset_world_state() -> void:
 	_ignored.clear()
 	_scouted.clear()
 	_choices.clear()
-	_ticks.clear()
-	_help_sent.clear()
 	_fought.clear()
 	_replayed.clear()
 	_morale_now.clear()

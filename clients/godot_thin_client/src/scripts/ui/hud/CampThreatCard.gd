@@ -20,10 +20,12 @@ signal choice_selected(choice: String)
 signal choice_confirmed(choice: String)
 ## The card's ✕: the stage's "‹ Not now" for this question.
 signal not_now_requested
-## A row of the call-for-help list was ticked or unticked: `ids` are the relief units it stands for.
-signal help_toggled(ids: Array, on: bool)
+## The "Call for help →" link: the order of battle opens in help mode for this camp. It answers nothing.
+signal help_requested
 ## The link to the player's own force: the order of battle opens on this unit.
 signal own_force_requested(unit_id: int)
+## The "See their army ›" link: the sighted unit whose enemy-army card to open.
+signal see_army_requested(unit: int)
 
 const MODE_WARNING := "warning"
 const MODE_GATES := "gates"
@@ -35,6 +37,8 @@ const M_SAW := "saw"
 const M_SUB := "sub"
 const M_ODDS := "odds"
 const M_THEM_TEXT := "them_text"
+## The sighted unit the card is about (the link opens its card); absent or 0 hides the link.
+const M_ARMY_UNIT := "army_unit"
 const M_SCOUTS_DONE := "scouts_done"
 const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
@@ -43,10 +47,8 @@ const M_CHOICE_SUBS := "choice_subs"
 ## The answers offered (ids, in order) and each one's title; the send-out title names the force it sends.
 const M_CHOICES := "choices"
 const M_CHOICE_TITLES := "choice_titles"
-## The call-for-help tick list (`HudCampStoryVocab.help_rows`), shown while that answer is selected, and whether Confirm
-## may send what is selected (a help call needs a tick).
-const M_HELP_ROWS := "help_rows"
-const M_CAN_CONFIRM := "can_confirm"
+## Whether the "Call for help →" link shows: the player holds a unit elsewhere that could stand at this camp.
+const M_HELP_OFFERED := "help_offered"
 ## The unit the "Your force" link opens (`0` = the band has no units, no link).
 const M_FORCE_UNIT := "force_unit"
 ## The answer on record (a reopened card): that button is outlined and every button is live so another can replace it.
@@ -126,12 +128,13 @@ func render(model: Dictionary) -> void:
 	column.add_child(header)
 	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
 		"Headline", true))
+	var army_unit := int(model.get(M_ARMY_UNIT, 0))
+	if army_unit > 0:
+		column.add_child(_build_see_army(army_unit))
 	if gates:
 		column.add_child(_label(String(model.get(M_SUB, "")), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, "Sub",
 			true))
 		column.add_child(_build_choices(model))
-		if String(model.get(M_CHOICE, "")) == HudCampStoryVocab.CHOICE_HELP:
-			column.add_child(_build_help_list(model))
 		column.add_child(_build_confirm_row(model))
 		column.add_child(_label(HudCampStoryVocab.GATES_ODDS_TITLE, HudCampStoryVocab.SMALL_FONT_SIZE,
 			HudStyle.INK_DIM, "OddsTitle"))
@@ -142,8 +145,34 @@ func render(model: Dictionary) -> void:
 	column.add_child(_build_odds(model))
 	if not gates:
 		column.add_child(_build_buttons(model))
+		if bool(model.get(M_HELP_OFFERED, false)):
+			column.add_child(_build_help_link())
 		column.add_child(_label(_hint(model), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Hint", true))
 	set_process(gates)
+
+## The link under the headline, aligned left: opens the enemy-army card for the unit.
+func _build_see_army(unit: int) -> Control:
+	var link := HudWidgets.build_inline_link(HudArmyVocab.SIGHTED_SEE_ARMY_TEXT, HudStyle.VOICE_INK,
+		func() -> void: see_army_requested.emit(unit))
+	link.name = "SeeArmyLink"
+	link.tooltip_text = HudArmyVocab.SIGHTED_SEE_ARMY_TOOLTIP
+	link.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return link
+
+## "Call for help →": a link like `OwnForce`. It opens the order of battle in help mode and answers nothing.
+func _build_help_link() -> Button:
+	var link := Button.new()
+	link.name = "CallForHelp"
+	link.text = HudCampStoryVocab.HELP_LINK
+	link.tooltip_text = HudCampStoryVocab.HELP_LINK_TOOLTIP
+	link.flat = true
+	link.focus_mode = Control.FOCUS_NONE
+	link.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
+	link.add_theme_color_override("font_color", HudStyle.SIGNAL)
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.pressed.connect(func() -> void: help_requested.emit())
+	return link
 
 func _hint(model: Dictionary) -> String:
 	if bool(model.get(M_IGNORED, false)):
@@ -191,7 +220,12 @@ func _build_odds(model: Dictionary) -> Control:
 	var bar := OddsBar.new()
 	bar.name = "OddsBar"
 	bar.you = float(odds.get("you", 1.0))
-	bar.them = float(odds.get("them", 1.0))
+	bar.them_known = bool(odds.get("them_known", false))
+	bar.them_low = float(odds.get("them_low", 0.0))
+	bar.them_high = float(odds.get("them_high", 0.0))
+	bar.tooltip_text = HudCampStoryVocab.ODDS_BAR_TOOLTIP if bar.them_known \
+		else HudCampStoryVocab.ODDS_BAR_UNKNOWN_TOOLTIP % HudArmyVocab.intel_weapons_tiles
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	bar.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.BAR_HEIGHT)
 	column.add_child(bar)
 	var captions := HBoxContainer.new()
@@ -280,28 +314,6 @@ func _build_choices(model: Dictionary) -> Control:
 		grid.add_child(card)
 	return grid
 
-## The tick list under the grid: the forces that can be called, as the March chooser's tree.
-func _build_help_list(model: Dictionary) -> Control:
-	var column := VBoxContainer.new()
-	column.name = HudCampStoryVocab.HELP_LIST_NAME
-	for row_variant in model.get(M_HELP_ROWS, []):
-		var row: Dictionary = row_variant
-		var ids: Array = row["ids"]
-		var box := CheckBox.new()
-		box.name = HudCampStoryVocab.HELP_ROW_NAME_FORMAT % int(row["unit"])
-		box.text = String(row["label"])
-		box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.custom_minimum_size = Vector2(_width() - 2.0 * HudCampStoryVocab.CARD_PADDING - float(row["indent"]), 0.0)
-		box.set_pressed_no_signal(bool(row["checked"]))
-		box.focus_mode = Control.FOCUS_NONE
-		box.add_theme_font_size_override("font_size", HudCampStoryVocab.SMALL_FONT_SIZE)
-		var margin := MarginContainer.new()
-		margin.add_theme_constant_override("margin_left", int(row["indent"]))
-		margin.add_child(box)
-		box.toggled.connect(func(on: bool) -> void: help_toggled.emit(ids, on))
-		column.add_child(margin)
-	return column
-
 ## Under the grid: the link to the player's own force (when the band has units) and Confirm, which stays off until an
 ## answer is selected.
 func _build_confirm_row(model: Dictionary) -> Control:
@@ -322,28 +334,38 @@ func _build_confirm_row(model: Dictionary) -> Control:
 		link.add_theme_color_override("font_color", HudStyle.SIGNAL)
 		link.pressed.connect(func() -> void: own_force_requested.emit(force_unit))
 		row.add_child(link)
+	if bool(model.get(M_HELP_OFFERED, false)):
+		row.add_child(_build_help_link())
 	row.add_child(spacer)
 	var picked := String(model.get(M_CHOICE, ""))
-	var can_confirm := picked != "" and bool(model.get(M_CAN_CONFIRM, true))
+	var can_confirm := picked != ""
 	var confirm := _button("Confirm", HudCampStoryVocab.CONFIRM_TEXT, "primary",
-		HudCampStoryVocab.CONFIRM_TOOLTIP if can_confirm else (HudCampStoryVocab.CONFIRM_NEEDS_PICK_TOOLTIP
-			if picked == "" else HudCampStoryVocab.CONFIRM_NEEDS_TICK_TOOLTIP))
+		HudCampStoryVocab.CONFIRM_TOOLTIP if can_confirm else HudCampStoryVocab.CONFIRM_NEEDS_PICK_TOOLTIP)
 	confirm.disabled = not can_confirm
 	confirm.pressed.connect(func() -> void: choice_confirmed.emit(picked))
 	row.add_child(confirm)
 	return row
 
-## Two flexes side by side: the viewer's blue, then theirs in red.
+## Two parts side by side on one Strength scale: the viewer's blue, then theirs in red, solid to their low end and striped to
+## their high end. With their Strength unknown, ours takes half the bar and theirs is a `?`.
 class OddsBar extends Control:
+	const STRIPE_STEP := 5.0
+	const STRIPE_WIDTH := 1.2
+	## Their part's empty ground is their red, darkened by this.
+	const TRACK_DARKEN := 0.62
+	const MARK_BASELINE_INSET := 2.0
 	var you := 1.0
-	var them := 1.0
+	var them_known := false
+	var them_low := 0.0
+	var them_high := 0.0
 
 	func _draw() -> void:
-		var total := maxf(you + them, HudCampStoryVocab.ODDS_MIN)
-		var you_w := size.x * maxf(you, HudCampStoryVocab.ODDS_MIN) / total
+		var mine := maxf(you, HudCampStoryVocab.ODDS_MIN)
+		var total := mine + (them_high if them_known else mine)
+		var you_w := size.x * mine / maxf(total, HudCampStoryVocab.ODDS_MIN)
 		var round_box := StyleBoxFlat.new()
 		round_box.set_corner_radius_all(HudCampStoryVocab.BAR_RADIUS)
-		round_box.bg_color = HudStyle.DANGER
+		round_box.bg_color = HudStyle.LINE_SOFT if not them_known else HudStyle.DANGER.darkened(TRACK_DARKEN)
 		draw_style_box(round_box, Rect2(Vector2.ZERO, size))
 		if you > HudCampStoryVocab.ODDS_MIN:
 			var blue := StyleBoxFlat.new()
@@ -351,3 +373,16 @@ class OddsBar extends Control:
 			blue.corner_radius_top_left = HudCampStoryVocab.BAR_RADIUS
 			blue.corner_radius_bottom_left = HudCampStoryVocab.BAR_RADIUS
 			draw_style_box(blue, Rect2(0.0, 0.0, you_w, size.y))
+		if not them_known:
+			var font := get_theme_default_font()
+			var mark := HudCampStoryVocab.ODDS_UNKNOWN_MARK
+			var width := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, HudCampStoryVocab.ODDS_UNKNOWN_FONT).x
+			draw_string(font, Vector2(you_w + (size.x - you_w - width) * 0.5, size.y - MARK_BASELINE_INSET), mark,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, HudCampStoryVocab.ODDS_UNKNOWN_FONT, HudStyle.INK_DIM)
+			return
+		var low_w := size.x * them_low / maxf(total, HudCampStoryVocab.ODDS_MIN)
+		draw_rect(Rect2(you_w, 0.0, low_w, size.y), HudStyle.DANGER)
+		var x := you_w + low_w + STRIPE_STEP * 0.5
+		while x < size.x:
+			draw_line(Vector2(x, 0.0), Vector2(x, size.y), HudStyle.DANGER, STRIPE_WIDTH)
+			x += STRIPE_STEP

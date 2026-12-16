@@ -31,6 +31,10 @@ signal chooser_pick_requested
 signal chooser_food_edited(text: String)
 signal chooser_confirmed
 signal chooser_cancelled
+signal station_requested
+signal station_band_picked(band_id: int)
+signal help_station_requested
+signal help_left
 
 var _chart: ArmyChart = null
 var _detail_scroll: ScrollContainer = null
@@ -38,6 +42,7 @@ var _detail_host: VBoxContainer = null
 var _detail: ArmyDetailColumn = null
 var _top_bar: HBoxContainer = null
 var _top_holder: Control = null
+var _help_holder: VBoxContainer = null
 
 func _ready() -> void:
 	name = HudArmyVocab.VIEW_NAME
@@ -74,6 +79,9 @@ func _ready() -> void:
 	_top_holder.add_theme_constant_override("margin_top", HudArmyVocab.VIEW_TOPBAR_PADDING_V)
 	_top_holder.add_theme_constant_override("margin_bottom", HudArmyVocab.VIEW_TOPBAR_PADDING_V)
 	column.add_child(_top_holder)
+	_help_holder = VBoxContainer.new()
+	_help_holder.add_theme_constant_override("separation", 0)
+	column.add_child(_help_holder)
 	column.add_child(_rule())
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -124,6 +132,7 @@ func top_bar() -> Control:
 ## `renaming`, `draft`, `leader_open`.
 func render(model: Dictionary) -> void:
 	_render_top_bar(model)
+	_render_help_banner(model.get("help", {}))
 	_chart.set_model(model)
 	_render_detail(model)
 
@@ -146,7 +155,7 @@ func _render_top_bar(model: Dictionary) -> void:
 	var people := _text(String(root.get(HudArmyVocab.UNIT_NAME_KEY, "")), HudStyle.INK, HudArmyVocab.VIEW_PEOPLE_FONT_SIZE)
 	people.name = "PeopleName"
 	title.add_child(people)
-	_top_bar.add_child(ArmyFigures.build(units, learning))
+	_top_bar.add_child(ArmyFigures.build(units, learning, true))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_top_bar.add_child(spacer)
@@ -229,6 +238,40 @@ func _text(text: String, ink: Color, font_size: int) -> Label:
 	label.add_theme_color_override("font_color", ink)
 	return label
 
+# ---- help mode's banner -----------------------------------------------------------------------------------------
+
+## `Helping <camp> · <army> reaches it in N turns` (or `... is at the gates`) over the chart, with a ✕ that leaves help mode.
+func _render_help_banner(help: Dictionary) -> void:
+	for child in _help_holder.get_children():
+		_help_holder.remove_child(child)
+		child.queue_free()
+	if help.is_empty():
+		return
+	var turns := int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0))
+	var army := String(help.get(HudArmyVocab.HELP_ARMY_KEY, ""))
+	var when := HudArmyVocab.HELP_REACHES_FORMAT % [army, ArmyStation.turns_text(turns)] if turns > 0 \
+		else HudArmyVocab.HELP_AT_GATES_FORMAT % army
+	var frame := PanelContainer.new()
+	frame.name = HudArmyVocab.HELP_BANNER_NAME
+	var style := HudStyle.chip_stylebox(HudStyle.WARN.darkened(0.6))
+	style.set_content_margin(SIDE_LEFT, HudArmyVocab.HELP_BANNER_PADDING_H)
+	style.set_content_margin(SIDE_RIGHT, HudArmyVocab.HELP_BANNER_PADDING_H)
+	style.set_content_margin(SIDE_TOP, HudArmyVocab.HELP_BANNER_PADDING_V)
+	style.set_content_margin(SIDE_BOTTOM, HudArmyVocab.HELP_BANNER_PADDING_V)
+	style.set_corner_radius_all(0)
+	frame.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	frame.add_child(row)
+	var text := _text(HudArmyVocab.HELP_BANNER_FORMAT % [String(help.get(HudArmyVocab.HELP_CAMP_KEY, "")), when],
+		HudStyle.INK, HudArmyVocab.VIEW_PEOPLE_FONT_SIZE)
+	text.name = HudArmyVocab.HELP_BANNER_TEXT_NAME
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	var leave := _button(HudArmyVocab.HELP_LEAVE_NAME, HudArmyVocab.HELP_LEAVE_TEXT, "ghost", HudArmyVocab.HELP_LEAVE_TOOLTIP)
+	leave.pressed.connect(func() -> void: help_left.emit())
+	row.add_child(leave)
+	_help_holder.add_child(frame)
+
 # ---- the detail column ----------------------------------------------------------------------------------------------
 
 func _render_detail(model: Dictionary) -> void:
@@ -251,6 +294,9 @@ func _render_detail(model: Dictionary) -> void:
 	_detail.chooser_food_edited.connect(func(text: String) -> void: chooser_food_edited.emit(text))
 	_detail.chooser_confirmed.connect(func() -> void: chooser_confirmed.emit())
 	_detail.chooser_cancelled.connect(func() -> void: chooser_cancelled.emit())
+	_detail.station_requested.connect(func() -> void: station_requested.emit())
+	_detail.station_band_picked.connect(func(band_id: int) -> void: station_band_picked.emit(band_id))
+	_detail.help_station_requested.connect(func() -> void: help_station_requested.emit())
 	var detail_model := model.duplicate()
 	detail_model["unit"] = ArmyTree.index(units).get(int(model.get("selected", HudArmyVocab.NO_UNIT)), {})
 	_detail_host.add_child(_detail)

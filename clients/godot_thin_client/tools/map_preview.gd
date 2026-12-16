@@ -729,6 +729,7 @@ const WATCHDOG_PROGRESS_METHOD := "note_progress"
 var _watchdog: Node = null
 
 func _ready() -> void:
+	HudArmyVocab.apply_learning(ArmyFx.levers())
 	# ⛔ **THE RUN OWNS THE POINTER** — a pixel harness must open a REAL window, and a
 	# real window receives the human's mouse. See `tools/harness_window.gd`.
 	HarnessWindow.seal_from_real_mouse(get_window())
@@ -7487,6 +7488,7 @@ func _source_list_states() -> void:
 # ---- THE EXCHANGE NETWORK (issue #624) -----------------------------------------------------------
 ## `ui_preview`'s band fixtures, for `transfer_crossing` — the one crossing-row shape both harnesses
 ## stage, so a fixture here cannot drift from the decoder's.
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const EXCHANGE_BAND_FX := preload("res://tools/ui_preview/fixtures_band.gd")
 ## Three of the player's camps pooling in one network, plus another people's camp a shipment reaches.
 ## GIVER pays into the pool, TAKER draws from it, EVEN moves less than the readout can state.
@@ -8374,6 +8376,7 @@ func _symbol_unit(id: int, name: String, kind: String, parent: int, tile: Vector
 		level: int, status: String = "home") -> Dictionary:
 	return {"id": id, "name": name, "kind": kind, "parent": parent, "x": tile.x, "y": tile.y,
 		"warriors": warriors, "level": level, "status": status, "home_band": SYMBOL_BAND_ID, "has_home_band": true,
+		"station_band": SYMBOL_BAND_ID, "has_station": true, "walking_to": 0, "walk_turns_left": 0,
 		"battle": 0, "in_supply": status != "home", "target_band": 0, "target_unit": 0}
 
 func _symbol_army() -> Array:
@@ -8406,22 +8409,22 @@ func _symbol_sighted() -> Array:
 	return [
 		{"unit": SYMBOL_ASSEMBLING_SIGHTED_UNIT, "faction": SYMBOL_ASSEMBLING_SIGHTED_FACTION, "unit_name": "Raising host",
 			"people_name": "Red Fen", "x": SYMBOL_ASSEMBLING_SIGHTED_TILE.x, "y": SYMBOL_ASSEMBLING_SIGHTED_TILE.y,
-			"size": SYMBOL_ASSEMBLING_SIZE, "first_seen_turn": SYMBOL_TURN, "level": 1, "level_word": "Company",
+			"size_low": SYMBOL_ASSEMBLING_SIZE, "size_high": SYMBOL_ASSEMBLING_SIZE, "first_seen_turn": SYMBOL_TURN, "level": 1, "level_word": "Company",
 			"status": HudArmyVocab.STATUS_ASSEMBLING, "prev_x": SYMBOL_ASSEMBLING_SIGHTED_TILE.x,
 			"prev_y": SYMBOL_ASSEMBLING_SIGHTED_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
 			"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": 101, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen", "x": SYMBOL_RAIDER_TILE.x,
-			"y": SYMBOL_RAIDER_TILE.y, "size": 18, "first_seen_turn": 14, "level": 1, "level_word": "Company",
+			"y": SYMBOL_RAIDER_TILE.y, "size_low": 18, "size_high": 18, "first_seen_turn": 14, "level": 1, "level_word": "Company",
 			"status": "marching", "prev_x": SYMBOL_RAIDER_TILE.x - 1, "prev_y": SYMBOL_RAIDER_TILE.y,
 			"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": 102, "faction": 2, "unit_name": "Stone Ward", "people_name": "Cairn", "x": SYMBOL_LAST_SEEN_TILE.x,
-			"y": SYMBOL_LAST_SEEN_TILE.y, "size": 25, "first_seen_turn": 8, "level": 2, "level_word": "Host",
+			"y": SYMBOL_LAST_SEEN_TILE.y, "size_low": 25, "size_high": 25, "first_seen_turn": 8, "level": 2, "level_word": "Host",
 			"status": "arrived", "prev_x": SYMBOL_LAST_SEEN_TILE.x, "prev_y": SYMBOL_LAST_SEEN_TILE.y,
 			"in_sight": false, "last_seen_turn": SYMBOL_TURN - SYMBOL_LAST_SEEN_AGO,
 			"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": SYMBOL_SEEN_SCOUT_UNIT, "faction": SYMBOL_SEEN_SCOUT_FACTION, "unit_name": "Cairn Scouts",
 			"people_name": "Cairn", "x": SYMBOL_SEEN_SCOUT_TILE.x, "y": SYMBOL_SEEN_SCOUT_TILE.y,
-			"size": SYMBOL_SCOUT_SIZE, "first_seen_turn": 18, "level": 0, "level_word": "recon",
+			"size_low": SYMBOL_SCOUT_SIZE, "size_high": SYMBOL_SCOUT_SIZE, "first_seen_turn": 18, "level": 0, "level_word": "recon",
 			"status": "following", "prev_x": SYMBOL_SEEN_SCOUT_TILE.x, "prev_y": SYMBOL_SEEN_SCOUT_TILE.y,
 			"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_SCOUTS},
 	]
@@ -8558,6 +8561,7 @@ func _unit_symbol_states() -> void:
 	await _unit_symbol_centre_states()
 	await _unit_symbol_mixed_hex_states()
 	await _city_guard_state()
+	await _station_walk_state()
 	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
 
@@ -8746,7 +8750,7 @@ const FAR_STACK_SIGHTED_SIZE := 14
 
 func _far_stack_sighted(hex: Vector2i) -> Array:
 	return [{"unit": FAR_STACK_SIGHTED_UNIT, "faction": FAR_STACK_SIGHTED_FACTION, "unit_name": "Raiders",
-		"people_name": "Red Fen", "x": hex.x, "y": hex.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"people_name": "Red Fen", "x": hex.x, "y": hex.y, "size_low": FAR_STACK_SIGHTED_SIZE, "size_high": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
 		"level": 1, "level_word": "Company", "status": "marching", "prev_x": hex.x - 1, "prev_y": hex.y,
 		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
 
@@ -8827,7 +8831,7 @@ const CENTRE_OWN_LONE_ID := 28
 
 func _centre_sighted(unit: int, tile: Vector2i) -> Dictionary:
 	return {"unit": unit, "faction": CENTRE_ENEMY_FACTION, "unit_name": "Raiders", "people_name": "Rookhollow",
-		"x": tile.x, "y": tile.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"x": tile.x, "y": tile.y, "size_low": FAR_STACK_SIGHTED_SIZE, "size_high": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
 		"level_word": "Company", "status": "marching", "prev_x": tile.x - 1, "prev_y": tile.y, "in_sight": true,
 		"last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}
 
@@ -9091,6 +9095,64 @@ func _city_guard_army() -> Array:
 		CITY_MILLSTONE_SOLDIERS, GUARD_UNIT_LEVEL_TEN, "home", CITY_MILLSTONE_BAND_ID)
 	return [_guard_root(), guard, rushford, millstone]
 
+## **A UNIT WALKING TO A NEW STATION IS A UNIT IN THE FIELD, AND THE SHIELD FOLLOWS THE STATION** (#983). Rushford's Ten is
+## sent to stand at Millstone: while it walks it draws as a symbol on the tile it has reached, heading for Millstone's camp,
+## and it is on neither camp's shield; once it arrives it is Millstone's shield and Rushford's is gone.
+func _station_walk_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.selected_unit_id = -1
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var rushford_tile: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var millstone_tile: Vector2i = rushford_tile + CITY_MILLSTONE_OFFSET
+	var halfway: Vector2i = rushford_tile + Vector2i(1, 1)
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = CITY_RUSHFORD_BAND_ID
+	var millstone := _band_at(SHARED_BAND_ENTITY + 7, millstone_tile.x, millstone_tile.y, STAGE_VILLAGE)
+	millstone["id"] = "Millstone"
+	millstone["band_id"] = CITY_MILLSTONE_BAND_ID
+	(snap["populations"] as Array).append(millstone)
+	_display_snapshot(snap)
+	_map.set_sighted_armies([])
+	_map.set_battle_rows([])
+	_map._fit_map_to_view()
+	var walking := _city_guard_army()
+	var walker: Dictionary = walking[2]
+	walker["x"] = halfway.x
+	walker["y"] = halfway.y
+	walker["station_band"] = CITY_RUSHFORD_BAND_ID
+	walker["walking_to"] = CITY_MILLSTONE_BAND_ID
+	walker["walk_turns_left"] = 2
+	(walking[3] as Dictionary)["x"] = millstone_tile.x
+	(walking[3] as Dictionary)["y"] = millstone_tile.y
+	_map.set_army_units(walking)
+	_map.queue_redraw()
+	await _settle()
+	var spec := _symbol_spec(_map.unit_symbol_specs(), CITY_RUSHFORD_SQUAD, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("station walk - a unit walking to a new station draws as a symbol on the tile it has reached (%s)" % [spec.get(UnitSymbolRenderer.SPEC_TILE, "none")],
+		not spec.is_empty() and spec[UnitSymbolRenderer.SPEC_TILE] == halfway)
+	_assert_map("station walk - its heading arrow points at the station band's tile",
+		spec.get(UnitSymbolRenderer.SPEC_TARGET_TILE, Vector2i(-1, -1)) == millstone_tile)
+	_assert_map("station walk - the Ten standing at Millstone is garrisoned: no symbol",
+		_symbol_spec(_map.unit_symbol_specs(), CITY_MILLSTONE_SQUAD, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	var badges: Dictionary = _map.home_guard_badges()
+	_assert_map("station walk - a walking unit is on no camp's shield: Rushford has none, Millstone keeps its own Ten's",
+		not badges.has(rushford_tile) and badges.has(millstone_tile))
+	await _save("map_station_walk")
+	var arrived := _city_guard_army()
+	(arrived[2] as Dictionary)["station_band"] = CITY_MILLSTONE_BAND_ID
+	(arrived[2] as Dictionary)["x"] = millstone_tile.x
+	(arrived[2] as Dictionary)["y"] = millstone_tile.y
+	_map.set_army_units(arrived)
+	_map.queue_redraw()
+	await _settle()
+	badges = _map.home_guard_badges()
+	_assert_map("station walk - arrived: the shield sits on the station band (Millstone), not the home band (Rushford)",
+		badges.has(millstone_tile) and not badges.has(rushford_tile)
+		and _symbol_spec(_map.unit_symbol_specs(), CITY_RUSHFORD_SQUAD, UnitSymbolRenderer.SIDE_OWN).is_empty())
+
 func _city_guard_state() -> void:
 	await _set_canvas(DEFAULT_CANVAS_SIZE)
 	await _settle()
@@ -9129,12 +9191,14 @@ func _city_guard_state() -> void:
 		(_map.home_guard_badges() as Dictionary).has(millstone_tile))
 	var emptied := _city_guard_army()
 	(emptied[3] as Dictionary)["warriors"] = 0
+	(emptied[3] as Dictionary)["readiness"] = 0.0
+	(emptied[3] as Dictionary)["strength"] = 0
 	_map.set_army_units(emptied)
 	_map.queue_redraw()
 	await _settle()
 	var empty_badge: Dictionary = (_map.home_guard_badges() as Dictionary).get(millstone_tile, {})
-	_assert_map("city guard - an emptied Ten at home (0 standing, 6 wanted) still draws a row, CRITICAL (%s)" % [empty_badge.get("readiness", "none")],
-		not empty_badge.is_empty() and int(empty_badge["readiness"]) == HudArmyVocab.READINESS_CRITICAL)
+	_assert_map("city guard - an emptied Ten at home (0 standing, 6 wanted) still draws a row, Battered (%s)" % [empty_badge.get("readiness", "none")],
+		not empty_badge.is_empty() and int(empty_badge["readiness"]) == HudArmyVocab.READINESS_BATTERED)
 	var unasked := _city_guard_army()
 	(unasked[3] as Dictionary)["warriors"] = 0
 	(unasked[3] as Dictionary)["soldiers_want"] = 0
@@ -9178,54 +9242,60 @@ func _guard_unit(id: int, kind: String, parent: int, tile: Vector2i, warriors: i
 		status: String, home_band: int, in_supply: Variant = null, has: int = GUARD_ITEM_REQUESTED) -> Dictionary:
 	var unit := _symbol_unit(id, "Unit %d" % id, kind, parent, tile, warriors, level, status)
 	unit["home_band"] = home_band
+	# A unit stands at its home band until stationed elsewhere (#983); one with no home band is a container, standing nowhere.
+	unit["station_band"] = home_band
+	unit["has_station"] = home_band != 0
 	unit["soldiers_want"] = want
 	# As the wire sends it: the sim states supply only for a unit on a march, so a unit at home is `in_supply` false.
 	unit["in_supply"] = in_supply if in_supply != null else HudArmyVocab.is_away(unit)
 	unit["requested"] = [{"item": GUARD_ITEM, "requested": GUARD_ITEM_REQUESTED, "is_default": true, "has": has}]
+	# What the sim states (#1003): Strength is the soldiers on the roll here, and Readiness the share of them standing.
+	var standing := clampf(float(warriors) / float(want), 0.0, 1.0) if want > 0 else 1.0
+	unit["strength"] = warriors
+	unit["readiness"] = standing
+	unit["readiness_word"] = _readiness_word(standing)
 	return unit
+
+func _readiness_word(share: float) -> String:
+	return String(HudArmyVocab.READINESS_WORDS[HudArmyVocab.readiness_tier(share)]).to_lower()
 
 func _guard_root() -> Dictionary:
 	return _symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)
 
-func _readiness_of(warriors: int, want: int, has: int = GUARD_ITEM_REQUESTED, in_supply: Variant = null,
-		status: String = "home") -> int:
-	return ArmyTree.readiness([_guard_unit(50, "squad", 1, Vector2i.ZERO, warriors, want, 0, status, 7, in_supply, has)])
+func _readiness_unit(readiness: float, strength: int) -> Dictionary:
+	var unit := _guard_unit(50, "squad", 1, Vector2i.ZERO, strength, strength, 0, "home", 7)
+	unit["readiness"] = readiness
+	unit["readiness_word"] = _readiness_word(readiness)
+	return unit
 
 func _assert_readiness_rule() -> void:
-	var ready := HudArmyVocab.READINESS_READY
-	var short := HudArmyVocab.READINESS_SHORT
-	var critical := HudArmyVocab.READINESS_CRITICAL
-	_assert_map("readiness - staffed, armed and in supply is READY", _readiness_of(10, 10) == ready)
-	_assert_map("readiness - more soldiers than wanted is READY", _readiness_of(12, 10) == ready)
-	_assert_map("readiness - short of soldiers but above the cut is SHORT", _readiness_of(7, 10) == short)
-	_assert_map("readiness - short of soldiers below the cut is CRITICAL", _readiness_of(4, 10) == critical)
-	_assert_map("readiness - exactly the cut is SHORT, not CRITICAL",
-		_readiness_of(int(HudArmyVocab.READINESS_CRITICAL_CUT * GUARD_WANT), GUARD_WANT) == short)
-	_assert_map("readiness - a staffed, armed home guard the wire sends with in_supply false is READY",
-		not bool(_guard_unit(50, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)["in_supply"]) and _readiness_of(10, 10) == ready)
-	_assert_map("readiness - an away unit out of supply is CRITICAL whatever the rest",
-		_readiness_of(10, 10, GUARD_ITEM_REQUESTED, false, "marching") == critical)
-	_assert_map("readiness - an away unit in supply is READY", _readiness_of(10, 10, GUARD_ITEM_REQUESTED, true, "marching") == ready)
-	_assert_map("readiness - short of weapons above the cut is SHORT", _readiness_of(10, 10, 3) == short)
-	_assert_map("readiness - short of weapons below the cut is CRITICAL", _readiness_of(10, 10, 2) == critical)
-	_assert_map("readiness - a weapon held beyond the request counts as the request", _readiness_of(10, 10, 9) == ready)
-	_assert_map("readiness - a want of 0 asks for nothing and is READY, with no division by zero", _readiness_of(0, 0) == ready)
-	var bare := _guard_unit(51, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)
-	bare["requested"] = []
-	_assert_map("readiness - no equipment requested counts as full", ArmyTree.readiness([bare]) == ready)
-	var pair := [_guard_unit(52, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7),
-		_guard_unit(53, "squad", 1, Vector2i.ZERO, 5, 10, 0, "home", 7)]
-	_assert_map("readiness - a set pools its soldiers: 15 of 20 is SHORT", ArmyTree.readiness(pair) == short)
+	var fresh := HudArmyVocab.READINESS_FRESH
+	var worn := HudArmyVocab.READINESS_WORN
+	var battered := HudArmyVocab.READINESS_BATTERED
+	_assert_map("readiness - a unit at or above the fresh cut is Fresh", ArmyTree.readiness_tier([_readiness_unit(1.0, 10)]) == fresh
+		and ArmyTree.readiness_tier([_readiness_unit(HudArmyVocab.readiness_fresh_at, 10)]) == fresh)
+	_assert_map("readiness - between the cuts is Worn", ArmyTree.readiness_tier([_readiness_unit(0.6, 10)]) == worn
+		and ArmyTree.readiness_tier([_readiness_unit(HudArmyVocab.readiness_worn_at, 10)]) == worn)
+	_assert_map("readiness - under the worn cut is Battered", ArmyTree.readiness_tier([_readiness_unit(0.3, 10)]) == battered)
+	_assert_map("readiness - a set weighs by Strength: a big fresh unit outweighs a small battered one",
+		ArmyTree.readiness_tier([_readiness_unit(1.0, 90), _readiness_unit(0.0, 10)]) == fresh)
+	_assert_map("readiness - and the other way round the battered one carries it",
+		ArmyTree.readiness_tier([_readiness_unit(1.0, 10), _readiness_unit(0.0, 90)]) == battered)
+	var warned := _readiness_unit(0.6, 10)
+	warned["near_breaking"] = true
+	warned["in_supply"] = false
+	_assert_map("readiness - the warning flags (Near breaking, out of supply) do not move the tier",
+		ArmyTree.readiness_tier([warned]) == worn)
 
 ## The three camps (ready, short, critical) with a field unit of each beside them and one enemy: the frames the colours are
-## judged on. Camp 0 holds one Ten at home, camp 1 a Hundred whose two Tens are home, camp 2 one Ten far under strength.
+## judged on. Camp 0 holds one Ten at home, camp 1 a Hundred whose two Tens are home at half and six tenths fit (Worn), camp 2 one Ten far under strength.
 func _readiness_army(warriors: int = GUARD_WANT) -> Array:
 	var army: Array = [_guard_root()]
 	army.append(_guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, GUARD_CAMP_TILES[0], warriors, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[0]))
 	army.append(_guard_unit(GUARD_HUNDRED_ID, "unit", 1, GUARD_CAMP_TILES[1], GUARD_WANT + 6, GUARD_WANT * 2,
 		GUARD_UNIT_LEVEL_HUNDRED, "home", GUARD_BAND_IDS[1]))
-	army.append(_guard_unit(GUARD_TEN_A_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], GUARD_WANT, GUARD_WANT,
+	army.append(_guard_unit(GUARD_TEN_A_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], GUARD_WANT / 2, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
 	army.append(_guard_unit(GUARD_TEN_B_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], 6, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
@@ -9254,7 +9324,7 @@ func _display_readiness_scenario(dims: Vector2i, warriors: int = GUARD_WANT) -> 
 	_display_snapshot(snapshot)
 	_map.set_army_units(_readiness_army(warriors))
 	_map.set_sighted_armies([{"unit": GUARD_ENEMY_UNIT, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen",
-		"x": GUARD_ENEMY_TILE.x, "y": GUARD_ENEMY_TILE.y, "size": 18, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"x": GUARD_ENEMY_TILE.x, "y": GUARD_ENEMY_TILE.y, "size_low": 18, "size_high": 18, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
 		"level_word": "Company", "status": "marching", "prev_x": GUARD_ENEMY_TILE.x - 1, "prev_y": GUARD_ENEMY_TILE.y,
 		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}])
 	_map.set_battle_rows([])
@@ -9294,9 +9364,15 @@ func _home_guard_badge_states() -> void:
 		and not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty()
 		and _symbol_spec(_map.unit_symbol_specs(), GUARD_HOME_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
 	var elsewhere_army: Array = home_army.duplicate(true)
-	(elsewhere_army[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
-	_assert_map("home guard - a unit homed on another band is not this band's guard",
+	# THE SHIELD FOLLOWS THE STATION, NOT THE HOME BAND (#983): homed here but stationed at another band, the unit is that
+	# band's guard; homed at another band but stationed here, it is this band's.
+	(elsewhere_army[1] as Dictionary)["station_band"] = SYMBOL_BAND_ID + 1
+	_assert_map("home guard - a unit stationed at another band is not this band's guard, whatever its home",
 		(await _guard_badge(elsewhere_army, near)).is_empty())
+	var stationed_here: Array = home_army.duplicate(true)
+	(stationed_here[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
+	_assert_map("home guard - a unit homed at another band but stationed here is this band's guard",
+		not (await _guard_badge(stationed_here, near)).is_empty())
 	# The three-colour frames.
 	_display_readiness_scenario(near)
 	await _settle()
@@ -9317,7 +9393,7 @@ func _home_guard_badge_states() -> void:
 		marks[0] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN) and marks[1] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED)
 		and marks[2] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_XX))
 	_assert_map("home guard - the shields fill green, yellow, red by readiness (got %s)" % [readiness],
-		readiness == [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+		readiness == [HudArmyVocab.READINESS_FRESH, HudArmyVocab.READINESS_WORN, HudArmyVocab.READINESS_BATTERED])
 	_assert_map("home guard - the fills are the HudStyle colours",
 		(badges[GUARD_CAMP_TILES[0]]["fill"] as Color) == HudStyle.HEALTHY
 		and (badges[GUARD_CAMP_TILES[1]]["fill"] as Color) == HudStyle.WARN
@@ -9335,11 +9411,14 @@ func _home_guard_badge_states() -> void:
 	_assert_map("field symbols - readiness is green, yellow, red",
 		[int(field[0].get(UnitSymbolRenderer.SPEC_READINESS, -2)), int(field[1].get(UnitSymbolRenderer.SPEC_READINESS, -2)),
 			int(field[2].get(UnitSymbolRenderer.SPEC_READINESS, -2))]
-		== [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+		== [HudArmyVocab.READINESS_FRESH, HudArmyVocab.READINESS_WORN, HudArmyVocab.READINESS_BATTERED])
 	_assert_map("field symbols - the bar is warriors over wanted (1.0, 0.7, 0.3)",
 		is_equal_approx(float(field[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 1.0)
 		and is_equal_approx(float(field[1].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.7)
 		and is_equal_approx(float(field[2].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.3))
+	_assert_map("sighted symbol - a range narrowing %d-%d to %d-%d is no loss: the bar stays full" % [
+			NARROWING_LOW, NARROWING_HIGH_FIRST, NARROWING_LOW, NARROWING_LOW],
+		_narrowing_bar_stays_full())
 	var enemy := _symbol_spec(specs, GUARD_ENEMY_UNIT, UnitSymbolRenderer.SIDE_OTHER)
 	var neutral: Color = ArmyTree.readiness_color(int(enemy.get(UnitSymbolRenderer.SPEC_READINESS, UnitSymbolRenderer.NO_READINESS)))
 	_assert_map("enemy symbol - the bar states no readiness and is the neutral ink, none of the readiness colours",
@@ -9442,7 +9521,7 @@ const SYMBOL_GATES_SIZE := 14
 
 func _symbol_gates_sighted() -> Array:
 	return [{"unit": SYMBOL_GATES_UNIT, "faction": SYMBOL_GATES_FACTION, "unit_name": "1st Ten", "people_name": "Rookhollow",
-		"x": SYMBOL_GATES_TILE.x, "y": SYMBOL_GATES_TILE.y, "size": SYMBOL_GATES_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"x": SYMBOL_GATES_TILE.x, "y": SYMBOL_GATES_TILE.y, "size_low": SYMBOL_GATES_SIZE, "size_high": SYMBOL_GATES_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
 		"level": 1, "level_word": "Company", "status": HudArmyVocab.STATUS_AT_GATES, "prev_x": SYMBOL_GATES_TILE.x + 1,
 		"prev_y": SYMBOL_GATES_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
 		"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
@@ -9542,3 +9621,22 @@ func _unit_symbol_legend_state() -> void:
 	layer.queue_free()
 	await _settle()
 const SYMBOL_LEGEND_LAYER := 100
+
+## An army first sighted as LOW..HIGH and later known to be LOW..LOW lost no one: through `build_specs`' persistent peak the
+## bar reads full both frames, and drops only when the low bound does.
+const NARROWING_LOW := 20
+const NARROWING_HIGH_FIRST := 36
+const NARROWING_LOST_LOW := 10
+const NARROWING_UNIT := 7001
+
+func _narrowing_bar_stays_full() -> bool:
+	var peak: Dictionary = {}
+	var strengths: Array = []
+	for range_pair in [[NARROWING_LOW, NARROWING_HIGH_FIRST], [NARROWING_LOW, NARROWING_LOW],
+			[NARROWING_LOST_LOW, NARROWING_LOST_LOW]]:
+		var sight := {"unit": NARROWING_UNIT, "x": 1, "y": 1, "faction": 1, "size_low": range_pair[0],
+			"size_high": range_pair[1], "level": 1}
+		var specs := UnitSymbolRenderer.build_specs([], [sight], [], {}, peak, SYMBOL_TURN)
+		strengths.append(float(specs[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)))
+	return is_equal_approx(strengths[0], 1.0) and is_equal_approx(strengths[1], 1.0) \
+		and is_equal_approx(strengths[2], float(NARROWING_LOST_LOW) / float(NARROWING_LOW))

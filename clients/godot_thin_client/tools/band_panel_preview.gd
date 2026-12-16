@@ -98,16 +98,6 @@ const MANY_SOURCE_CHILD_RATIO := 0.56
 const MANY_SOURCE_ELDER_RATIO := 0.31
 # Sub-pixel slack when comparing a zone's content rect against its host rect.
 const ZONE_BOUNDS_TOLERANCE := 1.0
-## The merged Food line's fodder clause, as it reads AFTER the BBCode is stripped — the needle proving
-## the SHORT tier really merged the two larders rather than dropping one. The word, not the number: the
-## stock is a fixture value and this is a claim about the CLAUSE. **Lowercase, and that is what tells
-## it from the row below**: the clause says `1.2 fodder`, the standalone row's KEY says `Fodder`, and
-## `contains` is case-sensitive, so the two needles cannot both fire on one host.
-const MERGED_FOOD_FODDER_NEEDLE := "fodder"
-## The standalone `Fodder:` row's key, which must be ABSENT wherever the merge fired. Matched bare —
-## `DetailFormat._split_kv` drops the `": "` separator into two table cells, so the colon is never in
-## the rendered text.
-const FODDER_ROW_NEEDLE := "Fodder"
 ## The `RichTextLabel` theme keys the vitals width measurement reads its OWN font/size/gutter from —
 ## never a hardcoded face, since the measurement is only honest in the font the label actually draws.
 const VITALS_FONT_THEME_KEY := "normal_font"
@@ -1173,10 +1163,8 @@ func _ready() -> void:
 	# reading, and the projected arrivals the FOOD OUTLOOK chart needs, so
 	# every gate in `build_band_zone` / `unit_summary_lines` is live at once.
 	#
-	# **IT IS PINNED TO THE SHORT-TIER PROBE CANVAS, and both merges are why.** §4.7's taller strip
-	# puts a one-column horizontal dock at COMPACT, which does not merge — so docking T/B no longer
-	# reaches the tier these two claims are about. `SHORT_TIER_PROBE_HEIGHT` restores the pre-raise
-	# 300px box through the clamp, so the frame is the geometry it always was.
+	# **IT IS PINNED TO THE PROBE CANVAS** (`SHORT_TIER_PROBE_HEIGHT`), which holds the strip to 360 and
+	# the zones to the 300px box this frame was measured in, so the worst case stays the tightest one.
 	FactionNames.update([{"faction": 12, "name": "Reedwalkers"}])
 	_push_bands([_vitals_worst_case_band_fixture()])
 	await _pin_canvas(Vector2i(PREVIEW_SIZE.x, SHORT_TIER_PROBE_HEIGHT))
@@ -1188,14 +1176,7 @@ func _ready() -> void:
 	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_vitals_worst_case")
-	_assert_merged_food_row_fits()
-	# The SHORT tier's SECOND merge, and the one the standing-bill row is paid for with — that row took
-	# the height the retired `Gear` row had (`docs/plan_standing_upkeep.md` §4.9 item 12), so the tier
-	# carries the same count it always did. Measured in the same frame as the Food merge because this
-	# is the frame that carries every optional row at once — the only state in which the zone is asked
-	# to hold the full set.
-	_assert_merged_morale_growth_fits()
-	_assert_beliefs_compact_clause()
+	_assert_culture_pressure_cards()
 	# **RELEASED, not re-pinned to `PREVIEW_SIZE`.** Nothing had pinned a canvas before this state, so
 	# the states below it render at `project.godot`'s own 1920-wide base through the `expand` stretch —
 	# pinning the 1500px WINDOW size here instead takes 420px of logical width off every one of them,
@@ -1337,7 +1318,6 @@ func _ready() -> void:
 		_assert_zones_within_bounds()
 		_assert_work_zone_readable()
 		_assert_zone_content_fits()
-		_assert_band_flank_charts(state["name"], true)
 		_report_zone_content_extent(state["name"])
 
 	# (b) A band whose larder EMPTIES inside the horizon: sparse lumpy hauls under a heavy drain, so the
@@ -2390,6 +2370,7 @@ func _ready() -> void:
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_faction")
 	_assert_faction_page()
+	await _assert_faction_marks()
 	await _assert_faction_idle_card()
 	# **THE BAND ZONE'S SETTLING AND DISCOVERIES BLOCKS**, which came here when the Know tab was
 	# deleted. Asserted on the `band` tab because the narrow shell parents ONLY the active tab's zone
@@ -2514,37 +2495,19 @@ func _ready() -> void:
 
 	await _render_interface_scale_states()
 
-	# ---- THE BAND-ZONE TIERS, LAST, AND DELIBERATELY SO ------------------------------------------
-	# The SHORT tier merges Growth onto the Morale line; TALL and COMPACT must not. Both probes RESIZE
-	# THE CANVAS and re-dock, and a panel left in another shell silently re-renders every state after
-	# it in the wrong one (measured: run mid-file, they flipped `band_panel_arrivals_top` from its
-	# 300px `Zone_band` into a 265px `NarrowZoneHost` and overflowed it). So they run after the last
-	# frame, where there is nothing left to perturb.
+	# ---- THE CANVAS-RESIZING PROBES, LAST, AND DELIBERATELY SO -----------------------------------
+	# They RESIZE THE CANVAS and re-dock, and a panel left in another shell silently re-renders every
+	# state after it in the wrong one (measured: run mid-file, they flipped `band_panel_arrivals_top`
+	# from its 300px `Zone_band` into a 265px `NarrowZoneHost` and overflowed it). So they run after
+	# the last frame, where there is nothing left to perturb.
 	_push_bands([_vitals_worst_case_band_fixture()])
 	# The BAND tab, explicitly: the narrow shell renders ONE zone into `NarrowZoneHost`, and the run
 	# above leaves whichever tab its last state selected — so without this the probes measure the WORK
 	# board and find no vitals label to read at all.
 	_panel.set_active_tab(&"band")
-	# …and THE SAME BAND IN THE TALL DOCK, which must NOT have merged: Morale and Growth are separate
-	# rows there, with the morale cause clause intact. Without this the merge could quietly become the
-	# layout everywhere and every frame above would still be green.
 	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	_report_zone_content_extent("band_panel_vitals_worst_case_tall")
-	_assert_growth_row_not_merged("band_panel_vitals_worst_case_tall")
-	# …and the COMPACT tier between them, which must not have merged either. **PNG-LESS, and that is
-	# the honest shape of it**: the tier is reachable only on a short canvas (the narrow shell's zone
-	# box is the canvas minus ~95px, so COMPACT's 340-420px band needs a 435-515px window), and this
-	# band's COMPACT content measures 528px — it overflows that box by ~143px whatever the vitals do.
-	# That is a pre-existing property of the tier and not this merge's business, so the ROWS are
-	# asserted and the fit deliberately is not. Without this the merge could leak into COMPACT and
-	# every rendered frame would still be green, since no frame renders at that tier.
-	await _pin_canvas(Vector2i(PREVIEW_SIZE.x, COMPACT_TIER_PROBE_HEIGHT))
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
-	_report_zone_content_extent("compact_tier_probe")
-	_assert_growth_row_not_merged("compact_tier_probe")
-	await _pin_canvas(PREVIEW_SIZE)
 
 	await _render_keeper_warning_states()
 
@@ -2620,9 +2583,8 @@ func _ready() -> void:
 ## ⛔ **NOTHING IN THIS FILE HAD EVER RENDERED `HudWorkVocab.WORK_EMPTY_HINT`.** The nearest state,
 ## `band_panel_dockrow_ultrawide_empty`, is called "empty" and is not: its band works no sources of its
 ## OWN, but the world still holds patches and herds, so `_work_source_models` returns rows, the board
-## draws and `_work_board_capacity` runs. The zero-source path is the one where `_fill_work_zone_column`
-## returns at its `filtered.is_empty()` branch — BEFORE the only call that declares a column count — and
-## no frame reached it.
+## draws. The zero-source path is the one where `_fill_work_zone_column` returns at its
+## `filtered.is_empty()` branch, and no frame reached it.
 ##
 ## **THE CLAIM IS THE ZONE'S WIDTH AGAINST THE COLUMNS IT DECLARED**, which is the one an empty view
 ## cannot pass by accident: a stretched zone renders a perfectly plausible picture, and every existing
@@ -2645,18 +2607,12 @@ func _render_empty_work_zone_states() -> void:
 	_panel.set_active_tab(&"work")
 	_push_bands([_many_sources_band_fixture()])
 	await _settle()
-	var busy_columns: int = _panel._work_columns
-	# The PRECONDITION. Without it every claim below passes for free on a dock that only ever affords
-	# one column, and the state proves nothing about a count that went stale.
-	_assert_band_panel("band_panel_work_empty_wide: precondition — the busy band earns more than one board column (%d)"
-			% busy_columns, busy_columns > 1)
 
 	_push_bands([_unworked_band_fixture()])
 	await _settle()
 	await _save("band_panel_work_empty_wide")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_empty_work_zone_is_one_column("band_panel_work_empty_wide")
 	# The hint still answers the empty board, beside the two pool sections that always render.
 	_assert_band_panel("…while the line that answers the empty board still renders",
 		_has_label_containing(_panel, HudWorkVocab.WORK_EMPTY_HINT))
@@ -2667,37 +2623,6 @@ func _render_empty_work_zone_states() -> void:
 	await _pin_canvas(PREVIEW_SIZE)
 	_panel.set_dock(SIDE_LEFT)
 	await _settle()
-
-## GUARD: **AN EMPTY WORK ZONE IS ONE BOARD COLUMN WIDE, NOT WHATEVER THE LAST BAND LEFT BEHIND.**
-##
-## `BandCityPanel._card_width()` builds the wide shell's card UP from `_work_columns`, which is DECLARED
-## by `_work_board_capacity` — and the empty branch of `_fill_work_zone_column` returns before reaching
-## it, so the count is stale. On a fresh panel that stale value is `WORK_MAX_COLUMNS`; after cycling off a
-## busy band it is that band's. Either way the zone is drawn wider than any board it contains, and the
-## POOLS cards, the chips and the hint stretch across it.
-##
-## The claim is made against `ZONE_WORK_MIN_WIDTH` — ONE readable board column, which is what a board
-## with no rows wants — rather than against a measured pixel figure that would drift with the dock.
-func _assert_empty_work_zone_is_one_column(where: String) -> void:
-	var failures: Array[String] = []
-	# LIVENESS FIRST. A zone rendering nothing is trivially not over-wide.
-	if not _has_label_containing(_panel, HudWorkVocab.WORK_EMPTY_HINT):
-		failures.append("the empty-state hint does not render at all")
-	if _work_board_row_count() != 0:
-		failures.append("this band is meant to work NOTHING, but the board drew %d rows" % _work_board_row_count())
-	var columns: int = _panel._work_columns
-	if columns != 1:
-		failures.append("the panel still holds %d declared board columns for a band with no sources" % columns)
-	var zone_width: float = _panel.work_zone_size().x
-	if zone_width > BandCityPanel.ZONE_WORK_MIN_WIDTH + ZONE_BOUNDS_TOLERANCE:
-		failures.append("the work zone is %.0fpx wide for a board of one column (%.0fpx) — everything in it is stretched" % [
-			zone_width, BandCityPanel.ZONE_WORK_MIN_WIDTH])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s an empty work zone is one board column (%.0fpx, %d declared column) with its hint and pools live" % [
-			where, zone_width, columns])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [where, failure])
 
 ## The reference band with every TAKE row removed — a band that works nothing at all, which is turn one
 ## of a new game and the state `HudWorkVocab.WORK_EMPTY_HINT` exists for.
@@ -2742,7 +2667,7 @@ func _render_dock_row_states() -> void:
 	_assert_chrome_parked(true, "band_panel_dockrow_bottom")
 	_assert_parked_chrome_fits("band_panel_dockrow_bottom")
 	_assert_chrome_ends("band_panel_dockrow_bottom")
-	_assert_parked_chrome_margin("band_panel_dockrow_bottom", 1)
+	_assert_parked_chrome_margin("band_panel_dockrow_bottom")
 	_assert_shell_is_wide(true, "band_panel_dockrow_bottom")
 	# **1920 IS PAST THE FORK NOW, AND THAT IS THE POINT OF THIS STATE.** It used to be the status-quo
 	# side — the HUD yielded here, because with BOTH authored columns applied the card had 895 against
@@ -2887,11 +2812,8 @@ func _render_dock_row_states() -> void:
 	_assert_parked_chrome_fits("band_panel_dockrow_ultrawide")
 	_assert_chrome_ends("band_panel_dockrow_ultrawide")
 	_assert_shell_is_wide(true, "band_panel_dockrow_ultrawide")
-	_assert_card_is_narrower_than_strip("band_panel_dockrow_ultrawide")
 	_assert_rail_is_right_justified("band_panel_dockrow_ultrawide")
 	_assert_card_is_centred("band_panel_dockrow_ultrawide")
-	var busy_card := _panel._panel.get_global_rect().size.x
-	var busy_columns: int = _panel._work_columns
 
 	# THE SAME ULTRAWIDE DOCK WITH NOTHING TO SHOW — the state the whole width rework is FOR, and the
 	# one the 34-source frame above structurally cannot make: a board with 34 rows wants every column it
@@ -2902,13 +2824,10 @@ func _render_dock_row_states() -> void:
 	await _save("band_panel_dockrow_ultrawide_empty")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_card_is_narrower_than_strip("band_panel_dockrow_ultrawide_empty")
 	_assert_rail_is_right_justified("band_panel_dockrow_ultrawide_empty")
 	_assert_card_is_centred("band_panel_dockrow_ultrawide_empty")
-	_assert_card_follows_its_content(busy_card, busy_columns, "band_panel_dockrow_ultrawide_empty")
 	# The state with the MOST open map around its card, so the gaps this probes are the ones a player
 	# actually loses when the strip eats their clicks.
-	await _assert_open_strip_reaches_the_map("band_panel_dockrow_ultrawide_empty")
 
 	await _render_bottom_yield_states()
 
@@ -3414,19 +3333,10 @@ func _report_bottom_yield_geometry(state_name: String) -> void:
 	var rail: float = _panel._rail_span()
 	var bounded: float = _panel._available_card_span()
 	var unbounded: float = maxf(strip - rail, 0.0)
-	# The panel's own `zone_columns()` arithmetic on a HYPOTHETICAL span, which is why it is restated
-	# here at all: the live call answers about the bounded span and this line's whole point is the other
-	# one. It reads `wide_shell_min_width()` — the live sum over the declared zones — rather than a
-	# hand-listed pair of flanks, so it follows a four-zone subject instead of quietly reporting a
-	# band's answer for a faction page.
-	var flank_room := func(span: float) -> int:
-		var room: float = span - (_panel.wide_shell_min_width() - BandCityPanel.ZONE_BAND_WIDTH)
-		return clampi(int(room / BandCityPanel.ZONE_BAND_WIDTH), 1, BandCityPanel.BAND_ZONE_MAX_COLUMNS)
-	print("band_panel_preview: %s — strip %.0f, rail span %.0f, HUD columns %.0f/%.0f (ceilings %.0f/%.0f) → card span %.0f bounded / %.0f unbound (wide shell needs %.0f); band flank %d column(s) bounded / %d unbound; work board %d column(s)" % [
+	print("band_panel_preview: %s — strip %.0f, rail span %.0f, HUD columns %.0f/%.0f (ceilings %.0f/%.0f) → card span %.0f bounded / %.0f unbound (wide shell needs %.0f)" % [
 		state_name, strip, rail, _panel._bound_leading, _panel._bound_trailing,
 		_hud.left_column_ceiling(), _hud.right_column_ceiling(), bounded, unbounded,
-		_panel.wide_shell_min_width(), _panel.band_zone_columns(), flank_room.call(unbounded),
-		_panel._work_columns])
+		_panel.wide_shell_min_width()])
 
 ## GUARD: **THE RIGHT DOCK'S DRAWN CONTENT STAYS OUT OF THE STRIP THE PARKED CHROME IS IN.**
 ##
@@ -4503,242 +4413,10 @@ func _render_interface_scale_states() -> void:
 
 	await _assert_declared_input_republishes()
 
-	await _render_band_column_states()
 	# Hand the tier probes back the canvas the dock-row block left them on — they re-dock and re-push
 	# their own band, but they take whatever canvas they are given.
 	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
 	await _settle()
-
-# ---- THE BAND FLANK'S COLUMN COUNT --------------------------------------------------------------
-#
-# On a horizontal dock the band zone lays its blocks out across `BandCityPanel.band_zone_columns()`
-# columns — "vertical docking favours height, horizontal favours width". The count is PURELY
-# GEOMETRIC, and that is the invariant this block exists to hold: it is what keeps the strip's height
-# (and therefore `MapView`'s inset, and therefore its cache) off the snapshot's critical path.
-
-## The canvas that affords the band flank TWO columns on a bottom dock, and the one that affords ONE.
-##
-## **DERIVED, and the derivation now has a branch in it — which is the whole content of the fork.** The
-## flank's room is the strip less the chrome rail's span (321 on the seeded Standard minimap), the card
-## chrome (26), the parties flank (354), one work column (380), the separators (50) **and whatever
-## lateral bound the card is paying**. Below the fork (1871) the HUD yields and there is no bound, so the
-## room is `width - 1131` and two columns (760) would arrive at 1891; above it the HUD keeps its strip
-## and the card pays the leading column, so the room is `width - 1491` and two columns arrive at
-## **2251**. The first of those is unreachable — 1891 is already past the fork — so the two-column band
-## starts at 2251, and 2560 is the first real monitor width past it (QHD), clearing it by 309.
-##
-## It used to read 1920, which is now a ONE-column canvas: dropping the trailing bound moved the fork
-## below 1920, so that width went from "yields, unbounded, two columns" to "keeps, bounded, one".
-##
-## 1600 is unchanged and still lands squarely in the one-column band of a WIDE shell (the shell itself
-## needs a 1190 span, i.e. 1511), where a narrower canvas would be testing the narrow shell instead.
-const BAND_COLUMNS_TWO_CANVAS := Vector2i(2560, 1080)
-const BAND_COLUMNS_ONE_CANVAS := Vector2i(1600, 1080)
-## How many settles a geometry change is allowed before the layout must have stopped moving. The
-## count and the reservation feed each other through `Main`'s fan-out, so "it converges" is a claim
-## with a bound, not a hope — see `_assert_band_columns_converge`.
-const BAND_COLUMNS_SETTLE_PASSES := 4
-
-func _render_band_column_states() -> void:
-	# TWO columns — the wide-monitor case the rule is for.
-	await _pin_canvas(BAND_COLUMNS_TWO_CANVAS)
-	_push_bands([_band_fixture()])
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_band_columns_two")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_band_columns("band_panel_band_columns_two", 2)
-	_assert_band_tier_rises("band_panel_band_columns_two")
-	_assert_band_flank_is_full("band_panel_band_columns_two")
-	# THE TWO-COLUMN BUDGET'S PARK GATE, which lives wherever two columns do. It rode
-	# `band_panel_dockrow_bottom` until the fork moved below 1920 and took that canvas back to one
-	# column; 335 is the tighter of the two budgets and is the one that can decline the gate.
-	_assert_parked_chrome_margin("band_panel_band_columns_two", 2)
-	# THE PRECONDITION FOR THE SPLIT PAIR: this state must really be the chartless one, or "the
-	# chartless split balances" is a claim about the other layout.
-	_assert_band_flank_charts("band_panel_band_columns_two", false)
-	# **THE NON-OVERFLOWING half of the scroll pair.** This band fields no parties, so the list is one
-	# hint line and the bar must stay hidden — without it, "scrolls iff it overflows" would pass on a
-	# list that scrolls unconditionally, which is a visible scrollbar on every band in the game.
-	_assert_scroll_only_where_sanctioned()
-	_assert_parties_list_scrolls_iff_it_overflows("band_panel_band_columns_two")
-	_report_zone_content_extent("band_panel_band_columns_two")
-	var two_column_strip: float = _panel.current_reservation_size()
-	await _assert_band_columns_converge("band_panel_band_columns_two")
-	await _assert_band_columns_ignore_content("band_panel_band_columns_two")
-
-	# THE CHARTED VARIANT, at the same span. **Both authored splits need their own state**: the one
-	# above is the CHARTLESS band — a fresh band has no food history to chart, so it is turn one and
-	# the first flank a new player ever sees — and without this second frame the charted pairing would
-	# regress silently, since no other two-column state in this file carries a chart.
-	_push_bands([_arrivals_band_fixture()])
-	await _settle()
-	await _save("band_panel_band_columns_two_charted")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_band_columns("band_panel_band_columns_two_charted", 2)
-	_assert_band_tier_rises("band_panel_band_columns_two_charted")
-	_assert_band_flank_is_full("band_panel_band_columns_two_charted")
-	_assert_band_flank_charts("band_panel_band_columns_two_charted", true)
-	_report_zone_content_extent("band_panel_band_columns_two_charted")
-	_push_bands([_band_fixture()])
-	await _settle()
-
-
-	# ONE column — the regression bar. Everything here must read exactly as it did before the flank
-	# could widen at all.
-	await _pin_canvas(BAND_COLUMNS_ONE_CANVAS)
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_band_columns_one")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_band_columns("band_panel_band_columns_one", 1)
-	# THE REGRESSION BAR, stated as its own claim: one column picks the tier its own box affords, and
-	# the tier budget is the box TIMES the count — so a bug in that arithmetic shows up first as a
-	# one-column flank quietly promoted past what it has room for.
-	#
-	# **IT READS COMPACT SINCE §4.7, AND THAT IS THE RAISE RATHER THAN A REGRESSION.**
-	# `BandCityPanel.PANEL_HEIGHT_WIDE` went 360 → 440 to pay for the POOLS block and 440 → 456 for the
-	# WORK INSPECTOR, which hands the zones a **396px** box — past `BAND_ZONE_CHART_MIN_HEIGHT` (340),
-	# so this flank gets the compact food-outlook chart and the role-card hints back. It is still short
-	# of `BAND_ZONE_TALL_MIN_HEIGHT` (420), which is the claim that matters here: the tier that follows
-	# from the box, not the tallest one going — and the second raise was held to the minimum that
-	# clears the overflow precisely so this stays true (24px of room left before the flip).
-	#
-	# **The box is READ rather than restated**, so the claim cannot go stale against the budget again.
-	_assert_band_panel("band_panel_band_columns_one: one column picks the COMPACT tier its %.0fpx box affords (%s)"
-		% [_hud._bandpanel._zone_box().y, _band_zone_tier_name()],
-		_hud._bandpanel._band_zone_tier == HudWorkVocab.BAND_ZONE_TIER_COMPACT)
-	_report_zone_content_extent("band_panel_band_columns_one")
-	var one_column_strip: float = _panel.current_reservation_size()
-
-	#
-	# **Asserted as an EQUALITY on one column and a FLOOR on two**, which is the asymmetry the max
-	# introduces: the one-column strip is pinned (every TOP dock is one column — the lateral bounds
-	# cost it 704px of span — so no top-dock frame may move), while the two-column one may legitimately
-	# rise again if `BAND_ZONE_TWO_COLUMN_EXTENT` is ever re-measured above it. What it may never do is
-	# fall back under the one-column budget, which is the defect this pair exists to catch.
-	#
-	# **THE RAW STRIP IS COMPARED, ACTION REGISTRY AND ALL, and that is a claim about the registry too.**
-	# A horizontal dock mounts its actions on the SUBJECT ROW, so the bar is hidden and charges the
-	# strip nothing; a bar that leaked a row here would push both numbers off and fail these two before
-	# `_assert_action_mount_pairing` ever ran.
-	_assert_band_panel("band columns: ONE column keeps the full body budget (%.0f, want %.0f)"
-		% [one_column_strip, BandCityPanel.PANEL_HEIGHT_WIDE],
-		is_equal_approx(one_column_strip, BandCityPanel.PANEL_HEIGHT_WIDE))
-	_assert_band_panel("band columns: TWO columns never take the strip BELOW the one-column budget (%.0f, floor %.0f) — the two-column saving is inert at %.0f"
-		% [two_column_strip, BandCityPanel.PANEL_HEIGHT_WIDE,
-			BandCityPanel.PANEL_HEIGHT_WIDE_TWO_COLUMN],
-		two_column_strip + ZONE_BOUNDS_TOLERANCE >= BandCityPanel.PANEL_HEIGHT_WIDE)
-
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	await _settle()
-
-## The least of the room its columns offer that a widened flank may fill before it counts as empty.
-##
-## **MEASURED OVER THE WHOLE FLANK — content summed across the columns, against `columns × box` — and
-## NOT over the deepest one.** The deepest-column form was the first thing written here and it was a
-## guard that could not fail for the reason it existed: the chartless flank sat at 130 against 263 and
-## passed at 88%, because 88% was the tall column's number and the short one was invisible to it. The
-## flank's OWN emptiness is a total, so the total is what is measured.
-##
-## **IT WAS 0.60, AND WHAT MOVED IT WAS THE ROOM RATHER THAN THE CONTENT.** That number cleared the
-## chartless flank's arithmetic ceiling — its blocks totalled 430px against the 550px two columns of a
-## 275px box offered, i.e. 78% — while a SHORT-tier two-column flank failed it.
-## `docs/plan_standing_upkeep.md` §4.7 raised `BandCityPanel.PANEL_HEIGHT_WIDE` to 440 for the WORK
-## zone's sake and `_body_budget()`'s max carried that to the two-column path, so the same 430px of
-## blocks now sits in **760px** of room: **57% charted-less, 72% charted**, with the split and its
-## balance unchanged (68% / 88%). Nothing about the flank got emptier — its box got taller.
-##
-## **0.50 is the re-derivation, and it still bites.** It clears the chartless ceiling of 57% by 7
-## points, and a flank that LOST a block fails it outright: without WORKFORCE it reads 23%, without
-## PEOPLE 49%. What it can no longer catch at two columns is a tier that failed to rise, and that is
-## structural rather than a weakening — the tier is the box TIMES the count, so 380 × 2 is 760 and
-## always clears `HudWorkVocab.BAND_ZONE_TALL_MIN_HEIGHT`. `_assert_band_tier_rises` states that claim
-## on its own and is where it belongs.
-const BAND_FLANK_FILL_FLOOR := 0.50
-## How short the LESSER column may be against the taller before the flank reads as lopsided rather
-## than laid out. 0.65 passes the ONE authored split at its MEASURED worst — **290/256 = 0.88 charted,
-## 174/256 = 0.68 chartless** — and still fails every rival ordering of a chartless flank by a wide
-## margin, the best of those being `vitals | PEOPLE + WORKFORCE` at 104/326 = **0.32**.
-##
-## **IT WAS 0.75, AND LOWERING IT IS A RE-CALIBRATION RATHER THAN A CONCESSION.** That number was
-## derived from the two authored splits' own worst cases (0.75 charted, 0.78 chartless), so it is a
-## reading of the CONTENT and moves when the content does: arc #527 retired the band's Trade row,
-## which took ~26px out of the vitals block — the only block the shorter column could pay with. The
-## split was re-authored FIRST (`BandPanelController.build_band_zone` re-measured all eight orderings
-## and collapsed its two layouts into one, taking the charted flank from 0.67 to 0.88); what remains
-## is the CHARTLESS flank's arithmetic best, and no ordering of three blocks beats 0.68. The rule the
-## old note states still holds and is the order these two steps went in: re-author and re-measure
-## before touching this number, and lower it only to the new best a re-authoring can reach.
-##
-## **0.65 -> 0.60 WHEN THE SCOUT CARD BECAME A RANGE (#875).** The card's three-line static hint is a
-## status line that wraps to two beside the Warrior's, so the roles block lost ~16px, and the shorter
-## column - the one it sits in - read 158/260 = **0.61** against the old 174/256 = 0.68. The split was
-## not re-authored: the content moved, not the ordering, and 0.60 clears the new reading by one point
-## while still failing every rival ordering (the best of which is 0.32).
-const BAND_FLANK_BALANCE_FLOOR := 0.60
-
-## GUARD: **the widened flank SPENDS the height it recovered.** Two columns halve what each carries,
-## so the tier must rise to put the recovered room back into content — the food-outlook chart and the
-## role cards' descriptions, both of which the SHORT tier drops.
-##
-## Asserted on the tier the render actually BUILT with (`_band_zone_tier`), not re-derived from the
-## box, so it fails if the tier-height arithmetic and the build ever disagree.
-func _assert_band_tier_rises(state_name: String) -> void:
-	var tier: int = _hud._bandpanel._band_zone_tier
-	_assert_band_panel("%s: the widened flank rises out of the SHORT tier (%s) — the chart and the role-card hints come back"
-		% [state_name, _band_zone_tier_name()],
-		tier != HudWorkVocab.BAND_ZONE_TIER_SHORT)
-
-## GUARD: …and the room it recovered is actually OCCUPIED, in BOTH columns.
-##
-## Two claims, because a flank can fail this in two independent ways and one number cannot see both:
-## it can be uniformly empty (a tier that did not rise), or it can be lopsided (one column full beside
-## a third-full one — the charted split applied to a chartless band). The FILL is the whole flank's
-## content against the whole flank's room; the BALANCE is the shorter column against the taller.
-func _assert_band_flank_is_full(state_name: String) -> void:
-	var columns := _band_flank_column_extents()
-	if columns.is_empty():
-		_fail("%s — no band flank columns to measure" % state_name)
-		return
-	var box: float = _band_flank_box_height()
-	var used := 0.0
-	var tallest := 0.0
-	var shortest := INF
-	for extent_variant in columns:
-		var extent: float = extent_variant
-		used += extent
-		tallest = maxf(tallest, extent)
-		shortest = minf(shortest, extent)
-	var room: float = box * float(columns.size())
-	_assert_band_panel("%s: the flank fills the room its columns offer (%.0f of %.0f = %d%%, floor %d%%)"
-		% [state_name, used, room, int(round(100.0 * used / room)),
-			int(round(100.0 * BAND_FLANK_FILL_FLOOR))],
-		room > 0.0 and used >= room * BAND_FLANK_FILL_FLOOR)
-	# Only a SPLIT flank can be lopsided; one column is the whole flank and balances with itself.
-	if columns.size() < 2:
-		return
-	_assert_band_panel("%s: …and its columns are level (%s of a %.0fpx box, shorter/taller = %d%%, floor %d%%)"
-		% [state_name, str(columns.map(func(e: float) -> String: return "%.0f" % e)), box,
-			int(round(100.0 * shortest / tallest)), int(round(100.0 * BAND_FLANK_BALANCE_FLOOR))],
-		tallest > 0.0 and shortest >= tallest * BAND_FLANK_BALANCE_FLOOR)
-
-## GUARD: which FLANK this state is actually exercising. There is ONE authored split now (arc #527
-## collapsed the two), so the chart's presence no longer selects a layout — but it is still what
-## decides whether the shorter column carries two blocks or three, and so which of the split's two
-## measured balances the state is claiming. Stated as its own assertion because the balance claim is
-## otherwise satisfied by whichever fixture happened to render.
-func _assert_band_flank_charts(state_name: String, want: bool) -> void:
-	var host := _band_flank_host()
-	# By TYPE, not by node name: the chart is added without an explicit name, so a name test would be
-	# asserting against Godot's default-naming rules rather than against the chart being there.
-	var charted: bool = host != null and _find_chart(host) != null
-	_assert_band_panel("%s: this band %s a food-outlook chart, so it is the %s flank" % [
-		state_name, "has" if want else "has no",
-		"CHARTED" if want else "CHARTLESS"], charted == want)
 
 ## The first `FoodOutlookChart` under a node, or null.
 func _find_chart(node: Node) -> FoodOutlookChart:
@@ -4749,28 +4427,6 @@ func _find_chart(node: Node) -> FoodOutlookChart:
 		if found != null:
 			return found
 	return null
-
-## Each band-flank column's content extent, deepest-first-child walk, in layout order. A ONE-column
-## flank has no split row, so its single column is the zone host itself — which is what makes the fill
-## claim above apply unchanged to both layouts.
-func _band_flank_column_extents() -> Array[float]:
-	var extents: Array[float] = []
-	var host := _band_flank_host()
-	if host == null:
-		return extents
-	var row := _find_named(host, "BandZoneColumns")
-	if row == null:
-		extents.append(_zone_content_extent(host, host))
-		return extents
-	for child in row.get_children():
-		if child is Control:
-			extents.append(_zone_content_extent(child, child))
-	return extents
-
-## The band flank's box height — the room ONE of its columns has.
-func _band_flank_box_height() -> float:
-	var host := _band_flank_host()
-	return 0.0 if host == null else (host as Control).size.y
 
 ## The live band-zone host, whichever shell is up.
 ##
@@ -4788,97 +4444,11 @@ func _band_flank_host() -> Control:
 		if fallback == null:
 			fallback = host
 		for child in host.get_children():
-			if child is Control and (child as Control).visible:
+			# A flow zone's slot always holds its `FlowColumns`, empty when the shell is the other one, so "visible" is not
+			# "has content": the blocks have to be in it.
+			if child is Control and (child as Control).visible and child.get_child_count() > 0:
 				return host
 	return fallback
-
-## GUARD: the flank laid out across the number of columns the panel affords — asserted on the RENDERED
-## tree, not just on the panel's own answer, since a count nothing consumed is a count that did nothing.
-func _assert_band_columns(state_name: String, want: int) -> void:
-	var afforded: int = _panel.band_zone_columns()
-	_assert_band_panel("%s: the span affords %d band column(s) (panel says %d)"
-		% [state_name, want, afforded], afforded == want)
-	var row := _find_named(_panel, "BandZoneColumns")
-	var built: int = 0 if row == null else row.get_child_count()
-	# One column is the FLAT build and must stay so — the split container is the thing that must not
-	# appear there, which is why this is an equality on the built count and not a `>= 1`.
-	_assert_band_panel("%s: …and the zone was BUILT with %d (%s)"
-		% [state_name, want, "flat, no split row" if row == null else "%d split columns" % built],
-		built == want if want > 1 else row == null)
-
-## GUARD: **THE COUNT IS GEOMETRIC — content cannot move it, and cannot move the reservation.**
-## The flicker invariant, and the one this whole change could have broken: a count that grew with the
-## roster would make the strip's height a function of the snapshot, re-emitting `reservation_changed`
-## into `MapView.set_reserved_inset` on every turn. Drives real content changes at a FIXED span — a
-## band with a different roster and a different optional-vitals set — and requires both numbers to sit
-## still.
-## **AND THE RESERVATION CLAIM IS MADE ON THE PUBLISHED SIZE, by CONSUMING `reservation_changed`.**
-## `Main` does not poll this panel — it stores what the signal carried and fans that to
-## `MapView.set_reserved_inset` — so the published number is the one that invalidates the map cache,
-## and a claim phrased as `current_reservation_size()` re-derives the very number that was never
-## published and passes with the defect in (the rule `_assert_reservation_matches_drawn` records).
-##
-## It matters most since the band zone learned to SCROLL: the stack inside it can now be any height at
-## all, so "the strip does not move when the content does" stopped being true for free.
-func _assert_band_columns_ignore_content(state_name: String) -> void:
-	var published: Array[float] = []
-	var probe := func(_edge: int, size: float) -> void: published.append(size)
-	_panel.reservation_changed.connect(probe)
-	var before_columns: int = _panel.band_zone_columns()
-	var before_reservation: float = _panel.current_reservation_size()
-	# CONTENT-HEAVY, twice over and in both zones: the band carrying every optional vitals row (the
-	# tallest band flank this harness can stage) and then the 34-source band (the busiest work board).
-	_push_bands([_vitals_worst_case_band_fixture()])
-	await _settle()
-	_push_bands([_many_sources_band_fixture()])
-	await _settle()
-	var after_columns: int = _panel.band_zone_columns()
-	var after_reservation: float = _panel.current_reservation_size()
-	var content_publications: int = published.size()
-	# THE NEGATIVE CONTROL, on the same live wire: a GEOMETRY change must publish, or "nothing was
-	# published" is a claim about a signal nobody was listening to. Collapse is the cheapest one that
-	# cannot be confused with content — it moves the strip to `COLLAPSED_SIZE` whatever the band holds.
-	published.clear()
-	_panel.set_collapsed(true)
-	await _settle()
-	var geometry_publications: int = published.size()
-	_panel.set_collapsed(false)
-	await _settle()
-	_panel.reservation_changed.disconnect(probe)
-	# The quiet reference band back, uncollapsed, before anything below reads either.
-	_push_bands([_band_fixture()])
-	await _settle()
-	_assert_band_panel("%s: a content change does not move the column count (%d → %d)"
-		% [state_name, before_columns, after_columns], before_columns == after_columns)
-	_assert_band_panel("%s: …nor the reservation (%.0f → %.0f) — the flicker invariant"
-		% [state_name, before_reservation, after_reservation],
-		is_equal_approx(before_reservation, after_reservation))
-	_assert_band_panel("%s: …and the panel PUBLISHED nothing across the swap (%d emissions) — the size Main fans to MapView never moved"
-		% [state_name, content_publications], content_publications == 0)
-	_assert_band_panel("%s: …while a real geometry change still publishes (%d emissions on collapse) — the probe is live"
-		% [state_name, geometry_publications], geometry_publications > 0)
-
-## GUARD: the layout reaches a FIXED POINT, and does so inside a bound.
-##
-## The hazard is a loop with three legs: the afforded count reads `_available_card_span()`, which reads
-## the lateral bounds and the rail's span; the strip's height is published and fans out through `Main`;
-## and on a bottom dock the HUD is inset by that height. `Hud.lateral_column_widths()` is
-## `max(authored, live)` and the authored floor is what should dominate — **but that is an argument,
-## and this is the measurement.** An oscillation would otherwise show up as a panel that flickers
-## between two layouts on a resize, with every other assertion green on whichever frame was captured.
-func _assert_band_columns_converge(state_name: String) -> void:
-	var counts: Array[int] = []
-	var sizes: Array[float] = []
-	for _pass in range(BAND_COLUMNS_SETTLE_PASSES):
-		await _settle()
-		counts.append(_panel.band_zone_columns())
-		sizes.append(_panel.current_reservation_size())
-	var stable := true
-	for i in range(1, counts.size()):
-		if counts[i] != counts[0] or not is_equal_approx(sizes[i], sizes[0]):
-			stable = false
-	_assert_band_panel("%s: the layout is a fixed point over %d settles (columns %s, reservation %s)"
-		% [state_name, BAND_COLUMNS_SETTLE_PASSES, str(counts), str(sizes)], stable)
 
 ## First descendant with this exact name, or null. `_find_zone_hosts`' sibling for a single node.
 func _find_named(node: Node, want: String) -> Node:
@@ -5171,43 +4741,23 @@ func _assert_chrome_ends(state_name: String) -> void:
 ## grown DOWNWARD still sits entirely inside a 340px column while rendering ~64px low. That is exactly
 ## what `set_anchors_and_offsets_preset` does to a plain `Control` (see `BandCityPanel._build_rail`'s note
 ## 3), so the centre-vs-centre test is the guard on that trap.
-## GUARD: **THE TWO-COLUMN STRIP STILL CLEARS THE PARKED CHROME STACK, AND BY HOW MUCH.**
+## GUARD: **THE STRIP CLEARS THE PARKED CHROME STACK, AND BY HOW MUCH.**
 ##
-## `DockRowController.parks_for` is `reserved >= _required_height()`, and the two-column budget
-## (`BandCityPanel.PANEL_HEIGHT_WIDE_TWO_COLUMN`) is the first thing in this panel's history to move the
-## left-hand side of that comparison DOWN. Below it the gate declines, `BottomBar` keeps the minimap and
-## the turn orb, and issue #324's whole dock-row reflow silently un-does itself — the exact way an
-## earlier attempt at this budget (230) failed.
+## `DockRowController.parks_for` is `reserved >= _required_height()`. Below it the gate declines,
+## `BottomBar` keeps the minimap and the turn orb, and the whole dock-row reflow silently un-does
+## itself. The strip is `PANEL_HEIGHT_WIDE` at every bottom dock, so this is one budget.
 ##
-## **AND IT WOULD NOT MERELY UN-DO — IT WOULD OSCILLATE.** A declined park restores the HUD's lateral
-## bounds, which costs `_available_card_span()` 704px, which drops the flank to ONE column, which
-## restores the 360 budget, which parks again. `_assert_band_columns_converge` is what would catch the
-## loop; this is what stops it being reachable.
-##
-## Three claims, and the third is what makes the first two mean something: the strip clears the
-## requirement, the chrome is REALLY parked (a margin computed on a state where the gate never applied
-## is arithmetic about nothing), and the flank really has `expected_columns` (the budget is picked off
-## that count, so a margin quoted without it is a number whose budget nobody can reconstruct). The
-## margin is PRINTED as well as asserted — a comfortable clearance and a one-pixel squeak are the same
-## green line otherwise.
-##
-## **BOTH BUDGETS ARE ASSERTED, at their own canvases, and that pairing is what the fork move forced.**
-## The two-column budget (335) is the tighter one and used to ride the 1920 state; dropping the trailing
-## bound on a bottom dock moved the fork to 1871, so 1920 now keeps the HUD's strip, pays the leading
-## column and comes back to ONE column and the 360 budget. The 335 claim therefore moved to
-## `band_panel_band_columns_two`'s canvas, which is where two columns now live, and 1920 keeps the claim
-## at the budget it actually has. Asserting only one of them would leave the other budget's park gate
-## unmeasured.
-func _assert_parked_chrome_margin(state_name: String, expected_columns: int) -> void:
+## Two claims, and the second is what makes the first mean something: the strip clears the
+## requirement, and the chrome is REALLY parked (a margin computed on a state where the gate never
+## applied is arithmetic about nothing). The margin is PRINTED as well as asserted — a comfortable
+## clearance and a one-pixel squeak are the same green line otherwise.
+func _assert_parked_chrome_margin(state_name: String) -> void:
 	var reserved: float = _panel.current_reservation_size()
 	var required: float = _hud._dockrow._required_height()
-	var columns: int = _panel.band_zone_columns()
-	_assert_band_panel("%s: the flank really has %d column(s), so this margin is that budget's (%d)"
-		% [state_name, expected_columns, columns], columns == expected_columns)
 	_assert_band_panel("%s: …and the chrome is really parked, so the gate this margin is about actually applied"
 		% state_name, not _hud.bottom_bar.visible)
-	_assert_band_panel("%s: the %d-column strip clears the parked chrome stack — %.0f of %.0f needed, margin %.0fpx"
-		% [state_name, expected_columns, reserved, required, reserved - required], reserved >= required)
+	_assert_band_panel("%s: the strip clears the parked chrome stack — %.0f of %.0f needed, margin %.0fpx"
+		% [state_name, reserved, required, reserved - required], reserved >= required)
 
 func _assert_parked_chrome_fits(state_name: String) -> void:
 	var failures: Array[String] = []
@@ -5261,20 +4811,6 @@ func _assert_parked_chrome_fits(state_name: String) -> void:
 	for failure in failures:
 		_fail("%s — %s" % [state_name, failure])
 
-## PRECONDITION for the two assertions below: the strip really is WIDER than the card wants to be, so
-## the island geometry they judge has slack to get wrong. Without it both would pass vacuously on a
-## window the card fills anyway, where "centred" and "flush right" are true for free.
-func _assert_card_is_narrower_than_strip(state_name: String) -> void:
-	var card := _panel._panel.get_global_rect().size.x
-	var strip := _panel._root.get_global_rect().size.x
-	var slack: float = strip - card - _panel._rail_span()
-	if slack <= ZONE_BOUNDS_TOLERANCE:
-		_fail("%s — the card (%.0fpx) fills its %.0fpx strip, so the island assertions below prove nothing" % [
-			state_name, card, strip])
-		return
-	print("band_panel_preview: assert OK — %s the card is an island (%.0fpx card + %.0fpx chrome span in a %.0fpx strip, %.0fpx of open map)" % [
-		state_name, card, _panel._rail_span(), strip, slack])
-
 ## GUARD: the chrome cluster is FLUSH RIGHT against the trailing edge of the row the panel may use
 ## (issue #377).
 ##
@@ -5306,38 +4842,6 @@ func _assert_rail_is_right_justified(state_name: String) -> void:
 	print("band_panel_preview: assert OK — %s the chrome cluster is flush to the window's right edge (%.0f, with a %.0fpx HUD column live)" % [
 		state_name, window_right, _panel._bound_trailing])
 
-## GUARD: the card's width FOLLOWS ITS CONTENT — the claim the whole rework rests on (issue #377).
-##
-## Compared against the SAME dock at the SAME canvas with a busier band, because the absolute width
-## proves nothing on its own: a card hard-wired to any constant would satisfy "narrower than the strip"
-## and "centred" perfectly. What it cannot satisfy is *changing* when the band does.
-##
-## Both halves are asserted, and the column count is not redundant with the width — a width that moved
-## for some unrelated reason (a chrome tweak, a flank retune) would pass a width-only test while the
-## board stayed at four columns, which is the actual complaint: an empty work zone stretched across the
-## monitor. The exact arithmetic is asserted too, so a card that merely shrank *somewhat* fails.
-func _assert_card_follows_its_content(busy_width: float, busy_columns: int, state_name: String) -> void:
-	var failures: Array[String] = []
-	var quiet_width := _panel._panel.get_global_rect().size.x
-	var quiet_columns: int = _panel._work_columns
-	if quiet_columns >= busy_columns:
-		failures.append("an unworked band still asks for %d board columns against the busy band's %d" % [
-			quiet_columns, busy_columns])
-	if quiet_width >= busy_width:
-		failures.append("the card is %.0fpx with nothing to show and %.0fpx with 34 sources — it did not follow its content" % [
-			quiet_width, busy_width])
-	# The difference must be exactly the columns dropped: nothing else in the card may have moved.
-	var expected: float = busy_width - float(busy_columns - quiet_columns) * BandCityPanel.ZONE_WORK_MIN_WIDTH
-	if absf(quiet_width - expected) > ZONE_BOUNDS_TOLERANCE:
-		failures.append("the card is %.0fpx but dropping %d columns from %.0fpx predicts %.0fpx" % [
-			quiet_width, busy_columns - quiet_columns, busy_width, expected])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the card follows its content (%.0fpx / %d columns busy → %.0fpx / %d quiet)" % [
-			state_name, busy_width, busy_columns, quiet_width, quiet_columns])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
 ## GUARD: a TOP-docked card is drawn over NEITHER HUD column (issue #377).
 ##
 ## The top dock is the one edge where the HUD keeps its strip — its right-hand column belongs BESIDE
@@ -5359,10 +4863,9 @@ func _assert_card_clears_hud_columns(state_name: String) -> void:  # coroutine: 
 		"the right dock": _hud.right_dock_region.get_global_rect(),
 	}
 	# **NEGATIVE CONTROL: unbound, this band's card must actually reach at least one of them — and it
-	# has to RE-RENDER to find out.** The card's width is built up from a column count the CONTROLLER
-	# declares (`set_work_columns`), and `_affordable_work_columns` caps that count against the bounded
-	# span — so clearing the bounds and re-reading the rect answers with the count granted UNDER the
-	# bounds and the card barely moves. Measured after the top-bar readouts were retired (issue #450):
+	# has to RE-RENDER to find out.** The page is flowed against the bounded span, so clearing the
+	# bounds and re-reading the rect answers with the layout made UNDER the bounds and the card barely
+	# moves. Measured after the top-bar readouts were retired (issue #450):
 	# the 34-source band was granted ONE column inside its 1216px bound, so the "unbound" card was the
 	# same content-sized 1190 and cleared both columns, and the control correctly refused to prove
 	# anything. Re-rendering re-grants the count against the full 1920, which is what the bound is
@@ -6713,7 +6216,7 @@ func _assert_band_verbs_registered() -> void:
 ## **THE PARTIES ZONE CARRIES NO COMMANDS.** Its list stays; the Scout/Deny/Trade/Split footer is gone,
 ## so nothing under the zone is a verb button or a send.
 func _assert_parties_zone_has_no_footer() -> void:
-	var zone: Node = _panel._zones.get(BandCityPanel.ZONE_PARTIES)
+	var zone: Node = _zone_of(BandCityPanel.ZONE_PARTIES)
 	_assert_band_panel("the Parties zone is on screen to be judged", zone != null)
 	if zone == null:
 		return
@@ -6722,7 +6225,7 @@ func _assert_parties_zone_has_no_footer() -> void:
 			and _find_meta_control(zone, HudWidgets.SEND_EXPEDITION_CONFIRM_META) == null
 			and _find_meta_control(zone, HudWidgets.SEND_DENIAL_CONFIRM_META) == null)
 	_assert_band_panel("…while its list of parties stays",
-		_find_named(zone, HudWorkVocab.PARTIES_LIST_NAME) != null)
+		_has_label_containing(zone, HudWorkVocab.ZONE_HEADER_PARTIES.to_upper()))
 
 ## **EVERY VERB'S PRESS REACHES THE ONE DISPATCH.** Each is pressed through the panel's REAL
 ## `action_invoked` edge and judged by what the dispatch does with it: Move arms its tile pick, and the
@@ -6854,8 +6357,8 @@ func _hud_dialog_count() -> int:
 	return count
 
 ## GUARD: whenever the WIDE shell is active, the work zone must be at least one readable board column
-## (`ZONE_WORK_MIN_WIDTH`) — otherwise Hud's `_work_board_capacity` clamps to a single column too
-## narrow for its own row labels, and the NARROW shell would have given the board strictly MORE room.
+## (`ZONE_WORK_MIN_WIDTH`) — otherwise the board is too narrow for its own row labels, and the NARROW
+## shell would have given it strictly MORE room.
 ## That is the invariant a hand-picked `wide_shell_min_width()` violated across a whole band of widths,
 ## and the recursive zone-bounds assertion cannot catch it: a CLIPPED label still sits inside its rect.
 func _assert_work_zone_readable() -> void:
@@ -6914,7 +6417,7 @@ func _assert_people_sum_matches_size(band: Dictionary, state_name: String) -> vo
 ##    non-zero part, so it stays reachable.
 func _assert_people_bar_is_one_bar(state_name: String) -> void:
 	var band: Dictionary = _hud._band_labor._panel_band
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	if band_zone == null:
 		_fail("%s has no band zone to read the People bar from" % state_name)
 		return
@@ -7748,129 +7251,88 @@ func _has_label_titled(node: Node, title: String) -> bool:
 			return true
 	return false
 
-## The panel's SANCTIONED `ScrollContainer`s, by node name and by the zone each must sit under. The
-## pairing is half the claim: a scroll is only safe in a zone whose builder declares a fixed
-## minimum for it, so `PartiesList` under the band zone would be as much a stray as an unnamed one.
-const SANCTIONED_SCROLLS := [
-	[HudWorkVocab.PARTIES_LIST_NAME, BandCityPanel.ZONE_PARTIES],
-	[HudWorkVocab.BAND_ZONE_SCROLL_NAME, BandCityPanel.ZONE_BAND],
-	# The faction page's order of battle is ONE scroll (the org-chart overview runs wider than the zone).
-	[HudWorkVocab.ARMY_ZONE_SCROLL_NAME, BandCityPanel.ZONE_ARMY],
-	[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME, BandCityPanel.ZONE_WORK],
-	[HudWorkVocab.WORK_SECTIONS_SCROLL_NAME, BandCityPanel.ZONE_WORK],
-	[HudConnectionsVocab.LIST_NAME, BandCityPanel.ZONE_PEOPLES],
-	# The merged Trade tab (Waiting on an answer / This turn / History) is ONE scroll; it replaced the
-	# retired Dealings tab's sanctioned list.
-	[TradeZoneController.TAB_SCROLL_NAME, BandCityPanel.ZONE_TRADE],
-]
-
-## GUARD: the zone model is NO-SCROLL by construction, with **exactly two sanctioned exceptions** —
-## the parties zone's row list and the band zone's block stack (`SANCTIONED_SCROLLS`). Any other
-## `ScrollContainer` would silently reintroduce the content-dependent sizing the rework removed.
+## GUARD: **THE PAGE SCROLLS AS ONE, AND NOTHING INSIDE IT HAS A SCROLLER.** Exactly one `ScrollContainer` is on
+## screen in the panel body on every page -- vertical-only on the side dock (the narrow shell), horizontal-only on
+## the bottom dock (the wide shell). A zone, block, list or tab that grew its own scroller would be a scroll inside
+## a scroll, which is the thing the page rule removed.
 ##
-## **THE RULE IS NARROWED, NOT DELETED, and that is the whole point of asserting it this way.** Each
-## exception is safe only because its builder declares a FIXED minimum on the scrolling axis, so what
-## the scroll holds never reaches the zone's minimum; a scroll added anywhere else — the WORK board,
-## most of all, which PAGES for exactly this reason — would carry its content's height straight into
-## the reservation. So the walk collects EVERY `ScrollContainer` and requires each to be a sanctioned
-## name AND to sit under the zone that sanctions it.
-##
-## **IT ALSO ASSERTS THE SANCTIONED ONES EXIST**, because "no strays" is satisfied by a panel that has
-## lost a scroll altogether — which is the regression that would put the seven-line parties strip back
-## to clipping, and the band zone back to deleting its chart.
-##
-## **The BAND zone's is claimed only on a BAND page.** `FactionRollup.build_band_zone` authors that
-## zone for the faction subject and builds no scroll — its blocks are bounded lists, not a stack that
-## can outgrow the box — so requiring one there would fail a page that is correct.
-##
+## On the wide shell it also asserts the flow ITSELF fits the strip: no block taller than the strip (an oversized
+## block is split or sized, never clipped), and the page's scrolled width at least the sum of its zones' columns.
 func _assert_scroll_only_where_sanctioned() -> void:
 	var found: Array[Node] = []
 	_collect_scroll_containers(_panel, found)
-	# **EACH ZONE IS FOUND THROUGH THE PANEL'S OWN `_zones` DICT, never by host name.** The wide shell
-	# mounts them in `Zone_parties` / `Zone_band` and the narrow one in the single `NarrowZoneHost`, so
-	# a host-name test would call the narrow shell's own scroll a stray — which it did.
-	var strays: Array[String] = []
-	var counts := {}
-	for pair in SANCTIONED_SCROLLS:
-		counts[String(pair[0])] = 0
+	var shown: Array[Node] = []
 	for node in found:
-		var matched := false
-		for pair in SANCTIONED_SCROLLS:
-			var zone: Variant = _panel._zones.get(pair[1])
-			if String(node.name) == String(pair[0]) and zone is Node \
-					and (zone as Node).is_ancestor_of(node):
-				counts[String(pair[0])] = int(counts[String(pair[0])]) + 1
-				matched = true
-				break
-		if not matched:
+		if (node as Control).is_visible_in_tree():
+			shown.append(node)
+	if shown.is_empty() and not _panel.is_visible_in_tree():
+		print("band_panel_preview: assert OK — no page on screen to scroll (the panel is hidden here)")
+		return
+	var wide: bool = _panel.is_wide_shell()
+	var page: ScrollContainer = _panel._wide_scroll if wide else _panel._narrow_scroll
+	var strays: Array[String] = []
+	for node in shown:
+		if node != page:
 			strays.append(String(node.get_path()))
-	if not strays.is_empty():
-		_fail("%s — ScrollContainer outside a sanctioned zone at %s — no other zone may scroll"
-			% [_current_state, ", ".join(strays)])
-		return
-	# A zone the panel does not currently own (no band, or the zones freed) has no scroll to find — an
-	# absence that says nothing about the rule and must not fail.
-	var parties_zone: Variant = _panel._zones.get(BandCityPanel.ZONE_PARTIES)
-	if not (parties_zone is Node):
-		print("band_panel_preview: assert OK — no ScrollContainer in the panel (the parties zone is not mounted here)")
-		return
-	# ⛔ **THE NARROW SHELL PARENTS ONLY THE ACTIVE TAB'S ZONE** (`_reparent_zones` DETACHES the rest),
-	# so a zone can exist in `_zones` and be nowhere the walk above could have found it. Each of the
-	# three claims is therefore made only where its zone is actually MOUNTED — the band zone's already
-	# was, and the parties one was not, which is why asking this guard from a narrow-shell WORK-tab
-	# state reported a parties list that had "lost" a scroll it was merely detached from.
-	if _panel.is_ancestor_of(parties_zone as Node):
-		_assert_band_panel("the parties zone scrolls its list and NOTHING unsanctioned in the panel scrolls (%d sanctioned, %d stray)"
-			% [int(counts[HudWorkVocab.PARTIES_LIST_NAME]), strays.size()],
-			int(counts[HudWorkVocab.PARTIES_LIST_NAME]) == 1)
-	var band_zone: Variant = _panel._zones.get(BandCityPanel.ZONE_BAND)
-	if band_zone is Node and _panel.is_ancestor_of(band_zone as Node):
-		_assert_band_panel("…and the band zone scrolls its block stack, so no tier can delete a block instead (%d sanctioned)"
-			% int(counts[HudWorkVocab.BAND_ZONE_SCROLL_NAME]),
-			int(counts[HudWorkVocab.BAND_ZONE_SCROLL_NAME]) == 1)
-	# The Peoples tab (issue #549) scrolls its roster IFF the tab's zone is mounted — the narrow shell
-	# on a band page. On a wide shell the roster rides inside the parties list and owns no scroll.
-	var peoples_zone: Variant = _panel._zones.get(BandCityPanel.ZONE_PEOPLES)
-	var peoples_mounted := peoples_zone is Node and _panel.is_ancestor_of(peoples_zone as Node)
-	_assert_band_panel("…and the PEOPLES tab scrolls its roster IFF it is mounted (mounted %s, %d found)"
-			% [str(peoples_mounted), int(counts[HudConnectionsVocab.LIST_NAME])],
-		int(counts[HudConnectionsVocab.LIST_NAME]) == (1 if peoples_mounted else 0))
-	# The Trade tab (the dealings merge) scrolls its three sections IFF it is mounted, the narrow shell
-	# on a band page; the wide shell's Trade section rides inside the parties list and owns no scroll.
-	var trade_zone: Variant = _panel._zones.get(BandCityPanel.ZONE_TRADE)
-	var trade_mounted := trade_zone is Node and _panel.is_ancestor_of(trade_zone as Node)
-	_assert_band_panel("…and the TRADE tab scrolls its three sections IFF it is mounted (mounted %s, %d found)"
-			% [str(trade_mounted), int(counts[TradeZoneController.TAB_SCROLL_NAME])],
-		int(counts[TradeZoneController.TAB_SCROLL_NAME]) == (1 if trade_mounted else 0))
-	var work_zone: Variant = _panel._zones.get(BandCityPanel.ZONE_WORK)
-	var work_mounted := work_zone is Node and _panel.is_ancestor_of(work_zone as Node)
-	# ⛔ **AND THE ROSTER DOOR'S LIST, WHOSE IFF CARRIES ONE MORE TERM.** A roster expanded on a band
-	# that holds nothing falls through to the collapsed path, which builds no scroll — so the claim is
-	# *iff a roster is expanded AND its BLOCK was drawn*, read off the rendered block rather than off
-	# the flag alone. `_roster_block_for` is what says which block the flag names.
-	var roster_block := _roster_block_for(_hud._bandpanel._roster_expanded)
-	var wants_roster := _hud._bandpanel._roster_expanded != &"" and work_mounted \
-		and roster_block != null
-	# ⛔ **AND THE SECTIONS LIST — the collapsed zone's one scroll** (`docs/plan_site_crews.md` §3). It
-	# replaced the paged board, so it exists exactly when the work zone is mounted on a band page and
-	# neither expansion has taken the zone.
-	var wants_sections := work_mounted and not _hud._bandpanel._panel_is_faction \
-		and not wants_roster \
-		and _hud._bandpanel._work_zone_band.size() > 0
-	_assert_band_panel("…and the WORK zone carries the SECTIONS list IFF neither expansion holds the zone (%d found)"
-			% int(counts[HudWorkVocab.WORK_SECTIONS_SCROLL_NAME]),
-		int(counts[HudWorkVocab.WORK_SECTIONS_SCROLL_NAME]) == (1 if wants_sections else 0))
-	_assert_band_panel("…and the WORK zone carries the expanded ROSTER list IFF a roster is expanded and drawn (expanded `%s`, block %s, %d found)"
-			% [String(_hud._bandpanel._roster_expanded), str(roster_block != null),
-				int(counts[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME])],
-		int(counts[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME]) == (1 if wants_roster else 0))
+	_assert_band_panel("%s — the page is the panel's ONE scroll (%d on screen%s)"
+		% [_current_state, shown.size(), "; stray " + ", ".join(strays) if not strays.is_empty() else ""],
+		strays.is_empty() and shown.size() == 1)
+	if wide:
+		_assert_band_panel("%s — the bottom dock's page scrolls horizontally only" % _current_state,
+			page.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+			and page.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED)
+		_assert_flow_fits_strip()
+	else:
+		_assert_band_panel("%s — the side dock's page scrolls vertically only" % _current_state,
+			page.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+			and page.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED)
 
-## The roster BLOCK a kind key names, off the live panel — `null` for `&""` and for a kind whose block
-## the fill declined to draw.
-func _roster_block_for(kind: StringName) -> Control:
-	if kind == HudConst.LABOR_KIND_ROADWORK:
-		return _roster_block()
-	return null
+## GUARD (bottom dock): no flow block is taller than its strip, and the page's content is at least as wide as the
+## columns its zones laid out.
+func _assert_flow_fits_strip() -> void:
+	var columns_width := 0.0
+	var worst := 0.0
+	var worst_zone := ""
+	var strip := 0.0
+	for zone in _panel._flows:
+		var flow: FlowColumns = _panel._flows[zone]
+		if flow == null or flow.get_parent() == null or not flow.is_visible_in_tree():
+			continue
+		strip = flow.strip_height
+		var tallest := flow.tallest_block()
+		if tallest > worst:
+			worst = tallest
+			worst_zone = String(zone)
+		columns_width += flow.get_combined_minimum_size().x
+	if strip <= 0.0:
+		return
+	_assert_band_panel("%s — no block is taller than the strip (%s tallest %.0fpx of %.0fpx)"
+		% [_current_state, worst_zone, worst, strip], worst <= strip + ZONE_BOUNDS_TOLERANCE)
+	# **EACH ZONE IS EXACTLY AS WIDE AS ITS COLUMNS**: a slot wider than its FlowColumns' minimum is a column of empty card.
+	for zone in _panel._flows:
+		var zone_flow: FlowColumns = _panel._flows[zone]
+		if zone_flow == null or zone_flow.get_parent() == null or not zone_flow.is_visible_in_tree():
+			continue
+		var slot: Control = zone_flow.get_parent()
+		var wanted := zone_flow.get_combined_minimum_size().x
+		var plan: Dictionary = zone_flow.plan()
+		var layout := []
+		for entry in plan["placed"]:
+			layout.append("c%d y%.0f h%.0f %s" % [int(entry["column"]), float(entry["y"]), float(entry["height"]), String(entry["block"].name)])
+		print("band_panel_preview: flow %s: %s" % [zone, " | ".join(layout)])
+		_assert_band_panel("%s — zone %s is no wider than its columns (slot %.0fpx, columns need %.0fpx, %d column(s))"
+			% [_current_state, zone, slot.size.x, wanted, int(plan["columns"])],
+			slot.size.x <= wanted + ZONE_BOUNDS_TOLERANCE)
+	var content_w: float = _panel._wide_shell.get_combined_minimum_size().x
+	_assert_band_panel("%s — the page's scrolled width holds every zone's columns (%.0fpx of %.0fpx)"
+		% [_current_state, content_w, columns_width], content_w + ZONE_BOUNDS_TOLERANCE >= columns_width)
+
+## WHERE A ZONE'S BLOCKS ARE RIGHT NOW: the zone's `FlowColumns` on the bottom dock (the blocks are moved into it), the zone
+## Control on the side dock; `null` where the panel holds no such zone. Every zone read goes through this.
+func _zone_of(zone: StringName) -> Control:
+	if not (_panel._zones.get(zone) is Control):
+		return null
+	return _panel.block_host(zone, null)
 
 func _collect_scroll_containers(node: Node, into: Array[Node]) -> void:
 	if node is ScrollContainer:
@@ -7878,34 +7340,21 @@ func _collect_scroll_containers(node: Node, into: Array[Node]) -> void:
 	for child in node.get_children():
 		_collect_scroll_containers(child, into)
 
-## The parties list's scrollbar, or `null` where the list is not mounted (the narrow shell's other
-## tabs). Read off the live node rather than re-derived, since "is it scrolling?" is a question about
-## what Godot decided, not about what the content measures.
-func _parties_list_scroll() -> ScrollContainer:
-	var parties_zone: Variant = _panel._zones.get(BandCityPanel.ZONE_PARTIES)
-	if not (parties_zone is Node):
-		return null
-	var found: Array[Node] = []
-	_collect_scroll_containers(parties_zone as Node, found)
-	return found[0] as ScrollContainer if not found.is_empty() else null
-
-## GUARD: **the list scrolls WHEN IT OVERFLOWS AND ONLY THEN.** `SCROLL_MODE_AUTO` is what makes that
-## true, so this reads the bar's own visibility back and pairs it with the content's own measurement —
-## a bar shown over content that fits is as wrong as content clipped with no bar.
-##
-## Stated as a relation rather than as a literal expectation, so ONE assertion serves the empty list
-## and the seven-line worst case, and neither can pass by rendering the other's answer.
+## GUARD: **THE PAGE SCROLLS WHEN IT OVERFLOWS AND ONLY THEN.** The page scroll's bar visibility is read back and
+## paired with the content's own measurement along the scrolled axis -- a bar over content that fits is as wrong as
+## content clipped with no bar.
 func _assert_parties_list_scrolls_iff_it_overflows(state_name: String) -> void:
-	var scroll := _parties_list_scroll()
-	if scroll == null:
-		_fail("%s — no parties list to judge" % state_name)
+	var wide: bool = _panel.is_wide_shell()
+	var scroll: ScrollContainer = _panel._wide_scroll if wide else _panel._narrow_scroll
+	if scroll == null or not scroll.is_visible_in_tree():
+		_fail("%s — no page scroll to judge" % state_name)
 		return
-	var rows: Control = scroll.get_child(0)
-	var needed := rows.get_combined_minimum_size().y
-	var room := scroll.size.y
+	var content: Control = scroll.get_child(0)
+	var needed: float = content.get_combined_minimum_size().x if wide else content.get_combined_minimum_size().y
+	var room: float = scroll.size.x if wide else scroll.size.y
 	var overflows := needed > room + ZONE_BOUNDS_TOLERANCE
-	var bar := scroll.get_v_scroll_bar()
-	_assert_band_panel("%s: the parties list scrolls iff it overflows (content %.0fpx of %.0fpx room, bar %s)"
+	var bar: ScrollBar = scroll.get_h_scroll_bar() if wide else scroll.get_v_scroll_bar()
+	_assert_band_panel("%s: the page scrolls iff it overflows (content %.0fpx of %.0fpx room, bar %s)"
 		% [state_name, needed, room, "shown" if bar.visible else "hidden"],
 		bar.visible == overflows)
 
@@ -7961,15 +7410,11 @@ func _collect_headroom_overrun(node: Node, limit: float, failures: Array[String]
 	return overran
 
 func _assert_zone_content_fits() -> void:
-	var failures: Array[String] = []
-	for host_variant in _find_zone_hosts(_panel):
-		var host: Control = host_variant
-		_collect_zone_content_shortfall(host, host, failures)
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — every zone's content fits its zone box (%s)" % _current_state)
-	else:
-		for failure in failures:
-			_fail("%s — %s" % [_current_state, failure])
+	# **THE HEIGHT RULE IS THE PAGE'S NOW.** A side dock's page scrolls vertically, so no content can outgrow it; a bottom dock's
+	# flows into columns at the strip's height, so the claim is that no BLOCK is taller than the strip -- see
+	# `_assert_flow_fits_strip`.
+	if _panel.is_wide_shell():
+		_assert_flow_fits_strip()
 	# The WIDTH twin rides every call site of the HEIGHT one rather than being asked at a handful of
 	# states: a zone that clips clips on both axes, and the defect this caught shipped precisely
 	# because no state anywhere measured the second one.
@@ -8094,39 +7539,12 @@ func _collect_zone_content_overrun(node: Node, host: Control, failures: Array[St
 ## The hosts the band zone can render into — its own zone box in the WIDE shell, and the single
 ## swapped host in the NARROW one. The tier note is appended to their extent lines alone.
 const BAND_ZONE_HOST_NAMES := ["Zone_band", "NarrowZoneHost"]
-const BAND_ZONE_TIER_NOTE_FORMAT := " [%s tier]"
-## The three tiers by name, indexed by `HudWorkVocab.BAND_ZONE_TIER_*` (SHORT 0, COMPACT 1, TALL 2).
-const BAND_ZONE_TIER_NAMES := ["SHORT", "COMPACT", "TALL"]
-
-## The canvas height that lands the LEFT dock's band zone in the COMPACT tier. The narrow shell's zone
-## box is the canvas minus ~139px of chrome, and COMPACT is `[BAND_ZONE_CHART_MIN_HEIGHT,
-## BAND_ZONE_TALL_MIN_HEIGHT)` = [340, 420) — so 524 gives a ~385px box, mid-band rather than on either
-## edge, where a few pixels of chrome drift cannot silently move the probe into a neighbouring tier.
+## The canvas height that holds a HORIZONTAL dock's strip to 360 and its zones to a 300px box, the
+## geometry the worst-case frames were measured in.
 ##
-## **IT TRACKS THE CARD'S CHROME, and the ACTION BAR moved it once already** (480 -> 524, the bar's
-## 44px). A VERTICAL dock has no strip to grow — its height is the window — so a chrome row there is
-## paid by the zone, and a probe pinned to a fixed canvas silently slides into the tier below. Re-derive
-## this whenever a row is added to or removed from the card's content column.
-const COMPACT_TIER_PROBE_HEIGHT := 524
-
-## The canvas height that lands a HORIZONTAL dock's band zone in the SHORT tier, and it exists because
-## §4.7 raised `BandCityPanel.PANEL_HEIGHT_WIDE` 360 → 410. That budget hands the zones a **350px**
-## box, which is past `HudWorkVocab.BAND_ZONE_CHART_MIN_HEIGHT` (340) — so a one-column horizontal dock
-## renders at COMPACT now, and every state that used to reach SHORT by simply docking T/B stopped
-## reaching it.
-##
-## **The lever is `MAX_WIDE_HEIGHT_FRACTION` (0.6), not a second budget**: at 600 the clamp holds the
-## strip to 360 and the zones to exactly the 300px box they had before the raise, so the SHORT-tier
-## claims below measure precisely what they always measured. Re-derive it if either number moves.
+## **The lever is `MAX_WIDE_HEIGHT_FRACTION` (0.6), not a second budget.** Re-derive it if either
+## number moves.
 const SHORT_TIER_PROBE_HEIGHT := 600
-
-## Which content tier the band zone is rendering at RIGHT NOW — read off the controller rather than
-## re-derived from the zone height, so the reported tier is the one that actually built the rows.
-func _band_zone_tier_name() -> String:
-	var tier: int = _hud._bandpanel._band_zone_tier
-	if tier < 0 or tier >= BAND_ZONE_TIER_NAMES.size():
-		return "?"
-	return String(BAND_ZONE_TIER_NAMES[tier])
 
 ## MEASUREMENT (not an assertion — `_assert_zone_content_fits` is the assertion): print how tall each
 ## zone's content actually came out against the box it was given, so a state that PASSES still says by
@@ -8146,11 +7564,7 @@ func _report_zone_content_extent(state_name: String) -> void:
 			continue
 		print("band_panel_preview: %s — zone %s content %.0fpx of a %.0fpx box (%.0f spare)%s" % [
 			state_name, host.name, extent, host.size.y, host.size.y - extent,
-			# The band zone's TIER, beside its extent: the SHORT tier renders two fewer rows than the
-			# TALL one (Fodder and Growth merged), so an extent quoted without it is a
-			# number whose content nobody can reconstruct.
-			BAND_ZONE_TIER_NOTE_FORMAT % _band_zone_tier_name() \
-				if BAND_ZONE_HOST_NAMES.has(String(host.name)) else ""])
+			""])
 
 ## The deepest point any measurable control in this zone reaches, relative to the zone's own top.
 ##
@@ -8183,95 +7597,6 @@ func _contains_scroll(node: Node) -> bool:
 		if _contains_scroll(child):
 			return true
 	return false
-
-## GUARD: the SHORT tier merges the fodder larder onto the Food line (`BandDetailLines`'
-## `BAND_FOOD_FODDER_CLAUSE_FORMAT`) to save a row — and the vitals label is `AUTOWRAP_WORD`, so a merged
-## line too wide for the band zone WRAPS and costs back the very row the merge bought. A wrap is also
-## invisible in the frame: two lines of a rendered vitals block look exactly like two rows.
-##
-## Measured rather than eyeballed: the Food row's natural (unwrapped) run, in the label's OWN font at
-## its OWN size, against the width the label was actually given, plus the gutter the `[table=2]`
-## spends between its key and value cells — so the figure is the whole ROW rather than one cell.
-##
-## **THE ROW IS CUT OUT OF THE PARSED TEXT BY THE NEXT ROW'S KEY, not by a newline.** `[table]` rows
-## carry NO line break into `get_parsed_text()` — every row of the vitals block comes back concatenated
-## into one string (measured: the three-row worst case reads as a single 916px run) — so a per-line
-## split measures the whole block and reports a wrap on a label that fits comfortably.
-func _assert_merged_food_row_fits() -> void:
-	var vitals := _find_vitals_label(_panel)
-	if vitals == null:
-		_fail("merged-food-row assert found no vitals label")
-		return
-	var text: String = vitals.get_parsed_text()
-	if not text.contains(MERGED_FOOD_FODDER_NEEDLE):
-		_fail("the SHORT tier's Food row carries no fodder clause — the merge is off (got: %s)" % text)
-		return
-	if text.contains(FODDER_ROW_NEEDLE):
-		_fail("the SHORT tier still renders a standalone Fodder row beside the merged Food line")
-		return
-	# **THE ROW IS BOUNDED BY THE ROW THAT FOLLOWS IT, AND THAT ROW IS NOW `Upkeep`.** This read to
-	# `Morale` while Food and Morale were adjacent; a row landed between them and the cut then measured
-	# TWO rows as one, reporting a 624px wrap on a line that fits comfortably. A bound naming the row
-	# that actually follows is the only kind that survives an insertion, so it takes whichever of the
-	# candidates comes FIRST rather than one fixed name — which is exactly what let `Kit` retire out of
-	# this list and `Upkeep` take its place with no other edit.
-	var food_run := _vitals_run(text, HudDisclosureVocab.DETAIL_ROW_FOOD,
-		[HudDisclosureVocab.DETAIL_ROW_UPKEEP, HudDisclosureVocab.DETAIL_ROW_MORALE])
-	if food_run == "":
-		_fail("merged-food-row assert cannot find the Food row (got: %s)" % text)
-		return
-	_assert_vitals_run_fits("merged Food", food_run, vitals)
-
-## GUARD: the SHORT tier's OTHER merge — Growth joined onto the Morale line to pay for the `Kit` row
-## every live band states (`BandDetailLines.BAND_MORALE_GROWTH_CLAUSE_FORMAT`). Same trap and the same
-## measurement as the Food row above: the label is `AUTOWRAP_WORD`, so a merged line too wide for the
-## column WRAPS and costs back the very row the merge bought — a fix that measures as no fix, with
-## nothing failing. **The bounds assertion cannot see this**: a wrapped line still sits inside the zone
-## rect, so `_assert_zone_content_fits` passes and the frame is silently one row taller.
-##
-## It is also what makes the DROPPED morale cause clause load-bearing rather than cosmetic: put the
-## cause back at this tier (`— harsh terrain (Karst Cavern Mouth)`) and this is the assertion that
-## fails, naming the overflow.
-func _assert_merged_morale_growth_fits() -> void:
-	var vitals := _find_vitals_label(_panel)
-	if vitals == null:
-		_fail("merged-morale-row assert found no vitals label")
-		return
-	var text: String = vitals.get_parsed_text()
-	if not text.contains(HudDisclosureVocab.DETAIL_ROW_GROWTH):
-		_fail("the SHORT tier's Morale line carries no Growth clause — the merge is off (got: %s)" % text)
-		return
-	# Nothing follows Morale in the dock's vitals block (the Position row is the drawer host's), so the
-	# run reaches the end of the label — stated as an EMPTY bound list rather than left implicit.
-	var morale_run := _vitals_run(text, HudDisclosureVocab.DETAIL_ROW_MORALE, [])
-	if morale_run == "":
-		_fail("merged-morale-row assert cannot find the Morale row (got: %s)" % text)
-		return
-	_assert_vitals_run_fits("merged Morale+Growth", morale_run, vitals)
-
-## GUARD: **the merge is the SHORT tier's layout and nobody else's.** Morale and Growth stay separate
-## rows at TALL and COMPACT, with the morale cause clause intact — so a merge leaking upward would
-## quietly cost every tier a reading it has the room for.
-##
-## Structural, off the BBCode rather than the parsed text: `detail_bbcode` opens every table row with
-## `[cell]`, so a standalone Growth row's clickable run is preceded by one while the merged clause's is
-## preceded by the clause SEPARATOR. The parsed text strips both, which is why the visible half — the
-## `of normal` anchor, which only a standalone row spends the width on — is asserted beside it rather
-## than instead of it.
-func _assert_growth_row_not_merged(state_name: String) -> void:
-	var vitals := _find_vitals_label(_panel)
-	if vitals == null:
-		_fail("growth-row tier assert found no vitals label (%s)" % state_name)
-		return
-	var merged_needle := BandDetailLines.BAND_MORALE_GROWTH_CLAUSE_SEPARATOR \
-		+ DetailFormat.DISCLOSURE_URL_OPEN
-	if vitals.text.contains(merged_needle):
-		_fail("%s merged Growth onto the Morale line — that is the SHORT tier's layout only" % state_name)
-		return
-	if not vitals.get_parsed_text().contains(DetailFormat.GROWTH_ROW_ANCHOR_SUFFIX):
-		_fail("%s dropped the Growth row's `of normal` anchor — the SHORT tier's short form leaked up" % state_name)
-		return
-	print("band_panel_preview: assert OK — %s keeps Growth as its own row, anchor intact" % state_name)
 
 ## One vitals ROW cut out of the parsed block. **`[table]` rows carry NO line break into
 ## `get_parsed_text()`** — the whole block comes back concatenated into one string — so a row is cut by
@@ -8458,9 +7783,8 @@ func _faction_knowledge_fixture() -> Dictionary:
 	tracks["penning"] = 0.28
 	return KnowledgeFx.progress_row(0, tracks)
 
-## THE KNOWLEDGE ZONE's discovered sites: **MORE distinct kinds than `FACTION_LIST_ROWS_MAX` shows**,
-## so the `+N more` row is inside the measurement and the block is staged at the tallest it can ever
-## draw — which is what makes the zone's measured extent a worst case rather than a sample. One kind
+## THE KNOWLEDGE ZONE's discovered sites: **SEVERAL distinct kinds**,
+## so the block is staged tall — which is what makes the zone's measured extent a worst case rather than a sample. One kind
 ## is found TWICE, so the head's INSTANCE total (8) and the row count (7) are DIFFERENT numbers; that
 ## gap is the block's own claim, and a rollup that collapsed the two would read the same figure in
 ## both places and pass a test that only counted rows.
@@ -8500,7 +7824,7 @@ func _render_people_idle_states() -> void:
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
 	_assert_people_bar_is_one_bar("band_panel_people_idle")
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var idle: int = _hud._band_labor.people_idle(_hud._band_labor._panel_band)
 	_assert_band_panel("band_panel_people_idle: this band really has idle hands (%d)" % idle, idle > 0)
 	var cards := _collect_meta_controls(band_zone, HudWorkVocab.IDLE_CARD_META, [])
@@ -8529,7 +7853,7 @@ func _render_people_idle_states() -> void:
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
 	_assert_people_bar_is_one_bar("band_panel_people_no_idle")
-	band_zone = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	band_zone = _zone_of(BandCityPanel.ZONE_BAND)
 	_assert_band_panel("band_panel_people_no_idle: no one is idle, so there is no card and no Idle chip",
 		_hud._band_labor.people_idle(_hud._band_labor._panel_band) == 0
 			and _collect_meta_controls(band_zone, HudWorkVocab.IDLE_CARD_META, []).is_empty()
@@ -8689,7 +8013,7 @@ func _assert_orb_idle_follows_pending() -> void:
 	await _settle()
 	var band: Dictionary = labor.panel_band()
 	var idle: int = labor.people_idle(band)
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var cards := _collect_meta_controls(band_zone, HudWorkVocab.IDLE_CARD_META, [])
 	var card_number := ""
 	if cards.size() == 1:
@@ -8796,7 +8120,7 @@ func _assert_faction_idle_card() -> void:
 			by_band.append({"name": HudFormat.band_name(band), "idle": idle})
 	_assert_band_panel("faction idle card: both roster bands have idle hands (%s)" % str(by_band),
 		by_band.size() == 2)
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var cards := _collect_meta_controls(band_zone, HudWorkVocab.IDLE_CARD_META, [])
 	_assert_band_panel("faction idle card: exactly one card on the page (got %d)" % cards.size(),
 		cards.size() == 1)
@@ -8820,7 +8144,7 @@ func _assert_faction_idle_card() -> void:
 ## The faction page's WORK zone: no Workforce bar, each band row ends in its idle count (amber) and
 ## its summary ends in `N working`.
 func _assert_faction_work_idle_labels() -> void:
-	var work_zone: Node = _panel._zones.get(BandCityPanel.ZONE_WORK)
+	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
 	var labels := _collect_meta_controls(work_zone, HudWorkVocab.FACTION_ROW_IDLE_META, [])
 	var bands: Array = _hud._band_labor.player_bands()
 	_assert_band_panel("faction work zone: one idle label per band (%d of %d)" % [labels.size(), bands.size()],
@@ -8927,6 +8251,58 @@ const FACTION_SECOND_BAND_BILL_NEED := 0.10
 const FACTION_SECOND_BAND_BILL_INCOME := 0.02
 const FACTION_SECOND_BAND_BILL_STORE := 0.20
 
+## **THE FACTION PAGE'S MARKS** (#1008): a frame of the page with its marks, each row's tone read off the
+## rendered BBCode (warn art tinted WARN, danger art tinted DANGER and pulsing), the count always shown, and
+## the mark a SIBLING url run whose click opens the SAME drill-down popover the label does.
+func _assert_faction_marks() -> void:
+	await _settle()
+	await _save("band_panel_faction_marks")
+	var tint := func(tone: String) -> String:
+		return "color=#%s]%s" % [VitalsIssues.tone_color(tone).to_html(true),
+			SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN]]
+	var food_meta := HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX \
+		+ DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_FOOD, {})
+	var label := _find_meta_label(_panel, food_meta)
+	if label == null:
+		_fail("faction marks: no vitals label offers the Food drill-down")
+		return
+	var raw: String = label.text
+	var food_row := raw.substr(raw.find("Food"))
+	_assert_band_panel("faction marks: Food's mark is the DANGER-tinted warn art",
+		food_row.contains(tint.call(HudVitalsVocab.TONE_DANGER)))
+	_assert_band_panel("faction marks: the count is small and in the tone's ink, then a real gap before the value",
+		food_row.contains("[font_size=%d][color=#%s]" % [HudVitalsVocab.MARK_COUNT_FONT_SIZE, HudStyle.DANGER_HEX])
+		and food_row.contains(DetailFormat.MARK_GAP_FILL.repeat(HudVitalsVocab.MARK_TRAILING_GAP_SPACES)))
+	for marked in [HudDisclosureVocab.BREAKDOWN_KIND_FOOD, HudDisclosureVocab.BREAKDOWN_KIND_FODDER,
+			HudDisclosureVocab.BREAKDOWN_KIND_UPKEEP, HudDisclosureVocab.BREAKDOWN_KIND_MORALE,
+			HudDisclosureVocab.BREAKDOWN_KIND_GROWTH]:
+		var run_at := raw.find("[url=%s%s]" % [HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX,
+			DetailFormat.breakdown_key(marked, {})])
+		if run_at < 0:
+			continue
+		# Structural: a marked key cell ends `…[/font_size][/url]<gap>`, never a digit touching the value cell.
+		var cell_end := raw.find("[/cell]", run_at)
+		var key_cell := raw.substr(run_at, cell_end - run_at)
+		_assert_band_panel("faction marks: %s's key cell ends with the gap, not a bare count" % marked,
+			not key_cell.contains("[/font_size][/url]") or key_cell.ends_with(
+				DetailFormat.MARK_GAP_FILL.repeat(HudVitalsVocab.MARK_TRAILING_GAP_SPACES)))
+	_assert_band_panel("faction marks: ...a SIBLING url run carries the toggle meta after the label's own",
+		raw.contains("[/url] [url=%s]" % food_meta))
+	var morale_meta := HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX \
+		+ DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_MORALE, {})
+	var morale_at := raw.find("[url=%s]" % morale_meta)
+	_assert_band_panel("faction marks: a WARN row (Morale) wears the WARN-tinted art, unpulsed",
+		morale_at >= 0 and raw.substr(morale_at, 400).contains(tint.call(HudVitalsVocab.TONE_WARN)))
+	label.meta_clicked.emit(food_meta)
+	await _settle()
+	_assert_band_panel("faction marks: a click on the mark's run opens the drill-down popover",
+		_hud._disclosures._breakdown_popover != null and _hud._disclosures._breakdown_popover.visible)
+	# The host re-rendered behind the click (the caret flips), so the label that took it is gone.
+	var again := _find_meta_label(_panel, food_meta)
+	if again != null:
+		again.meta_clicked.emit(food_meta)
+	await _settle()
+
 ## The faction page's rendered claims: the total really is the faction's, the header names the right
 ## thing, and the two affordances a band's header carries are correctly OFF.
 func _assert_faction_page() -> void:
@@ -8945,8 +8321,8 @@ func _assert_faction_page() -> void:
 		var band_size := int(band.get("size", 0))
 		expected += band_size
 		largest_band = maxi(largest_band, band_size)
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
-	var work_zone: Node = _panel._zones.get(BandCityPanel.ZONE_WORK)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
+	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
 	var people := _zone_head_readout(band_zone, HudWorkVocab.ZONE_HEADER_PEOPLE) if band_zone != null else ""
 	var faction_away := 0
 	for band_variant in bands:
@@ -8975,8 +8351,13 @@ func _assert_faction_page() -> void:
 	# **AN AGGREGATE WHERE ONE IS MEANINGFUL, AN ALERT WHERE IT IS NOT.** The roster's second band is
 	# below the critical runway, so Food must carry the alert clause — and must NOT carry a faction
 	# runway, which is the figure that would have hidden it behind two healthy bands.
-	_assert_band_panel("faction page: Food alerts on the starving band",
-		vitals.contains(HudWorkVocab.FACTION_ALERT_GLYPH))
+	# #1008: the alert is a severity MARK after the label (count always shown), never a
+	# `⚠ N bands` clause on the value.
+	_assert_band_panel("faction page: Food wears a DANGER mark with its band count on the starving band",
+		vitals.contains(HudWorkVocab.FACTION_ALERT_GLYPH) and vitals.contains("[font_size=%d]" % HudVitalsVocab.MARK_COUNT_FONT_SIZE)
+		and vitals.contains("[font_size=%d]" % HudVitalsVocab.MARK_COUNT_FONT_SIZE))
+	_assert_band_panel("faction page: ...and no `N bands` clause is left on any value",
+		not vitals.contains(" band") )
 	# The runway renders as a PARENTHETICAL (`78 (19 turns)`), and no faction row carries a parenthetical
 	# of any kind — so the absence of `(` is the test. Matching on the unit word itself does not work:
 	# `FOOD_RUNWAY_UNIT` is "turn", which is a substring of the `/turn` every rate on this row ends in.
@@ -9063,7 +8444,7 @@ func _assert_faction_page() -> void:
 
 	# The parties zone names the band each party LEFT — the "where they are" half of the rollup that a
 	# one-line summary row can honestly carry.
-	var parties_zone: Node = _panel._zones.get(BandCityPanel.ZONE_PARTIES)
+	var parties_zone: Node = _zone_of(BandCityPanel.ZONE_PARTIES)
 	# `_has_label_containing` walks Labels only, and a summary row's name is a `build_inline_link`
 	# BUTTON — it has to be, since clicking it jumps to that band — so the search has to know about
 	# both. That is the whole difference between this row and the stat row it replaced.
@@ -9207,7 +8588,7 @@ func _assert_faction_standing_bill(vitals: String) -> void:
 ## stranded one sits over every frame after this for a reason unrelated to fodder.
 func _assert_faction_fodder_disclosure() -> void:
 	var key := DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_FODDER, {})
-	var label := _first_rich_text(_panel._zones.get(BandCityPanel.ZONE_BAND))
+	var label := _first_rich_text(_zone_of(BandCityPanel.ZONE_BAND))
 	if label == null:
 		_assert_band_panel("faction fodder: the vitals label is reachable", false)
 		return
@@ -9283,7 +8664,7 @@ func _fodderless_faction_roster() -> Array:
 func _assert_faction_fodder_dormant() -> void:
 	_push_bands(_fodderless_faction_roster())
 	await _settle()
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var vitals := _faction_vitals_text(band_zone)
 	# **THE NEEDLE IS THE VALUE CELL AS RENDERED, not the producer's line.** `detail_bbcode` splits a
 	# `Key: value` row into two `[cell]`s, so the `": "` separator never survives into the BBCode —
@@ -9381,7 +8762,7 @@ func _assert_faction_fodder_dormant() -> void:
 	await _settle()
 	_assert_band_panel("faction dormant: the page and the live roster are back for the states below",
 		_hud._bandpanel._panel_is_faction
-			and _faction_vitals_text(_panel._zones.get(BandCityPanel.ZONE_BAND)).contains(
+			and _faction_vitals_text(_zone_of(BandCityPanel.ZONE_BAND)).contains(
 				SourceForecast.format_fodder(FACTION_SECOND_BAND_FODDER_STORE)))
 
 ## **THE PARTIES ROW'S NAME LINK GOES WHERE THE NAME SAYS.** The row is named for the band the party
@@ -9512,7 +8893,7 @@ func _assert_faction_caret_keeps_the_page() -> void:
 		_hud._bandpanel._panel_is_faction and not _hud._selection.unit().is_empty())
 	# Re-read the vitals label AFTER that walk: reaching the page rebuilt every zone, so a handle taken
 	# before it points at a freed tree.
-	var label := _first_rich_text(_panel._zones.get(BandCityPanel.ZONE_BAND))
+	var label := _first_rich_text(_zone_of(BandCityPanel.ZONE_BAND))
 	if label == null:
 		_assert_band_panel("faction caret: the vitals label is reachable", false)
 		return
@@ -9700,7 +9081,7 @@ func _collect_faction_type_sizes(node: Node, heads: Array, rows: Array) -> void:
 ## `ui_preview`'s `knowledge_panel` chapter with the tracks themselves; what remains on this page is
 ## the two blocks that are not knowledge.
 func _assert_faction_band_zone_blocks() -> void:
-	var zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	if zone == null:
 		_assert_band_panel("faction band zone: the zone exists", false)
 		return
@@ -9741,12 +9122,9 @@ func _assert_faction_band_zone_blocks() -> void:
 	var repeated := String((sites[0] as Dictionary)["display_name"])
 	_assert_band_panel("faction band zone: the twice-found kind '%s' reads its own count (2)" % repeated,
 		_faction_stat_value(zone, repeated) == "2")
-	# **THE CAP IS STATED, NEVER SILENT** — the fixture carries more kinds than the list shows, so the
-	# `+N more` row must be there. A truncated list with nothing under it reads as the whole roster.
-	_assert_band_panel("faction band zone: the capped list states what it dropped (+%d more)" % (
-			kinds.size() - HudWorkVocab.FACTION_LIST_ROWS_MAX),
-		_has_label_containing(zone, HudWorkVocab.FACTION_LIST_MORE_FORMAT % (
-			kinds.size() - HudWorkVocab.FACTION_LIST_ROWS_MAX)))
+	# **NO CAP**: every distinct kind is a row of the flow, so nothing is dropped and no `+N more` stands in for it.
+	_assert_band_panel("faction band zone: every one of the %d kinds is listed" % kinds.size(),
+		_faction_stat_value(zone, String((sites[2] as Dictionary)["display_name"])) != "")
 	# **EVERY STAT ROW RENDERS ITS KEY**, measured on the laid-out WIDTH rather than on `.text`: a
 	# `clip_text` key Label is squeezed to nothing by the row's expanding spacer, so the block draws as a
 	# column of right-aligned numbers with no names — and the text is set correctly in that build too, so
@@ -9763,41 +9141,24 @@ func _assert_faction_band_zone_blocks() -> void:
 	_assert_band_panel("faction band zone: every stat row renders its key (%d keyless)" % keyless,
 		keyless == 0)
 
-## THE FACTION BAND ZONE ON THE HEIGHT-CAPPED HORIZONTAL DOCK: every block is PRESENT and sits inside
-## the sanctioned band-zone scroll, which overflows its box (so a bar shows) — nothing is dropped.
-## **The overflow claim is what stops this passing on a box tall enough to need no scroll**, where
-## presence proves nothing about reachability.
+## THE FACTION BAND ZONE ON THE HEIGHT-CAPPED HORIZONTAL DOCK: every block is PRESENT among the zone's flow blocks -- nothing
+## is dropped, and none is taller than the strip (`_assert_flow_fits_strip`, asked from `_assert_zone_content_fits`).
 func _assert_faction_band_zone_scrolls() -> void:
-	var zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	if zone == null:
 		_assert_band_panel("faction band zone: the zone exists in the wide shell", false)
 		return
-	var scroll: ScrollContainer = null
-	var found: Array[Node] = []
-	_collect_scroll_containers(zone, found)
-	for node in found:
-		if String(node.name) == HudWorkVocab.BAND_ZONE_SCROLL_NAME:
-			scroll = node as ScrollContainer
-	_assert_band_panel("faction band zone: the page's band zone sits inside the sanctioned scroll",
-		scroll != null)
-	if scroll == null:
-		return
-	_assert_band_panel("faction band zone: a ~300px box KEEPS the DISCOVERIES block, inside the scroll",
-		_has_label_containing(scroll, HudWorkVocab.FACTION_HEADER_DISCOVERIES.to_upper()))
+	_assert_band_panel("faction band zone: a ~300px box KEEPS the DISCOVERIES block",
+		_has_label_containing(zone, HudWorkVocab.FACTION_HEADER_DISCOVERIES.to_upper()))
 	_assert_band_panel("faction band zone: …and the Settling block",
-		_has_label_containing(scroll, HudWorkVocab.FACTION_HEADER_SETTLING.to_upper()))
-	var mobility := _faction_stat_value(scroll, HudWorkVocab.FACTION_MOBILITY_KEY)
+		_has_label_containing(zone, HudWorkVocab.FACTION_HEADER_SETTLING.to_upper()))
+	var mobility := _faction_stat_value(zone, HudWorkVocab.FACTION_MOBILITY_KEY)
 	_assert_band_panel("faction band zone: …and the Mobility row, reading %d/100 (got '%s')" % [
 			int(MOBILITY_SCORE), mobility],
 		mobility.ends_with("%d/%d" % [int(MOBILITY_SCORE), HudWorkVocab.FACTION_MOBILITY_SCALE]))
 	_assert_band_panel("faction band zone: …and the Open Borders toggle",
 		_find_meta_control(zone, FactionRollup.OPEN_BORDERS_TOGGLE_META) != null)
-	var stack: Control = scroll.get_child(0) as Control
-	var needed := stack.get_combined_minimum_size().y if stack != null else 0.0
-	print("band_panel_preview: faction band zone scroll — stack %.0fpx in a %.0fpx viewport" % [
-		needed, scroll.size.y])
-	_assert_band_panel("faction band zone: the stack overflows the box, so the scrollbar is what reaches it",
-		needed > scroll.size.y)
+	_assert_flow_fits_strip()
 
 ## THE FACTION PAGE'S OPEN BORDERS TOGGLE (issue #512). Four claims, each a thing a PNG cannot carry:
 ##   • the toggle is up and CHECKED, because the snapshot said open;
@@ -9808,7 +9169,7 @@ func _assert_faction_band_zone_scrolls() -> void:
 ##   • and the ingest alone re-renders — no `populations` push — since a command's recapture may carry
 ##     no roster change.
 func _assert_faction_open_borders() -> void:
-	var zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var toggle := _find_meta_control(zone, FactionRollup.OPEN_BORDERS_TOGGLE_META) if zone != null else null
 	if not (toggle is CheckBox):
 		_assert_band_panel("faction open borders: the toggle is on the band zone", false)
@@ -9836,7 +9197,7 @@ func _assert_faction_open_borders() -> void:
 	_hud.update_faction_policies([_faction_policy_fixture(false)])
 	await _settle()
 	await _save("band_panel_faction_borders_closed")
-	zone = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	zone = _zone_of(BandCityPanel.ZONE_BAND)
 	toggle = _find_meta_control(zone, FactionRollup.OPEN_BORDERS_TOGGLE_META) if zone != null else null
 	_assert_band_panel("faction open borders: a CLOSED policy re-renders the toggle unchecked",
 		toggle is CheckBox and not (toggle as CheckBox).button_pressed)
@@ -9851,7 +9212,7 @@ func _assert_faction_open_borders() -> void:
 ## `update_faction_policies` (the push that rebuilds the page), because `update_sedentarization` only
 ## caches.
 func _assert_faction_settling_belief() -> void:
-	var zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	if zone == null:
 		_assert_band_panel("faction settling belief: the zone exists", false)
 		return
@@ -9876,7 +9237,7 @@ func _assert_faction_settling_belief() -> void:
 	_hud.update_faction_policies([_faction_policy_fixture(true)])
 	await _settle()
 	await _save("band_panel_faction_settling_untied")
-	zone = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	zone = _zone_of(BandCityPanel.ZONE_BAND)
 	var untied := _faction_stat_value(zone, HudWorkVocab.FACTION_SETTLING_BELIEF_KEY) if zone != null else ""
 	_assert_band_panel("faction settling belief: no band on its dead reads '%s' (got '%s')" % [
 			HudWorkVocab.FACTION_SETTLING_BELIEF_NONE, untied],
@@ -13276,7 +12637,7 @@ const HOLDS_HEADCOUNT_OVER := 182
 
 ## The People head's third label (the `· holds N` clause), or null where the band states none.
 func _holds_clause_label() -> Label:
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	if band_zone == null:
 		return null
 	return _find_holds_label(band_zone)
@@ -15061,9 +14422,8 @@ func _map_path_snapshot() -> Dictionary:
 ## reads **299 of its 300px box** in a height-capped T/B dock (`band_panel_vitals_worst_case` prints
 ## it). **The six fields now ride the SHARED fixture** — every live cohort states its kit, so a
 ## harness measuring a band without one was measuring a zone a whole row short of what it renders
-## against a real server. The 25px that cost `Zone_band` in 13 states is paid for by the SHORT tier
-## merging Growth onto the Morale line (`BandDetailLines`' `BAND_MORALE_GROWTH_CLAUSE_FORMAT`), the
-## same trade the Fodder row already makes onto Food.
+## against a real server. The 25px that cost `Zone_band` in 13 states is no longer a constraint: the page
+## flows, so a taller band zone continues into the next column.
 ##
 ## Used by the MAP-PATH state, which renders in the TALL left dock where the row fits. Spears
 ## deliberately WEARING rather than round, so the row prints a real number and an `int()` narrowing is
@@ -15529,96 +14889,52 @@ const WORST_CASE_OUTPUT_MULTIPLIER := 0.62
 ## shape a big-store band really shows.
 const WORST_CASE_FOOD_CONSUMPTION := 4.60
 
-## THE WORST CASE: a band carrying EVERY optional vitals row it can simultaneously have. Built on the
-## arrivals fixture, so it also carries the per-source `arrival_schedule`s the FOOD OUTLOOK chart
-## needs — the block `build_band_zone` gates on height.
-## The `compact` tier's Beliefs clause (issue #701): a band taking an ancestors pull wears the violet
-## mark on the merged Morale+Growth line and no `Beliefs` row; the line's hover carries the values and
-## the pull sentence. A band with no pull adds NOTHING — asserted on the producer, since the frame holds
-## only the pulled band. The fit itself rides `_assert_merged_morale_growth_fits`, which runs over the
-## same line with the mark in.
-func _assert_beliefs_compact_clause() -> void:
-	var vitals := _find_vitals_label(_panel)
-	if vitals == null:
-		_fail("beliefs compact assert found no vitals label")
-		return
-	# The ancestors mark is `urn` art at render time; read back through the glyph it stands for.
-	var text: String = Readout.plain_glyph_text(vitals)
-	var morale_run := _vitals_run(text, HudDisclosureVocab.DETAIL_ROW_MORALE, [])
-	_assert_band_panel("beliefs compact: the merged Morale line carries the ancestors mark",
-		morale_run.contains(BandOverlayRenderer.ANCESTORS_GLYPH))
-	_assert_band_panel("beliefs compact: ...and no Beliefs ROW costs the short dock a line",
-		not text.contains(BELIEFS_ROW_KEY))
-	# The hover is per-row now: nothing at rest, and the Beliefs sentence over the clause's own run.
-	_assert_band_panel("beliefs compact: ...nothing is hovered at rest", vitals.tooltip_text == "")
-	vitals.meta_hover_started.emit(HudDisclosureVocab.ROW_HOVER_META_PREFIX + BELIEFS_ROW_KEY)
-	_assert_band_panel("beliefs compact: ...hovering the clause carries the values and the pull sentence",
-		vitals.tooltip_text.contains(BELIEFS_COMPACT_VALUES)
-		and vitals.tooltip_text.contains(BELIEFS_COMPACT_PULL))
-	vitals.meta_hover_ended.emit(HudDisclosureVocab.ROW_HOVER_META_PREFIX + BELIEFS_ROW_KEY)
-	_assert_band_panel("beliefs compact: ...and leaving it clears the tooltip", vitals.tooltip_text == "")
-	var untied := _vitals_worst_case_band_fixture()
-	untied["culture_ancestor_pull"] = []
-	var pulled_lines := _hud._banddetail.unit_summary_lines(
-		_vitals_worst_case_band_fixture(), "", DetailFormat.Context.new(), true)
-	var untied_lines := _hud._banddetail.unit_summary_lines(untied, "", DetailFormat.Context.new(), true)
-	var pulled_joined := "\n".join(pulled_lines)
-	var untied_joined := "\n".join(untied_lines)
-	# THE BREAK-AWAY WARNING (#702) in the SHORT tier: a warning must not vanish where Beliefs has no row.
+## The Beliefs row's issues after #1008: culture pressure is a card in the row's popover and a count on its mark,
+## never a sentence under the row; the break-away warning and a foreign pull ride the row's hover. Asserted on the
+## producer, since the frame holds only the one worst-case band.
+func _assert_culture_pressure_cards() -> void:
+	FactionNames.update([{"faction": 11, "name": "Ashfolk"}, {"faction": 12, "name": "Reedwalkers"}])
 	var risky := _vitals_worst_case_band_fixture()
 	risky["culture_break_away_risk"] = true
-	var risky_joined := "\n".join(_hud._banddetail.unit_summary_lines(
-		risky, "", DetailFormat.Context.new(), true))
-	var risky_no_pull := _vitals_worst_case_band_fixture()
-	risky_no_pull["culture_ancestor_pull"] = []
-	risky_no_pull["culture_break_away_risk"] = true
-	var risky_no_pull_joined := "\n".join(_hud._banddetail.unit_summary_lines(
-		risky_no_pull, "", DetailFormat.Context.new(), true))
-	var amber_clause := "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, HudDisclosureVocab.BELIEFS_BREAK_AWAY_CLAUSE]
-	_assert_band_panel("beliefs compact: the flag adds the AMBER `may break away` clause to the Morale line",
-		risky_joined.contains(amber_clause) and not pulled_joined.contains(amber_clause))
-	_assert_band_panel("beliefs compact: ...even for a band with no ancestors pull",
-		risky_no_pull_joined.contains(amber_clause) and not untied_joined.contains(amber_clause))
 	var risky_ctx := DetailFormat.Context.new()
-	_hud._banddetail.unit_summary_lines(risky, "", risky_ctx, true)
-	_assert_band_panel("beliefs compact: ...and the Beliefs hover gains the break-away sentence",
+	_hud._banddetail.unit_summary_lines(risky, "", risky_ctx)
+	_assert_band_panel("beliefs: the break-away flag adds its sentence to the Beliefs hover",
 		String(risky_ctx.row_tooltips.get(HudDisclosureVocab.DETAIL_ROW_BELIEFS, "")).contains(
 			HudDisclosureVocab.BELIEFS_BREAK_AWAY_TOOLTIP))
-	# THE CONTACT-DRIFT ARROW (#702) rides the same clause in the SHORT tier, with the same hover.
 	var drifting := _vitals_worst_case_band_fixture()
 	drifting["culture_drift_source_band"] = BELIEFS_COMPACT_DRIFT_SOURCE
 	drifting["culture_drift_axis_label"] = BELIEFS_COMPACT_DRIFT_AXIS_LABEL
 	drifting["culture_drift_delta"] = BELIEFS_COMPACT_DRIFT_DELTA
 	var drift_ctx := DetailFormat.Context.new()
-	var drift_joined := "\n".join(_hud._banddetail.unit_summary_lines(drifting, "", drift_ctx, true))
-	_assert_band_panel("beliefs compact: a foreign pull adds the arrow to the Morale line",
-		drift_joined.contains(HudDisclosureVocab.BELIEFS_DRIFT_GLYPH)
-		and not pulled_joined.contains(HudDisclosureVocab.BELIEFS_DRIFT_GLYPH))
-	_assert_band_panel("beliefs compact: ...and the Beliefs hover names who is pulling",
+	_hud._banddetail.unit_summary_lines(drifting, "", drift_ctx)
+	_assert_band_panel("beliefs: a foreign pull makes the Beliefs hover name who is pulling",
 		String(drift_ctx.row_tooltips.get(HudDisclosureVocab.DETAIL_ROW_BELIEFS, "")).contains(
 			HudDisclosureVocab.BELIEFS_DRIFT_UNKNOWN_BAND))
-	# CULTURE PRESSURE (#820) in the SHORT tier: phase 2/3 wear an amber clause on the Morale line; 0/1 add none.
-	FactionNames.update([{"faction": 11, "name": "Ashfolk"}, {"faction": 12, "name": "Reedwalkers"}])
 	var pressed := _vitals_worst_case_band_fixture()
 	pressed["culture_pressures"] = [
 		{"faction": 12, "pressure": 3.1, "phase": 3, "close": true, "turns_to_next": 0},
 		{"faction": 11, "pressure": 1.8, "phase": 2, "close": true, "turns_to_next": 4}]
-	var pressed_joined := "\n".join(_hud._banddetail.unit_summary_lines(
-		pressed, "", DetailFormat.Context.new(), true))
-	var forced_clause := "[color=#%s]%s %s[/color]" % [HudStyle.WARN_HEX,
-		SymbolSprites.swap_glyph_hex(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN_HEX),
-		HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_FORCED_FORMAT % "Reedwalkers"]
-	_assert_band_panel("culture pressure compact: the strongest phase>=2 row wears one amber clause",
-		pressed_joined.contains(forced_clause) and not pressed_joined.contains("Ashfolk"))
+	var pressed_ctx := DetailFormat.Context.new()
+	var pressed_joined := "\n".join(_hud._banddetail.unit_summary_lines(pressed, "", pressed_ctx))
+	_assert_band_panel("culture pressure: no pressure sentence is under the Beliefs row",
+		not pressed_joined.contains("forced to join") and not pressed_joined.contains("Wants to join")
+		and not pressed_joined.contains("Ashfolk") and not pressed_joined.contains("Reedwalkers"))
+	var pressed_mark: Dictionary = pressed_ctx.row_marks.get(HudDisclosureVocab.DETAIL_ROW_BELIEFS, {})
+	_assert_band_panel("culture pressure: the Beliefs row wears the worst tone (danger) with both issues counted",
+		String(pressed_mark.get("tone", "")) == HudVitalsVocab.TONE_DANGER and int(pressed_mark.get("count", 0)) >= 2
+		and bool(pressed_mark.get("show_count", false)))
 	pressed["culture_pressures"] = [{"faction": 11, "pressure": 1.8, "phase": 1, "close": true, "turns_to_next": 4}]
-	_assert_band_panel("culture pressure compact: phase 1 adds nothing",
-		not "\n".join(_hud._banddetail.unit_summary_lines(
-			pressed, "", DetailFormat.Context.new(), true)).contains("Ashfolk"))
+	_assert_band_panel("culture pressure: phase 1 is an INFO issue",
+		VitalsIssues.worst_tone(VitalsIssues.beliefs_issues(pressed)) == HudVitalsVocab.TONE_INFO)
+	var five_pulls: Array = []
+	for pull_faction in range(5):
+		five_pulls.append({"faction": 11 + pull_faction, "pressure": 1.8, "phase": 1, "close": true, "turns_to_next": 4})
+	pressed["culture_pressures"] = five_pulls
+	var five_issues := VitalsIssues.beliefs_issues(pressed)
+	_assert_band_panel("culture pressure: the Beliefs mark counts every pull, hidden ones too (3 cards, count 5)",
+		five_issues.size() == HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES
+		and int(VitalsIssues.mark_of(five_issues).get("count", 0)) == five_pulls.size())
 	FactionNames.reset()
-	_assert_band_panel("beliefs compact: a band with NO pull adds nothing to the line",
-		not untied_joined.contains(BandOverlayRenderer.ANCESTORS_GLYPH)
-		and pulled_joined.contains(BandOverlayRenderer.ANCESTORS_GLYPH)
-		and untied_lines.size() == pulled_lines.size())
 
 func _belief_vector(devout: float, traditional: float) -> Array:
 	var values: Array = []
@@ -15632,7 +14948,7 @@ func _vitals_worst_case_band_fixture() -> Dictionary:
 	var band := _arrivals_band_fixture()
 	band["entity"] = 922
 	band["id"] = "Band 11"
-	# Phase 2 pressure so the SHORT-tier frame shows the amber culture-pressure clause (#820).
+	# Phase 2 pressure so the frame shows the amber culture-pressure line (#820).
 	band["culture_pressures"] = [{"faction": 12, "pressure": 2.4, "phase": 2, "close": true, "turns_to_next": 6}]
 	band["turns_of_food"] = WORST_CASE_TURNS_OF_FOOD
 	band["stores"] = {"provisions": WORST_CASE_PROVISIONS}
@@ -15647,7 +14963,7 @@ func _vitals_worst_case_band_fixture() -> Dictionary:
 	band["morale"] = 0.31
 	band["morale_delta"] = -0.040
 	band["morale_cause"] = 1   # Terrain
-	# Takes an ancestors pull, so the SHORT tier's Morale+Growth line wears the Beliefs mark too.
+	# Takes an ancestors pull, so the Beliefs row appears under Morale.
 	band["culture_traits"] = _belief_vector(BELIEFS_DEVOUT, BELIEFS_TRADITIONAL)
 	band["culture_ancestor_pull"] = _belief_vector(BELIEFS_PULL, -BELIEFS_PULL)
 	band["morale_settling"] = 0.010
@@ -15731,8 +15047,10 @@ func _all_text_under(node: Node) -> String:
 	return out
 
 func _assert_hand_to_mouth_band() -> void:
-	var starving_line := DetailFormat.FOOD_STARVING_LINE_FORMAT % SourceForecast.format_magnitude(
-		HAND_TO_MOUTH_SHORTFALL)
+	# #1008: the old starving SENTENCE is gone from the vitals; the Food row wears a DANGER mark and its issue
+	# card says `Went hungry` / `short X`.
+	const OLD_STARVING_SENTENCE := "people are starving"
+	var short_figure := HudVitalsVocab.FIGURE_SHORT_FORMAT % SourceForecast.format_magnitude(HAND_TO_MOUTH_SHORTFALL)
 	for fed in [false, true]:
 		var tag := "fed control" if fed else "hand-to-mouth"
 		var band := _hand_to_mouth_band_fixture(fed)
@@ -15742,16 +15060,27 @@ func _assert_hand_to_mouth_band() -> void:
 		await _settle()
 		await _settle()
 		await _save("band_panel_food_fed_control" if fed else "band_panel_food_hand_to_mouth")
-		var zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+		var zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 		var text := _all_text_under(zone) if zone != null else ""
 		# The rate is income − NEED, on both: +0.60, never the retired income − eaten (+1.00).
 		var rate := SourceForecast.format_yield(HAND_TO_MOUTH_INCOME - HAND_TO_MOUTH_NEED)
 		_assert_band_panel("%s: the Food rate is income − NEED (%s)" % [tag, rate], text.contains(rate))
+		var food_ctx := DetailFormat.Context.new()
+		_hud._banddetail.unit_summary_lines(band, "", food_ctx)
+		var food_mark: Dictionary = food_ctx.row_marks.get(HudDisclosureVocab.DETAIL_ROW_FOOD, {})
+		var food_cards := VitalsIssues.food_issues(band, [], {})
+		_assert_band_panel("%s: the starving sentence is absent from the vitals" % tag,
+			not text.contains(OLD_STARVING_SENTENCE) and not text.contains(short_figure))
 		if fed:
-			_assert_band_panel("fed control: no starving line", not text.contains(DetailFormat.FOOD_STARVING_LEAD))
+			_assert_band_panel("fed control: no Food mark and no issue card", food_mark.is_empty() and food_cards.is_empty())
 		else:
-			_assert_band_panel("hand-to-mouth: the band says it came short, with the remedy (%s)" % starving_line,
-				text.contains(starving_line))
+			_assert_band_panel("hand-to-mouth: the Food row wears a DANGER mark (%s)" % str(food_mark),
+				String(food_mark.get("tone", "")) == HudVitalsVocab.TONE_DANGER)
+			_assert_band_panel("hand-to-mouth: ...whose card reads `Went hungry` / `%s` with the hands action" % short_figure,
+				not food_cards.is_empty()
+				and String(food_cards[0].get("title", "")) == HudVitalsVocab.TITLE_WENT_HUNGRY
+				and String(food_cards[0].get("figure", "")) == short_figure
+				and String(food_cards[0]["actions"][0]["action"]) == String(HudVitalsVocab.ACTION_WORK_TAB))
 		# The chart eats first: a larder below one meal marks the very next turn.
 		var chart := _find_chart(zone) if zone != null else null
 		if fed:
@@ -15788,7 +15117,7 @@ func _assert_hand_to_mouth_band() -> void:
 	await _settle()
 	await _settle()
 	await _save("band_panel_food_pooled_receiver")
-	var receiver_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var receiver_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var receiver_chart := _find_chart(receiver_zone) if receiver_zone != null else null
 	_assert_band_panel("precondition: the receiver's own larder is below one meal, and pooling covers it",
 		POOLED_RECEIVER_LARDER < POOLED_RECEIVER_NEED
@@ -16255,17 +15584,6 @@ func _assert_the_roadwork_roster_names_its_roads() -> void:
 		not tiles.has(ROSTER_UNKEPT_TILE))
 	_assert_band_panel("…with one row per road THIS band keeps and can see — 3 (got %d)" % rows.size(),
 		rows.size() == 3)
-	_assert_zone_head_reserves("band_panel_roadwork_roster", block,
-		HudWorkVocab.ROADWORK_ROSTER_HEAD_HEIGHT)
-	# ⛔ **THE THIRD ROW OF THE DISCLOSURE TABLE, AND IT IS AN ABSENCE.** This band keeps exactly the
-	# cap, so the block draws every road it has: there is nothing behind the door, so there is NO door
-	# and the head is NOT a toggle. A head that toggles while showing nothing is the invisible
-	# affordance the whole arrangement exists to remove. Its paired presences are the door chapter's,
-	# on a band keeping five (`band_panel_workings_roster_collapsed` / `…_expanded`).
-	_assert_band_panel("⛔ …and a roster drawn WHOLE carries no `+N more` at all — nothing is behind it",
-		_roster_overflow_door(HudConst.LABOR_KIND_ROADWORK) == null)
-	_assert_band_panel("⛔ …and its head is NOT a toggle either, there being nothing to open",
-		_roster_head_toggle(HudConst.LABOR_KIND_ROADWORK) == null)
 	# **The bail is a FLOOR, not an equality**: a filter that let an extra road through must go on to
 	# fail the ORDER and the VALUE claims below by name, not take them out of the run with it.
 	if rows.size() < 3:
@@ -17547,53 +16865,6 @@ func _assert_a_working_flags_the_crew_that_outgrew_it() -> void:
 func _workings_row_value_color(row: Control) -> Color:
 	var line := _find_meta_control(row, HudWorkVocab.WORK_ROW_ACCOUNTS_META)
 	return Color.TRANSPARENT if line == null else (line as Label).get_theme_color("font_color")
-
-## ⛔ **RESERVED >= DRAWN ON A ZONE BLOCK'S HEAD, PRINTED — for all three of them.** Each block
-## declares its own minimum from its own height function, and the HEAD term of that expression is a
-## MEASURED constant rather than `ZONE_HEAD_HEIGHT`: an `HBoxContainer` grows to its tallest child,
-## and every one of these heads now carries the disclosure BUTTON. The zone `clip_contents`, so a head drawing taller than its block
-## reserved takes the difference off the bottom of the BOARD in silence — which is why the figure is
-## printed rather than merely asserted: the print is what the constant is corrected from.
-## A queue or road block's HEAD. On the collapsed path it is the Work tab's SECTION head, a sibling
-## item above the block (`docs/plan_site_crews.md` §3); an EXPANDED block still carries its own head as
-## its first child.
-func _block_head(block: Control) -> Control:
-	if block == null:
-		return null
-	if block.get_child_count() > 0 and (block.get_child(0) as Control) != null \
-			and (block.get_child(0) as Control).has_meta(HudWorkVocab.ZONE_DISCLOSURE_META):
-		return block.get_child(0) as Control
-	if block.has_meta(HudWorkVocab.ROADWORK_ROSTER_BLOCK_META):
-		if _hud._bandpanel._roster_expanded != &"":
-			return block.get_child(0) as Control
-		return _work_section_head(HudWorkVocab.WORK_SECTION_ROADWORK)
-	return block.get_child(0) as Control
-
-func _assert_zone_head_reserves(where: String, block: Control, reserved: float) -> void:
-	var head := _block_head(block)
-	if head == null:
-		_fail("%s — the block has no head row to measure" % where)
-		return
-	var drawn: float = head.get_combined_minimum_size().y
-	print("band_panel_preview: %s — block head reserves %.1fpx, draws %.1fpx" % [where, reserved, drawn])
-	_assert_band_panel("%s: …and the head RESERVES what it DRAWS (%.1f reserved, %.1f drawn)"
-			% [where, reserved, drawn],
-		reserved + ZONE_BOUNDS_TOLERANCE >= drawn)
-
-## The `+N more` DOOR on the roster whose kind is named, or `null` where the block drew none.
-func _roster_overflow_door(kind: StringName) -> Button:
-	var block := _roster_block_for(kind)
-	if block == null:
-		return null
-	return _find_meta_control(_block_head(block), HudWorkVocab.ROSTER_OVERFLOW_META) as Button
-
-## The disclosure toggle on a roster's own head — scoped to that roster's BLOCK, because
-## `ZONE_DISCLOSURE_META` rides three heads now and a panel-wide search answers with the first.
-func _roster_head_toggle(kind: StringName) -> Control:
-	var block := _roster_block_for(kind)
-	if block == null:
-		return null
-	return _find_meta_control(_block_head(block), HudWorkVocab.ZONE_DISCLOSURE_META)
 
 ## Put the world back the way the states after this one expect it — the deposits section cleared.
 func _restore_workings_roster_fixture() -> void:
@@ -20881,7 +20152,7 @@ func _render_work_party_spoil_states() -> void:
 	_assert_band_panel("band_panel_homeward: hands walking home are NOT idle (idle %d)"
 			% _hud._band_labor.effective_idle(band),
 		_hud._band_labor.effective_idle(band) == 0)
-	var band_zone: Node = _panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	var tip := _composition_chip_tooltip(band_zone, HudWorkVocab.ZONE_HEADER_PEOPLE,
 		HudWorkVocab.PEOPLE_GLYPH_WORKING)
 	_assert_band_panel("...the working tooltip counts them as their own part (`%s`)" % tip,

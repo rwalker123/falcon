@@ -475,6 +475,16 @@ fn retarget(
         .get_mut(&found.id)
         .and_then(|unit| unit.march.as_mut())
     {
+        // Turned aside from a camp to chase: the camp is remembered. A chase turned on another chase
+        // keeps what it remembered; a new camp order replaces the old one.
+        march.resume = match (march.target, target) {
+            (_, MarchTarget::Band(_)) => None,
+            // A unit already turned for home has no march to resume.
+            (MarchTarget::Band(_), _) if march.phase != MarchPhase::Returning => {
+                Some((march.target, march.target_name.clone()))
+            }
+            _ => march.resume.take(),
+        };
         march.target = target;
         march.target_name = target_name.to_string();
         if !assembling {
@@ -499,6 +509,12 @@ pub(crate) fn check_launchable(
         return Err(refused(
             kind(),
             format!("{verb}: that unit is already away."),
+        ));
+    }
+    if found.station_walk.is_some() {
+        return Err(refused(
+            kind(),
+            format!("{verb}: that unit is walking to its station."),
         ));
     }
     let heads = squad_soldiers(world, found.id);
@@ -537,11 +553,21 @@ pub(crate) fn launch_party(
     let expedition_cfg = world.resource::<ExpeditionConfigHandle>().get();
     let pack = pack_of(world, faction);
     let battle = world.resource::<CombatConfigHandle>().get();
+    // **A stationed unit sets out from where it stands**: its station band's camp, not its home's.
+    // The party still belongs to its home band: it walks home to fold back into it.
+    let station_tile = found
+        .station
+        .and_then(|station| self::band_entity(world, station))
+        .and_then(|entity| world.get::<PopulationCohort>(entity))
+        .map(|station| station.current_tile);
     let (band_pos, cohort_template) = {
-        let cohort = world
+        let mut cohort = world
             .get::<PopulationCohort>(band_entity)
             .expect("the launch checked the band has people")
             .clone();
+        if let Some(tile) = station_tile {
+            cohort.current_tile = tile;
+        }
         (tile_position(world, &cohort), cohort)
     };
     let sim = world.resource::<SimulationConfig>();
@@ -702,6 +728,7 @@ pub(crate) fn launch_party(
             target,
             target_name: target_name.clone(),
             phase: MarchPhase::Assembling { since_turn: tick },
+            resume: None,
         });
     }
     let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);
@@ -747,6 +774,14 @@ pub fn apply_unit_recall(
 
 /// Turn a unit's party for home, and mark the unit returning.
 pub fn send_home(world: &mut World, unit: UnitId) {
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|u| u.march.as_mut())
+    {
+        march.resume = None;
+    }
     if let Some(party) = find_party(world, unit) {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             expedition.phase = ExpeditionPhase::Returning;

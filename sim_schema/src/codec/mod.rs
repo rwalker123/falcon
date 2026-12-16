@@ -125,6 +125,7 @@ use crate::codec::vision::{
 use crate::state::economy::KnownTechFragment;
 use crate::state::map::{FloatRasterState, ScalarRasterState};
 use crate::world::{SnapshotHeader, WorldDelta, WorldSnapshot};
+use ahash::AHashMap as HashMap;
 use flatbuffers::{
     DefaultAllocator, FlatBufferBuilder, Follow, ForwardsUOffset, Vector, WIPOffset,
 };
@@ -172,7 +173,59 @@ pub enum FramePayload {
 const SNAPSHOT_PAYLOAD_NAME: &str = "snapshot";
 const DELTA_PAYLOAD_NAME: &str = "delta";
 
-pub(crate) type FbBuilder<'a> = FlatBufferBuilder<'a, DefaultAllocator>;
+/// **THE FRAME BUILDER: a `FlatBufferBuilder` that writes each distinct string once per frame.**
+///
+/// A full frame names the same few hundred strings tens of thousands of times: every forage patch's
+/// composition repeats its plants' species, display name and role, and every rung quote repeats its
+/// `branch:id` key. Written per occurrence they were over a quarter of the `war_city_playtest` frame
+/// (3.53 MB before, 2.56 MB after; #1015). [`FbBuilder::shared_string`] hands every repeat the offset
+/// of the first copy, which is an ordinary FlatBuffers string offset, so the wire and every decoder
+/// are unchanged.
+///
+/// **Why not the builder's own `create_shared_string`:** its pool is a sorted `Vec` searched by
+/// byte comparison against the buffer and grown by insertion, which made the full-frame encode ~35%
+/// slower and the per-turn delta encode ~30% slower (measured, release). A hash map keyed by the
+/// string makes the lookup O(1): about 5% on either encode, the size of run-to-run noise.
+///
+/// Everything else on the builder is reached through `Deref`, so the generated `create` functions
+/// take `&mut builder` exactly as before.
+pub(crate) struct FbBuilder<'a> {
+    inner: FlatBufferBuilder<'a, DefaultAllocator>,
+    strings: HashMap<String, WIPOffset<&'a str>>,
+}
+
+impl<'a> FbBuilder<'a> {
+    pub(crate) fn new() -> Self {
+        Self {
+            inner: FlatBufferBuilder::new(),
+            strings: HashMap::new(),
+        }
+    }
+
+    /// The offset of `text` in this frame, written the first time it is asked for and reused after.
+    pub(crate) fn shared_string(&mut self, text: &str) -> WIPOffset<&'a str> {
+        if let Some(offset) = self.strings.get(text) {
+            return *offset;
+        }
+        let offset = self.inner.create_string(text);
+        self.strings.insert(text.to_owned(), offset);
+        offset
+    }
+}
+
+impl<'a> std::ops::Deref for FbBuilder<'a> {
+    type Target = FlatBufferBuilder<'a, DefaultAllocator>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::ops::DerefMut for FbBuilder<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
 
 /// **ONE RUNG'S QUOTE OFF A SOURCE'S WIRE ROW**, by its `branch:id` key - what a reader of a patch or
 /// herd table asks of `rungQuotes()` instead of a field named after a step. `None` where the source
@@ -199,14 +252,14 @@ pub fn wire_share_rung_quote<'a>(
 }
 
 pub fn encode_snapshot_flatbuffer(snapshot: &WorldSnapshot) -> Vec<u8> {
-    let mut builder = FlatBufferBuilder::new();
+    let mut builder = FbBuilder::new();
     let offset = build_snapshot_flatbuffer(&mut builder, snapshot);
     builder.finish(offset, None);
     builder.finished_data().to_vec()
 }
 
 pub fn encode_delta_flatbuffer(delta: &WorldDelta) -> Vec<u8> {
-    let mut builder = FlatBufferBuilder::new();
+    let mut builder = FbBuilder::new();
     let offset = build_delta_flatbuffer(&mut builder, delta);
     builder.finish(offset, None);
     builder.finished_data().to_vec()
@@ -488,6 +541,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         sighted_armies: _,
         occupations: _,
         army_learning: _,
+        station_walks: _,
         // `decode_goodwill_section`
         goodwill: _,
         own_goodwill: _,
@@ -606,6 +660,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         sighted_armies: _,
         occupations: _,
         army_learning: _,
+        station_walks: _,
         // `decode_goodwill_section_delta`
         goodwill: _,
         own_goodwill: _,
@@ -642,7 +697,7 @@ fn build_snapshot_flatbuffer<'a>(
         .as_ref()
         .and_then(|label| create_campaign_label(builder, label));
     let victory_state = create_victory_state(builder, &snapshot.victory);
-    let server_build_fb = builder.create_string(&snapshot.header.server_build);
+    let server_build_fb = builder.shared_string(&snapshot.header.server_build);
 
     let header = fb::SnapshotHeader::create(
         builder,
@@ -732,7 +787,7 @@ fn build_delta_flatbuffer<'a>(
     // Deltas fire every turn and only full snapshots populate server_build, so omit the
     // field (leave it None) when empty instead of serializing an empty string each delta.
     let server_build_fb = (!delta.header.server_build.is_empty())
-        .then(|| builder.create_string(&delta.header.server_build));
+        .then(|| builder.shared_string(&delta.header.server_build));
     let header = fb::SnapshotHeader::create(
         builder,
         &fb::SnapshotHeaderArgs {
@@ -1306,6 +1361,7 @@ mod round_trip_tests {
             sighted_armies: Some(world.sighted_armies.clone()),
             occupations: Some(world.occupations.clone()),
             army_learning: Some(world.army_learning.clone()),
+            station_walks: Some(world.station_walks.clone()),
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
@@ -1384,6 +1440,7 @@ mod round_trip_tests {
             sighted_armies: Some(Vec::new()),
             occupations: Some(Vec::new()),
             army_learning: Some(crate::state::army::ArmyLearningState::default()),
+            station_walks: Some(Vec::new()),
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),

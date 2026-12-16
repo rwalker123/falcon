@@ -10,6 +10,12 @@ const ENEMY_NAME := "Spear company"
 const ENEMY_PEOPLE := "Riverfolk"
 const ENEMY_SIZE := 14
 const HOME_WARRIORS := 8
+## The camp's Strength as the sim states it (`camp_strength`): its home guard plus the militia it would call, weapon-weighted.
+const CAMP_STRENGTH := 21
+## The home Squads' Strength alone (`guard_strength`), without the militia.
+const GUARD_STRENGTH := 15
+const ENEMY_STRENGTH_LOW := 24
+const ENEMY_STRENGTH_HIGH := 32
 const HOME_UNIT_ID := 3
 const CAMP_WORKERS := 40
 const ROUND_COUNT := 3
@@ -34,6 +40,8 @@ static func camp() -> Dictionary:
 	band["idle_workers"] = 0
 	band["spare_workers"] = CAMP_WORKERS
 	band["morale"] = 0.82
+	band["camp_strength"] = CAMP_STRENGTH
+	band["guard_strength"] = GUARD_STRENGTH
 	return band
 
 static func BandFx_band() -> Dictionary:
@@ -44,7 +52,8 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 		wounded: int = 0) -> Array:
 	var home := {
 		"id": HOME_UNIT_ID, "parent": 2, "kind": "squad", "level": 0, "level_word": "Squad", "name": "Ashfell Squad",
-		"leader": "", "home_band": band_id, "has_home_band": true, "soldiers_want": full, "warriors": standing, "own_orders": false,
+		"leader": "", "home_band": band_id, "has_home_band": true, "station_band": band_id, "has_station": true,
+		"walking_to": 0, "walk_turns_left": 0, "soldiers_want": full, "warriors": standing, "own_orders": false,
 		"orders_from": 2, "defence_share": 0.6, "front_order": "strike_hard", "pursue": false, "requested": [],
 		"status": status, "target_band": 0, "target_name": "", "food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
@@ -56,6 +65,7 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	drafted["kind"] = "squad"
 	drafted["name"] = "1st Squad"
 	drafted["has_home_band"] = false
+	drafted["has_station"] = false
 	drafted["warriors"] = 0
 	drafted["wounded"] = 0
 	drafted["fallen_last_battle"] = full
@@ -70,6 +80,7 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	band_unit["level"] = 1
 	band_unit["level_word"] = "Platoon"
 	band_unit["has_home_band"] = false
+	band_unit["has_station"] = false
 	band_unit["soldiers_want"] = 0
 	band_unit["parent"] = 1
 	band_unit["name"] = "Saltmarch Platoon"
@@ -89,17 +100,19 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 static func sighted(band_id: int, away: int, at_gates: bool) -> Array:
 	return [{
 		"unit": ENEMY_UNIT, "faction": 1, "unit_name": ENEMY_NAME, "people_name": ENEMY_PEOPLE,
-		"x": CAMP_X - away, "y": CAMP_Y, "size": ENEMY_SIZE, "first_seen_turn": 3, "in_sight": true,
+		"x": CAMP_X - away, "y": CAMP_Y, "size_low": ENEMY_SIZE, "size_high": ENEMY_SIZE, "first_seen_turn": 3, "in_sight": true,
 		"status": "at_gates" if at_gates else "marching",
 		"toward_band": band_id, "toward_band_name": String(camp().get("name", "")),
 		"hexes_away": away, "turns_to_reach": maxi(away - 1, 1), "kind": "army",
+		"has_strength": true, "strength_low": ENEMY_STRENGTH_LOW, "strength_high": ENEMY_STRENGTH_HIGH,
+		"has_readiness": false, "readiness": 0.0, "readiness_word": "", "fatigue": 0.0, "made_out": false, "chain": [],
 	}]
 
-## An enemy recon party in sight, as the sighted list carries it (`kind` scouts, `size` its working hands).
+## An enemy recon party in sight, as the sighted list carries it (`kind` scouts, `size_low`/`size_high` its working hands).
 static func scouts() -> Dictionary:
 	return {
 		"unit": SCOUTS_UNIT, "faction": 1, "unit_name": SCOUTS_NAME, "people_name": ENEMY_PEOPLE,
-		"x": CAMP_X - SCOUTS_X_OFFSET, "y": CAMP_Y + SCOUTS_Y_OFFSET, "size": SCOUTS_HANDS, "first_seen_turn": 3,
+		"x": CAMP_X - SCOUTS_X_OFFSET, "y": CAMP_Y + SCOUTS_Y_OFFSET, "size_low": SCOUTS_HANDS, "size_high": SCOUTS_HANDS, "first_seen_turn": 3,
 		"in_sight": true, "level": 0, "level_word": "recon", "status": "following", "kind": "scouts",
 		"toward_band": 0, "toward_band_name": "", "hexes_away": 0, "turns_to_reach": 0,
 	}

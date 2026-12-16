@@ -6,7 +6,10 @@ extends RefCounted
 ## size, as its word, with `3 battles to Thousand` under it (nothing "to next" at the top of the ladder) and the
 ## cap sentence on hover. All-`static`: both surfaces call one builder so they cannot disagree about a count.
 
-static func build(units: Array, learning: Dictionary) -> HBoxContainer:
+## `with_walking` adds the full view's fourth figure, the units walking to a new station (#983), amber while any does.
+## `on_learned`, when valid, makes the learned figure a link (the Army tab opens the knowledge screen).
+static func build(units: Array, learning: Dictionary, with_walking: bool = false,
+		on_learned: Callable = Callable()) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = HudArmyVocab.FIGURES_NAME
 	row.add_theme_constant_override("separation", HudArmyVocab.FIGURE_SEPARATION)
@@ -15,8 +18,20 @@ static func build(units: Array, learning: Dictionary) -> HBoxContainer:
 	var marching := ArmyReport.marching_count(units)
 	row.add_child(_figure(HudArmyVocab.FIGURE_MARCHING, str(marching), HudArmyVocab.FIGURE_MARCHING_CAPTION,
 		HudStyle.READY if marching > 0 else HudStyle.INK, ""))
-	row.add_child(_figure(HudArmyVocab.FIGURE_LEARNED, String(learning.get("learned_word", "")),
-		ArmyReport.learned_caption(learning), HudStyle.INK, ArmyReport.learned_tooltip(units, learning)))
+	if with_walking:
+		var walking := ArmyStation.walking_count(units, ArmyTree.root_id(units))
+		row.add_child(_figure(HudArmyVocab.FIGURE_WALKING, str(walking), HudArmyVocab.FIGURE_WALKING_CAPTION,
+			HudStyle.WARN if walking > 0 else HudStyle.INK, ""))
+	var learned := _figure(HudArmyVocab.FIGURE_LEARNED, String(learning.get("learned_word", "")),
+		ArmyReport.learned_caption(learning), HudStyle.INK,
+		ArmyReport.learned_tooltip(units, learning, on_learned.is_valid()))
+	if on_learned.is_valid():
+		learned.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		learned.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
+					and event.pressed:
+				on_learned.call())
+	row.add_child(learned)
 	return row
 
 static func _figure(key: String, value: String, caption: String, ink: Color, tip: String) -> Control:

@@ -122,6 +122,7 @@ static func build_band_zone(labor: HudBandLaborState, disclosures: DisclosureCon
         sedentarization: Dictionary, mobility: Dictionary, sites: Array, policy: Dictionary,
         on_open_borders: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     var bands := labor.player_bands()
     col.add_child(_build_vitals_label(bands, disclosures, labor))
     var people := _build_people_block(labor, bands)
@@ -135,7 +136,7 @@ static func build_band_zone(labor: HudBandLaborState, disclosures: DisclosureCon
         col.add_child(borders)
     var discoveries := _build_discoveries_block(sites)
     if discoveries != null:
-        col.add_child(discoveries)
+        HudWidgets.flatten_into(col, discoveries)
     return col
 
 ## THE FACTION'S VITALS — the band page's own rows, one scale up, through the band page's own
@@ -208,7 +209,7 @@ static func _faction_summary_lines(bands: Array, disclosures: DisclosureControll
 ## own resident bands: they are grouped by the set of bands they breed with; the group with the most
 ## people is the MAIN one and every other group is out of touch. Nothing at all when the main group's
 ## limit is lifted or has no projected reading. The `⚠ N bands` flag is the page's own
-## `_alert_clause`, N = the bands outside the main group, and it turns the key amber.
+## `_alert_mark`, N = the bands outside the main group.
 static func _family_limit_lines(bands: Array, disclosures: DisclosureController) -> Array[String]:
     var lines: Array[String] = []
     var groups := HudLineageVocab.faction_groups(bands)
@@ -223,10 +224,10 @@ static func _family_limit_lines(bands: Array, disclosures: DisclosureController)
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_FAMILY_LIMIT,
         HudDisclosureVocab.BREAKDOWN_KIND_FAMILY_LIMIT,
         HudLineageVocab.faction_popover_lines(groups, band_name),
-        HudLineageVocab.limit_binds(groups["main"]) or out_count > 0)
-    lines.append("%s%s%s%s" % [HudDisclosureVocab.DETAIL_ROW_FAMILY_LIMIT,
-        DetailFormat.DETAIL_KV_SEPARATOR, HudLineageVocab.row_value(groups["main"]),
-        _alert_clause(out_count, HudStyle.WARN_HEX)])
+        HudLineageVocab.limit_binds(groups["main"]) or out_count > 0,
+        _alert_mark(out_count, HudVitalsVocab.TONE_WARN))
+    lines.append("%s%s%s" % [HudDisclosureVocab.DETAIL_ROW_FAMILY_LIMIT,
+        DetailFormat.DETAIL_KV_SEPARATOR, HudLineageVocab.row_value(groups["main"])])
     return lines
 
 ## `Food: 229 · −5.86 /turn` (+ the alert clause). **NO RUNWAY.** Turns-of-food is one larder against
@@ -254,13 +255,13 @@ static func _food_line(bands: Array, disclosures: DisclosureController) -> Strin
             SourceForecast.format_signed(DetailFormat.band_net_food(band))],
             DetailFormat.food_turns_text(turns)))
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_FOOD,
-        HudDisclosureVocab.BREAKDOWN_KIND_FOOD, rows, starving > 0)
-    return "%s%s%s · [color=#%s]%s[/color]%s" % [
+        HudDisclosureVocab.BREAKDOWN_KIND_FOOD, rows, starving > 0,
+        _alert_mark(starving, HudVitalsVocab.TONE_DANGER))
+    return "%s%s%s · [color=#%s]%s[/color]" % [
         HudDisclosureVocab.DETAIL_ROW_FOOD, DetailFormat.DETAIL_KV_SEPARATOR,
         SourceForecast.format_stock(larder),
         HudStyle.HEALTHY_HEX if net >= 0.0 else HudStyle.DANGER_HEX,
-        SourceForecast.format_yield(net),
-        _alert_clause(starving, HudStyle.DANGER_HEX)]
+        SourceForecast.format_yield(net)]
 
 ## `Fodder: 245.0 · −1.0 /turn` (+ the alert clause) — **THE FOOD ROW, ON THE OTHER LARDER, and every
 ## beat of it is the food row's beat.** Two terms, no runway, one clickable row per band, the alert in
@@ -319,13 +320,13 @@ static func _fodder_line(bands: Array, disclosures: DisclosureController) -> Str
             SourceForecast.format_signed_fodder(DetailFormat.band_net_fodder(band))],
             DetailFormat.food_turns_text(turns)))
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_FODDER,
-        HudDisclosureVocab.BREAKDOWN_KIND_FODDER, rows, starving > 0)
-    return "%s%s%s · [color=#%s]%s[/color]%s" % [
+        HudDisclosureVocab.BREAKDOWN_KIND_FODDER, rows, starving > 0,
+        _alert_mark(starving, HudVitalsVocab.TONE_DANGER))
+    return "%s%s%s · [color=#%s]%s[/color]" % [
         HudDisclosureVocab.DETAIL_ROW_FODDER, DetailFormat.DETAIL_KV_SEPARATOR,
         SourceForecast.format_fodder(store),
         HudStyle.HEALTHY_HEX if net >= 0.0 else HudStyle.DANGER_HEX,
-        SourceForecast.format_yield_fodder(net),
-        _alert_clause(starving, HudStyle.DANGER_HEX)]
+        SourceForecast.format_yield_fodder(net)]
 
 ## Does ANY band on the roster have a fodder economy — **the band row's own test, folded**, and
 ## deliberately nothing more. See `_fodder_line` for why a faction-scoped predicate of its own is
@@ -404,15 +405,15 @@ static func _upkeep_line(bands: Array, disclosures: DisclosureController) -> Str
     if rows.is_empty():
         return ""
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_UPKEEP,
-        HudDisclosureVocab.BREAKDOWN_KIND_UPKEEP, rows, alarmed > 0)
+        HudDisclosureVocab.BREAKDOWN_KIND_UPKEEP, rows, alarmed > 0,
+        _alert_mark(alarmed, HudVitalsVocab.TONE_DANGER))
     var headline := _faction_worst_material(store, need, net)
     var rate := float(net.get(headline, 0.0))
-    return "%s%s%s · [color=#%s]%s[/color]%s" % [
+    return "%s%s%s · [color=#%s]%s[/color]" % [
         HudDisclosureVocab.DETAIL_ROW_UPKEEP, DetailFormat.DETAIL_KV_SEPARATOR,
         _material_face(headline, float(store.get(headline, 0.0))),
         HudStyle.HEALTHY_HEX if rate >= 0.0 else HudStyle.DANGER_HEX,
-        SourceForecast.format_signed(rate),
-        _alert_clause(alarmed, HudStyle.DANGER_HEX)]
+        SourceForecast.format_signed(rate)]
 
 ## **WHICH GOOD THE ROSTER IS WORST OFF FOR** — the shortest runway over the folded figures, through
 ## `DetailFormat.material_runway`, i.e. through the SAME expression a band's own row is judged by.
@@ -463,11 +464,11 @@ static func _morale_line(bands: Array, disclosures: DisclosureController,
             DetailFormat.morale_cause_label(int(band.get("morale_cause", DetailFormat.MORALE_CAUSE_NONE)),
                 labor.terrain_rating_at(int(band.get("current_x", -1)), int(band.get("current_y", -1))))))
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_MORALE,
-        HudDisclosureVocab.BREAKDOWN_KIND_MORALE, rows, concerning > 0)
-    return "%s%s%d%%%s%s" % [
+        HudDisclosureVocab.BREAKDOWN_KIND_MORALE, rows, concerning > 0,
+        _alert_mark(concerning, HudVitalsVocab.TONE_WARN))
+    return "%s%s%d%%%s" % [
         HudDisclosureVocab.DETAIL_ROW_MORALE, DetailFormat.DETAIL_KV_SEPARATOR,
-        int(round(mean * 100.0)), _trend_glyph(delta),
-        _alert_clause(concerning, HudStyle.WARN_HEX)]
+        int(round(mean * 100.0)), _trend_glyph(delta)]
 
 ## `Growth: 74% of normal` (+ the alert clause). Weighted exactly as Morale is — the two rows must
 ## agree about what an average of a percentage means, or one of them is lying.
@@ -491,11 +492,11 @@ static func _growth_line(bands: Array, disclosures: DisclosureController) -> Str
     if rows.is_empty():
         return ""
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_GROWTH,
-        HudDisclosureVocab.BREAKDOWN_KIND_GROWTH, rows, concerning > 0)
-    return "%s%s%s%s" % [
+        HudDisclosureVocab.BREAKDOWN_KIND_GROWTH, rows, concerning > 0,
+        _alert_mark(concerning, HudVitalsVocab.TONE_WARN))
+    return "%s%s%s" % [
         HudDisclosureVocab.DETAIL_ROW_GROWTH, DetailFormat.DETAIL_KV_SEPARATOR,
-        DetailFormat.growth_text_for(total / weight if weight > 0.0 else 0.0),
-        _alert_clause(concerning, HudStyle.WARN_HEX)]
+        DetailFormat.growth_text_for(total / weight if weight > 0.0 else 0.0)]
 
 ## ONE SUMMARY ROW — the shape Work and Parties share, so the two tabs read as one idea.
 ##
@@ -583,15 +584,13 @@ static func _band_row(band: Dictionary, value: String, note: String) -> String:
         int(band.get("entity", -1)), HudStyle.SIGNAL_HEX,
         HudFormat.band_name(band), value, suffix]
 
-## `  ⚠ 2 bands` — the alert clause a row appends when some band is in trouble. The COUNT and nothing
-## more: which band it is lives one click away, which is the whole division of labour on this page.
-static func _alert_clause(count: int, hex: String) -> String:
-    return "  " + _alert_text(count, hex) if count > 0 else ""
-
-static func _alert_text(count: int, hex: String) -> String:
-    var word := HudWorkVocab.FACTION_ALERT_ONE if count == 1 else HudWorkVocab.FACTION_ALERT_MANY % count
-    return "[color=#%s]%s %s[/color]" % [hex,
-        SymbolSprites.swap_glyph_hex(HudWorkVocab.FACTION_ALERT_GLYPH, hex), word]
+## The severity mark a faction row wears when some band is in trouble (#1008): the tone of the old alert
+## clause, with the band COUNT always shown beside it. The count and nothing more: which band it is
+## lives one click away, which is the whole division of labour on this page. `{}` for none.
+static func _alert_mark(count: int, tone: String) -> Dictionary:
+    if count <= 0:
+        return {}
+    return VitalsIssues.mark(tone, count, HudVitalsVocab.FACTION_MARK_SHOW_COUNT)
 
 ## The band page's own trend arrow, on a delta this page composed. Silent inside the epsilon, so a
 ## faction that is merely holding steady does not wear an arrow that means nothing.
@@ -622,7 +621,8 @@ static func _trend_glyph(delta: float) -> String:
 static func build_work_zone(labor: HudBandLaborState, attention: Array,
         open_owner: int, on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
-    col.add_child(_build_bands_block(labor, attention, open_owner, on_toggle, on_jump))
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
+    HudWidgets.flatten_into(col, _build_bands_block(labor, attention, open_owner, on_toggle, on_jump))
     return col
 
 ## Group an attention array by the entity each entry is ABOUT. Entries with no owner (the
@@ -664,6 +664,7 @@ static func worst_severity(entries: Array) -> String:
 static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Callable, attention: Array,
         open_owner: int, on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     # A shipment is the Trade tab's, end to end: it is not a row here and not in this zone's counts.
     var parties := labor.faction_zone_parties()
     var by_owner := group_attention(attention)
@@ -678,7 +679,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
         null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM))
     if parties.is_empty():
         block.add_child(HudWidgets.alloc_hint_label(HudWorkVocab.FACTION_PARTIES_EMPTY))
-        col.add_child(block)
+        HudWidgets.flatten_into(col, block)
         return col
     # The party's HOME BAND is the "where is it" a summary row can honestly carry: a party's own tile
     # changes every turn and means nothing without the map, while the band it left is what the player
@@ -690,7 +691,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
     # what the name says. Binding one entity to both made a link reading a band's name select the
     # expedition — the row named one subject and delivered another.
     var names := _band_names_by_entity(labor)
-    var shown: int = mini(parties.size(), HudWorkVocab.FACTION_LIST_ROWS_MAX)
+    var shown: int = parties.size()
     for i in range(shown):
         var party: Dictionary = parties[i]
         var entity := int(party.get("entity", -1))
@@ -703,8 +704,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
             on_toggle, on_jump, HudWidgets.build_mission_mark(String(party.get("expedition_mission", "")))))
         if entity == open_owner:
             block.add_child(_summary_detail(_party_detail_lines(party), alerts))
-    _append_more_row(block, parties.size() - shown)
-    col.add_child(block)
+    HudWidgets.flatten_into(col, block)
     return col
 
 ## A party's expanded detail — its mission, what it is carrying and how long it has been out. Read off
@@ -984,13 +984,12 @@ static func _build_discoveries_block(sites: Array) -> VBoxContainer:
     var block := HudWidgets.make_zone_block()
     block.add_child(HudWidgets.zone_head(HudWorkVocab.FACTION_HEADER_DISCOVERIES,
         str(sites.size()), null, HudStyle.SIGNAL))
-    var shown: int = mini(order.size(), HudWorkVocab.FACTION_LIST_ROWS_MAX)
+    var shown: int = order.size()
     for i in range(shown):
         var key: String = order[i]
         block.add_child(_stat_row(String(names[key]),
             HudWorkVocab.FACTION_DISCOVERY_COUNT_FORMAT % int(counts[key]), HudStyle.INK_DIM,
             _discovery_tooltip(String(categories[key]), found_at[key])))
-    _append_more_row(block, order.size() - shown)
     return block
 
 ## A DISCOVERIES row's hover: the category's line (none for a category this build has no line for), then
@@ -1018,7 +1017,7 @@ static func _build_bands_block(labor: HudBandLaborState, attention: Array, open_
     block.add_child(HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK,
         HudWorkVocab.FACTION_FLAGGED_FORMAT % [flagged, bands.size()] if flagged > 0 else str(bands.size()),
         null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM))
-    var shown: int = mini(bands.size(), HudWorkVocab.FACTION_LIST_ROWS_MAX)
+    var shown: int = bands.size()
     for i in range(shown):
         var band: Dictionary = bands[i]
         var entity := int(band.get("entity", -1))
@@ -1028,7 +1027,6 @@ static func _build_bands_block(labor: HudBandLaborState, attention: Array, open_
             null, _band_idle_label(labor.people_idle(band))))
         if entity == open_owner:
             block.add_child(_summary_detail(_work_detail_lines(labor, band), alerts))
-    _append_more_row(block, bands.size() - shown)
     # The faction's own alerts — a patch is owned by the FACTION, so an unworked rung has no band whose
     # row it could sit on. Its own row rather than dropped: it is a real call to act, and the turn orb
     # already raises it, so a Work tab that silently omitted it would disagree with the orb.
@@ -1150,14 +1148,6 @@ static func _bands_chip(count: int) -> Control:
     chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     return chip
-
-## **NO SILENT CAPS.** Both lists on this page are bounded (the zones clip and neither list pages), so
-## what the bound drops is STATED. A truncated list with nothing under it reads as the whole roster,
-## which is the one way a rollup can lie about a total it is printing directly above.
-static func _append_more_row(block: VBoxContainer, remaining: int) -> void:
-    if remaining <= 0:
-        return
-    block.add_child(HudWidgets.alloc_hint_label(HudWorkVocab.FACTION_LIST_MORE_FORMAT % remaining))
 
 ## Entity → display name, for the parties zone's "which band did this party leave" column. Resolved
 ## through `HudFormat.band_name` like every other surface, so a party's home band reads by the SAME

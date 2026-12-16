@@ -64,6 +64,7 @@ var _expeditions: Array = []
 var _orders: Array = []
 var _moves: Array = []
 var _map_stories: Array = []
+var _seen_armies: Array = []
 
 func _story() -> void:
 	var camp: Dictionary = StoryFx.camp()
@@ -76,6 +77,7 @@ func _story() -> void:
 	story.unit_order_requested.connect(func(p: Dictionary) -> void: _orders.append(p))
 	story.move_band_requested.connect(func(b: Dictionary) -> void: _moves.append(b))
 	story.map_story_changed.connect(func(s: Dictionary) -> void: _map_stories.append(s))
+	story.see_army_requested.connect(func(a: Dictionary) -> void: _seen_armies.append(int(a.get("unit", 0))))
 	h._hud.update_band_alerts([camp])
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	await _warning(story, camp, band_id)
@@ -131,6 +133,30 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 		HudFormat.band_name({"name": "Saltmarch", "is_expedition": true, "expedition_mission": "scout"}).contains("Scout"))
 	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
 	await h._save("camp_warning")
+	var odds_bar = card.find_child("OddsBar", true, false)
+	h._assert_hud("warning: the odds compare Strength, theirs a range (%s / %s)" % [
+			(card.find_child("YouText", true, false) as Label).text, (card.find_child("ThemText", true, false) as Label).text],
+		odds_bar.you == float(StoryFx.CAMP_STRENGTH) and odds_bar.them_known
+		and odds_bar.them_low == float(StoryFx.ENEMY_STRENGTH_LOW) and odds_bar.them_high == float(StoryFx.ENEMY_STRENGTH_HIGH)
+		and (card.find_child("YouText", true, false) as Label).text == "You: %d strength" % StoryFx.CAMP_STRENGTH
+		and (card.find_child("ThemText", true, false) as Label).text == "Them: %d–%d strength" % [
+			StoryFx.ENEMY_STRENGTH_LOW, StoryFx.ENEMY_STRENGTH_HIGH])
+	# Their Strength unread: ours is drawn and theirs is a `?`.
+	var unseen_arms := StoryFx.sighted(band_id, 3, false)
+	(unseen_arms[0] as Dictionary)["has_strength"] = false
+	h._hud.update_sighted_armies(unseen_arms)
+	await h._settle()
+	card = story.threat_card()
+	odds_bar = card.find_child("OddsBar", true, false)
+	h._assert_hud("warning: their unread Strength is a ? with the not-enough-to-judge tooltip, ours still drawn",
+		not odds_bar.them_known and odds_bar.you == float(StoryFx.CAMP_STRENGTH)
+		and (card.find_child("ThemText", true, false) as Label).text == HudCampStoryVocab.ODDS_THEM_UNKNOWN
+		and odds_bar.tooltip_text.contains("not enough to judge"))
+	await h._save("camp_warning_odds_unknown")
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	card = story.threat_card()
+	_assert_see_army_link(card, "warning")
 	h._hud.update_pending_forks([])
 	h._assert_hud("warning: there is no Ready the militia button", card.find_child("ReadyMilitia", true, false) == null)
 	(card.find_child("Scouts", true, false) as Button).pressed.emit()
@@ -149,6 +175,17 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	h._assert_hud("warning: they mean no harm waves the army off", story.threat_card() == null
 		and story.map_story()["closing"].is_empty())
 
+## "See their army ›" is on the card and asks for the army's own card; with the army gone from the sighted list the
+## card is not rendered at all, so there is no dead link.
+func _assert_see_army_link(card: CampThreatCard, mode: String) -> void:
+	var link := card.find_child("SeeArmyLink", true, false) as Button
+	h._assert_hud("%s: the card links to their army (%s)" % [mode, link.text if link != null else "none"],
+		link != null and link.text == HudArmyVocab.SIGHTED_SEE_ARMY_TEXT)
+	_seen_armies.clear()
+	if link != null:
+		link.pressed.emit()
+	h._assert_hud("%s: the link asks for that army's card" % mode, _seen_armies == [StoryFx.ENEMY_UNIT])
+
 func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
 	await h._settle()
@@ -158,6 +195,12 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		story.end_turn_caption().begins_with("End turn · battle at"))
 	h._assert_hud("gates: the orb's battle caption chip is shown",
 		h._hud.turn_orb_controller().battle_caption() != null and h._hud.turn_orb_controller().battle_caption().visible)
+	var chip: Control = h._hud.turn_orb_controller().battle_caption()
+	var orb_rect: Rect2 = h._hud.turn_orb.orb_rect()
+	var chip_rect: Rect2 = chip.get_global_rect() if chip != null else Rect2()
+	h._assert_hud("gates: the caption chip sits left of the orb, touching its gap (%s vs %s)" % [chip_rect, orb_rect],
+		chip != null and absf(orb_rect.position.x - chip_rect.end.x - HudCampStoryVocab.CHIP_ORB_GAP) < 1.0
+		and absf(chip_rect.get_center().y - orb_rect.get_center().y) < 1.0)
 	h._assert_hud("gates: a story card is up", story.is_busy())
 	var headline := card.find_child("Headline", true, false) as Label
 	h._assert_hud("gates: headline says they attack next turn",
@@ -182,6 +225,7 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	h._assert_hud("gates: a parked question still holds End Turn", orb._turn_orb.has_blocking_entry())
 	h._assert_hud("gates: clicking the army's tile brings the card back", story.open_gates_at(StoryFx.CAMP_X, StoryFx.CAMP_Y)
 		and stage.is_showing(HudStageVocab.ID_CAMP_GATES))
+	_assert_see_army_link(card, "gates")
 	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_SALLY, true, false) as Button).pressed.emit()
 	await h._settle()
 	confirm = card.find_child("Confirm", true, false) as Button
@@ -193,6 +237,12 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_ENEMY, 0)) == StoryFx.ENEMY_UNIT)
 	await h._settle()
 	await h._save("camp_gates_sally")
+	var sally := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_SALLY, StoryFx.CAMP_STRENGTH, StoryFx.GUARD_STRENGTH, {})
+	var hold := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, StoryFx.CAMP_STRENGTH, StoryFx.GUARD_STRENGTH, {})
+	h._assert_hud("gates: a sally's odds use guard_strength (%d), hold's use camp_strength (%d)" % [
+			StoryFx.GUARD_STRENGTH, StoryFx.CAMP_STRENGTH],
+		sally["you"] == float(StoryFx.GUARD_STRENGTH) and hold["you"] == float(StoryFx.CAMP_STRENGTH)
+		and String(sally["you_text"]).contains(str(StoryFx.GUARD_STRENGTH)))
 	# A band with one Squad home and one already marching: the sally sends only the home one.
 	var roster := StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home")
 	var marching: Dictionary = (roster[1] as Dictionary).duplicate()
@@ -244,7 +294,7 @@ func _force_variants(story: CampStoryController, camp: Dictionary, band_id: int)
 		hold_sub == "Up to %d militia stand." % LONE_MILITIA)
 	var you := card.find_child("YouText", true, false) as Label
 	h._assert_hud("lone band: the odds line follows (%s)" % (you.text if you != null else "none"),
-		you != null and you.text == "You: up to %d militia" % LONE_MILITIA)
+		you != null and you.text == HudCampStoryVocab.ODDS_YOU_FORMAT % HudArmyVocab.grouped(StoryFx.CAMP_STRENGTH))
 	await h._save("camp_gates_lone")
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	await h._settle()
@@ -441,145 +491,66 @@ func _warning_answers_stand(story: CampStoryController, camp: Dictionary, band_i
 	h._hud.update_band_alerts([camp])
 	await h._settle()
 
-const HELP_DIVISION := 20
-const HELP_FIRST := 21
-const HELP_SECOND := 22
-const HELP_LATE := 23
-const HELP_FIRST_SOLDIERS := 6
-const HELP_LATE_SOLDIERS := 5
-const HELP_FIRST_TURNS := 2
-const HELP_SECOND_TURNS := 3
-const HELP_LATE_TURNS := 5
-const HELP_OTHER_CAMP := 55
-
-## The home roster plus units of OTHER camps: a Division (two pieces) and a late unit, under the same guard.
-func _relief_roster(band_id: int) -> Array:
-	var roster := StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home")
-	var home: Dictionary = {}
-	var guard: Dictionary = {}
-	for unit in roster:
-		if int(unit["id"]) == StoryFx.HOME_UNIT_ID:
-			home = unit
-		elif int(unit["id"]) == 2:
-			guard = unit
-	var division := guard.duplicate()
-	division.merge({"id": HELP_DIVISION, "parent": 2, "kind": "unit", "level_word": "Division", "name": "Rushford Division",
-		"warriors": HELP_FIRST_SOLDIERS * 2, "soldiers_want": 0}, true)
-	roster.append(division)
-	for spec in [[HELP_FIRST, HELP_DIVISION, "Rushford 1st", HELP_FIRST_SOLDIERS], [HELP_SECOND, HELP_DIVISION, "Rushford 2nd", HELP_FIRST_SOLDIERS],
-			[HELP_LATE, 2, "Ashford Guard", HELP_LATE_SOLDIERS]]:
-		var piece := home.duplicate()
-		piece.merge({"id": spec[0], "parent": spec[1], "name": spec[2], "warriors": spec[3], "soldiers_want": spec[3],
-			"home_band": HELP_OTHER_CAMP, "has_home_band": true}, true)
-		roster.append(piece)
-	return roster
-
-func _relief_rows() -> Array:
-	return [{"unit": HELP_FIRST, "arrives_in_turns": HELP_FIRST_TURNS, "in_time": true},
-		{"unit": HELP_SECOND, "arrives_in_turns": HELP_SECOND_TURNS, "in_time": true},
-		{"unit": HELP_LATE, "arrives_in_turns": HELP_LATE_TURNS, "in_time": false}]
-
-func _help_row(card: Control, unit: int) -> CheckBox:
-	return card.find_child(HudCampStoryVocab.HELP_ROW_NAME_FORMAT % unit, true, false) as CheckBox
-
-func _tick(story: CampStoryController, unit: int, on: bool) -> void:
-	_help_row(story.threat_card(), unit).button_pressed = on
-
-## Call for help: offered only with relief; a tick list shaped like the March chooser; Confirm sends one unit_attack per
-## ticked unit; a changed answer recalls them.
+## Call for help is a LINK on both threat cards, like Your force: it answers nothing, leaves the card up and Confirm as it was,
+## and opens the order of battle in help mode for the camp with the army named (units are only ever picked in the chart).
 func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	story.reset_world_state()
 	h._hud._targeting.cancel_active_targeting()
-	# The "Your force" link opened the order of battle earlier in this chapter; it would cover the stage.
-	h._hud.order_of_battle().close()
+	var oob = h._hud.order_of_battle()
+	oob.close()
 	h._hud.battles().close_battle_panel()
-	var orb: TurnOrbController = h._hud.turn_orb_controller()
 	h._hud.update_band_alerts([camp])
-	h._hud.update_army(_relief_roster(band_id))
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	_orders.clear()
+	var requests: Array = []
+	story.help_requested.connect(func(request: Dictionary) -> void: requests.append(request))
+	# The warning card: the army is two turns away.
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	var card := story.threat_card()
+	var link := card.find_child("CallForHelp", true, false) as Button
+	h._assert_hud("help: the warning card carries the Call for help link (%s)" % (link.text if link != null else "none"),
+		link != null and link.text == HudCampStoryVocab.HELP_LINK)
+	h._assert_hud("help: no tick list, no help answer box on the card",
+		card.find_child("HelpList", true, false) == null and card.find_child("Choice_help", true, false) == null)
+	await h._save("camp_warning_help_link")
+	link.pressed.emit()
+	await h._settle()
+	h._assert_hud("help: the link answers nothing and the warning card stays",
+		story.threat_card() != null and story.threat_card().visible and _orders.is_empty()
+		and h._hud.turn_orb_controller()._camp_answered.is_empty())
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("help: it opens the order of battle in help mode for the camp (%s)" % [requests],
+		requests.size() == 1 and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and oob.is_open() and not oob.help().is_empty())
+	var banner := view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
+	var expected := "Helping %s · %s reaches it in 2 turns" % [HudFormat.band_name(camp), StoryFx.ENEMY_NAME]
+	h._assert_hud("help: the banner reads '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
+		banner != null and banner.text == expected)
+	oob.close()
+	h._assert_hud("help: closing the order of battle leaves help mode", oob.help().is_empty())
+	# The gates card: the army is here.
 	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
 	await h._settle()
 	h._hud.stage().bring_forward(HudStageVocab.ID_CAMP_GATES)
 	await h._settle()
-	var card := story.threat_card()
-	h._assert_hud("help: with no relief the answer is not offered",
-		card != null and card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_HELP, true, false) == null)
-	await h._save("camp_gates_no_help")
-	var army: Dictionary = (StoryFx.sighted(band_id, 1, true)[0] as Dictionary).duplicate()
-	army["relief"] = _relief_rows()
-	h._hud.update_sighted_armies([army])
-	await h._settle()
 	card = story.threat_card()
-	var sub := card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_HELP, true, false)
-	var sub_text := String((sub.find_child("ChoiceSub", true, false) as Label).text) if sub != null else "none"
-	h._assert_hud("help: with relief the answer is offered, '%s'" % sub_text,
-		sub_text == "3 forces can reach, the first in %d turns" % HELP_FIRST_TURNS)
-	h._assert_hud("help: a single force reads '1 force can reach, in 1 turn'",
-		HudCampStoryVocab.help_sub([{"arrives_in_turns": 1}]) == "1 force can reach, in 1 turn")
-	await h._save("camp_gates_help_offered")
-	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_HELP, true, false) as Button).pressed.emit()
+	link = card.find_child("CallForHelp", true, false) as Button
+	h._assert_hud("help: the gates card carries the link too, beside Your force",
+		link != null and card.find_child("OwnForce", true, false) != null)
+	h._assert_hud("help: Confirm is not the link's business (still off with nothing picked)",
+		(card.find_child("Confirm", true, false) as Button).disabled)
+	await h._save("camp_gates_help_link")
+	link.pressed.emit()
 	await h._settle()
-	card = story.threat_card()
-	var late := _help_row(card, HELP_LATE)
-	h._assert_hud("help: the list shows the Division as a parent over its two pieces, the late unit apart",
-		_help_row(card, HELP_DIVISION) != null and _help_row(card, HELP_FIRST) != null and _help_row(card, HELP_SECOND) != null
-		and late != null and card.find_child(HudCampStoryVocab.HELP_LIST_NAME, true, false) != null)
-	h._assert_hud("help: a late unit reads that it joins the fight in progress (%s)" % (late.text if late != null else "none"),
-		late != null and late.text == "Ashford Guard · 5 soldiers · arrives after the attack opens; joins the fight in progress")
-	h._assert_hud("help: a piece reads its soldiers and arrival, a parent the span (%s)" % _help_row(card, HELP_DIVISION).text,
-		_help_row(card, HELP_FIRST).text == "Rushford 1st · 6 soldiers · arrives in 2 turns"
-		and _help_row(card, HELP_DIVISION).text == "All of Rushford Division · arrives in 2–3 turns")
-	h._assert_hud("help: by default the units in time are ticked and the late one is not",
-		_help_row(card, HELP_FIRST).button_pressed and _help_row(card, HELP_SECOND).button_pressed
-		and _help_row(card, HELP_DIVISION).button_pressed and not late.button_pressed)
-	var you := card.find_child("YouText", true, false) as Label
-	h._assert_hud("help: the odds line adds the soldiers coming in time (%s)" % you.text,
-		you.text.ends_with(", and %d soldiers coming in time" % (HELP_FIRST_SOLDIERS * 2)))
-	await h._save("camp_gates_help")
-	_tick(story, HELP_FIRST, false)
-	_tick(story, HELP_SECOND, false)
-	card = story.threat_card()
-	h._assert_hud("help: Confirm is off with nothing ticked", (card.find_child("Confirm", true, false) as Button).disabled)
-	_tick(story, HELP_FIRST, true)
-	_tick(story, HELP_LATE, true)
-	_orders.clear()
-	(story.threat_card().find_child("Confirm", true, false) as Button).pressed.emit()
-	var attacked: Array = []
-	for order in _orders:
-		if String(order.get(HudArmyVocab.VERB_KEY, "")) == HudArmyVocab.VERB_ATTACK:
-			attacked.append([int(order[HudArmyVocab.PAYLOAD_UNIT]), int(order[HudArmyVocab.PAYLOAD_ENEMY])])
-	h._assert_hud("help: Confirm sends one unit_attack per ticked unit (%s)" % [attacked],
-		attacked == [[HELP_FIRST, StoryFx.ENEMY_UNIT], [HELP_LATE, StoryFx.ENEMY_UNIT]])
-	await h._settle()
-	var detail := String((orb._camp_answered[0] as Dictionary).get("detail", "")) if not orb._camp_answered.is_empty() else "none"
-	h._assert_hud("help: the answered row reads '%s'" % detail, detail == "Saltmarch: Called Rushford 1st and 1 more")
-	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
-	await h._settle()
-	card = story.threat_card()
-	h._assert_hud("help: reopened, the list shows the previous ticks",
-		_help_row(card, HELP_FIRST).button_pressed and not _help_row(card, HELP_SECOND).button_pressed
-		and _help_row(card, HELP_LATE).button_pressed)
-	await h._save("camp_gates_help_reopened")
-	# Re-confirming with only the first ticked recalls the one dropped and sends nothing new.
-	_tick(story, HELP_LATE, false)
-	_orders.clear()
-	(story.threat_card().find_child("Confirm", true, false) as Button).pressed.emit()
-	var adjusted: Array = []
-	for order in _orders:
-		adjusted.append([String(order.get(HudArmyVocab.VERB_KEY, "")), int(order[HudArmyVocab.PAYLOAD_UNIT])])
-	h._assert_hud("help: re-confirming with fewer ticks only recalls the dropped unit (%s)" % [adjusted],
-		adjusted == [[HudArmyVocab.VERB_RECALL, HELP_LATE]])
-	await h._settle()
-	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
-	await h._settle()
-	card = story.threat_card()
-	_orders.clear()
-	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_HOLD, true, false) as Button).pressed.emit()
-	(story.threat_card().find_child("Confirm", true, false) as Button).pressed.emit()
-	var recalled: Array = []
-	for order in _orders:
-		if String(order.get(HudArmyVocab.VERB_KEY, "")) == HudArmyVocab.VERB_RECALL:
-			recalled.append(int(order[HudArmyVocab.PAYLOAD_UNIT]))
-	h._assert_hud("help: changing the answer recalls every unit still sent (%s)" % [recalled], recalled == [HELP_FIRST])
+	view = oob.view_node()
+	banner = view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
+	expected = "Helping %s · %s is at the gates" % [HudFormat.band_name(camp), StoryFx.ENEMY_NAME]
+	h._assert_hud("help: at the gates the banner reads '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
+		banner != null and banner.text == expected)
+	h._assert_hud("help: the gates question is still unanswered",
+		h._hud.turn_orb_controller()._camp_answered.is_empty() and story.threat_card() != null)
+	await h._save("camp_gates_help_oob")
+	oob.close()
 	h._hud.update_sighted_armies([])
 	story.reset_world_state()
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))

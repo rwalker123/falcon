@@ -66,6 +66,7 @@ fn movement_tuning(world: &World) -> crate::movement::MovementTuning {
 }
 
 /// One away unit's party, read once per turn.
+#[derive(Clone, Copy)]
 struct Party {
     entity: Entity,
     unit: UnitId,
@@ -314,7 +315,7 @@ pub fn advance_war(world: &mut World) {
         wrap: sim.map_topology.wrap_horizontal,
     };
 
-    let parties: Vec<Party> = {
+    let mut parties: Vec<Party> = {
         let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
         let mut found: Vec<Party> = query
             .iter(world)
@@ -337,7 +338,7 @@ pub fn advance_war(world: &mut World) {
     let tuning = movement_tuning(world);
     let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
     let mut steps: Vec<Step> = Vec::new();
-    for party in &parties {
+    for party in &mut parties {
         live.insert(party.unit, ());
         steps.extend(step_party(
             world,
@@ -348,6 +349,15 @@ pub fn advance_war(world: &mut World) {
             upkeep,
             &keeping.keeping,
         ));
+        // A chase that took its camp back this turn marches on that target: contact is judged on it.
+        if let Some(march) = world
+            .resource::<OrderOfBattle>()
+            .units
+            .get(&party.unit)
+            .and_then(|u| u.march.as_ref())
+        {
+            party.target = march.target;
+        }
     }
     // A returning party was walked by `advance_band_movement` before this system ran.
     if let Some(moves) = world.get_resource::<PartyMoves>() {
@@ -408,6 +418,45 @@ fn defended_camp_tile(world: &mut World, party: &Party) -> Option<UVec2> {
         .camp_besieged_by_target_of(party.unit)?;
     let (faction, pos) = target_band(world, band)?;
     (faction == party.faction).then_some(pos)
+}
+
+/// **A chase whose target is gone takes its camp back**: a unit that turned aside from a camp
+/// (`UnitMarch::resume`) marches on to it when it is still an enemy's, and steps this same turn.
+/// Returns the camp target and its tile; `None` (the unit goes home) when it remembered no camp or
+/// the camp is gone or now the marching people's own.
+fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)> {
+    let (target, name) = world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&party.unit)
+        .and_then(|unit| unit.march.as_ref())
+        .and_then(|march| march.resume.clone())?;
+    let resumed = Party { target, ..*party };
+    let pos = target_position(world, &resumed)?;
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&party.unit)
+        .and_then(|unit| unit.march.as_mut())
+    {
+        march.target = target;
+        march.target_name = name.clone();
+        march.resume = None;
+        march.phase = MarchPhase::Marching;
+    }
+    if let Some(mut expedition) = world.get_mut::<Expedition>(party.entity) {
+        if let ExpeditionMission::Attack {
+            target: mission_target,
+            target_name: mission_name,
+            ..
+        } = &mut expedition.mission
+        {
+            *mission_target = target;
+            *mission_name = name;
+        }
+        expedition.phase = ExpeditionPhase::Outbound;
+    }
+    Some((target, pos))
 }
 
 /// The target band's faction and current tile, among resident bands.
@@ -652,9 +701,19 @@ fn step_party(
     }
 
     // Where is the target now, and is it still an enemy?
-    let Some(target_pos) = target_position(world, party) else {
-        send_home(world, party.unit);
-        return None;
+    let resumed;
+    let (party, target_pos) = match target_position(world, party) {
+        Some(pos) => (party, pos),
+        None => match resume_march(world, party) {
+            Some((target, pos)) => {
+                resumed = Party { target, ..*party };
+                (&resumed, pos)
+            }
+            None => {
+                send_home(world, party.unit);
+                return None;
+            }
+        },
     };
 
     // **A chaser of an army at the gates of its own camp goes to that camp** and waits there, held

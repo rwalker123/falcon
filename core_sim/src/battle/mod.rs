@@ -12,11 +12,13 @@
 
 pub mod field;
 pub mod front;
+pub mod garrison;
 pub mod muster;
 pub mod orders;
 mod recon;
 pub mod round;
 pub mod skill;
+pub mod strength;
 pub mod surprise;
 pub mod system;
 pub mod unit_battle;
@@ -29,8 +31,8 @@ use serde::{Deserialize, Serialize};
 pub use skill::{BandSkill, SkillTier};
 pub use surprise::{is_surprised, WorldView};
 pub use system::{
-    camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles,
-    BattleConfigs,
+    camp_preview, camp_strength_of, camp_weapons, guard_strength_of, muster_carried_battles,
+    pack_pursuit, resolve_battles, BattleConfigs, CampKit,
 };
 
 use crate::army::UnitId;
