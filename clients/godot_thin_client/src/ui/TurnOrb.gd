@@ -44,7 +44,9 @@ const FoodIcons := preload("res://src/scripts/ui/FoodIcons.gd")
 const HudKnowledgeVocab := preload("res://src/scripts/ui/hud/hud_knowledge_vocab.gd")
 
 ## Jump the camera to (x, y) — reuses the Alerts-panel focus wiring in Hud/Main.
-signal focus_requested(x: int, y: int)
+## A locating row's Jump: its hex, plus the row's own `kind` and panel `subject` (`PANEL_SUBJECT_NONE` when the producer named none), so
+## a producer can route ITS row without every row on the same hex inheriting it.
+signal focus_requested(x: int, y: int, kind: String, subject: int)
 ## Advance the turn (the popover footer's Advance button).
 signal advance_requested
 ## A NON-LOCATING row was activated: the thing it names lives in a panel, not on the map.
@@ -1505,7 +1507,7 @@ func _popover_footer() -> Control:
 
 func _on_reason_pressed(x: int, y: int, locates: bool, kind: String, subject: int) -> void:
 	if locates:
-		emit_signal("focus_requested", x, y)
+		emit_signal("focus_requested", x, y, kind, subject)
 	else:
 		# The thing this row names lives in a panel, not on the map. The orb only says WHICH
 		# kind was activated and, where the producer said so, which SUBJECT within it; the Hud owns

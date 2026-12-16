@@ -213,9 +213,33 @@ func run(harness) -> void:
 	var focus := func(x: int, y: int) -> void: alerts.append(Vector2i(x, y))
 	hud.alert_focus_requested.connect(focus)
 	h._assert_band_panel("reopen: the panel is put away first", not battles.panel_for(id).is_open())
-	hud._attention.on_turn_orb_focus(int(orb_band["current_x"]), int(orb_band["current_y"]))
+	# The orb hands back the ROW it was pressed on (kind + panel subject), so only the decline row names the battle.
+	var shrunk := orb_band.duplicate(true)
+	shrunk["size"] = SHRUNK_SIZE
+	var rows: Array = hud._attention.build_band_attention([shrunk], [])
+	var decline := {}
+	var idle := {}
+	for row_variant in rows:
+		var row: Dictionary = row_variant
+		if String(row.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION:
+			decline = row
+		elif String(row.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS:
+			idle = row
+	h._assert_band_panel("orb rows: the decline row carries the battle as its panel subject (%s)" % [decline.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, "none")],
+		not decline.is_empty() and int(decline.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0)) == id)
+	h._assert_band_panel("orb rows: the same band has an idle_workers row on the same tile that names no battle",
+		not idle.is_empty() and int(idle["x"]) == int(decline["x"]) and int(idle["y"]) == int(decline["y"])
+		and not idle.has(HudAttentionVocab.ATTENTION_PANEL_SUBJECT))
+	if not idle.is_empty() and not decline.is_empty():
+		hud._attention.on_turn_orb_focus(int(idle["x"]), int(idle["y"]), String(idle["kind"]), 0)
+		await h._settle()
+		h._assert_band_panel("orb Jump: the idle_workers row on the band's tile does NOT open the battle panel",
+			not battles.panel_for(id).is_open() and alerts.size() == 1)
+		alerts.clear()
+		hud._attention.on_turn_orb_focus(int(decline["x"]), int(decline["y"]), String(decline["kind"]),
+			int(decline[HudAttentionVocab.ATTENTION_PANEL_SUBJECT]))
 	await h._settle()
-	h._assert_band_panel("orb Jump: opens the battle panel (reopen with the id), no plain recentre",
+	h._assert_band_panel("orb Jump: the decline row opens the battle panel (reopen with the id), no plain recentre",
 		battles.panel_for(id).is_open() and alerts.is_empty())
 	battles.close_battle_panel(id)
 	await h._settle()

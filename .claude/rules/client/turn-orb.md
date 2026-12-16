@@ -679,4 +679,4 @@ A pending question (`TurnOrbController` asks the stage for the fork; `CampStoryC
 
 ## The battle caption (#850)
 
-While a camp has an army at its gates the orb carries a caption chip, `End turn · battle at <camp>` (`TurnOrbController.set_battle_caption`, fed by `CampStoryController.end_turn_caption_changed`). The orb is not a text button, so the caption is a chip beside it. The aftermath card takes the stage when its "See what it cost" is clicked, over an open battle panel, which stays one Back behind it.
+While a camp has an army at its gates the orb carries a caption chip, `End turn · battle at <camp>` (`TurnOrbController.set_battle_caption`, fed by `CampStoryController.end_turn_caption_changed`). The orb is not a text button, so the caption is a chip beside it. What a battle cost is on its battle panel, the one battle surface.

@@ -26,7 +26,7 @@ signal advance_requested
 ## A chief-proposal button (Approve / Not now): `{action, band_id, faction, build_key}`.
 signal proposal_action_requested(payload: Dictionary)
 # An orb row's "Jump →" — HudLayer wires this to AttentionController.on_turn_orb_focus (the band-routing handler).
-signal focus_requested(x: int, y: int)
+signal focus_requested(x: int, y: int, kind: String, subject: int)
 # A "a people awaits your answer" orb row was activated -- relayed to HudLayer, which brings the
 # receiving band's Dealings tab forward (`BandPanelController.focus_dealings`). The row is
 # non-locating, so it reaches this controller through `panel_requested`, not a map jump.
@@ -605,8 +605,8 @@ func note_unanswered_fork() -> void:
 ## An orb row's "Jump →". The band routing stays on HudLayer (`_on_turn_orb_focus` reaches into band/labor
 ## helpers), so the controller just re-emits its own `focus_requested`, which HudLayer relays into that
 ## retained handler.
-func _on_turn_orb_focus(x: int, y: int) -> void:
-	emit_signal("focus_requested", x, y)
+func _on_turn_orb_focus(x: int, y: int, kind: String, subject: int) -> void:
+	emit_signal("focus_requested", x, y, kind, subject)
 
 func _on_turn_orb_proposal_action(payload: Dictionary) -> void:
 	proposal_action_requested.emit(payload)
