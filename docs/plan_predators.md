@@ -513,13 +513,24 @@ basic.
     fires with probability
     `P = clamp(w_p·proximity + w_d·hunger + w_x·(proximity·hunger), 0, 1)`
     (`predators.raid_proximity_weight` / `raid_hunger_weight` / `raid_interaction_weight`, opening
-    **0.35 / 0.35 / 0.30**, so both at maximum is 100%). **No axis drowns the others**: the two linear
+    **0.10 / 0.30 / 0.60**, so both at maximum is 100%). **No axis drowns the others**: the two linear
     terms give each a chance alone (a pack right next door, or a starving one out at the edge of its
-    range), the interaction term makes both-high the most dangerous, both-low is 0.
+    range), the interaction term makes both-high the most dangerous, both-low is 0. Hunger carries
+    more than proximity because hunger is the reason a pack raids, and a pack that sets off from far
+    away walks in, which gives the band warning.
+
+    | Pack | P a turn |
+    |---|---|
+    | Fed, adjacent | 10% |
+    | Starving, at the edge of `pursuit_radius` | 30% |
+    | Half hungry, halfway out | 35% |
+    | Half hungry, adjacent | 55% |
+    | Starving, adjacent | 100% |
     - **proximity** = `clamp((pursuit_radius − d) / (pursuit_radius − 1), 0, 1)` — **1 adjacent**,
       falling to 0 at `pursuit_radius`, 0 beyond it.
     - **A well-fed pack is not harmless up close.** With hunger 0, an adjacent pack still fires at
-      `w_p` (35%) a turn. That is the "no axis drowns the others" rule working, not a defect.
+      `w_p` (10%) a turn, and the chance compounds: a fed pack that loiters at the camp for 5 turns
+      attacks about 41% of the time. That is the "no axis drowns the others" rule working, not a defect.
     - The first band whose roll fires becomes the pack's target: `Herd.raid_target = Some(BandId)`,
       saved. The pack has **set off**.
 
