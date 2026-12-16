@@ -416,6 +416,12 @@ field today; a future tamed wolf→dog would keep its rung's `drift_to_owner`).
     band's tile; the nearest wins) as its attractor instead of roaming, and still obeys the ring. A fed pack
     and a hungry one that has prey are byte-identical to before. A pack that stands on its
     target's tile is met by the battle (`battles.md`); the target clears when that battle ends.
+    **A raid that cannot land is given up**, and the pack returns to its ordinary movement: (1) a pack
+    due to move (its dwell spent) that has no step toward the camp (`march_on_camp` returns stuck: water
+    or barren ground between, not standing on the camp) clears its `raid_target` that turn and resumes
+    roaming and pursuit from the next turn; (2) a pack standing on its target's tile with no unsettled
+    battle there (the camp has no working people, or the pack holds under one body) has the target cleared
+    by `resolve_battles`' closing sweep. Either way it can roll again like any pack.
   - **Awareness.** `army::pack_sighting::SightedPacks` (saved, `SimState::sighted_packs`, per people: herd id ->
     `{ species, tile, first_seen_turn, closing_band }`) is rebuilt each Visibility stage by
     `advance_pack_sightings`, after `advance_sightings`: a wild carnivore with `aggression > 0` is sighted when its

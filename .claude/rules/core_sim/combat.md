@@ -570,9 +570,10 @@ raid: the food identity is `larder_delta == foodIncome − foodConsumption − f
 - **`PopulationCohortState.packsInSight:uint` / `packClosing:bool`** (Phase 4; the `raidRadius` echo is gone).
   `packsInSight` counts the packs in the band's people's `SightedPacks` within `predators.pursuit_radius` of this
   camp, `packClosing` is true when a sighted pack's `closing_band` is this band. Own resident bands only
-  (`snapshot::population::PackWatch`); native keys `packs_in_sight`, `pack_closing`. The client's per-feed styling
-  (`predator_raid` -> crimson, `hunt_danger` -> amber, `predator_sighted` / `predator_closing`) and the Warrior
-  card's "Predator nearby" warning read these; ui_preview fixtures `predator_feed` / `predator_band_raided` pin them.
+  (`snapshot::population::PackWatch`); native keys `packs_in_sight`, `pack_closing`. The Militia card's pack alert
+  reads them (`HudWorkVocab.WARRIOR_PACK_CLOSING_FORMAT` / `WARRIOR_PACKS_IN_SIGHT_*`); the feed rows are
+  `predator_sighted` (amber) and `predator_closing` (crimson). ui_preview frames `predator_band_raided` /
+  `predator_band_sighted` pin them.
 
 ---
 

@@ -1033,6 +1033,38 @@ pub fn resolve_battles(
             );
         }
     }
+
+    give_up_raids_that_opened_no_battle(&mut herds, &battles, &bands, &tiles);
+}
+
+/// **A pack that stands on its target's camp with no battle there gives the raid up.** The battle pass
+/// decides who fights (a camp with no working people opens nothing, a pack under one body is no attacker);
+/// every pack that set off for a camp, stands on its tile and has no unsettled battle at it is left
+/// with no target, so it goes back to roaming and the camp's `packClosing` clears this frame. A camp
+/// held by a marching unit's battle keeps the pack waiting.
+fn give_up_raids_that_opened_no_battle(
+    herds: &mut HerdRegistry,
+    battles: &Battles,
+    bands: &Query<CampParts, With<ResidentBand>>,
+    tiles: &Query<&Tile>,
+) {
+    let camps: BTreeMap<BandId, UVec2> = bands
+        .iter()
+        .filter_map(|(_, band_id, cohort, ..)| {
+            tiles
+                .get(cohort.current_tile)
+                .ok()
+                .map(|tile| (*band_id, tile.position))
+        })
+        .collect();
+    for herd in &mut herds.herds {
+        let Some(band) = herd.raid_target else {
+            continue;
+        };
+        if camps.get(&band) == Some(&herd.current_pos) && battles.at_camp(band).is_none() {
+            herd.raid_target = None;
+        }
+    }
 }
 
 /// Settle a battle and tell the camp's people. The success action of a pack that won

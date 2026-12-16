@@ -241,7 +241,8 @@ row also carries `fodder_rate_home` (`float`) and `materials_rate_home` (`materi
 by-products arriving home per turn, 0 / empty elsewhere; the forecast reply carries the same two
 (proto 11 / 12, via `query.rs`'s `material_payoffs_to_array`). Both are consumed client-side by the band panel:
 `packs_in_sight` (`uint` as `i64`) and `pack_closing` (`bool`) — the Predators Phase 4 pair, own bands only —
-carry the "Predator nearby" Warrior alert, computed by the sim from its sighted-pack set (`battles.md`).
+carry the Militia card's pack alert (`WARRIOR_PACK_CLOSING_FORMAT` / `WARRIOR_PACKS_IN_SIGHT_*`), computed by
+the sim from its sighted-pack set (`battles.md`).
 
 **THE BAND'S STANDING TOWARD ITS PEOPLE'S HEART, four cohort keys** (issue #284) — `cut_off`
 (`bool`), `heart_bond` (`f64`, 0..1, a lone heart reads 1.0), `heart_last_contact_turn` (`i64`, `-1` =

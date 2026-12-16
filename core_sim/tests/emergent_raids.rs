@@ -669,6 +669,113 @@ fn the_closing_warning_ends_the_turn_the_battle_does() {
     );
 }
 
+// --- a raid that cannot land is given up ---------------------------------------------------------
+
+/// Turn every land tile exactly `radius` hexes from `camp` into open water.
+fn flood_ring(app: &mut App, camp: UVec2, radius: u32) {
+    let (width, height, _) = grid(app);
+    for y in 0..height {
+        for x in 0..width {
+            if distance(app, camp, UVec2::new(x, y)) != radius {
+                continue;
+            }
+            let entity = app.world.resource::<TileRegistry>().index(x, y).unwrap();
+            app.world.get_mut::<Tile>(entity).unwrap().terrain_tags |= TerrainTags::WATER;
+        }
+    }
+}
+
+/// **A pack with no step toward its camp gives the raid up.** Water rings the camp, so a pack set off
+/// from two hexes out has no closer step: on the turn it is due to move its target is cleared, the
+/// camp's warning ends that frame, and the pack is not frozen - it moves by its ordinary roam.
+#[test]
+fn a_pack_with_no_way_to_its_camp_gives_the_raid_up_and_roams_again() {
+    let candidates = {
+        let (mut app, _, _, camp) = arena();
+        land_at(&mut app, camp, 2).len()
+    };
+    let mut roamed = 0;
+    for nth in 0..candidates {
+        let (mut app, band_entity, band, camp) = arena();
+        app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+        let spot = land_at(&mut app, camp, 2)[nth];
+        flood_ring(&mut app, camp, 1);
+        // Prey a couple of hexes off (outside the flooded ring) so the pack is not dispersed.
+        let Some(prey) = land_at(&mut app, spot, 2)
+            .into_iter()
+            .find(|&pos| distance(&app, camp, pos) > 1)
+        else {
+            continue;
+        };
+        seat(&mut app, "wolf", WOLF, spot, 120.0);
+        seat(&mut app, "deer", DEER, prey, 1200.0);
+        app.world
+            .resource_mut::<HerdRegistry>()
+            .herds
+            .iter_mut()
+            .filter(|herd| herd.id == "wolf")
+            .for_each(|herd| herd.raid_target = Some(band));
+        set_dwell(&mut app, "wolf", 0);
+        sight(&mut app);
+        assert!(published_watch(&mut app, band_entity).1, "set off: warned");
+
+        app.world.run_system_once(advance_herds);
+        assert_eq!(herd(&app, "wolf").raid_target, None, "the raid is given up");
+        sight(&mut app);
+        assert!(
+            !published_watch(&mut app, band_entity).1,
+            "the warning ended the same frame"
+        );
+
+        let mut moved = false;
+        for _ in 0..(wolf_dwell() * 4 + 8) {
+            app.world.run_system_once(advance_herds);
+            moved |= herd(&app, "wolf").current_pos != spot;
+        }
+        roamed += usize::from(moved);
+    }
+    assert!(roamed > 0, "a freed pack roams again");
+}
+
+/// A set-off pack standing on the camp with no battle opened gives the raid up that turn.
+fn stands_on_camp_and_gives_up(biomass: f32, working: bool) {
+    let (mut app, band_entity, band, camp) = arena();
+    app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    if !working {
+        app.world
+            .get_mut::<PopulationCohort>(band_entity)
+            .unwrap()
+            .working = Default::default();
+    }
+    seat(&mut app, "wolf", WOLF, camp, biomass);
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .iter_mut()
+        .for_each(|herd| herd.raid_target = Some(band));
+    sight(&mut app);
+    assert!(published_watch(&mut app, band_entity).1, "set off: warned");
+
+    app.world.run_system_once(core_sim::battle::resolve_battles);
+    assert_eq!(battles(&app), 0, "no battle opened");
+    assert_eq!(herd(&app, "wolf").raid_target, None, "the raid is given up");
+    sight(&mut app);
+    assert!(
+        !published_watch(&mut app, band_entity).1,
+        "the warning ended the same frame"
+    );
+}
+
+#[test]
+fn a_pack_on_a_camp_with_no_working_people_gives_the_raid_up() {
+    stands_on_camp_and_gives_up(120.0, false);
+}
+
+#[test]
+fn a_pack_below_one_body_on_the_camp_gives_the_raid_up() {
+    stands_on_camp_and_gives_up(1.0, true);
+}
+
 // --- determinism, checkpoint, save ---------------------------------------------------------------
 
 /// **Hunger, the target and the sighted set ride the checkpoint and the save.**

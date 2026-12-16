@@ -3374,7 +3374,9 @@ pub fn advance_herds(
                         .map(|(_, tile)| *tile)
                 });
                 let movement = if let Some(camp) = set_off_camp {
-                    march_on_camp(
+                    // A pack that cannot make one step toward its camp gives the raid up; it
+                    // resumes its ordinary movement from the next turn.
+                    if march_on_camp(
                         herd,
                         def,
                         camp,
@@ -3384,7 +3386,9 @@ pub fn advance_herds(
                         width,
                         height,
                         wrap,
-                    );
+                    ) {
+                        herd.raid_target = None;
+                    }
                     None
                 } else if let Some(ring) = watched.covering(herd.current_pos, width, wrap) {
                     step_out_of_watch(
@@ -5099,6 +5103,9 @@ fn restart_dwell(herd: &mut Herd, def: Option<&SpeciesDef>) {
 /// one speed: a turn with dwell left is spent standing, and a move restarts the dwell. It is exempt from
 /// the watched ring, and the camp's own tile is always a legal step (the pack is coming to attack it,
 /// whatever the tile grazes). Standing on the camp it stays.
+///
+/// Returns `true` when the pack is **stuck**: it is due to move, is not on the camp and no step toward the
+/// camp exists (water or barren ground between), so the caller gives the raid up.
 #[allow(clippy::too_many_arguments)]
 fn march_on_camp(
     herd: &mut Herd,
@@ -5110,16 +5117,18 @@ fn march_on_camp(
     width: u32,
     height: u32,
     wrap: bool,
-) {
+) -> bool {
     herd.next_pos = None;
     if wait_out_dwell(herd) {
-        return;
+        return false;
     }
     let before = herd.current_pos;
     march_steps(herd, def, camp, registry, tiles, graze, width, height, wrap);
     if herd.current_pos != before {
         restart_dwell(herd, def);
+        return false;
     }
+    herd.current_pos != camp
 }
 
 /// The steps of one march turn, with no dwell bookkeeping.

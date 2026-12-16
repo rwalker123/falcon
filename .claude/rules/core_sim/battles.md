@@ -153,6 +153,11 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   has no target, so no fresh battle opens until it wins a new roll and walks in again. A pack
   with no step that increases its distance (cornered) stays where it is. **The pack's `raid_target` is cleared
   where `drive_pack_off` is called**, so it rolls again from the next turn (`fauna.md` -> "Emergent raids").
+  **A pack that set off and stands on the camp's tile with no battle opened gives the raid up**: after the
+  camp loop, `give_up_raids_that_opened_no_battle` clears the `raid_target` of every such pack with no
+  unsettled battle at that camp (a camp with no working people opens none, a pack under one body is no
+  attacker), reusing what the battle pass decided rather than restating the attacker rules. A pack that
+  cannot step toward its camp clears its own target in Logistics (`fauna.md`).
 - Feed kinds and their detail: `combat.md` -> Predator raids.
 
 ## The wire (`snapshot/battles.rs`, `sim_schema/src/{state,codec}/battles.rs`)
@@ -188,7 +193,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   the camp", its `BattleGroupBroke` reads "The grey wolves fled", and a unit battle's pack group reads "The pack fled".
 - **The camp's "heading for camp" warning is per pack.** `packClosing` is true while any sighted pack's `closing_band` is the
   band; `Herd::raid_target` is cleared where the battle ends (`resolve_battles`, Population) before the Visibility sweep
-  rebuilds `SightedPacks`, so the frame after a battle no longer counts the pack that fought. A second pack that has set off
+  rebuilds `SightedPacks`, so the frame after a battle (or a given-up raid) no longer counts the pack. A second pack that has set off
   for the camp keeps it lit (`battles_playtest`: `far_pack` has a `raid_target`); `tests/emergent_raids.rs`
   `the_closing_warning_ends_the_turn_the_battle_does` pins the single-pack case on the encoded row.
 - `UnitState` also carries `battle` (the battle the unit is in, 0 = none), `morale` (`1 - loss_share / break_point`

@@ -520,7 +520,8 @@ basic.
     terms give each a chance alone (a pack right next door, or a starving one out at the edge of its
     range), the interaction term makes both-high the most dangerous, both-low is 0. Hunger carries
     more than proximity because hunger is the reason a pack raids, and a pack that sets off from far
-    away walks in, which gives the band warning.
+    away walks in, which gives the band warning. A pack that cannot reach its camp (no step closer, or
+    standing on the camp with no battle to open) gives the raid up and goes back to ordinary movement.
 
     | Pack | P a turn |
     |---|---|
