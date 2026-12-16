@@ -29,7 +29,7 @@ use crate::graze::GrazeRegistry;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::intensification::{LadderConfigHandle, RungStanding, SourceKind};
 use crate::resources::{SimulationConfig, TileRegistry};
-use crate::Tile;
+use crate::{BandId, Tile};
 
 /// Salt mixed into the map seed for a placed herd's route rolls, so a scenario herd's rolls are a pure
 /// function of the seed and its entry and never move a worldgen draw.
@@ -59,6 +59,13 @@ pub struct HerdEntry {
     /// [`GONE_HERD_STOCK`]; `placed` refuses it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone: Option<bool>,
+    /// A `placed` carnivore that has already set off for this band (a band id from `factions[].bands`):
+    /// it walks to that camp and opens the battle there, with no roll (Predators Phase 4). Absent: the
+    /// pack rolls like any other. Refused on a herd that is not a carnivore with `aggression > 0`, and on
+    /// a worldgen entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-pick" = "band"))]
+    pub raid_target: Option<String>,
 }
 
 /// The `stock` a `gone` entry carries, which the loader does not read.
@@ -84,6 +91,7 @@ pub struct ScenarioHerdSetup {
 /// Pass 1 for the herds section: names and ranges, every fault collected.
 pub(super) fn check(
     herds: &[HerdEntry],
+    declared_bands: &BTreeSet<&str>,
     world: &WorldSection,
     ctx: &ScenarioContext,
     refusals: &mut Vec<ScenarioRefusal>,
@@ -107,6 +115,33 @@ pub(super) fn check(
                 format!("{at}.species"),
                 format!("'{}' is not a fauna species", entry.species),
             ));
+        }
+        if let Some(band) = &entry.raid_target {
+            let raider = ctx
+                .fauna
+                .species
+                .get(&entry.species)
+                .is_some_and(|def| def.diet == Diet::Carnivore && def.aggression > 0.0);
+            if !declared_bands.contains(band.as_str()) {
+                refusals.push(ScenarioRefusal::new(
+                    format!("{at}.raid_target"),
+                    format!("'{band}' names no band in this file"),
+                ));
+            }
+            if entry.origin != HerdOrigin::Placed {
+                refusals.push(ScenarioRefusal::new(
+                    format!("{at}.raid_target"),
+                    "only a placed herd can be set off for a band",
+                ));
+            } else if !raider && ctx.fauna.species.contains_key(&entry.species) {
+                refusals.push(ScenarioRefusal::new(
+                    format!("{at}.raid_target"),
+                    format!(
+                        "'{}' is not a carnivore with aggression above 0, so it never raids",
+                        entry.species
+                    ),
+                ));
+            }
         }
         if entry.gone == Some(true) {
             if entry.origin != HerdOrigin::Worldgen {
@@ -179,7 +214,11 @@ type FitParams<'w, 's> = (
 );
 
 /// **Fit every herd entry to the built world, collecting every refusal. Nothing is changed.**
-pub(super) fn fit(world: &mut World, entries: &[HerdEntry]) -> (Vec<Fitted>, Vec<ScenarioRefusal>) {
+pub(super) fn fit(
+    world: &mut World,
+    entries: &[HerdEntry],
+    spawned: &BTreeMap<String, BandId>,
+) -> (Vec<Fitted>, Vec<ScenarioRefusal>) {
     let mut fitted = Vec::new();
     let mut refusals = Vec::new();
     if entries.is_empty() {
@@ -310,6 +349,16 @@ pub(super) fn fit(world: &mut World, entries: &[HerdEntry]) -> (Vec<Fitted>, Vec
                     continue;
                 };
                 herd.carrying_capacity = capacity;
+                if let Some(band) = &entry.raid_target {
+                    let Some(target) = spawned.get(band).copied() else {
+                        refusals.push(ScenarioRefusal::new(
+                            format!("herds[{i}].raid_target"),
+                            format!("'{band}' names no band this file spawns"),
+                        ));
+                        continue;
+                    };
+                    herd.raid_target = Some(target);
+                }
                 herd.biomass = entry.stock * capacity;
                 herd.refresh_ecology_phase(&fauna);
                 if def.migratory {
@@ -548,6 +597,7 @@ fn gone_entry(index: usize, key: &str, spawn: UVec2) -> HerdEntry {
         stock: GONE_HERD_STOCK,
         origin: HerdOrigin::Worldgen,
         gone: Some(true),
+        raid_target: None,
     }
 }
 
@@ -725,6 +775,7 @@ pub(super) fn export(
             stock,
             origin,
             gone: None,
+            raid_target: None,
         });
     }
     if gone_count > 0 {

@@ -1518,40 +1518,23 @@ func _emit_upkeep_mode(band: Dictionary, mode: String) -> void:
         "mode": mode,
     })
 
-## Predators Phase 3 — is a VISIBLE, camp-threatening predator within exact raid range of this band?
-## A predator is any herd with `prey_sense_radius > 0`; it MENACES the camp when `attack × aggression`
-## is positive (the same THREAT product the map overlay draws); and it can raid this band's larder when
-## its tile is within `raid_radius` (the sim's echoed `predators.raid_radius`, per cohort) hex-distance
-## of the band's tile. Herd telemetry is fog-filtered, so `world_herds()` already holds only VISIBLE
-## herds — exactly the predators the player can see and should be warned about. Uses the shared wrap-aware
-## `SourceForecast.hex_distance_wrapped` (never a hand-rolled distance) with the band's grid dims.
-func _band_predator_threat_present(band: Dictionary) -> bool:
-    var raid_radius := int(band.get("raid_radius", 0))
-    if raid_radius <= 0:
-        return false
-    var origin := SourceForecast.band_tile(band)
-    if origin.x < 0 or origin.y < 0:
-        return false
-    var grid_width := _band_labor.grid_width()
-    var wrap := _band_labor.wrap_horizontal()
-    for herd_variant in _band_labor.world_herds():
-        if not (herd_variant is Dictionary):
-            continue
-        var herd: Dictionary = herd_variant
-        if int(herd.get("prey_sense_radius", 0)) <= 0:
-            continue
-        if float(herd.get("attack", 0.0)) * float(herd.get("aggression", 0.0)) <= 0.0:
-            continue
-        var dist := SourceForecast.hex_distance_wrapped(
-            origin.x, origin.y, int(herd.get("x", -1)), int(herd.get("y", -1)), grid_width, wrap)
-        if dist >= 0 and dist <= raid_radius:
-            return true
-    return false
+## Predators Phase 4 — the Warrior card's pack alert, from the sim's two per-cohort answers: `pack_closing`
+## (a sighted pack has set off for THIS camp) and `packs_in_sight` (sighted packs within pursuit range of it).
+## Returns the hint text, or "" when no pack is in sight. Nothing is derived client-side.
+func _band_pack_alert_text(band: Dictionary, on_guard: int) -> String:
+    if bool(band.get("pack_closing", false)):
+        return HudWorkVocab.WARRIOR_PACK_CLOSING_FORMAT % on_guard
+    var packs := int(band.get("packs_in_sight", 0))
+    if packs <= 0:
+        return ""
+    if packs == 1:
+        return HudWorkVocab.WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT % on_guard
+    return HudWorkVocab.WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT % [packs, on_guard]
 
 ## One standing-role card, top to bottom: **name · the −/+ STEPPER · the KIT PICKER · its gear line ·
 ## the role's description.** Same `assign_labor` emit and same idle gating the role rows used to carry.
 ## `alert` (Predators Phase 3) tints the description crimson — the Warrior card wears it when a
-## predator is within raid range, so the live "Predator nearby" warning reads as danger, not routine
+## pack is in sight, so the live pack warning reads as danger, not routine
 ## guidance.
 ##
 ## **THE CONTROLS LEAD AND THE PROSE TRAILS.** A card is read every turn and acted on with two
@@ -1737,9 +1720,12 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         var levied_label := HudWidgets.alloc_hint_label(levied)
         levied_label.name = "MilitiaLevied"
         col.add_child(levied_label)
-    if _band_predator_threat_present(band):
-        var threat_label := HudWidgets.alloc_hint_label(HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % count)
-        threat_label.add_theme_color_override("font_color", HudStyle.THREAT_ACCENT)
+    var pack_alert := _band_pack_alert_text(band, count)
+    if pack_alert != "":
+        var threat_label := HudWidgets.alloc_hint_label(pack_alert)
+        # Closing is the Alert rung's crimson; a pack merely in sight is amber, the way its event row is.
+        threat_label.add_theme_color_override("font_color",
+            HudStyle.THREAT_ACCENT if bool(band.get("pack_closing", false)) else HudStyle.WARN)
         threat_label.custom_minimum_size = Vector2(0.0, HudWorkVocab.ROLE_CARD_HINT_HEIGHT)
         col.add_child(threat_label)
     if not HudBandLaborState.in_tribe(band):

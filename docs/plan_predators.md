@@ -489,57 +489,102 @@ basic.
     hunt forecast to model casualties, which it does not yet.
 
 - **Phase 4 — Emergent raids (hunger × proximity) + visibility-gated awareness.**
-  *(Design — supersedes the Phase-1b flat `aggression > 0` within `raid_radius` trigger. Not yet
-  implemented.)*
+  *(Design, revised 2026-12-15 for the battles arc. The server half is built (as-built notes:
+  `.claude/rules/core_sim/fauna.md` -> "Emergent raids"); the Warrior-card client half reads the new
+  cohort fields. Replaces the flat "a pack with `aggression > 0` within `predators.raid_radius` opens a
+  battle" gate.)*
 
-  Playtest of 1b/3 exposed the real gap: the flat trigger is **invisible and incidental** — `raid_radius`
-  (2) is right on top of the camp, the warning is gated to that exact radius, and since Phase 2 a wolf
-  pursues *prey*, not camps, so it only threatens you by luck. Phase 4 makes the threat **emergent,
-  legible, and earned** by splitting the two questions the flat model conflated: **awareness** ("can I
-  see it?") from **threat** ("will it attack?").
+  Since Phase 1b a raid has become a **battle** (`docs/plan_battles.md`,
+  `.claude/rules/core_sim/battles.md`): the pack and the camp's army and militia fight in rounds, both
+  sides take whole losses, the pack breaks and is driven off, and nothing is taken from the larder.
+  Phase 4 leaves the battle alone and changes **when** a pack attacks and **what the band sees
+  before it does**. Before this phase the attack was incidental: any pack that wandered within
+  `raid_radius` (2) attacked at once, whether hungry or not, and the only warning was a client-side
+  distance check.
+  Phase 4 splits the two questions that gate conflated: **awareness** ("can we see it?") and
+  **intent** ("will it come for us?").
 
-  - **Awareness — the alert is VISIBILITY-gated, not a radius.** A band warns of a camp-threatening
-    predator (`attack × aggression > 0`) exactly when the band **actively sees it** — its own base sight
-    plus the tiles its **scouts** and **worked hunts** make `Active` (`calculate_visibility`). So scouting
-    literally buys predator early-warning, and the "magic awareness radius" is gone (the band's *real*
-    vision is the range). Computed **server-side, per band** (the sim owns visibility; a far-off band's
-    scout must not light up an unrelated camp) and shipped as a per-cohort signal the client renders on
-    the Warrior card — **replacing the Phase-3 client-side `raidRadius` proximity check**. Decoupled from
-    the raid: you can *see* a well-fed wolf that never bothers you.
+  - **Hunger.** `advance_predation` already sets each carnivore's prey demand against the prey it can
+    reach. Phase 4 keeps the result on the herd: `Herd.hunger = clamp(1 − reachable_prey / demand, 0, 1)`
+    — **0 well fed** (its game meets its needs), **1 starving** (no game in reach). Saved with the herd.
+    *The wolf comes for the camp because the game ran out*, so overhunting the valley feeds the band
+    **and** draws the wolves to its door.
 
-  - **Threat — the raid is a seeded PROBABILITY, driven by hunger AND proximity.** Each turn, per
-    (predator, band) pair, a rollback-stable seeded roll fires a raid with probability
-    `P = clamp(w_p·proximity + w_d·desperation + w_x·(proximity·desperation), 0, 1)`
-    (`predators.raid_proximity_weight` / `raid_desperation_weight` / `raid_interaction_weight`, default
-    **0.35 / 0.35 / 0.30**, summing to 1 so both-maxed = 100%). **No axis can drown the others** — the two
-    linear terms give each a standalone chance (a wolf right next door, or a starving one out near its
-    range edge, each warrants a real chance alone), and the interaction term makes *both*-high the
-    scariest; both-low → 0.
-    - **proximity** = `clamp((awareness − dist)/(awareness − 1), 0, 1)` — **1.0 adjacent**, ramping to 0
-      at the edge of the predator's **awareness range** (`predators.pursuit_radius`, 8), **0 outside it**
-      (does nothing).
-    - **desperation** = `clamp(1 − reachable_prey / prey_demand, 0, 1)` — **0 well-fed** (game meets its
-      needs) → **1 starving** (no game left), reusing the prey-shortfall `advance_predation` already
-      computes. *The wolf comes for your camp because the game ran out* — so raids **emerge from the
-      ecology**, and overhunting the valley feeds you **and** draws the wolves to your door (the
-      you-vs-wolves competition loop finally bites).
-    - On a fired roll the **standard `resolve_fight` resolves** — Warriors cut the losses, and the
-      casualty outcome is unchanged (1b/3). Hunger/proximity set the *odds*; a starving
-      wolf is more likely to come, not a better fighter.
+  - **Intent — a seeded roll sends the pack at a camp.** Each turn, for every wild carnivore with
+    `aggression > 0` that has no target yet, and every resident band within `predators.pursuit_radius`
+    (8) of it, in `BandId` order, a rollback-stable seeded draw (`map_seed`, tick, herd id, band id)
+    fires with probability
+    `P = clamp(w_p·proximity + w_d·hunger + w_x·(proximity·hunger), 0, 1)`
+    (`predators.raid_proximity_weight` / `raid_hunger_weight` / `raid_interaction_weight`, opening
+    **0.10 / 0.30 / 0.60**, so both at maximum is 100%). **No axis drowns the others**: the two linear
+    terms give each a chance alone (a pack right next door, or a starving one out at the edge of its
+    range), the interaction term makes both-high the most dangerous, both-low is 0. Hunger carries
+    more than proximity because hunger is the reason a pack raids, and a pack that sets off from far
+    away walks in, which gives the band warning. A pack that cannot reach its camp (no step closer, or
+    standing on the camp with no battle to open) gives the raid up and goes back to ordinary movement.
 
-  - **Steer-when-starving movement.** A **desperate** predator whose `pursue` finds no reachable prey
-    **steers toward the nearest band** (camp as food-of-last-resort) over the *same*
-    `relocate_toward_resource` primitive (attractor = the band tile instead of prey). This is what walks
-    the threat into your sight; without it a hungry wolf is near you only by luck. A fed predator keeps
-    pursuing game and ignores you.
+    | Pack | P a turn |
+    |---|---|
+    | Fed, adjacent | 10% |
+    | Starving, at the edge of `pursuit_radius` | 30% |
+    | Half hungry, halfway out | 35% |
+    | Half hungry, adjacent | 55% |
+    | Starving, adjacent | 100% |
+    - **proximity** = `clamp((pursuit_radius − d) / (pursuit_radius − 1), 0, 1)` — **1 adjacent**,
+      falling to 0 at `pursuit_radius`, 0 beyond it.
+    - **A well-fed pack is not harmless up close.** With hunger 0, an adjacent pack still fires at
+      `w_p` (10%) a turn, and the chance compounds: a fed pack that loiters at the camp for 5 turns
+      attacks about 41% of the time. That is the "no axis drowns the others" rule working, not a defect.
+    - The first band whose roll fires becomes the pack's target: `Herd.raid_target = Some(BandId)`,
+      saved. The pack has **set off**.
 
-  - **Retires** the Phase-1b flat trigger and the `predators.raid_radius` lever (the awareness range is
-    now `pursuit_radius`; the alert is sight-gated).
+  - **A pack that has set off walks to the camp at its own speed.** Its movement attractor is the
+    target camp's tile (the same `relocate_toward_resource` step that `pursue` uses, attractor = the camp),
+    at the pack's ordinary map pace: one step per move turn, the species' `dwell_turns` cadence included, the same as roaming and pursuit (a wolf has one speed). **It ignores the scouts' watched ring** (`fauna.md` → "A band's watched ring
+    pushes a wild carnivore off"); a pack that has not set off is still pushed out of the ring and kept
+    from stepping into it.
+    - **The pack attacks by moving onto the camp's hex.** `battle::resolve_battles` opens a battle at a
+      camp only against a pack whose `raid_target` is that band and that **stands on the camp's tile**.
+      Reach is the pack's movement and nothing else: at 1 hex a turn a pack steps next to the camp one
+      turn and moves in and attacks the next, so the player starts a turn with the pack beside the camp;
+      a species that moves 2 hexes a turn steps adjacent and attacks in one turn. This is the armies'
+      rule too: a march fights only once it is on the camp's tile. **`predators.raid_radius` is
+      retired.** A pack that has not set off never opens a battle, even standing on the camp.
+    - **After the battle the pack moves off.** Win, lose or spared, `fauna::drive_pack_off` gives it its
+      ordinary move away from the camp the same turn (1 hex today), and its target clears; it can come
+      back only by winning a new roll and walking in again. The target also clears when the target band
+      is gone; the pack then rolls again from the next turn.
 
-  **Testable:** a well-fed wolf near a band never raids (desperation 0) and reads only as an on-map
-  presence; overhunt the band's game until the wolf starves → it turns toward the camp, enters the band's
-  sight (the ⚠ Warrior-card alert fires), and raids at a rising probability as it closes; staffing
-  Warriors cuts the losses; deterministic under rollback.
+  - **A starving pack looks for a camp.** A pack with `hunger > 0` whose `pursue` finds no reachable prey,
+    and that has not set off, steers toward the nearest resident band instead of roaming (attractor =
+    that band's tile). It still obeys the watched ring until a roll sends it in. This is what brings a
+    hungry pack into the band's sight and into rolling range; a fed pack keeps hunting game.
+
+  - **Awareness — the band sees a pack, the way it sees an army.** Built on the army-sighting pattern
+    (`battles.md` → "Sighting is a decision"), kept in its own set because a pack is not a unit and
+    cannot be targeted by `unit_attack`:
+    - **`SightedPacks`** (saved, per people): a wild carnivore with `aggression > 0` is sighted when its
+      tile is `Active` on the people's map (`VisibilityLedger::is_visible`). Entry: herd id, species,
+      tile, `first_seen_turn`, and `closing_band` — the viewer's camp it has set off for (its
+      `raid_target`), filled only while the pack is in sight.
+    - **Events, edge-triggered:** `predator_sighted` (Notable) the turn a pack enters a people's sight,
+      `predator_closing` (Alert) the turn a sighted pack has set off for one of that people's camps. The
+      label names the species, the nearest camp, and the distance.
+    - **The Warrior card** reads per-cohort fields: `packsInSight` (sighted packs within `pursuit_radius`
+      of this camp, so a far scout never lights an unrelated camp) and `packClosing` (a sighted pack
+      has set off for this camp). These **replace** the client's `raidRadius` distance check in
+      `BandPanelController.gd`, and the `raidRadius` echo leaves the wire (no other reader).
+
+  **Testable:**
+  - A fed pack (hunger 0) outside `pursuit_radius` never sets off.
+  - Overhunt the band's game until the pack starves: it steers toward the camp, comes into sight
+    (`predator_sighted`), sets off (`predator_closing`), walks in through the watched ring, and the battle
+    opens the turn it moves onto the camp's tile, never before.
+  - A pack 2 hexes out that has set off is adjacent after its first step, waits out its dwell, and fights the turn it next moves onto the camp.
+  - A pack that has not set off stands on or beside the camp and no battle opens.
+  - After a battle the pack stands one move from the camp with no target.
+  - The roll's rate matches `P` over many seeds at fixed proximity and hunger.
+  - Deterministic under rollback; `hunger` and `raid_target` survive a save and load.
 
 **Deferred (own slices, noted so the interface is built to accept them):**
 - **Combat-modifiers layer.** A set of situational factors that tilt a `resolve_fight` toward one

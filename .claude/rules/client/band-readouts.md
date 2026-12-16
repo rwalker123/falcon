@@ -184,7 +184,7 @@ to the plain word, losing the caret and the click with it.
   `band_pen_starving` (the same pen underfed — income collapses to 1.32 with the shrinking herd, and
   that is the ledger's ONLY trace of it; the alarm lives on the herd drawer) / `predator_band_raided` (raided band: the
   `Spoiled −0.45` row — asserted to move the net by exactly
-  the rot — + the crimson Warrior "⚠ Predator nearby" alert). No flow → the bare `Food N (N turns)` line,
+  the rot — + the Militia card's pack alert, the `WARRIOR_PACK_CLOSING_FORMAT` / `WARRIOR_PACKS_IN_SIGHT_*` line). No flow → the bare `Food N (N turns)` line,
   no net/disclosure.
   **THE BREAKDOWN OPENS IN A POPOVER, NEVER INLINE — and that is a correctness rule, not a style
   one.** Expanding it in place grew the vitals `RichTextLabel` (`fit_content = true`) by several

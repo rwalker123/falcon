@@ -701,11 +701,6 @@ table PopulationCohortState {
   fertilityHunger:long = 0;
   fertilityReserve:long = 0;
   fertilityTrend:long = 0;
-  // Echo of `fauna.predators.raid_radius` — how close (odd-r hex distance) an aggressive carnivore
-  // must be to raid this band's camp. A global lever surfaced per-cohort (same idiom as workRange) so
-  // the client can check whether a visible aggressive predator is within EXACT raid range of the band.
-  // Append-only.
-  raidRadius:uint = 0;
 
   // The band's durable identity, and the handle a client sends back in a command.
   //
@@ -1858,6 +1853,13 @@ table PopulationCohortState {
   lastBattleMilitiaWounded:uint = 0;
   lastBattleHealTurn:uint = 0;
   militiaCanAnswer:uint = 0;
+  // Wild carnivore packs in this band's people's SightedPacks within `predators.pursuit_radius` of this
+  // camp (a far scout's sighting never lights an unrelated camp). Own resident bands only (0 elsewhere).
+  // Replaces the retired `raidRadius` echo. Appended last.
+  packsInSight:uint = 0;
+  // A sighted pack has set off for THIS camp (its `closing_band` is this band). Own resident bands
+  // only. Appended last.
+  packClosing:bool = false;
 }
 
 
@@ -7312,6 +7314,10 @@ table BattleState {
   // onlooker who does not know the band can still place the battle. Appended last.
   campX:uint = 0;
   campY:uint = 0;
+  // A PACK'S ANIMALS, from the species' fauna config (empty for a unit attacker): one animal ("grey wolf") and the
+  // animals themselves ("grey wolves"), lowercase, for battle text that names them. Appended last.
+  attackerAnimal:string;
+  attackerAnimals:string;
 }
 
 // One round of the turn: its number and every group's ledger after it, in `groups` order.

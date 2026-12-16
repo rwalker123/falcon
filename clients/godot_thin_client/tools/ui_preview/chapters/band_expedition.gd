@@ -390,35 +390,29 @@ const BOOKS_FIXTURE_ROUTES := 3
 const BOOKS_FIXTURE_SHARE := 0.1
 const BOOKS_FIXTURE_MISCOUNTED := 4.0
 
-## Predators Phase 3 — a band UNDER an active raid, with the loss rows lit:
-##   • `raid_radius` 3 (the sim's echoed `predators.raid_radius`) + a VISIBLE camp-menacing predator
-##     placed one tile off the band's [71,18] in the world-herd list (`_raiding_predator_herd_fixture`)
-##     → the Warrior card's live crimson "⚠ Predator nearby — N on guard" alert.
+## Predators Phase 4 — a band UNDER an active raid, with the loss rows lit:
+##   • `pack_closing` true + `packs_in_sight` 2 (the sim's per-cohort answers) → the Warrior card's crimson
+##     "⚠ A pack is heading for camp — N on guard" alert. `_pack_sighted_band_fixture` is the same band with
+##     `pack_closing` false → the amber "⚠ 2 packs in sight — N on guard".
 ##   • `food_spoiled` 0.45 (`PopulationCohortState.foodSpoiled`, food that rotted THIS turn, #706) → the
 ##     "Spoiled −0.45" row in the food ledger.
 ##   • `food_left_behind` 0.80 (`PopulationCohortState.foodLeftBehind`, food a long move dropped, #732)
 ##     → the "Left behind −0.80" row, lit beside Spoiled.
 ## Reuses entity 904, so `BAND_DISCLOSURE_FOOD` opens its ledger popover.
+const PACKS_IN_SIGHT_FIXTURE := 2
+
 func _raided_band_fixture() -> Dictionary:
 	var band := BandFx.band_fixture()
-	band["raid_radius"] = 3
+	band["packs_in_sight"] = PACKS_IN_SIGHT_FIXTURE
+	band["pack_closing"] = true
 	band["food_spoiled"] = 0.45
 	band["food_left_behind"] = 0.80
 	return band
 
-## The VISIBLE predator the raided band can see: one tile off its [71,18] (hex distance 1, well inside
-## `raid_radius` 3). `prey_sense_radius > 0` marks it a predator and `attack × aggression > 0` marks it a
-## camp menace — the exact THREAT product `_band_predator_threat_present` (and the map overlay) key off.
-func _raiding_predator_herd_fixture() -> Dictionary:
-	return {
-		"id": "predator_wolf_02",
-		"species": "Grey Wolf Pack",
-		"x": 70, "y": 18,
-		"prey_sense_radius": 4,
-		"attack": 5.0,
-		"aggression": 0.7,
-		"food_per_animal": 0.0,
-	}
+func _pack_sighted_band_fixture() -> Dictionary:
+	var band := _raided_band_fixture()
+	band["pack_closing"] = false
+	return band
 
 func run(harness) -> void:
 	h = harness
@@ -796,11 +790,9 @@ func run(harness) -> void:
 	# threat/casualty alert styling it judged moved into `HudEventVocab.KIND_STYLE` and is judged on
 	# `event_dock_bottom` / `event_dock_pinned_alert` at the end of this run.)
 
-	# State 1e — Predators Phase 3 band readout: the Warrior-card "⚠ Predator nearby — N on guard"
-	# crimson alert beside the Spoiled / Left behind ledger rows. A threatening predator
-	# is placed within raid range in the world-herd list so the client-derived proximity check fires; the
-	# food breakdown popover is opened to show the ledger rows. The shared herd list is restored after.
-	h._set_world_herds([_raiding_predator_herd_fixture()])
+	# State 1e — Predators Phase 4 band readout: the Warrior-card "⚠ A pack is heading for camp — N on
+	# guard" crimson alert beside the Spoiled / Left behind ledger rows (the sim's `pack_closing`); the
+	# food breakdown popover is opened to show the ledger rows.
 	var raided_band := _raided_band_fixture()
 	h._hud._band_labor._player_band = raided_band
 	h._hud.show_unit_selection(raided_band)
@@ -809,6 +801,15 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("predator_band_raided")
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
+	# State 1e-sighted — the same band with a pack in sight that has NOT set off: the amber line.
+	var sighted_band := _pack_sighted_band_fixture()
+	h._hud._band_labor._player_band = sighted_band
+	h._hud.show_unit_selection(sighted_band)
+	await h._settle()
+	await h._save("predator_band_sighted")
+	h._hud._band_labor._player_band = raided_band
+	h._hud.show_unit_selection(raided_band)
+	await h._settle()
 	# The breakdown carries a Spoiled row, and the net drops by the rot — the same band minus its
 	# spoilage reads exactly that much higher.
 	var raided_breakdown: Array[String] = h._hud._disclosures.food_breakdown_lines(raided_band)

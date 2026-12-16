@@ -32,7 +32,7 @@ use crate::components::{
 use crate::creatures_config::CreaturesConfigHandle;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob, WearQuantum};
 use crate::fauna::HerdRegistry;
-use crate::fauna_config::{BattleSuccess, Diet, FaunaConfigHandle, SpeciesDef};
+use crate::fauna_config::{capitalize_first, BattleSuccess, Diet, FaunaConfigHandle, SpeciesDef};
 use crate::graze::GrazeRegistry;
 use crate::movement::MovementGrid;
 use crate::resources::TileRegistry;
@@ -617,23 +617,23 @@ pub(super) fn line(
 }
 
 /// **Open a battle** at `camp` against the first pack that has reached it: a carnivore whose species
-/// `aggression > 0`, within `predators.raid_radius`. No new draw — the gate is the one the raid had.
-#[allow(clippy::too_many_arguments)]
+/// `aggression > 0` that has **set off for this band** (`Herd::raid_target`) and **stands on the camp's
+/// tile**: a pack attacks by moving onto it, so reach is its movement and nothing else. A pack that has
+/// not set off never opens one, even standing on the camp.
 fn find_attacker<'a>(
     herds: &'a HerdRegistry,
     fauna: &'a crate::fauna_config::FaunaConfig,
+    band: BandId,
     camp: UVec2,
-    width: u32,
-    wrap: bool,
 ) -> Option<(usize, &'a SpeciesDef)> {
     herds.herds.iter().enumerate().find_map(|(index, herd)| {
         let def = fauna.species_by_display(&herd.species)?;
         let reaches = def.diet == Diet::Carnivore
+            && herd.raid_target == Some(band)
             && def.aggression > 0.0
             && def.body_mass > 0.0
             && herd.biomass >= def.body_mass.min(f32::MAX)
-            && crate::grid_utils::hex_distance_wrapped(herd.current_pos, camp, width, wrap)
-                <= fauna.predators.raid_radius;
+            && herd.current_pos == camp;
         reaches.then_some((index, def))
     })
 }
@@ -775,8 +775,7 @@ pub fn resolve_battles(
         let battle_id = if let Some(id) = carried {
             id
         } else {
-            let Some((index, def)) = find_attacker(&herds, &fauna, camp_pos, grid.width, grid.wrap)
-            else {
+            let Some((index, def)) = find_attacker(&herds, &fauna, band_id, camp_pos) else {
                 // **The army trains in peace**: a turn with no battle at the camp.
                 alloc.skill.train_in_peace(&combat.battle);
                 continue;
@@ -823,7 +822,10 @@ pub fn resolve_battles(
                 CommandEventKind::BattleStarted,
                 faction,
                 band_id,
-                format!("A {} pack attacks the camp", def.display_name),
+                format!(
+                    "{} attack the camp",
+                    capitalize_first(def.animal_plural_or())
+                ),
                 format!(
                     "band={} battle={} army={:.3} militia={:.3} pack={:.3} species={}",
                     band_id.0,
@@ -980,7 +982,7 @@ pub fn resolve_battles(
                 let who = match loss.kind {
                     GroupKind::Army => "The warriors broke".to_string(),
                     GroupKind::Militia => "The militia broke".to_string(),
-                    GroupKind::Pack => format!("The {} pack broke", def.display_name),
+                    GroupKind::Pack => format!("The {} fled", def.animal_plural_or()),
                     GroupKind::Unit => "The attackers broke".to_string(),
                 };
                 event_log.push(line(
@@ -1012,16 +1014,16 @@ pub fn resolve_battles(
                 &mut event_log,
             );
             // Whichever side won, the pack is done at this camp: a sniff-and-leave pack goes away and
-            // a routed one runs off. It is driven out past `raid_radius`, so it cannot open another
-            // battle next turn.
+            // a routed one runs off. It takes its ordinary map move away from the camp this turn.
             let herd = &mut herds.herds[herd_index];
+            // The raid is over: the pack may roll again from the next turn.
+            herd.raid_target = None;
             let def = fauna.species_by_display(&herd.species);
             crate::fauna::drive_pack_off(
                 herd,
                 def,
                 band_id,
                 camp_pos,
-                fauna.predators.raid_radius,
                 &tile_registry,
                 &tiles,
                 graze,
@@ -1029,6 +1031,38 @@ pub fn resolve_battles(
                 grid_height,
                 grid.wrap,
             );
+        }
+    }
+
+    give_up_raids_that_opened_no_battle(&mut herds, &battles, &bands, &tiles);
+}
+
+/// **A pack that stands on its target's camp with no battle there gives the raid up.** The battle pass
+/// decides who fights (a camp with no working people opens nothing, a pack under one body is no attacker);
+/// every pack that set off for a camp, stands on its tile and has no unsettled battle at it is left
+/// with no target, so it goes back to roaming and the camp's `packClosing` clears this frame. A camp
+/// held by a marching unit's battle keeps the pack waiting.
+fn give_up_raids_that_opened_no_battle(
+    herds: &mut HerdRegistry,
+    battles: &Battles,
+    bands: &Query<CampParts, With<ResidentBand>>,
+    tiles: &Query<&Tile>,
+) {
+    let camps: BTreeMap<BandId, UVec2> = bands
+        .iter()
+        .filter_map(|(_, band_id, cohort, ..)| {
+            tiles
+                .get(cohort.current_tile)
+                .ok()
+                .map(|tile| (*band_id, tile.position))
+        })
+        .collect();
+    for herd in &mut herds.herds {
+        let Some(band) = herd.raid_target else {
+            continue;
+        };
+        if camps.get(&band) == Some(&herd.current_pos) && battles.at_camp(band).is_none() {
+            herd.raid_target = None;
         }
     }
 }

@@ -555,7 +555,18 @@ pub fn parse_scenario(
         ctx,
         &mut refusals,
     );
-    herds::check(&file.herds, &file.world, ctx, &mut refusals);
+    let declared_bands: BTreeSet<&str> = file
+        .factions
+        .iter()
+        .flat_map(|section| section.bands.iter().map(|band| band.id.as_str()))
+        .collect();
+    herds::check(
+        &file.herds,
+        &declared_bands,
+        &file.world,
+        ctx,
+        &mut refusals,
+    );
     deposits::check(&file.deposits, ctx, &mut refusals);
     rivals::check(&file.rivals, &file.factions, &mut refusals);
     match profile {
@@ -787,11 +798,23 @@ fn export_world(world: &World) -> WorldSection {
 /// only so the herd section can build the placement query its habitat check reads).
 pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
     let mut notes: Vec<String> = Vec::new();
-    let (herd_entries, herd_ids) = herds::export(world, &mut notes);
+    let (mut herd_entries, herd_ids) = herds::export(world, &mut notes);
+    let raid_targets: BTreeMap<String, BandId> = world
+        .resource::<crate::HerdRegistry>()
+        .herds
+        .iter()
+        .filter_map(|herd| Some((herd_ids.get(&herd.id)?.clone(), herd.raid_target?)))
+        .collect();
     let world: &World = world;
     let world_section = export_world(world);
     let mut ids = bands::export_ids(world, &mut notes);
     ids.herds = herd_ids;
+    for entry in &mut herd_entries {
+        entry.raid_target = raid_targets
+            .get(&entry.id)
+            .and_then(|band| ids.band(*band))
+            .map(str::to_string);
+    }
     let mut factions = bands::export(world, &ids, &mut notes);
     let first_faction = ids.first_faction();
     let exported_factions: BTreeSet<FactionId> = factions
@@ -934,7 +957,7 @@ pub fn finish_scenario(
     // Herds are a setter (before the outfit replay). Every fit refusal is collected before any herd
     // or deposit is applied, so a refused file changes nothing.
     let (fitted, herd_refusals) = match &herd_setup {
-        Some(herd_setup) => herds::fit(world, &herd_setup.herds),
+        Some(herd_setup) => herds::fit(world, &herd_setup.herds, &setup.spawned),
         None => (Vec::new(), Vec::new()),
     };
     refusals.extend(herd_refusals);

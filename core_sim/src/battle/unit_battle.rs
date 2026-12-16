@@ -666,7 +666,7 @@ fn fight_camp(
             let who = match loss.kind {
                 GroupKind::Army => "The warriors broke",
                 GroupKind::Militia => "The militia broke",
-                GroupKind::Pack => "The pack broke",
+                GroupKind::Pack => "The pack fled",
                 GroupKind::Unit => "The attackers broke",
             };
             let detail = format!(
