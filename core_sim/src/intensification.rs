@@ -9463,8 +9463,23 @@ mod tests {
         const FIRST_LESSON_TURNS: f32 = 40.0;
         /// How much longer each step up a knowledge-screen row takes than the one before.
         const ROW_STEP_MULTIPLIER: f32 = 2.0;
+        /// The connection length a road lesson is priced against: a standing connection is credited
+        /// `learn_rate × its tiles` a turn, so a road lesson costs its row price in TILE-TURNS, and
+        /// one connection this long learns it at a worked site's pace.
+        const ROAD_LESSON_REFERENCE_TILES: f32 = 5.0;
         let ladder = LadderConfig::builtin();
         let knowledge = &ladder.knowledge;
+        // The knowledges a road rung teaches, read off the rungs rather than named.
+        let road_taught: std::collections::BTreeSet<&str> = ladder
+            .rungs
+            .iter()
+            .filter(|rung| ladder.source_kind(rung.branch) == Some(SourceKind::Road))
+            .filter_map(|rung| rung.earns_knowledge.as_deref())
+            .collect();
+        assert!(
+            road_taught.contains("roadbuilding") && road_taught.contains("paving"),
+            "precondition: the road rungs teach the two road lessons, got {road_taught:?}"
+        );
         assert!(knowledge.learn_rate > 0.0);
         assert!(knowledge.completion_threshold > 0.0 && knowledge.completion_threshold <= 1.0);
         assert!(
@@ -9476,7 +9491,13 @@ mod tests {
             knowledge.completion_threshold / (knowledge.learn_rate / cost)
         };
         for (name, cost) in &knowledge.lesson_costs {
-            let turns = knowledge.completion_threshold / (knowledge.learn_rate / cost);
+            let per_turn_units = if road_taught.contains(name.as_str()) {
+                ROAD_LESSON_REFERENCE_TILES
+            } else {
+                1.0
+            };
+            let turns =
+                knowledge.completion_threshold / (knowledge.learn_rate * per_turn_units / cost);
             let steps = (turns / FIRST_LESSON_TURNS).log2() / ROW_STEP_MULTIPLIER.log2();
             assert!(
                 turns >= FIRST_LESSON_TURNS - 1e-3 && (steps - steps.round()).abs() < 1e-3,
@@ -9491,6 +9512,15 @@ mod tests {
         assert!(
             (turns_for("worked_land") - ROW_STEP_MULTIPLIER * turns_for("seed_selection")).abs()
                 < 1e-3
+        );
+        // And a road lesson is its row price in tile-turns.
+        assert!(
+            (turns_for("roadbuilding") - ROAD_LESSON_REFERENCE_TILES * turns_for("cultivation"))
+                .abs()
+                < 1e-3
+        );
+        assert!(
+            (turns_for("paving") - ROW_STEP_MULTIPLIER * turns_for("roadbuilding")).abs() < 1e-3
         );
     }
 
