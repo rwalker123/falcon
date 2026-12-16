@@ -272,6 +272,47 @@ pub fn camp_preview(
     )
 }
 
+/// **A camp's Strength** — the home guard's warriors on the roll (the wounded included: they are
+/// still on it) plus the militia the muster preview would field, armed best-first from the camp's
+/// own weapons ([`camp_weapons`]), warriors first. Read from the same inputs [`camp_preview`] is, so
+/// the card's Strength and the preview's headcounts cannot disagree.
+#[allow(clippy::too_many_arguments)]
+pub fn camp_strength_of(
+    equipment: &EquipmentConfig,
+    battle: &crate::combat_config::BattleConfig,
+    person: crate::combat::CombatStats,
+    tuning: &crate::combat::CombatTuning,
+    cohort: &PopulationCohort,
+    allocation: &LaborAllocation,
+    orders: UnitOrders,
+    wear: Option<&BandEquipment>,
+) -> f32 {
+    let weapons = wear
+        .map(|wear| camp_weapons(equipment, wear, allocation))
+        .unwrap_or_default();
+    let muster = camp_preview(equipment, battle, person, cohort, allocation, orders, wear);
+    let warriors = allocation.workers_on(&LaborTarget::Warrior);
+    let militia = muster.militia.start_count.max(0.0).floor() as u32;
+    super::strength::camp_strength(warriors, militia, &weapons, &person, tuning)
+}
+
+/// **A camp's home-guard Strength** - the home Squads' warriors on the roll alone, armed best-first
+/// from the camp's own weapons ([`camp_weapons`]), no militia: what "Send the Squad out" sends. The
+/// same function and inputs as [`camp_strength_of`] with the militia left at home.
+pub fn guard_strength_of(
+    equipment: &EquipmentConfig,
+    person: crate::combat::CombatStats,
+    tuning: &crate::combat::CombatTuning,
+    allocation: &LaborAllocation,
+    wear: Option<&BandEquipment>,
+) -> f32 {
+    let weapons = wear
+        .map(|wear| camp_weapons(equipment, wear, allocation))
+        .unwrap_or_default();
+    let warriors = allocation.workers_on(&LaborTarget::Warrior);
+    super::strength::camp_strength(warriors, 0, &weapons, &person, tuning)
+}
+
 /// The feed line for one band, with the band id on it.
 pub(super) fn line(
     tick: u64,

@@ -195,13 +195,13 @@ const GROUP_LABELS := {GROUP_ARMY: "Army", GROUP_MILITIA: "Militia", GROUP_PACK:
 const GROUP_LABELS_THEIRS := {GROUP_ARMY: "Their army", GROUP_MILITIA: "Their militia"}
 const ORDER_LABELS := {ORDER_HOLD: "Hold", ORDER_REGROUP: "Regroup", ORDER_RETREAT: "Retreat"}
 const ORDER_TOOLTIPS := {
-	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_HOLD: "Stand and fight.",
 	ORDER_REGROUP: "Fall back and take fewer blows.",
 	ORDER_RETREAT: "Give up the camp. The attackers take it.",
 }
 ## A unit has no camp to give up: Retreat pulls just that unit out and sends it home.
 const ORDER_TOOLTIPS_UNIT := {
-	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_HOLD: "Stand and fight.",
 	ORDER_REGROUP: "Fall back and take fewer blows.",
 	ORDER_RETREAT: "Pull this unit out of the fight and send it home.",
 }
@@ -250,8 +250,9 @@ const BATTLE_TITLE := "BATTLE AT THE CAMP"
 ## A battle against a people's camp is titled by the camp, whoever marched.
 const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
 const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
+## `Hill Host: 14, strength 21`: the attackers' soldiers and their summed Strength (the groups' sim `strength`).
 const BATTLE_HEADER_FORMAT := "%s: %d, strength %s"
-const BATTLE_STRENGTH_DECIMALS := 1
+const GROUP_STRENGTH_KEY := "strength"
 ## Retired as the row's label ("Holding", `HudCampStoryVocab.BATTLE_HOLDING`); kept for the tooltip-free callers.
 const BATTLE_WHERE_FRONT := "Holding"
 const BATTLE_WHERE_TOOLTIP := "Where this group stands. In the brawl everyone holds the front."

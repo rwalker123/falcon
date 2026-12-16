@@ -88,6 +88,12 @@ func _build_rows() -> Control:
 		soldiers.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		soldiers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(soldiers)
+		var strength := _plain_label(HudArmyVocab.STRENGTH_BESIDE_FORMAT % HudArmyVocab.grouped(
+			int(army.get(HudArmyVocab.UNIT_STRENGTH_ON_ROLL_KEY, 0))), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+		strength.name = "ArmyStrength"
+		strength.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(strength)
 		var away := ArmyReport.is_marching(_units, id)
 		var status := _plain_label(ArmyReport.status_text(_units, army), HudStyle.READY if away else HudStyle.INK_FAINT,
 			HudArmyVocab.SMALL_FONT_SIZE)
