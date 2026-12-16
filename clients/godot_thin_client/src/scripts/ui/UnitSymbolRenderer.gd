@@ -12,7 +12,7 @@ extends RefCounted
 ## order of battle.
 ##
 ## **MY UNIT'S BAR IS ITS WARRIORS OVER THE SOLDIERS IT WANTS, IN ITS READINESS COLOUR** (`ArmyTree.staffing_share`,
-## `ArmyTree.readiness`: green ready, yellow short, red critical). **A SIGHTED ARMY'S BAR** is its size against the most this
+## `ArmyTree.readiness_tier`: green Fresh, amber Worn, red Battered). **A SIGHTED ARMY'S BAR** is its size against the most this
 ## client has seen it field (`_peak`), in a neutral ink, because its wants and weapons are not known; a unit that has taken
 ## casualties shows a
 ## shortening bar. Morale reads on the order of battle and the battle panel, where it means something: out of
@@ -60,7 +60,7 @@ const SPEC_ENTITY := "entity"
 ## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
 ## the caption and the heading itself.
 const SPEC_DECK := "deck"
-## An own unit's `ArmyTree.readiness`; absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
+## An own unit's Readiness tier (`ArmyTree.readiness_tier`, from the sim's `readiness`); absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
 const SPEC_READINESS := "readiness"
 const NO_READINESS := -1
 
@@ -269,8 +269,9 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
-		# A garrisoned unit is not drawn.
-		if HudArmyVocab.is_garrisoned(unit):
+		# A garrisoned unit is not drawn -- unless it is walking to a new station (#983): it defends no camp on the way, so
+		# it is a unit in the field, drawn on the tile it has reached (a container leaves the walk keys 0, so its leaves draw).
+		if HudArmyVocab.is_garrisoned(unit) and not ArmyStation.is_walking(unit):
 			continue
 		var spec := {
 			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN,
@@ -282,7 +283,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_NAME: String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			SPEC_WARRIORS: warriors,
 			SPEC_STRENGTH: ArmyTree.staffing_share(unit),
-			SPEC_READINESS: ArmyTree.readiness([unit]),
+			SPEC_READINESS: ArmyTree.readiness_tier([unit]),
 			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
@@ -395,6 +396,9 @@ static func sighted_symbol_tiles(sighted: Array) -> Dictionary:
 static func _own_target_tile(unit: Dictionary, status: String, band: int, band_tiles: Dictionary,
 		sighted_tiles: Dictionary) -> Vector2i:
 	var none := Vector2i(-1, -1)
+	# A unit walking to a new station heads for that band's tile.
+	if ArmyStation.is_walking(unit):
+		return band_tiles.get(int(unit.get(HudArmyVocab.UNIT_WALKING_TO_KEY, 0)), none)
 	if status == HudArmyVocab.STATUS_RETURNING:
 		return band_tiles.get(band, none)
 	if status != HudArmyVocab.STATUS_MARCHING:

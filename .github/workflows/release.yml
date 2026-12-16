@@ -1,8 +1,10 @@
 name: Desktop Playtest Release
 
-# Builds the Windows + macOS playtest packages on every merge to main and
-# refreshes a single rolling "latest" pre-release with both zips attached.
-# Also runnable on demand from the Actions tab.
+# Builds the Windows + macOS playtest packages ON DEMAND and refreshes a single
+# rolling "latest" pre-release with both zips attached. Start it from the Actions
+# tab (Run workflow) or `gh workflow run release.yml`. It does not run on merge:
+# a ~27-minute macOS run per merge paid for builds nobody played, so a build now
+# costs runner time only when someone wants one.
 #
 # Both packages are produced on ONE macOS runner: Windows via the cross-compile
 # scripts/build_windows.sh (cargo-xwin, MSVC ABI) and macOS via
@@ -11,11 +13,9 @@ name: Desktop Playtest Release
 # CI and a developer's machine build the packages identically.
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
 
-# One release build at a time; a newer merge supersedes an in-flight one.
+# One release build at a time; a newer request supersedes an in-flight one.
 concurrency:
   group: desktop-release
   cancel-in-progress: true

@@ -7405,6 +7405,9 @@ fn handle_unit_order(
         UnitOrderAction::Move { unit, parent } => {
             unit_orders::apply_unit_move(world, faction, *unit, *parent)
         }
+        UnitOrderAction::Station { unit, band } => {
+            unit_orders::apply_unit_station(world, faction, *unit, *band)
+        }
         UnitOrderAction::March {
             unit,
             target_band,
@@ -18507,6 +18510,13 @@ mod tests {
             weapons_seen_turn: None,
             wounded: 0,
             wounded_seen_turn: None,
+            strength_low: 0,
+            strength_high: 0,
+            readiness: 0.0,
+            readiness_word: String::new(),
+            fatigue: 0.0,
+            made_out: false,
+            chain: Vec::new(),
             followed_turns: 0,
             stance: None,
             front: None,

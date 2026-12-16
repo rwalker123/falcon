@@ -1646,6 +1646,8 @@ func battles() -> BattleController:
 
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army_learning(learning: Variant) -> void:
+    if learning is Dictionary and not (learning as Dictionary).is_empty():
+        HudArmyVocab.apply_learning(learning)
     _order_of_battle.update_learning(learning)
     # The knowledge screen's Unit sizes domain is built off the same section.
     if _knowledge != null:
@@ -1658,6 +1660,11 @@ func update_army(units: Variant) -> void:
     _camp_story.update_army(units)
     _selectioncard.refresh_own_army()
     _selectioncard.refresh_rows()
+
+## The snapshot's `army.station_walks`: the turns between a guard's member bands (a whole-section replace).
+## Reached BY NAME from `Main`.
+func update_station_walks(list: Variant) -> void:
+    _order_of_battle.update_station_walks(list)
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.

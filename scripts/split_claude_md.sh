@@ -55,7 +55,7 @@
 # added to both hubs and not to the blurb sources, and a re-run would have
 # deleted them.) Rule files are deliberately NOT checked — after the migration
 # edits go straight into them, so they are expected to diverge from the blob.
-# `--check` runs in CI as the `hub-docs-sync` job (.github/workflows/rust.yml).
+# `--check` runs in CI as the `hub-docs-sync` job (.github/workflows/docs.yml).
 set -euo pipefail
 
 # Pre-split blobs (origin/main @ PR #329/#341/#342 merges).

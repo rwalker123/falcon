@@ -1646,7 +1646,7 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._hud.show_unit_selection(home_band)
 	await h._settle()
 	await h._save("connections_roster")
-	var block := panel.find_child(HudConnectionsVocab.BLOCK_NAME, true, false) as Control
+	var block := panel._zones.get(BandCityPanel.ZONE_PEOPLES) as Control
 	h._assert_hud("the band page carries a Peoples roster", block != null)
 	var rows := _roster_rows(block)
 	var order: Array = rows.map(func(r: Control) -> int:
@@ -1662,8 +1662,7 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	var tie_count := _roster_ties().size()
 	h._assert_hud("the Peoples tab is its own zone, shown on the side dock",
 		panel.shows_zone(BandCityPanel.ZONE_PEOPLES)
-			and panel._zones.get(BandCityPanel.ZONE_PEOPLES) is Node
-			and (panel._zones.get(BandCityPanel.ZONE_PEOPLES) as Node).is_ancestor_of(block))
+			and panel._zones.get(BandCityPanel.ZONE_PEOPLES) is Node)
 	h._assert_hud("the band zone carries no roster any more",
 		panel._zones.get(BandCityPanel.ZONE_BAND) is Node and (panel._zones.get(
 			BandCityPanel.ZONE_BAND) as Node).find_child(HudConnectionsVocab.BLOCK_NAME, true, false)
@@ -1672,17 +1671,14 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 		_roster_rows(block).size() == tie_count)
 	h._assert_hud("the tab badge counts the ties (%s)" % _peoples_badge(panel),
 		_peoples_badge(panel) == str(tie_count))
-	var list: ScrollContainer = null
-	if block != null:
-		list = block.find_child(HudConnectionsVocab.LIST_NAME, true, false) as ScrollContainer
-	var rows_box := ConnectionsRoster.rows_box(block)
-	h._assert_hud("the rows sit in the tab's sanctioned scroll (%s)" % HudConnectionsVocab.LIST_NAME,
-		list != null and rows_box != null and list.is_ancestor_of(rows_box))
-	h._assert_hud("…and the list is long enough that it must scroll (%.0f of %.0f)" % [
-		rows_box.get_combined_minimum_size().y if rows_box != null else 0.0,
-		list.size.y if list != null else 0.0],
-		list != null and rows_box != null
-			and rows_box.get_combined_minimum_size().y > list.size.y)
+	var list: ScrollContainer = panel._narrow_scroll
+	h._assert_hud("the rows are blocks of the page's ONE vertical scroll, which holds no scroll of its own",
+		list != null and block != null and list.is_ancestor_of(block)
+			and block.find_children("*", "ScrollContainer", true, false).is_empty())
+	var rows_height := block.get_combined_minimum_size().y if block != null else 0.0
+	h._assert_hud("...and the list is long enough that it must scroll (%.0f of %.0f)" % [
+		rows_height, list.size.y if list != null else 0.0],
+		list != null and block != null and rows_height > list.size.y)
 	# The scrollbar has a gutter of its own: every row ends clear of the bar's left edge.
 	var vbar: VScrollBar = list.get_v_scroll_bar() if list != null else null
 	var bar_left: float = vbar.get_global_rect().position.x if vbar != null else 0.0
@@ -1746,7 +1742,7 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	# re-render was taken to get there. One more tie is met, so the badge must move too.
 	# The list scrolled to its end, so the parked tie at the foot is on the frame too.
 	if list != null:
-		list.scroll_vertical = int(rows_box.get_combined_minimum_size().y)
+		list.scroll_vertical = int(rows_height)
 	await h._settle()
 	await h._save("connections_roster_scrolled")
 	h._assert_hud("…and scrolled to its end the parked tie is in view",
@@ -1754,8 +1750,6 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 			parked_row.get_global_rect().grow(-ROSTER_EDGE_TOLERANCE)))
 	if list != null:
 		list.scroll_vertical = 0
-	var block_id := block.get_instance_id() if block != null else 0
-	var list_id := list.get_instance_id() if list != null else 0
 	var moved := _roster_ties()
 	moved.append(_tie(ROSTER_NEW_ENTITY, TIE_STRENGTH_LIVE, NEIGHBOUR_LAST_SEEN, ROSTER_RESOLVED_TURN))
 	for tie_variant in moved:
@@ -1767,7 +1761,7 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._hud.update_connections(moved)
 	await h._settle()
 	await h._save("connections_roster_ties_only")
-	var refreshed_block := panel.find_child(HudConnectionsVocab.BLOCK_NAME, true, false) as Control
+	var refreshed_block := panel._zones.get(BandCityPanel.ZONE_PEOPLES) as Control
 	var refreshed_rows := _roster_rows(refreshed_block)
 	var neighbour_row := ""
 	for row_variant in refreshed_rows:
@@ -1782,11 +1776,8 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 			% HudFormat.progress_percent(TIES_ONLY_NEIGHBOUR_STRENGTH))
 		and neighbour_row.contains(String(HudConnectionsVocab.STATE_WORDS[
 			HudConnectionsVocab.STATE_FADING])))
-	h._assert_hud("…by re-filling in place: the tab and its scroll are the same nodes",
-		refreshed_block != null and refreshed_block.get_instance_id() == block_id
-			and refreshed_block.find_child(HudConnectionsVocab.LIST_NAME, true, false) != null
-			and refreshed_block.find_child(HudConnectionsVocab.LIST_NAME, true, false)
-				.get_instance_id() == list_id)
+	h._assert_hud("...by redrawing the page, whose ONE scroll is the same node",
+		refreshed_block != null and panel._narrow_scroll == list)
 	h._assert_hud("…and the tab badge follows the new tie count (%s, want %d)" % [
 		_peoples_badge(panel), moved.size()], _peoples_badge(panel) == str(moved.size())
 		and refreshed_rows.size() == moved.size())
@@ -1798,7 +1789,7 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._hud.show_unit_selection(_neighbour_band())
 	await h._settle()
 	await h._save("connections_roster_empty")
-	var empty_block := panel.find_child(HudConnectionsVocab.BLOCK_NAME, true, false) as Control
+	var empty_block := panel._zones.get(BandCityPanel.ZONE_PEOPLES) as Control
 	h._assert_hud("a band that has met nobody says so in one line",
 		empty_block != null and _roster_rows(empty_block).is_empty()
 			and _collect_text(empty_block).contains(HudConnectionsVocab.EMPTY))
@@ -1868,14 +1859,14 @@ func _roster_ties() -> Array:
 func _peoples_badge(panel: BandCityPanel) -> String:
 	return String((panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}) as Dictionary).get("text", ""))
 
-func _roster_rows(block: Node) -> Array:
-	var rows: Array = []
-	var box := ConnectionsRoster.rows_box(block)
-	if box == null:
+func _roster_rows(block: Node, rows: Array = []) -> Array:
+	if block == null:
 		return rows
-	for child in box.get_children():
+	for child in block.get_children():
 		if child is Control and (child as Control).has_meta(HudConnectionsVocab.ROW_META):
 			rows.append(child)
+		else:
+			_roster_rows(child, rows)
 	return rows
 
 func _row_text(rows: Array, index: int) -> String:

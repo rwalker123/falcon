@@ -9,6 +9,8 @@ const FRESH_TIREDNESS := 0.2
 ## A tired army: past the amber line (`BATTLE_TIRED_WARN_SHARE`).
 const TIRED_ARMY := 0.75
 const BATTLE_ID := 7
+## The Strength a standing fighter adds in a fixture group (the sim's `strength` of the group).
+const STRENGTH_PER_STANDING := 4
 const WOLF := "wolf"
 
 ## A pack contingent: the standing count at one attack figure, which the header's strength sums.
@@ -29,6 +31,7 @@ static func _group(kind: String, start: float, standing: float, killed: float, w
 		HudBattleVocab.GROUP_FRONT_KEY: HudBattleVocab.FRONT_STRIKE_HARD,
 		HudBattleVocab.GROUP_TIREDNESS_KEY: FRESH_TIREDNESS,
 		HudBattleVocab.GROUP_SKILL_TIER_KEY: HudBattleVocab.SKILL_RAW,
+		HudBattleVocab.GROUP_STRENGTH_KEY: roundi(standing * STRENGTH_PER_STANDING),
 	}
 
 ## The loss share at which each group breaks, as the wire's `breakPoint` states it (every group carries
@@ -37,6 +40,8 @@ static func _group(kind: String, start: float, standing: float, killed: float, w
 const ARMY_BREAK_POINT := 0.5
 const MILITIA_BREAK_POINT := 0.35
 const PACK_BREAK_POINT := 0.2
+## The pack's standing Strength (its two contingents, 3 x 4 + 2 x 6).
+const PACK_STRENGTH := 24
 
 ## One camp battle. `outcome` is `HudBattleVocab.OUTCOME_*`. Every group carries `break_point`, the shape
 ## the decoded dict has.
@@ -56,6 +61,7 @@ static func battle(camp_band_id: int, outcome: String, army_order: String, army_
 	var pack := _group(HudBattleVocab.GROUP_PACK, 9.0, 5.0, 3.0, 1.0, false, "", false)
 	pack[HudBattleVocab.GROUP_BREAK_POINT_KEY] = PACK_BREAK_POINT
 	pack["contingents"] = [_contingent(3.0, 4.0), _contingent(2.0, 6.0)]
+	pack[HudBattleVocab.GROUP_STRENGTH_KEY] = PACK_STRENGTH
 	return {
 		HudBattleVocab.BATTLE_ID_KEY: BATTLE_ID,
 		HudBattleVocab.BATTLE_CAMP_KEY: camp_band_id,
@@ -113,6 +119,7 @@ static func _unit_group(unit_id: int, start: float, standing: float, killed: flo
 	group[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
 	group[HudBattleVocab.GROUP_SKILL_TIER_KEY] = HudBattleVocab.SKILL_TRAINED
 	group["contingents"] = [_contingent(standing, 5.0)]
+	group[HudBattleVocab.GROUP_STRENGTH_KEY] = roundi(standing * 5.0)
 	return group
 
 ## **The viewer's unit attacks another people's camp.** The camp is not the viewer's: its army and militia

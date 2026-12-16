@@ -1,10 +1,32 @@
 name: Rust
 
+# ⛔ A DRAFT PR RUNS NOTHING HERE. PRs open as drafts and are marked ready once the review-pr
+# skill's fixes are pushed (CLAUDE.md → PR Expectations), so the commits that pile up while a PR
+# is being worked never build. `ready_for_review` is the trigger that starts the one real run;
+# every later push to the ready PR cancels the run before it (`concurrency` below).
+#
+# A change that touches only markdown skips this workflow entirely: no Rust code reads a `.md`
+# file. The one markdown check — the hub banner/blurb sync — lives in docs.yml for that reason.
 on:
   push:
     branches: [ "main" ]
+    paths-ignore: [ "**.md" ]
   pull_request:
     branches: [ "main" ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+    paths-ignore: [ "**.md" ]
+
+# A newer push to a PR supersedes its in-flight run. Runs on `main` each get their own group
+# (keyed by run id), so a merge's run is never cancelled by the next merge.
+#
+# The PR group carries the DRAFT STATE as well as the number. review-pr pushes its fixes and
+# marks the PR ready seconds apart; the push's run was triggered while the PR was a draft and
+# skips every job. Keyed by number alone, that empty run could queue after the real
+# `ready_for_review` run and cancel it, leaving a ready PR with no CI. A draft run and a ready
+# run now never share a group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.draft) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,18 +40,8 @@ env:
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  # The hub CLAUDE.md files are generated: their "THIS IS A HUB FILE" banner and
-  # their routing blurb come from scripts/hub_{banner,blurb}_*.md, so an edit made
-  # in the hub alone is silently reverted by the next split_claude_md.sh run.
-  hub-docs-sync:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - name: Hub banner/blurb still match their source files
-      run: scripts/split_claude_md.sh --check
-
   pr-build:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -99,6 +111,7 @@ jobs:
   # bench on your branch head and commit the rewritten file with the numbers in the PR body
   # (`.claude/rules/core_sim/ai-driver.md` → "The bench"). It runs the shipped seats only.
   ai-bench:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4

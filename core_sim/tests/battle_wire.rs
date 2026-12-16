@@ -169,6 +169,21 @@ fn a_battle_at_the_viewers_camp_reaches_the_decoded_frame() {
         .find(|g| g.kind == "pack")
         .expect("the pack");
     assert!(pack.start_count > 0.0);
+    // Strength: the standing soldiers' worth, a bare person being 1.0 - so a standing group is worth at
+    // least its headcount rounded, armed or not, and a group nobody stands in is worth nothing.
+    assert!(
+        army.strength as f32 >= army.standing.round() - 1.0
+            && (army.standing <= 0.0 || army.strength > 0),
+        "army strength {} for {} standing",
+        army.strength,
+        army.standing
+    );
+    assert!(
+        pack.standing <= 0.0 || pack.strength > 0,
+        "the pack is worth something while it stands: {} for {} standing",
+        pack.strength,
+        pack.standing
+    );
     assert!(
         pack.killed + pack.wounded > 0.0 || army.killed + army.wounded > 0.0,
         "blows were struck"

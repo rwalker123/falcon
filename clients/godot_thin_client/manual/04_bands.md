@@ -4,7 +4,7 @@ A **band** is a group of your people who travel, work and eat together: children
 
 ## The band panel
 
-The band panel can be docked to any edge of the screen or collapsed. **◀ n / N ▶** steps through your bands; the first page is your whole **Faction**.
+The band panel can be docked to any edge of the screen or collapsed. **◀ n / N ▶** steps through your bands; the first page is your whole **Faction**. Docked at the left or right, a page reads top to bottom and scrolls up and down; docked at the bottom, the same page reads left to right and scrolls sideways. The page scrolls as one, so nothing inside it scrolls on its own. On a tribe or city page the bands are boxes that fill the panel's width; open one with ▶ to see its jobs.
 
 | Tab | What it holds |
 |---|---|

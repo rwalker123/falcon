@@ -164,20 +164,18 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 	if _attacker_name != "":
 		attacker = _attacker_name
 	var count := 0.0
-	var strength := 0.0
+	var strength := 0
 	for group_variant in groups:
 		var group: Dictionary = group_variant
 		var attacking_kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
 		if attacking_kind != HudBattleVocab.GROUP_PACK and attacking_kind != HudBattleVocab.GROUP_UNIT:
 			continue
 		count += float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))
-		for block in group.get("contingents", []):
-			strength += float((block as Dictionary).get("standing", 0.0)) \
-				* float((block as Dictionary).get("attack", 0.0))
+		strength += int(group[HudBattleVocab.GROUP_STRENGTH_KEY])
 	var line := Label.new()
 	line.name = "AttackerLine"
 	line.text = HudBattleVocab.BATTLE_HEADER_FORMAT % [attacker, roundi(count),
-		String.num(strength, HudBattleVocab.BATTLE_STRENGTH_DECIMALS)]
+		HudArmyVocab.grouped(strength)]
 	line.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
 	line.add_theme_color_override("font_color", HudStyle.INK)
 	var top := HBoxContainer.new()

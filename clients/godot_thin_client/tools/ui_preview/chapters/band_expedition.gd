@@ -2579,9 +2579,7 @@ func _hay_ledger_states() -> void:
 	hay_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
 		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, hay_panel)))
-	# Docked RIGHT: a vertical dock is the TALL tier, which keeps the Fodder row STANDALONE rather than
-	# merging it onto the Food line — the merge is the SHORT tier's trade, and `band_panel_preview`
-	# owns that half.
+	# Docked RIGHT, where the Fodder row is standalone.
 	hay_panel.set_dock(SIDE_RIGHT)
 	hay_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(hay_panel)
@@ -2650,7 +2648,7 @@ func _hay_ledger_states() -> void:
 		var vitals_nodes := _find_all_meta(leader_panel, HudWorkVocab.BAND_VITALS_LABEL_META)
 		var vitals: RichTextLabel = vitals_nodes[0] if not vitals_nodes.is_empty() else null
 		var vitals_plain := vitals.get_parsed_text() if vitals != null else ""
-		var work_scroll := _find_named(leader_panel, HudWorkVocab.WORK_SECTIONS_SCROLL_NAME)
+		var work_zone: Node = leader_panel.block_host(BandCityPanel.ZONE_WORK, null)
 		var want_leader := String(leader_case[2])
 		# The leader is its OWN BLOCK at the head of the Band tab's zone (#859), not a vitals row.
 		var block_nodes := _find_all_meta(leader_panel, HudWorkVocab.BAND_LEADER_BLOCK_META)
@@ -2694,7 +2692,7 @@ func _hay_ledger_states() -> void:
 				and block_raw.count(HudFormat.CHIEF_BAR_EMPTY_GLYPH) == empty_cells
 				and block != null and (block as Control).tooltip_text.contains("Splits: ")))
 		h._assert_hud("%s: the Work tab's sections hold no chief or leader row" % leader_case[0],
-			work_scroll == null or (not _scroll_text_has(work_scroll, "Leader:") and not _scroll_text_has(work_scroll, "Chief:")))
+			work_zone == null or (not _scroll_text_has(work_zone, "Leader:") and not _scroll_text_has(work_zone, "Chief:")))
 		# A wide line in the zone must not widen the docked card past the strip the dock reserves.
 		var card_min := leader_panel._panel.get_combined_minimum_size().x
 		var reserved := leader_panel.current_reservation_size()
@@ -3108,9 +3106,7 @@ func _fodder_dormant_states() -> void:
 	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
 		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	# Docked RIGHT — a vertical dock is the TALL tier, which keeps the Fodder row STANDALONE. The
-	# SHORT tier trades that row for a stock clause on the Food line and states no dormant anything,
-	# which is a different claim and `band_panel_preview`'s.
+	# Docked RIGHT, where the Fodder row is standalone.
 	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	# **THE SELECTION COMES FIRST, AND THE PANEL IS INJECTED AFTER IT — the order IS the trick.** A

@@ -102,7 +102,7 @@ func _show(band: Dictionary) -> void:
 	await h._settle()
 
 func _vitals_text() -> String:
-	var label: RichTextLabel = h._first_rich_text(h._panel._zones.get(BandCityPanel.ZONE_BAND))
+	var label: RichTextLabel = h._first_rich_text(h._zone_of(BandCityPanel.ZONE_BAND))
 	return "" if label == null else Readout.plain_glyph_text(label)
 
 func _popover_text() -> String:

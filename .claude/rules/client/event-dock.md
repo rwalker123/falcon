@@ -948,10 +948,10 @@ Two separate rules, both learned elsewhere in this HUD:
 
   Both heights are still dominated by absolute caps. The strip's is unchanged: a one-line title bar
   + `LOG_HEIGHT` + the section gap = **304**. The panel's is no longer `PANEL_HEIGHT_WIDE` — a
-  horizontal dock sizes itself as `_horizontal_panel_height()` = `_body_budget() +
-  _shell_chrome_height()`, whose worst case is the ONE-column body (360) plus the narrow shell's tab
-  bar, i.e. **395**. The two-column body is the shorter of the two (335), so the tall case is the
-  narrow window, which is also the case the co-edge pair cares about.
+  horizontal dock sizes itself as `_horizontal_panel_height()` = `PANEL_HEIGHT_WIDE` (418) +
+  `_shell_chrome_height()`, capped by `MAX_WIDE_HEIGHT_FRACTION`. The strip height is the same at
+  every bottom dock, so the tall case is the narrow window, where the narrow shell adds its tab bar,
+  which is also the case the co-edge pair cares about.
 
   **And the viewport floor of 1080 is gone.** It used to hold because `project.godot` stretches
   `canvas_items` from a 1920×1080 base with an `expand` aspect, so a short WINDOW yielded a WIDE

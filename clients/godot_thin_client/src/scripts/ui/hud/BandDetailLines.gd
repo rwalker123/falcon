@@ -82,27 +82,6 @@ const BAND_FODDER_NO_HERDS_TEXT := "no herds eat it"
 # both scales is also what stops the band's dim dash and the faction's coming to mean different
 # things.
 
-# ---- The SAME fodder stock as a CLAUSE on the Food row, for the `compact` (SHORT band-zone tier)
-# host. A horizontal dock is short of HEIGHT and has width to spare, so the two larders share one line
-# there; a vertical dock is short of WIDTH and keeps them as two rows. **The word is `fodder`, the
-# word its own standalone row and the pen's `Fed:` row use** — it read `hay` while the pen rows did,
-# and one larder called two things across two tiers of the same panel is the confusion that sweep
-# removed. The stock keeps the Fodder row's ONE decimal (`SourceForecast.format_fodder`). Lowercase,
-# which is also what keeps `band_panel_preview`'s merge guard honest: the standalone row's key
-# `Fodder` must be ABSENT wherever this clause fired, and the two are told apart by case. It carries
-# its OWN colour
-# rather than inheriting the Food row's value tint: a starving band's hay stock is not itself a red
-# reading, and the net rate beside it sets the precedent for a self-tinted run inside that value cell.
-#
-# **THAT COLOUR IS THE SHORTFALL WARN, and it is the whole of what this tier can say about the trap.**
-# The stock alone cannot carry the need/growing pair — this host merges rows precisely because it has
-# no height — but the gate that puts the clause on screen now admits a band with a hay BILL and an
-# empty store, and `0.0 hay` stated in neutral ink beside a bill it cannot pay would read as *fine*.
-# So the clause takes `HudStyle.WARN_HEX` when `_band_fodder_falls_short` says the larder is draining
-# — the same crossing-inclusive net the `Fodder:` caret is tinted from, so this tier and the tall ones
-# cannot disagree about one larder — and the tall tiers carry the numbers that explain it.
-const BAND_FOOD_FODDER_CLAUSE_FORMAT := " · [color=#%s]%s fodder[/color]"
-
 # ---- THE BAND'S STANDING MATERIAL BILL, beneath the two larders (`docs/plan_standing_upkeep.md`
 # §2.7) — `Upkeep: 2 hurdles  (7 turns)`. What the things this band has BUILT cost it to keep, in
 # goods: a pen frays its fence every turn it stands, a road washes out. Work was never the whole
@@ -166,30 +145,6 @@ const BELIEFS_PULL_TOOLTIP_FORMAT := "Its sacred ground draws it toward %s, %s w
 ## A pull is stated as the word its sign names; no figure.
 const BELIEFS_UNTIED_TOOLTIP := "No sacred ground draws it yet."
 
-# ---- THE GROWTH ROW AS A CLAUSE ON THE MORALE LINE, for the `compact` (SHORT band-zone tier) host —
-# the second merge this tier makes, and the same trade for the same reason as the hay clause above:
-# HEIGHT is what is scarce in a height-capped horizontal dock, and it has a whole screen of width.
-#
-# **MORALE AND GROWTH ARE THE RIGHT PAIR.** Both are player-band health scalars, both already carry
-# disclosure carets, and they read naturally together. The alternative — dropping a row — is not
-# available here: the one row this tier used to drop, `Trade`, is retired outright (arc #527), and the
-# row it gained after that, `Gear`, is retired too (`docs/plan_standing_upkeep.md` §4.9 item 12) — its
-# height went straight to the `Upkeep:` standing bill, which is stated nowhere else in this client.
-# So there is nothing left to give up.
-#
-# **BOTH `[url]` METAS SURVIVE, which is the whole reason a merge beats a drop.** The vitals block is
-# ONE `RichTextLabel`, so a row is a line and merging two is joining two strings: the Growth clause
-# carries the identical clickable run a standalone Growth row wears
-# (`DetailFormat.inline_disclosure_label`), on the same label, so both popovers keep working and
-# neither breakdown is lost. It carries its OWN tint rather than inheriting the morale value cell's,
-# exactly as the hay clause does — a falling band's growth is not itself a red reading.
-#
-# **THE SEPARATOR IS LOAD-BEARING BEYOND ITS LOOK.** Followed directly by `DISCLOSURE_URL_OPEN` it is
-# what tells a merged clause from a standalone row structurally, which is the only assertion that can
-# catch this tier's layout leaking into the tier above it.
-const BAND_MORALE_GROWTH_CLAUSE_SEPARATOR := " · "
-const BAND_MORALE_GROWTH_CLAUSE_FORMAT := BAND_MORALE_GROWTH_CLAUSE_SEPARATOR + "%s [color=#%s]%s[/color]"
-
 # **THE BAND'S TRADE ROW IS RETIRED** (`Trade: 12.0 · +0.04 /turn`, arc #527). It read the
 # `trade_goods` store key and the `trade_yield` rates, both of which the sim has stopped writing, so
 # the row would have stood at a permanent `Trade: 0.0 · +0.00 /turn` on every band forever. What a
@@ -221,8 +176,7 @@ const HUNT_FULL_BADGE := "· FULL"
 #
 # **IT IS A CLAUSE BECAUSE THE STRIP HAS NO EIGHTH LINE TO GIVE.** The parties inspector strip's
 # budget is fully spent at SEVEN lines in a ~300px clipping zone (`band-city-panel.md` → "The parties
-# strip's SEVEN lines"), and that section's own rule for a new fact is the band zone's SHORT-tier
-# idiom: two facts that read as one sentence cost one row. What the party is carrying home IS the
+# strip's SEVEN lines"), and that section's own rule for a new fact is that two facts that read as one sentence cost one row. What the party is carrying home IS the
 # `Carried:` sentence.
 #
 # **A BATCH IS NOT A PAYOFF ROW, AND THE DIFFERENCE IS WHY THEY ARE NOT MERGED.** Everything else this
@@ -356,21 +310,12 @@ func _herd_label_for_id(herd_id: String) -> String:
 ## `terrain_label` is the SELECTED TILE's biome name — the morale row's "it's the hex you're on"
 ## payload, and the only thing these producers ever asked the selection model for. Passed in so this
 ## module holds no selection coupling.
-## `compact` is the SHORT band-zone tier saying **HEIGHT is what is scarce here, not width** — which is
-## exactly the horizontal (T/B) dock, whose band zone is height-capped and CLIPS rather than scrolls
-## while having a whole screen of width to spend. It is the row-level twin of
-## `BandPanelController.build_band_zone`'s gate on `_build_food_outlook_block`, and it buys two rows:
-##   * the Fodder row is MERGED onto the Food line as a hay clause rather than dropped — a hay stock
-##     has no other home, and one wider line is exactly the trade this host wants to make.
-## (It used to buy a second row by dropping the Trade row; that row is retired outright, arc #527.)
-## Defaults false, so the drawer host and both harnesses are unaffected.
 ## `with_position` is the host saying whether it has somewhere ELSE to state the band's coordinates.
 ## The Band/City dock does — they are IDENTITY, so they live in its panel header beside the stage
 ## word (`BandCityPanel.set_header`), and repeating them as a vitals row cost that height-capped zone
 ## a row it could not spare. The Occupants-card drawer does NOT: it renders FOREIGN bands, whose
 ## position is nearly all we can honestly observe, and it has no header to carry it — so it keeps the
-## row and this defaults true. **Deliberately its own parameter and NOT keyed off `compact`**, which
-## is the band zone's HEIGHT TIER: the dock drops this row in every tier, tall or short.
+## row and this defaults true.
 ## `terrain_rating` is the `TileHabitability` rating of the tile the BAND stands on, host-resolved
 ## (`HudBandLaborState.terrain_rating_at`) like `terrain_label`; "" = unknown. It decides whether the
 ## morale cause says "harsh" and whether the recovery line offers a move. Defaults unknown.
@@ -378,7 +323,7 @@ func _herd_label_for_id(herd_id: String) -> String:
 ## renders through THIS entry point, so the drawer host answers the same query the dock's parties strip
 ## does. See that producer for why the answer is a parameter.
 func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
-        ctx: DetailFormat.Context = null, compact: bool = false,
+        ctx: DetailFormat.Context = null,
         with_position: bool = true, denial_view: Dictionary = {}, terrain_rating: String = "") -> Array[String]:
     # The tint context is an OUT-PARAMETER of this producer, not a member: the caller (each of the two
     # detail hosts) builds it and hands it straight to the formatter. Defaulted so the preview
@@ -409,7 +354,7 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
     # band shows only what we can honestly observe from outside: where it is (Position) and roughly
     # how many (its roster row's size).
     if HudConst.is_player_unit(unit_data):
-        lines.append(_band_food_line(unit_data, context, compact))
+        lines.append(_band_food_line(unit_data, context))
         # **THE ROW'S TROUBLES ARE ISSUES, NOT SENTENCES** (#1008): a band that came short of its meal, food
         # the larder will lose uneaten and books past their room each become an issue on the Food row's
         # mark and a card in its popover (`VitalsIssues.food_issues`). The row itself stays one line.
@@ -433,42 +378,31 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         # live where the band HAS stockpiled hay or OWES its pens one, dormant where it does not.
         # An always-present row is what makes the account discoverable before a player has one; the
         # gate that used to hide it now picks the form. See `DetailFormat.FODDER_DORMANT_ROW_FORMAT`.
-        # **In the `compact` tier it is not a row at all**: `_band_food_line` has already carried the
-        # stock as a clause on the Food line, because the SHORT tier's scarcity is HEIGHT and that
-        # host has width to spend. That clause stays GATED — the tier trades this row for a stock,
-        # and a dim `— fodder` clause states nothing the row it stands in does not. See
-        # `BAND_FOOD_FODDER_CLAUSE_FORMAT`.
-        if not compact:
-            if DetailFormat.band_has_fodder_economy(unit_data):
-                lines.append(_band_fodder_line(unit_data, context))
-                var fodder_issues := VitalsIssues.fodder_issues(unit_data)
-                _mark_row(context, HudDisclosureVocab.DETAIL_ROW_FODDER, fodder_issues)
-                # …and its two flows in the SAME click-to-open popover Food uses, registered rather
-                # than appended for the identical reason: inline growth in a fixed-height zone is what
-                # clipped the Band panel once already. A larder with neither flow above the floor
-                # registers no disclosure at all — `register` declines an empty payload — so a caret
-                # never promises rows that are not there.
-                _disclosures.register(HudDisclosureVocab.DETAIL_ROW_FODDER,
-                    HudDisclosureVocab.BREAKDOWN_KIND_FODDER, unit_data,
-                    _disclosures.fodder_breakdown_lines(unit_data), fodder_issues)
-            else:
-                # **NO DISCLOSURE IS REGISTERED HERE**, deliberately: there is no flow to put behind a
-                # caret, so the row renders as a plain dim key with no clickable run at all. It does
-                # carry its own row-scoped hover, filed on the context the way every other row's is.
-                # The dim dash IS the state, so the dash itself stays the shared builder's bare one.
-                context.row_tooltips[HudDisclosureVocab.DETAIL_ROW_FODDER] = \
-                    DetailFormat.FODDER_DORMANT_HOVER_BAND
-                lines.append(DetailFormat.fodder_dormant_row())
+        if DetailFormat.band_has_fodder_economy(unit_data):
+            lines.append(_band_fodder_line(unit_data, context))
+            var fodder_issues := VitalsIssues.fodder_issues(unit_data)
+            _mark_row(context, HudDisclosureVocab.DETAIL_ROW_FODDER, fodder_issues)
+            # …and its two flows in the SAME click-to-open popover Food uses, registered rather
+            # than appended for the identical reason: inline growth in a fixed-height zone is what
+            # clipped the Band panel once already. A larder with neither flow above the floor
+            # registers no disclosure at all — `register` declines an empty payload — so a caret
+            # never promises rows that are not there.
+            _disclosures.register(HudDisclosureVocab.DETAIL_ROW_FODDER,
+                HudDisclosureVocab.BREAKDOWN_KIND_FODDER, unit_data,
+                _disclosures.fodder_breakdown_lines(unit_data), fodder_issues)
+        else:
+            # **NO DISCLOSURE IS REGISTERED HERE**, deliberately: there is no flow to put behind a
+            # caret, so the row renders as a plain dim key with no clickable run at all. It does
+            # carry its own row-scoped hover, filed on the context the way every other row's is.
+            # The dim dash IS the state, so the dash itself stays the shared builder's bare one.
+            context.row_tooltips[HudDisclosureVocab.DETAIL_ROW_FODDER] = \
+                DetailFormat.FODDER_DORMANT_HOVER_BAND
+            lines.append(DetailFormat.fodder_dormant_row())
         # **THE STANDING MATERIAL BILL, BESIDE THE TWO LARDERS** (`docs/plan_standing_upkeep.md`
         # §2.7) — what this band's holdings swallow every turn in GOODS. A pen frays its fence; a
         # road washes out. It is the Fodder row beat for beat: one summary line naming the good in
         # the worst state, and the three terms that explain it — wanted, arriving, on the shelf —
         # in the click-to-open popover beneath, one block per good.
-        #
-        # **IT SURVIVES THE `compact` TIER, AND THE ROW IT SPENDS IS `Gear`'s.** The SHORT tier is
-        # short of HEIGHT, so a row added there has to come from somewhere — and the row this slice
-        # retired is exactly the one that tier had gained. Net zero rows in every tier, and the tier
-        # keeps a fact rather than trading one away.
         #
         # ⛔ **NO DORMANT FORM, WHICH IS THE ONE PLACE IT DIVERGES FROM FODDER.** A band with no
         # fodder economy still gets a dim `Fodder: —` because there is a *"you could have this"*
@@ -490,18 +424,9 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
     # to see); morale drives productivity + migration (a harsh tile erodes it until
     # people begin leaving), while deaths stay starvation/cold-driven.
     if HudConst.is_player_unit(unit_data):
-        # **BUILT, THEN REGISTERED, THEN APPENDED — in that order, because the merge needs all three.**
-        # The SHORT tier joins Growth onto this line, and the clause carries Growth's own clickable
-        # run, which does not exist until `register` has recorded its caret state. So the morale line
-        # is held rather than appended, both disclosures are registered, and only then does the tier
-        # decide whether this is one line or two.
         var morale_line := _band_morale_line(unit_data, context)
-        # **THE BELIEFS ISSUES RIDE THE MORALE MARK IN THE `compact` TIER**, where the Beliefs row does not
-        # exist (#1008): one merged issue list, one mark, one popover.
         var morale_issues := VitalsIssues.morale_issues(unit_data, terrain_label, terrain_rating)
         var beliefs_issues := VitalsIssues.beliefs_issues(unit_data)
-        if compact:
-            morale_issues = morale_issues + beliefs_issues
         _mark_row(context, HudDisclosureVocab.DETAIL_ROW_MORALE, morale_issues)
         # **NO `Output:` ROW.** Productivity ties visibly to morale, but the multiplier's CONSEQUENCE
         # is the work board: every rate the WORK zone shows is already scaled by it. So it renders as
@@ -524,30 +449,17 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
             _mark_row(context, HudDisclosureVocab.DETAIL_ROW_GROWTH, growth_issues)
             _disclosures.register(HudDisclosureVocab.DETAIL_ROW_GROWTH, HudDisclosureVocab.BREAKDOWN_KIND_GROWTH,
                 unit_data, _fertility_breakdown_lines(unit_data), growth_issues)
-        # THE TIER DECIDES: two rows, or one line carrying both. `compact` is the SHORT band-zone
-        # tier — see `BAND_MORALE_GROWTH_CLAUSE_FORMAT` for why this pair and why a merge rather than
-        # a drop. A band with no published growth reading merges nothing and keeps its bare Morale
-        # row, in every tier.
-        if compact:
-            # The `compact` tier is short of HEIGHT, so Beliefs takes no row: a band taking an
-            # ancestors pull wears the violet mark as a clause on this line, and the line's hover
-            # carries the full sentence. With no pull it adds nothing.
-            morale_line += _band_beliefs_compact_clause(unit_data, context)
-        if compact and growth_line != "":
-            lines.append(morale_line + _band_growth_clause(unit_data, context))
-        else:
-            lines.append(morale_line)
-            # Beliefs sits directly beneath Morale as an ordinary key/value row.
-            if not compact:
-                var beliefs_line := _band_beliefs_line(unit_data, context)
-                if beliefs_line != "":
-                    lines.append(beliefs_line)
-                    _mark_row(context, HudDisclosureVocab.DETAIL_ROW_BELIEFS, beliefs_issues)
-                    _disclosures.register(HudDisclosureVocab.DETAIL_ROW_BELIEFS,
-                        HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS, unit_data, _beliefs_place_lines(unit_data),
-                        beliefs_issues)
-            if growth_line != "":
-                lines.append(growth_line)
+        lines.append(morale_line)
+        # Beliefs sits directly beneath Morale as an ordinary key/value row.
+        var beliefs_line := _band_beliefs_line(unit_data, context)
+        if beliefs_line != "":
+            lines.append(beliefs_line)
+            _mark_row(context, HudDisclosureVocab.DETAIL_ROW_BELIEFS, beliefs_issues)
+            _disclosures.register(HudDisclosureVocab.DETAIL_ROW_BELIEFS,
+                HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS, unit_data, _beliefs_place_lines(unit_data),
+                beliefs_issues)
+        if growth_line != "":
+            lines.append(growth_line)
     if with_position:
         var pos_array: Array = Array(unit_data.get("pos", []))
         if pos_array.size() == 2:
@@ -815,32 +727,6 @@ func _shipment_cargo_clause(unit_data: Dictionary) -> String:
 ## layer and cannot reach a producer's private — and a second copy of the test is how two surfaces
 ## come to disagree about when a larder exists. Every reader here calls it by that name.
 
-## Is this band's fodder larder DRAINING — the slow trap, stated as a comparison.
-## **Its ONE reader is the `compact` tier's merged clause**, which is the only host with no room to
-## state the pair it is a verdict about: that tier trades the whole Fodder row for a stock clause on
-## the Food line, so the tint is all it can say about a larder the band's Fields are not keeping up.
-##
-## **THE FULL ROW NO LONGER ASKS.** Its `need` clause and that clause's amber are retired with the
-## rates themselves — the runway says the larder is draining, under the same thresholds the Food row
-## uses — so this is not a second opinion about the standalone row's severity any more.
-##
-## ⛔ **THE VERDICT IS `DetailFormat.band_net_fodder` NEGATED, NEVER `need − income` RECOMPUTED HERE.**
-## That subtraction omits the LOCAL crossings the net counts, and a camp a neighbour tops up every
-## turn — need 6.0, harvest 5.0, 2.0 arriving over the local exchange — has a RISING larder. Its
-## `Fodder:` caret is calm on the net, and this clause used to take the amber anyway: one panel saying
-## two things about one larder, which is the disagreement `band_net_fodder` exists to end. The amber
-## marks a bill the band cannot pay, and a band a neighbour feeds can pay it. **Local crossings only,
-## never route** — that is `band_net_fodder`'s own rule, and riding it is how this stays on it.
-##
-## **STRICTLY WORSE THAN THE FLOW FLOOR**, so a band whose hay exactly balances does not flicker amber
-## on float noise, and a band owing nothing at all is never warned — the `fodder_need` gate above,
-## which is about whether there is a bill rather than about how the larder is moving.
-func _band_fodder_falls_short(unit_data: Dictionary) -> bool:
-    var need := float(unit_data.get("fodder_need", 0.0))
-    if need < SourceForecast.FODDER_FLOW_MIN:
-        return false
-    return -DetailFormat.band_net_fodder(unit_data) >= SourceForecast.FODDER_FLOW_MIN
-
 ## The band's fodder larder as the Food row's twin: the STOCK and the RUNWAY, and nothing else. The
 ## two flows that move it are the disclosure `unit_summary_lines` registers on this row — see
 ## `BAND_FODDER_ROW_FORMAT` for why they are not on it.
@@ -885,9 +771,7 @@ func _band_material_upkeep_line(unit_data: Dictionary, ctx: DetailFormat.Context
 ## the band's larder stores, turns from `turns_of_food` (∞ when not food-limited).
 ## Stashes the turns on the render context so `DetailFormat.detail_bbcode` can
 ## tint the value by the shared warn/critical thresholds.
-## `merge_fodder` is the `compact` host asking for the fodder stock to ride this line instead of
-## taking a row of its own — see `BAND_FOOD_FODDER_CLAUSE_FORMAT`.
-func _band_food_line(unit_data: Dictionary, ctx: DetailFormat.Context, merge_fodder: bool = false) -> String:
+func _band_food_line(unit_data: Dictionary, ctx: DetailFormat.Context) -> String:
     var turns: float = float(unit_data.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
     ctx.food_turns = turns
     var provisions := 0
@@ -909,14 +793,6 @@ func _band_food_line(unit_data: Dictionary, ctx: DetailFormat.Context, merge_fod
         var net_hex := HudStyle.HEALTHY_HEX if net >= 0.0 else HudStyle.DANGER_HEX
         line += " · [color=#%s]%s[/color]" % [net_hex, SourceForecast.format_yield(net)]
         _food_flow_present = true
-    # The hay larder, on this line rather than beneath it, for the height-scarce host only. The gate
-    # is the same one the standalone row uses, so a band with no fodder economy renders no clause —
-    # and so is the WARN, which is the only thing this tier has room to say about a bill the band's
-    # Fields are not covering (see `BAND_FOOD_FODDER_CLAUSE_FORMAT`).
-    if merge_fodder and DetailFormat.band_has_fodder_economy(unit_data):
-        var fodder_hex := HudStyle.WARN_HEX if _band_fodder_falls_short(unit_data) else HudStyle.INK_DIM_HEX
-        line += BAND_FOOD_FODDER_CLAUSE_FORMAT % [
-            fodder_hex, SourceForecast.format_fodder(float(unit_data.get("fodder_store", 0.0)))]
     return line
 
 ## **`_band_kit_line` AND `BAND_KIT_ROW_MAX_ENTRIES` ARE RETIRED** with the `Gear` row itself — see
@@ -1185,25 +1061,6 @@ func _drift_reading(unit_data: Dictionary) -> Dictionary:
 func _drift_mark() -> String:
     return BELIEFS_ANCESTORS_MARK_FORMAT % [HudStyle.BELIEF.to_html(false), HudDisclosureVocab.BELIEFS_DRIFT_GLYPH]
 
-## The `compact` tier's Beliefs clause: the violet mark while the band takes a pull, and the amber
-## `may break away` words while the sim flags it at risk (a warning must not vanish in the short tier).
-## The clause wears the Beliefs hover itself, since that tier draws no Beliefs row to hang it on.
-## `""` when neither holds.
-func _band_beliefs_compact_clause(unit_data: Dictionary, ctx: DetailFormat.Context) -> String:
-    var reading := _belief_reading(unit_data)
-    if reading.is_empty() or not (bool(reading["pulling"]) or bool(reading["at_risk"])
-            or not (reading["drift"] as Dictionary).is_empty()):
-        return ""
-    ctx.row_tooltips[HudDisclosureVocab.DETAIL_ROW_BELIEFS] = _beliefs_hover(reading)
-    var clause := ""
-    if bool(reading["at_risk"]):
-        clause += BELIEFS_TERM_SEPARATOR + _break_away_clause()
-    if bool(reading["pulling"]):
-        clause += _belief_mark()
-    if not (reading["drift"] as Dictionary).is_empty():
-        clause += _drift_mark()
-    return DetailFormat.hover_wrap(HudDisclosureVocab.DETAIL_ROW_BELIEFS, clause, ctx)
-
 ## A culture vector off the cohort dict, `[]` unless it is a full `CULTURE_AXIS_COUNT` entries (an
 ## absent or short vector is "no layer", and indexing it would be a crash, not a reading).
 static func _culture_vector(unit_data: Dictionary, key: String) -> Array:
@@ -1236,34 +1093,6 @@ func _band_growth_line(unit_data: Dictionary, ctx: DetailFormat.Context) -> Stri
     ctx.fertility = fertility
     return "%s%s%s" % [HudDisclosureVocab.DETAIL_ROW_GROWTH, DetailFormat.DETAIL_KV_SEPARATOR,
         DetailFormat.growth_value_text(unit_data)]
-
-## The Growth row rendered as a CLAUSE on the Morale line, for the SHORT band-zone tier — the pair to
-## `_band_growth_line`, and the only place the two can differ is the anchor suffix, which a merged
-## line cannot afford (`DetailFormat.GROWTH_VALUE_SHORT_FORMAT`).
-##
-## It reads `ctx.fertility`, which `_band_growth_line` has already stashed, and tints from the SAME
-## `BandFoodStatus.hex_for_fertility` buckets `DetailFormat._value_hex` would have given a standalone
-## row — so the merge changes where the number sits and nothing about what it says. The label is the
-## identical clickable run a standalone row wears, so the fertility popover survives the merge; a
-## Growth row that registered no disclosure (an empty breakdown) falls back to the plain word, which
-## is what keeps the reading legible rather than unlabelled.
-func _band_growth_clause(unit_data: Dictionary, ctx: DetailFormat.Context) -> String:
-    var fertility := DetailFormat.band_fertility(unit_data)
-    # **THE CARETS HAVE TO BE ON THE CONTEXT BEFORE THIS RUN IS BUILT, and they are not yet.** Every
-    # other disclosure is drawn by `detail_bbcode` from a context this producer fills on its LAST
-    # line — so a clause built mid-producer reads an empty `disclosures` and silently falls back to
-    # the plain word, losing the caret and the click with it (measured: the merged line rendered
-    # `Growth 188%`). Reading the controller's live state here is the fix, and the same assignment
-    # runs again at the end: it is idempotent, and this is the one row rendered before its turn.
-    ctx.disclosures = _disclosures.state()
-    var label := DetailFormat.inline_disclosure_label(HudDisclosureVocab.DETAIL_ROW_GROWTH, ctx)
-    if label == "":
-        label = HudDisclosureVocab.DETAIL_ROW_GROWTH
-    return BAND_MORALE_GROWTH_CLAUSE_FORMAT % [
-        label,
-        HudStyle.DANGER_HEX if DetailFormat.growth_is_stopped(unit_data) \
-            else BandFoodStatus.hex_for_fertility(fertility),
-        DetailFormat.growth_value_short_text(unit_data)]
 
 ## Itemized fertility breakdown: the four named factors as indented sub-lines, each rendered as a
 ## MULTIPLIER — `    ▼ ×0.60  short rations` — because they combine by product, so reading down the
