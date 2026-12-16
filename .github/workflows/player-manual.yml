@@ -7,13 +7,20 @@ name: Player manual
 on:
   pull_request:
     branches: [ "main" ]
-    types: [ opened, synchronize, reopened, edited ]
+    types: [ opened, synchronize, reopened, edited, ready_for_review ]
+
+# A draft PR is not checked (see the draft note in rust.yml); `ready_for_review` runs it. A newer
+# push or body edit supersedes an in-flight run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   player-manual-sync:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
