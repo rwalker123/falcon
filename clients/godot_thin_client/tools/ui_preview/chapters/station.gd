@@ -439,8 +439,8 @@ func _remembered_hover_state() -> void:
 		"remembered_bands": [tie]})
 	await h._settle()
 	await h._save("remembered_band_hover")
-	var text: String = h._hud.tooltip_label.text
-	h._assert_hud("remembered hover: the tooltip names the band and when",
+	var text: String = h._hud.hex_card_text()
+	h._assert_hud("remembered hover: the hex card names the band and when",
 		text.contains("Goosefen \u2014 last seen turn 21, may have moved"))
 	h._hud.show_tooltip({})
 

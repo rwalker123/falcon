@@ -58,10 +58,6 @@ signal targeting_cancel_requested()
 ## real change (it early-returns on a no-op); `_fit_map_to_view` also emits after
 ## resetting zoom + pan, so a fit re-syncs the readout even when already at 1.0×.
 signal zoom_changed(zoom_factor: float)
-## **THE SOURCE LIST'S `Work tab ▸` LINK** (issue #650) — re-emitted from `BandSourceList`, carrying
-## the SELECTED BAND'S ENTITY so the panel jumps to that band rather than to whichever one it happens
-## to be showing. `Main` relays it to the HUD; the map never reaches the Band/City panel itself.
-signal work_tab_requested(band_entity: int)
 
 ## The two channels this renderer paints WITHOUT consulting `OVERLAY_COLORS` and that own no single
 ## hue of their own: the empty key (terrain art, or the fog tones over it) and the terrain-tag blend
@@ -1257,10 +1253,15 @@ var _fow_noise_amount: float = FOW_DEFAULT_NOISE_AMOUNT
 
 # 2D Minimap (owned by MinimapController — see ui/MinimapController.gd)
 var _minimap: MinimapController = null
-## The selected band's SOURCE LIST, docked beside its token (issue #650) — a Control on its own
-## CanvasLayer, created here in `_ready`. Not lazy like the minimap: that one waits because it needs
-## `Main` to have supplied the HUD reference first, and this panel needs nothing from the HUD.
-var _source_list: BandSourceList = null
+## The selected band's WORK BAR (a Control on its own CanvasLayer) and the animated trails layer (a child
+## `Node2D` with its own `_draw`/`_process`) — see `WorkBar` and `WorkTrailsLayer`. Created in `_ready`.
+var _work_bar: WorkBar = null
+var _work_trails: WorkTrailsLayer = null
+## The work overlay's highlight: the kind a bar chip is HOVERED over and the kind a click PINNED, and the
+## eye's held state, which hides the whole overlay (arcs, trails, dots, marks, ring).
+var _work_hover_kind: String = HudWorkTrailsVocab.KIND_NONE
+var _work_pinned_kind: String = HudWorkTrailsVocab.KIND_NONE
+var work_overlay_hidden: bool = false
 # Primary player-band markers (owned by BandMarkerRenderer — see ui/BandMarkerRenderer.gd)
 var _band_markers: BandMarkerRenderer = null
 # Secondary markers — herds/food/sites (owned by SecondaryMarkerRenderer — see ui/SecondaryMarkerRenderer.gd)
@@ -1416,15 +1417,15 @@ func _ready() -> void:
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
-	_source_list = BandSourceList.new()
-	_source_list.setup(self)
-	# A row click PANS; it deliberately does not re-select the hex — see `_on_row_pressed` there.
-	_source_list.tile_focus_requested.connect(focus_on_tile)
-	_source_list.work_tab_requested.connect(
-		func() -> void: work_tab_requested.emit(selected_unit_id))
-	# Turning a page moves the rows the LEADER LINES run to, and those are drawn here — see the
-	# signal's own note.
-	_source_list.page_changed.connect(queue_redraw)
+	_work_bar = WorkBar.new()
+	_work_bar.setup(self)
+	_work_bar.kind_hovered.connect(_on_work_kind_hovered)
+	_work_bar.kind_unhovered.connect(_on_work_kind_unhovered)
+	_work_bar.kind_pressed.connect(_on_work_kind_pressed)
+	_work_bar.eye_held.connect(_on_work_eye_held)
+	_work_trails = WorkTrailsLayer.new()
+	_work_trails.setup(self)
+	add_child(_work_trails)
 	_apply_ui_scale()
 	ClientSettings.changed.connect(_apply_ui_scale)
 	# A map-layer toggle (`MapToggles`) lives in the same store and is read live by its renderer, so
@@ -2293,7 +2294,7 @@ func _draw() -> void:
 	# in the same `_draw` that built the rows: the leader lines run from a ROW to its hex, so the
 	# panel's geometry has to be settled before they can be drawn, and a frame's delay would show as
 	# lines trailing the panel under a pan.
-	_update_source_list(radius)
+	_update_work_overlay(radius)
 
 	# Selected herd: its grazing range (the ground that sets its carrying capacity), drawn over the
 	# tile tints / Pasture overlay but under the herd markers so the animal still reads on top.
@@ -2623,6 +2624,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					# Active tiles get full info; Discovered tiles are redacted to
 					# remembered terrain by _apply_visibility_to_info.
 					var info := _apply_visibility_to_info(_tile_info_at(offset.x, offset.y), offset.x, offset.y)
+					_add_hex_card_payload(info, offset)
 					emit_signal("tile_hovered", info)
 				queue_redraw()
 	elif event is InputEventPanGesture:
@@ -2709,10 +2711,15 @@ func reset_world_state() -> void:
 	if _camp_story_marks != null:
 		_camp_story_marks.reset()
 	_band_overlays.reset_world_state()
-	# The list describes a band of the world we are leaving; its rows are rebuilt from the next
-	# frame's selection, and until then it must not stand over the new map.
-	if _source_list != null:
-		_source_list.hide_list()
+	# The bar describes a band of the world we are leaving; its model is rebuilt from the next frame's
+	# selection, and until then it must not stand over the new map.
+	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
+	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE
+	work_overlay_hidden = false
+	if _work_bar != null:
+		_work_bar.hide_bar()
+	if _work_trails != null:
+		_work_trails.set_state([], Vector2.ZERO, 0.0)
 	queue_redraw()
 
 func _herd_by_id(herd_id: String) -> Dictionary:
@@ -2945,7 +2952,7 @@ func _draw_marker_sprite(center: Vector2, tex: Texture2D, size: int, modulate: C
 ## (`BandMarkerRenderer._draw_band_name_pill`), which is the one caller that asks for a border. The
 ## per-source `⚒N` badge draws its own plate as two `draw_rect`s rather than through here, a squared
 ## plate being what distinguishes it from the rounded family. (The on-tile YIELD LABEL was the third
-## caller until issue #650 moved the rates into `BandSourceList`; there is no pill on the map now.)
+## caller until issue #650 moved the rates into the work overlay; there is no pill on the map now.)
 ##
 ## The optional BORDER is drawn as a second, larger plate UNDERNEATH the body rather than as a stroke:
 ## a stroked rounded pill would have to seam a rect outline into two arcs, and the two-plate form has
@@ -6324,58 +6331,62 @@ func unreserved_screen_rect() -> Rect2:
 			maxf(0.0, full.x - _inset_left - _inset_right),
 			maxf(0.0, full.y - _inset_top - _inset_bottom)))
 
-## **PUSH THIS FRAME'S ROWS INTO THE SOURCE LIST, PLACE IT, AND DRAW ITS LEADER LINES.** Called from
-## `_draw`, immediately after `BandOverlayRenderer.draw_band_work_highlights` has built the model.
-##
-## Visible iff a player band is selected AND it works at least one source; the renderer's rows answer
-## both halves, an unselected band yielding none.
-##
-## **THE LINK RUNS ROW → SOURCE, AND BOTH ENDS ARE CONVERTED THROUGH THE ONE PAIR.** The row anchor is
-## a CANVAS point (the panel lives in that space); the source's anchor is MAP-LOCAL (it is the point
-## the source's own marker was drawn at). `local_to_canvas` decides which panel EDGE the line leaves
-## from — the one facing the hex — and `canvas_to_local` brings that end back into the space this node
-## draws in.
-func _update_source_list(radius: float) -> void:
-	if _source_list == null:
-		return
+## **PUSH THIS FRAME'S MODEL INTO THE WORK BAR AND THE TRAILS LAYER.** Called from `_draw`, immediately after
+## `BandOverlayRenderer.draw_band_work_highlights` has built the rows. The bar is visible iff a player band
+## is selected and has hands on any kind; the layer redraws itself only while there is something to animate.
+func _update_work_overlay(_radius: float) -> void:
 	var rows: Array = _band_overlays.source_rows()
-	if rows.is_empty():
-		_source_list.hide_list()
+	var kinds: Array = _band_overlays.work_kinds()
+	if _work_trails != null:
+		_work_trails.set_state(rows, _band_overlays.selected_band_center(), last_hex_radius)
+	if _work_bar == null:
 		return
-	_source_list.visible = true
-	_source_list.set_work_tab_available(work_tab_requested.get_connections().size() > 0)
-	_source_list.update_rows(rows, selected_unit_id, _band_overlays.source_total_text())
-	_source_list.place(local_rect_to_canvas(_selected_band_avoid_rect(radius)),
-		unreserved_screen_rect())
-	var page: Array = _source_list.page_rows()
-	for i in range(page.size()):
-		var row: Dictionary = page[i]
-		var target: Vector2 = row.get("anchor", Vector2.ZERO)
-		_band_overlays.draw_row_link(
-			canvas_to_local(_source_list.row_anchor(i, local_to_canvas(target))),
-			target, row.get("color", HudStyle.LINE))
+	if kinds.is_empty():
+		_work_bar.hide_bar()
+		return
+	var band: Dictionary = _band_overlays.selected_band()
+	var stage_sprite: Texture2D = StageSprites.for_stage(String(HudFormat.settlement_stage_view(band)["id"]))
+	_work_bar.set_pinned(_work_pinned_kind)
+	_work_bar.update_model(HudFormat.band_name(band), stage_sprite, kinds)
+	_work_bar.place(unreserved_screen_rect())
 
-## **EVERYTHING THE SELECTED BAND INKS, IN MAP-LOCAL UNITS** — the rect `BandSourceList.place()` keeps
-## clear of. Built from the parts that already know their own extents and NEVER re-measured here.
-##
-## ⛔ **THE NAMEPLATE IS WHY THIS IS NOT JUST THE TOKEN.** `BAND_GAP` used to be taken from the token's
-## CENTRE, so a panel opening below-right landed on the band's name pill — which hangs BELOW the token
-## and is wider than it. The plate's own footprint is `BandMarkerRenderer`'s one measurement
-## (`name_pill_offset`, the FOOTPRINT the overlap cull tests, end caps and `×N` chip included); a
-## second formula for one shape is the defect `map-markers.md` records under "A plate's half-extent is
-## ONE expression".
-##
-## Where the band draws NO nameplate — below `BAND_NAME_PILL_MIN_RADIUS`, an expedition, or one the
-## cull ate — the rect is the token's box alone, which is the honest footprint of what is drawn.
-func _selected_band_avoid_rect(radius: float) -> Rect2:
-	var center: Vector2 = _band_overlays.selected_band_center()
-	var token_radius := radius * BAND_TOKEN_RADIUS_FACTOR
-	var avoid := Rect2(center - Vector2(token_radius, token_radius),
-		Vector2(token_radius, token_radius) * 2.0)
-	var pill: Rect2 = _band_markers.name_pill_offset(_band_overlays.selected_band_tile())
-	if pill.size == Vector2.ZERO:
-		return avoid
-	return avoid.merge(Rect2(center + pill.position, pill.size))
+## The kind the overlay dims everything else against: a hovered chip wins over a pinned one.
+func work_highlight_kind() -> String:
+	return _work_hover_kind if _work_hover_kind != HudWorkTrailsVocab.KIND_NONE else _work_pinned_kind
+
+## **THE HEX CARD'S EXTRA PAYLOAD**, built once when the hovered hex changes (never per frame): the work
+## rows of every player band on the hex, from the same row model the overlay draws (a remembered hex
+## gets none — the fog-filtered info already leaves only the land), the hex's rect in viewport
+## coordinates for placement, and the work bar's rect so the card clears it.
+func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
+	if String(info.get("visibility_state", "")) != "discovered":
+		info[HudHexCardVocab.INFO_WORK_ROWS] = _band_overlays.work_rows_on_tile(tile, last_hex_radius, last_origin)
+	var to_viewport := get_global_transform_with_canvas()
+	var center: Vector2 = to_viewport * _hex_center_wrapped(tile.x, tile.y, last_hex_radius, last_origin)
+	var half := Vector2(SQRT3 * 0.5, 1.0) * last_hex_radius * to_viewport.get_scale()
+	info[HudHexCardVocab.INFO_HEX_RECT] = Rect2(center - half, half * 2.0)
+	if _work_bar != null:
+		info[HudHexCardVocab.INFO_AVOID_RECT] = _work_bar.placed_rect()
+
+## The data tile under the pointer, `(-1, -1)` over none — the trails layer's "pointer is on that hex".
+func hovered_tile() -> Vector2i:
+	return _hovered_tile
+
+func _on_work_kind_hovered(kind_id: String) -> void:
+	_work_hover_kind = kind_id
+	queue_redraw()
+
+func _on_work_kind_unhovered() -> void:
+	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
+	queue_redraw()
+
+func _on_work_kind_pressed(kind_id: String) -> void:
+	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE if _work_pinned_kind == kind_id else kind_id
+	queue_redraw()
+
+func _on_work_eye_held(held: bool) -> void:
+	work_overlay_hidden = held
+	queue_redraw()
 
 ## Sum the registered reservations into the four per-edge totals.
 func _recompute_insets() -> void:

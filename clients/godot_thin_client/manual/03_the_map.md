@@ -16,6 +16,12 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each army, then each herd, then the land itself. An army shows as one line per people, and clicking yours opens the order of battle.
 
+**Selecting a band shows its work.** Every hex the band works gets an outline inside its border, in the colour of the job (food, a material, a build). The outline fills clockwise as hands are put on the job, and a faint remainder shows how many more it could use. A thin trail runs from each worked hex back to the camp, and small dots travelling along it are the goods coming home; point at a hex to see every kind of good it sends. A round mark on a hex's top corner means something needs you: red for a build that has stalled, amber for a source being over-cut, slipping or overstaffed, and gold when the next step is ready. A ring around the band's token splits by kind of work.
+
+**Hovering a hex shows a card.** Point at any hex and a card appears beside it: the terrain and its coordinates, small tags (the food kind, temperature, a river, `last seen` for ground you only remember), then a row for each herd, forage patch, working and band job on the hex, with a bar for how full it is or how well staffed. Each job row says how many hands are on it against how many it wants, and flags anything that needs you. The rates a job brings in appear only for the band you have selected; a build shows how much of it is done.
+
+A bar along the bottom of the map lists the band's kinds of work, each with its hands, how fully staffed it is and its income per turn. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
+
 ## The tile panel
 
 The selected tile's card is titled with its coordinates. Across its top are condition chips:

@@ -5,8 +5,7 @@ extends RefCounted
 ## borders + worked-forage fills + hunted-herd rings and links of the selected player band, the
 ## dashed-amber optimistic PENDING overlay, the travel-destination line + reticle, the selected
 ## herd's graze-range ring, the corralled herd's pen footprint, the deferred per-source badge
-## batch and the SELECTED BAND'S SOURCE ROWS (`compute_source_rows`, the model behind the docked
-## `BandSourceList`). Extracted from MapView (composition — MapView owns one and calls its four
+## batch and the SELECTED BAND'S SOURCE ROWS (`compute_source_rows`, the model behind the work overlay). Extracted from MapView (composition — MapView owns one and calls its four
 ## entry points during its _draw pass). Owns only this family's selection-derived state (the
 ## pushed `_labor_pending` map, the per-frame badge batch and the per-frame row model); every draw
 ## command plus the shared geometry/hex/glyph/pill primitives and the unit/herd/selection state
@@ -157,7 +156,7 @@ const BADGE_BG := Color(0.04, 0.05, 0.07, 0.88)
 #
 # ⛔ **THE PERCENT CAME OFF THE PLATE AND THE METER MOVED TO THE RING** (issue #650). `35%` never
 # answered *when will it land* — 35% of a coppice and 35% of a cultivation are weeks apart — so the
-# number that a player acts on is the TURN COUNT, and that is on the source list's build cell
+# number that a player acts on is the TURN COUNT, and that is on the work overlay's build cell
 # (`DetailFormat.build_countdown_value`, the tile card's own string). What a glance wants from the map
 # is *roughly how far*, which is what the ring's arc says (`RING_TRACK_ALPHA_FACTOR` below): colour
 # still says which web, sweep says how far, two independent variables on one mark.
@@ -190,13 +189,6 @@ const HELD_MARK_VERB_KEY := "held_verb"
 ## The art's side as a share of the disc's DIAMETER — the glyph it replaces sat inside the disc at
 ## `HELD_MARK_FONT_FACTOR` of the hex radius, and this fills the same room.
 const HELD_MARK_ART_FACTOR := 0.8
-# THE SELECTED BAND'S LINK TO A SOURCE IT WORKS — a thin line from its token to the source's own
-# marker (the source can sit well outside the work-range ring: a far source is worked by a work
-# party, and a working is joined to whichever band opened it). ONE alpha and ONE width for every kind, applied to
-# the SOURCE's own ring colour by `_draw_worked_link`, so a link can never be a different weight from
-# web to web — the ring already carries which source this is.
-const WORKED_LINK_ALPHA := 0.60
-const WORKED_LINK_WIDTH := 2.5
 # A link whose two ends straddle the horizontal seam is a stripe across the whole map rather than a
 # join, so it is dropped: past this fraction of the rendered map width the two ends are not
 # neighbours. Shared by the CONFIRMED links and the dashed PENDING ones — one seam, one rule.
@@ -230,8 +222,7 @@ const PEN_FOOTPRINT_OUTLINE_WIDTH := 2.0
 # ⛔ **THE ON-TILE PILL AND ITS WHOLE CHROME ARE GONE** (issue #650). Selecting a band put ~20
 # floating elements over four hexes; a rate pill is ~90px and two markers in one hex's edge slots sit
 # ~55px apart, so a rate could not live above its own marker — that is arithmetic, not tuning, and a
-# collision/lift pass shipped and was reverted rather than kept. The rate is now a ROW in the docked
-# `BandSourceList` beside the selected band, and `YIELD_LABEL_SIZE_FACTOR` / `_MIN_FONT` / `_MAX_FONT`
+# collision/lift pass shipped and was reverted rather than kept. The rate is now the work bar's chip, and `YIELD_LABEL_SIZE_FACTOR` / `_MIN_FONT` / `_MAX_FONT`
 # / `_OFFSET_FACTOR` / `_PLATE_BG` / `_PLATE_PAD_FACTOR` went with the plate that used them.
 #
 # **WHAT SURVIVES IS THE VOCABULARY, and it is the ROW's producer now** — the same composition, the
@@ -306,6 +297,163 @@ const ANCESTORS_SPRITE_FACTOR := 0.95         # sprite size, of the disc's diame
 const ANCESTORS_GLYPH_FONT_FACTOR := 1.4      # of disc diameter — the ⚱ sits small in its em box
 const ANCESTORS_GLYPH_FONT_MIN := 14
 
+
+# ---- THE WORK OUTLINE AND THE TOKEN RING (docs/plan_work_trails.md sections 1a and 1d) ---------------
+## The outline sits just inside the hex edge; the build-progress outline further in.
+const OUTLINE_INSET := 0.84
+const PROGRESS_INSET := 0.70
+const OUTLINE_WIDTH := 3.0
+const PROGRESS_WIDTH := 1.8
+## The darker stroke an arc sits on so it reads on any terrain.
+const OUTLINE_UNDER_EXTRA := 2.5
+const OUTLINE_UNDER_ALPHA := 0.55
+const OUTLINE_UNDER_COLOR := Color(0.0, 0.0, 0.0, 1.0)
+## The unstaffed remainder of an arc, and the staffed part.
+const OUTLINE_FAINT_ALPHA := 0.30
+const OUTLINE_SOLID_ALPHA := 0.95
+## Gap between two jobs on one hex, as a share of the perimeter.
+const OUTLINE_JOB_GAP := 0.03
+## An arc or trail of a kind that is not the highlighted one.
+const WORK_DIM_ALPHA := 0.12
+## The hex perimeter starts at the top vertex and runs clockwise (screen angles grow clockwise).
+const HEX_VERTEX_COUNT := 6
+const PERIMETER_START_ANGLE := -PI * 0.5
+## Ring around the camp token, in px, and the gap between kinds as a share of the circle.
+const TOKEN_RING_WIDTH := 3.0
+const TOKEN_RING_UNDER_EXTRA := 2.0
+const TOKEN_RING_GAP := 0.02
+const TOKEN_RING_SEGMENTS := 48
+const TOKEN_RING_ALPHA := 0.95
+
+## The point `u` (0..1) of the way round a hex of radius `r`, clockwise from the top vertex.
+static func perimeter_point(center: Vector2, r: float, u: float) -> Vector2:
+	var edge := clampf(u, 0.0, 1.0) * float(HEX_VERTEX_COUNT)
+	var i := mini(int(floor(edge)), HEX_VERTEX_COUNT - 1)
+	var frac := edge - float(i)
+	var a := PERIMETER_START_ANGLE + float(i) * TAU / float(HEX_VERTEX_COUNT)
+	var b := a + TAU / float(HEX_VERTEX_COUNT)
+	return center + Vector2(cos(a), sin(a)).lerp(Vector2(cos(b), sin(b)), frac) * r
+
+## The polyline of the perimeter between `u0` and `u1`, corners included.
+static func perimeter_polyline(center: Vector2, r: float, u0: float, u1: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	pts.append(perimeter_point(center, r, u0))
+	for k in range(1, HEX_VERTEX_COUNT):
+		var uk := float(k) / float(HEX_VERTEX_COUNT)
+		if uk > u0 and uk < u1:
+			pts.append(perimeter_point(center, r, uk))
+	pts.append(perimeter_point(center, r, u1))
+	return pts
+
+## Alpha factor of anything of `kind_id` under the current highlight (1.0 with none).
+func _kind_alpha(kind_id: String) -> float:
+	var lit: String = _view.work_highlight_kind()
+	return 1.0 if lit == HudWorkTrailsVocab.KIND_NONE or lit == kind_id else WORK_DIM_ALPHA
+
+## **THE WORK OUTLINE — one per worked hex of the SELECTED band** (section 1a), static, so it lives in
+## `MapView._draw`. The perimeter is split between the jobs on the hex in proportion to their wanted crew;
+## the solid part of each arc is workers/wanted. A build on the hex is its own arc, and its progress a thin
+## second outline further in.
+func draw_work_outlines(radius: float) -> void:
+	if _view.work_overlay_hidden or _source_rows.is_empty():
+		return
+	var by_tile: Dictionary = {}
+	for row in _source_rows:
+		if not bool(row.get(WorkOverlayModel.ROW_SEEN, true)):
+			continue
+		var tile: Vector2i = row["tile"]
+		if not by_tile.has(tile):
+			by_tile[tile] = []
+		(by_tile[tile] as Array).append(row)
+	for tile in by_tile:
+		var rows: Array = by_tile[tile]
+		var hex: Vector2 = (rows[0] as Dictionary)[WorkOverlayModel.ROW_HEX]
+		var arcs: Array[Dictionary] = []
+		var total := 0.0
+		for row in rows:
+			var wanted := maxi(int(row[WorkOverlayModel.ROW_WANTED]), 1)
+			arcs.append({"kind": row[WorkOverlayModel.ROW_RING_KIND], "wanted": wanted,
+				"workers": int(row[WorkOverlayModel.ROW_WORKERS]),
+				"color": WorkOverlayModel.job_color(row)})
+			total += float(wanted)
+			if bool(row.get(WorkOverlayModel.ROW_BUILDING, false)):
+				var build_wanted := maxi(int(row[WorkOverlayModel.ROW_BUILD_WANTED]), 1)
+				var build_color: Color = HudStyle.WORK_BUILD
+				if int(row.get("attention", 0)) == ATTENTION_BUILD_STALLED:
+					build_color = HudStyle.WORK_MARK_STALLED
+				arcs.append({"kind": HudWorkTrailsVocab.KIND_BUILD, "wanted": build_wanted,
+					"workers": int(row[WorkOverlayModel.ROW_BUILD_CREW]), "color": build_color})
+				total += float(build_wanted)
+				_draw_build_progress(hex, radius, float(row[WorkOverlayModel.ROW_BUILD_PROGRESS]),
+					build_color)
+		var gap := OUTLINE_JOB_GAP if arcs.size() > 1 else 0.0
+		var cursor := 0.0
+		for arc in arcs:
+			var span: float = float(arc["wanted"]) / total
+			var u0 := cursor + gap * 0.5
+			var u1 := cursor + span - gap * 0.5
+			cursor += span
+			var staffed := clampf(float(arc["workers"]) / float(arc["wanted"]), 0.0, 1.0)
+			var dim := _kind_alpha(String(arc["kind"]))
+			var r := radius * OUTLINE_INSET
+			var full := perimeter_polyline(hex, r, u0, u1)
+			var under := OUTLINE_UNDER_COLOR
+			under.a = OUTLINE_UNDER_ALPHA * dim
+			_view.draw_polyline(full, under, OUTLINE_WIDTH + OUTLINE_UNDER_EXTRA, true)
+			var color: Color = arc["color"]
+			var faint := color
+			faint.a = OUTLINE_FAINT_ALPHA * dim
+			_view.draw_polyline(full, faint, OUTLINE_WIDTH, true)
+			if staffed > 0.0:
+				var solid := color
+				solid.a = OUTLINE_SOLID_ALPHA * dim
+				_view.draw_polyline(perimeter_polyline(hex, r, u0, u0 + (u1 - u0) * staffed), solid,
+					OUTLINE_WIDTH, true)
+
+func _draw_build_progress(hex: Vector2, radius: float, progress: float, color: Color) -> void:
+	var dim := _kind_alpha(HudWorkTrailsVocab.KIND_BUILD)
+	var r := radius * PROGRESS_INSET
+	var track := color
+	track.a = OUTLINE_FAINT_ALPHA * dim
+	_view.draw_polyline(perimeter_polyline(hex, r, 0.0, 1.0), track, PROGRESS_WIDTH, true)
+	var fill := clampf(progress, 0.0, 1.0)
+	if fill > 0.0:
+		var solid := color
+		solid.a = OUTLINE_SOLID_ALPHA * dim
+		_view.draw_polyline(perimeter_polyline(hex, r, 0.0, fill), solid, PROGRESS_WIDTH, true)
+
+## **THE RING ON THE CAMP TOKEN** (section 1d): the band's hands split by kind of work, from the top,
+## clockwise, with small gaps. Drawn in the last pass so the token does not paint over it; warriors are not
+## part of it. Sized on the token's own rim, inside the footprint the name pill is placed under.
+func _draw_token_ring() -> void:
+	if _view.work_overlay_hidden or _work_kinds.is_empty() or _selected_band_center == Vector2.ZERO:
+		return
+	var total := WorkOverlayModel.total_hands(_work_kinds)
+	if total <= 0:
+		return
+	var ring_radius: float = _view.last_hex_radius * _view.BAND_TOKEN_RADIUS_FACTOR
+	var under := OUTLINE_UNDER_COLOR
+	under.a = OUTLINE_UNDER_ALPHA
+	_view.draw_arc(_selected_band_center, ring_radius, 0.0, TAU, TOKEN_RING_SEGMENTS, under,
+		TOKEN_RING_WIDTH + TOKEN_RING_UNDER_EXTRA)
+	var cursor := 0.0
+	var gap := TOKEN_RING_GAP if _work_kinds.size() > 1 else 0.0
+	for kind in _work_kinds:
+		var share := float(kind[WorkOverlayModel.KIND_HANDS]) / float(total)
+		var a0 := PERIMETER_START_ANGLE + (cursor + gap * 0.5) * TAU
+		var a1 := PERIMETER_START_ANGLE + (cursor + share - gap * 0.5) * TAU
+		cursor += share
+		if a1 <= a0:
+			continue
+		var color: Color = kind[WorkOverlayModel.KIND_COLOR]
+		color.a = TOKEN_RING_ALPHA * _kind_alpha(String(kind[WorkOverlayModel.KIND_ID]))
+		_view.draw_arc(_selected_band_center, ring_radius, a0, a1, TOKEN_RING_SEGMENTS, color,
+			TOKEN_RING_WIDTH)
+
+func _note_selected_source(key: String, selected: bool) -> void:
+	if selected:
+		_selected_source_keys[key] = true
+
 var _view: MapView = null
 ## The sacred ground the Beliefs popover's `show ▸` asked to have shaded: {tile, holder (band entity), selected
 ## (the `selected_unit_id` it was asked under)}. Empty = none.
@@ -331,24 +479,21 @@ var _worked_workings: Dictionary = {}
 ## `draw_worked_source_marks`, which is the one place it is built.
 ##
 ## ⛔ **PROMOTED TO A MEMBER SO THE ROW PASS CAN READ IT, AND FOR NO OTHER REASON** (issue #650). The
-## source list's `⚒N` and the marker badge's `⚒N` are joined by a literal leader line on screen, so
+## work overlay's `⚒N` and the marker badge's `⚒N` are drawn on the same hex, so
 ## two producers of that one number is a disagreement the player can see in a single glance. The row
 ## reads this; it never re-walks the bands.
 var _source_crew: Dictionary = {}
 ## THE SELECTED BAND'S SOURCE ROWS this frame — see `compute_source_rows`. Rebuilt (and emptied) by
-## `draw_band_work_highlights`, read by `MapView` for the docked source list and its leader lines.
+## `draw_band_work_highlights`; read by `MapView`, which hands them to the work bar and the animation
+## layer, and by this file's own outline and ring passes.
 var _source_rows: Array[Dictionary] = []
-## The selected band's token centre in MAP-LOCAL units this frame, `Vector2.ZERO` with nothing
-## selected. Held because the source list docks BESIDE the band and MapView has no band walk of its
-## own; resolved once, by the pass that already had to resolve it.
+## The selected band's token centre in MAP-LOCAL units this frame, `Vector2.ZERO` with nothing selected.
 var _selected_band_center: Vector2 = Vector2.ZERO
-## …and its TILE, for the one consumer that has to ask another renderer about the same band: the
-## source list avoids the band's NAMEPLATE, which `BandMarkerRenderer` measures per tile.
-## `NO_SELECTED_TILE` with nothing selected.
-const NO_SELECTED_TILE := Vector2i(-1, -1)
-var _selected_band_tile: Vector2i = NO_SELECTED_TILE
-## The band's WHOLE income across every row, already composed — see `compute_source_rows`.
-var _source_total_text: String = ""
+## The selected band's work by kind this frame (`WorkOverlayModel.build_kinds`), for the ring and the bar.
+var _work_kinds: Array[Dictionary] = []
+## The source keys the SELECTED band works this frame. For these the work outline replaces the worked
+## ring, the `⚒N` plate and the build arc, so one hex never wears both.
+var _selected_source_keys: Dictionary = {}
 
 func _init(view: MapView) -> void:
 	_view = view
@@ -371,8 +516,8 @@ func reset_world_state() -> void:
 	_source_crew.clear()
 	_source_rows.clear()
 	_selected_band_center = Vector2.ZERO
-	_selected_band_tile = NO_SELECTED_TILE
-	_source_total_text = ""
+	_work_kinds.clear()
+	_selected_source_keys.clear()
 
 ## **WHICH WORKINGS ARE BEING CUT, AND BY HOW MANY** — `working_key → {tile, material, crew,
 ## selected}`, summed across EVERY player band (issue #650). `MapView._draw` calls this FIRST and hands the answer to
@@ -495,9 +640,17 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 	# summing a second one of its own — see the member's own ⛔.
 	var crew: Dictionary = _source_crew
 	crew.clear()
+	_selected_source_keys.clear()
+	# The SELECTED band is walked first, so its sources are known before any other band's mark on the
+	# same source is drawn: for those sources the work outline replaces the ring, plate and arc.
+	var ordered: Array = []
 	for unit_variant in _view.units:
-		if not (unit_variant is Dictionary):
-			continue
+		if unit_variant is Dictionary and int((unit_variant as Dictionary).get("entity", -1)) == _view.selected_unit_id:
+			ordered.append(unit_variant)
+	for unit_variant in _view.units:
+		if unit_variant is Dictionary and int((unit_variant as Dictionary).get("entity", -1)) != _view.selected_unit_id:
+			ordered.append(unit_variant)
+	for unit_variant in ordered:
 		var band: Dictionary = unit_variant
 		if not HudConst.is_player_unit(band):
 			continue
@@ -536,6 +689,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 						_queue_source_badge(qcenter, qkey, LABOR_KIND_HUNT, qherd,
 							SourceForecast.IMPROVEMENT_NONE, int(crew[qkey]), radius, origin,
 							HUNT_WORKED_COLOR, selected)
+						_note_selected_source(qkey, selected)
 						_draw_worked_mark(qcenter, qkey, HUNT_WORKED_COLOR, selected, radius)
 						_note_if_hidden(qkey, Vector2i(qx, qrow), LABOR_KIND_HUNT, qherd,
 							SourceForecast.IMPROVEMENT_NONE, false)
@@ -561,6 +715,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 					_view.forage_patch_lookup.get(Vector2i(tx, trow), {}),
 					String(entry.get("improvement", "")), int(crew[fkey]), radius, origin,
 					FORAGE_WORKED_COLOR, selected)
+				_note_selected_source(fkey, selected)
 				_draw_worked_mark(fcenter, fkey, FORAGE_WORKED_COLOR, selected, radius)
 				_note_if_hidden(fkey, Vector2i(tx, trow), LABOR_KIND_FORAGE,
 					_view.forage_patch_lookup.get(Vector2i(tx, trow), {}),
@@ -584,6 +739,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 				_queue_source_badge(hcenter, hkey, LABOR_KIND_HUNT, herd,
 					String(entry.get("improvement", "")), int(crew[hkey]), radius, origin,
 					HUNT_WORKED_COLOR, selected)
+				_note_selected_source(hkey, selected)
 				_draw_worked_mark(hcenter, hkey, HUNT_WORKED_COLOR, selected, radius)
 				_note_if_hidden(hkey, Vector2i(hx, hrow), LABOR_KIND_HUNT, herd,
 					String(entry.get("improvement", "")), bool(entry.get("overdraws", false)))
@@ -612,7 +768,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 		# working's ladder is declared from the Work board, so the plate states the crew and stops.
 		# ⛔ **AND THE CREW LANDS IN `_source_crew`, WHICH IS WHAT THE ROW READS.** The two food webs
 		# fill it as they walk their bands; this arm did not, so a working's row printed `⚒0` beside a
-		# marker printing `⚒3` — the exact disagreement the leader line between them makes visible, and
+		# marker printing `⚒3` — the exact disagreement the two marks on one hex make visible, and
 		# the reason the class note forbids a second producer. `compute_worked_workings` has already
 		# summed this crew across every band on the source, so it is ASSIGNED rather than accumulated.
 		crew[key] = int(working.get("crew", 0))
@@ -622,6 +778,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 			bool(working.get("selected", false)),
 			held_working_mark(_working_row(wtile, String(working.get("material", ""))),
 				_view.ladder_rung_catalog))
+		_note_selected_source(key, bool(working.get("selected", false)))
 		_draw_worked_mark(wcenter, key, EXTRACT_WORKED_COLOR,
 			bool(working.get("selected", false)), radius)
 		_note_if_hidden(key, wtile, HudConst.LABOR_KIND_EXTRACT, {},
@@ -652,17 +809,8 @@ func _note_if_hidden(key: String, tile: Vector2i, kind: String, source: Dictiona
 func hidden_source_state() -> Dictionary:
 	return _hidden_source_state
 
-## Where a source's ANNOTATION lands: its MARKER's slot when it drew in one, the hex centre otherwise.
-## It is the source-list row's leader-line target and the pending link's end — and it was the on-tile
-## rate pill's anchor before those.
-##
-## THE HEX CENTRE ALONE WAS A CO-LOCATION BUG. Every pill used to anchor there for both webs, so two
-## hunted herds on one hex drew two rates at the identical point, one exactly on top of the other — and
-## a herd sharing a hex with a worked patch did the same. The annotations belong to different sources,
-## so they hang off the sources; two leader lines converging on one point would read as one source in
-## exactly the same way. The hex-centre fallback covers a source with no visible marker.
-## `hex_center` arrives resolved for `_draw_worked_mark`'s reason — the wrap image is the caller's to
-## pick, and an annotation must hang off the same copy of the hex its ring is drawn on.
+## Where a source's pending link lands: its MARKER's slot when it drew in one, the hex centre otherwise.
+## `hex_center` arrives resolved on the wrap image the caller drew its ring on.
 func _label_anchor(hex_center: Vector2, key: String, radius: float) -> Vector2:
 	var slot := _view.secondary_slot_of(key)
 	if slot < 0:
@@ -678,7 +826,7 @@ func _label_anchor(hex_center: Vector2, key: String, radius: float) -> Vector2:
 ## so no PLATE is drawn somewhere arbitrary — what the chip hides is the chip's job to report.
 ##
 ## ⛔ **IT IS RECORDED BECAUSE THIS IS THE ONE RESOLUTION OF THE BUILD STATE** (issue #650). The
-## plate, the ring's progress ARC and the source list's build cell are three faces of one answer, and
+## plate, the ring's progress ARC and the work overlay's build cell are three faces of one answer, and
 ## the list is drawn at EVERY zoom — a queue that returned before resolving would leave a row with no
 ## countdown on exactly the frames where the map has no plate to read it off either.
 ## The source's BUILD crew is read off its own row (`builders_staffed`) - a rung under way has to know it.
@@ -742,6 +890,7 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 		"ready_verb": String(ready.get("policy", "")),
 		"building_verb": String(building.get("policy", "")),
 		"building_progress": progress,
+		"builders": builders,
 		HELD_MARK_GLYPH_KEY: String((held if not held.is_empty() else held_step_mark(source)).get("glyph", "")),
 		HELD_MARK_LABEL_KEY: String((held if not held.is_empty() else held_step_mark(source)).get("label", "")),
 		HELD_MARK_VERB_KEY: String((held if not held.is_empty() else held_step_mark(source)).get("verb", "")),
@@ -749,7 +898,7 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 		# **THE TILE CARD'S OWN STRING, COMPOSED HERE AND NOWHERE ELSE** — `≈11 turns (60%)`, or
 		# whichever sentinel the wire spells (blocked / holding / rotting / queued / no estimate).
 		# `DetailFormat.build_countdown_value` answers every one of them, and the documented failure
-		# mode in that file is a SECOND fork missing a newly-spelled sentinel — so the source list
+		# mode in that file is a SECOND fork missing a newly-spelled sentinel — so the work overlay
 		# reads this rather than composing a `▸ N turns` of its own. `""` where no rung is in flight.
 		"build_text": DetailFormat.build_countdown_value(
 			SourceForecast.build_turns_remaining(source, HudComposeVocab.BARE_FORECAST_PREFIX),
@@ -759,7 +908,7 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 	})
 
 ## THIS FRAME'S BADGE ENTRY FOR A SOURCE, `{}` when the mark pass queued none. The reader that lets
-## the ring's ARC and the source list's build cell come off `_queue_source_badge`'s ONE resolution of
+## the ring's ARC and the work overlay's build cell come off `_queue_source_badge`'s ONE resolution of
 ## the build state — see that function's ⛔.
 func _badge_entry_for(key: String) -> Dictionary:
 	for entry in _deferred_source_badges:
@@ -914,6 +1063,9 @@ func _draw_source_badge(entry: Dictionary) -> void:
 ## the wrap for itself would eventually disagree with the marker it rings.
 func _draw_worked_mark(hex_center: Vector2, key: String, color: Color, selected: bool,
 		radius: float) -> void:
+	# One hex never wears both: the selected band's own sources are drawn by the work outline.
+	if _selected_source_keys.has(key):
+		return
 	var outline := color
 	outline.a = WORKED_TILE_OUTLINE_ALPHA
 	_view._outline_hex_at(hex_center, radius, outline, WORKED_TILE_OUTLINE_WIDTH)
@@ -937,34 +1089,6 @@ func _draw_worked_mark(hex_center: Vector2, key: String, color: Color, selected:
 	var width := WORKED_RING_WIDTH_SELECTED if selected else WORKED_RING_WIDTH_OTHER
 	_view.draw_arc(center, ring_radius, 0, TAU, WORKED_RING_SEGMENTS, ring_color, width)
 
-## THE LEADER LINE from a SOURCE LIST ROW to the source it names, one routine for every kind of
-## source. `color` is the source's own RING colour and the alpha is applied here, so a hunted herd's
-## link and a worked working's can differ only in the hue the ring already stated — never in weight or
-## opacity.
-##
-## **IT USED TO RUN FROM THE BAND'S TOKEN, AND IT USED TO SKIP THE PLANT WEB** (issue #650). The rates
-## left the map for a docked list, so the thing that needs joining to a hex is the ROW — and every
-## row draws one now, forage included. The signature is unchanged: the caller passes the row's end
-## where the band's centre used to go.
-##
-## `target` is the source's own MARKER anchor, not its hex centre, wherever the caller has one: two
-## workings on one hex are two markers in two edge slots, and links to the hex centre would land the
-## pair on the same point and read as one.
-##
-## A link whose ends straddle the horizontal seam is dropped rather than drawn across the whole map.
-func _draw_worked_link(from_point: Vector2, target: Vector2, color: Color) -> void:
-	if _link_spans_seam(from_point, target):
-		return
-	var link := color
-	link.a = WORKED_LINK_ALPHA
-	_view.draw_line(from_point, target, link, WORKED_LINK_WIDTH)
-
-## The public seam `MapView` draws a row's leader line through — both ends in MAP-LOCAL units. It
-## exists so the row pass does not have to reach a private, and so the seam test and the shared
-## alpha/width stay this file's, exactly as they are for every other link it draws.
-func draw_row_link(row_point: Vector2, target: Vector2, color: Color) -> void:
-	_draw_worked_link(row_point, target, color)
-
 ## Are these two ends on opposite sides of the horizontal seam — i.e. would a line between them be a
 ## stripe across the whole map rather than a join? One test for every link this renderer draws.
 func _link_spans_seam(a: Vector2, b: Vector2) -> bool:
@@ -977,17 +1101,15 @@ func _link_spans_seam(a: Vector2, b: Vector2) -> bool:
 ##    (azure, `watched_radius`, only when scouts are staffed). There is no separate hunt ring:
 ##    every job — hunt or gather — posts a work party past the SAME apron
 ##    (`docs/plan_civilization_steps.md` §One work party).
-##  - the SOURCE ROWS (`compute_source_rows`) — the model the docked `BandSourceList` renders and
-##    the anchors its leader lines run to. The worked RINGS themselves belong to
+##  - the SOURCE ROWS (`compute_source_rows`) — the model the work overlay draws from. The worked RINGS themselves belong to
 ##    `draw_worked_source_marks`, which runs for every player band whatever is selected.
 ## All cleared automatically when the band is deselected (selected_unit_id < 0 → early out).
 func draw_band_work_highlights(radius: float, origin: Vector2) -> void:
 	# Start every frame's row model empty (cleared BEFORE the early-outs, so a deselected band leaves
-	# no stale rows for the source list to render and no stale anchors for its leader lines).
+	# no stale rows for the work overlay to render and no stale anchors).
 	_source_rows.clear()
 	_selected_band_center = Vector2.ZERO
-	_selected_band_tile = NO_SELECTED_TILE
-	_source_total_text = ""
+	_work_kinds.clear()
 	if _view.selected_unit_id < 0:
 		return
 	var band := _selected_player_band()
@@ -1022,7 +1144,7 @@ func draw_band_work_highlights(radius: float, origin: Vector2) -> void:
 	#     anchor). Drawn under the source rows / pending / travel layers that follow.
 	_draw_band_ancestors(band, band_col, eff_col, radius, origin)
 
-	# 2. THE SOURCE ROWS — the model behind the docked `BandSourceList` (issue #650), one entry per
+	# 2. THE SOURCE ROWS — the model behind the work overlay, one entry per
 	#    staffed source across all three webs. The rates left the map: a pill is ~90px and two markers
 	#    in one hex's edge slots sit ~55px apart, so a rate could not live above its own marker.
 	#
@@ -1034,8 +1156,9 @@ func draw_band_work_highlights(radius: float, origin: Vector2) -> void:
 	#    rather than from the band's token, and the row's y is not known until the panel has been
 	#    placed — so `MapView` draws them, in the SAME frame, immediately after placing it.
 	_selected_band_center = band_center
-	_selected_band_tile = Vector2i(band_col, band_row)
 	_source_rows = compute_source_rows(radius, origin)
+	_work_kinds = WorkOverlayModel.build_kinds(band, _source_rows)
+	draw_work_outlines(radius)
 
 	# 3. Optimistic PENDING actions for this band (dashed amber): a just-issued assign/move that
 	#    the snapshot hasn't confirmed yet. Drawn last so it reads on top of the confirmed styles.
@@ -1046,30 +1169,50 @@ func draw_band_work_highlights(radius: float, origin: Vector2) -> void:
 	#    (possibly seam-crossing) path the sim actually takes. Works for bands AND expeditions.
 	_draw_travel_destination(band, band_col, band_row, eff_col, band_center, radius, origin)
 
-## ---- THE SELECTED BAND'S SOURCE ROWS (issue #650) ---------------------------------------------
+## ---- THE SELECTED BAND'S SOURCE ROWS ---------------------------------------------------------
 
-## THIS FRAME'S ROWS, for `MapView` to hand to the docked `BandSourceList`. Empty with nothing
-## selected.
+## **EVERY PLAYER BAND'S WORK ON ONE HEX, for the hex card** — the same row model, asked once per
+## player band instead of once for the selected one, filtered to `tile`. Each row carries its band's
+## name, whether that band is the selected one (the card states the rates line only then) and how many
+## hexes that band works. Built when the hovered hex changes, never per frame; it reads the badge and
+## crew state `draw_worked_source_marks` filled on the last frame.
+func work_rows_on_tile(tile: Vector2i, radius: float, origin: Vector2) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for unit in _view.units:
+		if not HudConst.is_player_unit(unit) or HudExpeditionVocab.is_army_march_party(unit):
+			continue
+		var all_rows := compute_source_rows(radius, origin, unit)
+		if all_rows.is_empty():
+			continue
+		var hexes := {}
+		for row in all_rows:
+			hexes[row["tile"]] = true
+		for row in all_rows:
+			if row["tile"] != tile:
+				continue
+			var tagged: Dictionary = row.duplicate()
+			tagged[WorkOverlayModel.ROW_BAND_NAME] = HudFormat.band_name(unit)
+			tagged[WorkOverlayModel.ROW_BAND_SELECTED] = int(unit.get("entity", -1)) == _view.selected_unit_id
+			tagged[WorkOverlayModel.ROW_BAND_HEXES] = hexes.size()
+			tagged[WorkOverlayModel.ROW_BAND_STAGE] = String(HudFormat.settlement_stage_view(unit)["id"])
+			out.append(tagged)
+	return out
+
+## The selected player band's cohort dict, `{}` with none selected.
+func selected_band() -> Dictionary:
+	return _selected_player_band()
+
+## THIS FRAME'S ROWS. Empty with nothing selected.
 func source_rows() -> Array[Dictionary]:
 	return _source_rows
 
-## The selected band's token centre in MAP-LOCAL units this frame — where the list docks BESIDE.
+## The selected band's token centre in MAP-LOCAL units this frame.
 func selected_band_center() -> Vector2:
 	return _selected_band_center
 
-## …and its RAW tile (the snapshot's own column/row, unwrapped), `NO_SELECTED_TILE` with nothing
-## selected. `BandMarkerRenderer.name_pill_offset` is keyed by exactly that tile.
-func selected_band_tile() -> Vector2i:
-	return _selected_band_tile
-
-## **THE BAND'S WHOLE INCOME ACROSS EVERY SOURCE**, already composed, unchanged as the player pages.
-##
-## ⛔ **IT IS NOT ONE SUMMED NUMBER.** Adding food to fodder to hide is the retired trade axis under a
-## new name. `SourceForecast.yield_components` is the signed twin of the work-zone chips' own
-## producer: it states every ACCOUNT and renders only the non-zero ones, so a band cutting wood and
-## foraging reads `+1.20 /turn · +0.40 wood` rather than a meaningless `1.60`.
-func source_total_text() -> String:
-	return _source_total_text
+## This frame's work by kind, in ring order.
+func work_kinds() -> Array[Dictionary]:
+	return _work_kinds
 
 ## ---- the attention ladder ---------------------------------------------------------------------
 ##
@@ -1104,27 +1247,24 @@ const ATTENTION_OVER_CUT := 3
 ## the badge entry). The BUILD cell already carries the sentinel's own face.
 const ATTENTION_BUILD_STALLED := 4
 
-## **ONE ROW PER STAFFED SOURCE, ACROSS ALL THREE WEBS** — the model behind the docked
-## `BandSourceList`, and the anchors its leader lines run to.
+## **ONE ROW PER STAFFED SOURCE, ACROSS ALL THREE WEBS** — THE model behind the selected band's work
+## overlay: the outline arcs and trails on the map, the attention marks and the work bar's chips
+## (`WorkOverlayModel`). Each row also carries what `_work_facts` resolves: wanted crew, the build crew
+## and progress, the goods accounts and the attention mark.
 ##
 ## ⛔ **IT RE-DERIVES NOTHING THE MARK PASS ALREADY RESOLVED.** The crew comes off `_source_crew` and
 ## the build state off `_badge_entry_for`, both filled by `draw_worked_source_marks` — which MapView
-## calls first. The row's `⚒N` and the marker badge's `⚒N` are joined by a literal leader line on
-## screen, so two producers of one number is a disagreement a player sees in a single glance.
+## calls first. Two producers of one number is a disagreement a player sees in a single glance.
 ##
-## The `anchor` is MAP-LOCAL and is exactly the point the retired rate pill hung over
-## (`_label_anchor`): the source's own marker slot, falling back to the hex centre where no marker
-## drew. Two workings on one hex are two markers in two edge slots, so anchoring to the hex centre
-## would land both leader lines on one point and read as one source.
-##
-## **THE ROW BUILD IS ALSO WHERE THE FOOTER'S TOTAL IS ACCUMULATED** (`_source_total_text`), because
-## this is the one walk that visits every one of the band's sources.
-func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
+## The row's `hex` is MAP-LOCAL, on the BAND's wrap image (`eff_col + delta`), so every outline and
+## trail is contiguous with the camp across the seam.
+func compute_source_rows(radius: float, origin: Vector2, band_override: Dictionary = {}) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	_source_total_text = ""
-	if _view.selected_unit_id < 0:
-		return rows
-	var band := _selected_player_band()
+	var band := band_override
+	if band.is_empty():
+		if _view.selected_unit_id < 0:
+			return rows
+		band = _selected_player_band()
 	if band.is_empty():
 		return rows
 	var pos: Array = Array(band.get("pos", []))
@@ -1132,17 +1272,13 @@ func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
 		return rows
 	var band_col := int(pos[0])
 	var eff_col := _view._band_effective_col(band_col, radius, origin)
-	var total_food := 0.0
-	var total_fodder := 0.0
-	# The per-source material vectors, merged by id at the end — never summed across ids.
-	var material_sets: Array = []
 	for entry_variant in _labor_assignments_of_marker(band):
 		if not (entry_variant is Dictionary):
 			continue
 		var entry: Dictionary = entry_variant
 		# **A CREW-0 ROW WITH HANDS STILL WALKING HOME FROM IT KEEPS ITS ROW** — the source the player
 		# just unassigned states where those hands are (`HudWorkVocab.row_homeward_line`) until the last
-		# is back. It drew no marker, so its leader line falls back to the hex centre (`_label_anchor`).
+		# is back. It drew no marker, so its trail runs from the hex centre.
 		if int(entry.get("workers", 0)) <= 0 and HudWorkVocab.row_homeward_workers(entry) <= 0:
 			continue
 		var kind := String(entry.get("kind", "")).strip_edges().to_lower()
@@ -1158,7 +1294,7 @@ func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
 			# **THE COLUMN IS GUARDED WITH THE ROW, the shape both siblings use** — the hunt arm
 			# below and `draw_worked_source_marks`' own forage arm. A row with `target_x == -1` is
 			# keyed on tile `(-1, y)` and hangs its leader line off an anchor resolved from a
-			# negative column: the row's CLICK is refused one layer out (`BandSourceList`), the LINE
+			# negative column: the row's CLICK is refused one layer out (the work bar), the LINE
 			# is not, so the drop belongs here where the row is made.
 			if tx < 0 or trow < 0 or trow >= _view.grid_height:
 				continue
@@ -1170,13 +1306,13 @@ func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
 			var key := _view.secondary_food_key(tx, trow)
 			var food := _entry_realized_yield(entry)
 			var fodder := _entry_fodder(entry)
-			total_food += food
-			total_fodder += fodder
-			material_sets.append(materials)
 			var patch: Dictionary = _view.forage_patch_lookup.get(tile, {})
 			row = _source_row(key, tile,
-				_label_anchor(_view._hex_center(eff_col + _view._wrapped_col_delta(band_col, tx),
-					trow, radius, origin), key, radius),
+				_work_facts(key, tile, _view._hex_center(eff_col + _view._wrapped_col_delta(band_col, tx),
+					trow, radius, origin), SourceForecast.LABOR_KIND_FORAGE,
+					HudWorkTrailsVocab.KIND_FOOD, entry,
+					SourceForecast.worked_row_ceiling(SourceForecast.LABOR_KIND_FORAGE, entry, patch),
+					patch, food, fodder, materials, ""),
 				# **THE ROW'S ICON IS THE MARKER'S OWN FACE**, through the one resolver, so the
 				# leader line cannot run from a mushroom to a fish.
 				SecondaryMarkerRenderer.face_for_food_site(_view.food_site_lookup.get(tile, {})),
@@ -1207,11 +1343,12 @@ func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
 			# the row and the panel can never disagree.
 			var hunt_rate := float(entry["realized_yield"]) if entry.has("realized_yield") \
 				else float(entry.get("sustainable_yield", 0.0))
-			total_food += hunt_rate
-			material_sets.append(materials)
 			row = _source_row(key, Vector2i(hx, hrow),
-				_label_anchor(_view._hex_center(eff_col + _view._wrapped_col_delta(band_col, hx),
-					hrow, radius, origin), key, radius),
+				_work_facts(key, Vector2i(hx, hrow), _view._hex_center(
+					eff_col + _view._wrapped_col_delta(band_col, hx), hrow, radius, origin),
+					SourceForecast.LABOR_KIND_HUNT, HudWorkTrailsVocab.KIND_FOOD, entry,
+					SourceForecast.worked_row_ceiling(SourceForecast.LABOR_KIND_HUNT, entry, herd),
+					herd, hunt_rate, 0.0, materials, ""),
 				SecondaryMarkerRenderer.face_for_herd(herd),
 				# NO FODDER, and that is a decision rather than an omission (issue #449): no animal
 				# is harvested for feed, so a hunt row's fodder is a structural zero.
@@ -1235,13 +1372,14 @@ func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
 			# `zero_account` is what makes an empty take read `+0.00 wood` rather than claim a food
 			# zero.
 			var food := _entry_realized_yield(entry)
-			total_food += food
-			material_sets.append(materials)
 			var deposit := _working_row(wtile, material)
 			var face := SecondaryMarkerRenderer.face_for_material(material)
 			row = _source_row(key, wtile,
-				_label_anchor(_view._hex_center_wrapped(wtile.x, wtile.y, radius, origin),
-					key, radius),
+				_work_facts(key, wtile, _view._hex_center(
+					eff_col + _view._wrapped_col_delta(band_col, wtile.x), wtile.y, radius, origin),
+					HudConst.LABOR_KIND_EXTRACT, material, entry,
+					HudDepositVocab.published_useful_cutters(entry), deposit, 0.0, 0.0, materials,
+					material),
 				face, EXTRACT_WORKED_COLOR, entry, food, 0.0, materials, zero_account,
 				# **THE ROW DROPS THE MATERIAL'S NOUN WHERE THE ROW ITSELF DRAWS THE MATERIAL'S
 				# MARK.** `marker_names_material` is the caller's statement about its OWN surface,
@@ -1275,14 +1413,12 @@ func compute_source_rows(radius: float, origin: Vector2) -> Array[Dictionary]:
 	# ATTENTION FIRST, THEN YIELD, THEN THE KEY — a STABLE, TOTAL order, so page 1 cannot reshuffle
 	# between frames while the player is reading it.
 	rows.sort_custom(_row_precedes)
-	_source_total_text = SourceForecast.yield_components(total_food, total_fodder,
-		SourceForecast.YIELD_ACCOUNT_FOOD, SourceForecast.merged_material_rows(material_sets))
 	return rows
 
 ## One row, assembled from the parts its arm resolved. Everything common to the three webs is HERE —
 ## the rate composition, the overdraw flag, the crew, the build cell and the attention rank — so the
 ## arms differ only in the facts that genuinely differ between webs.
-func _source_row(key: String, tile: Vector2i, anchor: Vector2, face: Dictionary, color: Color,
+func _source_row(key: String, tile: Vector2i, facts: Dictionary, face: Dictionary, color: Color,
 		entry: Dictionary, food: float, fodder: float, materials: Array, zero_account: String,
 		names_material: bool, floor_glyph: String, attention_text: String,
 		overstaffed_text: String, sort_yield: float) -> Dictionary:
@@ -1297,6 +1433,7 @@ func _source_row(key: String, tile: Vector2i, anchor: Vector2, face: Dictionary,
 			rate_text += " " + YIELD_OVERHUNT_FLAG
 		if floor_glyph != "":
 			rate_text += " " + floor_glyph
+	var spoken_text := attention_text
 	var attention := ATTENTION_NONE
 	if bool(badge.get("stalled", false)):
 		attention = ATTENTION_BUILD_STALLED
@@ -1315,10 +1452,31 @@ func _source_row(key: String, tile: Vector2i, anchor: Vector2, face: Dictionary,
 		# it, because two hazards on one row is how the column stops being readable at a glance.
 		attention = ATTENTION_OVERSTAFFED
 		attention_text = overstaffed_text
-	return {
+	var mark := WorkOverlayModel.MARK_NONE
+	var mark_text := ""
+	var job := String(facts.get(WorkOverlayModel.ROW_JOB, ""))
+	if attention == ATTENTION_BUILD_STALLED:
+		mark = WorkOverlayModel.MARK_STALLED
+		var countdown := String(badge.get("build_text", ""))
+		mark_text = HudWorkTrailsVocab.MARK_STALLED_FORMAT % countdown if countdown != "" \
+			else HudWorkTrailsVocab.MARK_STALLED_BARE
+	elif attention == ATTENTION_OVER_CUT:
+		mark = WorkOverlayModel.MARK_WARN
+		mark_text = String(HudComposeVocab.LOCAL_OVERDRAW_NOTES.get(job, "")).capitalize()
+	elif attention == ATTENTION_UNDER_KEPT:
+		mark = WorkOverlayModel.MARK_WARN
+		mark_text = spoken_text
+	elif attention == ATTENTION_OVERSTAFFED:
+		mark = WorkOverlayModel.MARK_OVERSTAFFED
+		mark_text = attention_text
+	elif String(badge.get("ready_glyph", "")) != "":
+		mark = WorkOverlayModel.MARK_READY
+		var verb := String(badge.get("ready_verb", ""))
+		mark_text = HudWorkTrailsVocab.MARK_READY_FORMAT % verb if verb != "" \
+			else HudWorkTrailsVocab.MARK_READY_BARE
+	var row := {
 		"key": key,
 		"tile": tile,
-		"anchor": anchor,
 		"color": color,
 		"sprite": face.get("sprite"),
 		"glyph": String(face.get("glyph", "")),
@@ -1350,7 +1508,90 @@ func _source_row(key: String, tile: Vector2i, anchor: Vector2, face: Dictionary,
 		# sources each web pays most from, interleaved*, which is what a single list of three webs
 		# can mean at all.
 		"sort_yield": sort_yield,
+		WorkOverlayModel.ROW_MARK: mark,
+		WorkOverlayModel.ROW_MARK_TEXT: mark_text,
 	}
+	row.merge(facts)
+	return row
+
+## The name of the rung a row is building, off what the model already resolved: the food webs name the
+## quote carrying the verb in flight (`RungQuotes.name_of`), a working names the next rung of its branch in
+## the catalog. "" where nothing is being built or no name resolves.
+func _build_name(job: String, source: Dictionary, building_verb: String, building: bool) -> String:
+	if not building:
+		return ""
+	if job == HudConst.LABOR_KIND_EXTRACT:
+		var catalog: Array[Dictionary] = []
+		for entry in _view.ladder_rung_catalog:
+			catalog.append(entry)
+		var next := HudDepositVocab.ladder_next_entry(catalog, source)
+		return HudDepositVocab.catalog_display_name(next) if not next.is_empty() else ""
+	if building_verb == "":
+		return ""
+	for quote in RungQuotes.quotes(source, HudComposeVocab.BARE_FORECAST_PREFIX):
+		if RungQuotes.verb_of(quote) == building_verb:
+			return RungQuotes.name_of(quote)
+	return ""
+
+## **THE OVERLAY FACTS OF ONE ROW** — everything the outline arcs, trails, dots and chips need that the
+## text cells did not: the wanted crew (`ceiling`, the SAME published figure `worked_row_ceiling` /
+## `published_useful_cutters` resolve, equal to the crew where none is published), the build crew and its
+## progress (off the badge entry's one resolution, or the source's own `builders_staffed` for a working),
+## and the goods accounts, the main one first.
+func _work_facts(key: String, tile: Vector2i, hex: Vector2, job: String, ring_kind: String,
+		entry: Dictionary, ceiling: int, source: Dictionary, food: float, fodder: float,
+		materials: Array, main_material: String) -> Dictionary:
+	var badge := _badge_entry_for(key)
+	var workers := int(entry.get("workers", 0))
+	var prefix := HudComposeVocab.BARE_FORECAST_PREFIX
+	var builders := maxi(int(badge.get("builders", 0)), SourceForecast.build_crew_staffed(source, prefix))
+	var building := String(badge.get("building_glyph", "")) != "" or builders > 0
+	var accounts: Array[Dictionary] = []
+	var pay := {HudWorkTrailsVocab.ACCOUNT_FOOD: food, HudWorkTrailsVocab.ACCOUNT_FODDER: fodder}
+	for id in pay:
+		if float(pay[id]) >= WorkOverlayModel.RATE_MIN:
+			accounts.append({WorkOverlayModel.ACCOUNT_ID: id, WorkOverlayModel.ACCOUNT_RATE: float(pay[id])})
+	for material_row in SourceForecast.material_payoff_rows(materials):
+		var amount := float(material_row[SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY])
+		if amount < WorkOverlayModel.RATE_MIN:
+			continue
+		var account := {WorkOverlayModel.ACCOUNT_ID: String(material_row[SourceForecast.MATERIAL_PAYOFF_ID_KEY]),
+			WorkOverlayModel.ACCOUNT_RATE: amount}
+		if String(account[WorkOverlayModel.ACCOUNT_ID]) == main_material and main_material != "":
+			accounts.push_front(account)
+		else:
+			accounts.append(account)
+	if not accounts.is_empty():
+		accounts[0][WorkOverlayModel.ACCOUNT_MAIN] = true
+	var seen := true
+	if _view._fow_enabled:
+		seen = _view._visibility_state_at(tile.x, tile.y) == "active"
+	return {
+		WorkOverlayModel.ROW_JOB: job,
+		WorkOverlayModel.ROW_RING_KIND: ring_kind,
+		WorkOverlayModel.ROW_HEX: hex,
+		WorkOverlayModel.ROW_WORKERS: workers,
+		WorkOverlayModel.ROW_WANTED: ceiling if ceiling > 0 else workers,
+		WorkOverlayModel.ROW_BUILD_CREW: builders,
+		WorkOverlayModel.ROW_BUILD_WANTED: maxi(maxi(SourceForecast.build_crew_cap(source, prefix), builders), 1),
+		WorkOverlayModel.ROW_BUILD_PROGRESS: float(badge.get("building_progress", 0.0)),
+		WorkOverlayModel.ROW_BUILDING: building,
+		WorkOverlayModel.ROW_BUILD_NAME: _build_name(job, source, String(badge.get("building_verb", "")), building),
+		WorkOverlayModel.ROW_ACCOUNTS: accounts,
+		WorkOverlayModel.ROW_SEEN: seen,
+		WorkOverlayModel.ROW_PARTY: int(entry.get("party_workers", 0)) > 0,
+		WorkOverlayModel.ROW_TARGET: _target_name(job, tile, source, main_material),
+	}
+
+## What the row works, in words, for the hex card: the herd's label, the hex's food module, or the
+## material's name.
+func _target_name(job: String, tile: Vector2i, source: Dictionary, material: String) -> String:
+	if job == SourceForecast.LABOR_KIND_HUNT:
+		return String(source.get("label", source.get("species", ""))).strip_edges()
+	if job == SourceForecast.LABOR_KIND_FORAGE:
+		var module_entry: Dictionary = _view._food_module_entry_at(tile.x, tile.y)
+		return String(_view._food_module_label(String(module_entry.get("module", "")))).strip_edges()
+	return material.capitalize()
 
 ## **IS THIS FOOD SOURCE SHORT OF KEEPERS, AND IN WHICH WEB'S WORDS** — `⚠ slipping` on the plant web,
 ## `⚠ drifting` on the animal one, `""` when its keeping is paid. The tile card's own pair
@@ -1880,7 +2121,7 @@ static func _entry_floor(entry: Dictionary) -> float:
 ##
 ## ⛔ **THE PERCENT THIS REPLACED WAS ON THE PLATE AND ANSWERED THE WRONG QUESTION.** `35%` never said
 ## *when will it land* — 35% of a coppice and 35% of a cultivation are weeks apart — so the turn count
-## moved to the source list's build cell, and what a glance wants from the map is *roughly how far*.
+## moved to the work overlay's build cell, and what a glance wants from the map is *roughly how far*.
 func _draw_build_arc(entry: Dictionary) -> void:
 	if int(entry.get("slot", -1)) < 0:
 		return
@@ -1907,7 +2148,7 @@ func source_badge_rects() -> Array[Rect2]:
 ## pending overlays and targeting — so nothing paints over either.
 ##
 ## **THE NAME OUTLIVED THE LABELS ON PURPOSE.** The per-source RATE PILLS this batch was built for are
-## gone: they became the docked SOURCE LIST beside the selected band (`BandSourceList`, issue #650),
+## gone: they became the selected band's work overlay (outlines, trails and the work bar),
 ## because a ~90px pill cannot live over its own marker when two markers in one hex's edge slots sit
 ## ~55px apart — that is arithmetic, and a collision/lift pass shipped here and was reverted (Ray, on
 ## the live frame: *"having 1 way up there is worse then letting them overlapp a bit"*). What survives
@@ -1929,11 +2170,14 @@ func source_badge_rects() -> Array[Rect2]:
 ## read a glyph back off one.
 func flush_yield_labels() -> void:
 	for badge in _deferred_source_badges:
-		_draw_build_arc(badge)
+		if not _selected_source_keys.has(String(badge.get("key", ""))):
+			_draw_build_arc(badge)
 	for badge in _deferred_source_badges:
-		_draw_source_badge(badge)
+		if not _selected_source_keys.has(String(badge.get("key", ""))):
+			_draw_source_badge(badge)
 	for badge in _deferred_source_badges:
 		_draw_held_mark(badge)
+	_draw_token_ring()
 
 ## **THE STEP A SOURCE HOLDS, as `{glyph, label}`** -- `{}` on wild or root ground. Read off the source's own
 ## stamped `rung_quotes` through `RungQuotes`, never from a rung name here: the glyph is the held rung's
