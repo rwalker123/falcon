@@ -4,7 +4,7 @@ class_name KnowledgeRoster
 ## (`docs/plan_knowledge_screen.md` §2), split out of `KnowledgePanel` so every claim it makes can be
 ## asserted without rendering anything.
 ##
-## **THAT SPLIT IS THE POINT OF THE FILE.** The filter counts, the greyed `0.0` track, the derived
+## **THAT SPLIT IS THE POINT OF THE FILE.** The pill counts, the greyed `0.0` track, the derived
 ## *"nothing is using it"* verdict and the launcher's pip all render as perfectly plausible PICTURES
 ## whatever they say — a screenshot cannot tell a correct `2 unspent` from a wrong one. So the numbers
 ## are produced HERE, by pure `static` functions over dictionaries, and the harness asks this module
@@ -20,14 +20,14 @@ class_name KnowledgeRoster
 ## page's old knowledge block skipped those (`if progress <= 0.0: continue`), and that skip is what
 ## made the ladder invisible to a new player: a faction that had learned nothing rendered an EMPTY
 ## zone, so nothing on screen said there was anything to learn. Removing it is half the value of the
-## arc, which is why `build_nodes` walks the DECLARED track list rather than the wire's sparse row.
+## arc, which is why `build_domains` walks the ROSTER rather than the wire's sparse row.
 ##
 ## ## "Unspent" is DERIVED, is never persisted, and does not mean "never used"
 ##
 ## Nothing in the sim or the client records that a verb was ever exercised, and a persisted latch
 ## would make a claim that cannot survive a reinstall. So the question asked is the one the shipped
 ## fields can actually answer — **is anything using this RIGHT NOW** — and the label follows the
-## meaning (`HudKnowledgeVocab.UNSPENT_CLAUSE`: *"nothing is using it"*, never *"never used"*).
+## meaning (*"ready to use"*, never *"never used"*).
 ##
 ## Arguably it is the better signal anyway: it comes BACK if the player abandons the thing, where a
 ## latch would go quiet forever after one use.
@@ -90,7 +90,8 @@ static func _rung_row_of_verb(verb: String, catalog: Array) -> Dictionary:
 ## untestable rather than as *nothing is using it*.
 static func _kind_is_countable(kind: String) -> bool:
 	return kind == HudRouteVocab.SOURCE_KIND_PATCH or kind == HudRouteVocab.SOURCE_KIND_HERD \
-		or kind == HudRouteVocab.SOURCE_KIND_ROAD
+		or kind == HudRouteVocab.SOURCE_KIND_ROAD or kind == HudRouteVocab.SOURCE_KIND_DEPOSIT \
+		or kind == HudRouteVocab.SOURCE_KIND_TILE
 
 ## **THE WHOLE ROSTER: every domain that has nodes, each holding its nodes in order.**
 ##
@@ -227,8 +228,9 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP_FORMAT % [word, String(ladder[level - 1])]
 		if cap != "":
 			note = "%s %s" % [note, cap]
+		var size_key: String = HudKnowledgeVocab.UNIT_SIZE_KEY_FORMAT % level
 		nodes.append({
-			HudKnowledgeVocab.NODE_KEY: HudKnowledgeVocab.UNIT_SIZE_KEY_FORMAT % level,
+			HudKnowledgeVocab.NODE_KEY: size_key,
 			HudKnowledgeVocab.NODE_LABEL: word,
 			HudKnowledgeVocab.NODE_DOMAIN: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES,
 			HudKnowledgeVocab.NODE_STATE: state,
@@ -238,8 +240,13 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 			HudKnowledgeVocab.NODE_UNSPENT_TESTABLE: false,
 			HudKnowledgeVocab.NODE_UNSPENT: false,
 			HudKnowledgeVocab.NODE_NOTE: note,
-			HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE,
-			HudKnowledgeVocab.NODE_NEW: _is_new(HudKnowledgeVocab.UNIT_SIZE_KEY_FORMAT % level, state, model),
+			HudKnowledgeVocab.NODE_REQS: _requirements(HudKnowledgeVocab.UNIT_SIZE_START_NOTE if level == 0 \
+				else HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE, state, progress),
+			HudKnowledgeVocab.NODE_VERB: "",
+			HudKnowledgeVocab.NODE_HINT: "",
+			# A size is learned by fighting, which has no per-turn rate: no pace line.
+			HudKnowledgeVocab.NODE_PACE_KIND: HudKnowledgeVocab.PACE_KIND_NONE,
+			HudKnowledgeVocab.NODE_NEW: _is_new(size_key, state, model),
 			# Sizes are learned by fighting, never taught by contact.
 			HudKnowledgeVocab.NODE_CONTACT_LESSON: {},
 		})
@@ -328,40 +335,6 @@ static func group_areas(domains: Array, area_order: Array) -> Array[Dictionary]:
 		})
 	return areas
 
-## **WHICH AREAS RENDER FOLDED** — `{area_key: true}`, and the whole rule is one sentence:
-##
-## > a hand entry wins; otherwise an area is folded exactly when the filter is not `FILTER_ALL` and
-## > no node in it matches that filter.
-##
-## **FOLDING IS NOT HIDING** (`docs/plan_knowledge_rows.md` §5). A folded heading stays on screen and
-## goes on saying what is inside it, which is why the defaults are what they are: **everything starts
-## open**, and an area is NEVER folded for being empty of progress — that is the retired
-## `_build_knowledge_block` skip wearing a caret, and for a new player it would fold the whole screen.
-## What a filter does at this level is fold what it does not match, which is what makes a filter
-## useful at twenty-four domains rather than leaving the player to scroll past dimmed rows; under
-## `All` nothing is folded and the dim-don't-hide rule is untouched.
-##
-## `hand_folds` is `{area_key: bool}` — `true` a hand FOLD, `false` a hand UNFOLD, and ABSENT means
-## *let the filter decide*. That third state is the whole mechanism: it is what makes a hand-made
-## fold outlive a filter change while the filter still folds and unfolds everything the player has
-## not touched.
-static func folded_areas(areas: Array, filter: StringName, hand_folds: Dictionary) -> Dictionary:
-	var folded := {}
-	for area_variant in areas:
-		if not (area_variant is Dictionary):
-			continue
-		var area: Dictionary = area_variant
-		var key := StringName(String(area.get(HudKnowledgeVocab.AREA_KEY, "")))
-		if hand_folds.has(key):
-			if bool(hand_folds[key]):
-				folded[key] = true
-			continue
-		if filter == HudKnowledgeVocab.FILTER_ALL:
-			continue
-		if count_matching(area_nodes(area), filter) == 0:
-			folded[key] = true
-	return folded
-
 ## Every node of every domain of every area, flattened — **the list the header's tally and the
 ## filter pills are taken over**, for `flatten`'s own reason: a count computed off a different list
 ## from the one drawn is a wrong number nobody notices.
@@ -373,66 +346,133 @@ static func flatten_areas(areas: Array) -> Array[Dictionary]:
 		nodes.append_array(area_nodes(area_variant as Dictionary))
 	return nodes
 
-## ONE area's nodes — what its own heading tally counts, and what `folded_areas` asks the filter
-## about. Through `flatten`, so an area's tally and the header's are one composition.
+## ONE area's nodes — what its tab's figures and a pill view's group are counted over. Through
+## `flatten`, so an area's figures and the header's are one composition.
 static func area_nodes(area: Dictionary) -> Array[Dictionary]:
 	return flatten(area.get(HudKnowledgeVocab.AREA_DOMAINS, []))
 
-## **DOES THIS NODE MATCH THIS FILTER?** One function for the pill's COUNT and for the row's DIMMING,
-## which is what stops a pill reading `2` over a body that dims three — the failure a separate count
-## would produce silently, since both look right on their own.
+## **DOES THIS NODE MATCH THIS PILL (OR THE NEW SECTION)?** One function for the pill's COUNT and for
+## the list it opens, which is what stops a pill reading `2` over a list of three — the failure a
+## separate count would produce silently, since both look right on their own.
+##
+## **READY IS KNOWN AND UNSPENT, and NEW implies KNOWN**: only a known node can be either, and a node
+## still learning matches `learning` alone.
 static func matches(node: Dictionary, filter: StringName) -> bool:
 	match filter:
+		HudKnowledgeVocab.FILTER_KNOWN:
+			return String(node.get(HudKnowledgeVocab.NODE_STATE, "")) == HudKnowledgeVocab.NODE_STATE_KNOWN
 		HudKnowledgeVocab.FILTER_LEARNING:
 			return String(node.get(HudKnowledgeVocab.NODE_STATE, "")) == HudKnowledgeVocab.NODE_STATE_LEARNING
-		HudKnowledgeVocab.FILTER_CLOSE:
-			# **CLOSE IS A SUBSET OF LEARNING, NOT OF EVERYTHING.** A `known` node is at 1.0 and would
-			# pass a bare `progress >= CLOSE_FRACTION`, which would put every finished track in a
-			# filter whose whole question is "what would finish if I kept at it".
-			return String(node.get(HudKnowledgeVocab.NODE_STATE, "")) == HudKnowledgeVocab.NODE_STATE_LEARNING \
-				and float(node.get(HudKnowledgeVocab.NODE_PROGRESS, 0.0)) >= HudKnowledgeVocab.CLOSE_FRACTION
-		HudKnowledgeVocab.FILTER_UNUSED:
+		HudKnowledgeVocab.FILTER_READY:
 			return bool(node.get(HudKnowledgeVocab.NODE_UNSPENT, false))
 		HudKnowledgeVocab.FILTER_NEW:
 			return bool(node.get(HudKnowledgeVocab.NODE_NEW, false))
 		_:
-			return true
+			return false
 
 ## How many of `nodes` a filter matches — the number on its pill.
 static func count_matching(nodes: Array, filter: StringName) -> int:
-	var found := 0
+	return matching(nodes, filter).size()
+
+## The nodes a filter matches, in the order given.
+static func matching(nodes: Array, filter: StringName) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
 	for node_variant in nodes:
 		if node_variant is Dictionary and matches(node_variant as Dictionary, filter):
-			found += 1
+			found.append(node_variant as Dictionary)
 	return found
 
-## The header's tally: how many are known, being learned, untouched, and earned-but-idle. Taken over
-## the SAME flattened list the rows draw, for `matches`' reason.
-static func tally(nodes: Array) -> Dictionary:
-	var known := 0
-	var learning := 0
-	var not_begun := 0
-	for node_variant in nodes:
-		if not (node_variant is Dictionary):
-			continue
-		match String((node_variant as Dictionary).get(HudKnowledgeVocab.NODE_STATE, "")):
-			HudKnowledgeVocab.NODE_STATE_KNOWN:
-				known += 1
-			HudKnowledgeVocab.NODE_STATE_LEARNING:
-				learning += 1
-			_:
-				not_begun += 1
+## **THE NOW TAB'S THREE SECTIONS**, `{new, coming, ready}` over the whole roster. `coming` is capped at
+## `COMING_ALONG_CAP`, closest first; the Learning pill is where every one shows. A section with nothing
+## in it is an empty array and the panel omits it (Coming along alone states what to do instead).
+static func now_sections(nodes: Array) -> Dictionary:
+	var coming := by_progress_desc(matching(nodes, HudKnowledgeVocab.FILTER_LEARNING))
+	if coming.size() > HudKnowledgeVocab.COMING_ALONG_CAP:
+		coming.resize(HudKnowledgeVocab.COMING_ALONG_CAP)
 	return {
-		HudKnowledgeVocab.NODE_STATE_KNOWN: known,
-		HudKnowledgeVocab.NODE_STATE_LEARNING: learning,
-		HudKnowledgeVocab.NODE_STATE_NOT_BEGUN: not_begun,
-		TALLY_UNSPENT: count_matching(nodes, HudKnowledgeVocab.FILTER_UNUSED),
+		HudKnowledgeVocab.FILTER_NEW: matching(nodes, HudKnowledgeVocab.FILTER_NEW),
+		HudKnowledgeVocab.FILTER_LEARNING: coming,
+		HudKnowledgeVocab.FILTER_READY: matching(nodes, HudKnowledgeVocab.FILTER_READY),
 	}
 
-## The unspent key on a `tally` result. The other three are the node states themselves.
-const TALLY_UNSPENT := "unspent"
+## **THE NOW TAB'S "N TO LOOK AT"**: learning + ready + new, each counted once per list it appears in.
+static func now_count(nodes: Array) -> int:
+	var distinct := 0
+	for node_variant in nodes:
+		var node: Dictionary = node_variant
+		if matches(node, HudKnowledgeVocab.FILTER_LEARNING) or matches(node, HudKnowledgeVocab.FILTER_READY) \
+				or matches(node, HudKnowledgeVocab.FILTER_NEW):
+			distinct += 1
+	return distinct
+
+## **A PILL'S LIST ACROSS EVERY AREA** — `[{key, label, nodes}]`, one entry per area holding at least
+## one match, each sorted by progress descending. An area with no match is not drawn.
+static func pill_groups(areas: Array, filter: StringName) -> Array[Dictionary]:
+	var groups: Array[Dictionary] = []
+	for area_variant in areas:
+		if not (area_variant is Dictionary):
+			continue
+		var area: Dictionary = area_variant
+		var held := by_progress_desc(matching(area_nodes(area), filter))
+		if held.is_empty():
+			continue
+		groups.append({
+			HudKnowledgeVocab.AREA_KEY: area[HudKnowledgeVocab.AREA_KEY],
+			HudKnowledgeVocab.AREA_LABEL: area[HudKnowledgeVocab.AREA_LABEL],
+			HudKnowledgeVocab.DOMAIN_NODES: held,
+		})
+	return groups
+
+## Nodes ordered by progress, highest first. Stable on ties: the roster order breaks them, so two
+## renders of one roster list the same rows in the same places.
+static func by_progress_desc(nodes: Array) -> Array[Dictionary]:
+	var indexed: Array = []
+	for index in nodes.size():
+		indexed.append([index, nodes[index]])
+	indexed.sort_custom(func(a: Array, b: Array) -> bool:
+		var pa := float((a[1] as Dictionary).get(HudKnowledgeVocab.NODE_PROGRESS, 0.0))
+		var pb := float((b[1] as Dictionary).get(HudKnowledgeVocab.NODE_PROGRESS, 0.0))
+		if not is_equal_approx(pa, pb):
+			return pa > pb
+		return int(a[0]) < int(b[0]))
+	var ordered: Array[Dictionary] = []
+	for pair in indexed:
+		ordered.append(pair[1] as Dictionary)
+	return ordered
+
+## **ONE AREA'S TAB FIGURES** — known of total, and whether anything in it is new or ready to use.
+static func area_summary(area: Dictionary) -> Dictionary:
+	var nodes := area_nodes(area)
+	return {
+		"known": count_matching(nodes, HudKnowledgeVocab.FILTER_KNOWN),
+		"total": nodes.size(),
+		"has_new": count_matching(nodes, HudKnowledgeVocab.FILTER_NEW) > 0,
+		"has_ready": count_matching(nodes, HudKnowledgeVocab.FILTER_READY) > 0,
+	}
+
+## **THE NODE a key names, `{}` when none** — the reading's lookup, and the same list the rows draw.
+static func find_node(nodes: Array, key: String) -> Dictionary:
+	for node_variant in nodes:
+		if node_variant is Dictionary and String((node_variant as Dictionary).get(
+				HudKnowledgeVocab.NODE_KEY, "")) == key:
+			return node_variant as Dictionary
+	return {}
+
+## The header's three pill counts (known, learning, ready) taken over the SAME flattened list the
+## screen draws, for `matches`' reason.
+static func pill_counts(nodes: Array) -> Dictionary:
+	var counts := {}
+	for spec in HudKnowledgeVocab.PILLS:
+		var key := StringName(spec[HudKnowledgeVocab.FILTER_SPEC_KEY])
+		counts[key] = count_matching(nodes, key)
+	return counts
 
 # ---- the model the caller hands in ---------------------------------------------------------------
+## `{knowledge_id: {practice_per_turn, practitioners}}` — the player faction's practice rate on each
+## ladder knowledge last turn, off the progress row (`FactionReadouts.faction_practice`). What the Pace
+## line is made of; a knowledge with no entry has no practice.
+const MODEL_PRACTICE := "practice"
+
 ## **WHAT THERE IS TO LEARN** — the ladder's knowledge roster as the wire sent it
 ## (`FactionReadouts.ladder_knowledge`), one row per knowledge. **This is the DECLARATION**: the
 ## domain rows, their order and each node's place along them are read off it, so the panel needs no
@@ -455,6 +495,12 @@ const MODEL_HERDS := "herds"
 ## assignments the way a herd's is, and rather than through an `owner` field the way a patch's is —
 ## a third answer to *"is this ours"*, forced by a third wire shape.
 const MODEL_ROADS := "roads"
+## The live `deposits` rows the faction's bands WORK (an `extract` assignment on the row's tile and
+## material), the tile improvements its bands CREW (a `tile` assignment on the row's tile and branch), and
+## the faction's owned fields standing on ground with no fresh water. Resolved by the controller.
+const MODEL_DEPOSITS := "deposits"
+const MODEL_TILE_IMPROVEMENTS := "tile_improvements"
+const MODEL_DRY_FIELDS := "dry_fields"
 ## The world's recipe book (`SubsistenceSection.recipes`), for the craft half's "made of it" join.
 const MODEL_RECIPES := "recipes"
 ## `{item_id: count}` and `{material_id: amount}`, summed over the player's bands.
@@ -509,9 +555,18 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 	var testable := is_step and unlocks != SourceForecast.IMPROVEMENT_NONE \
 		and _kind_is_countable(HudRouteVocab.source_kind_of_verb(catalog, unlocks))
 	var in_use := ladder_in_use_count(unlocks, model) if testable else 0
+	# A CAPABILITY test (see `HudKnowledgeVocab.CAPABILITY_TESTS`) replaces the catalog's answer for the
+	# two knowledges it cannot give one for, and makes them askable.
+	var capability := String(HudKnowledgeVocab.CAPABILITY_TESTS.get(track, ""))
+	if capability != "":
+		testable = true
+		in_use = capability_in_use_count(capability, model)
 	# The player-facing name is the SIM's (`display_name`), so no client surface authors a second
 	# spelling of a discovery. The raw id is the honest fallback for a row that carried none.
 	var label := String(entry.get(HudKnowledgeVocab.ROSTER_DISPLAY_NAME, "")).strip_edges()
+	# The practice rate rides the progress row beside the progress itself; a knowledge the faction has
+	# not begun has no entry, which reads as no practice at all.
+	var practice: Dictionary = (model.get(MODEL_PRACTICE, {}) as Dictionary).get(track, {})
 	var where_override := ""
 	if track == HudBooksVocab.WRITING_KNOWLEDGE_ID and state == HudKnowledgeVocab.NODE_STATE_KNOWN:
 		where_override = HudBooksVocab.where_now(model.get(MODEL_SEDENTARIZATION, {}))
@@ -535,7 +590,13 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 		# drawing, which is what keeps the roster wire-driven.
 		HudKnowledgeVocab.NODE_NOTE: String(FactionReadouts.KNOWLEDGE_UNLOCK_NOTES.get(track,
 			catalog_lesson_note(track, catalog))),
-		HudKnowledgeVocab.NODE_PRACTISE: String(HudKnowledgeVocab.PRACTISE_NOTES.get(track, "")),
+		HudKnowledgeVocab.NODE_REQS: _requirements(
+			String(HudKnowledgeVocab.PRACTISE_NOTES.get(track, "")), state, progress),
+		HudKnowledgeVocab.NODE_VERB: verb_chip(track, unlocks),
+		HudKnowledgeVocab.NODE_HINT: String(HudKnowledgeVocab.READY_HINTS.get(track, "")),
+		HudKnowledgeVocab.NODE_PACE_KIND: HudKnowledgeVocab.PACE_KIND_LADDER,
+		HudKnowledgeVocab.NODE_PRACTICE_PER_TURN: float(practice.get(HudKnowledgeVocab.PRACTICE_PER_TURN_KEY, 0.0)),
+		HudKnowledgeVocab.NODE_PRACTITIONERS: int(practice.get(HudKnowledgeVocab.PRACTITIONERS_KEY, 0)),
 		HudKnowledgeVocab.NODE_WHERE_OVERRIDE: where_override,
 		HudKnowledgeVocab.NODE_NEW: _is_new(track, state, model),
 		HudKnowledgeVocab.NODE_CONTACT_LESSON: contact_lesson_for(track, state, model),
@@ -587,11 +648,55 @@ static func _craft_node(row: Dictionary, model: Dictionary) -> Dictionary:
 		HudKnowledgeVocab.NODE_UNSPENT_TESTABLE: true,
 		HudKnowledgeVocab.NODE_UNSPENT: known and not in_use,
 		HudKnowledgeVocab.NODE_NOTE: craft_unlock_note(craft_id, display, model.get(MODEL_RECIPES, [])),
-		HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.CRAFT_PRACTISE_NOTE,
+		HudKnowledgeVocab.NODE_REQS: _requirements(HudKnowledgeVocab.CRAFT_PRACTISE_NOTE,
+			_state_for(craft_fraction(row), known), craft_fraction(row)),
+		HudKnowledgeVocab.NODE_VERB: HudKnowledgeVocab.CRAFT_VERB,
+		HudKnowledgeVocab.NODE_HINT: craft_hint(craft_id, model.get(MODEL_RECIPES, [])),
+		HudKnowledgeVocab.NODE_PACE_KIND: HudKnowledgeVocab.PACE_KIND_CRAFT,
+		HudKnowledgeVocab.NODE_ITEMS_TO_LEARN: int(row.get(HudKnowledgeVocab.CRAFT_ITEMS_TO_LEARN_KEY, 0)),
+		HudKnowledgeVocab.NODE_PRACTITIONERS: int(row.get(HudKnowledgeVocab.PRACTITIONERS_KEY, 0)),
 		HudKnowledgeVocab.NODE_NEW: _is_new(craft_id, _state_for(craft_fraction(row), known), model),
 		HudKnowledgeVocab.NODE_CONTACT_LESSON: contact_lesson_for(craft_id,
 			_state_for(craft_fraction(row), known), model),
 	}
+
+## **ONE LEARNED-BY CHECKLIST** — a list of requirement lines, one today, so a second (a leader, #1001)
+## is one more entry and no new layout. A line is done once the knowledge is known; while partly done
+## it states its own percent and fills a bar.
+static func _requirements(label: String, state: String, progress: float) -> Array[Dictionary]:
+	var done := state == HudKnowledgeVocab.NODE_STATE_KNOWN
+	var learning := state == HudKnowledgeVocab.NODE_STATE_LEARNING
+	var figure := ""
+	if done:
+		figure = HudKnowledgeVocab.REQ_DONE_FIGURE
+	elif learning:
+		figure = HudKnowledgeVocab.PERCENT_FORMAT % int(round(progress * 100.0))
+	return [{
+		HudKnowledgeVocab.REQ_LABEL: label,
+		HudKnowledgeVocab.REQ_DONE: done,
+		HudKnowledgeVocab.REQ_FIGURE: figure,
+		HudKnowledgeVocab.REQ_FRACTION: 1.0 if done else progress,
+	}]
+
+## **THE VERB CHIP** — the catalog verb this knowledge unlocks, capitalized, else the authored chip for
+## a knowledge whose unlock is not a catalog verb (`VERB_CHIPS`), else `""`.
+static func verb_chip(track: String, unlocks: String) -> String:
+	if unlocks != SourceForecast.IMPROVEMENT_NONE:
+		return unlocks.capitalize()
+	return String(HudKnowledgeVocab.VERB_CHIPS.get(track, ""))
+
+## **WHAT A READY CRAFT SAYS TO DO** — make its first recipe at the bench, named as the unlock note names it.
+static func craft_hint(craft_id: String, recipes: Array) -> String:
+	for recipe_variant in recipes:
+		if not (recipe_variant is Dictionary):
+			continue
+		var recipe: Dictionary = recipe_variant
+		if String(recipe.get(HudCraftingVocab.RECIPE_CRAFT_KEY, "")) != craft_id:
+			continue
+		var name := String(recipe.get(HudCraftingVocab.RECIPE_DISPLAY_NAME_KEY, "")).strip_edges().to_lower()
+		if name != "":
+			return HudKnowledgeVocab.CRAFT_HINT_FORMAT % name
+	return HudKnowledgeVocab.CRAFT_HINT_FALLBACK
 
 ## **WHAT A CRAFT LETS YOU MAKE**, built from the recipe catalog: `Your people can make: a, b, c, d, +N more.`
 ## Names are the recipes' `display_name`, de-duplicated (a recipe may come in several material variants), in
@@ -690,6 +795,13 @@ static func ladder_in_use_count(improvement: String, model: Dictionary) -> int:
 	var kind := String(row.get(HudRouteVocab.RUNG_CATALOG_SOURCE_KIND, ""))
 	if kind == HudRouteVocab.SOURCE_KIND_ROAD:
 		return _roads_standing_on(HudRouteVocab.catalog_rung_key(row), model, catalog)
+	# The deposit and tile webs compare a row's `rung` to the verb's rung through the catalog, exactly as
+	# the road web does: at-or-above, never a flag.
+	if kind == HudRouteVocab.SOURCE_KIND_DEPOSIT:
+		return _rows_standing_on(model.get(MODEL_DEPOSITS, []), HudRouteVocab.catalog_rung_key(row), catalog)
+	if kind == HudRouteVocab.SOURCE_KIND_TILE:
+		return _rows_standing_on(model.get(MODEL_TILE_IMPROVEMENTS, []), HudRouteVocab.catalog_rung_key(row),
+			catalog, HudTileVocab.ROW_CURRENT_RUNG)
 	var pool: Array = []
 	if kind == HudRouteVocab.SOURCE_KIND_PATCH:
 		pool = model.get(MODEL_PATCHES, [])
@@ -721,6 +833,31 @@ static func _roads_standing_on(target: String, model: Dictionary, catalog: Array
 				HudRouteVocab.rung_of(road_variant as Dictionary), target):
 			found += 1
 	return found
+
+## How many of the already-attributed `rows` (deposits a band works, tile improvements a band crews) stand
+## at-or-above the catalog rung `target`. `rung_field` is the field the row publishes its standing under.
+static func _rows_standing_on(rows: Array, target: String, catalog: Array,
+		rung_field: String = "rung") -> int:
+	if target == "":
+		return 0
+	var found := 0
+	for row_variant in rows:
+		if not (row_variant is Dictionary):
+			continue
+		var standing := String((row_variant as Dictionary).get(rung_field, "")).strip_edges()
+		if HudRouteVocab.catalog_rung_at_or_above(catalog, standing, target):
+			found += 1
+	return found
+
+## The count a CAPABILITY test (`HudKnowledgeVocab.CAPABILITY_TESTS`) states.
+static func capability_in_use_count(capability: String, model: Dictionary) -> int:
+	match capability:
+		HudKnowledgeVocab.CAPABILITY_DRY_FIELDS:
+			return (model.get(MODEL_DRY_FIELDS, []) as Array).size()
+		HudKnowledgeVocab.CAPABILITY_BOOKS_GRANARIES:
+			return int((model.get(MODEL_SEDENTARIZATION, {}) as Dictionary).get(
+				HudKnowledgeVocab.BOOKS_GRANARIES_KEY, 0))
+	return 0
 
 ## **IS ANYTHING THE FACTION HOLDS, OR IS MAKING, MADE OF THIS CRAFT?**
 ##

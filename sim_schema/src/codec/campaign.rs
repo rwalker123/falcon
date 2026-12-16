@@ -130,23 +130,23 @@ pub(crate) fn create_campaign_label<'a>(
     let profile_id = label
         .profile_id
         .as_ref()
-        .map(|value| builder.create_string(value.as_str()));
+        .map(|value| builder.shared_string(value.as_str()));
     let title = label
         .title
         .as_ref()
-        .map(|value| builder.create_string(value.as_str()));
+        .map(|value| builder.shared_string(value.as_str()));
     let title_loc_key = label
         .title_loc_key
         .as_ref()
-        .map(|value| builder.create_string(value.as_str()));
+        .map(|value| builder.shared_string(value.as_str()));
     let subtitle = label
         .subtitle
         .as_ref()
-        .map(|value| builder.create_string(value.as_str()));
+        .map(|value| builder.shared_string(value.as_str()));
     let subtitle_loc_key = label
         .subtitle_loc_key
         .as_ref()
-        .map(|value| builder.create_string(value.as_str()));
+        .map(|value| builder.shared_string(value.as_str()));
 
     Some(fb::CampaignLabel::create(
         builder,
@@ -169,36 +169,36 @@ fn create_campaign_profiles<'a>(
         let id = profile
             .id
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let title = profile
             .title
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let title_loc_key = profile
             .title_loc_key
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let subtitle = profile
             .subtitle
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let subtitle_loc_key = profile
             .subtitle_loc_key
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let starting_units = if profile.starting_units.is_empty() {
             None
         } else {
             let mut offsets = Vec::with_capacity(profile.starting_units.len());
             for unit in &profile.starting_units {
-                let kind = builder.create_string(unit.kind.as_str());
+                let kind = builder.shared_string(unit.kind.as_str());
                 let tags = if unit.tags.is_empty() {
                     None
                 } else {
                     let tag_offsets: Vec<_> = unit
                         .tags
                         .iter()
-                        .map(|tag| builder.create_string(tag.as_str()))
+                        .map(|tag| builder.shared_string(tag.as_str()))
                         .collect();
                     Some(builder.create_vector(&tag_offsets))
                 };
@@ -219,7 +219,7 @@ fn create_campaign_profiles<'a>(
         } else {
             let mut offsets = Vec::with_capacity(profile.inventory.len());
             for entry in &profile.inventory {
-                let item = builder.create_string(entry.item.as_str());
+                let item = builder.shared_string(entry.item.as_str());
                 let inv_entry = fb::CampaignInventoryEntry::create(
                     builder,
                     &fb::CampaignInventoryEntryArgs {
@@ -237,18 +237,18 @@ fn create_campaign_profiles<'a>(
             let offsets: Vec<_> = profile
                 .knowledge_tags
                 .iter()
-                .map(|tag| builder.create_string(tag.as_str()))
+                .map(|tag| builder.shared_string(tag.as_str()))
                 .collect();
             Some(builder.create_vector(&offsets))
         };
         let primary_food_module = profile
             .primary_food_module
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let secondary_food_module = profile
             .secondary_food_module
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let entry = fb::CampaignProfile::create(
             builder,
             &fb::CampaignProfileArgs {
@@ -275,8 +275,8 @@ fn create_voice_lines<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::VoiceLine<'a>>>> {
     let mut entries = Vec::with_capacity(lines.len());
     for line in lines {
-        let register = builder.create_string(line.register.as_str());
-        let text = builder.create_string(line.text.as_str());
+        let register = builder.shared_string(line.register.as_str());
+        let text = builder.shared_string(line.text.as_str());
         entries.push(fb::VoiceLine::create(
             builder,
             &fb::VoiceLineArgs {
@@ -296,12 +296,12 @@ fn create_pending_forks<'a>(
     for state in states {
         let mut fork_entries = Vec::with_capacity(state.forks.len());
         for fork in &state.forks {
-            let beat_id = builder.create_string(fork.beat_id.as_str());
-            let wardrobe_id = builder.create_string(fork.wardrobe_id.as_str());
+            let beat_id = builder.shared_string(fork.beat_id.as_str());
+            let wardrobe_id = builder.shared_string(fork.wardrobe_id.as_str());
             let narration = create_voice_lines(builder, &fork.narration);
             let mut choice_entries = Vec::with_capacity(fork.choices.len());
             for choice in &fork.choices {
-                let choice_id = builder.create_string(choice.choice_id.as_str());
+                let choice_id = builder.shared_string(choice.choice_id.as_str());
                 let label = create_voice_lines(builder, &choice.label);
                 choice_entries.push(fb::ForkChoiceState::create(
                     builder,
@@ -315,7 +315,7 @@ fn create_pending_forks<'a>(
             let choices = builder.create_vector(&choice_entries);
             let mut gloss_entries = Vec::with_capacity(fork.gloss.len());
             for entry in &fork.gloss {
-                let signal = builder.create_string(entry.signal.as_str());
+                let signal = builder.shared_string(entry.signal.as_str());
                 gloss_entries.push(fb::GlossEntry::create(
                     builder,
                     &fb::GlossEntryArgs {
@@ -325,7 +325,7 @@ fn create_pending_forks<'a>(
                 ));
             }
             let gloss = builder.create_vector(&gloss_entries);
-            let answered_choice = builder.create_string(fork.answered_choice.as_str());
+            let answered_choice = builder.shared_string(fork.answered_choice.as_str());
             fork_entries.push(fb::PendingForkState::create(
                 builder,
                 &fb::PendingForkStateArgs {
@@ -359,7 +359,7 @@ fn create_stance_axes<'a>(
     for state in states {
         let mut axis_entries = Vec::with_capacity(state.axes.len());
         for axis in &state.axes {
-            let name = builder.create_string(axis.axis.as_str());
+            let name = builder.shared_string(axis.axis.as_str());
             axis_entries.push(fb::StanceAxisState::create(
                 builder,
                 &fb::StanceAxisStateArgs {
@@ -388,7 +388,7 @@ fn create_voice_medium<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::VoiceMediumState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let medium_id = builder.create_string(state.medium_id.as_str());
+        let medium_id = builder.shared_string(state.medium_id.as_str());
         entries.push(fb::VoiceMediumState::create(
             builder,
             &fb::VoiceMediumStateArgs {
@@ -444,7 +444,7 @@ fn create_faction_names<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::FactionNameState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let name = builder.create_string(state.name.as_str());
+        let name = builder.shared_string(state.name.as_str());
         entries.push(fb::FactionNameState::create(
             builder,
             &fb::FactionNameStateArgs {
@@ -463,12 +463,12 @@ fn create_opening_loadout<'a>(
     let pickable: Vec<_> = state
         .pickable_materials
         .iter()
-        .map(|id| builder.create_string(id.as_str()))
+        .map(|id| builder.shared_string(id.as_str()))
         .collect();
     let pickable = builder.create_vector(&pickable);
     let mut defaults = Vec::with_capacity(state.material_defaults.len());
     for entry in &state.material_defaults {
-        let material_id = builder.create_string(entry.material_id.as_str());
+        let material_id = builder.shared_string(entry.material_id.as_str());
         defaults.push(fb::OpeningMaterialDefault::create(
             builder,
             &fb::OpeningMaterialDefaultArgs {
@@ -481,7 +481,7 @@ fn create_opening_loadout<'a>(
     let craftable: Vec<_> = state
         .craftable_recipe_ids
         .iter()
-        .map(|id| builder.create_string(id.as_str()))
+        .map(|id| builder.shared_string(id.as_str()))
         .collect();
     let craftable = builder.create_vector(&craftable);
     fb::OpeningLoadoutState::create(
@@ -502,12 +502,12 @@ fn create_command_events<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::CommandEventState<'a>>>> {
     let mut entries = Vec::with_capacity(events.len());
     for event in events {
-        let kind = builder.create_string(event.kind.as_str());
-        let label = builder.create_string(event.label.as_str());
+        let kind = builder.shared_string(event.kind.as_str());
+        let label = builder.shared_string(event.label.as_str());
         let detail = event
             .detail
             .as_ref()
-            .map(|value| builder.create_string(value.as_str()));
+            .map(|value| builder.shared_string(value.as_str()));
         let entry = fb::CommandEventState::create(
             builder,
             &fb::CommandEventStateArgs {
@@ -531,8 +531,8 @@ pub(crate) fn create_victory_state<'a>(
 ) -> WIPOffset<fb::VictoryState<'a>> {
     let mut mode_entries = Vec::with_capacity(state.modes.len());
     for mode in &state.modes {
-        let id = builder.create_string(mode.id.as_str());
-        let kind = builder.create_string(mode.kind.as_str());
+        let id = builder.shared_string(mode.id.as_str());
+        let kind = builder.shared_string(mode.kind.as_str());
         let entry = fb::VictoryModeState::create(
             builder,
             &fb::VictoryModeStateArgs {
@@ -548,7 +548,7 @@ pub(crate) fn create_victory_state<'a>(
     let modes_vec = builder.create_vector(&mode_entries);
 
     let winner = state.winner.as_ref().map(|winner| {
-        let mode = builder.create_string(winner.mode.as_str());
+        let mode = builder.shared_string(winner.mode.as_str());
         fb::VictoryResult::create(
             builder,
             &fb::VictoryResultArgs {

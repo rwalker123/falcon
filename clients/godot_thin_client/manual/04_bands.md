@@ -18,6 +18,8 @@ On a wide screen, Trade and Peoples fold under Parties.
 
 **Idle** people are the band's spare capacity, not waste. Idle hands are what you send to new work.
 
+A small mark beside **Food**, **Morale**, **Beliefs** or **Growth** means something needs a look. Blue is worth knowing, amber will hurt, and red is hurting now. Click the mark (or the label) to see what is wrong and how to fix it.
+
 ## Band orders
 
 The action bar holds the band's orders. A greyed-out order explains why in its tooltip.

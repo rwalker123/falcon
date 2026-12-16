@@ -1275,15 +1275,22 @@ pub(crate) fn intensification_knowledge_to_array(
         // consumer asks *"what is this faction's progress on THIS knowledge"* — the roster below is
         // what answers "which knowledges are there, and where do they go".
         let mut progress = VarDictionary::new();
+        // The practice rate and the bands behind it ride in a SIBLING dict keyed the same way, so
+        // `knowledges` keeps its `{id: float}` shape for every gate that reads it. The Pace line
+        // reads `practice[id].practice_per_turn` / `.practitioners`.
+        let mut practice = VarDictionary::new();
         if let Some(rows) = state.knowledges() {
             for row in rows {
-                let _ = progress.insert(
-                    row.knowledgeId().unwrap_or_default(),
-                    f64::from(row.progress()),
-                );
+                let id = row.knowledgeId().unwrap_or_default();
+                let _ = progress.insert(id, f64::from(row.progress()));
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("practice_per_turn", f64::from(row.practicePerTurn()));
+                let _ = entry.insert("practitioners", i64::from(row.practitioners()));
+                let _ = practice.insert(id, &entry.to_variant());
             }
         }
         let _ = dict.insert("knowledges", &progress.to_variant());
+        let _ = dict.insert("practice", &practice.to_variant());
         array.push(&dict.to_variant());
     }
     array
@@ -1772,6 +1779,8 @@ pub(crate) fn craft_knowledge_to_array(
         let _ = dict.insert("known", track.known());
         let _ = dict.insert("progress", track.progress() as f64);
         let _ = dict.insert("completion_threshold", track.completionThreshold() as f64);
+        let _ = dict.insert("items_to_learn", i64::from(track.itemsToLearn()));
+        let _ = dict.insert("practitioners", i64::from(track.practitioners()));
         array.push(&dict.to_variant());
     }
     array

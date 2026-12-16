@@ -136,6 +136,7 @@ fn sample_map(preset_id: &str, seed: u64, grid: UVec2) -> MapSample {
     world.insert_resource(GenerationRegistry::with_seed(seed, 6));
     world.insert_resource(MapPresetsHandle::new(presets));
     world.insert_resource(DiscoveryProgressLedger::default());
+    world.insert_resource(core_sim::knowledge_practice::KnowledgePracticeThisTurn::default());
     world.insert_resource(FactionInventory::default());
     world.insert_resource(StartProfileKnowledgeTagsHandle::new(
         StartProfileKnowledgeTags::builtin(),

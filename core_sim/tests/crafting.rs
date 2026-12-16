@@ -155,6 +155,8 @@ impl Bench {
         app.world.insert_resource(LadderConfigHandle::default());
         app.world
             .insert_resource(DiscoveryProgressLedger::default());
+        app.world
+            .insert_resource(core_sim::knowledge_practice::KnowledgePracticeThisTurn::default());
         let band = app
             .world
             .spawn((

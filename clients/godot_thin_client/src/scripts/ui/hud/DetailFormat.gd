@@ -1080,8 +1080,11 @@ class Context extends RefCounted:
     ## larders read. NAN when no bill row was emitted (a band holding nothing that eats a good), which
     ## is what stops the previous band's tint reaching a row that is not there.
     var material_turns: float = NAN
-    ## The people's books exceed their room (`HudBooksVocab.is_over_room`), for the `Books:` line's amber.
-    var books_over_room: bool = false
+    ## **A VITALS ROW'S SEVERITY MARK** (#1008) -- `{row key: {tone, count, show_count}}`, filled by the
+    ## producer that judged the row (`VitalsIssues.mark_of`). `_key_cell` draws it right after the label;
+    ## a row with no entry draws none. The faction page, which has no context of its own, carries its
+    ## marks on the disclosure state instead (`DisclosureController.register_faction`).
+    var row_marks: Dictionary = {}
     var morale: float = NAN
     ## The band's fertility MULTIPLIER (`hunger x reserve x trend`), 1.0 = its normal birth rate.
     ## NAN when there is no band, or when the sim published no reading yet (the not-projected
@@ -1227,9 +1230,6 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             elif line.strip_edges().begins_with(
                     HudSelectionVocab.BUILD_BLOCKED_MATERIAL_SHORT_LEAD):
                 row_hex = HudStyle.DANGER_HEX
-            # …and the food popover's starving sentence, which rides under its hunger row.
-            elif line.strip_edges().begins_with(FOOD_STARVING_LEAD):
-                row_hex = HudStyle.DANGER_HEX
             out += "[color=#%s]%s[/color]\n" % [row_hex, SymbolSprites.swap_glyph_hex(line, row_hex)]
             continue
         # **A FULL-WIDTH SENTENCE THAT LEADS WITH THE HAZARD MARK IS A WARNING, and that is now the
@@ -1238,35 +1238,6 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
         # descriptive line gets — including the under-herded shed, which is the one line in the client
         # that says animals are drifting off. `HudSelectionVocab.RUNG_HAZARD_GLYPH` is the same mark
         # the rung rows carry, so one needle covers both shapes.
-        # **A BAND THAT CAME SHORT OF ITS MEAL IS DANGER, not the hazard sentences' amber** — people
-        # are dying of it. Tested before the hazard mark it also leads with.
-        if line.begins_with(FOOD_STARVING_LEAD):
-            if table_open:
-                out += "[/table]\n"
-                table_open = false
-            out += "[color=#%s]%s[/color]\n" % [HudStyle.DANGER_HEX,
-                SymbolSprites.swap_glyph_hex(line, HudStyle.DANGER_HEX)]
-            continue
-        # **THE BOOKS LINE** (#712): `Books: 5 kept, room for 3`, amber when over room, with its hover.
-        if line.begins_with(HudBooksVocab.BOOKS_LINE_LEAD):
-            if table_open:
-                out += "[/table]\n"
-                table_open = false
-            out += hover_wrap(HudBooksVocab.BOOKS_HOVER_KEY, "[color=#%s]%s[/color]" % [
-                HudStyle.WARN_HEX if context != null and context.books_over_room else HudStyle.INK_DIM_HEX,
-                line], context) + "\n"
-            continue
-        # **THE SPOILAGE LINE** is a hazard sentence that also carries a hover (the per-class breakdown),
-        # so it is matched on its phrase before the generic hazard branch and wrapped like a row.
-        if line.begins_with(HudStorageVocab.SPOIL_LINE_LEAD) and (line.contains(HudStorageVocab.SPOIL_PHRASE)
-                or line.contains(HudStorageVocab.SPOIL_SURPLUS_PHRASE)):
-            if table_open:
-                out += "[/table]\n"
-                table_open = false
-            out += hover_wrap(HudStorageVocab.SPOIL_HOVER_KEY,
-                "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX,
-                    SymbolSprites.swap_glyph_hex(line, HudStyle.WARN_HEX)], context) + "\n"
-            continue
         if line.begins_with(HudSelectionVocab.RUNG_HAZARD_GLYPH):
             if table_open:
                 out += "[/table]\n"
@@ -1594,6 +1565,9 @@ static func _value_hex(key: String, value: String, ctx: Context) -> String:
         # be a constant here. The fork itself is the branch's own, keyed on the hazard mark its
         # composer put there rather than on a second reading of the working.
         return HudDepositVocab.deposit_land_value_hex(value)
+    elif key == HudBooksVocab.BOOKS_HOVER_KEY:
+        # The Food popover's Books row (#1008) is a plain reading; the over-room verdict is the issue card's.
+        return HudStyle.INK_DIM_HEX
     elif ctx.warn_rows.has(key):
         return HudStyle.WARN_HEX
     elif key == HudFloraVocab.FIELD_ROW:
@@ -1615,6 +1589,8 @@ static func _value_hex(key: String, value: String, ctx: Context) -> String:
 ## difference the parsed text cannot show, and the only thing that can catch a tier merge leaking into
 ## the tier above it.
 const DISCLOSURE_URL_OPEN := "[url="
+## A non-breaking space: the gap after a row's severity mark (`HudVitalsVocab.MARK_TRAILING_GAP_SPACES` of them).
+const MARK_GAP_FILL := "\u00A0"
 
 ## **THE SAME CLICKABLE RUN, FOR A ROW MERGED INTO ANOTHER ROW'S VALUE CELL.** A merged row is still a
 ## disclosure — the vitals block is ONE `RichTextLabel`, so both `[url]` metas live on the same label
@@ -1632,14 +1608,29 @@ static func inline_disclosure_label(key: String, ctx: Context) -> String:
 ## caret in WARN rather than SIGNAL: the breakdown no longer opens itself, so the invitation to read
 ## it has to be visible.
 static func _key_cell(key: String, ctx: Context) -> String:
-    if not ctx.disclosures.has(key):
-        return "[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, key]
-    var st: Dictionary = ctx.disclosures[key]
+    var st: Dictionary = ctx.disclosures.get(key, {})
+    # **THE ROW'S SEVERITY MARK** (#1008): after the label's own run, so the two never nest. With a
+    # disclosure it is a SIBLING url run carrying the same toggle meta (a click on the mark opens the
+    # popover too); without one it is plain.
+    var mark: Dictionary = ctx.row_marks.get(key, st.get("mark", {}))
+    var mark_run := ""
+    if not mark.is_empty():
+        mark_run = " " + VitalsIssues.mark_bbcode(mark)
+        if not st.is_empty():
+            mark_run = " " + DISCLOSURE_URL_OPEN + "%s%s]%s[/url]" % [
+                HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX, String(st.get("key", "")),
+                VitalsIssues.mark_bbcode(mark)]
+        # A real gap AFTER the mark (outside the url), so a count never abuts the value cell.
+        mark_run += MARK_GAP_FILL.repeat(HudVitalsVocab.MARK_TRAILING_GAP_SPACES)
+    if st.is_empty():
+        return "[color=#%s]%s[/color]%s" % [HudStyle.INK_DIM_HEX, key, mark_run]
     var caret := BREAKDOWN_CARET_OPEN if bool(st.get("open", false)) else BREAKDOWN_CARET_CLOSED
-    var caret_hex := HudStyle.WARN_HEX if bool(st.get("concerning", false)) else HudStyle.SIGNAL_HEX
-    return DISCLOSURE_URL_OPEN + "%s%s][color=#%s][u]%s %s[/u][/color][/url]" % [
+    # A marked row's caret is SIGNAL: the mark is the concern signal now.
+    var caret_hex := HudStyle.WARN_HEX if bool(st.get("concerning", false)) and mark.is_empty() \
+        else HudStyle.SIGNAL_HEX
+    return DISCLOSURE_URL_OPEN + "%s%s][color=#%s][u]%s %s[/u][/color][/url]%s" % [
         HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX, String(st.get("key", "")),
-        caret_hex, key, caret,
+        caret_hex, key, caret, mark_run,
     ]
 
 ## Split a "Key: value" data line into [key, value]; returns [] for sentence lines (trailing period),
@@ -3529,18 +3520,6 @@ static func band_food_shortfall(band: Dictionary) -> float:
 ## Is the band going hungry? A shortfall the display can state (above the food-flow floor).
 static func band_is_starving(band: Dictionary) -> bool:
     return band_food_shortfall(band) >= SourceForecast.FOOD_FLOW_MIN
-
-## ⛔ **THE STARVING LINE — the band came short of its meal, said plainly, with the remedy.** It is the
-## one food line in this client drawn in DANGER, keyed by `FOOD_STARVING_LEAD` in `detail_bbcode`
-## (the sentence carries no markup, because the same string reads in a plain-text hover).
-const FOOD_STARVING_LEAD := "⚠ Short "
-const FOOD_STARVING_LINE_FORMAT := FOOD_STARVING_LEAD + "%s food last turn — people are starving. Put more hands on food."
-
-## The starving sentence for a band, or `""` when it ate its fill.
-static func food_starving_line(band: Dictionary) -> String:
-    if not band_is_starving(band):
-        return ""
-    return FOOD_STARVING_LINE_FORMAT % SourceForecast.format_magnitude(band_food_shortfall(band))
 
 ## This turn's POOLED food, in minus out — the `pooled` crossings on `provisions`, off the per-cause
 ## list (`TradeLedger.cause_net`). The Local arm's four terms also carry a split's dowry; this does not.

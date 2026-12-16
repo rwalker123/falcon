@@ -96,6 +96,9 @@ pub struct SnapshotContext<'w> {
     pub sedentarization: Res<'w, SedentarizationScore>,
     /// What each people keeps on its books (#712). `Option` on `faction_names' rule.
     pub books: Option<Res<'w, crate::writing::FactionBooks>>,
+    /// What practice credited each people last turn - the pace on the knowledge rows and the craft
+    /// rows. `Option` on `faction_names' rule: a hand-rolled world reads as nobody practicing.
+    pub knowledge_practice: Option<Res<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
     pub mobility: Res<'w, crate::mobility::MobilityScore>,
     pub discovered_sites: Res<'w, DiscoveredSites>,
     pub sites_config: Res<'w, SitesConfigHandle>,
@@ -2862,6 +2865,7 @@ pub fn capture_snapshot(
         faction_inventory,
         sedentarization,
         books,
+        knowledge_practice,
         mobility,
         discovered_sites,
         sites_config,
@@ -5002,8 +5006,13 @@ pub fn capture_snapshot(
             wild_rows.as_mut(),
         );
         drop(forage_patches_scope);
-        let intensification_knowledge_state =
-            snapshot_intensification_knowledge(&discovery_progress, &ladder_config, viewer);
+        let no_practice = crate::knowledge_practice::KnowledgePracticeThisTurn::default();
+        let intensification_knowledge_state = snapshot_intensification_knowledge(
+            &discovery_progress,
+            &ladder_config,
+            knowledge_practice.as_deref().unwrap_or(&no_practice),
+            viewer,
+        );
         let ladder_knowledge_state = snapshot_ladder_knowledge(&ladder_config);
         // **THE SUBJECT AREAS' DISPLAY ORDER** — beside the roster and on the same per-world seam,
         // published rather than inferred from the rows (see `snapshot_ladder_areas`).
@@ -5083,7 +5092,8 @@ pub fn capture_snapshot(
         let craft_knowledge_states = crate::snapshot::crafting::craft_knowledge_states(
             &materials_config,
             &discovery_progress,
-            knowledge_threshold,
+            &ladder_config.knowledge,
+            knowledge_practice.as_deref().unwrap_or(&no_practice),
             viewer,
         );
         // **The opening loadout picker's row.** A world with no chosen campaign publishes the default —

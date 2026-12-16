@@ -1,6 +1,6 @@
 ---
 paths:
-  - "core_sim/src/{intensification,knowledge_ledger,ladder_ids}.rs"
+  - "core_sim/src/{intensification,knowledge_ledger,knowledge_practice,ladder_ids}.rs"
   - "core_sim/src/data/intensification_ladder.json"
   - "core_sim/src/scenario/rungs.rs"
 ---
@@ -2221,6 +2221,55 @@ See Also: "Cultivation (Intensification Phase 1a)" (the plant rung 2), "Corral (
 unify — animals pay flow-MSY against `r`, plants pay a flat rate without draw-down).
 
 ---
+
+## The practice record - the PACE a knowledge is being learned at (`knowledge_practice.rs`)
+
+The ledger says how far a knowledge has come and cannot say how fast. `KnowledgePracticeThisTurn`
+(`knowledge_practice.rs`) is the rate: per `(people, discovery id)`, the ledger progress (`0..1`
+units, after `LadderKnowledge::ledger_credit`) that **practice** credited during the turn just
+resolved, and the distinct bands whose practice produced it. It feeds the knowledge screen's Pace
+line (*about N turns at this pace, N bands doing it now*): `LadderKnowledgeProgress.practicePerTurn`
+and `.practitioners`, and `CraftKnowledgeState.practitioners`.
+
+- **One writer**: `record_practice(faction, band, discovery_id, amount)`, called beside every place
+  practice credits the ledger, with the amount actually credited. A site with no band in hand passes
+  `None` and the credit counts without naming a practitioner.
+- **Practice only.** Contact lessons (`knowledge_contact`) are computed live and published on their
+  own `contactLessons` list with their channel, so they are not here (a contact credit would
+  otherwise be paid twice on the screen). Start profiles, migrated knowledge, great discoveries,
+  independence and the server's debug/scenario grants are not a band doing the thing and are not
+  here either.
+- **Cleared at the top of every turn** (`clear_practice_record`, before `TurnStage::Influence`), so at
+  capture it holds exactly the turn just resolved; a turn nobody practiced reads no pace.
+- **Checkpointed** (`SimState::knowledge_practice`, `SIM_STATE_RESOURCES`): a restored world is
+  captured before it runs a turn, and a dropped record would publish a pace of zero on every load.
+- A credit to a knowledge already known is recorded like any other; the client reads pace on
+  learning knowledges only.
+
+| Site | Records | Band |
+|------|---------|------|
+| `systems/labor.rs` `credit_rung_lesson` / `credit_tier_lesson` / `credit_managed_rung_lesson` (take, field, pen, hunt, deposit and tile rows) | yes | the working band |
+| `roaming_skills::credit` (drives in `labor.rs`; herd lore and travois in `systems/expeditions.rs`) | yes | the walking / working band |
+| `spoilage::rot_band_larders` (storage) | yes | the band whose larder rotted |
+| `systems/crafting.rs` `credit_craft_lesson` (per finished bench item) | yes | the bench's band |
+| `belief::credit_ritual_lesson` (a gathering, `connections.rs`) | yes | each band at the gathering |
+| `belief::advance_ritual_trickle` (living near the dead) | yes | the resident band with the strongest tie |
+| `messengers::credit_trip_lesson` (a kin delivery, `expeditions.rs`) | yes | the sending band |
+| `routes::credit_route_lessons` (a standing connection) | yes | the camps at the two ends |
+| `city::advance_ward_focus` teaching boost | yes | the wards with hands on teaching (`join_practice`) |
+| `writing::credit_writing_practice` (the books) | yes | none - the books are the people's |
+| `messengers::credit_far_kin_contact` (far kin in touch) | yes | none - a fact about two peoples' ties |
+| `knowledge_contact` | no | contact has its own wire list |
+| start profiles, `credit_migrated_knowledge`, great discoveries, `independence`, `worldgen`, `bin/server.rs` grants | no | not practice |
+
+The city teaching boost multiplies the rise since the last reading, which can include a contact
+credit, so a teaching city's pace carries a share of contact it did not earn by practice.
+
+**`itemsToLearn` on the craft rows** (`snapshot/crafting.rs::items_to_learn`) is counted by repeating
+the bench's own per-item credit in the ledger's fixed-point `Scalar` until the bar `knows` tests is
+reached, never by a float division that could round the other way on a boundary. A bench that
+finishes several items in the turn that crosses the bar can overshoot it; the count is the items
+the craft needs, not the items that turn finishes.
 
 ## The branch descriptor and the subject areas
 

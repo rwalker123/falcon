@@ -307,7 +307,6 @@ static func apply(id: String) -> void:
 	# re-read what `HudStyle` now holds.
 	HudEventVocab.apply_palette()
 	HudCraftingVocab.apply_palette()
-	HudKnowledgeVocab.apply_palette()
 	HudLoadoutVocab.apply_palette()
 	HudWidgets.apply_palette()
 	TellingPanel.apply_palette()

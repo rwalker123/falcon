@@ -14,7 +14,7 @@ fn create_records<'a>(
     let offsets: Vec<_> = records
         .iter()
         .map(|record| {
-            let outcome = builder.create_string(&record.outcome);
+            let outcome = builder.shared_string(&record.outcome);
             let goods_out = create_goods(builder, &record.goods_out);
             let goods_in = create_goods(builder, &record.goods_in);
             fb::TradeRecordState::create(

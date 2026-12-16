@@ -1014,6 +1014,12 @@ func _ready() -> void:
     # **THE LAUNCHER CARRIES NO SUBJECT**, unlike the ⚒'s: what your people know is a FACTION fact and
     # no band owns it, so there is nothing for the relay to resolve.
     _bandpanel.knowledge_requested.connect(func() -> void: _knowledge.toggle())
+    # A vitals issue card's button (#1008): the knowledge screen is this layer's, every other act the panel's.
+    _disclosures.issue_action_requested.connect(func(action: StringName, entity: int) -> void:
+        if action == HudVitalsVocab.ACTION_KNOWLEDGE:
+            _knowledge.open()
+        else:
+            _bandpanel.handle_issue_action(action, entity))
     # **AND THE ORB'S KNOWLEDGE ROWS NEED THE SAME SCREEN TO OPEN** (§5): both are non-locating, so a
     # press routes through `panel_requested` and `TurnOrbController` decides what that opens. Handed
     # over HERE rather than in that controller's construction, which happens well above this line —
@@ -1561,6 +1567,11 @@ func update_tile_habitability(habitability_variant: Variant) -> void:
 ## The per-tile belief the map ingested (`MapView.tile_belief`), for a tile branch's site gate.
 func update_tile_beliefs(beliefs_variant: Variant) -> void:
     _band_labor.set_tile_beliefs(beliefs_variant)
+
+## The per-tile terrain tags the map ingested (`MapView.terrain_tags_overlay`) and the grid width, for the
+## knowledge screen's Worked Land test (a field on ground with no fresh water).
+func update_tile_terrain_tags(tags: PackedInt32Array, width: int, river_edges: Dictionary = {}) -> void:
+    _band_labor.set_terrain_tags(tags, width, river_edges)
 
 func update_food_modules(modules_variant: Variant) -> void:
     _band_labor.set_food_modules(modules_variant)
