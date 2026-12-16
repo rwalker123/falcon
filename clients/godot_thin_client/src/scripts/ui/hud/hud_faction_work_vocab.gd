@@ -67,3 +67,23 @@ const SECTION_READOUT_FORMAT := "%s · %d working"
 const BAND_TAG_FORMAT := "%s · "
 const BAND_TAG_META := &"faction_row_band_tag"
 const BUILD_VERB_FALLBACK := "Building"
+
+# ---- The hierarchy: a city / tribe box opens to the level below it ---------------------------------
+
+## A top-level box that is a government (not a lone band) carries `GROUP_BOX_META` = `"<kind>:<id>"`.
+const GROUP_BOX_META := &"faction_group_box"
+## Fold keys, one prefix per level so a city, its wards, a tribe and its bands can never share one:
+## the group box (`fgc<city>` / `fgt<tribe>`), then the member boxes inside it (`fc<city>:<band>` /
+## `ft<tribe>:<band>`). A lone band keeps `f0:<band>` (`HudTribeVocab.FACTION_FOLD_KEY_PREFIX`).
+const GROUP_FOLD_PREFIX_CITY := "fgc"
+const GROUP_FOLD_PREFIX_TRIBE := "fgt"
+const MEMBER_FOLD_PREFIX_CITY := "fc"
+const MEMBER_FOLD_PREFIX_TRIBE := "ft"
+const GROUP_KIND_CITY := "city"
+const GROUP_KIND_TRIBE := "tribe"
+const GROUP_FOLD_OPEN_CITY_TIP := "Show this city's wards"
+const GROUP_FOLD_CLOSED_CITY_TIP := "Hide this city's wards"
+const GROUP_FOLD_OPEN_TRIBE_TIP := "Show this tribe's bands"
+const GROUP_FOLD_CLOSED_TRIBE_TIP := "Hide this tribe's bands"
+const GROUP_OPEN_CITY_TIP := "Open %s's page"
+const GROUP_OPEN_TRIBE_TIP := "Open the %s page"

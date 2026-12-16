@@ -167,12 +167,26 @@ static func faction_page_title() -> String:
     var name := FactionNames.name_of(HudConst.PLAYER_FACTION_ID)
     return name if name != "" else FACTION_PAGE_NAME
 
-## …and its second line: the band count, prefixed `Your people ·` exactly when the title is a name.
-static func faction_page_subtitle(count: int) -> String:
-    var bands := faction_bands_label(count)
+## …and its second line: the top-level units by kind - `1 city · 2 tribes · 1 band`, zero kinds left out - prefixed
+## `Your people ·` exactly when the title is a name.
+static func faction_page_subtitle(cities: int, tribes: int, bands: int) -> String:
+    var parts: Array[String] = []
+    if cities > 0:
+        parts.append(FACTION_CITIES_LABEL_ONE if cities == 1 else FACTION_CITIES_LABEL_FORMAT % cities)
+    if tribes > 0:
+        parts.append(FACTION_TRIBES_LABEL_ONE if tribes == 1 else FACTION_TRIBES_LABEL_FORMAT % tribes)
+    if bands > 0:
+        parts.append(faction_bands_label(bands))
+    var units := FACTION_UNITS_SEPARATOR.join(PackedStringArray(parts))
     if FactionNames.name_of(HudConst.PLAYER_FACTION_ID) == "":
-        return bands
-    return FACTION_PAGE_OWNED_FORMAT % [FACTION_PAGE_NAME, bands]
+        return units
+    return FACTION_PAGE_OWNED_FORMAT % [FACTION_PAGE_NAME, units]
+
+const FACTION_CITIES_LABEL_FORMAT := "%d cities"
+const FACTION_CITIES_LABEL_ONE := "1 city"
+const FACTION_TRIBES_LABEL_FORMAT := "%d tribes"
+const FACTION_TRIBES_LABEL_ONE := "1 tribe"
+const FACTION_UNITS_SEPARATOR := " · "
 
 ## The food-module display names. This table came here WITH `food_module_label`, its only reader —
 ## the words belong to the vocabulary layer, not to the compose builders that print them.

@@ -74,7 +74,7 @@ static func section_head(title: String, count: int, collapsed: bool, on_fold: Ca
 		FlowColumns.keep_with_next(head)
 	return head
 
-## **NEEDS YOU**: `rows` is `[{severity, label, band_name, entity, tail}]`, one per attention entry. `[]` when none.
+## **NEEDS YOU**: `rows` is `[{severity, label, band_name, plain_name, entity, tail}]`, one per attention entry. `[]` when none.
 static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, on_pick: Callable) -> Array[Control]:
 	var out: Array[Control] = []
 	if rows.is_empty():
@@ -97,7 +97,8 @@ static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, 
 		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(glyph)
 		line.add_child(_text(String(data["label"]), HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.INK, true))
-		var names_band: bool = String(data["label"]).contains(String(data["band_name"]))
+		var names_band: bool = String(data["label"]).contains(String(data["band_name"])) \
+			or String(data["label"]).contains(String(data["plain_name"]))
 		line.add_child(_text(HudFactionWorkVocab.BAND_JUMP_BARE if names_band
 			else HudFactionWorkVocab.BAND_JUMP_FORMAT % String(data["band_name"]),
 			HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.READY, false))

@@ -1301,15 +1301,29 @@ this page easier than cycling band by band, so the Work zone is LIVE, top to bot
 - **BUILDING NOW**: every build in flight, read off the work boards' own build chips (the strips' `WORK_STRIP_META`,
   ladder kind building / stalled) by building each band's rows with the band tab's producers and freeing them, so verb,
   progress and crew are the chip's. Stalled first, then furthest along. Collapsible, omitted when empty.
-- **WORK**, with a `By band | By work` switch (`_faction_work_mode`, the player's, kept across snapshots). *By band* is
-  `TribePage` in `faction_mode` over every player band: a folding box per band (default closed, folds in
-  `_tribe_open_folds` as `f0:<band_id>`, `HudTribeVocab.FACTION_FOLD_KEY_PREFIX`, so they never collide with a tribe's or
-  a city's), each head carrying the orb's flag glyph in the band's worst severity, an opened box drawing that band's own
-  rows (`_build_tribe_band_rows`). A band's crew split counts the shared works of its own tribe, none for a band in
-  none. *By work* (`_faction_by_work_blocks`) is the band tab's sections (Agriculture, Husbandry, Roadwork, Groundwork),
+- **WORK**, with a `By band | By work` switch (`_faction_work_mode`, the player's, kept across snapshots). *By band*
+  mirrors the hierarchy the player has built, each level in its own word. The top level is one box per government
+  (`TribeRoster.faction_units`): each city, then each tribe not in a city, then each band in neither, every group by
+  name. A city or tribe box reads `Rushford` / `City · 4 wards` (or `Tribe · 3 bands`), carries the SUM of its members'
+  crew bar and number and the worst attention flag of its members, and its name opens its own page. A lone band's box is
+  the band box. Opening a group draws the level below it with the SAME `TribePage` code that page uses
+  (`_group_work_page`, shared by `_render_group_page` and `_faction_group_column`): an opened city is the city page's
+  Work content (ward boxes with the Focus picker and `N for the city`, then the city's Shared works), an opened tribe the
+  tribe page's (band boxes, `N for the tribe`, its works); opening a ward or band draws its own rows
+  (`_build_tribe_band_rows`). Fold keys are one prefix per level in `_tribe_open_folds` and never collide: a lone band
+  `f0:<band_id>`, a group `fgc<city_id>` / `fgt<tribe_id>`, a member inside one `fc<city_id>:<band_id>` /
+  `ft<tribe_id>:<band_id>` (`TribePage.group_fold_key` / `member_fold_key`; `TribePage.fold_chain(band)` lists the keys
+  a band's rows need open). A nation (#858) is one more kind above `city` in `faction_units`, its members the cities.
+  *By work* (`_faction_by_work_blocks`) is the band tab's sections (Agriculture, Husbandry, Roadwork, Groundwork),
   each holding every band's rows of that web, built by the same row builders and sorted by name; the head reads
-  `N sources · N working`, and each row leads its second line with its band in READY ink
+  `N sources · N working`, and each row leads its second line with its member in READY ink
   (`_site_row_band_tag`, read by `_build_site_crew_line`, empty everywhere else).
+- **ONE NAMING RULE FOR A MEMBER**: `TribeRoster.band_label` (`Millstone ward` for a ward, the band's name otherwise) is
+  what By work tags, the NEEDS YOU / BUILDING NOW band links, the FACTION tab's idle card and its drill-downs
+  (`FactionRollup._band_row`, the family-limit and parties names) call it. A NEEDS YOU link is a bare `›` when the
+  orb's label already contains the member's label or the band's plain name, `<member> ›` otherwise; the orb's label is
+  never edited. The header's second line counts top-level units by kind (`HudFormat.faction_page_subtitle`: `1 city ·
+  2 tribes · 1 band`, zero kinds omitted).
 
 A press on a row acts on THAT band and the page re-renders in place (`_repage_work_zone` re-renders the page while
 `_panel_is_faction`, since there is no single zone host or band to refill). **A jump** (a NEEDS YOU or BUILDING NOW click,
@@ -1318,7 +1332,8 @@ A press on a row acts on THAT band and the page re-renders in place (`_repage_wo
 asks `BandCityPanel.reveal_control` to bring it into view in the page's one scroll once laid out. The highlight ends with
 a fold toggle, the next jump or leaving the page. Both sections' folds (`_faction_needs_collapsed`,
 `_faction_building_collapsed`) survive a snapshot. Asserted in `band_panel_preview`
-(`_assert_faction_work_boxes`, `_assert_faction_work_opened`, `_assert_faction_work_at_scale` over a twelve-band fixture).
+(`_assert_faction_work_boxes`, `_assert_faction_work_opened`, `_assert_faction_work_at_scale` over a twelve-band fixture, `_assert_faction_hierarchy` over one city of four wards, one
+tribe of three bands and two lone bands).
 
 **ONE EXCEPTION: THE OPEN BORDERS TOGGLE** (issue #512, `docs/plan_band_fission.md` §Defection). It
 is a FACTION-WIDE policy — whether another people's leavers and defecting parties may join this
@@ -1372,7 +1387,7 @@ pre-existing `band_panel_*` frame moved in that readout and in nothing else.
 | zone | holds |
 |---|---|
 | `band` | the summed PEOPLE bar · the band page's own vitals rows through its own renderer — Food · Kit · Morale · Growth (a fifth, Trade, went with arc #527's retired account) |
-| `work` | HANDS bar, NEEDS YOU and BUILDING NOW (collapsible), then the WORK list `By band` (a folding box per band, `TribePage` in faction mode; opened, the band's own live Work rows) or `By work` (the band tab's sections over every band, rows tagged with their band) |
+| `work` | HANDS bar, NEEDS YOU and BUILDING NOW (collapsible), then the WORK list `By band` (a folding box per city, tribe and lone band, `TribePage` in faction mode; opened, the level below it as the city / tribe page draws it, down to a band's own live Work rows) or `By work` (the band tab's sections over every band, rows tagged with their band) |
 | `knowledge` | SETTLING (the stage's WORD, keyed, with its meter) · the craft tracks · DISCOVERIES (kinds, headed by the instance count) — **the last of the three only where the box can hold it** |
 | `parties` | one row per party — its mission summary and the band it LEFT |
 

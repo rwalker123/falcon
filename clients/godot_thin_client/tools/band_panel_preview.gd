@@ -2395,6 +2395,8 @@ func _ready() -> void:
 	await _assert_faction_work_opened()
 	# **THE REIMAGINED WORK ZONE AT REAL SCALE**: twelve bands, builds, idle hands, an overdrawn hunt.
 	await _assert_faction_work_at_scale()
+	# **THE HIERARCHY**: a city, a tribe and two lone bands, each level in its own word.
+	await _assert_faction_hierarchy()
 
 	# WIDE: all THREE zones abreast, which is the only layout in which the page can be read as a whole.
 	_panel.set_dock(SIDE_BOTTOM)
@@ -8121,7 +8123,7 @@ func _assert_faction_idle_card() -> void:
 		var idle: int = _hud._band_labor.people_idle(band)
 		total_idle += idle
 		if idle > 0:
-			by_band.append({"name": HudFormat.band_name(band), "idle": idle})
+			by_band.append({"name": TribeRoster.band_label(band), "idle": idle})
 	_assert_band_panel("faction idle card: both roster bands have idle hands (%s)" % str(by_band),
 		by_band.size() == 2)
 	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
@@ -8156,8 +8158,9 @@ func _assert_faction_work_boxes() -> void:
 		boxes.size() == bands.size())
 	var subs := _collect_meta_controls(work_zone, HudTribeVocab.SUB_LINE_META, [])
 	var want: Array[String] = []
-	for band_variant in bands:
-		want.append(TribePage.sub_line(TribeRoster.crew_split(_hud._band_labor, band_variant, [])))
+	for unit in TribeRoster.faction_units(bands):
+		want.append(TribePage.sub_line(TribeRoster.crew_split(_hud._band_labor,
+			(unit[TribeRoster.SUBJECT_MEMBERS] as Array)[0], [])))
 	var got: Array[String] = []
 	for sub in subs:
 		got.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
@@ -8522,6 +8525,250 @@ func _assert_faction_work_at_scale() -> void:
 	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
 	_hud._bandpanel._faction_needs_collapsed = false
 	_hud._bandpanel._faction_building_collapsed = false
+	_hud._bandpanel._faction_highlight_key = ""
+	_set_forage_patches(patches_before)
+	_set_world_herds(herds_before)
+	_push_bands(_faction_roster())
+	_hud._bandpanel.render_faction()
+	_panel.set_active_tab(&"work")
+	await _settle()
+
+## The hierarchy fixture: the scale roster's first nine bands as one city (4 wards), one tribe (3 bands) and two lone bands.
+const HIER_CITY_ID := 41
+const HIER_CITY_NAME := "Rushford"
+const HIER_TRIBE_ID := 42
+const HIER_TRIBE_NAME := "Reedwater"
+const HIER_WARDS := 4
+const HIER_TRIBE_BANDS := 3
+const HIER_LONE := 2
+const HIER_SHARED_WORK_AT := Vector2i(20, 9)
+const HIER_SHARED_WORKERS := 5
+## The ward whose crewed build the Building now click jumps to (a crewed build is index < SCALE_FIRST_STALLED_BUILD).
+const HIER_PICK_WARD := 3
+
+func _hierarchy_roster() -> Array:
+	var roster := _faction_scale_roster().slice(0, HIER_WARDS + HIER_TRIBE_BANDS + HIER_LONE)
+	roster[1]["turns_of_food"] = 1.0
+	var ward_ids: Array = []
+	var ward_names: Array = []
+	var tribe_ids: Array = []
+	for i in range(HIER_WARDS):
+		ward_ids.append(int(roster[i]["entity"]) + FIXTURE_BAND_ID_OFFSET)
+		ward_names.append(roster[i]["name"])
+	for i in range(HIER_WARDS, HIER_WARDS + HIER_TRIBE_BANDS):
+		tribe_ids.append(int(roster[i]["entity"]) + FIXTURE_BAND_ID_OFFSET)
+	var works := [{"x": HIER_SHARED_WORK_AT.x, "y": HIER_SHARED_WORK_AT.y, "branch": "route", "target_rung": "route:dirt_road",
+		"priority": "normal", "bands": [ward_ids[1], ward_ids[0]], "workers": HIER_SHARED_WORKERS}]
+	for i in range(roster.size()):
+		var band: Dictionary = roster[i]
+		var in_group := i < HIER_WARDS + HIER_TRIBE_BANDS
+		if in_group:
+			# One labor row (the second; the first carries the build) works for the group, so the box reads `for the city`.
+			((band["labor_assignments"] as Array)[1] as Dictionary)["for_tribe"] = true
+		if i < HIER_WARDS:
+			band.merge({"tribe_id": HIER_CITY_ID, "tribe_name": HIER_CITY_NAME, "tribe_member_names": ward_names,
+				"tribe_member_bands": ward_ids, "tribe_levy_ceiling": 3, "tribe_works": works, "tribe_proposal": {},
+				"city_id": HIER_CITY_ID, "city_name": HIER_CITY_NAME, "city_ward_bands": ward_ids,
+				"city_ward_names": ward_names, "city_mayor_name": "Orrin", "city_mayor_kind": HudTribeVocab.MAYOR_KIND_MAYOR,
+				"city_stage_id": "village", "city_stage_label": "Village", "city_stage_icon": "🏘",
+				"city_failing_turns": 0, "city_grace_turns": 20, "city_short_of": 0, "ward_focus": 0}, true)
+		elif in_group:
+			band.merge({"tribe_id": HIER_TRIBE_ID, "tribe_name": HIER_TRIBE_NAME, "tribe_member_names": [],
+				"tribe_member_bands": tribe_ids, "tribe_levy_ceiling": 3, "tribe_works": works, "tribe_proposal": {},
+				"city_id": 0}, true)
+		else:
+			band.merge({"tribe_id": 0, "tribe_name": "", "tribe_member_names": [], "tribe_member_bands": [],
+				"tribe_levy_ceiling": 0, "tribe_works": [], "tribe_proposal": {}, "city_id": 0}, true)
+	return roster
+
+func _group_name_links(zone: Node) -> Array[String]:
+	var names: Array[String] = []
+	for link in _collect_meta_controls(zone, HudTribeVocab.NAME_LINK_META, []):
+		names.append(String(link.get_meta(HudTribeVocab.NAME_LINK_META)))
+	return names
+
+func _assert_faction_hierarchy() -> void:
+	var herds_before: Array = _hud._band_labor.world_herds().duplicate(true)
+	var patches_before: Array = _hud._band_labor.forage_patch_lookup().values().duplicate(true)
+	_set_forage_patches(_faction_scale_patches())
+	_push_bands(_hierarchy_roster())
+	var bands: Array = _hud._band_labor.player_bands()
+	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_panel.set_dock(SIDE_LEFT)
+	_panel.set_active_tab(&"work")
+	_hud._bandpanel.render_faction()
+	await _settle()
+	await _save("band_panel_faction_hierarchy_closed")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
+	# TOP LEVEL: cities, tribes, then lone bands, each group by name.
+	var want_titles: Array[String] = [HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
+		SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS]]
+	_assert_band_panel("hierarchy: the top level is the city, the tribe, then the two lone bands by name (%s)"
+		% str(_group_name_links(zone)), _group_name_links(zone) == want_titles)
+	var group_boxes := _collect_meta_controls(zone, HudFactionWorkVocab.GROUP_BOX_META, [])
+	_assert_band_panel("hierarchy: two group boxes (city, tribe) and %d lone band boxes (got %d, %d)"
+		% [HIER_LONE, group_boxes.size(), _collect_meta_controls(zone, HudTribeVocab.BAND_LINE_META, []).size()],
+		group_boxes.size() == 2 and _collect_meta_controls(zone, HudTribeVocab.BAND_LINE_META, []).size() == HIER_LONE)
+	var subs: Array[String] = []
+	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
+		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	_assert_band_panel("hierarchy: the group boxes say their kind and member count (%s)" % str(subs),
+		subs.size() >= 2 and subs[0] == HudTribeVocab.CITY_SUBTITLE_FORMAT % HIER_WARDS
+		and subs[1] == HudTribeVocab.SUBTITLE_FORMAT % HIER_TRIBE_BANDS)
+	var group_folds: Array[Control] = []
+	for box in group_boxes:
+		group_folds.append_array(_collect_meta_controls(box, HudTribeVocab.FOLD_META, []))
+	var all_closed := group_folds.size() == 2
+	for fold in group_folds:
+		all_closed = all_closed and not bool(fold.get_meta(HudTribeVocab.FOLD_META))
+	_assert_band_panel("hierarchy: both group boxes start folded closed", all_closed)
+	# THE HEADER counts top-level units by kind.
+	var want_units := "1 city · 1 tribe · %d bands" % HIER_LONE
+	var want_subtitle := want_units if FactionNames.name_of(HudConst.PLAYER_FACTION_ID) == "" \
+		else HudFormat.FACTION_PAGE_OWNED_FORMAT % [HudFormat.FACTION_PAGE_NAME, want_units]
+	_assert_band_panel("hierarchy: the header reads `%s` (got `%s`)" % [want_subtitle, _panel._stage_label.text],
+		_panel._stage_label.text == want_subtitle)
+	# THE IDLE CARD names a ward as a ward.
+	var cards := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_BAND), HudWorkVocab.IDLE_CARD_META, [])
+	var card_texts: Array[String] = []
+	if cards.size() == 1:
+		for label in _label_children(cards[0]):
+			card_texts.append(label.text)
+	_assert_band_panel("hierarchy: the idle card says `%s ward 4` (%s)" % [SCALE_BAND_NAMES[0], str(card_texts)],
+		card_texts.size() == 2 and card_texts[1].contains(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[0])
+		and not card_texts[1].contains(SCALE_BAND_NAMES[0] + " 4"))
+	# NEEDS YOU names a ward as a ward, and still never repeats it: `<ward> starving` links with a bare `›`, any other label
+	# links with `<ward> ward ›`.
+	var link_pairs: Array[String] = []
+	var bare_ok := false
+	var named_ok := false
+	for row in _collect_meta_controls(zone, HudFactionWorkVocab.NEEDS_ROW_META, []):
+		var texts := _label_texts_under(row)
+		var link_text := texts[texts.size() - 1]
+		var label_text := texts[texts.size() - 2]
+		link_pairs.append("%s | %s" % [label_text, link_text])
+		if label_text.contains(SCALE_BAND_NAMES[1]) and link_text == HudFactionWorkVocab.BAND_JUMP_BARE:
+			bare_ok = true
+		named_ok = named_ok or link_text.ends_with(
+			HudTribeVocab.WARD_NAME_FORMAT.replace("%s", "") + HudFactionWorkVocab.BAND_JUMP_FORMAT.replace("%s", ""))
+	_assert_band_panel("hierarchy: NEEDS YOU links a ward bare when the label names it and as `<ward> ward ›` when not (%s)"
+		% str(link_pairs), bare_ok and named_ok)
+	# OPEN THE CITY: the city page's own Work content.
+	var city_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_CITY, TribeRoster.UNIT_ID: HIER_CITY_ID})
+	folds[city_key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	await _save("band_panel_faction_hierarchy_city")
+	zone = _zone_of(BandCityPanel.ZONE_WORK)
+	var names := _group_name_links(zone)
+	_assert_band_panel("hierarchy: the opened city shows its wards by their own word (%s)" % str(names),
+		names.has(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[0]) and names.has(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[HIER_WARDS - 1]))
+	_assert_band_panel("hierarchy: …each ward box carries the Focus picker (%d)" % _collect_meta_controls(zone,
+		HudTribeVocab.WARD_FOCUS_PICKER_META, []).size(),
+		_collect_meta_controls(zone, HudTribeVocab.WARD_FOCUS_PICKER_META, []).size() == HIER_WARDS)
+	subs.clear()
+	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
+		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	var for_city := HudTribeVocab.CITY_FOR_FORMAT % 1
+	var for_city_count := 0
+	for sub in subs:
+		for_city_count += 1 if sub.contains(for_city) else 0
+	_assert_band_panel("hierarchy: …and reads `%s` on each ward (%d of %d)" % [for_city, for_city_count, HIER_WARDS],
+		for_city_count == HIER_WARDS)
+	_assert_band_panel("hierarchy: …and the city's shared works block follows (%d row)" % _collect_meta_controls(zone,
+		HudTribeVocab.WORK_ROW_META, []).size(),
+		_has_label_text_upper(zone, HudTribeVocab.WORKS_HEAD) and _collect_meta_controls(zone, HudTribeVocab.WORK_ROW_META, []).size() == 1)
+	_assert_band_panel("hierarchy: …and no ward's rows are drawn while the wards are folded",
+		_collect_meta_controls(zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	# OPEN THE TRIBE.
+	var tribe_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_TRIBE, TribeRoster.UNIT_ID: HIER_TRIBE_ID})
+	folds[tribe_key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	await _save("band_panel_faction_hierarchy_tribe")
+	zone = _zone_of(BandCityPanel.ZONE_WORK)
+	subs.clear()
+	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
+		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	var for_tribe_count := 0
+	for sub in subs:
+		for_tribe_count += 1 if sub.contains(HudTribeVocab.FOR_TRIBE_FORMAT % 1) else 0
+	_assert_band_panel("hierarchy: the opened tribe shows its bands `for the tribe` (%d of %d)" % [for_tribe_count, HIER_TRIBE_BANDS],
+		for_tribe_count == HIER_TRIBE_BANDS)
+	_assert_band_panel("hierarchy: …the tribe's bands carry no Focus picker (still %d, the wards')" % _collect_meta_controls(zone,
+		HudTribeVocab.WARD_FOCUS_PICKER_META, []).size(),
+		_collect_meta_controls(zone, HudTribeVocab.WARD_FOCUS_PICKER_META, []).size() == HIER_WARDS)
+	_assert_band_panel("hierarchy: …and the page is still the faction's", _hud._bandpanel._panel_is_faction)
+	# OPEN A WARD: the band tab's rows.
+	var ward: Dictionary = bands[0]
+	for key in TribePage.fold_chain(ward):
+		folds[key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	var ward_rows := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
+	_assert_band_panel("hierarchy: an opened ward draws the band tab's rows (%d)" % ward_rows.size(), ward_rows.size() > 0)
+	_hud._bandpanel.refresh_snapshot()
+	await _settle()
+	_assert_band_panel("hierarchy: every level's fold survives a snapshot",
+		folds.has(city_key) and folds.has(tribe_key) and folds.has(TribePage.fold_chain(ward)[1])
+		and not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_panel.set_dock(SIDE_BOTTOM)
+	await _settle()
+	await _save("band_panel_faction_hierarchy_wide")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_assert_band_panel("hierarchy (bottom dock): the opened ward's rows are drawn",
+		not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	_panel.set_dock(SIDE_LEFT)
+	# A BUILDING NOW CLICK ON A WARD'S BUILD opens city -> ward and lights the row.
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_WORK
+	_hud._bandpanel.rerender()
+	await _settle()
+	var pick: Dictionary = bands[HIER_PICK_WARD]
+	var pick_label := TribeRoster.band_label(pick)
+	var tags := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BAND_TAG_META, [])
+	var ward_tags := 0
+	var bare_tags := 0
+	for tag in tags:
+		var tag_text := String(tag.get_meta(HudFactionWorkVocab.BAND_TAG_META))
+		ward_tags += 1 if tag_text == pick_label else 0
+		bare_tags += 1 if tag_text == HudFormat.band_name(pick) else 0
+	_assert_band_panel("hierarchy: By work tags a ward `%s` (%d rows) and never by its bare name (%d)" % [pick_label, ward_tags, bare_tags],
+		ward_tags > 0 and bare_tags == 0)
+	var target_row: Control = null
+	for row in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BUILDING_ROW_META, []):
+		if _label_texts_under(row).has(pick_label):
+			target_row = row
+	_assert_band_panel("hierarchy: the Building now list names the ward `%s`" % pick_label, target_row != null)
+	if target_row != null:
+		_faction_click_row(target_row)
+		await _settle()
+		var chain := TribePage.fold_chain(pick)
+		_assert_band_panel("hierarchy: the click opens the city and then the ward (%s)" % str(chain),
+			chain.size() == 2 and folds.has(chain[0]) and folds.has(chain[1])
+			and _hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_BAND)
+		var lit := 0
+		var lit_key := ""
+		for node in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.ROW_KEY_META, []):
+			var style := (node as PanelContainer).get_theme_stylebox("panel") if node is PanelContainer else null
+			if style is StyleBoxFlat and (style as StyleBoxFlat).bg_color == HudStyle.SIGNAL_WASH:
+				lit += 1
+				lit_key = String(node.get_meta(HudFactionWorkVocab.ROW_KEY_META))
+		_assert_band_panel("hierarchy: …and lights exactly the ward's build row (%d lit: %s)" % [lit, lit_key],
+			lit == 1 and lit_key == "%d|forage:%d,6" % [int(pick["band_id"]), 10 + HIER_PICK_WARD * 3])
+		await _settle()
+		await _settle()
+		await _save("band_panel_faction_hierarchy_jump")
+	# PUT THE FACTION FIXTURE BACK.
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
 	_hud._bandpanel._faction_highlight_key = ""
 	_set_forage_patches(patches_before)
 	_set_world_herds(herds_before)

@@ -83,10 +83,12 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   never the card). The same claims are made on the real Rushford / Millstone / Duskmere bands of a playtest export
   (`tools/ui_preview/fixture_rushford_tribe.json`): opened, every order fold opened, the workless members opened, folded
   again after scrolling to the bottom (no scrollbar, offset 0). The widest content is 308 of the 420px zone.
-- **The band-box list is shared with the faction page**: `TribePage.faction_mode` draws it over every player band
-  (head `WORK`, folds `f0:<band_id>`, a flag glyph per box, each band's crew split over its own tribe's works, no
-  shared works), see `band-city-panel.md` -> "THE PAGE IS READ-ONLY". The box grid's column count is taken from the
-  widest band name (`_bands_min_width`), so a name never clips while the zone has room.
+- **The Work content is shared with the faction page at every level**: `TribePage.faction_mode` draws the top-level list
+  (one box per city, tribe and lone band, head `WORK`, a flag glyph per box), and an opened city or tribe there is THIS
+  page's own Work content, built by `BandPanelController._group_work_page` (the one wiring `_render_group_page` also uses)
+  with `nested_kind` set so its folds key on `fc<city>:<band>` / `ft<tribe>:<band>`, see `band-city-panel.md` -> "THE PAGE
+  IS READ-ONLY". The box grid's column count is taken from the widest name (`_bands_min_width`), so a name never clips
+  while the zone has room.
 - An opened line is `_build_tribe_band_rows(band)`: the Work zone's own producers (`_work_section_items`) and row
   builders, so a row cannot differ from the band's own page. Rows open the source's sheet as they do there; the work
   inspector is not mounted on the tribe page.

@@ -116,6 +116,42 @@ static func subjects(bands: Array) -> Array[Dictionary]:
 			SUBJECT_MEMBERS: tribe_members_outside_city(bands, tribe_id)})
 	return out
 
+## The unit keys `faction_units` adds to a subject.
+const UNIT_ID := "unit_id"
+
+## **THE FACTION PAGE'S TOP LEVEL**: one unit per top-level government - each city, then each tribe not in a city, then each
+## band in neither - every group by name. A unit is a subject (`kind`, `name`, `members`) plus `unit_id` (the city id, the tribe
+## id, or the band id). A nation (#858) is one more kind above `city`, its members the cities - the walk below it is the same.
+static func faction_units(bands: Array) -> Array[Dictionary]:
+	var cities: Array[Dictionary] = []
+	var tribes: Array[Dictionary] = []
+	var lone: Array[Dictionary] = []
+	for subject in subjects(bands):
+		var unit: Dictionary = subject.duplicate()
+		match String(unit[SUBJECT_KIND]):
+			SUBJECT_CITY:
+				unit[UNIT_ID] = int(unit[SUBJECT_CITY_ID])
+				cities.append(unit)
+			SUBJECT_TRIBE:
+				unit[UNIT_ID] = int(unit[SUBJECT_TRIBE_ID])
+				tribes.append(unit)
+			_:
+				var band: Dictionary = unit[SUBJECT_BAND_DICT]
+				unit[UNIT_ID] = int(band.get("band_id", -1))
+				unit[SUBJECT_NAME] = HudFormat.band_name(band)
+				unit[SUBJECT_MEMBERS] = [band]
+				lone.append(unit)
+	var by_name := func(a: Dictionary, b: Dictionary) -> bool:
+		return String(a[SUBJECT_NAME]).naturalnocasecmp_to(String(b[SUBJECT_NAME])) < 0
+	cities.sort_custom(by_name)
+	tribes.sort_custom(by_name)
+	lone.sort_custom(by_name)
+	var out: Array[Dictionary] = []
+	out.append_array(cities)
+	out.append_array(tribes)
+	out.append_array(lone)
+	return out
+
 ## The tribe a subject stands for: a tribe's own, a city's (its bands ARE its tribe), else none.
 static func subject_tribe_id(subject: Dictionary) -> int:
 	return int(subject.get(SUBJECT_TRIBE_ID, HudTribeVocab.NO_TRIBE))

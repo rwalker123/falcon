@@ -218,7 +218,7 @@ static func _family_limit_lines(bands: Array, disclosures: DisclosureController)
     var names := {}
     for band_variant in bands:
         var band: Dictionary = band_variant
-        names[int(band.get("band_id", HudConst.NO_BAND_ID))] = HudFormat.band_name(band)
+        names[int(band.get("band_id", HudConst.NO_BAND_ID))] = TribeRoster.band_label(band)
     var band_name := func(id: int) -> String: return String(names.get(id, ""))
     var out_count := HudLineageVocab.out_band_count(groups["out"])
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_FAMILY_LIMIT,
@@ -575,14 +575,14 @@ static func severity_color(severity: String) -> Color:
 
 ## One row of a drill-down: the band's name, its value, and an optional dim note. The NAME is a
 ## clickable `[url]` so the popover doubles as the page's second, better way to reach a band.
-## It takes no roster index: the name comes from the band itself (`HudFormat.band_name`), which is
+## It takes no roster index: the name comes from the band itself (`TribeRoster.band_label`: `Millstone ward` for a ward), which is
 ## what makes this row and the cycler's card agree about which band is which.
 static func _band_row(band: Dictionary, value: String, note: String) -> String:
     var suffix := "  [color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, note] if note != "" else ""
     return "%s%s%d][color=#%s][u]%s[/u][/color][/url]  %s%s" % [
         DetailFormat.DISCLOSURE_URL_OPEN, HudDisclosureVocab.FACTION_BAND_JUMP_META_PREFIX,
         int(band.get("entity", -1)), HudStyle.SIGNAL_HEX,
-        HudFormat.band_name(band), value, suffix]
+        TribeRoster.band_label(band), value, suffix]
 
 ## The severity mark a faction row wears when some band is in trouble (#1008): the tone of the old alert
 ## clause, with the band COUNT always shown beside it. The count and nothing more: which band it is
@@ -748,7 +748,7 @@ static func _build_people_block(labor: HudBandLaborState, bands: Array) -> VBoxC
         for label in band_parts:
             parts[label] = int(parts.get(label, 0)) + int(band_parts[label])
         if int(split["idle"]) > 0:
-            idle_by_band.append({"name": HudFormat.band_name(band), "idle": int(split["idle"])})
+            idle_by_band.append({"name": TribeRoster.band_label(band), "idle": int(split["idle"])})
     if total <= 0:
         return null
     var card_reason := idle_card_reason(idle_by_band)
@@ -1044,11 +1044,11 @@ static func _bands_chip(count: int) -> Control:
     return chip
 
 ## Entity → display name, for the parties zone's "which band did this party leave" column. Resolved
-## through `HudFormat.band_name` like every other surface, so a party's home band reads by the SAME
+## through `TribeRoster.band_label` like every other surface, so a party's home band reads by the SAME
 ## name the cycler gives it.
 static func _band_names_by_entity(labor: HudBandLaborState) -> Dictionary:
     var names := {}
     for band_variant in labor.player_bands():
         var band: Dictionary = band_variant
-        names[int(band.get("entity", -1))] = HudFormat.band_name(band)
+        names[int(band.get("entity", -1))] = TribeRoster.band_label(band)
     return names

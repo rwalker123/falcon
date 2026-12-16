@@ -69,6 +69,7 @@ const ACTION_KEY := "action"
 # ---- the page's words -------------------------------------------------------------------------------
 const TITLE_FORMAT := "%s"
 const SUBTITLE_FORMAT := "Tribe · %d bands"
+const SUBTITLE_ONE := "Tribe · 1 band"
 const ANCHOR_FORMAT := "gathering place (%d, %d)"
 const ZONE_TAB_TRIBE := "Tribe"
 const BANDS_CHIP_FORMAT := "%d bands"
