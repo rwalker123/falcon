@@ -1373,3 +1373,11 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 ## `army_closing` / `army_at_gates` (#850)
 
 Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" count reads `pack_killed`.
+
+## `predator_sighted` / `predator_closing` (Predators Phase 4)
+
+`HudEventVocab.KIND_PREDATOR_SIGHTED` is Notable and `KIND_PREDATOR_CLOSING` is Alert (rung table), both `⚠` in the
+style table — amber `HUNT_DANGER_ACCENT` for the sighting, crimson `THREAT_ACCENT` for the pack that has set off.
+Both stay on the default channel (a pack is not a battle). Their detail is hidden like `army_sighted`'s: the label names the species, the place and the
+camp, and `herd=` / `species=` are ids. The Warrior card reads the matching per-cohort fields
+(`packs_in_sight`, `pack_closing`) — see `band-city-panel.md`.

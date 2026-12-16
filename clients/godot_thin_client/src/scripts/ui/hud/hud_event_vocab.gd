@@ -84,6 +84,10 @@ const SIGHTING_KINDS := [KIND_ARMY_SIGHTED, KIND_SCOUTS_SIGHTED]
 ## A sighted army closing on one of the viewer's camps, and one halted at a camp's gates (both Alert).
 const KIND_ARMY_CLOSING := "army_closing"
 const KIND_ARMY_AT_GATES := "army_at_gates"
+## A wild predator pack entered a people's sight (Notable), and a sighted pack set off for one of its camps
+## (Alert) — `predator_sighted` / `predator_closing` (`.claude/rules/core_sim/fauna.md`, Predators Phase 4).
+const KIND_PREDATOR_SIGHTED := "predator_sighted"
+const KIND_PREDATOR_CLOSING := "predator_closing"
 ## Where an army-sighted row's Attack was, once the army is no longer in sight.
 const OUT_OF_SIGHT_NOTE := "Out of sight"
 const ARMY_SIGHTED_LABEL_FORMAT := "%s sights the %s (%s warriors), %s"
@@ -267,6 +271,8 @@ const RUNG_BY_KIND := {
 	KIND_SCOUTS_SIGHTED: RUNG_NOTABLE,
 	KIND_ARMY_CLOSING: RUNG_ALERT,
 	KIND_ARMY_AT_GATES: RUNG_ALERT,
+	KIND_PREDATOR_SIGHTED: RUNG_NOTABLE,
+	KIND_PREDATOR_CLOSING: RUNG_ALERT,
 	KIND_CAMP_RAZED: RUNG_NOTABLE,
 	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
@@ -662,6 +668,8 @@ static func apply_palette() -> void:
 		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_AT_GATES: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_PREDATOR_SIGHTED: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
+		KIND_PREDATOR_CLOSING: {"glyph": "⚠", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},

@@ -42,7 +42,7 @@ A battle is fought over several rounds inside a turn, and can last several turns
 
 - The **battle panel** opens when a battle starts and shows each side's strength, morale and tiredness. The event dock's **Battles** channel follows it.
 - You order only your own units: **Hold**, **Regroup** or **Retreat**, and change their front line.
-- Predator packs attack camps the same way. A winning pack sniffs round and leaves; a beaten one runs off.
+- Predator packs attack camps the same way, once a pack has set off for the camp and reached it (see **Other Peoples → Danger**). A winning pack sniffs round and leaves; a beaten one runs off.
 
 ## When an army comes for your camp
 

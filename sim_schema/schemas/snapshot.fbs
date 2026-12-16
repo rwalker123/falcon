@@ -701,11 +701,6 @@ table PopulationCohortState {
   fertilityHunger:long = 0;
   fertilityReserve:long = 0;
   fertilityTrend:long = 0;
-  // Echo of `fauna.predators.raid_radius` — how close (odd-r hex distance) an aggressive carnivore
-  // must be to raid this band's camp. A global lever surfaced per-cohort (same idiom as workRange) so
-  // the client can check whether a visible aggressive predator is within EXACT raid range of the band.
-  // Append-only.
-  raidRadius:uint = 0;
 
   // The band's durable identity, and the handle a client sends back in a command.
   //
@@ -1836,6 +1831,13 @@ table PopulationCohortState {
   // Working-age workers not already soldiers (the Warrior row): the bound on a recon follow party and on a
   // war party's head count. Own resident bands only (0 elsewhere). Appended last.
   spareWorkers:uint = 0;
+  // Wild carnivore packs in this band's people's SightedPacks within `predators.pursuit_radius` of this
+  // camp (a far scout's sighting never lights an unrelated camp). Own resident bands only (0 elsewhere).
+  // Replaces the retired `raidRadius` echo. Appended last.
+  packsInSight:uint = 0;
+  // A sighted pack has set off for THIS camp (its `closing_band` is this band). Own resident bands
+  // only. Appended last.
+  packClosing:bool = false;
 }
 
 

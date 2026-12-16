@@ -18910,6 +18910,8 @@
       "name": "populations[0].name",
       "orders_carried_out": 82.110001,
       "output_multiplier": 0.000001,
+      "pack_closing": true,
+      "packs_in_sight": 66,
       "pending_reveal_count": 4,
       "pool_crew": [
         {
@@ -18956,7 +18958,6 @@
       ],
       "pooling_steady_net": 52.119999,
       "predators_kept_off": 77,
-      "raid_radius": 51,
       "roadwork_demand": 58.639999,
       "roadwork_shortfall": 109.0,
       "roadwork_supplied": 76.110001,
@@ -23545,6 +23546,8 @@
       "name": "populations[1].name",
       "orders_carried_out": 61.57,
       "output_multiplier": 0.000118,
+      "pack_closing": true,
+      "packs_in_sight": 123,
       "pending_reveal_count": 4,
       "pool_crew": [
         {
@@ -23591,7 +23594,6 @@
       ],
       "pooling_steady_net": 20.84,
       "predators_kept_off": 80,
-      "raid_radius": 80,
       "roadwork_demand": 67.360001,
       "roadwork_shortfall": 58.630001,
       "roadwork_supplied": 43.880001,
@@ -28287,6 +28289,8 @@
       "name": "populations[2].name",
       "orders_carried_out": 71.419998,
       "output_multiplier": 0.000051,
+      "pack_closing": true,
+      "packs_in_sight": 172,
       "pending_reveal_count": 4,
       "pool_crew": [
         {
@@ -28333,7 +28337,6 @@
       ],
       "pooling_steady_net": 59.580002,
       "predators_kept_off": 71,
-      "raid_radius": 1,
       "roadwork_demand": 39.720001,
       "roadwork_shortfall": 86.629997,
       "roadwork_supplied": 51.669998,
@@ -32922,6 +32925,8 @@
       "name": "populations[3].name",
       "orders_carried_out": 81.75,
       "output_multiplier": 0.000128,
+      "pack_closing": false,
+      "packs_in_sight": 29,
       "pending_reveal_count": 4,
       "pool_crew": [
         {
@@ -32968,7 +32973,6 @@
       ],
       "pooling_steady_net": 57.57,
       "predators_kept_off": 170,
-      "raid_radius": 182,
       "roadwork_demand": 106.57,
       "roadwork_shortfall": 64.580002,
       "roadwork_supplied": 78.370003,

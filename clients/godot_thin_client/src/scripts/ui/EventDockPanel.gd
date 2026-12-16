@@ -1466,8 +1466,9 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# THE PHRASE, never the raw tokens — see `detail_phrase`. Rendered here rather than stamped at
 	# ingest for the same reason the band label is: the raw detail stays the input to
 	# `_detail_status_key`, and a stored phrase would start matching prose.
-	# An army-sighted row's label already says everything its tokens do (unit, size, where).
-	var detail := "" if [HudEventVocab.KIND_ARMY_SIGHTED, HudEventVocab.KIND_SCOUTS_SIGHTED, HudEventVocab.KIND_ARMY_CLOSING, HudEventVocab.KIND_ARMY_AT_GATES].has(String(event.get("kind", ""))) \
+	# A sighting row's label already says everything its tokens do (who, where, how far): the army
+	# kinds and the predator pair alike, whose `herd=` / `species=` tokens are ids, never words.
+	var detail := "" if [HudEventVocab.KIND_ARMY_SIGHTED, HudEventVocab.KIND_SCOUTS_SIGHTED, HudEventVocab.KIND_ARMY_CLOSING, HudEventVocab.KIND_ARMY_AT_GATES, HudEventVocab.KIND_PREDATOR_SIGHTED, HudEventVocab.KIND_PREDATOR_CLOSING].has(String(event.get("kind", ""))) \
 		else detail_phrase(String(event["detail"]), String(event.get("kind", "")))
 	if detail != "":
 		var detail_label := _make_detail_label(detail)

@@ -41,7 +41,7 @@
   ],
   "tiles": [],
   "herds": [
-    {"id": "near_pack", "species": "wolf", "at": [13, 11], "stock": 1.0, "origin": "placed"},
+    {"id": "near_pack", "species": "wolf", "at": [13, 11], "stock": 1.0, "origin": "placed", "raid_target": "home"},
     {"id": "far_pack", "species": "wolf", "at": [10, 7], "stock": 1.0, "origin": "placed"},
     {"id": "fowl", "species": "fowl", "at": [16, 11], "stock": 1.0, "origin": "worldgen"},
     {"id": "boar", "species": "boar", "at": [11, 9], "stock": 1.0, "origin": "worldgen"},

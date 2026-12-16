@@ -1,7 +1,7 @@
 //! Battles at a camp (`docs/plan_battles.md`) — the live system that replaced the predator raid.
 //!
-//! A carnivore with `aggression > 0` within `predators.raid_radius` of a **resident** band opens a
-//! battle at its camp: the Warriors (and any militia the Warrior card calls) against the pack, whose
+//! A carnivore with `aggression > 0` that has **set off for** a **resident** band
+//! (`Herd::raid_target`) and stands within `predators.raid_radius` of it opens a battle at its camp: the Warriors (and any militia the Warrior card calls) against the pack, whose
 //! size is its herd's biomass over the species' body mass. These tests drive the **real**
 //! `resolve_battles` against real cohort brackets and the real feed log.
 
@@ -133,21 +133,31 @@ fn arena() -> (App, UVec2, Entity) {
 /// Seat a hand-built **stationary** herd of `species` at `pos`. Only its species + position matter to
 /// the raid path; biomass/cap/r/body are inert here.
 fn seat(app: &mut App, id: &str, species: &str, pos: UVec2) {
-    app.world
-        .resource_mut::<HerdRegistry>()
-        .herds
-        .push(Herd::new(
-            id.to_string(),
-            species.to_string(),
-            SizeClass::Small,
-            vec![pos],
-            120.0,
-            120.0,
-            0.0,
-            0.15,
-            30.0,
-            shipped::root_standing(shipped::animal()),
-        ));
+    seat_pack(app, id, species, pos, Some(core_sim::BandId(CAMP_BAND)));
+}
+
+/// Seat a herd with an explicit `raid_target` (`None` = a pack that has not set off).
+fn seat_pack(
+    app: &mut App,
+    id: &str,
+    species: &str,
+    pos: UVec2,
+    raid_target: Option<core_sim::BandId>,
+) {
+    let mut herd = Herd::new(
+        id.to_string(),
+        species.to_string(),
+        SizeClass::Small,
+        vec![pos],
+        120.0,
+        120.0,
+        0.0,
+        0.15,
+        30.0,
+        shipped::root_standing(shipped::animal()),
+    );
+    herd.raid_target = raid_target;
+    app.world.resource_mut::<HerdRegistry>().herds.push(herd);
 }
 
 /// Spawn a **resident** band on `tile` with `working` working-age adults and `warriors` assigned to
@@ -423,6 +433,50 @@ fn a_distant_carnivore_never_attacks_a_camp() {
     resident_band(&mut app, tile, 30, 4);
     app.world.run_system_once(resolve_battles);
     assert!(app.world.resource::<Battles>().by_id.is_empty());
+}
+
+/// **A pack that has not set off never opens a battle, however close it stands** (Predators Phase 4).
+#[test]
+fn a_pack_that_has_not_set_off_opens_no_battle_at_the_camp() {
+    let (mut app, pos, tile) = arena();
+    seat_pack(&mut app, "pred_wolf", WOLF, pos, None);
+    resident_band(&mut app, tile, 30, 4);
+    app.world.run_system_once(resolve_battles);
+    assert!(app.world.resource::<Battles>().by_id.is_empty());
+    assert!(!has_line(&app, "battle_started"));
+}
+
+/// **A pack set off for another band opens none here.**
+#[test]
+fn a_pack_set_off_for_another_band_opens_no_battle_here() {
+    let (mut app, pos, tile) = arena();
+    seat_pack(
+        &mut app,
+        "pred_wolf",
+        WOLF,
+        pos,
+        Some(core_sim::BandId(CAMP_BAND + 1)),
+    );
+    resident_band(&mut app, tile, 30, 4);
+    app.world.run_system_once(resolve_battles);
+    assert!(app.world.resource::<Battles>().by_id.is_empty());
+}
+
+/// **The target clears when the battle ends**, so the pack may roll again from the next turn.
+#[test]
+fn the_raid_target_clears_when_the_battle_ends() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    resident_band(&mut app, tile, 30, 0);
+    assert!(app.world.resource::<HerdRegistry>().herds[0]
+        .raid_target
+        .is_some());
+    app.world.run_system_once(resolve_battles);
+    assert!(the_battle(&app).outcome.is_some(), "fixture: it settled");
+    assert_eq!(
+        app.world.resource::<HerdRegistry>().herds[0].raid_target,
+        None
+    );
 }
 
 /// **Weapons wear per blow struck**, and a camp nobody attacked pays nothing.

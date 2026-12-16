@@ -210,12 +210,12 @@ static func scouting_tooltip(state: Dictionary, watched: int, kept_off: int) -> 
 
 const WARRIOR_ROLE_HINT := "Guards the band — matters once threats arrive."
 
-# Predators Phase 3 — the LIVE Warrior-card hint when a visible, camp-threatening predator sits within
-# raid range of the band (see `BandPanelController._band_predator_threat_present`). Replaces the static
-# hint above with a crimson alert; `%d` is the band's on-guard warrior count. The threat is derived
-# CLIENT-side from the herd telemetry (fog-filtered → only visible predators) + the sim's echoed
-# `raid_radius`; nothing new is asked of the wire beyond those two cohort fields.
-const WARRIOR_THREAT_ALERT_FORMAT := "⚠ Predator nearby — %d on guard"
+# Predators Phase 4 — the LIVE Warrior-card hint when a wild pack is in sight of the camp. Both facts are
+# the sim's own per-cohort answers (`packs_in_sight`, `pack_closing`); the client derives nothing. `%d` is
+# the band's on-guard warrior count (and, for the sighted line, the pack count first).
+const WARRIOR_PACK_CLOSING_FORMAT := "⚠ A pack is heading for camp — %d on guard"
+const WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT := "⚠ 1 pack in sight — %d on guard"
+const WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT := "⚠ %d packs in sight — %d on guard"
 
 # Appended to a clickable Current-actions row's tooltip: the row's LABEL is an inline link that jumps
 # the map to the source being worked (a forage tile, or a hunted herd's CURRENT tile). Scout/Warrior

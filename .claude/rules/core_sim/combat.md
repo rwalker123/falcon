@@ -514,13 +514,16 @@ one-turn prey-position lag, and config.
 
 ### Predator raids (Phase 1b) — the raid trigger + the Warrior goes live
 
-**A carnivore with `aggression > 0` within `predators.raid_radius` of a resident band attacks its camp, and
-the camp answers with a battle** (`battles.md`). The raid's single-representative fight, its fixed exposed
+**A carnivore with `aggression > 0` that has set off for a resident band (`Herd::raid_target`, `fauna.md` ->
+"Emergent raids") and stands within `predators.raid_radius` of it attacks its camp, and the camp answers with a
+battle** (`battles.md`). The raid's single-representative fight, its fixed exposed
 populace (`predators.raid_exposure`, deleted) and the Warrior row's kit are gone: `battle::resolve_battles`
 (`battle/system.rs`) replaces `advance_predator_raids` at its slot in the Population stage (after
 `announce_bench_material_short`, before `advance_population_migration`), and `battle::muster_carried_battles`
 runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remain the gate: carnivore,
-`aggression > 0`, within `raid_radius` (odd-r `hex_distance_wrapped`), no new draw.
+`aggression > 0`, `raid_target == Some(this band)`, within `raid_radius` (odd-r `hex_distance_wrapped`), no new
+draw: the roll that sent the pack is `fauna::roll_predator_raids`. A pack that has not set off never opens a battle,
+however close it stands.
 
 - **A predator group IS a pack, and a pack is `pack_size` bodies.** `SpeciesDef::pack_size` (wolf `6`, an opening
   playtest value; a carnivore requires it finite `> 0`) is the bodies in one pack. `spawn_predators` seats every
@@ -542,11 +545,12 @@ runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remai
   it: an undefended camp is taken and nobody dies. Hiding from wolves is safe.
 - **A battle runs `battle.rounds_per_turn` rounds a turn and carries over** while unsettled; there is at most one
   battle per camp. A battle that ended is dropped at the start of the next turn.
-- **A watched ring keeps packs out of raid range** (#875): wild carnivores keep off the ground a band's scouts
-  watch (`reach_tiles + scouting_reach`; `fauna.md` -> "A band's watched ring pushes a wild carnivore off"), and
-  the ring's radius exceeds `raid_radius`, so a pack held outside it never opens a battle
-  (`tests/watched_ground.rs::a_band_with_scouts_on_duty_is_not_raided_and_one_without_is`).
-- **Config** - `predators.raid_radius` (`2`, a playtest dial; validated `>= 1`) stays a fauna behaviour lever.
+- **A watched ring keeps packs that have not set off out of raid range** (#875): wild carnivores keep off the
+  ground a band's scouts watch (`reach_tiles + scouting_reach`; `fauna.md` -> "A band's watched ring pushes a wild
+  carnivore off"). A pack that has set off for the camp is exempt from the ring and walks in
+  (`tests/watched_ground.rs::a_ring_keeps_off_a_pack_that_has_not_set_off_but_a_set_off_pack_walks_through_it`).
+- **Config** - `predators.raid_radius` (`2`, a playtest dial; validated `>= 1`) now means only "close enough to
+  fight"; the roll's three weights are in `fauna.md`.
   `predators.raid_exposure` is deleted.
 - **Feed** - `CommandEventKind::{BattleStarted, BattleRound, BattleGroupBroke, BattleEnded, MilitiaShort}`
   (`battle_started`, `battle_round`, `battle_group_broke`, `battle_ended`, `militia_short`), all with a `band=`
@@ -564,16 +568,12 @@ runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remai
 raid: the food identity is `larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind`
 (+ the transfer pair), see `campaign.md`.
 
-- **`PopulationCohortState.raidRadius:uint`** is the echo of `fauna.predators.raid_radius`, surfaced
-  per-cohort exactly like `workRange` (a global lever the client needs per-band to check whether a visible
-  aggressive predator is within exact raid range). Captured in `snapshot/population.rs`.
-- **Client half.** The native reader (`native/src/dict/population.rs`) decodes `raidRadius` into the cohort
-  dict; the client's extensible `KIND_STYLE` (now on `HudEventVocab`) table styles the threat/casualty feed
-  events (`predator_raid` → ⚔ crimson, `hunt_danger` → ⚠ amber, reusing the `HudStyle` palette so the accent
-  matches the map-overlay hues); the Warrior card shows a live **"⚠ Predator nearby — N on guard"** warning (a
-  visible camp-threat predator within `raidRadius` of the band). ui_preview fixtures `predator_feed` /
-  `predator_band_raided` pin both. Phase 4 (`docs/plan_predators.md`) replaces this client-side `raidRadius`
-  proximity check with a visibility-gated, server-computed per-band alert.
+- **`PopulationCohortState.packsInSight:uint` / `packClosing:bool`** (Phase 4; the `raidRadius` echo is gone).
+  `packsInSight` counts the packs in the band's people's `SightedPacks` within `predators.pursuit_radius` of this
+  camp, `packClosing` is true when a sighted pack's `closing_band` is this band. Own resident bands only
+  (`snapshot::population::PackWatch`); native keys `packs_in_sight`, `pack_closing`. The client's per-feed styling
+  (`predator_raid` -> crimson, `hunt_danger` -> amber, `predator_sighted` / `predator_closing`) and the Warrior
+  card's "Predator nearby" warning read these; ui_preview fixtures `predator_feed` / `predator_band_raided` pin them.
 
 ---
 

@@ -79,6 +79,8 @@ pub struct SnapshotContext<'w> {
     pub order_of_battle: Option<Res<'w, crate::army::OrderOfBattle>>,
     /// The enemy armies each people has in sight - published as the viewer's own list.
     pub sighted_armies: Option<Res<'w, crate::army::sighting::SightedArmies>>,
+    /// The wild packs each people has in sight - read for each own band's pack-watch pair.
+    pub sighted_packs: Option<Res<'w, crate::army::pack_sighting::SightedPacks>>,
     /// The naming ladders and the Home unit's name.
     pub army_config: Option<Res<'w, crate::army_config::ArmyConfigHandle>>,
     /// What other peoples are known to think of each viewer — published as the viewer's own rows.
@@ -2856,6 +2858,7 @@ pub fn capture_snapshot(
         battles,
         order_of_battle,
         sighted_armies,
+        sighted_packs,
         army_config,
         known_goodwill,
         goodwill,
@@ -3824,7 +3827,15 @@ pub fn capture_snapshot(
                         pooling_steady: pooling_steady.get(&entity).copied().unwrap_or(0.0),
                         band_names: &band_names,
                         work_range: band_work_range,
-                        raid_radius: fauna_config.predators.raid_radius,
+                        pack_watch: crate::snapshot::population::PackWatch::of(
+                            sighted_packs.as_deref(),
+                            cohort.faction,
+                            band_id.copied(),
+                            current_pos,
+                            fauna_config.predators.pursuit_radius,
+                            config.grid_size.x,
+                            config.map_topology.wrap_horizontal,
+                        ),
                         expedition_levers: &expedition_levers,
                         settlement_stage_config: &settlement_stage_config,
                         travel_target,

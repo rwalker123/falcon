@@ -285,11 +285,13 @@ pub(super) fn line(
 }
 
 /// **Open a battle** at `camp` against the first pack that has reached it: a carnivore whose species
-/// `aggression > 0`, within `predators.raid_radius`. No new draw — the gate is the one the raid had.
+/// `aggression > 0` that has **set off for this band** (`Herd::raid_target`), within
+/// `predators.raid_radius` ("close enough to fight"). A pack that has not set off never opens one.
 #[allow(clippy::too_many_arguments)]
 fn find_attacker<'a>(
     herds: &'a HerdRegistry,
     fauna: &'a crate::fauna_config::FaunaConfig,
+    band: BandId,
     camp: UVec2,
     width: u32,
     wrap: bool,
@@ -297,6 +299,7 @@ fn find_attacker<'a>(
     herds.herds.iter().enumerate().find_map(|(index, herd)| {
         let def = fauna.species_by_display(&herd.species)?;
         let reaches = def.diet == Diet::Carnivore
+            && herd.raid_target == Some(band)
             && def.aggression > 0.0
             && def.body_mass > 0.0
             && herd.biomass >= def.body_mass.min(f32::MAX)
@@ -441,7 +444,8 @@ pub fn resolve_battles(
         let battle_id = if let Some(id) = carried {
             id
         } else {
-            let Some((index, def)) = find_attacker(&herds, &fauna, camp_pos, grid.width, grid.wrap)
+            let Some((index, def)) =
+                find_attacker(&herds, &fauna, band_id, camp_pos, grid.width, grid.wrap)
             else {
                 // **The army trains in peace**: a turn with no battle at the camp.
                 alloc.skill.train_in_peace(&combat.battle);
@@ -667,6 +671,8 @@ pub fn resolve_battles(
             // a routed one runs off. It is driven out past `raid_radius`, so it cannot open another
             // battle next turn.
             let herd = &mut herds.herds[herd_index];
+            // The raid is over: the pack may roll again from the next turn.
+            herd.raid_target = None;
             let def = fauna.species_by_display(&herd.species);
             crate::fauna::drive_pack_off(
                 herd,

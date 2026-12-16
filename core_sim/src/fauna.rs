@@ -574,6 +574,16 @@ pub struct Herd {
     /// largest share of [`Self::predator_eaten_this_turn`]; the first met in `HerdRegistry` order on
     /// a tie. `None` when nothing preyed on the herd this turn.
     pub predator_eaten_by: Option<String>,
+    /// **How hungry a wild carnivore is** (Predators Phase 4): `clamp(1 - reachable_prey / demand,
+    /// 0, 1)`, written by `advance_predation` each turn — `0` well fed (its game meets its needs),
+    /// `1` starving (none in reach). Always `0` for a herbivore and for a carnivore with no demand.
+    /// Saved with the herd.
+    pub hunger: f32,
+    /// **The camp a pack has set off for** (Predators Phase 4): set by `roll_predator_raids`, read by
+    /// the movement dispatch (walk to the camp, ignore the watched ring) and by the battle gate (a
+    /// battle opens only against a pack set off for that band). Cleared when the battle ends or the
+    /// band is gone. Saved with the herd.
+    pub raid_target: Option<BandId>,
     /// Transient per-turn scratch: the graze biomass this herd actually drew from its footprint this
     /// turn (`advance_herd_grazing`, Logistics), read the same turn by the hay settlement in
     /// `advance_labor_allocation` (Population). For a penned herd it is what the fenced footprint fed
@@ -882,6 +892,8 @@ impl Herd {
             biomass_before_regrowth: biomass,
             predator_eaten_this_turn: 0.0,
             predator_eaten_by: None,
+            hunger: 0.0,
+            raid_target: None,
             // Full ladder by default; the real spawn resolves the species' ceiling from its `SpeciesDef`
             // right after construction (`spawn_short_range_game` / the migratory spawn). A test-built
             // herd keeps the default `Pen` = the pre-2d-δ universal-full-ladder behaviour.
@@ -3261,6 +3273,19 @@ pub fn advance_herds(
         let camp = tiles.get(cohort.current_tile).ok()?.position;
         Some((*id?, camp, radius))
     }));
+    // **Where every resident band camps**, in `BandId` order: the tile a pack that has set off walks
+    // to, and what a starving pack with no prey steers toward (Predators Phase 4).
+    let camps: Vec<(BandId, UVec2)> = {
+        let mut camps: Vec<(BandId, UVec2)> = bands
+            .iter()
+            .filter_map(|(cohort, id, _)| {
+                Some((*id?, tiles.get(cohort.current_tile).ok()?.position))
+            })
+            .collect();
+        camps.sort_by_key(|(id, _)| *id);
+        camps
+    };
+    let camp_tiles: Vec<UVec2> = camps.iter().map(|(_, tile)| *tile).collect();
     // Per band: the distinct packs its ring changed the move of this turn.
     let mut kept_off: BTreeMap<BandId, u32> = BTreeMap::new();
     for herd in registry.herds.iter_mut() {
@@ -3340,7 +3365,30 @@ pub fn advance_herds(
                 // **A pack keeps off a band's watched ground** (#875) - a simple push, no extra
                 // speed: the cadence below is the species' own.
                 let mut changed_by: Option<BandId> = None;
-                let movement = if let Some(ring) = watched.covering(herd.current_pos, width, wrap) {
+                // **A pack that has set off** walks to its target's camp at its own pace and is
+                // exempt from the watched ring (no push-out, no refused step).
+                let set_off_camp = herd.raid_target.and_then(|target| {
+                    camps
+                        .iter()
+                        .find(|(id, _)| *id == target)
+                        .map(|(_, tile)| *tile)
+                });
+                let movement = if let Some(camp) = set_off_camp {
+                    advance_herd_roam(
+                        herd,
+                        def,
+                        Some(&[camp][..]),
+                        &tile_registry,
+                        &tiles,
+                        graze,
+                        roads,
+                        &mut rng,
+                        width,
+                        height,
+                        wrap,
+                        None,
+                    )
+                } else if let Some(ring) = watched.covering(herd.current_pos, width, wrap) {
                     step_out_of_watch(
                         herd,
                         def,
@@ -3379,11 +3427,20 @@ pub fn advance_herds(
                             .map(|ring| ring.band)
                             .min();
                     }
+                    // **A starving pack that finds no prey steers toward the nearest camp** instead
+                    // of roaming (the ring still binds it); a fed pack is unchanged.
+                    let attractor: &[UVec2] = if !targets.is_empty() {
+                        &targets
+                    } else if herd.hunger > 0.0 {
+                        &camp_tiles
+                    } else {
+                        &[]
+                    };
                     let before = herd.current_pos;
                     let step = advance_herd_roam(
                         herd,
                         def,
-                        (!targets.is_empty()).then_some(targets.as_slice()),
+                        (!attractor.is_empty()).then_some(attractor),
                         &tile_registry,
                         &tiles,
                         graze,
@@ -4388,6 +4445,7 @@ pub fn advance_predation(
             (pred.current_pos, def.combat.attack, demand, key.to_string())
         };
         if demand <= 0.0 {
+            herds.herds[i].hunger = 0.0;
             continue;
         }
         // Collect the prey herds in range whose defense this predator's attack clears, and their total
@@ -4418,6 +4476,8 @@ pub fn advance_predation(
             prey_indices.push(j);
             total_available += available;
         }
+        // **Hunger** (Predators Phase 4): the share of its demand the reachable prey cannot meet.
+        herds.herds[i].hunger = (1.0 - total_available / demand).clamp(0.0, 1.0);
         if total_available <= 0.0 {
             continue;
         }
@@ -4445,6 +4505,109 @@ pub fn advance_predation(
             }
         }
         prey.predator_eaten_by = largest.map(|(key, _)| key);
+    }
+}
+
+/// Salt of the raid roll's per-`(herd, band)` seeded draw (the repo's domain-subseed convention).
+const RAID_ROLL_SEED_SALT: u64 = 0xA1D5_0FF0_9ACE_4B01;
+
+/// **How close a pack stands to a camp, as a share of the way in**: `1` adjacent, falling to `0` at
+/// `pursuit_radius` and beyond (`clamp((pursuit_radius - d) / (pursuit_radius - 1), 0, 1)`). A
+/// `pursuit_radius` of 1 or less leaves no band between "adjacent" and "out of range", so it reads `1`
+/// at distance 1 or less and `0` past it.
+pub fn raid_proximity(distance: u32, pursuit_radius: u32) -> f32 {
+    if pursuit_radius <= 1 {
+        return if distance <= pursuit_radius { 1.0 } else { 0.0 };
+    }
+    ((pursuit_radius as f32 - distance as f32) / (pursuit_radius as f32 - 1.0)).clamp(0.0, 1.0)
+}
+
+/// **The chance a pack sets off for a camp this turn** (Predators Phase 4):
+/// `clamp(w_p·proximity + w_h·hunger + w_x·proximity·hunger, 0, 1)`.
+pub fn raid_probability(
+    predators: &crate::fauna_config::PredatorConfig,
+    proximity: f32,
+    hunger: f32,
+) -> f32 {
+    (predators.raid_proximity_weight * proximity
+        + predators.raid_hunger_weight * hunger
+        + predators.raid_interaction_weight * proximity * hunger)
+        .clamp(0.0, 1.0)
+}
+
+/// The rollback-stable uniform draw in `[0, 1)` for one `(herd, band)` pair on one turn: a pure
+/// function of `(map_seed, tick, herd id, band id)`, no shared stream.
+pub fn raid_draw(map_seed: u64, tick: u64, herd_id: &str, band: BandId) -> f32 {
+    let mut hasher = FnvHasher::new();
+    herd_id.hash(&mut hasher);
+    let seed = map_seed
+        ^ tick
+        ^ RAID_ROLL_SEED_SALT
+        ^ hasher.finish()
+        ^ crate::hashing::splitmix64(band.0);
+    SmallRng::seed_from_u64(seed).gen::<f32>()
+}
+
+/// **The raid roll** (Predators Phase 4, `docs/plan_predators.md`): each turn a wild carnivore with
+/// `aggression > 0` and no target rolls once for every resident band within `predators.pursuit_radius`,
+/// in `BandId` order; the first band whose draw falls under [`raid_probability`] becomes its
+/// `raid_target` (the pack has *set off*). A target whose band no longer exists is cleared first, so
+/// the pack rolls again from the same turn. Runs right after `advance_predation`, which leaves each
+/// pack's `hunger` for it to read.
+pub fn roll_predator_raids(
+    mut herds: ResMut<HerdRegistry>,
+    config: Res<SimulationConfig>,
+    fauna_config: Res<FaunaConfigHandle>,
+    tick: Res<SimulationTick>,
+    bands: Query<(&BandId, &PopulationCohort), With<ResidentBand>>,
+    tiles: Query<&Tile>,
+) {
+    if herds.herds.is_empty() {
+        return;
+    }
+    let fauna = fauna_config.get();
+    let width = config.grid_size.x.max(1);
+    let wrap = config.map_topology.wrap_horizontal;
+    let predators = &fauna.predators;
+    let camps: BTreeMap<BandId, UVec2> = bands
+        .iter()
+        .filter_map(|(id, cohort)| Some((*id, tiles.get(cohort.current_tile).ok()?.position)))
+        .collect();
+    for herd in herds.herds.iter_mut() {
+        if herd
+            .raid_target
+            .is_some_and(|band| !camps.contains_key(&band))
+        {
+            herd.raid_target = None;
+        }
+        if herd.raid_target.is_some() || herd.owner.is_some() || herd.is_corralled() {
+            continue;
+        }
+        let Some(def) = fauna.species_by_display(&herd.species) else {
+            continue;
+        };
+        if def.diet != Diet::Carnivore
+            || def.aggression <= 0.0
+            || def.body_mass <= 0.0
+            || herd.biomass < def.body_mass
+        {
+            continue;
+        }
+        for (&band, &camp) in &camps {
+            let distance = hex_distance_wrapped(herd.current_pos, camp, width, wrap);
+            if distance > predators.pursuit_radius {
+                continue;
+            }
+            let chance = raid_probability(
+                predators,
+                raid_proximity(distance, predators.pursuit_radius),
+                herd.hunger,
+            );
+            if raid_draw(config.map_seed, tick.0, &herd.id, band) < chance {
+                herd.raid_target = Some(band);
+                break;
+            }
+        }
     }
 }
 

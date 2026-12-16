@@ -623,13 +623,6 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         }
     }
     let _ = dict.insert("band_orders", &band_orders);
-    // Predators Phase 3 (raid legibility pair, appended after fodderStore in the schema):
-    //   raid_radius  — echo of `fauna.predators.raid_radius`: how close (odd-r hex distance) an
-    //                  aggressive carnivore herd must be to raid this band's larder. The band panel
-    //                  uses it to decide whether a *visible* threatening predator is in exact raid
-    //                  range and to raise the live "Predator nearby" Warrior-card alert. The
-    //                  `work_range` idiom above (a plain `uint` reach) — decoded the same way.
-    let _ = dict.insert("raid_radius", cohort.raidRadius() as i64);
     //   transfer_received / transfer_sent — FOOD THAT CROSSED BETWEEN BANDS (arc #527), the last two
     //                  terms of the ledger identity
     //                    larder_delta == food_income − food_consumption
@@ -731,7 +724,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // --- THE MINIMAL TOE (`docs/plan_hunt_through_combat.md` 4.8) ---------------------------------
     // The band's THREE consumable kits and the tiers they resolve to. **All six shipped on the wire
     // with NO consumer here**, which is this crate's most-repeated bug and the third time this arc
-    // has reproduced it — so they are decoded beside `raid_radius`, the previous newest slot, and
+    // has reproduced it — so they are decoded beside the previous newest slot, and
     // the golden now carries all six.
     //
     // ONE KIT, ONE JOB. Spears raise `hunter_attack`, a SLED raises the HUNT's carry, BASKETS raise
@@ -2439,6 +2432,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert("war_party_max", i64::from(cohort.warPartyMax()));
     // Workers not already soldiers: the bound on a recon follow party.
     let _ = dict.insert("spare_workers", i64::from(cohort.spareWorkers()));
+    // Predators Phase 4 (own bands only): wild packs this people has in sight within
+    // `predators.pursuit_radius` of this camp, and whether one has set off for this camp.
+    let _ = dict.insert("packs_in_sight", i64::from(cohort.packsInSight()));
+    let _ = dict.insert("pack_closing", cohort.packClosing());
     let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
     let _ = dict.insert(
         "levy_government",

@@ -390,6 +390,38 @@ field today; a future tamed wolf→dog would keep its rung's `drift_to_owner`).
   `PopulationCohortState.predatorsKeptOff`, native key `predators_kept_off`. `advance_cultivation` is
   ordered `.after(advance_herds)` because the herd pass now writes the cohort. Pinned by
   `tests/watched_ground.rs` and `tests/watched_ground_wire.rs`.
+- **Emergent raids** (Predators Phase 4, `docs/plan_predators.md`): a pack attacks a camp only after it has
+  **set off** for it.
+  - **Hunger.** `advance_predation` stamps `Herd::hunger = clamp(1 - reachable_prey / demand, 0, 1)` on every
+    carnivore (`0` with no demand or prey that covers it; herbivores stay `0`). Saved with the herd.
+  - **The roll** (`fauna::roll_predator_raids`, Logistics, right after `advance_predation`). A target whose band
+    no longer exists is cleared first. Then each wild (unowned, unpenned) carnivore with `aggression > 0`, a
+    `body_mass`, a body and no `raid_target` draws once per resident band within `predators.pursuit_radius`, in
+    `BandId` order; the first draw under `P = clamp(w_p*proximity + w_h*hunger + w_x*proximity*hunger, 0, 1)` sets
+    `Herd::raid_target = Some(band)` (saved). `proximity = clamp((pursuit_radius - d) / (pursuit_radius - 1), 0, 1)`
+    (`fauna::raid_proximity`), `P` is `fauna::raid_probability`, the draw is `fauna::raid_draw(map_seed, tick, herd
+    id, band id)`, a pure seeded uniform (no shared stream). Levers in `fauna_config.json` -> `predators`:
+    `raid_proximity_weight` **0.10**, `raid_hunger_weight` **0.30**, `raid_interaction_weight` **0.60**, each
+    validated finite in `[0, 1]`. A fed adjacent pack fires at 10% a turn, a starving one at the edge of
+    `pursuit_radius` at 30%, a starving adjacent one at 100%.
+  - **Walking in.** In the `Pursue` dispatch a pack with a `raid_target` whose band exists steps toward that camp
+    through `advance_herd_roam` (attractor = the camp tile, the species' own `dwell_turns` cadence) and is
+    **exempt from the watched ring**: no push-out, no refused step. A pack with `hunger > 0`, no target and no
+    prey it will chase (none in `pursuit_radius`, or all inside a ring) takes the nearest camp (every resident
+    band's tile; the nearest wins) as its attractor instead of roaming, and still obeys the ring. A fed pack
+    and a hungry one that has prey are byte-identical to before. A pack that stands within `raid_radius` of its
+    target is met by the battle (`battles.md`); the target clears when that battle ends.
+  - **Awareness.** `army::pack_sighting::SightedPacks` (saved, `SimState::sighted_packs`, per people: herd id ->
+    `{ species, tile, first_seen_turn, closing_band }`) is rebuilt each Visibility stage by
+    `advance_pack_sightings`, after `advance_sightings`: a wild carnivore with `aggression > 0` is sighted when its
+    tile is `Active` on the people's map (`VisibilityLedger::is_visible`, short-circuited by `fog_enabled`).
+    `closing_band` is its `raid_target` when that band is one of the people's own. It is not a unit and never a
+    `unit_attack` target. `CommandEventKind::PredatorSighted` (`predator_sighted`, Notable) fires the turn a
+    pack enters sight, `PredatorClosing` (`predator_closing`, Alert) the turn a sighted pack first has a
+    `closing_band`; label `<species>: pack sighted|closing at (x, y); D hexes <compass> of <camp>`, detail `herd=
+    species=<key> x= y= band= band_name= distance=`, filed to the people against the camp (`with_band`). The
+    client owns the importance rung per kind. Wire: `PopulationCohortState.packsInSight` / `packClosing`
+    (`battles.md`). Pinned by `tests/emergent_raids.rs`, `tests/battle_camp.rs`, `tests/watched_ground.rs`.
 - **`fixed`** (pen) — pinned at `corralled_at`, no roam, no heading arrow.
 
 Movement is **deterministic under rollback** — a per-herd/​per-turn `SmallRng` seeded from `map_seed ^

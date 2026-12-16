@@ -9816,6 +9816,8 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::ArmyClosing => "Army closing",
         CommandEventKind::ArmyAtGates => "Army at the gates",
         CommandEventKind::ScoutsSighted => "Recon sighted",
+        CommandEventKind::PredatorSighted => "Predator sighted",
+        CommandEventKind::PredatorClosing => "Predator closing",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",

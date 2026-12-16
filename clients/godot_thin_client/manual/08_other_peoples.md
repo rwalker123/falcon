@@ -18,7 +18,10 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 ## Danger
 
 - Hunting can injure hunters.
-- Packs of predators attack camps, and your militia fights them (*⚠ Predator nearby — N on guard*). See **War**.
+- Packs of predators attack camps, and your militia fights them. See **War**.
+- A pack comes for a camp when it is close, when it is hungry, or both. A fed pack next to camp attacks now and then; a starving one comes from far off and goes looking for a camp. Overhunting the game around you leaves the wolves hungry.
+- A pack that has set off for a camp walks there at its own pace and fights when it arrives. Your scouts keep fed packs away from camp, but not one that has set off.
+- You hear of a pack when your people can see it: an event when one comes into sight, and an alert when one heads for your camp. The Warrior card shows the packs in sight near that camp and warns when one is on its way.
 - Some rivals raid, and you can send your own units against other peoples. See **War**.
 
 ## Coming later
@@ -29,5 +32,5 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 - **Peaceful absorption.** A band drawn to a stronger, similar people is pulled, then asked, then made to join it. *Partly built:* the pull is measured and shown, but no band changes hands. (#821)
 - **Warning others off.** Demand that another people leave your herd or patch. *Not built.* (#844)
 - **More rival characters.** A wider cast of rivals, each playing in its own style. *Partly built:* personalities exist. (#958, #822)
-- **Raiders.** Hungry packs and hostile bands come for you when prey is thin, and scouts give early warning. *Partly built:* predator packs and raiding rivals attack; hunger does not drive them yet. (#365, #903, #369)
+- **Raiders.** Hostile bands come for you when their own food runs thin. *Partly built:* raiding rivals attack, but their own hunger does not drive them yet. (#903, #369)
 - **Wolves to dogs.** A wolf that shadows your hunts comes to heel and hunts beside you. *Not built.* (#367)

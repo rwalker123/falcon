@@ -123,8 +123,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - `resolve_battles` replaces `advance_predator_raids` at its slot (Population stage, after
   `announce_bench_material_short`, before `advance_population_migration`). Per band in `BandId` order: reset
   `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
-  herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, within
-  `predators.raid_radius`. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
+  herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, that
+  has **set off for this band** (`Herd::raid_target == Some(band)`) and stands within `predators.raid_radius`
+  ("close enough to fight"). A pack that has not set off never opens a battle. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
   split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies (a wolf group is one pack: `pack_size` 6, spawned at that size and capped there, `combat.md` -> Predator raids) at the species' `combat`, with
   `pack_pursuit(species.battle_success)` as its pursuit. A carried battle whose herd has left the registry ends
   `CampHeld`.
@@ -146,7 +147,8 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   with the watched ring's own step (`step_out_of_watch`, `fauna.md` -> "A band's watched ring pushes a wild carnivore
   off"), clearing its dwell, until it stands beyond `predators.raid_radius`. This covers a won battle
   (`SniffAndLeave`), a routed pack and a spared camp, so a pack in range does not open a fresh battle every turn. A pack
-  with no step that increases its distance (cornered) stays where it is.
+  with no step that increases its distance (cornered) stays where it is. **The pack's `raid_target` is cleared
+  where `drive_pack_off` is called**, so it rolls again from the next turn (`fauna.md` -> "Emergent raids").
 - Feed kinds and their detail: `combat.md` -> Predator raids.
 
 ## The wire (`snapshot/battles.rs`, `sim_schema/src/{state,codec}/battles.rs`)
@@ -173,7 +175,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
   contingents, breakPoint, frontOrder, tiredness, skill, skillTier }` (`tiredness` is the standing-weighted mean; `breakPoint` is the loss share of `startCount` at which the group breaks, read from
   `battle::round::break_point`, the function the engine breaks on); each contingent `{ weapon, tier, stance, standing, attack, defense, tiredness }` (empty `weapon` = bare hands).
-- `PopulationCohortState` carries `militia` (the count), `leviedSoldiers` (the band's staffed Warrior row), `levyGovernment`
+- `PopulationCohortState` carries `packsInSight` / `packClosing` (own bands only; the packs this band's people has
+  sighted within `predators.pursuit_radius` of the camp, and whether one has set off for it; `raidRadius` is
+  gone), `militia` (the count), `leviedSoldiers` (the band's staffed Warrior row), `levyGovernment`
   (`tribe` / `city` word of the government that levies it, empty for a band in none), `tribeId`, `armyToe` /
   `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`,
   `armySkill` / `armySkillTier`, `militiaSkill` / `militiaSkillTier`. They are read off `camp_preview`, the same

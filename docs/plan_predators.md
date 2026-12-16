@@ -489,8 +489,10 @@ basic.
     hunt forecast to model casualties, which it does not yet.
 
 - **Phase 4 — Emergent raids (hunger × proximity) + visibility-gated awareness.**
-  *(Design, revised 2026-12-15 for the battles arc. Not yet implemented. Replaces the flat
-  "a pack with `aggression > 0` within `predators.raid_radius` opens a battle" gate.)*
+  *(Design, revised 2026-12-15 for the battles arc. The server half is built (as-built notes:
+  `.claude/rules/core_sim/fauna.md` -> "Emergent raids"); the Warrior-card client half reads the new
+  cohort fields. Replaces the flat "a pack with `aggression > 0` within `predators.raid_radius` opens a
+  battle" gate.)*
 
   Since Phase 1b a raid has become a **battle** (`docs/plan_battles.md`,
   `.claude/rules/core_sim/battles.md`): the pack and the camp's army and militia fight in rounds, both

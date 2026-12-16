@@ -822,6 +822,20 @@ pub struct PredatorConfig {
     /// dial.
     #[serde(default = "default_raid_radius")]
     pub raid_radius: u32,
+    /// **The proximity weight of the raid roll** (Predators Phase 4) — `w_p` in
+    /// `P = clamp(w_p·proximity + w_h·hunger + w_x·proximity·hunger, 0, 1)`: the chance a fed pack
+    /// standing right next to a camp sets off for it. Validated finite, `[0, 1]`. A playtest dial.
+    #[serde(default = "default_raid_proximity_weight")]
+    pub raid_proximity_weight: f32,
+    /// **The hunger weight of the raid roll** (Predators Phase 4) — `w_h`: the chance a starving
+    /// pack at the edge of its `pursuit_radius` sets off for a camp. Validated finite, `[0, 1]`.
+    #[serde(default = "default_raid_hunger_weight")]
+    pub raid_hunger_weight: f32,
+    /// **The interaction weight of the raid roll** (Predators Phase 4) — `w_x`, on
+    /// `proximity × hunger`: what makes a starving pack next door the most dangerous. Validated
+    /// finite, `[0, 1]`.
+    #[serde(default = "default_raid_interaction_weight")]
+    pub raid_interaction_weight: f32,
 }
 
 impl Default for PredatorConfig {
@@ -833,6 +847,9 @@ impl Default for PredatorConfig {
             prey_sense_radius: DEFAULT_PREY_SENSE_RADIUS,
             pursuit_radius: default_pursuit_radius(),
             raid_radius: default_raid_radius(),
+            raid_proximity_weight: default_raid_proximity_weight(),
+            raid_hunger_weight: default_raid_hunger_weight(),
+            raid_interaction_weight: default_raid_interaction_weight(),
         }
     }
 }
@@ -865,6 +882,18 @@ fn default_pursuit_radius() -> u32 {
 /// [`PredatorConfig::raid_radius`].
 fn default_raid_radius() -> u32 {
     2
+}
+/// Default raid-roll proximity weight. See [`PredatorConfig::raid_proximity_weight`].
+fn default_raid_proximity_weight() -> f32 {
+    0.10
+}
+/// Default raid-roll hunger weight. See [`PredatorConfig::raid_hunger_weight`].
+fn default_raid_hunger_weight() -> f32 {
+    0.30
+}
+/// Default raid-roll interaction weight. See [`PredatorConfig::raid_interaction_weight`].
+fn default_raid_interaction_weight() -> f32 {
+    0.60
 }
 
 /// Hunt tuning: how a take converts to resources, the per-policy take multiples, and the pursuit
@@ -3200,6 +3229,15 @@ fn validate_predators(predators: &PredatorConfig) -> Result<(), FaunaConfigError
             value: predators.raid_radius.to_string(),
         });
     }
+    require_in_unit_range(
+        "predators.raid_proximity_weight",
+        predators.raid_proximity_weight,
+    )?;
+    require_in_unit_range("predators.raid_hunger_weight", predators.raid_hunger_weight)?;
+    require_in_unit_range(
+        "predators.raid_interaction_weight",
+        predators.raid_interaction_weight,
+    )?;
     // Every per-biome probability finite in `[0, 1]`, iterated in stable key order for a deterministic
     // error message (the `species` loop convention).
     let mut per_biome: Vec<(&String, &f32)> = predators.per_biome.iter().collect();
@@ -4190,6 +4228,21 @@ mod tests {
     fn validate_rejects_a_zero_raid_radius() {
         let err = reject(|json| json["predators"]["raid_radius"] = (0).into());
         assert_rejects_field(err, "predators.raid_radius");
+    }
+
+    /// Each raid-roll weight is a probability share: finite and within `[0, 1]`.
+    #[test]
+    fn validate_rejects_out_of_range_raid_weights() {
+        for key in [
+            "raid_proximity_weight",
+            "raid_hunger_weight",
+            "raid_interaction_weight",
+        ] {
+            let err = reject(|json| json["predators"][key] = (1.5).into());
+            assert_rejects_field(err, &format!("predators.{key}"));
+            let err = reject(|json| json["predators"][key] = (-0.1).into());
+            assert_rejects_field(err, &format!("predators.{key}"));
+        }
     }
 
     /// A `pursuit_radius` of 0 means a wild carnivore acquires no prey, so `pursue` degrades to a

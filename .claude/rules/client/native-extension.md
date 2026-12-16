@@ -221,9 +221,7 @@ whole payload to answer a boolean.
 party with nothing left to deliver.
 
 `population_to_dict` decodes the **Predators Phase 3** cohort key (appended after `fodderStore` in
-the schema): `raid_radius` ← `cohort.raidRadius()` (a plain `uint` reach, `as i64` — like `work_range`,
-NOT a Scalar), the odd-r hex distance within which an aggressive carnivore herd raids this band's
-larder. `pen_feed_upkeep` is off the wire (human food is not animal feed; see `band-readouts.md`).
+the schema): `pen_feed_upkeep` is off the wire (human food is not animal feed; see `band-readouts.md`).
 The ledger's loss terms beyond consumption include `food_spoiled` ←
 `cohort.foodSpoiled()` (`float`, `as f64`, #706, decoded beside `food_shortfall`): food that rotted
 this turn in the larder or in a caravan pack on the walk home, the "Spoiled" food-ledger row. Beside
@@ -242,8 +240,8 @@ row also carries `fodder_rate_home` (`float`) and `materials_rate_home` (`materi
 `{material_id, amount}` array, via `subsistence::material_payoffs_to_array`) — a far forage row's
 by-products arriving home per turn, 0 / empty elsewhere; the forecast reply carries the same two
 (proto 11 / 12, via `query.rs`'s `material_payoffs_to_array`). Both are consumed client-side by the band panel:
-`raid_radius` derives the "Predator nearby" Warrior alert (the DANGER itself is derived on the client
-from visible-herd telemetry, never a wire flag).
+`packs_in_sight` (`uint` as `i64`) and `pack_closing` (`bool`) — the Predators Phase 4 pair, own bands only —
+carry the "Predator nearby" Warrior alert, computed by the sim from its sighted-pack set (`battles.md`).
 
 **THE BAND'S STANDING TOWARD ITS PEOPLE'S HEART, four cohort keys** (issue #284) — `cut_off`
 (`bool`), `heart_bond` (`f64`, 0..1, a lone heart reads 1.0), `heart_last_contact_turn` (`i64`, `-1` =
