@@ -108,7 +108,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   multiplies attack and defence by `(1 + skill)` (so it scales blow damage as well as the chance to land). The army trains in
   peace toward `skill_trained` at `train_rate_per_turn` on turns no pack reaches the camp; each round adds
   `battle_gain x (1 - skill / skill_max)` to an engaged Army or Militia group, never past `skill_max`; recruits dilute the army
-  by headcount-weighted mean (`settle_headcount`); the militia's skill is band-level and only battle raises it.
+  by headcount-weighted mean (`settle_headcount`, against the soldiers the band raised); the militia's skill is band-level and only battle raises it.
   `SkillTier::of` gives raw/trained/seasoned/veteran from the three tier cuts.
 - **Front order** (`FrontOrder::StrikeHard` default / `WearThemDown`) is `LaborAllocation::front_order` (inside its `PartialEq`),
   copied onto the army group at the muster and changeable mid-battle per group by `battle_order`.
@@ -221,7 +221,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
 (`SimState::order_of_battle`, checkpoint and save; `sim_state_coverage` lists it). It is state, not config.
 
 - **Types.** `UnitId` (never 0, minted from `OrderOfBattle::next_id`), `UnitKind` (`Root` the people's box, `Guard`, `Unit`
-  a bigger-than-Squad unit, `Squad`, `WarParty`), `Unit { id, faction, parent, kind, level, band (home band), tribe, city,
+  a bigger-than-Squad unit, `Squad`, `WarParty`), `Unit { id, faction, parent, kind, level, band (home band), station, station_walk, tribe, city,
   sent, name, leader, warriors, orders, requested, march, last_battle }`, `UnitOrders { defence_share, front, pursue }`
   (always a **whole set**), and `OrderOfBattle { next_id, units, ladders, learned, battles_fought }`. `Unit.level` is
   **stored** (a ladder index; a Squad is 0), never derived from the shape. `Unit.warriors` is the **want** of a Squad
@@ -236,7 +236,19 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `sync_order_of_battle_world` is the same pass for a command or a hand-built world; every command body calls it first.
 - **Squads hold soldiers; every other unit is a container.** Each Squad has a **home band**; the soldiers a Squad
   stands are dealt from its home band's staffed Warrior row (the **levy row**, below) in unit-id order, each up to its
-  want (`squad_actuals`). `home_squads(band)` is the Squads at home on a band, which the camp musters.
+  want (`squad_actuals`). `home_squads(band)` is the Squads that band pays for (the levy row and `squad_actuals` read
+  it); `stationed_squads(band)` is the Squads standing in that band's camp (`Unit::stands_at`), which the camp musters.
+- **A station is where a Squad stands; its home is who pays.** `Unit.station: Option<BandId>` is the member band of the
+  guard's tribe whose camp the Squad defends (`None` = its home band); `Unit.station_walk: Option<StationWalk { from, to,
+  since_turn, arrives_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
+  a walking unit defends no camp. `unit_station` times a walk with `army::station_walk_turns(from, to, grid_width, wrap,
+  tiles_per_turn)` (`work_party::walk_turns` of the hex distance at `band_move_tiles_per_turn`, `0` = there at once); the
+  sync (`OrderOfBattle::advance_stations`) lands a walk when `arrives_turn <= tick`, and a unit whose station or walk
+  target left the tribe (or no longer exists) walks to the tribe's `best_home`.
+  A walking unit has a place on the map: `StationPlan::walk_position` is `min(distance, (tick - since_turn) x pace)`
+  hexes along `systems::step_toward` (a band's own step) from the `from` camp toward the `to` camp's current tile, and
+  `UnitState.x/y` reads it while `station_walk` is set; at arrival it is the station camp's tile. `unit_new` gives a new Squad the station
+  of the first soldier-holding sibling, and `grow_guard` moves the guard's station and walk onto the new `1st Squad`.
 - **Learning.** `OrderOfBattle.learned[faction]` is the biggest unit size the people has learned (a ladder index) and
   `battles_fought[faction]` the battles it has fought in. `register_battle(faction, config)` (called by
   `resolve_battles` for every faction that fought in a settled battle) counts one and learns the next size every
@@ -244,7 +256,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `min(learned, cap)` with `cap` = `army.guard_cap_tribe` (2) or `army.guard_cap_city` (3).
 - **Growth.** A guard that grows is **given a unit one size up**, never edited in place: `grow_guard` inserts a new
   parent one size up (the old guard becomes it), and a size-0 guard hands its soldiers, want and home band to a new
-  `1st Squad`. A size-0 guard that is away waits to be home before it grows.
+  `1st Squad` (with its station and walk). A size-0 guard that is away waits to be home before it grows.
 - **Levels and words** come off the faction's naming ladder (`army_config.json`, `ladders`; the id is the faction's
   start archetype's `unit_ladder`, stored in `OrderOfBattle.ladders` when the faction's root first appears). Names:
   `<tribe> tribe Guard` / `<city> City Guard` (`army.guard_word`, `army.city_word`), `<ordinal> <word>` for a unit
@@ -269,24 +281,57 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   war party, a Squad (nothing is below it) and a unit in no guard), `unit_resize <faction> <squad> <soldiers>` (sets a
   Squad's want), `unit_disband <faction> <unit>` (a non-guard unit that is not its parent's only child; a Squad's soldiers go
   back to work and its children are removed), `unit_rename`, `unit_orders`, `unit_request`, `unit_move <faction> <unit>
-  <new_parent>` (under a unit one size up in the same guard; never a guard, the root or a war party). A unit is
+  <new_parent>` (under a unit one size up in the same guard; never a guard, the root or a war party),
+  `unit_station <faction> <unit> <band>` (`UnitOrderAction::Station { unit, band }`, action `"station"`, `band_id = 3`):
+  stations every soldier-holding unit under `unit` (a Squad, a size-0 guard or any container) at a member band of the
+  guard's tribe. Per Squad: already there is unchanged; picking the band it stood at before a walk cancels the walk; else a
+  walk of `station_walk_turns` from that pre-walk band's camp begins. Refused for the root, a war party, a unit in no
+  guard, a container with no Squad under it, an away unit or a container holding one ("that unit is away; recall it
+  first."), and a band that is not a member of the tribe. `unit_march` and `unit_attack` refuse a walking unit. A unit is
   resolved among the commanding faction's own units, so another people's id reads as not yours. An away unit is
   refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request`.
   `unit_march`, `unit_recall`, `unit_attack` and `unit_victory` take a Squad or a war party ("War between peoples").
   There is no national army and no call-up.
 - **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState], sighted,
-  occupations, learning }` on `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list),
+  occupations, learning, stationWalks }` on `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list),
   **viewer-scoped** to the viewer's own faction's units in id order. `UnitState { id, parent, kind (root / guard / squad / unit /
   war_party), level, levelWord, name, leader, homeBand, hasHomeBand (Squads and guards that hold soldiers), warriors
   (soldiers actually standing, aggregated), soldiersWant (want, aggregated), tribe, hasTribe, government, ownOrders,
-  ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. `ArmyLearningState
+  ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. A soldier-holding unit also
+  carries `stationBand` (`station.unwrap_or(home)`, valid when `hasStation`), `walkingTo` (`0` = not walking) and
+  `walkTurnsLeft`; a container leaves them `0`, and `x`/`y` for a stationed unit is the station band's tile.
+  `ArmySection.stationWalks: [StationWalkState { fromBand, toBand, turns }]` lists every ordered pair of distinct member
+  bands of each guard the viewer owns, timed by `station_walk_turns`. `PopulationCohortState.stationedSoldiers` is the
+  fighting soldiers standing in that band's camp wherever their home is (own resident bands only), beside
+  `leviedSoldiers`, which stays the band's own staffed row. `ArmyLearningState
   { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder, battlesPerSize }` is
   the viewer's people's learning, a whole section on the snapshot. The two caps are levels in the viewer's ladder,
   filled from `ArmyConfig::guard_cap` (the function the guard's growth reads, so the screen and the sim cannot
   disagree). `ladder` is every word of the viewer's naming ladder (`ArmyConfig::ladder_words`, the lookup
   `level_word` uses), so the client can word a cap the people has not reached yet.
-- `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`); a camp with no Squad
-  (a band in no tribe, or a hand-built world with no tree) opens with the levers.
+- `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`, read over
+  `stationed_squads`); a camp with no Squad (a band in no tribe, or a hand-built world with no tree) opens with the levers.
+- **A camp's garrison (`battle/garrison.rs`).** What a camp fields is the fighting soldiers of every unit standing there,
+  wherever their home is: `deployment` deals each home band's fighting heads to its home Squads in unit-id order (each up
+  to its actual) and credits each share to where the Squad stands (a walking Squad counts in no camp); `force_at(camp,
+  ..)` returns the camp's `Force { parts, warriors, weapons, origin }`. Weapons come off the soldiers' HOME shelves: a
+  camp other than the home takes whole units off the front of the home's sorted weapon list for the heads it receives,
+  camps in band order, and the home camp keeps the remainder. The opening muster, the carried rounds
+  (`unit_battle.rs` opening and `fight_camp`), `resolve_battles` and the Warrior card's preview (`camp_preview` with
+  `CampKit::Garrison`) all read this one path. A band's own soldiers standing elsewhere or walking are not in its
+  `Camp.warriors` nor its in-camp workers; the camp's militia and hidden people, and belief credit, stay at the camp.
+  `settle_camp` puts the result back: the army's dead and wounded are whole people split over the homes by heads with
+  largest remainder (`Force::split_losses`, each capped at its heads) and come off those cohorts' working bracket and
+  Warrior row; the army's weapon wear is split by units over the shelves each item was drawn from
+  (`Force::strike_wear` -> `Force::wear_shares`), while the militia's strikes wear the camp's own shelf only. **Army skill
+  belongs to the home band**: `settle_raised_skill` settles each band's skill against the fighting soldiers of its own
+  Warrior row wherever they stand (home, stationed or walking), never against a camp's garrison headcount. A camp's army
+  fights at the soldier-weighted mean of its origin homes' skill (`army_skill_mix`). A band's skill is the average of all
+  the soldiers it raised, so only the soldiers who fought are taught: each origin band's level moves by the group's change
+  x `fought / raised` (`scaled_skill_change`; `fought` = its heads in the fight, `raised` = its fighting Warrior row, none
+  raised = no credit), clamped to `[0, skill_max]`, on both the pack path and the marching-unit path
+  (`credit_army_skill`). Guests neither dilute the station band nor lose their own skill, and a Squad left at home earns nothing. A march
+  from a stationed Squad sets out from the station band's tile and folds home to its home band.
 
 ## War between peoples (`army/march.rs`, `war.rs`)
 

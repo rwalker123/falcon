@@ -214,8 +214,8 @@ func _tab_states(panel: BandCityPanel) -> void:
 		at_waiting >= 0 and at_turn > at_waiting and at_history > at_turn)
 	var scrolls: Array = []
 	_collect_scrolls(panel._zones.get(BandCityPanel.ZONE_TRADE), scrolls)
-	h._assert_hud("dealings: the whole tab is ONE sanctioned scroll (%d found)" % scrolls.size(),
-		scrolls.size() == 1 and String((scrolls[0] as Node).name) == TradeZoneController.TAB_SCROLL_NAME)
+	h._assert_hud("dealings: the tab owns no scroll of its own - the page's one scroll carries it (%d found)" % scrolls.size(),
+		scrolls.is_empty())
 	h._assert_hud("dealings: …and the SHORT tier is gone (the full tier is always drawn)",
 		panel.find_child("TradeShortTier", true, false) == null
 			and panel.find_child(TradeZoneController.FULL_TIER_NAME, true, false) != null)
@@ -356,14 +356,12 @@ func _road_states(panel: BandCityPanel) -> void:
 	await h._save("dealings_road")
 	# A frame that moves only the dealings re-fills the road section in place: the waiting party's offer is
 	# withdrawn and its row goes, so the party is on the road as a row of its own.
-	var scroll := panel.find_child(TradeZoneController.TAB_SCROLL_NAME, true, false) as ScrollContainer
 	var kept: Array = _dealings().filter(func(dealing: Dictionary) -> bool:
 		return int(dealing["id"]) != OFFER_OUT and int(dealing["id"]) != REPLY_IN)
 	h._hud.update_dealings(kept)
 	await h._settle()
-	h._assert_hud("road: a party whose dealing is gone is on the road as a row of its own, in the same scroll",
-		panel.find_child(TradeZoneController.TAB_SCROLL_NAME, true, false) == scroll
-			and _road_rows(panel.find_child(HudDealingsVocab.ROAD_BLOCK_NAME, true, false)).size() == 4
+	h._assert_hud("road: a party whose dealing is gone is on the road as a row of its own",
+		_road_rows(panel.find_child(HudDealingsVocab.ROAD_BLOCK_NAME, true, false)).size() == 4
 			and _road_row(_road_rows(panel.find_child(HudDealingsVocab.ROAD_BLOCK_NAME, true, false)),
 				PARTY_WAITING) != null)
 	var waiting_row := _road_row(_road_rows(panel.find_child(HudDealingsVocab.ROAD_BLOCK_NAME, true, false)),
@@ -520,7 +518,7 @@ func _reply_states(panel: BandCityPanel) -> void:
 # ---- (a3) THE HISTORY -----------------------------------------------------------------------------------
 
 func _history_states(panel: BandCityPanel) -> void:
-	var scroll := panel.find_child(TradeZoneController.TAB_SCROLL_NAME, true, false) as ScrollContainer
+	var scroll := panel._narrow_scroll
 	# Scroll the tab to its foot, where the history sits.
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 	await h._settle()
@@ -580,16 +578,15 @@ func _history_states(panel: BandCityPanel) -> void:
 			and int(receiver_view["band"]) == 5 and receiver_view["outcome"] == HudDealingsVocab.OUTCOME_GIFT_RECEIVED
 			and TradeHistoryRoster.detail_text(receiver_view) == "got 4.0 food")
 	# A frame that moves only the history re-fills the list in place.
-	var scroll_id := scroll.get_instance_id()
 	var offset := scroll.scroll_vertical
 	var history := _history()
 	history.append(_record(HISTORY_TURN_ADDED, HOME_ENTITY, BRACK_FACTION, BRACK_ENTITY,
 		HudDealingsVocab.OUTCOME_EXCHANGED, _goods(1.0), _goods(0.0, 0.0, [_flat_hide(1.0)])))
 	h._hud.update_trade_history(history)
 	await h._settle()
-	var after := panel.find_child(TradeZoneController.TAB_SCROLL_NAME, true, false) as ScrollContainer
-	h._assert_hud("history: a history-only frame refills the list IN PLACE (same scroll, same offset, one more row)",
-		after != null and after.get_instance_id() == scroll_id and after.scroll_vertical == offset
+	var after := panel._narrow_scroll
+	h._assert_hud("history: a history-only frame redraws the page with the same offset and one more row",
+		after != null and after.scroll_vertical == offset
 			and _history_rows(panel.find_child(HudDealingsVocab.HISTORY_BLOCK_NAME, true, false)).size() == 9)
 	# Empty states: no history says so, under its head; so does an empty waiting list.
 	h._hud.update_trade_history([])

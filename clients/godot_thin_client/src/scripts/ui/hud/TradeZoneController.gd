@@ -16,10 +16,9 @@ extends RefCounted
 ## room-tracking that fed it are gone.
 ##
 ## **NOTHING EXPANDS IN PLACE.** Every list too long for a row's place -- the camps, a folded direction
-## -- opens in the LIST POPOVER, so the tab's height never depends on what the player opened. The tab owns
-## exactly ONE `ScrollContainer` (`TAB_SCROLL_NAME`), the sanctioned one in
-## `band_panel_preview._assert_scroll_only_where_sanctioned`; on a wide shell the same sections ride
-## inside the Parties list's sanctioned scroll and add none.
+## -- opens in the LIST POPOVER, so the tab's height never depends on what the player opened. The tab owns NO
+## `ScrollContainer`: the page's one scroll carries it (and on a bottom dock its rows flow as blocks across the strip's
+## columns).
 ##
 ## **THE POPOVER IS THE BAND TAB'S DISCLOSURE IDIOM** (`DisclosureController._open_popover`): a
 ## `PopupPanel` — a WINDOW, so it changes no zone's height — in `HudStyle.card_stylebox()`, anchored
@@ -42,8 +41,6 @@ const KIND_SCOPE_SEPARATOR := "|"
 ## Node names a harness finds the tab's pieces by.
 const FULL_TIER_NAME := "TradeFullTier"
 const TAB_NAME := "TradeTab"
-const TAB_SCROLL_NAME := "TradeTabScroll"
-const TAB_GUTTER_NAME := "TradeTabGutter"
 const SECTIONS_NAME := "TradeSections"
 const NETWORK_LINE_NAME := "TradeNetworkLine"
 ## The meta a row carries naming what it opens / what it shows, for a harness to drive.
@@ -144,36 +141,11 @@ func hover_card() -> TradeHoverCard:
 
 # ---- THE ZONE --------------------------------------------------------------------------------------
 
-## The tab's declared scroll viewport: the zone's whole box, floored at the parties list's own floor so
-## an unknown or tiny box never collapses the tab into a bare scrollbar. The scroll reports no minimum
-## on its axis, so this is the one number the tab contributes to the panel.
-static func tab_viewport_height(box_height: float) -> float:
-	return maxf(HudWorkVocab.PARTIES_LIST_MIN_HEIGHT, box_height)
-
-## **THE NARROW SHELL'S TAB**: one sanctioned `ScrollContainer` filling the zone, its rows in a gutter
-## the scrollbar's own width wide (reserved whether or not the bar shows, so the bar never touches a row
-## and the rows do not jump sideways when the list starts to scroll), holding the three sections.
-func build_tab(band: Dictionary, box_height: float, actions: Dictionary = {},
-		policy: Dictionary = {}) -> VBoxContainer:
-	var tab := HudWidgets.make_zone_column()
+## **THE NARROW SHELL'S TAB**: the three sections in one column, with no scroll of its own - the page's one vertical scroll
+## carries it, and the controller makes each section's rows blocks of that column (`HudWidgets.add_flow`).
+func build_tab(band: Dictionary, actions: Dictionary = {}, policy: Dictionary = {}) -> VBoxContainer:
+	var tab := _build_sections(band, actions, policy)
 	tab.name = TAB_NAME
-	var scroll := ScrollContainer.new()
-	scroll.name = TAB_SCROLL_NAME
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.custom_minimum_size = Vector2(0.0, tab_viewport_height(box_height))
-	var gutter := MarginContainer.new()
-	gutter.name = TAB_GUTTER_NAME
-	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# A scrolled child must not claim the viewport's height as its own; the width still fills.
-	gutter.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	gutter.add_theme_constant_override("margin_right",
-		int(scroll.get_v_scroll_bar().get_combined_minimum_size().x))
-	scroll.add_child(gutter)
-	gutter.add_child(_build_sections(band, actions, policy))
-	tab.add_child(scroll)
 	return tab
 
 ## **THE WIDE SHELL'S SECTION** under the Parties list -- a rule, the `Trade` head, then the same three
@@ -897,13 +869,15 @@ func _place() -> void:
 	# anchor row away (its good now nets even, its direction emptied), and a list
 	# left open under a row that no longer exists points at nothing.
 	var anchor := _anchor_row()
-	if anchor == null and _column != null and is_instance_valid(_column):
+	if anchor == null and _search_root() != null:
 		dismiss()
 		return
-	if anchor == null or _column == null or not is_instance_valid(_column) or not _column.is_inside_tree():
+	if anchor == null or not anchor.is_inside_tree():
 		return
 	_anchor_rect = anchor.get_global_rect()
-	var column := _column.get_global_rect()
+	# **THE POPOVER IS AS WIDE AS THE COLUMN ITS ROW SITS IN**, and a row is a full-width block of that column (the Band/City
+	# dock flows this content as row blocks, so there is no single column node to measure).
+	var column := _anchor_rect
 	var visible := anchor.get_viewport().get_visible_rect()
 	var chrome := _popover_chrome_height()
 	var rows := _popover_body.get_combined_minimum_size().y
@@ -952,9 +926,19 @@ func _popover_chrome_height() -> float:
 ## The row the popover hangs from — the zone's row that opens the anchored kind. Looked up afresh
 ## each placement, because every render rebuilds the zone and frees the row it was opened from.
 func _anchor_row() -> Control:
-	if _column == null or not is_instance_valid(_column):
+	var root := _search_root()
+	if root == null:
 		return null
-	return _find_opens(_column, _anchor_kind)
+	return _find_opens(root, _anchor_kind)
+
+## Where the rows live: the panel that holds this content (the dock flows it as row blocks, so no one node owns them), else
+## the column the content was built in.
+func _search_root() -> Node:
+	if _panel != null and is_instance_valid(_panel):
+		return _panel
+	if _column != null and is_instance_valid(_column):
+		return _column
+	return null
 
 func _find_opens(node: Node, kind: String) -> Control:
 	if node.has_meta(ROW_OPENS_META) and String(node.get_meta(ROW_OPENS_META)) == kind:

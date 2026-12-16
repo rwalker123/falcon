@@ -11,10 +11,11 @@
       "government": "army[0].government",
       "has_battle": true,
       "has_home_band": false,
-      "has_tribe": false,
+      "has_station": false,
+      "has_tribe": true,
       "home_band": 80,
       "id": 22,
-      "in_supply": true,
+      "in_supply": false,
       "kind": "army[0].kind",
       "last_battle_turn": 160,
       "leader": "army[0].leader",
@@ -22,11 +23,11 @@
       "level_word": "army[0].level_word",
       "morale": 107.830002,
       "name": "army[0].name",
-      "near_breaking": false,
+      "near_breaking": true,
       "orders_from": 151,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 65,
-      "pursue": false,
+      "pursue": true,
       "readiness": 100.620003,
       "readiness_word": "army[0].readiness_word",
       "requested": [
@@ -57,6 +58,7 @@
       ],
       "routed": true,
       "soldiers_want": 43,
+      "station_band": 27,
       "status": "army[0].status",
       "strength": 58,
       "strength_last_battle": 178,
@@ -64,6 +66,8 @@
       "target_name": "army[0].target_name",
       "target_unit": 61,
       "tribe": 117,
+      "walk_turns_left": 75,
+      "walking_to": 130,
       "warriors": 92,
       "wounded": 107,
       "x": 129,
@@ -80,7 +84,8 @@
       "government": "army[1].government",
       "has_battle": false,
       "has_home_band": true,
-      "has_tribe": true,
+      "has_station": true,
+      "has_tribe": false,
       "home_band": 187,
       "id": 51,
       "in_supply": false,
@@ -91,11 +96,11 @@
       "level_word": "army[1].level_word",
       "morale": 88.519997,
       "name": "army[1].name",
-      "near_breaking": false,
+      "near_breaking": true,
       "orders_from": 64,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 56,
-      "pursue": false,
+      "pursue": true,
       "readiness": 55.200001,
       "readiness_word": "army[1].readiness_word",
       "requested": [
@@ -126,6 +131,7 @@
       ],
       "routed": true,
       "soldiers_want": 68,
+      "station_band": 22,
       "status": "army[1].status",
       "strength": 187,
       "strength_last_battle": 67,
@@ -133,6 +139,8 @@
       "target_name": "army[1].target_name",
       "target_unit": 86,
       "tribe": 178,
+      "walk_turns_left": 196,
+      "walking_to": 63,
       "warriors": 105,
       "wounded": 196,
       "x": 86,
@@ -149,7 +157,8 @@
       "government": "army[2].government",
       "has_battle": false,
       "has_home_band": true,
-      "has_tribe": false,
+      "has_station": false,
+      "has_tribe": true,
       "home_band": 134,
       "id": 120,
       "in_supply": true,
@@ -160,11 +169,11 @@
       "level_word": "army[2].level_word",
       "morale": 18.58,
       "name": "army[2].name",
-      "near_breaking": true,
+      "near_breaking": false,
       "orders_from": 53,
       "own_orders": false,
       "parent": 131,
-      "pursue": false,
+      "pursue": true,
       "readiness": 78.519997,
       "readiness_word": "army[2].readiness_word",
       "requested": [
@@ -193,8 +202,9 @@
           "requested": 154
         }
       ],
-      "routed": true,
+      "routed": false,
       "soldiers_want": 101,
+      "station_band": 181,
       "status": "army[2].status",
       "strength": 172,
       "strength_last_battle": 132,
@@ -202,6 +212,8 @@
       "target_name": "army[2].target_name",
       "target_unit": 83,
       "tribe": 195,
+      "walk_turns_left": 129,
+      "walking_to": 68,
       "warriors": 182,
       "wounded": 77,
       "x": 23,
@@ -218,10 +230,11 @@
       "government": "army[3].government",
       "has_battle": false,
       "has_home_band": true,
-      "has_tribe": false,
+      "has_station": false,
+      "has_tribe": true,
       "home_band": 49,
       "id": 149,
-      "in_supply": true,
+      "in_supply": false,
       "kind": "army[3].kind",
       "last_battle_turn": 199,
       "leader": "army[3].leader",
@@ -229,11 +242,11 @@
       "level_word": "army[3].level_word",
       "morale": 43.419998,
       "name": "army[3].name",
-      "near_breaking": false,
+      "near_breaking": true,
       "orders_from": 158,
       "own_orders": true,
       "parent": 106,
-      "pursue": true,
+      "pursue": false,
       "readiness": 111.209999,
       "readiness_word": "army[3].readiness_word",
       "requested": [
@@ -264,6 +277,7 @@
       ],
       "routed": false,
       "soldiers_want": 174,
+      "station_band": 72,
       "status": "army[3].status",
       "strength": 181,
       "strength_last_battle": 141,
@@ -271,6 +285,8 @@
       "target_name": "army[3].target_name",
       "target_unit": 140,
       "tribe": 168,
+      "walk_turns_left": 42,
+      "walking_to": 153,
       "warriors": 155,
       "wounded": 62,
       "x": 28,
@@ -19041,6 +19057,7 @@
           "keeping": "populations[0].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 123,
       "storage_build_min_saved": 15.01,
       "storage_saves": [
         {
@@ -23678,6 +23695,7 @@
           "keeping": "populations[1].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 62,
       "storage_build_min_saved": 5.03,
       "storage_saves": [
         {
@@ -28422,6 +28440,7 @@
           "keeping": "populations[2].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 29,
       "storage_build_min_saved": 108.690002,
       "storage_saves": [
         {
@@ -33059,6 +33078,7 @@
           "keeping": "populations[3].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 128,
       "storage_build_min_saved": 59.790001,
       "storage_saves": [
         {
@@ -34457,6 +34477,28 @@
         }
       ],
       "faction": 7
+    }
+  ],
+  "station_walks": [
+    {
+      "from_band": 49,
+      "to_band": 60,
+      "turns": 179
+    },
+    {
+      "from_band": 126,
+      "to_band": 99,
+      "turns": 20
+    },
+    {
+      "from_band": 59,
+      "to_band": 198,
+      "turns": 41
+    },
+    {
+      "from_band": 128,
+      "to_band": 93,
+      "turns": 82
     }
   ],
   "tile_improvements": [

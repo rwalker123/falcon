@@ -5,10 +5,11 @@
 use std::collections::BTreeMap;
 
 use bevy::math::UVec2;
-use sim_runtime::{ArmyLearningState, OccupationState, UnitItemState, UnitState};
+use sim_runtime::{ArmyLearningState, OccupationState, StationWalkState, UnitItemState, UnitState};
 
 use crate::army::march::UnitSupply;
 use crate::army::requested::{requested_rows, RequestedRow};
+use crate::army::StationPlan;
 use crate::army::{
     ArmyNames, MarchPhase, OrderOfBattle, UnitId, UnitKind, GOVERNMENT_CITY, GOVERNMENT_TRIBE,
 };
@@ -86,6 +87,46 @@ pub(crate) struct ArmyInputs<'a> {
     pub tuning: &'a CombatTuning,
     /// The `war` levers: the Readiness words and the near-breaking line.
     pub war: &'a WarConfig,
+    /// The turn and the map a station walk is timed on (`army::station_walk_turns`).
+    pub station_plan: &'a StationPlan,
+}
+
+/// **Every walk a guard's Squads can take**: each ordered pair of distinct member bands of every
+/// guard the viewer owns, timed by the one `station_walk_turns` function. `members` is a tribe's
+/// member bands by tribe id.
+pub(crate) fn station_walk_states(
+    oob: &OrderOfBattle,
+    viewer: FactionId,
+    members: &BTreeMap<crate::tribe::TribeId, std::collections::BTreeSet<BandId>>,
+    plan: &StationPlan,
+) -> Vec<StationWalkState> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut rows = Vec::new();
+    for guard in oob
+        .units
+        .values()
+        .filter(|unit| unit.faction == viewer && unit.kind == UnitKind::Guard)
+    {
+        let Some(tribe) = guard.tribe.filter(|tribe| seen.insert(*tribe)) else {
+            continue;
+        };
+        let Some(bands) = members.get(&tribe) else {
+            continue;
+        };
+        for from in bands.iter().filter(|band| plan.tiles.contains_key(band)) {
+            for to in bands
+                .iter()
+                .filter(|band| *band != from && plan.tiles.contains_key(band))
+            {
+                rows.push(StationWalkState {
+                    from_band: from.0,
+                    to_band: to.0,
+                    turns: plan.turns(*from, *to),
+                });
+            }
+        }
+    }
+    rows
 }
 
 /// **The weapons each home Squad holds**: the camp's shelf dealt out as `requested_rows` deals its
@@ -217,6 +258,7 @@ pub(crate) fn unit_states(
         person,
         tuning,
         war,
+        station_plan,
     } = *inputs;
     let names = ArmyNames::new(
         config,
@@ -254,8 +296,19 @@ pub(crate) fn unit_states(
             let supply = supplies.get(&unit.id);
             let fight = in_battle.get(&unit.id);
             let reading = unit_reading(oob, unit.id, &actuals, &wounded, &held, in_battle, inputs);
+            // A soldier-holding unit stands at its station (its home when it has none), and is
+            // counted walking while a walk is under way.
+            let station = unit
+                .holds_soldiers()
+                .then(|| unit.station_or_home())
+                .flatten();
+            let walking_at = unit
+                .station_walk
+                .and_then(|walk| station_plan.walk_position(&walk));
             let at = away_at
                 .get(&unit.id)
+                .or(walking_at.as_ref())
+                .or_else(|| station.and_then(|band| camp_at.get(&band)))
                 .or_else(|| unit.band.and_then(|band| camp_at.get(&band)))
                 .copied()
                 .unwrap_or_default();
@@ -333,6 +386,14 @@ pub(crate) fn unit_states(
                 readiness: reading.readiness,
                 readiness_word: readiness_word(reading.readiness, war).to_string(),
                 near_breaking: fight.is_some_and(|f| f.morale < war.near_breaking_morale),
+                station_band: station.map_or(0, |band| band.0),
+                walking_to: unit.station_walk.map_or(0, |walk| walk.to.0),
+                walk_turns_left: unit.station_walk.map_or(0, |walk| {
+                    u32::try_from(walk.arrives_turn.saturating_sub(station_plan.tick))
+                        .unwrap_or(u32::MAX)
+                        .max(1)
+                }),
+                has_station: station.is_some(),
             }
         })
         .collect()

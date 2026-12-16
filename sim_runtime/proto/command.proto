@@ -1027,10 +1027,10 @@ message WarriorSettingsCommand {
 // move a unit. `action` names the verb; the other fields are the ones that verb reads.
 message UnitOrderCommand {
   uint32 faction_id = 1;
-  // "new", "resize", "disband", "rename", "orders", "request", "move", "march", "attack", "recall",
+  // "new", "resize", "disband", "rename", "orders", "request", "move", "station", "march", "attack", "recall",
   // "victory" or "war_party".
   string action = 2;
-  // war_party: the band whose militia gives the people.
+  // war_party: the band whose militia gives the people. station: the band the unit is stationed at.
   uint64 band_id = 3;
   // new (the parent the new unit goes under), resize, disband, rename, orders, request, move: the unit
   // acted on.

@@ -42,7 +42,7 @@ use sim_runtime::{
 
 use sim_runtime::{
     ArmyLearningState, BattleState, BorderOverrideState, OccupationState, SightedArmyState,
-    StandingLinkState, TradeRecordState, TreatyState, UnitState,
+    StandingLinkState, StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -1204,6 +1204,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1302,6 +1303,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1395,6 +1397,7 @@ mod tests {
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
             army_learning: ArmyLearningState::default(),
+            station_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1535,6 +1538,7 @@ mod tests {
         };
         population_state(PopulationStateInputs {
             camp_orders: None,
+            garrison: None,
             levy_government: String::new(),
             chief_proposals: Vec::new(),
             spoilage: Default::default(),

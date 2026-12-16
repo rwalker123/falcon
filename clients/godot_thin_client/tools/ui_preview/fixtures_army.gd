@@ -33,7 +33,10 @@ static func _item(item: String, requested: int, has: int, is_default: bool) -> D
 static func _unit(id: int, parent: int, kind: String, level: int, word: String, unit_name: String,
 		leader: String, warriors: int, own_orders: bool, orders_from: int, requested: Array) -> Dictionary:
 	var is_squad := kind == KIND_SQUAD
+	# A unit that holds soldiers itself stands at its home band until told otherwise; a container leaves the keys 0.
+	var stands := is_squad or (kind == KIND_GUARD and level == 0)
 	return {
+		"station_band": BAND_ID if stands else 0, "has_station": stands, "walking_to": 0, "walk_turns_left": 0,
 		"id": id, "parent": parent, "kind": kind, "level": level, "level_word": word, "name": unit_name,
 		"leader": leader, "home_band": BAND_ID if is_squad else 0, "has_home_band": is_squad,
 		"soldiers_want": warriors if is_squad else 0, "tribe": TRIBE_ID if kind == KIND_GUARD else 0,

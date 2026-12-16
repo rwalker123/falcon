@@ -1303,6 +1303,7 @@ fn create_populations<'a>(
                     spareWorkers: cohort.spare_workers,
                     campStrength: cohort.camp_strength,
                     guardStrength: cohort.guard_strength,
+                    stationedSoldiers: cohort.stationed_soldiers,
                 },
             )
         })
@@ -2028,6 +2029,7 @@ fn decode_population(
         spare_workers: cohort.spareWorkers(),
         camp_strength: cohort.campStrength(),
         guard_strength: cohort.guardStrength(),
+        stationed_soldiers: cohort.stationedSoldiers(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

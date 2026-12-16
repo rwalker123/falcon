@@ -495,6 +495,23 @@ static func role_card_stylebox() -> StyleBoxFlat:
 	sb.content_margin_bottom = ROLE_CARD_PADDING
 	return sb
 
+## **ONE PIECE OF A BOX THAT RUNS PAST A COLUMN'S END.** The bottom dock flows a box's content column-major, so the box is
+## drawn as a run of pieces, one per block. Every piece wears the box's side borders; only the FIRST has the top border and
+## top corners and only the LAST has the bottom border and bottom corners, so a box that continues in the next column reads
+## as the same box. A piece's vertical padding is kept only on the edge that has a border, so two pieces in one column abut
+## with no seam. `base` is the box's own stylebox (`role_card_stylebox`, `readout_stylebox`, ...) and is never mutated.
+static func piece_stylebox(base: StyleBoxFlat, is_first: bool, is_last: bool) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = base.duplicate()
+	sb.border_width_top = base.border_width_top if is_first else 0
+	sb.border_width_bottom = base.border_width_bottom if is_last else 0
+	sb.corner_radius_top_left = base.corner_radius_top_left if is_first else 0
+	sb.corner_radius_top_right = base.corner_radius_top_right if is_first else 0
+	sb.corner_radius_bottom_left = base.corner_radius_bottom_left if is_last else 0
+	sb.corner_radius_bottom_right = base.corner_radius_bottom_right if is_last else 0
+	sb.content_margin_top = base.content_margin_top if is_first else 0.0
+	sb.content_margin_bottom = base.content_margin_bottom if is_last else 0.0
+	return sb
+
 ## The IDLE CARD under the People block: the role card's chrome (bordered, rounded) in the WARN amber
 ## the idle segment wears, over a ground wash tinted a little toward that amber.
 const IDLE_CARD_PADDING := 8

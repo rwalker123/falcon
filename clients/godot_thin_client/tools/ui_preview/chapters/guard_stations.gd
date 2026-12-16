@@ -1,0 +1,226 @@
+extends RefCounted
+
+## **STATIONING A GUARD'S UNITS AT A MEMBER BAND** (#983, `docs/prototypes/guard_stations/`): the order-of-battle full view
+## says where each box stands (`at <band>`, amber `→ <band>` while it walks, `<n> bands` for a container spread out), the
+## detail column's **Stationed at** row carries **Station…**, and the chooser lists the tribe's bands with what holds them,
+## the walk in turns, a greyed band every unit already stands at, and an amber line for each band the move would leave
+## with only its militia. The tribe page's Guard and Defence boxes are asserted in `tribe_panel.gd`.
+##
+## One chapter of the `ui_preview` state walk, appended after the order-of-battle chapters so no earlier frame moves.
+## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
+## `station_walks`, and the cohort's `militia`).
+
+const EXPECTED_CHECKPOINTS := 29
+
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+
+const TRIBE := 3
+const GUARD := 2
+const PLATOON_ONE := 20
+const PLATOON_TWO := 21
+const SQUAD_ONE := 30
+const SQUAD_TWO := 31
+const SQUAD_THREE := 32
+const SQUAD_FOUR := 33
+const SQUAD_FIVE := 34
+const RUSHFORD := 7
+const MILLSTONE := 8
+const DUSKMERE := 9
+const ASHBY := 10
+const BANDS := [
+	{"name": "Rushford", "band_id": RUSHFORD, "militia": 8},
+	{"name": "Millstone", "band_id": MILLSTONE, "militia": 6},
+	{"name": "Duskmere", "band_id": DUSKMERE, "militia": 6},
+	{"name": "Ashby", "band_id": ASHBY, "militia": 4},
+]
+## The walk between two bands, as the prototype spells it: 1 + (|a - b| mod 3) turns.
+const WALK_BASE := 1
+const WALK_MOD := 3
+const FIVE_WALKS := 1
+
+var h
+var sent: Array = []
+
+func run(harness) -> void:
+	h = harness
+	h._hud.unit_order_requested.connect(func(payload: Dictionary) -> void: sent.append(payload))
+	var oob = h._hud.order_of_battle()
+	_feed()
+	await _view(oob)
+	await _detail(oob)
+	await _chooser(oob)
+	oob.close()
+	h._hud.update_army([])
+	h._hud.update_station_walks([])
+	h._hud.update_band_alerts([])
+	await h._settle()
+
+func _feed() -> void:
+	var bands: Array = []
+	for spec in BANDS:
+		var band := BandFx.band_fixture()
+		band.merge({"name": spec["name"], "id": spec["name"], "band_id": spec["band_id"], "entity": 9000 + int(spec["band_id"]),
+			"tribe_id": TRIBE, "tribe_name": "Rushford people", "militia": spec["militia"], "stationed_soldiers": 0}, true)
+		bands.append(band)
+	h._hud.update_band_alerts(bands)
+	h._hud.update_army(_units())
+	h._hud.update_army_learning(ArmyFx.learning())
+	var walks: Array = []
+	for spec_from in BANDS:
+		for spec_to in BANDS:
+			var from_id := int(spec_from["band_id"])
+			var to_id := int(spec_to["band_id"])
+			if from_id != to_id:
+				walks.append({"from_band": from_id, "to_band": to_id, "turns": WALK_BASE + absi(from_id - to_id) % WALK_MOD})
+	h._hud.update_station_walks(walks)
+
+func _squad(id: int, parent: int, ordinal: String, soldiers: int, at: int) -> Dictionary:
+	var squad: Dictionary = ArmyFx._unit(id, parent, "squad", 0, "Squad", ordinal + " Squad", "", soldiers, false, GUARD, [])
+	squad["home_band"] = at
+	squad["station_band"] = at
+	return squad
+
+func _units() -> Array:
+	var guard: Dictionary = ArmyFx._unit(GUARD, ArmyFx.ROOT, "guard", 2, "Hundred", "Rushford tribe Guard", "", 39, true, GUARD, [])
+	guard["tribe"] = TRIBE
+	var units: Array = [ArmyFx._root(39, []), guard,
+		ArmyFx._unit(PLATOON_ONE, GUARD, "unit", 1, "Platoon", "1st Platoon", "", 26, false, GUARD, []),
+		ArmyFx._unit(PLATOON_TWO, GUARD, "unit", 1, "Platoon", "2nd Platoon", "", 13, false, GUARD, []),
+		_squad(SQUAD_ONE, PLATOON_ONE, "1st", 10, RUSHFORD),
+		_squad(SQUAD_TWO, PLATOON_ONE, "2nd", 8, RUSHFORD),
+		_squad(SQUAD_THREE, PLATOON_ONE, "3rd", 8, MILLSTONE),
+		_squad(SQUAD_FOUR, PLATOON_TWO, "4th", 7, DUSKMERE),
+		_squad(SQUAD_FIVE, PLATOON_TWO, "5th", 6, RUSHFORD)]
+	var walker: Dictionary = units[units.size() - 1]
+	walker["walking_to"] = DUSKMERE
+	walker["walk_turns_left"] = FIVE_WALKS
+	return units
+
+func _label_in(root: Node, node_name: String) -> String:
+	var label := root.find_child(node_name, true, false) as Label
+	return label.text if label != null else ""
+
+## The full view: a box walking, a container standing at two bands.
+func _view(oob) -> void:
+	oob.open_view(PLATOON_ONE)
+	await h._settle()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	var walker := view.find_child("Unit_%d" % SQUAD_FIVE, true, false)
+	h._assert_hud("stations: a walking Squad's box reads `→ Duskmere` in amber (got '%s')" % _label_in(walker, "Where"),
+		_label_in(walker, "Where") == "→ Duskmere")
+	var where := walker.find_child("Where", true, false) as Label
+	h._assert_hud("stations: …and in the warning ink", where.get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("stations: a Squad that stands reads `at Rushford`",
+		_label_in(view.find_child("Unit_%d" % SQUAD_ONE, true, false), "Where") == "at Rushford")
+	h._assert_hud("stations: a container whose units stand at two bands reads `2 bands`",
+		_label_in(view.find_child("Unit_%d" % PLATOON_ONE, true, false), "Where") == "2 bands")
+	h._assert_hud("stations: a container whose units end at one band reads `at Duskmere`",
+		_label_in(view.find_child("Unit_%d" % PLATOON_TWO, true, false), "Where") == "at Duskmere")
+	var figure := view.find_child("FigureValue_walking", true, false) as Label
+	h._assert_hud("stations: the top bar counts the units walking to a new station, amber (got '%s')" % (figure.text if figure != null else "none"),
+		figure != null and figure.text == "1" and figure.get_theme_color("font_color") == HudStyle.WARN
+		and _label_in(view, "FigureCaption_walking") == "walking to a new station")
+	await h._save("stations_view")
+
+## The detail column: the row for a container, then for a walking Squad.
+func _detail(oob) -> void:
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("stations: a container's Stationed at row reads `2 bands` with a Station… button",
+		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "2 bands" and view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) != null)
+	oob.select_unit(PLATOON_TWO)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("stations: a container with a walker says `1 unit under it walking to a new station.` (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
+		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "1 unit under it walking to a new station.")
+	oob.select_unit(SQUAD_FIVE)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("stations: a walking Squad stays where it stands until it arrives (got '%s')" % _label_in(view, HudArmyVocab.STATION_AT_NAME),
+		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Rushford")
+	var line := _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME)
+	h._assert_hud("stations: and its amber line names the band and the turns (got '%s')" % line,
+		line == "Walking to Duskmere · arrives in 1 turn. It defends no band on the way.")
+	await h._save("stations_detail_walking")
+	var tile_rows: Array = oob.armies_at(0, 0)
+	h._assert_hud("stations: the tile card's row for a hex holding a walker names where it is bound (got '%s')" % [tile_rows[0].get("status", "") if not tile_rows.is_empty() else "none"],
+		not tile_rows.is_empty() and String(tile_rows[0].get("status", "")) == "Walking to Duskmere · 1 turn")
+	h._assert_hud("stations: the people's box and a war party are never offered the command",
+		not ArmyStation.offers_station(oob.units(), oob.units()[0])
+		and not ArmyStation.offers_station(oob.units(), {"id": 99, "kind": "war_party"}))
+
+## Station…: the chooser, a greyed band, a band left bare, and the order it sends.
+func _chooser(oob) -> void:
+	oob.select_unit(SQUAD_THREE)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	(view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("stations: Station… opens the chooser in the detail column",
+		view.detail().find_child("Chooser", true, false) != null)
+	var here := view.find_child(HudArmyVocab.STATION_ROW_NODE_FORMAT % MILLSTONE, true, false) as Button
+	h._assert_hud("stations: the band it already stands at is greyed and cannot be picked", here != null and here.disabled)
+	var rows := view.find_children("StationBand_*", "Button", true, false)
+	h._assert_hud("stations: one row per member band (%d)" % rows.size(), rows.size() == BANDS.size())
+	var go := view.find_child(HudArmyVocab.STATION_GO_NAME, true, false) as Button
+	h._assert_hud("stations: Go reads `Pick a band` and is off until a band is picked", go.text == "Pick a band" and go.disabled)
+	h._assert_hud("stations: Rushford shows the soldiers standing there beside its militia",
+		_row_text(view, RUSHFORD).contains("18 soldiers · 8 militia"))
+	h._assert_hud("stations: a band's row reads the longest walk there in turns (got '%s')" % _row_text(view, RUSHFORD),
+		_row_text(view, RUSHFORD).contains("2 turns' walk"))
+	h._assert_hud("stations: a band holding no soldiers shows its militia alone (got '%s')" % _row_text(view, ASHBY),
+		_row_text(view, ASHBY).contains("4 militia") and not _row_text(view, ASHBY).contains("soldiers"))
+	await h._save("stations_chooser")
+	(view.find_child(HudArmyVocab.STATION_ROW_NODE_FORMAT % RUSHFORD, true, false) as Button).pressed.emit()
+	await h._settle()
+	view = oob.view_node()
+	var bare := view.find_child("StationBare", true, false) as Label
+	h._assert_hud("stations: leaving Millstone with only its militia says so in amber (got '%s')" % (bare.text if bare != null else "none"),
+		bare != null and bare.text == "Millstone keeps only its 6 militia.")
+	go = view.find_child(HudArmyVocab.STATION_GO_NAME, true, false) as Button
+	h._assert_hud("stations: Go names the unit and the band (got '%s')" % go.text,
+		go.text == "Station 3rd Squad at Rushford" and not go.disabled)
+	await h._save("stations_chooser_picked")
+	sent.clear()
+	go.pressed.emit()
+	await h._settle()
+	h._assert_hud("stations: Go sends `unit_station 0 <unit> <band>`",
+		sent.size() == 1 and String(MAIN_SCRIPT.format_unit_order(sent[0]).get("line", "")) == "unit_station 0 %d %d" % [SQUAD_THREE, RUSHFORD])
+	h._assert_hud("stations: and closes the chooser", oob.chooser().is_empty())
+	(oob.view_node().find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("stations: the chooser opens again", not oob.chooser().is_empty())
+	oob.escape()
+	await h._settle()
+	h._assert_hud("stations: Esc puts the chooser away and leaves the view open", oob.chooser().is_empty() and oob.is_open())
+	h._assert_hud("stations: station_walks rows answer the walk between two bands",
+		ArmyStation.walk_turns([{"from_band": 1, "to_band": 2, "turns": 3}], 1, 2) == 3)
+	await _walking_chooser(oob)
+
+## The chooser for a unit already walking Rushford -> Duskmere: the sim walks it from the band it set out from, so every
+## row is timed from Rushford and Rushford itself is the turn-back.
+func _walking_chooser(oob) -> void:
+	oob.select_unit(SQUAD_FIVE)
+	await h._settle()
+	(oob.view_node().find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("stations: a walking unit's set-out band reads `turns back` (got '%s')" % _row_text(view, RUSHFORD),
+		_row_text(view, RUSHFORD).contains(HudArmyVocab.STATION_WALK_BACK))
+	h._assert_hud("stations: another band is timed from the set-out band, 1 turn from Rushford to Ashby, not 2 from Duskmere (got '%s')" % _row_text(view, ASHBY),
+		_row_text(view, ASHBY).contains(HudArmyVocab.STATION_WALK_ONE))
+	h._assert_hud("stations: the band it is walking to keeps `stationed here` (got '%s')" % _row_text(view, DUSKMERE),
+		_row_text(view, DUSKMERE).contains(HudArmyVocab.STATION_HERE))
+	await h._save("stations_chooser_walking")
+	oob.escape()
+	await h._settle()
+
+func _row_text(view: Node, band_id: int) -> String:
+	var row := view.find_child("StationRowBox_%d" % band_id, true, false)
+	var parts: Array[String] = []
+	for label in row.find_children("*", "Label", true, false):
+		parts.append((label as Label).text)
+	return " | ".join(parts)

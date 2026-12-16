@@ -24,8 +24,9 @@ paths:
 
 | Script | Purpose |
 |--------|---------|
-| `ui/hud/BandPanelController.gd` | `RefCounted` controller (HUD decomposition Phase 2d, `docs/plan_hud_decomposition.md`) owning the **BAND/CITY PANEL's whole render path** — the last big mass to leave `Hud.gd`. It holds the panel HANDLE (`_panel`), the three public **zone builders** `build_band_zone` / `build_work_zone` / `build_parties_zone` and everything under them (the band zone's vitals/PEOPLE/food-outlook/WORKFORCE + role cards; the work zone's four collapsible sections, site rows, pool lines, inspector strip and source models; the parties zone's rows and inspector strip; and the **BAND VERBS** — their registration on the action bar, their `enabled` predicate, the one dispatch and the verb sheets' form builders, see "THE BAND VERBS"), the panel's **cycler + snapshot refresh** (`render_band` / `refresh_snapshot` / `rerender` / `cycle_band` / `focus_band` / `select_expedition` / `focus_labor_source` / `confirm_recall_expedition` / `_push_zone_badges`), and the **zone state that survives a snapshot** — `_collapsed_sections` / `_work_sort` / `_work_open_key` / `_work_policy_open` / `_roster_expanded` / `_work_zone_host` / `_work_zone_band` / `_band_zone_tier` / `_party_open_key` / `_send_expedition_count` — ~1,580 lines, 72 moved functions. **`_band_zone_tier` is why the band and work halves are ONE controller**: it is a bare `int` written by `build_band_zone` and read by `_on_zones_resized`, so splitting them would have straddled it. Hud holds it as `_bandpanel`, constructed in `_ready` after `_disclosures` (the vitals row wires its carets through it). **THE PANEL HANDLE IS PRIVATE** — the two non-moving `HudLayer` readers (`_refresh_disclosure_hosts`, `_render_occupant_drawer`) only ever asked "is a panel injected?", so they ask **`has_panel()`** instead of holding the node. **The injection surface is TWO Callables** (it was nine, then six; the three detail-line ones went with `BandDetailLines`, and the four send-expedition/quarry targeting ones went with `TargetingController`), each retained on HudLayer by the "an injection you still have to hold is relocated, not eliminated" test: `_emit_assign_labor` (owns the `assign_labor_requested` emit + optimistic pending write, so `assign_labor` stays INDIRECT) · `_herd_label_for_id`. Each is reached through a **typed adapter**. The band verbs' picks and sends (`begin_move_band` / `begin_verb_pick` / `send_expedition_to` / `begin_pick_quarry` / `disarm_verb_picks` / `is_expedition_quarry`) go through a typed **`TargetingController`** collaborator, not Callables. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_band_labor` / `_compose` model instances BY REFERENCE, `_selectioncard` (roster lookup + map pinning, for the cycler / labor-source / party jump routing, **plus `selected_terrain_label()`** — the one selection read the vitals rows need), `_disclosures` for `wire_label` ONLY, **`_banddetail` (a typed `BandDetailLines` ref — the vitals label and the parties inspector strip render through it; the three `*_fn` members `_unit_summary_lines_fn` / `_expedition_summary_lines_fn` / `_expedition_row_tooltip_fn` and their adapter wrappers are DELETED, the tooltip being a static `DetailFormat.expedition_row_tooltip` call now)**, and the HUD CanvasLayer as the **host** it `add_child`s its `ConfirmationDialog` into (a `RefCounted` cannot parent — the `TurnOrbController` pattern). **Every signal it emits is RELAYED by HudLayer** (the controller never emits a HudLayer signal), among them `cancel_order_requested` · `send_denial_raid_requested` · `send_trade_expedition_requested` · `recall_expedition_requested` · **`split_band_requested`** · `alert_focus_requested` · `roster_occupant_selected`. **`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band` MUST stay callable on the HUD node** — `Main._wire_band_city_panel` probes all three with `has_method` and binds the latter two to `BandCityPanel`'s `cycle_requested` / `subject_activated`, and a failed probe fails SILENTLY — so HudLayer keeps them as thin delegators. **`_build_allocation_panel` does NOT live on this controller**: it writes the drawer's `%AllocationPanel` node, so it stays with the drawer render dispatch (it moved to `SubjectDrawerController` with that dispatch in Phase 2c-3, still a thin function stacking this controller's three public zone builders; its two siblings on that host, `_build_band_move_actions` / `_build_expedition_panel`, are branches of `_render_occupant_drawer` and travelled with it for the same reason). Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`SelectionCardController`/`DrawerComposeController` convention. Behaviour identical to the old inlined band-panel code |
-| `ui/BandCityPanel.gd` / `.tscn` | The dockable **Band/City command center** CanvasLayer — persistent whenever ≥1 player band exists, dockable to any of the 4 edges (default left, persisted to `user://band_city_dock.cfg`) + collapse-to-rail (the rail runs along the dock's PLENTIFUL axis — stacked on L/R, one line with the restore toggle right-justified on T/B — and `COLLAPSED_SIZE` is a FLOOR on the strip it reserves, not an answer; see "The collapsed rail runs along the dock's plentiful axis"). Header (stage glyph/name/label + the band's hex coordinates + `◀ n/N ▶` cycler + 2×2 dock chooser + collapse) plus an **ACTION REGISTRY** — a registration seam (`register_action` / `action_invoked`) holding every verb the panel offers, the `⚒` included, rendered on its own BAR row under the header on a vertical dock, on the SUBJECT ROW itself on a horizontal one and on the COLLAPSED RAIL in either, taking zero height wherever it is not the live mount; see "The action registry is ONE list with THREE mount points" — body hosts **AN ORDERED LIST OF NAMED ZONES AT A FIXED CROSS-AXIS SIZE**, declared by the SUBJECT via **`set_zone_layout(specs)`** and filled by **`set_zones(contents)`** (keys `&"band"`/`&"work"`/`&"knowledge"`/`&"parties"`; the panel OWNS and frees them, and frees a content handed in for a zone the layout does not declare). A band declares three, the faction page four — see "THE BODY IS AN ORDERED LIST OF ZONES". Two shells, chosen by the panel's own **WIDTH** (`wide_shell_min_width()` — never a dock-edge test, so a resizable dock needs no special case). **That threshold is DERIVED FROM THE LIVE ZONE LIST, never hand-picked and never a fixed set of terms**: it sums each declared zone's flank (an EXPANDING zone contributing `ZONE_WORK_MIN_WIDTH`, the one readable board column the test exists to protect) plus **one `RAIL_SEPARATOR_SPAN` per GAP** plus `PANEL_CHROME_H` — so a band's three come to 380 + 380 + 354 + 2×25 + 26 = **1190** and the faction page's four to 380 + 380 + 354 + 354 + 3×25 + 26 = **1569**. **It is therefore PER-SUBJECT**: on a window between the two the faction page correctly tabs while a band's page stays abreast, which is also why `set_zone_layout` is called BEFORE the zone contents are built. `ZONE_WORK_MIN_WIDTH` (380) MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` — one readable board column — exactly as `ZONE_WORK_MAX_WIDTH` (1520) mirrors `WORK_COLUMN_MIN_WIDTH × WORK_MAX_COLUMNS`; the two are a PAIR with Hud's column consts and move with them. The chrome term is load-bearing because the threshold is tested against the panel's OUTER `_panel_extent().x` while the zones live in `_interior_size()`. It shipped hand-picked at **900**, which broke the whole 900–1055 band (the derived threshold was 1056 then, before the flanks widened): the work zone came out 224px, Hud clamped to one column, its labels clipped — and the NARROW shell would have given the board the full 874px, so flipping wide early made it ~4× narrower, degrading the thing the wide shell exists to improve. `PANEL_CHROME_H` is a `const`; `_wide_separator_span()` and `_fixed_zone_span()` are FUNCTIONS over `_zone_layout`, shared by `wide_shell_min_width()`, `_card_width()`, `_affordable_work_columns()` and `zone_size()` so none of them can disagree about how much width the chrome eats. (`WIDE_SEPARATOR_SPAN`, the `const` that hard-wired TWO gaps, is deleted — it was the one term a fourth column could not have been added around.) **wide** (in practice T/B) = every declared zone side by side, the flanks fixed at `ZONE_BAND_WIDTH` (380) / `ZONE_PARTY_WIDTH` (354, its own measured value — see "The wide shell's flanks and the side dock's width are independent") / `ZONE_KNOWLEDGE_WIDTH` (the same 354, taking the same floor for the same rule), work EXPAND_FILL, `LINE_SOFT` hairlines in every gap, no tab bar; **narrow** (in practice L/R) = the subject's own tab bar under the header + exactly one zone beneath it (active tab = SIGNAL ink + a 2px SIGNAL underline, badges via `set_tab_badge(zone, text, hot)`, selection persisted as `CONFIG_KEY_TAB`). **The cross-axis size is FIXED** — `PANEL_WIDTH` 440 (L/R) / `_horizontal_panel_height()` = the body budget (`PANEL_HEIGHT_WIDE` 418 at one band column, `PANEL_HEIGHT_WIDE_TWO_COLUMN` 335 at two, the `maxf` making 418 the live answer at both) **plus the active shell's own chrome** (`_shell_chrome_height()`: 0 wide, the tab bar narrow), clamped to `MAX_WIDE_HEIGHT_FRACTION` of the window (T/B) — see "The strip's height is 418 at ONE band column and 335 at two" — so `current_reservation_size()` changes ONLY on dock/collapse/hide/viewport-resize and a content edit can no longer re-emit `reservation_changed` → `MapView.set_reserved_inset` → cache invalidation (the map flicker on every `+` press). **TWO sanctioned `ScrollContainer`s exist in the panel — the PARTIES list and the BAND zone** — and the harness asserts both halves for each: that it exists, and that no OTHER zone has grown one (`_assert_scroll_only_where_sanctioned`, a table of `(node name, owning zone)` pairs, so a scroll under the wrong zone still fails). Everything else is no-scroll by design; the work zone pages itself against **`work_zone_size()`** — a named reader of the KEYED **`zone_size(zone)`**, which is one answer with one parameter rather than a named accessor per zone that a fourth zone would have to add a fifth of — the zone's interior after chrome — e.g. 414×1107 in a 440 L dock, 789×300 in a 1920 bottom dock with the chrome rail sharing that row — and re-pages on the **`zones_resized`** signal). **Zone hosts are plain `Control`s, not containers**, so an over-wide zone content cannot push the card past its fixed cross-axis size; `clip_contents` keeps overflow inside its own zone. Reserves its edge via `reservation_changed(edge, size)` → `Main._apply_reservation(&"band_panel", …)`, which since issue #377 fans a HORIZONTAL dock's reservation to the map at 0 (the card floats over live map) and a TOP dock's to the HUD at 0 as well (its readouts belong beside the card, not below the strip). On a **BOTTOM** dock the strip also carries **a trailing CHROME RAIL** the HUD parks its stacked bottom-bar chrome into (`rail_slot_host` / `set_rail_width`, issue #324) — a SIBLING of the card, not a cell of its row, and bottom-only since #377 (a top dock never displaces `BottomBar`, so its chrome stays home). See "Band/City dockable panel". See "Band/City dockable panel" + `docs/plan_band_city_dock.md` |
+| `ui/hud/BandPanelController.gd` | `RefCounted` controller (HUD decomposition Phase 2d, `docs/plan_hud_decomposition.md`) owning the **BAND/CITY PANEL's whole render path** — the last big mass to leave `Hud.gd`. It holds the panel HANDLE (`_panel`), the three public **zone builders** `build_band_zone` / `build_work_zone` / `build_parties_zone` and everything under them (the band zone's vitals/PEOPLE/food-outlook/WORKFORCE + role cards; the work zone's four collapsible sections, site rows, pool lines, inspector strip and source models; the parties zone's rows and inspector strip; and the **BAND VERBS** — their registration on the action bar, their `enabled` predicate, the one dispatch and the verb sheets' form builders, see "THE BAND VERBS"), the panel's **cycler + snapshot refresh** (`render_band` / `refresh_snapshot` / `rerender` / `cycle_band` / `focus_band` / `select_expedition` / `focus_labor_source` / `confirm_recall_expedition` / `_push_zone_badges`), and the **zone state that survives a snapshot** — `_collapsed_sections` / `_work_sort` / `_work_open_key` / `_work_policy_open` / `_work_zone_host` / `_work_zone_band` / `_party_open_key` / `_send_expedition_count` — ~1,580 lines, 72 moved functions. Hud holds it as `_bandpanel`, constructed in `_ready` after `_disclosures` (the vitals row wires its carets through it). **THE PANEL HANDLE IS PRIVATE** — the two non-moving `HudLayer` readers (`_refresh_disclosure_hosts`, `_render_occupant_drawer`) only ever asked "is a panel injected?", so they ask **`has_panel()`** instead of holding the node. **The injection surface is TWO Callables** (it was nine, then six; the three detail-line ones went with `BandDetailLines`, and the four send-expedition/quarry targeting ones went with `TargetingController`), each retained on HudLayer by the "an injection you still have to hold is relocated, not eliminated" test: `_emit_assign_labor` (owns the `assign_labor_requested` emit + optimistic pending write, so `assign_labor` stays INDIRECT) · `_herd_label_for_id`. Each is reached through a **typed adapter**. The band verbs' picks and sends (`begin_move_band` / `begin_verb_pick` / `send_expedition_to` / `begin_pick_quarry` / `disarm_verb_picks` / `is_expedition_quarry`) go through a typed **`TargetingController`** collaborator, not Callables. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_band_labor` / `_compose` model instances BY REFERENCE, `_selectioncard` (roster lookup + map pinning, for the cycler / labor-source / party jump routing, **plus `selected_terrain_label()`** — the one selection read the vitals rows need), `_disclosures` for `wire_label` ONLY, **`_banddetail` (a typed `BandDetailLines` ref — the vitals label and the parties inspector strip render through it; the three `*_fn` members `_unit_summary_lines_fn` / `_expedition_summary_lines_fn` / `_expedition_row_tooltip_fn` and their adapter wrappers are DELETED, the tooltip being a static `DetailFormat.expedition_row_tooltip` call now)**, and the HUD CanvasLayer as the **host** it `add_child`s its `ConfirmationDialog` into (a `RefCounted` cannot parent — the `TurnOrbController` pattern). **Every signal it emits is RELAYED by HudLayer** (the controller never emits a HudLayer signal), among them `cancel_order_requested` · `send_denial_raid_requested` · `send_trade_expedition_requested` · `recall_expedition_requested` · **`split_band_requested`** · `alert_focus_requested` · `roster_occupant_selected`. **`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band` MUST stay callable on the HUD node** — `Main._wire_band_city_panel` probes all three with `has_method` and binds the latter two to `BandCityPanel`'s `cycle_requested` / `subject_activated`, and a failed probe fails SILENTLY — so HudLayer keeps them as thin delegators. **`_build_allocation_panel` does NOT live on this controller**: it writes the drawer's `%AllocationPanel` node, so it stays with the drawer render dispatch (it moved to `SubjectDrawerController` with that dispatch in Phase 2c-3, still a thin function stacking this controller's three public zone builders; its two siblings on that host, `_build_band_move_actions` / `_build_expedition_panel`, are branches of `_render_occupant_drawer` and travelled with it for the same reason). Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`SelectionCardController`/`DrawerComposeController` convention. Behaviour identical to the old inlined band-panel code |
+| `ui/BandCityPanel.gd` / `.tscn` | The dockable **Band/City command center** CanvasLayer — persistent whenever ≥1 player band exists, dockable to any of the 4 edges (default left, persisted to `user://band_city_dock.cfg`) + collapse-to-rail (the rail runs along the dock's PLENTIFUL axis — stacked on L/R, one line with the restore toggle right-justified on T/B — and `COLLAPSED_SIZE` is a FLOOR on the strip it reserves, not an answer; see "The collapsed rail runs along the dock's plentiful axis"). Header (stage glyph/name/label + the band's hex coordinates + `◀ n/N ▶` cycler + 2×2 dock chooser + collapse) plus an **ACTION REGISTRY** — a registration seam (`register_action` / `action_invoked`) holding every verb the panel offers, the `⚒` included, rendered on its own BAR row under the header on a vertical dock, on the SUBJECT ROW itself on a horizontal one and on the COLLAPSED RAIL in either, taking zero height wherever it is not the live mount; see "The action registry is ONE list with THREE mount points" — body hosts **AN ORDERED LIST OF NAMED ZONES AT A FIXED CROSS-AXIS SIZE**, declared by the SUBJECT via **`set_zone_layout(specs)`** and filled by **`set_zones(contents)`** (keys `&"band"`/`&"work"`/`&"knowledge"`/`&"parties"`; the panel OWNS and frees them, and frees a content handed in for a zone the layout does not declare). A band declares three, the faction page four — see "THE BODY IS AN ORDERED LIST OF ZONES". Two shells, chosen by the panel's own **WIDTH** (`wide_shell_min_width()` — never a dock-edge test, so a resizable dock needs no special case). **That threshold is DERIVED FROM THE LIVE ZONE LIST, never hand-picked and never a fixed set of terms**: it sums each declared zone's flank (an EXPANDING zone contributing `ZONE_WORK_MIN_WIDTH`, the one readable board column the test exists to protect) plus **one `RAIL_SEPARATOR_SPAN` per GAP** plus `PANEL_CHROME_H` — so a band's three come to 380 + 380 + 354 + 2×25 + 26 = **1190** and the faction page's four to 380 + 380 + 354 + 354 + 3×25 + 26 = **1569**. **It is therefore PER-SUBJECT**: on a window between the two the faction page correctly tabs while a band's page stays abreast, which is also why `set_zone_layout` is called BEFORE the zone contents are built. `ZONE_WORK_MIN_WIDTH` (380) MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` — one readable board column — and `ZONE_WORK_MAX_WIDTH` (1520) is its upper bound. The chrome term is load-bearing because the threshold is tested against the panel's OUTER `_panel_extent().x` while the zones live in `_interior_size()`. It shipped hand-picked at **900**, which broke the whole 900–1055 band (the derived threshold was 1056 then, before the flanks widened): the work zone came out 224px, Hud clamped to one column, its labels clipped — and the NARROW shell would have given the board the full 874px, so flipping wide early made it ~4× narrower, degrading the thing the wide shell exists to improve. `PANEL_CHROME_H` is a `const`; `_wide_separator_span()` and `_fixed_zone_span()` are FUNCTIONS over `_zone_layout`, shared by `wide_shell_min_width()`, `_card_width()` and `zone_size()` so none of them can disagree about how much width the chrome eats. (`WIDE_SEPARATOR_SPAN`, the `const` that hard-wired TWO gaps, is deleted — it was the one term a fourth column could not have been added around.) **wide** (in practice T/B) = every declared zone side by side, the flanks fixed at `ZONE_BAND_WIDTH` (380) / `ZONE_PARTY_WIDTH` (354, its own measured value — see "The wide shell's flanks and the side dock's width are independent") / `ZONE_KNOWLEDGE_WIDTH` (the same 354, taking the same floor for the same rule), work EXPAND_FILL, `LINE_SOFT` hairlines in every gap, no tab bar; **narrow** (in practice L/R) = the subject's own tab bar under the header + exactly one zone beneath it (active tab = SIGNAL ink + a 2px SIGNAL underline, badges via `set_tab_badge(zone, text, hot)`, selection persisted as `CONFIG_KEY_TAB`). **The cross-axis size is FIXED** — `PANEL_WIDTH` 440 (L/R) / `_horizontal_panel_height()` = the body budget (`PANEL_HEIGHT_WIDE`, 418) **plus the active shell's own chrome** (`_shell_chrome_height()`: 0 wide, the tab bar narrow), clamped to `MAX_WIDE_HEIGHT_FRACTION` of the window (T/B) — see "The strip's height is `PANEL_HEIGHT_WIDE`, at every bottom dock" — so `current_reservation_size()` changes ONLY on dock/collapse/hide/viewport-resize and a content edit can no longer re-emit `reservation_changed` → `MapView.set_reserved_inset` → cache invalidation (the map flicker on every `+` press). **ONE `ScrollContainer` exists on screen — the page's own** (`PageScroll`: vertical on a side dock, horizontal on a bottom dock; see "One page, one scroll"), and `_assert_scroll_only_where_sanctioned` asserts exactly that. Nothing inside the page scrolls; a zone reads its box from **`work_zone_size()`** — a named reader of the KEYED **`zone_size(zone)`**, which is one answer with one parameter rather than a named accessor per zone that a fourth zone would have to add a fifth of — the zone's interior after chrome — e.g. 414×1107 in a 440 L dock, 789×300 in a 1920 bottom dock with the chrome rail sharing that row — and re-renders on the **`zones_resized`** signal). **Zone hosts are plain `Control`s, not containers**, so an over-wide zone content cannot push the card past its fixed cross-axis size; `clip_contents` keeps overflow inside its own zone. Reserves its edge via `reservation_changed(edge, size)` → `Main._apply_reservation(&"band_panel", …)`, which since issue #377 fans a HORIZONTAL dock's reservation to the map at 0 (the card floats over live map) and a TOP dock's to the HUD at 0 as well (its readouts belong beside the card, not below the strip). On a **BOTTOM** dock the strip also carries **a trailing CHROME RAIL** the HUD parks its stacked bottom-bar chrome into (`rail_slot_host` / `set_rail_width`, issue #324) — a SIBLING of the card, not a cell of its row, and bottom-only since #377 (a top dock never displaces `BottomBar`, so its chrome stays home). See "Band/City dockable panel". See "Band/City dockable panel" + `docs/plan_band_city_dock.md` |
+| `ui/hud/FlowColumns.gd` | The bottom dock's **column-major flow** `Container`: one zone's blocks, filled down to the strip height, then on into the next column; min width = columns × width + gaps. See "One page, one scroll" |
 | `ui/hud/DisclosureTriangle.gd` | The Work tab section head's fold control's MARK — a filled triangle (`▼` open, `▶` folded) DRAWN with `draw_colored_polygon`, its bounding box (`drawn_rect`) centred in its rect by geometry; laid full-rect over the ghost Button that is the hit area. See "THE SECTION HEAD'S TRIANGLE IS DRAWN" |
 | `ui/hud/WorkInspectorDialog.gd` | **The work board's inspector, rehosted OUT of the work zone** (`docs/plan_standing_upkeep.md` §4.9 item 12d) — see "THE WORK INSPECTOR IS A DIALOG" below. An **`AutoSizingPanel`** on its OWN `CanvasLayer` (`HudLayer.work_inspector_host()`, `WORK_INSPECTOR_LAYER_INDEX` = 105), holding the `PanelContainer` `BandPanelController._build_work_inspector` still builds — the head line, the conditional notes, the arrivals strip, and (since item 12d's SECOND pass) the POLICY / PRIORITY / KITS **sections** with their controls drawn, over a two-button actions row. **A `Control` on a layer and never a `Popup`**: `Popup` auto-hides on an outside click and on parent focus loss, which is precisely the dismissal this surface forbids (it RE-TARGETS when another board row is selected, so a stepper press elsewhere is ordinary use). **NON-MODAL — no catcher, no scrim**: every pixel it claims is a pixel of dead map, so it claims only the card. **Centred in the ROOM the dock leaves — one placement for all four dock edges**, no `room_bounds` (it is a surface you WRITE INTO, so it takes a layer above the docked ones rather than dodging them — `panel-framework.md`'s table). `_room()` is the viewport inside `VIEWPORT_MARGIN` cut back to the panel card's MAP-FACING side, read through `BandCityPanel.map_facing_edge`, the one table naming which side of a docked card faces the map. It was centred in the raw viewport for one slice, which held only while the card was ~104–156px tall; the sections took it to 340 and a viewport centre then ran straight through a bottom dock's panel. `mount(strip, reserved, card_rect, map_facing)` is the whole API: `reserved` is `BandPanelController._work_inspector_height`'s answer for the same model and becomes the card's `min_height`, which is how *reserved ≥ drawn* survived the move. Rebuilt per render, never patched (the rung track's rule — every figure on the strip moves per snapshot), and the re-mount IS the re-target |
 | `ui/hud/FactionRollup.gd` | **All-`static`, stateless** builder of the FACTION PAGE's FOUR zones (issue #450) — the all-band rollup the cycler pins first. `build_band_zone` (the summed one People bar and its idle card + the band page's own vitals rows — Food / **Fodder** / **Upkeep** / Morale / Growth; a sixth, Trade, went with arc #527's retired account, and the `Kit` row it sat beside went with `docs/plan_standing_upkeep.md` §4.9 item 12 — durabilities never aggregated, so that row was an alert and a drill-down, and the CRAFTING panel's kit ledger already states the items in full. The **`Upkeep`** row is the standing MATERIAL bill, folded PER BAND out of `DetailFormat.band_material_bill` and rendering only where some band on the roster owes a good — see `band-readouts.md` → "THE STANDING MATERIAL BILL". The `Fodder` row is the Food row beat for beat, sums the same way, and has the band row's DORMANT form on the same gate folded across the roster — see `band-readouts.md` → "THE FACTION PAGE'S `Fodder:` ROW". `build_band_zone` took the faction's `{track: progress}` row as a sixth parameter for that row's hover alone, and **takes no knowledge row at all now** — the dormant row's hover was retired (it reached the whole block, not the row), and the parameter went with its one reader. `_build_vitals_label` CLEARS the previous render's carets before building, which this page did not do until a dormant row inherited one), `build_work_zone` (the per-band roster, each row with its idle count), **`build_knowledge_zone`** (SETTLING, the craft tracks, DISCOVERIES — the fourth column the panel's ordered-list body exists to hold, retired) and `build_parties_zone` (every party and the band it left, its NAME jumping to that band — see "THE PARTIES ROW NAMES THE HOME BAND" for why `_summary_row` binds a separate `jump_owner`), plus the `_stat_row` leaf they are built from. Its two new inputs are threaded in as PARAMETERS like every other: the player faction's sedentarization entry and its discovered-site array, read off `FactionReadouts` (`faction_sedentarization` / `faction_discovered_sites`), which is where the PLAYER-FACTION FILTER over those two per-faction wire arrays already lives — a second walk looking for `PLAYER_FACTION_ID` is a second chance to disagree about whose faction is being reported. **It is a shared LAYER rather than a controller because the page is a READOUT** — no steppers, no compose sheet, no open row, nothing that survives a snapshot; its one control, the Open Borders toggle, reads its state off the snapshot and emits through a Callable the controller threads in — so it has no per-cluster state to own, which is the whole of what makes a controller one (`hud-modules.md`). The one thing it needs is threaded in as a PARAMETER: the `HudBandLaborState` instance, plus the caller's `herd_label_for_id` Callable (the treatment `HudFormat.panel_expedition_summary` already takes — a stateless layer must not reach for the roster/selection/herd-list state that resolver reads). **IT RE-DERIVES NOTHING**: every total is a SUM over answers the per-band surfaces already give (`DetailFormat.band_net_food` / `band_provisions` / `band_fodder_store` / `band_net_fodder` / `band_material_bill`, `HudBandLaborState.effective_idle` / `effective_worker_map` / `effective_role_workers` / `band_party_workers`, `FactionReadouts.faction_tracks`), so a band's own page and this one cannot disagree about a number — a rollup with its own food ledger would be a second source of truth for the identity `larder_delta == income − consumption` the food arc keeps closed. Dependency direction: it reads `HudWidgets` / `HudFormat` / `DetailFormat` / `SourceForecast` / `HudStyle` / the vocab leaves and `FactionReadouts`' track table, and none of them may read it back |
@@ -35,7 +36,7 @@ paths:
 | `ui/hud/DealingsRoster.gd` | **All-`static`** builder of the Trade tab's FIRST SECTION, `Waiting on an answer` (early diplomacy, issue #233): the head, the standing gift setting, every trade row (offers, proposals, counters and REPLIES), the in-place `refill`, the Trade badge and the one ordering; and of the Peoples tab's block of TREATY PROPOSALS (`build_treaty_block`, `treaty_badge`). It emits nothing: the answers are Callables the controller hands in. See "The Trade tab" and "Waiting on an answer" |
 | `ui/hud/TradeHistoryRoster.gd` | **All-`static`** builder of the Trade tab's THIRD SECTION, `History` (early diplomacy, issue #233): one two-line row per `trade_history` record newest first, the outcome word and its ink, the same-people seat swap (`view_of`), the in-place `refill`. See "The history" |
 | `ui/hud/hud_dealings_vocab.gd` | `HudDealingsVocab`, a **leaf**: the wire's tokens (`offer` / `proposal` / `counter` / `reply` / `treaty_proposal`, `road` / `envoy`, `gift` / `offer`, `keep` / `give` / `offer`, the nine trade-record outcomes), every word of the waiting section, the history, the answer sheet, the trade sheet's modes, the scout sheet's pack, the faction toggle and the orb row, and the pure text builders over a decoded goods list or a treaty's terms (`goods_text`, `terms_text`, `turns_left_text`, the leg helpers). Nothing here decides what the sim owns |
-| `ui/hud/TradeZoneController.gd` | `RefCounted` controller for the band page's **Trade tab** (issue #731, merged with the retired Dealings tab) — builds the tab (ONE sanctioned scroll of sections: waiting on an answer, on the road where a shipment is out, this turn, history) and the wide shell's section, authors the `This turn` content in full (there is no SHORT tier), owns the list popover and the hover card. See "The Trade tab" |
+| `ui/hud/TradeZoneController.gd` | `RefCounted` controller for the band page's **Trade tab** (issue #731, merged with the retired Dealings tab) — builds the tab (its sections — waiting on an answer, on the road where a shipment is out, this turn, history) and the wide shell's section, authors the `This turn` content in full (there is no SHORT tier), owns the list popover and the hover card. See "The Trade tab" |
 | `ui/hud/TradeLedger.gd` | **All-`static`** arithmetic for the Trade tab and the Food/Fodder popovers: which crossings are trade, one good's net across its ratings, shipments grouped by party, the network's camps and relays, one good across the network |
 | `ui/hud/TradeHoverCard.gd` | The Trade tab's hover card: a row's rating piles or a shipment's cargo, placed beside the row and never under the list panel |
 | `ui/hud/FactionMark.gd` | **The one faction mark** — a flag glyph in `MapView.faction_color`, on every counterparty; the slot a faction's flag (#647) fills |
@@ -46,6 +47,47 @@ paths:
 | `ui/hud/RungLinkIcon.gd` | A pooling link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
+## One page, one scroll
+
+**The rule: all of a page's content is placed in order along the dock's long axis, and the whole page scrolls
+as ONE. Nothing inside it — a zone, a block, a list, a tab — scrolls on its own.** A scroll inside a scroll
+was what hid content (a third of the band zone under a fold, a roster behind its own bar), and a zone that
+sizes itself to its box deletes blocks to fit; here the box is the page and the page is as long as it needs.
+
+- **Side dock (narrow shell, keeps its tabs).** Each tab is one vertical `PageScroll` (`_narrow_scroll`) and the
+  zone's blocks stack down it.
+- **Bottom dock (wide shell).** The page's zones sit in order left to right, each zone's content flowed
+  column-major by **`FlowColumns`** (`ui/hud/FlowColumns.gd`) inside ONE horizontal `PageScroll`
+  (`_wide_scroll`). `FlowColumns` gives every block the column width, reads its minimum height at that width,
+  fills a column down to the strip height and starts the next; a block carrying `KEEP_META`
+  (`FlowColumns.keep_with_next`) is never left at a column's foot without the block after it (a head stays
+  with its first row). Its minimum width is `columns × column_width + gaps`, so the page's width is the
+  content's while its height is the strip's, which is fixed — the reservation never follows content.
+- **A list is row blocks.** `HudWidgets.flatten_into` lifts a head and its rows into the flow as blocks of
+  their own, so a long list continues into the next column; no list is one block or has a scrollbar.
+- **A box split across columns keeps its borders.** `HudWidgets.box_pieces` wraps a box's blocks as pieces
+  (`BOX_PIECE_META`: only / first / middle / last): every piece wears the side borders, the first the top
+  border and the last the bottom, and a piece after the first sits tight against its predecessor
+  (`FlowColumns.TIGHT_META`), so the box reads as one inside a column.
+- **A block taller than the strip is a defect, not a clip.** It starts a column of its own and overflows it;
+  split it into blocks instead.
+- **A wrapped label settles one frame late.** An autowrapping `Label`'s minimum height depends on its current
+  width, so `FlowColumns` gives each block the column width BEFORE reading it and re-sorts on the block's
+  `minimum_size_changed`.
+- **One carried scroll offset per page.** Every turn rebuilds every zone, so the page scroll is a fresh node
+  per snapshot; `set_zones` reads the live offset (`_capture_page_scroll`) and puts it back
+  (`_restore_page_scroll`), re-applying it each time the scrollbar's range changes until it holds, so the
+  first drawn frame is already where the player was. `set_page_key` names the page (`BandPanelController`:
+  `BAND_PAGE_KEY_FORMAT` per band, `FACTION_PAGE_KEY`, a tribe or city key) and zeroes the offset when the key
+  changes, so a band-to-band cycle starts at the top.
+- **The harness pins it.** `band_panel_preview._assert_scroll_only_where_sanctioned` asserts exactly ONE visible
+  `ScrollContainer` per page — vertical-only on the side dock, horizontal-only on the bottom dock;
+  `_assert_flow_fits_strip` asserts no block is taller than the strip (`FlowColumns.tallest_block()`) and
+  that the page's scrolled width is at least the sum of its zones' column widths.
+  `band_panel_scroll_carry.gd` carries one offset per page, with a bottom-dock horizontal case
+  (`harness-band-panel.md`).
+
+
 ## Band/City dockable panel
 
 `ui/BandCityPanel.gd`/`.tscn` — a CanvasLayer that is the **persistent band/city
@@ -293,7 +335,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   `parties` — at a **fixed** cross-axis size, hosted by the wide (3 columns) or narrow (tabbed) shell
   per the panel's own WIDTH. Nothing is balanced, so nothing migrates; nothing is content-fitted, so
   the reservation is constant per dock edge. See the `ui/BandCityPanel.gd` roster row for the full
-  contract (`work_zone_size()`, `zones_resized`, `set_tab_badge`, the sanctioned-scrolls rule, and
+  contract (`work_zone_size()`, `zones_resized`, `set_tab_badge`, the one-page-scroll rule, and
   the plain-`Control` zone hosts).
 - **A HORIZONTAL DOCK IS TWO FLOATING ISLANDS OVER LIVE MAP** (issue #377) — the card, sized to its
   content and centred, and the HUD's chrome cluster pinned to the strip's trailing edge. The reference
@@ -323,9 +365,8 @@ command center**: shown whenever ≥1 player band exists, always displaying a
     of, and `_available_card_span()` is the one definition of the room that leaves. Without it a band
     with NO worked sources makes a narrow card with room to spare — which is what a first look shows —
     while a 34-source band makes a 1570px card in a 1920px strip and lands straight through the readouts.
-    Two consequences follow and both are arithmetic, not regressions: `_affordable_work_columns` counts
-    against the bounded span (counting against the raw row builds a board the clamped card cannot hold,
-    measured at 135px of overflow into a clipping host), and **`_shell_is_wide` tests the bounded span
+    Two consequences follow and both are arithmetic, not regressions: the card's width is the bounded span
+    (a card wider than the span lands through the readouts), and **`_shell_is_wide` tests the bounded span
     too. **That flipped when the readouts were retired** (issue #450): a 1920 top dock used to pick the
     NARROW tabbed shell — 1920 − 360 − 419 = 1141 against the 1190 three zones need, where 419 was the
     readout block's LIVE width — and with the block gone the trailing bound is the right dock's own
@@ -441,68 +482,20 @@ command center**: shown whenever ≥1 player band exists, always displaying a
     is left. (It reached this shape by stages: the span was originally folded into `_shell_is_wide()` and
     `_interior_size()` separately, and the ultrawide centring was a `SHRINK_CENTER` on the content
     COLUMN. That branch is gone — the card itself is what narrows now, and the column just fills it.)
-  - **THE CARD'S WIDTH IS BUILT UP FROM A DECLARED COLUMN COUNT, NOT CLAMPED DOWN FROM A CAP** (issue
-    #377). `_card_width()` (wide shell) = `ZONE_BAND_WIDTH + ZONE_PARTY_WIDTH + columns ×
-    ZONE_WORK_MIN_WIDTH + _wide_separator_span() + PANEL_CHROME_H` (the two flank terms being
-    `_fixed_zone_span()`, a sum over the LIVE zone list), and the column count arrives through
-    **`set_work_columns`** from `BandPanelController`, which is the only thing that knows how many
-    sources there are. That is the `set_rail_width` contract again — DECLARED, never measured here.
-    - **It is acyclic because the count comes from the zone's HEIGHT and from a CONSTANT — never from
-      a width.** `_work_board_capacity` derives `rows` from the box's height (which a horizontal dock
-      fixes) and `_declare_work_layout` turns that into `cols = ceil(count / rows_per_col)`. Width
-      follows count; count never follows width. The SHELL is still chosen from the room the *strip*
-      has (`_shell_is_wide`), never from the card, so nothing can feed back into the choice that
-      produced it. (This bullet read `cols = ceil(count / rows)` flat until the rows-per-column
-      preference below split "how tall a column CAN be" from "how tall it SHOULD be".)
-    - **THE COLUMN BREAKS AT THREE ROWS BY PREFERENCE, AND THE PREFERENCE YIELDS TO THE AFFORDANCE.**
-      `HudWorkVocab.WORK_PREFERRED_ROWS_PER_COLUMN` (3) is what the board ASKS at, not what it is
-      capped to. Filling a column to whatever the height afforded is what made six sources on a bottom
-      dock read **5 + 1**: `ceil(6/5)` asks for two columns and the column-major fill drops one lonely
-      row into the second. Asking at three asks for the same two columns and fills them **3 + 3**.
-      - **The test for taking the shorter column is SOURCES SHOWN, not page size** —
-        `min(page, count)` against the height-derived layout's, both costed against the SAME
-        `work_columns_affordable()`. That distinction is the whole feature rather than a detail of it:
-        compared on raw page size, a 2 × 5 board (10 slots, four of them unfillable by a six-source
-        band) beats a 2 × 3 one, so the preference would lose in exactly the configuration it was
-        written for and the board would go on drawing 5 + 1. Where the page actually BINDS — a band
-        past what its columns can hold, or a strip that affords one column — the two readings agree
-        and the taller column is kept.
-      - **What that buys is the guarantee the design exists for: no source ever falls off the page for
-        this, and `pages` never rises.** A side dock affords one column, so a 3-row fill there
-        would drop a 1 × 5 page to 1 × 3 and push two sources onto a second page. The affordance
-        refuses the ask, the fallback keeps the full height, and nothing moves — **which is also why
-        there is no dock-edge test**: a vertical dock disables the preference by affording one column,
-        not by being asked what edge it is on.
-      - **The affordance is READ, not discovered by declaring.** `BandCityPanel.work_columns_affordable()`
-        publishes the cap `set_work_columns` applies, so the controller costs both candidates and makes
-        exactly ONE declaration per pass. Declaring twice to find out would resize the card mid-build
-        to a width it then hands back. It does not invert the declare direction — the affordance is
-        geometry (strip, edge, shell, lateral bounds), the same kind of thing `work_zone_size()` already
-        reports, and none of it depends on the source count.
-      - **Measured across the whole dock/viewport matrix** (`band_panel_preview`'s
-        `_probe_work_board_layout`, 11 configurations × 5 source counts × 2 queue depths): the only
-        boards that moved are the ones that were lopsided. A bottom dock affording two columns goes
-        6 sources 2 × 5 → 2 × 3 and 4 sources 1 × 5 → 2 × 3; 8 and 12 sources keep their tall columns
-        because there the page binds; every vertical dock and every one-column bottom dock is
-        unchanged; the 34-source board is unchanged to the pixel.
-    - **`set_work_columns` RETURNS the count it granted, and the board must build to that.** A want is
-      not a grant: `_affordable_work_columns()` caps it at what the strip can actually pay for, and a
-      board built to the want overflows its CLIPPING zone host silently — measured at ~190px in a 380px
-      side dock and ~725px at the wide shell's own minimum width, where a 34-source band asks for four
-      columns and the strip affords one.
-    - **It must NOT emit `zones_resized`.** The caller is the controller in the middle of building the
-      board, and that signal is what makes it re-page — emitting would re-enter `_fill_work_zone` from
-      inside itself. The cached size is refreshed silently instead, which also stops the next genuine
-      resize firing a spurious re-page against a stale value.
+  - **THE CARD IS THE WHOLE AVAILABLE SPAN, AND THE PAGE SCROLLS INSIDE IT.** `_card_width()` (wide shell)
+    = `_available_card_span()`: the strip less the chrome rail and the HUD's lateral bounds. It is not built
+    up from a column count and not clamped down from a cap — the page's content is flowed into the strip's
+    height and the one horizontal `PageScroll` carries whatever is wider than the card, so the controller declares
+    no width. The SHELL is
+    chosen from the room the *strip* has (`_shell_is_wide`), never from the card, so nothing can feed back
+    into the choice that produced it.
+
     - **`set_rail_width` runs the FULL `_apply_dock_layout`**, not `_apply_rail` alone: the rail's rect
       is anchored by `_position_card_and_rail` rather than laid out by a container, and the card's width
       and centring are both computed against `_rail_span()`. Calling `_apply_rail` alone left the cluster
       at whatever width the dock was last applied at — measured as a 296px rail hanging 180px off the
       end of a 1920px strip.
-    - **What this fixes, in the reporter's words: "the work area seems too wide."** It was. With the
-      width read off the monitor, a band with NO worked sources still got four board columns and a
-      2330px card. It now gets one column and a **1190px** card with 1929px of open map around it.
-    - **The COLUMN's own `SHRINK_CENTER` cap is gone with it.** `_apply_wide_content_cap` (since deleted, along with the `_wide_content_cap()` it clamped to) capped the
+    - **The COLUMN has no `SHRINK_CENTER` cap.** `_apply_wide_content_cap` (since deleted, along with the `_wide_content_cap()` it clamped to) capped the
       column inside a full-width card — the only thing a full-bleed bar leaves to narrow — and
       `SHRINK_CENTER` clears the expand flag, so with `_rail` on `SIZE_FILL` the row had no expanding
       child and `BoxContainer` packed both from the LEADING edge: column flush left, parked chrome at
@@ -570,17 +563,10 @@ stretch, and widening it into that gap would put it over a live HUD column.
   column is the one with no room, and both landed where their answer is already being used —
   `unit_summary_lines` gates the second on `with_position`, and the Occupants drawer, which has no
   header, keeps it.
-  **The SHORT tier MERGES its optional rows rather than dropping them** (`_build_vitals_label` passes
-  `compact` to `BandDetailLines.unit_summary_lines`). It is the row-level twin of this zone's
-  food-outlook-chart gate below and taken for the same measured reason — a vitals row measures 26px
-  against a ~300px T/B zone that CLIPS rather than scrolls — but `compact` says **HEIGHT is scarce,
-  not width**, which is the horizontal dock exactly, and that buys the merge treatment: the fodder
-  stock rides the Food line as `· 128.4 fodder` instead of vanishing, because that larder has no other
-  surface to be legible on. See `band-readouts.md` for the clause and the width it was measured
-  against. **A `Trade` row was the one row this tier DROPPED**, on the reasoning that its rate still
-  read on the WORK zone header — the whole reason a drop was affordable for it and for nothing else;
-  arc #527 retired that account, the row and the header total together, so the tier drops nothing
-  today. The `Population … Workers … (Idle …)` LINE is
+  **The zone has no density tier**: every optional vitals row, the food-outlook chart and the role cards' hints are
+  always drawn, because the page absorbs the height (a long column continues into the next one on the bottom dock,
+  and down the page on a side dock) rather than a short box deleting blocks. A `Trade` row was retired with arc #527
+  (its rate used to read on the WORK zone header; both left together). The `Population … Workers … (Idle …)` LINE is
   **gone** — the two bars below state the same facts as charts, and a text restatement above them was
   the third telling of one fact. **PEOPLE** is the new one: a stacked children | working | idle | elders bar
   (`children`/`working_age`/`elders`) plus its
@@ -674,12 +660,8 @@ stretch, and widening it into that gap would put it over a live HUD column.
   `prey_sense_radius > 0`, has `attack × aggression > 0` (the same THREAT product the map overlay
   draws), and sits within `raid_radius` (the sim's echoed `predators.raid_radius`, per cohort) odd-r
   hex distance of the band tile — measured with the shared wrap-aware `SourceForecast.hex_distance_wrapped`,
-  never a hand-rolled distance. **The zone yields by HEIGHT TIER** (`_band_zone_tier`, measured against the
-  zone box — never the dock edge): full chart + hinted cards at/above `BAND_ZONE_TALL_MIN_HEIGHT`, a
-  compact chart above `BAND_ZONE_CHART_MIN_HEIGHT`, and below it **no chart and hint-less cards** (a
-  360px T/B dock). A tier change re-renders the zones; anything else just re-pages the board — that
-  is what `_on_zones_resized` distinguishes, and skipping it lands a tall-shell band zone in a short
-  box where its host silently clips it.
+  never a hand-rolled distance. **The zone has no height tier**: the chart and the hinted cards are always drawn, and the
+  blocks flow (see "One page, one scroll").
 - **Zone `work` — four collapsible SECTIONS in one scroll since `docs/plan_site_crews.md`; see "THE WORK TAB IS FOUR SECTIONS". What follows describes the retired PAGED BOARD** (`BandPanelController.build_work_zone` / `_fill_work_zone`). Header (`WORK` ·
   n sources · total /turn · the fodder total when non-zero · **`Output 62%` when the band is below
   full productivity** · a `⋯` `MenuButton`) · filter CHIPS · the board · pager. **The inspector strip
@@ -710,12 +692,9 @@ stretch, and widening it into that gap would put it over a live HUD column.
   policy marks are TWO AXES — what the source IS against what is being done to it — and the row keeps
   both; the rung slot is reserved on every row, so the label's share of a
   `WORK_COLUMN_MIN_WIDTH` column is ~20px narrower than the marks column alone would suggest (spec in
-  `labor-ui.md` → "The work row carries TWO axes"). **Capacity is derived ENTIRELY from
-  `work_zone_size()`** (`_work_board_capacity`): `cols = clamp(w / WORK_COLUMN_MIN_WIDTH, 1,
-  WORK_MAX_COLUMNS)`, `rows = (h − head − chips − pager) / WORK_ROW_TWO_LINE_HEIGHT` (the `− inspector`
-  term retired with §4.9 item 12d), filled
-  **column-major** with a hairline between columns; the pager is resolved in **two passes** because it
-  only exists when one page cannot hold everything yet costs a row. **EVERY reserved height must be
+  `labor-ui.md` → "The work row carries TWO axes"). **There is no capacity arithmetic**: the rows are blocks of the Work zone's
+  flow, which fills each column to the strip's height column-major, so no row count or column cap is
+  derived from `work_zone_size()` and no row is left out. **EVERY reserved height must be
   what the element actually draws at** — the default `HudStyle` button chrome pads 9px top and bottom,
   which alone makes a stepper ~40px and pushes the page off the bottom of the zone, so the board's
   buttons take `HudWidgets.compact`'s squeeze. Clicking a row opens the **inspector strip**: the row's
@@ -725,9 +704,8 @@ stretch, and widening it into that gap would put it over a live HUD column.
   commitments made at the source's own compose control, where their gates and payoff forecasts live)
   and a two-button actions row: `Jump to source` · **`Unassign`**. That is the per-source removal: a
   hover `✕` beside the `−` stepper would be a mis-click hazard, this is the labelled version. One row
-  open at a time, and since §4.9 item 12d it COSTS THE BOARD NOTHING — the strip is the body of a
-  viewport-centred dialog, so the capacity maths has no term for it to subtract. The retired reading
-  was *"it COSTS board rows, which is why the capacity maths subtracts it."*
+  open at a time, and since §4.9 item 12d it COSTS THE PAGE NOTHING — the strip is the body of a
+  viewport-centred dialog.
   **THAT WHOLE SPECIAL CASE IS GONE** (issue #442). `model["policy"]` could legitimately be
   `corral`/`cultivate`/`tame`/`sow`, none of which the picker offered — so the radio highlighted
   nothing and a press silently discarded a ~25-turn ladder build. The fix then was a WARN standing
@@ -819,10 +797,9 @@ stretch, and widening it into that gap would put it over a live HUD column.
   bounds assertion passes on a frame that is visibly sliced (the Food/Morale inline breakdown cut the
   WORKFORCE row mid-glyph and erased both role cards, with every assertion green). `band_panel_preview`
   therefore also runs **`_assert_zone_content_fits`**: for every visible descendant of a zone host,
-  `top + get_combined_minimum_size().y` must fit the zone box. It recurses past the zero-minimum
-  plain-`Control` wrappers `HudWidgets.wrap_zone` produces (they report no minimum, so measuring them alone
-  proves nothing) and stops at the first control that DOES report one — its minimum already accounts
-  for its children. Run it beside the other two at every state.
+  `top + get_combined_minimum_size().y` must fit the zone box. It recurses past any
+  zero-minimum plain `Control` wrapper (it reports no minimum, so measuring it alone proves nothing) and
+  stops at the first control that DOES report one — its minimum already accounts for its children. Run it beside the other two at every state.
   **AN ASSERTION IS ONLY AS GOOD AS THE FIXTURE UNDER IT, and that is what `band_panel_vitals_worst_case`
   fixes.** Every optional vitals row had its own frame, and every one of those fixtures was otherwise
   ordinary — so the band zone was never once asked to hold the whole set at the same time, and a band
@@ -830,8 +807,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   state stages ONE band with a hay larder, productivity below full, a fertility
   reading, a kit ledger, and the per-source `arrival_schedule`s the FOOD OUTLOOK chart
   needs — every gate in `build_band_zone` / `unit_summary_lines` live at once — in the height-capped
-  TOP dock, and runs the bounds assertion, `_assert_zone_content_fits` and
-  `_assert_merged_food_row_fits` over it. It reads **299px of a 300px box**. The margin is the point,
+  TOP dock, and runs the bounds assertion, `_assert_zone_content_fits` over it. It reads **299px of a 300px box**. The margin is the point,
   so the state also PRINTS its per-zone extent (`_report_zone_content_extent`): a near-miss and a
   comfortable fit are the same green line otherwise. Sabotage-verified — putting the `Output:` row
   back takes the run from 0 errors to 25, `short by 25`.
@@ -871,8 +847,8 @@ stretch, and widening it into that gap would put it over a live HUD column.
   fixtures stay apart because the payload claim wants a cohort carrying every kit key and no other
   state does) ·
   `band_panel_work_page` (34 sources, narrow shell) · `band_panel_work_wide` (the same 34 in the
-  bottom dock — 4 columns, column-major, `Page 1 / 2`, `1–28 of 34`) · `band_panel_inspector` (a row
-  open, the board shrunk to 31 rows and a pager appearing to pay for it) ·
+  bottom dock — column-major across the strip, every row listed) · `band_panel_inspector` (a row
+  open; the page unchanged, the strip being a dialog) ·
   `band_panel_compose_scout` (the Scout verb's sheet on the band's drawer — party and kit, no target
   field — with its send armed and the SCOUT banner up). A BEHAVIOURAL assertion rides beside it:
   `_assert_quarry_eligibility` drives the real `_try_pick_quarry` with a herd near the fixture band
@@ -891,13 +867,14 @@ stretch, and widening it into that gap would put it over a live HUD column.
   dialog, and **exactly one** rung wears the `primary` variant, read back off the button's `normal`
   stylebox against `HudStyle.BUTTON_PRIMARY_BG` (there is no other marker of "this rung is lit", which
   is why that colour is now a named const rather than a literal inside `apply_button`). The harness also
-  ASSERTS, per state, that **every `ScrollContainer` in the panel is a SANCTIONED one under the zone
-  that sanctions it** (the parties list and the band zone; `_assert_scroll_only_where_sanctioned`) and
+  ASSERTS, per state, that **exactly ONE `ScrollContainer` is on screen — the page's own** (vertical-only on
+  a side dock, horizontal-only on a bottom dock, no block taller than the strip;
+  `_assert_scroll_only_where_sanctioned`) and
   that **nothing a zone renders falls outside its zone rect** — checked RECURSIVELY, since the top-level
   content is anchored full-rect and so always "fits" while the thing that actually overflows is a board
-  row off the bottom of a column. **The containment walk does NOT descend into a sanctioned scroll**:
-  that guard exists because zone hosts CLIP, and inside a scroll the premise is false — every scrolled
-  band zone would otherwise report as an overflow. The scroll's own rect is still checked. Both
+  row off the bottom of a column. **The containment walk does NOT descend into the page scroll**:
+  inside a scroll the clipping premise is false — a page wider than the card would otherwise report as an
+  overflow. The scroll's own rect is still checked. Both
   assertions have already caught real regressions (a stepper's default button chrome busting
   `WORK_ROW_HEIGHT`; the band zone standing 5px past a 360px T/B dock); **keep them green.** A THIRD
   per-state assertion guards the shell threshold: **whenever the wide shell is active,
@@ -920,11 +897,8 @@ stretch, and widening it into that gap would put it over a live HUD column.
   `band_panel_arrivals_empty` is the emptying-larder case (the descending chart's dashed `hungry ~turn N`
   marker). **The T/B (`_top`/`_bottom`) frames are the band-zone HEIGHT guard** — they render the
   chart-bearing `_arrivals_band_fixture` (NOT the chartless `_band_fixture`) through
-  `_assert_zone_content_fits`, so the SHORT-tier chart drop (`BandPanelController.build_band_zone` gates
-  `_build_food_outlook_block` behind `_band_zone_tier != BAND_ZONE_TIER_SHORT`) is actually asserted:
-  forcing the chart ungated needs 415px in the ~300px T/B box (115px over), and the tier gate is what
-  makes it fit at 0 overflow while the tall L shell keeps the full chart. Without a chart-bearing
-  fixture in a T/B dock, `content-fits` was vacuously green (the chartless fixtures never overflow).
+  `_assert_zone_content_fits`, so the chart's height is really on the strip. Without a chart-bearing fixture in a T/B dock,
+  `content-fits` was vacuously green (the chartless fixtures never overflow).
   **`band_panel_vitals_worst_case` is that same lesson one rung further** — a fixture carrying every
   optional vitals row at once, since a chart-bearing band is still not the tallest band; see "A zone
   must FIT its zone". **The five `band_panel_dockrow_*` states are the DOCK-ROW REFLOW's frames** (issue
@@ -949,21 +923,11 @@ stretch, and widening it into that gap would put it over a live HUD column.
   captured at `DOCKROW_CANVAS`. They are DOCK-ROW states rather than a wider `band_panel_wide_ultrawide`
   because the parked chrome is half the subject and they need this block's REAL seeded minimap: against
   an empty `MinimapContainer` the rail is the zoom rail's ~80px and a mis-placed cluster is nearly
-  invisible. **`_ultrawide` is the busy half** (34 sources, four columns) and **`_ultrawide_empty` is
-  the one that carries the width claim** — a band with nothing worked, which the busy frame structurally
-  cannot test, since a 34-row board wants every column it can get and a content-sized card is then
-  indistinguishable from a monitor-sized one. Four assertions —
-  **`_assert_card_is_narrower_than_strip`** (the PRECONDITION: without it the rest pass for free on any
-  window the card fills anyway), **`_assert_rail_is_right_justified`** (measured against the STRIP now,
-  not the card — the cluster is the card's SIBLING, so the claim is the stronger "at the edge of the
-  screen"), **`_assert_card_is_centred`** (the CARD, not its content column) and
-  **`_assert_card_follows_its_content`** (the empty card is narrower than the busy one, asks for fewer
-  columns, and the difference is EXACTLY the columns dropped — a width-only test would pass on a card
-  that shrank for an unrelated reason while the board stayed at four). Measured: **2330px / 4 columns
-  busy → 1190px / 1 quiet**, in a 3440px strip. Sabotage-verified: making `_card_width` return the whole
-  available strip trips the precondition on BOTH frames (loudly refusing to prove anything, rather than
-  passing) plus both halves of the content claim, naming `3119px with nothing to show and 3119px with 34
-  sources`. `_reflow_round_trip`: bottom → left → bottom → left, asserting the clusters came home to
+  invisible. **`_ultrawide` is the busy half** (34 sources) and **`_ultrawide_empty` the quiet one** (a band with
+  nothing worked). The card is the whole available span on both, so what they pin is the island
+  geometry: **`_assert_rail_is_right_justified`** (measured against the STRIP, the cluster being the
+  card's SIBLING, so the claim is "at the edge of the screen") and **`_assert_card_is_centred`** (the
+  CARD, not its content column). `_reflow_round_trip`: bottom → left → bottom → left, asserting the clusters came home to
   their EXACT parent, child index, anchors and size flags, `BottomBar`'s authored minimum height, and a
   work zone identical to that baseline — reparenting round-trips are where this class of change rots.
   Four assertions back them: `_assert_chrome_parked` (both halves of the swap — the bar's visibility AND
@@ -1178,18 +1142,16 @@ gutter) either side of the ghost button's own 36.
 
 **A VERTICAL dock pays it out of the ZONE**, its height being the window's rather than a reserved
 strip. That is free at any real window height and is only visible to a probe pinned to a short canvas:
-`band_panel_preview`'s `COMPACT_TIER_PROBE_HEIGHT` went **480 → 524** with the bar, and it has to move
+`band_panel_preview`'s compact-canvas probe height went **480 → 524** with the bar, and it has to move
 again for any row added to or removed from the card's content column, or the probe silently slides
-into the tier below and asserts against the wrong one.
+onto a different layout and asserts against the wrong one.
 
 **A HORIZONTAL dock pays NOTHING, because there is nothing on the bar there.**
 `_horizontal_panel_height()` is the body budget plus the active shell's chrome and no third term, so
-the strip reads **360 at one band column and 335 at two** — `_assert_band_columns` compares the RAW
-strip against those two consts, which is itself a check on the registry: a bar leaking a row here
-fails those two before any mount assertion runs. Against the band zone's ~300px box a 44px row would
-have been 15% of a budget whose SHORT tier already reads 299 of 300, so the alternative to a strip
-that grows was a clipped flank — and a strip that grows is 44px of live map given up on every screen,
-which is what moved the actions to the subject row.
+the strip reads `PANEL_HEIGHT_WIDE` (418): a bar leaking a row here would move the strip before any mount
+assertion ran, and a strip that grows is 44px of live map given up on every screen, which is what moved
+the actions to the subject row.
+
 
 Registration still republishes the reservation, the `set_rail_width` contract, because the mount it
 lands on can move the card's chrome and it is a DECLARED input made at wiring time rather than per
@@ -1241,7 +1203,7 @@ scrolling surface.
 
 ## THE FACTION PAGE IS A SUBJECT, AND A SUBJECT DECLARES ITS OWN ZONES (issue #450)
 
-> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), a third sanctioned scroll `ArmyZoneScroll` (`HudWorkVocab.ARMY_ZONE_SCROLL_NAME`, owned by `army`, listed in `band_panel_preview.SANCTIONED_SCROLLS` and checked by `_assert_scroll_only_where_sanctioned`). **It is VERTICAL-ONLY, always — no zone scrolls sideways.** The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
+> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
 >
 > #### ⛔ (history) THE PAGE DECLARED **THREE** ZONES AFTER KNOWLEDGE WENT — every "four" below is history of that column
 >
@@ -1254,7 +1216,7 @@ scrolling surface.
 > than four, so `wide_shell_min_width()` sums two gaps instead of three and its threshold is the
 > **1190** a band's three cost rather than 1569; the tab strip reads `Faction · Work · Parties`; the
 > KNOWLEDGE zone's own section and its 300px budget row describe a zone that no longer exists; and the
-> `band` zone took SETTLING and DISCOVERIES and scrolls inside the band page's sanctioned scroll, so
+> `band` zone took SETTLING and DISCOVERIES, which flow on the page, so
 > no block is dropped for a short box.
 >
 > **Everything else in this section stands**, which is why it is banner-corrected rather than rewritten:
@@ -1295,7 +1257,7 @@ differ again the moment a subject has a column the other does not.
   and every builder pages its content against `zone_size()`, which the flip moves. A subject that
   built its zones first and declared its layout second would page a board against the previous
   subject's shell. `set_zone_layout` therefore refreshes the cached box **silently, emitting no
-  `zones_resized`** — `set_work_columns`' contract, for the same reason: the caller is the controller
+  `zones_resized`** — for the reason a render's own caller must not re-enter it: the caller is the controller
   at the start of a render and is about to build everything against the new box, and emitting would
   re-enter that render from inside itself.
 - **The SUBJECT owns the words, the PANEL owns the keys.** `HudWorkVocab.ZONE_TAB_*` holds `Band` ·
@@ -1453,7 +1415,7 @@ cannot express the rule and only the constants can. Re-sabotaged after the rewri
 > the head of this section). The craft tracks are a free-floating screen now and SETTLING and
 > DISCOVERIES are `band`-zone blocks. What is kept below is the REASONING, which outlived the zone:
 > the zone-budget measurements and the `meter_bar` scale trap that bit both meters in opposite
-> directions. The `band` zone has no height tier: it scrolls (see "A horizontal dock grows in WIDTH").
+> directions. The `band` zone has no height tier: its blocks flow (see "One page, one scroll").
 
 
 The craft tracks began as the WORK zone's last block, and the placement argument for them there still
@@ -1475,20 +1437,16 @@ that clips. So the panel's body became an ordered list and this subject declares
 | `parties` | 54 |
 
 All three blocks at the page's row size measured **336px** with the sites list capped at two, 36 over,
-so a horizontal dock's zone was over its box. Its blocks now live in the `band` zone, which scrolls
-rather than dropping one, so the discovery list takes the page's shared `FACTION_LIST_ROWS_MAX` (6)
-and the side dock — where a player actually reads this page — shows six kinds and a `+N more`. One
-cap for all three of this page's lists.
+so a horizontal dock's zone was over its box. Its blocks now live in the `band` zone, whose rows are
+blocks of the page, so the discovery list shows EVERY kind it holds and nothing is capped.
 
 **Re-measure before adding a row anywhere on this page.** The harness fixture stages every block at
-its worst case (MORE discovered kinds than the list shows, so the `+N more` row is in the
-measurement), because each block OMITS ITSELF when its data is absent and an unseeded fixture
+its worst case (many discovered kinds, so the list is long), because each block OMITS ITSELF when its data is absent and an unseeded fixture
 measures a zone with blocks missing.
 
 **Every block is asserted PRESENT inside the scroll.** `band_panel_faction_wide` requires DISCOVERIES,
-Settling, the Mobility row and the Open Borders toggle all present inside the sanctioned band-zone
-scroll, with the stack taller than the viewport (so a presence claim cannot pass on a box that needs
-no scroll). `_assert_zone_content_fits` cannot see a dropped block: it leaves a box that fits
+Settling, the Mobility row and the Open Borders toggle all present on the page, with the stack taller
+than the viewport (so a presence claim cannot pass on a box that needs no scroll). `_assert_zone_content_fits` cannot see a dropped block: it leaves a box that fits
 trivially.
 
 **`HudFormat.meter_bar` GRADES A 0–100 SCORE, NOT A FRACTION, and both meters on this page got it
@@ -1526,10 +1484,12 @@ band.
 - **THE NET IS SUMMED FROM EACH BAND'S OWN `band_net_food`**, never recomposed from the three totals
   above it. `food_spoiled` and `food_left_behind` are EPISODIC loss terms of that identity and belong in
   the net without earning a standing row, so a recomposed net would quietly disagree with the band pages.
-- **BOTH LISTS ARE CAPPED, AND THE CAP IS STATED.** The zones clip and neither list pages (the work
-  board's pager belongs to a band's own sources), so a bounded list ends in `+N more`. A truncated
-  list with nothing under it reads as the whole roster — the one way a rollup can lie about a total
-  it is printing directly above.
+- **THE LISTS ARE NOT CAPPED.** The Discoveries, Work and Parties lists show every row they hold; their
+  rows are blocks of the page, which is as long as its content. A truncated list with nothing under it
+  reads as the whole roster — the one way a rollup can lie about a total it is printing directly above —
+  so the page never truncates one. (The one sentence that still abbreviates is the idle card's
+  `Saltmarch 4 · Brackwater 3`, capped at `IDLE_CARD_BANDS_MAX` with `· +N more`: it is a line of
+  prose inside a card, not a list the page could lengthen.)
 
 ### Frames
 
@@ -1595,8 +1555,7 @@ rollup on its next `_push_bands`.
 - **`_assert_faction_knowledge_zone`** — each of the three blocks through the thing only IT can say
   (the SETTLING head's readout naming the score, a FINISHED track reading `known`
   beside a still-climbing one reading a FILLED meter and a percent, the DISCOVERIES head counting
-  INSTANCES where its rows count KINDS, the twice-found kind reading `2`, and the `+N more` row the
-  cap owes). **Each block omits itself when its data is absent**, so a zone that had lost two of the
+  INSTANCES where its rows count KINDS, the twice-found kind reading `2`, and every kind listed). **Each block omits itself when its data is absent**, so a zone that had lost two of the
   three passes both geometric assertions comfortably — an empty box fits anything.
 - **`_assert_faction_zone_layout`** — asked of the wide shell's own HOSTS, never of `_zone_layout`,
   because the layout is the INPUT: a `set_zone_layout` that accepted four specs and built three
@@ -1762,24 +1721,19 @@ the narrow shell's zone width still derives from it and a GDScript `const` may n
 
 ## `PANEL_HEIGHT_WIDE` is the BODY's budget, not the strip's height
 
-The 360 is the box the zones' content is tuned against — `_report_zone_content_extent` reads the band
-zone at **299 of a 300px box** on a wide horizontal dock, i.e. one pixel of slack. It used to be spent
-as a flat strip height, so the **narrow** shell paid for its own tab bar out of that same 360: a
-**265px box for content that needs 273**, which the `clip_contents` zone host then cut with no
-scrollbar and no affordance.
+The body budget is the box a column of blocks fills. It used to be spent as a flat strip height, so the
+**narrow** shell paid for its own tab bar out of the same number and its zone host cut the rest off.
 
 `_horizontal_panel_height()` adds `_shell_chrome_height()` — the tab bar in the narrow shell, zero in
 the wide one, whose separators are vertical hairlines paid out of the width — before the
-`MAX_WIDE_HEIGHT_FRACTION` clamp. **Both shells now hand their zones the identical box, which is the
-only arrangement under which one set of tier thresholds can be right for both.**
+`MAX_WIDE_HEIGHT_FRACTION` clamp. **Both shells now hand their zones the identical box.**
 
 **On a BOTTOM dock the cut landed at the window's own edge**, which is why the defect read as the
 panel "running off the bottom of the screen" rather than as a clipped zone — the Scout and Warrior
 cards simply ended mid-stepper. It surfaced at `ui_scale` 1.35 (issue #490 shrinks the logical
 viewport, so a bottom dock drops below `wide_shell_min_width()` on a normal monitor) but **it is not a
 scale defect**: the narrow shell is reached at 1.0 in any window under ~1511px and lost the same 35px
-there. `band_panel_shell_below_threshold` is the 1.0 frame that moved, and it GAINED its work board's
-pager row.
+there. `band_panel_shell_below_threshold` is the 1.0 frame.
 
 **The split of `_panel_width_extent()` out of `_panel_extent()` is what keeps this acyclic**, not
 tidiness. The cross axis now depends on which shell is active, and the shell is chosen from the width;
@@ -1789,33 +1743,14 @@ width reader takes `_panel_width_extent()`; only `_panel_extent()` pairs it with
 dock layout arriving before `_relayout_body` has re-chosen the shell still sizes the strip for the
 shell it is about to get.
 
-**The fix is a shared bound, NOT a `ScrollContainer`** — for the fixed CROSS-AXIS size, which is what
-that rule was ever about. The no-scroll rule has since been **narrowed twice rather than deleted**:
-the parties LIST scrolls, and since the interface-scale arc the BAND zone does too — on the faction
-page as well as the band page (`BandPanelController._faction_band_zone_column` wraps
-`FactionRollup.build_band_zone` in `_build_band_zone_scroll`; the no-dock host gets no scroll).
-`_assert_scroll_only_where_sanctioned` keeps the rule everywhere else.
+**The fix is a shared bound for the fixed CROSS-AXIS size, and the page's one scroll runs along the LONG
+axis.** Nothing inside the strip scrolls on its own: a zone, a list or a block that does not fit the strip
+height continues into the next column (bottom dock) or down the page (side dock), and
+`_assert_scroll_only_where_sanctioned` asserts that exactly one `ScrollContainer` is on screen. The rule
+the zone budget used to enforce by DELETING content (a tier that dropped the food-outlook chart and the role
+cards' hints to fit a 300px box) is gone with the tiers: **content the player cannot reach at all is
+strictly worse than content on the page**, so a layout may change where a block sits, never delete it.
 
-**The band zone's exception overturns an argument stated here, and the reason is worth keeping.** The
-old rule reasoned that a scrolling band zone would hide vitals behind a gesture on the one surface a
-player reads every turn — which is true, and was still the wrong call, because it compared scrolling
-against a fantasy. The actual alternative was not "everything visible without a gesture": it was the
-SHORT tier **silently deleting** the food-outlook chart and the role cards' hint text. Measured, a
-one-column horizontal flank packs vitals + PEOPLE + WORKFORCE into 299px of a 300px box, so at 1920
-there was no room for the chart and it simply was not built. **Content the player cannot reach at all
-is strictly worse than content behind a scrollbar**, and that is the product rule: a tier may change
-DENSITY, never delete a block.
-
-**What it costs, stated honestly.** The full stack is 353–450px in that 300px box, so a third to a
-half of the band zone is under the fold on a one-column horizontal dock, and what falls below it is
-the Scout/Warrior **steppers** — controls, not readouts. They used to be on screen precisely because
-the tier had deleted the chart and the hints to pay for them. Nothing is lost and the scrollbar is
-visible, but if "the role steppers must be reachable without a gesture on a bottom dock" is also a
-requirement, the lever is a cheaper density cut at SHORT (e.g. the role-card hint from two lines to
-one) or a block ORDER that puts controls above the fold — **not** a return to deleting the chart.
-
-The vertical docks are unaffected: the narrow shell gives the zone the full card height, so the
-scroll never engages there, and the shipped default edge is LEFT.
 
 ## A horizontal dock grows in WIDTH; a vertical one grows in HEIGHT
 
@@ -1826,31 +1761,17 @@ invalidation, i.e. the map flicker the fixed cross-axis size exists to prevent. 
 invariant are the same rule, and it is the reason width growth is safe to build on and height growth
 is not.
 
-A vertical dock already obeyed it — `PANEL_WIDTH` wide, content flowing down. A horizontal dock did not: the
-card is content-width, but its *content* declared a fixed 380 band flank of stacked blocks, so it
-never asked for the width and paid in height it did not have. On a wide monitor the card used well
-under half the window while the strip stayed a full 360.
+A vertical dock already obeys it — `PANEL_WIDTH` wide, content flowing down. A horizontal dock obeys it the
+same way: the strip is `PANEL_HEIGHT_WIDE` and the page's content is flowed COLUMN-MAJOR into it by
+`FlowColumns` (see "One page, one scroll"), so a page with more to say grows in WIDTH and its one
+horizontal scroll carries it. Nothing sizes a column count from the geometry; the count is the content's,
+and it feeds no reservation, which is why it cannot reopen the flicker bug.
 
-**`band_zone_columns()` is PURELY GEOMETRIC** — `(available span − chrome − parties − one work column
-− separators) / ZONE_BAND_WIDTH`, clamped to `BAND_ZONE_MAX_COLUMNS` (2). Not one term is content, and
-that is load-bearing: a count that varied with what the band holds would make the strip height
-content-dependent and reopen the flicker bug. It is the `set_work_columns` / `_affordable_work_columns`
-idiom one flank over, and `_zone_span(spec)` — the zone's base width times the columns
-`zone_columns()` GRANTED it — is the single definition of a flank's realized width. `_card_width()`,
-`work_zone_size()` and `_affordable_work_columns()` all reach it through `_fixed_zone_span()`, and
-`_zone_fixed_width(zone)` is the by-name reader.
+**`wide_shell_min_width()` sums one column per zone and reads no content count** — the threshold asks
+what the shell needs to be worth choosing, and a threshold that read the page's column count would depend
+on the width it is the test for. That is the cycle; see the banner on `wide_shell_min_width()` itself.
+`_card_width()` is the whole available span.
 
-**`wide_shell_min_width()` is the one place that must NOT read it.** It sums `_spec_width` — the
-base, one column each — because the threshold asks what the shell needs to be worth choosing, and a
-threshold that read the granted count would depend on a width the granted count is derived from.
-That is the cycle; see the banner on `wide_shell_min_width()` itself.
-
-**The two-column flank costs the work board one column.** That is the trade, and it is deliberate: the
-work zone is already constrained and pages itself, while the band flank had no way to spend width at
-all.
-
-A TOP dock stays at one column — the lateral bounds cost it 704px — which is the geometric rule
-working, not an exception.
 
 ## A BOTTOM dock yields the HUD's strip only when the card cannot afford to keep it
 
@@ -1879,21 +1800,18 @@ list, so the four-zone faction page sets its own — ~2250 off a 1569 threshold.
 the function and never a constant: a predicate that assumed three zones while a four-zone page laid
 out is the same predicate-versus-consumer mismatch that shipped the 2215–2280 band.
 
-**A variable-width zone lives in the spec, not beside it.** `ZONE_SPEC_WIDTH` is the **base** (one
-column) and the optional `ZONE_SPEC_MAX_COLUMNS` says how many it may take; `_spec_width` is the base,
-`_zone_span(spec) = base × zone_columns(key)` is the extent, and `_fixed_zone_span` and the host
-minimums read the extent. **`wide_shell_min_width()` must keep summing the BASE or it cycles** — the
-grant reads `_available_card_span()`, which is tested against the threshold. The cap is the SUBJECT's
-to declare because the split is authored: `BAND_ZONE_LAYOUT` declares 2 because
-`BandPanelController.build_band_zone` authors a two-way split, and `FACTION_ZONE_LAYOUT` declares
-nothing because `FactionRollup.build_band_zone` authors none — a 760px host with a one-column builder
-in it is the emptiness the widening exists to remove.
+**A zone's width lives in the spec, not beside it.** `ZONE_SPEC_WIDTH` is the zone's column width — the
+width of ONE `FlowColumns` column on the bottom dock — and `_zone_span(spec)` is the extent, which
+`_fixed_zone_span` and the host minimums read. A zone declares no column cap: it takes as many columns
+of that width as its content fills at the strip's height, and the page's horizontal scroll carries the sum.
+**`wide_shell_min_width()` sums one column per zone**, because the threshold asks what the shell needs to be
+worth choosing and the number of columns is content, which a threshold must never read.
+
 
 | | 1600 | 1920 | 2560 | 3440 |
 |---|---|---|---|---|
 | HUD | yields | **keeps** | keeps | keeps |
 | column bottom | stops at the strip | **1080 of 1080** | full height | full height |
-| band flank | 2 cols | **1 col** | 2 cols | 2 cols |
 
 **A BOTTOM dock charges NO trailing bound** (`_trailing_bound_for`, the one definition, read by both
 `_available_card_span()` and the predicate so the layout and the verdict cannot charge different
@@ -1906,12 +1824,10 @@ strip's row.
 That asymmetry is also what fixed the card's centring — residual **0px**, down from 419. No placement
 code changed; the card was off-centre *because* `_available_card_span()` was not the true gap.
 
-**1920 pays for its full-height tile column with band-zone density.** Keeping the strip there costs
-the card the leading 360, the flank drops 2 columns → 1, and the zone falls from TALL to SHORT: no
-food-outlook chart, no role-card hint text, Fodder merged away. It is the documented flank trade
-extended down, not a new failure mode — but it is a visible content loss at the commonest resolution,
-and **the lever for it is the fork, not the centring**. Above 2432 the change gives back instead:
-2432–2560 returns to two columns and 3440's work board goes 3 → 4.
+**1920 pays for its full-height tile column with width.** Keeping the strip there costs the card the leading
+360, so the span the page's columns have to sit in is smaller — a longer page scrolls further sideways, and
+nothing is dropped. **The lever for it is the fork, not the centring**. Above 2432 the change gives back
+instead: the card is wider and the page scrolls less.
 
 **The predicate reads a column CEILING, never the live width and never the reservation — and the
 distinction between those three is the whole of this rule.** They answer different questions:
@@ -2034,95 +1950,27 @@ columns, where it lost one before. What is left of the trade sits just above 187
 yields. The flip is at roughly `ui_scale` 1.15 there. Printed each run rather than asserted — it is the
 interaction of two independent constants, not a contract.
 
-## The strip's height is 418 at ONE band column and 335 at two
+## The strip's height is `PANEL_HEIGHT_WIDE`, at every bottom dock
 
-> ⛔ **THE HEADLINE NUMBER WAS 360 WHEN THIS SECTION WAS WRITTEN AND IS 418 TODAY** — it went 360 → 440
-> → 456 and then, for the first time, DOWN to 418 (see "…AND 456 CAME BACK DOWN TO 418"). Every
-> measurement below is quoted against the 360/275 boxes of its own day and is kept as the record of how
-> the two-column budget was DERIVED; the derivation is unchanged and `PANEL_HEIGHT_WIDE_TWO_COLUMN` is
-> still 335, which `_horizontal_panel_height()`'s `maxf` still makes inert against the one-column budget.
+The strip is always `PANEL_HEIGHT_WIDE` (418) of body plus the shell's own chrome; there is no second,
+lower budget for a wider flank, because no zone stacks into a second column of its own any more — a zone's
+overflow continues into the next `FlowColumns` column along the strip, under the page's one horizontal scroll.
+`_horizontal_panel_height()` is content-independent, so the reservation never follows content (the
+flicker invariant).
 
-`PANEL_HEIGHT_WIDE_TWO_COLUMN` is **derived, not authored**: `263` (the charted band flank, measured)
-`+ 12` slack (one `ZONE_SEPARATION`) `+ 60` chrome (header 38 + card 22) = **335**. `_body_budget()`
-picks it off `band_zone_columns()`, which is purely geometric — so the height stays
-content-independent and the flicker invariant is untouched, exactly as `_shell_chrome_height()` is
-licensed.
-
-**A FLAT lower constant does not work, and the harness proves it**: a one-column horizontal dock still
-needs the band zone's ~299 stack, and applying 335 at both counts overflows it by 24. **Top docks are
-one column** (the lateral bounds cost them 704px of span), so they keep 360.
-
-**Which zone binds, after the parties list scrolls:** band 263 of 275, work 256 of 275 (it re-pages one
-row shorter), parties 158 of 275. Parties and work structurally cannot bind — parties is
-head + the list's floor, and work pages itself.
-
-### The floors are stacked, not sequential
-
-The 360 was tried at 230 once the two-column flank needed only 148, and it failed 18 ways. That is the
-lesson worth keeping: **removing the tallest thing reveals the next one a few pixels below it.** Four
-things press against the same box, and at the time the band flank at 299 of 300 was merely the
-*closest* to the ceiling, not the thing setting it.
+**Three things press against the same box, and the floors are stacked, not sequential**: removing the
+tallest thing reveals the next one a few pixels below it.
 
 | what binds it | measured |
 |---|---|
-| The **parties** zone's worst case — the seven-line inspector strip | **294px** of body; +44 header +22 card chrome **is** 360 |
+| A block's own height (`FlowColumns.tallest_block()`) — a block taller than the strip overflows its column | asserted per frame |
 | The **parked chrome** stack (`DockRowController._required_height`): nav 164 + turn orb 128 + separation | **~322px** of strip — below it the reflow gate declines and a BOTTOM dock silently keeps the minimap and turn orb, undoing issue #324 |
 
-**The PARTIES row is how the 335 was unlocked** — its list now scrolls, so the zone falls from 294 to
-158 and the band flank becomes the binder. The parked chrome is unmoved and is the reason 335 is as low
-as this goes on a BOTTOM dock: the measured margin is **13px** (was 38), asserted on
-`band_panel_dockrow_bottom` with the chrome really parked. Sabotage at a 300 budget reads
-`margin -22px` and the predicted cascade follows — chrome un-parks, shell flips narrow, the HUD keeps
-its strip.
+The parked chrome is why the strip cannot go lower on a BOTTOM dock: the measured margin is asserted on
+`band_panel_dockrow_bottom` with the chrome really parked.
 
-The width work's recovered 151px still has nowhere to go on the strip; it is spent **inside** the zone
-(below). And the tile-column clipping a horizontal dock causes is reduced only by the 25px, not solved.
 
-## AN EMPTY WORK BOARD STILL DECLARES ITS WIDTH, or the zone keeps the LAST band's
-
-Reported from play, on a horizontal dock: *"the empty view is too wide at the work tab, everything is
-stretched."* The work zone's content was spread across the full span with enormous internal padding, above
-the `HudWorkVocab.WORK_EMPTY_HINT` line — measured on a 3440 bottom dock, **1520px of work zone holding
-one hint line**, against the 380 a board of one column wants.
-
-**THE MECHANISM IS AN EARLY RETURN, NOT A SIZING RULE.** Since issue #377 the wide shell's card is built
-UP from a declared column count (`BandCityPanel._card_width()` reads `_work_columns`), and the ONLY thing
-that ever sets that count is `set_work_columns`, reached through `_declare_work_columns` ←
-`_declare_work_layout` ← **`_work_board_capacity`**. `BandPanelController._fill_work_zone_column` returns
-at its `filtered.is_empty()` branch *before* reaching it, so a band with nothing worked never declared
-anything and `_work_columns` kept whatever the previous render left: `WORK_MAX_COLUMNS` (4) on a fresh
-panel, and the previous BAND's count after a cycle. The zone was then drawn that many columns wide with no
-board in it, and every child of it — the pools cards, the chips, the hint — stretched to fill.
-
-**THE FIX IS ONE DECLARATION ON THAT BRANCH**, `_declare_work_columns(filtered.size(), …)`, whose answer
-for a zero-length board is ONE (`_wanted_work_columns` clamps `ceil(0 / rows)` up). No new rule, no new
-constant, and still exactly ONE declaration per pass — the branch returns, so it can never run beside
-`_work_board_capacity`'s. **Clamping the pools block instead was refused and would have been the wrong
-seam**: the width is the defect and the cards are only what shows it, so the chips, the hint and the board
-would all still have been sitting in an over-wide zone.
-
-⛔ **IT IS NOT THE ROWS-PER-COLUMN PREFERENCE, AND THE ARITHMETIC SAYS SO.** `_wanted_work_columns(0, rows)`
-clamps to 1 with or without the preference, and `_declare_work_layout` takes its `short` branch to the same
-answer — the declared count was always going to be 1 if anything had declared at all.
-
-**HOW IT SQUARES WITH THE MATRIX'S "zone w 380 at 1920 BOTTOM".** That measurement was right and could not
-see this: every state in it stages a band WITH sources, which reaches `_work_board_capacity` and declares
-correctly. The stale count only survives on the path that returns early, and **nothing in
-`band_panel_preview` had ever rendered `WORK_EMPTY_HINT`** — the nearest state,
-`band_panel_dockrow_ultrawide_empty`, is called empty and is not: its band works no sources of its own but
-the world still holds patches and herds, so the board draws.
-
-**THE STATE THAT CLOSES IT IS `band_panel_work_empty_wide`**, and the ORDERING is the reproduction: it
-opens the busy 34-source band on an ULTRAWIDE bottom dock, asserts as a PRECONDITION that it earned more
-than one column, and only then pushes the unworked band. A state that opened straight onto the empty band
-passes with the defect in — which is what a first cut of it did at `DOCKROW_CANVAS`, where the panel
-already held one column. The claim is the zone's WIDTH against `ZONE_WORK_MIN_WIDTH`, which is the one an
-over-wide zone cannot pass by accident: every pre-existing width assertion in the harness
-(`_assert_work_zone_readable`, the content-width walk) asks whether the zone is wide ENOUGH and is
-satisfied by one far too wide. It is **paired with liveness** — the hint renders, the work head renders,
-and the board really drew zero rows — since a zone rendering nothing is trivially not stretched.
-
-### …AND IT DRAWS NO FILTER CHIPS, because `All 0` filters nothing and explains nothing
+## An empty work board draws no filter chips, because `All 0` filters nothing and explains nothing
 
 Reported from the same screen: *"then a All 0, no clue what all 0 is?"* Every chip in the row is
 CONDITIONAL — forage / hunt / attention / ready each render only for a non-empty set — but `All` was
@@ -2137,16 +1985,11 @@ none of them must still get its chips — **that row is the only way to clear th
 it there would strand the player with an empty board and no control. The two emptinesses are
 different states and only one of them is chrome.
 
-It is safe for the zone's arithmetic without a new term because `_work_board_capacity` — which charges
-`WORK_CHIPS_HEIGHT` unconditionally — is never consulted on this path: an empty `models` gives an
-empty `filtered`, and that branch returns above it. **`band_panel_work_empty_wide` asserts no chips
-and the hint still rendering, paired in the same frame family with the busy band one push earlier
-asserting that a band WITH sources does draw them** — an absence asserted alone passes on a builder
-that never draws chips anywhere.
+It needs no height term: an empty `models` gives an empty `filtered`, and the board's rows are not built.
+**`band_panel_work_empty_wide` asserts no chips and the hint still rendering, paired in the same frame family
+with the busy band one push earlier asserting that a band WITH sources does draw them** — an absence
+asserted alone passes on a builder that never draws chips anywhere.
 
-**The expanded road roster branch two lines above returns without declaring too, and is left alone
-deliberately.** It inherits the count from the SAME band's previous render (the roster is entered from a
-board that had just declared), so every shipped frame reads one column and no stretch is observable.
 
 ## The bottom row SPLITS its chrome to both ends where it fits, and stacks it where it does not
 
@@ -2182,10 +2025,10 @@ width taken off the zones.
 cannot fit an arbitrarily narrow window, and the chrome stacks exactly as before. **What the `lateral
 bounds` term MEANS was the defect** — see "it needed 2012px" below.
 
-It is the shell's MINIMUM rather than `_card_width()`'s current answer **deliberately**: the declared card
-width follows the work board's column count, so gating on it would move the minimap to the other end of
-the screen when a band gains a source — and it would be a cycle besides (`_card_width` ← `_work_columns` ←
-`set_work_columns` ← `_affordable_work_columns` ← `_available_card_span` ← `_rail_span` ← the verdict).
+It is the shell's MINIMUM rather than `_card_width()`'s current answer **deliberately**: the card's
+width follows the page's content, so gating on it would move the minimap to the other end of
+the screen when a band gains a source — and it would be a cycle besides (`_card_width` ←
+`_available_card_span` ← `_rail_span` ← the verdict).
 
 **Measured flip widths** (Standard map, 3-zone band subject, `wide_shell_min_width()` = 1190):
 
@@ -2314,116 +2157,6 @@ retired — hidden and zero-width. It is a `_root` child of the PANEL, not of `B
 `DockRowController._home` cannot restore it and nothing else would have noticed a 296px band of chrome
 left standing over the map on a vertical dock.
 
-## The band zone's tier reads the whole STACKING BUDGET, and the split is authored
-
-`_band_zone_tier_height()` is the zone box **times the column count**. Both terms are geometric, so the
-tier stays content-independent; **one column multiplies by one**, which is what makes every
-single-column layout arithmetically identical to before. At two columns 300 × 2 = 600 → TALL, which
-restores the food-outlook chart and the role cards' hint text that SHORT hides. Without it the widened
-flank filled 49% of the room and rendered bare `Scout` / `− 2 +` steppers — the width complaint
-answered by moving the emptiness rather than removing it.
-
-**THE SPLIT WAS RE-MEASURED WHEN THE WARRIOR CARD LOST ITS BATTLE SETTINGS (#850).** The card is the
-skill bar, the armed line and one link, so ROLES is 186px against 260 for vitals + PEOPLE and 116 for the
-outlook: `vitals + PEOPLE | outlook + ROLES` is the fit again (260 / 186 = 72% chartless, 260 / 302 = 86%
-charted), and `vitals + PEOPLE + outlook | ROLES` (376 / 186 = 49% charted) fails. The table below ranks
-the orderings by an earlier measurement.
-
-**The blocks are heterogeneous, so which column each lands in is AUTHORED, never reflowed.** When
-the Workforce bar joined the People bar (issue #878) every ordering was re-measured at TALL against the
-358px box, chartless and charted (`band_panel_band_columns_two` / `_charted`):
-
-| split (left \| right) | chartless | charted |
-|---|---|---|
-| vitals + PEOPLE + outlook \| ROLES | 260 / 175 = 67% | 376 / 175 = **47%** — fails |
-| vitals + outlook \| PEOPLE + ROLES | 104 / 331 = **31%** | 220 / 331 = 66% |
-| vitals \| PEOPLE + outlook + ROLES | 104 / 331 = **31%** | 104 / 447 = **23%** |
-| **vitals + PEOPLE \| outlook + ROLES** | **260 / 175 = 67%** | **260 / 291 = 89%** |
-| vitals + ROLES \| PEOPLE + outlook | 291 / 144 = **49%** | 291 / 260 = 89% |
-
-`vitals + PEOPLE | outlook + ROLES` (ROLES = homeward lines + the Scout and Warrior cards) is the only one
-clearing the 0.65 balance floor both charted and chartless, so ONE split serves both. It also keeps the
-People block and its idle card together, as the prototype draws them. Re-measure; never derive.
-
-**A band with no food history builds no chart, and that is turn one** — the first frame of every new
-game. Under the charted split that column was the vitals alone, 130 against 263, so there was a
-**SECOND authored layout** selected by one boolean (`people_column = PEOPLE if outlook != null else
-LARDER`) with PEOPLE as the only block that moved.
-
-### ONE AUTHORED SPLIT NOW — the boolean went with the row that made it necessary (arc #527)
-
-Retiring the `Trade` vitals row took ~26px out of the vitals block, which is the only block the
-SHORT column can pay with, and both layouts fell through `band_panel_preview`'s levelness floor. The
-answer this file mandates is *re-author the split and re-measure, never lower the floor* — so all four
-candidates were re-measured, and the result is that **the two layouts collapsed into one**:
-
-| | LARDER | WORKFORCE | level |
-|---|---|---|---|
-| **charted** — vitals + PEOPLE + outlook \| WORKFORCE | **290** | 256 | **88%** |
-| **chartless** — the same split, no chart | **174** | 256 | **68%** |
-
-`vitals + PEOPLE + outlook | WORKFORCE` is the best CHARTED layout *and* the best CHARTLESS one, so
-one split serves both and `people_column` is deleted. PEOPLE now sits in the LARDER column
-unconditionally.
-
-### …AND THE KEEPING BLOCK MADE IT FIVE BLOCKS, WHICH IS WHY IT IS A BLOCK AT ALL
-
-`docs/plan_standing_upkeep.md` §2.5 added two keeping role cards and a fund-mode row. Folded into
-WORKFORCE they took that block from **256 to 392**, and the flank fell to **44%** against the 65%
-floor — with **no re-authoring able to recover it**: with four blocks the best remaining split still
-leaves one column carrying a block nearly half the flank. So the keeping pair is its own block
-(`_build_keeping_block`), which is what makes a fifth arrangement available. Re-measured:
-
-| | LARDER | the other column | level |
-|---|---|---|---|
-| **charted** — vitals + PEOPLE + keeping \| outlook + WORKFORCE | **342** | 372 | **92%** |
-| **chartless** — the same split, no chart | **342** | 256 | **75%** |
-
-One split still serves both, and it reads as *the band and what it holds | the chart and what it
-does*. The LARDER column now OVERFLOWS the 275px box in both cases, which is what the zone's own
-scroll is for — see "`PANEL_HEIGHT_WIDE` is the BODY's budget" for why deleting a block to avoid a
-scrollbar is the worse trade.
-
-The split is hand-authored and hand-measured, and it feeds no geometry, so the flicker invariant was
-never in play for it.
-
-**The measured numbers do not decompose by subtraction** — separations and spacing differ per grouping,
-and both predictions made that way were wrong (188 vs the actual 200; 258 vs the actual 246).
-Re-measure; never derive.
-
-**A LOW FILL FIGURE IS A CEILING, NOT A SHORTFALL** — this flank's oldest lesson and the one that
-justifies the floor move above. The chartless blocks total what they total against the 600px two
-columns offer, and the total is the total however it is dealt out; what the split buys is *where* the
-emptiness sits. (With the role cards' pickers the CHARTED flank no longer has emptiness to place — it
-OVERFLOWS its box and the zone's own scroll carries the remainder.)
-
-Blocks are emitted in **build** order for one column and by **column** field for two, so the flat stack
-stays vitals · PEOPLE · outlook · roles (the homeward lines and the role cards).
-
-**The fill assertion measures the WHOLE FLANK against the WHOLE room, plus a separate balance claim.**
-Measuring only the deepest column passed the 130/263 flank at 88% — the short column was invisible to
-it. Two independent failure modes (uniformly empty = a tier that did not rise; lopsided = the wrong
-split) need two claims.
-
-## A SCROLL REBUILT PER SNAPSHOT KEEPS THE PLAYER'S PLACE, AND IT IS SET BEFORE THE FIRST FRAME IS DRAWN
-
-Every turn rebuilds every zone (`render_band` → `set_zones`), so each scroll the panel owns is a fresh
-`ScrollContainer`: the Work sections, the Band zone, the Parties list and, in the narrow shell, the
-Peoples and Trade tabs. The old node's place is read off it before the rebuild
-(`_capture_carried_scrolls`, `_fill_work_zone_column`) and `_restore_scroll_offset` puts it on the new
-one. **A one-frame wait flashes.** A fresh scroll clamps `scroll_vertical` to 0 until its scrollbar range
-exists, which happens when it sorts its children — a deferred pass at the end of the frame it was built
-in, before that frame is drawn. Waiting a frame to set the value therefore draws one whole frame at the
-top of the list and jumps back on the next. The restore is connected to the scroll's own `sort_children`
-signal instead, so the sort that fixes the range restores the place in the same layout flush, and it
-re-applies on every sort until the frame ends. A scroll not on screen (an unselected narrow-shell tab)
-keeps waiting until it is shown, and a capture taken while a restore is pending returns the stored
-offset, since the unsorted node reads 0. A page change (band to band, or to the faction page) starts
-every list at the top: the Work sections list and the expanded road roster carry through the same
-subject-keyed `_carried_scroll_offsets` as the rest, and a subject change drops the outgoing nodes
-(`_work_sections_scroll`, `_roster_expanded_scroll`) so the next fill has nothing to read the old place
-off. Asserted by `band_panel_scroll_carry.gd` (`harness-band-panel.md`).
-
 ## THE WORK TAB IS FOUR SECTIONS, AND EVERY SITE HAS ONE SPINNER (`docs/plan_site_crews.md` §3)
 
 A site's crew keeps it before it collects, so there are no Agriculture, Husbandry or Groundwork pool
@@ -2440,12 +2173,10 @@ order, each headed by its fold control (a filled `▼` open, `▶` folded) and i
 | GROUNDWORK | one row per held working (`extraction-workings.md`) | only with a working |
 
 - **The sections ARE the filter.** There are no Gathering chips, no pager and no paged board.
-- **One sanctioned `ScrollContainer` holds them** (`HudWorkVocab.WORK_SECTIONS_SCROLL_NAME`, under
-  `ZONE_WORK`). The items flow COLUMN-MAJOR across the columns `set_work_columns` grants
-  (`_flow_work_sections`): the want is `ceil(total height / room)` clamped to `WORK_MAX_COLUMNS`,
-  each column fills to `max(room, total / columns)`, and a section's gap and head keep with its first
-  row. The road roster's expansion still takes the zone in its place. Without a panel (the no-dock
-  host) the columns are returned bare.
+- **The sections are blocks of the page, not a scroll of their own** . On the bottom dock the Work zone's `FlowColumns` fills them column-major at the strip height,
+  and a section's gap and head keep with its first row; on a side dock they stack down the page. The
+  road roster's expansion still takes the zone in their place.
+
 - **A folded section keeps its head** (`WORK_SECTION_COLLAPSED_META`) and draws no body.
   `_collapsed_sections` is zone MODE, so it survives a band change.
 - **ROADWORK draws where the band has roads to keep** (`_roadwork_section_shows`): a kept road it can
@@ -2590,17 +2321,16 @@ are these.
   re-derivation from `{supply, asked}`, which prices hands at a notional kit. One transition is
   silenced: a pool SHORT at the settled staffing that the edit covers, because how much of the added
   hand the deficit swallowed is exactly what the client cannot price.
-- **`PANEL_HEIGHT_WIDE` is 418.** `band_panel_preview`'s dock and viewport matrix
-  (`_render_work_inspector_dialog_states`) and the zone-fit assertions are what keep the Work zone from
-  clipping at any shipped dock. `_body_budget()` returns
-  `maxf(PANEL_HEIGHT_WIDE_TWO_COLUMN, PANEL_HEIGHT_WIDE)` because a one-column measurement does not
-  answer for the two-column path, and a claim about what cannot bind expires when the zone changes
-  shape. Lowering it is a re-measure, never a derivation.
+- **`PANEL_HEIGHT_WIDE` is 418**, the strip's height at every bottom dock. `band_panel_preview`'s dock and
+  viewport matrix (`_render_work_inspector_dialog_states`) and `_assert_flow_fits_strip` (no block taller
+  than the strip) are what keep the Work zone's blocks inside it. Lowering it is a re-measure, never a
+  derivation.
+
 
 **A latent scale defect surfaced with the raise and is fixed.** At `ui_scale` 1.35 the new budget
 crosses `MAX_WIDE_HEIGHT_FRACTION`, and a band zone BUILT before the header settles baked a 394px
 reservation into a 385px host — `zone_size()` composes its answer from live sub-measurements, so the
-order matters. `BandPanelController._sync_band_zone_scroll()` on `zones_resized` is the fix.
+order matters. `zones_resized` re-renders the zones against the settled box.
 
 **A SITE's keeping tools are named the same way**, off the site's own `upkeep_toe` lines
 (`BandPanelController._site_short_tool_names`): the keeping mark's hover ends `Short of hoes.` /
@@ -2799,63 +2529,6 @@ being opted out of the handle check by being relabelled. The chip's stop is driv
 (`_drive_click`), never `pressed.emit()`, which cannot see a button that is covered, zero-size or
 filtered out of the hit test.
 
-### THE ROSTER DOOR — the whole road roster over the whole Work zone
-
-The ROADWORK section caps its roster at `ROADWORK_ROSTER_ROWS_MAX` (3) rows and states the rest as
-`+N more` on its head. **The cap is not raised, and that is the design**: the zone `clip_contents`, so
-every roster row is a row the section list does not draw, and raising the cap moves the loss. The full
-list is a MODE over the same zone instead, spending nothing permanent:
-`_roster_expanded` (`&""` for none, else `HudConst.LABOR_KIND_ROADWORK`) is one flag, and
-`_fill_work_zone_column` draws `_build_roster_expanded` in place of the sections.
-
-- **ONE CONTROL, ON THE HEAD, IN BOTH DIRECTIONS** (`_make_zone_head_a_toggle`). The affordance sits on
-  the roster's head immediately after the title: `+N more ▾` while rows are over the cap, `Show less ▴`
-  while expanded, and **nothing** — and no toggle — while every row is drawn. Expanded is
-  unconditional, so a roster that drops under the cap while open never strands the player in a mode with
-  nothing on screen saying how to get back. A word carries the meaning and the caret the direction
-  (`zone_disclosure_face(expanded, remaining)` is the one composer); the caret pair is `▾` / `▴`,
-  `hud_event_vocab`'s `CARET_DOWN` / `CARET_UP`.
-- **It is a small ghost `Button`** (`HudWidgets.compact` at `WORK_ROW_FONT_SIZE` /
-  `WORK_PAGER_PADDING_V`, `INK_DIM`) and the whole head stays clickable as well. Both call the one
-  mutator, and both fire on the RELEASE inside the control: the handler ends in `_repage_work_zone`,
-  which frees every node in the zone, and a press handler that rebuilds its own subtree kills every
-  gesture that could start under it.
-- **One tooltip takes the block's own noun** (`ZONE_DISCLOSURE_TOOLTIP_FORMAT % ZONE_DISCLOSURE_NOUN_ROSTER`,
-  `Expand / collapse roster`), and `ZONE_DISCLOSURE_META` valued the expanded flag lets a frame find the
-  toggle and read the state it names.
-- **WHAT THE MODE DOES NOT DRAW:** the sections, the board's rows and the work inspector. A board
-  squeezed to one or two rows is neither a list a player can use nor free, so `_work_board_capacity` is
-  not consulted. **What it keeps:** `_build_work_head`, so the player knows which zone they are in, and
-  the roster's own head with its unseen line.
-- **A SANCTIONED `ScrollContainer`, AND A CONDITIONAL ONE.** `HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME`
-  (`"ZoneRosterList"`) exists exactly when the road roster is expanded and its block was DRAWN, never
-  otherwise, because the collapsed zone is the section list whose only scroll is
-  `WORK_SECTIONS_SCROLL_NAME`. Both halves are asserted; *no stray scroll* is a claim a panel that never
-  expands satisfies for free. Its height is `HudWorkVocab.zone_expanded_scroll_height(box_height,
-  chrome_above_list)`, the box less the work head, the roster's own chrome and the block separations
-  (`ZONE_EXPANDED_GAP_COUNT`) — **not clamped up to a floor**, so a dock too short for the mode fails
-  the zone-fit assertion loudly rather than clipping in silence.
-- **THE MODE IS THE PLAYER'S, SO A BAND CHANGE DOES NOT RESET IT**, and an EMPTY roster falls through to
-  the section list with the flag left alone: `_build_roster_expanded` answers `null` exactly where the
-  collapsed block draws nothing, so nothing is stranded. Clearing the flag there would cancel the mode
-  for every band the moment one holding no roads is selected.
-- **THE LIST REMEMBERS WHERE THE PLAYER WAS.** Every in-mode interaction frees the zone, so the scroll
-  offset is captured off the outgoing node at the top of `_fill_work_zone_column` (the last moment it is
-  readable on both fill paths) and restored by `_restore_scroll_offset` (the timing rule is in "A
-  SCROLL REBUILT PER SNAPSHOT KEEPS THE PLAYER'S PLACE" below). The offset can only be set once the
-  fresh `VScrollBar` — a `Range` shipping `max = 100` — has its real range, so an offset under 100px
-  sails through a naive same-call set and only a deeper scroll shows the truncation. Entering the mode
-  resets the offset, a place in one list being carried across
-  that list's rebuilds and not across a fresh entry into it.
-- **The head height is measured, and reserves the TALLER of its states.** `ROADWORK_ROSTER_HEAD_HEIGHT`
-  is 22.0 against `ZONE_HEAD_HEIGHT` 20, the compact button being what sets the row
-  (`band_panel_preview._assert_zone_head_reserves` prints reserved against drawn); forking the height on
-  whether the affordance renders would put a third opinion about the same 2px into the capacity
-  arithmetic.
-- **The rows are the collapsed block's own builders**, so the `✕`, the jump link and every gate they
-  carry are inherited. `band_panel_preview` reads the mode through `_roster_block_for` in its
-  zone-content-fits assertion.
-
 ### THE WORK ROW HAS THE SAME THREE-WAY ANSWER THE MAP BADGE HAS
 
 A build row's rung slot renders the verb glyph plus `⚠` in `HudStyle.WARN`, **percentage dropped**,
@@ -2880,15 +2553,10 @@ redesign**: `BandPanelController._build_work_inspector` builds exactly what it b
 line, the conditional notes, the arrivals strip, the links row and whichever of the three pickers is
 open — and the only thing that changed is who hosts it and who pays for it.
 
-**THE ZONE HAD FOUR PIXELS AND EVERY EXPANSION OVERFLOWED IT.** Measured on a 1920 bottom dock with a
-row selected: the box is **396** and the closed strip asked **392**. Open the *shipped* priority
-picker and it asked **444** — over by 48. Open item 12c's kits picker and it asked 436, over by 40.
-There was no expansion small enough: `_work_board_capacity` is floored at `maxi(1, …)`, so the board
-could give back 4px of `int()` truncation and **zero rows**. Two small bottom docks — **1152×720** and
-**1024×768** — already overflowed with nothing expanded at all, against boxes
-`MAX_WIDE_HEIGHT_FRACTION` had clamped. **Those measurements are HISTORY now, not live constraints**:
-they describe a zone that charged itself for a strip it no longer draws, and none of them can recur,
-because no selection and no picker takes a pixel off the zone.
+**THE ZONE USED TO HAVE FOUR PIXELS, AND EVERY EXPANSION OVERFLOWED IT.** A strip drawn inside the work
+zone, with the priority or kits picker open, asked far more than the zone could give, so the strip
+could not stay there. That is why the inspector is a dialog: no selection and no picker takes anything
+from the page.
 
 **A WINDOW CANNOT CHANGE A ZONE'S HEIGHT, and that is the whole fix.** `_open_rung_track`'s own
 docstring had been making the argument for a smaller piece of content in this same zone — *"the detail
@@ -2947,13 +2615,7 @@ a term in the ZONE's budget and became the **dialog's own `min_height`**. That i
 unfalsifiable rather than free. The strip keeps its `WORK_INSPECTOR_META` and its
 `custom_minimum_size`, so `_assert_work_inspector_fits` reads exactly what it always read.
 
-**Two terms left the zone's budget** (the inspector's OWN arithmetic then became a sum over three
-sections — see the section below):
-
-| term | before | after |
-|---|---|---|
-| `_work_board_capacity`'s `inspector_h` | `_work_inspector_height(inspected)`, and an `inspected` parameter to carry the model | **gone, parameter and all** — so it cannot return as a `0.0` that later grows |
-| `WORK_ZONE_GAP_COUNT` | 3 (head→chips, chips→board, board→inspector) | **2** — there is no board→inspector seam |
+The inspector's OWN arithmetic is a sum over three sections — see the section below.
 
 ### The lifecycle, and what happens when the row stops existing
 
@@ -3047,12 +2709,6 @@ The claims that cannot rot, each paired with its liveness half:
 - **the strip is outside every zone and inside the dialog** — the containment claim INVERTED, so it is
   paired with the card really drawing its head, its links row and its close `✕`
   (`_assert_work_inspector_is_a_dialog`);
-- **the zone's budget contains no inspector term at all** — `_work_board_capacity` is called with a
-  row SELECTED and again with none, and the two answers must be identical, paired with the rendered
-  row count not moving and being non-zero. Sabotage-verified: with the retired terms restored the
-  claim fails at `rows [2, 1, 1, 1]` (it walked the four picker states then);
-- **the board's row capacity went UP** — the 1920 bottom dock draws 1 → **2** rows with a row selected,
-  and the small bottom docks 2 → **4**;
 - **the dialog is non-modal** — its layer holds the card and nothing else (no catcher), its rect is a
   fraction of the viewport, paired with the board underneath really drawing rows;
 - **it survives a re-select** — the SAME card instance holding a DIFFERENT strip, paired with the same
@@ -3372,7 +3028,7 @@ readout, and the name column measures **146px**.
 > The taller row costs the work zone **16px**, in exactly one state — fund mode on, a row selected —
 > where the board floors to a single row and that row grows. It is not a function of
 > source count: it is the same 16px at 9 sources and at 34, and `PANEL_HEIGHT_WIDE` is out of travel
-> (456 + 24 crosses `BAND_ZONE_TALL_MIN_HEIGHT` and flips the band flank's tier).
+> (the strip is fixed at `PANEL_HEIGHT_WIDE`).
 >
 > **The strip's one-sentence readout is what paid, and dropping a CLAUSE of it would have freed
 > nothing.** It read *accounts · 50% left standing · ● Working · 3 assigned* on ONE `Label`, so
@@ -3413,9 +3069,9 @@ slot's rule: STOP across the row's widest control would punch a full-width dead 
 one click target). **The name is still what may never yield** — a row the player cannot identify is
 useless whatever else it shows.
 
-**THE COST IS PAGING, AND IT IS ACCEPTED.** A page falls from 8 rows to 5, so nine sources is two
-pages in most states. The pager already exists for it; the board must not shrink back to fit more,
-and no new `ScrollContainer` may be added (the panel sanctions exactly two).
+**THE COST IS PAGE LENGTH, AND IT IS ACCEPTED.** Nine sources are more rows down the page; the board
+must not shrink back to fit more, and no new `ScrollContainer` may be added (the page is the panel's
+one scroll).
 
 **`SourceForecast.capped_material_components` IS RETIRED**, with `ONE_SLOT_MATERIAL_LIMIT`,
 `MATERIAL_COMPONENTS_UNCAPPED` and `MATERIAL_OVERFLOW_FORMAT` — line two has the width and the map's
@@ -5535,10 +5191,8 @@ perfectly useless control that photographs as an ordinary card.
 > row selected: **442 into a 396px box, over by 46**, plus 5–55px over at every narrow-shell viewport
 > the `MAX_WIDE_HEIGHT_FRACTION` clamp binds at.
 >
-> **The board could not absorb it.** `_work_board_capacity` floors at `maxi(1, …)` and a row is
-> `WORK_ROW_TWO_LINE_HEIGHT` = 44px; the strip grew 50 and the zone grew 46, so the board gave back
-> 4px of `int()` truncation and **zero rows**. The strip's own `reserved ≥ drawn` passed throughout —
-> it was never an under-reserve, it was the zone having nowhere to put an honest reservation.
+> **The zone had nowhere to put an honest reservation**: the strip grew 50 and the zone grew 46, so the
+> board gave back almost nothing. The strip's own `reserved ≥ drawn` passed throughout.
 >
 > **The dead reasoning, quoted rather than deleted**: *"THE PAIR IS ONE FLEX-WRAP ROW, NOT TWO
 > HAND-PLACED ONES, and that INVERTS the usual trap. A wrapped line normally costs back the row it
@@ -5684,21 +5338,12 @@ the block rides that row's hover: `HudWorkVocab.party_block_lines` — the compo
 `WORK_ROW_PARTY_RATE_HOME_FORMAT`, the row's `netRateHome` in the working's MATERIAL
 (`+0.90 stone a turn`), never food. `BandPanelController._workings_roster_tooltip` is the one place.
 
-### The board charges every row the TALLEST row on the page
+### A row is reserved at what it draws at
 
-The work zone `clip_contents` and the board is reserved and filled in **uniform rows**
-(`remaining height / one row`, then `rows_per_col` of them), so a row that grows is a row the
-capacity arithmetic has to be told about or the page is sliced off the bottom of the zone silently.
-`HudWorkVocab.work_row_height(lines)` is BOTH what `_build_work_row` draws at and what
-`_work_board_capacity` reserves — the rule every height in this zone follows — and the fill answers
-the capacity's `row_height` with the deepest block among the FILTERED models.
-
-**That is conservative in the one direction that matters** (`reserved >= drawn`) and it costs a band
-with a far posting a row or two of page, never a row it cannot see — the pager still shows every
-source. Packing rows of mixed heights into a column would be a redesign of `_declare_work_layout`,
-whose whole balance argument is stated in rows. **The parameter's DEFAULT is the party-less height**,
-so every board without a posting pages exactly as it did and the layout probes measure what they
-always measured.
+`HudWorkVocab.work_row_height(lines)` is BOTH what `_build_work_row` draws at and the height it reserves,
+so the flow places a row with a party block at its own height. Rows are blocks of the page, so a row
+taller than its neighbours costs only its own height: nothing is charged to a uniform unit and no row
+is left out of a column for want of room.
 
 ### The wire's party keys are read in ONE place
 
@@ -5735,20 +5380,16 @@ zone is declared on band pages only (`BAND_ZONE_LAYOUT`); the faction page has n
 
 - **NARROW-ONLY, exactly as Trade** (see "Narrow-only: a tab on a side dock, a section under Parties
   on a wide shell" below): a tab on a side dock, and on a wide shell no flank of its own — the same
-  roster is a section at the foot of the Parties zone's scrolling list, after Trade's section
+  roster is a section at the foot of the Parties zone's content, after Trade's section
   (`build_parties_zone(band, with_trade, with_peoples)`). The shell threshold stays 1190. It moves on
   the same flip and reads the same `_trade_wide` record.
 - **The tab** (`ConnectionsRoster.build_tab`, through `BandPanelController.build_peoples_zone`): the
-  head, then EVERY tie in a sanctioned `ScrollContainer` (`HudConnectionsVocab.LIST_NAME`) that fills
-  the tab. No row cap and no `+N more`. The scroll's declared viewport is
-  `ConnectionsRoster.list_viewport_height(<the zone's box height>)` — the box less the head and its
-  gap, floored at `HudWorkVocab.PARTIES_LIST_MIN_HEIGHT` — and `_on_zones_resized` re-declares it
-  (`_sync_peoples_scroll`). The rows sit in a right gutter the scrollbar's own minimum width wide,
-  reserved whether or not the bar shows — the Trade list popover's gutter, the same measure — so the
-  bar never touches a row's state word.
-- **The wide section** (`ConnectionsRoster.build_section`): the same head and rows with no scroll of
-  its own; it rides inside the Parties list's sanctioned scroll, which is how Trade's wide section
-  overflows too.
+  head, then EVERY tie as a plain list of rows (`HudConnectionsVocab.LIST_NAME` names the box). No row cap
+  and no `+N more`, and no scroll of its own: the tab's rows are part of the page, which scrolls as one.
+  The rows sit in a right gutter the Trade list popover's width wide, so a row's state word never touches
+  the page's scrollbar.
+- **The wide section** (`ConnectionsRoster.build_section`): the same head and rows, flowed into the Parties
+  zone's columns after Trade's section.
 - **The badge**: the treaty proposals waiting on this band's answer (hot) while any wait, else
   `ConnectionsRoster.badge_text` — how many ties the band holds, parked ones included; no badge at none.
   Pushed with the other tab badges in `_push_zone_badges` (`_push_peoples_badge`).
@@ -5875,7 +5516,7 @@ and a band declares FIVE zones: band, work, parties, trade, peoples. The Trade s
 `docs/plan_early_diplomacy.md` §7. `TradeZoneController` builds it; `BandPanelController` hands it the
 band, the box and the answers.
 
-### The sections, in ONE scroll
+### The sections, in the page's one scroll
 
 Each sits under a small section head (`HudWidgets.zone_head`), in this order:
 
@@ -5900,16 +5541,12 @@ Each sits under a small section head (`HudWidgets.zone_head`), in this order:
 4. **History** (`TradeHistoryRoster.build_section`) — every record `trade_history_for_band` returns,
    newest first, no cap and no `+N more`; `No trades yet` when empty. See "The history".
 
-**The whole tab is one `ScrollContainer`** (`TradeZoneController.TAB_SCROLL_NAME`, in a gutter the
-scrollbar's own width wide), sanctioned under `ZONE_TRADE` in `band_panel_preview`'s
-`SANCTIONED_SCROLLS`, which it entered when it replaced the Dealings tab's scroll; two of its sections
-are unbounded lists. Its declared viewport is the zone's box (`TradeZoneController.tab_viewport_height`,
-floored at `PARTIES_LIST_MIN_HEIGHT`) and `_sync_trade_scroll` re-declares it on a resize, so the list's
-own height never reaches the panel. A frame that moves only `dealings` or `trade_history` refills the
-two lists in place (`TradeZoneController.refill_lists`, reached through `refresh_dealings()`), so the
-tab's scroll keeps its node and offset. **The badge is the old Dealings badge rule over trade
-dealings**: how many wait on this band's answer (hot) and otherwise how many it waits on, nothing at
-none; this turn's shipment count no longer badges the tab.
+**The tab has no scroll of its own**: the four
+sections are blocks of the page, and two of them are unbounded lists, so a long history continues down the
+page's one scroll. A frame that moves only `dealings` or `trade_history` refills the two lists in place
+(`TradeZoneController.refill_lists`, reached through `refresh_dealings()`). **The badge is the old
+Dealings badge rule over trade dealings**: how many wait on this band's answer (hot) and otherwise how
+many it waits on, nothing at none; this turn's shipment count no longer badges the tab.
 
 ### Narrow-only: a tab on a side dock, a section under Parties on a wide shell
 
@@ -5920,10 +5557,9 @@ layout less the narrow-only zones — so neither zone has a host, no separator a
 would have made it 1569 and tabbed every laptop bottom dock between the two. `shows_zone()` answers
 `false` for a narrow-only zone in the wide shell.
 
-On a wide shell the SAME sections are a section at the foot of the Parties zone's scrolling list
-(`build_parties_zone(band, with_trade, with_peoples)`), one scroll down, inside the scroll that zone is
-already sanctioned for — there the Trade content adds no `ScrollContainer`, and there is no Dealings
-section under Parties. **The content moves between shells**, so `BandPanelController._trade_wide`
+On a wide shell the SAME sections are a section at the foot of the Parties zone's content
+(`build_parties_zone(band, with_trade, with_peoples)`), flowed into the Parties zone's columns — there
+the Trade content adds no `ScrollContainer`, and there is no Dealings section under Parties. **The content moves between shells**, so `BandPanelController._trade_wide`
 records which shell a render authored it for, read once off `BandCityPanel.is_wide_shell()` before the
 builders run, and `_on_zones_resized` re-renders on a flip rather than re-paging. The drawer's flat host
 has no tabs either, so it mounts the Trade section (then the Peoples section) after its Parties zone, in
@@ -5938,10 +5574,10 @@ shipment, no date).
 
 **THERE IS NO SHORT TIER.** It existed because the zone could not scroll: the full tier was built, its
 combined minimum height measured against the zone's room, and a busy turn on a bottom dock's strip fell
-to one row per arm. The tab scrolls now, so the measurement, the tier choice, the post-layout re-check
+to one row per arm. The page scrolls now, so the measurement, the tier choice, the post-layout re-check
 (`_schedule_trade_refill`, `_trade_room`, `_trade_live_room`) and `TradeZoneController.refill` were
 deleted with it, along with the list popover's `local` and `route_both` kinds that only the SHORT tier's
-arm rows opened. A strip-height body simply scrolls (`trade_tab_short` is that frame).
+arm rows opened. A strip-height body simply flows on into the next column (`trade_tab_short` is that frame).
 
 **The tab shows only what is actually moving.** A good whose net is under
 `HudTradeVocab.EVEN_FLOOR` has no row and is not counted (`TradeLedger.moving_goods`), so no good row on
@@ -6596,9 +6232,7 @@ In the band zone's role cards the Scout card is a range stepper (`+N tiles`) ove
 line (`N scouts`, amber `N scouts · K tiles short` when short, none at +0). Everything else - the watched
 radius, the gear count, the kit's sight line, the kept-off packs, the shortfall sentence - is the
 tooltip on the `+N tiles` value (`labor-ui.md` -> "THE SCOUT CARD STATES A RANGE, NOT A HEADCOUNT").
-The card's content is therefore shorter than the Warrior's; the pair still renders level (the row
-stretches them), and the chartless band flank's balance floor is 0.60 (measured 61% in
-`band_panel_band_columns_two`). Asserted in `_assert_scouting_range_card`.
+The card's content is therefore shorter than the Warrior's. Asserted in `_assert_scouting_range_card`.
 
 ## A city's page and a ward's header (#865)
 

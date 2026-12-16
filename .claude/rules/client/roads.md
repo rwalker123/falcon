@@ -25,8 +25,8 @@ here are its traps, arriving one layer out.
 | `ui/hud/RungLadder.gd` → `route_track` / `build_track`'s `title` (a locked row is a disabled button reading `🔒 Roadbuilding`: `labor-ui.md` → "EVERY LADDER CARD'S RUNGS ARE BUTTONS") | **THE ROUTE BRANCH'S ROW PRODUCER, a SIBLING of `track` and never a widening of it** — `track` takes a labor `kind` and a wire source dict, and a road has neither. It emits `track`'s own `ROW_*` shape so the RENDERER is shared (`build_track` gained one optional heading argument and nothing else), walks `HudRouteVocab.route_ladder`'s ordered catalog, and owns the branch's seventh state, `STATE_UNORDERED` — the rung nobody declares. Its private leaves are `_route_meter_clause` (the meter, on the row DIRECTLY above the standing rung and no other), `_route_pile` / `_route_stall_clause` (the pile and its shortfall, through the SHARED `_build_price_asides`). ⛔ **The STANDING bill is on the row's HOVER (`_route_tooltip`), not on a `hold_asides` leaf** — `route_track` leaves `ROW_HOLD_ASIDES_KEY` empty on every row, deliberately: the plant and animal branches' `_hold_price_asides` reads a prefixed forecast SOURCE dict, and a road is not one |
 | `ui/hud/RungGates.gd` → `route_gates` / `route_knowledge_reason` | **THE ROUTE ARM of the shared gate layer**, keyed **RUNG KEY** rather than verb (two route rungs declare none, so a verb-keyed table cannot tell `path` from `trail`). Four gates in reading order — the ground, the un-orderable rung, the craft, the keeper — each carrying its own remedy. The craft's NAME is threaded in as a `{knowledge_id: display_name}` parameter off the ladder's knowledge roster, never a table here; its REMEDY is the rung whose `earns_knowledge` names that craft, **looked up through `HudRouteVocab.ladder_rung_teaching` and never inferred from `requires_rung`** |
 | `ui/hud/DrawerComposeController.gd` → the road door (`open_door` / `_open_road_ladder`) | The tile card's `Road` row is the door to the ladder `PopupPanel` (`_open_road_ladder` / `_emit_road_improvement` / `_ensure_road_ladder` / `_road_ladder_anchor_rect` / `_dismiss_road_ladder`), anchored under `%TileDetail`. It emits `road_improvement_requested`, which `HudLayer` relays straight onto `improvement_requested`, and `road_abandon_requested`, which it relays onto `abandon_requested` — both with **no** optimistic overlay write. `_fill_road_ladder` is the card's re-render seam (the band picker calls it) and `_default_road_band` decides which band it opens on. The card's open state + index are what the Road row's selected wash follows (`open_door_meta`; `popup_hide` announces a close) |
-| `ui/hud/BandPanelController.gd` → the `_roadwork_roster_*` family | **THE ROADWORK ROSTER** — `_roadwork_roster_models` (the `has_keeper`-before-`keeper_band_id` filter, the distance/bearing locator, the stable nearest-first sort), `_roadwork_roster_unseen` (case 2, off the cohort's published `roadwork_demand` and never a sum of the fog-filtered rows), `_build_roadwork_roster_block` / `_row` / `_abandon_button`. It emits its OWN `road_abandon_requested`, relayed by `HudLayer` onto `abandon_requested` — the same path the drawer's button takes, never a second builder. Its reserved height is resolved once in `_fill_work_zone_column` and spent in `_work_board_capacity` |
-| `ui/hud/hud_work_vocab.gd` → the `ROADWORK_ROSTER_*` family | The roster's words, metas and its `roadwork_roster_height` — the one expression the block reserves AND draws at, `pools_block_height`'s rule one block down. It lives here rather than in `HudRouteVocab` because the geometry of the Work zone belongs beside the two blocks it shares that zone with |
+| `ui/hud/BandPanelController.gd` → the `_roadwork_roster_*` family | **THE ROADWORK ROSTER** — `_roadwork_roster_models` (the `has_keeper`-before-`keeper_band_id` filter, the distance/bearing locator, the stable nearest-first sort), `_roadwork_roster_unseen` (case 2, off the cohort's published `roadwork_demand` and never a sum of the fog-filtered rows), `_build_roadwork_roster_block` / `_row` / `_abandon_button`. It emits its OWN `road_abandon_requested`, relayed by `HudLayer` onto `abandon_requested` — the same path the drawer's button takes, never a second builder. It lists EVERY road the band keeps, as blocks of the Work zone's flow |
+| `ui/hud/hud_work_vocab.gd` → the `ROADWORK_ROSTER_*` family | The roster's words and metas. They live here rather than in `HudRouteVocab` because the Work zone's vocabulary belongs beside the two blocks the roster shares that zone with |
 | `ui/hud/SourceForecast.gd` → `compass_bearing` + `COMPASS_*` | The roster's 8-point bearing, beside `hex_distance_wrapped` and using the same private wrap-aware column delta. **Taken in DRAWN space** (`sqrt(3)` across a column, `1.5` down a row) — an angle off raw offset coordinates skews every diagonal by up to a whole sector |
 | `native/src/dict/routes.rs` | `routes_to_array` — **one dict per road TILE**, the `connections.rs` shape. The row's identity is `tile_x` / `tile_y`, which replaced the retired `RouteId`; beside them ride `has_keeper` / `keeper_band_id` (read the bool first — `0` is a real `BandId`) and `keeper_remoteness`, the multiple distance put on that road's price, and `build_turns_remaining`, the sim's chained countdown for a QUEUED road (the same five sentinels a patch publishes; `-1`, never `0`, for a rung nobody has ordered), and the **standing** `upkeep_material_demand` / `upkeep_material_supplied` pair — what HOLDING the rung swallows per turn and what the store paid of it, which is not the `build_material_*` pair beside it. There is **no path on the row** — a link knows its two endpoints, so the tiles between them are computable. **`ladder_rungs_to_array` is the file's second producer and answers a different question** — one row per RUNG of the branch, published once per world beside `ladderKnowledge`, carrying no faction and no tile. One field on it is not the rung's: `build_work_per_worker_turn` is the SIM's bare worker output, the same on every row, riding the catalog because the catalog is the set of numbers identical for every road in the world |
 
@@ -531,7 +531,7 @@ read as a bare `Trail` — identical to ground nobody has touched.
 
 `docs/plan_site_crews.md` §2.4. Roadwork is the one keeping pool left — a road has no crew of its own
 to put on it — so it keeps a band-wide stepper. The Work tab's ROADWORK section draws, top down: the
-head (`ROADWORK`, carrying the roster's `+N more` door), the pool's own row (`Road crew`,
+head (`ROADWORK`), the pool's own row (`Road crew`,
 drawn as a site row — `band-city-panel.md` → "THE WORK TAB IS FOUR SECTIONS" — with the one-slot `⚠` /
 `ⓘ` mark, the coverage, tool and idle sentences on its hover, and the stepper), the Even/Best first
 pick wherever the road bill is live (`_build_upkeep_mode_row`, which
@@ -662,20 +662,16 @@ because summing the visible rows would understate the bill (`HudBandLaborState.r
 So a band can legitimately show `Roadwork 2` beside a one-row roster, or beside none at all. Three
 cases, and the middle one is the one that must not be got wrong:
 
-1. **Nothing kept in sight AND no roadwork demand** → no block at all (the expeditions idiom, stated
-   in arithmetic by `HudWorkVocab.roadwork_roster_height` answering `0`).
+1. **Nothing kept in sight AND no roadwork demand** → no block at all (the expeditions idiom: `_roadwork_section_shows`
+   answers false).
 2. **Demand > 0 but zero kept roads visible** → the block renders with ONE muted line saying the
    roads being kept are not in sight, under the Road crew row in its indent. **Never an empty roster beside a non-zero `Roadwork` count** —
    that is a readout that lies, and `band_panel_preview` sabotage-checks exactly it.
-3. **Roads visible** → the rows, capped at `ROADWORK_ROSTER_ROWS_MAX` with a `+N more` foot.
+3. **Roads visible** → every row, nearest first. There is no cap and no `+N more`: the page is as long as its content and scrolls as one.
 
-### Its height is paid for in the board's capacity
+### Its rows are blocks of the page
 
-The Work zone `clip_contents`, so `HudWorkVocab.roadwork_roster_height` is resolved ONCE in
-`_fill_work_zone_column` and handed to `_work_board_capacity` — one answer, so the block that draws and
-the term that pays for it cannot disagree. A block that drew without being paid for takes the
-difference silently off the bottom of the board; `band_panel_preview._assert_zone_content_fits`
-catches it across every state, which is how the unconditional-block sabotage was seen to fail.
+The block is one entry of the ROADWORK section; `HudWidgets.flatten_into` lifts the pool line and each road row into the Work zone's flow as blocks of their own, so a long roster continues into the next column on a bottom dock and down the page on a side dock. Nothing reserves a height for it elsewhere. `band_panel_preview`'s page-scroll and flow-fit assertions (`harness-band-panel.md`) cover it in every state, and `band_panel_scroll_carry` carries one scroll offset across a 40-road roster.
 
 ## ⛔ THE ROUTE BRANCH'S SURFACE IS A LADDER, NOT A BUTTON PER VERB
 
@@ -1407,7 +1403,7 @@ control that is covered, zero-size or filtered out of the hit test. Then case 2 
 case 1 (no block at all).
 
 **Falsified**, each naming what it found: reading `keeper_band_id` without `has_keeper` fails the
-trap claim by tile (the count stayed at 3, the cap having absorbed the extra road — which is exactly
+trap claim by tile (the leaked road is one more row, which is exactly
 why the negatives are asserted by NAME and not left to the total); dropping the case-2 line fails the
 muted-line claim; rendering the block unconditionally fails the case-1 claim **and** floods
 `_assert_zone_content_fits` across every state, the reservation being real; a stepper on the row

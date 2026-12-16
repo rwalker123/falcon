@@ -416,6 +416,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "unit_move <faction_id> <unit_id> <new_parent_unit_id>",
     },
     CommandVerbHelp {
+        verb: "unit_station",
+        aliases: &[],
+        summary: "STATION A UNIT at a band of its guard's tribe: every Squad at or under the unit walks to that band's camp and defends it, while the band it was raised from keeps paying and feeding it. Choosing the band it stood at before the walk cancels the walk.",
+        usage: "unit_station <faction_id> <unit_id> <band_id>",
+    },
+    CommandVerbHelp {
         verb: "unit_march",
         aliases: &[],
         summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
@@ -1987,8 +1993,8 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             })
         }
         "unit_new" | "war_party" | "unit_resize" | "unit_disband" | "unit_rename"
-        | "unit_orders" | "unit_request" | "unit_move" | "unit_march" | "unit_attack"
-        | "unit_recall" | "unit_victory" => {
+        | "unit_orders" | "unit_request" | "unit_move" | "unit_station" | "unit_march"
+        | "unit_attack" | "unit_recall" | "unit_victory" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
@@ -2155,6 +2161,15 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         ))?,
                         &UNIT_VICTORY_WORDS,
                         "unit_victory order",
+                    )?,
+                },
+                "unit_station" => UnitOrderAction::Station {
+                    unit: first_id,
+                    band: parse_u64(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("band_id"))?,
+                        "unit_station band",
                     )?,
                 },
                 _ => UnitOrderAction::Move {
@@ -3765,6 +3780,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             UnitOrderAction::Move { unit, parent } => {
                 format!("unit_move {faction_id} {unit} {parent}")
+            }
+            UnitOrderAction::Station { unit, band } => {
+                format!("unit_station {faction_id} {unit} {band}")
             }
             UnitOrderAction::March {
                 unit,
@@ -6792,6 +6810,7 @@ mod tests {
             "unit_request 1 4 spear 5",
             "unit_request 1 4 spear default",
             "unit_move 1 4 2",
+            "unit_station 1 4 3",
         ] {
             let payload = parse_command_line(line).expect(line);
             assert_eq!(render_command_line(&payload), line);
@@ -6818,6 +6837,7 @@ mod tests {
             "unit_request 1 4 spear",
             "unit_request 1 4 spear lots",
             "unit_move 1 4",
+            "unit_station 1 4",
             "unit_disband 1 4 extra",
         ] {
             assert!(parse_command_line(line).is_err(), "{line}");

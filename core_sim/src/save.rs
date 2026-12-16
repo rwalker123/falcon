@@ -205,7 +205,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 108 | A chase resumes the march (#1005): `UnitMarch` gained `resume`, the camp (and its name) a unit turned aside from to chase an army or a recon party; a version-107 blob lacks it |
 /// | 109 | What a people practised this turn (#1002): `SimState` gained `knowledge_practice` (`KnowledgePracticeThisTurn`), the per-faction, per-knowledge practice credit and the practising bands for the current turn; a version-108 blob lacks it |
 /// | 110 | Strength, Readiness and the force card (#1003): `SightedArmy.weapons` keeps the tier (`SightedWeapon`) and `SightedArmy` gained the learned Strength range, Readiness (value, word, fatigue), `made_out` and the chain of command; a version-109 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 110;
+/// | 111 | A guard's Squads stand at any member band of their government (#983): `Unit` gained `station` (the band it stands at, `None` at home) and `station_walk` (the walk under way: `from`, the camp it set out from, and `since_turn`); a version-110 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 111;
 
 /// gzip level for the payload document.
 ///

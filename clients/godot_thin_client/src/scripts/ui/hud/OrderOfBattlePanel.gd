@@ -36,12 +36,10 @@ func render(model: Dictionary) -> void:
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_child(empty)
 		return
-	add_child(ArmyFigures.build(_units, model.get("learning", {}),
+	add_child(ArmyFigures.build(_units, model.get("learning", {}), false,
 		func() -> void: knowledge_requested.emit()))
-	add_child(_build_rows())
-	var lines := ArmyReport.problem_lines(_units, model.get("item_names", {}))
-	if not lines.is_empty():
-		add_child(_build_problem_lines(lines))
+	_add_rows()
+	_add_problem_lines(ArmyReport.problem_lines(_units, model.get("item_names", {})))
 	add_child(_build_open_button())
 
 func _plain_label(text: String, ink: Color, font_size: int) -> Label:
@@ -51,11 +49,9 @@ func _plain_label(text: String, ink: Color, font_size: int) -> Label:
 	label.add_theme_color_override("font_color", ink)
 	return label
 
-## One row per top-level army: its symbol, name, soldiers and status. Pressing it opens the view on that army.
-func _build_rows() -> Control:
-	var column := VBoxContainer.new()
-	column.name = HudArmyVocab.ARMY_ROWS_NAME
-	column.add_theme_constant_override("separation", 0)
+## One row per top-level army, each a BLOCK of its own (a direct child, so the Band/City dock flows a long list on into the
+## next column): its symbol, name, soldiers and status. Pressing it opens the view on that army.
+func _add_rows() -> void:
 	for army_variant in ArmyReport.armies(_units):
 		var army: Dictionary = army_variant
 		var id := ArmyTree.id_of(army)
@@ -106,14 +102,11 @@ func _build_rows() -> Control:
 		status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(status)
 		row.add_child(content)
-		column.add_child(row)
-	return column
+		add_child(row)
 
-## One amber line per army with a problem, rolled up; each is a link that opens the view stepping that army's problems.
-func _build_problem_lines(lines: Array) -> Control:
-	var column := VBoxContainer.new()
-	column.name = HudArmyVocab.PROBLEM_LINES_NAME
-	column.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+## One amber line per army with a problem, rolled up, each a block of its own; each is a link that opens the view stepping
+## that army's problems.
+func _add_problem_lines(lines: Array) -> void:
 	for line_variant in lines:
 		var line: Dictionary = line_variant
 		var army_id := int(line["army"])
@@ -129,8 +122,7 @@ func _build_problem_lines(lines: Array) -> Control:
 		link.add_theme_color_override("default_color", HudStyle.WARN)
 		link.text = "[url=%d]%s[/url]" % [army_id, HudArmyVocab.PROBLEM_LINK_FORMAT % String(line["text"])]
 		link.meta_clicked.connect(func(_meta: Variant) -> void: open_requested.emit(HudArmyVocab.NO_UNIT, army_id))
-		column.add_child(link)
-	return column
+		add_child(link)
 
 func _build_open_button() -> Control:
 	var row := HBoxContainer.new()

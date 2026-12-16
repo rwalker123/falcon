@@ -541,6 +541,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         sighted_armies: _,
         occupations: _,
         army_learning: _,
+        station_walks: _,
         // `decode_goodwill_section`
         goodwill: _,
         own_goodwill: _,
@@ -659,6 +660,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         sighted_armies: _,
         occupations: _,
         army_learning: _,
+        station_walks: _,
         // `decode_goodwill_section_delta`
         goodwill: _,
         own_goodwill: _,
@@ -1359,6 +1361,7 @@ mod round_trip_tests {
             sighted_armies: Some(world.sighted_armies.clone()),
             occupations: Some(world.occupations.clone()),
             army_learning: Some(world.army_learning.clone()),
+            station_walks: Some(world.station_walks.clone()),
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
@@ -1437,6 +1440,7 @@ mod round_trip_tests {
             sighted_armies: Some(Vec::new()),
             occupations: Some(Vec::new()),
             army_learning: Some(crate::state::army::ArmyLearningState::default()),
+            station_walks: Some(Vec::new()),
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),

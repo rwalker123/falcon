@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Order of battle: the Station command</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1440px; background: #e9e6e1; font-family: 'Open Sans', sans-serif; padding-top: 12px">
+  <div style="margin: 0 12px; padding: 10px 12px; border: 1px dashed #8a8a8a; border-radius: 8px; background: #f7f6f3; font: 12px system-ui, sans-serif; color: #333; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+      <b>Prototype setup</b><span>— not part of the game.</span>
+      <sc-for list="{{scenarios}}" as="s" hint-placeholder-count="3"><button style="{{s.style}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+    </div>
+    <div>The order of battle as the Guard box's <b>Order of battle →</b> opens it (the army view, #981), with one new command: <b>Station…</b> on the selected unit. It lists the bands the unit can stand at; pick one and the unit walks there. A unit of any size can be stationed: a bigger one sends every unit under it. Each box says where it stands. Try: select <b>4th Squad</b>, press <b>Station…</b>, pick Ashby. Then <b>City guard · 100 units</b>: select a Hundred and station all ten at once.</div>
+    <div style="color: #6b6457">Last click: {{lastClick}}</div>
+  </div>
+
+  <div style="margin-top: 12px; height: 860px; background: #1a2629; position: relative; padding: 24px; box-sizing: border-box">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.45)"></div>
+    <div style="position: relative; height: 100%; background: #221b15; border: 1px solid #46372a; border-radius: 6px; color: #f4ead7; display: flex; flex-direction: column; overflow: hidden">
+
+      <div style="display: flex; align-items: center; gap: 28px; padding: 12px 16px; border-bottom: 1px solid #46372a">
+        <div>
+          <div style="font-size: 11px; color: #8d7e68; letter-spacing: 0.04em">ORDER OF BATTLE</div>
+          <div style="font-size: 18px">The Rushford people</div>
+        </div>
+        <div><div style="font-size: 18px">{{total}}</div><div style="font-size: 11px; color: #8d7e68">soldiers</div></div>
+        <div><div style="font-size: 18px; color: {{walkColor}}">{{walking}}</div><div style="font-size: 11px; color: #8d7e68">walking to a new station</div></div>
+        <div style="flex: 1"></div>
+        <button style="{{primaryCss}}">March on…</button>
+        <button style="{{ghostCss}}">Recall…</button>
+        <a href="Main.dc.html" title="Close (Esc or B)" style="font-size: 13px; text-decoration: none; background: #1d1812; border: 1px solid #46372a; border-radius: 4px; padding: 5px 10px; color: #f4ead7">Close <span style="color: #8d7e68">Esc</span></a>
+      </div>
+
+      <div style="flex: 1; display: flex; min-height: 0">
+        <div style="{{viewportStyle}}" onMouseDown="{{panStart}}" onMouseMove="{{panMove}}" onMouseUp="{{panEnd}}" onMouseLeave="{{panEnd}}" onWheel="{{wheel}}">
+          <div style="position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; gap: 4px; align-items: center; background: #221b15; border: 1px solid #46372a; border-radius: 4px; padding: 4px">
+            <button style="{{tinyCss}}" onClick="{{zoomOut}}" aria-label="Zoom out">−</button>
+            <span style="font-size: 11px; color: #bdab90; width: 38px; text-align: center">{{zoomText}}</span>
+            <button style="{{tinyCss}}" onClick="{{zoomIn}}" aria-label="Zoom in">+</button>
+            <button style="{{tinyCss}}" onClick="{{fit}}" title="Fit the whole tree">Fit</button>
+          </div>
+          <div style="position: absolute; left: 12px; bottom: 12px; z-index: 3; font-size: 11px; color: #8d7e68">Drag to pan · wheel to zoom</div>
+          <div style="{{chartStyle}}">
+            <sc-for list="{{lines}}" as="l" hint-placeholder-count="4"><div style="{{l.style}}"></div></sc-for>
+            <sc-for list="{{boxes}}" as="b" hint-placeholder-count="4">
+              <div style="{{b.style}}" title="{{b.tip}}">
+                <button style="{{b.btn}}" onClick="{{b.pick}}">
+                  <span style="display: flex; align-items: center; gap: 6px">
+                    <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true" style="flex: none"><text x="13" y="7" text-anchor="middle" font-size="7" fill="{{b.sub}}">{{b.mark}}</text><rect x="2" y="10" width="22" height="14" fill="none" stroke="{{b.ink}}" stroke-width="1.2"></rect><path d="M2 10 L24 24 M24 10 L2 24" stroke="{{b.ink}}" stroke-width="1"></path></svg>
+                    <span style="flex: 1; min-width: 0; font-size: 13px; color: {{b.ink}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.name}}</span>
+                    <span style="font-size: 12px; color: {{b.ink}}">{{b.radio}}</span>
+                  </span>
+                  <span style="display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: {{b.sub}}"><span>{{b.soldiers}}</span><span style="color: {{b.whereInk}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.where}}</span></span>
+                </button>
+                <sc-if value="{{b.canFold}}" hint-placeholder-val="{{ false }}">
+                  <button style="{{b.foldStyle}}" onClick="{{b.fold}}" aria-label="Fold or unfold this branch">{{b.foldText}}</button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="width: 380px; flex: none; border-left: 1px solid #46372a; padding: 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: auto">
+          <sc-if value="{{showUnit}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <div>
+                <div style="font-size: 15px">{{u.name}}</div>
+                <div style="font-size: 12px; color: #bdab90">{{u.kind}}</div>
+              </div>
+              <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 18px">{{u.soldiers}}</span><span style="font-size: 12px; color: #bdab90">soldiers</span></div>
+              <div style="display: flex; flex-direction: column; gap: 6px; border: 1px solid #46372a; border-radius: 4px; padding: 8px 10px; background: #1d1812">
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <span style="font-size: 12px; color: #bdab90">Stationed at</span>
+                  <span style="flex: 1; font-size: 13px">{{u.at}}</span>
+                  <button style="{{primaryCss}}" onClick="{{openStation}}" title="Choose the band this unit defends. It walks there and musters there.">Station…</button>
+                </div>
+                <sc-for list="{{u.walks}}" as="w" hint-placeholder-count="1"><div style="font-size: 12px; color: #e0a63c">{{w}}</div></sc-for>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+                <button style="{{primaryCss}} width: 100%;">Orders</button>
+                <button style="{{ghostCss}} width: 100%;">Equipment</button>
+              </div>
+              <div style="font-size: 12px; color: #8d7e68">(Orders and Equipment as in the army view.)</div>
+            </div>
+          </sc-if>
+          <sc-if value="{{choosing}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="font-size: 15px">Where does {{u.name}} stand?</div>
+              <div style="font-size: 12px; color: #bdab90">It walks there and defends no band on the way.</div>
+              <div style="display: flex; flex-direction: column; border: 1px solid #46372a; border-radius: 4px">
+                <sc-for list="{{bandRows}}" as="r" hint-placeholder-count="4">
+                  <button onClick="{{r.pick}}" style="{{r.style}}">
+                    <span style="width: 14px; font-size: 12px">{{r.radio}}</span>
+                    <span style="flex: 1; display: flex; flex-direction: column; gap: 1px; text-align: left">
+                      <span style="font-size: 13px; color: {{r.ink}}">{{r.name}}</span>
+                      <span style="font-size: 11px; color: {{r.sub}}">{{r.held}}</span>
+                    </span>
+                    <span style="font-size: 11px; color: {{r.sub}}; white-space: nowrap">{{r.walk}}</span>
+                  </button>
+                </sc-for>
+              </div>
+              <sc-for list="{{bare}}" as="w" hint-placeholder-count="1"><div style="font-size: 12px; color: #e0a63c">{{w}}</div></sc-for>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap"><button style="{{goCss}}" onClick="{{go}}">{{goText}}</button><button style="{{ghostCss}}" onClick="{{cancel}}">Cancel</button></div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1010}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { key: 'hundred', sc: this.scenario('hundred'), sel: 's4', choosing: false, band: null, collapsed: {}, zoom: 1, panX: 0, panY: 0, needFit: true, last: 'nothing yet' };
+    this.drag = null;
+  }
+  viewSize() { return { w: 1010, h: 730, margin: 32, minZoom: 0.15, maxZoom: 2, step: 1.2 }; }
+  componentDidMount() { this.fitNow(); }
+  componentDidUpdate() { if (this.state.needFit) this.fitNow(); }
+  fitNow() {
+    const v = this.viewSize(), lay = this.layout();
+    const z = Math.max(v.minZoom, Math.min(1, (v.w - v.margin * 2) / lay.width, (v.h - v.margin * 2) / lay.height));
+    this.setState({ zoom: z, panX: (v.w - lay.width * z) / 2, panY: Math.max(v.margin, (v.h - lay.height * z) / 2), needFit: false });
+  }
+  zoomAt(f, mx, my) {
+    const v = this.viewSize(), z = this.state.zoom, nz = Math.max(v.minZoom, Math.min(v.maxZoom, z * f));
+    this.setState({ zoom: nz, panX: mx - (mx - this.state.panX) * (nz / z), panY: my - (my - this.state.panY) * (nz / z) });
+  }
+  // ---- the model ----
+  sizes() { return ['Squad', 'Hundred', 'Thousand']; }
+  marks() { return ['•••', 'I', 'III']; }
+  camps() { return ['Rushford', 'Millstone', 'Duskmere', 'Ashby', 'Fernhollow', 'Coldbrook']; }
+  campName(i) { return this.camps()[i] + (this.state.sc.city ? ' ward' : ''); }
+  walk(a, b) { return 1 + (Math.abs(a - b) % 3); }
+  militia() { return [8, 6, 6, 4, 5, 3]; }
+  ord(n) { const t = n % 100; return n + (t >= 11 && t <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'); }
+  scenario(key) {
+    const sq = (id, name, parent, soldiers, at, to, turns) => ({ id, name, parent, size: 0, soldiers, at, to: to == null ? null : to, turns: turns || 0 });
+    if (key === 'one') return { city: false, units: [ { ...sq('g', 'Rushford tribe Guard', 'root', 10, 0), guard: true } ] };
+    if (key === 'hundred') return { city: false, units: [
+      { id: 'g', name: 'Rushford tribe Guard', parent: 'root', size: 1, guard: true },
+      sq('s1', '1st Squad', 'g', 10, 0), sq('s2', '2nd Squad', 'g', 8, 0), sq('s3', '3rd Squad', 'g', 8, 1), sq('s4', '4th Squad', 'g', 7, 2), sq('s5', '5th Squad', 'g', 6, 0, 2, 1)
+    ] };
+    // A city guard of 100 Squads: a Thousand of 10 Hundreds of 10 Squads, spread over the wards.
+    const units = [{ id: 'g', name: 'Reedwater city Guard', parent: 'root', size: 2, guard: true }];
+    let n = 0;
+    for (let h = 1; h <= 10; h++) {
+      const hid = 'h' + h; units.push({ id: hid, name: this.ord(h) + ' Hundred', parent: 'g', size: 1 });
+      const home = (h - 1) % 6;
+      for (let s = 1; s <= 10; s++) { n++; units.push(sq('q' + n, this.ord(s) + ' Squad', hid, 6 + (n % 5), (h === 3 && s > 6) ? 4 : home)); }
+    }
+    const collapsed = {}; units.filter((u) => u.size === 1).forEach((u) => { collapsed[u.id] = true; });
+    return { city: true, units, collapsed };
+  }
+  units() { return this.state.sc.units; }
+  unit(id) { return this.units().find((u) => u.id === id); }
+  kids(id) { return this.units().filter((u) => u.parent === id); }
+  leaves(id) { const u = this.unit(id); return u.size === 0 && !this.kids(id).length ? [u] : this.kids(id).flatMap((k) => this.leaves(k.id)); }
+  soldiersOf(id) { return this.leaves(id).reduce((a, s) => a + s.soldiers, 0); }
+  plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  turns(n) { return n + (n === 1 ? ' turn' : ' turns'); }
+  // Where a box stands: one band, walking to one, or spread over several.
+  whereOf(id) {
+    const ls = this.leaves(id);
+    const dest = [...new Set(ls.map((s) => s.to !== null ? s.to : s.at))];
+    if (ls.length === 1 && ls[0].to !== null) return { text: '→ ' + this.campName(ls[0].to), ink: '#e0a63c', line: 'Stationed at ' + this.campName(ls[0].at) };
+    if (dest.length === 1) return { text: 'at ' + this.campName(dest[0]), ink: '#bdab90', line: this.campName(dest[0]) };
+    return { text: dest.length + ' bands', ink: '#bdab90', line: dest.length + ' bands' };
+  }
+  css(kind) {
+    const base = 'font: inherit; font-size: 13px; border-radius: 4px; padding: 5px 10px; cursor: pointer; ';
+    if (kind === 'primary') return base + 'background: #3d3226; color: #fbf3e2; border: 1px solid #a08d6d;';
+    return base + 'background: #1d1812; color: #f4ead7; border: 1px solid #46372a;';
+  }
+  layout() {
+    const W = 178, H = 58, GX = 14, GY = 34, coll = this.state.collapsed;
+    const nodes = [], lines = [];
+    let col = 0;
+    const place = (u, depth) => {
+      const ks = coll[u.id] ? [] : this.kids(u.id);
+      let x;
+      if (!ks.length) x = col++; else { const xs = ks.map((k) => place(k, depth + 1)); x = (xs[0] + xs[xs.length - 1]) / 2; }
+      u._px = x * (W + GX); u._py = depth * (H + GY); u._shown = ks;
+      nodes.push({ u, px: u._px, py: u._py, hidden: coll[u.id] ? this.kids(u.id).length : 0, hasKids: this.kids(u.id).length > 0 });
+      return x;
+    };
+    const roots = this.units().filter((u) => u.parent === 'root');
+    roots.forEach((r) => place(r, 0));
+    const seg = (l, t, w, h) => ({ style: 'position: absolute; background: #46372a; left: ' + l + 'px; top: ' + t + 'px; width: ' + w + 'px; height: ' + h + 'px' });
+    const walkLines = (u) => {
+      if (!u._shown || !u._shown.length) return;
+      const cx = u._px + W / 2, by = u._py + H, mid = by + GY / 2;
+      lines.push(seg(cx, by, 1, GY / 2));
+      const xs = u._shown.map((k) => k._px + W / 2);
+      lines.push(seg(Math.min(...xs), mid, Math.max(...xs) - Math.min(...xs) + 1, 1));
+      u._shown.forEach((k) => { lines.push(seg(k._px + W / 2, mid, 1, GY / 2)); walkLines(k); });
+    };
+    roots.forEach(walkLines);
+    return { nodes, lines, W, H, width: Math.max(1, col) * (W + GX) - GX, height: Math.max(...nodes.map((x) => x.py)) + H + 14 };
+  }
+  station(id, band) {
+    const ids = new Set(this.leaves(id).map((s) => s.id)), sc = this.state.sc;
+    const units = sc.units.map((u) => !ids.has(u.id) ? u
+      : (u.at === band ? { ...u, to: null, turns: 0 } : { ...u, to: band, turns: this.walk(u.to !== null ? u.to : u.at, band) }));
+    this.setState({ sc: { ...sc, units }, choosing: false, band: null, last: this.unit(id).name + ' is stationed at ' + this.campName(band) + '.' });
+  }
+  renderVals() {
+    const v = this.viewSize(), S = this.sizes(), lay = this.layout();
+    const boxes = lay.nodes.map((nd) => {
+      const u = nd.u, sel = this.state.sel === u.id, wh = this.whereOf(u.id);
+      return {
+        name: u.name, mark: this.marks()[u.size], soldiers: this.plural(this.soldiersOf(u.id), 'soldier'),
+        where: wh.text, whereInk: wh.ink, ink: '#f4ead7', sub: '#bdab90', radio: '',
+        tip: u.name + ' · ' + S[u.size],
+        style: 'position: absolute; box-sizing: border-box; left: ' + nd.px + 'px; top: ' + nd.py + 'px; width: ' + lay.W + 'px; height: ' + lay.H + 'px; border-radius: 4px; padding: 7px 8px; background: #221b15; border: ' + (sel ? '2px solid #efe3cd' : '1px solid #46372a') + ';',
+        btn: 'font: inherit; background: none; border: 0; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 4px; width: 100%; cursor: pointer',
+        pick: () => this.setState({ sel: u.id, choosing: false, band: null }),
+        canFold: nd.hasKids, foldText: nd.hidden ? '▸ ' + nd.hidden : '▾',
+        foldStyle: 'position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); font: inherit; font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 8px; background: #1d1812; color: #bdab90; border: 1px solid #46372a; cursor: pointer',
+        fold: () => this.setState({ collapsed: { ...this.state.collapsed, [u.id]: !this.state.collapsed[u.id] } }),
+      };
+    });
+    const all = this.leaves(this.units()[0].id);
+    const walkingN = all.filter((s) => s.to !== null).length;
+    const su = this.unit(this.state.sel) || this.units()[0];
+    const ls = this.leaves(su.id), wh = this.whereOf(su.id);
+    const u = {
+      name: su.name, kind: (su.guard ? 'Guard · ' : '') + this.marks()[su.size] + ' ' + S[su.size] + (this.kids(su.id).length ? ' · ' + this.plural(ls.length, 'unit') + ' under it' : ''),
+      soldiers: this.soldiersOf(su.id), at: wh.line,
+      walks: ls.filter((s) => s.to !== null).length === 0 ? []
+        : (ls.length === 1 ? ['Walking to ' + this.campName(ls[0].to) + ' · arrives in ' + this.turns(ls[0].turns) + '. It defends no band on the way.']
+          : [this.plural(ls.filter((s) => s.to !== null).length, 'unit') + ' under it walking to a new station.']),
+    };
+    // The bands of the guard's government, each with what holds it now and the walk there.
+    const pick = this.state.band;
+    const held = (c) => all.filter((s) => s.at === c && s.to === null && !ls.includes(s)).reduce((a, s) => a + s.soldiers, 0);
+    const bandRows = this.camps().map((_, c) => {
+      const already = ls.every((s) => s.to === c || (s.at === c && s.to === null));
+      const far = Math.max(...ls.map((s) => this.walk(s.to !== null ? s.to : s.at, c)));
+      const sel = pick === c, h = held(c);
+      return {
+        name: this.campName(c), radio: already ? '' : (sel ? '◉' : '○'),
+        held: (h ? this.plural(h, 'soldier') + ' · ' : '') + this.militia()[c] + ' militia',
+        walk: already ? 'stationed here' : this.turns(far) + "' walk",
+        ink: already ? '#6b5f4e' : '#f4ead7', sub: already ? '#5a5042' : '#bdab90',
+        style: 'font: inherit; display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-top: 1px solid #2f261d; padding: 7px 10px; color: #f4ead7; ' + (sel ? 'background: #3a2f25; ' : 'background: none; ') + 'cursor: ' + (already ? 'default' : 'pointer'),
+        pick: () => !already && this.setState({ band: c }),
+      };
+    });
+    // Bands the move leaves with only their militia.
+    const bare = pick === null ? [] : [...new Set(ls.filter((s) => s.to === null && s.at !== pick).map((s) => s.at))]
+      .filter((c) => held(c) === 0).map((c) => this.campName(c) + ' keeps only its ' + this.militia()[c] + ' militia.');
+    return {
+      scenarios: [['one', 'Tribe guard · 1 unit (today)'], ['hundred', 'Tribe guard · 5 units'], ['city100', 'City guard · 100 units']].map(([key, label]) => ({ label,
+        style: 'font: 13px system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; cursor: pointer; border: 1px solid #8a8a8a; ' + (this.state.key === key ? 'background: #333; color: #fff;' : 'background: #fff; color: #222;'),
+        pick: () => { const sc = this.scenario(key); this.setState({ key, sc, sel: sc.units[0].id, choosing: false, band: null, collapsed: sc.collapsed || {}, needFit: true }); } })),
+      lastClick: this.state.last,
+      total: all.reduce((a, s) => a + s.soldiers, 0), walking: walkingN, walkColor: walkingN ? '#e0a63c' : '#f4ead7',
+      boxes, lines: lay.lines,
+      chartStyle: 'position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translate(' + this.state.panX + 'px, ' + this.state.panY + 'px) scale(' + this.state.zoom + '); width: ' + lay.width + 'px; height: ' + lay.height + 'px',
+      viewportStyle: 'flex: 1; min-width: 0; background: #1b1611; position: relative; overflow: hidden; cursor: ' + (this.drag ? 'grabbing' : 'grab'),
+      zoomText: Math.round(this.state.zoom * 100) + '%',
+      panStart: (e) => { this.drag = { x: e.clientX, y: e.clientY, px: this.state.panX, py: this.state.panY }; this.forceUpdate(); },
+      panMove: (e) => { if (!this.drag) return; this.setState({ panX: this.drag.px + e.clientX - this.drag.x, panY: this.drag.py + e.clientY - this.drag.y }); },
+      panEnd: () => { if (this.drag) { this.drag = null; this.forceUpdate(); } },
+      wheel: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.zoomAt(e.deltaY < 0 ? v.step : 1 / v.step, e.clientX - r.left, e.clientY - r.top); },
+      zoomIn: () => this.zoomAt(v.step, v.w / 2, v.h / 2), zoomOut: () => this.zoomAt(1 / v.step, v.w / 2, v.h / 2), fit: () => this.fitNow(),
+      u, showUnit: !this.state.choosing, choosing: this.state.choosing, bandRows, bare,
+      openStation: () => this.setState({ choosing: true, band: null }),
+      cancel: () => this.setState({ choosing: false, band: null }),
+      goText: pick === null ? 'Pick a band' : 'Station ' + su.name + ' at ' + this.campName(pick),
+      goCss: this.css(pick === null ? 'ghost' : 'primary') + (pick === null ? ' color: #6b5f4e; cursor: default;' : ''),
+      go: () => pick !== null && this.station(su.id, pick),
+      primaryCss: this.css('primary'), ghostCss: this.css('ghost'), tinyCss: this.css('ghost') + ' padding: 0 7px; font-size: 13px;',
+    };
+  }
+}
+</script>
+</body>
+</html>

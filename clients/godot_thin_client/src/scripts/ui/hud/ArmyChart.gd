@@ -164,7 +164,8 @@ func _rebuild(units: Array, selected: int) -> void:
 		var id := int(node["id"])
 		var unit: Dictionary = by_id[id]
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
-			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)))
+			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
+			ArmyStation.where_of(units, id, _model.get("bands", {})))
 		box.position = rect.position
 		_canvas.add_child(box)
 		_box_rects[id] = rect

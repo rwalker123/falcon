@@ -81,6 +81,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/stage.gd",
 	"res://tools/ui_preview/chapters/stage_narrow.gd",
 	"res://tools/ui_preview/chapters/war_party_pick.gd",
+	"res://tools/ui_preview/chapters/guard_stations.gd",
 	"res://tools/ui_preview/chapters/enemy_army_card.gd",
 ]
 

@@ -105,8 +105,6 @@ const WAR_PARTY_MAX_KEY := "war_party_max"
 const SPARE_WORKERS_KEY := "spare_workers"
 const WAR_PARTY_SPIN_WIDTH := 84.0
 const MILITIA_POPOVER_WIDTH := 360.0
-const GUARD_LINE_FORMAT := "%s · %s"
-const GUARD_LINE_WANT_FORMAT := "%s · %d of %d soldiers"
 const GUARD_LINE_LINK := "Order of battle →"
 const GUARD_LINE_TOOLTIP := "The guard's units, orders and equipment."
 
@@ -333,3 +331,30 @@ static func unit_of_key(key: String) -> int:
 
 static func is_unit_key(key: String) -> bool:
 	return key.begins_with(UNIT_GROUP_KEY_PREFIX)
+
+# ---- THE TRIBE PAGE'S GUARD AND DEFENCE BOXES (#980) ---------------------------------------------------------
+const GUARD_HEAD := "Guard"
+const DEFENCE_HEAD := "Defence"
+const DEFENCE_CAMPS_FORMAT := "%d camps"
+const DEFENCE_CAMPS_ONE := "1 camp"
+const DEFENCE_WARDS_FORMAT := "%d wards"
+const DEFENCE_WARDS_ONE := "1 ward"
+const GUARD_BOX_TIP_TRIBE := "The tribe's full-time soldiers, levied from every band."
+const GUARD_BOX_TIP_CITY := "The city's full-time soldiers, levied from every ward."
+const GUARD_SOLDIERS_WANT_FORMAT := "%d of %d soldiers"
+const GUARD_WHERE_SEPARATOR := " · "
+const GUARD_AT_FORMAT := "at %s"
+const GUARD_SERVE_FORMAT := "%d of %d workers serve in the guard"
+const GUARD_SERVE_ONE_FORMAT := "1 of %d workers serves in the guard"
+const DEFENCE_KEY_SOLDIERS := "soldiers"
+const DEFENCE_KEY_MILITIA := "militia"
+const DEFENCE_KEY_UNARMED := "militia without weapons"
+const DEFENCE_NO_SOLDIERS := "no soldiers"
+const DEFENCE_ON_THE_WAY_FORMAT := "%s on the way · %s"
+## The cohort's fighting soldiers standing in its camp, whatever their home band (issue #983).
+const STATIONED_SOLDIERS_KEY := "stationed_soldiers"
+const DEFENCE_GUARD_AWAY := "guard away"
+const DEFENCE_MILITIA_FORMAT := "%d militia"
+const DEFENCE_MILITIA_ARMED_FORMAT := "%d of %d militia armed"
+const DEFENCE_TIP_HELD_FORMAT := "%s is held by %d soldiers of the guard and %d militia."
+const DEFENCE_TIP_ALONE_FORMAT := "%s has no soldiers. Its %d militia defend it alone."

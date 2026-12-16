@@ -269,8 +269,9 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
-		# A garrisoned unit is not drawn.
-		if HudArmyVocab.is_garrisoned(unit):
+		# A garrisoned unit is not drawn -- unless it is walking to a new station (#983): it defends no camp on the way, so
+		# it is a unit in the field, drawn on the tile it has reached (a container leaves the walk keys 0, so its leaves draw).
+		if HudArmyVocab.is_garrisoned(unit) and not ArmyStation.is_walking(unit):
 			continue
 		var spec := {
 			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN,
@@ -395,6 +396,9 @@ static func sighted_symbol_tiles(sighted: Array) -> Dictionary:
 static func _own_target_tile(unit: Dictionary, status: String, band: int, band_tiles: Dictionary,
 		sighted_tiles: Dictionary) -> Vector2i:
 	var none := Vector2i(-1, -1)
+	# A unit walking to a new station heads for that band's tile.
+	if ArmyStation.is_walking(unit):
+		return band_tiles.get(int(unit.get(HudArmyVocab.UNIT_WALKING_TO_KEY, 0)), none)
 	if status == HudArmyVocab.STATUS_RETURNING:
 		return band_tiles.get(band, none)
 	if status != HudArmyVocab.STATUS_MARCHING:
