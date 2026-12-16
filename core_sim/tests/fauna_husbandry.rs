@@ -1529,6 +1529,36 @@ fn sustain_hunt_no_longer_tames_it_only_teaches_herding() {
     );
 }
 
+/// **The shipped lesson cost of Herding, in turns** - the one pinned copy; the assertion below
+/// derives its horizon from the config.
+const SHIPPED_HERDING_LESSON_TURNS: u32 = 40;
+
+/// **One wild herd hunted at the food-peak floor teaches Herding on exactly turn N**, N being
+/// `completion_threshold / (learn_rate / lesson_cost)` - one source, one credit a turn.
+#[test]
+fn one_herd_teaches_herding_on_exactly_the_lesson_turn() {
+    let ladder = core_sim::LadderConfig::builtin();
+    let knowledge = &ladder.knowledge;
+    let cost = knowledge.lesson_cost("herding").expect("herding is priced");
+    let n = (knowledge.completion_threshold * cost / knowledge.learn_rate).ceil() as u32;
+    assert_eq!(n, SHIPPED_HERDING_LESSON_TURNS);
+    assert_eq!(n, lesson_turns("herding"));
+
+    let mut app = spawn_world();
+    let id = prime_thriving_herd(&mut app);
+    spawn_hunter(&mut app, &id, MSY_BIOMASS_FRACTION);
+    let knows = |app: &App| {
+        app.world
+            .resource::<DiscoveryProgressLedger>()
+            .get_progress(FactionId(0), HERDING_DISCOVERY_ID)
+            >= scalar_from_f32(knowledge.completion_threshold)
+    };
+    run_turns_with_hunt(&mut app, n - 1);
+    assert!(!knows(&app), "not known after {} turns", n - 1);
+    run_turns_with_hunt(&mut app, 1);
+    assert!(knows(&app), "known after exactly {n} turns");
+}
+
 /// **A Tame costs HANDS, not a fraction of the take.** The hunters beside a gentling crew carry
 /// exactly what they carried before it started (`docs/plan_standing_upkeep.md` §2.2) — what a Tame
 /// costs is the people who are on it instead, which is a number the player typed.

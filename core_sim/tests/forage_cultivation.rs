@@ -865,6 +865,167 @@ fn steady_turn_yield(improvement: Option<VerbId>, turns: u32) -> f32 {
     provisions_f32(&mut app) - before
 }
 
+/// **The shipped lesson cost of Cultivation** (`ladder.json` -> `knowledge.lesson_costs`): the named
+/// pin for the one shipped number every pace assertion below is derived from.
+const SHIPPED_CULTIVATION_LESSON_TURNS: u32 = 40;
+
+/// **Whole turns of food-peak practice Cultivation takes**, read off the shipped ladder:
+/// `completion_threshold / (learn_rate / lesson_cost)`, rounded up to a whole turn. At the food-peak
+/// floor `learn_multiplier` is exactly 1.0, so this is the exact turn a lone source finishes it.
+fn cultivation_lesson_turns() -> u32 {
+    let ladder = core_sim::LadderConfig::builtin();
+    let knowledge = &ladder.knowledge;
+    let cost = knowledge
+        .lesson_cost("cultivation")
+        .expect("cultivation is priced");
+    (knowledge.completion_threshold * cost / knowledge.learn_rate).ceil() as u32
+}
+
+/// Does the faction hold Cultivation by the same check the gates use?
+fn knows_cultivation(app: &App) -> bool {
+    let threshold = core_sim::LadderConfig::builtin()
+        .knowledge
+        .completion_threshold;
+    // `intensification::knows` is a private module's helper; this is its body.
+    app.world
+        .resource::<DiscoveryProgressLedger>()
+        .get_progress(FactionId(0), CULTIVATION_DISCOVERY_ID)
+        >= scalar_from_f32(threshold)
+}
+
+/// Run `turns` turns one at a time and return the first turn (1-based) on which Cultivation is
+/// known, or `None` if it is still unknown after `cap` turns.
+fn first_turn_cultivation_is_known(app: &mut App, cap: u32) -> Option<u32> {
+    (1..=cap).find(|_| {
+        run_turns_with_forage(app, 1);
+        knows_cultivation(app)
+    })
+}
+
+/// A second thriving, site-declared patch inside the band's work range of `near`.
+fn prime_second_thriving_patch(app: &mut App, near: UVec2) -> UVec2 {
+    let work_range = app
+        .world
+        .resource::<LaborConfigHandle>()
+        .get()
+        .band_work_range;
+    let grid = app.world.resource::<SimulationConfig>().grid_size;
+    let wrap = app
+        .world
+        .resource::<SimulationConfig>()
+        .map_topology
+        .wrap_horizontal;
+    let coord = {
+        let candidates: Vec<UVec2> = app
+            .world
+            .query::<(&Tile, &FoodModuleTag)>()
+            .iter(&app.world)
+            .map(|(tile, _)| tile.position)
+            .collect();
+        let registry = app.world.resource::<ForageRegistry>();
+        candidates
+            .into_iter()
+            .filter(|position| *position != near)
+            .filter(|position| registry.patch(*position).is_some())
+            .find(|position| {
+                core_sim::grid_utils::hex_distance_wrapped(near, *position, grid.x, wrap)
+                    <= work_range
+            })
+            .expect("a second seeded patch inside the band's work range")
+    };
+    declare_gathering_site(app, coord);
+    let mut registry = app.world.resource_mut::<ForageRegistry>();
+    let patch = registry.patch_mut(coord).expect("patch");
+    patch.biomass = patch.carrying_capacity * STOCKED_STANDING_CROP;
+    assert_eq!(patch.ecology_phase, EcologyPhase::Thriving);
+    coord
+}
+
+/// Give `band` a second Forage row on `coord`, at the food-peak floor.
+fn add_forage_row(app: &mut App, band: bevy::prelude::Entity, coord: UVec2, foragers: u32) {
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .expect("band exists")
+        .assignments
+        .push(forage_row(coord, FOOD_PEAK_FLOOR, foragers));
+}
+
+/// **The shipped lesson cost is 40 turns** - the one place the number is pinned; every other pace
+/// assertion derives from the config.
+#[test]
+fn the_shipped_cultivation_lesson_takes_forty_turns() {
+    assert_eq!(cultivation_lesson_turns(), SHIPPED_CULTIVATION_LESSON_TURNS);
+}
+
+/// **One gathering site, one forager, food-peak floor: Cultivation lands on exactly turn N** - not
+/// the turn before, not the turn after.
+#[test]
+fn one_site_teaches_cultivation_on_exactly_the_lesson_turn() {
+    let n = cultivation_lesson_turns();
+    let mut app = spawn_world();
+    let (tile, coord) = prime_thriving_patch(&mut app);
+    spawn_forager(&mut app, tile, coord, None);
+
+    run_turns_with_forage(&mut app, n - 1);
+    assert!(!knows_cultivation(&app), "not known after {} turns", n - 1);
+    run_turns_with_forage(&mut app, 1);
+    assert!(knows_cultivation(&app), "known after exactly {n} turns");
+}
+
+/// **Two sites worked by one band at the food-peak floor: the lesson is credited per SOURCE, so it
+/// lands on exactly `ceil(N / 2)`.**
+#[test]
+fn two_sites_teach_cultivation_in_half_the_turns() {
+    let n = cultivation_lesson_turns();
+    let expected = n.div_ceil(2);
+    let mut app = spawn_world();
+    let (tile, coord) = prime_thriving_patch(&mut app);
+    let band = spawn_forager(&mut app, tile, coord, None);
+    let second = prime_second_thriving_patch(&mut app, coord);
+    add_forage_row(&mut app, band, second, SOLE_FORAGER);
+
+    run_turns_with_forage(&mut app, expected - 1);
+    assert!(
+        !knows_cultivation(&app),
+        "not known after {} turns",
+        expected - 1
+    );
+    run_turns_with_forage(&mut app, 1);
+    assert!(
+        knows_cultivation(&app),
+        "known after exactly {expected} turns"
+    );
+}
+
+/// **Hands do not speed a lesson up**: practice is per source per turn, not per worker, so one
+/// forager and four on the same site both learn on exactly turn N.
+#[test]
+fn more_hands_on_one_site_do_not_teach_cultivation_faster() {
+    let n = cultivation_lesson_turns();
+    for foragers in [SOLE_FORAGER, 4] {
+        let mut app = spawn_world();
+        let (tile, coord) = prime_thriving_patch(&mut app);
+        spawn_forager_of(&mut app, tile, coord, None, foragers);
+        assert_eq!(
+            first_turn_cultivation_is_known(&mut app, n + 1),
+            Some(n),
+            "{foragers} foragers"
+        );
+    }
+}
+
+/// **Two bands of one faction on ONE patch**: measures whether the lesson is credited once or twice
+/// a turn. Credited once per source, so it still lands on exactly turn N.
+#[test]
+fn two_bands_on_one_patch_credit_the_lesson_once_a_turn() {
+    let n = cultivation_lesson_turns();
+    let mut app = spawn_world();
+    let (tile, coord) = prime_thriving_patch(&mut app);
+    spawn_forager(&mut app, tile, coord, None);
+    spawn_forager(&mut app, tile, coord, None);
+    assert_eq!(first_turn_cultivation_is_known(&mut app, n + 1), Some(n));
+}
+
 /// **The free path is gone.** Sustain-foraging a Thriving patch still teaches the faction Cultivation
 /// (knowledge is earned by doing), but it never accrues `cultivation_progress` — not even once the
 /// faction knows Cultivation. Cultivating costs something now, and the player must choose to pay it.
@@ -874,15 +1035,21 @@ fn sustain_forage_teaches_cultivation_but_never_tames_the_patch() {
     let (tile, coord) = prime_thriving_patch(&mut app);
     spawn_forager(&mut app, tile, coord, None);
 
-    run_turns_with_forage(&mut app, 5);
+    /// Turns of practice before the reading - a handful, well short of the lesson's whole cost.
+    const PRACTICE_TURNS: u32 = 5;
+    run_turns_with_forage(&mut app, PRACTICE_TURNS);
     let learned = app
         .world
         .resource::<DiscoveryProgressLedger>()
         .get_progress(FactionId(0), CULTIVATION_DISCOVERY_ID)
         .to_f32();
+    let ladder = core_sim::LadderConfig::builtin();
+    let expected = PRACTICE_TURNS as f32 * ladder.knowledge.learn_rate
+        / ladder.knowledge.lesson_cost("cultivation").unwrap();
     assert!(
-        learned > 0.0 && learned < 1.0,
-        "Sustain-forage still earns Cultivation knowledge: {learned}"
+        (learned - expected).abs() < EPSILON,
+        "Sustain-forage earns exactly {PRACTICE_TURNS} turns of Cultivation practice: \
+         {learned} vs {expected}"
     );
     assert_eq!(
         progress_of(&app, coord),
