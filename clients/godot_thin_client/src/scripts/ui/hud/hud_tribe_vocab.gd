@@ -286,6 +286,11 @@ const CITY_FAILING_META := "city_failing_line"
 const WARD_FOCUS_PICKER_META := "ward_focus_picker"
 ## Fold keys of a city page's ward lines are `c<city_id>:<band_id>`, so a city and a tribe never share one.
 const CITY_FOLD_KEY_PREFIX := "c"
+## The faction page's band boxes (the tribe page's, over every band) key their folds `f<band_id>`, so the page never
+## shares a fold with a tribe's or a city's.
+const FACTION_FOLD_KEY_PREFIX := "f"
+## The orb's flag glyph on a faction band box's head, meta-tagged with the band's worst attention severity.
+const FACTION_BOX_FLAG_META := "faction_box_flag"
 
 # Titles (§6): a ward's leader is an Alderman or a Ward council; the seat ward's is the Mayor or City assembly.
 const ALDERMAN_FORMAT := "Alderman %s"

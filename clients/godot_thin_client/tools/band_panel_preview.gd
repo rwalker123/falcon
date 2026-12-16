@@ -2390,7 +2390,9 @@ func _ready() -> void:
 	await _save("band_panel_faction_work")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_faction_work_idle_labels()
+	_assert_faction_work_boxes()
+	# **ONE BAND OPENED, narrow and then bottom dock** — the band boxes carry the band's own Work rows, live.
+	await _assert_faction_work_opened()
 
 	# WIDE: all THREE zones abreast, which is the only layout in which the page can be read as a whole.
 	_panel.set_dock(SIDE_BOTTOM)
@@ -8141,37 +8143,109 @@ func _assert_faction_idle_card() -> void:
 		% [total_idle, size_total, str(counts)],
 		int(counts.get(HudWorkVocab.PEOPLE_KEY_IDLE, 0)) == total_idle and _sum_counts(counts) == size_total)
 
-## The faction page's WORK zone: no Workforce bar, each band row ends in its idle count (amber) and
-## its summary ends in `N working`.
-func _assert_faction_work_idle_labels() -> void:
+## The faction page's WORK zone is the tribe page's band-box list over every band: one folding box per band, its sub-line
+## counting the band's jobs and idle hands, the head's count and the orb's flag glyph per attention severity, every box
+## CLOSED by default. No Workforce bar.
+func _assert_faction_work_boxes() -> void:
 	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	var labels := _collect_meta_controls(work_zone, HudWorkVocab.FACTION_ROW_IDLE_META, [])
 	var bands: Array = _hud._band_labor.player_bands()
-	_assert_band_panel("faction work zone: one idle label per band (%d of %d)" % [labels.size(), bands.size()],
-		labels.size() == bands.size())
+	var boxes := _collect_meta_controls(work_zone, HudTribeVocab.BAND_LINE_META, [])
+	_assert_band_panel("faction work zone: one band box per band (%d of %d)" % [boxes.size(), bands.size()],
+		boxes.size() == bands.size())
+	var subs := _collect_meta_controls(work_zone, HudTribeVocab.SUB_LINE_META, [])
 	var want: Array[String] = []
 	for band_variant in bands:
-		var idle: int = _hud._band_labor.people_idle(band_variant)
-		want.append(HudWorkVocab.FACTION_ROW_IDLE_FORMAT % idle if idle > 0 else HudWorkVocab.FACTION_ROW_NONE_IDLE)
+		want.append(TribePage.sub_line(TribeRoster.crew_split(_hud._band_labor, band_variant, [])))
 	var got: Array[String] = []
-	for label in labels:
-		got.append((label as Label).text)
-	_assert_band_panel("faction work zone: the idle labels read %s (got %s)" % [str(want), str(got)],
+	for sub in subs:
+		got.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	_assert_band_panel("faction work zone: each box's sub-line is its band's own split %s (got %s)" % [str(want), str(got)],
 		got == want)
-	var amber_ok := true
-	for label in labels:
-		var idle_count := int(label.get_meta(HudWorkVocab.FACTION_ROW_IDLE_META))
-		var colour: Color = (label as Label).get_theme_color("font_color")
-		amber_ok = amber_ok and (colour == HudStyle.WARN if idle_count > 0 else colour == HudStyle.INK_FAINT)
-	_assert_band_panel("faction work zone: amber when someone is idle, faint when none", amber_ok)
+	var names_whole := true
+	var name_links := _collect_meta_controls(work_zone, HudTribeVocab.NAME_LINK_META, [])
+	for link in name_links:
+		var full := String(link.get_meta(HudTribeVocab.NAME_LINK_META))
+		names_whole = names_whole and (link as Button).text == full \
+			and (link as Button).size.x >= ThemeDB.fallback_font.get_string_size(full,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, HudTribeVocab.BAND_LINE_FONT_SIZE).x
+	_assert_band_panel("faction work zone: every folded box shows its band's full name, unclipped (%d names)"
+		% name_links.size(), names_whole and name_links.size() == bands.size())
+	var folds := _collect_meta_controls(work_zone, HudTribeVocab.FOLD_META, [])
+	var all_closed := folds.size() == bands.size()
+	for fold in folds:
+		all_closed = all_closed and not bool(fold.get_meta(HudTribeVocab.FOLD_META))
+	_assert_band_panel("faction work zone: every band starts folded closed (%d folds)" % folds.size(), all_closed)
 	_assert_band_panel("faction work zone: the Workforce bar is gone (no composition key in the zone)",
 		_composition_counts(work_zone, HudWorkVocab.ZONE_HEADER_PEOPLE).is_empty())
-	var summary_ok := true
+	_assert_band_panel("faction work zone: no band's rows are drawn while folded",
+		_collect_meta_controls(work_zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+
+## Open one band on the faction page: its rows are the band page's own row nodes, a stepper press acts on THAT band and the
+## page stays the faction's, and the fold survives a snapshot. Rendered narrow, then on the bottom dock.
+func _assert_faction_work_opened() -> void:
+	var bands: Array = _hud._band_labor.player_bands()
+	var target: Dictionary = bands[0]
 	for band_variant in bands:
-		var split: Dictionary = _hud._band_labor.people_split(band_variant)
-		summary_ok = summary_ok and _has_button_containing(work_zone,
-			HudWorkVocab.FACTION_ROW_WORKING_FORMAT % int(split["working"]))
-	_assert_band_panel("faction work zone: every band's summary carries `N working`", summary_ok)
+		if HudBandLaborState.labor_assignments_of(band_variant).size() > 0:
+			target = band_variant
+			break
+	var fold_key := "%s%d:%d" % [HudTribeVocab.FACTION_FOLD_KEY_PREFIX, HudTribeVocab.NO_TRIBE,
+		int(target.get("band_id", -1))]
+	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
+	folds[fold_key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	await _save("band_panel_faction_work_open")
+	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
+	var rows := _collect_meta_controls(work_zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
+	_assert_band_panel("faction work opened: the opened band draws work rows (%d)" % rows.size(), rows.size() > 0)
+	_assert_band_panel("faction work opened: still on the faction page", _hud._bandpanel._panel_is_faction)
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	# THE ROWS ARE THE BAND PAGE'S OWN: count them there, through the band's own render.
+	_hud._bandpanel.render_band(target)
+	await _settle()
+	var own_rows := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
+	_assert_band_panel("faction work opened: the band's rows are the band page's rows (%d vs %d)"
+		% [rows.size(), own_rows.size()], rows.size() == own_rows.size())
+	_hud._bandpanel.render_faction()
+	await _settle()
+	# A ROW'S PRIORITY PILL (the live control a site row carries) ACTS ON THAT BAND AND THE PAGE STAYS.
+	var pills := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_PRIORITY_PILL_META, [])
+	_assert_band_panel("faction work opened: the opened band's rows carry a priority pill (%d)" % pills.size(),
+		not pills.is_empty())
+	if not pills.is_empty() and pills[0] is BaseButton:
+		var seen: Array[Dictionary] = []
+		var sink := func(payload: Dictionary) -> void: seen.append(payload)
+		_hud.work_priority_requested.connect(sink)
+		(pills[0] as BaseButton).pressed.emit()
+		_hud.work_priority_requested.disconnect(sink)
+		_assert_band_panel("faction work opened: a pill press emits work_priority_requested", not seen.is_empty())
+		if not seen.is_empty():
+			_assert_band_panel("faction work opened: …for THAT band (band_id %s)" % str(seen[0].get("band_id")),
+				int(seen[0].get("band_id", -2)) == int(target.get("band_id", -1)))
+		_assert_band_panel("faction work opened: …and the panel is still the faction page afterwards",
+			_hud._bandpanel._panel_is_faction)
+		_assert_band_panel("faction work opened: …with the band still opened",
+			not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	# THE FOLD SURVIVES A SNAPSHOT.
+	_hud._bandpanel.refresh_snapshot()
+	await _settle()
+	_assert_band_panel("faction work opened: the fold survives a snapshot re-render",
+		folds.has(fold_key) and not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK),
+			HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	# BOTTOM DOCK.
+	_panel.set_dock(SIDE_BOTTOM)
+	await _settle()
+	await _save("band_panel_faction_work_open_wide")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_assert_band_panel("faction work opened (bottom dock): the opened band's rows are drawn",
+		not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	_panel.set_dock(SIDE_LEFT)
+	folds.erase(fold_key)
+	_hud._bandpanel.rerender()
+	await _settle()
 
 func _has_button_containing(node: Node, text: String) -> bool:
 	if node is Button and (node as Button).text.contains(text):

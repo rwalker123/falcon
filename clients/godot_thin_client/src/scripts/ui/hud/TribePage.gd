@@ -55,6 +55,17 @@ var band_zone_width: float = 0.0
 var work_zone_width: float = 0.0
 ## `Callable(band, token: String)` — set a ward's focus.
 var on_focus: Callable = Callable()
+## **FACTION MODE**: the page is the faction's Work zone (`BandPanelController.render_faction`), `members` is EVERY player band
+## and the Work zone is the Bands list alone, headed `WORK`. Each band's crew split reads the works of its OWN tribe
+## (`works_of`), folds key on `HudTribeVocab.FACTION_FOLD_KEY_PREFIX`, and a box carries the orb's flag in the band's worst
+## attention severity (`severity_of`). No focus row, no shared works, no Tribe zone.
+var faction_mode: bool = false
+## `Callable(band) -> Array` — the shared works the band's own tribe holds (`[]` for a band in none).
+var works_of: Callable = Callable()
+## `Callable(band) -> String` — the worst attention severity on the band (`""` for none).
+var severity_of: Callable = Callable()
+## Blocks the faction page appends after the boxes (its land-alerts row).
+var trailing_blocks: Array[Control] = []
 
 # ---- "Toward <stage>" ------------------------------------------------------------------------------------
 
@@ -387,9 +398,10 @@ static func _scout_row(band: Dictionary) -> Dictionary:
 # ---- the box grid (shared by Defence and Bands) --------------------------------------------------------
 
 ## How many boxes a row of `zone_width` holds: `floor((zone + sep) / (BOX_MIN_WIDTH + sep))`, never under one.
-static func box_columns(zone_width: float) -> int:
+## `min_width` is the narrowest a box may draw (`BOX_MIN_WIDTH`, or wider when its content needs it - `_bands_min_width`).
+static func box_columns(zone_width: float, min_width: float = HudTribeVocab.BOX_MIN_WIDTH) -> int:
 	var sep := float(HudTribeVocab.BOX_SEPARATION)
-	return maxi(1, int(floor((zone_width + sep) / (HudTribeVocab.BOX_MIN_WIDTH + sep))))
+	return maxi(1, int(floor((zone_width + sep) / (min_width + sep))))
 
 ## The width one box takes when `columns` share `zone_width`.
 static func box_width(zone_width: float, columns: int) -> float:
@@ -399,8 +411,9 @@ static func box_width(zone_width: float, columns: int) -> float:
 ## row, each taking an equal share; a short row is padded with empty spacers so every box in a section is one width. A
 ## `full` entry (an opened band) flushes the row it would join and sits alone in a row of its own. Each row carries
 ## `BOX_ROW_META` = the number of boxes in it.
-static func build_box_rows(entries: Array, zone_width: float) -> Array[HBoxContainer]:
-	var columns := box_columns(zone_width)
+static func build_box_rows(entries: Array, zone_width: float,
+		min_width: float = HudTribeVocab.BOX_MIN_WIDTH) -> Array[HBoxContainer]:
+	var columns := box_columns(zone_width, min_width)
 	var grid: Array[HBoxContainer] = []
 	var pending: Array = []
 	for entry_variant in entries:
@@ -786,21 +799,44 @@ func build_work_zone() -> VBoxContainer:
 	col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
 	for block in _build_bands_blocks():
 		col.add_child(block)
+	if faction_mode:
+		for block in trailing_blocks:
+			col.add_child(block)
+		return col
 	for block in _build_works_blocks():
 		col.add_child(block)
 	return col
 
+## The shared works that count toward `band`'s crew split: the tribe's on a tribe page, the band's own tribe's on the faction page.
+func _works_for(band: Dictionary) -> Array:
+	return works_of.call(band) if faction_mode and works_of.is_valid() else TribeRoster.works(members)
+
+func _severity_of(band: Dictionary) -> String:
+	return String(severity_of.call(band)) if faction_mode and severity_of.is_valid() else ""
+
+## The faction page's `WORK` head: the band count, or `N of M` in amber when some band wants attention.
+func _faction_head() -> Control:
+	var flagged := 0
+	for band in members:
+		if _severity_of(band) != "":
+			flagged += 1
+	return HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK,
+		HudWorkVocab.FACTION_FLAGGED_FORMAT % [flagged, members.size()] if flagged > 0 else str(members.size()),
+		null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM)
+
 func _fold_key(band: Dictionary) -> String:
-	var prefix := HudTribeVocab.CITY_FOLD_KEY_PREFIX if city_mode else ""
+	var prefix := HudTribeVocab.CITY_FOLD_KEY_PREFIX if city_mode else (
+		HudTribeVocab.FACTION_FOLD_KEY_PREFIX if faction_mode else "")
 	return "%s%d:%d" % [prefix, tribe_id, int(band.get("band_id", -1))]
 
 func _build_bands_blocks() -> Array[Control]:
-	var head := HudWidgets.zone_head(HudTribeVocab.WARDS_HEAD if city_mode else HudTribeVocab.BANDS_HEAD,
-		str(members.size()))
+	var head: Control = _faction_head() if faction_mode else HudWidgets.zone_head(
+		HudTribeVocab.WARDS_HEAD if city_mode else HudTribeVocab.BANDS_HEAD, str(members.size()))
 	FlowColumns.keep_with_next(head)
 	var out: Array[Control] = [head]
 	var zone_w := _zone_width_of(work_zone_width)
-	var box_w := box_width(zone_w, box_columns(zone_w))
+	var min_w := _bands_min_width()
+	var box_w := box_width(zone_w, box_columns(zone_w, min_w))
 	# Boxes are batched into rows; an opened band flushes the batch and is a row of its own, its rows after it.
 	var pending: Array = []
 	for band in members:
@@ -808,13 +844,32 @@ func _build_bands_blocks() -> Array[Control]:
 		if not is_open:
 			pending.append({"box": _build_band_box(band, box_w, false), "full": false})
 			continue
-		for row in build_box_rows(pending, zone_w):
+		for row in build_box_rows(pending, zone_w, min_w):
 			out.append(row)
 		pending = []
 		out.append_array(_open_band_blocks(band, zone_w))
-	for row in build_box_rows(pending, zone_w):
+	for row in build_box_rows(pending, zone_w, min_w):
 		out.append(row)
 	return out
+
+## **A FOLDED BOX IS NEVER NARROWER THAN ITS LONGEST NAME NEEDS**: the fold, the faction page's flag and the whole (clipped-at-
+## `BAND_NAME_MAX_CHARS`) name, inside the box's padding. A grid column count taken from `BOX_MIN_WIDTH` alone drew three 133px
+## boxes on the side dock and cut a ten-letter name to `Brackwa...`; a wider minimum makes the grid hold fewer, wider boxes.
+func _bands_min_width() -> float:
+	var widest := 0.0
+	for band in members:
+		widest = maxf(widest, ThemeDB.fallback_font.get_string_size(clipped_name(_word_for(band)),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, HudTribeVocab.BAND_LINE_FONT_SIZE).x)
+	var chrome := HudTribeVocab.FOLD_BUTTON_WIDTH + float(HudTribeVocab.BAND_LINE_SEPARATION) \
+		+ HudTribeVocab.NAME_LINK_SLACK + 2.0 * float(HudStyle.ROLE_CARD_PADDING) + HudTribeVocab.BOX_INNER_SLACK
+	if faction_mode:
+		chrome += _flag_width()
+	return maxf(HudTribeVocab.BOX_MIN_WIDTH, widest + chrome)
+
+## What the faction page's flag glyph takes on a box head (its width and the separator after it).
+func _flag_width() -> float:
+	return ThemeDB.fallback_font.get_string_size(HudWorkVocab.FACTION_FLAG_GLYPH, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		HudTribeVocab.BAND_LINE_FONT_SIZE).x + float(HudTribeVocab.BAND_LINE_SEPARATION)
 
 ## **AN OPENED BAND: ITS BOX WITH ITS ROWS.** The side dock never splits a block, so the rows sit inside the box's own
 ## column, under the crew bar, and the box keeps its whole outline. The bottom dock flows blocks column-major, so the rows
@@ -850,7 +905,7 @@ func _open_band_blocks(band: Dictionary, zone_w: float) -> Array[Control]:
 ## One band as a box: the fold, the underlined name (which drills in) and the crew number; the sub-line; and the crew bar
 ## across the box. An opened band takes a row of its own and its rows render under the bar.
 func _build_band_box(band: Dictionary, box_w: float, is_open: bool) -> PanelContainer:
-	var split := TribeRoster.crew_split(labor, band, TribeRoster.works(members))
+	var split := TribeRoster.crew_split(labor, band, _works_for(band))
 	var made := _make_box(HudTribeVocab.BAND_LINE_META, int(band.get("band_id", -1)))
 	var box: PanelContainer = made[0]
 	var column: VBoxContainer = made[1]
@@ -867,6 +922,15 @@ func _build_band_box(band: Dictionary, box_w: float, is_open: bool) -> PanelCont
 	var crew_total := int(split["home"]) + int(split["tribe"]) + int(split["idle"])
 	# The header is the fold and the name alone, so the name gets every pixel the fold leaves it.
 	var avail := _box_inner_width(box_w) - HudTribeVocab.FOLD_BUTTON_WIDTH - float(HudTribeVocab.BAND_LINE_SEPARATION)
+	var severity := _severity_of(band)
+	if severity != "":
+		var flag := Label.new()
+		flag.text = HudWorkVocab.FACTION_FLAG_GLYPH
+		flag.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
+		flag.add_theme_color_override("font_color", FactionRollup.severity_color(severity))
+		flag.set_meta(HudTribeVocab.FACTION_BOX_FLAG_META, severity)
+		head.add_child(flag)
+		avail -= _flag_width()
 	head.add_child(_name_link(band, avail))
 	column.add_child(head)
 	var sub_text := sub_line(split, city_mode)

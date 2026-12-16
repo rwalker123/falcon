@@ -1891,6 +1891,11 @@ func _on_shown_zone_changed() -> void:
 ## Refill the live work zone in place (a fold, a sort, a stepper press): only this zone's blocks are rebuilt. The blocks live
 ## where the panel put them - the zone's `FlowColumns` on the bottom dock, the zone's own column on the side dock.
 func _repage_work_zone() -> void:
+    # The faction page's opened band boxes carry the band's own rows, whose presses end here; there is no one zone host to
+    # refill, so the page itself is redrawn (it keeps its one scroll offset by page key).
+    if _panel_is_faction:
+        rerender()
+        return
     if _work_zone_host == null or not is_instance_valid(_work_zone_host) or _work_zone_band.is_empty():
         return
     var host: Control = _work_zone_host
@@ -8737,9 +8742,7 @@ func render_faction() -> void:
     _panel.set_zones({
         # Every zone of this page is a column of BLOCKS the panel flows (bottom dock) or stacks (side dock).
         BandCityPanel.ZONE_BAND: _faction_band_zone_column(),
-        BandCityPanel.ZONE_WORK:
-            FactionRollup.build_work_zone(_band_labor,
-                attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity),
+        BandCityPanel.ZONE_WORK: _faction_work_zone_column(attention),
         # **THE PARTIES ROW'S JUMP GOES TO THE HOME BAND, which is what the row is NAMED for.** A
         # party's own tile means nothing without the map and there is nothing to DO to a party from
         # here — acting on it means cycling to the band it left, so that is where its link lands. The
@@ -8760,6 +8763,34 @@ func render_faction() -> void:
     # `Band` because `FACTION_ZONE_LAYOUT` says so — a subject names its own zone labels.)
     _panel.set_subject_jumpable(false)
     _panel.set_shown(true)
+
+## **THE FACTION PAGE'S WORK ZONE** (`.claude/rules/client/band-city-panel.md`): `TribePage`'s band-box list in faction mode over
+## EVERY player band - a folding box per band whose opened rows are `_build_tribe_band_rows`, the band's own Work rows, live -
+## then the faction's land alerts. The attention array is the one the turn orb reads, grouped by owner.
+func _faction_work_zone_column(attention: Array) -> VBoxContainer:
+    var by_owner := FactionRollup.group_attention(attention)
+    var bands := _band_labor.player_bands()
+    var page := TribePage.new()
+    page.faction_mode = true
+    page.labor = _band_labor
+    page.members = bands
+    page.name_of = func(band: Dictionary) -> String: return HudFormat.band_name(band)
+    page.open_folds = _tribe_open_folds
+    page.on_changed = rerender
+    page.on_open_band = func(band: Dictionary) -> void: _select_band_on_map(band)
+    page.build_rows = _build_tribe_band_rows
+    page.works_of = func(band: Dictionary) -> Array:
+        return TribeRoster.works(TribeRoster.members(bands, TribeRoster.tribe_id_of(band))) \
+            if TribeRoster.is_member(band) else []
+    page.severity_of = func(band: Dictionary) -> String:
+        return FactionRollup.worst_severity(by_owner.get(int(band.get("entity", -1)), []))
+    page.split_blocks = _panel.is_wide_shell()
+    page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
+    var land := FactionRollup.build_land_alerts_block(attention, _faction_open_row,
+        _toggle_faction_row, jump_to_band_entity)
+    if land != null:
+        page.trailing_blocks.append(land)
+    return page.build_work_zone()
 
 ## The tribe page's two zones: the tribe's own tab (`band` key), then the Work tab.
 const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [

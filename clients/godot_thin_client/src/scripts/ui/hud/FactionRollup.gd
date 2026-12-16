@@ -521,7 +521,7 @@ static func _summary_row(name: String, summary: String, severity: String, owner:
     flag.custom_minimum_size = Vector2(SUMMARY_FLAG_WIDTH, 0.0)
     flag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     flag.add_theme_font_size_override("font_size", STAT_ROW_FONT_SIZE)
-    flag.add_theme_color_override("font_color", _severity_color(severity))
+    flag.add_theme_color_override("font_color", severity_color(severity))
     row.add_child(flag)
     # The NAME jumps to the subject it names; the rest of the row toggles its detail. Two different
     # acts, so two different targets rather than one control that has to guess which the player meant
@@ -556,12 +556,12 @@ static func _summary_detail(lines: Array, alerts: Array) -> VBoxContainer:
         box.add_child(_stat_row(
             "    %s %s" % [HudWorkVocab.FACTION_FLAG_GLYPH, String(alert.get("label", ""))],
             String(alert.get("detail", "")),
-            _severity_color(String(alert.get("severity", "")))))
+            severity_color(String(alert.get("severity", "")))))
     return box
 
 ## The orb's own two severities, in the orb's own colours — there is no third, and a page that
 ## invented one would be describing a state the attention model cannot produce.
-static func _severity_color(severity: String) -> Color:
+static func severity_color(severity: String) -> Color:
     if severity == HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL:
         return HudStyle.DANGER
     if severity == "":
@@ -601,8 +601,9 @@ static func _trend_glyph(delta: float) -> String:
         HudStyle.HEALTHY_HEX if delta > 0.0 else HudStyle.DANGER_HEX,
         BandDetailLines.MORALE_TREND_RISING_GLYPH if delta > 0.0 else BandDetailLines.MORALE_TREND_FALLING_GLYPH]
 
-## Zone `work` — WHERE THE HANDS ARE AND WHAT WANTS ATTENTION: one row per band carrying its work
-## summary, its idle count and its alert flag, expandable to the detail.
+## **ZONE `work` IS NOT BUILT HERE.** It is `TribePage`'s band-box list over every band (`faction_mode`), each opened
+## box carrying that band's own Work rows, so the page manages work exactly as a band's page does; the one block this
+## layer still owns is the faction's land alerts (`build_land_alerts_block`), appended after the boxes.
 ##
 ## **THE ALERTS ARE READ, NEVER RE-DERIVED.** `AttentionController.build_band_attention` is already the
 ## faction's one answer to "which band needs you", and the turn orb already renders it — so this page
@@ -610,20 +611,10 @@ static func _trend_glyph(delta: float) -> String:
 ## computing "is this band in trouble" is how they come to disagree, and the orb is the one the player
 ## already trusts.
 ##
-## `open_owner` is which band's detail is expanded (`OPEN_NONE` for none) and `on_toggle` is how a row
-## reports a click — the `_work_open_key` idiom, since the open row is per-render state and this layer
-## holds none.
-##
 ## **THE KNOWLEDGE TRACKS LEFT THIS ZONE, AND THEN LEFT THIS PANEL.** They were this zone's last
 ## block, then a KNOWLEDGE zone of their own; both placements were wrong for the same reason, which
 ## is that a track is not a fact about a band or a roster of hands. They are a free-floating screen
 ## now (`KnowledgePanel`), reached from the header's action bar.
-static func build_work_zone(labor: HudBandLaborState, attention: Array,
-        open_owner: int, on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
-    var col := HudWidgets.make_zone_column()
-    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-    HudWidgets.flatten_into(col, _build_bands_block(labor, attention, open_owner, on_toggle, on_jump))
-    return col
 
 ## Group an attention array by the entity each entry is ABOUT. Entries with no owner (the
 ## unworked-rung producer, whose patches belong to the faction rather than to any band) collect under
@@ -1001,102 +992,21 @@ static func _discovery_tooltip(category: String, found_at: Array) -> String:
 
 # ---- work zone blocks -------------------------------------------------------
 
-## WHERE those hands are: one row per band, its work summary and its idle count.
-##
-## Idle is the row's trailing label, amber on a band with hands to spend — this row is the reason the
-## player cycles to that band, so it must be findable at a glance rather than read row by row.
-static func _build_bands_block(labor: HudBandLaborState, attention: Array, open_owner: int,
-        on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
-    var bands := labor.player_bands()
-    var by_owner := group_attention(attention)
+## The faction's own alerts — a patch is owned by the FACTION, so an unworked rung has no band whose box it
+## could sit on. Its own row rather than dropped: it is a real call to act, and the turn orb already raises it,
+## so a Work tab that silently omitted it would disagree with the orb. `null` when there are none.
+static func build_land_alerts_block(attention: Array, open_owner: int, on_toggle: Callable,
+        on_jump: Callable) -> VBoxContainer:
+    var orphans: Array = group_attention(attention).get(AttentionController.OWNER_NONE, [])
+    if orphans.is_empty():
+        return null
     var block := HudWidgets.make_zone_block()
-    var flagged := 0
-    for band_variant in bands:
-        if by_owner.has(int((band_variant as Dictionary).get("entity", -1))):
-            flagged += 1
-    block.add_child(HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK,
-        HudWorkVocab.FACTION_FLAGGED_FORMAT % [flagged, bands.size()] if flagged > 0 else str(bands.size()),
-        null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM))
-    var shown: int = bands.size()
-    for i in range(shown):
-        var band: Dictionary = bands[i]
-        var entity := int(band.get("entity", -1))
-        var alerts: Array = by_owner.get(entity, [])
-        block.add_child(_summary_row(HudFormat.band_name(band),
-            _work_summary(labor, band), worst_severity(alerts), entity, entity, on_toggle, on_jump,
-            null, _band_idle_label(labor.people_idle(band))))
-        if entity == open_owner:
-            block.add_child(_summary_detail(_work_detail_lines(labor, band), alerts))
-    # The faction's own alerts — a patch is owned by the FACTION, so an unworked rung has no band whose
-    # row it could sit on. Its own row rather than dropped: it is a real call to act, and the turn orb
-    # already raises it, so a Work tab that silently omitted it would disagree with the orb.
-    var orphans: Array = by_owner.get(AttentionController.OWNER_NONE, [])
-    if not orphans.is_empty():
-        block.add_child(_summary_row(HudWorkVocab.FACTION_LAND_ROW, "",
-            worst_severity(orphans), AttentionController.OWNER_NONE, AttentionController.OWNER_NONE,
-            on_toggle, on_jump))
-        if open_owner == AttentionController.OWNER_NONE:
-            block.add_child(_summary_detail([], orphans))
+    block.add_child(_summary_row(HudWorkVocab.FACTION_LAND_ROW, "",
+        worst_severity(orphans), AttentionController.OWNER_NONE, AttentionController.OWNER_NONE,
+        on_toggle, on_jump))
+    if open_owner == AttentionController.OWNER_NONE:
+        block.add_child(_summary_detail([], orphans))
     return block
-
-## What a band is DOING, in one clipped line: how many sources it works and what it keeps. The COUNTS
-## rather than the names — a row is one line and a band works up to 34 sources.
-static func _work_summary(labor: HudBandLaborState, band: Dictionary) -> String:
-    var sources := 0
-    var pens := 0
-    for assignment_variant in HudBandLaborState.labor_assignments_of(band):
-        var assignment: Dictionary = assignment_variant
-        var kind := String(assignment.get("kind", ""))
-        if kind != SourceForecast.LABOR_KIND_FORAGE and kind != SourceForecast.LABOR_KIND_HUNT:
-            continue
-        sources += 1
-        var herd_id := String(assignment.get("fauna_id", "")).strip_edges()
-        if herd_id.is_empty():
-            continue
-        var herd := labor.find_world_herd(herd_id)
-        if not herd.is_empty() and RungQuotes.is_enclosed(herd):
-            pens += 1
-    var parts: Array[String] = [HudWorkVocab.FACTION_SOURCES_ONE if sources == 1 \
-        else HudWorkVocab.FACTION_SOURCES_FORMAT % sources]
-    if pens > 0:
-        parts.append(HudWorkVocab.FACTION_PENS_ONE if pens == 1 \
-            else HudWorkVocab.FACTION_PENS_FORMAT % pens)
-    parts.append(HudWorkVocab.FACTION_ROW_WORKING_FORMAT % int(labor.people_split(band)["working"]))
-    return HudWorkVocab.FACTION_SUMMARY_SEPARATOR.join(parts)
-
-## A band row's trailing idle count: amber `4 idle`, or faint `none idle` when nobody is. This is the
-## row the player cycles to a band by, so the band with hands to spend is findable at a glance.
-static func _band_idle_label(idle: int) -> Label:
-    var label := Label.new()
-    label.text = HudWorkVocab.FACTION_ROW_IDLE_FORMAT % idle if idle > 0 \
-        else HudWorkVocab.FACTION_ROW_NONE_IDLE
-    label.add_theme_font_size_override("font_size", STAT_ROW_FONT_SIZE)
-    label.add_theme_color_override("font_color", HudStyle.WARN if idle > 0 else HudStyle.INK_FAINT)
-    label.set_meta(HudWorkVocab.FACTION_ROW_IDLE_META, idle)
-    return label
-
-## A band's expanded WORK detail: one line per worked source, and its pens and herds — which is where
-## the pen and herd alerts sit, beside the thing they are about rather than as a floating warning.
-static func _work_detail_lines(labor: HudBandLaborState, band: Dictionary) -> Array:
-    var lines: Array = []
-    for assignment_variant in HudBandLaborState.labor_assignments_of(band):
-        var assignment: Dictionary = assignment_variant
-        var kind := String(assignment.get("kind", ""))
-        if kind != SourceForecast.LABOR_KIND_FORAGE and kind != SourceForecast.LABOR_KIND_HUNT:
-            continue
-        var herd_id := String(assignment.get("fauna_id", "")).strip_edges()
-        var name := ""
-        if herd_id.is_empty():
-            name = HudWorkVocab.FACTION_SOURCE_FORAGE_FORMAT % [
-                int(assignment.get("target_x", -1)), int(assignment.get("target_y", -1))]
-        else:
-            var herd := labor.find_world_herd(herd_id)
-            name = HudWorkVocab.FACTION_SOURCE_HUNT_FORMAT % (
-                SourceForecast.herd_display_name(herd) if not herd.is_empty() else herd_id)
-        lines.append([name, HudWorkVocab.FACTION_SOURCE_CREW_FORMAT % [
-            int(assignment.get("workers", 0)),
-            SourceForecast.format_signed(float(assignment.get("actual_yield", 0.0)))]])
-    return lines
 
 # ---- leaves -----------------------------------------------------------------
 

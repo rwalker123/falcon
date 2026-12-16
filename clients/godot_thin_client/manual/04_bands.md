@@ -34,6 +34,10 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 
 The bar also opens **⚒ Materials & Crafting** and **▲ What your people know**.
 
+## Managing work from the Faction page
+
+The Faction page's **Work** tab lists every band as a folding box showing its jobs, idle hands and a flag when the band needs you. Open a band's fold and its own Work rows appear, just as on the band's page, so you can manage every band's work without leaving the Faction page.
+
 ## Carrying
 
 Everything a band moves is limited by its carry: the number of workers times what each can carry. If a band moves farther than it can carry its goods, what it cannot carry is left behind.
