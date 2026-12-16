@@ -42,7 +42,7 @@ completed Field once published `0.99999994` and a finished Field's card read *"F
 - **A DECLARATION NAMES A DESTINATION, so `sow` on untended ground costs the WHOLE BRANCH — 140 work
   units, not 90.** It lays two legs (`plant:tended`, then `plant:farm`), passes through Cultivated on
   the way — announced on Cultivate's own channel — and stays declared until it arrives.
-  The same order on ground that is already tended is **one** leg owing 75, and on a patch 30 units
+  The same order on ground that is already tended is **one** leg owing 90, and on a patch 30 units
   into its Cultivate it owes **20** on that leg: a previous improvement is a receipt, not a discount.
   See `intensification.md` → "A DECLARATION NAMES A **DESTINATION**, NOT A RUNG", which owns the seam,
   the published legs and the per-web kit rule.
@@ -851,7 +851,7 @@ herd has one appetite).
   progress on it, each at its own rung's `upkeep.meter_decay.per_turn` and past its own
   `upkeep.grace_turns` (`plant:farm`: `work_cost` **90**, upkeep demand **0.85**/turn per
   **tender-load** (was 4.0; just above the tended rung's 0.7, the validated per-rung rule, and under one keeper-equivalent so a Field breaks even for one worker too), rot
-  **0.75**/turn held to **0.75** of its cost, grace **1** — a standing crop is the most perishable
+  **0.9**/turn held to **0.9** of its cost, grace **1** — a standing crop is the most perishable
   thing on the ladder and wants hands every turn; the 90-unit cost is 30 turns at three hands, sowing
   *placing* a source rather than tidying one).
   So an abandoned Field stays a Field for **27** turns, then reverts to a **wild** gather patch and

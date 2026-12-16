@@ -193,8 +193,8 @@ const DEFAULT_CULTIVATION_CAPACITY_PER_TENDER: f32 = 195.0;
 /// cheapest case and inflate the whole plant branch.
 const DEFAULT_CULTIVATION_FIELD_REFERENCE_CROP_SHARE: f32 = 0.5625;
 
-/// **THE CHEAPEST A SOW CAN BE**, as a multiple of the rung's declared `work_cost` — `0.25`, i.e. 18.75
-/// work units against the shipped 75, about six turns at this rung's reference crew of three.
+/// **THE CHEAPEST A SOW CAN BE**, as a multiple of the rung's declared `work_cost` — `0.25`, i.e. 22.5
+/// work units against the shipped 90, about seven or eight turns at this rung's reference crew of three.
 ///
 /// **It exists because ground that is already wholly the crop would otherwise be FREE to sow**, and it
 /// is not: you still lay the rows, you still put the seed in, and you still collect the Field's
@@ -203,8 +203,8 @@ const DEFAULT_CULTIVATION_FIELD_REFERENCE_CROP_SHARE: f32 = 0.5625;
 /// `docs/plan_standing_upkeep.md` §4.14 owns the number.
 const DEFAULT_CULTIVATION_FIELD_SHARE_COST_FLOOR: f32 = 0.25;
 
-/// **THE DEAREST A SOW CAN BE**, as a multiple of the rung's declared `work_cost` — `2.0`, i.e. 150 work
-/// units against the shipped 75, about fifty turns at the reference crew of three.
+/// **THE DEAREST A SOW CAN BE**, as a multiple of the rung's declared `work_cost` — `2.0`, i.e. 180 work
+/// units against the shipped 90, about sixty turns at the reference crew of three.
 ///
 /// It binds below a crop share of roughly an eighth on the shipped reference: replacing a tile that is
 /// almost none of your crop is twice the job, and never more. Without it a marginal crop's price is

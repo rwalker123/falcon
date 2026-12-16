@@ -190,8 +190,8 @@ question one quantum over — a craft lesson is charged per *item finished at a 
 items exactly as today. Leaving it as a fraction of a normalized threshold while its sibling became
 a cost is precisely the drift the slice-4 consolidation existed to prevent.
 
-Eventual spread (a later config edit, same PR as §3's): the rung-2 lessons stay 20, the rung-3
-lessons (`seed_selection`, `penning`) rise.
+The spread shipped in #556 as a config edit: lessons cost 40 / 80 / 160 by their position in the
+knowledge-screen row, and the two road lessons are priced in tile-turns (Roadbuilding 200, Paving 400).
 
 ## 5. What a worker is worth — and what knowledge does NOT do yet
 

@@ -3619,7 +3619,7 @@ pub struct LadderKnowledge {
     /// **What ONE TURN of practice at the food peak is worth, in practice units** — charged once per
     /// source per turn a crew works a rung that teaches, scaled by the assignment's floor
     /// ([`learn_multiplier`], food peak = ×1.0). It is `1.0`, so a [`Self::lesson_costs`] entry reads
-    /// itself: a cost of `20` means *twenty worked turns at the food peak*, and a crew leaving more
+    /// itself: a cost of `40` means *forty worked turns at the food peak*, and a crew leaving more
     /// standing learns it faster in proportion.
     ///
     /// It replaced a `progress_per_turn` of `0.05` — a rate straight into a normalized ledger, under
@@ -3633,7 +3633,7 @@ pub struct LadderKnowledge {
     /// `DiscoveryProgressLedger` clamps accrual to `1.0`.
     pub completion_threshold: f32,
     /// **WHAT EACH LESSON COSTS, IN PRACTICE UNITS**, keyed by the knowledge's name — the same names
-    /// a rung's `earns_knowledge` spells and [`discovery_id_for`] resolves. `20` is twenty worked
+    /// a rung's `earns_knowledge` spells and [`discovery_id_for`] resolves. `40` is forty worked
     /// turns at the food peak.
     ///
     /// **Keyed by the KNOWLEDGE, not by the rung that teaches it**, because that is whose property
@@ -3647,13 +3647,13 @@ pub struct LadderKnowledge {
     /// rungs' `earns_knowledge` *and* for every craft: a missing entry would make the pace whatever
     /// a fallback happened to be, which is the parked-`0` failure in a new costume.
     ///
-    /// Every entry is **20** today, which is this slice's own pacing proof (`1.0 / 20` reproduces the
-    /// retired `progress_per_turn` of `0.05` exactly). The spread — rung-3's lessons dearer, and
-    /// is a later config-only slice.
+    /// The costs are spread by position in a row: a branch's first lesson is **40**, its second
+    /// **80**, its third **160**. Every craft lesson is 40, `messengers` is 80, and the route
+    /// lessons are priced in tile-turns (`roadbuilding` 200, `paving` 400).
     pub lesson_costs: BTreeMap<String, f32>,
     /// **What one item finished at a bench is worth, in PRACTICE UNITS** — the craft twin of
     /// [`Self::learn_rate`] (`docs/plan_crafting_and_materials.md` §5). At `4.0` against a craft's
-    /// cost of `20`, a craft is learned in **5 items**.
+    /// cost of `40`, a craft is learned in **10 items**.
     ///
     /// **It is a sibling of [`Self::learn_rate`] rather than a reading of it, because the quantum
     /// differs.** A ladder lesson is charged per *turn worked* and scaled by the crew's floor; a
@@ -3663,8 +3663,8 @@ pub struct LadderKnowledge {
     ///
     /// **It moved with the currency rather than being left alone**: it was `lesson_per_crafted_item`
     /// `0.2`, a fraction of a normalized threshold, and leaving it that way while its sibling became
-    /// a cost is precisely the drift the slice-4 consolidation existed to prevent. `4.0 / 20` is the
-    /// same 5 items.
+    /// a cost is precisely the drift the slice-4 consolidation existed to prevent. `4.0` against the then cost of 20 was
+    /// the same 5 items; against today's 40 it is 10.
     ///
     /// **The crafts pace themselves off the land, which is the point.** Weaving is learned quickly
     /// by a gathering band (fibre is everywhere) and Bone-working slowly by anyone (bone is the
@@ -3674,7 +3674,7 @@ pub struct LadderKnowledge {
     /// gathering twin of [`Self::craft_lesson_per_item`]: a gathering (two bands meeting after no
     /// live tie) pays this much practice, through [`Self::ledger_credit`], to the people of EACH
     /// band in the pair (a pair of one people pays it once). At `4.0` against a `ritual` cost of
-    /// `20`, the lesson is learned in **5 gatherings**. A sibling of `learn_rate` rather than a
+    /// `40`, the lesson is learned in **10 gatherings**. A sibling of `learn_rate` rather than a
     /// reading of it because the quantum differs: a gathering is a discrete event, not a worked turn
     /// with a floor to scale by. PLAYTEST DIAL; validated finite and `> 0`.
     pub ritual_lesson_per_gathering: f32,
@@ -3690,21 +3690,21 @@ pub struct LadderKnowledge {
     /// UNITS** (`docs/plan_far_kin.md` §3): each turn a people has ANY resident band holding a live
     /// two-way tie with a same-people resident band standing farther than
     /// `supply_network_config.reach_tiles`, it is credited this much through [`Self::ledger_credit`],
-    /// once per people per turn and never per pair. At `0.25` against a `messengers` cost of `20`
-    /// contact alone takes 80 turns. `0` switches it off. PLAYTEST DIAL; validated finite and
+    /// once per people per turn and never per pair. At `0.25` against a `messengers` cost of `80`
+    /// contact alone takes 320 turns. `0` switches it off. PLAYTEST DIAL; validated finite and
     /// `>= 0`.
     pub messengers_lesson_per_turn: f32,
     /// **What a delivery between kin is worth toward the messengers lesson, per TILE walked, in
     /// PRACTICE UNITS**: a Trade shipment or envoy arriving at a destination band of the SAME people
     /// as its home band is credited this times the hex distance from the party's launch tile to its
     /// arrival tile, so a longer trip teaches more. At `0.5` a ten-tile delivery is worth 5 of the
-    /// 20. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
+    /// 80. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
     pub messengers_lesson_per_tile: f32,
     /// **What each thing on the books that carried traffic this turn is worth toward the writing
     /// lesson, in PRACTICE UNITS** (`writing.rs`): a pooling link that shipped goods, or a granary
     /// on the books with a deposit or a draw. Credited once per people per turn through
-    /// [`Self::ledger_credit`]. At `0.5` against a `writing` cost of `20`, two things in use take
-    /// 20 turns. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
+    /// [`Self::ledger_credit`]. At `0.5` against a `writing` cost of `40`, two things in use take
+    /// 40 turns. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
     pub writing_lesson_per_thing: f32,
     /// **How much faster writing is learned while the books are over room** (kept > room): the
     /// turn's practice is multiplied by this. `1` makes the overrun teach nothing extra. PLAYTEST
