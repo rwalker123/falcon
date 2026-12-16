@@ -31,6 +31,8 @@ signal focus_requested(x: int, y: int, kind: String, subject: int)
 # receiving band's Dealings tab forward (`BandPanelController.focus_dealings`). The row is
 # non-locating, so it reaches this controller through `panel_requested`, not a map jump.
 signal dealings_focus_requested(band_id: int)
+## A gates row's `Open ▸`: that camp's gates card is wanted (relayed by `HudLayer` to the camp story).
+signal gates_focus_requested(band_id: int)
 ## An answered CAMP row's `Change ▸` (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
 signal answer_change_requested(surface_id: String, subject: int)
 
@@ -93,6 +95,8 @@ var _stage: StageController = null
 var _camp_answered: Array = []
 ## The battle panels the player has put away, as way-back rows (`BattleController.battle_rows_changed`): "Open ▸".
 var _battle_rows: Array = []
+## One blocking orb entry per camp whose gates question is unanswered (`set_gates_attention`).
+var _gates_attention: Array = []
 ## The beat the stage is (or will be) showing the fork panel for.
 var _stage_beat: String = ""
 var _voice_medium_id: String = TellingPanel.MEDIUM_ORAL
@@ -158,6 +162,12 @@ func set_battle_rows(rows: Array) -> void:
 	if _battle_rows == rows:
 		return
 	_battle_rows = rows
+	_push_attention()
+
+## The camps with an army at their gates and no answer yet: one BLOCKING row each, like the Telling fork's, so End Turn
+## waits on them whether the card is on the stage, waiting or parked. Parking does not answer them.
+func set_gates_attention(rows: Array) -> void:
+	_gates_attention = rows
 	_push_attention()
 
 ## The camp story's answered rows (the same `{label, detail, kind, panel_subject}` shape the fork's are).
@@ -340,6 +350,7 @@ func _push_attention() -> void:
 	attention.append_array(_loadout_attention)
 	attention.append_array(_dealing_attention)
 	attention.append_array(_pending_fork_attention())
+	attention.append_array(_gates_blocking_attention())
 	attention.append_array(_waiting_attention())
 	_turn_orb.set_attention(attention)
 	_turn_orb.set_answered(_answered_rows())
@@ -369,6 +380,22 @@ func _pending_fork_attention() -> Array:
 		})
 	return rows
 
+## Producer 7 -- a camp with an army at its gates that the player has not answered: `blocking`, so the orb's `Advance ▸`
+## is disabled (the fork's gate). Its `Open ▸` brings the gates card forward.
+func _gates_blocking_attention() -> Array:
+	var rows: Array = []
+	for gate in _gates_attention:
+		rows.append({
+			"kind": HudAttentionVocab.waiting_kind(HudStageVocab.ID_CAMP_GATES),
+			"severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL,
+			"blocking": true,
+			"label": String(gate["label"]),
+			"detail": String(gate["detail"]),
+			HudAttentionVocab.ATTENTION_PANEL_SUBJECT: int(gate["subject"]),
+			"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
+		})
+	return rows
+
 ## A row for each question the stage holds back (the camp warning, At the gates, the battle panel): `Open ▸` takes the
 ## stage. The fork is not repeated here -- it has its own `decision` row.
 func _waiting_attention() -> Array:
@@ -377,7 +404,7 @@ func _waiting_attention() -> Array:
 		return rows
 	for waiting in _stage.waiting():
 		var id := String(waiting["id"])
-		if id == HudStageVocab.ID_FORK:
+		if id == HudStageVocab.ID_FORK or id == HudStageVocab.ID_CAMP_GATES:
 			continue
 		rows.append({
 			"kind": HudAttentionVocab.waiting_kind(id),
@@ -550,6 +577,9 @@ func _on_fork_dismissed() -> void:
 func _on_turn_orb_panel_requested(kind: String, subject: int) -> void:
 	if kind == HudAttentionVocab.ATTENTION_KIND_DECISION:
 		_open_fork_panel(_first_unanswered_fork())
+		return
+	if kind == HudAttentionVocab.waiting_kind(HudStageVocab.ID_CAMP_GATES) and subject != TurnOrb.PANEL_SUBJECT_NONE:
+		gates_focus_requested.emit(subject)
 		return
 	if HudAttentionVocab.is_waiting_kind(kind):
 		_stage.bring_forward(HudAttentionVocab.waiting_surface(kind))

@@ -31,6 +31,14 @@ signal recall_expedition_requested(payload: Dictionary)
 ## A band's move order is cancelled because they changed their answer: the band, relayed onto the HUD's
 ## `cancel_order_requested` with the `travel` scope (`cancel_order <faction> <band> travel`).
 signal cancel_travel_requested(band: Dictionary)
+## The player's own force at a camp is opened in the order of battle, on this unit (`Hud` relays it).
+signal own_force_requested(unit_id: int)
+## "Call for help →" on a threat card: the order of battle opens in help mode for `{band_id, camp, army, turns}`
+## (`turns` = the army's turns to the camp, 0 at the gates). It answers nothing.
+signal help_requested(request: Dictionary)
+## The camps with an army at their gates and no answer yet, `[{label, detail, subject}]`: the turn orb holds End Turn
+## on each (the Telling fork's mechanism), whether or not the card is on the stage.
+signal unanswered_gates_changed(rows: Array)
 ## The armed Move-band pick (the answer was picked, the destination not yet) comes down.
 signal cancel_move_requested
 ## The answered rows changed: `[{kind, label, detail, panel_subject}]` for the turn orb (not counted, not blocking).
@@ -55,6 +63,14 @@ var _turn := 0
 var _ignored: Dictionary = {}
 var _scouted: Dictionary = {}
 var _choices: Dictionary = {}
+## Every enemy army unit that has fought a camp battle, with the camp band it fought at: `{unit id: {band id: true}}`.
+## The warning ends for an army at the camp it fought at. A world reset clears it; a turn change does not.
+var _fought: Dictionary = {}
+## The stage surface the threat card is showing (`ID_CAMP_WARNING` / `ID_CAMP_GATES`), for its ✕.
+var _threat_id := ""
+var _unanswered_gates: Array = []
+## Set only while `note_bands` refreshes: a recon answer is judged against a roster that has caught up with the turn.
+var _parties_fresh := false
 ## **THE ANSWERS, AND THE ORDERS THEY SENT** (`docs/plan_panel_stage.md`): `{surface id: {subject, choice, detail,
 ## army?}}`. An answered card leaves the stage and is an answered row in the orb until the turn changes; `Change ▸`
 ## reopens it (`_reopened`), and a new pick CANCELS the previous answer's order before it sends its own.
@@ -109,16 +125,26 @@ func occupation_of(band_id: int) -> Dictionary:
 
 func set_turn(turn: int) -> void:
 	if turn != _turn:
-		# The turn resolved: the answers were orders for it, and are spent.
-		_answers.clear()
+		# The turn resolved: the gates' answers were orders for the battle it settles, and are spent. A WARNING's answer
+		# stands for its army until the situation changes (`_prune_answers`).
+		for key in _answers.keys():
+			if String((_answers[key] as Dictionary)["surface"]) == HudStageVocab.ID_CAMP_GATES:
+				_answers.erase(key)
 		_reopened.clear()
 		_sallied.clear()
+		_choices.clear()
 		_emit_answers()
 	_turn = turn
 	refresh()
 
 ## The band roster changed: note each camp's morale once per turn, so the aftermath can say where it was.
 func note_bands() -> void:
+	# The roster is fresh here, so this is the one refresh that may judge whether a recon party is still out.
+	_parties_fresh = true
+	_note_bands()
+	_parties_fresh = false
+
+func _note_bands() -> void:
 	var turn := _band_labor.current_turn() if _band_labor != null else _turn
 	if turn != _morale_turn:
 		_morale_prev = _morale_now.duplicate()
@@ -133,9 +159,27 @@ func update_battles(list: Variant) -> void:
 	if not (list is Array):
 		return
 	_battles = list
+	for variant in _battles:
+		_note_fought(variant)
 	_emit_map()
 
 # ---- the threat cards ---------------------------------------------------------------------------------------------
+
+## A battle in the open fields, not at a camp.
+func _is_field(battle: Dictionary) -> bool:
+	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
+
+## Remember that the enemy army that attacked a camp has fought there.
+func _note_fought(battle: Dictionary) -> void:
+	if _is_field(battle):
+		return
+	var unit := int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
+	var band_id := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0))
+	if unit == 0 or band_id == 0:
+		return
+	if not _fought.has(unit):
+		_fought[unit] = {}
+	(_fought[unit] as Dictionary)[band_id] = true
 
 func _bands() -> Array:
 	return _band_labor.player_bands() if _band_labor != null else []
@@ -179,7 +223,7 @@ func _gates_target() -> Dictionary:
 ## The nearest sighted army with no answer on record, with the camp it heads for: `{army, band}` or `{}`.
 func warning_subject() -> Dictionary:
 	var best: Dictionary = {}
-	for army in HudCampStoryVocab.closing_armies(_sighted, _ignored):
+	for army in HudCampStoryVocab.closing_armies(_sighted, _ignored, _fought):
 		var band := _band_by_id(int(army.get(HudCampStoryVocab.SIGHTED_TOWARD_BAND_KEY, 0)))
 		if band.is_empty() or not _answer_for(HudStageVocab.ID_CAMP_WARNING, int(army.get("unit", 0))).is_empty():
 			continue
@@ -211,7 +255,58 @@ func refresh() -> void:
 	if shown == "" and _threat_card != null and is_instance_valid(_threat_card):
 		_threat_card.visible = false
 	_sync_caption(gates)
+	_sync_unanswered_gates()
 	_emit_map()
+
+## One row per camp with an army at its gates and no answer on record; emitted when the set changes.
+func _sync_unanswered_gates() -> void:
+	var rows: Array = []
+	for entry in gates_list():
+		var band_id := int((entry["band"] as Dictionary).get("band_id", 0))
+		if _answer_for(HudStageVocab.ID_CAMP_GATES, band_id).is_empty():
+			rows.append({"label": HudCampStoryVocab.GATES_ROW_LABEL_FORMAT % HudFormat.band_name(entry["band"]),
+				"detail": HudCampStoryVocab.GATES_ROW_DETAIL, "subject": band_id})
+	if rows != _unanswered_gates:
+		_unanswered_gates = rows
+		unanswered_gates_changed.emit(rows)
+
+## Bring the gates card forward when the player clicks the camp under threat or the army standing at its gates.
+## Answers whether the tile held one.
+func open_gates_at(x: int, y: int) -> bool:
+	for entry in gates_list():
+		var band: Dictionary = entry["band"]
+		var army: Dictionary = entry["army"]
+		var at_camp := int(band.get("current_x", -1)) == x and int(band.get("current_y", -1)) == y
+		var at_army := int(army.get("x", -1)) == x and int(army.get("y", -1)) == y
+		if not (at_camp or at_army):
+			continue
+		focus_gates(int(band.get("band_id", 0)))
+		return true
+	return false
+
+## Bring THAT camp's gates card forward: `_reopened` names the camp the one card shows (the stage keeps one gates id, so
+## the subject rides in the controller, as it does for Change on an answered row).
+func focus_gates(band_id: int) -> void:
+	var listed := false
+	for entry in gates_list():
+		listed = listed or int((entry["band"] as Dictionary).get("band_id", 0)) == band_id
+	if not listed:
+		return
+	if not _answer_for(HudStageVocab.ID_CAMP_GATES, band_id).is_empty():
+		change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+		return
+	_reopened[HudStageVocab.ID_CAMP_GATES] = band_id
+	refresh()
+	_stage.bring_forward(HudStageVocab.ID_CAMP_GATES)
+
+## The card was sent back unanswered. A card REOPENED over an answer on record has that answered row as its only row:
+## it leaves the stage instead of waiting (withdrawn after the stage finishes parking it).
+func _on_parked(id: String) -> void:
+	var subject := int(_reopened.get(id, -1))
+	if subject < 0 or _answer_for(id, subject).is_empty():
+		return
+	_reopened.erase(id)
+	_stage.withdraw.call_deferred(id)
 
 ## The sighted army the warning card shows: the one whose answer is being changed, else the nearest army with no answer
 ## on record (an ignored army is out of `closing_armies`, but its answer can still be changed).
@@ -235,21 +330,57 @@ func _find_army(unit: int) -> Dictionary:
 func _prune_answers() -> void:
 	var changed := false
 	var gates_bands: Dictionary = {}
+	var gates_armies: Dictionary = {}
 	for entry in gates_list():
 		gates_bands[int((entry["band"] as Dictionary).get("band_id", 0))] = true
+		gates_armies[int((entry["army"] as Dictionary).get("unit", 0))] = true
+	# A pick belongs to a camp that has an army at its gates; with the army gone it is spent.
+	for band_id in _choices.keys():
+		if not gates_bands.has(band_id):
+			_choices.erase(band_id)
 	for key in _answers.keys():
 		var answer: Dictionary = _answers[key]
 		var surface := String(answer["surface"])
 		var subject := int(answer["subject"])
 		var gone := not gates_bands.has(subject) if surface == HudStageVocab.ID_CAMP_GATES \
-			else _find_army(subject).is_empty()
+			else _warning_answer_spent(answer)
 		if gone:
+			if surface == HudStageVocab.ID_CAMP_WARNING:
+				# Asked again: the army is no longer waved off, and no recon is held for it. An army that has reached the
+				# gates keeps its waved-off mark, which the gates card reads (`GATES_SUB_IGNORED`); it is lifted below once
+				# the army is no longer at the gates.
+				if not gates_armies.has(subject):
+					_ignored.erase(subject)
+				_scouted.erase(subject)
 			_answers.erase(key)
 			if int(_reopened.get(surface, -1)) == subject:
 				_reopened.erase(surface)
 			changed = true
+	for unit in _ignored.keys():
+		if not gates_armies.has(unit) and _answer_for(HudStageVocab.ID_CAMP_WARNING, int(unit)).is_empty():
+			_ignored.erase(unit)
 	if changed:
 		_emit_answers()
+
+## A warning's answer stands for its army until the situation changes: the army left the list, reached the gates, stopped
+## closing on a camp (the `closing_armies` rule without the waved-off filter), or, for recon, the party following it is
+## gone (lost it, recalled, broke). The recon check waits a turn after the answer, since the party first appears in the
+## next roster.
+func _warning_answer_spent(answer: Dictionary) -> bool:
+	var unit := int(answer["subject"])
+	var army := _find_army(unit)
+	if army.is_empty() or not HudCampStoryVocab.is_closing(army, _fought):
+		return true
+	if String(answer["choice"]) == HudCampStoryVocab.CHOICE_RECON and _parties_fresh \
+			and _turn > int(answer.get("turn", _turn)):
+		return not _has_recon_party(unit)
+	return false
+
+func _has_recon_party(unit: int) -> bool:
+	for party_variant in (_band_labor.player_expeditions() if _band_labor != null else []):
+		if int((party_variant as Dictionary).get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0)) == unit:
+			return true
+	return false
 
 ## The answer on record for `surface_id` about `subject`, `{}` when none. Answers are keyed per subject (army or camp),
 ## so answering one never erases another's.
@@ -289,6 +420,9 @@ func _them_strength(army: Dictionary) -> Dictionary:
 func _home_warriors(band: Dictionary) -> int:
 	return ArmyTree.camp_soldiers(_units, int(band.get("band_id", 0)))
 
+func _workers(band: Dictionary) -> int:
+	return maxi(int(band.get(HudCampStoryVocab.BAND_WORKING_AGE_KEY, 0)) - _home_warriors(band), 0)
+
 func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var camp := String(army.get(HudCampStoryVocab.SIGHTED_TOWARD_NAME_KEY, ""))
 	var away := int(army.get(HudCampStoryVocab.SIGHTED_HEXES_AWAY_KEY, 0))
@@ -307,6 +441,8 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_ODDS: odds,
 		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
 		CampThreatCard.M_ARMY_UNIT: unit,
+		CampThreatCard.M_HELP_OFFERED: _help_offered(),
+		CampThreatCard.M_HELP_ANSWERED: _help_answered(band),
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
@@ -317,12 +453,23 @@ func _with_people(army: Dictionary, unit_name: String) -> String:
 
 func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var band_id := int(band.get("band_id", 0))
-	var choice := String(_choices.get(band_id, HudCampStoryVocab.CHOICE_HOLD))
+	var senders := _home_squads(band_id)
+	# The answer on record stays on offer: units already sent are away, so no home Squad is left to qualify, but Change ▸
+	# must still show Send-out (naming the units that were sent) and select it.
+	var sent: Array = _sallied_units(band_id)
+	var offered := HudCampStoryVocab.choices_offered(not senders.is_empty() or not sent.is_empty())
+	var picked := String(_choices.get(band_id, ""))
+	if not offered.has(picked):
+		picked = ""
 	var warriors := _home_warriors(band)
-	var effective := choice
+	var workers := _workers(band)
+	var effective := picked if picked != "" else HudCampStoryVocab.CHOICE_HOLD
 	var odds := HudCampStoryVocab.odds(effective, _camp_strength(band), _guard_strength(band), _them_strength(army))
 	var subs: Dictionary = HudCampStoryVocab.CHOICE_SUBS.duplicate()
-	subs[HudCampStoryVocab.CHOICE_HOLD] = String(subs[HudCampStoryVocab.CHOICE_HOLD]) % warriors
+	subs[HudCampStoryVocab.CHOICE_HOLD] = HudCampStoryVocab.hold_sub(warriors, workers, _militia_of(band))
+	var titles: Dictionary = HudCampStoryVocab.CHOICE_TITLES.duplicate()
+	titles[HudCampStoryVocab.CHOICE_SALLY] = HudCampStoryVocab.sally_title(_names_of(senders if sent.is_empty() else sent))
+	var own := ArmyTree.squads_of_band(_units, band_id)
 	return {
 		CampThreatCard.M_MODE: CampThreatCard.MODE_GATES,
 		CampThreatCard.M_HEADLINE: HudCampStoryVocab.GATES_HEADLINE_FORMAT % [String(army.get("people_name", "")),
@@ -331,12 +478,48 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 				HudFormat.band_name(band)],
 		CampThreatCard.M_SUB: HudCampStoryVocab.GATES_SUB_IGNORED if _ignored.has(int(army.get("unit", 0)))
 			else HudCampStoryVocab.GATES_SUB,
-		CampThreatCard.M_CHOICE: effective,
+		CampThreatCard.M_CHOICE: picked,
+		CampThreatCard.M_CHOICES: offered,
+		CampThreatCard.M_CHOICE_TITLES: titles,
 		CampThreatCard.M_CHOICE_SUBS: subs,
+		CampThreatCard.M_FORCE_UNIT: ArmyTree.id_of(own[0]) if not own.is_empty() else 0,
+		CampThreatCard.M_HELP_OFFERED: _help_offered(),
+		CampThreatCard.M_HELP_ANSWERED: _help_answered(band),
 		CampThreatCard.M_ODDS: odds,
 		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
 		CampThreatCard.M_ARMY_UNIT: int(army.get("unit", 0)),
 	}
+
+## Whether the player has a unit that could be stationed at some camp: the link opens the order of battle to pick it.
+func _help_offered() -> bool:
+	return not ArmyTree.index(_units).is_empty()
+
+## Whether a unit of the player's is already walking to this camp, read off the unit rows.
+func _help_answered(band: Dictionary) -> bool:
+	return ArmyStation.walking_to_band(_units, int(band.get("band_id", 0)))
+
+## The units a confirmed Send-out sent from this camp, as rows (the ids `_sallied` holds), those the roster still has.
+func _sallied_units(band_id: int) -> Array:
+	var by_id := ArmyTree.index(_units)
+	var out: Array = []
+	for unit_id in _sallied.get(band_id, []):
+		if by_id.has(int(unit_id)):
+			out.append(by_id[int(unit_id)])
+	return out
+
+## The band's units at home that can attack: what the send-out answer sends.
+func _home_squads(band_id: int) -> Array:
+	var out: Array = []
+	for squad in ArmyTree.squads_of_band(_units, band_id):
+		if ArmyTree.can_attack(_units, squad) and not HudArmyVocab.is_away(squad):
+			out.append(squad)
+	return out
+
+func _names_of(units: Array) -> Array:
+	var out: Array = []
+	for unit in units:
+		out.append(String((unit as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, "")))
+	return out
 
 ## The hands a recon party may take: the sim's `spare_workers` (working hands less soldiers, `war_party_limit(..).spare`),
 ## the bound `send_expedition ... follow` launches against. A worker on a job counts: the sim takes the hand off the least
@@ -351,17 +534,22 @@ func _show_threat(id: String, model: Dictionary) -> void:
 		_threat_card = CampThreatCard.new()
 		_threat_card.scouts_requested.connect(_on_scouts)
 		_threat_card.ignore_requested.connect(_on_ignore)
-		_threat_card.choice_picked.connect(_on_choice)
+		_threat_card.choice_selected.connect(_on_choice_selected)
+		_threat_card.choice_confirmed.connect(_on_choice)
+		_threat_card.not_now_requested.connect(_on_not_now)
+		_threat_card.help_requested.connect(_on_help_requested)
+		_threat_card.own_force_requested.connect(func(unit_id: int) -> void: own_force_requested.emit(unit_id))
 		_threat_card.see_army_requested.connect(_on_see_army)
 		_host.add_child(_threat_card)
 	_threat_card.render(model)
 	_threat_card.visible = true
 	var title := HudStageVocab.TITLE_CAMP_GATES if id == HudStageVocab.ID_CAMP_GATES \
 		else HudStageVocab.TITLE_CAMP_WARNING
+	_threat_id = id
 	var held := _stage.is_open(id)
 	# The card does not take a busy stage: it waits (an orb row, the strip's badge). The card stays where the owner
 	# left it; the stage's slot is what hides it.
-	_stage.ask(id, _threat_card, title, _nothing, _nothing)
+	_stage.ask(id, _threat_card, title, _nothing, _nothing, true, _on_parked.bind(id))
 	if held:
 		_stage.refit_surface(id)
 
@@ -432,6 +620,18 @@ func recall_recon(unit: int) -> void:
 		_answers.erase("%s:%d" % [HudStageVocab.ID_CAMP_WARNING, unit])
 		_emit_answers()
 	refresh()
+
+func _on_help_requested() -> void:
+	var at_gates := _threat_id == HudStageVocab.ID_CAMP_GATES
+	var subject := _gates_target() if at_gates else _warning_target()
+	if subject.is_empty():
+		return
+	var army: Dictionary = subject["army"]
+	var band: Dictionary = subject["band"]
+	help_requested.emit({HudArmyVocab.HELP_BAND_KEY: int(band.get("band_id", 0)),
+		HudArmyVocab.HELP_CAMP_KEY: HudFormat.band_name(band),
+		HudArmyVocab.HELP_ARMY_KEY: String(army.get("unit_name", "")),
+		HudArmyVocab.HELP_TURNS_KEY: 0 if at_gates else int(army.get(HudCampStoryVocab.SIGHTED_TURNS_TO_REACH_KEY, 0))})
 
 func _on_see_army(unit: int) -> void:
 	var army := _find_army(unit)
@@ -512,6 +712,20 @@ func _undo_warning(previous: String, unit: int) -> void:
 		HudCampStoryVocab.CHOICE_IGNORE:
 			_ignored.erase(unit)
 
+## A gates answer box was clicked: it is only selected, and the card (odds bar included) follows it.
+func _on_choice_selected(choice: String) -> void:
+	var gates := _gates_target()
+	if gates.is_empty():
+		return
+	_choices[int((gates["band"] as Dictionary).get("band_id", 0))] = choice
+	refresh()
+
+## The card's ✕ is the strip's "‹ Not now": the stage's own park path.
+func _on_not_now() -> void:
+	if _threat_id != "":
+		_stage.not_now(_threat_id)
+
+## Confirm: the selected answer is sent.
 func _on_choice(choice: String) -> void:
 	var gates := _gates_target()
 	if gates.is_empty():
@@ -538,7 +752,10 @@ func _on_choice(choice: String) -> void:
 			_sallied[band_id] = sent
 		HudCampStoryVocab.CHOICE_MOVE:
 			move_band_requested.emit(band)
-	_record_answer(HudStageVocab.ID_CAMP_GATES, band_id, choice, String(HudCampStoryVocab.CHOICE_TITLES[choice]))
+	var detail := String(HudCampStoryVocab.CHOICE_TITLES[choice])
+	if choice == HudCampStoryVocab.CHOICE_SALLY:
+		detail = HudCampStoryVocab.sally_title(_names_of(_home_squads(band_id)))
+	_record_answer(HudStageVocab.ID_CAMP_GATES, band_id, choice, detail)
 
 ## The gates' previous answer is cancelled: hold sends nothing and so undoes nothing; the Squads sent out are
 ## recalled; the band's move is cancelled -- the armed pick comes down and the placed order is cancelled by scope.
@@ -561,7 +778,7 @@ func _undo_gates(previous: String, band: Dictionary) -> void:
 
 func _record_answer(surface_id: String, subject: int, choice: String, detail: String) -> void:
 	_answers["%s:%d" % [surface_id, subject]] = {"surface": surface_id, "subject": subject, "choice": choice,
-		"detail": detail}
+		"detail": detail, "turn": _turn}
 	_settle_answer(surface_id)
 
 ## The card leaves the stage for the orb's answered row.
@@ -575,6 +792,8 @@ func change_answer(surface_id: String, subject: int) -> void:
 	if _answer_for(surface_id, subject).is_empty():
 		return
 	_reopened[surface_id] = subject
+	if surface_id == HudStageVocab.ID_CAMP_GATES:
+		_choices[subject] = String(_answer_for(surface_id, subject)["choice"])
 	refresh()
 	_stage.bring_forward(surface_id)
 
@@ -625,7 +844,7 @@ func set_battlefield_provider(provider: Callable) -> void:
 ## What the map draws: `{closing: [{from, to}], gates: [{from, to}], occupied: [tile], battlefields: [{id, tile}]}`.
 func map_story() -> Dictionary:
 	var closing: Array = []
-	for army in HudCampStoryVocab.closing_armies(_sighted, _ignored):
+	for army in HudCampStoryVocab.closing_armies(_sighted, _ignored, _fought):
 		var band := _band_by_id(int(army.get(HudCampStoryVocab.SIGHTED_TOWARD_BAND_KEY, 0)))
 		if band.is_empty():
 			continue
@@ -656,6 +875,7 @@ func reset_world_state() -> void:
 	_ignored.clear()
 	_scouted.clear()
 	_choices.clear()
+	_fought.clear()
 	_morale_now.clear()
 	_morale_prev.clear()
 	_morale_turn = -1
@@ -669,4 +889,5 @@ func reset_world_state() -> void:
 			node.visible = false
 	_emit_answers()
 	_sync_caption({})
+	_sync_unanswered_gates()
 	_emit_map()

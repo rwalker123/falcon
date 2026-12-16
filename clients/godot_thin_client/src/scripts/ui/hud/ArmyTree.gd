@@ -299,6 +299,18 @@ static func marching_squads(units: Array) -> Array:
 			out.append(unit)
 	return out
 
+## The name of the band `unit` stands at, for its `At <band>` status: the band it is STATIONED at when it has a station
+## (as `ArmyStation` words the chart box), else the band it is based at. `bands` is `{band id: {name}}` (the order of
+## battle's slices, named through `HudFormat.band_name`). `""` for a unit with no such band (the army root) or one the roster
+## does not hold, which keep the bare `At home`. A walking unit's own wording is the callers' and is left alone.
+static func home_name(units: Array, unit: Dictionary, bands: Dictionary) -> String:
+	var band_id := band_of(index(units), id_of(unit))
+	if bool(unit.get(HudArmyVocab.UNIT_HAS_STATION_KEY, false)):
+		band_id = int(unit.get(HudArmyVocab.UNIT_STATION_BAND_KEY, band_id))
+	if band_id < 0 or not bands.has(band_id):
+		return ""
+	return String((bands[band_id] as Dictionary).get("name", ""))
+
 ## The root's status line: `All at home`, or `1 Squad marching`.
 static func root_status(units: Array, squad_word: String) -> String:
 	var away := marching_squads(units).size()

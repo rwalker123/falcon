@@ -41,6 +41,7 @@ const OCCUPATION_PEOPLE_NAME_KEY := "people_name"
 const OCCUPATION_DECIDE_BY_KEY := "decide_by_turn"
 const OCCUPATION_SINCE_KEY := "since_turn"
 const BAND_MORALE_KEY := "morale"
+const BAND_WORKING_AGE_KEY := "working_age"
 const BAND_MORALE_WAR_KEY := "morale_war"
 
 # ---- the numbers ------------------------------------------------------------------------------------------------
@@ -88,7 +89,7 @@ const SMALL_FONT_SIZE := 12
 const ODDS_MIN := 0.001
 const PULSE_RATE := 3.0
 const PULSE_MIN_ALPHA := 0.35
-const CHOICE_MIN_HEIGHT := 60.0
+const CHOICE_MIN_HEIGHT := 72.0
 const REACH_RING_HEXES := 2.0
 const REACH_RING_WIDTH := 2.0
 const REACH_RING_DASH := 8.0
@@ -218,15 +219,39 @@ const CHOICE_RECON := "recon"
 const CHOICE_IGNORE := "ignore"
 ## The `cancel_order` scope that cancels a band's move order, sent when the answer "Move the band away" is changed.
 const CANCEL_SCOPE_TRAVEL := "travel"
+## The answers' titles. The send-out answer names the force it sends (`sally_title`); this is its fallback.
 const CHOICE_TITLES := {
 	CHOICE_HOLD: "Hold the camp",
-	CHOICE_SALLY: "Send the Squad out", CHOICE_MOVE: "Move the band away",
+	CHOICE_SALLY: "Send out your force", CHOICE_MOVE: "Move the band away",
 }
+const SALLY_TITLE_ONE_FORMAT := "Send out %s"
+const SALLY_TITLE_MORE_FORMAT := "Send out %s and %d more"
 const CHOICE_SUBS := {
-	CHOICE_HOLD: "%d soldiers stand, and the militia you set.",
 	CHOICE_SALLY: "Meet them in the open before they reach the tents.",
 	CHOICE_MOVE: "Leave the camp and its stores. Keep your people.",
 }
+## CALL FOR HELP: a link on both cards that opens the order of battle in help mode for the camp (the card answers nothing).
+const HELP_LINK := "Call for help →"
+const HELP_LINK_DONE := "Call for help ✓"
+const HELP_LINK_TOOLTIP := "Open the order of battle to pick who stands at this camp."
+const TURNS_ONE := "1 turn"
+const TURNS_FORMAT := "%d turns"
+## What Hold says the camp has: only what this band can have.
+const HOLD_SUB_BOTH_FORMAT := "%d soldiers and up to %d militia stand."
+const HOLD_SUB_SOLDIERS_FORMAT := "%d soldiers stand."
+const HOLD_SUB_MILITIA_FORMAT := "Up to %d militia stand."
+const HOLD_SUB_NO_ONE := "No one stands to defend it."
+## The gates card's own controls: the card's ✕ (the stage's "‹ Not now"), Confirm, and the link to your own force.
+const NOT_NOW_GLYPH := "✕"
+const NOT_NOW_TOOLTIP := "Not now. It waits on the turn orb until you answer."
+const CONFIRM_TEXT := "Confirm"
+const CONFIRM_TOOLTIP := "Send this answer."
+const CONFIRM_NEEDS_PICK_TOOLTIP := "Pick an answer first."
+const OWN_FORCE_LINK := "Your force →"
+const OWN_FORCE_TOOLTIP := "Open the order of battle at this camp's units."
+## The orb's row for a camp with an army at its gates and no answer yet (it holds End Turn).
+const GATES_ROW_LABEL_FORMAT := "Army at %s's gates"
+const GATES_ROW_DETAIL := "answer before you end the turn"
 const END_TURN_BATTLE_FORMAT := "End turn · battle at %s"
 const THREAT_BANNER_CLOSING_FORMAT := "An army is %d hexes away and heading here."
 const THREAT_BANNER_GATES := "An army is at the gates. It attacks next turn."
@@ -249,12 +274,11 @@ const VERDICT_BEATEN := "BEATEN IN THE OPEN"
 const VERDICT_WON := "YOU WON THE FIELD"
 const VERDICT_SPARED := "BOTH SIDES BROKE"
 const VERDICT_PENDING := "THE FIGHT GOES ON"
-## The sub-line of the verdict: "40 soldiers and 70 militia faced 150.", a part that is 0 dropped.
-const WHY_FACED_FORMAT := "%s faced %d."
-const WHY_SOLDIERS_FORMAT := "%d soldiers"
-const WHY_MILITIA_FORMAT := "%d militia"
-const WHY_JOIN := " and "
-const WHY_YOUR_SIDE := "Your side"
+const WHY_FACED_FORMAT := "Your %s faced %d."
+const WHY_FORCE_SOLDIERS_FORMAT := "%d soldiers"
+const WHY_FORCE_MILITIA_FORMAT := "%d militia"
+const WHY_FORCE_JOIN := " and "
+const WHY_FORCE_NO_ONE := "camp"
 const WHY_MILITIA_HOME_FORMAT := " The militia stayed home (called: %d)."
 const WHY_THEY_BROKE := " They broke first."
 const WHY_YOU_BROKE := " Your line broke."
@@ -477,6 +501,10 @@ static func troop_tip(unit: Dictionary) -> String:
 		tip += TROOP_TIP_WOUNDED_FORMAT % wounded
 	return tip
 
+## The militia an answer would raise, estimated from the camp's working people (`workers`) and its call word.
+static func militia_estimate(militia: int, workers: int) -> int:
+	return clampi(militia, 0, maxi(workers, 0))
+
 ## The odds as `{you, them_known, them_low, them_high, you_text, them_text}` for one answer: `camp_strength` is the band's
 ## Strength (home guard plus the militia it would call, the sim's `camp_strength`) and `guard_strength` the home Squads' alone
 ## (what a sally takes into the open), `them` the enemy force's
@@ -499,21 +527,69 @@ static func odds(choice: String, camp_strength: int, guard_strength: int, them: 
 			out["you_text"] = ODDS_YOU_FORMAT % HudArmyVocab.grouped(camp_strength)
 	return out
 
-## The sighted armies closing on a camp the viewer has not waved off: in sight, naming a camp.
-static func closing_armies(sighted: Array, ignored: Dictionary) -> Array:
+## Hold's sentence: only what this band has, as numbers.
+static func hold_sub(warriors: int, workers: int, militia_set: int) -> String:
+	var extra := militia_estimate(militia_set, workers)
+	if warriors > 0 and extra > 0:
+		return HOLD_SUB_BOTH_FORMAT % [warriors, extra]
+	if warriors > 0:
+		return HOLD_SUB_SOLDIERS_FORMAT % warriors
+	if extra > 0:
+		return HOLD_SUB_MILITIA_FORMAT % extra
+	return HOLD_SUB_NO_ONE
+
+## The send-out answer's title: the one force it sends by its own name, or that and how many more go with it.
+static func sally_title(names: Array) -> String:
+	if names.is_empty():
+		return String(CHOICE_TITLES[CHOICE_SALLY])
+	if names.size() == 1:
+		return SALLY_TITLE_ONE_FORMAT % String(names[0])
+	return SALLY_TITLE_MORE_FORMAT % [String(names[0]), names.size() - 1]
+
+## The answers a camp is offered: the send-out answer only when a unit at home can go.
+static func choices_offered(can_sally: bool) -> Array:
+	var out: Array = []
+	for choice in CHOICES:
+		if choice == CHOICE_SALLY and not can_sally:
+			continue
+		out.append(choice)
+	return out
+
+## "1 turn" / "N turns".
+static func turns_phrase(turns: int) -> String:
+	return TURNS_ONE if turns == 1 else TURNS_FORMAT % turns
+
+## "Your <force> faced N": soldiers, militia or both, whatever fought.
+static func force_phrase(soldiers: int, militia: int) -> String:
+	var parts: Array = []
+	if soldiers > 0:
+		parts.append(WHY_FORCE_SOLDIERS_FORMAT % soldiers)
+	if militia > 0:
+		parts.append(WHY_FORCE_MILITIA_FORMAT % militia)
+	return WHY_FORCE_JOIN.join(parts) if not parts.is_empty() else WHY_FORCE_NO_ONE
+
+## The sighted armies closing on a camp the viewer has not waved off: in sight, naming a camp. `fought` is
+## `{enemy unit id: {camp band id: true}}`: an army that has fought at the camp it names is no longer "heading" there.
+static func closing_armies(sighted: Array, ignored: Dictionary, fought: Dictionary = {}) -> Array:
 	var out: Array = []
 	for variant in sighted:
 		var army: Dictionary = variant
-		if not bool(army.get("in_sight", true)):
-			continue
-		if String(army.get(SIGHTED_TOWARD_NAME_KEY, "")) == "" or String(army.get("kind", "")) == SIGHTED_KIND_SCOUTS:
-			continue
-		if String(army.get("status", "")) == HudArmyVocab.STATUS_AT_GATES:
-			continue
-		if ignored.has(int(army.get("unit", 0))):
-			continue
-		out.append(army)
+		if is_closing(army, fought) and not ignored.has(int(army.get("unit", 0))):
+			out.append(army)
 	return out
+
+## Whether one sighted army is closing on a camp, by the rule `closing_armies` applies WITHOUT the waved-off filter (an
+## answer about an army is dropped when this turns false): in sight, naming a camp, not recon, not at the gates, and
+## not an army that has already fought at the camp it names.
+static func is_closing(army: Dictionary, fought: Dictionary = {}) -> bool:
+	if not bool(army.get("in_sight", true)):
+		return false
+	if String(army.get(SIGHTED_TOWARD_NAME_KEY, "")) == "" or String(army.get("kind", "")) == SIGHTED_KIND_SCOUTS:
+		return false
+	if String(army.get("status", "")) == HudArmyVocab.STATUS_AT_GATES:
+		return false
+	var unit := int(army.get("unit", 0))
+	return not (fought.has(unit) and (fought[unit] as Dictionary).has(int(army.get(SIGHTED_TOWARD_BAND_KEY, 0))))
 
 ## The sighted armies standing at a camp's gates.
 static func gates_armies(sighted: Array) -> Array:
@@ -563,7 +639,7 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 	var head := VERDICT_PENDING
 	var ink := HudStyle.WARN
 	var won := false
-	var why := WHY_FACED_FORMAT % [faced_words(mine, militia), theirs]
+	var why := WHY_FACED_FORMAT % [force_phrase(mine, militia), theirs]
 	if outcome == HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CONTINUES
 	elif outcome == HudBattleVocab.OUTCOME_SPARED:
@@ -590,15 +666,6 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 			and outcome != HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CAUGHT_UNREADY
 	return {"head": head, "color": ink, "why": why.strip_edges(), "outcome": outcome, "won": won}
-
-## What the viewer's side fielded in words: "40 soldiers and 70 militia", "4 militia", a part that is 0 dropped.
-static func faced_words(soldiers: int, militia: int) -> String:
-	var parts: Array = []
-	if soldiers > 0:
-		parts.append(WHY_SOLDIERS_FORMAT % soldiers)
-	if militia > 0:
-		parts.append(WHY_MILITIA_FORMAT % militia)
-	return WHY_JOIN.join(parts) if not parts.is_empty() else WHY_YOUR_SIDE
 
 ## One side's mix as the field box says it ("40 army · 70 militia"): the groups on `mine`'s side by kind, a part that is 0 dropped.
 ## Anything that is not the camp's army or militia (a pack, a marching unit) is "fighting".

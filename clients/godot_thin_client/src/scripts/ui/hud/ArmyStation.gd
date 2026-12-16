@@ -141,6 +141,116 @@ static func soldiers_standing(units: Array, band_id: int, moving: Dictionary) ->
 			total += int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	return total
 
+## **HELP MODE'S TIMING.** The turns one leaf needs to stand at `band_id`: `-1` when it already stands there (it needs none),
+## the turns left for a leaf already walking there, else the walk from where it stands (or set out from).
+static func leaf_turns(leaf: Dictionary, band_id: int, walks: Array) -> int:
+	if is_walking(leaf) and destination(leaf) == band_id:
+		return int(leaf.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0))
+	if destination(leaf) == band_id:
+		return -1
+	var origin := destination_from(leaf) if is_walking(leaf) else destination(leaf)
+	return walk_turns(walks, origin, band_id)
+
+## Whether a unit can be sent to the camp at all: a guard unit whose tribe holds the band.
+static func can_reach(units: Array, unit: Dictionary, band_id: int, bands: Dictionary) -> bool:
+	return offers_station(units, unit) and member_bands(units, ArmyTree.id_of(unit), bands).has(band_id)
+
+## **THE ARRIVALS OF A SELECTION** (a LIST of unit ids, so a multi-select just passes more): `{go, turns, min, max, before, answered}`.
+## `turns` lists the leaves that still have to walk (a leaf already standing needs none and is EXCLUDED, so a range never
+## reads `0–3`); `min` / `max` are over them; `before` is true when every one of them is strictly under `army_turns` (the army's
+## turns to the camp; 0 at the gates, so never); `go` is true when any listed unit can go; `answered` when every leaf of every
+## listed unit stands at or walks to the camp.
+static func help_arrivals(units: Array, unit_ids: Array, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
+	var by_id := ArmyTree.index(units)
+	var out := {"go": false, "turns": [], "min": 0, "max": 0, "before": false, "answered": false}
+	var all_there := true
+	var any_leaf := false
+	for id in unit_ids:
+		var unit: Dictionary = by_id.get(int(id), {})
+		if unit.is_empty() or not can_reach(units, unit, band_id, bands):
+			continue
+		out["go"] = true
+		for leaf_variant in leaves(units, int(id)):
+			var leaf: Dictionary = leaf_variant
+			any_leaf = true
+			if destination(leaf) != band_id:
+				all_there = false
+			var needs := leaf_turns(leaf, band_id, walks)
+			if needs >= 0:
+				(out["turns"] as Array).append(needs)
+	var turns: Array = out["turns"]
+	if not turns.is_empty():
+		out["min"] = turns.min()
+		out["max"] = turns.max()
+		out["before"] = int(out["max"]) < army_turns
+	out["answered"] = bool(out["go"]) and any_leaf and all_there
+	return out
+
+## The range line's text for `help_arrivals`: `3 turns` when every leaf needs the same, `2–5 turns` otherwise; "" with none.
+static func range_text(arrivals: Dictionary) -> String:
+	if (arrivals["turns"] as Array).is_empty():
+		return ""
+	if int(arrivals["min"]) == int(arrivals["max"]):
+		return turns_text(int(arrivals["min"]))
+	return HudArmyVocab.HELP_RANGE_FORMAT % [int(arrivals["min"]), int(arrivals["max"])]
+
+## One chart box's badge in help mode: `{show, text, before, tip}`. A parent shows its SLOWEST leaf. No badge when the unit
+## cannot go; a ✓ when every leaf already stands there (a walker still en route shows its turns left).
+static func help_badge(units: Array, unit_id: int, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
+	var camp := band_label(bands, band_id) if bands.has(band_id) else HudArmyVocab.HELP_CAMP_FALLBACK
+	var out := {"show": false, "text": "", "before": false, "tip": ""}
+	var arrivals := help_arrivals(units, [unit_id], band_id, bands, walks, army_turns)
+	if not bool(arrivals["go"]):
+		return out
+	out["show"] = true
+	if (arrivals["turns"] as Array).is_empty():
+		out["text"] = HudArmyVocab.HELP_BADGE_STANDS_TEXT
+		out["before"] = true
+		out["tip"] = HudArmyVocab.HELP_STANDS_FORMAT % camp
+		return out
+	out["text"] = str(int(arrivals["max"]))
+	out["before"] = bool(arrivals["before"])
+	out["tip"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
+		% [camp, turns_text(int(arrivals["max"]))]
+	return out
+
+## **HELP MODE'S ANSWER** for the unit `unit_id` and the camp `band_id`: `{text, can_station, answered, turns, before, range}`.
+## `text` is the button's tooltip. Nothing selected, a unit that cannot go or a camp outside the guard's tribe cannot
+## (`can_station` false, `text` says why). When every leaf stands at or walks to the camp it is `answered`. Else `turns` is the
+## slowest leaf, `before` per `help_arrivals`, and `range` the line under the button.
+static func help_line(units: Array, unit_id: int, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
+	var camp := band_label(bands, band_id) if bands.has(band_id) else HudArmyVocab.HELP_CAMP_FALLBACK
+	var unit: Dictionary = ArmyTree.index(units).get(unit_id, {})
+	var out := {"text": "", "can_station": false, "answered": false, "turns": 0, "before": false, "range": ""}
+	if unit.is_empty():
+		out["text"] = HudArmyVocab.HELP_PICK_TOOLTIP
+		return out
+	if not can_reach(units, unit, band_id, bands):
+		out["text"] = HudArmyVocab.HELP_NOT_MEMBER_FORMAT % camp
+		return out
+	var arrivals := help_arrivals(units, [unit_id], band_id, bands, walks, army_turns)
+	if bool(arrivals["answered"]):
+		var walking := leaves(units, unit_id).any(func(leaf: Dictionary) -> bool: return is_walking(leaf))
+		out["answered"] = true
+		out["text"] = (HudArmyVocab.HELP_WALKING_FORMAT if walking else HudArmyVocab.HELP_STANDS_FORMAT) % camp
+		return out
+	out["can_station"] = true
+	out["turns"] = int(arrivals["max"])
+	out["before"] = bool(arrivals["before"])
+	out["range"] = range_text(arrivals)
+	out["text"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
+		% [camp, turns_text(int(arrivals["max"]))]
+	return out
+
+## Whether any of the player's soldier-holding units is walking to `band_id` (read off the unit rows, never remembered).
+static func walking_to_band(units: Array, band_id: int) -> bool:
+	for unit_variant in units:
+		var unit: Dictionary = unit_variant
+		if ArmyTree.holds_soldiers(unit) and bool(unit.get(HudArmyVocab.UNIT_HAS_STATION_KEY, false)) and is_walking(unit) \
+				and destination(unit) == band_id:
+			return true
+	return false
+
 ## One row per member band: `{band, label, held, walk, already}`. `held` reads `<n> soldiers · <m> militia` (the soldiers
 ## dropped at 0), `walk` the longest walk over the unit's leaves (a walking leaf timed from the band it set out from; that band's row reads "turns back" since picking it cancels), `already` is true when every leaf stands (or is walking)
 ## there, which the chooser greys.

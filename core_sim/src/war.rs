@@ -410,6 +410,16 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
     }
 }
 
+/// The tile of the camp `party` defends: the camp besieged by the army it chases, when that camp
+/// is of the party's own people.
+fn defended_camp_tile(world: &mut World, party: &Party) -> Option<UVec2> {
+    let band = world
+        .resource::<OrderOfBattle>()
+        .camp_besieged_by_target_of(party.unit)?;
+    let (faction, pos) = target_band(world, band)?;
+    (faction == party.faction).then_some(pos)
+}
+
 /// **A chase whose target is gone takes its camp back**: a unit that turned aside from a camp
 /// (`UnitMarch::resume`) marches on to it when it is still an enemy's, and steps this same turn.
 /// Returns the camp target and its tile; `None` (the unit goes home) when it remembered no camp or
@@ -705,6 +715,11 @@ fn step_party(
             }
         },
     };
+
+    // **A chaser of an army at the gates of its own camp goes to that camp** and waits there, held
+    // for the army: the camp battle opens with it on the defending side. Anywhere else it chases
+    // the army's tile.
+    let target_pos = defended_camp_tile(world, party).unwrap_or(target_pos);
 
     let cur_tile = world
         .get::<PopulationCohort>(party.entity)

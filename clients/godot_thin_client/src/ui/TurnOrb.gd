@@ -109,7 +109,8 @@ const KIND_AWAITING_ORDERS := "awaiting_orders"
 # policy button, the band ledger's pen-feed row), so the row reads as "your pen" at a glance.
 const KIND_STARVING_PEN := "starving_pen"
 # A narrative fork awaiting an answer (The Telling). Non-locating — it opens a panel, not a hex —
-# and the only `blocking` producer today.
+# and, with the camp-gates rows (`TurnOrbController._gates_blocking_attention`: an army at a camp's gates
+# awaiting an answer), a `blocking` producer.
 const KIND_DECISION := "decision"
 # A built rung the band's keeping pool did not cover — a Tended Patch / Field whose Agriculture pool
 # came up short, or a tamed herd whose Husbandry pool did. Two kinds rather than one so each web wears
