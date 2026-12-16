@@ -214,6 +214,21 @@ state or signal. It is injected into `MenuShell` (`set_scenario_listing`) by `La
   path on a theme apply would restart the scenario at turn 1, where attaching re-joins the world being
   played. Abandon and `_return_to_landing` clear `pending_scenario_path` with the other slots.
 
+## The saves panes pin their header and actions; ONE scroller holds the list
+
+The Load and Save panes do not scroll as a whole (`_pane_scroll` vertical scrolling is switched OFF for
+them). The header, blurb and — on Save — the name field and its caption are pinned above, the action row
+(Load / Delete, or Save) and the last-op line are pinned below, and between them ONE `_list_scroll`
+holds the saved runs, then Scenarios, then Developer scenarios, plus the list-state lines (pending, empty,
+the connection error and its Try again). So the Load button is in view however many saves and scenarios
+there are, in landing and pause alike. `_pane_body` expands vertically so the scroller takes the height
+left over, with `LIST_MIN_HEIGHT` as its floor. A rebuild keeps the list's scroll position
+(`_list_scroll_value`, restored a frame later, once the rows are laid out) and then
+`ensure_control_visible`s the selected row. `menu_preview` pins this: ~30 saves + ~25 developer
+scenarios at a short root height, asserting the Load / Save buttons and the name field lie inside the
+pane and the selected row inside the scroller. Only the harness root is shortened — resizing the real
+window rescales the whole UI.
+
 ## Key scripts
 
 | Script | Purpose |

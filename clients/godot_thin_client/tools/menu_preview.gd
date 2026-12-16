@@ -1131,6 +1131,7 @@ func _run_saves_states() -> void:
 	await _save("menu_load_no_server")
 
 	await _run_scenario_states()
+	await _run_long_list_states()
 
 	# --- THE CONFIG-DRIFT NOTICE. Not part of the shell — `Main` raises it over the loaded world —
 	#     but it is the other half of this feature's UI and this is the harness that can see it.
@@ -1257,6 +1258,80 @@ func _run_scenario_states() -> void:
 	_scenario_seam.deliver([{"request_id": _scenario_request_id, "ok": true, "refusals": []}])
 	if finished.size() != 3 or not bool(finished[2]["ok"]):
 		_fail("scenarios: a success reply finished as %s" % str(finished))
+
+
+# ---- the long-list states: the pinned actions must survive a list far taller than the window -------
+const LONG_SAVE_COUNT := 30
+const LONG_SCENARIO_COUNT := 25
+const SHORT_WINDOW := Vector2i(1500, 560)
+## Which save is selected in the long-list frames — late enough that it starts below the fold, so the
+## frame also proves the selected row was scrolled into view.
+const LONG_SELECTED_SAVE_INDEX := 24
+const LONG_SAVE_TURN_STEP := 3
+
+
+func _long_saves() -> Array:
+	var now := int(Time.get_unix_time_from_system())
+	var rows: Array = []
+	for i in LONG_SAVE_COUNT:
+		rows.append(_slot_row("save %02d" % i, LONG_SAVE_TURN_STEP * (i + 1), "earthlike", 80, 52,
+			FIXTURE_SIZE_MIDWINTER, now - AGE_HOURS_SECONDS * (i + 1)))
+	return rows
+
+
+func _long_scenarios() -> Array:
+	var rows: Array = []
+	for i in LONG_SCENARIO_COUNT:
+		rows.append(_scenario_row("scenarios/dev_%02d.json" % i, "Dev scenario %02d" % i,
+			SCENARIO_PUBLIC_NOTE, false))
+	return rows
+
+
+func _assert_inside_pane(button_text: String, state_name: String) -> void:
+	var button := _find_button(_shell, button_text)
+	if button == null:
+		_fail("%s: no button reading %s" % [state_name, button_text])
+		return
+	var pane_rect: Rect2 = _shell._pane_panel.get_global_rect()
+	if not pane_rect.encloses(button.get_global_rect()):
+		_fail("%s: %s is outside the pane (%s vs %s)" % [state_name, button_text,
+			str(button.get_global_rect()), str(pane_rect)])
+
+
+func _run_long_list_states() -> void:
+	# Only the harness root is shortened: resizing the real window rescales the whole UI and would make
+	# the frames stop being comparable to every other state.
+	_root.size = Vector2(SHORT_WINDOW)
+	for in_run in [true, false]:
+		var tag := "pause" if in_run else "landing"
+		_bg.color = MAP_TONE if in_run else HudStyle.GROUND
+		_shell.mode = MenuShell.PAUSE if in_run else MenuShell.LANDING
+		_shell._activate_item(LOAD_PANE_ID)
+		_answer_list(_long_saves())
+		_answer_scenarios(_long_scenarios())
+		_select("save %02d" % LONG_SELECTED_SAVE_INDEX)
+		await _settle()
+		await _settle()
+		_assert_inside_pane(MenuShell.LOAD_BUTTON_LABEL_IN_RUN if in_run else MenuShell.LOAD_BUTTON_LABEL,
+			"long load (%s)" % tag)
+		var row: Control = _shell._selected_row
+		var scroll: ScrollContainer = _shell._list_scroll
+		if row == null or not scroll.get_global_rect().encloses(row.get_global_rect()):
+			_fail("long load (%s): the selected row is not scrolled into view" % tag)
+		await _save("menu_load_long_%s" % tag)
+		_shell._activate_item(SAVE_PANE_ID)
+		_answer_list(_long_saves())
+		_type(TYPED_NEW_NAME)
+		await _settle()
+		await _settle()
+		_assert_inside_pane(MenuShell.SAVE_BUTTON_FORMAT % TYPED_NEW_NAME, "long save (%s)" % tag)
+		var field: Control = _shell._save_name_edit
+		if not _shell._pane_panel.get_global_rect().encloses(field.get_global_rect()):
+			_fail("long save (%s): the name field is outside the pane" % tag)
+		await _save("menu_save_long_%s" % tag)
+	_root.size = Vector2(PREVIEW_SIZE)
+	_shell.mode = MenuShell.LANDING
+	await _settle()
 
 
 func _scenario_send(request_id: int, ask: Dictionary) -> bool:

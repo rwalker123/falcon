@@ -162,6 +162,10 @@ const SLOTS_PENDING_LINE := "Reading the saves folder…"
 const SCENARIOS_HEADER := "Scenarios"
 const DEV_SCENARIOS_HEADER := "Developer scenarios"
 const SCENARIO_ROW_SEPARATION := 4
+## The list scroller's own minimum height, so a short window still shows a few rows above the pinned
+## actions, and the gap between rows (the pane body's own is 14).
+const LIST_MIN_HEIGHT := 140
+const LIST_SEPARATION := 10
 const SLOTS_EMPTY_LINE := "No saved runs yet."
 const SLOTS_EMPTY_LINE_SAVE := "No saved runs yet — this will be the first."
 const SLOTS_RETRY_LABEL := "Try again"
@@ -365,6 +369,16 @@ var _columns: HBoxContainer
 var _rail: VBoxContainer
 var _pane_panel: PanelContainer
 var _pane_body: VBoxContainer
+## The pane's own scroller. The saves panes switch its vertical scrolling OFF and pin their header and
+## actions, scrolling only the list (`_list_scroll`); every other pane scrolls as a whole.
+var _pane_scroll: ScrollContainer
+## **THE SAVES PANES' ONE LIST SCROLLER** — holds the saved runs and both scenario groups, so the Load /
+## Save button is never scrolled away however long the list is. `_selected_row` is the selected card,
+## kept in view; `_list_scroll_value` carries the scroll position across a rebuild.
+var _list_scroll: ScrollContainer = null
+var _selected_row: Control = null
+var _list_scroll_value := 0
+var _list_scroll_pane := ""
 var _title_label: Label
 var _nav_box: VBoxContainer
 
@@ -521,6 +535,7 @@ func _build() -> void:
 	_columns.add_child(_pane_panel)
 
 	var pane_scroll := ScrollContainer.new()
+	_pane_scroll = pane_scroll
 	pane_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	pane_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pane_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -529,6 +544,9 @@ func _build() -> void:
 	_pane_body = VBoxContainer.new()
 	_pane_body.add_theme_constant_override("separation", 14)
 	_pane_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Fills the pane's height, which is what lets a saves pane's list scroller take the room between its
+	# pinned header and actions. Panes that scroll as a whole are unaffected: their content is taller.
+	_pane_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pane_scroll.add_child(_pane_body)
 
 	# The re-ask clock. Built here rather than on demand so it has the shell's lifetime and there is
@@ -792,6 +810,13 @@ func _show_pane(pane_id: String) -> void:
 	_begin_button = null
 	_seed_note = null
 	_manuals = null
+	# A rebuild of the SAME saves pane keeps where the list was scrolled to; another pane starts at top.
+	_list_scroll_value = _list_scroll.scroll_vertical \
+		if is_instance_valid(_list_scroll) and _list_scroll_pane == pane_id else 0
+	_list_scroll = null
+	_selected_row = null
+	_list_scroll_pane = ""
+	_pane_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	for child in _pane_body.get_children():
 		child.queue_free()
 	match pane_id:
@@ -896,6 +921,9 @@ func _build_map_selection_pane() -> void:
 ## function of the seam's state rather than a set of widgets patched from three directions.
 func _build_saves_pane(is_save: bool) -> void:
 	var in_run := mode == PAUSE
+	# The pane no longer scrolls as a whole: the header and actions are pinned and only the list moves.
+	_pane_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_list_scroll_pane = PANE_SAVE if is_save else PANE_LOAD
 	if is_save:
 		_add_pane_header("Save Game", "This run")
 		_add_paragraph(SAVE_BLURB)
@@ -926,10 +954,42 @@ func _build_saves_pane(is_save: bool) -> void:
 		else:
 			_add_note(SAVE_NAME_HINT)
 
-	_build_slot_list(is_save)
+	_build_list_scroller(is_save)
 	_pane_body.add_child(_build_saves_actions(is_save))
 	if not _last_op_note.is_empty():
 		_add_status_line(String(_last_op_note.get("text", "")), bool(_last_op_note.get("ok", false)))
+
+
+## **THE ONE LIST SCROLLER.** Fills the height between the pinned header and the pinned actions row. The
+## rows, the list-state lines and the scenario groups all go inside it; `_pane_body` is swapped for its
+## inner box only while they build, because the shared `_add_*` builders append to it.
+func _build_list_scroller(is_save: bool) -> void:
+	_list_scroll = ScrollContainer.new()
+	_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list_scroll.custom_minimum_size.y = LIST_MIN_HEIGHT
+	_pane_body.add_child(_list_scroll)
+	var list_body := VBoxContainer.new()
+	list_body.add_theme_constant_override("separation", LIST_SEPARATION)
+	list_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_scroll.add_child(list_body)
+	var pane_body := _pane_body
+	_pane_body = list_body
+	_build_slot_list(is_save)
+	_pane_body = pane_body
+	_restore_list_scroll.call_deferred(_list_scroll, _list_scroll_value)
+
+
+## After layout: put the list back where it was, then make sure the selected row is in view.
+func _restore_list_scroll(scroll: ScrollContainer, value: int) -> void:
+	# One frame for the rows to be laid out; before that the scroller has no extent to scroll within.
+	await get_tree().process_frame
+	if not is_instance_valid(scroll) or scroll != _list_scroll:
+		return
+	scroll.scroll_vertical = value
+	if is_instance_valid(_selected_row):
+		scroll.ensure_control_visible(_selected_row)
 
 
 ## The saved runs, then (Load pane only) the scenario groups beneath them.
@@ -967,6 +1027,8 @@ func _make_scenario_row(entry: Dictionary) -> PanelContainer:
 	card.add_theme_stylebox_override("panel", _selectable_stylebox(selected))
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.gui_input.connect(_on_scenario_row_input.bind(path))
+	if selected:
+		_selected_row = card
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", SCENARIO_ROW_SEPARATION)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2152,6 +2214,8 @@ func _make_slot_row(row: Dictionary, is_save: bool) -> PanelContainer:
 	card.add_theme_stylebox_override("panel", sb)
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.gui_input.connect(_on_slot_row_input.bind(slot_name, is_save))
+	if selected:
+		_selected_row = card
 
 	var hb := HBoxContainer.new()
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
