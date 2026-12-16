@@ -1240,14 +1240,10 @@ back). Always on like `Dealings` (`UtilityBrain::build` pushes it after the opti
 `DISABLEABLE_SPECIALISTS`), every proposal `standing` with an empty `Cost`; intents `craft:auto:<band>`
 and `craft:skip:<band>`. Per own resident band each turn, off the band's published `bench`:
 
-- **Auto-craft runs only on a reserve.** `bench.auto` is switched **on** while the band holds its
-  reserve and **off** otherwise. The reserve is the one reading *make room for the build* uses
-  (`specialists::food::reserve_reading`, shared with `Food::holds_the_reserve`): the steady book
-  (Σ `realized_yield`) projected over `food.projection_horizon_turns` survives and ends lasting at
-  least the plan's `goals.runway_turns`; `Craft` reads those goals off `Plan::food_goals()`. With no
-  food goals in the plan it falls back to `!short_of_food` (`turns_of_food <
-  food.runway_floor_turns`, the `FoodShort` alarm's reading). The reason names the reading. A toggle
-  matching the bench's current state is never sent.
+- **Auto-craft follows the food.** `bench.auto` is switched **off** while the band is short of food
+  and **on** while it is fed. Short is the one predicate `Food` and the `FoodShort` alarm use
+  (`specialists::food::short_of_food`: `turns_of_food < food.runway_floor_turns`). A toggle matching
+  the bench's current state is never sent.
 - **A stuck order is skipped.** The engine's `auto_craft_skip` refuses while ANY order is workable
   (`BenchIsWorking`) and when the head is not auto, so the seat asks only when the head order is
   `auto` and **every** order reads `danger` on `BenchOrderState::blocked_severity` (short of an input,
