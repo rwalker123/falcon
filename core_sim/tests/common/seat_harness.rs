@@ -11,6 +11,7 @@ use std::io::{BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use core_sim::network::SEAT_TOKEN_BYTES;
@@ -406,7 +407,7 @@ fn run_sim_ai(
 pub struct Link {
     command: TcpStream,
     replies: BufReader<TcpStream>,
-    frames: Option<BufReader<TcpStream>>,
+    frames: Option<Receiver<Result<Vec<u8>, String>>>,
     log_path: PathBuf,
 }
 
@@ -505,14 +506,11 @@ impl Link {
     /// Greet the stream with `token`, ask for a full frame, and decode it.
     pub fn full_frame_for(&mut self, stream_addr: SocketAddr, token: u64) -> WorldSnapshot {
         let mut stream = TcpStream::connect(stream_addr).expect("connect to the stream socket");
-        stream
-            .set_read_timeout(Some(RESPONSE_TIMEOUT))
-            .expect("stream socket read timeout");
         assert_eq!(SEAT_TOKEN_BYTES, std::mem::size_of::<u64>());
         stream
             .write_all(&token.to_le_bytes())
             .expect("present the seat token");
-        self.frames = Some(BufReader::new(stream));
+        self.frames = Some(spawn_frame_reader(stream));
         self.write(CommandPayload::Resync, "the resync");
         for _ in 0..MAX_FRAMES_AWAITED {
             let bytes = self.next_frame_bytes();
@@ -535,27 +533,21 @@ impl Link {
     }
 
     fn next_frame_bytes(&mut self) -> Vec<u8> {
-        let mut len = [0u8; std::mem::size_of::<u32>()];
-        let frames = self.frames.as_mut().expect("a greeted stream");
-        if let Err(err) = frames.read_exact(&mut len) {
-            self.fail(&format!("no frame arrived on the stream: {err}"));
-        }
-        let len = u32::from_le_bytes(len) as usize;
-        if len == 0 || len > MAX_SNAPSHOT_FRAME_BYTES {
-            self.fail(&format!("the stream announced a {len}-byte frame"));
-        }
-        let mut payload = vec![0u8; len];
-        if let Err(err) = self
+        let received = self
             .frames
-            .as_mut()
+            .as_ref()
             .expect("a greeted stream")
-            .read_exact(&mut payload)
-        {
-            self.fail(&format!(
-                "a {len}-byte frame never finished arriving: {err}"
-            ));
+            .recv_timeout(RESPONSE_TIMEOUT);
+        match received {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(msg)) => self.fail(&msg),
+            Err(RecvTimeoutError::Timeout) => self.fail(&format!(
+                "no frame arrived on the stream within {RESPONSE_TIMEOUT:?}"
+            )),
+            Err(RecvTimeoutError::Disconnected) => {
+                self.fail("the stream reader ended without reporting why")
+            }
         }
-        payload
     }
 
     /// A question that names no faction, answered in order behind whatever was written before it.
@@ -569,4 +561,42 @@ impl Link {
         );
         self.read_reply(SYNC_QUERY_ID, "the sync question")
     }
+}
+
+/// Drain `stream` on its own thread and hand each frame over a channel.
+///
+/// The server's snapshot socket has a write timeout and drops a client that leaves a frame
+/// unread past it (`.claude/rules/core_sim/snapshot-socket.md`), so the harness must never stop
+/// reading while the test does other work between `next_frame` calls. The socket carries no read
+/// timeout: a legitimate gap must not kill the thread, so the deadline lives in the consumer's
+/// `recv_timeout`. A read failure or a bad length is sent once as an `Err` and the thread exits,
+/// as it does quietly when the receiver is gone.
+fn spawn_frame_reader(stream: TcpStream) -> Receiver<Result<Vec<u8>, String>> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut frames = BufReader::new(stream);
+        loop {
+            let mut len = [0u8; std::mem::size_of::<u32>()];
+            if let Err(err) = frames.read_exact(&mut len) {
+                let _ = sender.send(Err(format!("no frame arrived on the stream: {err}")));
+                return;
+            }
+            let len = u32::from_le_bytes(len) as usize;
+            if len == 0 || len > MAX_SNAPSHOT_FRAME_BYTES {
+                let _ = sender.send(Err(format!("the stream announced a {len}-byte frame")));
+                return;
+            }
+            let mut payload = vec![0u8; len];
+            if let Err(err) = frames.read_exact(&mut payload) {
+                let _ = sender.send(Err(format!(
+                    "a {len}-byte frame never finished arriving: {err}"
+                )));
+                return;
+            }
+            if sender.send(Ok(payload)).is_err() {
+                return;
+            }
+        }
+    });
+    receiver
 }

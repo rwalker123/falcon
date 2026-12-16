@@ -18501,6 +18501,18 @@ mod tests {
             toward_band_name: String::new(),
             hexes_away: 0,
             turns_to_reach: 0,
+            certainty: 0.0,
+            size_low: 4,
+            size_high: 4,
+            weapons: Vec::new(),
+            weapons_seen_turn: None,
+            wounded: 0,
+            wounded_seen_turn: None,
+            followed_turns: 0,
+            stance: None,
+            front: None,
+            pursue: None,
+            orders_seen_turn: None,
         };
         app.world
             .resource_mut::<core_sim::army::sighting::SightedArmies>()

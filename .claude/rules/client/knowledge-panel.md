@@ -3,6 +3,7 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/KnowledgePanel.gd"
   - "clients/godot_thin_client/tools/ui_preview/fixtures_knowledge.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/KnowledgePanelController.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/KnowledgeToken.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/KnowledgeRoster.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_knowledge_vocab.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/knowledge_panel.gd"
@@ -75,6 +76,10 @@ the thing, where a latch would go quiet forever after one use.
   reading unspent for the whole time it is being built.
 - **A knowledge that unlocks nothing cannot be unspent at all.** A capability such as `selective_breeding`
   changes what a pen does rather than unlocking a step, so there is no source that could stand on it.
+  **The exception is `worked_land`**, a site RELAXATION rather than a step: it unlocks no verb, but it lifts the
+  fresh-water requirement on a field, so it has a capability test (`HudKnowledgeVocab.CAPABILITY_TESTS`) -- in
+  use when a field the faction owns stands on a tile WITHOUT fresh water (terrain-tag bit 1), count = those
+  fields. `selective_breeding` stays untestable: nothing observable on the client stands on it.
 - **Only a KNOWN node can be unspent.** A track at 40% has nothing standing on it either, and counting
   that would put every unlearned thing in the launcher's nudge.
 
@@ -93,59 +98,85 @@ and "allowed" there the same question.
 and a route rung missing from it would read as a knowledge unlocking nothing at all; that is why
 `grade` / `pave` are catalog rungs beside the four food-web verbs.
 
-### Which sources count as the faction's — THREE webs, three answers, and the wire forces each
+### Which sources count as the faction's — SIX webs, and one capability test per knowledge the catalog cannot answer
 
-**A forage patch carries `owner` / `has_owner`, so an ownership scan of every patch is attributable**
-— the same test `AttentionController._under_kept_rung_attention` makes, and the reason it can run
-outside the band loop. **A herd carries no owner field client-side at all**, so the only way to say
-"ours" is through a band's own HUNT ASSIGNMENTS, which is exactly why `_starving_pen_attention` and
-`_under_kept_herd_attention` walk assignments instead of `world_herds()`.
+Patches, herds and roads are as before (patch: `owner`; herd: through a band's hunt assignments; road: the
+keeper band on the row, read through `rung`). Three more:
 
-**A ROAD IS THE THIRD SHAPE, and the only one where ownership is a BAND.** A road tile carries its
-keeper on the row (`has_keeper` / `keeper_band_id`) and has no labor row at all, so
-`_kept_roads` joins that id against the player's own band roster — the bool read first, because `0` is
-a real `BandId`. A road nobody keeps is not ours whatever rung it holds: the whole free floor has no
-keeper, and a worn trail on the doorstep is not evidence anybody learned Roadbuilding.
+**A DEPOSIT carries no owner, so it is attributed as a herd is: through the player's own bands' labor.**
+`_worked_deposits` takes each player band's `extract` assignment (`target_x/target_y/material`), joins it on
+`(tile, material)` to the LIVE `deposits` row (`HudBandLaborState.find_deposit`), de-duplicated on that pair,
+and the row's `rung` is compared at-or-above the verb's rung through the catalog
+(`catalog_rung_at_or_above`). Woodcraft (Fell) and Conservationism (Coppice) share the forestry branch, so one
+felled working counts for the first and not the second; Quarrying is the extraction branch. A deposit nobody
+of ours works is not ours however far it has been raised.
 
-The road rows reach the HUD through `HudLayer.update_road_network` → `HudBandLaborState.set_roads`, the
-road twin of `update_forage_patches`, and `MapView` keeps its own per-tile index for the map draw and
-the tile card (those are per-hex questions; this one is a whole-list question).
+**A TILE IMPROVEMENT (the monument) is attributed the same way, through `tile` assignments.**
+`_crewed_tile_improvements` joins a player band's `tile` assignment (`target_x/target_y/branch`) to the live
+`tile_improvements` row (`tile_improvement_at`); the row publishes its standing as `current_rung`. There is no
+owner on the row; the crew is the attribution, so a monument nobody of ours crews reads as not in use.
 
-**A route verb's rung is read through a DIFFERENT FIELD NAME, and that is the one asymmetry.** A patch
-and a herd publish their standing as `current_rung`; a road publishes its as `rung`. So
-`_roads_standing_on` makes `improvement_is_done`'s own comparison — `HudRouteVocab.catalog_rung_at_or_above(standing, the
-rung this verb builds)` — rather than a second rule, which keeps *"is anything using this"* one
-question on three webs.
+**GRANARIES is the faction's own books**: `books_granaries` on the sedentarization row the model already
+carries. The count is that number.
 
-`KnowledgePanelController` resolves all three and hands the arrays to the roster, so the derivation
-stays pure. The live herd dict is the authority, never the assignment's launch-time copy: herds
-migrate.
+`KnowledgeRoster.ladder_in_use_count` handles the catalog-answerable kinds (`_kind_is_countable` now admits
+deposit and tile); `capability_in_use_count` answers `worked_land` (the controller's `_dry_fields`) and
+`granaries`. **`_dry_fields` counts an owned field (a patch at-or-above `sow`) only on ground that is NOT
+fresh-watered, by the sim's own `forage::tile_is_fresh_watered`:** the tile's own FRESHWATER bit, OR a
+river on any of its edges, OR a FRESHWATER neighbour hex. `HudBandLaborState.tile_has_fresh_water`
+mirrors all three; `Main` forwards `terrain_tags_overlay`, `grid_width` and `tile_river_edges` through
+`update_tile_terrain_tags`, and the neighbour walk uses the odd-r table and the grid's horizontal wrap
+from `set_grid`. **Before the overlay is ingested** (`has_terrain_tags()` false) water is unknown, so
+`_dry_fields` returns nothing -- Worked Land is not "in use" -- rather than counting every field dry. `unspent_testable` comes out of the same derivation for all of them: a capability test marks the
+node testable, so there is no hard-coded override list beyond `CAPABILITY_TESTS` itself.
 
-**The consequence worth knowing: a PEN whose keepers were all reassigned drops out of the animal
-scan**, so Penning can read unspent while the fence still stands. That is the present-tense reading
-doing its job — nobody is working it — and it is the same blindness every other herd-scoped producer
-in this HUD has.
+**The consequence worth knowing: a PEN, or a working, whose keepers were all reassigned drops out of its scan**,
+so its knowledge can read ready-to-use while the structure stands. That is the present-tense reading doing its
+job, and the same blindness every other labor-scoped producer in this HUD has.
 
-## THE FILTERS DIM, THEY DO NOT HIDE — and the count and the dimming are ONE predicate
+### ART: marks for tokens and tabs, used only when the PNG exists
 
-`all` · `learning` · `close` (≥ `CLOSE_FRACTION`, 0.60) · `unused` · `new this turn`, as counts over
-one list. A non-matching node keeps its place at `FILTERED_OUT_ALPHA`: the shape of the tree — two
-short ladders and a fan — is most of what this screen teaches, and a filter that removed rows would
-take that away every time it was used.
+`HudKnowledgeVocab.KNOWLEDGE_MARKS` (knowledge id -> mark id), `AREA_MARKS` (area key -> mark id), `NOW_MARK` and
+`UNIT_SIZE_MARK` name the art. `HudSprites.for_mark_optional(mark_id)` returns the texture when
+`assets/icons/hud/<mark_id>.png` exists and `null` otherwise, with NO warning (`for_mark` is the shipped-table
+contract and warns on a missing file). A token with art draws it centred at `TOKEN_ART_FRACTION` of its
+diameter, tinted with the letter's ink for the state (dark on amber, `INK` on the learning fill, faint when not
+begun); without it, the first letter as before. A tab shows a small icon left of its name (dim, amber when
+open) or none. Dropping a PNG in is the whole change; every mark in the three tables has one, and
+`assets/icons/icon_prompts.txt` records each pick and each rejected render.
 
-**`KnowledgeRoster.matches` serves both the pill's COUNT and the row's DIMMING.** A separate count and
-a separate dim both look right on their own while disagreeing, which is the failure that arrangement
-produces silently.
+**The fallback is asserted on a mark that has no PNG by construction** (`ART_ABSENT_MARK` in
+`chapters/knowledge_panel.gd`), never on a knowledge that merely has no art yet: that claim was written as
+"at least one mark is waiting on art" and failed the day the last knowledge PNG landed.
 
-**`close` is a subset of LEARNING, not of everything.** A `known` node sits at 1.0 and would pass a
-bare `progress >= CLOSE_FRACTION`, putting every finished track into a filter whose whole question is
-*what would finish if I kept at it*.
+## TABS AND PILLS — the count and the list are ONE predicate
 
-**"New this turn" implies KNOWN.** The controller's diff is a set of keys that FINISHED during the
-turn, and within one turn a track cannot un-finish — but a world boundary or a rehydrated save can
-hand back a roster in which one of them is no longer complete, and a node marked new while reading
-`not begun` is a sentence about nothing. It shipped that way first: an empty tracks row after a
-completion rendered `New this turn 1` over a faction that knew nothing.
+The screen has three ways in to the same roster, and none of them removes a knowledge from the screen
+as a whole:
+
+- **Tabs** (left column): **Now**, then one per subject AREA in the roster's order. A tab is a VIEW,
+  not a filter — it shows its area's domains, every node drawn, the not-begun ones dashed.
+- **Pills** (header): `N known` · `N learning` · `◇ N ready to use`. Pressing one swaps the middle
+  for that pill's knowledges across EVERY area, grouped under area headings with their counts, closest
+  first in each; pressing it again, `✕ Clear` or any tab returns to the tab. **A pill at zero is
+  disabled** (visibly) rather than opening an empty list.
+- **Now** is the default. Its sub-line is `N to look at` (learning + ready + new), and it is three
+  sections — LEARNED THIS TURN, COMING ALONG (capped at `COMING_ALONG_CAP`, closest first) and READY TO
+  USE — each omitted when empty except COMING ALONG, whose empty state says what to do
+  (`COMING_ALONG_EMPTY`).
+
+**`KnowledgeRoster.matches` serves the pill's COUNT, the pill's LIST and the Now sections** (`matching`,
+`count_matching`, `pill_groups`, `now_sections`). A count and a list built apart agree on a screenshot and
+disagree in play. The filters are `FILTER_KNOWN` / `FILTER_LEARNING` / `FILTER_READY` (the old `unused`,
+renamed for what the player reads) and `FILTER_NEW`, which has no pill: it drives the Now tab's first
+section and the orb's hand-over.
+
+**`learning` excludes KNOWN.** A known node sits at 1.0, so progress alone cannot say "still being
+learned". **"New this turn" implies KNOWN.** The controller's diff is a set of keys that FINISHED during the
+turn, but a world boundary or a rehydrated save can hand back a roster in which one of them is no longer
+complete, and a node marked new while reading `not begun` is a sentence about nothing. The retired
+five-pill row (`all` / `close` / `unused`), the dimming (`FILTERED_OUT_ALPHA`, `CLOSE_FRACTION`) and the
+per-area folding are gone with it; nothing on this screen dims or folds.
 
 ### The turn diff is ONE diff over BOTH webs, and it is the ONLY one left
 
@@ -185,6 +216,17 @@ an explicit `UNSEEN_TURN` sentinel rather than by an empty dictionary.
 > catalogues actually take. That generalises: any future section that lands after the seeding pass
 > gets the same treatment for free.
 
+**HOW THE CURRENT TURN WAS ENTERED DECIDES WHAT A LATER SECTION MEANS** (`_diff_turn_seeded`). On a
+SEED turn (the first observation of a world, possibly a load whose sections arrive one by one) a key
+that becomes known later on the same turn is a section arriving, and folds into the baseline. On a
+TRANSITION turn it is a discovery: the sim resolves discoveries at the boundary and `Main`
+dispatches the sections one by one in the same frame, so the ladder and intensification sections
+roll the diff first and the crafting catalogues and `army_learning` land after it. A key seen
+before the pass, known now and absent from the turn's baseline joins `_learned_this_turn` and the
+baseline; a first-seen key still folds silently. That is the single detector for every section,
+including the unit sizes, whose `army_learning` is stored by `set_army_learning` and rolled by the
+HUD's `_refresh_knowledge_readouts` like any other.
+
 **A second snapshot inside one turn must not re-arm it.** The server re-captures after every command,
 and the baseline is the TURN's rather than the frame's — but a key seen for the FIRST time in such a
 snapshot still joins the baseline, or it reports as new on the next tick.
@@ -221,35 +263,18 @@ wire says `plant`, a player reads *Land*) and the two authored note tables. A br
 has never heard of still draws — `domain_label` falls back to the capitalized wire token — because the
 panel is built from the roster and a row must never depend on a client table knowing about it.
 
-### DOMAINS ARE ROWS, IT IS NOT A GRAPH, AND AN EMPTY ONE IS NEVER DRAWN
+### DOMAINS ARE ROWS INSIDE AN AREA TAB, IT IS NOT A GRAPH, AND AN EMPTY ONE IS NEVER DRAWN
 
-The rung engine models ~4 steps per web and grows by adding BRANCHES, so the screen never needs pan,
-zoom or edge routing — and a graph view would spend its whole budget drawing eight nodes' worth of
-empty space.
+The rung engine models ~4 steps per web and grows by adding BRANCHES, so the screen never needs pan, zoom
+or edge routing. An area tab is a one-line blurb (`HudKnowledgeVocab.AREA_BLURBS`, authored per area key;
+**no blurb means no line**) and then one row per domain: its label on the left and its tokens along the
+path. **Width is a function of ladder DEPTH** (~4 rungs, which the design forbids growing) and a new branch
+costs one ROW of height in a scroller, so the fixed card fits any branch count.
 
-**They were COLUMNS, and the measurement is why they are not** (`docs/plan_knowledge_rows.md` §1):
-**domains are the axis that GROWS, and the shipped layout put them on the axis that cannot scroll.**
-A column carried a 210px floor and a 20px separation beside a 300px pinned detail pane, so the card's
-content minimum was a straight function of the branch count — `230 × domains + 336`. That is ~1,716px
-at today's six, and **2,636–3,096 at the ten to twelve `docs/plan_civilization_steps.md` commits**, on
-a 1,920 viewport that docked panels have already taken a bite out of. Ten to twelve is the planned
-shape, not the stress case.
-
-In rows, **width is a function of ladder DEPTH** — which the design caps at ~4 rungs and forbids
-growing — so one fixed card width fits every branch count, and a new branch costs one ROW of height
-on an axis that already scrolls. Measured in `knowledge_panel_stress`: **24 branches, 75 knowledges,
-card minimum 546 against a fixed 820.**
-
-> ⛔ **THE CLAMP WAS COMPUTED CORRECTLY AND THEN OVERRULED BY THE LAYOUT.** It looks as though `refit`
-> already handled this. `KnowledgePanel.refit` raised `max_width` to the room and
-> `AutoSizingPanel.fit_width` did clamp the request to it — but `_apply_width` writes that number to
-> `size.x`, and **Godot will not render a Control below its `get_combined_minimum_size()`**. The card's
-> combined minimum ran straight through `KnowledgeScroll`, whose `horizontal_scroll_mode` was
-> `SCROLL_MODE_DISABLED`, and **a ScrollContainer that cannot scroll an axis propagates its child's
-> full minimum on that axis rather than absorbing it.** No clamp would have made the columns fit; the
-> content minimum itself had to come down. The horizontal axis is `SCROLL_MODE_AUTO` now, which is what
-> makes the card genuinely shrinkable — it is required rather than cosmetic, and turning it back off
-> restores the defect.
+**A LADDER domain draws a connector BETWEEN its tokens, amber once the previous step is known; a FAN
+draws none.** That is a property of the domain descriptor (`DOMAIN_SHAPE`), not a branch in the renderer:
+only the ladder's connector carries `CONNECTOR_META`. The tokens ride in an `HFlowContainer`, so a long
+ladder wraps instead of widening the card.
 
 **The shipped ladder teaches TEN, across FIVE branches** — Land: `cultivation`, `seed_selection`.
 Herds: `herding`, `penning`, `selective_breeding`. **Roads: `roadbuilding`, `paving`.** **Forestry:
@@ -257,17 +282,18 @@ Herds: `herding`, `penning`, `selective_breeding`. **Roads: `roadbuilding`, `pav
 publishes — which is **six domain rows**, the last two arriving with the wood-and-stone branches
 (`extraction-workings.md`) and needing no client edit at all, not even a label: `forestry` and
 `extraction` are absent from `DOMAIN_BRANCH_LABELS` and take `domain_label`'s capitalized fallback.
-**War and Telling have no ladder branch, so they have no row** — a row appears the turn its
-first branch teaches something, which is precisely how Roads got one with no client edit beyond its
-label. An empty row is worse than a missing one: it teaches the player that a whole area of the game
-is closed to them when in truth it does not exist yet.
+**Telling has no ladder branch, so it has no row** — a row appears the turn its first branch
+teaches something. An empty row is worse than a missing one: it teaches the player that a whole area of
+the game is closed to them when in truth it does not exist yet. **War has one row, and it is not a ladder
+branch: Unit sizes**, the second client-built domain (below), built from the snapshot's `army_learning`.
 
 ### THE ROWS ARE GATHERED UNDER SUBJECT AREAS, AND THE AREA COMES OFF THE CONFIG
 
 `docs/plan_knowledge_rows.md` §5. **Domains grow without limit; areas do not** — an area answers
 *"what part of the game is this"*, and that list is short and stable, which is the whole reason there
-is a level above the branch: it bounds the thing that grows. Today's six domains render as **three**
-headings (Food · Making · Works), because an area with no domains is never drawn — the same rule as
+is a level above the branch: it bounds the thing that grows. The roster renders
+**five** area tabs (Food · Making · Works · Reach · Lore; War appears with `army_learning`), after the Now
+tab, because an area with no domains is never drawn — the same rule as
 the empty domain row, one level up.
 
 ⛔ **WHICH AREA A BRANCH IS IN IS THE CONFIG'S ANSWER.** `intensification_ladder.json` grew a
@@ -292,229 +318,98 @@ capitalized token, exactly as `domain_label` answers for an unlisted branch. A k
 because a config edit was incomplete is the worst failure this screen has, and it is one it has
 shipped once.
 
-**THE CRAFT FAN IS THE ONE DOMAIN THE CLIENT PLACES** (`HudKnowledgeVocab.CRAFT_FAN_AREA`, `making`).
-It is not a ladder branch, so no row of the config's `branches` table describes it and there is
-nothing on the wire to read. One constant for the one domain this client itself constructs is not the
-branch→area table above: it names a domain, not a branch.
+**THE CLIENT PLACES ONLY THE DOMAINS IT BUILDS ITSELF: the craft fan and unit sizes.** The craft fan
+(`HudKnowledgeVocab.CRAFT_FAN_AREA`, `making`) is not a ladder branch, so no row of the config's
+`branches` table describes it and there is nothing on the wire to read. One constant per domain this
+client itself constructs is not the branch→area table above: it names a domain, not a branch.
 
-### FOLDING IS NOT HIDING, AND THAT IS WHY THE DEFAULTS ARE WHAT THEY ARE
+**UNIT SIZES IS THE SECOND CLIENT-BUILT DOMAIN** (`HudKnowledgeVocab.UNIT_SIZES_AREA`, `war`; built
+by `KnowledgeRoster.unit_size_nodes` from `MODEL_ARMY_LEARNING`, the dictionary the order of battle
+reads). It is a LADDER (a chain, smallest size first), one node per word of the people's own
+`ladder`, key `unit_size_<level>`. **Every label is the faction's own word**, never a typed
+"Ten/Hundred/Squad": a modern-ladder people reads Platoon, and the turn orb's `<label> learned` row
+comes off the same label. Every level up to and including the learned level is known; the next size is learning,
+its progress `(battles_per_size - battles_to_next) / battles_per_size`, shown as a percent like every
+other knowledge. **No copy names the battle count**: `battles_per_size` is an opening value, and Ray
+expects the bigger sizes to ask for more than battles (a Thousand needing the people's first leader,
+for one), so the reading says only *by fighting battles*. A size is learned by fighting, so it
+is never unspent-testable, stands under no verb and is never taught by contact; an absent or empty
+`army_learning` builds no domain. The Army tab's learned figure is a link that opens this screen.
 
-A folded heading STAYS ON SCREEN and goes on saying what is inside it — `▸ WORKS   0 known · 0
-learning · 2 not begun`. That is what keeps this level's promise the same as the node states' (a `0.0`
-track is drawn greyed) and the filters' (they dim, they do not remove): a new player who has learned
-nothing is still shown there is something to learn. **The old `_build_knowledge_block` skip drew
-nothing at all; that is the difference in kind**, and a heading that stopped carrying its tally would
-be that skip wearing a caret.
+### THE CARD IS A FIXED SIZE, AND ONLY ITS TWO SCROLLERS GROW
 
-The rule is one sentence (`KnowledgeRoster.folded_areas`):
+`KnowledgePanel` is `PANEL_WIDTH x PANEL_HEIGHT` (1180 x 640), narrowed or shortened only when the ROOM is
+smaller (`fit_now`, over `AutoSizingPanel`'s `fit_width` + `fit_to_content`, centred in the room). It
+**never changes size** when the tab, a pill or a reading changes: the header, the tab column (`TAB_COLUMN_WIDTH`)
+and the reading (`READING_WIDTH`) are fixed, and the middle and the reading each scroll INSIDE the card
+(`KnowledgeMiddle`, `KnowledgeReadingScroll`). A card that followed its content would lurch from the middle of the
+screen on every click, so the size is a constant and the content scrolls; three columns need the width.
 
-> a hand entry wins; otherwise an area is folded exactly when the filter is not `all` and no node in
-> it matches that filter.
+**Both scrollers disable the horizontal axis and the labels inside them wrap or trim**
+(`text_overrun_behavior = TRIM_ELLIPSIS`, autowrap), so no child's minimum can widen the card. A list
+row's one line of text is trimmed with the full text as its tooltip.
 
-- **Everything starts open.** An area is never folded for being empty of progress — for a new player
-  that would fold the entire screen.
-- **`_hand_folds` is `{area_key: bool}`, and the THIRD state is the mechanism**: `true` a hand fold,
-  `false` a hand unfold, and ABSENT means *let the filter decide*. That is what makes a hand-made fold
-  outlive a filter change while the filter goes on folding and unfolding everything the player has not
-  touched.
-- **The caret's press negates the EFFECTIVE fold, not the stored one**, which is what makes the first
-  press on a filter-folded area open it rather than recording a redundant fold.
-- **Fold state dies with the screen** (`close()` and `reset_world_state()` clear it). There is no
-  persisted UI state on this screen and this does not invent any.
-- **A folded area CLOSES the reading it holds** — one rule, applied in `KnowledgePanelController
-  .render()` rather than at each of the three seams that can fold an area, because the toggle already
-  says only one reading is ever open and an open reading under a folded heading is the screen lying
-  about where it came from. ⛔ **Its claim is made AFTER the area is opened again**, since *"no reading
-  is mounted while the area is folded"* is TRUE OF THE DEFECT: a folded area draws no row for the
-  block to sit under, so the panel falls back to its empty reserve and the picture looks right while
-  `_selected` still names a knowledge. What the player meets is the consequence — the reading
-  reappears when the heading comes back, and the next press on that chip CLOSES it.
+Asserted as a consequence, not as a mechanism: `_frame` in the chapter holds EVERY saved frame's
+`card().size` to the first frame's.
 
-**THE HEADING'S TALLY IS `_tally_text` OVER THE AREA'S OWN NODES** — the same composition and the same
-`TALLY_*_FORMAT` words the header uses over all of them. §5's illustrative *"3 to learn"* is prose, not
-a second spelling to author: one home per fact beats matching the phrasing, and a second tally builder
-is how a heading comes to disagree with the header above it.
+## A TOKEN IS A `Control` THAT DRAWS ITSELF, A ROW AND A TAB ARE `PanelContainer`s WITH `gui_input`, NEVER `Button`s
 
-**THE HEADING IS A `PanelContainer` WITH `gui_input`, NOT A `Button`** — the node chip's own rule and
-for its reason: a Button is not a Container, so a caret + name + tally face parented to one is never
-laid out. It is `FOCUS_NONE`, like the chip and like every other control on this screen (the ✕, the
-filter pills, the reading's own ✕): the surface is mouse-driven and the handler reads mouse buttons
-alone, so a focus ring here would be reachable by Tab and inert on Enter.
+A `Button` is not a Container, so a face parented to one is never laid out, and a flat Button ignores its
+`normal` stylebox — the selected state was an override reaching nothing the widget draws. The tokens, list
+rows, tabs and the area `✕ Clear`-free rows therefore follow `BandCityPanel._make_tab_button`'s finding.
+(The three header pills and the close are real `Button`s: they carry text only.)
 
-⛔ **THE CARD'S HEIGHT FOLLOWS THE FOLD, AND THE FIXED-SIZE RULE IS ABOUT READINGS.** The detail
-block's `DETAIL_BLOCK_MIN_HEIGHT` reserve still holds the card still when a reading opens and closes
-(`_assert_card_does_not_breathe`, both axes, both directions). Folding is a change of CONTENT, so the
-card shortens: measured at 820x818 with everything open, 820x460 on a zero-match filter that folds all
-three headings. That shortening is what folding buys at twenty-four domains — reserving the unfolded
-height would leave the card permanently sized for a list it is not showing.
+**`KnowledgeToken`** draws the ~52px circle in `_draw` — it takes the node and sizes and answers one
+`pressed(key)`: **known** a solid amber disc with a dark glyph; **learning** a dark disc with a faint track
+ring and an amber arc from 12 o'clock to the progress; **not begun** a dashed outline with a dim glyph; a
+blue ring when selected; and, when `marks` is on, a teal `◇` corner when the node is ready to use and a blue
+`NEW` badge when it was learned this turn. The glyph is the knowledge's `hud/` mark when its PNG
+exists, else its first letter (see "ART: marks for tokens and tabs"). A list row hosts a smaller token with `mouse_filter = IGNORE`, so the row is
+the hit target.
 
-### THE CARD IS A FIXED SIZE, AND THE RESERVED DETAIL BLOCK IS WHAT MAKES IT ONE
+**Colour mapping (`HudKnowledgeVocab.ink_*`, read at call time so a themed palette applies):** amber =
+`HudStyle.WARN` (known, progress), teal = `HudStyle.SIGNAL` (ready to use), blue = `HudStyle.READY`
+lightened by `NEW_BLUE_LIGHTEN` (new, and the selection).
 
-A reading is wider and taller than a bare ladder row, so a card fitted to its CONTENT narrows on every
-close and widens on every open — and this card is CENTRED in its room, so that is a lurch in both
-directions from the middle of the screen on every click. Two mechanisms, and both are load-bearing:
+### READY TO USE HAS CARRIERS WITHOUT A CLICK
 
-- **`refit` applies `PANEL_WIDTH`, never the content's demand.** `target_width` is the panel's ACTUAL
-  width now rather than the nominal floor it was, clamped only by the room
-  (`clampf(room.size.x, PANEL_MIN_WIDTH, PANEL_WIDTH)`), so `fit_width(0, 0)` has nothing left to fit.
-- **The detail block is mounted in BOTH states at `DETAIL_BLOCK_MIN_HEIGHT`** — open, and empty. The
-  body's minimum height therefore does not change when a knowledge is opened or closed; the gap
-  simply moves from the bottom of the list to under the open row. That constant is MEASURED against
-  the tallest open reading the shipped copy produces, not chosen: a shorter reserve does not break
-  the layout, it only lets the card breathe again. **The empty state carries no words at all** — the
-  block is a RESERVE, not a prompt, and the sentence that used to stand in it told the player to
-  click on the things they were going to click on anyway.
+The state the player has not noticed has to be legible on the surface: the `◇` corner on the token, the
+`◇` on its area tab and in the header pill, and the READY TO USE section on Now. A tab also carries a small
+blue dot when anything in it is new this turn.
 
-Asserted as the CONSEQUENCE rather than as either mechanism (`_assert_card_does_not_breathe`), so it
-survives a different implementation of the same promise: **both axes, on the open AND on the toggle
-back**. Width alone passes with the height reserve deleted; opening alone passes with a card that
-grows and never comes back. Measured at 1920×1080: **820 × 477 in all three states** at the original 184 reserve; the reserve is now 190 (`writing` is the tallest reading), which lifts the card by those 6px to 820 × 483.
+## THE READING — nothing to spend, one fixed column
 
-### SELECTION IS A TOGGLE, AND IT NEEDS NO NEW STATE
+The right column (`READING_WIDTH`) says **"Pick anything to read what it does and how your people learn it."**
+until something is selected, then reads, top to bottom:
 
-`PAYLOAD_SELECTED` is a knowledge key whose EMPTY STRING already means *nothing is selected* — the
-panel mounts the detail block empty for it — so a toggle is "set the key, or set it back to empty".
-Pressing the open chip closes it; pressing a different one MOVES the reading. **Only one is ever
-open**, and that is not fussiness: several at once would make the panel's height a function of how much the player
-had poked at it, on a card centred in its room.
+- **Header** — a large token, the name, `Area · Branch` and a state line (`Learned this turn` / `Known` /
+  `Learning · 40%` / `Not begun`).
+- **LETS YOUR PEOPLE** — a verb chip (`NODE_VERB`: the catalog verb, `Make at the bench` for a craft, `Store` for
+  granaries) and the unlock note. `FactionReadouts.KNOWLEDGE_UNLOCK_NOTES` is READ, not re-authored, so no two
+  surfaces describe a discovery differently.
+- **LEARNED BY** — a CHECKLIST: `NODE_REQS`, an array of `{label, done, figure, fraction}` lines, each with a mark
+  (amber `✓` / an empty ring), its own figure and a bar while partly done. Today the array has one line (the practise
+  note; unit sizes read `Fight battles`), so a second requirement (a leader, #1001) is one more entry and no new
+  layout. Below it: the **Pace** line (learning only), then the **contact** line (`⇄`, blue).
+- **IN USE** — known and askable only (`in_use_line`): in use reads `Used on N of your <noun>.`
+  (`IN_USE_NOUNS`; a craft reads the fixed `IN_USE_CRAFT`), unspent reads teal `◇ Ready to use. <hint>`.
+  `writing`'s live books reading rides `NODE_WHERE_OVERRIDE` as before and is the one exception to "only
+  askable". **KNOWN BY (#959) is not built and draws nothing.**
 
-`Escape` closes it too, and the reading carries a `✕`. The `✕` emits its own `detail_closed` rather
-than `node_selected` with the open key — a close routed through the toggle happens to work only
-because of what is currently selected. `Main.escape_claimant` gained `ESC_KNOWLEDGE_DETAIL`, ranked
-after `work_inspector` (that is a DIALOG; this is a paragraph inside a card, so it is the outermost of
-the dismissible surfaces) and ahead of `ESC_PAUSE` (a surface with an explicit dismiss answers ESC
-before ESC means "leave the game"). ⛔ **It claims the key only when a READING is open, never merely
-because the screen is** — with the screen up and nothing selected ESC still falls through to the pause
-menu, which is what `close_detail` returning `false` and `is_knowledge_detail_open` reading the
-SELECTION rather than the panel's tree are for.
+**PACE is the sim's number, never a client estimate.** `pace_line(node)`: a ladder knowledge reads
+`≈ N turns at this pace` with `N = ceil((1 - progress) / practice_per_turn)`, plus ` · N bands doing it now`
+(`1 band` singular, no clause at 0); a rate of 0 reads `Paused. Take up the work above to keep learning it.` in the reading and `Paused · <learned-by phrase, lowercased>` in a row (no checklist above a row);
+a craft reads `≈ N more things to make` from `items_to_learn`; unit sizes and known nodes have
+none. **Wire shape (decoded in `native/src/dict/subsistence.rs`; schema `LadderKnowledgeProgress.practicePerTurn/practitioners`, `CraftKnowledgeState.itemsToLearn/practitioners`):** the ladder PROGRESS row (`FactionReadouts` ingest) carries a sibling dict
+`practice: {knowledge_id: {practice_per_turn, practitioners}}`, held as `faction_practice` and handed to the roster
+as `MODEL_PRACTICE`; a craft row carries flat `items_to_learn` and `practitioners`. They are read as present, with no
+missing-key fallback code. The keys are `HudKnowledgeVocab.PRACTICE_ROW_KEY` / `PRACTICE_PER_TURN_KEY` /
+`PRACTITIONERS_KEY` / `CRAFT_ITEMS_TO_LEARN_KEY`.
 
-> ⛔ **THE ORB'S HAND-OVER FORCES OPEN AND MUST NEVER TOGGLE.** `open_on_filter` sets `_open = true`
-> and leaves `_selected` alone. Now that selection toggles, an external open routed through
-> `_on_node_selected` would **close** the row in the one case where the player already had that exact
-> knowledge open — the one case where the orb's row appears to do nothing. It takes no key parameter
-> either, the orb handing over a FILTER and nothing else today.
->
-> ⛔ **AND IT CLEARS `_hand_folds`, because a hand entry BEATS the filter.** A fold the player left
-> standing outlives the hand-over and swallows the discovery the row just named: fold Food, leave the
-> screen open, tick a turn, press *Penning learned* — the screen lands on `new` with Food still shut
-> and Penning's chip not drawn at all, which is the exact outcome this entry point exists to prevent.
-> `close()` already clears them, so the defect bites only while the screen is OPEN — which is the case
-> the hand-over was built for. **An external hand-over is a RE-PRESENTATION of the screen**, so it
-> starts from §5's own default, everything open, precisely as a freshly opened screen does.
-
-⛔ **THE ROSTER CARRIES NO FACTION, AND THE PROGRESS LIST DOES.** A faction that has learned nothing has
-no `intensification_knowledge` row at all — the sim skips it — so a roster carried on that row would
-leave a new player's screen EMPTY, which is the exact regression this whole arc exists to have fixed.
-Two sections, and the split is load-bearing.
-
-⛔ **THE ROSTER IS ALSO WHAT THE TURN DIFF WALKS.** `_diff_model` carries it for the same reason
-`model` does: without it the diff sees no ladder nodes, `_seen_keys` never learns them, and no ladder
-discovery can ever be reported as new.
-
-**A LADDER domain draws the rail BETWEEN its rungs; the CRAFT fan draws none.** Its nodes are ORDERED
-— each earned by practising the one below — and the connector between two chips is what says so; a
-craft is learned by working its material and gates recipes rather than a next step. **That is a
-property of the domain descriptor, not a branch in the renderer.** It is the column rail's rule
-rotated ninety degrees, and only the ladder's connector carries `RAIL_META`, so *"a ladder draws its
-rail and the craft fan draws none"* stays a claim about the TREE rather than about a pixel.
-
-**A chip carries no "gates nothing" tag.** What a lesson does is the reading's job (`NODE_NOTE`, and the
-`Where, now` line on click); a tag on the face said less, and was wrong for any knowledge the verb lookup
-could not resolve (the deposit branches' Woodcraft, Conservationism and Quarrying). `NODE_UNSPENT_TESTABLE`
-survives for one purpose: it decides whether the unspent mark can be asked of a node at all.
-
-## A NODE CHIP IS A `PanelContainer` WITH `gui_input`, NEVER A `Button`
-
-**Both halves of this were shipped wrong first, and both are invisible to a bounds assertion.** A
-Button is not a Container, so a `glyph + name` face parented to one is NEVER LAID OUT — the children
-pile up at the origin and the chip's height stops being a function of its content — and a `flat`
-Button ignores its `normal` stylebox outright, so the SELECTED state was an override reaching nothing
-the widget draws. It rendered, at the wrong height, with no visible selection.
-
-`BandCityPanel._make_tab_button` records the identical finding for the identical reason. Follow it.
-
-**The selection is the chip's own stylebox** — the faint wash this HUD gives a live selection inside a
-`SIGNAL` border on all four sides, with identical content margins in both states so selecting a chip
-never moves the ones beside it. A border rather than the column layout's leading bar: a bar down one
-edge said *this row of a column*, and on a horizontal run it reads as a connector to whatever is left
-of it.
-
-**The chips ride in an `HFlowContainer`, and that is what keeps the card bounded.** It wraps, so its
-own minimum width is only its WIDEST CHILD — one chip — rather than the sum of the ladder. An
-`HBoxContainer` would put the whole ladder back into the card's minimum, which is the column layout's
-defect on the other axis. The connectors carry the spacing (both flow separations are zero) so a
-wrapped chip lands at the same pitch as one that did not wrap.
-
-### THE UNSPENT STATE HAS THREE CARRIERS NOW, AND ALL THREE ARE WIRED
-
-The whole point of the state is that the player has not noticed it, so it has to be legible without a
-click — and the clause row that used to sit under the node's name (`◇ nothing is using it`) has
-nowhere to go under a chip. So:
-
-- **the `◇` mark ON the chip**, in `WARN`, the tint the tally's unspent clause takes;
-- **the chip's own `tooltip_text`** — the unlock note, with the clause APPENDED rather than replacing
-  it, the two saying different things;
-- **the reading's state line**, `Known · nothing is using it`.
-
-Dropping any one of them is a state the player can only find by opening the reading, which is the
-defect the clause row existed to prevent.
-
-### THE EMPTY-FILTER NOTE RIDES ON THE FILTER ROW, AND THAT IS A SIZING RULE
-
-It hung in the pinned detail pane because a banner drawn ACROSS the columns would have read as a
-replacement for the list rather than as a note about it. There is no pinned pane to hang in now, and
-the filter row answers the same objection better: it is a note about the FILTER, and it sits beside
-the pill that earned it. `EMPTY_NOTE_META` and `FILTER_EMPTY_FORMAT` are unchanged.
-
-⛔ **ON the row, not UNDER it, because `_header` is outside the scroll and `_header_height()` feeds
-`fit_to_content`.** Mounted as a row of its own, the caption grows the card by its own height the
-moment a player presses a pill that matches nothing — measured at **477 → 499** (at the 184 reserve), which is the lurch
-the reading's reserve exists to prevent arriving through the other surface. A pill is a `Button`
-styled by `HudStyle.apply_pill_toggle`, so its vertical padding is `PILL_PADDING_V` (4) and not the
-`BUTTON_PADDING_V` (9) a plain button carries — and a `FILTER_FONT_SIZE` line inside that padding
-still clears an `EMPTY_FONT_SIZE` Label. **`PILL_PADDING_V` is the constant this rests on**, so that
-is the one to re-measure against if it moves; `BUTTON_PADDING_V` is not. Riding the row therefore
-costs NOTHING whether the note is present or not — no reserve, and no permanent dead band under the
-pills to pay for a caption that is usually absent.
-
-**The WIDTH it adds is real and is not the binding term**: the header's title row (title + tally +
-`✕`) is wider than the pills plus this note, so the card's combined minimum is unmoved — **717
-against the fixed 820** with the note up. That is the one way this placement could push the card past
-`PANEL_WIDTH`, so the preview chapter asserts it rather than leaving it to a longer clause or a sixth
-pill to discover.
-
-## The inline reading uses `FactionReadouts`' copy, and authors only the half that did not exist
-
-Three side-by-side sections, in the prototype's order — **does · where · how**
-(`docs/knowledge_rows_ux_proposal.html` → `detailFor`), which is the design. The pinned pane read
-does · how · where; laid out as three columns, *where it stands now* belongs beside *what it lets you
-do* rather than after the practice note.
-
-- **What it lets you do** — `FactionReadouts.KNOWLEDGE_UNLOCK_NOTES`, READ rather than re-authored, so
-  the reading and any other surface naming a discovery cannot describe it differently. **That table
-  outlived the announcement it was written for**: the one-shot System note is retired (§5) and the
-  table is not, this reading being its reader now. See `band-readouts.md`.
-- **Where, now** — a COUNT of the faction's sources standing on it. **Never a jump**: a discovery
-  unlocks a verb across the whole map, so there is no one hex for `focus_on_tile` to land on, which is
-  why the knowledge rows are non-locating. **A node not yet learned has no "where" at all**, so the
-  kicker itself changes to `DETAIL_NEEDS_HEAD`: "0 sources" would read as a shortfall rather than as a
-  thing not yet learned.
-- **How it is learned** — `HudKnowledgeVocab.PRACTISE_NOTES`, which is the half that existed NOWHERE
-  in the client. The rule lived only in a Rust doc comment on `intensification_ladder.json`
-  (`_comment_earns_knowledge`, one per rung) and a player was never told any of it, which is most of
-  why the ladder read as something that happened TO them.
-
-**The state line above them keeps the block METER**, which the chip could not (`METER_CELLS` is still
-live for it) — and with it the `progress * HudConst.PROGRESS_PERCENT_SCALE` conversion, `meter_bar`
-grading a `0..100` score where every node's progress is `0..1`. Dropping that is how the faction
-page's meters shipped EMPTY, indistinguishable from an unstarted track beside a live percent.
-
-**One column's body width is DERIVED, never typed** — `PANEL_WIDTH` less the card's chrome and the
-scroll gutter, less the block's indent and right margin, less the bar and its gutter, less the gutters
-between the columns, shared out between `DETAIL_SECTION_COUNT`. The chrome and gutter terms are not
-optional: a width derived from `PANEL_WIDTH` alone makes the reading's minimum the card's OUTER width,
-which is wider than its interior, so the horizontal scrollbar would show on every frame of a card that
-fits.
+**HINTS** are authored per real knowledge id (`READY_HINTS`; a craft's is composed from its first recipe,
+`craft_hint`), and **every unspent-testable knowledge must have one** — the chapter asserts it over the complete
+fixture roster. The same chapter asserts every node has a note and a learned-by line, that every drawn area
+has a blurb, and that no line says `rung` or `climb`.
 
 **`PRACTISE_NOTES` IS AUTHORED — but it is COPY now, not structure.** The roster carries the branch and
 order of the teaching rung, so the client no longer needs a table to know WHERE a knowledge sits; what
@@ -603,46 +498,29 @@ on the one surface that exists to announce it. `update_intensification` and
 `update_crafting_catalogues` push it too. Populations move on nearly every turn, and "nearly" is what
 made this latent rather than absent.
 
-## THE ORB'S ROW OPENS THIS SCREEN ON A FILTER, AND `open()` COULD NOT DO IT
+## THE ORB'S ROW OPENS THIS SCREEN ON A VIEW, AND `open()` COULD NOT DO IT
 
-`open_on_filter(filter)` exists because **the live filter is CONTROLLER state that survives a close**,
-deliberately — which node the player is reading and which filter they set outlast a turn tick, exactly
-as the crafting ledger's fold state does. So the launcher's plain `open()` reopens on whatever the
-player last set, and a row that has just said *"Penning learned"* would land them on a list that need
-not contain it.
+`open_on_filter(filter)` exists because **the view is CONTROLLER state that survives a close** (`_tab`,
+`_pill`, `_selected`), so the launcher's plain `open()` reopens where the player left. A row that says
+*"Penning learned"* has to land them on the discovery.
 
-- **`knowledge_learned` → the `new` filter**, the list holding the discovery the row just named.
-  `TurnOrbController` owns that mapping; this controller just takes a filter.
-- **IT OPENS, IT NEVER TOGGLES.** The launcher glyph is a toggle because pressing it means *show me /
-  hide it*; pressing an attention row means *take me to this*, and a press that closed the screen
-  because it happened to be open already would answer a question nobody asked. It re-renders either
-  way, so an already-open panel redraws on the new filter.
-- **The SELECTION is left alone.** A filter is a question about the list, not about the node being
-  read, and throwing a reading away to answer it would lose the one thing the reading is for.
+| Hand-over filter | Lands on |
+|---|---|
+| `FILTER_NEW` (the orb's freshly-learned row) | the **Now** tab, pill cleared — LEARNED THIS TURN is its first section |
+| `FILTER_READY` (the unspent row) | the **Ready to use** pill |
+| `FILTER_KNOWN` / `FILTER_LEARNING` | that pill |
 
-`nodes()` is the other seam slice C added: the flattened roster, exposed rather than re-derived per
-reader, because the walk behind it resolves the faction's patches, herds, kit and bench. The rows
-draw it, the pip counts it and the orb's row is built off it — one derivation, so no two of the three
-can answer differently about one discovery.
+- **IT OPENS, IT NEVER TOGGLES.** The launcher glyph toggles; an attention row means *take me to this*, and a press
+  that closed the screen because it was already open answers a question nobody asked. It re-renders either way.
+- **The SELECTION is left alone**: a view is a question about the list, not about the node being read.
+- **Selection is a toggle** — `_selected` is a key whose empty string means nothing, so pressing the open node
+  closes its reading and pressing another MOVES it; only one reading is ever open. `Esc` closes the reading
+  through `close_detail()` (`Main.escape_claimant`'s `ESC_KNOWLEDGE_DETAIL`), and claims the key only when a
+  READING is open, never merely because the screen is. The reading has no `✕` of its own.
+- A tab press clears the pill; a pill press toggles it; the controller normalises on render (an unknown tab falls
+  back to Now, a pill whose count is 0 to none).
 
-**AND ONE WALK PER SNAPSHOT, WHICH IS WHY `unspent_count_of(roster)` EXISTS.**
-`HudLayer._refresh_knowledge_readouts` asks two questions of one snapshot — the pip's number and the
-orb's row — and building `nodes()` for each is a second walk of the whole player world for one
-answer, on a seam that runs on every delta carrying populations, knowledge or catalogues. It shipped
-that way first and **the render harness caught it as a flake**: `band_panel_preview`'s queue
-auto-scroll gesture is bounded by a frame budget, and the extra per-snapshot walk was enough to leave
-it 53px short of the 56px it drives for — two failures in five runs against none in four at `main`,
-and none in five once the walk was shared. `unspent_count()` is the same expression over its own
-`nodes()`, so the two entry points cannot drift.
-
-**Asserted, never screenshotted** (`_assert_opens_on_filter`): a screen opened on the wrong filter
-renders a perfectly ordinary card. The claim is read off the DRAWN chrome — the lit pill is the one
-whose `normal` stylebox carries an opaque fill, every quiet pill sitting at `HudStyle.PILL_QUIET_ALPHA`.
-**The screen is parked on a DIFFERENT filter first, through the real pill**, which is what makes the
-landing falsifiable: the whole job of `open_on_filter` is to override retained view state, so a
-fixture that opened a panel already sitting on `new` would pass with the branch deleted. The block
-ends by proving the entry point is not redundant — parked on `unused` again, a plain launcher open
-comes back on `unused`.
+**Asserted PNG-less** (`_assert_interaction`): a screen opened on the wrong view is a perfectly ordinary frame.
 
 ## THE KNOW TAB IS DELETED, AND SETTLING AND DISCOVERIES ARE REHOMED RATHER THAN RETIRED
 
@@ -685,25 +563,33 @@ people rather than to any hex. A tag that is not on the roster has no node and d
   Hill people — by trade"*. The people's name is `FactionMark.faction_name` over `faction_names`; the
   row carries only the id. The channel tail is `CONTACT_CHANNEL_CLAUSES` (0 watching, 1 trade, 2 their
   road); a code it does not know drops the tail and keeps the who.
-- **Three carriers, the unspent state's rule**: the `⇄` mark on the chip (`CONTACT_MARK`, in
-  `SIGNAL`), the sentence plus its per-turn rate appended to the chip's tooltip, and the clause on the
-  reading's state line, whose own tooltip is the rate.
+- **One carrier: the reading.** The contact line sits under the LEARNED BY checklist after the Pace line, as
+  `⇄ <sentence> · <rate>` (`CONTACT_MARK`, in the blue `ink_new`), composed by `HudKnowledgeVocab.contact_text`.
 - **The rate is TURNS TO LEARN, never a percent a turn** — `contact_rate`: what is left of the track
   (`KNOWLEDGE_COMPLETE` less the node's progress) over the credit, rounded up, as *"~3280 turns at
   this rate"*. Shipped credits run under 0.0005 a turn, which a one-decimal percent printed as `+0.0%`
-  beside a chip saying the people is learning it. A credit at or below zero draws no rate line.
-- **The clause rides ON the state line, never under it.** A row of its own grows the open reading
-  past `DETAIL_BLOCK_MIN_HEIGHT` for exactly the nodes that carry one, and the card breathes on open.
-  Measured with three lessons staged: 820 × 648 open, closed and for every node on the roster.
+  beside a row saying the people is learning it. A credit at or below zero draws no rate line.
+- **The reading scrolls inside the fixed card**, so the contact line costs no card height.
 
 **The ingest is `FactionReadouts.update_contact_lessons`**, reached from `Main` through
 `HudLayer.update_contact_lessons`, which re-runs the knowledge readouts because the list can move on
 a turn that moves nobody. Whole-vector on both wire paths: absent on a delta means unchanged, and
 `reset_world_state` clears it with the other per-world knowledge.
 
-Asserted in the `knowledge_panel` chapter's `_contact_lesson_frames` (the sentence, the four node
-states, the unknown channel, the marks, the clause's node and tooltip, and the whole-roster
-no-breathe walk re-run with the lessons staged); the frame is `knowledge_panel_contact.png`.
+Asserted in the `knowledge_panel` chapter's `_contact_lessons_on_screen` (the sentence, the four node
+states, the unknown channel, the rate, and the line on the open reading); the frame is
+`knowledge_reading_contact.png`.
+
+## Key scripts
+
+| Script | Purpose |
+|--------|---------|
+| `ui/hud/KnowledgePanel.gd` | The fixed-size card (`AutoSizingPanel`): header with the three pills, the tab column, the middle (Now sections, an area tab's domain rows, or a pill's grouped list) and the reading. Signals `closed`, `node_selected`, `pill_selected`, `pill_cleared`, `tab_selected`; payload keys `PAYLOAD_AREAS/SELECTED/TAB/PILL` |
+| `ui/hud/KnowledgeToken.gd` | The self-drawing token (`class_name KnowledgeToken`): known / learning ring / not begun dashed, the mark art (else the letter), selection ring, `◇` and `NEW` marks |
+| `ui/hud/KnowledgeRoster.gd` | All-`static` derivation: `build_domains`, `group_areas`, `matches` / `count_matching` / `now_sections` / `pill_groups` / `area_summary`, the unspent derivation, requirements, hints and Pace inputs |
+| `ui/hud/KnowledgePanelController.gd` | Owns `_tab` / `_pill` / `_selected`, the turn diff, the model, `open_on_filter`, `close_detail` |
+| `ui/hud/hud_knowledge_vocab.gd` | Vocab leaf: copy, geometry, metas, palette functions and the composed lines `pace_line` / `contact_text` / `row_line` / `in_use_line` / `state_line` |
+| `tools/ui_preview/chapters/knowledge_panel.gd` · `fixtures_knowledge.gd` | The chapter and the shared roster fixture |
 
 ## Verification
 
@@ -721,10 +607,9 @@ green.
 so the other spelling is invisible to the assignment walk and every animal claim reads "nothing is
 using it" for a reason that has nothing to do with the code under test. It cost a run.
 
-**The chip and the filter pill are driven with REAL POINTER INPUT**, never `pressed.emit()` — the
-chip has no signal of its own to fake, and the harness contract's reason applies either way: an
+**Tokens, rows, tabs and pills are driven with REAL POINTER INPUT**, never `pressed.emit()` — a token has no signal of its own to fake, and the harness contract's reason applies either way: an
 emitted signal passes on a control that is covered, zero-size or filtered out of the hit test, which
-is exactly the shape this chip shipped in first.
+is exactly the shape the first chip shipped in.
 
 **`fixtures_knowledge.gd` is the shared roster fixture**, in the wire's own shapes, used by the
 `knowledge_panel` / `turn_orb` / `herd_graze_pen` chapters and by `band_panel_preview`. It is a
@@ -755,45 +640,17 @@ drawing from something other than the wire.
 which renders a perfectly ordinary frame with every rung honestly refused — so `band_panel_preview`
 keeps `_standing_knowledge_row` and `_standing_knowledge_tracks` under separate names.
 
-**Frames:** `knowledge_panel` (the whole screen, mixed states — six domain rows, the rails between
-their chips, the craft fan with none) · `knowledge_panel_untouched` (**the frame this arc is about** —
-a faction that knows nothing, every node drawn and greyed, where the old faction-page block rendered
-an empty zone) · `knowledge_panel_detail` (a node selected, the reading open UNDER ITS OWN ROW, its
-three sections and the `SIGNAL` bar) · `knowledge_panel_filtered` (a filter live, so the DIMMING is in
-a frame) · **`knowledge_panel_stress`** (24 synthetic ladder branches — §1's own stress figure and
-twice the planned shape — with the card still at its fixed width and the list scrolling instead) ·
-`knowledge_launcher_mark` / `_rail` / `_bar` (the CAIRN on the launcher's face, one per action mount —
-subject row, collapsed rail, bar — with the pip over it on the first two, which is the normal state
-for this action rather than an edge one) · **the four AREA states**: `knowledge_panel_areas`
-(everything open, the default — three headings over six domain rows, each heading carrying its own
-tally), `knowledge_panel_area_filtered` (a filter folding the area it does not match, which still says
-what is inside it), `knowledge_panel_area_hand_fold` (a hand-made fold still shut on the way back to
-`All`, beside the filter-folded area that has opened again — the state a rule keyed off the filter
-alone cannot produce) and `knowledge_panel_area_fallbacks` (both degenerate branches drawing, under
-`Husbandry` and `Other`, beside the ordinary headings rather than alone).
+**Frames** (all `knowledge_*`, every one held to the same card size): `now_early` (one learning, nothing known) ·
+`now_mid` (a discovery this turn, coming along, one ready) · `area_<key>` per tab (`area_war_sizes`, `area_war_modern`
+for unit sizes) · `pill_known` / `pill_learning` / `pill_ready` / `pill_cleared` · `reading_none` and one reading per shape:
+`reading_pace_bands`, `reading_paused`, `reading_craft_pace`, `reading_pace_alone`, `reading_ready`, `reading_in_use`,
+`reading_contact`, `reading_unit_size` · `launcher_mark{,_rail,_bar}` (the cairn on the launcher's face at all three action
+mounts).
 
-**THE GROUPING AND THE FOLD RULE ARE ASSERTED THROUGH `KnowledgeRoster`, not read off a Label** — a
-folded heading and an open one are both perfectly ordinary pictures, and only the SET says which is
-which. `fixtures_knowledge.gd` carries `ladder_areas()` (the config's whole `areas` list, the three
-empty ones included, so *"an area with no domains is never drawn"* is falsifiable) and
-`ladder_roster_with_fallbacks()`, which appends one row per fallback: `salvage` naming no area at all
-and `dairying` naming a `husbandry` this client has no word for.
-
-⛔ **THE DIM-DON'T-HIDE CLAIM IS SCOPED TO THE OPEN AREAS NOW**, which is this arc's own narrowing
-rather than a relaxation: a filter folds what it does not match, so a claim over every node on the
-roster would ask whether a folded area's rows are on screen. `_assert_filter_dims_rather_than_hides`
-asserts the dimming within the open areas AND that every area the filter folded kept its heading, so
-the narrowing cannot become a hole. **And the empty-filter note's size claim moved to
-`panel._header_height()`** for the same reason: a zero-match filter folds every area, so the CARD
-legitimately shortens on that press, while the term the note could actually break — `_header` sitting
-outside the scroll and feeding `fit_to_content` — is unmoved by the fold.
-
-**The stress roster is built in the chapter from `KnowledgeFx.ladder_roster()`'s ROW SHAPE**, not from
-a config and not from the sim: the panel builds itself from whatever roster arrives, so a synthetic
-one is exactly what tests that. It asserts the card's WIDTH *and* `card().get_combined_minimum_size().x`,
-because a card can be SET to 820 while demanding more — which is precisely how the old clamp was
-overruled. It restores the shipped roster afterwards; this HUD is long-lived and every later chapter
-is written against the real ladder.
+**The pace shapes are staged with rates whose quotient lands off a whole number** (`PACE_TURNS_*`), so float rounding
+cannot move the ceiling and the test is not a tautology of the formula. `fixtures_knowledge.gd` carries
+`progress_row(faction, tracks, practice)` and `practice_entry(per_turn, practitioners)`; the chapter's `_craft` carries
+`items_to_learn` / `practitioners` on every craft row.
 
 ## A world that arrives already knowing things must not announce them
 
@@ -838,8 +695,10 @@ later frame of the baseline's own turn is a SECTION ARRIVING, and the fold is ov
 frame of its own turn.
 
 **The craft row takes the identical path** and is the case the narrow fold was written for —
-`update_crafting_catalogues` lands after `update_intensification` on the same turn. Widening the fold
-subsumes it; both are guarded, as siblings, in `ui_preview`'s `knowledge_panel` chapter.
+`update_crafting_catalogues` lands after `update_intensification` on the same turn. On a seed turn
+the widened fold subsumes it; on a transition turn the same arrival is announced (see the rule
+above). Both are guarded, as siblings, in `ui_preview`'s `knowledge_panel` chapter
+(`_assert_a_section_arriving_late_on_a_transition_turn_is_learned`).
 
 ### Verify
 
@@ -908,27 +767,27 @@ so less food goes missing, and their story can be written down.`) and
 `PRACTISE_NOTES["writing"]` (`Learned by moving goods through your granaries and along routes, and
 faster while your books are over their limit.`).
 
-Its **`Where, now` is the faction's live books reading**, not the unlockless sentence. The controller adds
+Its **IN USE line is the faction's live books reading**, not the unlockless sentence. The controller adds
 the player's sedentarization entry to the model (`KnowledgeRoster.MODEL_SEDENTARIZATION`); for the KNOWN
 `writing` node (`HudBooksVocab.WRITING_KNOWLEDGE_ID`) `KnowledgeRoster` stores `HudBooksVocab.where_now`
-in `NODE_WHERE_OVERRIDE`, and `KnowledgePanel._where_text` prefers a non-empty override. Three shapes,
+in `NODE_WHERE_OVERRIDE`, and `HudKnowledgeVocab.in_use_line` prefers a non-empty override. Three shapes,
 numbers from the wire (`books_kept` / `books_room` / `books_miscount_share`, percent rounded by the same
 `HudBooksVocab.miscount_percent` the Books line's tooltip uses): nothing kept -> `Nothing is on your books
 this turn: no granaries, and no routes carried goods.`; kept <= room -> `Your books hold 7 granaries and
 routes; your people can keep track of 9, so nothing goes missing.`; kept > room -> `... so 6% of the food
 going through them goes missing.` With no sedentarization row or no `books_kept` key the override is `""`
-and the generic `DETAIL_WHERE_UNLOCKLESS` shows. The Books line's tooltip loss sentence follows the same
+and the reading draws no IN USE block. The Books line's tooltip loss sentence follows the same
 current-state split (the published share is THIS turn's miscount, 0 within room): within room `Your people can
 keep track of 9, so nothing goes missing.`; over `... keep track of 9, and 6% of the food going through them is
 going missing.` No other knowledge has an override. The
-`knowledge_panel_writing` frame pushes `KnowledgeFx.ladder_roster_with_writing()` and asserts all three
-shapes, the fallback, both note columns, and that the card does not breathe. `writing` sets `DETAIL_BLOCK_MIN_HEIGHT` (190): all three columns wrap to four lines at the card's width.
+`KnowledgeFx.ladder_roster_with_writing()` roster carries the live books reading; all three
+shapes and the fallback.
 
 ## Which knowledges carry authored text
 
 Every knowledge on the screen has a non-empty unlock note and practise line; the preview chapter's
-`knowledge_panel_help_*` states walk the complete fixture roster (`KnowledgeFx.ladder_roster_complete()` plus
-the four crafts) and assert it, and that no reading makes the card grow. Ladder knowledges take them from
+`_assert_copy_coverage` walks the complete fixture roster (`KnowledgeFx.ladder_roster_complete()` plus
+the crafts) and asserts it. Ladder knowledges take them from
 `FactionReadouts.KNOWLEDGE_UNLOCK_NOTES` / `HudKnowledgeVocab.PRACTISE_NOTES`: `cultivation`, `seed_selection`,
 `worked_land`, `herding`, `penning`, `roadbuilding`, `paving`, `herd_lore`, `travois`, `drives`, `storage`,
 `ritual`, `messengers`, `writing`, and the five forestry / extraction / stores / breeding entries below.
@@ -943,7 +802,7 @@ conservationism, surface gathering quarrying, the storage pit granaries.
 A craft's unlock line is built from the recipe catalog `KnowledgePanelController.set_catalogues` receives:
 `KnowledgeRoster.craft_unlock_note` lists the de-duplicated lowercased `display_name` of every recipe whose `craft` is
 that craft, as `Your people can make: a, b, c, d, +N more.`, capped at `HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP`
-(4, chosen so the column stays inside `DETAIL_BLOCK_MIN_HEIGHT`). A craft with no recipe on the wire keeps
+(4, chosen so the line stays short). A craft with no recipe on the wire keeps
 `CRAFT_UNLOCK_NOTE_FORMAT`. The craft practise line is unchanged: the sim credits a craft's lesson per item finished at
 a bench, for the recipe's own `craft` (`systems/crafting.rs`, `credit_craft_lesson`).
 

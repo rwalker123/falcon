@@ -91,6 +91,15 @@ static func for_mark(mark_id: String) -> Texture2D:
 		return null
 	return IconSprites.texture_for(String(SPRITE_PATHS[mark_id]))
 
+## **A MARK THAT MAY NOT BE DRAWN YET**: the texture at `SPRITE_DIR/<mark_id>.png` when that file exists,
+## `null` otherwise, with NO warning. `for_mark` is the contract for a mark the table ships (a missing
+## file there is a defect and warns); this one is for surfaces that name art before it is made, so
+## art arriving is a drop-in with no code edit. The caller falls back to its own letter or draws nothing.
+static func for_mark_optional(mark_id: String) -> Texture2D:
+	if mark_id == "":
+		return null
+	return IconSprites.texture_for(SPRITE_DIR + mark_id + ".png", false)
+
 ## Bundled sprite for an improvement-ladder VERB (`cultivate` / `sow` / `tame` / `corral` / `fell` /
 ## `coppice` / `quarry`), or `null` for a verb with no mark (`raise`, `dig`, a config-added step) — the
 ## caller then draws `FoodIcons.for_policy`'s glyph. The ONE verb → art resolver: the mark id is the

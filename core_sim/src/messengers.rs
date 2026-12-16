@@ -59,8 +59,10 @@ pub fn knows_messengers(
 pub fn credit_messengers_practice(
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<BandId>,
     practice: f32,
     ledger: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     if practice <= 0.0 {
         return;
@@ -69,6 +71,7 @@ pub fn credit_messengers_practice(
         return;
     };
     ledger.add_progress(faction, MESSENGERS_DISCOVERY_ID, scalar_from_f32(amount));
+    record.record_practice(faction, band, MESSENGERS_DISCOVERY_ID, amount);
 }
 
 /// **A DELIVERY BETWEEN KIN TEACHES MESSENGERS** - `messengers_lesson_per_tile` x the hex distance
@@ -77,14 +80,18 @@ pub fn credit_messengers_practice(
 pub fn credit_trip_lesson(
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<BandId>,
     tiles_walked: u32,
     ledger: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     credit_messengers_practice(
         knowledge,
         faction,
+        band,
         knowledge.messengers_lesson_per_tile * tiles_walked as f32,
         ledger,
+        record,
     );
 }
 
@@ -136,6 +143,7 @@ pub fn credit_far_kin_contact(
     tiles: Query<&Tile>,
     cohorts: Query<(&BandId, &PopulationCohort), With<ResidentBand>>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
+    mut record: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
 ) {
     let ladder = ladder.get();
     let per_turn = ladder.knowledge.messengers_lesson_per_turn;
@@ -152,7 +160,15 @@ pub fn credit_far_kin_contact(
     let reach = supply.get().reach_tiles;
     let wrap = sim_config.map_topology.wrap_horizontal;
     for faction in peoples_in_far_touch(&ledger, &bands, reach, tile_registry.width, wrap) {
-        credit_messengers_practice(&ladder.knowledge, faction, per_turn, &mut discovery);
+        // Far kin in touch is a fact about two PEOPLES' ties, not one band's doing: no band named.
+        credit_messengers_practice(
+            &ladder.knowledge,
+            faction,
+            None,
+            per_turn,
+            &mut discovery,
+            &mut record,
+        );
     }
 }
 

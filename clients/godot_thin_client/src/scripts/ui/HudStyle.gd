@@ -53,6 +53,10 @@ static var TRADE         := Color("ffd23f")                   # #ffd23f  trade /
 ## glyph) and the outline of the region within walking reach of it (`BandOverlayRenderer`). A light
 ## VIOLET in every palette — purple is the ancestors' hue, and no other map mark wears it.
 static var BELIEF        := Color("b679ff")                   # #b679ff  the ancestors / belief
+## **INFO — a vitals row's "worth knowing" mark** (`VitalsIssues`' info tone): a cool blue the three
+## severity inks do not use. Not themed — it is the info tone's ring on every palette.
+const INFO_HEX := "7fb8d6"
+static var INFO := Color(INFO_HEX)                           # #7fb8d6  worth knowing
 # The two DANGER-overlay hues (Predators Phase 3), shared by the HUD alert surfaces so the command
 # feed's threat/casualty accents and the band panel's predator-nearby warning speak the SAME danger
 # language as the map's `threat` / `hunt_danger` washes. Values MIRROR MapView.THREAT_OVERLAY_COLOR /
@@ -238,6 +242,29 @@ static func card_stylebox() -> StyleBoxFlat:
 	sb.shadow_color = SHADOW_COLOR
 	sb.shadow_size = 10
 	sb.shadow_offset = Vector2(0.0, 8.0)
+	return sb
+
+# ---- the vitals issue card (the card at the top of a vitals row's popover) -----------------
+## How much of the tone colour tints the card's dark wash, and how far the tone colour is darkened
+## for the border.
+const VITALS_CARD_WASH_ALPHA := 0.10
+const VITALS_CARD_BORDER_DARKEN := 0.35
+const VITALS_CARD_RADIUS := 8
+const VITALS_CARD_PAD_H := 10
+const VITALS_CARD_PAD_V := 8
+
+## A bordered box tinted by `tone` (the colour of the issue it holds): a dark wash of the tone over the
+## ground, the border in a darkened tone.
+static func vitals_issue_card_stylebox(tone: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = GROUND.lerp(tone, VITALS_CARD_WASH_ALPHA)
+	sb.set_corner_radius_all(VITALS_CARD_RADIUS)
+	sb.set_border_width_all(1)
+	sb.border_color = tone.darkened(VITALS_CARD_BORDER_DARKEN)
+	sb.content_margin_left = VITALS_CARD_PAD_H
+	sb.content_margin_right = VITALS_CARD_PAD_H
+	sb.content_margin_top = VITALS_CARD_PAD_V
+	sb.content_margin_bottom = VITALS_CARD_PAD_V
 	return sb
 
 ## Fully transparent stylebox — for stripping a control's default background

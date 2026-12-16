@@ -43,7 +43,7 @@ fn create_faction_inventory<'a>(
     for state in factions {
         let mut inventory_offsets = Vec::with_capacity(state.inventory.len());
         for entry in &state.inventory {
-            let item = builder.create_string(entry.item.as_str());
+            let item = builder.shared_string(entry.item.as_str());
             let entry_offset = fb::FactionInventoryEntry::create(
                 builder,
                 &fb::FactionInventoryEntryArgs {

@@ -138,7 +138,7 @@ func run(harness) -> void:
 		text.find("Growth") < text.find("Family limit"))
 	h._assert_band_panel("family limit: …and says nothing under it while there is room",
 		not text.contains("◆") and not text.contains("Stay in touch")
-			and not text.contains(HudWorkVocab.FACTION_ALERT_GLYPH + " 1 band"))
+			and not text.substr(maxi(text.find("Family limit"), 0)).contains(HudWorkVocab.FACTION_ALERT_GLYPH))
 
 	# ---- 2. NEAR THE LIMIT, one member fading ----------------------------------------------------
 	var fading := [_member(SUBJECT_ENTITY, 2, 120), _member(KIN_BAND_ENTITY, 2, 70, true)]
@@ -183,8 +183,9 @@ func run(harness) -> void:
 	pop = _popover_text()
 	h._assert_band_panel("family limit: the main group is the larger one (150 / 400; got `%s`)"
 		% text.replace("\n", " | "), text.contains("150 / 400"))
-	h._assert_band_panel("family limit: …a band out of touch wears the page's own `⚠ 1 band` flag",
-		text.contains(HudWorkVocab.FACTION_ALERT_GLYPH + " " + HudWorkVocab.FACTION_ALERT_ONE))
+	h._assert_band_panel("family limit: …a band out of touch wears the page's WARN mark with its count (#1008)",
+		text.substr(maxi(text.find("Family limit"), 0)).contains(HudWorkVocab.FACTION_ALERT_GLYPH + "1")
+		and not text.contains("1 band"))
 	h._assert_band_panel("family limit: …and no line under the row names it (the popover does)",
 		not text.contains("◆") and not text.contains("out of touch") and not text.contains(KIN_BAND_NAME))
 	h._assert_band_panel("family limit: …the popover lists it under OUT OF TOUCH against its own limit",

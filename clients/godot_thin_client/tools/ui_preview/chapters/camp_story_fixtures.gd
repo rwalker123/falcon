@@ -92,17 +92,17 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 static func sighted(band_id: int, away: int, at_gates: bool) -> Array:
 	return [{
 		"unit": ENEMY_UNIT, "faction": 1, "unit_name": ENEMY_NAME, "people_name": ENEMY_PEOPLE,
-		"x": CAMP_X - away, "y": CAMP_Y, "size": ENEMY_SIZE, "first_seen_turn": 3, "in_sight": true,
+		"x": CAMP_X - away, "y": CAMP_Y, "size_low": ENEMY_SIZE, "size_high": ENEMY_SIZE, "first_seen_turn": 3, "in_sight": true,
 		"status": "at_gates" if at_gates else "marching",
 		"toward_band": band_id, "toward_band_name": String(camp().get("name", "")),
 		"hexes_away": away, "turns_to_reach": maxi(away - 1, 1), "kind": "army",
 	}]
 
-## An enemy recon party in sight, as the sighted list carries it (`kind` scouts, `size` its working hands).
+## An enemy recon party in sight, as the sighted list carries it (`kind` scouts, `size_low`/`size_high` its working hands).
 static func scouts() -> Dictionary:
 	return {
 		"unit": SCOUTS_UNIT, "faction": 1, "unit_name": SCOUTS_NAME, "people_name": ENEMY_PEOPLE,
-		"x": CAMP_X - SCOUTS_X_OFFSET, "y": CAMP_Y + SCOUTS_Y_OFFSET, "size": SCOUTS_HANDS, "first_seen_turn": 3,
+		"x": CAMP_X - SCOUTS_X_OFFSET, "y": CAMP_Y + SCOUTS_Y_OFFSET, "size_low": SCOUTS_HANDS, "size_high": SCOUTS_HANDS, "first_seen_turn": 3,
 		"in_sight": true, "level": 0, "level_word": "recon", "status": "following", "kind": "scouts",
 		"toward_band": 0, "toward_band_name": "", "hexes_away": 0, "turns_to_reach": 0,
 	}

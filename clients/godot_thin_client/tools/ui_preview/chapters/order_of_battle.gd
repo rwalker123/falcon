@@ -206,9 +206,20 @@ func _city(oob) -> void:
 	h._assert_hud("oob tab: the city reads 46 soldiers, 1 Squad marching, Hundred learned",
 		_figure(tab, HudArmyVocab.FIGURE_SOLDIERS) == "46" and _figure(tab, HudArmyVocab.FIGURE_MARCHING) == "1"
 		and _figure(tab, HudArmyVocab.FIGURE_LEARNED) == "Hundred")
-	var cap_tip := "The biggest unit size your people have learned. A tribe's guard grows to a Hundred; a city's to a Ten-thousand."
+	var cap_tip := "The biggest unit size your people have learned. A tribe's guard grows to a Hundred; a city's to a Ten-thousand." \
+		+ HudArmyVocab.LEARNED_LINK_TOOLTIP
 	h._assert_hud("oob tab: the learned figure's hover states each government's cap from the wire (tribe Hundred, city Ten-thousand)",
 		tab.find_child(HudArmyVocab.FIGURE_NODE_FORMAT % HudArmyVocab.FIGURE_LEARNED, true, false).tooltip_text == cap_tip)
+	# The learned figure is a link: a real press on it opens the knowledge screen.
+	var learned_figure: Control = tab.find_child(
+		HudArmyVocab.FIGURE_NODE_FORMAT % HudArmyVocab.FIGURE_LEARNED, true, false)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	learned_figure.gui_input.emit(press)
+	h._assert_hud("oob tab: pressing the learned figure opens the knowledge screen",
+		h._hud.knowledge_panel().is_open())
+	h._hud.close_knowledge_panel()
 	h._assert_hud("oob tab: a people that knows only the Ten still states its caps (the #985 case)",
 		ArmyReport.cap_sentence(ArmyFx.tribe_ten(), ArmyFx.tribe_ten_learning())
 		== "A tribe's guard grows to a Hundred; a city's to a Thousand.")

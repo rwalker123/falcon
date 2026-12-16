@@ -1350,7 +1350,7 @@ both. They ride the World channel (the default).
 The sim tells a people once when another people's army comes into sight (edge-triggered), and the dock
 turns it into a row with a choice. `HudEventVocab.KIND_ARMY_SIGHTED` is Notable on the Battles channel.
 `EventDockPanel._army_sighted_label` composes the label in on-screen words from the detail tokens
-`unit= size= near_name= distance= direction=`: `2nd Squad sights the Riverfolk Spears (12 warriors), 3
+`unit= size_low= size_high= near_name= distance= direction=` (the count reads `N` or `L–H`): `2nd Squad sights the Riverfolk Spears (12 warriors), 3
 hexes east` (no near unit: `We sight the ...`). The army's name is the sighted section's while it is in
 sight, else recovered from the sim's own sentence; a row missing its tokens keeps the sim's label. The row's
 detail phrase is suppressed because the label already states every token.

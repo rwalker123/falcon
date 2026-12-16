@@ -328,6 +328,7 @@ pub(crate) fn learning_state(
         guard_cap_tribe: u32::from(config.guard_cap(ladder, false)),
         guard_cap_city: u32::from(config.guard_cap(ladder, true)),
         ladder: config.ladder_words(ladder),
+        battles_per_size: config.battles_per_size,
     }
 }
 
@@ -350,6 +351,7 @@ mod tests {
             u32::from(config.guard_cap(ladder, true))
         );
         assert!(learning.guard_cap_city >= learning.guard_cap_tribe);
+        assert_eq!(learning.battles_per_size, config.battles_per_size);
         assert_eq!(learning.ladder, config.ladder_words(ladder));
         assert_eq!(learning.ladder[0], learning.learned_word);
     }

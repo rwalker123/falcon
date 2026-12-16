@@ -6784,10 +6784,12 @@ mod tests {
                 LadderKnowledgeProgress {
                     knowledge_id: KNOWLEDGE_CULTIVATION.to_owned(),
                     progress: cultivation,
+                    ..Default::default()
                 },
                 LadderKnowledgeProgress {
                     knowledge_id: KNOWLEDGE_SEED_SELECTION.to_owned(),
                     progress: seed_selection,
+                    ..Default::default()
                 },
             ],
         }];

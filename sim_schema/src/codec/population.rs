@@ -111,7 +111,7 @@ fn create_populations<'a>(
                     .stores
                     .iter()
                     .map(|entry| {
-                        let item = builder.create_string(&entry.item);
+                        let item = builder.shared_string(&entry.item);
                         fb::CohortStore::create(
                             builder,
                             &fb::CohortStoreArgs {
@@ -127,28 +127,28 @@ fn create_populations<'a>(
             let tribe_settlement_stage = create_stage_view(builder, &cohort.tribe_settlement_stage);
             let tribe_member_bands = builder.create_vector(&cohort.tribe_member_bands);
             let tribe_proposal = create_tribe_proposal(builder, &cohort.tribe_proposal);
-            let city_name = builder.create_string(&cohort.city_name);
+            let city_name = builder.shared_string(&cohort.city_name);
             let city_ward_bands = builder.create_vector(&cohort.city_ward_bands);
             let city_ward_names: Vec<_> = cohort
                 .city_ward_names
                 .iter()
-                .map(|name| builder.create_string(name))
+                .map(|name| builder.shared_string(name))
                 .collect();
             let city_ward_names = builder.create_vector(&city_ward_names);
-            let city_mayor_name = builder.create_string(&cohort.city_mayor_name);
-            let city_join_target_name = builder.create_string(&cohort.city_join_target_name);
+            let city_mayor_name = builder.shared_string(&cohort.city_mayor_name);
+            let city_join_target_name = builder.shared_string(&cohort.city_join_target_name);
             let city_stage = create_stage_view(builder, &cohort.city_stage);
             let settlement_progress =
                 create_settlement_progress(builder, &cohort.settlement_progress);
-            let levy_government = builder.create_string(&cohort.levy_government);
-            let army_skill_tier = builder.create_string(&cohort.army_skill_tier);
-            let militia_skill_tier = builder.create_string(&cohort.militia_skill_tier);
+            let levy_government = builder.shared_string(&cohort.levy_government);
+            let army_skill_tier = builder.shared_string(&cohort.army_skill_tier);
+            let militia_skill_tier = builder.shared_string(&cohort.militia_skill_tier);
             let army_toe = crate::codec::battles::create_toe_rows(builder, &cohort.army_toe);
             let militia_toe = crate::codec::battles::create_toe_rows(builder, &cohort.militia_toe);
             let harvest = cohort.harvest_task.as_ref().map(|task| {
-                let module = builder.create_string(&task.module);
-                let band_label = builder.create_string(&task.band_label);
-                let kind = builder.create_string(&task.kind);
+                let module = builder.shared_string(&task.module);
+                let band_label = builder.shared_string(&task.band_label);
+                let kind = builder.shared_string(&task.kind);
                 fb::HarvestTask::create(
                     builder,
                     &fb::HarvestTaskArgs {
@@ -169,7 +169,7 @@ fn create_populations<'a>(
                 )
             });
             let scout = cohort.scout_task.as_ref().map(|task| {
-                let band_label = builder.create_string(&task.band_label);
+                let band_label = builder.shared_string(&task.band_label);
                 fb::ScoutTask::create(
                     builder,
                     &fb::ScoutTaskArgs {
@@ -186,10 +186,10 @@ fn create_populations<'a>(
                     },
                 )
             });
-            let activity = Some(builder.create_string(&cohort.activity));
+            let activity = Some(builder.shared_string(&cohort.activity));
             // Always written, even when empty: a field the sim leaves out and a field the sim says
             // is blank must not be the same frame.
-            let band_name = Some(builder.create_string(&cohort.name));
+            let band_name = Some(builder.shared_string(&cohort.name));
             // **THIS BAND'S OUTFITTING WINDOW** — built before the parent table, like every other
             // nested table above: FlatBuffers forbids writing a child while a parent is open.
             // `None` for a band with nothing to outfit, which is the ordinary state after turn one.
@@ -198,7 +198,7 @@ fn create_populations<'a>(
                     .kits
                     .iter()
                     .map(|row| {
-                        let kit_id = builder.create_string(&row.kit_id);
+                        let kit_id = builder.shared_string(&row.kit_id);
                         fb::OpeningKitDefault::create(
                             builder,
                             &fb::OpeningKitDefaultArgs {
@@ -213,7 +213,7 @@ fn create_populations<'a>(
                     .materials
                     .iter()
                     .map(|row| {
-                        let material_id = builder.create_string(&row.material_id);
+                        let material_id = builder.shared_string(&row.material_id);
                         fb::OpeningMaterialDefault::create(
                             builder,
                             &fb::OpeningMaterialDefaultArgs {
@@ -228,7 +228,7 @@ fn create_populations<'a>(
                     let rows: Vec<_> = rows
                         .iter()
                         .map(|row| {
-                            let id = builder.create_string(&row.id);
+                            let id = builder.shared_string(&row.id);
                             fb::BandLoadoutSupplyRow::create(
                                 builder,
                                 &fb::BandLoadoutSupplyRowArgs {
@@ -246,7 +246,7 @@ fn create_populations<'a>(
                     .work_kit_wants
                     .iter()
                     .map(|want| {
-                        let kit = builder.create_string(&want.kit);
+                        let kit = builder.shared_string(&want.kit);
                         fb::WorkKitWant::create(
                             builder,
                             &fb::WorkKitWantArgs {
@@ -286,18 +286,18 @@ fn create_populations<'a>(
                     .labor_assignments
                     .iter()
                     .map(|assignment| {
-                        let kind = builder.create_string(&assignment.kind);
+                        let kind = builder.shared_string(&assignment.kind);
                         let fauna_id = if assignment.fauna_id.is_empty() {
                             None
                         } else {
-                            Some(builder.create_string(&assignment.fauna_id))
+                            Some(builder.shared_string(&assignment.fauna_id))
                         };
                         // The second axis (issue #442). Absent rather than `""` when the crew is
                         // building nothing, matching how `policy`/`faunaId` treat an empty value.
                         let improvement = if assignment.improvement.is_empty() {
                             None
                         } else {
-                            Some(builder.create_string(&assignment.improvement))
+                            Some(builder.shared_string(&assignment.improvement))
                         };
                         // An unprojected row ships no vector at all, so the client can tell "no
                         // schedule" from "a schedule of zeros" (a real famine forecast).
@@ -340,22 +340,22 @@ fn create_populations<'a>(
                         let species = if assignment.species.is_empty() {
                             None
                         } else {
-                            Some(builder.create_string(&assignment.species))
+                            Some(builder.shared_string(&assignment.species))
                         };
                         let kit_id = if assignment.kit_id.is_empty() {
                             None
                         } else {
-                            Some(builder.create_string(&assignment.kit_id))
+                            Some(builder.shared_string(&assignment.kit_id))
                         };
                         // The deposit this crew is on — `None` on every row that is not
                         // `extract`, the `fauna_id` convention: an absent string is "no selection".
-                        let branch = builder.create_string(&assignment.branch);
-                        let order_kind = builder.create_string(&assignment.order_kind);
-                        let hands_to_bench = builder.create_string(&assignment.hands_to_bench);
+                        let branch = builder.shared_string(&assignment.branch);
+                        let order_kind = builder.shared_string(&assignment.order_kind);
+                        let hands_to_bench = builder.shared_string(&assignment.hands_to_bench);
                         let material = if assignment.material.is_empty() {
                             None
                         } else {
-                            Some(builder.create_string(&assignment.material))
+                            Some(builder.shared_string(&assignment.material))
                         };
                         // The plants this crew carries home. **Absent rather than an empty vector**
                         // when the crew named none, the `species`/`faunaId` convention: an absent
@@ -366,7 +366,7 @@ fn create_populations<'a>(
                             let keys: Vec<_> = assignment
                                 .take_species
                                 .iter()
-                                .map(|species| builder.create_string(species))
+                                .map(|species| builder.shared_string(species))
                                 .collect();
                             Some(builder.create_vector(&keys))
                         };
@@ -379,7 +379,7 @@ fn create_populations<'a>(
                                 .kit_toe
                                 .iter()
                                 .map(|line| {
-                                    let item_id = builder.create_string(&line.item_id);
+                                    let item_id = builder.shared_string(&line.item_id);
                                     fb::KitToeLine::create(
                                         builder,
                                         &fb::KitToeLineArgs {
@@ -540,9 +540,9 @@ fn create_populations<'a>(
             // Always written: this cohort's tiers are always quoted at *some* roster kit, and a
             // consumer comparing a selection against an absent string would read every band as a
             // mismatch.
-            let kit_id = builder.create_string(&cohort.kit_id);
+            let kit_id = builder.shared_string(&cohort.kit_id);
             // The band's maintenance fund mode — a string, so a third mode needs no schema change.
-            let upkeep_fund_mode = Some(builder.create_string(&cohort.upkeep_fund_mode));
+            let upkeep_fund_mode = Some(builder.shared_string(&cohort.upkeep_fund_mode));
             // **The TOE, one row per item.** Built before the cohort table like every other nested
             // vector: FlatBuffers forbids writing a child table while a parent is open.
             let kit_item_conditions = {
@@ -550,7 +550,7 @@ fn create_populations<'a>(
                     .kit_item_conditions
                     .iter()
                     .map(|condition| {
-                        let item_id = builder.create_string(&condition.item_id);
+                        let item_id = builder.shared_string(&condition.item_id);
                         fb::KitItemCondition::create(
                             builder,
                             &fb::KitItemConditionArgs {
@@ -587,8 +587,8 @@ fn create_populations<'a>(
                     .pool_toe
                     .iter()
                     .map(|line| {
-                        let pool = builder.create_string(&line.pool);
-                        let item_id = builder.create_string(&line.item_id);
+                        let pool = builder.shared_string(&line.pool);
+                        let item_id = builder.shared_string(&line.item_id);
                         fb::PoolToeLine::create(
                             builder,
                             &fb::PoolToeLineArgs {
@@ -619,7 +619,7 @@ fn create_populations<'a>(
                     .pool_crew
                     .iter()
                     .map(|line| {
-                        let pool = builder.create_string(&line.pool);
+                        let pool = builder.shared_string(&line.pool);
                         fb::PoolCrewLine::create(
                             builder,
                             &fb::PoolCrewLineArgs {
@@ -647,11 +647,11 @@ fn create_populations<'a>(
                     .kit_tiers
                     .iter()
                     .map(|tiers| {
-                        let kit_id = builder.create_string(&tiers.kit_id);
+                        let kit_id = builder.shared_string(&tiers.kit_id);
                         // Which web this kit's build gear serves — `""` for a kit carrying none.
-                        let build_work_branch = builder.create_string(&tiers.build_work_branch);
+                        let build_work_branch = builder.shared_string(&tiers.build_work_branch);
                         // Which rung of that web — `""` for a tool bound to none, i.e. all of them.
-                        let build_work_rung = builder.create_string(&tiers.build_work_rung);
+                        let build_work_rung = builder.shared_string(&tiers.build_work_rung);
                         fb::BandKitTiers::create(
                             builder,
                             &fb::BandKitTiersArgs {
@@ -693,16 +693,16 @@ fn create_populations<'a>(
                     .material_batches
                     .iter()
                     .map(|batch| {
-                        let material_id = builder.create_string(&batch.material_id);
-                        let variety_name = builder.create_string(&batch.variety_name);
+                        let material_id = builder.shared_string(&batch.material_id);
+                        let variety_name = builder.shared_string(&batch.variety_name);
                         // The EXACT reading and its band name both — the band is the merge key and
                         // the panel's word, the value is what crafting actually reads.
                         let readings: Vec<_> = batch
                             .readings
                             .iter()
                             .map(|reading| {
-                                let axis = builder.create_string(&reading.axis);
-                                let band_name = builder.create_string(&reading.band_name);
+                                let axis = builder.shared_string(&reading.axis);
+                                let band_name = builder.shared_string(&reading.band_name);
                                 fb::CharacteristicReading::create(
                                     builder,
                                     &fb::CharacteristicReadingArgs {
@@ -735,10 +735,10 @@ fn create_populations<'a>(
                     .bench
                     .auto_skipped
                     .iter()
-                    .map(|item| builder.create_string(item))
+                    .map(|item| builder.shared_string(item))
                     .collect();
                 let auto_skipped = builder.create_vector(&auto_skipped);
-                let auto_wait_reason = builder.create_string(&cohort.bench.auto_wait_reason);
+                let auto_wait_reason = builder.shared_string(&cohort.bench.auto_wait_reason);
                 fb::BenchState::create(
                     builder,
                     &fb::BenchStateArgs {
@@ -758,17 +758,17 @@ fn create_populations<'a>(
                     .craft_offers
                     .iter()
                     .map(|offer| {
-                        let recipe_id = builder.create_string(&offer.recipe_id);
-                        let display_name = builder.create_string(&offer.display_name);
-                        let group = builder.create_string(&offer.group);
-                        let output_item_id = builder.create_string(&offer.output_item_id);
-                        let output_material_id = builder.create_string(&offer.output_material_id);
-                        let reason = builder.create_string(&offer.reason);
-                        let severity = builder.create_string(&offer.severity);
-                        let output_grade = builder.create_string(&offer.output_grade);
-                        let recipe_label = builder.create_string(&offer.recipe_label);
-                        let makes = builder.create_string(&offer.makes);
-                        let lasts = builder.create_string(&offer.lasts);
+                        let recipe_id = builder.shared_string(&offer.recipe_id);
+                        let display_name = builder.shared_string(&offer.display_name);
+                        let group = builder.shared_string(&offer.group);
+                        let output_item_id = builder.shared_string(&offer.output_item_id);
+                        let output_material_id = builder.shared_string(&offer.output_material_id);
+                        let reason = builder.shared_string(&offer.reason);
+                        let severity = builder.shared_string(&offer.severity);
+                        let output_grade = builder.shared_string(&offer.output_grade);
+                        let recipe_label = builder.shared_string(&offer.recipe_label);
+                        let makes = builder.shared_string(&offer.makes);
+                        let lasts = builder.shared_string(&offer.lasts);
                         let shortfalls = create_shortfalls(builder, &offer.shortfalls);
                         fb::CraftOffer::create(
                             builder,
@@ -802,12 +802,12 @@ fn create_populations<'a>(
                     .equipment_batches
                     .iter()
                     .map(|batch| {
-                        let item_id = builder.create_string(&batch.item_id);
-                        let tier_id = builder.create_string(&batch.tier_id);
-                        let grade = builder.create_string(&batch.grade);
-                        let quantum_noun = builder.create_string(&batch.quantum_noun);
-                        let life = builder.create_string(&batch.life);
-                        let life_severity = builder.create_string(&batch.life_severity);
+                        let item_id = builder.shared_string(&batch.item_id);
+                        let tier_id = builder.shared_string(&batch.tier_id);
+                        let grade = builder.shared_string(&batch.grade);
+                        let quantum_noun = builder.shared_string(&batch.quantum_noun);
+                        let life = builder.shared_string(&batch.life);
+                        let life_severity = builder.shared_string(&batch.life_severity);
                         fb::EquipmentBatchState::create(
                             builder,
                             &fb::EquipmentBatchStateArgs {
@@ -836,7 +836,7 @@ fn create_populations<'a>(
                         let item_ids: Vec<_> = crew
                             .item_ids
                             .iter()
-                            .map(|id| builder.create_string(id))
+                            .map(|id| builder.shared_string(id))
                             .collect();
                         let item_ids = builder.create_vector(&item_ids);
                         fb::BandKitCrew::create(
@@ -854,31 +854,31 @@ fn create_populations<'a>(
             let expedition_mission = if cohort.expedition_mission.is_empty() {
                 None
             } else {
-                Some(builder.create_string(&cohort.expedition_mission))
+                Some(builder.shared_string(&cohort.expedition_mission))
             };
             let expedition_phase = if cohort.expedition_phase.is_empty() {
                 None
             } else {
-                Some(builder.create_string(&cohort.expedition_phase))
+                Some(builder.shared_string(&cohort.expedition_phase))
             };
             let expedition_target_herd = if cohort.expedition_target_herd.is_empty() {
                 None
             } else {
-                Some(builder.create_string(&cohort.expedition_target_herd))
+                Some(builder.shared_string(&cohort.expedition_target_herd))
             };
             // The NAME beside that key — absent rather than empty for a non-raiding cohort, the same
             // convention the id above follows.
             let expedition_target_species = if cohort.expedition_target_species.is_empty() {
                 None
             } else {
-                Some(builder.create_string(&cohort.expedition_target_species))
+                Some(builder.shared_string(&cohort.expedition_target_species))
             };
             // The destination NAME a shipment is bound for — absent rather than empty for every
             // non-trade cohort, the same convention the quarry's name above follows.
             let expedition_destination_name = if cohort.expedition_destination_name.is_empty() {
                 None
             } else {
-                Some(builder.create_string(&cohort.expedition_destination_name))
+                Some(builder.shared_string(&cohort.expedition_destination_name))
             };
             // The shipment's material rows. **Built before the parent table opens**, the ordinary
             // FlatBuffers rule; empty in, empty out, which is the "no row" reading the field's own
@@ -916,19 +916,19 @@ fn create_populations<'a>(
             let culture_pressures = create_culture_pressures(builder, &cohort.culture_pressures);
             let band_orders = create_band_orders(builder, &cohort.band_orders);
             let envoy_terms = crate::codec::treaties::create_terms(builder, &cohort.envoy_terms);
-            let leader_name = builder.create_string(&cohort.leader_name);
+            let leader_name = builder.shared_string(&cohort.leader_name);
             let band_improvements = create_band_improvements(builder, &cohort.band_improvements);
             let tribe_weights = create_tribe_closeness(builder, &cohort.tribe_weights);
             let tribe_pairs = create_tribe_pairs(builder, &cohort.tribe_pairs);
             let tribe_works = create_tribe_works(builder, &cohort.tribe_works);
-            let tribe_name = builder.create_string(&cohort.tribe_name);
+            let tribe_name = builder.shared_string(&cohort.tribe_name);
             let tribe_member_names: Vec<_> = cohort
                 .tribe_member_names
                 .iter()
-                .map(|name| builder.create_string(name))
+                .map(|name| builder.shared_string(name))
                 .collect();
             let tribe_member_names = builder.create_vector(&tribe_member_names);
-            let tribe_leader_name = builder.create_string(&cohort.tribe_leader_name);
+            let tribe_leader_name = builder.shared_string(&cohort.tribe_leader_name);
             let culture_ancestor_pull = (!cohort.culture_ancestor_pull.is_empty())
                 .then(|| builder.create_vector(&cohort.culture_ancestor_pull));
             let belief_reach_y = if cohort.belief_reach_y.is_empty() {
@@ -1317,7 +1317,7 @@ fn create_drawn_inputs<'a>(
     let rows: Vec<_> = inputs
         .iter()
         .map(|input| {
-            let material_id = builder.create_string(&input.material_id);
+            let material_id = builder.shared_string(&input.material_id);
             fb::DrawnInput::create(
                 builder,
                 &fb::DrawnInputArgs {
@@ -1338,14 +1338,14 @@ fn create_bench_orders<'a>(
     let rows: Vec<_> = orders
         .iter()
         .map(|order| {
-            let recipe_id = builder.create_string(&order.recipe_id);
-            let blocked_reason = builder.create_string(&order.blocked_reason);
-            let blocked_severity = builder.create_string(&order.blocked_severity);
+            let recipe_id = builder.shared_string(&order.recipe_id);
+            let blocked_reason = builder.shared_string(&order.blocked_reason);
+            let blocked_severity = builder.shared_string(&order.blocked_severity);
             let short_to_finish = create_shortfalls(builder, &order.short_to_finish);
-            let display_name = builder.create_string(&order.display_name);
-            let teaches = builder.create_string(&order.teaches);
-            let output_grade = builder.create_string(&order.output_grade);
-            let bench_tool = builder.create_string(&order.bench_tool);
+            let display_name = builder.shared_string(&order.display_name);
+            let teaches = builder.shared_string(&order.teaches);
+            let output_grade = builder.shared_string(&order.output_grade);
+            let bench_tool = builder.shared_string(&order.bench_tool);
             let drawn_inputs = create_drawn_inputs(builder, &order.drawn_inputs);
             fb::BenchOrder::create(
                 builder,
@@ -1396,7 +1396,7 @@ fn create_bench_kit_orders<'a>(
     let rows: Vec<_> = kit_orders
         .iter()
         .map(|kit| {
-            let kit_id = builder.create_string(&kit.kit_id);
+            let kit_id = builder.shared_string(&kit.kit_id);
             fb::BenchKitOrder::create(
                 builder,
                 &fb::BenchKitOrderArgs {
@@ -1419,7 +1419,7 @@ fn create_material_amounts<'a>(
     let rows: Vec<_> = amounts
         .iter()
         .map(|row| {
-            let material_id = builder.create_string(&row.material_id);
+            let material_id = builder.shared_string(&row.material_id);
             fb::MaterialAmount::create(
                 builder,
                 &fb::MaterialAmountArgs {
@@ -1440,24 +1440,24 @@ fn create_kit_needs<'a>(
     let rows: Vec<_> = needs
         .iter()
         .map(|need| {
-            let kit_id = builder.create_string(&need.kit_id);
-            let display_name = builder.create_string(&need.display_name);
+            let kit_id = builder.shared_string(&need.kit_id);
+            let display_name = builder.shared_string(&need.display_name);
             let jobs: Vec<_> = need
                 .jobs
                 .iter()
-                .map(|job| builder.create_string(job))
+                .map(|job| builder.shared_string(job))
                 .collect();
             let jobs = builder.create_vector(&jobs);
             let items: Vec<_> = need
                 .items
                 .iter()
                 .map(|item| {
-                    let item_id = builder.create_string(&item.item_id);
+                    let item_id = builder.shared_string(&item.item_id);
                     let recipes: Vec<_> = item
                         .recipes
                         .iter()
                         .map(|recipe| {
-                            let recipe_id = builder.create_string(&recipe.recipe_id);
+                            let recipe_id = builder.shared_string(&recipe.recipe_id);
                             let inputs = create_material_amounts(builder, &recipe.inputs);
                             fb::KitNeedRecipe::create(
                                 builder,
@@ -1513,10 +1513,10 @@ fn create_craft_suggestions<'a>(
                 .sources
                 .iter()
                 .map(|source| {
-                    let kind = builder.create_string(&source.kind);
-                    let job = builder.create_string(&source.job);
-                    let fauna_id = builder.create_string(&source.fauna_id);
-                    let material = builder.create_string(&source.material);
+                    let kind = builder.shared_string(&source.kind);
+                    let job = builder.shared_string(&source.job);
+                    let fauna_id = builder.shared_string(&source.fauna_id);
+                    let material = builder.shared_string(&source.material);
                     fb::CraftSuggestionSource::create(
                         builder,
                         &fb::CraftSuggestionSourceArgs {
@@ -1535,9 +1535,9 @@ fn create_craft_suggestions<'a>(
                 })
                 .collect();
             let sources = builder.create_vector(&sources);
-            let item_id = builder.create_string(&suggestion.item_id);
-            let display_name = builder.create_string(&suggestion.display_name);
-            let reason = builder.create_string(&suggestion.reason);
+            let item_id = builder.shared_string(&suggestion.item_id);
+            let display_name = builder.shared_string(&suggestion.display_name);
+            let reason = builder.shared_string(&suggestion.reason);
             let shortfalls = create_shortfalls(builder, &suggestion.shortfalls);
             fb::CraftSuggestion::create(
                 builder,
@@ -1572,7 +1572,7 @@ fn create_shortfalls<'a>(
     let rows: Vec<_> = shortfalls
         .iter()
         .map(|shortfall| {
-            let material_id = builder.create_string(&shortfall.material_id);
+            let material_id = builder.shared_string(&shortfall.material_id);
             fb::MaterialShortfall::create(
                 builder,
                 &fb::MaterialShortfallArgs {
@@ -1594,7 +1594,7 @@ fn create_accessible_stockpile_entries<'a>(
     let offsets: Vec<_> = entries
         .iter()
         .map(|entry| {
-            let item = builder.create_string(&entry.item);
+            let item = builder.shared_string(&entry.item);
             fb::AccessibleStockpileEntry::create(
                 builder,
                 &fb::AccessibleStockpileEntryArgs {
@@ -1614,7 +1614,7 @@ fn create_generations<'a>(
     let offsets: Vec<_> = generations
         .iter()
         .map(|generation| {
-            let name = builder.create_string(generation.name.as_str());
+            let name = builder.shared_string(generation.name.as_str());
             fb::GenerationState::create(
                 builder,
                 &fb::GenerationStateArgs {
@@ -2482,14 +2482,14 @@ fn create_transfer_crossings<'a>(
     let rows: Vec<_> = crossings
         .iter()
         .map(|crossing| {
-            let commodity = builder.create_string(&crossing.commodity);
-            let counterparty_name = builder.create_string(&crossing.counterparty_name);
+            let commodity = builder.shared_string(&crossing.commodity);
+            let counterparty_name = builder.shared_string(&crossing.counterparty_name);
             let readings: Vec<_> = crossing
                 .readings
                 .iter()
                 .map(|reading| {
-                    let axis = builder.create_string(&reading.axis);
-                    let band_name = builder.create_string(&reading.band_name);
+                    let axis = builder.shared_string(&reading.axis);
+                    let band_name = builder.shared_string(&reading.band_name);
                     fb::CharacteristicReading::create(
                         builder,
                         &fb::CharacteristicReadingArgs {
@@ -2569,9 +2569,9 @@ fn create_stage_view<'a>(
     builder: &mut FbBuilder<'a>,
     stage: &SettlementStageViewState,
 ) -> WIPOffset<fb::SettlementStageView<'a>> {
-    let id = builder.create_string(&stage.id);
-    let label = builder.create_string(&stage.label);
-    let icon = builder.create_string(&stage.icon);
+    let id = builder.shared_string(&stage.id);
+    let label = builder.shared_string(&stage.label);
+    let icon = builder.shared_string(&stage.icon);
     fb::SettlementStageView::create(
         builder,
         &fb::SettlementStageViewArgs {
@@ -2587,12 +2587,12 @@ fn create_settlement_progress<'a>(
     builder: &mut FbBuilder<'a>,
     progress: &SettlementProgressState,
 ) -> WIPOffset<fb::SettlementProgressState<'a>> {
-    let stage_id = builder.create_string(&progress.stage_id);
-    let stage_label = builder.create_string(&progress.stage_label);
-    let stage_icon = builder.create_string(&progress.stage_icon);
-    let store_need_rung = builder.create_string(&progress.store_need_rung);
-    let store_need_label = builder.create_string(&progress.store_need_label);
-    let store_have_label = builder.create_string(&progress.store_have_label);
+    let stage_id = builder.shared_string(&progress.stage_id);
+    let stage_label = builder.shared_string(&progress.stage_label);
+    let stage_icon = builder.shared_string(&progress.stage_icon);
+    let store_need_rung = builder.shared_string(&progress.store_need_rung);
+    let store_need_label = builder.shared_string(&progress.store_need_label);
+    let store_have_label = builder.shared_string(&progress.store_have_label);
     fb::SettlementProgressState::create(
         builder,
         &fb::SettlementProgressStateArgs {
@@ -2645,9 +2645,9 @@ fn create_tribe_proposal<'a>(
     builder: &mut FbBuilder<'a>,
     proposal: &TribeProposalState,
 ) -> WIPOffset<fb::TribeProposalState<'a>> {
-    let key = builder.create_string(&proposal.key);
-    let kind = builder.create_string(&proposal.kind);
-    let text = builder.create_string(&proposal.text);
+    let key = builder.shared_string(&proposal.key);
+    let kind = builder.shared_string(&proposal.kind);
+    let text = builder.shared_string(&proposal.text);
     fb::TribeProposalState::create(
         builder,
         &fb::TribeProposalStateArgs {
@@ -2723,7 +2723,7 @@ fn create_tribe_pairs<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let partner_name = builder.create_string(&row.partner_name);
+            let partner_name = builder.shared_string(&row.partner_name);
             let contribution = create_tribe_closeness(builder, &row.contribution);
             fb::TribePairState::create(
                 builder,
@@ -2748,8 +2748,8 @@ fn create_tribe_works<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let branch = builder.create_string(&row.branch);
-            let target_rung = builder.create_string(&row.target_rung);
+            let branch = builder.shared_string(&row.branch);
+            let target_rung = builder.shared_string(&row.target_rung);
             let bands = builder.create_vector(&row.bands);
             fb::TribeWorkState::create(
                 builder,
@@ -2780,14 +2780,14 @@ fn create_band_improvements<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let branch = builder.create_string(&row.branch);
-            let current_rung = builder.create_string(&row.current_rung);
-            let build_destination_rung = builder.create_string(&row.build_destination_rung);
+            let branch = builder.shared_string(&row.branch);
+            let current_rung = builder.shared_string(&row.current_rung);
+            let build_destination_rung = builder.shared_string(&row.build_destination_rung);
             let leg_offsets: Vec<_> = row
                 .build_legs
                 .iter()
                 .map(|leg: &BuildLegState| {
-                    let rung = builder.create_string(&leg.rung);
+                    let rung = builder.shared_string(&leg.rung);
                     fb::BuildLegState::create(
                         builder,
                         &fb::BuildLegStateArgs {
@@ -2799,7 +2799,7 @@ fn create_band_improvements<'a>(
                 })
                 .collect();
             let build_legs = builder.create_vector(&leg_offsets);
-            let build_blocked_reason = builder.create_string(&row.build_blocked_reason);
+            let build_blocked_reason = builder.shared_string(&row.build_blocked_reason);
             let upkeep_toe = create_upkeep_toe(builder, &row.upkeep_toe);
             let build_toe = create_build_toe(builder, &row.build_toe);
             fb::BandImprovementState::create(
@@ -2865,9 +2865,9 @@ fn create_band_orders<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let kind = builder.create_string(&row.kind);
-            let limit = builder.create_string(&row.limit);
-            let limit_item = builder.create_string(&row.limit_item);
+            let kind = builder.shared_string(&row.kind);
+            let limit = builder.shared_string(&row.limit);
+            let limit_item = builder.shared_string(&row.limit_item);
             fb::BandOrderState::create(
                 builder,
                 &fb::BandOrderStateArgs {
@@ -2910,7 +2910,7 @@ fn create_spoil_ahead<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let keeping = builder.create_string(&row.keeping);
+            let keeping = builder.shared_string(&row.keeping);
             fb::KeepingSpoil::create(
                 builder,
                 &fb::KeepingSpoilArgs {
@@ -2931,8 +2931,8 @@ fn create_held_stores<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let rung = builder.create_string(&row.rung);
-            let keeping = builder.create_string(&row.keeping);
+            let rung = builder.shared_string(&row.rung);
+            let keeping = builder.shared_string(&row.keeping);
             fb::HeldStore::create(
                 builder,
                 &fb::HeldStoreArgs {
@@ -2958,7 +2958,7 @@ fn create_chief_proposals<'a>(
                 .keep_raises
                 .iter()
                 .map(|raise| {
-                    let material = builder.create_string(&raise.material);
+                    let material = builder.shared_string(&raise.material);
                     fb::KeepRaise::create(
                         builder,
                         &fb::KeepRaiseArgs {
@@ -2970,14 +2970,14 @@ fn create_chief_proposals<'a>(
                 })
                 .collect();
             let keep_raises = builder.create_vector(&raises);
-            let build_key = builder.create_string(&row.build_key);
-            let rung = builder.create_string(&row.rung);
-            let branch = builder.create_string(&row.branch);
-            let verb = builder.create_string(&row.verb);
-            let phrase = builder.create_string(&row.phrase);
-            let reason = builder.create_string(&row.reason);
-            let text = builder.create_string(&row.text);
-            let trigger = builder.create_string(&row.trigger);
+            let build_key = builder.shared_string(&row.build_key);
+            let rung = builder.shared_string(&row.rung);
+            let branch = builder.shared_string(&row.branch);
+            let verb = builder.shared_string(&row.verb);
+            let phrase = builder.shared_string(&row.phrase);
+            let reason = builder.shared_string(&row.reason);
+            let text = builder.shared_string(&row.text);
+            let trigger = builder.shared_string(&row.trigger);
             fb::ChiefProposal::create(
                 builder,
                 &fb::ChiefProposalArgs {
@@ -3014,9 +3014,9 @@ fn create_storage_saves<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let rung = builder.create_string(&row.rung);
-            let keeping = builder.create_string(&row.keeping);
-            let material_id = builder.create_string(&row.material_id);
+            let rung = builder.shared_string(&row.rung);
+            let keeping = builder.shared_string(&row.keeping);
+            let material_id = builder.shared_string(&row.material_id);
             fb::StorageSave::create(
                 builder,
                 &fb::StorageSaveArgs {
@@ -3044,7 +3044,7 @@ fn create_hunt_meals<'a>(
     let rows: Vec<_> = meals
         .iter()
         .map(|meal| {
-            let keeping = builder.create_string(&meal.keeping);
+            let keeping = builder.shared_string(&meal.keeping);
             fb::KeepingMeal::create(
                 builder,
                 &fb::KeepingMealArgs {
@@ -3065,7 +3065,7 @@ fn create_pooling_links<'a>(
     let rows: Vec<_> = links
         .iter()
         .map(|link| {
-            let rung_id = builder.create_string(&link.rung_id);
+            let rung_id = builder.shared_string(&link.rung_id);
             fb::PoolingLinkState::create(
                 builder,
                 &fb::PoolingLinkStateArgs {

@@ -251,6 +251,11 @@ pub struct UnitMarch {
     /// The target's name as the sender knew it at launch.
     pub target_name: String,
     pub phase: MarchPhase,
+    /// **The camp this unit was marching on before it turned aside** to chase an army or a recon
+    /// party, with its name as the sender knew it. Taken back when the chase target is gone and the
+    /// camp is still an enemy's; `None` for a unit launched at its chase target, and cleared by a
+    /// new camp order or a recall.
+    pub resume: Option<(MarchTarget, String)>,
 }
 
 impl Unit {

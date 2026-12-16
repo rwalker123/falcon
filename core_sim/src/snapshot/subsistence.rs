@@ -2763,6 +2763,7 @@ pub(crate) fn snapshot_ladder_branches(ladder: &LadderConfig) -> Vec<LadderBranc
 pub(crate) fn snapshot_intensification_knowledge(
     ledger: &DiscoveryProgressLedger,
     ladder: &LadderConfig,
+    practice: &crate::knowledge_practice::KnowledgePracticeThisTurn,
     viewer: FactionId,
 ) -> Vec<IntensificationKnowledgeState> {
     let roster = ladder.knowledge_roster();
@@ -2783,6 +2784,8 @@ pub(crate) fn snapshot_intensification_knowledge(
                 .map(|entry| LadderKnowledgeProgress {
                     knowledge_id: entry.knowledge.to_string(),
                     progress: ledger.get_progress(faction, entry.discovery_id).to_f32(),
+                    practice_per_turn: practice.credit(faction, entry.discovery_id),
+                    practitioners: practice.practitioners(faction, entry.discovery_id),
                 })
                 .collect();
             // A faction with nothing on ANY meter is not published at all — the row would say only

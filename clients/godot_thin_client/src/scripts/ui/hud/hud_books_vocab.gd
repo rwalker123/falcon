@@ -1,7 +1,7 @@
 class_name HudBooksVocab
 
 ## **THE BOOKS READOUT** (#712, Writing) — the words and readings behind the Food panel's
-## `Books: N kept, room for M` line and the `Lost to miscount` row's explanation.
+## `Books  N kept · room for M` popover row and the `Lost to miscount` row's explanation.
 ##
 ## A people keeps "books" on its granaries and on the pooling routes goods moved along this turn, and can
 ## keep track of `books_room` of them (more once it learns writing). Past that a share of the food going
@@ -15,10 +15,10 @@ const GRANARIES_KEY := "books_granaries"
 const ROUTES_KEY := "books_routes"
 const SHARE_KEY := "books_miscount_share"
 
-## The row's lead (also its hover key's stem) — `detail_bbcode` matches the line on it.
-const BOOKS_LINE_LEAD := "Books: "
+## The Food popover's plain `Books  4 kept · room for 6` breakdown row (#1008): the row's key, and its
+## `Key: value` form. (The over-room verdict is `VitalsIssues`' "Losing count" card, not a sentence.)
 const BOOKS_HOVER_KEY := "Books"
-const BOOKS_LINE_FORMAT := BOOKS_LINE_LEAD + "%d kept, room for %d"
+const BOOKS_ROW_FORMAT := BOOKS_HOVER_KEY + ": %d kept · room for %d"
 ## One sentence per line: a single run-on line spanned the whole map on a 2560-wide viewport.
 const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods moved along this turn (%s, %s).\n" \
 	+ "%s\n" \
@@ -56,8 +56,8 @@ static func has_books(entry: Dictionary) -> bool:
 static func is_over_room(entry: Dictionary) -> bool:
 	return int(entry.get(KEPT_KEY, 0)) > int(entry.get(ROOM_KEY, 0))
 
-static func line(entry: Dictionary) -> String:
-	return BOOKS_LINE_FORMAT % [int(entry.get(KEPT_KEY, 0)), int(entry.get(ROOM_KEY, 0))]
+static func row(entry: Dictionary) -> String:
+	return BOOKS_ROW_FORMAT % [int(entry.get(KEPT_KEY, 0)), int(entry.get(ROOM_KEY, 0))]
 
 static func _counted(count: int, singular: String, plural: String) -> String:
 	return "%d %s" % [count, singular if count == 1 else plural]

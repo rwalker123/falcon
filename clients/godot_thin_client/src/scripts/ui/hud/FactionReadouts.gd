@@ -148,6 +148,10 @@ const KNOWLEDGE_UNLOCK_NOTES := {
 # each 0..1. Backs the faction page's knowledge rows, the knowledge screen's LAND and HERDS rows
 # (through `faction_tracks`) and the policy-gate reasons (through `faction_knowledge()`).
 var _intensification_knowledge: Dictionary = {}
+## Per-faction practice rate on each ladder knowledge, off the SAME progress row: entity →
+## `{knowledge_id: {practice_per_turn, practitioners}}` — how much last turn's practice credited
+## (0..1 ledger units) and how many bands did it. What the knowledge screen's Pace line is made of.
+var _intensification_practice: Dictionary = {}
 ## The player faction's own sedentarization entry (`{score, …}`) and discovered sites from the
 ## latest snapshot — RETAINED, not merely rendered, because the Band/City panel's faction page draws
 ## both in its KNOWLEDGE zone (issue #450) and must read the same answer this strip does.
@@ -188,6 +192,7 @@ var _faction_policy: Dictionary = {}
 ## a world change is the one moment stale values could otherwise persist unchallenged.
 func reset_world_state() -> void:
 	_intensification_knowledge.clear()
+	_intensification_practice.clear()
 	# The roster is a per-WORLD constant, so a delta never restates it — which means a new world's own
 	# roster is the only thing that can replace it, and until that arrives the previous game's ladder
 	# would otherwise still be on screen.
@@ -317,6 +322,8 @@ func _ingest_intensification(intensification_variant: Variant) -> void:
 			for track in (knowledges as Dictionary):
 				current[String(track)] = float((knowledges as Dictionary)[track])
 		_intensification_knowledge[faction] = current
+		# …and the practice rate rides the same row, per knowledge (`HudKnowledgeVocab.PRACTICE_ROW_KEY`).
+		_intensification_practice[faction] = row.get(HudKnowledgeVocab.PRACTICE_ROW_KEY, {})
 
 ## **INGEST THE LADDER'S KNOWLEDGE ROSTER** — the `ladder_knowledge` section, retained whole.
 ##
@@ -485,6 +492,11 @@ func faction_knowledge(faction: int, track: String) -> float:
 ## ingest in `_ingest_intensification` is the sole writer.
 func faction_tracks(faction: int) -> Dictionary:
 	return _intensification_knowledge.get(faction, {})
+
+## A faction's `{knowledge_id: {practice_per_turn, practitioners}}`, the Pace line's inputs. BY REFERENCE,
+## like `faction_tracks`; `{}` for a faction with no progress row.
+func faction_practice(faction: int) -> Dictionary:
+	return _intensification_practice.get(faction, {})
 
 ## The PLAYER faction's sedentarization entry (`{score, …}`) as the snapshot sent it, or `{}`
 ## when it has sent none. Public for the Band/City panel's faction page, whose KNOWLEDGE zone draws

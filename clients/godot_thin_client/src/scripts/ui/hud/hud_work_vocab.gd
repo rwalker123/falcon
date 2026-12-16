@@ -375,10 +375,6 @@ const FACTION_DISCOVERY_FOUND_SEPARATOR := " · "
 ## and nothing more: naming the band here would make the row as long as the list it replaces.
 const FACTION_ALERT_GLYPH := "⚠"
 
-const FACTION_ALERT_ONE := "1 band"
-
-const FACTION_ALERT_MANY := "%d bands"
-
 ## **THE FACTION `Kit` ROW'S VOCABULARY IS RETIRED** (`docs/plan_standing_upkeep.md` §4.9 item 12) —
 ## `FACTION_KIT_ALL_EQUIPPED`, `FACTION_KIT_DRY_NOTE` and `FACTION_KIT_SHORT_NOTE` went with the row
 ## that was their only reader. The durabilities never aggregated, so the row was an alert and a

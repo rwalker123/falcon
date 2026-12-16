@@ -96,6 +96,9 @@ pub struct SnapshotContext<'w> {
     pub sedentarization: Res<'w, SedentarizationScore>,
     /// What each people keeps on its books (#712). `Option` on `faction_names' rule.
     pub books: Option<Res<'w, crate::writing::FactionBooks>>,
+    /// What practice credited each people last turn - the pace on the knowledge rows and the craft
+    /// rows. `Option` on `faction_names' rule: a hand-rolled world reads as nobody practicing.
+    pub knowledge_practice: Option<Res<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
     pub mobility: Res<'w, crate::mobility::MobilityScore>,
     pub discovered_sites: Res<'w, DiscoveredSites>,
     pub sites_config: Res<'w, SitesConfigHandle>,
@@ -2875,6 +2878,7 @@ pub fn capture_snapshot(
         faction_inventory,
         sedentarization,
         books,
+        knowledge_practice,
         mobility,
         discovered_sites,
         sites_config,
@@ -4659,7 +4663,6 @@ pub fn capture_snapshot(
                         people_name: army.people_name.clone(),
                         x: army.tile.x,
                         y: army.tile.y,
-                        size: army.size,
                         first_seen_turn: army.first_seen_turn,
                         level: army.level,
                         level_word: army.level_word.clone(),
@@ -4673,6 +4676,34 @@ pub fn capture_snapshot(
                         hexes_away: army.hexes_away,
                         turns_to_reach: army.turns_to_reach,
                         kind: army.kind.as_str().to_string(),
+                        size_low: army.size_low,
+                        size_high: army.size_high,
+                        certainty: army.certainty,
+                        weapons: army
+                            .weapons
+                            .iter()
+                            .map(|(item, count)| sim_runtime::SightedWeaponState {
+                                item: item.clone(),
+                                name: equipment_config.item_display_name(item).to_string(),
+                                count: *count,
+                            })
+                            .collect(),
+                        has_weapons: army.weapons_seen_turn.is_some(),
+                        weapons_seen_turn: army.weapons_seen_turn.unwrap_or_default(),
+                        wounded: army.wounded,
+                        has_wounded: army.wounded_seen_turn.is_some(),
+                        wounded_seen_turn: army.wounded_seen_turn.unwrap_or_default(),
+                        followed_turns: army.followed_turns,
+                        has_stance: army.stance.is_some(),
+                        defence_share: army.stance.unwrap_or_default(),
+                        has_front: army.front.is_some(),
+                        front_order: army
+                            .front
+                            .map(|front| crate::battle::orders::front_word(front).to_string())
+                            .unwrap_or_default(),
+                        has_pursue: army.pursue.is_some(),
+                        pursue: army.pursue.unwrap_or_default(),
+                        orders_seen_turn: army.orders_seen_turn.unwrap_or_default(),
                     })
                     .collect()
             })
@@ -5000,8 +5031,13 @@ pub fn capture_snapshot(
             wild_rows.as_mut(),
         );
         drop(forage_patches_scope);
-        let intensification_knowledge_state =
-            snapshot_intensification_knowledge(&discovery_progress, &ladder_config, viewer);
+        let no_practice = crate::knowledge_practice::KnowledgePracticeThisTurn::default();
+        let intensification_knowledge_state = snapshot_intensification_knowledge(
+            &discovery_progress,
+            &ladder_config,
+            knowledge_practice.as_deref().unwrap_or(&no_practice),
+            viewer,
+        );
         let ladder_knowledge_state = snapshot_ladder_knowledge(&ladder_config);
         // **THE SUBJECT AREAS' DISPLAY ORDER** — beside the roster and on the same per-world seam,
         // published rather than inferred from the rows (see `snapshot_ladder_areas`).
@@ -5081,7 +5117,8 @@ pub fn capture_snapshot(
         let craft_knowledge_states = crate::snapshot::crafting::craft_knowledge_states(
             &materials_config,
             &discovery_progress,
-            knowledge_threshold,
+            &ladder_config.knowledge,
+            knowledge_practice.as_deref().unwrap_or(&no_practice),
             viewer,
         );
         // **The opening loadout picker's row.** A world with no chosen campaign publishes the default —

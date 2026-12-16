@@ -87,8 +87,8 @@ battle runs and go back to it afterwards.
 ### Each fighter takes a stance; the army's slider sets the split
 
 - **A stance belongs to each fighter: defence or attack.** Every fighter strikes with their weapon's
-  `attack` and guards with its `defense`, whatever their stance. A defender who is charged kills the
-  attacker who comes at them.
+  `attack` and guards with its `defense`, whatever their stance. A charge is met with nerve before
+  blows — see "Decided: a charge is a test of nerve".
 - **Today the stance picks the weapon.** Each fighter takes the best weapon on hand for their stance —
   the highest `defense` for a defender, the highest `attack` for an attacker — among the weapons they
   can wield; with nothing better on hand, they take whatever is available. "Best" reads the weapons'
@@ -325,6 +325,8 @@ A unit breaks when it can no longer hold its position, and how it broke decides 
 - **Surprise breaks it for a short time.** Struck from a flank or the rear, a unit can break before
   its losses are heavy. It runs and regroups: out of the fight for a few rounds, then back in, unless
   it is pursued.
+- **A charge can break it before a blow lands.** A charged unit tests its nerve first; one that fails
+  breaks for a short time, as a surprised unit does. See "Decided: a charge is a test of nerve".
 - **Losses break it for a long time.** A unit whose losses pass its break point cannot hold at all.
   It goes home to rebuild with fresh recruits, and is gone for many turns.
 - **A broken unit leaves its side open.** The enemy that faced it is free next round to turn on the
@@ -356,6 +358,12 @@ The break point and pursuit levers are set against what battles actually did. So
 - **Unpursued troops came back fast.** Broken battalions reorganised and attacked again within 4–24
   hours (Clark); the Union army at First Bull Run mostly re-formed. Cavalry pursuit, encirclement and
   losing sight of the leader stopped a rally.
+- **A charge rarely hit a steady line.** In almost every account one side flinched: the infantry broke,
+  or the horse turned away (Waterloo, Bannockburn, the Spurs, Agincourt, Hastings). Horse got in
+  through gaps, flanks or men already running, and did its killing in the pursuit. Omdurman (1898) is
+  the outlier, and its account is Churchill's. Arrian's order against the Alans (*Acies contra
+  Alanos* §§25–30) is built to make the horse stop: close-packed ranks locking shields to take the
+  shock, and missiles hoped to halt the charge before contact (an AskHistorians thread, 2026-12-14).
 
 What the levers take from it:
 
@@ -368,8 +376,8 @@ What the levers take from it:
 
 ### Counters live on the weapon
 
-**A weapon states its values against a kind of target**: a pike states a high `attack` against
-mounted units; a shield states a high `defense` against ranged strikes. This is the shape a trap's
+**A weapon states its values against a kind of target**: a pike states a high `brace` against
+mounted chargers; a shield states a high `defense` against ranged strikes. This is the shape a trap's
 `attack` bounded by `max_body_mass` already has (`.claude/rules/core_sim/equipment.md`) — a stated
 value for a stated target, never a multiplier and never a named weapon in code.
 
@@ -382,16 +390,16 @@ fast weapon) and **targets per strike** (an area weapon). The engine multiplies 
 - **Attacker:** its foot comes at the camp from one hex; its cavalry rides round to come from the
   hex beside it, at a flank where it expects clubmen.
 - **Defender, round one (blind):** pikes on the side facing the foot, clubmen on the side the cavalry
-  comes at. The cavalry strikes the clubmen: the club's `attack` against a mounted unit is low and
-  the cavalry's is high, so the clubmen take heavy losses.
-- **The next turn:** the defender sees it. The clubmen are ordered to *Regroup* behind the front, and
-  the pikes, whose own side has the foot in front of it, to *Advance* on the cavalry coming through
-  the gap. Pikes against cavalry: the
-  pike's `attack` against mounted clears the cavalry's `defense` by far, and the cavalry breaks. Had
-  the defender's scouts seen the cavalry ride round, the pikes would have guarded that side from the
+  comes at. The cavalry charges the clubmen: the horse's shock is high and the club has no brace
+  against mounted, so the clubmen break at the charge, and the cavalry pursues into them.
+- **The next turn:** the defender sees it. The pikes are ordered to *Move to* the side the cavalry
+  came through. The cavalry's next charge meets them: the pike's `brace` against mounted holds the
+  line, the charge stalls, and the cavalry has lost its shock for the rest of the battle. Had the
+  defender's scouts seen the cavalry ride round, the pikes would have guarded that side from the
   start.
-- **Holds:** positions, a counter stated on the weapon, the blind first round, scouting, answering
-  with orders not by moving units. **Needs:** a mount as gear and a *mounted* target kind.
+- **Holds:** positions, a counter stated on the weapon, the charge as a test of nerve, the blind
+  first round, scouting, answering with orders not by moving units. **Needs:** a mount as gear and a
+  *mounted* charger kind.
 
 **A shield wall against archers.**
 - **Attacker:** archers in the rear, spearmen at the front.
@@ -866,6 +874,75 @@ work that needs organising, a war leader from fighting.
 - **Wounded people are out for a while, and some are lost for good.** Battle and hunting wounds share one pool: out of
   work and fighting for `war.wound_heal_turns`, still eating; then `war.wound_disability_share` can never fight and
   `war.wound_invalid_share` of those can never work. A unit's strength counts only those who can fight.
+
+## Decided: what a sighting tells (#971)
+
+A people knows of an enemy army only what it has seen, and the sim publishes only that, per viewer, like fog of war.
+The client never holds more than the player has earned.
+
+- **Certainty builds by watching.** Each turn an army is in sight, the viewer's certainty of it (0 to 1) grows, and
+  grows faster the nearer its nearest eye stands: `war.intel_gain_per_turn x war.intel_gain_falloff ^ (distance - 1)`.
+  Every eye counts: a camp, a marching force, a recon party. So a recon party following an army learns more the longer
+  it follows.
+- **The count is a range that narrows.** Its width is `round(size x war.intel_count_spread x (1 - certainty))` on each
+  side, placed by a stable seeded draw so the true count is somewhere inside it but not always the middle. At full
+  certainty it is the exact count. The range never flickers from turn to turn.
+- **Some facts need distance, not just time.** The weapons are read from within `war.intel_weapons_tiles` hexes, and
+  the wounded from within `war.intel_wounded_tiles`. A recon party stands 2 hexes off, so it reads weapons; wounded
+  need 1 hex, which a camp gets when an army stands at its gates.
+- **Orders need following.** A recon party of the viewer following the army learns its stance after
+  `war.intel_stance_follow_turns` turns of following, its front order after `war.intel_front_follow_turns`, and its
+  pursuit after `war.intel_pursuit_follow_turns`. Formations join this list when they exist.
+- **What was learned is kept, with its turn.** Each fact carries the turn it was last seen. Out of sight, the army is
+  last seen at that turn, and the card shows what was known then. Nothing is learned while an army is out of sight.
+- **One card shows it.** *See their army ›* on the warning and *At the gates* cards, and the army's row on the tile
+  card, open the same enemy-army card.
+
+## Decided: a charge is a test of nerve (#996)
+
+Settled with Ray (#996; built in #1016). A charge is settled by nerve before blows, never by `attack`
+against `defense`. The sources are under "What history says about breaking".
+
+- **A charge is any first contact.** The round a unit first comes at an enemy unit, it charges it:
+  attackers reaching a camp, or a unit under *Advance* or *Flank* closing in. Anyone can charge, foot
+  included; what differs is how hard the charge hits and how well it is met.
+- **The charge is the battle layer's, not `resolve_fight`'s.** Breaks are decided by the battle
+  layer, so hunts keep their yields. A predator attack on a camp is a battle, so a pack charges too.
+- **The charged unit tests its nerve before anyone strikes.** It breaks with chance
+  `shock ÷ (shock + steadiness)`, rolled on the battle's seed. The shape is the blow's roll: equal
+  values break half the time, and doubling both changes nothing.
+- **Shock belongs to the unit kind that charges.** It is a stated value on what the chargers are:
+  a person on foot carries a little, a mount as gear much more, and a later vehicle more again. A
+  beast states its own on its combat block. A group's shock is its chargers' values weighted by
+  headcount, as its break point is.
+- **Steadiness is the charged unit's.** It is built from:
+  - **its stance**: a fighter on defence is braced, and a group's bracing is its fighters' weighted
+    by headcount, as its break point is;
+  - **its weapons' `brace`**, a stated value that may be stated against a kind of charger, as any
+    counter is ("Counters live on the weapon"): a pike braces hard against mounted chargers and less
+    against foot;
+  - **its skill**, which raises steadiness as it raises attack and defence;
+  - **the situation's cuts**: flank, rear and surprise each cut steadiness, a lever each, beside their
+    cuts to `defense` and the break point;
+  - **missiles before contact**, which thin the charge's shock — with #501's ranged phase.
+- **A charge that is held stalls.** Neither unit strikes the other that round, and the chargers lose
+  their shock for the rest of the battle. From the next round the two fight as any units do.
+- **A charge that breaks its target becomes a pursuit.** The unit breaks on the spot, for the short
+  time a surprised unit is gone, and the chargers pursue under their own pursuit setting. The losses
+  come in the pursuit, not at the charge.
+- **A charge break counts as any break toward a rout.** A side still routs only when every group on
+  its front has broken: in the brawl, an army that fails the test while the militia holds is not a
+  rout, and the camp stands.
+- **The loss-share break stays.** A unit that held the charge can still break later from its losses.
+- **Two units closing on each other in the same round both charge**, and each tests against the
+  other's shock.
+- **On screen:** a charge broken is a unit breaking (an Alert, with the ✕ mark); a charge held is a
+  Notable row in the Battles channel.
+- **Opening values.** Foot shock is low against a group on defence: an alert camp almost always holds
+  the charge of foot, and a surprised camp breaks noticeably more often. Mounted shock waits for the
+  mount.
+- **Not here:** a warhorse is often spent after one charge. A charge limited to once a battle, or one
+  that tires the horse, is a later choice.
 
 ## Open questions
 

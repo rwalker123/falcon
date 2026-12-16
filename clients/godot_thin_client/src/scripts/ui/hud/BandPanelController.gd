@@ -784,13 +784,35 @@ func set_action_pip(id: StringName, count: int) -> void:
 ## **WHAT IT STILL DOES NOT DO IS FOCUS THE SOURCE'S ROW** on that board. The band is asserted now, so
 ## the row could be — it needs a public focus seam on the board keyed by the source, which is a
 ## different change from this one.
-func show_work_tab(band_entity: int) -> void:
+##
+## `open_section` (optional) unfolds that Work section on arrival -- the vitals issue card's "<rack> · saves X"
+## button lands on GROUNDWORK with the rack's row showing (`WORK_SECTION_GROUNDWORK`, folded by the player).
+func show_work_tab(band_entity: int, open_section: StringName = &"") -> void:
     if _panel == null:
         return
     if band_entity >= 0 and (_is_aggregate_page() \
             or int(_band_labor.panel_band().get("entity", -1)) != band_entity):
         jump_to_band_entity(band_entity)
     _panel.set_active_tab(BandCityPanel.ZONE_WORK)
+    if open_section != &"" and _collapsed_sections.has(open_section):
+        _collapsed_sections.erase(open_section)
+        _repage_work_zone()
+
+## **A VITALS ISSUE CARD'S BUTTON** (#1008), relayed by `HudLayer` off `DisclosureController.issue_action_requested`
+## for the band whose popover held the card. `knowledge` is `HudLayer`'s (the knowledge screen is its cluster).
+func handle_issue_action(action: StringName, band_entity: int) -> void:
+    var band := _band_labor.player_band_by_entity(band_entity)
+    if band.is_empty():
+        band = _band_labor.panel_band()
+    match action:
+        HudVitalsVocab.ACTION_WORK_TAB:
+            show_work_tab(band_entity)
+        HudVitalsVocab.ACTION_WORK_TAB_GROUNDWORK:
+            show_work_tab(band_entity, HudWorkVocab.WORK_SECTION_GROUNDWORK)
+        HudVitalsVocab.ACTION_MOVE:
+            dispatch_verb(HudComposeVocab.VERB_MISSION_MOVE, band)
+        HudVitalsVocab.ACTION_SPLIT:
+            dispatch_verb(HudComposeVocab.COMPOSE_MISSION_SPLIT, band)
 
 # ---- Shared section-block helpers -------------------------------------------
 #

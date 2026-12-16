@@ -520,6 +520,8 @@ fn kin_bands(count: usize) -> (App, Vec<BandId>, FactionId) {
     app.world.insert_resource(GatheringLedger::default());
     app.world
         .insert_resource(DiscoveryProgressLedger::default());
+    app.world
+        .insert_resource(core_sim::knowledge_practice::KnowledgePracticeThisTurn::default());
     for entity in &entities {
         app.world
             .get_mut::<PopulationCohort>(*entity)
