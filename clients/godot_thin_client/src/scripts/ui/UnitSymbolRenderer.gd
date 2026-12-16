@@ -12,7 +12,7 @@ extends RefCounted
 ## order of battle.
 ##
 ## **MY UNIT'S BAR IS ITS WARRIORS OVER THE SOLDIERS IT WANTS, IN ITS READINESS COLOUR** (`ArmyTree.staffing_share`,
-## `ArmyTree.readiness`: green ready, yellow short, red critical). **A SIGHTED ARMY'S BAR** is its size against the most this
+## `ArmyTree.readiness_tier`: green Fresh, amber Worn, red Battered). **A SIGHTED ARMY'S BAR** is its size against the most this
 ## client has seen it field (`_peak`), in a neutral ink, because its wants and weapons are not known; a unit that has taken
 ## casualties shows a
 ## shortening bar. Morale reads on the order of battle and the battle panel, where it means something: out of
@@ -60,7 +60,7 @@ const SPEC_ENTITY := "entity"
 ## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
 ## the caption and the heading itself.
 const SPEC_DECK := "deck"
-## An own unit's `ArmyTree.readiness`; absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
+## An own unit's Readiness tier (`ArmyTree.readiness_tier`, from the sim's `readiness`); absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
 const SPEC_READINESS := "readiness"
 const NO_READINESS := -1
 
@@ -269,8 +269,9 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
-		# A garrisoned unit is not drawn.
-		if HudArmyVocab.is_garrisoned(unit):
+		# A garrisoned unit is not drawn -- unless it is walking to a new station (#983): it defends no camp on the way, so
+		# it is a unit in the field, drawn on the tile it has reached (a container leaves the walk keys 0, so its leaves draw).
+		if HudArmyVocab.is_garrisoned(unit) and not ArmyStation.is_walking(unit):
 			continue
 		var spec := {
 			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN,
@@ -282,7 +283,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_NAME: String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			SPEC_WARRIORS: warriors,
 			SPEC_STRENGTH: ArmyTree.staffing_share(unit),
-			SPEC_READINESS: ArmyTree.readiness([unit]),
+			SPEC_READINESS: ArmyTree.readiness_tier([unit]),
 			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
@@ -301,37 +302,45 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 	for sight_variant in sighted:
 		var sight: Dictionary = sight_variant
 		var id := int(sight.get("unit", 0))
-		var size := int(sight.get("size", 0))
-		peak[id] = maxi(int(peak.get(id, 0)), size)
-		var tile := Vector2i(int(sight.get("x", 0)), int(sight.get("y", 0)))
-		var scouts := String(sight.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS
-		var spec := {
-			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OTHER, SPEC_KIND: KIND_SCOUTS if scouts else KIND_UNIT,
-			SPEC_FACTION: int(sight.get("faction", 0)),
-			SPEC_FUNCTION: style.resolve_function(UnitSymbolIcons.FUNCTION_RECONNAISSANCE) if scouts \
-				else style.function_of(sight),
-			SPEC_MODIFIERS: [] if scouts else style.modifiers_of(sight),
-			SPEC_LEVEL: LEVEL_TEAM if scouts else int(sight.get("level", LEVEL_UNKNOWN)),
-			SPEC_NAME: CAPTION_THEIR_RECON if scouts else String(sight.get("unit_name", "")),
-			SPEC_WARRIORS: size,
-			SPEC_STRENGTH: clampf(float(size) / float(maxi(int(peak[id]), 1)), 0.0, 1.0),
-			SPEC_COMMAND: false, SPEC_BROKEN: false, SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false,
-			SPEC_IN_SIGHT: bool(sight.get("in_sight", true)),
-			SPEC_TURNS_AGO: ArmyTree.turns_ago(sight, turn),
-			SPEC_MILITIA: false, SPEC_SCALE: 1.0, SPEC_BAND: 0,
-		}
-		var prev_x := int(sight.get("prev_x", -1))
-		var prev_y := int(sight.get("prev_y", -1))
-		# An assembling army stands in its camp: it has no heading, so no arrow.
-		if not HudArmyVocab.is_assembling(sight) and prev_x >= 0 and prev_y >= 0 \
-				and Vector2i(prev_x, prev_y) != tile:
-			# An enemy heads the way it came from: its previous tile is behind it, the next one is ahead.
-			spec[SPEC_TARGET_TILE] = tile + (tile - Vector2i(prev_x, prev_y))
-			spec[SPEC_HEADING] = true
-		specs.append(spec)
+		peak[id] = maxi(int(peak.get(id, 0)), HudArmyVocab.sighted_low(sight))
+		specs.append(sighted_spec(sight, turn, int(peak[id])))
 	for party_variant in parties:
 		specs.append(_party_spec(party_variant, sighted_tiles))
 	return specs
+
+## One sighted army's symbol spec (the map's, and the enemy-army card's header): their colour, the diamond, the level
+## mark. `peak` is the biggest LOW bound seen of it, the strength bar's denominator: the low bound only drops when
+## soldiers are lost, whereas the high bound narrows toward the truth as certainty rises (not a loss).
+static func sighted_spec(sight: Dictionary, turn: int, peak: int) -> Dictionary:
+	var id := int(sight.get("unit", 0))
+	var size := HudArmyVocab.sighted_high(sight)
+	var floor_size := HudArmyVocab.sighted_low(sight)
+	var tile := Vector2i(int(sight.get("x", 0)), int(sight.get("y", 0)))
+	var scouts := String(sight.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS
+	var spec := {
+		SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OTHER, SPEC_KIND: KIND_SCOUTS if scouts else KIND_UNIT,
+		SPEC_FACTION: int(sight.get("faction", 0)),
+		SPEC_FUNCTION: style.resolve_function(UnitSymbolIcons.FUNCTION_RECONNAISSANCE) if scouts \
+			else style.function_of(sight),
+		SPEC_MODIFIERS: [] if scouts else style.modifiers_of(sight),
+		SPEC_LEVEL: LEVEL_TEAM if scouts else int(sight.get("level", LEVEL_UNKNOWN)),
+		SPEC_NAME: CAPTION_THEIR_RECON if scouts else String(sight.get("unit_name", "")),
+		SPEC_WARRIORS: size,
+		SPEC_STRENGTH: clampf(float(floor_size) / float(maxi(peak, 1)), 0.0, 1.0),
+		SPEC_COMMAND: false, SPEC_BROKEN: false, SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false,
+		SPEC_IN_SIGHT: bool(sight.get("in_sight", true)),
+		SPEC_TURNS_AGO: ArmyTree.turns_ago(sight, turn),
+		SPEC_MILITIA: false, SPEC_SCALE: 1.0, SPEC_BAND: 0,
+	}
+	var prev_x := int(sight.get("prev_x", -1))
+	var prev_y := int(sight.get("prev_y", -1))
+	# An assembling army stands in its camp: it has no heading, so no arrow.
+	if not HudArmyVocab.is_assembling(sight) and prev_x >= 0 and prev_y >= 0 \
+			and Vector2i(prev_x, prev_y) != tile:
+		# An enemy heads the way it came from: its previous tile is behind it, the next one is ahead.
+		spec[SPEC_TARGET_TILE] = tile + (tile - Vector2i(prev_x, prev_y))
+		spec[SPEC_HEADING] = true
+	return spec
 
 ## An own scout party's symbol: reconnaissance, team mark, an arrow toward the army it follows.
 static func _party_spec(party: Dictionary, sighted_tiles: Dictionary) -> Dictionary:
@@ -387,6 +396,9 @@ static func sighted_symbol_tiles(sighted: Array) -> Dictionary:
 static func _own_target_tile(unit: Dictionary, status: String, band: int, band_tiles: Dictionary,
 		sighted_tiles: Dictionary) -> Vector2i:
 	var none := Vector2i(-1, -1)
+	# A unit walking to a new station heads for that band's tile.
+	if ArmyStation.is_walking(unit):
+		return band_tiles.get(int(unit.get(HudArmyVocab.UNIT_WALKING_TO_KEY, 0)), none)
 	if status == HudArmyVocab.STATUS_RETURNING:
 		return band_tiles.get(band, none)
 	if status != HudArmyVocab.STATUS_MARCHING:

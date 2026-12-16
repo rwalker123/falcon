@@ -613,6 +613,10 @@ func set_turn(turn: int) -> void:
 		return
 	_refresh_face_text()
 
+## The orb disc's rect in canvas coordinates, for anything that sits beside the orb (the battle caption chip).
+func orb_rect() -> Rect2:
+	return _orb_area.get_global_rect() if _orb_area != null else get_global_rect()
+
 ## Open the popover programmatically (used by the ui_preview harness).
 func open_popover() -> void:
 	if not _popover_open:

@@ -198,7 +198,7 @@ func _battle_panel_defending() -> void:
 		_group_text(panel, "army") == "Army" and _group_text(panel, "militia") == "Militia")
 	h._assert_hud("war: the field box names the attacking unit and its count",
 		_side_name(panel, "Them") == BattleFx.RIVAL_UNIT_NAME
-		and (panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label).text == "10 fighting")
+		and (panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label).text.begins_with("10 fighting · strength "))
 	h._assert_hud("war: orders on my army, NONE on the attacking unit",
 		panel.find_child("Order_army_hold", true, false) != null
 		and panel.find_child("Orders_unit_900", true, false) == null

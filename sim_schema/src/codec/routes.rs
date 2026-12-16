@@ -17,9 +17,9 @@ fn create_routes<'a>(
     let offsets: Vec<_> = routes
         .iter()
         .map(|route| {
-            let rung = builder.create_string(&route.rung);
+            let rung = builder.shared_string(&route.rung);
             // Why the pool is stuck on this tile — `""` when it is not stuck at all.
-            let build_blocked_reason = builder.create_string(&route.build_blocked_reason);
+            let build_blocked_reason = builder.shared_string(&route.build_blocked_reason);
             let build_toe = create_build_toe(builder, &route.build_toe);
             fb::RouteState::create(
                 builder,
@@ -65,14 +65,14 @@ fn create_tile_improvements<'a>(
     let offsets: Vec<_> = improvements
         .iter()
         .map(|improvement| {
-            let branch = builder.create_string(&improvement.branch);
-            let current_rung = builder.create_string(&improvement.current_rung);
-            let build_destination_rung = builder.create_string(&improvement.build_destination_rung);
+            let branch = builder.shared_string(&improvement.branch);
+            let current_rung = builder.shared_string(&improvement.current_rung);
+            let build_destination_rung = builder.shared_string(&improvement.build_destination_rung);
             let leg_offsets: Vec<_> = improvement
                 .build_legs
                 .iter()
                 .map(|leg: &BuildLegState| {
-                    let rung = builder.create_string(&leg.rung);
+                    let rung = builder.shared_string(&leg.rung);
                     fb::BuildLegState::create(
                         builder,
                         &fb::BuildLegStateArgs {
@@ -84,7 +84,7 @@ fn create_tile_improvements<'a>(
                 })
                 .collect();
             let build_legs = builder.create_vector(&leg_offsets);
-            let build_blocked_reason = builder.create_string(&improvement.build_blocked_reason);
+            let build_blocked_reason = builder.shared_string(&improvement.build_blocked_reason);
             let upkeep_toe = create_upkeep_toe(builder, &improvement.upkeep_toe);
             let build_toe = create_build_toe(builder, &improvement.build_toe);
             fb::TileImprovementState::create(

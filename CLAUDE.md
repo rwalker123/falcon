@@ -150,6 +150,10 @@ human owns the merge. Violating the rules below has cost real work.
   `git rev-parse --show-toplevel` to confirm you are committing from the worktree you meant.
 
 ## PR Expectations for Agents
+- **Open every PR as a draft** (`gh pr create --draft`). CI skips drafts entirely, so the
+  commits a PR collects while it is worked cost nothing. The `review-pr` skill marks the PR
+  ready once its fixes are pushed, and that starts the one full CI run (build, tests,
+  ai-bench); a later push to the ready PR cancels the run before it.
 - Mention in summaries which document(s) were touched and why
 - Update the player manual or declare `Player manual: no change — <why>` in the PR body (CI checks it)
 - Verify narrative additions remain consistent with implementation notes

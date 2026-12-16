@@ -61,7 +61,7 @@ func _battle(camp: int) -> void:
 	var them_name := panel.find_child("Them", true, false).find_child("SideName", true, false) as Label
 	var them_mix := panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label
 	h._assert_hud("battle: the field box names the attacker and its count",
-		them_name != null and them_name.text == "Wolf" and them_mix != null and them_mix.text == "9 fighting")
+		them_name != null and them_name.text == "Wolf" and them_mix != null and them_mix.text == "9 fighting · strength %d" % BattleFx.PACK_STRENGTH)
 	h._assert_hud("battle: the header line and the holding labels are gone",
 		panel.find_child("AttackerLine", true, false) == null and panel.find_child("HoldLabel", true, false) == null)
 	for kind in [HudBattleVocab.GROUP_ARMY, HudBattleVocab.GROUP_MILITIA, HudBattleVocab.GROUP_PACK]:

@@ -94,6 +94,7 @@ const BATTLE_PURSUE_MESSAGE_OFF := "Pursuit called off."
 
 const MILITIA_CARD_TITLE := "Militia"
 const MILITIA_CARD_HINT := "Workers who take up weapons when the camp is attacked."
+const MILITIA_COUNT_TOOLTIP := "How many of the band's working people answer the call when the camp is attacked."
 const MILITIA_SHORT_FORMAT := "⚠ %d short of weapons"
 const MILITIA_SHORT_TOOLTIP := "Those without a weapon stay out of the fight. Press to see what the militia carries."
 const MILITIA_LEVIED_FORMAT := "%d of %s's people serve as soldiers, levied by %s."
@@ -155,8 +156,6 @@ const WAR_PARTY_MAX_KEY := "war_party_max"
 const SPARE_WORKERS_KEY := "spare_workers"
 const WAR_PARTY_SPIN_WIDTH := 84.0
 const MILITIA_POPOVER_WIDTH := 360.0
-const GUARD_LINE_FORMAT := "%s · %s"
-const GUARD_LINE_WANT_FORMAT := "%s · %d of %d soldiers"
 const GUARD_LINE_LINK := "Order of battle →"
 const GUARD_LINE_TOOLTIP := "The guard's units, orders and equipment."
 
@@ -252,13 +251,13 @@ const GROUP_LABELS := {GROUP_ARMY: "Army", GROUP_MILITIA: "Militia", GROUP_PACK:
 const GROUP_LABELS_THEIRS := {GROUP_ARMY: "Their army", GROUP_MILITIA: "Their militia"}
 const ORDER_LABELS := {ORDER_HOLD: "Hold", ORDER_REGROUP: "Regroup", ORDER_RETREAT: "Retreat"}
 const ORDER_TOOLTIPS := {
-	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_HOLD: "Stand and fight.",
 	ORDER_REGROUP: "Fall back and take fewer blows.",
 	ORDER_RETREAT: "Give up the camp. The attackers take it.",
 }
 ## A unit has no camp to give up: Retreat pulls just that unit out and sends it home.
 const ORDER_TOOLTIPS_UNIT := {
-	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_HOLD: "Stand and fight.",
 	ORDER_REGROUP: "Fall back and take fewer blows.",
 	ORDER_RETREAT: "Pull this unit out of the fight and send it home.",
 }
@@ -307,6 +306,8 @@ const BATTLE_TITLE := "BATTLE AT THE CAMP"
 ## A battle against a people's camp is titled by the camp, whoever marched.
 const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
 const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
+## The sim's per-group `strength` (soldiers times their Readiness-weighted Strength), summed into a side's strength in the field box.
+const GROUP_STRENGTH_KEY := "strength"
 ## Retired as the row's label ("Holding", `HudCampStoryVocab.BATTLE_HOLDING`); kept for the tooltip-free callers.
 const BATTLE_WHERE_FRONT := "Holding"
 const BATTLE_WHERE_TOOLTIP := "Where this group stands. In the brawl everyone holds the front."
@@ -384,3 +385,30 @@ static func unit_of_key(key: String) -> int:
 
 static func is_unit_key(key: String) -> bool:
 	return key.begins_with(UNIT_GROUP_KEY_PREFIX)
+
+# ---- THE TRIBE PAGE'S GUARD AND DEFENCE BOXES (#980) ---------------------------------------------------------
+const GUARD_HEAD := "Guard"
+const DEFENCE_HEAD := "Defence"
+const DEFENCE_CAMPS_FORMAT := "%d camps"
+const DEFENCE_CAMPS_ONE := "1 camp"
+const DEFENCE_WARDS_FORMAT := "%d wards"
+const DEFENCE_WARDS_ONE := "1 ward"
+const GUARD_BOX_TIP_TRIBE := "The tribe's full-time soldiers, levied from every band."
+const GUARD_BOX_TIP_CITY := "The city's full-time soldiers, levied from every ward."
+const GUARD_SOLDIERS_WANT_FORMAT := "%d of %d soldiers"
+const GUARD_WHERE_SEPARATOR := " · "
+const GUARD_AT_FORMAT := "at %s"
+const GUARD_SERVE_FORMAT := "%d of %d workers serve in the guard"
+const GUARD_SERVE_ONE_FORMAT := "1 of %d workers serves in the guard"
+const DEFENCE_KEY_SOLDIERS := "soldiers"
+const DEFENCE_KEY_MILITIA := "militia"
+const DEFENCE_KEY_UNARMED := "militia without weapons"
+const DEFENCE_NO_SOLDIERS := "no soldiers"
+const DEFENCE_ON_THE_WAY_FORMAT := "%s on the way · %s"
+## The cohort's fighting soldiers standing in its camp, whatever their home band (issue #983).
+const STATIONED_SOLDIERS_KEY := "stationed_soldiers"
+const DEFENCE_GUARD_AWAY := "guard away"
+const DEFENCE_MILITIA_FORMAT := "%d militia"
+const DEFENCE_MILITIA_ARMED_FORMAT := "%d of %d militia armed"
+const DEFENCE_TIP_HELD_FORMAT := "%s is held by %d soldiers of the guard and %d militia."
+const DEFENCE_TIP_ALONE_FORMAT := "%s has no soldiers. Its %d militia defend it alone."

@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 73
+const EXPECTED_CHECKPOINTS := 79
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -30,6 +30,7 @@ func run(harness) -> void:
 	await _city(oob)
 	await _soldiers_want(oob)
 	await _nation(oob)
+	await _unit_header(oob)
 	_assert_command_lines()
 	oob.close()
 	h._hud.update_army([])
@@ -77,7 +78,7 @@ func _tribe_ten(oob) -> void:
 		and _figure(tab, HudArmyVocab.FIGURE_LEARNED) == "Squad")
 	h._assert_hud("oob tab: one row for the one army, and no problem lines",
 		tab.find_child(HudArmyVocab.ARMY_ROW_NODE_FORMAT % ArmyFx.BAND_UNIT, true, false) != null
-		and tab.find_child(HudArmyVocab.PROBLEM_LINES_NAME, true, false) == null)
+		and tab.find_children("ArmyProblem_*", "RichTextLabel", true, false).is_empty())
 	h._assert_hud("oob tab: the view is not open", not oob.is_open())
 	(tab.find_child(HudArmyVocab.OPEN_VIEW_NAME, true, false) as Button).pressed.emit()
 	_drop_tab()
@@ -163,8 +164,8 @@ func _soldiers_want(oob) -> void:
 	var bar = box.find_child("TroopBar", true, false)
 	var tip_before: String = bar.tooltip_text
 	var shares_before := [bar.stand, bar.fallen, bar.wounded]
-	h._assert_hud("oob soldiers: the bar's tooltip says it started with 14 (10 standing + 4 fallen), not the want (got '%s')" % tip_before,
-		tip_before == "Ashfell Squad started with 14. Blue still standing, red fallen in its last battle (10 standing, 4 fallen). The white tick is where it breaks.")
+	h._assert_hud("oob soldiers: the bar's tooltip says 14 soldiers last battle (10 standing + 4 fallen), not the want (got '%s')" % tip_before,
+		tip_before == "Ashfell Squad: 14 soldiers last battle. Blue still standing, red fallen (10 standing, 4 fallen). The white tick is where it breaks.")
 	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()
@@ -206,9 +207,20 @@ func _city(oob) -> void:
 	h._assert_hud("oob tab: the city reads 46 soldiers, 1 Squad marching, Hundred learned",
 		_figure(tab, HudArmyVocab.FIGURE_SOLDIERS) == "46" and _figure(tab, HudArmyVocab.FIGURE_MARCHING) == "1"
 		and _figure(tab, HudArmyVocab.FIGURE_LEARNED) == "Hundred")
-	var cap_tip := "The biggest unit size your people have learned. A tribe's guard grows to a Hundred; a city's to a Ten-thousand."
+	var cap_tip := "The biggest unit size your people have learned. A tribe's guard grows to a Hundred; a city's to a Ten-thousand." \
+		+ HudArmyVocab.LEARNED_LINK_TOOLTIP
 	h._assert_hud("oob tab: the learned figure's hover states each government's cap from the wire (tribe Hundred, city Ten-thousand)",
 		tab.find_child(HudArmyVocab.FIGURE_NODE_FORMAT % HudArmyVocab.FIGURE_LEARNED, true, false).tooltip_text == cap_tip)
+	# The learned figure is a link: a real press on it opens the knowledge screen.
+	var learned_figure: Control = tab.find_child(
+		HudArmyVocab.FIGURE_NODE_FORMAT % HudArmyVocab.FIGURE_LEARNED, true, false)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	learned_figure.gui_input.emit(press)
+	h._assert_hud("oob tab: pressing the learned figure opens the knowledge screen",
+		h._hud.knowledge_panel().is_open())
+	h._hud.close_knowledge_panel()
 	h._assert_hud("oob tab: a people that knows only the Ten still states its caps (the #985 case)",
 		ArmyReport.cap_sentence(ArmyFx.tribe_ten(), ArmyFx.tribe_ten_learning())
 		== "A tribe's guard grows to a Hundred; a city's to a Thousand.")
@@ -375,3 +387,45 @@ func _any_label_contains(root: Node, needle: String) -> bool:
 		if (node as Label).text.find(needle) >= 0:
 			return true
 	return false
+
+## The selected unit's header (#1003): Strength beside soldiers, the Readiness gauge with its word and reasons, and the two
+## amber warnings (Hungry, Near breaking) that never move the gauge. A second, well-fed unit shows neither warning.
+func _unit_header(oob) -> void:
+	var units := ArmyFx.marching()
+	for i in range(units.size()):
+		var unit: Dictionary = units[i]
+		if int(unit["id"]) == 5:
+			# The marching squad is out of food (`in_supply` false) and near breaking, half-fit, wounded and tired.
+			unit["food_turns"] = 0
+			unit["in_supply"] = false
+			units[i] = ArmyFx.readied(unit, 0.55, "worn", 3, 0.2, true)
+	h._hud.update_army(units)
+	h._hud.update_army_learning(ArmyFx.learning())
+	oob.open_view(5)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("oob header: Strength sits beside the soldiers (got '%s')" % _text_of(view, HudArmyVocab.STRENGTH_NAME),
+		_text_of(view, "SoldiersCount") == "8" and _text_of(view, HudArmyVocab.STRENGTH_NAME) == "· 24 strength")
+	var block := view.find_child(HudArmyVocab.READINESS_NAME, true, false)
+	h._assert_hud("oob header: Readiness reads Worn with 6 of 10 pips lit and its reasons as chips",
+		block != null and _text_of(block, "Word") == "Worn" and (block.find_child("Gauge", true, false)).lit == 6
+		and _chip_texts(block, "Chip") == ["3 wounded", "Tired"])
+	h._assert_hud("oob header: the amber warnings Hungry and Near breaking sit beside the reasons",
+		_chip_texts(block, "Warning") == ["Hungry", "Near breaking"])
+	await h._save("oob_unit_header_warnings")
+	oob.open_view(4)
+	await h._settle()
+	view = oob.view_node()
+	block = view.find_child(HudArmyVocab.READINESS_NAME, true, false)
+	h._assert_hud("oob header: a fed, steady unit shows Fresh and no warnings",
+		_text_of(block, "Word") == "Fresh" and _chip_texts(block, "Warning").is_empty())
+	oob.close()
+	h._hud.update_army([])
+	await h._settle()
+
+## The text of every chip of one kind (`Chip` = a reason, `Warning` = an amber warning) under a Readiness block.
+func _chip_texts(root: Node, kind: String) -> Array:
+	var out: Array = []
+	for chip in root.find_children(kind + "_*", "PanelContainer", true, false):
+		out.append(((chip as Node).find_child("Text", true, false) as Label).text)
+	return out

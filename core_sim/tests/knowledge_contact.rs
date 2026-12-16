@@ -123,6 +123,13 @@ fn a_people_learns_by_watching_what_a_tied_people_knows_and_the_frame_names_them
         scalar_from_f32(want),
         "HOME's ledger rises by exactly tie × watching × observability / lesson_cost"
     );
+    // **CONTACT IS NOT PRACTICE**: the credit above rode the ledger and the contact wire list, and
+    // never the practice record the knowledge screen's Pace line reads (`knowledge_practice`).
+    let practice = app
+        .world
+        .resource::<core_sim::knowledge_practice::KnowledgePracticeThisTurn>();
+    assert_eq!(practice.credit(HOME, penning), 0.0);
+    assert_eq!(practice.practitioners(HOME, penning), 0);
 
     // ---- the wire: the encoded envelope, the accessor chain a client uses -------------------
     use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;

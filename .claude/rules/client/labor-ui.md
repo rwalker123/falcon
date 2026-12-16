@@ -6828,11 +6828,9 @@ site's keeping tools follow from its rung.
   `WORK_INSPECT_KITS` were already nouns and are reused unchanged — the former is also the CRAFTING
   panel's bench-link face, which is why it stays a shared const.
 
-⛔ **A LATER CHANGE MUST NOT PUT AN INSPECTOR TERM BACK**, and it is asserted rather than asked for:
-`band_panel_preview._assert_zone_budget_has_no_inspector_term` calls `_work_board_capacity` once per
-picker state and requires every answer to be identical, paired with the rendered row count not moving
-and being non-zero. Sabotage-verified — with the retired terms restored it fails at `rows
-[2, 1, 1, 1]`.
+⛔ **A LATER CHANGE MUST NOT PUT AN INSPECTOR TERM BACK**, and it is asserted rather than asked for: the
+work zone's block heights must be identical for every picker state, paired with the rendered row count not
+moving and being non-zero (`harness-band-panel.md` → "The inspector DIALOG's matrix").
 
 ## The work row carries TWO axes — the standing RUNG and the verb in flight
 

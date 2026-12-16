@@ -341,3 +341,68 @@ fn a_far_pack_is_not_kept_at_its_first_meal_and_is_once_it_has_sat_the_threshold
     );
     assert!(storage_progress(&app) > 0.0);
 }
+
+/// The knowledge rows' pace off the ENCODED frame for `FACTION`: `(practicePerTurn, practitioners)`
+/// of the storage row.
+fn storage_pace_on_the_wire(app: &mut App) -> (f32, u32) {
+    use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+    app.world.insert_resource(core_sim::ViewerFaction(FACTION));
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let row = envelope
+        .payload_as_snapshot()
+        .expect("a snapshot payload")
+        .subsistence()
+        .and_then(|section| section.intensificationKnowledge())
+        .expect("the viewer's people has begun learning, so its row is published")
+        .iter()
+        .find(|row| row.faction() == FACTION.0)
+        .and_then(|row| row.knowledges())
+        .and_then(|rows| {
+            rows.iter()
+                .find(|row| row.knowledgeId() == Some(STORAGE_KNOWLEDGE))
+        })
+        .expect("the storage row is on the roster");
+    (row.practicePerTurn(), row.practitioners())
+}
+
+/// **ROT'S PRACTICE LANDS IN THE TURN'S PRACTICE RECORD WITH ITS BAND, and reaches the wire.** The
+/// ladder-site half of `knowledge_practice`: the record holds exactly what the ledger was credited
+/// this turn, names the one band that rotted the surplus, and the knowledge row publishes both. The
+/// turn clear then empties it, so the pace is the last turn's and never an accumulation.
+#[test]
+fn rot_lands_in_the_practice_record_with_its_band_and_on_the_wire() {
+    use core_sim::knowledge_practice::{clear_practice_record, KnowledgePracticeThisTurn};
+
+    let (mut app, band) = world();
+    stock_a_lot_about_to_expire(&mut app, band, SURPLUS);
+    app.world.run_system_once(clear_practice_record);
+    meal_then_rot(&mut app);
+
+    let credited = storage_progress(&app);
+    assert!(credited > 0.0, "liveness: the surplus taught storage");
+    {
+        let record = app.world.resource::<KnowledgePracticeThisTurn>();
+        assert!(
+            (record.credit(FACTION, STORAGE_DISCOVERY_ID) - credited).abs() < EPSILON,
+            "the record holds what the ledger was credited"
+        );
+        assert_eq!(record.practitioners(FACTION, STORAGE_DISCOVERY_ID), 1);
+    }
+    let (pace, practitioners) = storage_pace_on_the_wire(&mut app);
+    assert!((pace - credited).abs() < EPSILON, "wire pace {pace}");
+    assert_eq!(practitioners, 1);
+
+    // The next turn opens an empty record: a turn nobody practiced reads no pace.
+    app.world.run_system_once(clear_practice_record);
+    let record = app.world.resource::<KnowledgePracticeThisTurn>();
+    assert_eq!(record.credit(FACTION, STORAGE_DISCOVERY_ID), 0.0);
+    assert_eq!(record.practitioners(FACTION, STORAGE_DISCOVERY_ID), 0);
+}

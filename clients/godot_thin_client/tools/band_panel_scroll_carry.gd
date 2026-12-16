@@ -14,6 +14,9 @@ extends RefCounted
 
 const TRADE_TAB := preload("res://tools/band_panel_trade_tab.gd")
 
+## The page's ONE scroll: the panel owns it, whichever tab is up and whichever dock, so every case below scrolls this node.
+const PAGE_SCROLL_NAME := "PageScroll"
+
 ## The frames checked after the re-render: the first one is the frame that used to flash.
 const FRAMES_AFTER_TURN := 3
 ## The list must really scroll, and the player must really be somewhere other than the top, or the
@@ -22,6 +25,8 @@ const MIN_SCROLL_RANGE := 120.0
 const MIN_BEFORE_OFFSET := 60
 ## How far down the list the player is, as a fraction of what it can scroll.
 const SCROLL_FRACTION := 0.5
+## The bottom dock's canvas: wide enough for the wide shell, so the page scrolls SIDEWAYS.
+const BOTTOM_DOCK_CANVAS := Vector2i(1920, 900)
 ## Per-case fixture sizes.
 const PARTY_COUNT := 24
 const PARTY_ENTITY_BASE := 1100
@@ -29,9 +34,6 @@ const TIE_COUNT := 40
 const TIE_ENTITY_BASE := 1300
 const HISTORY_ROWS := 40
 const BAND_ZONE_PAGE_CANVAS := Vector2i(1500, 310)
-## The band's own Band zone page, a shade shorter than the canvas it was authored on (the Militia card's controls went to the
-## Scouting card's sizes and took ~10px out of the zone), so its range stays above `MIN_SCROLL_RANGE`.
-const BAND_PAGE_CANVAS := Vector2i(1500, 290)
 const NARROW_CANVAS := Vector2i(1500, 900)
 const SHORT_CANVAS := Vector2i(1500, 480)
 const BAND_ENTITY := 904
@@ -54,8 +56,8 @@ func run(harness) -> void:
 	var many := [h._many_sources_band_fixture()]
 	h._push_bands(many)
 	h._panel.set_active_tab(&"work")
-	await _carry("Work sections", HudWorkVocab.WORK_SECTIONS_SCROLL_NAME, many)
-	await _page_change("Work sections", HudWorkVocab.WORK_SECTIONS_SCROLL_NAME, many)
+	await _carry("Work sections", PAGE_SCROLL_NAME, many)
+	await _page_change("Work sections", PAGE_SCROLL_NAME, many)
 	await _roster_page_change()
 
 	# The Band tab only overflows a short box.
@@ -63,12 +65,11 @@ func run(harness) -> void:
 	var band_roster := [h._arrivals_band_fixture()]
 	h._push_bands(band_roster)
 	h._panel.set_active_tab(&"band")
-	h._pin_canvas(BAND_PAGE_CANVAS)
-	await _carry("Band zone", HudWorkVocab.BAND_ZONE_SCROLL_NAME, band_roster)
+	await _carry("Band zone", PAGE_SCROLL_NAME, band_roster)
 	# The faction page's Band zone is shorter than a band's, so a still shorter canvas keeps its range
 	# above the carried offset.
 	h._pin_canvas(BAND_ZONE_PAGE_CANVAS)
-	await _page_change("Band zone", HudWorkVocab.BAND_ZONE_SCROLL_NAME, band_roster)
+	await _page_change("Band zone", PAGE_SCROLL_NAME, band_roster)
 	h._pin_canvas(SHORT_CANVAS)
 	h._pin_canvas(NARROW_CANVAS)
 
@@ -80,7 +81,7 @@ func run(harness) -> void:
 		parties.append(party)
 	h._push_bands(parties)
 	h._panel.set_active_tab(&"parties")
-	await _carry("Parties list", HudWorkVocab.PARTIES_LIST_NAME, parties)
+	await _carry("Parties list", PAGE_SCROLL_NAME, parties)
 	# The second band keeps a run of parties of its own, so the list exists on the page cycled TO.
 	var other_parties: Array = []
 	for i in PARTY_COUNT:
@@ -89,7 +90,7 @@ func run(harness) -> void:
 		party["id"] = "Hunters %d" % (i + 1)
 		party["home_band_entity"] = OTHER_BAND_ENTITY
 		other_parties.append(party)
-	await _page_change("Parties list", HudWorkVocab.PARTIES_LIST_NAME, parties, other_parties)
+	await _page_change("Parties list", PAGE_SCROLL_NAME, parties, other_parties)
 
 	var roster: Array = [h._band_fixture()]
 	h._push_bands(roster)
@@ -101,8 +102,8 @@ func run(harness) -> void:
 			"last_contact_turn": 1, "last_seen_x": 71, "last_seen_y": 18, "last_seen_turn": 1})
 	h._hud.update_connections(ties)
 	h._panel.set_active_tab(&"peoples")
-	await _carry("Peoples roster", HudConnectionsVocab.LIST_NAME, roster)
-	await _page_change("Peoples roster", HudConnectionsVocab.LIST_NAME, roster)
+	await _carry("Peoples roster", PAGE_SCROLL_NAME, roster)
+	await _page_change("Peoples roster", PAGE_SCROLL_NAME, roster)
 	h._hud.update_connections([])
 
 	var trade := TRADE_TAB.new()
@@ -112,7 +113,7 @@ func run(harness) -> void:
 		history.append(trade._wide_history()[i % trade._wide_history().size()].duplicate(true))
 	h._hud.update_trade_history(history)
 	h._panel.set_active_tab(&"trade")
-	await _carry("Trade tab", TradeZoneController.TAB_SCROLL_NAME, roster)
+	await _carry("Trade tab", PAGE_SCROLL_NAME, roster)
 	# ...and the second band deals too, so the Trade tab exists on the page cycled TO.
 	var other_history: Array = []
 	for row in history:
@@ -120,10 +121,49 @@ func run(harness) -> void:
 		dealing["own_band"] = OTHER_BAND_ENTITY + h.FIXTURE_BAND_ID_OFFSET
 		other_history.append(dealing)
 	h._hud.update_trade_history(history + other_history)
-	await _page_change("Trade tab", TradeZoneController.TAB_SCROLL_NAME, roster)
+	await _page_change("Trade tab", PAGE_SCROLL_NAME, roster)
 	h._hud.update_trade_history([])
 	h._push_bands([h._band_fixture()])
 	h._panel.set_active_tab(&"work")
+	await h._settle()
+	await _bottom_dock_carry()
+
+## **THE BOTTOM DOCK'S PAGE SCROLLS SIDEWAYS AND KEEPS ITS PLACE THE SAME WAY**: one horizontal offset per page, carried across
+## the per-turn re-render and reset by a page change.
+func _bottom_dock_carry() -> void:
+	h._pin_canvas(BOTTOM_DOCK_CANVAS)
+	h._panel.set_dock(SIDE_BOTTOM)
+	var many := [h._many_sources_band_fixture()]
+	h._push_bands(many)
+	await h._settle()
+	var scroll := _find(h._panel, PAGE_SCROLL_NAME)
+	if scroll == null:
+		h._fail("bottom dock page: no page scroll on screen")
+		return
+	var bar := scroll.get_h_scroll_bar()
+	var scrollable := bar.max_value - bar.page
+	h._assert_band_panel("bottom dock page: PRECONDITION - the page really scrolls sideways (%.0f px of range)" % scrollable,
+		scrollable >= MIN_SCROLL_RANGE)
+	scroll.scroll_horizontal = int(scrollable * SCROLL_FRACTION)
+	await h._settle()
+	var before := scroll.scroll_horizontal
+	h._push_bands(many)
+	for frame in FRAMES_AFTER_TURN:
+		await RenderingServer.frame_post_draw
+		var now := _find(h._panel, PAGE_SCROLL_NAME)
+		h._assert_band_panel("bottom dock page: drawn frame %d after the turn keeps scroll_horizontal (%d then, %d now)"
+				% [frame + 1, before, now.scroll_horizontal if now != null else -1],
+			now != null and now.scroll_horizontal == before)
+	await h._settle()
+	h._hud.cycle_panel_band(BandCityPanel.CYCLE_PREV)
+	await h._settle()
+	var faction := _find(h._panel, PAGE_SCROLL_NAME)
+	h._assert_band_panel("bottom dock page: another page starts at the left (scroll_horizontal %d)"
+			% (faction.scroll_horizontal if faction != null else -1),
+		faction != null and faction.scroll_horizontal == 0)
+	h._hud.cycle_panel_band(BandCityPanel.CYCLE_NEXT)
+	await h._settle()
+	h._push_bands([h._band_fixture()])
 	await h._settle()
 
 ## One list: scroll it, re-render it the way a turn does, and watch the first drawn frames.
@@ -155,8 +195,6 @@ func _carry(label: String, scroll_name: String, roster: Array) -> void:
 			h._fail("%s: frame %d: the list vanished" % [label, frame + 1])
 			continue
 		var tag := "%s: drawn frame %d after the turn" % [label, frame + 1]
-		h._assert_band_panel("%s - the list was rebuilt (a new node), so the carry is what is under test" % tag,
-			now != scroll)
 		var now_content := now.get_child(0) as Control
 		h._assert_band_panel("%s - a row sits at the same y (%.1f then, %.1f now)"
 				% [tag, before_y, now_content.global_position.y],
@@ -219,7 +257,7 @@ func _sync_selection_roster(bands: Array) -> void:
 		if not replaced:
 			units.append(band)
 
-## The expanded road roster is the Work tab's second list; it is scrolled on its own.
+## A long road roster lengthens the Work tab's page; the page's one scroll carries it.
 func _roster_page_change() -> void:
 	var roads: Array = []
 	# Both bands keep a long run of roads, so the roster list exists on the page the player cycles TO.
@@ -231,10 +269,7 @@ func _roster_page_change() -> void:
 	h._hud.update_route_rungs(h._road_queue_catalog())
 	h._hud.update_road_network(roads)
 	var band: Dictionary = h._roster_band_fixture(h.ROSTER_ROADWORK_DEMAND)
-	h._hud._bandpanel._roster_expanded = &""
-	h._hud._bandpanel._toggle_roster_expanded(HudConst.LABOR_KIND_ROADWORK)
-	await _page_change("Expanded roster", HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME, [band])
-	h._hud._bandpanel._roster_expanded = &""
+	await _page_change("Long road roster", PAGE_SCROLL_NAME, [band])
 	h._hud.update_road_network([])
 	h._hud.update_route_rungs([])
 	h._push_bands([h._many_sources_band_fixture()])
@@ -274,8 +309,10 @@ func _expect_top(label: String, scroll_name: String, carried: int, must_exist: b
 	if scroll == null:
 		h._assert_band_panel("%s - the list is on that page" % label, not must_exist)
 		return
-	h._assert_band_panel("%s - PRECONDITION - the list could hold the carried place (%.0f px of range, left at %d)"
-			% [label, _range_of(scroll), carried], _range_of(scroll) > carried)
+	# Only where the list is meant to be there: a page that draws no such list (the faction page) is short, so it holds no place.
+	if must_exist:
+		h._assert_band_panel("%s - PRECONDITION - the list could hold the carried place (%.0f px of range, left at %d)"
+				% [label, _range_of(scroll), carried], _range_of(scroll) > carried)
 	h._assert_band_panel("%s - starts at the top (scroll_vertical %d)" % [label, scroll.scroll_vertical],
 		scroll.scroll_vertical == 0)
 

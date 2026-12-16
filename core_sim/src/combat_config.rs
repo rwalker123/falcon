@@ -136,6 +136,32 @@ pub struct WarConfig {
     pub conquest_grievance: f32,
     /// Share of a march's warriors that desert each turn it has no food. In `[0, 1]`.
     pub starving_desertion_share: f32,
+    /// Certainty a people gains of an enemy army per turn it is in sight at distance 1 (`army::sighting`).
+    /// In `[0, 1]`.
+    pub intel_gain_per_turn: f32,
+    /// Each hex of distance beyond 1 multiplies the certainty gain by this. In `[0, 1]`.
+    pub intel_gain_falloff: f32,
+    /// Share of an army's size the published count range spans on each side at certainty 0.
+    /// Finite, `>= 0`.
+    pub intel_count_spread: f32,
+    /// Hexes within which the nearest eye reads an army's weapons.
+    pub intel_weapons_tiles: u32,
+    /// Hexes within which the nearest eye reads an army's wounded.
+    pub intel_wounded_tiles: u32,
+    /// Sweeps a recon party must have followed an army before its stance is known.
+    pub intel_stance_follow_turns: u32,
+    /// Sweeps a recon party must have followed an army before its front order is known.
+    pub intel_front_follow_turns: u32,
+    /// Sweeps a recon party must have followed an army before its pursuit is known.
+    pub intel_pursuit_follow_turns: u32,
+    /// Readiness at or above which an army reads `fresh`. In `[0, 1]`, `>= readiness_worn_at`.
+    pub readiness_fresh_at: f32,
+    /// Readiness at or above which an army reads `worn` (below it, `battered`). In `[0, 1]`.
+    pub readiness_worn_at: f32,
+    /// Morale under which a unit in a battle is flagged `near_breaking`. In `[0, 1]`.
+    pub near_breaking_morale: f32,
+    /// Certainty at which a viewer makes a sighted unit out and learns its chain of command. In `[0, 1]`.
+    pub intel_units_certainty: f32,
 }
 
 impl WarConfig {
@@ -193,6 +219,24 @@ impl WarConfig {
             true,
         )?;
         require_non_negative_finite("war.captives_per_warrior", self.captives_per_warrior)?;
+        require_unit_range("war.intel_gain_per_turn", self.intel_gain_per_turn, true)?;
+        require_unit_range("war.intel_gain_falloff", self.intel_gain_falloff, true)?;
+        require_non_negative_finite("war.intel_count_spread", self.intel_count_spread)?;
+        require_unit_range("war.readiness_fresh_at", self.readiness_fresh_at, true)?;
+        require_unit_range("war.readiness_worn_at", self.readiness_worn_at, true)?;
+        if self.readiness_worn_at > self.readiness_fresh_at {
+            return Err(CombatConfigError::Invalid {
+                field: "war.readiness_worn_at",
+                constraint: "be at most war.readiness_fresh_at".to_string(),
+                value: self.readiness_worn_at.to_string(),
+            });
+        }
+        require_unit_range("war.near_breaking_morale", self.near_breaking_morale, true)?;
+        require_unit_range(
+            "war.intel_units_certainty",
+            self.intel_units_certainty,
+            true,
+        )?;
         require_unit_range("war.raze_burn_share", self.raze_burn_share, true)?;
         require_unit_range("war.conquest_grievance", self.conquest_grievance, true)?;
         require_unit_range(
@@ -625,6 +669,34 @@ mod tests {
         assert_eq!(config.wound_recovery_rate, 0.2);
         assert_eq!(config.hunt_injury_damage_per_animal, 0.15);
         assert_eq!(config.forecast_range_sigmas, 2.0);
+    }
+
+    /// The fresh / worn cuts must keep their order, or no army could read `worn`.
+    #[test]
+    fn validate_rejects_a_worn_cut_above_the_fresh_cut() {
+        let mut config = CombatConfig::builtin().as_ref().clone();
+        config.war.readiness_worn_at = 0.9;
+        config.war.readiness_fresh_at = 0.8;
+        assert!(matches!(
+            config.validate(),
+            Err(CombatConfigError::Invalid {
+                field: "war.readiness_worn_at",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn validate_rejects_a_force_card_lever_outside_zero_to_one() {
+        for set in [
+            (|c: &mut CombatConfig| c.war.near_breaking_morale = 1.5) as fn(&mut CombatConfig),
+            |c| c.war.intel_units_certainty = -0.1,
+            |c| c.war.readiness_fresh_at = 2.0,
+        ] {
+            let mut config = CombatConfig::builtin().as_ref().clone();
+            set(&mut config);
+            assert!(config.validate().is_err());
+        }
     }
 
     /// A zero-width range would report the point estimate as a certainty — the exact promise the

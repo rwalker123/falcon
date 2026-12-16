@@ -12,77 +12,29 @@ paths:
 # Band readouts — demographics, food, morale, wellbeing, tile facts
 
 
-## THE SHORT BAND-ZONE TIER MERGES ROWS RATHER THAN DROPPING THEM
+## THE BAND ZONE'S VITALS ARE ONE ROW EACH
 
-A horizontal (T/B) dock's band zone is height-capped and **CLIPS** rather than scrolling, while having
-a whole screen of width. `BandDetailLines.unit_summary_lines`' `compact` flag is that tier saying so,
-and it now buys three rows in three different ways — the differences are the rule:
+The band zone has no density tier: Food, Fodder, Upkeep, Morale, Beliefs and Growth are each their own
+row at every dock, because the page flows (see `band-city-panel.md` → "One page, one scroll") rather
+than a height-capped box deleting or merging rows. `BandDetailLines.unit_summary_lines` takes no
+height flag. The `Upkeep:` standing bill is a row of its own because a standing bill in goods is stated
+nowhere else on this panel; a spent kit is stated by the crafting panel's ledger and by the event
+dock's `kit_life` seams.
 
-| row | what the SHORT tier does | why |
-|---|---|---|
-| `Fodder` | **MERGED** onto Food as a fodder clause | that larder has no other home in the client |
-| `Growth` | **MERGED** onto Morale as a clause | the fertility breakdown has no other home either |
-| `Upkeep` | **KEPT, at every tier** | a standing bill in goods is stated nowhere else on this panel |
-
-**A fourth row, `Trade`, was the one this tier DROPPED**, on the reasoning that its rate was still
-stated by the WORK zone's head — the whole reason a drop was affordable there and nowhere else. Arc
-#527 retired the account and the row with it, so the tier drops nothing today; the rule survives it,
-and a future row with another home on the panel is the one that yields.
-
-**A THIRD ROW IS WHAT FORCED THE THIRD MERGE, AND IT IS NOT THE ROW IT WAS.** The band zone was
-measured at 299 of its 300px box, so one more 26px vitals row put it 25px over in 13 states, and
-dropping a row was not available: `Trade` was already the one this tier dropped (and has since been
-retired outright). The row that could not be dropped was `Gear` when the merge was made; that row is
-retired now and the `Upkeep:` standing bill took its height, so the arithmetic is unchanged and the
-un-droppable row is the material bill — see "The `Gear` row is retired from BOTH pages" at the foot
-of this file. A spent kit is stated by the crafting panel's ledger and by the event dock's `kit_life`
-seams; a band's standing bill in goods has no second home.
-
-**Morale and Growth are the right pair to join.** Both are player-band health scalars, both already
-carry disclosure carets, and they read naturally together.
-
-**BOTH `[url]` METAS SURVIVE, which is why a merge beats a drop.** The vitals block is ONE
-`RichTextLabel`, so a row is a line and merging two is joining two strings: the Growth clause carries
-the identical clickable run a standalone row wears (`DetailFormat.inline_disclosure_label`, which
-delegates to the same `_key_cell`), on the same label — so both popovers keep working. The clause
-carries its OWN tint rather than inheriting the morale value cell's, exactly as the fodder clause does.
-
-**The carets have to be read from the CONTROLLER, not from the context, and that is a real trap.**
-Every other disclosure is drawn by `detail_bbcode` from a context this producer fills on its LAST
-line, so a clause built mid-producer sees an empty `disclosures` and silently falls back to the plain
-word — losing the caret and the click with it (measured: the merged line rendered `Growth 188%`).
-`_band_growth_clause` assigns `ctx.disclosures = _disclosures.state()` before building the run.
-
-### The width trap, and what pays for it
-
-The vitals label is `AUTOWRAP_WORD`. **A merged line that does not fit WRAPS, and costs back the very
-row the merge saved** — a fix that measures as no fix, with nothing failing: a wrapped line still sits
-inside the zone rect, so the bounds assertion passes and the frame is silently one row taller. So:
-
-- **the morale CAUSE clause is dropped at SHORT.** `— harsh terrain (Karst Cavern Mouth)` is the
-  longest run this row can carry; with it the merged line measures 500px in a 380px column and the
-  zone goes 22px over. The trend GLYPH stays, so the row still says morale is falling, and the cause is
-  recoverable from the popover this row's own caret opens.
-- **Growth drops its `of normal` anchor at SHORT** (`DetailFormat.GROWTH_VALUE_SHORT_FORMAT`). The
-  anchor is what makes a standalone `150%` legible; beside a `%` morale reading on the same line the
-  bare percentage is unambiguous, and the disclosure restates the factors in full.
-
-Measured after: the merged Morale+Growth run is **251px of a 380px column** and the zone's worst case
-is back to **299px of its 300px box**. `band_panel_preview._assert_merged_morale_growth_fits` is what
-holds that — the Food row's twin, and the only assertion that can see a wrap.
-
-**TALL and COMPACT keep both rows and the cause clause**, asserted by
-`_assert_growth_row_not_merged` at each: structurally, off the BBCode, since `detail_bbcode` opens
-every row with `[cell]` and a merged clause is preceded by the clause separator instead
-(`DetailFormat.DISCLOSURE_URL_OPEN` is that needle). The COMPACT probe is PNG-less — the tier needs a
-435-515px canvas and this band's COMPACT content overruns that box by ~143px whatever the vitals do,
-which is a property of the tier and not of the merge.
+**The carets have to be read from the CONTROLLER, not from the context, wherever a run is built before
+`detail_bbcode` draws it.** Every disclosure is drawn by `detail_bbcode` from a context this producer
+fills on its LAST line, so a run built mid-producer sees an empty `disclosures` and silently falls back
+to the plain word, losing the caret and the click with it.
 
 ## Key scripts
 
 | Script | Purpose |
 |--------|---------|
-| `ui/hud/BandDetailLines.gd` | `RefCounted` producer (HUD decomposition, `docs/plan_hud_decomposition.md`) owning the **STATEFUL band/party detail-line producers** — the rows a BAND or a PARTY shows in whichever detail surface hosts it: `unit_summary_lines(unit, terrain_label, ctx, compact, with_position)` (Food · Fodder — on EVERY player band, live or dormant — · **Upkeep**, the standing MATERIAL bill, on a band that holds something which eats a good and NOWHERE else · Morale · Growth · Position, registering the Food/Morale/Growth disclosures through `DisclosureController` as it emits them; the **Trade** row and its disclosure were retired with the account by arc #527) and `expedition_summary_lines(unit, ctx)` (Mission · Target + its live `(x, y)` · Phase · Carried/Provisions · Collapse · Position — this producer's output lands in a `clip_contents` strip capped at ~300px; see `band-city-panel.md` → "The parties strip's lines"), plus the private row builders `_band_food_line` / **`_band_material_upkeep_line`** (the good in the WORST state and its runway, registering a fifth `Upkeep` disclosure whose popover states every good — see "THE STANDING MATERIAL BILL" at the foot of this file; **`_band_kit_line` and its `Gear` row are RETIRED** with `BAND_KIT_ROW_*` and the 22px `Zone_band` measurement their entry budget respected) / `_band_morale_line` / `_morale_breakdown_lines`. **The DORMANT fodder row has no private builder here**: it is one dim dash with nothing a band can vary, so `unit_summary_lines` appends the shared static `DetailFormat.fodder_dormant_row()` directly (the gate it is chosen by, `DetailFormat.band_has_fodder_economy`, moved there too when the faction rollup started asking it). **The two trailing flags are DIFFERENT QUESTIONS and must not be folded together**: `compact` is the band zone's HEIGHT TIER (it merges Fodder onto the Food line and Growth onto Morale), while `with_position` is the host saying whether it states the band's coordinates somewhere ELSE — the Band/City dock does, in its panel header, in every tier. **There is no `_band_output_line`**: productivity reads on the WORK zone's head now (see the Civilization Wellbeing bullet below). **It is the stateful HALF of a three-way split**: the PURE producers became `DetailFormat` statics (`herd_summary_lines`, the expedition tooltip trio). (`_format_stockpile_label` was the third piece of that split, via `HudFormat.stockpile_label`; both it and the accessible-stockpile rows it served are retired — see the accessible-stockpile note further down this file.) Hud holds it as `_banddetail`, constructed in `_ready` AFTER `_disclosures` and BEFORE `_bandpanel`; **both detail hosts share the one instance** — the Occupants-card drawer (`Hud._render_occupant_drawer`) and `BandPanelController`'s vitals label + parties inspector strip, which is what retired three of that controller's nine Callable injections. **THE INJECTION SURFACE IS ONE CALLABLE** — `_herd_label_for_id`, which cannot fold onto `HudBandLaborState` because it reads THREE collaborators (`_selectioncard.find_roster_herd` AND `_selection.herd()` AND `_band_labor.find_world_herd`). **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. **IT NEVER SEES THE SELECTION MODEL**: the old producers read `_selection` at exactly two sites, both `tile_info()["terrain_label"]` for the morale row's "it's the hex you're on" payload, so that ONE display string is now a `terrain_label` PARAMETER and both hosts resolve it through the new `SelectionCardController.selected_terrain_label()`. It also owns `_food_flow_present`, which is a **private handshake between `_band_food_line` (writer) and `unit_summary_lines` (its only reader)** — the formatter has never seen it, so it is deliberately not on the `DetailFormat.Context`. Consts follow the `DetailFormat` rule (a const lives here iff every reader moved here): the Fodder/FULL-badge/morale-arrow/contribution-label vocabulary came (the stockpile-row vocabulary went with those rows). The disclosure `DETAIL_ROW_*` / `BREAKDOWN_KIND_*` protocol vocabulary lives in `hud_disclosure_vocab.gd` and `MORALE_CAUSE_*` in `DetailFormat.gd` — read back as `HudDisclosureVocab.X` / `DetailFormat.X`, NOT as `HudLayer.X`; `Hud.gd` defines none of them |
+| `ui/hud/VitalsIssues.gd` | All-static issue model for the vitals rows (#1008): one producer per row returning issue Dictionaries, plus the tone helpers and `mark_bbcode`. See "THE VITALS ROWS CARRY MARKS, NOT SENTENCES". |
+| `ui/hud/VitalsIssueCard.gd` | All-static builder of one issue card (header, split bar + legend, gauges, pips, chips, action buttons) for the popover's cards column. |
+| `ui/hud/VitalsIssueGraph.gd` | The small `_draw` Control behind a card's split bar (hatched loss segment), factor gauges and pip row. |
+| `ui/hud/hud_vitals_vocab.gd` | `HudVitalsVocab`: the issue dictionary's keys, tones, action ids, card words and sizes. Consts only. |
+| `ui/hud/BandDetailLines.gd` | `RefCounted` producer (HUD decomposition, `docs/plan_hud_decomposition.md`) owning the **STATEFUL band/party detail-line producers** — the rows a BAND or a PARTY shows in whichever detail surface hosts it: `unit_summary_lines(unit, terrain_label, ctx, with_position)` (Food · Fodder — on EVERY player band, live or dormant — · **Upkeep**, the standing MATERIAL bill, on a band that holds something which eats a good and NOWHERE else · Morale · Growth · Position, registering the Food/Morale/Growth disclosures through `DisclosureController` as it emits them; the **Trade** row and its disclosure were retired with the account by arc #527) and `expedition_summary_lines(unit, ctx)` (Mission · Target + its live `(x, y)` · Phase · Carried/Provisions · Collapse · Position — this producer's output lands in a `clip_contents` strip capped at ~300px; see `band-city-panel.md` → "The parties strip's lines"), plus the private row builders `_band_food_line` / **`_band_material_upkeep_line`** (the good in the WORST state and its runway, registering a fifth `Upkeep` disclosure whose popover states every good — see "THE STANDING MATERIAL BILL" at the foot of this file; **`_band_kit_line` and its `Gear` row are RETIRED** with `BAND_KIT_ROW_*` and the 22px `Zone_band` measurement their entry budget respected) / `_band_morale_line` / `_morale_breakdown_lines`. **The DORMANT fodder row has no private builder here**: it is one dim dash with nothing a band can vary, so `unit_summary_lines` appends the shared static `DetailFormat.fodder_dormant_row()` directly (the gate it is chosen by, `DetailFormat.band_has_fodder_economy`, moved there too when the faction rollup started asking it). **`with_position` is the host saying whether it states the band's coordinates somewhere ELSE** — the Band/City dock does, in its panel header. **There is no `_band_output_line`**: productivity reads on the WORK zone's head now (see the Civilization Wellbeing bullet below). **It is the stateful HALF of a three-way split**: the PURE producers became `DetailFormat` statics (`herd_summary_lines`, the expedition tooltip trio). (`_format_stockpile_label` was the third piece of that split, via `HudFormat.stockpile_label`; both it and the accessible-stockpile rows it served are retired — see the accessible-stockpile note further down this file.) Hud holds it as `_banddetail`, constructed in `_ready` AFTER `_disclosures` and BEFORE `_bandpanel`; **both detail hosts share the one instance** — the Occupants-card drawer (`Hud._render_occupant_drawer`) and `BandPanelController`'s vitals label + parties inspector strip, which is what retired three of that controller's nine Callable injections. **THE INJECTION SURFACE IS ONE CALLABLE** — `_herd_label_for_id`, which cannot fold onto `HudBandLaborState` because it reads THREE collaborators (`_selectioncard.find_roster_herd` AND `_selection.herd()` AND `_band_labor.find_world_herd`). **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. **IT NEVER SEES THE SELECTION MODEL**: the old producers read `_selection` at exactly two sites, both `tile_info()["terrain_label"]` for the morale row's "it's the hex you're on" payload, so that ONE display string is now a `terrain_label` PARAMETER and both hosts resolve it through the new `SelectionCardController.selected_terrain_label()`. It also owns `_food_flow_present`, which is a **private handshake between `_band_food_line` (writer) and `unit_summary_lines` (its only reader)** — the formatter has never seen it, so it is deliberately not on the `DetailFormat.Context`. Consts follow the `DetailFormat` rule (a const lives here iff every reader moved here): the Fodder/FULL-badge/morale-arrow/contribution-label vocabulary came (the stockpile-row vocabulary went with those rows). The disclosure `DETAIL_ROW_*` / `BREAKDOWN_KIND_*` protocol vocabulary lives in `hud_disclosure_vocab.gd` and `MORALE_CAUSE_*` in `DetailFormat.gd` — read back as `HudDisclosureVocab.X` / `DetailFormat.X`, NOT as `HudLayer.X`; `Hud.gd` defines none of them |
 | `ui/BandFoodStatus.gd` | Single source of truth for band food-supply thresholds (`band_status_config.json`) + the days→green/amber/red color / BBCode-hex mapping (plus the parallel morale and output warn/critical thresholds; morale carries the `color_for_morale`/`hex_for_morale` pair because it really has both a `Label` host and a BBCode host, while **output carries `color_for_output` ALONE** — its one surface is the WORK zone head, which is `Label`s), shared by MapView's band dot and Hud's food/morale lines + alerts |
 | `ui/TileSurvivability.gd` | Single source of truth for the sim's TEMPERATURE-MORTALITY model — the range outside which `systems::population` kills, food or no food. **TWO INDEPENDENT TAILS**, each with its own onset, slope and ceiling: `set_model(cold_onset, cold_scale, cold_max, heat_onset, heat_scale, heat_max)` adopts the constants the sim publishes per-run (`MapSection.temperatureSurvivability` → the native's `overlays.survivability_{cold,heat}_{onset_temp,mortality_scale,max_mortality}`, all six or none), pushed from `MapView._ingest_overlay_channels` on the same presence test the climate cut points use. `has_model()` gates every readout — no published model, no survivability claim. `survivable_min()`/`survivable_max()` are the two ONSETS themselves, so the survivable band is the interval `[cold_onset, heat_onset]` and **not** a deviation from an ambient; `death_rate(temp)` mirrors `active_temperature_tail` + `temperature_fraction` in `core_sim/src/systems/population.rs` (below the cold onset priced by the cold tail, above the heat onset by the heat tail, zero between, each capped by its own ceiling), with `is_lethal` / `is_cold` reading off it. **It is the TILE's base rate**: the sim's per-bracket vulnerabilities are applied after the cap and are deliberately not published, a tile not knowing who stands on it. Consumed by `SelectionCardController._tile_chip_descriptors` (the CLIMATE chip's ⚠, tint and hover — the warning has no chip of its own since the four-pill strip was merged down) and by `MapView._draw_temperature_lethality` / `_build_temperature_legend` (the map overlay's hatch, contour and Lethal row) — one authority, so the card and the map cannot disagree about which ground kills. **It answers about the MODEL, never about how a rate is printed:** the `<0.1%` floor that keeps an unprintably small rate off a rounded zero lives in `HudSelectionVocab`, not here |
 - **RETIRED — the demographics readout, and the wire section with no client reader.** The player
@@ -241,8 +193,8 @@ which is a property of the tier and not of the merge.
   the extra lines silently sliced the WORKFORCE key row mid-glyph and ate BOTH role cards. A Window
   cannot change a zone's height — the same reason the section `⋯` menus are `MenuButton`s and the
   destructive confirms are `ConfirmationDialog`s. (The work board's budgeted inline inspector strip
-  is the other idiom and does NOT apply: in the SHORT tier the chart is already dropped and the role
-  cards already hint-less, so there is nothing left to spend but PEOPLE/WORKFORCE — the content.)
+  is the other idiom and does NOT apply: the page flows, so nothing here is budgeted to a
+  box.)
   The popover is a `PopupPanel` styled through `HudStyle.card_stylebox()`, anchored under the vitals
   label, dismissed by clicking away / Esc / clicking the caret again; the caret flips `▸`→`▾` only
   while THAT row's popover is up.
@@ -323,9 +275,6 @@ which is a property of the tier and not of the merge.
     `DetailFormat.fodder_is_concerning` — **the food test on the fodder account** (draining at all, or
     a runway inside `BandFoodStatus.warn_turns()`) — and all it does is tint the row's CARET, exactly
     as Food's does. The popover never opens itself.
-  - **`_band_fodder_falls_short` SURVIVED THE DELETION, with one reader left**: the `compact` tier's
-    merged clause, which is the only host with no room to state the pair it is a verdict about. It
-    was `_band_hay_falls_short` while the row said `hay`.
   - **THE SIM SUMS `fodder_need`, AND THE CLIENT MUST NOT.** Herd rows are fog-filtered, so a pen out
     of sight would silently drop out of a client-side total the band certainly still owes — the same
     mistake the retired `pen_feed_upkeep` was minted to avoid.
@@ -395,9 +344,6 @@ which is a property of the tier and not of the merge.
   - **AND THE ROW READS NO KNOWLEDGE.** `BandDetailLines` holds no `FactionReadouts` cluster and
     `FactionRollup.build_band_zone` takes no `knowledge` row: the whole thread from `Hud._ready` and
     `BandPanelController` down to the row is gone.
-  - **THE `compact` (SHORT) TIER STAYS GATED.** That tier trades the row for a stock clause on the
-    Food line, and a dim `— fodder` clause states nothing the row it rides on does not — so a
-    dormant larder puts no clause there, and the tier's measured worst case is unmoved.
 
   **The ONE decimal is `SourceForecast.format_fodder`, and `FODDER_DECIMALS` is the number
   `FODDER_FLOW_MIN` is defined as half of.** Fodder is the coarse account — a stock in the hundreds
@@ -406,33 +352,6 @@ which is a property of the tier and not of the merge.
   drift. The `/turn` marking a rate rides the caller's format string in the tight, no-space spelling
   `POLICY_CAP_FODDER_FORMAT` already uses, as distinct from `YIELD_PER_TURN_SUFFIX`'s spaced form.
 
-  **In the `compact` (SHORT band-zone tier) host it is instead ` · 128.4 fodder` appended to the Food
-  line** (`BAND_FOOD_FODDER_CLAUSE_FORMAT`) — **the word its own standalone row and the pen's `Fed:` row
-  use**; it read `hay` while the pen rows did, and one larder called two things across two tiers of the
-  same panel is the confusion that sweep removed (`herd-readouts.md`). Lowercase, which is what keeps
-  `band_panel_preview`'s merge guard honest: the standalone row's KEY is `Fodder`, the clause is
-  `128.4 fodder`, and `contains` is case-sensitive, so the two needles cannot both fire on one host,
-  carrying its own colour rather than inheriting the Food row's value tint — a starving
-  band's hay stock is not itself a red reading, and the net rate beside it already sets the
-  precedent for a self-tinted run inside that value cell. **That colour is the shortfall WARN**, on
-  the `_band_fodder_falls_short` condition that is now this clause's ONLY reader: the tier has no height
-  for the rate pair, and the widened gate now puts a `0.0 hay` clause on a band with a bill it cannot
-  pay, which in neutral ink would read as *fine*.
-  - **Merged, not dropped, and the asymmetry with the retired Trade row is the whole point.**
-    `compact` says HEIGHT is scarce and width is not — it is the horizontal dock — so a row with
-    another home (Trade, on the WORK head) was dropped and the one with none is folded sideways.
-  - **THE MERGE IS SAFE BECAUSE IT WAS MEASURED, and the vitals label is `AUTOWRAP_WORD`** — a
-    merged line one pixel too wide WRAPS and costs back the very row the merge bought, invisibly
-    (two lines of a rendered vitals block look exactly like two rows). `band_panel_preview`'s
-    `_assert_merged_food_row_fits` measures the realistic worst case — a big draining larder, three
-    digits of provisions, three of turns, a signed rate and a three-digit hay stock — in the label's
-    OWN font at its OWN size plus the `[table=2]` gutter: **353px in the 380px column, 27 spare**.
-    Re-run it if the band zone ever narrows.
-  - **The measuring trap, which cost a false failure first time round:** `[table]` rows carry **no
-    line break into `get_parsed_text()`** — the whole vitals block comes back as one concatenated
-    string (measured: 916px for three rows) — so a naive per-line split measures the entire block
-    and reports a wrap on a label that fits comfortably. The row is cut out of the parsed text by
-    **the NEXT row's key** (Morale), never by a newline.
   - **Frames + assertions** (`ui_preview`, `chapters/band_expedition.gd`): `band_hay_short` (100
     fodder, 6.0 owed against 5.0 grown — a comfortable-looking stock on a draining larder, so the
     RUNWAY and the amber caret are what say so) / `band_hay_breakdown` (**the pull-down OPEN**, the
@@ -556,9 +475,10 @@ which is a property of the tier and not of the merge.
   `native/src/lib.rs` `population_to_dict` as `morale_delta` (raw Scalar/1e6, signed) / `morale_cause`
   (int; `0=None,1=Terrain,2=Cold,3=Unrest,4=Culture`), flowed into the MapView unit marker): "low morale" named the
   symptom, not the cause — the morale drivers live server-side and were discarded each turn until the
-  cohort started exporting the per-turn trend + dominant negative driver. `Hud._band_morale_line` appends
-  a trend arrow (`▼` falling / `▲` rising / none when `|morale_delta| < MORALE_TREND_EPSILON`) and, when
-  falling, the plain-language cause via `_morale_cause_label` — `Terrain`→"harsh terrain" / `Cold`→"harsh
+  cohort started exporting the per-turn trend + dominant negative driver. `BandDetailLines._band_morale_line` appends
+  a trend arrow (`▼` falling / `▲` rising / none when `|morale_delta| < MORALE_TREND_EPSILON`); the row
+  carries no cause text (#1008). When falling, the plain-language cause is the title of the Morale
+  issue card (`VitalsIssues.morale_issues`), read through `DetailFormat.morale_cause_label` — `Terrain`→"harsh terrain" / `Cold`→"harsh
   climate" **only when the tile the BAND stands on rates Harsh or Hostile** (`TileHabitability`, the tile card's
   own authority; `DetailFormat.rating_is_harsh`), else the plain "terrain" / "climate" — the sim drains a little
   morale on almost every terrain, so a Hospitable/Fair/unknown-rating tile never reads "harsh". The rating
@@ -568,12 +488,11 @@ which is a property of the tier and not of the merge.
   resolve it per band. Wording below ("harsh terrain") is the Harsh/Hostile form (the server penalty fires on hot **or** cold deviation, so not literally "cold"),
   `Unrest`→"unrest", `Cohesion`→"too many to hold together" (`DetailFormat.MORALE_CAUSE_COHESION` / `MORALE_CAUSE_LABEL_COHESION`: the band's head-count exceeds its cohesion ceiling), `Culture`→"far from its sacred ground" (`DetailFormat.MORALE_CAUSE_CULTURE` /
   `MORALE_CAUSE_LABEL_CULTURE`: the band stands beyond walking reach of the belief place it remembers).
-  Every surface that names a cause — this headline, the faction morale rollup, the turn orb's
+  Every surface that names a cause — the Morale issue card, the faction morale rollup, the turn orb's
   `AttentionController._decline_reason` — reads it through the one `DetailFormat.morale_cause_label`.
-  `Terrain` appends the band's `_selected_tile_info.terrain_label` in parens
-  (`Morale: 22% ▼ — harsh terrain (Karst Cavern Mouth)`) — the "it's the hex you're on" payload. A
-  band that has not ticked yet reports `morale_delta 0 / cause None` and the row degrades to a bare
-  percentage. **That is not a rollback case** — the checkpoint clones `PopulationCohort` whole, so a
+  `Terrain` appends the band's terrain label in parens (`harsh terrain (Karst Cavern Mouth)`) — the
+  "it's the hex you're on" payload. A band that has not ticked yet reports `morale_delta 0 / cause
+  None`: the row is a bare percentage and carries no mark. **That is not a rollback case** — the checkpoint clones `PopulationCohort` whole, so a
   restored band keeps its delta and cause; the sentinel answers for a cohort no turn has resolved.
 - **Civilization Wellbeing — productivity, itemized morale, recovery** (see
   `docs/plan_civ_wellbeing.md`; snapshot `PopulationCohortState.outputMultiplier` /
@@ -606,11 +525,11 @@ which is a property of the tier and not of the merge.
     contributions above `BandFoodStatus.morale_breakdown_epsilon()` (config `morale.breakdown_epsilon`
     = `0.002`) list, in the order settling, terrain, climate, unrest, culture, fresh water, cohesion. `morale_fresh_water`
     (`moraleFreshWater`; the band's tile on or beside fresh water) lists as `fresh water`
-    (`BandDetailLines.MORALE_CONTRIB_LABEL_FRESH_WATER`), never negative and never a morale cause. Labels: `settling`, `terrain (<terrain_label>)` / `climate`, each prefixed `harsh` on Harsh/Hostile ground (matches the headline cause
+    (`BandDetailLines.MORALE_CONTRIB_LABEL_FRESH_WATER`), never negative and never a morale cause. Labels: `settling`, `terrain (<terrain_label>)` / `climate`, each prefixed `harsh` on Harsh/Hostile ground (matches the issue card's cause
     treatment), `unrest`/`culture` by sign, and the culture term `morale_culture` as
     `close to its sacred ground` (positive, `BandDetailLines.MORALE_CONTRIB_LABEL_ANCESTORS_NEAR`) / `far
     from its sacred ground` (negative, `DetailFormat.MORALE_CAUSE_LABEL_CULTURE`). No coordinates and no hop
-    counts are on screen (the Beliefs panel's [show ▸] finds the place); the morale HEADLINE's cause is the
+    counts are on screen (the Beliefs panel's [show ▸] finds the place); the Morale issue card's cause is the
     same `far from its sacred ground`.
     **The kin relay** (`belief_relay_hops`, off `PopulationCohortState.beliefRelayHops`): a band with
     an anchor and `1 ≤ hops ≤ 254` is tied to its belief place through kin, and the row says so —
@@ -1006,8 +925,7 @@ and what happens when it stops*. The second half is what survives.
   same rule one roster wider. The popover answers *what does this band's gear do*, not *what is it
   doing this turn*, and a row that vanished when a role was unstaffed would hide the cliff exactly
   when the player is deciding whether to staff it again.
-- **RETIRED (ROW) — *"It survives the `compact` (SHORT band-zone) tier, unlike the retired Trade
-  row"*.** That tier's spare row is the `Upkeep:` standing bill now, and a spent kit is stated by the
+- **RETIRED (ROW)** — the `Gear` row's height went to the `Upkeep:` standing bill, and a spent kit is stated by the
   event dock's `kit_life` line and by the crafting panel's ledger.
 
 **Assertions (`ui_preview`, `chapters/band_expedition.gd`) — DRIVEN AND PNG-LESS SINCE THE ROW WENT.**
@@ -1284,14 +1202,14 @@ eat) and `food_shortfall` (need − eaten, never negative). `food_consumption` i
 - **The headline rate is `income − need − food_spoiled − food_miscounted − food_left_behind`** (`DetailFormat.band_net_food`, read by the
   band page, the faction page's summed row and its per-band drill rows alike). Against need it says
   whether the band is feeding itself on average; `food_consumption` stays the larder identity's term.
-- **A shortfall is its own line, in DANGER, with the remedy** —
-  `⚠ Short 0.40 food last turn — people are starving. Put more hands on food.`
-  (`DetailFormat.food_starving_line`, keyed by `FOOD_STARVING_LEAD` in `detail_bbcode`, so the
-  sentence carries no markup). It renders under the Food line on a player band with a shortfall and
-  nowhere else. The faction page's Food row counts such a band in its `⚠ N bands` clause.
+- **A shortfall is a DANGER issue on the Food row** (`VitalsIssues.food_issues`: `Went hungry`, `short 0.40`,
+  a split bar of eaten against short, `More hands on food ›`), shown as the row's mark and a card at the top
+  of its popover (see "THE VITALS ROWS CARRY MARKS, NOT SENTENCES"); there is no starving sentence.
+  `DetailFormat.band_is_starving` stays the one test. The faction page's Food row counts such a band in its
+  mark's count.
 - **The popover keeps `Consumed` (what was eaten) and adds `Went hungry — needed 3.60`** (a ▼ row
   for the shortfall, `FOOD_LABEL_WENT_HUNGRY_FORMAT`), so the rows still sum to the headline and the
-  need is visible; the starving sentence rides under it. A fed band shows `Consumed` alone.
+  need is visible; the card says the rest. A fed band shows `Consumed` alone.
 - **`food_is_concerning` is true on a shortfall**, so the caret tints WARN on a hand-to-mouth band.
 - **The FOOD OUTLOOK chart walks MEAL FIRST** (`FoodOutlookChart.set_projection`, drained by
   `food_need`): every turn — the first included — pools, checks the meal against the POOLED larder,
@@ -1305,7 +1223,7 @@ eat) and `food_shortfall` (need − eaten, never negative). `food_consumption` i
   transcription walks the same order.
 - **Frames**: `band_panel_preview`'s `band_panel_food_hand_to_mouth` (larder 3, need 3.6, income 4.2 in
   lumpy hauls, shortfall 0.4) beside `band_panel_food_fed_control` (the same band with a full larder),
-  asserting the rate, the starving line, the chart's marker and dip, and the orb's `starving` row.
+  asserting the rate, the danger mark and `Went hungry` card, the chart's marker and dip, and the orb's `starving` row.
 
 ## The Food line's TRANSFERS are breakdown rows, below a rule, and not in the headline
 
@@ -1542,10 +1460,6 @@ DOES, and both harnesses now assert on it directly rather than through a popover
 `kit_life` (warn → Notable, danger → Alert), and a `material_shortfall` Alert NAMES THE BAND — which is
 what replaced the faction row's `⚠ N bands` → *which band* drill-down.
 
-**THE COMPACT (SHORT) TIER TRADED ONE ROW FOR THE OTHER.** That tier merges Growth onto Morale to pay
-for a row it cannot drop; the row it had gained was `Gear`, and the `Upkeep:` bill took its height. Net
-zero rows in every tier, and the tier keeps a fact rather than trading one away.
-
 ## WHICH LINK THE GOODS CROSSED — the two transfer rows (issue #548)
 
 `balance_supply_networks` moves goods between the player's own camps every turn, and a shipment moves
@@ -1736,10 +1650,7 @@ single-human profile is every patch the player owns.
 `Beliefs  devout · traditional ⚱`, directly beneath Morale, produced by
 `BandDetailLines._band_beliefs_line` so the Occupants drawer and the Band panel render the identical
 row. It is on the player's own bands only (the Morale gate, `HudConst.is_player_unit`), omitted when the
-band publishes an empty `culture_traits` (no culture layer, never a row of zeros), and folded in the
-`compact` tier, which is short of height and has already merged Morale and Growth: a band taking a pull wears the
-violet mark as a clause on that merged line and the line's hover carries the same sentence the full row's does; a band
-with no pull adds nothing there (`_band_beliefs_compact_clause`).
+band publishes an empty `culture_traits` (no culture layer, never a row of zeros).
 
 - **The wire.** `culture_traits` (the band's own culture-layer values) and `culture_ancestor_pull` (the
   offset its ancestors pull them by this turn) are 15-entry `PackedFloat32Array`s in `CultureTraitAxis`
@@ -1764,32 +1675,18 @@ with no pull adds nothing there (`_band_beliefs_compact_clause`).
   verdict — past the soft divergence limit for the trigger ticks, purist, with a sibling band in its
   people — never derived here. When true the Beliefs value gains an AMBER clause,
   `Beliefs  devout · traditional · may break away` (`HudStyle.WARN_HEX`), and the row's hover gains one
-  sentence. **The compact tier carries the same amber words** as a clause on the Morale line (a
-  warning must not vanish where Beliefs has no row), wearing the Beliefs hover itself. Strings and the
-  key live in `HudDisclosureVocab` (`BELIEFS_BREAK_AWAY_*`). Frame `band_beliefs_break_away`; the compact
-  claims are in `band_panel_preview` (`_assert_beliefs_compact_clause`).
-- **Culture pressure lines (#820, read-only).** Beneath the Beliefs row, one line per entry of the cohort's
-  `culture_pressures` (`faction`, `pressure`, `phase`, `close`, `turns_to_next`; decoded in
-  `native/src/dict/population.rs`, own bands only, a foreign band's list is empty) with `phase >= 1`.
-  The sim sorts strongest first, so the client never re-sorts. At most
-  `HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES` (3), then `+N more`. `BandDetailLines._culture_pressure_lines`
-  appends them as separate full-width lines after the row (a key/value row cannot hold a multi-line
-  value). Each is ONE sentence of copy-per-state saying what happens next (far / close with clock /
-  close without clock / asked, with the forced-join clock when `turns_to_next > 0` / forced), the people
-  by `FactionMark.faction_name`, the pressure as `×1.8`. All strings are `CULTURE_PRESSURE_*` in
-  `HudDisclosureVocab`, never inline. **The ink is the renderer's**: phases 2 and 3 lead with the hazard
-  mark so `DetailFormat.detail_bbcode` draws them amber; phase 1 is an unmarked line and draws muted.
-  Text only: joining is #821. The copy is short ("Pulled by Ashfolk's culture ×1.8 — too different to
-  join.") so each entry fits two lines in the narrow Occupants drawer, which the frame's height check
-  pins. Frame
-  `band_culture_pressure` (`band_expedition.gd` `_culture_pressure_states`). **The compact tier carries one
-  amber clause** on the Morale line (`_culture_pressure_compact_clause`; no Beliefs row there, and a warning
-  must not vanish): the strongest row with `phase >= 2`, `⚠ Wants to join X` / `⚠ Will be forced to join X`
-  (`CULTURE_PRESSURE_COMPACT_*`, no factor or clock); phases 0/1 add nothing. Pinned in `band_panel_preview`
-  (`_assert_beliefs_compact_clause`, frame `band_panel_vitals_worst_case`). The `culture_pull` event is
-  Notable (`event-dock.md`).
-- **Beliefs ▸ — the sacred-ground pull-down** (non-compact tier only; the compact tier keeps its
-  clause). The row is a disclosure like Morale and Growth: `BandDetailLines._beliefs_place_lines`
+  sentence. Strings and the key live in `HudDisclosureVocab` (`BELIEFS_BREAK_AWAY_*`). Frame `band_beliefs_break_away`;
+  the claims are in `band_panel_preview` (`_assert_culture_pressure_cards`).
+- **Culture pressure (#820, read-only) is issue cards (#1008).** Each entry of the cohort's `culture_pressures`
+  (`faction`, `pressure`, `phase`, `close`, `turns_to_next`; decoded in `native/src/dict/population.rs`, own
+  bands only) with `phase >= 1` is one card in the Beliefs popover (`VitalsIssues.beliefs_issues`), at most
+  `HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES` (3), the rest a `+N more` chip. Phase 1 is info (`Pulled by
+  <people>`, `×1.8`, pips `asks to join in N turns` or a `too different to join` / `too weak to ask yet`
+  chip), phase 2 warn (`Wants to join`, pips `forced in N turns`), phase 3 danger (`Will be forced to join`).
+  No actions: joining is #821. Frame `band_culture_pressure` (`band_expedition.gd` `_culture_pressure_states`);
+  the cards and the mark's count are pinned in `band_panel_preview` (`_assert_culture_pressure_cards`). The
+  `culture_pull` event is Notable (`event-dock.md`).
+- **Beliefs ▸ — the sacred-ground pull-down**. The row is a disclosure like Morale and Growth: `BandDetailLines._beliefs_place_lines`
   registers `BREAKDOWN_KIND_BELIEFS` under `DETAIL_ROW_BELIEFS`, and the row keeps its hover. **The player's
   word is "sacred ground"; the panel never says dead, urn, anchor, hops, walking reach or near, and shows
   no raw count.** With a place (`has_belief_anchor`) the popover holds: line A
@@ -1832,8 +1729,7 @@ with no pull adds nothing there (`_band_beliefs_compact_clause`).
 - **The contact-drift mark (#702)** replaces the two-line drift row, which was too big, named the
   player's own band and could print `+0.00`. When a FOREIGN people's band pulls this band's culture, a
   small arrow (`HudDisclosureVocab.BELIEFS_DRIFT_GLYPH`, `→`, in `HudStyle.BELIEF` through the urn's
-  `BELIEFS_ANCESTORS_MARK_FORMAT`) ends the Beliefs value, after the urn; the compact tier carries it
-  on the same Morale-line clause with the same hover. The Beliefs hover gains
+  `BELIEFS_ANCESTORS_MARK_FORMAT`) ends the Beliefs value, after the urn. The Beliefs hover gains
   `Drifting toward the Red Hill band (Ashfolk) — Open +0.02/turn.` The wire is `culture_drift_source_band`
   (foreign pulls only: kin pulls are never published, 0 = none), `culture_drift_axis_label` (the
   decoder's `A ↔ B` axis label; negative delta = first pole, positive = second; the figure is a
@@ -1844,11 +1740,10 @@ with no pull adds nothing there (`_band_beliefs_compact_clause`).
   people through `FactionNames`; an unseen band reads `another band`, an unnamed people drops the
   parenthetical, and no raw id or `Faction N` is ever printed. Frame `band_culture_drift`; the claims
   (arrow and sentence, opposite pole, unresolvable source, no people, rounds-to-zero, source 0) are in
-  `chapters/band_expedition.gd`, the compact arrow in `band_panel_preview`.
+  `chapters/band_expedition.gd`.
 - **Frames:** `band_beliefs_tied`, `band_beliefs_untied` (`chapters/band_expedition.gd`, after the
   ancestors states). The chapter also asserts the flipped words, no row on an empty layer, no row on a
-  rival, that the row fits one line, and (`band_panel_preview`, `_assert_beliefs_compact_clause` on
-  `band_panel_vitals_worst_case`) the compact tier's mark, hover and no-pull silence.
+  rival, and that the row fits one line.
 
 ## The fourth growth factor and the Family limit row (issue #691)
 
@@ -1862,8 +1757,7 @@ ceiling"). The Band tab states its EFFECT on growth; the limit itself is a FACTI
   (`FERTILITY_LABEL_CEILING`), shown like the others only when more than
   `fertility_breakdown_epsilon` off 1.0.
 - **A product that rounds to 0% reads `Births stopped`, in DANGER ink,** instead of `0% of normal`
-  (`DetailFormat.growth_is_stopped` / `growth_value_text`; the merged short-tier clause uses
-  `growth_value_short_text`). Starvation (hunger 0) and a full ceiling both land there. A zero
+  (`DetailFormat.growth_is_stopped` / `growth_value_text`). Starvation (hunger 0) and a full ceiling both land there. A zero
   reserve stays the not-projected sentinel: no Growth row.
 - **The Band tab carries no Family limit row.** The row lives on the faction page; see
   `band-city-panel.md` -> "The faction page's Family limit row".
@@ -1944,32 +1838,60 @@ reason's hover from the list above (none for case (d)).
 card's minimum width within the strip, the verbatim tooltips, a council-led tribe, and every suffix off
 the statics.
 
-## THE SPOILAGE LINE — food the larder loses uneaten, beside the Food number
+## THE SPOILAGE ISSUE — food the larder loses uneaten, on the Food row's card
 
 An own band's cohort dict carries `spoil_ahead` (`[{keeping, food}]`, non-zero classes) and `storage_saves`
-(one row per store the band does not hold); every figure is the sim's. `BandDetailLines.unit_summary_lines`
-appends ONE sentence after the Food line (and the starving line) when the classes total above
-`HudStorageVocab.FOOD_EPSILON`: `⚠ 0.7 food a turn spoils uneaten · a drying rack would save 0.4`. The fix
-clause names the best `storage_saves` row, a DECLARED build outranking an open one:
-`<rung> being built` when declared, `needs Storage` when its lesson is unknown, else `a <rung> would save N`.
-The rung name is the `ladder_rungs` roster's `display_name`, lower-cased (`BandDetailLines` takes the
-catalog as a Callable, `FactionReadouts.ladder_rungs`), never the id.
+(one row per store the band does not hold); every figure is the sim's. When the classes total above
+`HudStorageVocab.FOOD_EPSILON`, `VitalsIssues.food_issues` adds a `Spoiling` issue (`0.7 a turn`) to the Food
+row: a split bar over the STEADY income (`DetailFormat.band_food_income`, never the wire's lumpy
+`food_income`) of Eaten / Kept / Rots (Rots hatched), one chip per keeping class (`meat 0.5`, `greens 0.2`),
+and the store that fixes it from `HudStorageVocab.best_save_row` (a DECLARED build outranks an open one): a
+`<Rack> being built` chip when declared, a `needs Storage` chip when its lesson is unknown, else a primary
+`<Rack> · saves 0.4 ›` button (`work_tab_groundwork`: the Work tab with GROUNDWORK unfolded). The rung name is
+the `ladder_rungs` roster's `display_name` (`BandDetailLines` takes the catalog as a Callable).
 
-- **Two forms.** `HudStorageVocab.spoil_lines` returns the shipped single line while the STEADY income
-  (`DetailFormat.band_food_income`, the realized-yield sum the Food line's net is made of -- never the wire's lumpy
-  `food_income`) is not above `food_need`, so the warning can never sit beside a non-positive Food-line net. When it IS
-  above, it returns two lines: the cause, `⚠ 4.3 food a turn will spoil — Ashfell grows more than it eats`
-  (`SPOIL_SURPLUS_PHRASE`, band name via `HudFormat.band_name`; amber and hover-bearing like the single line), then a
-  dim (`INK_DIM`) what-to-do line: `Lower Zeke's food target, or move people to other work.` when the `band_orders`
-  food row is `chief_owned` (`Lower the elders' food target, ...` for a council), else `Move people from food to other
-  work.`. When the best `storage_saves` row is a store with a known lesson and no build declared, the fix line gains it
-  as one more option: `Lower Zeke's food target, move people to other work, or build a drying rack (saves 0.4 a
-  turn).` / `Move people from food to other work, or build a drying rack (saves 0.4 a turn).`. Frames
-  `storage_spoil_surplus_{chief,chief_nostore,council,player}` and `storage_spoil_lumpy` in `crafting_bench`, each
-  asserted, including that the surplus form only renders beside a positive Food-line net.
-- **Amber, and hover-bearing.** It leads with `HudStorageVocab.SPOIL_LINE_LEAD` (the hazard mark) and
-  `DetailFormat.detail_bbcode` matches it on `SPOIL_PHRASE` BEFORE the generic hazard branch so it can be
-  wrapped in `hover_wrap` under `SPOIL_HOVER_KEY`; the hover lists the per-class figures as `meat` / `greens` /
-  `grain` (`flesh` / `fresh_plant` / `dry`, `HudStorageVocab.KEEPING_WORDS`).
+- **Two tones.** INFO while the steady income is above `food_need` (the band grows more than it eats; the card
+  also gets a ghost `Fewer on food ›` for a player-owned food order, `Lower food target ›` when the chief owns
+  it, both `work_tab`), WARN otherwise, so the mark can never read as a warning beside a positive net.
+  Frames `storage_spoil_surplus_{chief,chief_nostore,council,player}`, `storage_spoil_lumpy` and
+  `storage_spoil_starving` (a `Went hungry` card above it) in `crafting_bench`, each asserted.
 - **The hunt row's `rots on the way home` is walk rot alone** (`spoiled_rate_home`); nothing on the hunt row
   reads `spoil_ahead`.
+
+## THE VITALS ROWS CARRY MARKS, NOT SENTENCES (#1008)
+
+**The rule: a vitals row (Food, Fodder, Upkeep, Morale, Beliefs, Growth) is ONE line. Nothing is printed under
+it and no clause is appended to it to explain a problem.** The problem is an ISSUE: a small severity mark right
+after the row's label, and a card at the top of the row's click-to-open popover, above the breakdown rows.
+
+- **Tones.** `info` (blue circle with an `i`, `HudStyle.INFO`, art `assets/icons/symbols/info.png`, key `info`
+  in `SymbolSprites` with no glyph mapping), `warn` (amber hazard triangle), `danger` (red triangle; Godot's
+  `[pulse]` was measured to leave an `[img]` still, so the mark is not wrapped in it).
+  The count is small and in the tone's ink, then `MARK_TRAILING_GAP_SPACES` non-breaking spaces keep it off the
+  value. A row with several issues wears the WORST tone and a count beside the mark when more than one.
+- **Model.** `VitalsIssues` (all-static) has one producer per row: `food_issues` (starving, running low,
+  spoiling, books over room), `fodder_issues`, `upkeep_issues`, `morale_issues` (the cause, with `Move ›` /
+  `Split ›` matching `recovery_guidance_text`'s levers), `beliefs_issues`, `growth_issues` (factor gauges). An
+  issue is `{tone, title, figure, mark_tip, bar, factors, pips, chips, actions}`; the words and sizes are
+  `HudVitalsVocab`. A card holds titles, figures and short labels only.
+- **The mark in the label.** `BandDetailLines` / `FactionRollup` file each row's mark in
+  `DetailFormat.Context.row_marks` (the faction page, with no context, on the disclosure state via
+  `register_faction`'s `mark`); `DetailFormat._key_cell` draws it AFTER the label's url run as a SIBLING url run
+  with the same toggle meta (url runs cannot nest), so a click on the mark or the label opens the popover. A
+  marked row's caret is SIGNAL. The faction page's marks always show the band count, and its popover is
+  unchanged (no cards).
+- **The card.** `DisclosureController.register(..., issues)` stores them under the same key as the lines
+  (it no longer declines on empty lines when issues exist); `_ensure_popover` is a VBox of the cards column
+  and the breakdown label; `VitalsIssueCard` builds a card (stylebox `HudStyle.vitals_issue_card_stylebox`,
+  buttons through `apply_button`), `VitalsIssueGraph` is the `_draw` Control for the
+  split bar (hatched segment drawn with lines), gauges and pips. A button emits
+  `DisclosureController.issue_action_requested(action, band_entity)`; `HudLayer` relays it (`knowledge` to the
+  knowledge screen, the rest to `BandPanelController.handle_issue_action`: `work_tab`, `work_tab_groundwork`,
+  `move`, `split`).
+- **What is gone.** The starving line, both spoil lines (and the `Spoilage` hover), the Books line, the morale
+  cause clause and the culture-pressure lines. The books reading is a plain
+  `Books  4 kept · room for 6` row at the bottom of the Food popover (dim, over-room is the card's job).
+- **Harness.** `band_panel_preview` (`_assert_hand_to_mouth_band`, `_assert_culture_pressure_cards`,
+  `_assert_faction_marks`, frame `band_panel_faction_marks`), `crafting_bench` storage states, `band_expedition`
+  morale / culture-pressure / books states (frames `band_morale_card_move`, `band_culture_pressure`,
+  `books_miscount`), with the card readers in `ui_preview/node_query.gd`.

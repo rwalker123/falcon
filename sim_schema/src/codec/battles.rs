@@ -18,8 +18,8 @@ pub(crate) fn create_toe_rows<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let stance = builder.create_string(&row.stance);
-            let item = builder.create_string(&row.item);
+            let stance = builder.shared_string(&row.stance);
+            let item = builder.shared_string(&row.item);
             fb::BattleToeRow::create(
                 builder,
                 &fb::BattleToeRowArgs {
@@ -58,9 +58,9 @@ fn create_groups<'a>(
                 .contingents
                 .iter()
                 .map(|c| {
-                    let weapon = builder.create_string(&c.weapon);
-                    let tier = builder.create_string(&c.tier);
-                    let stance = builder.create_string(&c.stance);
+                    let weapon = builder.shared_string(&c.weapon);
+                    let tier = builder.shared_string(&c.tier);
+                    let stance = builder.shared_string(&c.stance);
                     fb::BattleContingentState::create(
                         builder,
                         &fb::BattleContingentStateArgs {
@@ -76,11 +76,11 @@ fn create_groups<'a>(
                 })
                 .collect();
             let contingents = builder.create_vector(&contingents);
-            let kind = builder.create_string(&group.kind);
-            let order = builder.create_string(&group.order);
-            let front_order = builder.create_string(&group.front_order);
-            let skill_tier = builder.create_string(&group.skill_tier);
-            let unit_name = builder.create_string(&group.unit_name);
+            let kind = builder.shared_string(&group.kind);
+            let order = builder.shared_string(&group.order);
+            let front_order = builder.shared_string(&group.front_order);
+            let skill_tier = builder.shared_string(&group.skill_tier);
+            let unit_name = builder.shared_string(&group.unit_name);
             fb::BattleGroupState::create(
                 builder,
                 &fb::BattleGroupStateArgs {
@@ -101,6 +101,7 @@ fn create_groups<'a>(
                     unitId: group.unit_id,
                     unitName: Some(unit_name),
                     unitFaction: group.unit_faction,
+                    strength: group.strength,
                 },
             )
         })
@@ -169,12 +170,12 @@ fn create_battles<'a>(
         .iter()
         .map(|battle| {
             let groups = create_groups(builder, &battle.groups);
-            let attacker = builder.create_string(&battle.attacker);
-            let species = builder.create_string(&battle.species);
-            let outcome = builder.create_string(&battle.outcome);
-            let attacker_kind = builder.create_string(&battle.attacker_kind);
-            let attacker_name = builder.create_string(&battle.attacker_name);
-            let site_kind = builder.create_string(&battle.site_kind);
+            let attacker = builder.shared_string(&battle.attacker);
+            let species = builder.shared_string(&battle.species);
+            let outcome = builder.shared_string(&battle.outcome);
+            let attacker_kind = builder.shared_string(&battle.attacker_kind);
+            let attacker_name = builder.shared_string(&battle.attacker_name);
+            let site_kind = builder.shared_string(&battle.site_kind);
             let round_log = create_round_log(builder, &battle.round_log);
             let camp_name = builder.create_string(&battle.camp_name);
             fb::BattleState::create(
@@ -260,6 +261,7 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
         unit_id: group.unitId(),
         unit_name: text(group.unitName()),
         unit_faction: group.unitFaction(),
+        strength: group.strength(),
         contingents: map_rows(group.contingents(), |c| BattleContingentState {
             weapon: text(c.weapon()),
             tier: text(c.tier()),

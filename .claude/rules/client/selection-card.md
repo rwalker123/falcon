@@ -1203,7 +1203,53 @@ status. The name is the row's elastic half: it clips with an ellipsis (`OVERRUN_
 sight / last seen N turns ago. The row has no icon: no symbol reads as a leader, so the mark slot stays empty.
 Choosing mine lights `HudSelectionState.SUBJECT_ARMY` holding my row — a short card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) — and opens the order of battle on the row's unit (`army_unit_requested` →
 `OrderOfBattleController.show_unit`), from the map ring stop and the panel row alike; rows are lit by `ArmyTree.occupant_key` match on both sides. `refresh_army` leaves an own army alone; `refresh_own_army` (called from `Hud.update_army`) re-selects it while my units remain on its hex and falls back to the land when none do. Choosing another people's lights `SUBJECT_ARMY` too: a read-only
-drawer card for that people's FIRST sighted unit (`HudArmyVocab.sighted_card_lines`) with `Attack` while it is in sight.
+drawer card for that people's FIRST sighted unit, the enemy-army card below.
+**THE ENEMY-ARMY CARD IS A DESIGNED SCOUTING REPORT** (`ui/hud/EnemyArmyCard.gd`; `docs/plan_battles.md` → "Decided: what a sighting tells (#971)"), not text
+rows, and it is the ONE card reached three ways: the tile card's army row, and the warning and At-the-gates cards' *See their army ›* link
+(`CampThreatCard.see_army_requested` → `CampStoryController.see_army_requested` → `Hud.show_sighted_army`, which asks the map to select the army's hex, then
+`SelectionCardController.show_sighted_army` lights the card; the controller finds the sighted entry first, so a unit gone from the list emits nothing and the
+rebuilt card drops the link). `SubjectDrawerController._render_army_drawer` hides `%OccupantDetail` and the allocation panel for another people's army and
+mounts the card (built once, sitting right under `%OccupantDetail` in `%SubjectBody`); my own army row keeps the text card. The wire has no `size`: the count is
+`size_low`..`size_high`, shown by `HudArmyVocab.range_text` as `N` when equal else `L–H` (en dash); numeric uses (odds, symbol peaks, the row's `warriors`) read
+`size_high`, and `ArmyTree` rows carry `warriors_low` beside it. Top to bottom: **header** (their symbol, drawn by `UnitSymbolRenderer.draw_symbol` off
+`UnitSymbolRenderer.sighted_spec`, the name, `<people> · <level word>`, and an eye with `round(certainty × 5)` pips whose tooltip is
+`SIGHTED_CARD_CERTAINTY_TOOLTIP`); **status band** (`HudArmyVocab.enemy_status` → `{tone, text, detail}`: raising / marching on a camp with turns away /
+marching with a heading / at a camp's gates / in battle / going home / last seen turn T · N turns ago); **Strength** (`docs/plan_battles.md` → "Decided: Strength, Readiness and the force card (#1003)": the headline is the
+`strength_low`–`strength_high` range in large type with the word "strength" beside it, "our best guess" or "exact count", and `StrengthBar`
+under it: solid `0..low`, striped `low..high`, scaled to `max(high, ours) × 1.15`, with a blue mark labelled
+`<camp name> <camp_strength>` for OUR camp the army closes on or stands at the gates of — `CampStoryController.camp_view`,
+which reads the band's `camp_strength` as the sim states it, and no mark when it is neither closing nor at the gates; the bar's one
+tooltip sentence says what solid, striped and blue are. **With no weapons read (`has_strength` false) the headline is "Not enough to
+judge", the hint "Get within N hexes to see their arms" (`HudArmyVocab.intel_weapons_tiles`, read off `army_learning`) and no bar.** The soldiers line under it is `850–1,300 soldiers · mostly
+spears, some bows` (`HudArmyVocab.soldiers_line`: the two commonest seen weapons, "mostly" when the first is over half the seen
+weapon units, lower-case plurals from the item names, the arms part dropped when none are seen); a recon entry reads `hands` and
+has neither Strength nor Readiness); **READINESS** (`ReadinessBlock`, shared with the force card and the order of battle's unit header:
+a 10-step gauge with `round(readiness × 10)` pips lit and the word Fresh / Worn / Battered in green / amber / red, chips "N wounded"
+(`wounded`, when above 0) and "Tired" (`fatigue` above 0); unknown reads "Unknown" with "Get right beside them to see how fit they
+are."; a reading taken before this turn adds `· turn T` from `wounded_seen_turn`); **THEIR ORDERS** (armies only: "Followed N turns" or "Follow
+them with recon", a three-dot track filled per known order, then Stance as a split bar plus `N% defence`, Front line as the own-orders front word, Pursuit as the
+own-orders pursue word; unknown is a dim `?` over the plain label); **buttons**, which are NOT in the scrolling body: `EnemyArmyCard.actions`
+(`EnemyArmyActions`) is mounted in `CardContent` directly under `%SubjectScroll`, so they never fall below the fold, and the drawer's height cap
+subtracts their height (`SubjectDrawerController._pinned_actions_height`) (Attack, in sight only; *Send recon* — `CampStoryController.send_recon`, the
+exact `send_expedition ... follow` the warning card sends, recording the warning's answer only when the army is closing — or *Recall recon* when one of our
+parties has `expedition_follow_unit` on this army, `recall_recon` being the warning card's Change undo; none of either for a recon entry or out of sight). An army
+out of sight is the same card faded (`FADED_MODULATE`) with no button row. With all three blocks known the card is taller than the drawer's cap, so the body
+scrolls above the pinned buttons. Chapter:
+`ui_preview/chapters/enemy_army_card.gd` (far, close, followed, at the gates, last seen, Readiness unknown, and the force card).
+
+**THE FORCE CARD** (`ui/hud/ForceCard.gd`) opens instead of the single card when the hex holds two or more in-sight `kind` army
+sighted entries of one faction (`ArmyTree.force_members` / `is_force`), from the tile card's army row and from *See their army ›* alike.
+`SelectionCardController._select_sighted` puts the members on the lit army under `FORCE_MEMBERS_KEY`, `SubjectDrawerController` renders
+the force card when that key is there and the enemy-army card when not (they share the body and the pinned action row's slot), and
+`refresh_army` keeps the force following each new sighted list. A unit row emits `unit_requested`, relayed to
+`SelectionCardController.open_force_unit`, which lights that unit's own single card. The title is the lowest leader every unit shares
+when EVERY unit is made out (`ArmyTree.force_leader`), else `<people> army`; the subtitle `<people> · N units seen`. Strength is the sum of
+the units' ranges, shown only when every unit has one (else the same "Not enough to judge" form); Readiness is the mean weighted by
+`strength_high` over the units that have one, the chips summing their wounded. The rows are `ArmyTree.force_rows`: each made-out
+unit's `chain` (nearest leader first) is walked top-down into a tree, a leader is a non-clickable header row and a unit sits one
+step under its nearest leader, largest first; units not made out fold into ONE dashed "Can't make them out" row carrying their summed
+range or "Not enough to judge". A unit row is one line: the level mark, the name, the small bar with its range, then one small mark per order learned of that unit (`OrderMarks`: the stance split bar, the front-line glyph, the pursuit glyph -- the single card's own `StanceBar` / `GlyphBox`, each tooltipped with the single card's sentence; an order not learned draws nothing; the slot is a fixed width on every row so the bar and range columns align). The bar is solid to `strength_low` and faint to `strength_high` on one scale for the
+card; a unit with no Strength shows its soldiers range and an empty bar. Attack and Send recon act on the force's largest unit (`ArmyTree.force_target`: highest `strength_high` among those with a Strength read, else highest `size_high`).
 A hex with exactly one army row and no band selects it on arrival. A row click emits
 `roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which re-anchors the map's select-then-cycle on the army
 and clears its band/herd ids, so the next snapshot's `refresh_selection_payload` cannot restore a stale band over the

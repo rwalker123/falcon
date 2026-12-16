@@ -201,9 +201,13 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 104 | Battles kill whole soldiers (#981): a battle group gained `killed_carry` and a battle gained `hidden_killed_carry` / `hidden_wounded_carry` / `hidden_lost_this_turn` (the fraction of a person's death carried to the next round); a version-103 blob lacks it |
 /// | 105 | The raid food forfeit is retired (#981): `LaborAllocation` lost `last_raid_forfeit`; a version-104 blob carries it |
 /// | 106 | Armies assemble before they march (#969): `MarchPhase` gained `Assembling { since_turn }`, the phase a raised unit spends its first turn in at its own camp; a version-105 blob lacks it |
-/// | 107 | One battle count (#974): a battle gained `hidden_killed` / `hidden_wounded` (the camp's hidden people lost over its life, whole) and each round-log row the same, cumulative; a version-106 blob lacks them |
-/// | 108 | Last camp battle (#975): `PopulationCohort` gained `last_camp_battle` (`LastCampBattle`: the battle id, its latest turn, the camp side's dead and wounded, the militia's, the heal turn); a version-107 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 108;
+/// | 107 | What a sighting tells (#971): `SightedArmy` gained `certainty`, the published count range, the weapons / wounded read and when, `followed_turns` and the orders a following recon party learned; a version-106 blob lacks them |
+/// | 108 | A chase resumes the march (#1005): `UnitMarch` gained `resume`, the camp (and its name) a unit turned aside from to chase an army or a recon party; a version-107 blob lacks it |
+/// | 109 | What a people practised this turn (#1002): `SimState` gained `knowledge_practice` (`KnowledgePracticeThisTurn`), the per-faction, per-knowledge practice credit and the practising bands for the current turn; a version-108 blob lacks it |
+/// | 110 | Strength, Readiness and the force card (#1003): `SightedArmy.weapons` keeps the tier (`SightedWeapon`) and `SightedArmy` gained the learned Strength range, Readiness (value, word, fatigue), `made_out` and the chain of command; a version-109 blob lacks them |
+/// | 111 | A guard's Squads stand at any member band of their government (#983): `Unit` gained `station` (the band it stands at, `None` at home) and `station_walk` (the walk under way: `from`, the camp it set out from, and `since_turn`); a version-110 blob lacks them |
+/// | 112 | One battle count and the last camp battle (#974, #975): a battle gained `hidden_killed` / `hidden_wounded` (the camp's hidden people lost over its life, whole) and each round-log row the same, cumulative; `PopulationCohort` gained `last_camp_battle` (`LastCampBattle`: the battle id, its latest turn, the camp side's dead and wounded, the militia's, the heal turn); a version-111 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 112;
 
 /// gzip level for the payload document.
 ///

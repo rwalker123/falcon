@@ -77,6 +77,8 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(DiscoveryProgressLedger::default());
     app.world
+        .insert_resource(core_sim::knowledge_practice::KnowledgePracticeThisTurn::default());
+    app.world
         .insert_resource(StartProfileKnowledgeTagsHandle::new(
             StartProfileKnowledgeTags::builtin(),
         ));

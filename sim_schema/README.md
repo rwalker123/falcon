@@ -53,6 +53,26 @@ one of the state structs without a `Default` fails to compile
 (`src/fixture.rs` holds exhaustive literals for those on purpose, and every decoder
 literal in `codec/` is exhaustive for the same reason).
 
+## Each string is written once per frame
+
+Every codec writes a string through `FbBuilder::shared_string` (`src/codec/mod.rs`), never the
+builder's own `create_string`. `FbBuilder` is a newtype over `FlatBufferBuilder` (reached through
+`Deref`, so generated `create` functions take it unchanged) that hands every repeat of a string the
+offset of its first copy. A frame names the same few hundred strings tens of thousands of times: each
+forage patch's composition repeats its plants' species, display name and role, and every rung quote
+its `branch:id` key. Writing each occurrence made the `war_city_playtest` full frame 3.53 MB; one copy
+per string makes it 2.56 MB, and a turn's delta 15% smaller. A shared string is an ordinary string
+offset, so the wire and every decoder are unchanged.
+
+**Why not FlatBuffers' own `create_shared_string`:** its pool is a sorted `Vec` searched by comparing
+bytes in the buffer and grown by insertion. Measured in release on that frame, it made the full
+encode ~35% slower (6.0 to 8.1 ms) and the per-turn delta ~30% slower (0.88 to 1.15 ms). The hash map
+in `FbBuilder` costs about 5% on either encode (6.0 to ~6.2 ms full, 0.88 to ~0.93 ms delta), the
+same size as run-to-run noise on the machine measured.
+
+`core_sim/tests/snapshot_frame_size.rs` holds the full frame under a byte ceiling and checks that it
+decodes and re-encodes to the same bytes.
+
 ## Field order and retiring a field
 
 **A new field is appended at the end of its table.** FlatBuffers assigns a field's vtable slot by

@@ -569,14 +569,15 @@ another subclass and touches neither the renderer nor the hex-click code.
   (the level mark, `HudArmyVocab.LEVEL_MARKS`) and a READINESS colour; exact figures are in the tile panel, the drawer card and
   the order of battle. A deck's count badge counts its cards (units plus the camp).
 - **Strength bar.** MY unit's bar is `warriors / soldiers_want` clamped to 0..1 (`ArmyTree.staffing_share`; a want of 0 is
-  full), filled in `ArmyTree.readiness([unit])`'s colour (`HudStyle.HEALTHY` / `WARN` / `DANGER`). A SIGHTED army's bar
+  full), filled in the unit's Readiness tier colour (`ArmyTree.readiness_tier([unit])`: `HudStyle.HEALTHY` Fresh / `WARN` Worn /
+  `DANGER` Battered). A SIGHTED army's bar
   is warriors against the most this client has seen it field (a per-unit peak kept in the renderer, cleared on world
-  reset), in the neutral `HudStyle.INK_DIM`, because its wants and weapons are not known (`SPEC_READINESS` absent).
-- **One readiness rule** (`ArmyTree.readiness(units)`, consts in `HudArmyVocab`): staffing = summed `warriors` / summed
-  `soldiers_want` (want 0 is full); equipment = summed `min(has, requested)` / summed `requested` over the units' `requested`
-  rows (none is full); supply = every unit's `in_supply`. READY: both ratios at 1 and in supply. CRITICAL: a ratio under
-  `HudArmyVocab.READINESS_CRITICAL_CUT` (0.5) or any AWAY unit out of supply (a unit at home arrives with `in_supply` false: the sim states supply only for a march). Else SHORT. The cut is a client constant, not a
-  Workbench lever: the Workbench manifest tunes sim config only.
+  reset), in the neutral `HudStyle.INK_DIM`, because its Readiness is not stated here (`SPEC_READINESS` absent).
+- **One Readiness rule** (`ArmyTree.readiness_tier(units)`, tiers and cuts in `HudArmyVocab`): the sim's `readiness` of each unit
+  (the share of its Strength it could field today), weighted by the unit's `strength` (a unit that states none counts as 1), read as a
+  tier at the cuts `army_learning` publishes (`readiness_fresh_at`, `readiness_worn_at`; `HudArmyVocab.apply_learning` holds them as
+  statics, called from `HudLayer.update_army_learning`, so the client restates no cut). The staffing and kit shortfall is not part of it: it stays the order of battle's amber "short" problem
+  lines (`ArmyReport.is_short`). The warning flags (Hungry, Near breaking) never move the tier.
 - **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
   draws it deterministically). Out of supply: an amber dot inside the card's top-right (marching or arrived units only).
 - **THE DECK: a hex that holds TWO OR MORE items (units plus its camp) is ONE deck of same-size cards, at every zoom**
@@ -622,10 +623,14 @@ another subclass and touches neither the renderer nor the hex-click code.
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
   draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
+  **A unit walking to a new station is the exception** (`walk_turns_left > 0`, `ArmyStation.is_walking`): it
+  draws as a symbol at its x/y (the sim sends the tile it has reached) with its heading arrow toward the
+  `walking_to` band's tile (`UnitSymbolRenderer._own_target_tile`), and its tile-card row reads "Walking to <band> ·
+  N turns" (`ArmyTree.armies_on_tile`). On arrival it is garrisoned again and stops drawing.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
 - **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`; only for a camp whose hex holds no unit: in a deck the deck's plate states it when the camp is on top): a small
-  shield filled with the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that home
-  band and status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard draws a CRITICAL shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps it too (`ArmyTree.is_emptied_guard`), so the tile panel lists it as its name and 0), no faction rim, then the size mark of the unit holding
+  shield filled with the readiness of the own units standing at that camp (`ArmyTree.home_guard`: leaf units whose
+  station is that band and which are not walking, `ArmyTree.stands_at`, whatever their home band; status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard (its Readiness 0) draws a Battered shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps it too (`ArmyTree.is_emptied_guard`), so the tile panel lists it as its name and 0), no faction rim, then the size mark of the unit holding
   everything at home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
   `I`). The row is centred on the token with its bottom `BAND_HOME_GUARD_ROW_CLEAR_FACTOR` (1.25) token radii above the
   token's centre plus `BAND_HOME_GUARD_ROW_GAP`, which clears the food dot (upper right, top at 1.18 radii) and the anchor

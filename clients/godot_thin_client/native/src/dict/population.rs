@@ -2437,8 +2437,13 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert("militia", i64::from(cohort.militia()));
     // The most a war party from this band can take this turn: min(militia, workers to spare).
     let _ = dict.insert("war_party_max", i64::from(cohort.warPartyMax()));
+    // Camp Strength: home guard on the roll plus the militia a muster would field, armed from the camp shelf.
+    let _ = dict.insert("camp_strength", i64::from(cohort.campStrength()));
+    let _ = dict.insert("guard_strength", i64::from(cohort.guardStrength()));
     // Workers not already soldiers: the bound on a recon follow party.
     let _ = dict.insert("spare_workers", i64::from(cohort.spareWorkers()));
+    // Fighting soldiers standing in this band's camp, whatever their home band.
+    let _ = dict.insert("stationed_soldiers", i64::from(cohort.stationedSoldiers()));
     // The band's last camp battle (#975): `has_last_battle` false = none fought. `last_battle_killed` /
     // `_wounded` are the camp side's whole count, `last_battle_militia_*` the militia group's alone;
     // `militia_can_answer` is the militia the muster would call now.

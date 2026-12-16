@@ -170,6 +170,12 @@ verification result). The orchestrator does **not** re-run these checks itself.
 If a fix is architectural / cross-cutting and doesn't fit a scoped agent spec,
 handle it inline — but that should be the exception.
 
+**Step 4 ends with the push.** Once every agent has returned green, commit the approved
+fixes as one commit on the PR's branch and push it (the repo's normal commit rules apply —
+stage by explicit path). It goes here, before Step 5, because 5b replies "Fixed in latest
+push": a commit the pre-commit hook rejects must not leave threads resolved for fixes that
+never reached GitHub. If the commit or push fails, stop — skip Steps 5 and 6 and report it.
+
 ## Step 5: GitHub side-effects (orchestrator)
 
 These are small `gh` calls; keep them in the orchestrator so mutations stay under
@@ -226,6 +232,28 @@ gh api repos/:owner/:repo/pulls/comments/{COMMENT_ID}/reactions -f content=eyes
 # Claude flat issue comment:
 gh api repos/:owner/:repo/issues/comments/{COMMENT_ID}/reactions -f content=eyes
 ```
+
+## Step 6: Mark the PR ready (orchestrator)
+
+PRs open as drafts and CI skips drafts (CLAUDE.md → PR Expectations), so this step is what
+starts CI. It comes **after** Step 4's push: the push lands while the PR is still a draft
+and builds nothing, and `ready` starts one full run on the commit that already carries the
+fixes.
+
+```bash
+.claude/skills/review-pr/scripts/mark_ready.sh {PR_NUMBER}
+```
+
+**Never call `gh pr ready` directly here.** The script first waits for the runs Step 4's
+push started to finish (seconds — a draft run skips every job). Marking ready before they
+register lets those skipped runs land on the commit *after* the real ones, and the merge
+box then reads "All checks have passed — N skipped" while the real build is still running,
+and keeps reading it if that build fails. The script's header says how the wait is bounded.
+
+- **Nothing to fix, or every fix declined** → no commit; mark ready straight away.
+- **The run stopped on a problem** (a fix agent failed, the commit or push failed, a
+  question is open for the user) → leave the PR a draft. Marking ready is the signal that
+  the review is finished.
 
 ## Important notes
 

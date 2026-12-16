@@ -31,6 +31,8 @@ signal chooser_pick_requested
 signal chooser_food_edited(text: String)
 signal chooser_confirmed
 signal chooser_cancelled
+signal station_requested
+signal station_band_picked(band_id: int)
 
 var _chart: ArmyChart = null
 var _detail_scroll: ScrollContainer = null
@@ -146,7 +148,7 @@ func _render_top_bar(model: Dictionary) -> void:
 	var people := _text(String(root.get(HudArmyVocab.UNIT_NAME_KEY, "")), HudStyle.INK, HudArmyVocab.VIEW_PEOPLE_FONT_SIZE)
 	people.name = "PeopleName"
 	title.add_child(people)
-	_top_bar.add_child(ArmyFigures.build(units, learning))
+	_top_bar.add_child(ArmyFigures.build(units, learning, true))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_top_bar.add_child(spacer)
@@ -251,6 +253,8 @@ func _render_detail(model: Dictionary) -> void:
 	_detail.chooser_food_edited.connect(func(text: String) -> void: chooser_food_edited.emit(text))
 	_detail.chooser_confirmed.connect(func() -> void: chooser_confirmed.emit())
 	_detail.chooser_cancelled.connect(func() -> void: chooser_cancelled.emit())
+	_detail.station_requested.connect(func() -> void: station_requested.emit())
+	_detail.station_band_picked.connect(func(band_id: int) -> void: station_band_picked.emit(band_id))
 	var detail_model := model.duplicate()
 	detail_model["unit"] = ArmyTree.index(units).get(int(model.get("selected", HudArmyVocab.NO_UNIT)), {})
 	_detail_host.add_child(_detail)

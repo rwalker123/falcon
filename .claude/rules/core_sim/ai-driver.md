@@ -1134,7 +1134,7 @@ forbids the lot for a profile that does not raid, and `weights.war_appetite` is 
 - **A target** is a foreign non-expedition band the seat's people has **met** (`War::met`, the sim's `dealings::check_destination` rule off the frame: its tile is `Active` in the visibility raster, or a `connections` edge of any strength from any own resident band names it) with `size > 0` within `war_reach_tiles` and `size <= party x
   war_people_per_warrior`. `gain = size / (party x war_people_per_warrior) x (1 - distance / (reach + 1))`, score
   `= war_appetite x gain` (`0..=1`, like `Land`). Ties: nearer, then lower band id.
-- **A sighted army is weighed as a band is** (`war:raid:attack:<enemy unit>`, `unit_attack`). Read off `snapshot.sighted_armies` (the seat's people's sightings: unit, faction, size = warriors, x, y). Candidates are sendable units with warriors: one at home, or away and supplied (`in_supply`), not in a battle (`battle == 0`) and not `engaged` / `awaiting_victory` (an away unit, `assembling` included, is retargeted in place and does not restart its assembly). **A unit already chasing an army (`UnitState.target_unit`) keeps it while that army is still in the sighted set**; a chase whose target left the set is free to choose again. An army qualifies when `size x war_army_odds <= unit warriors` and it stands within `war_reach_tiles` of the unit's own hex (`UnitState.x`/`y`: the party's while away, the band's camp at home; the army root's is never read). `gain = size x war_army_odds / own warriors x (1 - distance / (reach + 1))` (`0..=1`, `1` at exactly the odds), score `war_appetite x gain`. One attack a turn (the best unit/army pair); a Squad at home that also has a band target gets the higher-scoring of the march and the attack. Nothing qualifying means no proposal: the unit keeps going. An army at the gates (`status == "at_gates"`) is answered the same way, by a home Squad; there is no sally. A lone band's war party is raised for an army the same way (see "Else the people are raised"); a Squad is never *raised* for one.
+- **A sighted army is weighed as a band is** (`war:raid:attack:<enemy unit>`, `unit_attack`). Read off `snapshot.sighted_armies` (the seat's people's sightings: unit, faction, x, y and the size range `sizeLow..sizeHigh`; the specialist reads the midpoint as the army's warriors, the same estimate a player gets). Candidates are sendable units with warriors: one at home, or away and supplied (`in_supply`), not in a battle (`battle == 0`) and not `engaged` / `awaiting_victory` (an away unit, `assembling` included, is retargeted in place and does not restart its assembly). **A unit already chasing an army (`UnitState.target_unit`) keeps it while that army is still in the sighted set**; a chase whose target left the set is free to choose again. An army qualifies when `size x war_army_odds <= unit warriors` and it stands within `war_reach_tiles` of the unit's own hex (`UnitState.x`/`y`: the party's while away, the band's camp at home; the army root's is never read). `gain = size x war_army_odds / own warriors x (1 - distance / (reach + 1))` (`0..=1`, `1` at exactly the odds), score `war_appetite x gain`. One attack a turn (the best unit/army pair); a Squad at home that also has a band target gets the higher-scoring of the march and the attack. Nothing qualifying means no proposal: the unit keeps going. An army at the gates (`status == "at_gates"`) is answered the same way, by a home Squad; there is no sally. A lone band's war party is raised for an army the same way (see "Else the people are raised"); a Squad is never *raised* for one.
 - **After a win** (`awaiting_victory`): `unit_victory raid` at once, `conquer` when `war_appetite >=
   war_conquer_appetite`. **A marching unit whose `in_supply` is false is recalled.** Both are standing bills.
 - **No claims.** A raise or march moves no worker, row or band, so `Cost::claimed` is empty. The sim refuses a march at a
@@ -1782,7 +1782,8 @@ eight were picked to span `stay` / `split_local` / `split_far` / `short`; the si
 (the work party, site crews, spoilage) moved the tick-2 ground reading, and the set now covers
 no `split_local` start at all. **Regenerate the entry in the PR that moves it, with the numbers
 in the PR body**. The CI job `ai-bench` (`.github/workflows/rust.yml`) runs `--check` with the
-shipped seats on every PR and every push to main, release-built on Linux; before it existed the
+shipped seats on every non-draft PR and every push to main, release-built on Linux (a
+markdown-only change skips it, and a draft PR runs it when marked ready); before it existed the
 ratchet was on-demand, and a PR that skipped the rewrite left the next one to inherit violations
 it did not cause — the entry drifted across #734 to #764, and again at #824.
 
@@ -2027,6 +2028,11 @@ on an unseated connection, synchronised by a `ListSaves` behind it), `run_script
 `run_utility_sim_ai` (both over one `run_sim_ai`), `jsonl` (a JSON-lines log as values, in
 `ai_process.rs`), and `Link` — claim · greet · resync · full frame, the shipped client's own
 handshake. Each test holds its own port block (45300, 45400, 45500) so the servers cannot collide.
+
+`Link` reads its snapshot stream on a dedicated thread (`spawn_frame_reader`) that hands frames
+to `next_frame` over a channel, so a test that pauses between reads is never dropped by the
+server's write timeout (`snapshot-socket.md`). The reader socket has no read timeout; the
+deadline is the consumer's `recv_timeout(RESPONSE_TIMEOUT)`.
 
 `a_utility_sim_ai_outfits_its_band_on_the_first_turn` (`ai_seat_scenario.rs`, port block
 45500) is the §11 row 7 bar — *one demand round-trips posted → planned → fulfilled*: the

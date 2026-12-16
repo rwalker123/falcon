@@ -4250,7 +4250,11 @@ func _roads_on_tile(col: int, row: int) -> Array:
 ## chokepoints, so a click's payload mutates nothing the army lists hold.
 func _armies_on_tile(col: int, row: int) -> Array:
 	var rows: Array = []
-	for army_row in ArmyTree.armies_on_tile(army_units, sighted_armies, col, row):
+	var labels: Dictionary = {}
+	for band in units:
+		if HudConst.is_player_unit(band) and not bool(band.get("is_expedition", false)):
+			labels[int(band.get("band_id", HudConst.NO_BAND_ID))] = HudFormat.band_name(band)
+	for army_row in ArmyTree.armies_on_tile(army_units, sighted_armies, col, row, labels):
 		rows.append((army_row as Dictionary).duplicate(true))
 	return rows
 

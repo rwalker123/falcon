@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 68] = [
+const SIM_STATE_RESOURCES: [&str; 69] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -79,6 +79,9 @@ const SIM_STATE_RESOURCES: [&str; 68] = [
     "CultureManager",
     "DiscoveredSites",
     "DiscoveryProgressLedger",
+    // What practice credited each people last turn. A restored world is captured before it runs a
+    // turn, so a checkpoint that dropped it would publish a pace of zero on every load.
+    "KnowledgePracticeThisTurn",
     "EspionageMissionState",
     "EspionageRoster",
     // Mutated only by `set_open_borders`, which is still state a rollback has to put back.

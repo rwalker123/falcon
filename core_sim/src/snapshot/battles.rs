@@ -16,14 +16,17 @@ use sim_runtime::{
 use crate::army::{ArmyNames, OrderOfBattle, UnitId};
 use crate::battle::muster::Muster;
 use crate::battle::orders::front_word;
-use crate::battle::round::break_point;
+use crate::battle::round::{break_point, Bodies};
+use crate::battle::strength::blocks_strength;
 use crate::battle::{
     Attacker, Battle, BattleGroup, BattleOutcome, BattleSite, Battles, Contingent, GroupKind,
     GroupOrder, Pursuit, SkillTier, Stance,
 };
+use crate::combat::{CombatStats, CombatTuning};
 use crate::combat_config::BattleConfig;
 use crate::components::BandId;
 use crate::fauna::HerdRegistry;
+use crate::fauna_config::FaunaConfig;
 use crate::orders::FactionId;
 
 /// The wire word of a pack attacker.
@@ -189,8 +192,20 @@ fn group_state(
     config: &BattleConfig,
     unit_names: &BTreeMap<UnitId, String>,
     oob: Option<&OrderOfBattle>,
+    viewer: &BattleViewer<'_>,
+    bodies: &Bodies,
 ) -> BattleGroupState {
     BattleGroupState {
+        strength: blocks_strength(
+            group
+                .contingents
+                .iter()
+                .map(|c| (c.standing(), c.attack, c.defense)),
+            &bodies.of(group.kind),
+            &viewer.person,
+            viewer.tuning,
+        )
+        .round() as u32,
         kind: kind_word(group.kind).to_string(),
         start_count: group.start_count,
         standing: group.standing(),
@@ -250,6 +265,14 @@ fn battle_state(
         })
         .map(|herd| herd.species.clone())
         .unwrap_or_default();
+    // The pack's soldier: its species' combat profile (people's groups fight on the `person` row).
+    let bodies = Bodies {
+        people: viewer.person,
+        pack: viewer
+            .fauna
+            .and_then(|fauna| fauna.species_by_display(&species))
+            .map_or(viewer.person, |def| def.combat),
+    };
     let (attacker_kind, faction, unit, attacker_name) = match &battle.attacker {
         Attacker::Pack { .. } => (ATTACKER_PACK, None, 0, species.clone()),
         Attacker::Unit { faction, unit } => (
@@ -282,7 +305,7 @@ fn battle_state(
         groups: battle
             .groups
             .iter()
-            .map(|group| group_state(group, config, unit_names, oob))
+            .map(|group| group_state(group, config, unit_names, oob, viewer, &bodies))
             .collect(),
         surprised_defence: battle.surprise.defence,
         surprised_attack: battle.surprise.attack,
@@ -334,6 +357,11 @@ pub(crate) struct BattleViewer<'a> {
     pub visible: &'a dyn Fn(UVec2) -> bool,
     pub oob: Option<&'a OrderOfBattle>,
     pub unit_names: &'a BTreeMap<UnitId, String>,
+    /// The bare-handed `person` row: the body of a people's group and the yardstick of every worth.
+    pub person: CombatStats,
+    pub tuning: &'a CombatTuning,
+    /// Where a pack group's species `combat` profile is read from.
+    pub fauna: Option<&'a FaunaConfig>,
 }
 
 /// **The battles the viewer is in or can see**, in id order. A battle reaches the camp's people, every
@@ -467,6 +495,7 @@ mod tests {
             );
         }
         let blind = |_: UVec2| false;
+        let tuning = crate::combat_config::CombatConfig::builtin().tuning();
         let viewer = BattleViewer {
             faction: FactionId(0),
             own_bands: &own,
@@ -474,6 +503,9 @@ mod tests {
             visible: &blind,
             oob: None,
             unit_names: &names,
+            person: CombatStats::default(),
+            tuning: &tuning,
+            fauna: None,
         };
         let states = battle_states(
             &battles,

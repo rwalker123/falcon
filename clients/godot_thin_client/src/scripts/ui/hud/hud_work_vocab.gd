@@ -1,7 +1,7 @@
 class_name HudWorkVocab
 
-## Band/City WORK-board + zone vocabulary — the paged work board, zone chrome, People/Workforce
-## bars, standing-role cards, the allocation sections, the pager and the inspector strip.
+## Band/City WORK-board + zone vocabulary — the work sections, zone chrome, People/Workforce
+## bars, standing-role cards, the allocation sections and the inspector strip.
 
 # Leading label on the assign controls' band-picker dropdown ("which band supplies the workers").
 const BAND_PICKER_LABEL := "Band:"
@@ -57,7 +57,7 @@ const POLICY_PICKER_COLUMNS := 3
 # is not free either — the face's longest LINE sets the rung's width, so 22px of side chrome per button
 # is width the grid spends on nothing, and in the Band panel's fixed-width zone column (the
 # PARTIES-zone launch picker, in a ~300px dock) the authored box pushed the picker 18px past its zone,
-# where the zone's `clip_contents` ate the end of every metric line. Trim the box, never the type.
+# where the end of every metric line ran out of the column. Trim the box, never the type.
 const POLICY_PICKER_PADDING_V := 4
 
 const POLICY_PICKER_PADDING_H := 6
@@ -225,15 +225,14 @@ const SOURCE_ROW_FOCUS_HINT := "Click to show this source on the map."
 # ---- Band/City panel zones (docs/band_panel_ux_proposal.html) ---------------
 ## The tighter gap between the parts of one zone SECTION (bar → key → cards). The gap between the
 ## sections themselves travelled to `HudWidgets.ZONE_SECTION_SEPARATION` with `make_zone_column`, its
-## only reader; this one has readers on both sides (the work board's capacity maths), so it stays.
+## only reader; this one has readers on both sides (the band and work builders), so it stays.
 const ZONE_BLOCK_SEPARATION := 6
 
-## The zone box assumed when no dock is injected (the HUD-only ui_preview host), so the work board
-## still pages against a sane measure instead of collapsing to one row.
+## The zone box assumed when no dock is injected (the HUD-only ui_preview host), so the builders
+## still measure against a sane box instead of a zero one.
 const ZONE_FALLBACK_SIZE := Vector2(340.0, 360.0)
 
-## A zone section head reserves exactly this height, so the work board's capacity maths and what the
-## head actually draws are the same number.
+## A zone section head reserves exactly this height, so the flow places it at what it draws.
 const ZONE_HEAD_HEIGHT := 20.0
 
 const ZONE_HEAD_SEPARATION := 6
@@ -376,10 +375,6 @@ const FACTION_DISCOVERY_FOUND_SEPARATOR := " · "
 ## and nothing more: naming the band here would make the row as long as the list it replaces.
 const FACTION_ALERT_GLYPH := "⚠"
 
-const FACTION_ALERT_ONE := "1 band"
-
-const FACTION_ALERT_MANY := "%d bands"
-
 ## **THE FACTION `Kit` ROW'S VOCABULARY IS RETIRED** (`docs/plan_standing_upkeep.md` §4.9 item 12) —
 ## `FACTION_KIT_ALL_EQUIPPED`, `FACTION_KIT_DRY_NOTE` and `FACTION_KIT_SHORT_NOTE` went with the row
 ## that was their only reader. The durabilities never aggregated, so the row was an alert and a
@@ -439,13 +434,6 @@ const FACTION_PERCENT_FORMAT := "%d%%"
 const FACTION_BANDS_CHIP_FORMAT := "%d bands"
 
 const FACTION_BANDS_CHIP_ONE := "1 band"
-
-## The faction page's per-band and per-party lists are CAPPED — the zones clip rather than scroll, and
-## neither list has a pager (the work BOARD's pager belongs to a band's own sources). What the cap
-## drops is stated, never silently truncated.
-const FACTION_LIST_ROWS_MAX := 6
-
-const FACTION_LIST_MORE_FORMAT := "+%d more"
 
 ## A faction with no party out, said in words — the page has no list rows to say it with.
 const FACTION_PARTIES_EMPTY := "No parties out"
@@ -587,31 +575,7 @@ const WOUNDS_ROW_FORMAT := "%d wounded · %d unfit to fight · %d unable to work
 const WOUNDS_ROW_TOOLTIP := "Wounded people are out of work and out of the fight while they heal. Some never fight again; a few can never work again. They stay in the band and keep eating."
 const HEART_TOOLTIP_FORMAT := "⚠ Cut off · breaks away at %.2f grievance\nFix: visit with a band · scout home"
 
-## The band zone renders at DENSER TIERS as its box shrinks. **A TIER NEVER DROPS A BLOCK** — the zone
-## scrolls (`BAND_ZONE_SCROLL_NAME`), so content that outgrows the box is reached rather than lost, and
-## the only thing a tier decides is how tightly what is there is drawn.
-## At/above TALL: the full-height food-outlook chart.
-## Below TALL: the COMPACT chart — same series, same empty marker, less height.
-## All measured against the zone BOX, never against the dock edge.
-##
-## **They USED to omit** — below CHART_MIN the zone built no chart at all and the role cards dropped
-## their hint line to a tooltip. That is the behaviour this pair of thresholds no longer expresses:
-## silently losing content is never an acceptable outcome, and the parties list had already answered
-## the same requirement by scrolling.
-const BAND_ZONE_TALL_MIN_HEIGHT := 420.0
-
-const BAND_ZONE_CHART_MIN_HEIGHT := 340.0
-
 const FOOD_CHART_COMPACT_HEIGHT := 42.0
-
-## The three tiers as an ordinal, so `zones_resized` can tell a mere re-page (the work board) from a
-## band-zone tier change (which needs the zone rebuilt, not re-paged — the density is authored at build
-## time and the split across columns with it).
-const BAND_ZONE_TIER_SHORT := 0
-
-const BAND_ZONE_TIER_COMPACT := 1
-
-const BAND_ZONE_TIER_TALL := 2
 
 ## Workers out with a party, appended to the PEOPLE head's count and shown ONLY when there are any.
 ## **They are a HEADER CLAUSE, not a bar segment.** The sim removes a party's members from the parent
@@ -998,8 +962,6 @@ const UPKEEP_MODE_COMMAND_MESSAGES := {
 
 const UPKEEP_MODE_COMMAND_MESSAGE_FALLBACK := "Keeping split set to %s."
 
-## Trimmed to what the SHORT tier affords: at 8/8 the band zone stood 5px past a 360px T/B dock
-## (measured by `band_panel_preview`'s zone-bounds assertion, which is why it exists).
 const ROLE_CARD_SEPARATION := 6
 
 const ROLE_CARD_NAME_FONT_SIZE := 12
@@ -1015,67 +977,10 @@ const MILITIA_NUMBER_MAX_DIGITS := 5
 const MILITIA_CHIP_RADIUS := 16
 const MILITIA_CHIP_SEPARATION := 8
 
-## WORK BOARD geometry. Every one of these heights is BOTH what the element reserves in
-## `_work_board_capacity` and what it actually draws at, so the page can never overflow its zone.
+## WORK BOARD geometry. Every one of these heights is what the element reserves AND what it draws at,
+## so the flow never places a block shorter than its content.
 ##
 const WORK_ROW_HEIGHT := 28.0
-
-## The node name of the PARTIES zone's scrolling LIST — the party rows plus whichever inspector strip
-## is open, under that zone's fixed head.
-##
-## **IT IS ONE OF THE BAND/CITY PANEL'S TWO SANCTIONED `ScrollContainer`s, and the NAME is how that
-## stays true.** The panel is no-scroll by default: a zone whose content height fed back into a FIXED
-## reservation is the map flicker the fixed cross-axis size exists to prevent. This one cannot, because
-## the scroll's whole contribution to the zone's minimum is `PARTIES_LIST_MIN_HEIGHT` and nothing else —
-## the list's real height never reaches the panel. `band_panel_preview` asserts that every
-## `ScrollContainer` in the panel is a NAMED one under the zone that sanctions it, so the invariant
-## still holds everywhere else rather than having been deleted.
-const PARTIES_LIST_NAME := "PartiesList"
-
-## The least room that scrolling list is ever given, in board rows. **A floor that never binds any
-## shipped layout** — head + footer + this sits far under the band flank's two-column extent, which is
-## what `BandCityPanel.PANEL_HEIGHT_WIDE_TWO_COLUMN` is derived from — and its only job is to stop a
-## future shorter box collapsing the list into a bare scrollbar with no visible row.
-##
-## THREE, because a list showing fewer than the row being read plus one either side has stopped reading
-## as a list: at two there is nothing to say the bar beside it is for scrolling.
-const PARTIES_LIST_MIN_ROWS := 3
-
-## That floor in pixels. `WORK_ROW_HEIGHT` is this client's one row unit — the work board's capacity
-## maths divides by it — so the parties list states its floor in the same unit rather than in a number
-## of its own. A party row is taller than a board row (42 against 28), which makes this a floor of
-## about two party rows: deliberately conservative, since the point is a non-degenerate list and not a
-## promise about how many parties are visible.
-const PARTIES_LIST_MIN_HEIGHT := float(PARTIES_LIST_MIN_ROWS) * WORK_ROW_HEIGHT
-
-## The node name of the BAND zone's scrolling stack — the vitals / PEOPLE / food-outlook / WORKFORCE
-## blocks, whether they are stacked flat or split across the widened flank's two columns.
-##
-## **IT IS THE SECOND SANCTIONED `ScrollContainer`, and it exists because THE TIERS STOPPED DELETING
-## CONTENT.** The zone used to answer a box it could not fill by building no food-outlook chart and
-## hint-less role cards; at a 1920 logical viewport on a horizontal dock that is one column packing
-## 299px into a 300px box, so the chart and the hints were simply gone until roughly a 2250 viewport
-## earned the flank a second column. Losing content is never an acceptable outcome — the parties list
-## had already answered the identical requirement — so the blocks are all built and the stack scrolls.
-##
-## It is safe for the same reason the parties list is: a `ScrollContainer` reports no minimum on its
-## scrolling axis, so what the stack holds never reaches the panel and the strip's cross-axis size
-## stays a pure function of dock / collapse / window. What it DOES report is declared by the builder
-## from the zone's own BOX, which is geometry the panel states rather than anything the snapshot says.
-const BAND_ZONE_SCROLL_NAME := "BandZoneScroll"
-## The faction page's army zone scrolls inside its own sanctioned `ScrollContainer`.
-const ARMY_ZONE_SCROLL_NAME := "ArmyZoneScroll"
-
-## A scroll rebuilt per snapshot carries the player's place across the rebuild (`BandPanelController.
-## _restore_scroll_offset`). The meta marks a scroll whose restore has not finished, the two state keys
-## are the restore's own bookkeeping, and the subjects keep one page's offsets from reaching another's.
-const SCROLL_CARRY_PENDING_META := &"scroll_carry_pending"
-const SCROLL_CARRY_STATE_ARMED := &"armed"
-const SCROLL_CARRY_STATE_APPLY := &"apply"
-const SCROLL_CARRY_NO_SUBJECT := -3
-const SCROLL_CARRY_FACTION_SUBJECT := -2
-## A tribe's page: one subject key for every tribe, like the faction page's.
-const SCROLL_CARRY_TRIBE_SUBJECT := -3
 
 ## Sized so a TYPICAL label — `Forage (nn, nn)`, `Hunt Woolly Mammoth` — fits whole beside the row's
 ## fixed furniture. At 300 a 1920 bottom dock took 4 columns and cut the labels mid-coordinate
@@ -1093,7 +998,7 @@ const WORK_MAX_COLUMNS := 4
 ## **IT WAS THE WHOLE ANSWER FOR A WHILE AND THAT WAS THE DEFECT.** The reservation forked on ONE
 ## panel-state bool (is the picker open) and never read the model at all, so the overdraw line, the
 ## slipping `note`, the `muted_note` and the `ArrivalStrip` each drew with nothing reserved for them —
-## and the zone `clip_contents`, so the difference came off the bottom of the strip silently.
+## so the difference was drawn past what the strip placed for it.
 ##
 ## **IT WAS 118, AND THE 40px OF SLACK IN THAT NUMBER IS WHAT MADE THE FORK SURVIVE SO LONG.** A flat
 ## constant covering four conditional children has to carry room for them, so the model-blind form was
@@ -1158,7 +1063,7 @@ const WORK_COMPACT_PICKER_LINE_HEIGHT := 22.0
 ## `TWO_LINE_STEPPER_SEPARATION` gap under a part at `ALLOC_SECTION_FONT_SIZE`, whose measured line
 ## height is the one `WORK_INSPECTOR_NOTE_LINE_HEIGHT` already states. The board's own 13px type has
 ## no measured line height anywhere in this file, and inventing one is how a row comes to draw taller
-## than the capacity arithmetic paid for.
+## than the height it reserved.
 ##
 ## **IT IS DECLARED HERE RATHER THAN BESIDE `WORK_ROW_HEIGHT` BECAUSE A GDScript `const` MAY NOT READ
 ## ONE DECLARED BELOW IT**, and the note line's height is declared on the line above this.
@@ -1173,18 +1078,8 @@ const WORK_ROW_TWO_LINE_HEIGHT := WORK_ROW_HEIGHT + float(TWO_LINE_STEPPER_SEPAR
 const WORK_ROW_PARTY_LINE_HEIGHT := float(TWO_LINE_STEPPER_SEPARATION) \
     + WORK_INSPECTOR_NOTE_LINE_HEIGHT
 
-## **WHAT A BOARD ROW COSTS WITH `lines` OF PARTY BLOCK UNDER IT** — BOTH what `_build_work_row`
-## draws at and what `_work_board_capacity` reserves, which is the rule every height in this block
-## follows and the only thing that keeps the page from overflowing a zone that `clip_contents`.
-##
-## ⛔ **THE BOARD CHARGES EVERY ROW THE TALLEST ROW ON THE PAGE, deliberately.** The capacity
-## arithmetic is `remaining height / one row`, and the column fill is `rows_per_col` of them — a
-## uniform unit all the way through — so a page holding one taller row and eight ordinary ones is
-## reserved at the taller unit. That is conservative in the one direction that matters (reserved >=
-## drawn, so nothing is silently sliced off the bottom of the zone) and it costs a band with a far
-## posting a row or two of page, never a row it cannot see: the pager still shows every source.
-## Packing rows of mixed heights into a column would be a redesign of `_declare_work_layout`, whose
-## whole balance argument is stated in rows.
+## **WHAT A BOARD ROW COSTS WITH `lines` OF PARTY BLOCK UNDER IT** — what `_build_work_row` reserves
+## and draws at, so the flow places a row at its own height.
 static func work_row_height(party_lines: int) -> float:
     return WORK_ROW_TWO_LINE_HEIGHT + float(maxi(party_lines, 0)) * WORK_ROW_PARTY_LINE_HEIGHT
 
@@ -1786,8 +1681,8 @@ const WORK_ROW_RUNG_TILE_TOOLTIP_FORMAT := "%s — built on this ground."
 ## harness would assert against the wrong Label.
 const WORK_ROW_RUNG_META := &"work_row_rung"
 
-## A board row must be EXACTLY `WORK_ROW_HEIGHT` — the capacity maths divides by it, so a row that
-## renders taller silently overflows the page off the bottom of the zone. The default button chrome
+## A board row must be EXACTLY `WORK_ROW_HEIGHT`, so a row that renders taller is not placed at the
+## height it reserved. The default button chrome
 ## (`HudStyle._button_stylebox`, 9px of vertical padding) makes a stepper ~42px tall on its own, so a
 ## work row's stepper takes a COMPACT treatment: these are the paddings and type sizes that fit.
 const WORK_ROW_FONT_SIZE := 13
@@ -2616,12 +2511,6 @@ const ROADWORK_ROSTER_HERE := "Here, in camp"
 ## non-zero `Roadwork` count would say *this band keeps nothing*, which is a readout that lies.
 const ROADWORK_ROSTER_UNSEEN_LINE := "The roads this band keeps are not in sight."
 
-## **ROWS BEFORE THE FOOT TAKES OVER.** Small on purpose: this block sits above the board in a zone
-## that clips, and every row it draws is a board row that does not. The overflow face, its `Show less`
-## twin and the composer of both are the ZONE-WIDE disclosure family (`ZONE_DISCLOSURE_MORE_FORMAT` /
-## `ZONE_SHOW_LESS_LABEL` / `zone_disclosure_face`).
-const ROADWORK_ROSTER_ROWS_MAX := 3
-
 ## The block's stable handle, valued the number of road rows it drew — so a harness can say *this
 ## band's roster has N rows* rather than *a roster exists somewhere in the zone*.
 const ROADWORK_ROSTER_BLOCK_META := "roadwork_roster_block"
@@ -2636,27 +2525,6 @@ const ROADWORK_ROSTER_ABANDON_META := "roadwork_roster_abandon"
 
 ## The muted case-2 line, so its presence is assertable rather than inferred from a row count.
 const ROADWORK_ROSTER_UNSEEN_META := "roadwork_roster_unseen"
-
-## ⛔ **WHAT THE ROAD ROSTER'S HEAD RESERVES WITH THE DISCLOSURE BUTTON ON IT — MEASURED, not
-## `ZONE_HEAD_HEIGHT`.** This head was a bare title row at `ZONE_HEAD_HEIGHT` (20) while the `+N more`
-## door was a full-width row below the rows; the door is a small ghost `Button` on this row now, and
-## an `HBoxContainer` grows to its tallest child, so the button's own minimum sets the row.
-## `band_panel_preview._assert_roadwork_roster_head` prints the reserved figure beside the drawn one,
-## which is what makes this a measurement rather than a re-derivation — the work zone `clip_contents`,
-## so a head drawing taller than the block reserved takes the difference off the bottom of the board
-## in silence.
-##
-## **MEASURED ON THE DRAWN HEAD: 22.0px** (`band_panel_roadwork_roster_expanded`), against the
-## **20.0** the same head draws with no button on it (`band_panel_roadwork_roster`, a band keeping
-## exactly the cap). A `compact` ghost button at `WORK_ROW_FONT_SIZE` / `WORK_PAGER_PADDING_V` is 2px
-## taller than the title row it stands beside.
-##
-## ⛔ **IT IS THE TALLER OF THE TWO, DELIBERATELY.** The states of the disclosure control mean this head
-## draws at 20 or at 22 depending on the band, and the block reserves ONE figure: the contract is
-## *reserved ≥ drawn*, so the constant is what the head CAN take. Forking the height function on
-## whether the affordance renders would put another opinion about the same 2px into the board's
-## capacity arithmetic, to buy back less than a tenth of a row.
-const ROADWORK_ROSTER_HEAD_HEIGHT := 22.0
 
 ## **A ROAD ROW IS A SITE ROW** — the icon in the site rows' icon column, its locator as the title
 ## (`2 tiles SE`), line two its rung and state (`road_row_value`), and the build crew chip only while a
@@ -2812,81 +2680,6 @@ const BUILD_TOOLTIP_UNINDENTED := ""
 # **WHAT IT DOES NOT DRAW, and why a stub board was rejected.** The sections list, and the work inspector
 # that inspects a row of it, all go: a board squeezed to one or two rows is neither a list a player can
 # use nor free. The work HEAD stays, because the player must know which zone this is.
-
-## The disclosure glyph on a zone block's head, which is the toggle BOTH ways — an overflow row is a
-## second door IN only, the expanded view having no overflow row left to press.
-##
-const ZONE_DISCLOSURE_COLLAPSED := "▾"
-
-const ZONE_DISCLOSURE_EXPANDED := "▴"
-
-const ZONE_DISCLOSURE_MORE_FORMAT := "+%d more"
-
-## …and the EXPANDED face's. **A WORD, NOT A GLYPH ALONE.** A bare `▴` beside a heading was read from
-## play as *"the little dot next to Groundwork"* — a caret at head type size is not a disclosure
-## control to anyone who has not been told it is one. The word carries the meaning and the caret
-## carries the direction, in both states.
-const ZONE_SHOW_LESS_LABEL := "Show less"
-
-## …and the ONE composer of both faces: the words, then the caret that says which way the press goes.
-## Two spellings of *words then caret* are how one block's collapsed face and another's expanded one
-## come to sit at different widths in heads whose height is MEASURED.
-const ZONE_DISCLOSURE_FACE_FORMAT := "%s %s"
-
-## The face a zone block's head disclosure control wears. `remaining` is the rows the collapsed block
-## is NOT drawing; it is unread when `expanded`, the expanded list drawing every row it has.
-static func zone_disclosure_face(expanded: bool, remaining: int) -> String:
-    if expanded:
-        return ZONE_DISCLOSURE_FACE_FORMAT % [ZONE_SHOW_LESS_LABEL, ZONE_DISCLOSURE_EXPANDED]
-    return ZONE_DISCLOSURE_FACE_FORMAT % [
-        ZONE_DISCLOSURE_MORE_FORMAT % remaining, ZONE_DISCLOSURE_COLLAPSED]
-
-const ZONE_DISCLOSURE_AFTER_TITLE_INDEX := 1
-
-## The head row's own meta, so a frame can find the toggle and press it where the player presses it.
-## Valued the EXPANDED flag, so the glyph and the state cannot be asserted apart.
-const ZONE_DISCLOSURE_META := "zone_disclosure"
-
-## ⛔ **ONE SENTENCE FOR BOTH ROSTER BLOCKS, TAKING THE BLOCK'S OWN NOUN.** One format is what stops two
-## states and two blocks wording this four ways.
-##
-## It states what the control is FOR in BOTH directions, the same press being the way in and the way
-## back, and it names no particular roster: one roster head opens `Roads kept` and the other
-## `Workings`, and the sentence has to be true of both.
-const ZONE_DISCLOSURE_TOOLTIP_FORMAT := "Expand / collapse %s"
-
-## The nouns that format takes — the block saying what KIND of list it is holding back.
-const ZONE_DISCLOSURE_NOUN_ROSTER := "roster"
-
-static func zone_disclosure_tooltip(noun: String) -> String:
-    return ZONE_DISCLOSURE_TOOLTIP_FORMAT % noun
-
-## **THE SANCTIONED `ScrollContainer` FOR THE EXPANDED ROSTER'S LIST, and the conditional one** — it
-## exists exactly when a roster is expanded and its block is drawn (an expanded roster with no block
-## falls through to the collapsed path, which builds no scroll), and never otherwise.
-##
-## `chrome_above_list` is the block's own chrome — its head and, on the roster, an unseen line.
-static func zone_expanded_scroll_height(box_height: float, chrome_above_list: float) -> float:
-    return box_height - ZONE_HEAD_HEIGHT - chrome_above_list \
-        - float(ZONE_BLOCK_SEPARATION) * ZONE_EXPANDED_GAP_COUNT
-
-## ⛔ **ONE NAME FOR BOTH ROSTERS, because only one of them can be open.** `_roster_expanded` names
-## which roster has the zone, so a road list and a workings list can never be mounted at once and two
-## names would be two sanctions for one node. It must exist EXACTLY when a roster is expanded AND its
-## block is drawn — an expanded roster with no block falls through to the collapsed path, which builds
-## no scroll — and never otherwise.
-const ROSTER_EXPANDED_SCROLL_NAME := "ZoneRosterList"
-
-## The DOOR's own meta, on the disclosure button the roster head carries — so a frame can find the
-## control and press it where the player presses it, rather than by matching the face's rendered
-## digits. **Valued the rows the collapsed block is NOT drawing**, which is `0` in the expanded state
-## and on any roster at or under the cap.
-##
-## ⛔ **THE BUTTON CARRIES THIS *AND* `ZONE_DISCLOSURE_META`**, being one control doing both jobs: the
-## count it stands for, and which way the next press goes.
-const ROSTER_OVERFLOW_META := "roster_overflow"
-
-const ZONE_EXPANDED_GAP_COUNT := 1.0
 
 # ---- THE DESTINATION PICKER — the `⌃`'s ladder track (`docs/plan_standing_upkeep.md` §2.8) --------
 #
@@ -3222,12 +3015,6 @@ const WORK_SECTION_TRIANGLE_META := &"work_section_triangle"
 const WORK_SECTION_HEAD_META := &"work_section_head"
 const WORK_SECTION_CHEVRON_META := &"work_section_chevron"
 const WORK_SECTION_COLLAPSED_META := &"work_section_collapsed"
-
-## **THE WORK ZONE'S ONE SCROLL** — the sections, flowed column-major across the columns the card
-## grants (`BandPanelController._flow_work_sections`). It is SANCTIONED for the reason the parties list
-## and the band zone are: a `ScrollContainer` reports no minimum on its scrolling axis, so what the
-## sections hold never reaches the panel's fixed cross-axis reservation.
-const WORK_SECTIONS_SCROLL_NAME := "WorkSections"
 
 ## **THE LEADER BLOCK** (#859) is the first block of the Band tab's zone
 ## (`BandPanelController._build_leader_block`): a portrait square and the chief line, or the

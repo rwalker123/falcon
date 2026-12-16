@@ -89,10 +89,13 @@ pub fn drives_practice(knowledge: &LadderKnowledge) -> f32 {
 }
 
 /// Credit `practice` of `name` to `faction` through the ledger seam. A no-op for zero practice.
+#[allow(clippy::too_many_arguments)] // the ledger, the record, and the five facts of one credit
 pub fn credit(
     ledger: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
     ladder: &LadderConfig,
     faction: FactionId,
+    band: Option<crate::components::BandId>,
     name: &str,
     discovery_id: u32,
     practice: f32,
@@ -103,6 +106,7 @@ pub fn credit(
     if let Some(amount) = ladder.knowledge.ledger_credit(name, practice) {
         if amount > 0.0 {
             ledger.add_progress(faction, discovery_id, scalar_from_f32(amount));
+            record.record_practice(faction, band, discovery_id, amount);
         }
     }
 }
@@ -241,10 +245,13 @@ mod tests {
         let ladder = LadderConfig::builtin();
         let mut ledger = DiscoveryProgressLedger::default();
         let faction = FactionId(0);
+        let mut record = crate::knowledge_practice::KnowledgePracticeThisTurn::default();
         credit(
             &mut ledger,
+            &mut record,
             &ladder,
             faction,
+            Some(crate::components::BandId(3)),
             DRIVES,
             DRIVES_DISCOVERY_ID,
             drives_practice(&ladder.knowledge),
@@ -259,10 +266,15 @@ mod tests {
                 .abs()
                 < 1e-4
         );
+        // The practice is on the turn's record, with its band.
+        assert!(record.credit(faction, DRIVES_DISCOVERY_ID) > 0.0);
+        assert_eq!(record.practitioners(faction, DRIVES_DISCOVERY_ID), 1);
         credit(
             &mut ledger,
+            &mut record,
             &ladder,
             faction,
+            None,
             DRIVES,
             DRIVES_DISCOVERY_ID,
             0.0,

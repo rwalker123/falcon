@@ -4038,6 +4038,18 @@ the Leader tab's sentence.
 
 Fixtures are `chapters/camp_story_fixtures.gd` (a camp at (40, 12), a 14-strong army, a three-round and a one-round battle with a `round_log`, an occupation). Frames: `camp_warning`, `camp_gates`, `camp_gates_sally`, `camp_replay_round2`, `camp_battle_verdict`, `camp_replay_one_round`, `camp_battle_unsettled`, `camp_troop_status`, `camp_occupied_band`, `band_wounded`. The fork-held claims run with the warning card up (no fork panel under it). The battle claims assert one count (replay sum == cost lines == feed phrase, both sides), one surface, no controls on a settled battle, the controls on an unsettled one, no decimal or `strength` in any Label, and the way back from the orb row and the battlefield mark without a replay. Wounded claims: the OOB bar carries an amber segment and its tooltip names the wounded; the band panel shows the one amber wounded line and hides it at 0/0/0. Recon claims: a following party reads "Recon (following <army>)", a sighted scouts entry (`StoryFx.scouts()`, synthetic key) is targetable and raises no warning, and `scouts_sighted` is Notable. `battles.gd` and `war_orders.gd` feed settled battles to `hud.battles().update_battles` directly, so the camp story's own battle path does not replace the panel they assert on. Claims asserted beside them: the three warning buttons send `militia=all`, a `follow_unit` expedition and a session ignore; the gates answers send `militia=all`, `unit_attack` and move targeting; the end-turn caption names the camp and clears; a skipped replay finishes, and a one-round battle still plays; the order of battle shows a bar per unit and a cross on a broken one; the band panel opens on the OCCUPIED banner; the follow button reads recon and a following party is named Recon.
 
+## `chapters/enemy_army_card.gd` — Strength, Readiness and the force card (#1003)
+
+Frames: `enemy_card_far` (no weapons read: "Not enough to judge", no bar, Readiness Unknown), `enemy_card_close` (the Strength
+range, the blue camp mark, the soldiers line, Worn with its chips and read turn), `enemy_card_followed`, `enemy_card_gates`,
+`enemy_card_last_seen`, `enemy_card_readiness_unknown`, then the force card: `enemy_card_force` (seven units, a two-level chain, a
+can't-make-out row, Strength unread), `enemy_card_force_units` (the same card scrolled to its rows) and `enemy_card_force_known`
+(every unit made out and read: the summed range and the shared leader as the title). A unit row is pressed and the single card is
+asserted to replace the force card. `camp_story.gd` adds `camp_warning_odds_unknown` (the odds bar with their Strength unread) and
+asserts the known bar's numbers; `order_of_battle.gd` adds `oob_unit_header_warnings` (a unit header with Strength, a Worn
+Readiness, Hungry and Near breaking). Fixtures: `StoryFx.CAMP_STRENGTH` / `ENEMY_STRENGTH_*`, `ArmyFx.readied`. Chips carry
+per-index node names (`Chip_0`, `Warning_0`) because two siblings sharing a name are renamed by the engine and no longer found.
+
 ## The order of battle: the tab and the full view (#981)
 
 `chapters/order_of_battle.gd` (`EXPECTED_CHECKPOINTS` 57) uses `fixtures_army.gd`'s `tribe_ten` (the guard is one

@@ -11,10 +11,11 @@
       "government": "army[0].government",
       "has_battle": true,
       "has_home_band": false,
-      "has_tribe": false,
+      "has_station": false,
+      "has_tribe": true,
       "home_band": 80,
       "id": 22,
-      "in_supply": true,
+      "in_supply": false,
       "kind": "army[0].kind",
       "last_battle_turn": 160,
       "leader": "army[0].leader",
@@ -22,10 +23,13 @@
       "level_word": "army[0].level_word",
       "morale": 107.830002,
       "name": "army[0].name",
+      "near_breaking": true,
       "orders_from": 151,
       "own_orders": false,
       "parent": 65,
       "pursue": true,
+      "readiness": 100.620003,
+      "readiness_word": "army[0].readiness_word",
       "requested": [
         {
           "has": 157,
@@ -52,14 +56,18 @@
           "requested": 164
         }
       ],
-      "routed": false,
+      "routed": true,
       "soldiers_want": 43,
+      "station_band": 27,
       "status": "army[0].status",
+      "strength": 58,
       "strength_last_battle": 178,
       "target_band": 26,
       "target_name": "army[0].target_name",
       "target_unit": 61,
       "tribe": 117,
+      "walk_turns_left": 75,
+      "walking_to": 130,
       "warriors": 92,
       "wounded": 107,
       "x": 129,
@@ -76,7 +84,8 @@
       "government": "army[1].government",
       "has_battle": false,
       "has_home_band": true,
-      "has_tribe": true,
+      "has_station": true,
+      "has_tribe": false,
       "home_band": 187,
       "id": 51,
       "in_supply": false,
@@ -87,10 +96,13 @@
       "level_word": "army[1].level_word",
       "morale": 88.519997,
       "name": "army[1].name",
+      "near_breaking": true,
       "orders_from": 64,
       "own_orders": false,
       "parent": 56,
       "pursue": true,
+      "readiness": 55.200001,
+      "readiness_word": "army[1].readiness_word",
       "requested": [
         {
           "has": 152,
@@ -117,14 +129,18 @@
           "requested": 73
         }
       ],
-      "routed": false,
+      "routed": true,
       "soldiers_want": 68,
+      "station_band": 22,
       "status": "army[1].status",
+      "strength": 187,
       "strength_last_battle": 67,
       "target_band": 25,
       "target_name": "army[1].target_name",
       "target_unit": 86,
       "tribe": 178,
+      "walk_turns_left": 196,
+      "walking_to": 63,
       "warriors": 105,
       "wounded": 196,
       "x": 86,
@@ -141,7 +157,8 @@
       "government": "army[2].government",
       "has_battle": false,
       "has_home_band": true,
-      "has_tribe": false,
+      "has_station": false,
+      "has_tribe": true,
       "home_band": 134,
       "id": 120,
       "in_supply": true,
@@ -152,10 +169,13 @@
       "level_word": "army[2].level_word",
       "morale": 18.58,
       "name": "army[2].name",
+      "near_breaking": false,
       "orders_from": 53,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 131,
-      "pursue": false,
+      "pursue": true,
+      "readiness": 78.519997,
+      "readiness_word": "army[2].readiness_word",
       "requested": [
         {
           "has": 27,
@@ -184,12 +204,16 @@
       ],
       "routed": false,
       "soldiers_want": 101,
+      "station_band": 181,
       "status": "army[2].status",
+      "strength": 172,
       "strength_last_battle": 132,
       "target_band": 164,
       "target_name": "army[2].target_name",
       "target_unit": 83,
       "tribe": 195,
+      "walk_turns_left": 129,
+      "walking_to": 68,
       "warriors": 182,
       "wounded": 77,
       "x": 23,
@@ -206,10 +230,11 @@
       "government": "army[3].government",
       "has_battle": false,
       "has_home_band": true,
-      "has_tribe": false,
+      "has_station": false,
+      "has_tribe": true,
       "home_band": 49,
       "id": 149,
-      "in_supply": true,
+      "in_supply": false,
       "kind": "army[3].kind",
       "last_battle_turn": 199,
       "leader": "army[3].leader",
@@ -217,10 +242,13 @@
       "level_word": "army[3].level_word",
       "morale": 43.419998,
       "name": "army[3].name",
+      "near_breaking": true,
       "orders_from": 158,
-      "own_orders": false,
+      "own_orders": true,
       "parent": 106,
-      "pursue": true,
+      "pursue": false,
+      "readiness": 111.209999,
+      "readiness_word": "army[3].readiness_word",
       "requested": [
         {
           "has": 102,
@@ -247,14 +275,18 @@
           "requested": 39
         }
       ],
-      "routed": true,
+      "routed": false,
       "soldiers_want": 174,
+      "station_band": 72,
       "status": "army[3].status",
+      "strength": 181,
       "strength_last_battle": 141,
       "target_band": 67,
       "target_name": "army[3].target_name",
       "target_unit": 140,
       "tribe": 168,
+      "walk_turns_left": 42,
+      "walking_to": 153,
       "warriors": 155,
       "wounded": 62,
       "x": 28,
@@ -263,16 +295,22 @@
   ],
   "army_learning": {
     "battles_fought": 93,
+    "battles_per_size": 151,
     "battles_to_next": 91,
     "guard_cap_city": 180,
     "guard_cap_tribe": 97,
+    "intel_weapons_tiles": 182,
+    "intel_wounded_tiles": 111,
     "ladder": [
       "army_learning.ladder[0]",
       "army_learning.ladder[1]"
     ],
     "learned_level": 68,
     "learned_word": "army_learning.learned_word",
-    "next_word": "army_learning.next_word"
+    "near_breaking_morale": 71.07,
+    "next_word": "army_learning.next_word",
+    "readiness_fresh_at": 87.660004,
+    "readiness_worn_at": 33.330002
   },
   "axis_bias": {
     "agency": 0.000126,
@@ -345,6 +383,7 @@
           "skill_tier": "battles[0].groups[0].skill_tier",
           "standing": 70.620003,
           "start_count": 88.459999,
+          "strength": 198,
           "tiredness": 50.150002,
           "unit_faction": 130,
           "unit_id": 171,
@@ -401,6 +440,7 @@
           "skill_tier": "battles[0].groups[1].skill_tier",
           "standing": 101.709999,
           "start_count": 79.029999,
+          "strength": 143,
           "tiredness": 57.439999,
           "unit_faction": 87,
           "unit_id": 40,
@@ -457,6 +497,7 @@
           "skill_tier": "battles[0].groups[2].skill_tier",
           "standing": 57.849998,
           "start_count": 107.75,
+          "strength": 104,
           "tiredness": 26.1,
           "unit_faction": 108,
           "unit_id": 177,
@@ -513,6 +554,7 @@
           "skill_tier": "battles[0].groups[3].skill_tier",
           "standing": 59.240002,
           "start_count": 15.17,
+          "strength": 57,
           "tiredness": 103.800003,
           "unit_faction": 97,
           "unit_id": 78,
@@ -723,6 +765,7 @@
           "skill_tier": "battles[1].groups[0].skill_tier",
           "standing": 80.57,
           "start_count": 45.799999,
+          "strength": 131,
           "tiredness": 3.7,
           "unit_faction": 147,
           "unit_id": 92,
@@ -779,6 +822,7 @@
           "skill_tier": "battles[1].groups[1].skill_tier",
           "standing": 4.81,
           "start_count": 101.120003,
+          "strength": 74,
           "tiredness": 107.860001,
           "unit_faction": 46,
           "unit_id": 63,
@@ -835,6 +879,7 @@
           "skill_tier": "battles[1].groups[2].skill_tier",
           "standing": 16.59,
           "start_count": 57.849998,
+          "strength": 37,
           "tiredness": 8.09,
           "unit_faction": 13,
           "unit_id": 106,
@@ -891,6 +936,7 @@
           "skill_tier": "battles[1].groups[3].skill_tier",
           "standing": 111.980003,
           "start_count": 70.139999,
+          "strength": 180,
           "tiredness": 11.56,
           "unit_faction": 40,
           "unit_id": 125,
@@ -1101,6 +1147,7 @@
           "skill_tier": "battles[2].groups[0].skill_tier",
           "standing": 97.610001,
           "start_count": 13.85,
+          "strength": 96,
           "tiredness": 3.66,
           "unit_faction": 196,
           "unit_id": 65,
@@ -1157,6 +1204,7 @@
           "skill_tier": "battles[2].groups[1].skill_tier",
           "standing": 71.980003,
           "start_count": 33.77,
+          "strength": 49,
           "tiredness": 108.379997,
           "unit_faction": 1,
           "unit_id": 182,
@@ -1213,6 +1261,7 @@
           "skill_tier": "battles[2].groups[2].skill_tier",
           "standing": 83.360001,
           "start_count": 107.059998,
+          "strength": 6,
           "tiredness": 27.709999,
           "unit_faction": 18,
           "unit_id": 59,
@@ -1269,6 +1318,7 @@
           "skill_tier": "battles[2].groups[3].skill_tier",
           "standing": 1.95,
           "start_count": 97.629997,
+          "strength": 151,
           "tiredness": 62.02,
           "unit_faction": 175,
           "unit_id": 128,
@@ -1479,6 +1529,7 @@
           "skill_tier": "battles[3].groups[0].skill_tier",
           "standing": 12.51,
           "start_count": 17.870001,
+          "strength": 69,
           "tiredness": 76.010002,
           "unit_faction": 157,
           "unit_id": 186,
@@ -1535,6 +1586,7 @@
           "skill_tier": "battles[3].groups[1].skill_tier",
           "standing": 94.919998,
           "start_count": 37.68,
+          "strength": 164,
           "tiredness": 42.459999,
           "unit_faction": 160,
           "unit_id": 85,
@@ -1591,6 +1643,7 @@
           "skill_tier": "battles[3].groups[2].skill_tier",
           "standing": 54.189999,
           "start_count": 31.92,
+          "strength": 83,
           "tiredness": 83.379997,
           "unit_faction": 19,
           "unit_id": 164,
@@ -1647,6 +1700,7 @@
           "skill_tier": "battles[3].groups[3].skill_tier",
           "standing": 29.049999,
           "start_count": 62.360001,
+          "strength": 10,
           "tiredness": 0.16,
           "unit_faction": 118,
           "unit_id": 135,
@@ -2268,7 +2322,9 @@
       "craft_id": "tanning",
       "display_name": "craft_knowledge[0].display_name",
       "faction": 175,
+      "items_to_learn": 192,
       "known": true,
+      "practitioners": 128,
       "progress": 20.26
     },
     {
@@ -2276,7 +2332,9 @@
       "craft_id": "weaving",
       "display_name": "craft_knowledge[1].display_name",
       "faction": 24,
+      "items_to_learn": 9,
       "known": false,
+      "practitioners": 43,
       "progress": 13.58
     },
     {
@@ -2284,7 +2342,9 @@
       "craft_id": "bone_working",
       "display_name": "craft_knowledge[2].display_name",
       "faction": 73,
+      "items_to_learn": 6,
       "known": false,
+      "practitioners": 106,
       "progress": 12.41
     }
   ],
@@ -11432,6 +11492,20 @@
         "cultivation": 19.309999,
         "herding": 64.07,
         "roadbuilding": 12.16
+      },
+      "practice": {
+        "cultivation": {
+          "practice_per_turn": 54.880001,
+          "practitioners": 186
+        },
+        "herding": {
+          "practice_per_turn": 48.389999,
+          "practitioners": 45
+        },
+        "roadbuilding": {
+          "practice_per_turn": 9.67,
+          "practitioners": 112
+        }
       }
     },
     {
@@ -11440,6 +11514,20 @@
         "cultivation": 58.540001,
         "herding": 16.42,
         "roadbuilding": 25.709999
+      },
+      "practice": {
+        "cultivation": {
+          "practice_per_turn": 49.900002,
+          "practitioners": 133
+        },
+        "herding": {
+          "practice_per_turn": 109.629997,
+          "practitioners": 50
+        },
+        "roadbuilding": {
+          "practice_per_turn": 49.330002,
+          "practitioners": 27
+        }
       }
     },
     {
@@ -11448,6 +11536,20 @@
         "cultivation": 38.400002,
         "herding": 47.169998,
         "roadbuilding": 107.360001
+      },
+      "practice": {
+        "cultivation": {
+          "practice_per_turn": 59.77,
+          "practitioners": 36
+        },
+        "herding": {
+          "practice_per_turn": 97.470001,
+          "practitioners": 103
+        },
+        "roadbuilding": {
+          "practice_per_turn": 34.57,
+          "practitioners": 102
+        }
       }
     },
     {
@@ -11456,6 +11558,20 @@
         "cultivation": 68.68,
         "herding": 89.629997,
         "roadbuilding": 55.830002
+      },
+      "practice": {
+        "cultivation": {
+          "practice_per_turn": 70.440002,
+          "practitioners": 175
+        },
+        "herding": {
+          "practice_per_turn": 86.419998,
+          "practitioners": 60
+        },
+        "roadbuilding": {
+          "practice_per_turn": 21.780001,
+          "practitioners": 41
+        }
       }
     }
   ],
@@ -15327,6 +15443,7 @@
         }
       ],
       "breeding_population": 186,
+      "camp_strength": 23,
       "carry_fodder_weight": 50.959999,
       "carry_material_weight": 39.889999,
       "carry_per_worker": 112.379997,
@@ -16307,6 +16424,7 @@
       "founding_parent_min_workers": 132,
       "generation": 178,
       "grievance": 0.000154,
+      "guard_strength": 177,
       "has_belief_anchor": false,
       "has_last_battle": true,
       "heart_bond": 1.43,
@@ -19008,6 +19126,7 @@
           "keeping": "populations[0].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 123,
       "storage_build_min_saved": 15.01,
       "storage_saves": [
         {
@@ -20057,6 +20176,7 @@
         }
       ],
       "breeding_population": 161,
+      "camp_strength": 132,
       "carry_fodder_weight": 12.16,
       "carry_material_weight": 81.660004,
       "carry_per_worker": 74.93,
@@ -21037,6 +21157,7 @@
       "founding_parent_min_workers": 115,
       "generation": 195,
       "grievance": 0.000053,
+      "guard_strength": 196,
       "has_belief_anchor": false,
       "has_last_battle": true,
       "heart_bond": 22.93,
@@ -23652,6 +23773,7 @@
           "keeping": "populations[1].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 62,
       "storage_build_min_saved": 5.03,
       "storage_saves": [
         {
@@ -24722,6 +24844,7 @@
         }
       ],
       "breeding_population": 160,
+      "camp_strength": 29,
       "carry_fodder_weight": 77.010002,
       "carry_material_weight": 33.52,
       "carry_per_worker": 84.809998,
@@ -25702,6 +25825,7 @@
       "founding_parent_min_workers": 118,
       "generation": 72,
       "grievance": 0.00018,
+      "guard_strength": 87,
       "has_belief_anchor": true,
       "has_last_battle": false,
       "heart_bond": 70.870003,
@@ -28403,6 +28527,7 @@
           "keeping": "populations[2].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 29,
       "storage_build_min_saved": 108.690002,
       "storage_saves": [
         {
@@ -29452,6 +29577,7 @@
         }
       ],
       "breeding_population": 23,
+      "camp_strength": 90,
       "carry_fodder_weight": 22.76,
       "carry_material_weight": 95.029999,
       "carry_per_worker": 47.450001,
@@ -30432,6 +30558,7 @@
       "founding_parent_min_workers": 165,
       "generation": 137,
       "grievance": 0.000047,
+      "guard_strength": 98,
       "has_belief_anchor": false,
       "has_last_battle": true,
       "heart_bond": 95.129997,
@@ -33047,6 +33174,7 @@
           "keeping": "populations[3].spoil_ahead[3].keeping"
         }
       ],
+      "stationed_soldiers": 128,
       "storage_build_min_saved": 59.790001,
       "storage_saves": [
         {
@@ -33989,90 +34117,374 @@
   "server_build": "header.server_build",
   "sighted_armies": [
     {
+      "certainty": 95.32,
+      "chain": [
+        {
+          "level": 97,
+          "level_word": "sighted_armies[0].chain[0].level_word",
+          "name": "sighted_armies[0].chain[0].name",
+          "unit": 85
+        },
+        {
+          "level": 114,
+          "level_word": "sighted_armies[0].chain[1].level_word",
+          "name": "sighted_armies[0].chain[1].name",
+          "unit": 116
+        },
+        {
+          "level": 47,
+          "level_word": "sighted_armies[0].chain[2].level_word",
+          "name": "sighted_armies[0].chain[2].name",
+          "unit": 55
+        },
+        {
+          "level": 200,
+          "level_word": "sighted_armies[0].chain[3].level_word",
+          "name": "sighted_armies[0].chain[3].name",
+          "unit": 22
+        }
+      ],
+      "defence_share": 91.970001,
       "faction": 164,
+      "fatigue": 16.870001,
       "first_seen_turn": 154,
+      "followed_turns": 199,
+      "front_order": "sighted_armies[0].front_order",
+      "has_front": true,
+      "has_pursue": false,
+      "has_readiness": false,
+      "has_stance": true,
+      "has_strength": false,
+      "has_weapons": true,
+      "has_wounded": false,
       "hexes_away": 130,
       "in_sight": true,
       "kind": "sighted_armies[0].kind",
       "last_seen_turn": 34,
       "level": 166,
       "level_word": "sighted_armies[0].level_word",
+      "made_out": true,
+      "orders_seen_turn": 161,
       "people_name": "sighted_armies[0].people_name",
       "prev_x": 32,
       "prev_y": 21,
-      "size": 21,
+      "pursue": false,
+      "readiness": 100.949997,
+      "readiness_word": "sighted_armies[0].readiness_word",
+      "size_high": 146,
+      "size_low": 150,
       "status": "sighted_armies[0].status",
+      "strength_high": 70,
+      "strength_low": 138,
       "toward_band": 45,
       "toward_band_name": "sighted_armies[0].toward_band_name",
       "turns_to_reach": 70,
       "unit": 136,
       "unit_name": "sighted_armies[0].unit_name",
+      "weapons": [
+        {
+          "count": 26,
+          "item": "sighted_armies[0].weapons[0].item",
+          "name": "sighted_armies[0].weapons[0].name"
+        },
+        {
+          "count": 137,
+          "item": "sighted_armies[0].weapons[1].item",
+          "name": "sighted_armies[0].weapons[1].name"
+        },
+        {
+          "count": 32,
+          "item": "sighted_armies[0].weapons[2].item",
+          "name": "sighted_armies[0].weapons[2].name"
+        },
+        {
+          "count": 15,
+          "item": "sighted_armies[0].weapons[3].item",
+          "name": "sighted_armies[0].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 11,
+      "wounded": 138,
+      "wounded_seen_turn": 74,
       "x": 96,
       "y": 85
     },
     {
+      "certainty": 77.099998,
+      "chain": [
+        {
+          "level": 84,
+          "level_word": "sighted_armies[1].chain[0].level_word",
+          "name": "sighted_armies[1].chain[0].name",
+          "unit": 178
+        },
+        {
+          "level": 131,
+          "level_word": "sighted_armies[1].chain[1].level_word",
+          "name": "sighted_armies[1].chain[1].name",
+          "unit": 171
+        },
+        {
+          "level": 166,
+          "level_word": "sighted_armies[1].chain[2].level_word",
+          "name": "sighted_armies[1].chain[2].name",
+          "unit": 72
+        },
+        {
+          "level": 149,
+          "level_word": "sighted_armies[1].chain[3].level_word",
+          "name": "sighted_armies[1].chain[3].name",
+          "unit": 49
+        }
+      ],
+      "defence_share": 35.18,
       "faction": 19,
+      "fatigue": 62.459999,
       "first_seen_turn": 137,
+      "followed_turns": 14,
+      "front_order": "sighted_armies[1].front_order",
+      "has_front": false,
+      "has_pursue": true,
+      "has_readiness": true,
+      "has_stance": false,
+      "has_strength": false,
+      "has_weapons": true,
+      "has_wounded": false,
       "hexes_away": 147,
-      "in_sight": false,
+      "in_sight": true,
       "kind": "sighted_armies[1].kind",
       "last_seen_turn": 143,
       "level": 181,
       "level_word": "sighted_armies[1].level_word",
+      "made_out": true,
+      "orders_seen_turn": 24,
       "people_name": "sighted_armies[1].people_name",
       "prev_x": 157,
       "prev_y": 168,
-      "size": 104,
+      "pursue": false,
+      "readiness": 52.290001,
+      "readiness_word": "sighted_armies[1].readiness_word",
+      "size_high": 5,
+      "size_low": 91,
       "status": "sighted_armies[1].status",
+      "strength_high": 141,
+      "strength_low": 179,
       "toward_band": 42,
       "toward_band_name": "sighted_armies[1].toward_band_name",
       "turns_to_reach": 143,
       "unit": 25,
       "unit_name": "sighted_armies[1].unit_name",
+      "weapons": [
+        {
+          "count": 79,
+          "item": "sighted_armies[1].weapons[0].item",
+          "name": "sighted_armies[1].weapons[0].name"
+        },
+        {
+          "count": 144,
+          "item": "sighted_armies[1].weapons[1].item",
+          "name": "sighted_armies[1].weapons[1].name"
+        },
+        {
+          "count": 137,
+          "item": "sighted_armies[1].weapons[2].item",
+          "name": "sighted_armies[1].weapons[2].name"
+        },
+        {
+          "count": 122,
+          "item": "sighted_armies[1].weapons[3].item",
+          "name": "sighted_armies[1].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 48,
+      "wounded": 41,
+      "wounded_seen_turn": 173,
       "x": 91,
       "y": 102
     },
     {
+      "certainty": 49.610001,
+      "chain": [
+        {
+          "level": 107,
+          "level_word": "sighted_armies[2].chain[0].level_word",
+          "name": "sighted_armies[2].chain[0].name",
+          "unit": 123
+        },
+        {
+          "level": 100,
+          "level_word": "sighted_armies[2].chain[1].level_word",
+          "name": "sighted_armies[2].chain[1].name",
+          "unit": 186
+        },
+        {
+          "level": 21,
+          "level_word": "sighted_armies[2].chain[2].level_word",
+          "name": "sighted_armies[2].chain[2].name",
+          "unit": 145
+        },
+        {
+          "level": 182,
+          "level_word": "sighted_armies[2].chain[3].level_word",
+          "name": "sighted_armies[2].chain[3].name",
+          "unit": 136
+        }
+      ],
+      "defence_share": 65.339996,
       "faction": 30,
+      "fatigue": 0.74,
       "first_seen_turn": 152,
+      "followed_turns": 77,
+      "front_order": "sighted_armies[2].front_order",
+      "has_front": false,
+      "has_pursue": true,
+      "has_readiness": false,
+      "has_stance": true,
+      "has_strength": true,
+      "has_weapons": false,
+      "has_wounded": false,
       "hexes_away": 76,
-      "in_sight": false,
+      "in_sight": true,
       "kind": "sighted_armies[2].kind",
       "last_seen_turn": 52,
       "level": 140,
       "level_word": "sighted_armies[2].level_word",
+      "made_out": false,
+      "orders_seen_turn": 95,
       "people_name": "sighted_armies[2].people_name",
       "prev_x": 98,
       "prev_y": 87,
-      "size": 115,
+      "pursue": true,
+      "readiness": 55.849998,
+      "readiness_word": "sighted_armies[2].readiness_word",
+      "size_high": 68,
+      "size_low": 40,
       "status": "sighted_armies[2].status",
+      "strength_high": 192,
+      "strength_low": 180,
       "toward_band": 111,
       "toward_band_name": "sighted_armies[2].toward_band_name",
       "turns_to_reach": 132,
       "unit": 106,
       "unit_name": "sighted_armies[2].unit_name",
+      "weapons": [
+        {
+          "count": 36,
+          "item": "sighted_armies[2].weapons[0].item",
+          "name": "sighted_armies[2].weapons[0].name"
+        },
+        {
+          "count": 155,
+          "item": "sighted_armies[2].weapons[1].item",
+          "name": "sighted_armies[2].weapons[1].name"
+        },
+        {
+          "count": 94,
+          "item": "sighted_armies[2].weapons[2].item",
+          "name": "sighted_armies[2].weapons[2].name"
+        },
+        {
+          "count": 69,
+          "item": "sighted_armies[2].weapons[3].item",
+          "name": "sighted_armies[2].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 85,
+      "wounded": 104,
+      "wounded_seen_turn": 152,
       "x": 42,
       "y": 31
     },
     {
+      "certainty": 29.459999,
+      "chain": [
+        {
+          "level": 102,
+          "level_word": "sighted_armies[3].chain[0].level_word",
+          "name": "sighted_armies[3].chain[0].name",
+          "unit": 80
+        },
+        {
+          "level": 181,
+          "level_word": "sighted_armies[3].chain[1].level_word",
+          "name": "sighted_armies[3].chain[1].name",
+          "unit": 169
+        },
+        {
+          "level": 84,
+          "level_word": "sighted_armies[3].chain[2].level_word",
+          "name": "sighted_armies[3].chain[2].name",
+          "unit": 106
+        },
+        {
+          "level": 27,
+          "level_word": "sighted_armies[3].chain[3].level_word",
+          "name": "sighted_armies[3].chain[3].name",
+          "unit": 155
+        }
+      ],
+      "defence_share": 38.459999,
       "faction": 13,
+      "fatigue": 34.970001,
       "first_seen_turn": 135,
+      "followed_turns": 76,
+      "front_order": "sighted_armies[3].front_order",
+      "has_front": false,
+      "has_pursue": true,
+      "has_readiness": false,
+      "has_stance": true,
+      "has_strength": false,
+      "has_weapons": true,
+      "has_wounded": true,
       "hexes_away": 45,
       "in_sight": false,
       "kind": "sighted_armies[3].kind",
       "last_seen_turn": 33,
       "level": 99,
       "level_word": "sighted_armies[3].level_word",
+      "made_out": false,
+      "orders_seen_turn": 118,
       "people_name": "sighted_armies[3].people_name",
       "prev_x": 175,
       "prev_y": 186,
-      "size": 166,
+      "pursue": true,
+      "readiness": 83.400002,
+      "readiness_word": "sighted_armies[3].readiness_word",
+      "size_high": 103,
+      "size_low": 109,
       "status": "sighted_armies[3].status",
+      "strength_high": 71,
+      "strength_low": 189,
       "toward_band": 140,
       "toward_band_name": "sighted_armies[3].toward_band_name",
       "turns_to_reach": 125,
       "unit": 99,
       "unit_name": "sighted_armies[3].unit_name",
+      "weapons": [
+        {
+          "count": 65,
+          "item": "sighted_armies[3].weapons[0].item",
+          "name": "sighted_armies[3].weapons[0].name"
+        },
+        {
+          "count": 138,
+          "item": "sighted_armies[3].weapons[1].item",
+          "name": "sighted_armies[3].weapons[1].name"
+        },
+        {
+          "count": 7,
+          "item": "sighted_armies[3].weapons[2].item",
+          "name": "sighted_armies[3].weapons[2].name"
+        },
+        {
+          "count": 112,
+          "item": "sighted_armies[3].weapons[3].item",
+          "name": "sighted_armies[3].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 194,
+      "wounded": 15,
+      "wounded_seen_turn": 75,
       "x": 181,
       "y": 192
     }
@@ -34161,6 +34573,28 @@
         }
       ],
       "faction": 7
+    }
+  ],
+  "station_walks": [
+    {
+      "from_band": 49,
+      "to_band": 60,
+      "turns": 179
+    },
+    {
+      "from_band": 126,
+      "to_band": 99,
+      "turns": 20
+    },
+    {
+      "from_band": 59,
+      "to_band": 198,
+      "turns": 41
+    },
+    {
+      "from_band": 128,
+      "to_band": 93,
+      "turns": 82
     }
   ],
   "tile_improvements": [

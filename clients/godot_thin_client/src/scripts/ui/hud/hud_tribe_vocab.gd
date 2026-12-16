@@ -122,7 +122,6 @@ const BREADCRUMB_BACK_FORMAT := "‹ %s"
 const BREADCRUMB_TAIL_FORMAT := "› %s"
 
 # ---- widths and sizes (no bare literals in the builders) ---------------------------------------------
-const CREW_BAR_WIDTH := 56.0
 const FOLD_BUTTON_WIDTH := 22.0
 const FOLD_BUTTON_HEIGHT := 22.0
 const FOLD_TRIANGLE_SIDE := 8.0
@@ -130,7 +129,6 @@ const BAND_LINE_SEPARATION := 6
 const BAND_LINE_FONT_SIZE := 13
 const SUB_LINE_FONT_SIZE := 11
 const MARK_FONT_SIZE := 10
-const BAND_ROWS_INDENT := 22
 ## Longest band name a tribe-page line draws whole, and what ends a cut one. 28 characters at `BAND_LINE_FONT_SIZE` leave
 ## the fold, the name and the crew bar inside the narrowest Work zone (the bottom dock's 380px).
 const BAND_NAME_MAX_CHARS := 28
@@ -180,8 +178,6 @@ const ORB_APPROVE := "approve"
 const ORB_DEFER := "defer"
 
 # ---- scroll-carry keys -----------------------------------------------------------------------------
-const WORK_SCROLL_NAME := "TribeWorkScroll"
-const BAND_SCROLL_NAME := "TribeBandScroll"
 const TRIBE_PAGE_META := "tribe_page"
 const BAND_LINE_META := "tribe_band_line"
 const WORK_ROW_META := "tribe_work_row"
@@ -359,3 +355,31 @@ const SETTLEMENT_BAR_RADIUS := 3
 const SETTLEMENT_NOTE_FONT_SIZE := 11
 const SETTLEMENT_ROW_SEPARATION := 2
 const SETTLEMENT_BLOCK_SEPARATION := 6
+
+# ---- THE BOX GRID, THE GUARD BOX, THE DEFENCE AND BANDS BOXES (#980) -----------------------------------------
+## A box never draws narrower than this, so the grid's column count is `floor((zone + sep) / (BOX_MIN_WIDTH + sep))`.
+const BOX_MIN_WIDTH := 124.0
+const BOX_SEPARATION := 8
+## What a box's stylebox (`HudStyle.role_card_stylebox`) takes off its width on each side: the border and its padding.
+const BOX_INNER_SLACK := 4.0
+const BOX_ROW_SEPARATION := 3
+## A side dock's zone: the 440px card less the 12px inset on each side. Used until the controller hands the real width.
+const FALLBACK_ZONE_WIDTH := 416.0
+## Extra width a clipped name link keeps beyond its measured text, so a whole name is not cut by rounding.
+const NAME_LINK_SLACK := 4.0
+const BOX_GRID_META := "tribe_box_grid"
+const BOX_ROW_META := "tribe_box_row"
+const GUARD_BOX_META := "tribe_guard_box"
+const DEFENCE_BOX_META := "tribe_defence_box"
+const DEFENCE_BAR_META := "tribe_defence_bar"
+const DEFENCE_SOLDIERS_META := "tribe_defence_soldiers"
+const GUARD_LINK_NODE := "GuardLink"
+const GUARD_WALKING_NODE := "GuardWalking"
+const GUARD_BOX_NODE := "GuardBox"
+const MILITIA_ROW_NODE := "MilitiaRow"
+const MILITIA_ALERT_NODE := "MilitiaShortAlert"
+## The key row's swatch edge, and its gap to the word.
+const DEFENCE_KEY_SWATCH := Vector2(8.0, 8.0)
+const DEFENCE_KEY_SEPARATION := 4
+const DEFENCE_KEY_GAP := 10
+const DEFENCE_NAME_META := "tribe_defence_name"

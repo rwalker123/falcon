@@ -68,6 +68,7 @@ var _expeditions: Array = []
 var _orders: Array = []
 var _moves: Array = []
 var _map_stories: Array = []
+var _seen_armies: Array = []
 
 func _story() -> void:
 	var camp: Dictionary = StoryFx.camp()
@@ -80,6 +81,7 @@ func _story() -> void:
 	story.unit_order_requested.connect(func(p: Dictionary) -> void: _orders.append(p))
 	story.move_band_requested.connect(func(b: Dictionary) -> void: _moves.append(b))
 	story.map_story_changed.connect(func(s: Dictionary) -> void: _map_stories.append(s))
+	story.see_army_requested.connect(func(a: Dictionary) -> void: _seen_armies.append(int(a.get("unit", 0))))
 	h._hud.update_band_alerts([camp])
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	await _warning(story, camp, band_id)
@@ -129,6 +131,30 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 		HudFormat.band_name({"name": "Saltmarch", "is_expedition": true, "expedition_mission": "scout"}).contains("Scout"))
 	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
 	await h._save("camp_warning")
+	var odds_bar = card.find_child("OddsBar", true, false)
+	h._assert_hud("warning: the odds compare Strength, theirs a range (%s / %s)" % [
+			(card.find_child("YouText", true, false) as Label).text, (card.find_child("ThemText", true, false) as Label).text],
+		odds_bar.you == float(StoryFx.CAMP_STRENGTH) and odds_bar.them_known
+		and odds_bar.them_low == float(StoryFx.ENEMY_STRENGTH_LOW) and odds_bar.them_high == float(StoryFx.ENEMY_STRENGTH_HIGH)
+		and (card.find_child("YouText", true, false) as Label).text == "You: %d strength" % StoryFx.CAMP_STRENGTH
+		and (card.find_child("ThemText", true, false) as Label).text == "Them: %d–%d strength" % [
+			StoryFx.ENEMY_STRENGTH_LOW, StoryFx.ENEMY_STRENGTH_HIGH])
+	# Their Strength unread: ours is drawn and theirs is a `?`.
+	var unseen_arms := StoryFx.sighted(band_id, 3, false)
+	(unseen_arms[0] as Dictionary)["has_strength"] = false
+	h._hud.update_sighted_armies(unseen_arms)
+	await h._settle()
+	card = story.threat_card()
+	odds_bar = card.find_child("OddsBar", true, false)
+	h._assert_hud("warning: their unread Strength is a ? with the not-enough-to-judge tooltip, ours still drawn",
+		not odds_bar.them_known and odds_bar.you == float(StoryFx.CAMP_STRENGTH)
+		and (card.find_child("ThemText", true, false) as Label).text == HudCampStoryVocab.ODDS_THEM_UNKNOWN
+		and odds_bar.tooltip_text.contains("not enough to judge"))
+	await h._save("camp_warning_odds_unknown")
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	card = story.threat_card()
+	_assert_see_army_link(card, "warning")
 	h._hud.update_pending_forks([])
 	h._assert_hud("warning: there is no Ready the militia button", card.find_child("ReadyMilitia", true, false) == null)
 	(card.find_child("Scouts", true, false) as Button).pressed.emit()
@@ -147,6 +173,17 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	h._assert_hud("warning: they mean no harm waves the army off", story.threat_card() == null
 		and story.map_story()["closing"].is_empty())
 
+## "See their army ›" is on the card and asks for the army's own card; with the army gone from the sighted list the
+## card is not rendered at all, so there is no dead link.
+func _assert_see_army_link(card: CampThreatCard, mode: String) -> void:
+	var link := card.find_child("SeeArmyLink", true, false) as Button
+	h._assert_hud("%s: the card links to their army (%s)" % [mode, link.text if link != null else "none"],
+		link != null and link.text == HudArmyVocab.SIGHTED_SEE_ARMY_TEXT)
+	_seen_armies.clear()
+	if link != null:
+		link.pressed.emit()
+	h._assert_hud("%s: the link asks for that army's card" % mode, _seen_armies == [StoryFx.ENEMY_UNIT])
+
 func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
 	await h._settle()
@@ -156,6 +193,12 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		story.end_turn_caption().begins_with("End turn · battle at"))
 	h._assert_hud("gates: the orb's battle caption chip is shown",
 		h._hud.turn_orb_controller().battle_caption() != null and h._hud.turn_orb_controller().battle_caption().visible)
+	var chip: Control = h._hud.turn_orb_controller().battle_caption()
+	var orb_rect: Rect2 = h._hud.turn_orb.orb_rect()
+	var chip_rect: Rect2 = chip.get_global_rect() if chip != null else Rect2()
+	h._assert_hud("gates: the caption chip sits left of the orb, touching its gap (%s vs %s)" % [chip_rect, orb_rect],
+		chip != null and absf(orb_rect.position.x - chip_rect.end.x - HudCampStoryVocab.CHIP_ORB_GAP) < 1.0
+		and absf(chip_rect.get_center().y - orb_rect.get_center().y) < 1.0)
 	h._assert_hud("gates: a story card is up", story.is_busy())
 	var headline := card.find_child("Headline", true, false) as Label
 	h._assert_hud("gates: headline says they attack next turn",
@@ -163,11 +206,18 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	for choice in HudCampStoryVocab.CHOICES:
 		h._assert_hud("gates: answer card %s" % choice, card.find_child("Choice_%s" % choice, true, false) != null)
 	await h._save("camp_gates")
+	_assert_see_army_link(card, "gates")
 	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_SALLY, true, false) as Button).pressed.emit()
 	h._assert_hud("gates: sending the guard out sends unit_attack (%s)" % [_orders],
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_ENEMY, 0)) == StoryFx.ENEMY_UNIT)
 	await h._settle()
 	await h._save("camp_gates_sally")
+	var sally := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_SALLY, StoryFx.CAMP_STRENGTH, StoryFx.GUARD_STRENGTH, {})
+	var hold := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, StoryFx.CAMP_STRENGTH, StoryFx.GUARD_STRENGTH, {})
+	h._assert_hud("gates: a sally's odds use guard_strength (%d), hold's use camp_strength (%d)" % [
+			StoryFx.GUARD_STRENGTH, StoryFx.CAMP_STRENGTH],
+		sally["you"] == float(StoryFx.GUARD_STRENGTH) and hold["you"] == float(StoryFx.CAMP_STRENGTH)
+		and String(sally["you_text"]).contains(str(StoryFx.GUARD_STRENGTH)))
 	# A band with one Squad home and one already marching: the sally sends only the home one.
 	var roster := StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home")
 	var marching: Dictionary = (roster[1] as Dictionary).duplicate()
@@ -329,9 +379,9 @@ func _assert_no_raw_numbers(label: String, panel: Control) -> void:
 	var bad: Array = []
 	for node in panel.find_children("*", "Label", true, false):
 		var text := (node as Label).text
-		if decimal.search(text) != null or text.to_lower().contains("strength"):
+		if decimal.search(text) != null:
 			bad.append(text)
-	h._assert_hud("%s: no label shows a decimal or 'strength' (%s)" % [label, bad], bad.is_empty())
+	h._assert_hud("%s: no label shows a decimal figure (%s)" % [label, bad], bad.is_empty())
 
 func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	var battles: BattleController = h._hud.battles()
@@ -518,7 +568,7 @@ func _large(band_id: int) -> void:
 	h._assert_hud("large: each side says its size and its mix (%s | %s)" % [_of(panel, "You"), _of(panel, "Them")],
 		_of(panel, "You") == "of 110 standing" and _of(panel, "Them") == "of 150 standing"
 		and (panel.find_child("You", true, false).find_child("SideMix", true, false) as Label).text == "40 army · 70 militia"
-		and (panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label).text == "150 fighting")
+		and (panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label).text.begins_with("150 fighting · strength "))
 	_assert_fixed_size("large", panel)
 	_assert_boundaries("large", panel, battle)
 	panel.set_replay_time(panel.replay_total() * 0.5)

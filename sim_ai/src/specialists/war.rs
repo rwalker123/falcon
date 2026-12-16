@@ -83,6 +83,12 @@ pub struct War {
     levers: WarTuning,
 }
 
+/// **The warriors an enemy army is judged to hold**: the midpoint of the range the sighting
+/// publishes, the same estimate a player reads (the exact size never reaches a seat).
+fn estimated_size(enemy: &SightedArmyState) -> u32 {
+    (enemy.size_low + enemy.size_high) / 2
+}
+
 impl War {
     pub fn new(faction: u32, appetite: f32, levers: WarTuning) -> Self {
         Self {
@@ -132,15 +138,16 @@ impl War {
         view.snapshot
             .sighted_armies
             .iter()
-            .filter(|enemy| enemy.in_sight && enemy.size > 0)
-            .filter(|enemy| enemy.size as f32 * self.levers.army_odds <= own as f32)
+            .filter(|enemy| enemy.in_sight && estimated_size(enemy) > 0)
+            .filter(|enemy| estimated_size(enemy) as f32 * self.levers.army_odds <= own as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
                 if distance > reach {
                     return None;
                 }
                 let nearness = 1.0 - distance as f32 / (reach as f32 + 1.0);
-                let gain = enemy.size as f32 * self.levers.army_odds / own as f32 * nearness;
+                let gain =
+                    estimated_size(enemy) as f32 * self.levers.army_odds / own as f32 * nearness;
                 Some((enemy, gain, distance))
             })
             .min_by(|a, b| {
@@ -164,7 +171,10 @@ impl War {
             self.appetite * gain,
             format!(
                 "attack {} ({}, {} warriors, {distance} tiles out) with {} warriors",
-                enemy.unit_name, enemy.people_name, enemy.size, unit.warriors
+                enemy.unit_name,
+                enemy.people_name,
+                estimated_size(enemy),
+                unit.warriors
             ),
         ))
     }
@@ -415,7 +425,9 @@ impl War {
                     .map(|(enemy, gain, d)| {
                         let reason = format!(
                             "against army {} ({}, {} warriors, {d} tiles out)",
-                            enemy.unit_name, enemy.people_name, enemy.size
+                            enemy.unit_name,
+                            enemy.people_name,
+                            estimated_size(enemy)
                         );
                         (WarTarget::Army(enemy.unit), gain, d, reason)
                     });
@@ -727,7 +739,8 @@ mod tests {
             unit,
             faction: RIVAL,
             unit_name: format!("army {unit}"),
-            size,
+            size_low: size,
+            size_high: size,
             x,
             y: 0,
             in_sight: true,
@@ -876,7 +889,8 @@ mod tests {
         view.snapshot.sighted_armies = vec![SightedArmyState {
             unit: 77,
             faction: SEAT + 1,
-            size: 4,
+            size_low: 4,
+            size_high: 4,
             in_sight: true,
             x: own.current_x,
             y: own.current_y,

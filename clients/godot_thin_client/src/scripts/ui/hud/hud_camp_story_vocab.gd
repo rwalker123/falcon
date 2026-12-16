@@ -41,7 +41,6 @@ const OCCUPATION_PEOPLE_NAME_KEY := "people_name"
 const OCCUPATION_DECIDE_BY_KEY := "decide_by_turn"
 const OCCUPATION_SINCE_KEY := "since_turn"
 const BAND_MORALE_KEY := "morale"
-const BAND_WORKING_AGE_KEY := "working_age"
 const BAND_MORALE_WAR_KEY := "morale_war"
 
 # ---- the numbers ------------------------------------------------------------------------------------------------
@@ -177,16 +176,20 @@ const WARNING_HEADLINE_FORMAT := "%s, %d hexes away from %s"
 const WARNING_HEADLINE_ADJACENT_FORMAT := "%s, next to %s"
 const SAW_TITLE := "WHAT WE SAW"
 const DONT_KNOW_TITLE := "WHAT WE DON'T KNOW"
-const SAW_FORMAT := "%d soldiers, moving toward %s. %s"
+const SAW_FORMAT := "%s soldiers, moving toward %s. %s"
 const SAW_REACH_NEXT := "Close enough to reach the camp next turn."
 const SAW_REACH_FORMAT := "About %d turns from the camp."
 const DONT_KNOW_TEXT := "Whether they mean to attack or are passing by. If they stop at the gates, they mean it."
 const ODDS_TITLE := "If it comes to a fight"
-const ODDS_YOU_FORMAT := "You: %d soldiers · no militia called"
-const ODDS_YOU_MILITIA_FORMAT := "You: %d soldiers + up to %d militia"
-const ODDS_YOU_OPEN_FORMAT := "You: %d soldiers, in the open"
+const ODDS_YOU_FORMAT := "You: %s strength"
+const ODDS_YOU_OPEN_FORMAT := "You: %s strength, in the open"
 const ODDS_YOU_NONE := "You: no fight"
-const ODDS_THEM_FORMAT := "Them: %d"
+const ODDS_THEM_FORMAT := "Them: %s strength"
+const ODDS_THEM_UNKNOWN := "Them: ? · not enough to judge"
+const ODDS_BAR_TOOLTIP := "Blue is your camp's strength. Red is theirs: solid is what we are sure of, striped is as much more as there could be."
+const ODDS_BAR_UNKNOWN_TOOLTIP := "We have not seen their arms, so there is not enough to judge their strength. Get within %d hexes."
+const ODDS_UNKNOWN_MARK := "?"
+const ODDS_UNKNOWN_FONT := 12
 const SCOUTS_TEXT := "Send recon to follow them"
 const SCOUTS_DONE := "Recon following them ✓"
 const SCOUTS_NONE_FREE := "No one free to send as recon."
@@ -305,6 +308,7 @@ const FIELD_BROKE := "line broke"
 const FIELD_ROUND_CAPTION := "ROUND"
 const FIELD_ROUND_OF_FORMAT := "of %d"
 const FIELD_BAR_TIP_FORMAT := "%d standing · %d dead, %d wounded"
+const FIELD_MIX_STRENGTH_FORMAT := "strength %s"
 const FIELD_MIX_SEPARATOR := " · "
 const FIELD_MIX_FORMAT := "%d %s"
 const FIELD_MIX_ARMY := "army"
@@ -332,8 +336,8 @@ const MILITIA_SETTING_TOOLTIP := "Open the band, where its militia is set."
 const TROOP_BROKEN_MARK := "✕"
 const TROOP_BROKEN_TIP := "Broken: too many lost to hold. Gone home to rebuild."
 const TROOP_TIP_WOUNDED_FORMAT := " %d are wounded and out of the fight while they heal."
-const TROOP_TIP_FORMAT := "%s started with %d. Blue still standing, red fallen in its last battle (%d standing, %d fallen). The white tick is where it breaks."
-const TROOP_TIP_NO_BATTLE_FORMAT := "%s: %d of %d standing. The white tick is where it breaks."
+const TROOP_TIP_FORMAT := "%s: %d soldiers last battle. Blue still standing, red fallen (%d standing, %d fallen). The white tick is where it breaks."
+const TROOP_TIP_NO_BATTLE_FORMAT := "%s: %d standing of a full roll of %d. The white tick is where it breaks."
 const TROOP_LEGEND := ["■ standing", "■ fallen", "■ wounded", "| breaks here"]
 const TROOP_STATUS_BROKEN_ALL_FORMAT := "Broken · all %d fell %s"
 const TROOP_STATUS_BROKEN_SOME_FORMAT := "Broken · %d fell %s"
@@ -381,8 +385,8 @@ const CHIP_Z := 50
 const CHIP_RADIUS := 16
 const CHIP_PAD_X := 12
 const CHIP_PAD_Y := 6
-const CHIP_MARGIN_RIGHT := 20.0
-const CHIP_MARGIN_BOTTOM := 440.0
+## Gap between the battle caption chip's right edge and the orb disc's left edge.
+const CHIP_ORB_GAP := 12.0
 
 # ---- pure helpers -------------------------------------------------------------------------------------------------
 
@@ -473,24 +477,27 @@ static func troop_tip(unit: Dictionary) -> String:
 		tip += TROOP_TIP_WOUNDED_FORMAT % wounded
 	return tip
 
-## The militia an answer would raise, estimated from the camp's working people (`workers`) and its call word.
-static func militia_estimate(militia: int, workers: int) -> int:
-	return clampi(militia, 0, maxi(workers, 0))
-
-## The odds as `{you, them, you_text}` for one answer: `warriors` at home, `workers` the camp's working people,
-## `them` the attacker's size, `choice` one of CHOICES, `militia_set` the band's militia count.
-static func odds(choice: String, warriors: int, workers: int, them: int, militia_set: int) -> Dictionary:
+## The odds as `{you, them_known, them_low, them_high, you_text, them_text}` for one answer: `camp_strength` is the band's
+## Strength (home guard plus the militia it would call, the sim's `camp_strength`) and `guard_strength` the home Squads' alone
+## (what a sally takes into the open), `them` the enemy force's
+## `{known, low, high}` Strength (`ArmyTree.force_strength`), `choice` one of CHOICES. Moving the band away is no fight.
+static func odds(choice: String, camp_strength: int, guard_strength: int, them: Dictionary) -> Dictionary:
+	var known := bool(them.get("known", false))
+	var low := int(them.get("low", 0))
+	var high := int(them.get("high", 0))
+	var out := {"them_known": known, "them_low": float(low), "them_high": float(high),
+		"them_text": ODDS_THEM_FORMAT % HudArmyVocab.grouped_range(low, high) if known else ODDS_THEM_UNKNOWN}
 	match choice:
 		CHOICE_SALLY:
-			return {"you": float(warriors), "them": float(them), "you_text": ODDS_YOU_OPEN_FORMAT % warriors}
+			out["you"] = float(guard_strength)
+			out["you_text"] = ODDS_YOU_OPEN_FORMAT % HudArmyVocab.grouped(guard_strength)
 		CHOICE_MOVE:
-			return {"you": ODDS_MIN, "them": float(them), "you_text": ODDS_YOU_NONE}
-	var extra := militia_estimate(militia_set, workers)
-	if extra > 0:
-		return {"you": float(warriors + extra), "them": float(them),
-			"you_text": ODDS_YOU_MILITIA_FORMAT % [warriors, extra]}
-	return {"you": float(warriors), "them": float(them),
-		"you_text": ODDS_YOU_FORMAT % warriors}
+			out["you"] = ODDS_MIN
+			out["you_text"] = ODDS_YOU_NONE
+		_:
+			out["you"] = float(camp_strength)
+			out["you_text"] = ODDS_YOU_FORMAT % HudArmyVocab.grouped(camp_strength)
+	return out
 
 ## The sighted armies closing on a camp the viewer has not waved off: in sight, naming a camp.
 static func closing_armies(sighted: Array, ignored: Dictionary) -> Array:
@@ -599,12 +606,17 @@ static func side_mix(battle: Dictionary, camp_mine: bool, my_units: Dictionary, 
 	var army := 0
 	var militia := 0
 	var other := 0
+	var strength := 0
 	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
 		var group: Dictionary = group_variant
 		if group_is_mine(group, camp_mine, my_units) != yours:
 			continue
 		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
-		match String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")):
+		var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		# The attackers' summed Strength (the groups' sim `strength`) rides their mix, as the old header's `, strength 21` did.
+		if kind == HudBattleVocab.GROUP_PACK or kind == HudBattleVocab.GROUP_UNIT:
+			strength += int(group.get(HudBattleVocab.GROUP_STRENGTH_KEY, 0))
+		match kind:
 			HudBattleVocab.GROUP_ARMY:
 				army += start
 			HudBattleVocab.GROUP_MILITIA:
@@ -615,6 +627,8 @@ static func side_mix(battle: Dictionary, camp_mine: bool, my_units: Dictionary, 
 	for pair in [[army, FIELD_MIX_ARMY], [militia, FIELD_MIX_MILITIA], [other, FIELD_MIX_OTHER]]:
 		if int(pair[0]) > 0:
 			parts.append(FIELD_MIX_FORMAT % [int(pair[0]), String(pair[1])])
+	if strength > 0:
+		parts.append(FIELD_MIX_STRENGTH_FORMAT % HudArmyVocab.grouped(strength))
 	return FIELD_MIX_SEPARATOR.join(parts)
 
 ## In the open `camp_taken` reads "the attacking side prevailed": the viewer prevailed when its side attacked and

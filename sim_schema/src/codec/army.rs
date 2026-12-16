@@ -2,7 +2,8 @@
 
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
-    ArmyLearningState, OccupationState, SightedArmyState, UnitItemState, UnitState,
+    ArmyLearningState, OccupationState, SightedArmyState, SightedLeaderState, SightedWeaponState,
+    StationWalkState, UnitItemState, UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -19,7 +20,7 @@ fn create_units<'a>(
                 .requested
                 .iter()
                 .map(|row| {
-                    let item = builder.create_string(&row.item);
+                    let item = builder.shared_string(&row.item);
                     fb::UnitItemState::create(
                         builder,
                         &fb::UnitItemStateArgs {
@@ -32,14 +33,15 @@ fn create_units<'a>(
                 })
                 .collect();
             let requested = builder.create_vector(&rows);
-            let kind = builder.create_string(&unit.kind);
-            let level_word = builder.create_string(&unit.level_word);
-            let name = builder.create_string(&unit.name);
-            let leader = builder.create_string(&unit.leader);
-            let government = builder.create_string(&unit.government);
-            let front_order = builder.create_string(&unit.front_order);
-            let status = builder.create_string(&unit.status);
-            let target_name = builder.create_string(&unit.target_name);
+            let kind = builder.shared_string(&unit.kind);
+            let level_word = builder.shared_string(&unit.level_word);
+            let name = builder.shared_string(&unit.name);
+            let leader = builder.shared_string(&unit.leader);
+            let government = builder.shared_string(&unit.government);
+            let front_order = builder.shared_string(&unit.front_order);
+            let status = builder.shared_string(&unit.status);
+            let target_name = builder.shared_string(&unit.target_name);
+            let readiness_word = builder.shared_string(&unit.readiness_word);
             fb::UnitState::create(
                 builder,
                 &fb::UnitStateArgs {
@@ -81,6 +83,14 @@ fn create_units<'a>(
                     breakPoint: unit.break_point,
                     wounded: unit.wounded,
                     strengthLastBattle: unit.strength_last_battle,
+                    strength: unit.strength,
+                    readiness: unit.readiness,
+                    readinessWord: Some(readiness_word),
+                    nearBreaking: unit.near_breaking,
+                    stationBand: unit.station_band,
+                    walkingTo: unit.walking_to,
+                    walkTurnsLeft: unit.walk_turns_left,
+                    hasStation: unit.has_station,
                 },
             )
         })
@@ -96,6 +106,7 @@ pub(crate) fn serialize_army_section<'a>(
     let sighted = create_sighted(builder, &snapshot.sighted_armies);
     let occupations = create_occupations(builder, &snapshot.occupations);
     let learning = create_learning(builder, &snapshot.army_learning);
+    let station_walks = create_station_walks(builder, &snapshot.station_walks);
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
@@ -103,6 +114,7 @@ pub(crate) fn serialize_army_section<'a>(
             sighted: Some(sighted),
             occupations: Some(occupations),
             learning: Some(learning),
+            stationWalks: Some(station_walks),
         },
     )
 }
@@ -128,6 +140,10 @@ pub(crate) fn serialize_army_section_delta<'a>(
         .army_learning
         .as_ref()
         .map(|learning| create_learning(builder, learning));
+    let station_walks = delta
+        .station_walks
+        .as_ref()
+        .map(|rows| create_station_walks(builder, rows));
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
@@ -135,8 +151,17 @@ pub(crate) fn serialize_army_section_delta<'a>(
             sighted,
             occupations,
             learning,
+            stationWalks: station_walks,
         },
     )
+}
+
+fn decode_station_walk(row: fb::StationWalkState<'_>) -> StationWalkState {
+    StationWalkState {
+        from_band: row.fromBand(),
+        to_band: row.toBand(),
+        turns: row.turns(),
+    }
 }
 
 fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
@@ -184,6 +209,14 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         break_point: unit.breakPoint(),
         wounded: unit.wounded(),
         strength_last_battle: unit.strengthLastBattle(),
+        strength: unit.strength(),
+        readiness: unit.readiness(),
+        readiness_word: text(unit.readinessWord()),
+        near_breaking: unit.nearBreaking(),
+        station_band: unit.stationBand(),
+        walking_to: unit.walkingTo(),
+        walk_turns_left: unit.walkTurnsLeft(),
+        has_station: unit.hasStation(),
     }
 }
 
@@ -191,12 +224,12 @@ fn create_learning<'a>(
     builder: &mut FbBuilder<'a>,
     learning: &ArmyLearningState,
 ) -> WIPOffset<fb::ArmyLearning<'a>> {
-    let learned_word = builder.create_string(&learning.learned_word);
-    let next_word = builder.create_string(&learning.next_word);
+    let learned_word = builder.shared_string(&learning.learned_word);
+    let next_word = builder.shared_string(&learning.next_word);
     let ladder_words: Vec<_> = learning
         .ladder
         .iter()
-        .map(|word| builder.create_string(word))
+        .map(|word| builder.shared_string(word))
         .collect();
     let ladder = builder.create_vector(&ladder_words);
     fb::ArmyLearning::create(
@@ -210,6 +243,12 @@ fn create_learning<'a>(
             guardCapTribe: learning.guard_cap_tribe,
             guardCapCity: learning.guard_cap_city,
             ladder: Some(ladder),
+            battlesPerSize: learning.battles_per_size,
+            intelWeaponsTiles: learning.intel_weapons_tiles,
+            intelWoundedTiles: learning.intel_wounded_tiles,
+            readinessFreshAt: learning.readiness_fresh_at,
+            readinessWornAt: learning.readiness_worn_at,
+            nearBreakingMorale: learning.near_breaking_morale,
         },
     )
 }
@@ -224,7 +263,33 @@ fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
         guard_cap_tribe: learning.guardCapTribe(),
         guard_cap_city: learning.guardCapCity(),
         ladder: decode_strings(learning.ladder()),
+        battles_per_size: learning.battlesPerSize(),
+        intel_weapons_tiles: learning.intelWeaponsTiles(),
+        intel_wounded_tiles: learning.intelWoundedTiles(),
+        readiness_fresh_at: learning.readinessFreshAt(),
+        readiness_worn_at: learning.readinessWornAt(),
+        near_breaking_morale: learning.nearBreakingMorale(),
     }
+}
+
+fn create_station_walks<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[StationWalkState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::StationWalkState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            fb::StationWalkState::create(
+                builder,
+                &fb::StationWalkStateArgs {
+                    fromBand: row.from_band,
+                    toBand: row.to_band,
+                    turns: row.turns,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
 }
 
 fn create_occupations<'a>(
@@ -234,9 +299,9 @@ fn create_occupations<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let band_name = builder.create_string(&row.band_name);
-            let unit_name = builder.create_string(&row.unit_name);
-            let people_name = builder.create_string(&row.people_name);
+            let band_name = builder.shared_string(&row.band_name);
+            let unit_name = builder.shared_string(&row.unit_name);
+            let people_name = builder.shared_string(&row.people_name);
             fb::OccupationState::create(
                 builder,
                 &fb::OccupationStateArgs {
@@ -275,12 +340,49 @@ fn create_sighted<'a>(
     let offsets: Vec<_> = sighted
         .iter()
         .map(|army| {
-            let unit_name = builder.create_string(&army.unit_name);
-            let people_name = builder.create_string(&army.people_name);
-            let level_word = builder.create_string(&army.level_word);
-            let status = builder.create_string(&army.status);
-            let toward_name = builder.create_string(&army.toward_band_name);
-            let kind = builder.create_string(&army.kind);
+            let unit_name = builder.shared_string(&army.unit_name);
+            let people_name = builder.shared_string(&army.people_name);
+            let level_word = builder.shared_string(&army.level_word);
+            let status = builder.shared_string(&army.status);
+            let toward_name = builder.shared_string(&army.toward_band_name);
+            let kind = builder.shared_string(&army.kind);
+            let front_order = builder.shared_string(&army.front_order);
+            let weapon_offsets: Vec<_> = army
+                .weapons
+                .iter()
+                .map(|weapon| {
+                    let item = builder.shared_string(&weapon.item);
+                    let name = builder.shared_string(&weapon.name);
+                    fb::SightedWeaponState::create(
+                        builder,
+                        &fb::SightedWeaponStateArgs {
+                            item: Some(item),
+                            name: Some(name),
+                            count: weapon.count,
+                        },
+                    )
+                })
+                .collect();
+            let weapons = builder.create_vector(&weapon_offsets);
+            let readiness_word = builder.shared_string(&army.readiness_word);
+            let chain_offsets: Vec<_> = army
+                .chain
+                .iter()
+                .map(|leader| {
+                    let name = builder.shared_string(&leader.name);
+                    let level_word = builder.shared_string(&leader.level_word);
+                    fb::SightedLeaderState::create(
+                        builder,
+                        &fb::SightedLeaderStateArgs {
+                            unit: leader.unit,
+                            name: Some(name),
+                            level: leader.level,
+                            levelWord: Some(level_word),
+                        },
+                    )
+                })
+                .collect();
+            let chain = builder.create_vector(&chain_offsets);
             fb::SightedArmyState::create(
                 builder,
                 &fb::SightedArmyStateArgs {
@@ -290,7 +392,6 @@ fn create_sighted<'a>(
                     peopleName: Some(people_name),
                     x: army.x,
                     y: army.y,
-                    size: army.size,
                     firstSeenTurn: army.first_seen_turn,
                     level: army.level,
                     levelWord: Some(level_word),
@@ -304,6 +405,32 @@ fn create_sighted<'a>(
                     hexesAway: army.hexes_away,
                     turnsToReach: army.turns_to_reach,
                     kind: Some(kind),
+                    sizeLow: army.size_low,
+                    sizeHigh: army.size_high,
+                    certainty: army.certainty,
+                    weapons: Some(weapons),
+                    hasWeapons: army.has_weapons,
+                    weaponsSeenTurn: army.weapons_seen_turn,
+                    wounded: army.wounded,
+                    hasWounded: army.has_wounded,
+                    woundedSeenTurn: army.wounded_seen_turn,
+                    followedTurns: army.followed_turns,
+                    hasStance: army.has_stance,
+                    defenceShare: army.defence_share,
+                    hasFront: army.has_front,
+                    frontOrder: Some(front_order),
+                    hasPursue: army.has_pursue,
+                    pursue: army.pursue,
+                    ordersSeenTurn: army.orders_seen_turn,
+                    hasStrength: army.has_strength,
+                    strengthLow: army.strength_low,
+                    strengthHigh: army.strength_high,
+                    hasReadiness: army.has_readiness,
+                    readiness: army.readiness,
+                    readinessWord: Some(readiness_word),
+                    fatigue: army.fatigue,
+                    madeOut: army.made_out,
+                    chain: Some(chain),
                 },
             )
         })
@@ -319,7 +446,6 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         people_name: text(army.peopleName()),
         x: army.x(),
         y: army.y(),
-        size: army.size(),
         first_seen_turn: army.firstSeenTurn(),
         level: army.level(),
         level_word: text(army.levelWord()),
@@ -333,6 +459,41 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         hexes_away: army.hexesAway(),
         turns_to_reach: army.turnsToReach(),
         kind: text(army.kind()),
+        size_low: army.sizeLow(),
+        size_high: army.sizeHigh(),
+        certainty: army.certainty(),
+        weapons: map_rows(army.weapons(), |weapon| SightedWeaponState {
+            item: text(weapon.item()),
+            name: text(weapon.name()),
+            count: weapon.count(),
+        }),
+        has_weapons: army.hasWeapons(),
+        weapons_seen_turn: army.weaponsSeenTurn(),
+        wounded: army.wounded(),
+        has_wounded: army.hasWounded(),
+        wounded_seen_turn: army.woundedSeenTurn(),
+        followed_turns: army.followedTurns(),
+        has_stance: army.hasStance(),
+        defence_share: army.defenceShare(),
+        has_front: army.hasFront(),
+        front_order: text(army.frontOrder()),
+        has_pursue: army.hasPursue(),
+        pursue: army.pursue(),
+        orders_seen_turn: army.ordersSeenTurn(),
+        has_strength: army.hasStrength(),
+        strength_low: army.strengthLow(),
+        strength_high: army.strengthHigh(),
+        has_readiness: army.hasReadiness(),
+        readiness: army.readiness(),
+        readiness_word: text(army.readinessWord()),
+        fatigue: army.fatigue(),
+        made_out: army.madeOut(),
+        chain: map_rows(army.chain(), |leader| SightedLeaderState {
+            unit: leader.unit(),
+            name: text(leader.name()),
+            level: leader.level(),
+            level_word: text(leader.levelWord()),
+        }),
     }
 }
 
@@ -341,6 +502,7 @@ pub(crate) fn decode_army_section(section: fb::ArmySection<'_>, snapshot: &mut W
     snapshot.sighted_armies = map_rows(section.sighted(), decode_sighted);
     snapshot.occupations = map_rows(section.occupations(), decode_occupation);
     snapshot.army_learning = section.learning().map(decode_learning).unwrap_or_default();
+    snapshot.station_walks = map_rows(section.stationWalks(), decode_station_walk);
 }
 
 pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mut WorldDelta) {
@@ -349,4 +511,5 @@ pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mu
     delta.sighted_armies = map_rows_if_present(section.sighted(), decode_sighted);
     delta.occupations = map_rows_if_present(section.occupations(), decode_occupation);
     delta.army_learning = section.learning().map(decode_learning);
+    delta.station_walks = map_rows_if_present(section.stationWalks(), decode_station_walk);
 }

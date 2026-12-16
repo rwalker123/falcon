@@ -44,6 +44,8 @@ var _band_labor: HudBandLaborState = null
 var _tile_chip_slots: Array = []
 ## The armies on a hex: `Callable(x, y) -> Array` of `ArmyTree.armies_on_tile` rows (one per people), set by the HUD (this controller
 ## holds neither the army section nor the order of battle).
+## The latest sighted set, which a force is gathered from (`refresh_army` keeps it).
+var _sighted_cache: Array = []
 var _units_provider: Callable = Callable()
 var _subject_row_keys: Array = []
 ## The battles held on a hex: `Callable(x, y) -> [{id, title}]` (`BattleController.battles_on_tile`), set by the HUD.
@@ -364,17 +366,50 @@ func apply_army_row(row: Dictionary) -> void:
 		_selection.select_army(row.duplicate(true))
 		emit_signal("army_unit_requested", row)
 		return
-	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
+	_select_sighted((row["unit"] as Dictionary).duplicate(true))
+
+## The key a lit sighted army carries when its hex holds a force (`ArmyTree.is_force`): the force's entries, which the drawer
+## renders as the force card in place of the single unit's. Absent for a lone unit or once a unit row of the force was opened.
+const FORCE_MEMBERS_KEY := "force_members"
+
+## Light a sighted entry: as the force card when two or more in-sight army units of its people stand on its hex, else as
+## its own card.
+func _select_sighted(army: Dictionary, as_force: bool = true) -> void:
+	army.erase(FORCE_MEMBERS_KEY)
+	if as_force:
+		var members := ArmyTree.force_members(_sighted_cache, army)
+		if ArmyTree.is_force(members):
+			army[FORCE_MEMBERS_KEY] = members.duplicate(true)
+	_selection.select_army(army)
+
+## A unit row of the force card: open that unit's own enemy-army card.
+func open_force_unit(unit: int) -> void:
+	for variant in _sighted_cache:
+		if int((variant as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == unit:
+			_select_sighted((variant as Dictionary).duplicate(true), false)
+			emit_signal("subject_changed")
+			return
+
+## **THE ENEMY-ARMY CARD, OPENED FROM A LINK** (the warning / at-the-gates cards' "See their army ›"): lights the read-only
+## army card on this sighted entry and tells the map, exactly as the tile card's army row does. The caller has already
+## put the selection on the army's hex.
+func show_sighted_army(army: Dictionary) -> void:
+	_selection.note_choice_tile(_selected_tile_coords())
+	_select_sighted(army.duplicate(true))
+	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(army))
+	emit_signal("subject_changed")
 
 ## A new `sighted_armies` list: the lit army follows it, or the card falls back to the land when it left the list.
 func refresh_army(sighted: Array) -> void:
+	_sighted_cache = sighted
 	# My own army row is not in the sighted list; `refresh_own_army` follows it.
 	if not _selection.has_army() or _is_own_army(_selection.army()):
 		return
 	var id := int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+	var was_force := _selection.army().has(FORCE_MEMBERS_KEY)
 	for army in sighted:
 		if int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == id:
-			_selection.select_army((army as Dictionary).duplicate(true))
+			_select_sighted((army as Dictionary).duplicate(true), was_force)
 			emit_signal("subject_changed")
 			return
 	select_land_subject()
@@ -491,7 +526,7 @@ func _subject_row_descriptors() -> Array:
 		var lit: bool = _selection.has_army() \
 			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(army_row)
 		rows.append({"key": ["army", army_row["key"], army_row["id"], lit, army_row["name"],
-			army_row["warriors"], army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
+			HudArmyVocab.row_count_text(army_row), army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
 	# One row per battle held on the hex, between the armies and the wildlife: the ring's order.
 	var battles := battles_here()
 	if not battles.is_empty():
@@ -740,7 +775,7 @@ func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
 	# No leader glyph: the symbol set has none that reads as one, so the mark slot stays empty (it holds the column).
 	row.add_child(_row_icon(null, "", lit))
 	row.add_child(_army_name_label(String(row_data["name"]), lit))
-	row.add_child(_army_count_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))
+	row.add_child(_army_count_label(HudArmyVocab.row_count_text(row_data)))
 	button.add_child(row)
 	var captured: Dictionary = row_data
 	button.pressed.connect(func() -> void: _on_army_row_pressed(captured))

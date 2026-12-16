@@ -120,7 +120,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("trade_tab_narrow_busy")
 	h._assert_shell_is_wide(false, "trade_tab_narrow_busy")
-	var zone: Control = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	var zone: Control = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	h._assert_band_panel("the band page declares a Trade tab, and the narrow shell draws it",
 		zone != null and panel.shows_zone(BandCityPanel.ZONE_TRADE))
 	h._assert_band_panel("…in the FULL tier, the only tier there is",
@@ -222,7 +222,7 @@ func run(harness) -> void:
 	h._push_bands(_network(_many_crossings()))
 	await h._settle()
 	await h._save("trade_tab_folded")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	var more := _find_meta(zone, TradeZoneController.ROW_OPENS_META, TradeZoneController.KIND_ROUTE_IN)
 	h._assert_band_panel("six imports fold to the three largest plus `3 more shipments`",
 		_metas(zone, TradeZoneController.ROW_SHIPMENT_META).size() == HudTradeVocab.SHIPMENT_FOLD_KEEP
@@ -240,7 +240,7 @@ func run(harness) -> void:
 	h._push_bands(_network([]))
 	await h._settle()
 	await h._save("trade_tab_empty")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	badge = panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {})
 	h._assert_band_panel("the empty turn states the network, then says nothing crossed",
 		_find_named(zone, TradeZoneController.NETWORK_LINE_NAME) != null
@@ -254,7 +254,7 @@ func run(harness) -> void:
 	h._push_bands(_network(_even_only_crossings()))
 	await h._settle()
 	await h._save("trade_tab_even_only")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	h._assert_band_panel("a turn whose pooled goods all net even reads as nothing crossed — no Local heading, no row",
 		_text_of(zone).contains(HudTradeVocab.EMPTY_HEAD) and not _has_heading(zone, DetailFormat.TRANSFER_LABEL_LOCAL)
 			and _metas(zone, TradeZoneController.ROW_GOOD_META).is_empty())
@@ -262,7 +262,7 @@ func run(harness) -> void:
 	h._push_bands(_network(_pooled_only(_busy_crossings())))
 	await h._settle()
 	await h._save("trade_tab_pooling_only")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	h._assert_band_panel("pooling and no shipment: Local exchange is drawn and Trade route is not, heading included",
 		_has_heading(zone, DetailFormat.TRANSFER_LABEL_LOCAL)
 			and not _has_heading(zone, DetailFormat.TRANSFER_LABEL_ROUTE))
@@ -270,7 +270,7 @@ func run(harness) -> void:
 	h._push_bands(_network(_shipments_only(_busy_crossings())))
 	await h._settle()
 	await h._save("trade_tab_shipments_only")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	h._assert_band_panel("shipments and nothing pooled: Trade route is drawn and Local exchange is not, heading included",
 		_has_heading(zone, DetailFormat.TRANSFER_LABEL_ROUTE)
 			and not _has_heading(zone, DetailFormat.TRANSFER_LABEL_LOCAL))
@@ -281,7 +281,7 @@ func run(harness) -> void:
 	h._push_bands(_network(_pooled_only(_busy_crossings()) + _cancelled_shipment()))
 	await h._settle()
 	await h._save("trade_tab_shipment_cancelled")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	var cancel_food: Array[String] = h._hud._disclosures.food_breakdown_lines(_subject())
 	h._assert_band_panel("a shipment cancelled in camp has no route row",
 		not _has_heading(zone, DetailFormat.TRANSFER_LABEL_ROUTE)
@@ -293,7 +293,7 @@ func run(harness) -> void:
 	h._push_bands(_network(_pooled_only(_busy_crossings()) + _late_return()))
 	await h._settle()
 	await h._save("trade_tab_shipment_returned")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	var returned_row := _row(zone, TradeZoneController.ROW_SHIPMENT_META, NAMES[BITTERBROOK])
 	h._assert_band_panel("a return with no export in the window lists under Imports as `%s %s … %s`, counted"
 			% [HudTradeVocab.RETURN_ARROW, NAMES[BITTERBROOK], HudTradeVocab.RETURNED_SUFFIX],
@@ -328,15 +328,15 @@ func run(harness) -> void:
 	h._assert_band_panel("a band's shell threshold is still the three flanks' %.0f (got %.0f)"
 		% [THREE_ZONE_SHELL_MIN_WIDTH, panel.wide_shell_min_width()],
 		is_equal_approx(panel.wide_shell_min_width(), THREE_ZONE_SHELL_MIN_WIDTH))
-	var parties: Control = panel._zones.get(BandCityPanel.ZONE_PARTIES)
+	var parties: Control = panel.block_host(BandCityPanel.ZONE_PARTIES, null)
 	h._assert_band_panel("…no Trade flank, and the Trade content rides under Parties",
 		not panel._wide_zone_hosts.has(BandCityPanel.ZONE_TRADE)
-			and _find_named(parties, "TradeSection") != null)
+			and not _section(parties, "TradeSection").is_empty())
 	h._assert_band_panel("…and the FULL tier is drawn there whatever the strip's room (the SHORT tier is gone)",
-		_find_named(parties, TradeZoneController.FULL_TIER_NAME) != null
+		_has_full_tier(parties)
 			and _find_named(parties, "TradeShortTier") == null)
 	h._assert_band_panel("…with the three sections under one head, and no Dealings section anywhere",
-		_sections_in_order(_find_named(parties, "TradeSection")))
+		_sections_in_order(_section(parties, "TradeSection")))
 	h._assert_scroll_only_where_sanctioned()
 	await _assert_peoples_rides_under_parties(panel)
 	await _reveal(trade, TradeZoneController.ROW_OPENS_META, TradeZoneController.KIND_ROUTE_IN)
@@ -360,7 +360,7 @@ func run(harness) -> void:
 	trade.dismiss()
 
 	# ---- 6c. A HOVER CARD OFF A GOOD'S ROW IN THE WIDE SECTION ------------------------------------
-	var bone_in_section := _row(_find_named(parties, "TradeSection"), TradeZoneController.ROW_GOOD_META, "bone")
+	var bone_in_section := _row(_section(parties, "TradeSection"), TradeZoneController.ROW_GOOD_META, "bone")
 	await _reveal(trade, TradeZoneController.ROW_GOOD_META, "bone")
 	trade.show_hover_for(bone_in_section)
 	await h._settle()
@@ -374,19 +374,19 @@ func run(harness) -> void:
 	h._push_bands(_network(_food_only()))
 	await h._settle()
 	await h._settle()
-	parties = panel._zones.get(BandCityPanel.ZONE_PARTIES)
+	parties = panel.block_host(BandCityPanel.ZONE_PARTIES, null)
 	await h._save("trade_tab_wide_full_after_render")
 	h._assert_band_panel("the wide shell's Trade section is FULL after a snapshot render",
-		_find_named(parties, TradeZoneController.FULL_TIER_NAME) != null)
+		_has_full_tier(parties))
 	await h._pin_canvas(WIDE_RESIZE_CANVAS)
 	await h._settle()
 	await h._pin_canvas(WIDE_CANVAS)
 	await h._settle()
 	await h._settle()
-	parties = panel._zones.get(BandCityPanel.ZONE_PARTIES)
+	parties = panel.block_host(BandCityPanel.ZONE_PARTIES, null)
 	h._assert_band_panel("…and still FULL, with its three sections, after a resize",
-		_find_named(parties, TradeZoneController.FULL_TIER_NAME) != null
-			and _sections_in_order(_find_named(parties, "TradeSection")))
+		_has_full_tier(parties)
+			and _sections_in_order(_section(parties, "TradeSection")))
 
 	# ---- 6f. THE WIDE SHELL CARRIES THE MERGED SECTIONS, AND TREATY PROPOSALS ON PEOPLES ----------
 	await _assert_wide_sections_with_dealings(panel)
@@ -449,9 +449,9 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("trade_tab_short")
 	h._assert_shell_is_wide(false, "trade_tab_short")
-	zone = panel._zones.get(BandCityPanel.ZONE_TRADE)
-	var tab_scroll := _find_named(zone, TradeZoneController.TAB_SCROLL_NAME) as ScrollContainer
-	h._assert_band_panel("a narrow bottom dock's Trade tab draws the FULL tier inside its one scroll, which overflows the body",
+	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
+	var tab_scroll: ScrollContainer = panel._narrow_scroll
+	h._assert_band_panel("a narrow bottom dock's Trade tab draws the FULL tier inside the page's one scroll, which overflows the body",
 		_find_named(zone, TradeZoneController.FULL_TIER_NAME) != null and tab_scroll != null
 			and tab_scroll.get_v_scroll_bar().max_value - tab_scroll.get_v_scroll_bar().page > 0.0)
 	h._assert_zone_content_fits()
@@ -468,7 +468,7 @@ func run(harness) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	await h._save("trade_tab_outlook_pooling")
-	var band_zone: Control = panel._zones.get(BandCityPanel.ZONE_BAND)
+	var band_zone: Control = panel.block_host(BandCityPanel.ZONE_BAND, null)
 	var charts := _find_all(band_zone, "FoodOutlookChart")
 	# `turns_of_food` is `k + fraction` for the first short meal `k` (0-based), so its whole part IS
 	# that meal's index; the chart marks the same meal, counted from now (`empty_turn()` = index + 1).
@@ -506,7 +506,7 @@ func run(harness) -> void:
 
 ## Do the three sections stand under `root` in order -- waiting on an answer, this turn, history? The
 ## heads are matched case-blind (`zone_head` upper-cases its title).
-func _sections_in_order(root: Node) -> bool:
+func _sections_in_order(root: Variant) -> bool:
 	var text := _text_of(root).to_lower()
 	var waiting := text.find(HudDealingsVocab.HEAD.to_lower())
 	var turn := text.find(HudTradeVocab.THIS_TURN_HEAD.to_lower())
@@ -583,20 +583,23 @@ func _assert_peoples_rides_under_parties(panel: BandCityPanel) -> void:
 	h._hud.update_connections(ties)
 	await h._settle()
 	await h._save("peoples_wide")
-	var parties: Control = panel._zones.get(BandCityPanel.ZONE_PARTIES)
-	var section := _find_named(parties, HudConnectionsVocab.BLOCK_NAME)
-	var trade_section := _find_named(parties, "TradeSection")
+	var parties: Control = panel.block_host(BandCityPanel.ZONE_PARTIES, null)
+	var section := _section(parties, HudConnectionsVocab.BLOCK_NAME)
+	var trade_section := _section(parties, "TradeSection")
 	h._assert_band_panel("no Peoples flank on the wide shell, the threshold still %.0f (got %.0f)"
 			% [THREE_ZONE_SHELL_MIN_WIDTH, panel.wide_shell_min_width()],
 		not panel._wide_zone_hosts.has(BandCityPanel.ZONE_PEOPLES)
 			and is_equal_approx(panel.wide_shell_min_width(), THREE_ZONE_SHELL_MIN_WIDTH))
 	h._assert_band_panel("…and the roster rides under Parties, after Trade's section, with every tie (%d)"
 			% PEOPLES_WIDE_TIES,
-		section != null and trade_section != null and section.get_parent() == trade_section.get_parent()
-			and section.get_index() > trade_section.get_index()
+		not section.is_empty() and not trade_section.is_empty()
+			and (section[0] as Node).get_parent() == (trade_section[0] as Node).get_parent()
+			and (section[0] as Node).get_index() > (trade_section[-1] as Node).get_index()
 			and _metas(section, HudConnectionsVocab.ROW_META).size() == PEOPLES_WIDE_TIES)
-	h._assert_band_panel("…and owns no scroll of its own on the wide shell",
-		_find_named(panel, HudConnectionsVocab.LIST_NAME) == null)
+	var roster_scrolls: Array[Node] = []
+	for block in section:
+		h._collect_scroll_containers(block, roster_scrolls)
+	h._assert_band_panel("…and owns no scroll of its own on the wide shell", roster_scrolls.is_empty())
 	h._assert_scroll_only_where_sanctioned()
 	h._hud.update_connections([])
 	await h._settle()
@@ -613,20 +616,22 @@ func _assert_wide_sections_with_dealings(panel: BandCityPanel) -> void:
 	await h._settle()
 	await h._settle()
 	await h._save("trade_tab_wide_sections")
-	var parties: Control = panel._zones.get(BandCityPanel.ZONE_PARTIES)
-	var section := _find_named(parties, "TradeSection")
+	var parties: Control = panel.block_host(BandCityPanel.ZONE_PARTIES, null)
+	var section := _section(parties, "TradeSection")
 	h._assert_band_panel("wide shell: the Trade section carries the waiting list (2 trade items), this turn and the history (3)",
-		section != null and _sections_in_order(section)
+		not section.is_empty() and _sections_in_order(section)
 			and _metas(section, HudDealingsVocab.ROW_META).size() == 2
 			and _metas(section, HudDealingsVocab.HISTORY_ROW_META).size() >= 3)
 	h._assert_band_panel("…the treaty proposal is NOT in the Trade section, it waits in the Peoples section",
 		_find_meta(section, HudDealingsVocab.ROW_META, WIDE_TREATY_ID) == null
-			and _find_meta(_find_named(parties, HudConnectionsVocab.BLOCK_NAME), HudDealingsVocab.ROW_META,
+			and _find_meta(_section(parties, HudConnectionsVocab.BLOCK_NAME), HudDealingsVocab.ROW_META,
 				WIDE_TREATY_ID) != null)
 	h._assert_band_panel("…and only ONE waiting-list block stands under Parties (no Dealings section)",
-		_count_named(parties, HudDealingsVocab.BLOCK_NAME) == 1)
-	h._assert_band_panel("…adding no ScrollContainer of its own",
-		_find_named(panel, TradeZoneController.TAB_SCROLL_NAME) == null)
+		_metas(parties, HudDealingsVocab.ROW_META).size() == 3)
+	var section_scrolls: Array[Node] = []
+	for block in section:
+		h._collect_scroll_containers(block, section_scrolls)
+	h._assert_band_panel("…adding no ScrollContainer of its own", section_scrolls.is_empty())
 	h._assert_scroll_only_where_sanctioned()
 	h._hud.update_dealings([])
 	h._hud.update_trade_history([])
@@ -915,6 +920,21 @@ func _rung_catalog() -> Array:
 
 # ---- NODE QUERIES --------------------------------------------------------------------------------
 
+## The blocks of one named section of a flow zone: the wide shell flattens each section into row blocks of the zone's flow, each
+## tagged with the section it came from.
+func _section(zone: Node, section_name: String) -> Array:
+	var out: Array = []
+	if zone == null:
+		return out
+	for block in zone.get_children():
+		if block.has_meta(HudWidgets.FLOW_SECTION_META) and String(block.get_meta(HudWidgets.FLOW_SECTION_META)) == section_name:
+			out.append(block)
+	return out
+
+## Is the Trade section's FULL tier drawn -- the `This turn` head and its content stand in it?
+func _has_full_tier(zone: Node) -> bool:
+	return _text_of(_section(zone, "TradeSection")).to_lower().contains(HudTradeVocab.THIS_TURN_HEAD.to_lower())
+
 func _find_named(node: Node, wanted: String) -> Node:
 	if node == null:
 		return null
@@ -937,8 +957,12 @@ func _find_all(node: Node, class_name_wanted: String) -> Array:
 	return out
 
 ## Every value of `meta` in tree order under `node`.
-func _metas(node: Node, meta: StringName) -> Array:
+func _metas(node: Variant, meta: StringName) -> Array:
 	var out: Array = []
+	if node is Array:
+		for each in node:
+			out.append_array(_metas(each, meta))
+		return out
 	if node == null:
 		return out
 	if node.has_meta(meta):
@@ -947,7 +971,13 @@ func _metas(node: Node, meta: StringName) -> Array:
 		out.append_array(_metas(child, meta))
 	return out
 
-func _find_meta(node: Node, meta: StringName, value: Variant) -> Control:
+func _find_meta(node: Variant, meta: StringName, value: Variant) -> Control:
+	if node is Array:
+		for each in node:
+			var hit := _find_meta(each, meta, value)
+			if hit != null:
+				return hit
+		return null
 	if node == null:
 		return null
 	if node.has_meta(meta) and node.get_meta(meta) == value:
@@ -958,14 +988,19 @@ func _find_meta(node: Node, meta: StringName, value: Variant) -> Control:
 			return found
 	return null
 
-func _row(node: Node, meta: StringName, value: Variant) -> Control:
+func _row(node: Variant, meta: StringName, value: Variant) -> Control:
 	return _find_meta(node, meta, value)
 
 func _row_text(node: Node, meta: StringName, value: Variant) -> String:
 	return _text_of(_row(node, meta, value))
 
 ## Every Label / Button face under `node`, joined — what the frame says in words.
-func _text_of(node: Node) -> String:
+func _text_of(node: Variant) -> String:
+	if node is Array:
+		var joined: Array[String] = []
+		for each in node:
+			joined.append(_text_of(each))
+		return " ".join(joined)
 	if node == null:
 		return ""
 	var parts: Array[String] = []

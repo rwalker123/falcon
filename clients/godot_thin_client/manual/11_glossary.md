@@ -36,4 +36,6 @@
 | Raid, Raze, Conquer | What a unit does with a camp it has taken |
 | Battle in the open | A fight between armies that meet away from any camp |
 | Sighted | Another people's army your people can see |
+| Strength | How hard an army hits: soldiers times what they fight with |
+| Readiness | How much of an army's Strength could fight today: Fresh, Worn or Battered |
 | Sally | A band's Squads sent out against an army |

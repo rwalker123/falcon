@@ -71,6 +71,9 @@ pub struct BattleGroupState {
     /// The unit's people (`0` for an army or militia group; read with `unit_id != 0`).
     #[serde(default)]
     pub unit_faction: u32,
+    /// The group's standing soldiers' Strength (skill excluded). Appended last.
+    #[serde(default)]
+    pub strength: u32,
 }
 
 /// **One battle at one of the viewer's camps.**

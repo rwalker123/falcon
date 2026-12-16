@@ -82,6 +82,8 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/stage.gd",
 	"res://tools/ui_preview/chapters/stage_narrow.gd",
 	"res://tools/ui_preview/chapters/war_party_pick.gd",
+	"res://tools/ui_preview/chapters/guard_stations.gd",
+	"res://tools/ui_preview/chapters/enemy_army_card.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -166,6 +168,7 @@ const SURVIVABILITY_HEAT_MAX_MORTALITY := 0.03
 
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
@@ -473,6 +476,8 @@ func _ready() -> void:
 	# modules are all re-derived by `apply`, and nothing on screen has read a colour yet.
 	HudPalette.apply(HudPalette.DEFAULT_THEME)
 
+	# The sim's intel and Readiness levers, which the client reads off `army_learning` (a static on `HudArmyVocab`).
+	HudArmyVocab.apply_learning(ArmyFx.levers())
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
 	await get_tree().process_frame

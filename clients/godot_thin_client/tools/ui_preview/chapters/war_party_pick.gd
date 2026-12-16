@@ -50,19 +50,19 @@ func _band(can_go: int) -> Dictionary:
 func _sighted() -> Array:
 	return [
 		{"unit": ENEMY_UNIT, "faction": 2, "unit_name": "Riverfolk Spears", "people_name": "Riverfolk",
-			"x": ENEMY_TILE.x, "y": ENEMY_TILE.y, "size": 12, "first_seen_turn": TURN - 2, "level": 1,
+			"x": ENEMY_TILE.x, "y": ENEMY_TILE.y, "size_low": 12, "size_high": 12, "first_seen_turn": TURN - 2, "level": 1,
 			"level_word": "Platoon", "status": "marching", "prev_x": ENEMY_TILE.x - 1, "prev_y": ENEMY_TILE.y,
 			"in_sight": true, "last_seen_turn": TURN},
 		{"unit": GHOST_UNIT, "faction": 2, "unit_name": "Mist Walkers", "people_name": "Riverfolk",
-			"x": GHOST_TILE.x, "y": GHOST_TILE.y, "size": 5, "first_seen_turn": TURN - 9, "level": 0,
+			"x": GHOST_TILE.x, "y": GHOST_TILE.y, "size_low": 5, "size_high": 5, "first_seen_turn": TURN - 9, "level": 0,
 			"level_word": "Squad", "status": "arrived", "prev_x": GHOST_TILE.x, "prev_y": GHOST_TILE.y,
 			"in_sight": false, "last_seen_turn": TURN - 5},
 		{"unit": 910, "faction": 2, "unit_name": "Rushford Raisers", "people_name": "Riverfolk",
-			"x": CAMP_TILE.x, "y": CAMP_TILE.y, "size": 8, "first_seen_turn": TURN, "level": 0,
+			"x": CAMP_TILE.x, "y": CAMP_TILE.y, "size_low": 8, "size_high": 8, "first_seen_turn": TURN, "level": 0,
 			"level_word": "Squad", "status": "assembling", "prev_x": CAMP_TILE.x, "prev_y": CAMP_TILE.y,
 			"in_sight": true, "last_seen_turn": TURN},
 		{"unit": 911, "faction": 2, "unit_name": "Marsh Raisers", "people_name": "Marshfolk",
-			"x": 24, "y": 11, "size": 6, "first_seen_turn": TURN, "level": 0, "level_word": "Squad",
+			"x": 24, "y": 11, "size_low": 6, "size_high": 6, "first_seen_turn": TURN, "level": 0, "level_word": "Squad",
 			"status": "assembling", "prev_x": 24, "prev_y": 11, "in_sight": true, "last_seen_turn": TURN},
 	]
 
@@ -250,17 +250,23 @@ func _assembling() -> void:
 	h._hud.show_tile_selection(_tile(CAMP_TILE))
 	await h._settle()
 	var card := _card_text()
-	h._assert_hud("assembling: the army card says '<People> are raising an army at <camp>' (got '%s')" % card,
-		card.contains("Riverfolk are raising an army at %s" % CAMP_NAME) and not card.contains("Heading"))
+	h._assert_hud("assembling: the army card says 'Raising an army' at the camp (got '%s')" % card,
+		card.contains("Riverfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING)
+		and card.contains("at %s" % CAMP_NAME) and not card.contains("heading"))
 	await h._save("assembling_sighted_army")
 	h._hud.show_tile_selection(_tile(Vector2i(24, 11)))
 	await h._settle()
 	card = _card_text()
 	h._assert_hud("assembling: with no known band the card names the hex (got '%s')" % card,
-		card.contains("Marshfolk are raising an army at (24, 11)"))
+		card.contains("Marshfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING) and card.contains("at (24, 11)"))
 	h._hud._band_labor.set_foreign_bands([])
 	await h._settle()
 
 func _card_text() -> String:
-	var label := h._hud.find_child("OccupantDetail", true, false) as RichTextLabel
-	return label.get_parsed_text() if label != null else ""
+	var card: Node = h._hud.find_child("EnemyArmyCard", true, false)
+	if card == null or not (card as Control).is_visible_in_tree():
+		return ""
+	var parts: Array[String] = []
+	for node in card.find_children("*", "Label", true, false):
+		parts.append((node as Label).text)
+	return " | ".join(parts)

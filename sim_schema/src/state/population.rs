@@ -2150,6 +2150,16 @@ pub struct PopulationCohortState {
     /// Working-age workers not already soldiers: the bound on a recon follow party. Appended last.
     #[serde(default)]
     pub spare_workers: u32,
+    /// Strength of the camp's home guard plus the militia it would call. Own bands only. Appended last.
+    #[serde(default)]
+    pub camp_strength: u32,
+    /// Strength of the camp's home Squads alone (no militia). Own bands only. Appended last.
+    #[serde(default)]
+    pub guard_strength: u32,
+    /// The fighting soldiers standing in this band's camp, wherever their home band is (own
+    /// resident bands only). Appended last.
+    #[serde(default)]
+    pub stationed_soldiers: u32,
     /// The band's last camp battle (#975); `false` until one was fought. Appended last.
     #[serde(default)]
     pub has_last_battle: bool,

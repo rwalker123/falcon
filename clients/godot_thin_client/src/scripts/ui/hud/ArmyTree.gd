@@ -110,18 +110,26 @@ static func squads_under(units: Array, id: int) -> Array:
 			out.append(unit)
 	return out
 
-## The Squad-like unit at home on `band_id` (the camp's soldiers), or `{}`.
+## The Squad-like units STANDING at `band_id`'s camp (#983): `station_band` is that band and the unit is not walking to a
+## new station. The station, never the home band: a unit stationed at another band defends THAT camp, and one walking
+## defends none.
 static func squads_of_band(units: Array, band_id: int) -> Array:
 	var out: Array = []
 	for unit in units:
 		var entry: Dictionary = unit
-		if holds_soldiers(entry) and bool(entry.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
-				and int(entry.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) == band_id:
+		if holds_soldiers(entry) and stands_at(entry, band_id):
 			out.append(entry)
 	return out
 
+## Whether `unit` stands at `band_id`'s camp: stationed there and not walking away from it or to another station.
+static func stands_at(unit: Dictionary, band_id: int) -> bool:
+	return bool(unit.get(HudArmyVocab.UNIT_HAS_STATION_KEY, false)) \
+		and int(unit.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)) <= 0 \
+		and int(unit.get(HudArmyVocab.UNIT_STATION_BAND_KEY, -1)) == band_id
+
 ## The own units at home on `band_id`'s camp: non-root units holding soldiers (leaves of the tree: a unit's `warriors` sums
-## the units under it), with that home band, whose status is home
+## the units under it), STATIONED at that band and not walking (`stands_at`; #983 -- a unit stationed elsewhere is on that
+## band's shield, a walking one on none), whose status is home
 ## (`HudArmyVocab.is_garrisoned`) -- the same units `units_on_tile` lists there. A unit sent out leaves the set and one back
 ## home joins it, from status alone.
 static func home_guard_units(units: Array, band_id: int) -> Array:
@@ -130,13 +138,12 @@ static func home_guard_units(units: Array, band_id: int) -> Array:
 		var unit: Dictionary = unit_variant
 		if is_root(unit) or not HudArmyVocab.is_garrisoned(unit):
 			continue
-		# A guard that was asked for stays a guard when its soldiers are gone (its readiness is then CRITICAL); a unit that
+		# A guard that was asked for stays a guard when its soldiers are gone (its readiness is then Battered); a unit that
 		# stands none and wants none was never one.
 		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0 \
 				and int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) <= 0:
 			continue
-		if not bool(unit.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
-				or int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) != band_id:
+		if not stands_at(unit, band_id):
 			continue
 		# A unit that holds others states their soldiers summed, so only the units at the bottom of the tree count.
 		if not children_of(units, id_of(unit)).is_empty():
@@ -145,7 +152,7 @@ static func home_guard_units(units: Array, band_id: int) -> Array:
 	return out
 
 ## What a camp's shield states: `{level, readiness}` for the unit that holds everything at home there (the Armies row's
-## rule: `common_ancestor` over the home units) and the readiness of those units, or `{}` when none is at home. `level` is
+## rule: `common_ancestor` over the home units) and the readiness TIER of those units, or `{}` when none is at home. `level` is
 ## that unit's size level (a mark from `HudArmyVocab.LEVEL_MARKS`); a common unit the tree does not know falls back to the
 ## first home unit's level.
 static func home_guard(units: Array, band_id: int) -> Dictionary:
@@ -156,53 +163,22 @@ static func home_guard(units: Array, band_id: int) -> Dictionary:
 	for unit in home:
 		ids.append(id_of(unit))
 	var focus: Dictionary = index(units).get(common_ancestor(units, ids), home[0])
-	return {"level": int(focus.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)), "readiness": readiness(home)}
+	return {"level": int(focus.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)), "readiness": readiness_tier(home)}
 
-## **ONE READINESS RULE** over a set of own units: `HudArmyVocab.READINESS_READY`, `_SHORT` or `_CRITICAL`.
-## Staffing is the units' summed `warriors` over their summed `soldiers_want` (a want of 0 asks for nothing, so it is full,
-## never a division by zero); equipment is the summed `min(has, requested)` over the summed `requested` across their
-## equipment rows (no request is full); supply is the `in_supply` of every unit that is AWAY (`HudArmyVocab.is_away`): the sim
-## states supply only for a unit on a march, so a unit at home arrives with `in_supply` false and eats from its band. READY
-## needs both ratios at 1 and every away unit in supply; CRITICAL is either ratio under `HudArmyVocab.READINESS_CRITICAL_CUT`
-## or any away unit out of supply; anything else is SHORT.
-static func readiness(units: Array) -> int:
-	var warriors := 0
-	var want := 0
-	var requested := 0
-	var held := 0
-	var in_supply := true
-	for unit_variant in units:
-		var unit: Dictionary = unit_variant
-		warriors += int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
-		want += int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
-		if HudArmyVocab.is_away(unit) and not bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, true)):
-			in_supply = false
-		for row_variant in unit.get(HudArmyVocab.UNIT_REQUESTED_KEY, []):
-			var row: Dictionary = row_variant
-			var asked := int(row.get(HudArmyVocab.ITEM_REQUESTED_KEY, 0))
-			requested += asked
-			held += mini(int(row.get(HudArmyVocab.ITEM_HAS_KEY, 0)), asked)
-	var staffing := float(warriors) / float(want) if want > 0 else 1.0
-	var equipment := float(held) / float(requested) if requested > 0 else 1.0
-	var cut := HudArmyVocab.READINESS_CRITICAL_CUT
-	if not in_supply or staffing < cut or equipment < cut:
-		return HudArmyVocab.READINESS_CRITICAL
-	if staffing >= 1.0 and equipment >= 1.0:
-		return HudArmyVocab.READINESS_READY
-	return HudArmyVocab.READINESS_SHORT
+## **ONE READINESS RULE** over a set of own units (`docs/plan_battles.md`, "Readiness"): the tier (`HudArmyVocab.READINESS_FRESH`,
+## `_WORN` or `_BATTERED`) of the units' Readiness as the sim states it, weighted by each unit's Strength so a big unit counts
+## for more (a unit that states none counts as 1, so a set of empty guards still answers). The staffing and equipment shortfall
+## is not part of it: that is `ArmyReport.is_short`'s amber problem line.
+static func readiness_tier(units: Array) -> int:
+	var mean := HudArmyVocab.weighted_readiness(units, HudArmyVocab.UNIT_READINESS_KEY, "",
+		HudArmyVocab.UNIT_STRENGTH_ON_ROLL_KEY)
+	return HudArmyVocab.readiness_tier(float(mean["value"])) if bool(mean["known"]) else HudArmyVocab.READINESS_FRESH
 
-## A readiness's fill colour (`-1`, no readiness stated, is the neutral ink).
-static func readiness_color(level: int) -> Color:
-	match level:
-		HudArmyVocab.READINESS_READY:
-			return HudStyle.HEALTHY
-		HudArmyVocab.READINESS_SHORT:
-			return HudStyle.WARN
-		HudArmyVocab.READINESS_CRITICAL:
-			return HudStyle.DANGER
-	return HudStyle.INK_DIM
+## A readiness tier's fill colour (`-1`, none stated, is the neutral ink).
+static func readiness_color(tier: int) -> Color:
+	return ReadinessBlock.tier_color(tier) if tier >= 0 else HudStyle.INK_DIM
 
-## One own unit's strength-bar length: its warriors over the soldiers it wants, clamped to 0..1 (a want of 0 is full).
+## One own unit's staffing-bar length: its warriors over the soldiers it wants, clamped to 0..1 (a want of 0 is full).
 static func staffing_share(unit: Dictionary) -> float:
 	var want := int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
 	if want <= 0:
@@ -401,7 +377,7 @@ static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array
 			continue
 		rows.append({"side": HudArmyVocab.SIDE_OTHER, "id": int(sight.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)),
 			"name": String(sight.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
-			"warriors": int(sight.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0)),
+			"warriors": HudArmyVocab.sighted_high(sight), "warriors_low": HudArmyVocab.sighted_low(sight),
 			"level_word": String(sight.get("level_word", "")), "status": "", "unit": sight})
 	return rows
 
@@ -444,7 +420,8 @@ static func common_ancestor(units: Array, ids: Array) -> int:
 ## box, `N units`. `status` is the status word every unit shares, else "".
 ## Another people's: `{side, key, id, faction, name, warriors, count, unit, sighted}` — `unit` is the FIRST sighted
 ## army's dictionary (the read-only card's subject), `sighted` all of them, `warriors` their summed size.
-static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array:
+## `band_labels` (`{band_id: String}`) names the band a walking unit is bound for in my row's `status`.
+static func armies_on_tile(units: Array, sighted: Array, x: int, y: int, band_labels: Dictionary = {}) -> Array:
 	var rows: Array = []
 	var own_rows: Array = []
 	var by_faction: Dictionary = {}
@@ -467,6 +444,12 @@ static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Arra
 			soldiers += int(row["warriors"])
 			if String(row["status"]) != status:
 				status = ""
+		var walking_lines: Array = []
+		for row in own_rows:
+			if ArmyStation.is_walking(row["unit"]):
+				walking_lines.append(ArmyStation.walking_short(row["unit"], band_labels))
+		if not walking_lines.is_empty():
+			status = HudArmyVocab.STATION_WALKING_JOIN.join(walking_lines)
 		var focus_id := common_ancestor(units, ids)
 		var focus: Dictionary = index(units).get(focus_id, {})
 		var label := String(focus.get(HudArmyVocab.UNIT_NAME_KEY, ""))
@@ -481,13 +464,15 @@ static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Arra
 		if people == "":
 			people = HudArmyVocab.SIGHTED_CARD_PEOPLE_FALLBACK
 		var total := 0
+		var total_low := 0
 		var sights: Array = []
 		for row in group:
 			total += int(row["warriors"])
+			total_low += int(row["warriors_low"])
 			sights.append(row["unit"])
 		rows.append({"side": HudArmyVocab.SIDE_OTHER, "key": HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(faction),
 			"faction": faction, "id": int((group[0] as Dictionary)["id"]),
-			"name": HudArmyVocab.OTHER_ARMY_ROW_FORMAT % people, "warriors": total, "count": group.size(),
+			"name": HudArmyVocab.OTHER_ARMY_ROW_FORMAT % people, "warriors": total, "warriors_low": total_low, "count": group.size(),
 			"unit": (group[0] as Dictionary)["unit"], "sighted": sights})
 	return rows
 
@@ -515,3 +500,127 @@ static func compass_word(from: Vector2i, to: Vector2i) -> String:
 		return ""
 	var octant := int(round(fposmod(atan2(delta.y, delta.x), TAU) / (TAU / 8.0))) % 8
 	return HudArmyVocab.COMPASS_WORDS[octant]
+
+
+# ---- A force: the sighted units of one people on one hex (`ForceCard`) ------------------------------------------------------
+
+## The in-sight army-kind entries of `army`'s people on `army`'s hex (`army` included), in list order. A recon party is not part of
+## a force, and an entry out of sight is a memory, not a unit standing there.
+static func force_members(sighted: Array, army: Dictionary) -> Array:
+	var out: Array = []
+	for variant in sighted:
+		var entry: Dictionary = variant
+		if int(entry.get("x", -1)) != int(army.get("x", -2)) or int(entry.get("y", -1)) != int(army.get("y", -2)):
+			continue
+		if int(entry.get(HudArmyVocab.SIGHTED_FACTION_KEY, 0)) != int(army.get(HudArmyVocab.SIGHTED_FACTION_KEY, 0)):
+			continue
+		if not bool(entry.get("in_sight", true)) or String(entry.get(HudArmyVocab.SIGHTED_KIND_KEY, "")) == HudArmyVocab.SIGHTED_KIND_SCOUTS:
+			continue
+		out.append(entry)
+	return out
+
+static func is_force(members: Array) -> bool:
+	return members.size() >= HudArmyVocab.FORCE_MIN_UNITS
+
+## The summed Strength range of `members`: `{known, low, high}`, known only when every unit's Strength is.
+static func force_strength(members: Array) -> Dictionary:
+	var low := 0
+	var high := 0
+	var known := not members.is_empty()
+	for variant in members:
+		var entry: Dictionary = variant
+		if not bool(entry.get(HudArmyVocab.SIGHTED_HAS_STRENGTH_KEY, false)):
+			known = false
+			continue
+		low += int(entry.get(HudArmyVocab.SIGHTED_STRENGTH_LOW_KEY, 0))
+		high += int(entry.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0))
+	return {"known": known, "low": low, "high": high}
+
+## The unit Attack and Send recon act on: the force's largest by `strength_high` among those whose Strength is known, else
+## (none has one) the largest by `size_high`. The first of equals wins, so the choice is stable across turns.
+static func force_target(members: Array) -> Dictionary:
+	var best: Dictionary = {}
+	var best_size := -1
+	var any_strength := false
+	for variant in members:
+		if bool((variant as Dictionary).get(HudArmyVocab.SIGHTED_HAS_STRENGTH_KEY, false)):
+			any_strength = true
+	for variant in members:
+		var entry: Dictionary = variant
+		var has := bool(entry.get(HudArmyVocab.SIGHTED_HAS_STRENGTH_KEY, false))
+		if any_strength and not has:
+			continue
+		var size := int(entry.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0)) if any_strength \
+			else HudArmyVocab.sighted_high(entry)
+		if size > best_size:
+			best_size = size
+			best = entry
+	return best
+
+## A made-out unit's leaders from the top down (its wire `chain` is nearest first).
+static func chain_top_down(entry: Dictionary) -> Array:
+	var chain: Array = (entry.get(HudArmyVocab.SIGHTED_CHAIN_KEY, []) as Array).duplicate()
+	chain.reverse()
+	return chain
+
+## The leader every unit of the force shares, lowest first, as its chain entry: `{}` unless every unit is made out and they
+## share one. The force card's title.
+static func force_leader(members: Array) -> Dictionary:
+	if members.is_empty():
+		return {}
+	var shared: Array = []
+	for i in range(members.size()):
+		var entry: Dictionary = members[i]
+		if not bool(entry.get(HudArmyVocab.SIGHTED_MADE_OUT_KEY, false)):
+			return {}
+		var path := chain_top_down(entry)
+		if i == 0:
+			shared = path
+			continue
+		var keep := 0
+		while keep < shared.size() and keep < path.size() \
+				and int((shared[keep] as Dictionary).get(HudArmyVocab.CHAIN_UNIT_KEY, -1)) \
+				== int((path[keep] as Dictionary).get(HudArmyVocab.CHAIN_UNIT_KEY, -2)):
+			keep += 1
+		shared = shared.slice(0, keep)
+	return shared.back() if not shared.is_empty() else {}
+
+## The force card's rows, top to bottom: `{kind: "leader", depth, leader}` headers, `{kind: "unit", depth, army}` rows (largest
+## first under their nearest leader) and, last, one `{kind: "unknown", armies}` row for every unit not made out. A unit with no
+## leader sits at depth 0.
+static func force_rows(members: Array) -> Array:
+	var made_out: Array = []
+	var unknown: Array = []
+	for variant in members:
+		var entry: Dictionary = variant
+		if bool(entry.get(HudArmyVocab.SIGHTED_MADE_OUT_KEY, false)):
+			made_out.append(entry)
+		else:
+			unknown.append(entry)
+	var rows: Array = []
+	var root := {"children": {}, "order": [], "units": []}
+	for entry in made_out:
+		var node := root
+		for leader_variant in chain_top_down(entry):
+			var leader: Dictionary = leader_variant
+			var key := int(leader.get(HudArmyVocab.CHAIN_UNIT_KEY, 0))
+			if not (node["children"] as Dictionary).has(key):
+				(node["children"] as Dictionary)[key] = {"leader": leader, "children": {}, "order": [], "units": []}
+				(node["order"] as Array).append(key)
+			node = (node["children"] as Dictionary)[key]
+		(node["units"] as Array).append(entry)
+	_emit_force_rows(root, 0, rows)
+	if not unknown.is_empty():
+		rows.append({"kind": "unknown", "armies": unknown})
+	return rows
+
+static func _emit_force_rows(node: Dictionary, depth: int, rows: Array) -> void:
+	var units: Array = (node["units"] as Array).duplicate()
+	units.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0)) > int(b.get(HudArmyVocab.SIGHTED_STRENGTH_HIGH_KEY, 0)))
+	for entry in units:
+		rows.append({"kind": "unit", "depth": depth, "army": entry})
+	for key in node["order"]:
+		var child: Dictionary = (node["children"] as Dictionary)[key]
+		rows.append({"kind": "leader", "depth": depth, "leader": child["leader"]})
+		_emit_force_rows(child, depth + 1, rows)

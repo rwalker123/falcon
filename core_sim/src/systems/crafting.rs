@@ -742,6 +742,7 @@ pub fn advance_crafting(
     equipment_handle: Res<EquipmentConfigHandle>,
     ladder_handle: Res<LadderConfigHandle>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
+    mut record: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
 ) {
     let materials = materials_handle.get();
     let recipes = recipes_handle.get();
@@ -750,7 +751,7 @@ pub fn advance_crafting(
     let practice_per_item = ladder.knowledge.craft_lesson_per_item;
     let knowledge_threshold = ladder.knowledge.completion_threshold;
 
-    for (mut cohort, mut bench, mut wear, _) in bands.iter_mut() {
+    for (mut cohort, mut bench, mut wear, band_id) in bands.iter_mut() {
         // Read-only probe first, so an idle bench does not trip change detection every turn.
         if bench.orders.is_empty() {
             continue;
@@ -876,7 +877,9 @@ pub fn advance_crafting(
                     practice_per_item * ONE_ITEM,
                     &ladder.knowledge,
                     faction,
+                    Some(*band_id),
                     &mut discovery,
+                    &mut record,
                 );
                 bench.last_output_grade = grade;
             }
@@ -1041,7 +1044,9 @@ fn credit_craft_lesson(
     practice: f32,
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<crate::components::BandId>,
     discovery: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     let Some(id) = craft_discovery_id(craft) else {
         return;
@@ -1050,6 +1055,7 @@ fn credit_craft_lesson(
         return;
     };
     discovery.add_progress(faction, id, scalar_from_f32(amount));
+    record.record_practice(faction, band, id, amount);
 }
 
 /// **RESTAFF A BAND WHOSE HANDS CAME FREE DURING THE TURN** - a build that completed or a bench order

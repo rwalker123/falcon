@@ -397,7 +397,10 @@ fn the_event_fires_once_on_entry_and_again_after_leaving_and_re_entering() {
     assert_eq!(told.len(), 1, "once on entry, not every turn: {told:?}");
     let line = &told[0];
     assert!(line.contains(&format!("unit={}", rig.theirs.0)), "{line}");
-    assert!(line.contains("size=8"), "the visible size: {line}");
+    assert!(
+        line.contains("size_low=") && line.contains("size_high=") && !line.contains(" size="),
+        "the visible range, never the true count: {line}"
+    );
     assert!(
         line.contains(&format!("near_unit={}", rig.mine.0)),
         "names the player's nearest own away unit: {line}"
@@ -747,7 +750,7 @@ fn the_frame_carries_the_sighted_list_only_to_the_sighting_people() {
         .find(|row| row.unit == rig.theirs.0)
         .expect("the player's frame lists the sighted army");
     assert_eq!(row.faction, RIVAL.0);
-    assert_eq!(row.size, DRAFTED);
+    assert!(row.size_low <= DRAFTED && DRAFTED <= row.size_high);
     assert!(!row.unit_name.is_empty() && !row.people_name.is_empty());
     let camp = position_of(&rig.app, rig.home);
     assert_eq!((row.x, row.y), (camp.x, camp.y));
@@ -1429,7 +1432,7 @@ fn a_seen_recon_party_is_told_once_and_is_on_the_wire() {
         .find(|row| row.unit == key)
         .expect("listed");
     assert_eq!(row.kind, "scouts");
-    assert!(row.size > 0);
+    assert!(row.size_high > 0);
 }
 
 #[test]
@@ -1691,4 +1694,699 @@ fn war_party_max_on_the_frame_is_the_lesser_of_the_militia_and_the_workers_to_sp
     );
     war_party_at_unit(&mut rig.app, rig.home_id, 6, rig.rival_id.0, 0)
         .expect("a party of exactly war_party_max goes out");
+}
+
+// ---------------------------------------------------------------------------
+// What a sighting tells (#971)
+// ---------------------------------------------------------------------------
+
+/// The rival's party staged `distance` hexes east of the player's far away unit (the one eye),
+/// with the sight lever raised to cover it.
+fn stage_at(distance: u32) -> (Rig, Entity) {
+    stage_rig(rival_out(), distance)
+}
+
+fn stage_rig(mut rig: Rig, distance: u32) -> (Rig, Entity) {
+    let mine = own_unit_out_far(&mut rig);
+    let there = position_of(&rig.app, mine);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let at = east_of(&rig.app, there, distance);
+    put(&mut rig.app, theirs, at);
+    let mut config = (*core_sim::CombatConfigHandle::default().get()).clone();
+    config.war.unit_sight_tiles = config.war.unit_sight_tiles.max(distance);
+    rig.app
+        .world
+        .insert_resource(core_sim::CombatConfigHandle::new(std::sync::Arc::new(
+            config,
+        )));
+    (rig, theirs)
+}
+
+fn sweep(app: &mut App) {
+    next_turn(app);
+    sight(app);
+}
+
+fn width_of(army: &core_sim::army::sighting::SightedArmy) -> u32 {
+    army.size_high - army.size_low
+}
+
+#[test]
+fn the_count_range_narrows_each_turn_in_sight_and_is_exact_at_full_certainty() {
+    let (mut rig, _) = stage_at(1);
+    let mut widths = Vec::new();
+    for _ in 0..6 {
+        sweep(&mut rig.app);
+        let army = entry(&rig.app, rig.theirs).expect("sighted");
+        assert!(
+            army.size_low <= army.size && army.size <= army.size_high,
+            "the true size {} is inside {}..{}",
+            army.size,
+            army.size_low,
+            army.size_high
+        );
+        widths.push((width_of(&army), army.certainty));
+    }
+    assert!(
+        widths
+            .windows(2)
+            .all(|w| w[1].0 <= w[0].0 && w[1].1 > w[0].1 - 1e-6),
+        "never widens as certainty builds: {widths:?}"
+    );
+    assert!(widths[0].0 > 0, "liveness: the first look is a real range");
+    let last = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(last.certainty, 1.0);
+    assert_eq!((last.size_low, last.size_high), (last.size, last.size));
+}
+
+#[test]
+fn the_range_does_not_flicker_between_turns_at_a_given_certainty() {
+    let (mut rig, _) = stage_at(1);
+    sweep(&mut rig.app);
+    let first = entry(&rig.app, rig.theirs).unwrap();
+    // Same certainty again (lever off for gain): rebuild with no gain and compare.
+    let mut config = (*core_sim::CombatConfigHandle::default().get()).clone();
+    config.war.intel_gain_per_turn = 0.0;
+    rig.app
+        .world
+        .insert_resource(core_sim::CombatConfigHandle::new(std::sync::Arc::new(
+            config,
+        )));
+    sweep(&mut rig.app);
+    let second = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(first.certainty, second.certainty);
+    assert_eq!(
+        (first.size_low, first.size_high),
+        (second.size_low, second.size_high)
+    );
+}
+
+#[test]
+fn a_nearer_eye_gains_certainty_faster() {
+    let (mut near, _) = stage_at(1);
+    let (mut far, _) = stage_at(2);
+    sweep(&mut near.app);
+    sweep(&mut far.app);
+    let near_certainty = entry(&near.app, near.theirs).unwrap().certainty;
+    let far_certainty = entry(&far.app, far.theirs).unwrap().certainty;
+    assert!(far_certainty > 0.0, "liveness: a farther eye still learns");
+    assert!(near_certainty > far_certainty);
+}
+
+#[test]
+fn weapons_are_read_from_two_hexes_and_not_from_three() {
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    assert_eq!((war.intel_weapons_tiles, war.intel_wounded_tiles), (2, 1));
+    let (mut two, _) = stage_at(2);
+    sweep(&mut two.app);
+    let army = entry(&two.app, two.theirs).unwrap();
+    assert!(army.weapons_seen_turn.is_some());
+    assert!(
+        !army.weapons.is_empty(),
+        "liveness: the party carries weapons"
+    );
+    let (mut three, _) = stage_at(3);
+    sweep(&mut three.app);
+    let army = entry(&three.app, three.theirs).expect("in sight at 3 under the raised lever");
+    assert!(army.weapons_seen_turn.is_none());
+    assert!(army.weapons.is_empty());
+}
+
+#[test]
+fn the_wounded_are_read_from_one_hex_only() {
+    let wound = |rig: &mut Rig, party: Entity| {
+        rig.app
+            .world
+            .get_mut::<PopulationCohort>(party)
+            .unwrap()
+            .wounds
+            .add(Scalar::from_u32(2), Scalar::from_u32(2), 3);
+    };
+    let (mut one, party) = stage_at(1);
+    wound(&mut one, party);
+    sweep(&mut one.app);
+    let army = entry(&one.app, one.theirs).unwrap();
+    assert_eq!(army.wounded, 2);
+    assert!(army.wounded_seen_turn.is_some());
+    let (mut two, party) = stage_at(2);
+    wound(&mut two, party);
+    sweep(&mut two.app);
+    let army = entry(&two.app, two.theirs).unwrap();
+    assert_eq!(army.wounded, 0);
+    assert!(army.wounded_seen_turn.is_none());
+}
+
+#[test]
+fn orders_appear_only_after_the_follow_turns_of_a_recon_party() {
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    let mut rig = rival_out();
+    let camp = position_of(&rig.app, rig.home);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let army_at = east_of(&rig.app, camp, FAR_TILES);
+    put(&mut rig.app, theirs, army_at);
+    let scout_at = east_of(&rig.app, camp, FAR_TILES - 2);
+    let target = rig.theirs;
+    spawn_follower(&mut rig, scout_at, target);
+    let battle = core_sim::CombatConfigHandle::default().get().battle.clone();
+    let truth = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .effective_orders(rig.theirs, &battle)
+        .0;
+    let mut seen = Vec::new();
+    for _ in 0..war.intel_pursuit_follow_turns + 1 {
+        sweep(&mut rig.app);
+        let army = entry(&rig.app, rig.theirs).expect("sighted");
+        seen.push((
+            army.followed_turns,
+            army.stance.is_some(),
+            army.front.is_some(),
+            army.pursue.is_some(),
+        ));
+        if army.stance.is_some() {
+            assert_eq!(army.stance, Some(truth.defence_share));
+        }
+    }
+    for (turns, stance, front, pursue) in seen {
+        assert_eq!(
+            stance,
+            turns >= war.intel_stance_follow_turns,
+            "stance at {turns}"
+        );
+        assert_eq!(
+            front,
+            turns >= war.intel_front_follow_turns,
+            "front at {turns}"
+        );
+        assert_eq!(
+            pursue,
+            turns >= war.intel_pursuit_follow_turns,
+            "pursuit at {turns}"
+        );
+    }
+}
+
+#[test]
+fn orders_are_never_learned_without_a_following_recon_party() {
+    let (mut rig, _) = stage_at(1);
+    for _ in 0..6 {
+        sweep(&mut rig.app);
+    }
+    let army = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(army.followed_turns, 0);
+    assert!(army.stance.is_none() && army.front.is_none() && army.pursue.is_none());
+    assert!(army.orders_seen_turn.is_none());
+}
+
+#[test]
+fn a_last_seen_entry_keeps_its_facts_and_their_turns_frozen() {
+    let (mut rig, theirs) = stage_at(1);
+    for _ in 0..2 {
+        sweep(&mut rig.app);
+    }
+    let seen = entry(&rig.app, rig.theirs).unwrap();
+    assert!(seen.weapons_seen_turn.is_some() && seen.wounded_seen_turn.is_some());
+    let camp = position_of(&rig.app, rig.home);
+    let away = east_of(&rig.app, camp, FAR_TILES * 2);
+    put(&mut rig.app, theirs, away);
+    for _ in 0..2 {
+        sweep(&mut rig.app);
+        let last = entry(&rig.app, rig.theirs).expect("kept last seen");
+        assert!(!last.in_sight);
+        assert_eq!(last.certainty, seen.certainty);
+        assert_eq!(
+            (last.size_low, last.size_high),
+            (seen.size_low, seen.size_high)
+        );
+        assert_eq!(last.weapons, seen.weapons);
+        assert_eq!(last.weapons_seen_turn, seen.weapons_seen_turn);
+        assert_eq!(last.wounded_seen_turn, seen.wounded_seen_turn);
+    }
+}
+
+#[test]
+fn the_wire_carries_the_range_and_never_the_true_size() {
+    let (mut rig, _) = stage_at(2);
+    sweep(&mut rig.app);
+    let army = entry(&rig.app, rig.theirs).unwrap();
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("listed");
+    assert_eq!(
+        (row.size_low, row.size_high),
+        (army.size_low, army.size_high)
+    );
+    assert!(row.size_high > row.size_low, "liveness: an unsure range");
+    assert!(row.size_low <= army.size && army.size <= row.size_high);
+    assert_eq!(row.certainty, army.certainty);
+    assert!(row.has_weapons && !row.weapons.is_empty());
+    assert!(!row.weapons[0].name.is_empty());
+    assert!(!row.has_wounded && !row.has_stance && !row.has_front && !row.has_pursue);
+    // The feed line must not leak the count either: it reads the range.
+    let told = sightings_told(&rig.app, PLAYER);
+    assert!(told.iter().all(|d| !d.contains(" size=")), "{told:?}");
+    assert!(told.iter().any(|d| d.contains("size_low=")), "{told:?}");
+}
+
+// --- A chase that loses its quarry resumes the march it turned aside from -------------------------
+
+/// Tiles east of the player's camp the rival's camp is staged, past the halt distance.
+const CAMP_TILES: u32 = 12;
+
+fn march_of(app: &App, unit: UnitId) -> Option<core_sim::army::UnitMarch> {
+    app.world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|u| u.march.clone())
+}
+
+/// The player's unit marching on the rival camp, then turned at a rival recon party standing beside
+/// the player's camp. Returns the rig and the recon party.
+fn turned_aside() -> (Rig, Entity) {
+    let mut rig = rig();
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, CAMP_TILES);
+    put(&mut rig.app, rig.rival, rival_at);
+    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
+        .expect("the player unit marches at the rival camp");
+    begin_march(&mut rig.app, rig.mine);
+    let (scout, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    attack(
+        &mut rig.app,
+        rig.mine,
+        core_sim::army::sighting::recon_key(id),
+    )
+    .expect("turned aside");
+    begin_march(&mut rig.app, rig.mine);
+    (rig, scout)
+}
+
+fn scatter(rig: &mut Rig, scout: Entity) {
+    rig.app
+        .world
+        .get_mut::<Expedition>(scout)
+        .unwrap()
+        .scout_pack
+        .follow = None;
+}
+
+#[test]
+fn a_chaser_whose_recon_party_scatters_marches_on_to_the_camp_it_left() {
+    let (mut rig, scout) = turned_aside();
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert!(matches!(march.target, MarchTarget::Recon { .. }));
+    assert_eq!(
+        march.resume.as_ref().map(|r| r.0),
+        Some(MarchTarget::Band(rig.rival_id))
+    );
+    scatter(&mut rig, scout);
+    let party = find_party(&mut rig.app.world, rig.mine).unwrap();
+    let before = position_of(&rig.app, party);
+    run_turn(&mut rig.app);
+    let march = march_of(&rig.app, rig.mine).expect("still away");
+    assert_eq!(march.phase, MarchPhase::Marching);
+    assert_eq!(march.target, MarchTarget::Band(rig.rival_id));
+    assert!(march.resume.is_none());
+    let party = find_party(&mut rig.app.world, rig.mine).unwrap();
+    assert_ne!(position_of(&rig.app, party), before, "stepped this turn");
+    let expedition = rig.app.world.get::<Expedition>(party).unwrap();
+    assert!(matches!(
+        &expedition.mission,
+        core_sim::ExpeditionMission::Attack {
+            target: MarchTarget::Band(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_chaser_goes_home_when_the_camp_it_left_is_its_own_now() {
+    let (mut rig, scout) = turned_aside();
+    scatter(&mut rig, scout);
+    // The camp was conquered: it belongs to the marching people.
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.rival)
+        .unwrap()
+        .faction = PLAYER;
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}
+
+#[test]
+fn a_chaser_launched_at_an_army_has_nothing_to_resume() {
+    let mut rig = staged_chase();
+    assert!(march_of(&rig.app, rig.mine).unwrap().resume.is_none());
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    rig.app.world.despawn(theirs);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.theirs)
+        .unwrap()
+        .march = None;
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}
+
+#[test]
+fn a_recall_sends_the_chaser_home_and_forgets_the_camp() {
+    let (mut rig, _) = turned_aside();
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert_eq!(march.phase, MarchPhase::Returning);
+    assert!(march.resume.is_none());
+}
+
+#[test]
+fn the_remembered_camp_survives_a_checkpoint_and_a_save() {
+    let (mut rig, _) = turned_aside();
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.mine)
+        .unwrap()
+        .march = None;
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    let want = Some((
+        MarchTarget::Band(rig.rival_id),
+        march_of(&rig.app, rig.mine).unwrap().resume.unwrap().1,
+    ));
+    assert_eq!(march_of(&rig.app, rig.mine).unwrap().resume, want);
+    let blob = core_sim::save::encode_save(&rig.app.world).expect("encodes");
+    let (_, payload) = core_sim::save::decode_save(&blob).expect("decodes");
+    let saved = payload.sim.order_of_battle.units.get(&rig.mine).unwrap();
+    assert_eq!(saved.march.as_ref().unwrap().resume, want);
+}
+
+#[test]
+fn a_recalled_unit_sent_at_an_army_has_no_camp_to_resume() {
+    let mut rig = rig();
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, CAMP_TILES);
+    put(&mut rig.app, rig.rival, rival_at);
+    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
+        .expect("the player unit marches at the rival camp");
+    begin_march(&mut rig.app, rig.mine);
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    let (scout, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    attack(
+        &mut rig.app,
+        rig.mine,
+        core_sim::army::sighting::recon_key(id),
+    )
+    .expect("a returning unit can be turned at a recon party");
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert!(march.resume.is_none(), "a unit sent home remembers no camp");
+    scatter(&mut rig, scout);
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}
+
+#[test]
+fn guard_strength_is_the_home_squads_alone_and_never_more_than_the_camp() {
+    let mut rig = rig();
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == rig.home_id.0)
+        .expect("the band's row");
+    assert!(row.guard_strength > 0, "{WARRIORS} warriors on the roll");
+    assert!(
+        row.guard_strength <= row.camp_strength,
+        "{} vs {}",
+        row.guard_strength,
+        row.camp_strength
+    );
+    let foreign = frame_for(&mut rig.app, RIVAL);
+    assert!(foreign
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == rig.home_id.0)
+        .is_none_or(|row| row.guard_strength == 0));
+}
+
+#[test]
+fn the_learning_section_publishes_the_war_levers_the_client_words_a_force_with() {
+    let mut rig = rig();
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    let learning = &frame.army_learning;
+    assert_eq!(learning.intel_weapons_tiles, war.intel_weapons_tiles);
+    assert_eq!(learning.intel_wounded_tiles, war.intel_wounded_tiles);
+    assert_eq!(learning.readiness_fresh_at, war.readiness_fresh_at);
+    assert_eq!(learning.readiness_worn_at, war.readiness_worn_at);
+    assert_eq!(learning.near_breaking_morale, war.near_breaking_morale);
+    assert!(learning.readiness_fresh_at > 0.0, "liveness: the cuts ride");
+}
+
+// ---------------------------------------------------------------------------
+// Strength, Readiness and the force card (#1003)
+// ---------------------------------------------------------------------------
+
+fn sighted_row(rig: &mut Rig) -> sim_schema::SightedArmyState {
+    frame_for(&mut rig.app, PLAYER)
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("listed")
+        .clone()
+}
+
+#[test]
+fn strength_is_published_only_once_weapons_have_been_seen() {
+    let (mut far, _) = stage_at(3);
+    sweep(&mut far.app);
+    let row = sighted_row(&mut far);
+    assert!(!row.has_strength, "weapons were not read from 3 hexes");
+    assert_eq!((row.strength_low, row.strength_high), (0, 0));
+    let (mut near, _) = stage_at(2);
+    sweep(&mut near.app);
+    let row = sighted_row(&mut near);
+    assert!(row.has_strength, "weapons were read from 2 hexes");
+    assert!(
+        row.strength_low > 0,
+        "liveness: an armed party is worth something"
+    );
+    assert!(row.strength_low <= row.strength_high);
+}
+
+#[test]
+fn the_strength_range_brackets_the_truth_and_never_widens() {
+    let (mut rig, _) = stage_at(1);
+    let mut rows = Vec::new();
+    for _ in 0..6 {
+        sweep(&mut rig.app);
+        rows.push(sighted_row(&mut rig));
+    }
+    let last = rows.last().unwrap();
+    let army = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(army.certainty, 1.0);
+    // The wire never carries the true size, and the range holds the final reading throughout.
+    for row in &rows {
+        assert!(row.has_strength);
+        assert!(row.strength_low <= last.strength_low, "{rows:?}");
+        assert!(last.strength_high <= row.strength_high, "{rows:?}");
+    }
+    let widths: Vec<u32> = rows
+        .iter()
+        .map(|r| r.strength_high - r.strength_low)
+        .collect();
+    assert!(widths.windows(2).all(|w| w[1] <= w[0]), "{widths:?}");
+    assert!(widths[0] > 0, "liveness: the first look is a real range");
+    assert_eq!(
+        last.strength_low, last.strength_high,
+        "a weapons read is the whole stock, so a certain count is one Strength"
+    );
+}
+
+#[test]
+fn readiness_is_read_within_the_wounded_range_and_goes_stale_beyond_it() {
+    let (mut one, _) = stage_at(1);
+    sweep(&mut one.app);
+    let row = sighted_row(&mut one);
+    assert!(row.has_readiness);
+    assert!(row.readiness > 0.0 && row.readiness <= 1.0);
+    assert!(!row.readiness_word.is_empty());
+    let (mut two, _) = stage_at(2);
+    sweep(&mut two.app);
+    let row = sighted_row(&mut two);
+    assert!(!row.has_readiness, "readiness shares the wounded range");
+    assert_eq!(row.readiness_word, "");
+    // Learned at one hex, then the party moves off: the stored reading stays, never updates.
+    let (mut rig, party) = stage_at(1);
+    sweep(&mut rig.app);
+    let before = entry(&rig.app, rig.theirs).unwrap();
+    let there = position_of(&rig.app, party);
+    let away = east_of(&rig.app, there, 1);
+    put(&mut rig.app, party, away);
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(party)
+        .unwrap()
+        .wounds
+        .add(Scalar::from_u32(2), Scalar::from_u32(2), 3);
+    sweep(&mut rig.app);
+    let after = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(after.wounded_seen_turn, before.wounded_seen_turn);
+    assert_eq!(after.readiness, before.readiness);
+}
+
+/// The rival's guard grown one size (a Hundred over a `1st Squad`), its Squad marching out.
+fn rival_grown_out() -> Rig {
+    let mut rig = rig();
+    let config = rig
+        .app
+        .world
+        .resource::<core_sim::army_config::ArmyConfigHandle>()
+        .get();
+    for _ in 0..config.battles_per_size {
+        rig.app
+            .world
+            .resource_mut::<OrderOfBattle>()
+            .register_battle(RIVAL, &config);
+    }
+    sync_order_of_battle_world(&mut rig.app.world);
+    let squad = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|u| u.faction == RIVAL && u.holds_soldiers() && u.parent.is_some())
+        .map(|u| u.id)
+        .expect("the grown guard's Squad");
+    rig.theirs = squad;
+    apply_unit_march(&mut rig.app.world, RIVAL, squad.0, rig.home_id.0, None)
+        .expect("the rival Squad marches");
+    begin_march(&mut rig.app, squad);
+    rig
+}
+
+#[test]
+fn the_chain_of_command_is_published_only_once_made_out() {
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    let (mut rig, _) = stage_rig(rival_grown_out(), 1);
+    let parent = {
+        let oob = rig.app.world.resource::<OrderOfBattle>();
+        let parent = oob
+            .get(rig.theirs)
+            .and_then(|u| u.parent)
+            .expect("a parent");
+        assert_ne!(
+            oob.get(parent).unwrap().kind,
+            core_sim::army::UnitKind::Root
+        );
+        parent
+    };
+    sweep(&mut rig.app);
+    let first = entry(&rig.app, rig.theirs).unwrap();
+    assert!(
+        first.certainty < war.intel_units_certainty,
+        "liveness: not yet made out"
+    );
+    assert!(!first.made_out && first.chain.is_empty());
+    let row = sighted_row(&mut rig);
+    assert!(!row.made_out && row.chain.is_empty());
+    for _ in 0..6 {
+        sweep(&mut rig.app);
+    }
+    let last = entry(&rig.app, rig.theirs).unwrap();
+    assert!(last.made_out);
+    let row = sighted_row(&mut rig);
+    assert!(row.made_out);
+    assert_eq!(
+        row.chain.len(),
+        1,
+        "the guard above the Squad, not the root"
+    );
+    let (level, word, name) = {
+        let oob = rig.app.world.resource::<OrderOfBattle>();
+        let config = rig
+            .app
+            .world
+            .resource::<core_sim::army_config::ArmyConfigHandle>()
+            .get();
+        (
+            oob.get(parent).unwrap().level,
+            oob.level_word(parent, &config).to_string(),
+            last.chain[0].name.clone(),
+        )
+    };
+    assert_eq!(row.chain[0].unit, parent.0);
+    assert_eq!(row.chain[0].level, u32::from(level));
+    assert!(level > 0, "the parent is a bigger unit than a Squad");
+    assert_eq!(row.chain[0].level_word, word);
+    assert_eq!(row.chain[0].name, name);
+    assert!(!name.is_empty());
+}
+
+#[test]
+fn an_own_unit_publishes_its_strength_and_readiness_and_wounds_lower_the_readiness() {
+    let mut rig = rival_out();
+    let row_of = |rig: &mut Rig| {
+        frame_for(&mut rig.app, PLAYER)
+            .army
+            .iter()
+            .find(|row| row.id == rig.mine.0)
+            .expect("the unit is on the wire")
+            .clone()
+    };
+    let healthy = row_of(&mut rig);
+    assert!(
+        healthy.strength > 0,
+        "liveness: the Squad is worth something"
+    );
+    assert!(healthy.readiness > 0.0 && healthy.readiness <= 1.0);
+    assert!(!healthy.readiness_word.is_empty());
+    assert!(!healthy.near_breaking, "not in a battle");
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .wounds
+        .add(Scalar::from_u32(3), Scalar::from_u32(3), 3);
+    let hurt = row_of(&mut rig);
+    assert_eq!(
+        hurt.strength, healthy.strength,
+        "the wounded stay on the roll"
+    );
+    assert!(
+        hurt.readiness < healthy.readiness,
+        "{hurt:?} vs {healthy:?}"
+    );
+}
+
+#[test]
+fn camp_strength_is_published_for_an_own_band_with_a_guard() {
+    let mut rig = rig();
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == rig.home_id.0)
+        .expect("the band's row");
+    assert!(row.camp_strength > 0, "{} warriors on the roll", WARRIORS);
+    let foreign = frame_for(&mut rig.app, RIVAL);
+    let theirs = foreign
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == rig.home_id.0);
+    assert!(theirs.is_none_or(|row| row.camp_strength == 0));
 }
