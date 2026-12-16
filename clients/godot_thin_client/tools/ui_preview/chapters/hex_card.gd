@@ -8,7 +8,7 @@ extends RefCounted
 ## the game draws. Whether `MapView` BUILDS those rows from a live band is `map_preview`'s question
 ## (`map_work_trails_busy`); this chapter is what the card SAYS and how it looks.
 
-const EXPECTED_CHECKPOINTS := 25
+const EXPECTED_CHECKPOINTS := 27
 
 const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -33,6 +33,7 @@ func run(harness) -> void:
 	await _worked(true)
 	await _worked(false)
 	await _workings()
+	await _trade()
 	await _discovered()
 	h._hud.show_tooltip({})
 
@@ -116,6 +117,24 @@ func _herd() -> void:
 	h._assert_hud("hex card herd: no raw id in any name",
 		not h._hud.hex_card_text().contains("("))
 	h._assert_hud("hex card herd: no old count lines", not h._hud.hex_card_text().contains("Herds:"))
+
+## The selected band's own hex: its Trade row states EVERY good it nets, split by link, and a trade party's
+## hex names its cargo and destination.
+func _trade() -> void:
+	var sub := "⇄ Local exchange: −3 stone, +1.2 food, −0.8 bone, +0.4 hide a turn · ⇄ Trade route: party of 3 carrying 20 stone, 4 food, 2 bone to Ashford"
+	var info := _base("Grassland", {
+		"visibility_state": "active", "temperature": 14.0,
+		V.INFO_TRADE_ROWS: [
+			{"name": "Trade", "figure": "−3 stone", "sub": sub},
+			{"name": "Trade party", "figure": "party of 3", "sub": "party of 3 carrying 20 stone, 4 food, 2 bone to Ashford"},
+		],
+	})
+	await _show(info, "hex_card_trade")
+	var rows := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_TRADE)
+	h._assert_hud("hex card trade: a Trade row and a party row", rows.size() == 2
+		and String(rows[0][V.ROW_FIGURE]) == "−3 stone" and rows[0][V.ROW_ICON] is Texture2D)
+	h._assert_hud("hex card trade: a material crossing (stone and bone) is on the row, not food alone",
+		String(rows[0][V.ROW_SUB_FULL]).contains("−3 stone") and String(rows[0][V.ROW_SUB_FULL]).contains("bone"))
 
 ## One worked hex: a forage patch and a hunt, the build on the patch, a stalled/over-staffed state. The
 ## same rows, with the band selected (rates shown) and not (second line empty, state and bar stay).

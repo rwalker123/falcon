@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
   - "clients/godot_thin_client/src/scripts/ui/overlay/**"
 ---
 
@@ -875,6 +875,15 @@ not part of that set and still draws.
 - **Seams and fog.** The trail walk is `eff_col + _wrapped_col_delta` from the camp's column (the
   connected-path idiom of `_unwrapped_path_points`); a row with `seen == false` draws no outline, trail,
   dot or mark.
+- **Trade rides the same overlay** (`WorkTradeModel`, built in `BandOverlayRenderer` beside `build_kinds`).
+  Local exchange: one link per `pooling_links` partner the map shows (never one to a camp it cannot place),
+  `HudStyle.TRADE`; direction is the selected band's own net per good (`TradeLedger.moving_goods`) because
+  pooling is anonymous — a good netted in flows toward the camp, one netted out flows away, no link gets an
+  amount. Quiet draws the largest good; focus every good. Trade parties (`expedition_mission == trade`,
+  `home_band_entity` = the band) draw a dashed camp → party → destination trail carrying their
+  `expedition_cargo_*` accounts, flowing home when `returning`. The chip is the kind `trade`
+  (`HudWorkTrailsVocab.KIND_TRADE`); its hands are the parties' `size`, so only a party adds a ring slice.
+  Goods are never summed across commodities.
 - **Probes.** `map_preview` states `map_work_trails*` and `map_build_arc` (`harness-map-probes.md`).
 
 ### THE ATTENTION LADDER IS FOUR RUNGS, AND THE NEW ONE IS THE LOWEST

@@ -49,6 +49,14 @@ const ACCOUNT_PHASE_STEP := 0.37
 ## Dots fade in and out over this share of the trail at each end.
 const END_FADE_SPAN := 0.15
 
+# ---- trade ----------------------------------------------------------------------------------------
+const TRADE_LINK_WIDTH := 2.0
+const TRADE_LINK_ALPHA := 0.30
+const TRADE_LINK_FOCUS_ALPHA := 0.55
+const TRADE_DASH := 8.0
+const TRADE_PARTY_WIDTH := 2.5
+const TRADE_PARTY_ALPHA := 0.55
+
 # ---- the attention marks --------------------------------------------------------------------------
 const MARK_RADIUS_FACTOR := 0.17
 const MARK_MIN_RADIUS := 7.0
@@ -73,12 +81,17 @@ var _radius := 0.0
 ## Per-tile trails built in `set_state`: `tile -> {hex, points, length, width, color, rows}`.
 var _trails: Dictionary = {}
 var _clock := 0.0
+## The selected band's trade (`WorkTradeModel`), set before `set_state` each redraw.
+var _trade: Dictionary = {}
 
 func setup(view: MapView) -> void:
 	_view = view
 	name = "WorkTrailsLayer"
 	set_process(false)
 	visible = false
+
+func set_trade(trade: Dictionary) -> void:
+	_trade = trade
 
 ## Called by `MapView._draw` every time it redraws: the rows, the camp centre and the hex radius.
 func set_state(rows: Array, camp: Vector2, radius: float) -> void:
@@ -92,7 +105,7 @@ func set_state(rows: Array, camp: Vector2, radius: float) -> void:
 	queue_redraw()
 
 func _is_active() -> bool:
-	return _view != null and not _view.work_overlay_hidden and not _trails.is_empty()
+	return _view != null and not _view.work_overlay_hidden and (not _trails.is_empty() or not _trade.is_empty())
 
 func _process(delta: float) -> void:
 	_clock += delta
@@ -182,6 +195,7 @@ func _draw() -> void:
 	if not _is_active():
 		return
 	var lit: String = _view.work_highlight_kind()
+	_draw_trade(lit)
 	for tile in _trails:
 		var trail: Dictionary = _trails[tile]
 		var rows: Array = trail["rows"]
@@ -239,6 +253,45 @@ func _draw_dots(row: Dictionary, trail: Dictionary, full: bool, lit: String) -> 
 			var along := 1.0 - t if bool(stream["outward"]) else t
 			var color: Color = stream["color"]
 			color.a = (FULL_ALPHA if full else QUIET_ALPHA) * fade * kind_alpha
+			draw_circle(point_at(points, length, along), dot_radius, color)
+
+## Local-exchange links and trade-party trails, in the trade colour. They dim only when ANOTHER kind is lit.
+func _draw_trade(lit: String) -> void:
+	if _trade.is_empty():
+		return
+	var all_focus := lit == HudWorkTrailsVocab.KIND_TRADE
+	var dim := 1.0 if lit == HudWorkTrailsVocab.KIND_NONE or all_focus else BandOverlayRenderer.WORK_DIM_ALPHA
+	var hovered: Vector2i = _view.hovered_tile()
+	for link in _trade[WorkTradeModel.KEY_LINKS]:
+		var focused: bool = all_focus or hovered == link[WorkTradeModel.LINK_TILE]
+		var points: PackedVector2Array = link[WorkTradeModel.LINK_POINTS]
+		var color := Color(HudStyle.TRADE, (TRADE_LINK_FOCUS_ALPHA if focused else TRADE_LINK_ALPHA) * dim)
+		draw_polyline(points, color, TRADE_LINK_WIDTH, true)
+		_draw_streams(points, WorkTradeModel.link_streams(_trade[WorkTradeModel.KEY_GOODS], focused), focused, dim)
+	for party in _trade[WorkTradeModel.KEY_PARTIES]:
+		var focused: bool = all_focus or hovered == party[WorkTradeModel.PARTY_TILE]
+		var points: PackedVector2Array = party[WorkTradeModel.PARTY_POINTS]
+		var color := Color(HudStyle.TRADE, (TRADE_LINK_FOCUS_ALPHA if focused else TRADE_PARTY_ALPHA) * dim)
+		for i in range(1, points.size()):
+			draw_dashed_line(points[i - 1], points[i], color, TRADE_PARTY_WIDTH, TRADE_DASH)
+		_draw_streams(points, WorkTradeModel.party_streams(party, focused), focused, dim)
+
+func _draw_streams(points: PackedVector2Array, streams: Array, full: bool, dim: float) -> void:
+	var length := _length(points)
+	if length <= 0.0:
+		return
+	var dot_radius := maxf(DOT_MIN_RADIUS, _radius * DOT_RADIUS_FACTOR)
+	var speed := _radius * (FULL_SPEED if full else QUIET_SPEED)
+	var progress := fmod(_clock * speed / length, 1.0)
+	for stream in streams:
+		var n := dot_count(float(stream[WorkTradeModel.STREAM_RATE]), length, _radius, full)
+		for k in range(n):
+			var t := fmod(progress + float(k) / float(n)
+				+ float(stream[WorkTradeModel.STREAM_INDEX]) * ACCOUNT_PHASE_STEP, 1.0)
+			var fade := minf(minf(t, 1.0 - t) / END_FADE_SPAN, 1.0)
+			var along := t if bool(stream[WorkTradeModel.STREAM_FORWARD]) else 1.0 - t
+			var color: Color = stream[WorkTradeModel.STREAM_COLOR]
+			color.a = (FULL_ALPHA if full else QUIET_ALPHA) * fade * dim
 			draw_circle(point_at(points, length, along), dot_radius, color)
 
 func _draw_mark(tile: Vector2i, trail: Dictionary, rows: Array, lit: String) -> void:

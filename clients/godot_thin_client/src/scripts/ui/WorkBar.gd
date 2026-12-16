@@ -188,7 +188,9 @@ func _render_chip(index: int, kind: Dictionary) -> void:
 	var icon: Texture2D = WorkOverlayModel.kind_icon(String(kind[WorkOverlayModel.KIND_ID]))
 	(parts["icon"] as TextureRect).texture = icon
 	(parts["icon"] as TextureRect).modulate = kind[WorkOverlayModel.KIND_COLOR]
-	(parts["hands"] as Label).text = HudWorkTrailsVocab.CHIP_HANDS_FORMAT % int(kind[WorkOverlayModel.KIND_HANDS])
+	var hands_text := String(kind.get(WorkOverlayModel.KIND_HANDS_TEXT, ""))
+	(parts["hands"] as Label).text = hands_text if hands_text != "" \
+		else HudWorkTrailsVocab.CHIP_HANDS_FORMAT % int(kind[WorkOverlayModel.KIND_HANDS])
 	(parts["rate"] as Label).text = String(kind[WorkOverlayModel.KIND_RATE_TEXT])
 	var color: Color = kind[WorkOverlayModel.KIND_COLOR]
 	var track: Color = color

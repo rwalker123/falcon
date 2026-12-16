@@ -53,6 +53,8 @@ const KIND_HAS_WANTED := "has_wanted"
 const KIND_RATE_TEXT := "rate_text"
 const KIND_TOOLTIP := "tooltip"
 const KIND_BUILDS := "builds"
+## Text the chip shows in place of the hands figure ("" = the hands figure); Trade has no hands while only camps pool.
+const KIND_HANDS_TEXT := "hands_text"
 
 ## The camp-side labor kinds as the wire names them (`LaborAssignment.kind`).
 const WIRE_KIND_ROADWORK := "roadwork"
@@ -68,6 +70,7 @@ const ICON_BUILD := "storage_pit"
 const ICON_ROADS := "roadbuilding"
 const ICON_SCOUT := "scout"
 const ICON_IDLE := "workers"
+const ICON_TRADE := "trade"
 
 ## Fixed order of the non-material kinds around the ring: food first, materials, then these.
 const CAMP_KIND_ORDER: Array[String] = [
@@ -88,6 +91,7 @@ static func kind_color(kind_id: String) -> Color:
 		HudWorkTrailsVocab.KIND_ROADS: return HudStyle.WORK_ROADS
 		HudWorkTrailsVocab.KIND_SCOUT: return HudStyle.WORK_SCOUT
 		HudWorkTrailsVocab.KIND_IDLE: return HudStyle.WORK_IDLE
+		HudWorkTrailsVocab.KIND_TRADE: return HudStyle.TRADE
 	return HudStyle.work_material_color(kind_id)
 
 ## Colour of a work ARC / trail for one row's own job (forage and hunt are both food, so they share ONE colour; red is reserved for alarm).
@@ -112,6 +116,7 @@ static func kind_icon(kind_id: String) -> Texture2D:
 		HudWorkTrailsVocab.KIND_ROADS: return HudSprites.for_mark_optional(ICON_ROADS)
 		HudWorkTrailsVocab.KIND_SCOUT: return HudSprites.for_mark(ICON_SCOUT)
 		HudWorkTrailsVocab.KIND_IDLE: return HudSprites.for_mark(ICON_IDLE)
+		HudWorkTrailsVocab.KIND_TRADE: return HudSprites.for_mark(ICON_TRADE)
 	return HudSprites.for_mark_optional(kind_id)
 
 static func _entries(band: Dictionary) -> Array:

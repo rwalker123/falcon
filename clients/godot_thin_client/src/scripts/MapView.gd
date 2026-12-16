@@ -2719,6 +2719,7 @@ func reset_world_state() -> void:
 	if _work_bar != null:
 		_work_bar.hide_bar()
 	if _work_trails != null:
+		_work_trails.set_trade({})
 		_work_trails.set_state([], Vector2.ZERO, 0.0)
 	queue_redraw()
 
@@ -6338,6 +6339,7 @@ func _update_work_overlay(_radius: float) -> void:
 	var rows: Array = _band_overlays.source_rows()
 	var kinds: Array = _band_overlays.work_kinds()
 	if _work_trails != null:
+		_work_trails.set_trade(_band_overlays.trade())
 		_work_trails.set_state(rows, _band_overlays.selected_band_center(), last_hex_radius)
 	if _work_bar == null:
 		return
@@ -6361,6 +6363,7 @@ func work_highlight_kind() -> String:
 func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 	if String(info.get("visibility_state", "")) != "discovered":
 		info[HudHexCardVocab.INFO_WORK_ROWS] = _band_overlays.work_rows_on_tile(tile, last_hex_radius, last_origin)
+		info[HudHexCardVocab.INFO_TRADE_ROWS] = _band_overlays.trade_rows_on_tile(tile)
 	var to_viewport := get_global_transform_with_canvas()
 	var center: Vector2 = to_viewport * _hex_center_wrapped(tile.x, tile.y, last_hex_radius, last_origin)
 	var half := Vector2(SQRT3 * 0.5, 1.0) * last_hex_radius * to_viewport.get_scale()

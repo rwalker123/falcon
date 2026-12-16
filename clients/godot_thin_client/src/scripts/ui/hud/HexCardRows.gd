@@ -28,7 +28,18 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 	_patch_row(info, rows)
 	_working_rows(info, rows)
 	_work_rows(info, work_rows, rows)
+	_trade_rows(info, rows)
 	return model
+
+## The selected band's Trade rows (`WorkTradeModel.card_rows`): its goods split on its own hex, and a trade
+## party's cargo and destination on the party's.
+static func _trade_rows(info: Dictionary, rows: Array) -> void:
+	for entry in info.get(V.INFO_TRADE_ROWS, []):
+		var row := _row(V.ROW_KIND_TRADE, HudSprites.for_mark(WorkOverlayModel.ICON_TRADE), "",
+			String(entry[WorkTradeModel.CARD_NAME]))
+		row[V.ROW_FIGURE] = String(entry[WorkTradeModel.CARD_FIGURE])
+		_set_sub(row, String(entry[WorkTradeModel.CARD_SUB]))
+		rows.append(row)
 
 # ---- tags --------------------------------------------------------------------------------------------
 

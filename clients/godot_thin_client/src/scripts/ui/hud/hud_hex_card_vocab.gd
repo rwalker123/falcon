@@ -44,9 +44,11 @@ const ROW_KIND_HERD := "herd"
 const ROW_KIND_PATCH := "patch"
 const ROW_KIND_WORKING := "working"
 const ROW_KIND_WORK := "work"
+const ROW_KIND_TRADE := "trade"
 
 # ---- the hover payload keys `MapView` adds ---------------------------------------------------------
 const INFO_WORK_ROWS := "work_rows"
+const INFO_TRADE_ROWS := "trade_rows"
 const INFO_HEX_RECT := "hex_screen_rect"
 const INFO_AVOID_RECT := "card_avoid_rect"
 

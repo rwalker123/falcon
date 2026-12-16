@@ -455,6 +455,8 @@ func _note_selected_source(key: String, selected: bool) -> void:
 		_selected_source_keys[key] = true
 
 var _view: MapView = null
+## The selected band's trade this frame (`WorkTradeModel.build`).
+var _trade: Dictionary = {}
 ## The sacred ground the Beliefs popover's `show ▸` asked to have shaded: {tile, holder (band entity), selected
 ## (the `selected_unit_id` it was asked under)}. Empty = none.
 var _shown_belief: Dictionary = {}
@@ -517,6 +519,7 @@ func reset_world_state() -> void:
 	_source_rows.clear()
 	_selected_band_center = Vector2.ZERO
 	_work_kinds.clear()
+	_trade = {}
 	_selected_source_keys.clear()
 
 ## **WHICH WORKINGS ARE BEING CUT, AND BY HOW MANY** — `working_key → {tile, material, crew,
@@ -1110,6 +1113,7 @@ func draw_band_work_highlights(radius: float, origin: Vector2) -> void:
 	_source_rows.clear()
 	_selected_band_center = Vector2.ZERO
 	_work_kinds.clear()
+	_trade = {}
 	if _view.selected_unit_id < 0:
 		return
 	var band := _selected_player_band()
@@ -1158,6 +1162,9 @@ func draw_band_work_highlights(radius: float, origin: Vector2) -> void:
 	_selected_band_center = band_center
 	_source_rows = compute_source_rows(radius, origin)
 	_work_kinds = WorkOverlayModel.build_kinds(band, _source_rows)
+	_trade = WorkTradeModel.build(_view, band, radius, origin, band_center)
+	if not _trade.is_empty():
+		_work_kinds.append(_trade[WorkTradeModel.KEY_KIND])
 	draw_work_outlines(radius)
 
 	# 3. Optimistic PENDING actions for this band (dashed amber): a just-issued assign/move that
@@ -1205,6 +1212,14 @@ func source_rows() -> Array[Dictionary]:
 ## The selected band's token centre in MAP-LOCAL units this frame.
 func selected_band_center() -> Vector2:
 	return _selected_band_center
+
+## This frame's trade model (`WorkTradeModel`), `{}` with nothing to show.
+func trade() -> Dictionary:
+	return _trade
+
+## The Trade rows for the hex card on `tile`, from the last frame's model.
+func trade_rows_on_tile(tile: Vector2i) -> Array[Dictionary]:
+	return WorkTradeModel.card_rows(_trade, tile)
 
 ## This frame's work by kind, in ring order.
 func work_kinds() -> Array[Dictionary]:

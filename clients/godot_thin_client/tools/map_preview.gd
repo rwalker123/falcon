@@ -7060,6 +7060,152 @@ func _work_overlay_busy_states() -> void:
 		not bar.visible and not _map._work_trails.is_processing())
 	_map.selected_unit_id = BAND_ENTITY
 
+## ---- TRADE ON THE WORK OVERLAY (docs/plan_work_trails.md "Trade") ---------------------------------
+##
+## A city of four wards: the selected band pools with three of them (a fourth link names a camp the map does
+## not show) and nets MANY goods in mixed directions — food and hide in, stone and bone out. One trade party
+## is out with a mixed cargo. **EVERY GOOD, NEVER FOOD ALONE**: the claims below are about stone and bone.
+const TRADE_BAND_ID := 9101
+const TRADE_WARDS := [
+	{"entity": 9102, "tile": Vector2i(BAND_X - 2, BAND_Y - 2)},
+	{"entity": 9103, "tile": Vector2i(BAND_X - 3, BAND_Y + 1)},
+	{"entity": 9104, "tile": Vector2i(BAND_X + 3, BAND_Y + 3)},
+]
+const TRADE_HIDDEN_PARTNER_ID := 9199
+const TRADE_PARTY_ENTITY := 9201
+const TRADE_PARTY_TILE := Vector2i(BAND_X + 2, BAND_Y - 3)
+const TRADE_DEST_ENTITY := 9250
+const TRADE_DEST_TILE := Vector2i(BAND_X + 5, BAND_Y - 4)
+const TRADE_DEST_NAME := "Ashford"
+const TRADE_PARTY_SIZE := 3
+const TRADE_NETS := [
+	{"commodity": "provisions", "direction": 0, "amount": 1.2},
+	{"commodity": "hide", "direction": 0, "amount": 0.4},
+	{"commodity": "stone", "direction": 1, "amount": 3.0},
+	{"commodity": "bone", "direction": 1, "amount": 0.8},
+]
+
+func _snapshot_trade(with_party: bool) -> Dictionary:
+	var snap := _snapshot_work_overlay()
+	var city: Dictionary = snap["populations"][0]
+	city["band_id"] = TRADE_BAND_ID
+	city["name"] = "Rushford"
+	var links: Array = []
+	for ward_variant in TRADE_WARDS:
+		var ward: Dictionary = ward_variant
+		var tile: Vector2i = ward["tile"]
+		snap["populations"].append(_with_stage({
+			"entity": int(ward["entity"]), "band_id": int(ward["entity"]), "faction": 0,
+			"current_x": tile.x, "current_y": tile.y, "size": 12,
+			"id": "Ward %d" % (int(ward["entity"]) - 9101), "name": "Ward %d" % (int(ward["entity"]) - 9101),
+		}, STAGE_NOMADIC))
+		links.append({"band_id": int(ward["entity"]), "distance_tiles": 3, "rung_id": ""})
+	links.append({"band_id": TRADE_HIDDEN_PARTNER_ID, "distance_tiles": 4, "rung_id": ""})
+	city["pooling_links"] = links
+	var crossings: Array = []
+	for net_variant in TRADE_NETS:
+		var net: Dictionary = net_variant
+		crossings.append({"commodity": net["commodity"], "readings": [], "direction": int(net["direction"]),
+			"link": 0, "cause": 0, "counterparty_band_id": 0, "counterparty_name": "",
+			"counterparty_faction": 0, "party_id": 0, "amount": float(net["amount"])})
+	city["transfer_crossings"] = crossings
+	if with_party:
+		snap["populations"].append(_with_stage({
+			"entity": TRADE_DEST_ENTITY, "band_id": TRADE_DEST_ENTITY, "faction": 1,
+			"current_x": TRADE_DEST_TILE.x, "current_y": TRADE_DEST_TILE.y, "size": 10,
+			"id": TRADE_DEST_NAME, "name": TRADE_DEST_NAME}, STAGE_NOMADIC))
+		var party := _expedition(TRADE_PARTY_ENTITY, TRADE_PARTY_TILE.x, TRADE_PARTY_TILE.y, "outbound")
+		party["size"] = TRADE_PARTY_SIZE
+		party["id"] = "Trade party"
+		party["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_TRADE
+		party["home_band_entity"] = BAND_ENTITY
+		party["expedition_destination_band"] = TRADE_DEST_ENTITY
+		party["expedition_destination_name"] = TRADE_DEST_NAME
+		party["expedition_cargo_food"] = 4.0
+		party["expedition_cargo_materials"] = [{"material_id": "stone", "amount": 20.0},
+			{"material_id": "bone", "amount": 2.0}]
+		snap["populations"].append(party)
+	return snap
+
+func _trade_kind(kinds: Array) -> Dictionary:
+	for kind_variant in kinds:
+		if String((kind_variant as Dictionary)["id"]) == "trade":
+			return kind_variant
+	return {}
+
+func _work_overlay_trade_states() -> void:
+	_display_snapshot(_snapshot_trade(true))
+	_map.selected_unit_id = BAND_ENTITY
+	_map._fit_map_to_view()
+	_map._on_work_kind_unhovered()
+	await _settle()
+	await _save("map_trade_quiet")
+	var overlays: BandOverlayRenderer = _map._band_overlays
+	var trade: Dictionary = overlays.trade().duplicate()
+	var kind := _trade_kind(overlays.work_kinds())
+	var sentence := String(kind.get("tooltip", ""))
+	_assert_map("map_trade — the Trade chip is on the bar with the party's hands (%s)" % kind.get("hands", -1),
+		not kind.is_empty() and int(kind["hands"]) == TRADE_PARTY_SIZE and _map._work_bar.visible)
+	_assert_map("map_trade — the chip sentence names food, hide, stone and bone and the party's cargo and "
+			+ "destination (%s)" % sentence,
+		sentence.contains("+1.2 food") and sentence.contains("+0.4 hide") and sentence.contains("−3 stone")
+		and sentence.contains("−0.8 bone") and sentence.contains("Local exchange")
+		and sentence.contains("party of 3 carrying 20 stone") and sentence.contains("to " + TRADE_DEST_NAME))
+	_assert_map("map_trade — the chip's figure is the largest net good, signed (%s)" % kind.get("rate_text", ""),
+		String(kind.get("rate_text", "")) == "⇄ −3 stone")
+	_assert_map("map_trade — three links to the partners the map shows, none to the camp it does not (%d)"
+			% trade["links"].size(), trade["links"].size() == TRADE_WARDS.size())
+	var goods: Array = trade["goods"]
+	var rich := WorkTradeModel.link_streams(goods, true)
+	var forward_by_id: Dictionary = {}
+	for stream in rich:
+		forward_by_id[String(stream["id"])] = bool(stream["forward"])
+	_assert_map("map_trade — a good netted in flows toward the camp and one netted out flows away (%s)" % forward_by_id,
+		forward_by_id.get("food", false) and forward_by_id.get("hide", false)
+		and forward_by_id.has("stone") and not forward_by_id["stone"] and not forward_by_id["bone"])
+	_assert_map("map_trade — quiet is the largest good only; rich is every good (%d / %d)"
+			% [WorkTradeModel.link_streams(goods, false).size(), rich.size()],
+		WorkTradeModel.link_streams(goods, false).size() == 1 and rich.size() == TRADE_NETS.size()
+		and String(WorkTradeModel.link_streams(goods, false)[0]["id"]) == "stone")
+	var party_rows: Array = trade["parties"]
+	_assert_map("map_trade — one party in flight, its trail runs camp, party, destination (%d points)"
+			% (party_rows[0]["points"].size() if not party_rows.is_empty() else 0),
+		party_rows.size() == 1 and party_rows[0]["points"].size() == 3
+		and not WorkTradeModel.party_streams(party_rows[0], true).is_empty()
+		and bool(WorkTradeModel.party_streams(party_rows[0], true)[0]["forward"]))
+	var card := {"visibility_state": "active"}
+	_map._add_hex_card_payload(card, Vector2i(BAND_X, BAND_Y))
+	var camp_rows: Array = card.get(HudHexCardVocab.INFO_TRADE_ROWS, [])
+	_assert_map("map_trade — the camp's hex card carries a Trade row naming stone and bone (%s)" % camp_rows,
+		camp_rows.size() == 1 and String(camp_rows[0]["sub"]).contains("−3 stone")
+		and String(camp_rows[0]["sub"]).contains("−0.8 bone"))
+	var party_card := {"visibility_state": "active"}
+	_map._add_hex_card_payload(party_card, TRADE_PARTY_TILE)
+	var party_card_rows: Array = party_card.get(HudHexCardVocab.INFO_TRADE_ROWS, [])
+	_assert_map("map_trade — the party's hex names its cargo and destination (%s)" % party_card_rows,
+		party_card_rows.size() == 1 and String(party_card_rows[0]["sub"]).contains("20 stone")
+		and String(party_card_rows[0]["sub"]).contains(TRADE_DEST_NAME))
+	# FOCUS (a hover) and the PIN.
+	_map._on_work_kind_hovered("trade")
+	await _settle()
+	await _save("map_trade_focus")
+	_assert_map("map_trade — hovering the chip highlights trade", _map.work_highlight_kind() == "trade")
+	_map._on_work_kind_unhovered()
+	_map._on_work_kind_pressed("trade")
+	await _settle()
+	await _save("map_trade_pinned")
+	_map._on_work_kind_pressed("trade")
+	# POOLING ALONE: no party, so no hands and no ring slice — only the party adds one.
+	_display_snapshot(_snapshot_trade(false))
+	_map.selected_unit_id = BAND_ENTITY
+	await _settle()
+	await _save("map_trade_pooling_only")
+	var pooled_kind := _trade_kind(overlays.work_kinds())
+	_assert_map("map_trade — local exchange alone adds no ring slice (%s hands) while the party did (%d)"
+			% [pooled_kind.get("hands", -1), int(kind["hands"])],
+		not pooled_kind.is_empty() and int(pooled_kind["hands"]) == 0 and int(kind["hands"]) == TRADE_PARTY_SIZE)
+	_map.selected_unit_id = BAND_ENTITY
+
 func _work_overlay_states() -> void:
 	await _set_canvas(SOURCE_LIST_WINDOW_SIZE)
 	await _settle()
@@ -7222,6 +7368,7 @@ func _work_overlay_states() -> void:
 		String(wood_row.get("rate_text", "")) == wood_expected)
 
 	await _work_overlay_busy_states()
+	await _work_overlay_trade_states()
 
 	# State "build arc" (issue #650) — **THE RING CARRIES THE BUILD NOW.** Three sources in one frame:
 	# a rung in flight, a worked source with none, and a build the wire says is rotting.

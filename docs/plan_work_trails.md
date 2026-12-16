@@ -157,6 +157,28 @@ carries an empty action slot.
 - **Data plumbing.** Herds, patch and workings for the hex reach the card through the hover payload,
   built once when the hovered hex changes, never per frame.
 
+## 3b. Trade (the selected band's exchange, on the same overlay)
+
+Trade is not only food: **every good moves** — food, fodder and each material at whatever rating. Every
+figure, dot and sentence is per good.
+
+- **Local exchange links.** A link from the camp to each `pooling_links` partner the map shows, in
+  `HudStyle.TRADE`. Pooling names no counterparty, so direction is the selected band's OWN net per good: a
+  good netted in flows toward the camp on every link, a good netted out flows away. No link has a figure of
+  its own. Quiet: the largest good only (1–4 slow, dim dots). Focus (pointer on a partner's hex, or the
+  chip hovered or pinned): every good at the rich-stream rule.
+- **Trade parties.** A party of the band on a trade mission draws a dashed trail camp → where it is →
+  its destination; its cargo accounts flow toward the destination, or home on return. Its hands are a
+  **Trade** slice of the token ring; pooling uses no hands and adds no slice.
+- **The Trade chip.** One chip, label `Trade`, the ledger's `⇄` and trade icon. It appears with any pooling
+  link, any crossing this turn or a trade party. Figure: the largest net good, signed (`−3 stone`); with no
+  hands the hands slot shows `⇄`. The hover sentence lists every good by link
+  (`Local exchange: +1.2 food, −3 stone a turn · Trade route: party of 3 carrying 20 stone to Ashford`).
+  Hover or pin dims the other kinds; links, trails and dots stay bright.
+- **Hex card.** The selected band's own hex gets a `Trade` row with that sentence; a trade party's hex gets a
+  row naming its cargo and destination.
+- The minimap's Trade network layer is unchanged.
+
 ## 4. Retired
 
 - `BandSourceList.gd` and its `CanvasLayer`, its leader lines (`draw_row_link` /
