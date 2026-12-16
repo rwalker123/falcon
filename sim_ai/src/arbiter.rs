@@ -330,7 +330,8 @@ mod tests {
     /// Food holds half the pool (10 workers), Land the other half; both at priority 1.
     fn plan() -> Plan {
         Plan {
-            stance: Stance::Consolidate,
+            stances: vec![Stance::Growth],
+            triggers: Vec::new(),
             budgets: BTreeMap::from([
                 (SPECIALIST_FOOD, Budget { worker_share: 0.5 }),
                 (SPECIALIST_LAND, Budget { worker_share: 0.5 }),
@@ -338,6 +339,8 @@ mod tests {
             priorities: BTreeMap::from([(SPECIALIST_FOOD, 1.0), (SPECIALIST_LAND, 1.0)]),
             goals: BTreeMap::new(),
             since_turn: TICK,
+            reason: String::new(),
+            source: crate::orchestrator::SOURCE_RULES,
         }
     }
 

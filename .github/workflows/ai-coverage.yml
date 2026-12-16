@@ -1,0 +1,28 @@
+name: AI coverage
+
+# Keeps the rival AI (sim_ai) in step with new game systems: a PR that adds a command verb or
+# snapshot data must say in its body what the AI does with it (an `AI:` line). See
+# scripts/check_ai_coverage.sh. Its own workflow so it re-runs when the PR BODY is edited.
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, synchronize, reopened, edited ]
+
+permissions:
+  contents: read
+
+jobs:
+  ai-coverage:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - name: New verbs and snapshot data are declared for the AI
+      env:
+        # Passed through env, never interpolated into the script: the body is untrusted text.
+        PR_BODY: ${{ github.event.pull_request.body }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      run: |
+        printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
+        scripts/check_ai_coverage.sh "origin/$BASE_REF" "$RUNNER_TEMP/pr_body.md"
