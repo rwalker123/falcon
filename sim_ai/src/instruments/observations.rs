@@ -61,14 +61,21 @@ pub struct GridInfo {
 /// replace it (the replacement is the `plan` record at this tick in `decisions.jsonl`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanInForce {
+    /// The active stances, joined by `+` (`growth+military`) — `Plan::stance_token`.
     pub stance: String,
     pub since_tick: u64,
     pub budgets: BTreeMap<String, f32>,
     pub priorities: BTreeMap<String, f32>,
+    /// The triggers in force, one sentence each; empty when the primary stances hold.
+    #[serde(default)]
+    pub triggers: Vec<String>,
     /// `default` for the reason `PlanRecord::goals` carries it: a log written before goals
     /// existed still reads.
     #[serde(default)]
     pub goals: BTreeMap<String, GoalsRecord>,
+    /// Where the plan came from (`orchestrator::SOURCE_*`) and why.
+    pub source: String,
+    pub reason: String,
 }
 
 /// An alarm raised since the plan in force, which the next plan weighs.
@@ -497,11 +504,14 @@ impl Observation {
                 wrap_horizontal: grid.wrap_horizontal,
             },
             plan: lens.plan.map(|plan| PlanInForce {
-                stance: plan.stance.as_str().to_owned(),
+                stance: plan.stance_token(),
+                triggers: plan.triggers.clone(),
                 since_tick: plan.since_turn,
                 budgets: plan.budgets_record(),
                 priorities: plan.priorities_record(),
                 goals: plan.goals_record(),
+                source: plan.source.to_owned(),
+                reason: plan.reason.clone(),
             }),
             alarms: lens
                 .alarms
@@ -739,7 +749,8 @@ mod tests {
 
     fn a_plan() -> Plan {
         Plan {
-            stance: Stance::Consolidate,
+            stances: vec![Stance::Growth, Stance::Military],
+            triggers: vec!["threat: army 41 (6 warriors) 3 hexes from band 7001".to_owned()],
             budgets: BTreeMap::from([(SPECIALIST_FOOD, Budget { worker_share: 0.75 })]),
             priorities: BTreeMap::from([(SPECIALIST_FOOD, 0.9)]),
             goals: BTreeMap::from([(
@@ -751,6 +762,8 @@ mod tests {
                 }),
             )]),
             since_turn: EARLIER_TICK,
+            reason: String::new(),
+            source: crate::orchestrator::SOURCE_RULES,
         }
     }
 
@@ -927,7 +940,11 @@ mod tests {
         assert_eq!(with_herd.herd.as_ref().unwrap().id, "herd_9");
 
         let plan = observation.plan.as_ref().expect("the plan in force");
-        assert_eq!(plan.stance, "consolidate");
+        assert_eq!(plan.stance, "growth+military");
+        assert_eq!(
+            plan.triggers,
+            vec!["threat: army 41 (6 warriors) 3 hexes from band 7001"]
+        );
         assert_eq!(plan.since_tick, EARLIER_TICK);
         assert_eq!(plan.budgets.get(SPECIALIST_FOOD), Some(&0.75));
         assert_eq!(observation.alarms.len(), 1);
@@ -980,8 +997,11 @@ mod tests {
         assert_eq!(band.move_target, Some(TilePos { x: 4, y: 2 }));
         assert_eq!(band.born_by_split, None);
         let plan = observation.plan.as_ref().expect("the lens carried a plan");
-        assert_eq!(plan.goals[SPECIALIST_FOOD].ground_rung, "field");
-        assert_eq!(plan.goals[SPECIALIST_FOOD].runway_turns, 12.0);
+        assert!(matches!(
+            &plan.goals[SPECIALIST_FOOD],
+            GoalsRecord::Food { ground_rung, runway_turns, .. }
+                if ground_rung == "field" && *runway_turns == 12.0
+        ));
         // A child band the memory holds a birth for is marked with its site.
         memory.record_choices(
             TICK,

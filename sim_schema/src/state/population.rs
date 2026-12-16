@@ -2154,6 +2154,26 @@ pub struct PopulationCohortState {
     /// resident bands only). Appended last.
     #[serde(default)]
     pub stationed_soldiers: u32,
+    /// The band's last camp battle (#975); `false` until one was fought. Appended last.
+    #[serde(default)]
+    pub has_last_battle: bool,
+    #[serde(default)]
+    pub last_battle_id: u32,
+    #[serde(default)]
+    pub last_battle_turn: u32,
+    #[serde(default)]
+    pub last_battle_killed: u32,
+    #[serde(default)]
+    pub last_battle_wounded: u32,
+    #[serde(default)]
+    pub last_battle_militia_killed: u32,
+    #[serde(default)]
+    pub last_battle_militia_wounded: u32,
+    #[serde(default)]
+    pub last_battle_heal_turn: u32,
+    /// The militia the camp would call to a battle now. Appended last.
+    #[serde(default)]
+    pub militia_can_answer: u32,
     /// Wild packs this band's people has sighted within `predators.pursuit_radius` of this camp. Own
     /// resident bands only. Appended last.
     #[serde(default)]

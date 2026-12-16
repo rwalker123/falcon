@@ -147,6 +147,12 @@ specialist accept an **investment**: a reassignment that dips income negative is
 lasts until the payoff (§4, the projection ledger), and that judgement needs the target to judge
 against.
 
+> **Superseded in design:** `plan_ai_opponents.md` §4 replaces the stance set below. Stances are a
+> people's *purposes* (Growth, Military, Trade, Faith, any of them expansionist or not), and
+> food's goals are derived from them. A shifted stance returns to the profile's primary stance(s)
+> when its trigger clears. That model is what is built (`RulesOrchestrator`, PR #999); the v1 set
+> and `ConstantStance` below are the history it replaced.
+
 **A stance is what the archetype resolves to** (`raider → Expand`), and the budgets are what a stance
 means in units the specialists spend: under `Expand` the `Land` specialist holds more of the worker
 budget and the `Food` specialist less. The profile's `weights` shape that split. Personality enters

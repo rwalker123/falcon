@@ -4595,6 +4595,25 @@ pub fn capture_snapshot(
                     .filter(|(_, cohort, ..)| cohort.faction == viewer)
                     .filter_map(|(_, _, _, _, _, band_id, _, _, _, _)| band_id.copied())
                     .collect();
+                // Every camp band's people, name and tile, for naming the camp side and placing it.
+                let camps: std::collections::BTreeMap<BandId, crate::snapshot::battles::CampInfo> =
+                    populations
+                        .iter()
+                        .filter_map(|(_, cohort, _, _, _, band_id, band_name, ..)| {
+                            let band = *band_id?;
+                            Some((
+                                band,
+                                crate::snapshot::battles::CampInfo {
+                                    faction: cohort.faction,
+                                    name: band_name.map(|n| n.0.clone()).unwrap_or_default(),
+                                    tile: tile_positions
+                                        .get(&cohort.current_tile.to_bits())
+                                        .copied(),
+                                },
+                            ))
+                        })
+                        .collect();
+                let visible = |tile: UVec2| foreign_band_is_visible(Some(tile));
                 // The attacking units' names, whichever people they belong to.
                 let unit_names = order_of_battle
                     .as_deref()
@@ -4623,6 +4642,8 @@ pub fn capture_snapshot(
                     &crate::snapshot::battles::BattleViewer {
                         faction: viewer,
                         own_bands: &own_bands,
+                        camps: &camps,
+                        visible: &visible,
                         oob: order_of_battle.as_deref(),
                         unit_names: &unit_names,
                         person: creatures.get().person(),

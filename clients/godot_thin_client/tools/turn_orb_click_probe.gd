@@ -28,7 +28,7 @@ func _ready() -> void:
 	_orb = TURN_ORB_SCENE.instantiate()
 	layer.add_child(_orb)
 	_orb.advance_requested.connect(func() -> void: _advance_fired = true)
-	_orb.focus_requested.connect(func(_x: int, _y: int) -> void: _focus_fired = true)
+	_orb.focus_requested.connect(func(_x: int, _y: int, _kind: String, _subject: int) -> void: _focus_fired = true)
 	await _frames(2)
 
 	var ok := true

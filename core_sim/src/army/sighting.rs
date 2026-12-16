@@ -875,7 +875,7 @@ fn sighting_event(
         army.tile.x,
         army.tile.y,
         count_label(army),
-        if scouts { "people" } else { "warriors" }
+        if scouts { "people" } else { "soldiers" }
     );
     let mut detail = format!(
         "unit={} faction={} x={} y={} size_low={} size_high={} kind={} status={}",

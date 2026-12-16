@@ -163,7 +163,8 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     if _force_card != null and is_instance_valid(_force_card):
         _force_card.visible = false
         _force_card.actions.visible = false
-    if _selection.subject() == HudSelectionState.SUBJECT_LAND:
+    # A lit battle row keeps the land card in the drawer: the battle itself is its own panel.
+    if _selection.subject() == HudSelectionState.SUBJECT_LAND or _selection.subject() == HudSelectionState.SUBJECT_BATTLE:
         _render_land_drawer()
     elif _selection.subject() == HudSelectionState.SUBJECT_ARMY:
         _render_army_drawer()
@@ -469,7 +470,8 @@ func _clear_hover_if_still_ended(payload: String) -> void:
 
 ## A land sheet opened or closed: the selected wash follows. Only the land card carries doors.
 func _on_door_selection_changed() -> void:
-    if _selection.subject() == HudSelectionState.SUBJECT_LAND:
+    # A lit battle row keeps the land card in the drawer: the battle itself is its own panel.
+    if _selection.subject() == HudSelectionState.SUBJECT_LAND or _selection.subject() == HudSelectionState.SUBJECT_BATTLE:
         _apply_land_markup()
 
 ## How many times the land markup was actually rewritten (the harness asserts a repeated ended -> started

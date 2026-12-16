@@ -1364,7 +1364,7 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 
 ## Battle rows read in words
 
-`EventDockPanel.battle_detail_phrase` turns a `battle_round` / `battle_ended` detail into `4 of yours fell · 2 of theirs` / `2 rounds`; `battle_started` and `battle_group_broke` carry no phrase, so engine fields (`killed=0.597`, `index=`, the Debug `outcome`) never reach a row. Strings live in `HudEventVocab` (`BATTLE_*`). Asserted in `ui_preview/chapters/camp_story.gd`.
+`EventDockPanel.battle_detail_phrase` turns a `battle_round` / `battle_ended` detail into `6 of yours dead, 1 wounded · 4 of theirs dead, 1 wounded` / `2 rounds`: the `battle_round` tokens are `killed= wounded= theirs_killed= theirs_wounded=`, whole people from the receiving people's point of view, dead and wounded apart, and a side that lost nobody says nothing. They are the same integers the battle panel's cost lines show (`HudCampStoryVocab.losses`); `battle_started` and `battle_group_broke` carry no phrase, so engine fields (`killed=0.597`, `index=`, the Debug `outcome`) never reach a row. Strings live in `HudEventVocab` (`BATTLE_*`). Asserted in `ui_preview/chapters/camp_story.gd`.
 
 ## `scouts_sighted` (#850)
 
@@ -1372,7 +1372,7 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 
 ## `army_closing` / `army_at_gates` (#850)
 
-Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" count reads `pack_killed`.
+Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" counts read `theirs_killed` / `theirs_wounded`.
 
 ## `predator_sighted` / `predator_closing` (Predators Phase 4)
 

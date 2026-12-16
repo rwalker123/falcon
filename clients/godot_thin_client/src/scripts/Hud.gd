@@ -770,6 +770,8 @@ func _ready() -> void:
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
     # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
     _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.armies_at(x, y))
+    _selectioncard.set_battles_provider(func(x: int, y: int) -> Array: return _battles.battles_on_tile(Vector2i(x, y)))
+    _selectioncard.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     _selectioncard.army_unit_requested.connect(
         func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
@@ -953,6 +955,8 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
+    # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
+    _battles.battle_rows_changed.connect(func(rows: Array) -> void: _turnorb.set_battle_rows(rows))
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, _stage, _army_view_layer)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
@@ -981,6 +985,9 @@ func _ready() -> void:
     _camp_story.move_band_requested.connect(func(band: Dictionary) -> void: _targeting.begin_move_band(band))
     _camp_story.see_army_requested.connect(show_sighted_army)
     _camp_story.map_story_changed.connect(func(story: Dictionary) -> void: camp_story_map_changed.emit(story))
+    # The battlefield marks are the battle controller's held battles (one list for the mark, the orb row and the panel).
+    _camp_story.set_battlefield_provider(func() -> Array: return _battles.battle_marks())
+    _battles.battle_marks_changed.connect(func(_marks: Array) -> void: _camp_story.republish_map())
     _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
     # recon party is recalled on the Band panel's own recall command, the move is cancelled by `cancel_order ... travel`,
@@ -993,8 +1000,17 @@ func _ready() -> void:
         drop_pending_move({"pending_entity": int(band.get("entity", -1))}))
     _camp_story.cancel_move_requested.connect(func() -> void: _targeting.cancel_active_targeting())
     _camp_story.answers_changed.connect(func(rows: Array) -> void: _turnorb.set_camp_answered(rows))
+    # The camp's morale across the turn is the battle panel's cost-line morale; the camp story is who noted it.
+    _battles.set_morale_provider(func(band_id: int) -> Dictionary: return _camp_story.morale_move(band_id))
+    _turnorb.gates_focus_requested.connect(func(band_id: int) -> void: _camp_story.focus_gates(band_id))
+    _camp_story.unanswered_gates_changed.connect(func(rows: Array) -> void: _turnorb.set_gates_attention(rows))
+    _camp_story.own_force_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
+    _camp_story.help_requested.connect(func(request: Dictionary) -> void: _order_of_battle.open_help(request))
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
-        _camp_story.change_answer(surface_id, subject))
+        if surface_id == HudStageVocab.ID_BATTLE:
+            _battles.reopen(subject)
+        else:
+            _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
@@ -1090,6 +1106,12 @@ func _ready() -> void:
         # The Deny pick's hover banner prices the herd under the pointer through the same seam.
         _targeting.refresh_hover())
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
+    # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
+    # the battle. The orb's Jump opens its panel through the same `reopen`.
+    _attention.set_battle_hooks(func(id: int) -> bool: return _battles.holds(id),
+        func(id: int) -> bool: return _battles.reopen(id))
+    _bandpanel.set_battle_holds_provider(func(id: int) -> bool: return _battles.holds(id))
+    _bandpanel.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     # The selection drawer's render dispatch. Constructed AFTER `_bandpanel` + `_drawercompose` (it
     # dispatches into both) and handed the SAME selection/labor models, the sibling controllers, the
     # HUD CanvasLayer as the host its fit awaits a frame through (a RefCounted has no `get_tree()`), the
@@ -1241,6 +1263,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     _band_labor.set_turn(turn)
     _turnorb.set_turn(turn)
     _camp_story.set_turn(turn)
+    _battles.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -2472,6 +2495,21 @@ func reset_world_state() -> void:
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
 
+## **A BATTLE IS A STOP OF THE HEX'S CLICK CYCLE** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): the map's
+## select-then-cycle reached the battle `id` on the selected hex (or its "Battle this turn" row was pressed). The land card
+## stays, the battle row is lit and the battle's panel comes back to the stage with its verdict showing -- it never replays.
+## `reapply_selection` never reaches here, so a refresh does not reopen what the player put away.
+func show_battle_selection(id: int) -> void:
+    close_compose_sheet()
+    _bandpanel.note_selection_occupant({})
+    var row := {"id": id, "title": ""}
+    for held in _selectioncard.battles_here():
+        if int((held as Dictionary)["id"]) == id:
+            row = held
+    _selectioncard.apply_battle_row(row)
+    _battles.reopen(id)
+    _on_selection_subject_changed()
+
 func show_tile_selection(tile_info: Dictionary) -> void:
     # A selection change invalidates the subject being composed (§15) — and a pending band verb's
     # sheet, unless the new tile is its band's. A targeting click never lands here: MapView hands it to
@@ -2480,6 +2518,7 @@ func show_tile_selection(tile_info: Dictionary) -> void:
     _bandpanel.note_selection_tile(tile_info)
     _selection.select_tile(tile_info.duplicate(true) if tile_info is Dictionary else {})
     _render_selection_panel(_selection.tile_info(), {}, {})
+    _open_gates_card_at(_selection.tile_info())
 
 func show_unit_selection(unit_data: Dictionary) -> void:
     # A selection change invalidates the subject being composed (§15).
@@ -2498,6 +2537,7 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     # a roster pick relayed from the map, the cycler's own hop through `_select_band_on_map` — so a
     # player band chosen here becomes the Band/City panel's subject even if the faction page is up.
     _render_selection_panel(tile_info, _selection.unit(), {}, true)
+    _open_gates_card_at(tile_info)
 
 func show_herd_selection(herd_data: Dictionary) -> void:
     # A selection change invalidates the subject being composed (§15).
@@ -2526,6 +2566,11 @@ func show_army_selection(row: Dictionary) -> void:
     _bandpanel.note_selection_occupant({})
     _selectioncard.apply_army_row(row)
     _on_selection_subject_changed()
+    _open_gates_card_at(_selection.tile_info())
+
+## Clicking the camp under threat, or the army at its gates, brings that camp's gates card forward.
+func _open_gates_card_at(tile_info: Dictionary) -> void:
+    _camp_story.open_gates_at(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
 
 ## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
 ## the SAME read-only enemy-army card the tile card's army row opens.
@@ -2584,7 +2629,7 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
             _render_selection_panel(_selection.tile_info(), {}, _selection.herd())
         "tile":
             var fresh_tile: Dictionary = data.duplicate(true) if data is Dictionary else {}
-            if _selection.has_army() and _same_tile(fresh_tile, _selection.tile_info()):
+            if (_selection.has_army() or _lit_battle_held()) and _same_tile(fresh_tile, _selection.tile_info()):
                 # A lit sighted army is neither a band nor a herd, so MapView answers `tile` for it. `select_tile`
                 # would clear it every snapshot; keep it on its own hex (`refresh_army` retires it if it left
                 # the sighted list).
@@ -2607,6 +2652,15 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
                 _hide_selection_card()
             else:
                 _render_selection_panel(_selection.tile_info(), {}, {})
+
+## Whether the lit battle row is still a battle held on the selected hex (the turn that held it may have ended).
+func _lit_battle_held() -> bool:
+    if not _selection.has_battle():
+        return false
+    for held in _selectioncard.battles_here():
+        if int((held as Dictionary)["id"]) == int(_selection.battle().get("id", 0)):
+            return true
+    return false
 
 ## Do two tile_info dictionaries name the same hex?
 func _same_tile(a: Dictionary, b: Dictionary) -> bool:

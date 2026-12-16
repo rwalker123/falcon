@@ -9,11 +9,11 @@ extends RefCounted
 
 ## The chooser rows for `mode`: `[{label, indent, ids, checked, off, squad}]`, depth first, armies in list order.
 ## `ids` is every Squad of that row that can act in this mode (to be home with soldiers to march; away to be recalled).
-static func chooser_rows(units: Array, mode: String, picked: Dictionary) -> Array:
+static func chooser_rows(units: Array, mode: String, picked: Dictionary, bands: Dictionary = {}) -> Array:
 	var rows: Array = []
 	var root := ArmyTree.root_id(units)
 	for army in ArmyTree.children_of(units, root):
-		_walk(units, army, 0, mode, picked, rows)
+		_walk(units, army, 0, mode, picked, rows, bands)
 	return rows
 
 static func squad_can_act(squad: Dictionary, mode: String) -> bool:
@@ -21,12 +21,13 @@ static func squad_can_act(squad: Dictionary, mode: String) -> bool:
 		return HudArmyVocab.is_away(squad)
 	return not HudArmyVocab.is_away(squad) and int(squad.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) > 0
 
-static func _walk(units: Array, unit: Dictionary, depth: int, mode: String, picked: Dictionary, rows: Array) -> void:
+static func _walk(units: Array, unit: Dictionary, depth: int, mode: String, picked: Dictionary, rows: Array,
+		bands: Dictionary) -> void:
 	var indent := depth * HudArmyVocab.CHOOSER_INDENT
 	if ArmyTree.holds_soldiers(unit):
 		var ok := squad_can_act(unit, mode)
 		var id := ArmyTree.id_of(unit)
-		var status := HudArmyVocab.MARCHING_STATUS_TEXT if HudArmyVocab.is_away(unit) else HudArmyVocab.AT_HOME_TEXT
+		var status := HudArmyVocab.MARCHING_STATUS_TEXT if HudArmyVocab.is_away(unit) else HudArmyVocab.at_home_text(ArmyTree.home_name(units, unit, bands))
 		rows.append({"label": HudArmyVocab.CHOOSER_SQUAD_FORMAT % [String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))), status],
 			"indent": indent, "ids": [id] if ok else [], "checked": ok and picked.has(id), "off": not ok, "squad": true})
@@ -39,7 +40,7 @@ static func _walk(units: Array, unit: Dictionary, depth: int, mode: String, pick
 	rows.append({"label": HudArmyVocab.CHOOSER_ALL_FORMAT % String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 		"indent": indent, "ids": able, "checked": all, "off": able.is_empty(), "squad": false})
 	for kid in ArmyTree.children_of(units, ArmyTree.id_of(unit)):
-		_walk(units, kid, depth + 1, mode, picked, rows)
+		_walk(units, kid, depth + 1, mode, picked, rows, bands)
 
 static func _label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
@@ -62,7 +63,7 @@ static func build_chooser(units: Array, model: Dictionary, on_toggle: Callable, 
 	column.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	column.add_child(_label(HudArmyVocab.CHOOSER_MARCH_TITLE if marching else HudArmyVocab.CHOOSER_RECALL_TITLE,
 		HudStyle.INK, HudArmyVocab.HEADER_NAME_FONT_SIZE))
-	for row_variant in chooser_rows(units, mode, picked):
+	for row_variant in chooser_rows(units, mode, picked, model.get("bands", {})):
 		var row: Dictionary = row_variant
 		var box := CheckBox.new()
 		box.text = String(row["label"])

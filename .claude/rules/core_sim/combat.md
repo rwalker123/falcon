@@ -554,8 +554,8 @@ however close it stands.
 - **Feed** - `CommandEventKind::{BattleStarted, BattleRound, BattleGroupBroke, BattleEnded, MilitiaShort}`
   (`battle_started`, `battle_round`, `battle_group_broke`, `battle_ended`, `militia_short`), all with a `band=`
   token. `BattleEnded` is the Alert-worthy one; `BattleRound` and `MilitiaShort` are Notable. `BattleRound`'s detail
-  is `killed= wounded= hidden_killed= pack_killed= species=` (`killed` is the people lost, hidden
-  included).
+  is `killed= wounded= theirs_killed= theirs_wounded= species=` (whole integers; `killed` is the people lost,
+  hidden included; `theirs_*` the pack's; see `battles.md` -> "The one count").
 - **Weapons wear per blow struck** (`strikes_landed`, `WearQuantum::Strike`), charged after the rounds on each
   struck item through `BandEquipment::wear_item`.
 - Tests: `core_sim/tests/battle_camp.rs`, the muster and round unit tests, and the two `fauna_config` rejection

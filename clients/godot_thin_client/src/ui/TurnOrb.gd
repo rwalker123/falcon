@@ -44,7 +44,9 @@ const FoodIcons := preload("res://src/scripts/ui/FoodIcons.gd")
 const HudKnowledgeVocab := preload("res://src/scripts/ui/hud/hud_knowledge_vocab.gd")
 
 ## Jump the camera to (x, y) — reuses the Alerts-panel focus wiring in Hud/Main.
-signal focus_requested(x: int, y: int)
+## A locating row's Jump: its hex, plus the row's own `kind` and panel `subject` (`PANEL_SUBJECT_NONE` when the producer named none), so
+## a producer can route ITS row without every row on the same hex inheriting it.
+signal focus_requested(x: int, y: int, kind: String, subject: int)
 ## Advance the turn (the popover footer's Advance button).
 signal advance_requested
 ## A NON-LOCATING row was activated: the thing it names lives in a panel, not on the map.
@@ -107,7 +109,8 @@ const KIND_AWAITING_ORDERS := "awaiting_orders"
 # policy button, the band ledger's pen-feed row), so the row reads as "your pen" at a glance.
 const KIND_STARVING_PEN := "starving_pen"
 # A narrative fork awaiting an answer (The Telling). Non-locating — it opens a panel, not a hex —
-# and the only `blocking` producer today.
+# and, with the camp-gates rows (`TurnOrbController._gates_blocking_attention`: an army at a camp's gates
+# awaiting an answer), a `blocking` producer.
 const KIND_DECISION := "decision"
 # A built rung the band's keeping pool did not cover — a Tended Patch / Field whose Agriculture pool
 # came up short, or a tamed herd whose Husbandry pool did. Two kinds rather than one so each web wears
@@ -1243,7 +1246,10 @@ func _answered_row(row: Dictionary) -> Control:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.clip_text = true
 	var detail := Label.new()
-	detail.text = HudStageVocab.ANSWERED_DETAIL_FORMAT % String(row.get("detail", ""))
+	# A way-back row (a battle put away) shows what it was, not a choice the player made.
+	var reopens := bool(row.get("reopen", false))
+	detail.text = String(row.get("detail", "")) if reopens \
+		else HudStageVocab.ANSWERED_DETAIL_FORMAT % String(row.get("detail", ""))
 	detail.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 	detail.add_theme_font_size_override("font_size", ROW_DETAIL_FONT_SIZE)
 	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1252,7 +1258,7 @@ func _answered_row(row: Dictionary) -> Control:
 	text_box.add_child(detail)
 	line.add_child(text_box)
 	var change := Label.new()
-	change.text = HudStageVocab.ANSWERED_CHANGE
+	change.text = HudStageVocab.REOPEN_LABEL if reopens else HudStageVocab.ANSWERED_CHANGE
 	change.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	change.add_theme_color_override("font_color", HudStyle.SIGNAL)
 	change.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1506,7 +1512,7 @@ func _popover_footer() -> Control:
 
 func _on_reason_pressed(x: int, y: int, locates: bool, kind: String, subject: int) -> void:
 	if locates:
-		emit_signal("focus_requested", x, y)
+		emit_signal("focus_requested", x, y, kind, subject)
 	else:
 		# The thing this row names lives in a panel, not on the map. The orb only says WHICH
 		# kind was activated and, where the producer said so, which SUBJECT within it; the Hud owns

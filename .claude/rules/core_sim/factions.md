@@ -1154,6 +1154,7 @@ apply only where the row describes something that can be *seen*.
 | `greatDiscoveries` | `great_discovery.rs` | **Viewer + any record flagged `publicly_deployed`** — see the exemption below |
 | `greatDiscoveryTelemetry` | `great_discovery.rs` | **Viewer** — and each counter is defined as *how many rows of the list beside it*; see "A derived aggregate is faction-keyed data" |
 | `knowledgeLedger` / `knowledgeTimeline` / `knowledgeMetrics` | `knowledge_ledger.rs` | **Viewer** — entries by `owner_faction`, timeline by `source_faction` (world-level lines, which carry none, are kept), metrics recomputed over the viewer's own entries |
+| `battles` | `snapshot/battles.rs` | **Participants plus onlookers** — a battle rides the frame of the camp's people, the attacker's and every people with a unit group in it, and of any other people whose map holds the battle's site tile (the camp's tile, or the field hex) `Active` (the herd list's seam, `fog_enabled` short-circuit; `battles.md` -> "The wire"). Not fog-redacted: an in-sight battle is observed, so its groups, losses and round log publish whole |
 | `commandEvents` | `snapshot/campaign.rs` | **Viewer** |
 | `pendingForks` / `stanceAxes` / `voiceMedium` | `snapshot/campaign.rs` | **Viewer** |
 | `openingLoadout` | `snapshot/campaign.rs` | **Viewer** — already took `viewer_faction` for its known-crafts list |

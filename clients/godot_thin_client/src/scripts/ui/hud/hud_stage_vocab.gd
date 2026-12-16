@@ -10,12 +10,14 @@ const ID_CRAFTING := "crafting"
 const ID_KNOWLEDGE := "knowledge"
 const ID_LOADOUT := "loadout"
 const ID_ATTACK_PICKER := "attack_picker"
+## The battle surfaces: `battle` names the KIND (the orb's way-back row carries it), and each battle is its own stage
+## question, `battle:<id>`, so battles that settle together queue one panel each.
 const ID_BATTLE := "battle"
+const BATTLE_SURFACE_FORMAT := "battle:%d"
 const ID_OPENING := "opening"
 const ID_FORK := "fork"
 const ID_CAMP_WARNING := "camp_warning"
 const ID_CAMP_GATES := "camp_gates"
-const ID_AFTERMATH := "aftermath"
 
 # ---- the two kinds ------------------------------------------------------------------------------------
 ## A screen the player opened: the leftmost tab's Back closes it.
@@ -48,14 +50,21 @@ const TITLE_KNOWLEDGE := "Knowledge"
 const TITLE_LOADOUT := "Outfitting"
 const TITLE_ATTACK_PICKER := "Attack"
 const TITLE_BATTLE := "Battle"
+## A battle's tab and orb row name where it is fought.
+const TITLE_BATTLE_FORMAT := "Battle at %s"
+const TITLE_BATTLE_FIELD := "Battle in the open"
 const TITLE_OPENING := "The opening"
 const TITLE_FORK := "A question at the fire"
 const TITLE_CAMP_WARNING := "An army approaches"
 const TITLE_CAMP_GATES := "At the gates"
-const TITLE_AFTERMATH := "Aftermath"
 
 # ---- the answered rows in the orb -----------------------------------------------------------------------
 const ANSWERED_CHECK := "✓"
 const ANSWERED_DETAIL_FORMAT := "You chose: %s"
 const ANSWERED_CHANGE := "Change ▸"
+## A way-back row for something already shown (a battle panel the player put away): it shows what it was and opens it.
+const REOPEN_LABEL := "Open ▸"
 
+
+static func battle_surface(battle_id: int) -> String:
+	return BATTLE_SURFACE_FORMAT % battle_id

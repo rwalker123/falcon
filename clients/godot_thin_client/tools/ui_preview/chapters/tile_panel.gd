@@ -8,10 +8,11 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 144
+const EXPECTED_CHECKPOINTS := 151
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
@@ -132,7 +133,7 @@ const ARMY_CYCLE_TURN := 40
 # The generic guard's table: every SELECTABLE subject-row descriptor kind -> the occupant kind the map's
 # re-click ring must reach for it. A descriptor kind missing here FAILS the guard by name, so a new row kind
 # cannot be added to the panel and skipped by the ring unnoticed.
-const ROW_KIND_TO_OCCUPANT := {"land": "land", "band": "unit", "army": "army", "herd": "herd"}
+const ROW_KIND_TO_OCCUPANT := {"land": "land", "band": "unit", "army": "army", "battle": "battle", "herd": "herd"}
 # Descriptor kinds that are not selectable (nothing to click through to).
 const NON_SELECTABLE_ROW_KINDS := ["header", "hint"]
 
@@ -987,6 +988,8 @@ func _army_cycle_selected_identity(m: Node2D) -> String:
 		return "%s:%d" % [m.OCCUPANT_KIND_UNIT, m.selected_unit_id]
 	if m.selected_army_key != "":
 		return "%s:%s" % [m.OCCUPANT_KIND_ARMY, m.selected_army_key]
+	if m.selected_battle_id != m.NO_BATTLE_ID:
+		return "%s:%d" % [m.OCCUPANT_KIND_BATTLE, m.selected_battle_id]
 	if m.selected_herd_id != "":
 		return "%s:%s" % [m.OCCUPANT_KIND_HERD, m.selected_herd_id]
 	return "%s:" % m.OCCUPANT_KIND_LAND
@@ -1001,6 +1004,8 @@ func _army_cycle_row_identity(descriptor: Dictionary) -> String:
 			return "unit:%d" % int((descriptor["data"] as Dictionary).get("entity", -1))
 		"army":
 			return "army:%s" % ArmyTree.occupant_key(descriptor["data"])
+		"battle":
+			return "battle:%d" % int((descriptor["data"] as Dictionary).get("id", 0))
 		"herd":
 			return "herd:%s" % String((descriptor["data"] as Dictionary).get("id", ""))
 	return ""
@@ -1031,6 +1036,75 @@ func _army_cycle_snapshot() -> Dictionary:
 	(snap["populations"] as Array).append(party)
 	return snap
 
+## The battle stops of the ring, read off the walk that just ran (`seen` is the identity of every stop in order): the stops are
+## in the ring, each opens its own panel without replaying, and the tile card lists them in the same order.
+func _assert_battle_stops(m: Node2D, seen: Array) -> void:
+	var battles: BattleController = h._hud.battles()
+	var ids := [BattleFx.ONLOOKER_BATTLE_ID, BattleFx.ONLOOKER_SECOND_BATTLE_ID]
+	h._assert_hud("battle stops: two battles on one hex are two stops of the ring (%s)" % str(seen),
+		seen.has("battle:%d" % ids[0]) and seen.has("battle:%d" % ids[1]))
+	var rows: Array = []
+	for descriptor in h._hud._selectioncard._subject_row_descriptors():
+		if String(descriptor["kind"]) == "battle":
+			rows.append(int((descriptor["data"] as Dictionary)["id"]))
+	h._assert_hud("battle stops: the tile card lists a Battle this turn row for each, in the ring's order (%s)" % str(rows),
+		rows == ids)
+	# Selecting the first battle's stop opens ITS panel, verdict showing: no replay.
+	m.select_occupant(m.OCCUPANT_KIND_UNIT, CYCLE_BAND_ENTITY)
+	var stops := 0
+	while _army_cycle_selected_identity(m) != "battle:%d" % ids[0] and stops < seen.size():
+		m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
+		stops += 1
+	await h._settle()
+	var surface := HudStageVocab.battle_surface(ids[0])
+	var panel := battles.panel_for(ids[0])
+	h._assert_hud("battle stops: selecting the battle stop opens its panel without replaying",
+		panel != null and h._hud.stage().is_showing(surface) and panel.is_replay_done()
+		and h._hud._selection.subject() == HudSelectionState.SUBJECT_BATTLE)
+	var controls: Array = []
+	for node in panel.find_children("*", "Button", true, false):
+		var name := String(node.name)
+		if name.begins_with("Order_") or name.begins_with("Pursue_") or name.begins_with("Front_"):
+			controls.append(name)
+	var cost := panel.find_child("VerdictCost", true, false) as Label
+	h._assert_hud("battle stops: an onlooker's panel has no controls and names both peoples (%s | %s)"
+		% [panel._title_label.text, cost.text],
+		controls.is_empty() and panel._title_label.text == HudCampStoryVocab.ONLOOKER_TITLE_FORMAT % [
+			BattleFx.ONLOOKER_CAMP_PEOPLE, BattleFx.ONLOOKER_ATTACKER_PEOPLE]
+		and cost.text.contains("%s: 2 dead, 1 wounded" % BattleFx.ONLOOKER_CAMP_PEOPLE)
+		and cost.text.contains("%s: 3 dead, 1 wounded" % BattleFx.ONLOOKER_ATTACKER_PEOPLE))
+	var lit_row: Node = _battle_row_button(ids[0])
+	h._assert_hud("battle stops: the lit battle's tile-card row is its stop", lit_row != null and bool(
+		h._hud._selection.has_battle()) and int(h._hud._selection.battle()["id"]) == ids[0])
+	# The own-army stop opened the order of battle earlier in the walk: put it away so the frame shows the card.
+	h._hud.order_of_battle().close()
+	await h._settle()
+	await h._save("tile_panel_battle_row")
+	battles.close_battle_panel(ids[0])
+	await h._settle()
+	# The row's own link opens the panel too.
+	var link := _battle_row_button(ids[1])
+	link.pressed.emit()
+	await h._settle()
+	h._assert_hud("battle stops: the row's Open link opens that battle's panel",
+		h._hud.stage().is_showing(HudStageVocab.battle_surface(ids[1])))
+	battles.close_battle_panel(ids[1])
+	await h._settle()
+	# Leave the walk where it ended (the LAND stop) so the checks below start where they always did.
+	var guard := 0
+	while _army_cycle_selected_identity(m) != "land:" and guard < seen.size():
+		m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
+		guard += 1
+	await h._settle()
+
+## The tile card's "Battle this turn" button of battle `id` (a row freed by a rebuild is skipped).
+func _battle_row_button(id: int) -> Button:
+	for child in h._hud._selectioncard._subject_list.get_children():
+		if not child.is_queued_for_deletion() and child.has_meta(HudSelectionVocab.BATTLE_ROW_ID_META) \
+				and int(child.get_meta(HudSelectionVocab.BATTLE_ROW_ID_META)) == id:
+			return child as Button
+	return null
+
 func _run_army_cycle() -> void:
 	h._hud.update_army(_army_cycle_units())
 	h._hud.update_sighted_armies(_army_cycle_sighted())
@@ -1047,11 +1121,21 @@ func _run_army_cycle() -> void:
 	m.herd_selected.connect(h._hud.show_herd_selection)
 	m.army_selected.connect(h._hud.show_army_selection)
 	m.land_selected.connect(h._hud.show_land_selection)
+	m.battle_selected.connect(h._hud.show_battle_selection)
 	h._hud.roster_occupant_selected.connect(m.select_occupant)
+	# TWO battles of other peoples on the hex (an onlooker's: held and marked, never put to the player): each is its own stop.
+	FactionNames.update([{"faction": BattleFx.ONLOOKER_CAMP_FACTION, "name": BattleFx.ONLOOKER_CAMP_PEOPLE},
+		{"faction": BattleFx.ONLOOKER_ATTACKER_FACTION, "name": BattleFx.ONLOOKER_ATTACKER_PEOPLE}])
+	h._hud.update_battles([
+		BattleFx.onlooker_field_battle(CYCLE_TILE.x, CYCLE_TILE.y, BattleFx.ONLOOKER_BATTLE_ID),
+		BattleFx.onlooker_field_battle(CYCLE_TILE.x, CYCLE_TILE.y, BattleFx.ONLOOKER_SECOND_BATTLE_ID)])
+	m.set_camp_story(h._hud.camp_story().map_story())
+	var first_battle := "battle:%d" % BattleFx.ONLOOKER_BATTLE_ID
+	var second_battle := "battle:%d" % BattleFx.ONLOOKER_SECOND_BATTLE_ID
 	var own_key := HudArmyVocab.OWN_ARMY_KEY
 	var other_key := HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(ARMY_CYCLE_SIGHTED_FACTION)
 	var expected: Array = ["unit:%d" % CYCLE_BAND_ENTITY, "army:" + own_key, "army:" + other_key,
-		"herd:%s" % CYCLE_HERD_FIRST_ID, "land:"]
+		first_battle, second_battle, "herd:%s" % CYCLE_HERD_FIRST_ID, "land:"]
 	var ring: Array = m._selection_cycle_on_tile(CYCLE_TILE.x, CYCLE_TILE.y)
 	# The march party is nobody's band: not in the map's band list for the hex, not a ring stop.
 	var party_listed := false
@@ -1111,8 +1195,9 @@ func _run_army_cycle() -> void:
 			h._assert_hud("army cycle: the sighted army survives a refresh_selection_payload -> reapply_selection round trip",
 				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
 				and m.selected_army_key == other_key)
-	h._assert_hud("army cycle: ring order is band, own army, other people's army, herd, land (got %s)" % str(seen),
+	h._assert_hud("army cycle: ring order is band, own army, other people's army, battle, battle, herd, land (got %s)" % str(seen),
 		seen == expected)
+	await _assert_battle_stops(m, seen)
 	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
 	h._assert_hud("army cycle: the click after the land WRAPS to the band",
 		_army_cycle_selected_identity(m) == expected[0])
@@ -1185,8 +1270,11 @@ func _run_army_cycle() -> void:
 	m.herd_selected.disconnect(h._hud.show_herd_selection)
 	m.army_selected.disconnect(h._hud.show_army_selection)
 	m.land_selected.disconnect(h._hud.show_land_selection)
+	m.battle_selected.disconnect(h._hud.show_battle_selection)
 	h._hud.roster_occupant_selected.disconnect(m.select_occupant)
 	m.queue_free()
+	h._hud.battles().reset_world_state()
+	FactionNames.reset()
 	h._hud.update_army([])
 	h._hud.update_sighted_armies([])
 	await h.get_tree().process_frame

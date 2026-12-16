@@ -24,9 +24,10 @@ use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, Gro
 use crate::army::{OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
-use crate::combat_config::CombatConfigHandle;
+use crate::combat_config::{CombatConfigHandle, WarConfig};
 use crate::components::{
-    BandEquipment, BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, Tile,
+    BandEquipment, BandId, LaborAllocation, LaborTarget, LastCampBattle, PopulationCohort,
+    ResidentBand, Tile,
 };
 use crate::creatures_config::CreaturesConfigHandle;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob, WearQuantum};
@@ -156,7 +157,10 @@ pub(super) struct TurnTotals {
     /// Of `people_killed`, the warriors of the army group.
     pub(super) army_killed: f32,
     pub(super) pack_killed: f32,
-    pub(super) hidden_killed: f32,
+    pub(super) pack_wounded: f32,
+    /// The marching units' dead and wounded this turn, across every attacking people.
+    pub(super) unit_killed: f32,
+    pub(super) unit_wounded: f32,
 }
 
 impl TurnTotals {
@@ -173,17 +177,87 @@ impl TurnTotals {
                             totals.army_killed += loss.killed;
                         }
                     }
-                    GroupKind::Pack => totals.pack_killed += loss.killed,
+                    GroupKind::Pack => {
+                        totals.pack_killed += loss.killed;
+                        totals.pack_wounded += loss.wounded;
+                    }
                     // A marching unit's dead come off its own party, not the camp.
-                    GroupKind::Unit => {}
+                    GroupKind::Unit => {
+                        totals.unit_killed += loss.killed;
+                        totals.unit_wounded += loss.wounded;
+                    }
                 }
             }
             totals.people_killed += report.hidden_killed;
             totals.people_wounded += report.hidden_wounded;
-            totals.hidden_killed += report.hidden_killed;
         }
         totals
     }
+
+    /// The other side's dead and wounded this turn, as the camp reads them: the pack's bodies or
+    /// the marching units' soldiers.
+    pub(super) fn theirs(&self) -> (f32, f32) {
+        (
+            self.pack_killed + self.unit_killed,
+            self.pack_wounded + self.unit_wounded,
+        )
+    }
+}
+
+/// The `killed= wounded= theirs_killed= theirs_wounded=` tokens every `BattleRound` line carries,
+/// from the receiving people's point of view: its own dead and wounded this turn, then the other
+/// side's. Whole people, written as integers.
+pub(super) fn round_tally(killed: f32, wounded: f32, theirs: (f32, f32)) -> String {
+    format!(
+        "killed={} wounded={} theirs_killed={} theirs_wounded={}",
+        killed.round() as u32,
+        wounded.round() as u32,
+        theirs.0.round() as u32,
+        theirs.1.round() as u32
+    )
+}
+
+/// **Record the camp's last battle on its cohort** (#975), after a turn's casualties are applied. The
+/// figures are read off the battle's own cumulative ledgers (Army and Militia groups plus the hidden
+/// people), so the same battle id accumulates across rounds and turns by construction and a new id
+/// replaces the record. `wounded_now` says whether this turn wounded anyone, which is what moves the
+/// heal turn.
+pub fn record_last_camp_battle(
+    cohort: &mut PopulationCohort,
+    battle: &Battle,
+    tick: u64,
+    wounded_now: bool,
+    war: &WarConfig,
+) {
+    let mut record = LastCampBattle {
+        battle: battle.id.0,
+        turn: tick,
+        killed: battle.hidden_killed.round() as u32,
+        wounded: battle.hidden_wounded.round() as u32,
+        militia_killed: 0,
+        militia_wounded: 0,
+        heal_turn: tick,
+    };
+    for group in &battle.groups {
+        match group.kind {
+            GroupKind::Army | GroupKind::Militia => {
+                record.killed += group.killed.round() as u32;
+                record.wounded += group.wounded.round() as u32;
+                if group.kind == GroupKind::Militia {
+                    record.militia_killed += group.killed.round() as u32;
+                    record.militia_wounded += group.wounded.round() as u32;
+                }
+            }
+            GroupKind::Pack | GroupKind::Unit => {}
+        }
+    }
+    let healed_at = tick + u64::from(crate::wounds::wound_clock(war.wound_heal_turns));
+    record.heal_turn = match cohort.last_camp_battle {
+        Some(before) if before.battle == record.battle && !wounded_now => before.heal_turn,
+        _ if wounded_now => healed_at,
+        _ => tick,
+    };
+    cohort.last_camp_battle = Some(record);
 }
 
 /// What the battle system reads and writes of one band.
@@ -571,7 +645,7 @@ type PartyIds = (Entity, &'static BandId);
 /// **The peoples that fought a battle**: the camp's owner, and a marching unit's people. A pack
 /// has no people, so a battle against one credits the camp's alone.
 fn fighting_factions(
-    battle: &super::Battle,
+    battle: &Battle,
     army: &OrderOfBattle,
     bands: &Query<CampParts, With<ResidentBand>>,
 ) -> std::collections::BTreeSet<crate::FactionId> {
@@ -870,6 +944,16 @@ pub fn resolve_battles(
             },
             &mut belief,
         );
+        // Record the camp's last battle on its own cohort (#975), after the casualties settle.
+        if let Ok((_, _, mut cohort, _, _)) = bands.get_mut(entity) {
+            record_last_camp_battle(
+                &mut cohort,
+                battle,
+                tick,
+                totals.people_wounded > 0.0,
+                &combat.war,
+            );
+        }
 
         let rounds = reports.len();
         event_log.push(line(
@@ -877,16 +961,16 @@ pub fn resolve_battles(
             CommandEventKind::BattleRound,
             faction,
             band_id,
-            format!("{} lives lost at the camp", totals.people_killed.round() as u32),
             format!(
-                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3} pack_killed={:.3} species={}",
+                "{} lives lost at the camp",
+                totals.people_killed.round() as u32
+            ),
+            format!(
+                "band={} battle={} rounds={} {} species={}",
                 band_id.0,
                 battle_id.0,
                 rounds,
-                totals.people_killed,
-                totals.people_wounded,
-                totals.hidden_killed,
-                totals.pack_killed,
+                round_tally(totals.people_killed, totals.people_wounded, totals.theirs()),
                 def.display_name
             ),
         ));

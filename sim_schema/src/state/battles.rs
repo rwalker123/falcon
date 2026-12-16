@@ -122,6 +122,25 @@ pub struct BattleState {
     /// This turn's rounds, one row per round fought, for the replay. Appended last.
     #[serde(default)]
     pub round_log: Vec<BattleRoundState>,
+    /// The camp's hidden people killed over the battle's life (whole, cumulative; `0` on a field battle).
+    #[serde(default)]
+    pub hidden_killed: f32,
+    /// The camp's hidden people wounded over the battle's life.
+    #[serde(default)]
+    pub hidden_wounded: f32,
+    /// The camp band's people (meaningful when `has_camp_faction`; a field battle has none).
+    #[serde(default)]
+    pub camp_faction: u32,
+    #[serde(default)]
+    pub has_camp_faction: bool,
+    /// The camp band's name (empty for a field battle).
+    #[serde(default)]
+    pub camp_name: String,
+    /// The camp band's tile (`0, 0` for a field battle, whose hex is `field_x` / `field_y`).
+    #[serde(default)]
+    pub camp_x: u32,
+    #[serde(default)]
+    pub camp_y: u32,
 }
 
 /// **One round of a turn**: its number and every group's ledger after it, in `groups` order.
@@ -129,6 +148,10 @@ pub struct BattleState {
 pub struct BattleRoundState {
     pub round: u32,
     pub groups: Vec<BattleRoundGroupState>,
+    /// The battle's hidden dead, cumulative after this round.
+    pub hidden_killed: f32,
+    /// The battle's hidden wounded, cumulative after this round.
+    pub hidden_wounded: f32,
 }
 
 /// One group's ledger after a round.

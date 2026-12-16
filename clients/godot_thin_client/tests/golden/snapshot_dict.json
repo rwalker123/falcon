@@ -326,6 +326,10 @@
       "attacker_name": "battles[0].attacker_name",
       "attacker_unit": 187,
       "camp": 78,
+      "camp_faction": 3,
+      "camp_name": "battles[0].camp_name",
+      "camp_x": 35,
+      "camp_y": 46,
       "field_x": 68,
       "field_y": 57,
       "groups": [
@@ -559,6 +563,9 @@
         }
       ],
       "has_attacker_faction": true,
+      "has_camp_faction": false,
+      "hidden_killed": 95.919998,
+      "hidden_wounded": 104.970001,
       "id": 102,
       "outcome": "battles[0].outcome",
       "round_log": [
@@ -589,6 +596,8 @@
               "wounded": 75.849998
             }
           ],
+          "hidden_killed": 72.580002,
+          "hidden_wounded": 26.35,
           "round": 8
         },
         {
@@ -618,6 +627,8 @@
               "wounded": 60.23
             }
           ],
+          "hidden_killed": 73.209999,
+          "hidden_wounded": 3.54,
           "round": 19
         },
         {
@@ -647,6 +658,8 @@
               "wounded": 70.550003
             }
           ],
+          "hidden_killed": 37.860001,
+          "hidden_wounded": 26.17,
           "round": 198
         },
         {
@@ -676,6 +689,8 @@
               "wounded": 89.400002
             }
           ],
+          "hidden_killed": 73.730003,
+          "hidden_wounded": 1.71,
           "round": 161
         }
       ],
@@ -684,7 +699,7 @@
       "species": "battles[0].species",
       "started_turn": 158,
       "surprised_attack": false,
-      "surprised_defence": false
+      "surprised_defence": true
     },
     {
       "attacker": "battles[1].attacker",
@@ -693,6 +708,10 @@
       "attacker_name": "battles[1].attacker_name",
       "attacker_unit": 100,
       "camp": 155,
+      "camp_faction": 26,
+      "camp_name": "battles[1].camp_name",
+      "camp_x": 118,
+      "camp_y": 107,
       "field_x": 151,
       "field_y": 162,
       "groups": [
@@ -926,6 +945,9 @@
         }
       ],
       "has_attacker_faction": false,
+      "has_camp_faction": true,
+      "hidden_killed": 70.32,
+      "hidden_wounded": 71.510002,
       "id": 155,
       "outcome": "battles[1].outcome",
       "round_log": [
@@ -956,6 +978,8 @@
               "wounded": 16.23
             }
           ],
+          "hidden_killed": 18.67,
+          "hidden_wounded": 68.860001,
           "round": 81
         },
         {
@@ -985,6 +1009,8 @@
               "wounded": 76.120003
             }
           ],
+          "hidden_killed": 14.65,
+          "hidden_wounded": 105.639999,
           "round": 142
         },
         {
@@ -1014,6 +1040,8 @@
               "wounded": 19.719999
             }
           ],
+          "hidden_killed": 108.019997,
+          "hidden_wounded": 87.790001,
           "round": 139
         },
         {
@@ -1043,6 +1071,8 @@
               "wounded": 65.480003
             }
           ],
+          "hidden_killed": 104.150002,
+          "hidden_wounded": 27.1,
           "round": 24
         }
       ],
@@ -1051,7 +1081,7 @@
       "species": "battles[1].species",
       "started_turn": 127,
       "surprised_attack": true,
-      "surprised_defence": true
+      "surprised_defence": false
     },
     {
       "attacker": "battles[2].attacker",
@@ -1060,6 +1090,10 @@
       "attacker_name": "battles[2].attacker_name",
       "attacker_unit": 157,
       "camp": 36,
+      "camp_faction": 133,
+      "camp_name": "battles[2].camp_name",
+      "camp_x": 53,
+      "camp_y": 64,
       "field_x": 82,
       "field_y": 71,
       "groups": [
@@ -1293,6 +1327,9 @@
         }
       ],
       "has_attacker_faction": false,
+      "has_camp_faction": true,
+      "hidden_killed": 27.49,
+      "hidden_wounded": 90.440002,
       "id": 160,
       "outcome": "battles[2].outcome",
       "round_log": [
@@ -1323,6 +1360,8 @@
               "wounded": 103.370003
             }
           ],
+          "hidden_killed": 98.559998,
+          "hidden_wounded": 105.650002,
           "round": 86
         },
         {
@@ -1352,6 +1391,8 @@
               "wounded": 92.260002
             }
           ],
+          "hidden_killed": 72.540001,
+          "hidden_wounded": 7.61,
           "round": 137
         },
         {
@@ -1381,6 +1422,8 @@
               "wounded": 6.53
             }
           ],
+          "hidden_killed": 90.199997,
+          "hidden_wounded": 61.150002,
           "round": 200
         },
         {
@@ -1410,6 +1453,8 @@
               "wounded": 81.629997
             }
           ],
+          "hidden_killed": 91.989998,
+          "hidden_wounded": 66.32,
           "round": 139
         }
       ],
@@ -1417,8 +1462,8 @@
       "site_kind": "battles[2].site_kind",
       "species": "battles[2].species",
       "started_turn": 188,
-      "surprised_attack": true,
-      "surprised_defence": false
+      "surprised_attack": false,
+      "surprised_defence": true
     },
     {
       "attacker": "battles[3].attacker",
@@ -1427,6 +1472,10 @@
       "attacker_name": "battles[3].attacker_name",
       "attacker_unit": 102,
       "camp": 25,
+      "camp_faction": 108,
+      "camp_name": "battles[3].camp_name",
+      "camp_x": 192,
+      "camp_y": 181,
       "field_x": 157,
       "field_y": 168,
       "groups": [
@@ -1660,6 +1709,9 @@
         }
       ],
       "has_attacker_faction": false,
+      "has_camp_faction": true,
+      "hidden_killed": 57.700001,
+      "hidden_wounded": 58.029999,
       "id": 45,
       "outcome": "battles[3].outcome",
       "round_log": [
@@ -1690,6 +1742,8 @@
               "wounded": 107.279999
             }
           ],
+          "hidden_killed": 22.790001,
+          "hidden_wounded": 71.169998,
           "round": 15
         },
         {
@@ -1719,6 +1773,8 @@
               "wounded": 63.189999
             }
           ],
+          "hidden_killed": 57.470001,
+          "hidden_wounded": 74.339996,
           "round": 156
         },
         {
@@ -1748,6 +1804,8 @@
               "wounded": 29.5
             }
           ],
+          "hidden_killed": 10.94,
+          "hidden_wounded": 6.73,
           "round": 189
         },
         {
@@ -1777,6 +1835,8 @@
               "wounded": 2.76
             }
           ],
+          "hidden_killed": 98.629997,
+          "hidden_wounded": 91.080002,
           "round": 2
         }
       ],
@@ -1784,8 +1844,8 @@
       "site_kind": "battles[3].site_kind",
       "species": "battles[3].species",
       "started_turn": 101,
-      "surprised_attack": true,
-      "surprised_defence": false
+      "surprised_attack": false,
+      "surprised_defence": true
     }
   ],
   "campaign_label": {
@@ -16366,6 +16426,7 @@
       "grievance": 0.000154,
       "guard_strength": 177,
       "has_belief_anchor": false,
+      "has_last_battle": true,
       "heart_bond": 1.43,
       "heart_last_contact_turn": 78,
       "held_stores": [
@@ -16438,8 +16499,8 @@
       "idle_mustered": 70,
       "idle_workers": 54,
       "independence_grievance_threshold": 59.740002,
-      "is_expedition": true,
-      "is_traveling": false,
+      "is_expedition": false,
+      "is_traveling": true,
       "kit_id": "populations[0].kit_id",
       "kit_item_conditions": [
         {
@@ -18686,6 +18747,13 @@
           "workers_needed": 166
         }
       ],
+      "last_battle_heal_turn": 82,
+      "last_battle_id": 199,
+      "last_battle_killed": 83,
+      "last_battle_militia_killed": 97,
+      "last_battle_militia_wounded": 162,
+      "last_battle_turn": 57,
+      "last_battle_wounded": 56,
       "last_emigrated": 197,
       "last_immigrated": 170,
       "leader_kind": 74,
@@ -18916,6 +18984,7 @@
         }
       ],
       "militia": 177,
+      "militia_can_answer": 105,
       "militia_short": 55.889999,
       "militia_skill": 68.410004,
       "militia_skill_tier": "raw",
@@ -21091,6 +21160,7 @@
       "grievance": 0.000053,
       "guard_strength": 196,
       "has_belief_anchor": false,
+      "has_last_battle": true,
       "heart_bond": 22.93,
       "heart_last_contact_turn": 101,
       "held_stores": [
@@ -21163,8 +21233,8 @@
       "idle_mustered": 69,
       "idle_workers": 151,
       "independence_grievance_threshold": 24.59,
-      "is_expedition": true,
-      "is_traveling": false,
+      "is_expedition": false,
+      "is_traveling": true,
       "kit_id": "populations[1].kit_id",
       "kit_item_conditions": [
         {
@@ -23411,6 +23481,13 @@
           "workers_needed": 5
         }
       ],
+      "last_battle_heal_turn": 97,
+      "last_battle_id": 74,
+      "last_battle_killed": 86,
+      "last_battle_militia_killed": 20,
+      "last_battle_militia_wounded": 145,
+      "last_battle_turn": 44,
+      "last_battle_wounded": 63,
       "last_emigrated": 24,
       "last_immigrated": 49,
       "leader_kind": 81,
@@ -23555,6 +23632,7 @@
         }
       ],
       "militia": 70,
+      "militia_can_answer": 172,
       "militia_short": 32.049999,
       "militia_skill": 83.43,
       "militia_skill_tier": "raw",
@@ -25751,6 +25829,7 @@
       "grievance": 0.00018,
       "guard_strength": 87,
       "has_belief_anchor": true,
+      "has_last_battle": false,
       "heart_bond": 70.870003,
       "heart_last_contact_turn": 24,
       "held_stores": [
@@ -25824,7 +25903,7 @@
       "idle_workers": 68,
       "independence_grievance_threshold": 50.919998,
       "is_expedition": false,
-      "is_traveling": false,
+      "is_traveling": true,
       "kit_id": "populations[2].kit_id",
       "kit_item_conditions": [
         {
@@ -28071,6 +28150,13 @@
           "workers_needed": 40
         }
       ],
+      "last_battle_heal_turn": 92,
+      "last_battle_id": 169,
+      "last_battle_killed": 129,
+      "last_battle_militia_killed": 59,
+      "last_battle_militia_wounded": 184,
+      "last_battle_turn": 43,
+      "last_battle_wounded": 18,
       "last_emigrated": 111,
       "last_immigrated": 128,
       "leader_kind": 200,
@@ -28301,6 +28387,7 @@
         }
       ],
       "militia": 31,
+      "militia_can_answer": 3,
       "militia_short": 57.619999,
       "militia_skill": 109.279999,
       "militia_skill_tier": "raw",
@@ -30476,6 +30563,7 @@
       "grievance": 0.000047,
       "guard_strength": 98,
       "has_belief_anchor": false,
+      "has_last_battle": true,
       "heart_bond": 95.129997,
       "heart_last_contact_turn": 191,
       "held_stores": [
@@ -30549,7 +30637,7 @@
       "idle_workers": 61,
       "independence_grievance_threshold": 50.02,
       "is_expedition": true,
-      "is_traveling": true,
+      "is_traveling": false,
       "kit_id": "populations[3].kit_id",
       "kit_item_conditions": [
         {
@@ -32796,6 +32884,13 @@
           "workers_needed": 31
         }
       ],
+      "last_battle_heal_turn": 91,
+      "last_battle_id": 92,
+      "last_battle_killed": 116,
+      "last_battle_militia_killed": 38,
+      "last_battle_militia_wounded": 71,
+      "last_battle_turn": 142,
+      "last_battle_wounded": 129,
       "last_emigrated": 82,
       "last_immigrated": 135,
       "leader_kind": 199,
@@ -32940,6 +33035,7 @@
         }
       ],
       "militia": 164,
+      "militia_can_answer": 94,
       "militia_short": 48.41,
       "militia_skill": 33.32,
       "militia_skill_tier": "raw",

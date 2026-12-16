@@ -28,6 +28,8 @@ signal roster_occupant_selected(kind: String, id: Variant)
 ## An OWN unit's row was chosen (or auto-picked): the HUD opens the order of battle on it. The payload is the
 ## `ArmyTree.armies_on_tile` row; the unit to open is its `id` (the lowest unit above all of mine on the hex).
 signal army_unit_requested(row: Dictionary)
+## A "Battle this turn" row was chosen: open that battle's panel (`{id, title}`), and the map's ring re-anchors on it.
+signal battle_requested(id: int)
 
 # --- Collaborators handed in by HudLayer ---
 var _tile_panel: PanelCard = null
@@ -46,6 +48,8 @@ var _tile_chip_slots: Array = []
 var _sighted_cache: Array = []
 var _units_provider: Callable = Callable()
 var _subject_row_keys: Array = []
+## The battles held on a hex: `Callable(x, y) -> [{id, title}]` (`BattleController.battles_on_tile`), set by the HUD.
+var _battles_provider: Callable = Callable()
 
 func _init(tile_panel: PanelCard, tile_chips: HFlowContainer, subject_list: VBoxContainer,
 		selection: HudSelectionState, band_labor: HudBandLaborState) -> void:
@@ -309,6 +313,28 @@ func tile_contents_unseen(tile_info: Dictionary) -> bool:
 func set_units_provider(provider: Callable) -> void:
 	_units_provider = provider
 
+func set_battles_provider(provider: Callable) -> void:
+	_battles_provider = provider
+
+## The battles held on the selected hex, in the ring's order (id order): `[{id, title}]`.
+func battles_here() -> Array:
+	if not _battles_provider.is_valid() or _selection.tile_info().is_empty():
+		return []
+	var tile := _selected_tile_coords()
+	return _battles_provider.call(tile.x, tile.y)
+
+## A battle row was chosen: the HUD side, then the map's select-then-cycle re-anchors on it and the panel opens.
+func _on_battle_row_pressed(row: Dictionary) -> void:
+	apply_battle_row(row)
+	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_BATTLE, int(row["id"]))
+	emit_signal("battle_requested", int(row["id"]))
+	emit_signal("subject_changed")
+
+## The HUD half of choosing a battle row, with no echo to the map (the map-originated path calls this directly).
+func apply_battle_row(row: Dictionary) -> void:
+	_selection.note_choice_tile(_selected_tile_coords())
+	_selection.select_battle(row.duplicate(true))
+
 ## The army rows on the selected hex: one for my people (all my placed units there) and one per other people sighted.
 func armies_here() -> Array:
 	if not _units_provider.is_valid() or _selection.tile_info().is_empty():
@@ -418,7 +444,8 @@ func _selected_tile_coords() -> Vector2i:
 ## selection — see `_on_land_row_selected`. The auto-pick emits ONLY `roster_occupant_selected` (never
 ## `subject_changed`): it runs mid-`render`, so the list/drawer are already about to be drawn.
 func _resolve_auto_selected_subject() -> void:
-	if not _selection.unit().is_empty() or not _selection.herd().is_empty() or _selection.has_army():
+	if not _selection.unit().is_empty() or not _selection.herd().is_empty() or _selection.has_army() \
+			or _selection.has_battle():
 		return
 	# THE DEFAULT ONLY APPLIES WHERE THE PLAYER HAS NOT ALREADY CHOSEN. Both occupant dicts are
 	# empty either because this is a fresh hex (auto-select) or because the player picked the LAND
@@ -500,6 +527,15 @@ func _subject_row_descriptors() -> Array:
 			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(army_row)
 		rows.append({"key": ["army", army_row["key"], army_row["id"], lit, army_row["name"],
 			HudArmyVocab.row_count_text(army_row), army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
+	# One row per battle held on the hex, between the armies and the wildlife: the ring's order.
+	var battles := battles_here()
+	if not battles.is_empty():
+		rows.append({"key": ["header", "battles"], "kind": "header", "title": HudSelectionVocab.BATTLES_HEADER,
+			"count": battles.size()})
+	for battle_row in battles:
+		var battle_lit: bool = _selection.has_battle() and int(_selection.battle().get("id", 0)) == int(battle_row["id"])
+		rows.append({"key": ["battle", int(battle_row["id"]), String(battle_row["title"]), battle_lit], "kind": "battle",
+			"data": battle_row, "lit": battle_lit})
 	if not _selection.roster_herds().is_empty():
 		rows.append({"key": ["header", "wildlife"], "kind": "header",
 			"title": "Wildlife", "count": _selection.roster_herds().size()})
@@ -525,6 +561,8 @@ func _build_subject_row(descriptor: Dictionary) -> Control:
 			return _build_herd_row(descriptor["data"])
 		"army":
 			return _build_army_row(descriptor["data"], bool(descriptor["lit"]))
+		"battle":
+			return _build_battle_row(descriptor["data"], bool(descriptor["lit"]))
 		_:
 			return HudWidgets.alloc_hint_label(HudConst.OCCUPANTS_UNSEEN_OTHERS_HINT)
 
@@ -759,6 +797,20 @@ func _army_count_label(text: String) -> Label:
 	label.clip_text = false
 	label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	return label
+
+## One "Battle this turn" row: the battle's title and the link that opens its results panel.
+func _build_battle_row(row_data: Dictionary, lit: bool) -> Button:
+	var button := _make_roster_button(lit)
+	button.set_meta(HudSelectionVocab.BATTLE_ROW_ID_META, int(row_data["id"]))
+	button.tooltip_text = HudSelectionVocab.BATTLE_ROW_TOOLTIP
+	var row := _make_roster_row(lit, HudStyle.DANGER)
+	row.add_child(_row_icon(null, HudSelectionVocab.BATTLE_ROW_GLYPH, lit))
+	row.add_child(_army_name_label(String(row_data["title"]), lit))
+	row.add_child(_army_count_label(HudStageVocab.REOPEN_LABEL))
+	button.add_child(row)
+	var captured: Dictionary = row_data
+	button.pressed.connect(func() -> void: _on_battle_row_pressed(captured))
+	return button
 
 func _roster_group_header(title: String, count: int) -> Label:
 	var label := Label.new()

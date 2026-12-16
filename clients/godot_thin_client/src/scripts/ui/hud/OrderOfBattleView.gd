@@ -33,6 +33,8 @@ signal chooser_confirmed
 signal chooser_cancelled
 signal station_requested
 signal station_band_picked(band_id: int)
+signal help_station_requested
+signal help_left
 
 var _chart: ArmyChart = null
 var _detail_scroll: ScrollContainer = null
@@ -40,6 +42,10 @@ var _detail_host: VBoxContainer = null
 var _detail: ArmyDetailColumn = null
 var _top_bar: HBoxContainer = null
 var _top_holder: Control = null
+var _help_holder: VBoxContainer = null
+var _card_column: VBoxContainer = null
+var _margin: MarginContainer = null
+var _card: PanelContainer = null
 
 func _ready() -> void:
 	name = HudArmyVocab.VIEW_NAME
@@ -52,11 +58,11 @@ func _ready() -> void:
 	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(scrim)
 	var margin := MarginContainer.new()
+	_margin = margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, HudArmyVocab.VIEW_MARGIN)
 	add_child(margin)
+	resized.connect(_fit_width)
 	var card := PanelContainer.new()
 	card.name = HudArmyVocab.VIEW_CARD_NAME
 	var style := HudStyle.card_stylebox()
@@ -65,7 +71,9 @@ func _ready() -> void:
 	style.set_content_margin_all(0.0)
 	card.add_theme_stylebox_override("panel", style)
 	card.clip_contents = true
+	_card = card
 	margin.add_child(card)
+	_fit_width()
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	card.add_child(column)
@@ -76,6 +84,7 @@ func _ready() -> void:
 	_top_holder.add_theme_constant_override("margin_top", HudArmyVocab.VIEW_TOPBAR_PADDING_V)
 	_top_holder.add_theme_constant_override("margin_bottom", HudArmyVocab.VIEW_TOPBAR_PADDING_V)
 	column.add_child(_top_holder)
+	_card_column = column
 	column.add_child(_rule())
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -107,6 +116,21 @@ func _ready() -> void:
 	_detail_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_child(_detail_host)
 
+## The card's width at a viewport this wide: the whole width less the margins, never more than `VIEW_MAX_WIDTH`.
+static func card_width_for(viewport_width: float) -> float:
+	return minf(viewport_width - 2.0 * float(HudArmyVocab.VIEW_MARGIN), HudArmyVocab.VIEW_MAX_WIDTH)
+
+## Sets the side margins so the card is `card_width_for` wide and centred. Top and bottom keep `VIEW_MARGIN`.
+func _fit_width() -> void:
+	var side := maxi(int((size.x - card_width_for(size.x)) * 0.5), HudArmyVocab.VIEW_MARGIN)
+	for edge in ["left", "right"]:
+		_margin.add_theme_constant_override("margin_" + edge, side)
+	for edge in ["top", "bottom"]:
+		_margin.add_theme_constant_override("margin_" + edge, HudArmyVocab.VIEW_MARGIN)
+
+func card() -> Control:
+	return _card
+
 func _rule() -> Control:
 	var rule := Panel.new()
 	rule.custom_minimum_size = Vector2(0.0, HudBattleVocab.CARD_RULE_THICKNESS)
@@ -126,6 +150,7 @@ func top_bar() -> Control:
 ## `renaming`, `draft`, `leader_open`.
 func render(model: Dictionary) -> void:
 	_render_top_bar(model)
+	_render_help_banner(model)
 	_chart.set_model(model)
 	_render_detail(model)
 
@@ -230,6 +255,92 @@ func _text(text: String, ink: Color, font_size: int) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", ink)
 	return label
+
+# ---- help mode's banner -----------------------------------------------------------------------------------------
+
+## `Call for help · <camp>` over the chart, with the answer button and a ✕ that leaves help mode. **A VIEW STATE ONLY**: the
+## holder exists only while help mode is on, and is freed the moment it ends, so a normal open carries no help node.
+func _render_help_banner(model: Dictionary) -> void:
+	var help: Dictionary = model.get("help", {})
+	if help.is_empty():
+		if _help_holder != null:
+			_card_column.remove_child(_help_holder)
+			_help_holder.queue_free()
+			_help_holder = null
+		return
+	if _help_holder == null:
+		_help_holder = VBoxContainer.new()
+		_help_holder.add_theme_constant_override("separation", 0)
+		_card_column.add_child(_help_holder)
+		_card_column.move_child(_help_holder, _top_holder.get_index() + 1)
+	for child in _help_holder.get_children():
+		_help_holder.remove_child(child)
+		child.queue_free()
+	var frame := PanelContainer.new()
+	frame.name = HudArmyVocab.HELP_BANNER_NAME
+	var style := HudStyle.chip_stylebox(HudStyle.WARN.darkened(0.6))
+	style.set_content_margin(SIDE_LEFT, HudArmyVocab.HELP_BANNER_PADDING_H)
+	style.set_content_margin(SIDE_RIGHT, HudArmyVocab.HELP_BANNER_PADDING_H)
+	style.set_content_margin(SIDE_TOP, HudArmyVocab.HELP_BANNER_PADDING_V)
+	style.set_content_margin(SIDE_BOTTOM, HudArmyVocab.HELP_BANNER_PADDING_V)
+	style.set_corner_radius_all(0)
+	frame.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudArmyVocab.HELP_ROW_SEPARATION)
+	frame.add_child(row)
+	var text := _text(HudArmyVocab.HELP_BANNER_FORMAT % String(help.get(HudArmyVocab.HELP_CAMP_KEY, "")),
+		HudStyle.INK, HudArmyVocab.NAME_FONT_SIZE)
+	text.name = HudArmyVocab.HELP_BANNER_TEXT_NAME
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	var line := ArmyStation.help_line(model.get("units", []), int(model.get("selected", HudArmyVocab.NO_UNIT)),
+		int(help.get(HudArmyVocab.HELP_BAND_KEY, 0)), model.get("bands", {}), model.get("station_walks", []),
+		int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))
+	row.add_child(_build_answer(line))
+	var leave := _button(HudArmyVocab.HELP_LEAVE_NAME, HudArmyVocab.HELP_LEAVE_TEXT, "ghost", HudArmyVocab.HELP_LEAVE_TOOLTIP)
+	leave.pressed.connect(func() -> void: help_left.emit())
+	row.add_child(leave)
+	_help_holder.add_child(frame)
+
+## The banner's answer: the filled button with the range line under it (`3 turns` / `2–5 turns`, green when every leaf is
+## before the army, else amber; absent when the unit cannot go or is answered).
+func _build_answer(line: Dictionary) -> Control:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_child(_build_answer_button(line))
+	var range_line := String(line.get("range", ""))
+	if range_line != "":
+		var label := _text(range_line, HudStyle.HEALTHY if bool(line["before"]) else HudStyle.WARN, HudArmyVocab.NAME_FONT_SIZE)
+		label.name = HudArmyVocab.HELP_RANGE_NAME
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(label)
+	return column
+
+## Text only, in the header buttons' own face and padding (`HudStyle.apply_button`), with the fill recoloured: green when the
+## unit gets there before the army, amber after, a muted green with light ink once answered, grey when it cannot go.
+func _build_answer_button(line: Dictionary) -> Button:
+	var answered := bool(line["answered"])
+	var can_go := bool(line["can_station"])
+	var fill := HudStyle.HEALTHY if (answered or (can_go and bool(line["before"]))) else HudStyle.WARN
+	var ink := HudStyle.GROUND
+	if answered:
+		fill = HudStyle.HEALTHY.darkened(HudArmyVocab.HELP_ANSWERED_DARKEN)
+		ink = HudStyle.INK
+	elif not can_go:
+		fill = HudStyle.PANEL_SOLID.lightened(HudArmyVocab.HELP_DISABLED_LIGHTEN)
+		ink = HudStyle.INK_FAINT
+	var go := _button(HudArmyVocab.HELP_ANSWER_NAME,
+		HudArmyVocab.HELP_ANSWERED_TEXT if answered else HudArmyVocab.HELP_ANSWER_TEXT, "primary", String(line["text"]))
+	go.disabled = not can_go
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box := go.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		box.bg_color = fill
+		go.add_theme_stylebox_override(state, box)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		go.add_theme_color_override(key, ink)
+	go.pressed.connect(func() -> void: help_station_requested.emit())
+	return go
 
 # ---- the detail column ----------------------------------------------------------------------------------------------
 
