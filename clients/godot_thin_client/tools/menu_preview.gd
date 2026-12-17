@@ -20,6 +20,11 @@ const TextEntryFocus := preload("res://src/scripts/TextEntryFocus.gd")
 ## The real landing scene, for the title-state frame: painting, veil and quote only exist there.
 const LANDING_SCREEN := preload("res://src/ui/LandingScreen.tscn")
 const OUT_DIR := "res://ui_preview_out"
+## Window shapes (width/height) the title frame is also rendered at, 32:9 and 21:9.
+const ULTRAWIDE_SHAPES := [
+	{"aspect": 32.0 / 9.0, "frame": "menu_landing_title_32x9"},
+	{"aspect": 21.0 / 9.0, "frame": "menu_landing_title_21x9"},
+]
 
 # Window the shell renders into.
 const PREVIEW_SIZE := Vector2i(1500, 900)
@@ -312,6 +317,14 @@ func _run_landing_title_state() -> void:
 	if landing_shell._pane_panel.visible:
 		_fail("title state: a pane card is up with no pane open")
 	await _save("menu_landing_title")
+	# Ultrawide windows: the painting must keep its full height (star and fire) instead of being cover-
+	# cropped. The window is only PREVIEW_SIZE, so the SHAPES are forced (width kept, height shrunk).
+	for shape in ULTRAWIDE_SHAPES:
+		landing.size = Vector2(PREVIEW_SIZE.x, PREVIEW_SIZE.x / float(shape["aspect"]))
+		await _settle()
+		await _save(String(shape["frame"]))
+	landing.size = Vector2(PREVIEW_SIZE)
+	await _settle()
 	landing_shell._activate_item(NEW_GAME_PANE_ID)
 	await _settle()
 	if quote.visible:
