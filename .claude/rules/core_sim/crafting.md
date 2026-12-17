@@ -494,7 +494,7 @@ drift, and a tool that lasts 25 items ends up teaching a craft in 30. Pinned by
 items finished and asserts *both* charges equal that count.
 
 **The dial is `intensification_ladder.json`'s `knowledge.craft_lesson_per_item` (4.0 **practice
-units** per item, against that craft's own `knowledge.lesson_costs` entry of 20 → 5 items per craft),
+units** per item, against that craft's own `knowledge.lesson_costs` entry of 40 → 10 items per craft),
 a SIBLING of `learn_rate` rather than a reading of it.** A ladder lesson is charged per turn worked
 and scaled by the crew's floor; a craft lesson is charged per item, and there is no floor to scale it
 by and no turn to charge it on. It lives on the ladder rather than in `recipes.json` so that **every
@@ -510,8 +510,8 @@ there in slice 4.
 >
 > **It moved with the currency rather than being left alone.** It was `lesson_per_crafted_item` `0.2`
 > — a fraction of a normalized threshold — and leaving it that way while its sibling became a *cost*
-> is precisely the drift the slice-4 consolidation existed to prevent. `4.0 / 20` is the same 5 items:
-> the crafts' pacing did not move. **`crafting::CRAFTS_WITH_A_DISCOVERY` is what makes the pricing
+> is precisely the drift the slice-4 consolidation existed to prevent. `4.0 / 40` is 10 items:
+> a craft is that many items now. **`crafting::CRAFTS_WITH_A_DISCOVERY` is what makes the pricing
 > exhaustive** — `LadderConfig::validate` walks it and refuses to load a ladder that leaves a craft
 > unpriced, because a defaulted cost is a pace nobody chose.
 
@@ -847,8 +847,8 @@ no kit (`start_stock_fraction` 0.0) and every early item goes through the 0.5-ra
 hands work a `work: 8` sled off in two turns bare-handed (4 × 2.0 × 0.5 = 4 a turn), against ~3.3
 turns of banked hide. Bone and hide amounts are sized to the object against what an animal yields (a
 Red Deer, body_mass 15, gives 0.03 bone and 0.21 hide: a spear point is 0.1 bone, ~3 deers' worth);
-fibre is sized against what a bare gatherer earns (~0.03 a turn), so the basket costs 2. **A craft is ~5 items** (the ladder's
-`craft_lesson_per_item` against that craft's `lesson_costs` entry), so ~25–40 turns of deliberate
+fibre is sized against what a bare gatherer earns (~0.03 a turn), so the basket costs 2. **A craft is ~10 items** (the ladder's
+`craft_lesson_per_item` against that craft's `lesson_costs` entry), so ~50–80 turns of deliberate
 work — the same order as one rung of the
 intensification ladder — and the tool it unlocks is a further ~28-turn investment (a tanning frame is
 2 wood + 3 fibre + 0.1 bone) that then pays back over the 25 items it lasts.
@@ -1133,7 +1133,7 @@ and a turns conversion would need a forecast of what the band is about to do.
 > already *is* the thing being counted (a kill is a kill).
 >
 > **The free win this pays out:** because the charge is per work unit, **a bigger job eats more
-> gear with no per-improvement authoring** — a 75-unit Sow burns 1.5× what a 50-unit Cultivate does,
+> gear with no per-improvement authoring** — a 90-unit Sow burns 1.8× what a 50-unit Cultivate does,
 > and a Steppe Runner's 250-unit `Tame` 5× a rabbit's.
 >
 > **So the gauge is accurate under one usage assumption, not unconditionally** — a band splitting its

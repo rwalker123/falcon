@@ -1093,7 +1093,7 @@
           "min": 1,
           "max": 100,
           "step": 1,
-          "default": 20,
+          "default": 80,
           "unit": "practice",
           "hint": "Practice a people needs to learn Messengers. Low: learned almost at once. High: a long wait."
         }

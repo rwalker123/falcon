@@ -146,6 +146,57 @@ fn published_countdown(app: &mut App, id: &str) -> (bool, u32) {
     (row.hasNeglectGrace(), row.neglectGraceRemaining())
 }
 
+/// **The published `upkeepNeglected`, off the ENCODED buffer.**
+fn published_neglected(app: &mut App, id: &str) -> bool {
+    use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+    app.world.run_system_once(recapture_snapshot_in_place);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("valid envelope");
+    envelope
+        .payload_as_snapshot()
+        .expect("a snapshot")
+        .subsistence()
+        .and_then(|section| section.herds())
+        .expect("the herd list")
+        .iter()
+        .find(|herd| herd.id().unwrap_or_default() == id)
+        .expect("the owned fixture herd is on the wire")
+        .upkeepNeglected()
+}
+
+/// Whole animals in the fixture herd.
+fn head_count(app: &App, id: &str) -> f32 {
+    let registry = app.world.resource::<HerdRegistry>();
+    let herd = registry.find(id).expect("the fixture herd");
+    herd.biomass / herd.body_mass
+}
+
+fn neglect_turns(app: &App, id: &str) -> u16 {
+    app.world
+        .resource::<HerdRegistry>()
+        .find(id)
+        .expect("the fixture herd")
+        .neglect_turns
+}
+
+fn predicate(app: &App, id: &str) -> bool {
+    let fauna = app.world.resource::<FaunaConfigHandle>().get();
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let registry = app.world.resource::<HerdRegistry>();
+    core_sim::herd_is_neglected_now(
+        registry.find(id).expect("the fixture herd"),
+        &fauna,
+        &ladder,
+    )
+}
+
 fn live_biomass(app: &App, id: &str) -> f32 {
     app.world
         .resource::<HerdRegistry>()
@@ -231,4 +282,46 @@ fn an_unkept_herd_counts_down_to_the_turn_it_sheds() {
         first_shed, first_zero,
         "and that is the turn animals actually leave — the wire cannot drift from the gate"
     );
+}
+
+/// Animals left uncontained by a sub-quantum shortfall - under the sim's one-whole-animal gate.
+const SUB_QUANTUM_OVERAGE: f32 = 0.5;
+
+/// Animals left uncontained by a shortfall that clears the gate (`MIN_ESCAPE_ANIMALS` is 1.0).
+const WHOLE_ANIMAL_OVERAGE: f32 = 1.5;
+
+/// **A SHORTFALL THAT LEAVES LESS THAN ONE ANIMAL UNCONTAINED IS NOT NEGLECT, ON THE WIRE OR IN THE COUNTER.**
+///
+/// The client used to alert "under-kept ... sheds in N turns" on any positive shortfall while the sim
+/// reset the counter on every such turn. `upkeepNeglected` is the counter's own predicate: pinned here
+/// at 0.5 animals (false, counter stays 0) and at 1.5 animals (true, counter becomes 1), through the
+/// real `advance_husbandry` and the encoded buffer.
+#[test]
+fn upkeep_neglected_is_the_predicate_the_counter_advances_on() {
+    for (overage, neglected, counter) in [
+        (SUB_QUANTUM_OVERAGE, false, 0u16),
+        (WHOLE_ANIMAL_OVERAGE, true, 1u16),
+    ] {
+        let (mut app, id) = world_with_a_kept_pastoral_herd();
+        let fraction = 1.0 - overage / head_count(&app, &id);
+        seat_keeping(&mut app, &id, fraction);
+
+        assert_eq!(
+            predicate(&app, &id),
+            neglected,
+            "predicate at {overage} animals"
+        );
+        assert_eq!(
+            published_neglected(&mut app, &id),
+            neglected,
+            "the wire flag at {overage} animals"
+        );
+
+        app.world.run_system_once(advance_husbandry);
+        assert_eq!(
+            neglect_turns(&app, &id),
+            counter,
+            "the counter after a turn at {overage} animals"
+        );
+    }
 }

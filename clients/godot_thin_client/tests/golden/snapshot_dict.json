@@ -5950,6 +5950,7 @@
           "material_id": "forage_patches[0].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 74,
       "upkeep_shortfall": 85.980003,
       "upkeep_supplied": 28.360001,
@@ -6929,6 +6930,7 @@
           "material_id": "forage_patches[1].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 89,
       "upkeep_shortfall": 34.380001,
       "upkeep_supplied": 37.41,
@@ -7908,6 +7910,7 @@
           "material_id": "forage_patches[2].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 92,
       "upkeep_shortfall": 101.790001,
       "upkeep_supplied": 78.580002,
@@ -7923,7 +7926,7 @@
           "required": 95.160004
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 48,
       "upkeep_workers_needed": 133,
       "x": 2,
@@ -8887,6 +8890,7 @@
           "material_id": "forage_patches[3].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 19,
       "upkeep_shortfall": 99.82,
       "upkeep_supplied": 108.919998,
@@ -8902,7 +8906,7 @@
           "required": 87.709999
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 89,
       "upkeep_workers_needed": 42,
       "x": 3,
@@ -9751,6 +9755,7 @@
           "material_id": "herds[0].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 13,
       "upkeep_shortfall": 10.37,
       "upkeep_supplied": 24.889999,
@@ -9766,7 +9771,7 @@
           "required": 91.910004
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 111,
       "upkeep_workers_needed": 156,
       "x": 0,
@@ -10233,6 +10238,7 @@
           "material_id": "herds[1].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": true,
       "upkeep_next_worker_turn": 134,
       "upkeep_shortfall": 8.97,
       "upkeep_supplied": 47.07,
@@ -10248,7 +10254,7 @@
           "required": 39.720001
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_at_completion": 102,
       "upkeep_workers_needed": 119,
       "x": 1,
@@ -10715,6 +10721,7 @@
           "material_id": "herds[2].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 175,
       "upkeep_shortfall": 75.959999,
       "upkeep_supplied": 46.810001,
@@ -10730,7 +10737,7 @@
           "required": 93.360001
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 37,
       "upkeep_workers_needed": 134,
       "x": 2,
@@ -11197,6 +11204,7 @@
           "material_id": "herds[3].upkeep_material_supplied[3].material_id"
         }
       ],
+      "upkeep_neglected": false,
       "upkeep_next_worker_turn": 8,
       "upkeep_shortfall": 65.800003,
       "upkeep_supplied": 62.220001,
@@ -11212,7 +11220,7 @@
           "required": 14.3
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_at_completion": 180,
       "upkeep_workers_needed": 153,
       "x": 3,

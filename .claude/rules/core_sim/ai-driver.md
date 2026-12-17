@@ -483,7 +483,7 @@ crew the first cultivate would be dealt), one hoe each; materials = `HOE_RECIPE_
 (`recipes.json` → `hoes`); and a `Resource::Craft { item: "hoes", start_tick }` for that many,
 where the turn cultivation is expected known is `CULTIVATION_LESSON_COST / (LADDER_LEARN_RATE ×
 the patch sites the shape works)` turns from now (`intensification_ladder.json`:
-`lesson_costs.cultivation` 20, `learn_rate` 1.0 per worked source per turn) and the crafter
+`lesson_costs.cultivation` 40, `learn_rate` 1.0 per worked source per turn) and the crafter
 starts `hoes × HOE_RECIPE_WORK (5) / (HOE_CRAFT_CREW (1) × CRAFT_PROGRESS_PER_WORKER_TURN (2.0)
 × BARE_HAND_CRAFT_RATE (0.5, bone's `hand_working.rate` — the hoes read bone's `density`, so
 bone is the bench material))` turns before that, never before now. All three at

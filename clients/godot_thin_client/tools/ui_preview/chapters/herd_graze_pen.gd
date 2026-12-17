@@ -134,6 +134,7 @@ func _mid_tame_herd_fixture() -> Dictionary:
 	fixture["upkeep_demand"] = float(MID_TAME_UPKEEP_DEMAND)
 	fixture["upkeep_supplied"] = float(MID_TAME_UPKEEP_DEMAND)
 	fixture["upkeep_shortfall"] = 0.0
+	fixture["upkeep_neglected"] = false
 	return fixture
 
 ## `supplied_by` for a herd the pool covers in full — a sentinel above any demand this chapter
@@ -160,6 +161,7 @@ func _set_keeper_upkeep(fixture: Dictionary, wanted: int, supplied_by: int) -> v
 	fixture["upkeep_demand"] = float(wanted)
 	fixture["upkeep_supplied"] = float(mini(supplied_by, wanted))
 	fixture["upkeep_shortfall"] = float(maxi(wanted - supplied_by, 0))
+	fixture["upkeep_neglected"] = fixture["upkeep_shortfall"] > 0.0
 
 ## A PREDATOR (Predators Phase 1a): a Grey Wolf Pack — big, wild-ceiling, carnivore. `prey_sense_radius`
 ## 4 (`> 0`) is BOTH the "this is a predator" signal AND the map ring radius, so the drawer must read
@@ -790,6 +792,7 @@ func run(harness) -> void:
 	var unpaid_tame := _mid_tame_herd_fixture()
 	unpaid_tame["upkeep_supplied"] = 0.0
 	unpaid_tame["upkeep_shortfall"] = float(MID_TAME_UPKEEP_DEMAND)
+	unpaid_tame["upkeep_neglected"] = true
 	unpaid_tame["build_turns_remaining"] = SourceForecast.BUILD_TURNS_HOLDS
 	var unpaid_lines := DetailFormat.herd_summary_lines(
 		unpaid_tame, h._hud._band_labor.world_herds())

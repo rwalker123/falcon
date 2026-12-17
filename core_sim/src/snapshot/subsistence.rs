@@ -1227,6 +1227,10 @@ pub(crate) fn herd_snapshot_entries(inputs: HerdSnapshotInputs<'_>) -> Vec<HerdT
                 // the pair reads "nothing at risk" rather than a zero that means "shedding now".
                 has_neglect_grace: neglect_grace.is_some(),
                 neglect_grace_remaining: neglect_grace.unwrap_or(NO_NEGLECT_REMAINING),
+                // **The sim's own verdict** — the predicate `advance_husbandry` advances
+                // `neglect_turns` on, so a client alert never re-derives it from the shortfall.
+                upkeep_neglected: herd
+                    .is_some_and(|herd| crate::fauna::herd_is_neglected_now(herd, fauna, ladder)),
                 // **The kit this quarry wants** — what the compose sheet opens on and what
                 // `assign_labor … hunt <herd> <n>` resolves with no `kit` token. Off the single
                 // `quoted` resolution above, so it names the kit the row's own tiers came from.
@@ -2267,6 +2271,14 @@ pub(crate) fn snapshot_forage_patches(
             // patch, which is most of them.
             has_neglect_grace: neglect_grace.is_some(),
             neglect_grace_remaining: neglect_grace.unwrap_or(NO_NEGLECT_REMAINING),
+            // **The sim's own verdict** — the `short` test `advance_cultivation` advances
+            // `neglect_turns` on.
+            upkeep_neglected: crate::forage::patch_is_neglected_now(
+                patch,
+                ladder,
+                tile_capacity,
+                forage,
+            ),
             // **What is growing here — as this PATCH has it** (#433). The tile names the
             // plants (§2, per-tile realization §10) and the patch's rung then says how much of
             // each: a tended patch's basket visibly collapses toward its crop and a Field

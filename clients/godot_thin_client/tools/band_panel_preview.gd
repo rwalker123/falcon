@@ -3752,6 +3752,7 @@ func _keeping_pool_patch_fixtures() -> Array:
 		"upkeep_demand": KEEPING_POOL_PATCH_DEMAND,
 		"upkeep_supplied": KEEPING_POOL_PATCH_SUPPLIED,
 		"upkeep_shortfall": KEEPING_POOL_PATCH_DEMAND - KEEPING_POOL_PATCH_SUPPLIED,
+		"upkeep_neglected": true,
 		"upkeep_workers_needed": int(KEEPING_POOL_PATCH_DEMAND),
 		"has_neglect_grace": true, "neglect_grace_remaining": 2,
 		# `band_panel_pools_wide` is that state on the 300px horizontal dock.
@@ -3835,6 +3836,7 @@ func _unbuilt_work_herd_fixtures() -> Array:
 		"upkeep_demand": UNBUILT_WORK_UPKEEP_DEMAND,
 		"upkeep_supplied": 0.0,
 		"upkeep_shortfall": UNBUILT_WORK_UPKEEP_DEMAND,
+		"upkeep_neglected": true,
 		# **THE MINIMUM VIABLE BUILD CREW, published mid-build like the demand beside it** — the same
 		# `ceil(demand / PER_WORKER_OUTPUT)`, wearing a different noun. Left at the wire's old `0` this
 		# fixture would stage a source the shipped sim cannot produce, and would let a client that
@@ -13439,6 +13441,7 @@ func _set_keeper_demand(fixture: Dictionary, wanted: int, supplied: int = -1) ->
 	fixture["upkeep_demand"] = float(wanted)
 	fixture["upkeep_supplied"] = float(paid)
 	fixture["upkeep_shortfall"] = float(wanted - paid)
+	fixture["upkeep_neglected"] = wanted > paid
 
 ## Walk everything reachable from `subject` and check the pair on every dict that carries either half.
 ## Deliberately a SCAN and not a per-fixture assertion: a guard you have to remember to call for each
@@ -16159,6 +16162,7 @@ func _roster_road_row(tile: Vector2i, rung: String, keeper: int, kept: bool,
 		"upkeep_demand": ROSTER_ROAD_DEMAND if shortfall > 0.0 else 0.0,
 		"upkeep_supplied": ROSTER_ROAD_DEMAND - shortfall if shortfall > 0.0 else 0.0,
 		"upkeep_shortfall": shortfall,
+		"upkeep_neglected": shortfall > 0.0,
 		"upkeep_workers_needed": 1,
 		"has_neglect_grace": shortfall > 0.0, "neglect_grace_remaining": 2,
 		"grants_sight": false, "friction_multiplier": 0.85, "holds_link_to_tiles": 6,
@@ -16678,6 +16682,7 @@ func _walked_away_workings_row() -> Dictionary:
 	row["upkeep_demand"] = WALKED_AWAY_DEMAND
 	row["upkeep_supplied"] = WALKED_AWAY_SUPPLIED
 	row["upkeep_shortfall"] = WALKED_AWAY_SHORTFALL
+	row["upkeep_neglected"] = true
 	row["upkeep_workers_needed"] = WALKED_AWAY_KEEPERS
 	row["has_neglect_grace"] = true
 	row["neglect_grace_remaining"] = WALKED_AWAY_GRACE
@@ -19396,6 +19401,7 @@ func _sections_tended_patch(tile: Vector2i, supplied: float, tools_short: bool) 
 		"upkeep_demand": SECTIONS_KEEP_DEMAND,
 		"upkeep_supplied": supplied,
 		"upkeep_shortfall": maxf(SECTIONS_KEEP_DEMAND - supplied, 0.0),
+		"upkeep_neglected": supplied < SECTIONS_KEEP_DEMAND,
 		"upkeep_hands": SECTIONS_KEEP_HANDS,
 		"upkeep_workers_needed": SECTIONS_KEEP_WORKERS,
 		"upkeep_next_worker_turn": SECTIONS_NEXT_WORKER_TURN,

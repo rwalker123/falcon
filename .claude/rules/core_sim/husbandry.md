@@ -665,6 +665,14 @@ there is any pen progress, `animal:pastoral` for any other managed herd.
   the counter (`0` = shedding now), published through the same `herd_keeping_rung` seam the shed gates
   on, so the wire cannot count down against a rung the sim is not applying. See the plant twin in
   `cultivation.md`.
+- **`HerdTelemetryState.upkeepNeglected` IS THE COUNTER'S OWN VERDICT.** `fauna::herd_is_neglected_now`
+  is `herd_is_neglected(uncontained_overage(..))`, the predicate `advance_husbandry` bumps
+  `neglect_turns` on, so a herd short by under one whole animal reads `false` even though
+  `upkeepShortfall` is non-zero. A client alert gates on this bool (with `hasNeglectGrace` read
+  first), never on `upkeepShortfall`, which is a second authority that disagrees below the
+  whole-animal gate. It is read at snapshot time from the bill the labor arm stamped for the NEXT
+  Logistics pass, the same reading `upkeepShortfall` and the countdown take. Pinned by
+  `upkeep_neglected_is_the_predicate_the_counter_advances_on`.
 - **`decay_fraction_per_turn` IS GONE FROM THE LADDER ENTIRELY**, and the animal branch is why it was
   ever suspect: the neglect-escape arc made `domestication_progress` monotone-up, so the `0.01` on
   `animal:pastoral` (and the `0.0` on `animal:pen`) described a tameness-bleed the sim does not have
@@ -1864,7 +1872,7 @@ units**, complete at its stored `corral_cost`; the pen under construction), `cor
   the earned-knowledge levers `knowledge_progress_per_turn` (0.05) / `knowledge_completion_threshold`
   (1.0) moved to that file's ladder-level **`knowledge`** block at the same values, `labor_config`
   having duplicated them verbatim; the rate has since split into `learn_rate` 1.0 over a per-knowledge
-  `lesson_costs` entry of 20, which is the same 0.05 (see "The Intensification Ladder").
+  `lesson_costs` entry (40 for the first knowledge of a row; see "The Intensification Ladder").
   `claim_threshold` is **deleted** with the `domesticate` early-claim it gated (slice 3a — it let the
   player skip the investment). The retired flat rates
   `provisions_per_biomass` (0.01) / `corral_provisions_per_biomass` (0.012) and `fauna::corral_provisions`

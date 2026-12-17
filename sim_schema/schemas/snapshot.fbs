@@ -4030,6 +4030,11 @@ table ForagePatchState {
   buildersKitted:uint = 0;
   buildersCap:uint = 0;
   buildToe:[PoolToeLine];
+  // WHETHER THE SIM COUNTS THIS SOURCE AS NEGLECTED - the predicate that advances `neglectTurns` (appended last).
+  // `true` = the keeping shortfall is one the sim's counter ticks on, so the countdown is moving; `false` = it
+  // resets (a herd's shortfall below one whole animal is not neglect). Gate an "under-kept" alert on THIS,
+  // never on `upkeepShortfall` and a threshold of the client's own. Read `hasNeglectGrace` first.
+  upkeepNeglected:bool = false;
 }
 
 // ONE LEG OF A DECLARED BUILD'S CLIMB (appended) - a rung the entry has still to raise, and what it
@@ -5018,6 +5023,11 @@ table HerdTelemetryState {
   buildersKitted:uint = 0;
   buildersCap:uint = 0;
   buildToe:[PoolToeLine];
+  // WHETHER THE SIM COUNTS THIS SOURCE AS NEGLECTED - the predicate that advances `neglectTurns` (appended last).
+  // `true` = the keeping shortfall is one the sim's counter ticks on, so the countdown is moving; `false` = it
+  // resets (a herd's shortfall below one whole animal is not neglect). Gate an "under-kept" alert on THIS,
+  // never on `upkeepShortfall` and a threshold of the client's own. Read `hasNeglectGrace` first.
+  upkeepNeglected:bool = false;
 }
 
 table CommandEventState {

@@ -603,7 +603,7 @@ the exact ledger rise off a real turn's tie and reads the row through `root_as_e
 ## Messengers — far kin in touch teach it, and it keeps them in touch
 
 Design: `docs/plan_far_kin.md` §3. Code: `messengers.rs`. A knowledge (`messengers`, discovery id
-**2025**, `lesson_costs.messengers` **20**, `start_profile_knowledge_tags.json` observability **0.5**)
+**2025**, `lesson_costs.messengers` **80**, `start_profile_knowledge_tags.json` observability **0.5**)
 filed beside `ritual` on the knowledge screen (standalone branch `rites`, area `lore`). Both
 credits go through `LadderKnowledge::ledger_credit`, **once per people**, never scaled by hands, and
 both levers sit in `intensification_ladder.json` -> `knowledge`:

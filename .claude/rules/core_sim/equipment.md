@@ -944,7 +944,7 @@ collection rate was then deleted outright, see "Carry is carry". The defect and 
 > automatically, so a configured default would be a coarser second answer competing with a working
 > one, and `default_kits.builders` already exists for the blunt version. A band holds
 > `ceil(workers × start_stock_fraction)` of each tool, so a pool of `n` **delivers `n × 1.5` a turn
-> instead of `n × 1.0`** until the units run out — which on the shipped 50- and 75-unit rungs is a large pacing move and is
+> instead of `n × 1.0`** until the units run out — which on the shipped 50- and 90-unit rungs is a large pacing move and is
 > the point of the slice rather than a side effect.
 
 **The use quantum is `WearQuantum::BuildProgress`, charged over the accrual.** A build has no
@@ -958,7 +958,7 @@ a shallow floor halves its accrual and pays proportionally less gear for the sam
 > The meter's increment is in **work units** since `docs/plan_unit_costed_work.md`, so
 > **a bigger job eats more gear, with no per-improvement authoring** — the thing this section used to
 > record as impossible ("a build costs a fixed amount of gear whatever else is true of it"; a Steppe
-> Runner's `Tame` and a rabbit's burned identical hurdles). A 75-unit Sow burns 1.5× what a 50-unit
+> Runner's `Tame` and a rabbit's burned identical hurdles). A 90-unit Sow burns 1.8× what a 50-unit
 > Cultivate does, and a Steppe Runner's 250-unit `Tame` burns 5× a rabbit's, because the species'
 > `taming_cost_multiplier` prices the *job* rather than slowing the crew.
 >

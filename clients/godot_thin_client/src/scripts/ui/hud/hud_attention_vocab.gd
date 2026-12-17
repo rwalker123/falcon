@@ -115,6 +115,9 @@ const ATTENTION_CLAUSE_SEPARATOR := " — "
 # crew on its own work row now, so the remedy is that row's stepper and the row names the crew. The
 # bill stays in the work units the sim bills it in — hands are the wrong unit once gear moves how many
 # hands a rate takes.
+## The shortfall prints to two decimals, trimmed: a real shortfall can be a few hundredths of a work
+## unit, and the one-decimal `format_work_units` would print it as `0.0`.
+const ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS := 2
 const ATTENTION_UNDER_KEPT_DETAIL_FORMAT := "Crew short %s work" \
     + ATTENTION_CLAUSE_SEPARATOR + "%s"
 

@@ -46,9 +46,15 @@ const LIGHT_LARDER: f32 = 5.0;
 const MEAT_CLASS: &str = "flesh";
 /// The band starts this many hexes west of the herd — past the ferry reach.
 const GAP: u32 = 6;
-/// The shipped `lesson_costs` entry for the three skills and `learn_rate`: one practice unit is
-/// `1 / LESSON_COST` of the ledger bar.
-const LESSON_COST: f32 = 20.0;
+/// The shipped `lesson_costs` entry for a skill (herd lore 40, travois 80, drives 160 — the #556
+/// spread, each step up its row costing more than the last): one practice unit is `1 / cost` of the
+/// ledger bar. Read off the ladder so a retune moves the tests with it.
+fn lesson_cost(skill: &str) -> f32 {
+    core_sim::LadderConfig::builtin()
+        .knowledge
+        .lesson_cost(skill)
+        .expect("the skill is priced")
+}
 const TOLERANCE: f32 = 1e-4;
 
 fn world(roam: RoamState, herd_at: UVec2, band_at: UVec2, follow: bool) -> (App, Entity) {
@@ -205,8 +211,8 @@ fn teach(app: &mut App, id: u32) {
         .add_progress(FACTION, id, scalar_one());
 }
 
-fn practice_units(progress: f32) -> f32 {
-    progress * LESSON_COST
+fn practice_units(progress: f32, skill: &str) -> f32 {
+    progress * lesson_cost(skill)
 }
 
 // ---- Herd lore ----------------------------------------------------------------------------------
@@ -230,9 +236,9 @@ fn walking_beside_a_migrating_herd_teaches_herd_lore_a_hex_at_a_time() {
         );
     }
     assert!(hexes > 0, "liveness: the band walked with the herd");
-    let learned = practice_units(progress(&app, HERD_LORE_DISCOVERY_ID));
+    let learned = practice_units(progress(&app, HERD_LORE_DISCOVERY_ID), "herd_lore");
     assert!(
-        (learned - hexes as f32).abs() < TOLERANCE * LESSON_COST,
+        (learned - hexes as f32).abs() < TOLERANCE * lesson_cost("herd_lore"),
         "one learn_rate of practice per hex stepped: {hexes} hexes, learned {learned}"
     );
 }
@@ -326,7 +332,7 @@ fn a_departure_that_sheds_teaches_travois_once() {
     let after_departure = progress(&app, TRAVOIS_DISCOVERY_ID);
     assert!(after_departure > 0.0, "the shed taught travois");
     assert!(
-        practice_units(after_departure) <= 1.0 + TOLERANCE,
+        practice_units(after_departure, "travois") <= 1.0 + TOLERANCE,
         "a departure pays at most one learn_rate of practice (share of the load shed, clamped)"
     );
     turn(&mut app);
@@ -402,9 +408,9 @@ fn camp_kills_on_a_followed_herd_teach_drives_a_turn_at_a_time() {
     for _ in 0..TURNS {
         turn(&mut app);
     }
-    let learned = practice_units(progress(&app, DRIVES_DISCOVERY_ID));
+    let learned = practice_units(progress(&app, DRIVES_DISCOVERY_ID), "drives");
     assert!(
-        (learned - TURNS as f32).abs() < TOLERANCE * LESSON_COST,
+        (learned - TURNS as f32).abs() < TOLERANCE * lesson_cost("drives"),
         "one learn_rate per turn the crew works the followed herd: {learned} over {TURNS} turns"
     );
 }

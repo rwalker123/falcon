@@ -1530,6 +1530,36 @@ fn sustain_hunt_no_longer_tames_it_only_teaches_herding() {
     );
 }
 
+/// **The shipped lesson cost of Herding, in turns** - the one pinned copy; the assertion below
+/// derives its horizon from the config.
+const SHIPPED_HERDING_LESSON_TURNS: u32 = 40;
+
+/// **One wild herd hunted at the food-peak floor teaches Herding on exactly turn N**, N being
+/// `completion_threshold / (learn_rate / lesson_cost)` - one source, one credit a turn.
+#[test]
+fn one_herd_teaches_herding_on_exactly_the_lesson_turn() {
+    let ladder = core_sim::LadderConfig::builtin();
+    let knowledge = &ladder.knowledge;
+    let cost = knowledge.lesson_cost("herding").expect("herding is priced");
+    let n = (knowledge.completion_threshold * cost / knowledge.learn_rate).ceil() as u32;
+    assert_eq!(n, SHIPPED_HERDING_LESSON_TURNS);
+    assert_eq!(n, lesson_turns("herding"));
+
+    let mut app = spawn_world();
+    let id = prime_thriving_herd(&mut app);
+    spawn_hunter(&mut app, &id, MSY_BIOMASS_FRACTION);
+    let knows = |app: &App| {
+        app.world
+            .resource::<DiscoveryProgressLedger>()
+            .get_progress(FactionId(0), HERDING_DISCOVERY_ID)
+            >= scalar_from_f32(knowledge.completion_threshold)
+    };
+    run_turns_with_hunt(&mut app, n - 1);
+    assert!(!knows(&app), "not known after {} turns", n - 1);
+    run_turns_with_hunt(&mut app, 1);
+    assert!(knows(&app), "known after exactly {n} turns");
+}
+
 /// **A Tame costs HANDS, not a fraction of the take.** The hunters beside a gentling crew carry
 /// exactly what they carried before it started (`docs/plan_standing_upkeep.md` §2.2) — what a Tame
 /// costs is the people who are on it instead, which is a number the player typed.
@@ -3412,6 +3442,23 @@ fn sub_unit_pastoral_yield_credits_larder() {
 /// per-source build meter now reads in work units and has no single completion value at all.
 const LESSON_LEARNED: f32 = 1.0;
 
+/// Turns of practice one shipped lesson takes at the food peak: `completion_threshold` over the
+/// per-turn credit `learn_rate / lesson_cost`. Read off the ladder so a retune of the lesson costs
+/// (the #556 spread made them 40 / 80 / 160) moves the horizons with it.
+fn lesson_turns(knowledge: &str) -> u32 {
+    let ladder = core_sim::LadderConfig::builtin();
+    let cost = ladder
+        .knowledge
+        .lesson_cost(knowledge)
+        .expect("the lesson is priced");
+    (ladder.knowledge.completion_threshold * cost / ladder.knowledge.learn_rate).round() as u32
+}
+
+/// Turns of slack a measured leg is allowed over its lesson's practice time.
+const LESSON_TURN_SLACK: u32 = 2;
+/// Turns of slack past a lesson's practice time a climb leg's cap allows before it is a stall.
+const LESSON_CAP_HEADROOM: u32 = 40;
+
 fn ladder_knowledge(app: &App, discovery: u32) -> f32 {
     app.world
         .resource::<DiscoveryProgressLedger>()
@@ -3512,9 +3559,12 @@ fn the_full_wild_to_pen_climb_is_paced_by_practising_each_rung() {
     let band = spawn_crew_of(&mut app, &id, MSY_BIOMASS_FRACTION, None, keepers);
 
     // Leg 1 — practise the WILD rung: a Sustain hunt teaches Herding, and nothing else.
-    let leg1 = turns_until(&mut app, "learn Herding", 60, |app| {
-        ladder_knowledge(app, HERDING_DISCOVERY_ID) >= LESSON_LEARNED
-    });
+    let leg1 = turns_until(
+        &mut app,
+        "learn Herding",
+        lesson_turns("herding") + LESSON_CAP_HEADROOM,
+        |app| ladder_knowledge(app, HERDING_DISCOVERY_ID) >= LESSON_LEARNED,
+    );
     assert_eq!(
         ladder_knowledge(&app, PENNING_DISCOVERY_ID),
         0.0,
@@ -3524,9 +3574,12 @@ fn the_full_wild_to_pen_climb_is_paced_by_practising_each_rung() {
 
     // Leg 2 — `Tame` fills this herd's meter (Herding is the gate the leg above just opened).
     set_hunt_improvement(&mut app, band, Some(shipped::tame()));
-    let leg2 = turns_until(&mut app, "tame the herd", 120, |app| {
-        herd_of(app, &id).is_domesticated()
-    });
+    let leg2 = turns_until(
+        &mut app,
+        "tame the herd",
+        2 * lesson_turns("penning"),
+        |app| herd_of(app, &id).is_domesticated(),
+    );
 
     // Leg 3 - **the Penning leg OVERLAPS the Tame.** A source with work banked on the rung it is
     // raising teaches THAT rung's lesson, so the herd taught Penning on every turn its crew worked
@@ -3540,9 +3593,12 @@ fn the_full_wild_to_pen_climb_is_paced_by_practising_each_rung() {
     let leg3 = if ladder_knowledge(&app, PENNING_DISCOVERY_ID) >= LESSON_LEARNED {
         0
     } else {
-        turns_until(&mut app, "learn Penning", 60, |app| {
-            ladder_knowledge(app, PENNING_DISCOVERY_ID) >= LESSON_LEARNED
-        })
+        turns_until(
+            &mut app,
+            "learn Penning",
+            lesson_turns("penning") + LESSON_CAP_HEADROOM,
+            |app| ladder_knowledge(app, PENNING_DISCOVERY_ID) >= LESSON_LEARNED,
+        )
     };
 
     // Leg 4 — `Corral`, gated on the Penning the leg above just earned. Re-staffed to the herd's
@@ -3563,25 +3619,32 @@ fn the_full_wild_to_pen_climb_is_paced_by_practising_each_rung() {
          banked meanwhile) + Penning remainder {leg3} + Corral {leg4} = {total} turns"
     );
 
-    // Herding is ~20 turns of practice (threshold / progress_per_turn).
+    // Herding is its lesson's practice (threshold * cost / learn_rate), and Penning is a deeper
+    // lesson, so it takes longer (the #556 spread: each step up a row costs more than the last).
+    let herding_turns = lesson_turns("herding");
+    let penning_turns = lesson_turns("penning");
     assert!(
-        (18..=22).contains(&leg1),
-        "the Herding leg should be ~20 turns of practice, got {leg1}"
+        penning_turns > herding_turns,
+        "Penning is the second step of the herding row, so it costs more practice than Herding"
     );
-    // **Penning is ~20 turns of practice too, but it starts WITH the Tame**, so its clock (the Tame
+    assert!(
+        leg1.abs_diff(herding_turns) <= LESSON_TURN_SLACK,
+        "the Herding leg should be ~{herding_turns} turns of practice, got {leg1}"
+    );
+    // **Penning is a lesson of practice too, but it starts WITH the Tame**, so its clock (the Tame
     // plus whatever remainder was left) lands in that band - unless the Tame outlasted it.
     assert!(
-        (leg3 == 0) || (18..=22).contains(&penning_clock),
-        "unless the Tame outlasted it, Penning should land ~20 turns after the Tame began, got \
-         {penning_clock}"
+        (leg3 == 0) || penning_clock.abs_diff(penning_turns) <= LESSON_TURN_SLACK,
+        "unless the Tame outlasted it, Penning should land ~{penning_turns} turns after the Tame \
+         began, got {penning_clock}"
     );
     for (leg, turns) in [("Tame", leg2), ("Corral", leg4)] {
         assert!(turns >= 1, "the {leg} leg must take at least a turn");
     }
     // The headline: Penning overlapping the Tame removes up to a lesson's worth of serial turns, so
-    // the climb is shorter than the four legs run one after the other (a lesson is ~20 turns).
+    // the climb is shorter than the four legs run one after the other (Penning's whole lesson).
     assert!(
-        total < leg1 + leg2 + 20 + leg4,
+        total < leg1 + leg2 + penning_turns + leg4,
         "overlapping the Penning lesson with the Tame must beat the serial climb: {total}"
     );
 }
@@ -3634,7 +3697,7 @@ fn a_herd_mid_tame_teaches_penning_and_a_wild_herd_teaches_herding_only() {
 /// `advance_labor_allocation`'s Hunt arm resolves the herd's rung and credits its `earns_knowledge`
 /// **before** the take branches, gated on the *policy* (stewardship) and the herd being *Thriving*,
 /// never on a kill. This pins that: an **Aurochs** (`body_mass` 80 — Sustain waits several turns per
-/// kill) pastoral herd Sustain-hunted accrues Penning to completion in ~20 turns, and at least one of
+/// kill) pastoral herd Sustain-hunted accrues Penning to completion in its lesson's practice time, and at least one of
 /// those was a 0-kill wait-turn (so the assertion genuinely exercises the decoupling).
 #[test]
 fn penning_accrues_every_worked_turn_not_only_on_kill_turns() {
@@ -3651,6 +3714,7 @@ fn penning_accrues_every_worked_turn_not_only_on_kill_turns() {
         "the fixture must be a Thriving pastoral herd, the earning scenario"
     );
 
+    let penning_turns = lesson_turns("penning");
     let mut wait_turns = 0u32;
     let mut turns = 0u32;
     while ladder_knowledge(&app, PENNING_DISCOVERY_ID) < LESSON_LEARNED {
@@ -3661,11 +3725,14 @@ fn penning_accrues_every_worked_turn_not_only_on_kill_turns() {
             wait_turns += 1;
         }
         turns += 1;
-        assert!(turns <= 30, "Penning must accrue to completion, not stall");
+        assert!(
+            turns <= penning_turns + LESSON_CAP_HEADROOM,
+            "Penning must accrue to completion, not stall"
+        );
     }
     assert!(
-        (18..=22).contains(&turns),
-        "Penning completes in ~20 turns of working the pastoral herd, got {turns}"
+        turns.abs_diff(penning_turns) <= LESSON_TURN_SLACK,
+        "Penning completes in ~{penning_turns} turns of working the pastoral herd, got {turns}"
     );
     assert!(
         wait_turns > 0,

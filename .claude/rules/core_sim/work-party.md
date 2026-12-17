@@ -2306,8 +2306,8 @@ herd, the save and the wire both ways), `components::tests` (the donor order and
 Design: `docs/plan_roaming_bands.md` §"The roaming skills — decided". Three **faction knowledges** on
 the discovery ledger, owned by `core_sim/src/roaming_skills.rs`. They are not ladder rungs — nothing
 is built or held — so each has its **own practice signal**, the way `storage` is taught by rot, and
-each is priced in `intensification_ladder.json` → `knowledge.lesson_costs` (all **20**, like every
-lesson) and credited through `LadderKnowledge::ledger_credit` (practice ÷ cost), the one seam that
+each is priced in `intensification_ladder.json` → `knowledge.lesson_costs` (**40** for `herd_lore`, **80** for `travois`, **160** for `drives`, by position in their
+knowledge-screen row) and credited through `LadderKnowledge::ledger_credit` (practice ÷ cost), the one seam that
 turns practice into ledger progress. Ids continue the sequence (2011 is retired, 2018 is storage):
 `herd_lore` **2019**, `travois` **2020**, `drives` **2021**, resolved by `discovery_id_for` and
 mirrored in `start_profile_knowledge_tags.json` (which grants none of them at the start).

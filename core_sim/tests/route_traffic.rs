@@ -1641,51 +1641,130 @@ fn a_run_of_paths_teaches_nothing() {
     assert_eq!(progress(&app, PAVING_DISCOVERY_ID), 0.0);
 }
 
-/// ⛔ **THE GATE ACTUALLY OPENS** — `grade` is refused while `roadbuilding` is unlearned and accepted
-/// once it is, asserted through the very expression the command's refusal reads
-/// (`knows(ledger, faction, rung.unlock_discovery_id(), completion_threshold)`).
-///
-/// Before this slice the lesson could not be credited at all, so this gate was shut for ever and the
-/// two built rungs were unreachable.
-#[test]
-fn the_grade_gate_opens_once_the_connection_has_taught_roadbuilding() {
-    /// Comfortably more than the `lesson_cost / (learn_rate x tiles)` the fixture's run needs, so
-    /// what is measured is the gate rather than the loop bound.
-    const TURNS_TO_LEARN_ROADBUILDING: u32 = 40;
-    const BEYOND_THE_FREE_REACH: u32 = 5;
+/// **The turn a connection of `tiles` tiles (or several, summed) teaches `roadbuilding`**, from the
+/// shipped ladder: a standing connection pays `learn_rate × tiles` practice units a turn against the
+/// lesson's cost, so the first turn the ledger reaches the threshold is
+/// `ceil(threshold × cost / (learn_rate × tiles))`.
+fn roadbuilding_turn(ladder: &LadderConfig, tiles: u32) -> u32 {
+    let knowledge = &ladder.knowledge;
+    let cost = knowledge.lesson_costs["roadbuilding"];
+    (knowledge.completion_threshold * cost / (knowledge.learn_rate * tiles as f32)).ceil() as u32
+}
 
-    let ladder = LadderConfig::builtin();
-    let threshold = ladder.knowledge.completion_threshold;
+/// Whether the faction knows `roadbuilding` — the very expression `grade`'s refusal reads.
+fn knows_roadbuilding(app: &App, ladder: &LadderConfig) -> bool {
     let gate = ladder
         .rung(shipped::route_dirt_road())
         .unlock_discovery_id()
         .expect("`grade` is gated on a lesson");
+    knows(
+        app.world.resource::<DiscoveryProgressLedger>(),
+        TEST_FACTION,
+        gate,
+        ladder.knowledge.completion_threshold,
+    )
+}
 
+/// ⛔ **THE GATE OPENS ON EXACTLY THE LESSON TURN** — `grade` is refused while `roadbuilding` is
+/// unlearned and accepted once it is, asserted through the very expression the command's refusal
+/// reads (`knows(ledger, faction, rung.unlock_discovery_id(), completion_threshold)`).
+///
+/// One six-tile connection (camps five apart) pays six practice units a turn against roadbuilding's
+/// 200, so it is unknown after turn 33 and known at turn 34. The road lessons are priced in
+/// tile-turns (issue #556): at the plain first-in-row 40 this connection taught it in 7.
+#[test]
+fn one_connection_teaches_roadbuilding_on_exactly_the_lesson_turn() {
+    /// Camps five apart: a six-tile run, outside the free reach and inside a trail's.
+    const BEYOND_THE_FREE_REACH: u32 = 5;
+    /// The turn the shipped ladder says a six-tile connection teaches roadbuilding.
+    const SHIPPED_SIX_TILE_TURN: u32 = 34;
+
+    let ladder = LadderConfig::builtin();
     let mut app = spawn_world();
     let (a, b) = two_camps_apart(&mut app, BEYOND_THE_FREE_REACH);
     let run = tiles_between(&app, a, b);
     seat_a_trail_along(&mut app, &run);
+    let turn = roadbuilding_turn(&ladder, run.len() as u32);
+    assert_eq!(
+        turn, SHIPPED_SIX_TILE_TURN,
+        "the shipped price puts a six-tile connection's lesson on turn {SHIPPED_SIX_TILE_TURN}"
+    );
     assert!(
-        !knows(
-            app.world.resource::<DiscoveryProgressLedger>(),
-            TEST_FACTION,
-            gate,
-            threshold
-        ),
+        !knows_roadbuilding(&app, &ladder),
         "precondition: `grade` is refused — the faction has not learned to build a road"
     );
 
-    for _ in 0..TURNS_TO_LEARN_ROADBUILDING {
-        resolve_turn(&mut app);
-    }
+    resolve_turns(&mut app, turn - 1);
     assert!(
-        knows(
-            app.world.resource::<DiscoveryProgressLedger>(),
-            TEST_FACTION,
-            gate,
-            threshold
+        !knows_roadbuilding(&app, &ladder),
+        "not yet known after {} turns: {}",
+        turn - 1,
+        progress(&app, ROADBUILDING_DISCOVERY_ID)
+    );
+    resolve_turn(&mut app);
+    assert!(
+        knows_roadbuilding(&app, &ladder),
+        "known on turn {turn}: {}",
+        progress(&app, ROADBUILDING_DISCOVERY_ID)
+    );
+}
+
+/// **TWO CONNECTIONS TEACH IN HALF THE TURNS** — each standing connection pays its own tiles every
+/// turn, so two six-tile connections pay twelve and learn roadbuilding on turn 17, where one takes 34.
+///
+/// The two pairs stand far enough apart that no third connection forms between them: the run from
+/// one pair to the other crosses bare ground, which holds nothing beyond the free reach.
+#[test]
+fn two_connections_teach_roadbuilding_in_half_the_turns() {
+    /// Camps five apart: a six-tile run each.
+    const BEYOND_THE_FREE_REACH: u32 = 5;
+    /// How far down the map the second pair stands — far past the free reach, over bare ground.
+    const SECOND_PAIR_ROWS_DOWN: u32 = 10;
+    /// The turn the shipped ladder says two six-tile connections teach roadbuilding.
+    const SHIPPED_TWO_CONNECTION_TURN: u32 = 17;
+
+    let ladder = LadderConfig::builtin();
+    let mut app = spawn_world();
+    let (a, b) = two_camps_apart(&mut app, BEYOND_THE_FREE_REACH);
+    let first = tiles_between(&app, a, b);
+    seat_a_trail_along(&mut app, &first);
+    let c = spawn_band(&mut app, (CAMP_A.0, CAMP_A.1 + SECOND_PAIR_ROWS_DOWN), 0);
+    let d = spawn_band(
+        &mut app,
+        (
+            CAMP_A.0 + BEYOND_THE_FREE_REACH,
+            CAMP_A.1 + SECOND_PAIR_ROWS_DOWN,
         ),
-        "and a connection the players kept standing opens it: {} against a threshold of {threshold}",
+        0,
+    );
+    seed_mutual_tie(&mut app, c, d);
+    let second = tiles_between(&app, c, d);
+    assert_eq!(
+        second.len(),
+        first.len(),
+        "precondition: the second connection is as long as the first"
+    );
+    seat_a_trail_along(&mut app, &second);
+
+    let turn = roadbuilding_turn(&ladder, (first.len() + second.len()) as u32);
+    assert_eq!(turn, SHIPPED_TWO_CONNECTION_TURN);
+    assert_eq!(
+        turn,
+        roadbuilding_turn(&ladder, first.len() as u32).div_ceil(2),
+        "two connections learn in half the turns one does"
+    );
+
+    resolve_turns(&mut app, turn - 1);
+    assert!(
+        !knows_roadbuilding(&app, &ladder),
+        "not yet known after {} turns: {}",
+        turn - 1,
+        progress(&app, ROADBUILDING_DISCOVERY_ID)
+    );
+    resolve_turn(&mut app);
+    assert!(
+        knows_roadbuilding(&app, &ladder),
+        "known on turn {turn}: {}",
         progress(&app, ROADBUILDING_DISCOVERY_ID)
     );
 }

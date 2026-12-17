@@ -464,6 +464,11 @@ pub struct HerdTelemetryState {
     /// [`ForagePatchState::neglect_grace_remaining`].
     #[serde(default)]
     pub neglect_grace_remaining: u32,
+    /// **Does the sim's own neglect counter tick on this source's keeping shortfall?** The one
+    /// predicate that advances `neglect_turns`, published so a client gates an "under-kept" alert on it
+    /// with no arithmetic of its own. Read [`Self::has_neglect_grace`] first.
+    #[serde(default)]
+    pub upkeep_neglected: bool,
     /// **What ONE UNIT of this herd's biomass is worth**, in each account — the species' own
     /// `HuntYield`. The animal twin of `ForagePatchState::provisions_per_biomass`; an **inedible**
     /// species honestly reads `0` here, and what it is really worth is material batches this table
@@ -966,6 +971,7 @@ impl Default for HerdTelemetryState {
             build_toe: Vec::new(),
             has_neglect_grace: false,
             neglect_grace_remaining: 0,
+            upkeep_neglected: false,
             provisions_per_biomass: 0.0,
             fodder_per_biomass: 0.0,
             per_worker_biomass: 0.0,
@@ -1245,6 +1251,11 @@ pub struct ForagePatchState {
     /// **newest-first** (a Field's meter empties before the tended ground beneath it loses anything).
     #[serde(default)]
     pub neglect_grace_remaining: u32,
+    /// **Does the sim's own neglect counter tick on this source's keeping shortfall?** The one
+    /// predicate that advances `neglect_turns`, published so a client gates an "under-kept" alert on it
+    /// with no arithmetic of its own. Read [`Self::has_neglect_grace`] first.
+    #[serde(default)]
+    pub upkeep_neglected: bool,
     // **RETIRED: `cultivate_crew_needed` / `sow_crew_needed`** — each rung's `crew_needed`, a floor
     // under the compose sheet's worker cap. The cap was inverted out of the TAKE and a building crew
     // was paid a dipped take, so a 25-turn improvement asked for fewer hands than gathering the same

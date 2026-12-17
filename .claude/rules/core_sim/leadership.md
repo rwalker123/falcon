@@ -654,8 +654,8 @@ existing seam:
 | Belief | `BeliefRegistry::credit_improvement` (the seam a kept monument pays through) at the ward's gathering place: `rites_belief_per_worker x half x n / (n + half)` per turn, so each extra hand adds less | `rites_belief_per_worker` **0.003**, `rites_half_saturation` **50** |
 
 **The opening values were measured, not guessed.** In `settlement_city_playtest.json` each ward holds
-about 100 spare hands (pool 107, idle 88-102). A lesson costs 20 practice at `learn_rate` 1.0 (20 worked
-turns), so 100 teachers at 0.002 add 20% to the practice a lesson earns (a 20-turn lesson in about 17).
+about 100 spare hands (pool 107, idle 88-102). A first-in-row lesson costs 40 practice at `learn_rate` 1.0 (40 worked
+turns), so 100 teachers at 0.002 add 20% to the practice a lesson earns (a 40-turn lesson in about 33).
 A kept monument pays 0.1 belief a turn, and 100 rites hands at 0.003 / half 50 add 0.1 a turn too (the
 curve flattens at 0.15), against a city row that asks for 30. All are playtest dials, Workbench rows
 under the Leadership kind.
