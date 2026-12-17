@@ -183,17 +183,18 @@ func _render_top_bar(model: Dictionary) -> void:
 	var any_home := ArmyTree.squads_under(units, ArmyTree.root_id(units)).any(
 		func(squad: Dictionary) -> bool: return OrderOfBattleRoot.squad_can_act(squad, HudArmyVocab.CHOOSER_MODE_MARCH))
 	var away := ArmyTree.marching_squads(units)
-	var march := _button("March", HudArmyVocab.ROOT_MARCH_TEXT, "primary",
-		HudArmyVocab.ROOT_MARCH_NOTE if any_home else HudArmyVocab.ROOT_MARCH_NONE_NOTE)
+	var march_note := HudArmyVocab.ROOT_MARCH_NOTE if any_home else HudArmyVocab.ROOT_MARCH_NONE_NOTE
+	var march := _icon_button("March", HudArmyVocab.MARK_MARCH, "primary", HudArmyVocab.ROOT_TOOLTIP_FORMAT % [HudArmyVocab.ROOT_MARCH_TEXT, march_note])
 	march.disabled = not any_home
 	march.pressed.connect(func() -> void: march_requested.emit())
 	_top_bar.add_child(march)
-	var recall := _button("Recall", HudArmyVocab.ROOT_RECALL_TEXT, "ghost",
-		(HudArmyVocab.ROOT_RECALL_FORMAT % ArmyTree.root_status(units, ArmyReport.squad_word(units)).trim_suffix(" marching"))
-		if not away.is_empty() else HudArmyVocab.ROOT_RECALL_NONE_NOTE)
+	var recall_note := (HudArmyVocab.ROOT_RECALL_FORMAT % ArmyTree.root_status(units, ArmyReport.squad_word(units)).trim_suffix(" marching")) \
+		if not away.is_empty() else HudArmyVocab.ROOT_RECALL_NONE_NOTE
+	var recall := _icon_button("Recall", HudArmyVocab.MARK_RECALL, "ghost", HudArmyVocab.ROOT_TOOLTIP_FORMAT % [HudArmyVocab.ROOT_RECALL_TEXT, recall_note])
 	recall.disabled = away.is_empty()
 	recall.pressed.connect(func() -> void: recall_requested.emit())
 	_top_bar.add_child(recall)
+	_top_bar.add_child(_separator())
 	_top_bar.add_child(_close_button())
 
 ## `‹ ⚠ 2 of 5 Squads short ›`, in an amber-edged box.
@@ -228,16 +229,31 @@ func _link(node_name: String, text: String, tip: String) -> Button:
 	HudStyle.apply_link_button(button, HudStyle.WARN)
 	return button
 
-func _close_button() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudArmyVocab.ZOOM_BAR_SEPARATION)
+func _close_button() -> Button:
 	var close := _button("Close", HudArmyVocab.VIEW_CLOSE_TEXT, "ghost", HudArmyVocab.VIEW_CLOSE_TOOLTIP)
+	close.custom_minimum_size = Vector2(HudArmyVocab.TOPBAR_BUTTON_SIZE, HudArmyVocab.TOPBAR_BUTTON_SIZE)
 	close.pressed.connect(func() -> void: close_requested.emit())
-	row.add_child(close)
-	var hint := _text(HudArmyVocab.VIEW_CLOSE_HINT, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE)
-	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(hint)
-	return row
+	return close
+
+## A thin vertical rule, between the action buttons and Close.
+func _separator() -> Control:
+	var rule := Panel.new()
+	rule.name = "TopBarSeparator"
+	rule.custom_minimum_size = Vector2(HudBattleVocab.CARD_RULE_THICKNESS, HudArmyVocab.TOPBAR_SEPARATOR_HEIGHT)
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
+	return rule
+
+## An icon-only square button: the mark tinted to the variant's text ink, the name carried by the tooltip.
+func _icon_button(node_name: String, mark: String, variant: String, tip: String) -> Button:
+	var button := _button(node_name, "", variant, tip)
+	button.icon = HudSprites.for_mark(mark)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.custom_minimum_size = Vector2(HudArmyVocab.TOPBAR_BUTTON_SIZE, HudArmyVocab.TOPBAR_BUTTON_SIZE)
+	HudStyle.tint_button_icon(button, HudStyle.button_font_color(variant), HudArmyVocab.TOPBAR_ICON_SIZE)
+	HudWidgets.trim_button_padding(button, HudArmyVocab.TOPBAR_ICON_PADDING, HudArmyVocab.TOPBAR_ICON_PADDING)
+	return button
 
 func _button(node_name: String, text: String, variant: String, tip: String) -> Button:
 	var button := Button.new()

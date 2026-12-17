@@ -259,11 +259,9 @@ func placed_label_tiles() -> Array:
 ## overlap cull ate). The FOOTPRINT rect, so it includes the plate's end caps and the over-cap `×N`
 ## chip: it is the same measurement the cull tests, read rather than re-derived.
 ##
-## **IT IS AN OFFSET AND NOT A POSITION, ON PURPOSE.** The consumer is `BandSourceList.place()`, which
-## docks beside the band's centre as `BandOverlayRenderer` resolved it (`_band_effective_col`), while
+## **IT IS AN OFFSET AND NOT A POSITION, ON PURPOSE.** The offset is read relative to the band's centre as `BandOverlayRenderer` resolved it (`_band_effective_col`), while
 ## this pass resolves its own centre through `_hex_center_wrapped`. Handing back a relative rect means
-## the two cannot disagree about WHICH wrapped copy of the band is being talked about — the panel
-## avoids the plate drawn beside the token it is docking to, whichever copy that is.
+## the two cannot disagree about WHICH wrapped copy of the band is being talked about.
 func name_pill_offset(tile: Vector2i) -> Rect2:
 	return _label_offsets.get(tile, Rect2())
 

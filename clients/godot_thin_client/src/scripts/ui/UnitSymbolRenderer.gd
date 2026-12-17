@@ -60,6 +60,9 @@ const SPEC_ENTITY := "entity"
 ## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
 ## the caption and the heading itself.
 const SPEC_DECK := "deck"
+## `false` draws the size mark BARE (plain text above the frame, no pill) -- the order of battle's treatment, on its dark
+## panel. Absent (or `true`) keeps the map's plated mark, whose pill is there for legibility over terrain (#984).
+const SPEC_PLATED := "plated"
 ## An own unit's Readiness tier (`ArmyTree.readiness_tier`, from the sim's `readiness`); absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
 const SPEC_READINESS := "readiness"
 const NO_READINESS := -1
@@ -140,7 +143,7 @@ const BADGE_RIM_WIDTH := 1.5
 const BADGE_TEXT_SHARE := 0.62
 const BADGE_EMBOLDEN := 0.8
 ## The plate above the deck sits this far over the farthest card's top edge; a caption under it this far below.
-const PLATE_GAP := 3.0
+const PLATE_GAP := 1.0
 const CAPTION_GAP := 2.0
 ## The deck item kinds and the probes' key for the camp.
 const DECK_CAMP_KEY := "camp"
@@ -152,6 +155,8 @@ const DECK_PLATE_GUARD := "guard"
 
 const ICON_INK := Color(0.07, 0.07, 0.09, 0.95)
 const OUTLINE_INK := Color(0.05, 0.05, 0.07, 0.95)
+## Floor on a corner's mitre cosine, so a needle-sharp corner cannot throw its mitre point off to infinity.
+const MITRE_MIN_COS := 0.2
 ## The fill is the people's colour made SOLID and saturated so it reads against any terrain: its saturation is
 ## raised to at least `FILL_MIN_SATURATION` and its value held within `FILL_VALUE_MIN`..`FILL_VALUE_MAX`.
 const FILL_ALPHA := 1.0
@@ -185,7 +190,9 @@ const HEADING_INK := Color(0.95, 0.93, 0.85, 0.95)
 
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
-const LEVEL_GAP := 3.0
+## A BARE size mark (`SPEC_PLATED` false): its font size and its gap above the frame's top edge.
+const BARE_MARK_FONT_SIZE := 11
+const BARE_MARK_GAP := 2.0
 const TEXT_INK := Color(0.96, 0.94, 0.88, 1.0)
 const TEXT_SHADOW := Color(0.0, 0.0, 0.0, 0.7)
 const TEXT_SHADOW_OFFSET := Vector2(1.0, 1.0)
@@ -505,7 +512,7 @@ func _draw_lone(spec: Dictionary, at: Vector2, tile: Vector2i, radius: float, or
 	var info := {"center": at, "half": half, "plate": Rect2(), "bar": Rect2(), "caption": "", "spec_id": int(spec[SPEC_ID])}
 	if lod >= LOD_MID and level != LEVEL_UNKNOWN:
 		var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
-		info["plate"] = PlatedMark.plate_rect(Vector2(at.x, mark_bottom(spec, at, half)), mark, false)
+		info["plate"] = PlatedMark.plate_rect(Vector2(at.x, mark_bottom(spec, at, half, mark)), mark, false)
 	if lod >= LOD_MID:
 		var frame_bottom := at.y + style.frame_half_height(half, String(spec[SPEC_SIDE]) == SIDE_OTHER)
 		info["bar"] = Rect2(at.x - half, frame_bottom + BAR_GAP, half * 2.0, maxf(half * BAR_HEIGHT_SHARE, 2.0))
@@ -770,7 +777,10 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		if level != LEVEL_UNKNOWN and not bool(spec.get(SPEC_DECK, false)):
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
 			# The mark rides on the shared plate, clear of the out-of-supply dot that sits on the frame's top corner.
-			PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half)), mark)
+			if bool(spec.get(SPEC_PLATED, true)):
+				PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half, mark)), mark)
+			else:
+				_draw_bare_mark(canvas, Vector2(at.x, frame_top - BARE_MARK_GAP), mark)
 		if not bool(spec.get(SPEC_DECK, false)):
 			_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)),
 				ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS))), tint)
@@ -789,31 +799,82 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 	if not bool(spec.get(SPEC_DECK, false)) and heading is Vector2 and (heading as Vector2) != Vector2.ZERO:
 		_draw_heading(canvas, at, half, heading as Vector2)
 
-## The y the size mark's plate sits on (its bottom edge): above the frame and the out-of-supply dot on its corner.
-static func mark_bottom(spec: Dictionary, at: Vector2, half: float) -> float:
+## The size mark as plain text, centred on `anchor_bottom` (its baseline), in the order of battle's ink.
+static func _draw_bare_mark(canvas: CanvasItem, anchor_bottom: Vector2, mark: String) -> void:
+	var font: Font = ThemeDB.fallback_font
+	if font == null or mark == "":
+		return
+	var width := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, BARE_MARK_FONT_SIZE).x
+	canvas.draw_string(font, Vector2(anchor_bottom.x - width * 0.5, anchor_bottom.y), mark, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		BARE_MARK_FONT_SIZE, HudStyle.INK)
+
+## The y the size mark's plate sits on (its bottom edge): `PLATE_GAP` above the frame's top edge, so the plate reads as part of
+## the symbol. The out-of-supply dot sits on the frame's top CORNER, so the plate is lifted clear of it only when the symbol
+## shows that dot AND the plate (centred, hugging its text) is wide enough to reach it; a narrow mark sits down on the frame.
+static func mark_bottom(spec: Dictionary, at: Vector2, half: float, mark: String = "") -> float:
 	var other := String(spec.get(SPEC_SIDE, SIDE_OWN)) == SIDE_OTHER
 	var frame_top := at.y - style.frame_half_height(half, other)
-	return frame_top - LEVEL_GAP - half * SUPPLY_DOT_SHARE
+	var bottom := frame_top - PLATE_GAP
+	if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
+		var dot_radius := half * SUPPLY_DOT_SHARE
+		var reach := PlatedMark.plate_rect(Vector2(at.x, bottom), mark, false).size.x * 0.5
+		if reach >= half - dot_radius:
+			bottom = frame_top - dot_radius - PLATE_GAP
+	return bottom
 
 const EDGES_SOLID := 0
 const EDGES_BROKEN := 1
 const EDGES_DASHED := 2
 
+## The frame's outline as one ring of non-overlapping pieces. Each edge is a band `width` wide centred on the edge,
+## and its ends are cut on the MITRE (the line bisecting the corner), so two edges meet exactly at a corner: no notch
+## on the outside (separate flat-ended lines left one) and no double-inked square (square caps overlapped there, which
+## shows as a darker square wherever the ink is not fully opaque). A broken or dashed edge is a run of pieces along the same band. Frames are convex.
 static func _draw_edges(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float,
 		mode: int) -> void:
-	for i in range(points.size()):
+	var count := points.size()
+	if count < 3:
+		return
+	var centroid := Vector2.ZERO
+	for p in points:
+		centroid += p
+	centroid /= float(count)
+	var normals: Array[Vector2] = []
+	for i in range(count):
 		var a := points[i]
-		var b := points[(i + 1) % points.size()]
+		var b := points[(i + 1) % count]
+		var d := (b - a).normalized()
+		var n := Vector2(d.y, -d.x)
+		if n.dot((a + b) * 0.5 - centroid) < 0.0:
+			n = -n
+		normals.append(n)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in range(count):
+		var n_in: Vector2 = normals[(i - 1 + count) % count]
+		var n_out: Vector2 = normals[i]
+		var mitre := (n_in + n_out).normalized()
+		var reach := width * 0.5 / maxf(mitre.dot(n_out), MITRE_MIN_COS)
+		outer.append(points[i] + mitre * reach)
+		inner.append(points[i] - mitre * reach)
+	for i in range(count):
+		var j := (i + 1) % count
 		match mode:
 			EDGES_SOLID:
-				canvas.draw_line(a, b, color, width)
+				_edge_piece(canvas, outer, inner, i, j, 0.0, 1.0, color)
 			EDGES_BROKEN:
-				canvas.draw_line(a, a.lerp(b, BROKEN_EDGE_KEPT_SHARE), color, width)
-				canvas.draw_line(a.lerp(b, 1.0 - BROKEN_EDGE_KEPT_SHARE), b, color, width)
+				_edge_piece(canvas, outer, inner, i, j, 0.0, BROKEN_EDGE_KEPT_SHARE, color)
+				_edge_piece(canvas, outer, inner, i, j, 1.0 - BROKEN_EDGE_KEPT_SHARE, 1.0, color)
 			_:
 				var step := 1.0 / float(DASHES_PER_EDGE * 2 - 1)
 				for d in range(0, DASHES_PER_EDGE * 2 - 1, 2):
-					canvas.draw_line(a.lerp(b, step * d), a.lerp(b, step * (d + 1)), color, width)
+					_edge_piece(canvas, outer, inner, i, j, step * d, step * (d + 1), color)
+
+## One piece of edge `i`→`j`'s band, from `t0` to `t1` along it.
+static func _edge_piece(canvas: CanvasItem, outer: PackedVector2Array, inner: PackedVector2Array, i: int, j: int,
+		t0: float, t1: float, color: Color) -> void:
+	canvas.draw_colored_polygon(PackedVector2Array([outer[i].lerp(outer[j], t0), outer[i].lerp(outer[j], t1),
+		inner[i].lerp(inner[j], t1), inner[i].lerp(inner[j], t0)]), color)
 
 static func _draw_strength_bar(canvas: CanvasItem, at: Vector2, half: float, frame_bottom: float,
 		strength: float, color: Color, tint: Color) -> void:

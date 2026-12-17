@@ -252,6 +252,13 @@ runs exactly as before; the window simply stops hearing the hand resting on the 
 `scripts/preview.sh` decision one layer in**: the wrapper stops the window taking FOCUS, and this
 stops it taking MOUSE — neither touches `project.godot`, so the game is unaffected.
 
+**The polygon alone leaks on macOS**: real `Mouse motion` still reached `band_panel_preview`'s
+viewport with it in place, on runs where the human was using the machine. So the same call also
+replaces the window's OS input callback (`DisplayServer.window_set_input_event_callback`) with one
+that drops every `InputEventMouse` and hands every other event to `Window.push_input`. `push_input`
+never goes through that callback, so the harness's own gestures are untouched. The one other route
+through it is `Input.parse_input_event`, which no client script calls.
+
 **2. A PRESS AND ITS RELEASE GO IN WITH NO AWAITED FRAME BETWEEN THEM.** Awaiting a frame is
 precisely what yields to the main loop and lets the OS event queue be pumped, so the gap between a
 simulated press and its release WAS the exposure. `push_input` is processed synchronously, so two

@@ -705,19 +705,18 @@ func run(harness) -> void:
 	await h._settle()
 	var order_lines: Array[String] = h._hud._drawer._tile_terrain_lines(
 		h._hud._selection.tile_info())
-	h._assert_hud("the road closes the live card — its row is the LAST line on it (%s)"
-			% str(order_lines.slice(maxi(0, order_lines.size() - 2))),
-		Readout.detail_row_index(order_lines, HudRouteVocab.ROAD_ROW) == order_lines.size() - 1)
-	# ⛔ **AND THE DEPOSITS DID NOT MOVE WITH IT.** Ray asked about the road alone, so the seams stay
-	# between the rivers and the two webs — a claim that has to be made HERE, because the road's move
-	# is a reordering of the one producer both blocks are emitted from.
-	h._assert_hud("…while the seams still sit ABOVE the two food webs, where they already were",
-		Readout.detail_row_index(order_lines, "Wood")
-				< Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY)
-			and Readout.detail_row_index(order_lines, "Stone")
-				< Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY)
-			and Readout.detail_row_index(order_lines, HudFloraVocab.GRAZING_KEY)
-				< Readout.detail_row_index(order_lines, HudRouteVocab.ROAD_ROW))
+	var road_at := Readout.detail_row_index(order_lines, HudRouteVocab.ROAD_ROW)
+	h._assert_hud("the road is a door row, so it sits in the door block between the seams and Foraging (%s)"
+			% str(order_lines),
+		Readout.detail_row_index(order_lines, "Wood") < road_at
+			and Readout.detail_row_index(order_lines, "Stone") < road_at
+			and road_at < Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY))
+	h._assert_hud("…and Grazing sits under Foraging's block, above any dashed rule that opens the land facts",
+		Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY)
+				< Readout.detail_row_index(order_lines, HudFloraVocab.GRAZING_KEY)
+			and (order_lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE) < 0
+				or Readout.detail_row_index(order_lines, HudFloraVocab.GRAZING_KEY)
+					< order_lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE)))
 	await h._save("workings_road_last")
 
 	# ⛔⛔ **STATE workings-road-remembered — THE REGRESSION THIS PAIR EXISTS TO PREVENT.** The road
@@ -734,15 +733,12 @@ func run(harness) -> void:
 	h._assert_hud("a REMEMBERED hex still carries its road (%s)"
 			% Readout.detail_row_value(remembered_lines, HudRouteVocab.ROAD_ROW),
 		Readout.detail_row_index(remembered_lines, HudRouteVocab.ROAD_ROW) >= 0)
-	# **AND LAST THERE TOO** — the remembered branch returns early, so its append is a SECOND site and
-	# would be the one forgotten. The webs above it state a capacity with no stock, which is the other
-	# half of that branch and is asserted in `land_readouts.gd`; what is claimed here is the position.
-	h._assert_hud("…and it is the LAST line there too, as it is on the live card (%s)"
-			% str(remembered_lines.slice(maxi(0, remembered_lines.size() - 2))),
+	# **AND IN THE DOOR BLOCK THERE TOO** — the remembered branch returns early, so its regroup is a SECOND site.
+	h._assert_hud("…and it leads the card there too, above the webs (%s)" % str(remembered_lines),
 		Readout.detail_row_index(remembered_lines, HudRouteVocab.ROAD_ROW)
-				== remembered_lines.size() - 1
-			and Readout.detail_row_index(remembered_lines, HudFloraVocab.GRAZING_KEY)
-				< Readout.detail_row_index(remembered_lines, HudRouteVocab.ROAD_ROW))
+				< Readout.detail_row_index(remembered_lines, HudFloraVocab.FORAGING_KEY)
+			and Readout.detail_row_index(remembered_lines, HudFloraVocab.FORAGING_KEY)
+				< Readout.detail_row_index(remembered_lines, HudFloraVocab.GRAZING_KEY))
 	await h._save("workings_road_remembered")
 
 	# ⛔ **STATE workings-worked-buttons — THE CREW MARK IS THE ROW'S TRAILING MARK.** (The state name is
@@ -1287,10 +1283,10 @@ func run(harness) -> void:
 		h._hud._selection.tile_info(), crew_ctx)
 	await h._save("workings_tile_crews")
 	DoorQ.assert_marks(h, "workings_tile_crews", ["Wood", "Stone"])
-	h._assert_hud("the wood row states its own crew after the full-ink figure (%s | %s)"
-			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_tint(h._hud, "Wood")],
+	h._assert_hud("the wood row states its own crew inside its pill (%s | %s)"
+			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_pill_path(h._hud, "Wood")],
 		DoorQ.mark_text(h._hud, "Wood") == str(CARD_WOOD_CUTTERS)
-			and DoorQ.mark_tint(h._hud, "Wood") == HudStyle.INK_HEX + "ff")
+			and DoorQ.mark_state(h._hud, "Wood").get("crewed", false) == true)
 	h._assert_hud("…and the rock states a DIFFERENT one on the same hex (%s)" % DoorQ.mark_text(h._hud, "Stone"),
 		DoorQ.mark_text(h._hud, "Stone") == str(CARD_STONE_CUTTERS))
 	# **THE DISTINCTNESS, STATED AS A NEGATIVE TOO**: the two counts differ, so neither row can wear the other's.
@@ -1342,11 +1338,11 @@ func run(harness) -> void:
 	await h._settle()
 	var untouched_lines: Array[String] = h._hud._drawer._tile_terrain_lines(
 		h._hud._selection.tile_info())
-	h._assert_hud("untouched ground shows the dim figure and no crew count (%s | %s)"
+	h._assert_hud("untouched ground shows the empty pill and no crew count (%s | %s)"
 			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_text(h._hud, "Stone")],
 		DoorQ.mark_text(h._hud, "Wood") == "" and DoorQ.mark_text(h._hud, "Stone") == ""
-			and DoorQ.mark_tint(h._hud, "Wood") != HudStyle.INK_HEX + "ff"
-			and DoorQ.mark_tint(h._hud, "Stone") != HudStyle.INK_HEX + "ff")
+			and DoorQ.mark_state(h._hud, "Wood").get("crewed", true) == false
+			and DoorQ.mark_state(h._hud, "Stone").get("crewed", true) == false)
 
 	# **THE HEX IS HANDED BACK BARE**, so a chapter appended after this one starts where every other
 	# one does. **An empty `deposits` array means the GROUND HOLDS NOTHING** — not *nobody has worked

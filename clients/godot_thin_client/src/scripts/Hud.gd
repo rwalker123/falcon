@@ -321,8 +321,7 @@ var _popover_layer: Control = null
 @onready var turn_orb: TurnOrb = $LayoutRoot/RootColumn/BottomBar/TurnCluster
 @onready var minimap_container: MarginContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/MinimapContainer
 
-var tooltip_panel: PanelContainer
-var tooltip_label: Label
+var hex_card: HexCard
 
 # The right dock's TERRAIN LEGEND CARD is gone, with `L`, `LegendController` and its Name/Count sort
 # header: the map's legend is the minimap picker's own popover now, keyed to whichever channel is
@@ -2782,13 +2781,6 @@ func show_band_work_tab(band_id: int) -> void:
     var band := _band_labor.player_band_by_band_id(band_id)
     _bandpanel.show_work_tab(int(band.get("entity", NO_BAND_ENTITY)))
 
-## **THE MAP'S SOURCE LIST ASKS FOR THE SAME TAB, HOLDING THE OTHER HANDLE** — the `Work tab ▸` link
-## on `BandSourceList` (issue #650). The map keys every overlay on the client-local `entity`, so this
-## caller needs no roster lookup at all; the pair above and this one differ only in which of the two
-## band handles arrives, which is exactly the join `show_band_work_tab` exists to make.
-func show_band_work_tab_for_entity(band_entity: int) -> void:
-    _bandpanel.show_work_tab(band_entity)
-
 func clear_selection() -> void:
     # A selection change invalidates the subject being composed (§15).
     close_compose_sheet()
@@ -3315,133 +3307,49 @@ func _save_panel_pref(key: String, suppressed: bool) -> void:
     cfg.set_value(HUD_PANELS_CONFIG_SECTION, key, suppressed)
     cfg.save(NarrativeForkPanel.config_path())
 func _setup_tooltip() -> void:
-    tooltip_panel = PanelContainer.new()
-    tooltip_panel.visible = false
-    tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    tooltip_panel.z_index = 100 # Ensure on top
-    
-    var style := StyleBoxFlat.new()
-    style.bg_color = Color(0.1, 0.1, 0.1, 0.9)
-    style.border_width_left = 1
-    style.border_width_top = 1
-    style.border_width_right = 1
-    style.border_width_bottom = 1
-    style.border_color = Color(0.4, 0.4, 0.4, 0.8)
-    style.corner_radius_top_left = 4
-    style.corner_radius_top_right = 4
-    style.corner_radius_bottom_right = 4
-    style.corner_radius_bottom_left = 4
-    style.content_margin_left = 8
-    style.content_margin_top = 4
-    style.content_margin_right = 8
-    style.content_margin_bottom = 4
-    tooltip_panel.add_theme_stylebox_override("panel", style)
-    
-    tooltip_label = Label.new()
-    tooltip_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-    tooltip_panel.add_child(tooltip_label)
-    
-    add_child(tooltip_panel)
+    hex_card = HexCard.new()
+    add_child(hex_card)
 
 func _process(delta: float) -> void:
     _suppress_tooltip_over_ui()
     _narrator.process(delta)
 
-## Hide the hex tooltip whenever the pointer is over an interactive HUD control
-## (panel, button, minimap, inspector). The map cannot detect this itself: those
-## controls are MOUSE_FILTER_STOP and consume the motion events, so the map never
-## receives a "moved away" event to clear its tooltip and it would otherwise stay
-## frozen on top of the panel.
+## Hide the hex card whenever the pointer is over an interactive HUD control (panel, button, minimap,
+## inspector). The map cannot detect this itself: those controls are MOUSE_FILTER_STOP and consume the
+## motion events, so the map never receives a "moved away" event to clear its hover and the card would
+## otherwise stay frozen on top of the panel.
 func _suppress_tooltip_over_ui() -> void:
-    if tooltip_panel == null or not tooltip_panel.visible:
+    if hex_card == null or not hex_card.visible:
         return
     var viewport := get_viewport()
     if viewport != null and viewport.gui_get_hovered_control() != null:
-        tooltip_panel.visible = false
+        hex_card.visible = false
 
-## MapView.tile_hovered lands here — the hex tooltip. The hovered hex is not recorded here: an armed
-## pick's banner reads it through `notify_hex_hovered` → `TargetingController.note_hover`.
+## MapView.tile_hovered lands here — the hex card (`HexCard`, rows from `HexCardRows`). The hovered hex
+## is not recorded here: an armed pick's banner reads it through `notify_hex_hovered` →
+## `TargetingController.note_hover`.
 func show_tooltip(info: Dictionary) -> void:
-    if tooltip_panel == null:
+    if hex_card == null:
         return
-
     if info.is_empty():
-        tooltip_panel.visible = false
+        hex_card.visible = false
         return
-
     # Never show over interactive HUD controls (see _suppress_tooltip_over_ui).
     var hover_viewport := get_viewport()
     if hover_viewport != null and hover_viewport.gui_get_hovered_control() != null:
-        tooltip_panel.visible = false
+        hex_card.visible = false
         return
+    hex_card.show_model(HexCardRows.build(info, _band_labor))
+    var hex_rect: Rect2 = info.get(HudHexCardVocab.INFO_HEX_RECT, Rect2())
+    if hex_rect.size == Vector2.ZERO:
+        var mouse := hover_viewport.get_mouse_position()
+        hex_rect = Rect2(mouse, Vector2.ZERO)
+    hex_card.place(hex_rect, hover_viewport.get_visible_rect().size,
+        info.get(HudHexCardVocab.INFO_AVOID_RECT, Rect2()))
 
-    var lines: PackedStringArray = []
-    
-    # Coordinates
-    var x := int(info.get("x", -1))
-    var y := int(info.get("y", -1))
-    if x >= 0 and y >= 0:
-        lines.append("Hex: %d, %d" % [x, y])
-        
-    # Terrain
-    var terrain := String(info.get("terrain_label", ""))
-    if terrain != "":
-        lines.append("Terrain: %s" % terrain)
-
-    # Hex-edge rivers: which SIDES of the hovered hex carry water. Permanent geography, so it
-    # reads on a remembered tile too — hence above the "(last seen)" note. Same RiverEdges
-    # formatter as the Tile card; [] on a riverless tile, so no empty row.
-    if info.has("river_edges"):
-        for river_line in RiverEdges.summary_lines(int(info["river_edges"])):
-            lines.append(river_line)
-
-    # Remembered (Discovered) tiles: flag that contents are stale/incomplete.
-    if String(info.get("visibility_state", "")) == "discovered":
-        lines.append("(last seen — incomplete)")
-
-    # Remembered bands last seen here (map ghost markers): name + when, in the Peoples tab's words.
-    var remembered_variant: Variant = info.get("remembered_bands", [])
-    if remembered_variant is Array:
-        for tie_variant in remembered_variant:
-            if tie_variant is Dictionary:
-                lines.append(ConnectionsRoster.remembered_hover_line(tie_variant, _band_labor))
-
-    # Food
-    var food := String(info.get("food_module_label", ""))
-    if food != "" and food != "None":
-        lines.append("Food: %s" % food)
-        
-    # Units
-    var unit_count := int(info.get("unit_count", 0))
-    if unit_count > 0:
-        lines.append("Units: %d" % unit_count)
-        
-    # Herds
-    var herd_count := int(info.get("herd_count", 0))
-    if herd_count > 0:
-        lines.append("Herds: %d" % herd_count)
-        
-    if lines.is_empty():
-        tooltip_panel.visible = false
-        return
-        
-    tooltip_label.text = "\n".join(lines)
-    tooltip_panel.visible = true
-    
-    # Position near mouse
-    var mouse_pos := get_viewport().get_mouse_position()
-    var viewport_size := get_viewport().get_visible_rect().size
-    var panel_size := tooltip_panel.get_combined_minimum_size()
-    
-    var pos := mouse_pos + Vector2(16, 16)
-    
-    # Keep within bounds
-    if pos.x + panel_size.x > viewport_size.x:
-        pos.x = mouse_pos.x - panel_size.x - 16
-    if pos.y + panel_size.y > viewport_size.y:
-        pos.y = mouse_pos.y - panel_size.y - 16
-        
-    tooltip_panel.position = pos
+## What the hex card says, for harnesses that read it in place of the old tooltip's one Label.
+func hex_card_text() -> String:
+    return hex_card.text_dump() if hex_card != null else ""
 
 ## The roster state `ConnectionsRoster.subject_label` reads, handed to the map so a remembered band's
 ## ghost names itself by the Peoples tab's own rule. `Main` pushes it once at wiring.

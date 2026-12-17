@@ -107,11 +107,39 @@ var _writing_markup: bool = false
 var _markup_writes: int = 0
 ## The padded three-column table overflowed the label, so this card's marks ride inline (see `_apply_land_markup`).
 var _marks_inline: bool = false
+## The label width and tile the inline choice was made at: it stands for a same-width, same-tile restate (every turn)
+## and is re-decided when the tile changes or the width moves by more than a scrollbar.
+var _marks_inline_width: float = 0.0
+var _marks_inline_tile: String = ""
+## Bumped by every markup write, so `_verify_mark_column` can tell a reading of a stale layout from a settled one.
+var _markup_serial: int = 0
+## The label width the markup was last laid out for (see `_layout_width`); 0 until a card is rendered.
+var _laid_out_width: float = 0.0
 ## True while `_apply_land_markup` runs: the label's own `resized` and hover signals must not re-enter it.
 var _applying_land_markup: bool = false
 var _mark_check_pending: bool = false
 ## Content wider than the label by less than this is sub-pixel layout noise, not a clipped column.
 const FILL_OVERFLOW_TOLERANCE := 0.5
+## How far short of the label's right edge the mark column may end, and the measured error below which no correction is made.
+const DIGITS_PATTERN := "[0-9]"
+## How many no-break spaces are laid out to read one's width (a single one is lost to the pixel grid).
+const PAD_PROBE_COUNT := 40
+## The land card's row groups, in display order (`_regroup_land_lines`): the door block, then the facts.
+const LAND_GROUP_DEPOSIT := 0
+const LAND_GROUP_ROAD := 1
+const LAND_GROUP_BRANCH := 2
+const LAND_GROUP_FOOD := 3
+const LAND_GROUP_GRAZE := 4
+const LAND_GROUP_FACTS := 5
+const TABLE_OPEN := "[table=3]"
+const TABLE_CLOSE := "[/table]"
+const FLUSH_MARGIN_PX := 1.0
+const FLUSH_TOLERANCE_PX := 0.5
+## The largest pad correction trusted: the estimate is a few pixels off, never dozens (a bigger gap is a wrapping table).
+const FLUSH_MAX_CORRECTION_PX := 40.0
+## The scratch label sits this far off to the left, out of the way of the card.
+const FLUSH_OFFSCREEN_PX := 4000.0
+var _measure: RichTextLabel = null
 var _subject_fit_last_height: float = NAN
 
 ## The sighted-army card's `Attack`: the HUD opens the attack picker for this army.
@@ -329,7 +357,15 @@ func _render_land_drawer() -> void:
     _tile_detail.visible = not lines.is_empty()
     _land_lines = lines
     _land_ctx = ctx
-    _marks_inline = false
+    # ⛔ **THE SHAPE DECISION SURVIVES A RESTATE.** The lines recompose every snapshot; throwing the inline choice away
+    # here made every End Turn render the three-column table, notice a frame later it overflowed, and re-render inline
+    # (a different height, so the drawer re-fitted): the card visibly vanished and redrew. It is re-decided only on a
+    # different tile (here) or a different width (`_apply_land_markup_guarded`).
+    var tile_key := _land_tile_key()
+    if tile_key != _marks_inline_tile:
+        _marks_inline = false
+        _marks_inline_tile = tile_key
+        _laid_out_width = 0.0
     # A hovered door that this render no longer carries is not hovered.
     if not ctx.door_metas.values().has(_hovered_door):
         _hovered_door = ""
@@ -368,9 +404,21 @@ func _apply_land_markup() -> void:
     _apply_land_markup_guarded()
     _applying_land_markup = false
 
+## ⛔ **THE WIDTH THE CARD IS LAID OUT FOR NEVER GROWS BY A SCROLLBAR.** The shape of the table depends on the width (the
+## pad, a meter bar lifted out of the column), and its height on the shape, and the drawer shows a scrollbar by height: a
+## card laid out for W that needs the bar becomes W minus the bar, and laid out for that it may not need it, so the width
+## went back up, the layout back to the first, and the frame loop never ended. A label that grows by no more than a bar's
+## breadth keeps the layout it has (a few px short of flush, stable); one that shrinks is always re-laid out.
+func _layout_width() -> float:
+    var width := _tile_detail.size.x
+    var growth := width - _laid_out_width
+    if _laid_out_width > 0.0 and growth > 0.0 and growth <= _scrollbar_width() + FILL_OVERFLOW_TOLERANCE:
+        return _laid_out_width
+    return width
+
 func _apply_land_markup_guarded() -> void:
     # The wash spans the label (see `DetailFormat.Context.fill_width`), measured in the label's own font.
-    _land_ctx.fill_width = _tile_detail.size.x
+    _land_ctx.fill_width = _layout_width()
     _land_ctx.fill_font = _tile_detail.get_theme_font("normal_font")
     _land_ctx.fill_font_size = _tile_detail.get_theme_font_size("normal_font_size")
     _land_ctx.fill_h_separation = float(_tile_detail.get_theme_constant("table_h_separation"))
@@ -379,12 +427,17 @@ func _apply_land_markup_guarded() -> void:
     _land_ctx.fill_scale = (_tile_detail.get_viewport().get_final_transform() \
         * _tile_detail.get_global_transform_with_canvas()).get_scale().x
     var measured_width := _land_ctx.fill_width
+    _laid_out_width = measured_width
+    # The decision was taken at one label width: a width that moved by more than the scrollbar's own (a dock resize,
+    # not the bar appearing, which would flip the shape back and forth forever) is a new question.
+    if _marks_inline and absf(measured_width - _marks_inline_width) > _scrollbar_width():
+        _marks_inline = false
     if _marks_inline:
         _land_ctx.fill_width = 0.0
     _land_ctx.hovered_door = _hovered_door
     _land_ctx.selected_door = _drawercompose.open_door_meta()
     _land_ctx.door_tooltips.clear()
-    _write_land_markup(DetailFormat.detail_bbcode(_land_lines, _land_ctx))
+    _write_land_markup(_flush_markup())
     # ⛔ **THE MARK COLUMN IS CHECKED AFTER THE RENDER**, one frame later (see `_verify_mark_column`).
     if _land_ctx.fill_width > 0.0 and not _marks_inline:
         _verify_mark_column()
@@ -398,6 +451,88 @@ func _apply_land_markup_guarded() -> void:
     if _hovered_door != "":
         _tile_detail.tooltip_text = String(_land_ctx.door_tooltips.get(_hovered_door, ""))
 
+## ⛔ **THE PILLS END FLUSH WITH THE LABEL, BECAUSE THE PAD IS MEASURED, NOT ESTIMATED.** The pad that pushes the mark
+## column to the right edge is computed from glyph advances, which the label's hinting makes wrong by a few pixels in a
+## scale-dependent direction (9-19px short at one stretch, wrapping a value at another). So the markup is laid out once in
+## an unseen scratch label (no wrap, same fonts), its true table width is read, and the difference to the label's width
+## (less `FLUSH_MARGIN_PX`) is folded into the pad (`Context.fill_correction`) before the markup is written. One write,
+## no extra frame. A table that cannot fit even unpadded is the inline fallback, decided here at once.
+func _flush_markup() -> String:
+    _land_ctx.fill_correction = 0.0
+    _land_ctx.measure_width = _measure_run
+    _land_ctx.pad_unit = _measure_run("\u00a0".repeat(PAD_PROBE_COUNT)) / float(PAD_PROBE_COUNT)
+    _land_ctx.fine_pad_unit = _measure_run("[font_size=%d]%s[/font_size]" % [HudDisclosureVocab.DOOR_FINE_PAD_FONT_SIZE,
+        "\u00a0".repeat(PAD_PROBE_COUNT)]) / float(PAD_PROBE_COUNT)
+    var markup := DetailFormat.detail_bbcode(_land_lines, _land_ctx)
+    if _land_ctx.fill_width <= 0.0:
+        return markup
+    var scratch := _measure_label()
+    if scratch == null:
+        return markup
+    var target := _land_ctx.fill_width - FLUSH_MARGIN_PX
+    var width := _tables_width(scratch, markup)
+    scratch.text = ""
+    # A width of 0 is a scratch label that has not laid the markup out: nothing was measured, so nothing is corrected.
+    # A width far from the target is a table the real label WRAPS (it shrinks cells; the unwrapped scratch cannot), which
+    # no pad correction describes, so the estimate stands and `_verify_mark_column` still has the last word.
+    if width <= 0.0 or absf(width - target) <= FLUSH_TOLERANCE_PX or absf(width - target) > FLUSH_MAX_CORRECTION_PX:
+        return markup
+    _land_ctx.fill_correction = target - width
+    return DetailFormat.detail_bbcode(_land_lines, _land_ctx)
+
+## How wide `run` draws on one line, in the scratch label (0 when it cannot be laid out).
+func _measure_run(run: String) -> float:
+    var scratch := _measure_label()
+    if scratch == null:
+        return 0.0
+    scratch.text = run
+    var width := float(scratch.get_content_width())
+    scratch.text = ""
+    return width
+
+## The widest padded (three-column) TABLE in `markup`, laid out unwrapped in `scratch`. A table lifted out for its meter bar is wider than the room by definition and says nothing about where the pills end. Only tables are measured: a prose line is not a column and
+## the real label wraps it, while the unwrapped scratch would report it at full length.
+func _tables_width(scratch: RichTextLabel, markup: String) -> float:
+    var widest := 0.0
+    var at := markup.find(TABLE_OPEN)
+    while at >= 0:
+        var end := markup.find(TABLE_CLOSE, at)
+        if end < 0:
+            break
+        end += TABLE_CLOSE.length()
+        # Only a table that carries a door mark says where the marks end: a bar-only table (the facts under the rule)
+        # has no mark column, and a wide one is no measure of it.
+        if not markup.substr(at, end - at).contains(DoorChipArt.PATH_PREFIX):
+            at = markup.find(TABLE_OPEN, end)
+            continue
+        scratch.text = markup.substr(at, end - at)
+        var width := float(scratch.get_content_width())
+        if width <= 0.0:
+            return 0.0
+        widest = maxf(widest, width)
+        at = markup.find(TABLE_OPEN, end)
+    return widest
+
+## The scratch label `_flush_markup` measures with: invisible, unwrapped, sized to its content, wearing the real label's fonts.
+func _measure_label() -> RichTextLabel:
+    if _tile_detail == null:
+        return null
+    if _measure != null and is_instance_valid(_measure):
+        return _measure
+    _measure = RichTextLabel.new()
+    _measure.bbcode_enabled = true
+    _measure.fit_content = true
+    _measure.autowrap_mode = TextServer.AUTOWRAP_OFF
+    _measure.scroll_active = false
+    _measure.modulate.a = 0.0
+    _measure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _measure.position = Vector2(-FLUSH_OFFSCREEN_PX, 0.0)
+    _measure.add_theme_font_override("normal_font", _tile_detail.get_theme_font("normal_font"))
+    _measure.add_theme_font_size_override("normal_font_size", _tile_detail.get_theme_font_size("normal_font_size"))
+    _measure.add_theme_constant_override("table_h_separation", _tile_detail.get_theme_constant("table_h_separation"))
+    _tile_detail.add_child(_measure)
+    return _measure
+
 ## ⛔ **THE MARK COLUMN IS NEVER CLIPPED.** The padded three-column table is an estimate with a minimum width of its
 ## own, so the label's laid-out content width is the truth: a table wider than the label clips its last column, which
 ## is the crew count. The label only lays out at its new width after the frame's resort (read at once it answers the
@@ -409,27 +544,56 @@ func _verify_mark_column() -> void:
     if _mark_check_pending or _host == null:
         return
     _mark_check_pending = true
-    await _host.get_tree().process_frame
-    await RenderingServer.frame_pre_draw
+    # A reading is only the truth of a settled layout: a markup written (a resize re-render when the scrollbar
+    # appears) while this waits restarts the wait, so the content is never read against a label of another width.
+    var serial := -1
+    while serial != _markup_serial:
+        serial = _markup_serial
+        await _host.get_tree().process_frame
+        await RenderingServer.frame_pre_draw
     _mark_check_pending = false
     if _tile_detail == null or _land_ctx == null or _marks_inline or _land_ctx.fill_width <= 0.0:
         return
-    if _tile_detail.get_content_width() - _tile_detail.size.x > FILL_OVERFLOW_TOLERANCE:
+    var content := _tile_detail.get_content_width()
+    # Content 0 is a label that has not laid out yet (hidden, or one pixel wide mid-reflow), not an overflow.
+    if content > 0 and content - _tile_detail.size.x > FILL_OVERFLOW_TOLERANCE:
         _marks_inline = true
+        _marks_inline_width = _tile_detail.size.x
         _apply_land_markup()
+
+## The land label's font and size, which the drawn bars are sized to (`null` / 0 before the label exists: the default).
+func _row_font() -> Font:
+    return _tile_detail.get_theme_font("normal_font") if _tile_detail != null else null
+
+func _row_font_size() -> int:
+    return _tile_detail.get_theme_font_size("normal_font_size") if _tile_detail != null else 0
+
+## The tile the land card shows, for keying the shape decision.
+func _land_tile_key() -> String:
+    var info := _selection.tile_info()
+    # The tile and the SHAPE of its rows: numbers change every turn and must not re-decide the column, a row that
+    # appears or reads differently must.
+    var digits := RegEx.create_from_string(DIGITS_PATTERN)
+    return "%s,%s:%d" % [str(info.get("x", "")), str(info.get("y", "")),
+        digits.sub("\n".join(_land_lines), "", true).hash()]
+
+## The width a vertical scrollbar takes from the label when the drawer starts to scroll.
+func _scrollbar_width() -> float:
+    return _subject_scroll.get_v_scroll_bar().get_combined_minimum_size().x if _subject_scroll != null else 0.0
 
 func _write_land_markup(markup: String) -> void:
     if markup == _tile_detail_lines_cache:
         return
     _writing_markup = true
     _markup_writes += 1
+    _markup_serial += 1
     _tile_detail.text = markup
     _writing_markup = false
     _tile_detail_lines_cache = markup
 
 ## The label's width settles after the first render (and moves with the dock), and the wash spans it.
 func _on_detail_resized() -> void:
-    if _land_ctx != null and not is_equal_approx(_tile_detail.size.x, _land_ctx.fill_width) \
+    if _land_ctx != null and not is_equal_approx(_layout_width(), _land_ctx.fill_width) \
             and _selection.subject() == HudSelectionState.SUBJECT_LAND:
         _apply_land_markup()
 
@@ -652,7 +816,8 @@ func _pinned_actions_height() -> float:
 ## Append the held road lines, registering each road's `Road` row as a door at its index in the FINAL
 ## lines (the local index plus where the block lands).
 func _append_road_lines(lines: Array[String], road_lines: Array[String], road_doors: Dictionary,
-        ctx: DetailFormat.Context) -> void:
+        ctx: DetailFormat.Context, segs: Array) -> void:
+    segs.append([lines.size(), lines.size() + road_lines.size(), LAND_GROUP_ROAD])
     if ctx != null:
         for local in road_doors:
             ctx.door_metas[lines.size() + int(local)] = String(road_doors[local])
@@ -753,24 +918,27 @@ func _deposit_words(working: Dictionary) -> String:
 ## crew rides `Context.door_crews` and is drawn as the workers mark plus its count. The row is the door to the crew sheet where the branch can be worked
 ## here; where the site term refuses it stays a readout and the refusal is its hover.
 func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
-        ctx: DetailFormat.Context) -> void:
+        ctx: DetailFormat.Context, segs: Array) -> void:
     var models := _drawercompose.tile_branch_models(tile_info)
     var bands: Array = _band_labor.current_player_bands() if _band_labor != null else []
     var sacred := DetailFormat.sacred_ground_line(tile_info, bands)
     if sacred != "":
+        var sacred_start := lines.size()
         _add_row_hover(ctx, DetailFormat.SACRED_GROUND_ROW, DetailFormat.sacred_ground_hover(tile_info, bands))
         var belief_model := _tile_model_for_row(models, DetailFormat.SACRED_GROUND_ROW)
+        # The bar's filled blocks wear one shade per source, and the hover's last line states the stocks.
+        var run := DetailFormat.sacred_ground_run(tile_info, _row_font(), _row_font_size())
+        if ctx != null and run != "":
+            ctx.value_runs[lines.size()] = run
         _append_tile_row(lines, ctx, sacred, belief_model)
-        var sources := DetailFormat.sacred_sources_row(tile_info)
-        if not sources.is_empty():
-            if ctx != null:
-                ctx.value_runs[lines.size()] = String(sources["run"])
-            _add_row_hover(ctx, DetailFormat.SACRED_SOURCES_ROW, String(sources["sentence"]))
-            _append_tile_row(lines, ctx, String(sources["line"]), {})
+        _add_row_hover(ctx, DetailFormat.SACRED_GROUND_ROW, DetailFormat.sacred_sources_sentence(tile_info))
+        if not belief_model.is_empty() and bool(belief_model["door"]):
+            segs.append([sacred_start, lines.size(), LAND_GROUP_BRANCH])
     for model in models:
         var row_key := String(model["row_key"])
         if row_key == DetailFormat.SACRED_GROUND_ROW:
             continue
+        var branch_start := lines.size()
         var base_line := "%s: %s" % [row_key, String(model["rung_name"])]
         var store := _own_store_at(tile_info, String(model["branch"]))
         if not store.is_empty():
@@ -782,6 +950,8 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         if not store.is_empty():
             _add_row_hover(ctx, row_key, HudWorkVocab.store_card_hover(store["improvement"],
                 String(store["owner_name"]), float(store["shelf_life"])))
+        if bool(model["door"]):
+            segs.append([branch_start, lines.size(), LAND_GROUP_BRANCH])
 
 ## The branch's published fixed store on this tile when it is one of the PLAYER's bands' (`{}` otherwise):
 ## `{improvement, owner_name, shelf_life}`; `shelf_life` is `STORE_NO_SHELF_LIFE` unless the owner's
@@ -854,6 +1024,8 @@ func _role_icon_px() -> int:
 func _tile_terrain_lines(tile_info: Dictionary,
         ctx: DetailFormat.Context = null) -> Array[String]:
     var lines: Array[String] = []
+    # `[start, end, group]` runs of `lines` that belong to the door block (see `_regroup_land_lines`); a line in none is a land fact.
+    var segs: Array = []
     if tile_info.is_empty():
         lines.append("Hover or click a tile to inspect details.")
         return lines
@@ -870,8 +1042,10 @@ func _tile_terrain_lines(tile_info: Dictionary,
     var visibility_state := String(tile_info.get("visibility_state", ""))
     if visibility_state == HudConst.VISIBILITY_UNEXPLORED:
         return lines
-    if tile_info.has("height_display"):
-        lines.append("Height: %s" % String(tile_info["height_display"]))
+    if tile_info.has("relative_height"):
+        if ctx != null:
+            ctx.value_runs[lines.size()] = DetailFormat.height_run(int(tile_info["relative_height"]), _row_font(), _row_font_size())
+        lines.append("Height: %d" % int(tile_info["relative_height"]))
     # Hex-edge rivers — which SIDES of this tile carry water (the sides a crossing cost will
     # apply to). Terrain-intrinsic permanent geography, so it renders before the discovered
     # early-return, like Pasture below. Guarded on the key so a rehydrated snapshot
@@ -990,6 +1164,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
             # **THE ROW IS THE DOOR TO ITS WORKING'S SHEET** where the retired button would have shown, and
             # that button's standing summary now rides the row: its `⚠` on the crew clause, every line of it
             # on the row's hover.
+            var deposit_start := lines.size()
             var working_door := _drawercompose.deposit_door_open(working)
             var working_facts: Dictionary = _drawercompose.deposit_standing_facts(working) \
                 if working_door else {}
@@ -1018,10 +1193,12 @@ func _tile_terrain_lines(tile_info: Dictionary,
             if not working_lines.is_empty():
                 _add_row_hover(ctx, HudDepositVocab.material_label(working),
                     String(working_facts.get("hover", "")))
+            if working_door:
+                segs.append([deposit_start, lines.size(), LAND_GROUP_DEPOSIT])
     # THE DEAD THIS PLACE HOLDS (issue #699) — belief is a property of the PLACE, so it is a land row,
     # and it is emitted here, above the discovered early-return, for the deposits' reason: the dead do
     # not wander off, so a remembered hex states them truly. No dead, no row.
-    _append_tile_branch_rows(lines, tile_info, ctx)
+    _append_tile_branch_rows(lines, tile_info, ctx, segs)
     # (A discovered Wondrous Site is a standing condition of the ground — it rides the chip strip.)
     #
     # A REMEMBERED TILE KEEPS BOTH WEBS' CAPACITIES AND LOSES BOTH THEIR STOCKS (issue #462). The rule
@@ -1054,13 +1231,17 @@ func _tile_terrain_lines(tile_info: Dictionary,
     var stock_known := visibility_state != HudConst.VISIBILITY_DISCOVERED
     var graze_lines := _graze_stock_lines(tile_info, stock_known)
     if not stock_known:
+        var remembered_forage_start := lines.size()
         lines.append_array(_forage_stock_lines(tile_info, false))
+        segs.append([remembered_forage_start, lines.size(), LAND_GROUP_FOOD])
+        var remembered_graze_start := lines.size()
         lines.append_array(graze_lines)
+        segs.append([remembered_graze_start, lines.size(), LAND_GROUP_GRAZE])
         # …AND THE ROAD LAST HERE TOO. A remembered hex keeps its road (the sim publishes one under
         # this very fog gate), so this append is what makes "Road is last" true in BOTH fog states
         # rather than only on the live card.
-        _append_road_lines(lines, road_lines, road_doors, ctx)
-        return lines
+        _append_road_lines(lines, road_lines, road_doors, ctx, segs)
+        return _regroup_land_lines(lines, ctx, segs, false)
     # FORAGING — the HUMAN-edible stock, and the first of the pair. Standing biomass over the patch's
     # ceiling, with the ecology phase inline: the phase is a condition OF this stock and gates whether
     # cultivation can accrue at all, so it belongs on the stock's own row rather than on a second row
@@ -1089,11 +1270,14 @@ func _tile_terrain_lines(tile_info: Dictionary,
     # start describing different stands.
     var patch_biomass := float(tile_info.get("patch_biomass", 0.0))
     var crop_species := String(tile_info.get("patch_committed_species", "")).strip_edges()
+    var food_door := false
     if workable and patch_capacity > 0.0:
+        var forage_start := lines.size()
         # **THE FORAGING ROW IS THE DOOR TO THE FORAGE SHEET** where the retired `Assign harvesters ▸`
         # would have shown, carrying that button's second line: the hex's crew (with the `⚠` of an over-take) rides
         # `Context.door_crews` and is drawn as the workers mark plus count; the summary's lines are the hover.
         var forage_door := _drawercompose.forage_door_open(tile_info)
+        food_door = forage_door
         var forage_facts: Dictionary = _drawercompose.forage_standing_facts(tile_info) \
             if forage_door else {}
         # **THE COUNT IS THE SITE'S WHOLE CREW WHETHER OR NOT THE ROW IS A DOOR**: a band that works the site
@@ -1132,12 +1316,15 @@ func _tile_terrain_lines(tile_info: Dictionary,
         # two numbers disagreeing about which stand is under discussion.
         lines.append_array(DetailFormat.flora_composition_lines(
             tile_info.get("patch_composition", []), crop_species, patch_biomass, _role_icon_px()))
+        segs.append([forage_start, lines.size(), LAND_GROUP_FOOD])
     # GRAZING — the animal-edible stock, directly under Foraging. Same shape, same phase-inline rule.
     # The adjacency IS the point: what HUMANS can eat here (seeds, nuts, tubers — food-module tiles
     # only) against what ANIMALS can eat here (grass and browse — cellulose people cannot digest, on
     # nearly every land tile). Your best farm is usually not your best pasture, and a comparison the
     # player cannot make in one glance is not a comparison.
+    var graze_start := lines.size()
     lines.append_array(graze_lines)
+    segs.append([graze_start, lines.size(), LAND_GROUP_GRAZE])
     # **GROUND A LESSON WOULD OPEN** (Worked Land): off the gathering sites and refused only for want of
     # a lesson, the card says which lesson and what teaches it instead of going silent. The verdict is
     # the server's (`site_refusal == needs_lesson`); once the lesson is learned the same ground reads
@@ -1201,6 +1388,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
     # build in flight. The FACTION's knowledge is not shown here; it is a property of your people.
     var tile_x := int(tile_info.get("x", -1))
     var tile_y := int(tile_info.get("y", -1))
+    var rung_start := lines.size()
     for quote in RungQuotes.quotes(tile_info, prefix):
         var verb := RungQuotes.verb_of(quote)
         if verb == "":
@@ -1247,8 +1435,62 @@ func _tile_terrain_lines(tile_info: Dictionary,
     #
     # THE ROAD BLOCK CLOSES THE CARD, composed far above beside the rivers and held until now — see
     # the placement note there. Last on the live branch as it is on the remembered one.
-    _append_road_lines(lines, road_lines, road_doors, ctx)
-    return lines
+    segs.append([rung_start, lines.size(), LAND_GROUP_FOOD])
+    _append_road_lines(lines, road_lines, road_doors, ctx, segs)
+    return _regroup_land_lines(lines, ctx, segs, food_door)
+
+## ⛔ **THE LAND CARD'S ROW ORDER: THE DOORS FIRST, THEN THE LAND'S FACTS.** Every row that opens a sheet (a deposit,
+## a road, a tile branch such as the food store or a sacred ground the belief branch offers, Foraging with its plants
+## and rungs) is one block, so the rows that carry a work pill are contiguous; Grazing sits directly under it (the two
+## food webs stay adjacent); a thin dashed rule (`BREAKDOWN_DIVIDER_LINE`) closes the block; the facts follow (Height,
+## river sides, a sacred ground that is only a readout, the crop, the lesson, every other readout). A row that is not a
+## door this render is a fact, except that a Foraging row with no door keeps its place above Grazing.
+##
+## The producer emits in its own order and tags each run it knows is a door (`segs`); this is the last step of the
+## producer, and it moves the line-index keyed `Context` maps (`door_metas`, `door_crews`, `value_runs`) with the lines,
+## so no caller sees a line and its metadata disagree. Row-keyed maps (`row_tooltips`) need no move.
+func _regroup_land_lines(lines: Array[String], ctx: DetailFormat.Context, segs: Array,
+        food_door: bool) -> Array[String]:
+    var group_of: Array[int] = []
+    group_of.resize(lines.size())
+    group_of.fill(LAND_GROUP_FACTS)
+    var has_doors := food_door
+    for seg in segs:
+        for i in range(int(seg[0]), mini(int(seg[1]), lines.size())):
+            group_of[i] = int(seg[2])
+        if int(seg[1]) > int(seg[0]) and int(seg[2]) < LAND_GROUP_FOOD:
+            has_doors = true
+    var order: Array[int] = []
+    var facts: Array[int] = []
+    for group in range(LAND_GROUP_FACTS):
+        for i in range(lines.size()):
+            if group_of[i] == group:
+                order.append(i)
+    for i in range(lines.size()):
+        if group_of[i] == LAND_GROUP_FACTS:
+            facts.append(i)
+    var rule_at := -1
+    if has_doors and not facts.is_empty() and not order.is_empty():
+        rule_at = order.size()
+    order.append_array(facts)
+    var out: Array[String] = []
+    var new_index: Dictionary = {}
+    for position in range(order.size()):
+        if position == rule_at:
+            out.append(DetailFormat.BREAKDOWN_DIVIDER_LINE)
+        new_index[order[position]] = out.size()
+        out.append(lines[order[position]])
+    if ctx != null:
+        ctx.door_metas = _remap_line_keys(ctx.door_metas, new_index)
+        ctx.door_crews = _remap_line_keys(ctx.door_crews, new_index)
+        ctx.value_runs = _remap_line_keys(ctx.value_runs, new_index)
+    return out
+
+func _remap_line_keys(source: Dictionary, new_index: Dictionary) -> Dictionary:
+    var moved: Dictionary = {}
+    for key in source:
+        moved[int(new_index.get(int(key), int(key)))] = source[key]
+    return moved
 
 ## The FORAGING row (or nothing) — the human-edible web's stock over its ceiling. The exact twin of
 ## `_graze_stock_lines` below, and it is a helper for that reason: the two webs are one rule rendered

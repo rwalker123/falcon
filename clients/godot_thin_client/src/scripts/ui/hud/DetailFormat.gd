@@ -1129,6 +1129,15 @@ class Context extends RefCounted:
     ## The label's on-screen scale (canvas stretch). Glyph advances are hinted to whole DEVICE pixels, so a run is
     ## wider on screen than `get_string_size` at the unscaled size says; `0.0` (the default) skips that correction.
     var fill_scale: float = 0.0
+    ## Pixels added to every table's pad (negative shrinks it): the host's measured correction, so the mark column ends
+    ## flush with the label whatever the font hinting does to the estimate.
+    var fill_correction: float = 0.0
+    ## The host's own layout of a BBCode run, in px (`Callable(String) -> float`): how wide a value really draws.
+    var measure_width: Callable = Callable()
+    ## The no-break space's drawn width at the label's size and at `DOOR_FINE_PAD_FONT_SIZE`, as the host measured them
+    ## (`0.0` = estimate from the glyph advance): a pad built from the estimate came out 15% short in a key cell.
+    var pad_unit: float = 0.0
+    var fine_pad_unit: float = 0.0
     ## OUT-PARAMETER of the render: each door's hover sentence (`row_tooltips` of its row, which the door's
     ## url replaced the `hover:` run of). `wire_row_hovers` cannot answer a door, so the host reads this.
     var door_tooltips: Dictionary = {}
@@ -1157,6 +1166,7 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
     # The widest count text any mark on the card carries (` 4 ⚠`): every figure reserves it after itself, so the
     # figures of crewed and uncrewed rows sit on one x and the counts trail them out to the right edge.
     var max_count_width := 0.0
+    var max_readout_width := 0.0
     for line_index in range(lines.size()):
         var line := String(lines[line_index])
         if line == "":
@@ -1256,13 +1266,14 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             var row_key := String(kv[0])
             if fills:
                 table_key_widths[table_index] = maxf(table_key_widths[table_index],
-                    _rendered_width(context, row_key))
+                    _run_width(context, _key_cell(row_key, context), row_key))
             var value_hex := _value_hex(row_key, String(kv[1]), context)
             var value_run := "[color=#%s]%s[/color]" % [value_hex,
                 SymbolSprites.swap_glyph_hex(rung_badge_markup(String(kv[1])), value_hex)]
             if context.value_runs.has(line_index):
                 value_run = String(context.value_runs[line_index])
             var key_run := _key_cell(row_key, context)
+            var natural_value_run := value_run
             var cell_open := "[cell]"
             var value_cell_open := "[cell]"
             var door := String(context.door_metas.get(line_index, ""))
@@ -1274,16 +1285,25 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             # is padded, up to the label's right edge less the mark column; every other value rides the column.
             var mark_cell := ""
             var has_mark := door != "" or int(crew_entry.get("crew", 0)) > 0
-            var mark := door_mark(crew_entry) if has_mark else {}
+            var mark := door_mark(crew_entry, door != "", door == context.hovered_door and door != "",
+                door == context.selected_door and door != "", context) if has_mark else {}
             if has_mark and fills:
                 var value_width := _rendered_width(context, String(kv[1]))
-                max_count_width = maxf(max_count_width, _rendered_width(context, String(mark["plain"])))
+                var lead_width := _rendered_width(context, String(mark["lead_plain"]))
                 table_widest_marked[table_index] = maxf(table_widest_marked[table_index], value_width)
                 value_run += "%s%d|%f%s" % [FILL_TOKEN, table_index, value_width, FILL_TOKEN]
-                mark_cell = String(mark["bbcode"]) + "%s%f%s" % [FILL_COUNT_TOKEN, _rendered_width(context, String(mark["plain"])),
-                    FILL_COUNT_TOKEN]
+                if door != "":
+                    # The pills differ in width (a crewed one carries its count), so the column is as wide as the widest
+                    # warning-plus-pill and each row's filler tops its own up to that, ending every pill on one x.
+                    var mark_width := lead_width + float(mark["pill_width"])
+                    max_count_width = maxf(max_count_width, mark_width)
+                    mark_cell = "%s%f%s" % [FILL_COUNT_TOKEN, mark_width, FILL_COUNT_TOKEN] + String(mark["bbcode"])
+                else:
+                    max_readout_width = maxf(max_readout_width, lead_width + float(mark["readout_width_extra"]))
+                    mark_cell = String(mark["bbcode"])
             elif has_mark:
-                value_run += String(mark["bbcode"])
+                # The inline fallback: a no-break gap separates the value from its mark, never flush.
+                value_run += HudDisclosureVocab.DOOR_MARK_INLINE_GAP + String(mark["bbcode"])
             if door != "":
                 # ⛔ **A DOOR ROW: ONE `[url]` OVER EACH CELL, AND IT REPLACES THE `hover:` RUN** — the
                 # engine has no nested metas, so the door's own meta answers the click AND the hover (its
@@ -1309,13 +1329,27 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                     value_run = hover_wrap(row_key, value_run, context)
                 if not context.disclosures.has(row_key):
                     key_run = hover_wrap(row_key, key_run, context)
-            out += "%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, value_cell_open, value_run]
-            if fills:
-                out += "%s%s[/cell]" % [value_cell_open, mark_cell]
+            if not fills:
+                out += "%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, value_cell_open, value_run]
+                continue
+            # The key cell is topped up (outside any url) to the widest key of its table, so a table split in two
+            # below keeps its keys and its values on one x.
+            var key_pad := "%s%d|%f%s" % [FILL_KEY_TOKEN, table_index,
+                _run_width(context, _key_cell(row_key, context), row_key), FILL_KEY_TOKEN]
+            var row_core := "%s%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, key_pad, value_cell_open, value_run]
+            var third_cell := "%s%s[/cell]" % [value_cell_open, mark_cell]
+            if has_mark:
+                out += row_core + third_cell
+            else:
+                # ⛔ An UNMARKED row can be wider than the value column the marked rows leave room for (a meter bar):
+                # `_split_wide_rows` lifts it out into a table of its own once the widths are known.
+                out += "%s%d|%f%s%s%s%s%s" % [FILL_ROW_OPEN, table_index,
+                    _run_width(context, natural_value_run, String(kv[1])), FILL_ROW_OPEN, row_core, FILL_ROW_MID, third_cell, FILL_ROW_END]
     if table_open:
         out += "[/table]"
-    if fills and out.contains(FILL_TOKEN):
-        out = _fill_door_values(out, context, table_key_widths, table_widest_marked, max_count_width)
+    if fills:
+        out = _fill_door_values(out, context, table_key_widths, table_widest_marked,
+            max_count_width, max_readout_width)
     return out
 
 ## Marks where a marked value's pad goes (`<table>|<value width>` between two of them) until every table's
@@ -1324,27 +1358,31 @@ const FILL_TOKEN := "\u0001"
 ## Marks where the mark column's filler goes (`<own count width>` between two of them): it tops every row's count up to the
 ## card's widest, so the mark column is one width and the figures share its left edge.
 const FILL_COUNT_TOKEN := "\u0002"
+## Brackets an UNMARKED row of the padded table: `OPEN <table>|<value width> OPEN <the two cells> MID <the empty mark
+## cell> END`. `_split_wide_rows` keeps the row in the table, or lifts it out when its value is wider than the column.
+const FILL_ROW_OPEN := "\u0004"
+const FILL_ROW_MID := "\u0005"
+const FILL_ROW_END := "\u0006"
+## Marks where a key cell's top-up goes: `<table>|<own key width>` between two of them.
+const FILL_KEY_TOKEN := "\u0007"
+## Marks where a table was split: the rows either side are separate pieces, each padding its own widest marked value.
+const FILL_PIECE := "\u0008"
 ## Slack left at the right edge so font rounding can never push the table past the label and wrap a value. The
 ## glyph advances are measured the way the label draws them (`_rendered_width`), so this only absorbs sub-pixel layout.
 const FILL_SAFETY_MARGIN := 6.0
 
 static func _fill_door_values(markup: String, context: Context, key_widths: Array[float],
-        widest_marked: Array[float], max_count_width: float) -> String:
-    var mark_col_width := float(HudDisclosureVocab.DOOR_MARK_ICON_PX) + max_count_width
-    var parts := markup.split(FILL_TOKEN)
+        widest_marked: Array[float], max_count_width: float, max_readout_width: float) -> String:
+    # The mark column's width: the widest count then the pill (every pill shares one left edge and one width), or the
+    # widest readout figure + count, whichever is wider.
+    var mark_col_width := maxf(max_count_width, max_readout_width)
+    markup = _split_wide_rows(markup, context, key_widths, widest_marked, mark_col_width)
+    markup = _pad_keys(markup, context, key_widths)
+    # Each piece of a split table pads its OWN widest marked value, so every piece reaches the label's right edge and the
+    # pills of all of them share one x.
     var out := ""
-    for i in range(parts.size()):
-        if i % 2 == 0:
-            out += parts[i]
-            continue
-        var spec := parts[i].split("|")
-        var table := int(spec[0])
-        # Only the widest marked value of a table is padded: it sets the value column's width for every row.
-        if absf(float(spec[1]) - widest_marked[table]) < 0.01:
-            # key | value | mark column: two gutters.
-            var room := context.fill_width - key_widths[table] - 2.0 * context.fill_h_separation \
-                - float(spec[1]) - mark_col_width - FILL_SAFETY_MARGIN
-            out += _pad_run(context, room)
+    for piece in markup.split(FILL_PIECE):
+        out += _pad_piece(piece, context, key_widths, mark_col_width)
     var finished := ""
     var counts := out.split(FILL_COUNT_TOKEN)
     for j in range(counts.size()):
@@ -1352,7 +1390,83 @@ static func _fill_door_values(markup: String, context: Context, key_widths: Arra
             finished += counts[j]
         else:
             finished += _pad_run(context, max_count_width - float(counts[j]))
-    return finished
+    # A half left empty by a lifted first or last row is no table at all.
+    return finished.replace("\n[table=3][/table]", "").replace("[table=3][/table]\n", "")
+
+static func _pad_piece(piece: String, context: Context, key_widths: Array[float], mark_col_width: float) -> String:
+    var parts := piece.split(FILL_TOKEN)
+    var widest := 0.0
+    for i in range(1, parts.size(), 2):
+        widest = maxf(widest, float(parts[i].split("|")[1]))
+    var out := ""
+    for i in range(parts.size()):
+        if i % 2 == 0:
+            out += parts[i]
+            continue
+        var spec := parts[i].split("|")
+        # Only the widest marked value of a piece is padded: it sets the value column's width for every row.
+        if absf(float(spec[1]) - widest) < 0.01:
+            # key | value | mark column: two gutters.
+            var room := context.fill_width - key_widths[int(spec[0])] - 2.0 * context.fill_h_separation \
+                - float(spec[1]) - mark_col_width - FILL_SAFETY_MARGIN + context.fill_correction
+            out += _pad_run(context, room)
+    return out
+
+## The room a table's value column has beside its key and the mark column.
+static func _value_room(context: Context, key_width: float, mark_col_width: float) -> float:
+    return context.fill_width - key_width - 2.0 * context.fill_h_separation - mark_col_width - FILL_SAFETY_MARGIN
+
+## An unmarked value's width: the host's own layout of the run when it supplied one (a meter bar's glyphs are art the
+## font's advances do not describe), else the plain text measured.
+static func _run_width(context: Context, run: String, plain: String) -> float:
+    if context.measure_width.is_valid():
+        return float(context.measure_width.call(run))
+    return _rendered_width(context, plain)
+
+## ⛔ **A TABLE'S VALUE COLUMN IS AS WIDE AS ITS WIDEST VALUE, MARKED OR NOT.** The pad only widens the widest MARKED value,
+## so an unmarked value wider than the room the marked rows leave (a 12-cell meter bar) made key + value + mark column
+## wider than the label: the table overflowed, its key wrapped, and the whole card fell back to the inline marks. Such a row
+## is lifted out into a `[table=2]` of its own, between two halves of the `[table=3]`, so it can never decide where the
+## pills go; `_pad_keys` pins every piece to the run's widest key so keys and values keep one x.
+static func _split_wide_rows(markup: String, context: Context, key_widths: Array[float],
+        widest_marked: Array[float], mark_col_width: float) -> String:
+    var out := ""
+    var rest := markup
+    while true:
+        var a := rest.find(FILL_ROW_OPEN)
+        if a < 0:
+            out += rest
+            break
+        out += rest.substr(0, a)
+        var b := rest.find(FILL_ROW_OPEN, a + 1)
+        var mid := rest.find(FILL_ROW_MID, b)
+        var end := rest.find(FILL_ROW_END, mid)
+        if b < 0 or mid < 0 or end < 0:
+            out += rest
+            break
+        var spec := rest.substr(a + 1, b - a - 1).split("|")
+        var core := rest.substr(b + 1, mid - b - 1)
+        var third := rest.substr(mid + 1, end - mid - 1)
+        var table := int(spec[0])
+        var wide: bool = widest_marked[table] > 0.0 \
+            and float(spec[1]) > _value_room(context, key_widths[table], mark_col_width)
+        if wide:
+            out += FILL_PIECE + "[/table]\n[table=2]" + core + "[/table]\n[table=3]" + FILL_PIECE
+        else:
+            out += core + third
+        rest = rest.substr(end + 1)
+    return out
+
+static func _pad_keys(markup: String, context: Context, key_widths: Array[float]) -> String:
+    var parts := markup.split(FILL_KEY_TOKEN)
+    var out := ""
+    for i in range(parts.size()):
+        if i % 2 == 0:
+            out += parts[i]
+            continue
+        var spec := parts[i].split("|")
+        out += _pad_run(context, key_widths[int(spec[0])] - float(spec[1]))
+    return out
 
 ## A run's width as the label draws it: each glyph's advance rounded to whole device pixels at `fill_scale` (the
 ## engine hints small text that way), which `get_string_size` alone does not do.
@@ -1372,8 +1486,10 @@ static func _glyph_advance(context: Context, glyph: String, size: int) -> float:
 ## No-break filler `width` px wide: whole NBSPs, then NBSPs at a tiny font size for the remainder (each a fraction of
 ## a pixel wide, so the width lands within about a pixel and the tail never splits).
 static func _pad_run(context: Context, width: float) -> String:
-    var pad_unit := _glyph_advance(context, "\u00a0", context.fill_font_size)
-    var fine_unit := _glyph_advance(context, "\u00a0", HudDisclosureVocab.DOOR_FINE_PAD_FONT_SIZE)
+    var pad_unit := context.pad_unit if context.pad_unit > 0.0 \
+        else _glyph_advance(context, "\u00a0", context.fill_font_size)
+    var fine_unit := context.fine_pad_unit if context.fine_pad_unit > 0.0 \
+        else _glyph_advance(context, "\u00a0", HudDisclosureVocab.DOOR_FINE_PAD_FONT_SIZE)
     if pad_unit <= 0.0 or width < fine_unit:
         return ""
     var whole := int(floor(width / pad_unit))
@@ -1413,25 +1529,41 @@ static func hover_wrap(key: String, inner: String, ctx: Context) -> String:
 ## AFTER the fill pad), and `plain` (the text beside the image, for measuring). A crewed door wears the full-ink figure, the count in `INK`, and the `WARN` suffix where the
 ## standing summary warns; an uncrewed door wears the figure alone in `INK_DIM` -- the dim figure is the
 ## "nobody is on this" read. The image is `HudSprites`' `workers` mark, resolved through its path table.
-static func door_mark(crew_info: Dictionary) -> Dictionary:
+static func door_mark(crew_info: Dictionary, is_door: bool = true, hovered: bool = false, selected: bool = false,
+        ctx: Context = null) -> Dictionary:
     var crew := int(crew_info.get("crew", 0))
-    var px := HudDisclosureVocab.DOOR_MARK_ICON_PX
-    var path := String(HudSprites.SPRITE_PATHS.get(HudDisclosureVocab.DOOR_MARK_ICON_ID, ""))
-    var tint := HudStyle.INK_HEX if crew > 0 else HudStyle.INK_DIM_HEX
-    var img := ""
-    if path != "":
-        img = HudDisclosureVocab.DOOR_MARK_IMG_FORMAT % [px, px, tint + HudDisclosureVocab.DOOR_MARK_OPAQUE_ALPHA_HEX, path]
-    var plain := ""
-    var text := ""
-    if crew > 0:
-        plain = HudDisclosureVocab.DOOR_MARK_COUNT_FORMAT % crew
-        text = "[color=#%s]%s[/color]" % [HudStyle.INK_HEX, plain]
-        if bool(crew_info.get("warn", false)):
-            var warn := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
-            plain += warn
-            text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX,
-                SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
-    return {"bbcode": img + text, "plain": plain}
+    var lit := hovered or selected
+    # A DOOR: the crew count (and its `⚠`) as plain text, then the pill image (`DoorChipArt`). A READOUT that states a
+    # crew keeps the plain figure and count, with no pill.
+    var ink_hex := HudStyle.INK_HEX
+    if is_door and lit:
+        ink_hex = HudStyle.SIGNAL_HEX
+    var count_plain := ""
+    var count_text := ""
+    if crew > 0 and not is_door:
+        count_plain = HudDisclosureVocab.DOOR_MARK_COUNT_FORMAT % crew
+        count_text = "[color=#%s]%s[/color]" % [ink_hex, count_plain]
+    # A DOOR's crew count is drawn INSIDE its pill (`DoorChipArt`); only the standing summary's warning stays as text
+    # (after the count on a readout, ahead of the pill on a door).
+    if crew > 0 and bool(crew_info.get("warn", false)):
+        var warn := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
+        count_plain += warn
+        count_text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
+    if not is_door:
+        var px := HudDisclosureVocab.DOOR_MARK_ICON_PX
+        var path := String(HudSprites.SPRITE_PATHS.get(HudDisclosureVocab.DOOR_MARK_ICON_ID, ""))
+        var img := ""
+        if path != "":
+            img = HudDisclosureVocab.DOOR_MARK_IMG_FORMAT % [px, px, ink_hex + HudDisclosureVocab.DOOR_MARK_OPAQUE_ALPHA_HEX, path]
+        return {"bbcode": img + count_text, "lead": img + count_text, "lead_plain": count_plain, "pill": "",
+            "readout_width_extra": float(px)}
+    var font: Font = ctx.fill_font if ctx != null else null
+    var font_size := ctx.fill_font_size if ctx != null else 0
+    var pill_width := DoorChipArt.width_for(crew, font, font_size)
+    var pill := HudDisclosureVocab.DOOR_PILL_IMG_FORMAT % [pill_width, DoorChipArt.PILL_HEIGHT_PX,
+        DoorChipArt.path_for(crew > 0, hovered, selected, crew, font, font_size)]
+    return {"bbcode": count_text + pill, "lead": count_text, "lead_plain": count_plain,
+        "pill": pill, "pill_width": float(pill_width), "readout_width_extra": 0.0}
 
 ## A door row's cell content under its `door:` meta (see `Context.door_metas`).
 static func door_wrap(meta: String, inner: String) -> String:
@@ -3250,13 +3382,10 @@ static func party_mission_label(party: Dictionary, followed_name: String = "") -
 # (`belief_weight` > 0 -- the sim zeroes it below its adoption line, so the client states no line of its
 # own) -- the same strength bar and word the Beliefs pull-down draws, off the tile's own `belief_weight`
 # (equal to the holder's `belief_anchor_weight` where one of the player's bands holds it). The hover names
-# who honours it, or says none of the player's bands does. A SOURCES row beneath splits the tile's belief
-# into the dead / gatherings / monument stocks as a thin bar in three violet shades.
+# who honours it, or says none of the player's bands does. The bar's FILLED blocks are coloured by source
+# (the dead / gatherings / monument stocks, three violet shades) and the hover's last line states them.
 const SACRED_GROUND_ROW := "Sacred ground"
 const SACRED_GROUND_UNHELD_HOVER := "None of your bands honours it."
-const SACRED_SOURCES_ROW := "From"
-## The split bar is this many pips wide, apportioned across the sources by their stocks.
-const SACRED_SOURCES_PIPS := 12
 ## The three sources' pip shades, off `HudStyle.BELIEF` (the middle one IS the violet): the dead darker, the
 ## monument lighter, so the three read apart without leaving the family.
 const SACRED_SOURCES_DEAD_DARKEN := 0.4
@@ -3272,15 +3401,24 @@ const SACRED_GROUND_HONOURED_ONE_FORMAT := "Honoured by %s"
 const SACRED_GROUND_HONOURED_MANY_FORMAT := "%s and %d other bands"
 const SACRED_GROUND_HONOURED_ONE_OTHER_FORMAT := "%s and 1 other band"
 
-## `▰▰▰▱▱ hallowed` -- the strength bar and its word, off an anchor's weight `w` in (0, 1): step
-## `clamp(ceil(w * pips), 1, pips)`. No raw number ever reaches the screen. The ONE implementation the
-## Beliefs pull-down and the tile card share.
-static func sacred_ground_bar(weight: float) -> String:
-    var pips := HudDisclosureVocab.BELIEFS_BAR_PIPS
-    var step := clampi(int(ceil(weight * float(pips))), 1, pips)
+## The step `clamp(ceil(w * steps), 1, steps)` a weight `w` in (0, 1) falls in: it names the place, and no raw number ever reaches
+## the screen.
+static func sacred_ground_step(weight: float) -> int:
+    var steps := HudDisclosureVocab.BELIEFS_BAR_STEPS
+    return clampi(int(ceil(weight * float(steps))), 1, steps)
+
+## The word for a weight (`a grave` ... `holy`).
+static func sacred_ground_word(weight: float) -> String:
+    return HudDisclosureVocab.BELIEFS_BAR_WORDS[sacred_ground_step(weight) - 1]
+
+## `<drawn bar> hallowed` -- the strength bar and its word, off an anchor's weight `w` in (0, 1): the bar fills `w` continuously,
+## in the plain `BELIEF` shade (no per-source data here), and the WORD is the step's. The ONE implementation the Beliefs
+## pull-down and the tile card share (the tile card splits the fill by source in `sacred_ground_run`). BBCode: it carries an
+## `[img]`. `font` / `font_size` size the bar to its row's text.
+static func sacred_ground_bar(weight: float, font: Font = null, font_size: int = 0) -> String:
+    var fill := MeterBarArt.fill_px(clampf(weight, 0.0, 1.0))
     return HudDisclosureVocab.BELIEFS_BAR_FORMAT % [
-        HudDisclosureVocab.BELIEFS_BAR_FILLED.repeat(step) + HudDisclosureVocab.BELIEFS_BAR_EMPTY.repeat(pips - step),
-        HudDisclosureVocab.BELIEFS_BAR_WORDS[step - 1]]
+        MeterBarArt.bbcode([[HudStyle.BELIEF, fill]], font, font_size), sacred_ground_word(weight)]
 
 ## The player's bands (non-expedition) whose sacred ground is the tile `(x, y)`.
 static func sacred_ground_holders(bands: Array, x: int, y: int) -> Array:
@@ -3294,14 +3432,14 @@ static func sacred_ground_holders(bands: Array, x: int, y: int) -> Array:
             holders.append(band)
     return holders
 
-## The tile card's `Sacred ground: ▰▰▰▱▱ hallowed` row, or `""` where the tile is not sacred ground
+## The tile card's `Sacred ground: hallowed` row (its bar is the value run, `sacred_ground_run`), or `""` where the tile is not sacred ground
 ## (`belief_weight` 0). `bands` is unused by the line itself -- the tile's weight IS the holder's anchor
 ## weight on a held tile -- and stays so the producer's call shape is one for line and hover.
 static func sacred_ground_line(tile_info: Dictionary, _bands: Array) -> String:
     var weight := float(tile_info.get("belief_weight", 0.0))
     if weight <= 0.0:
         return ""
-    return "%s%s%s" % [SACRED_GROUND_ROW, DETAIL_KV_SEPARATOR, sacred_ground_bar(weight)]
+    return "%s%s%s" % [SACRED_GROUND_ROW, DETAIL_KV_SEPARATOR, sacred_ground_word(weight)]
 
 ## The whole-number stock each source holds on the tile, `[deaths, gatherings, monument]` (the
 ## dead-equivalent unit), a source that rounds to nothing reading 0.
@@ -3324,26 +3462,30 @@ static func sacred_sources_sentence(tile_info: Dictionary) -> String:
     var sentence := SACRED_SOURCES_SEPARATOR.join(parts)
     return sentence.substr(0, 1).to_upper() + sentence.substr(1)
 
-## The split bar's pips per source, apportioned by stock (largest remainder), every present source keeping at
-## least one pip so a small share still shows.
-static func sacred_sources_pips(counts: Array[int]) -> Array[int]:
+## The fill's split per source, `[dead, gatherings, monument]`, summing to `filled` (whole pixels of the bar): apportioned
+## by stock (largest remainder), every stocked source keeping at least `minimum` when `filled` allows. `[]` where the tile
+## holds no stock to split.
+static func sacred_sources_pips(counts: Array[int], filled: int, minimum: int = 1) -> Array[int]:
     var total := 0
+    var stocked := 0
     for count in counts:
         total += count
+        if count > 0:
+            stocked += 1
     var pips: Array[int] = []
     if total <= 0:
         return pips
     var remainders: Array[float] = []
     var assigned := 0
     for count in counts:
-        var exact := float(SACRED_SOURCES_PIPS) * float(count) / float(total)
+        var exact := float(filled) * float(count) / float(total)
         var whole := int(floor(exact))
-        if count > 0:
-            whole = maxi(whole, 1)
+        if count > 0 and filled >= stocked * minimum:
+            whole = maxi(whole, minimum)
         pips.append(whole)
         remainders.append(exact - floor(exact) if count > 0 else -1.0)
         assigned += whole
-    while assigned < SACRED_SOURCES_PIPS:
+    while assigned < filled:
         var best := 0
         for i in range(pips.size()):
             if remainders[i] > remainders[best]:
@@ -3351,7 +3493,7 @@ static func sacred_sources_pips(counts: Array[int]) -> Array[int]:
         pips[best] += 1
         remainders[best] = -1.0
         assigned += 1
-    while assigned > SACRED_SOURCES_PIPS:
+    while assigned > filled:
         var widest := 0
         for i in range(pips.size()):
             if pips[i] > pips[widest]:
@@ -3369,26 +3511,29 @@ static func sacred_source_color(index: int) -> Color:
         _:
             return HudStyle.BELIEF
 
-## The sources row: `{"line": "From: ▰▰▰▰▰▰▰▰▰▰▰▰", "run": <the value's BBCode, one colour per source>,
-## "sentence": <its hover>}`, or `{}` where the tile holds no belief to split.
-static func sacred_sources_row(tile_info: Dictionary) -> Dictionary:
-    var counts := sacred_source_counts(tile_info)
-    var pips := sacred_sources_pips(counts)
-    if pips.is_empty():
-        return {}
-    var run := ""
-    var plain := ""
-    for i in range(pips.size()):
-        if pips[i] <= 0:
-            continue
-        var cells := HudDisclosureVocab.BELIEFS_BAR_FILLED.repeat(pips[i])
-        plain += cells
-        run += "[color=#%s]%s[/color]" % [sacred_source_color(i).to_html(false), cells]
-    return {
-        "line": "%s%s%s" % [SACRED_SOURCES_ROW, DETAIL_KV_SEPARATOR, plain],
-        "run": run,
-        "sentence": sacred_sources_sentence(tile_info),
-    }
+## The Sacred ground row's value as BBCode: the drawn bar (its fill split into the dead / gatherings / monument shades by
+## stock, each stocked source keeping `SACRED_SOURCE_MIN_PX` at least) then the step's word in the row's value ink. Where the
+## tile holds no per-source stock the fill is the plain `BELIEF` shade. `""` where the tile is not sacred ground.
+static func sacred_ground_run(tile_info: Dictionary, font: Font = null, font_size: int = 0) -> String:
+    var weight := float(tile_info.get("belief_weight", 0.0))
+    if weight <= 0.0:
+        return ""
+    var fill := MeterBarArt.fill_px(clampf(weight, 0.0, 1.0))
+    var stretches: Array = []
+    var split := sacred_sources_pips(sacred_source_counts(tile_info), fill, HudDisclosureVocab.SACRED_SOURCE_MIN_PX)
+    if split.is_empty():
+        stretches.append([HudStyle.BELIEF, fill])
+    else:
+        for i in range(split.size()):
+            if split[i] > 0:
+                stretches.append([sacred_source_color(i), split[i]])
+    return "%s [color=#%s]%s[/color]" % [MeterBarArt.bbcode(stretches, font, font_size), HudStyle.INK_HEX, sacred_ground_word(weight)]
+
+## The Height row's value as BBCode: the drawn bar filled `value / HEIGHT_VALUE_MAX` in the value ink, then the number.
+static func height_run(value: int, font: Font = null, font_size: int = 0) -> String:
+    var fraction := clampf(float(value) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX), 0.0, 1.0)
+    return "%s [color=#%s]%d[/color]" % [MeterBarArt.bbcode([[HudStyle.INK, MeterBarArt.fill_px(fraction)]], font, font_size),
+        HudStyle.INK_HEX, value]
 
 ## The row's hover: who honours the ground, or that none of the player's bands does.
 static func sacred_ground_hover(tile_info: Dictionary, bands: Array) -> String:

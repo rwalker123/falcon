@@ -636,24 +636,30 @@ to the plain word, losing the caret and the click with it.
   "Harsh/Hostile" — the config buckets (`0.02`/`0.05`/`0.09`) spread cleanly across that range,
   so no re-tune was needed.
 - **Tile-card Sacred ground** (#870, widened by #703): `SubjectDrawerController._append_tile_branch_rows`
-  adds `Sacred ground: ▰▰▰▱▱ hallowed` (`DetailFormat.sacred_ground_line`) on ANY tile whose
+  adds `Sacred ground: hallowed` with a drawn bar before the word (`DetailFormat.sacred_ground_line`, `sacred_ground_run`) on ANY tile whose
   `belief_weight` (`TileState.beliefWeight`, native `belief_weight`, cached in `MapView.tile_belief_weight`)
   is above 0. The sim zeroes the weight below its adoption line, so the client states neither the formula
   nor the line: the weight is both the gate and the bar's value (equal to the holder's
   `belief_anchor_weight` on a held tile). The bar and word are the Beliefs pull-down's:
-  `DetailFormat.sacred_ground_bar` is the ONE implementation. The row's hover names who honours it
+  `DetailFormat.sacred_ground_bar` is the ONE implementation (one `MeterBarArt` image, no pips). The row's hover names who honours it
   (`Honoured by <band>` / `<band> and N other bands`, off the player's non-expedition bands whose
   `belief_anchor_x/y` equal the tile) or, on a tile none of them holds (a rival's, an abandoned place),
   `None of your bands honours it.` (`DetailFormat.sacred_ground_hover`). A tile with belief but weight 0
   has no row; the raw dead count is never shown. The row is also the belief branch's door/readout host
   (`HudTileVocab.readout_row_key` → `DetailFormat.SACRED_GROUND_ROW`).
-  **The sources row** beneath it (`From:`, `DetailFormat.sacred_sources_row`) is a 12-pip split bar of the
-  three stocks (`belief_from_deaths` / `_gatherings` / `_monument`, cached in `MapView.tile_belief_sources`
-  as a `Vector3`), apportioned by largest remainder with every stocked source keeping a pip, each source
-  a shade of `HudStyle.BELIEF` (dead darker, monument lighter). Its hover is the sentence
+  **The sources are folded into the bar** (the `From:` row is gone): the drawn fill is split into consecutive stretches, one shade of
+  `HudStyle.BELIEF` per source (dead darker, monument lighter), by largest remainder at pixel resolution with every stocked
+  source keeping `SACRED_SOURCE_MIN_PX` (`DetailFormat.sacred_sources_pips` / `sacred_ground_run`; the stocks are
+  `belief_from_deaths` / `_gatherings` / `_monument`, cached in `MapView.tile_belief_sources`). The bar rides
+  `DetailFormat.Context.value_runs` (`{line index: bbcode}`). The hover is who
+  honours it, then (the door's own sentence where the row is a door) a last line
   `From the dead 12 · from gatherings 3 · from the monument 2` (whole numbers, zero sources omitted). The
-  value's per-source colours ride `DetailFormat.Context.value_runs` (`{line index: bbcode}`), since a
-  `Key: value` line carries one ink.
+  Beliefs pull-down's bar (`sacred_ground_bar`) is unchanged.
+  **Row order on the land card** (`SubjectDrawerController._regroup_land_lines`, the producer's last step): the
+  door block first (deposits, roads, tile branches including Sacred ground WHEN it is a door, Foraging with its
+  plant lines and rung rows), Grazing directly under it, a dashed rule (`BREAKDOWN_DIVIDER_LINE`), then the facts
+  (Height, river sides, Sacred ground as a readout, the crop, other readouts). A Foraging row that is not a door
+  keeps its place above Grazing. The line-index keyed `door_metas` / `door_crews` / `value_runs` move with the lines.
 - **People head cohesion clause** (#703): `HudWidgets.zone_head` takes an optional second run
   (`clause`, `clause_color`, `clause_tooltip`) drawn as a third label after the readout;
   `BandPanelController._build_people_block` passes `· holds N` from `cohesion_ceiling` (only when > 0; a
@@ -1690,19 +1696,19 @@ band publishes an empty `culture_traits` (no culture layer, never a row of zeros
   registers `BREAKDOWN_KIND_BELIEFS` under `DETAIL_ROW_BELIEFS`, and the row keeps its hover. **The player's
   word is "sacred ground"; the panel never says dead, urn, anchor, hops, walking reach or near, and shows
   no raw count.** With a place (`has_belief_anchor`) the popover holds: line A
-  `Honours its sacred ground  ▰▰▰▱▱ sacred  [show ▸]`, then line B by `belief_relay_hops` — 0
+  `Honours its sacred ground  <drawn bar> sacred  [show ▸]`, then line B by `belief_relay_hops` — 0
   `Keeps the band devout and traditional, and lifts morale while it stays close.`, 1–254 `Close to it
   through kin camped between — keeps the band devout and traditional.`, 255 the same slot in the warning
   ink `Far from its sacred ground — morale is slipping.`; with no place the one line `No sacred ground
   yet — it forms where the band buries its people.` **THE STRENGTH BAR** steps off the published
   `belief_anchor_weight` `w` (`PopulationCohortState.beliefAnchorWeight`, [0, 1), 0 with no anchor or on a
-  foreign row): step `clamp(ceil(w × 5), 1, 5)` fills that many ▰ of 5 and names the place — a grave /
+  foreign row): the bar fills `w` continuously (plain `BELIEF` shade) and the step `clamp(ceil(w × 5), 1, 5)` names the place — a grave /
   burial ground / hallowed / sacred / holy (`HudDisclosureVocab.BELIEFS_BAR_*`). A place held by another
   of the player's bands uses THAT band's weight (the strongest of several holders). **Stronger places** are
   the player's OTHER own, non-expedition bands' distinct places that differ from this band's and whose
   published tile belief (`HudBandLaborState.tile_belief_at`, rounded, compared only) is strictly more than
   this band's own (no place counts as 0), strongest first, at most three, then `+N more places`; each is two
-  lines: `<who>'s sacred ground  ▰▰▰▰▱ holy  6 hexes NE  [show ▸]` then `Camp beside it to join the <tribe>.`
+  lines: `<who>'s sacred ground  <drawn bar> holy  6 hexes NE  [show ▸]` then `Camp beside it to join the <tribe>.`
   (holder is a formed tribe) or `Camp beside it to form a tribe with <who>.`. `<who>` is the formed tribe's
   name when every holder is in that one tribe, else the lowest-id holder's band name plus ` and N other
   band(s)`. Distance and bearing are plain geometry from the band's current tile: `SourceForecast.

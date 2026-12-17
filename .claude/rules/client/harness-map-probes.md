@@ -1058,10 +1058,10 @@ That contrast is the frame — `map-markers.md` has the decision it renders.
 | `map_working_overflow` | the `_snapshot_mixed` crowded hex, plus a crewed wood working | the `+3 ⚒` chip, which is what stops a capped marker reading as *nothing is happening here* |
 | `map_working_farzoom` | the same crewed pair on a 110×80 grid (fit r **12.7** < the 16.0 gate) | nothing but the band token, its range border and the faint tile outline the LOD fallback leaves |
 | `map_working_unselected` | ONE crewed wood working, NO band selected | the thin slate ring and the `⚒3` plate — the marks that belong to the SOURCE — and no link, no pill, no range borders |
-| `map_working_beside_herd` | one selected band cutting a wood working on the left hex and hunting a deer on the right | **the parity claim**: both wear a ring, a hex outline and a link to the band's token, differing only in colour — plus the claim that the working's rate TEXT states its MATERIAL and not a food one (`_yield_label_rate_text`'s output, which the docked `BandSourceList` row renders; the working's noun came off in issue #650, its marker being the material). **No pill is drawn over a marker in any of these frames** — the rates left the map with that issue |
+| `map_working_beside_herd` | one selected band cutting a wood working on the left hex and hunting a deer on the right | **the parity claim**: both wear a ring, a hex outline and a link to the band's token, differing only in colour — plus the claim that the working's rate TEXT states its MATERIAL and not a food one (`_yield_label_rate_text`'s output, which the row model carries; the working's noun came off in issue #650, its marker being the material). **No pill is drawn over a marker in any of these frames** — the rates left the map with that issue |
 | `map_working_pair_marked` | both workings on one hex crewed, band SELECTED | two complete sets that keep apart — two rings, two plates and two links, each in its own edge slot, with the two workings' ANCHORS asserted to clear a ring's diameter (which is what the docked rows' leader lines need) |
 | `map_working_pills` | **Ray's own frame**: a worked WOOD and a worked STONE on ADJACENT hexes, a worked forage PATCH three columns over, band selected | three rates of ONE shape (`+0.40` · `+0.30 ♻` · `+0.42 ♻`), asserted against `_yield_label_rate_text`'s output rather than against anything drawn over a marker, **no material noun on any of them** where the marker names it — and the `♻` on the renewing wood and the patch but NOT on the rate-0 rock between them |
-| `map_working_pills_crowded` | the same two workings in the two edge slots of ONE hex, fitted to r **28.2** (above the 16.0 detail gate) | TWO SOURCES, TWO ROWS, TWO LEADER LINES: each working produces its own row in `BandSourceList` with its own anchor at its own marker's slot centre, the two anchors clearing a ring's diameter, and each row stating its own rate. This is the crowding the whole rework exists for — it once asserted a pill LIFT, then the ACCEPTED OVERLAP that replaced it, and neither has a subject now that the rates are a docked list (issue #650) |
+| `map_working_pills_crowded` | the same two workings in the two edge slots of ONE hex, fitted to r **28.2** (above the 16.0 detail gate) | TWO SOURCES, TWO ROWS: each working produces its own row on the shared hex, of two kinds, each stating its own rate. This is the crowding the whole rework exists for — it once asserted a pill LIFT, then the ACCEPTED OVERLAP that replaced it, and neither has a subject now that the rates are a docked list (issue #650) |
 
 **THE UNWORKED HEX'S CLAIM IS STRUCTURAL, NOT PHOTOGRAPHIC, and it is the one Ray's decision turns
 on.** `_assert_working_slots` reads `MapView.secondary_slot_of` for each `(tile, material)` key —
@@ -1154,89 +1154,37 @@ row the server could not publish proves something about a world that does not ex
 the row has to be there at all — the map draws a working the SNAPSHOT carries, never one a labor row
 asserts.
 
-### `map_source_list*` / `map_build_arc` — the DOCKED SOURCE LIST (issue #650)
+### `map_work_trails*` / `map_build_arc` — the SELECTED BAND'S WORK OVERLAY (issue #650)
 
-The last states in the run (`_source_list_states`, appended after `_worked_working_states` so no
-existing frame moves). The rates left the map for a panel docked beside the selected band, and the
-claims that matter about a LIST — its sort, its pager, its footer's total, where it opens — are not
-things a picture carries. These four states render the panel at 1:1 and ask each claim of the row
-model or of `place()` directly.
+The last states in the run (`_work_overlay_states` and `_work_overlay_busy_states`, appended after
+`_worked_working_states` so no existing frame moves). The overlay is outlines, trails, marks, a token ring and
+a screen-space bar; the claims that matter — the row model, the kinds, the bar's placement, what is
+processing — are asked of the model, the bar and the layer directly, and the frames are read for what the
+claims cannot say (legibility, crowding). The model is read from a COPY of `source_rows()`, since the
+renderer clears its own array at the head of every draw.
 
-> #### ⛔ EVERY OTHER FRAME IN THIS HARNESS RENDERS ITS CONTROLS AT 0.52×
+> #### ⛔ MOST FRAMES IN THIS HARNESS RENDER THEIR CONTROLS AT 0.52×
 >
-> `project.godot` declares a **1920×1080** base with `stretch/mode="canvas_items"` and
-> `aspect="expand"`, and `DEFAULT_CANVAS_SIZE` is **1000×800** — so the stretch scale is
-> `min(1000/1920, 800/1080)` = **0.52** and every `Control` in a captured frame is just over half
-> size. A 12 px row lands at ~6 px. **Colour, legibility and layout judgments off those PNGs are
-> unreliable**, which is the trap this file's own rules exist to avoid.
->
-> `SOURCE_LIST_WINDOW_SIZE` is the project's own base, so the scale is exactly 1.0 and a Control is
-> captured at the size a player sees. The block `_set_canvas`es to it and restores
-> `DEFAULT_CANVAS_SIZE` after, the way the pasture states switch aspect; `_ensure_canvas` is bounded
-> by `CANVAS_PIN_MAX_FRAMES`, and the block `push_warning`s with the size actually granted and the
-> resulting scale if the WM refuses — a frame silently captured at 0.52× being the whole defect.
->
-> **The same arithmetic applies to `map_overlay_picker`**, whose popover attachment and legend rows
-> are judged at that same 0.52×. Those claims are measured GAPS rather than legibility, so the frames
-> stand as they are — recorded here so the next person judging a Control off a map frame knows.
+> `project.godot` declares a **1920×1080** base with `stretch/mode="canvas_items"` and `aspect="expand"`, and
+> `DEFAULT_CANVAS_SIZE` is **1000×800**, so the stretch scale is `min(1000/1920, 800/1080)` = **0.52** and
+> every `Control` in a captured frame is just over half size. Colour, legibility and layout judgments off
+> those PNGs are unreliable. The work-overlay block `_set_canvas`es to `SOURCE_LIST_WINDOW_SIZE` (the
+> project's own base, scale exactly 1.0) and restores `DEFAULT_CANVAS_SIZE` after; `_ensure_canvas` is bounded
+> by `CANVAS_PIN_MAX_FRAMES`, and the block `push_warning`s with the size granted if the WM refuses.
+> `map_overlay_picker` is judged at 0.52× and its claims are measured GAPS, so those frames stand as they are.
 
 | frame | stages | read for |
 |---|---|---|
-| `map_source_list` | one band working SIX sources — both food webs plus a wood working — selected | the panel at 1:1: six rows of `icon · ⚒N · rate · build-or-attention`, the attention row above the divider, and a leader line from each row to its own hex |
-| `map_source_list_quadrant` | the same band, zoomed in and panned so the camp sits well off centre | the placement rule as a PICTURE — the panel opens into the diagonally opposite direction, clear of the band's nameplate |
-| `map_source_list_paged` | twelve sources, four of them overdrawing | ten rows and a `1/2` pager, every attention row on page 1, and a footer total that is the BAND's |
-| `map_source_list_homeward` | the six-source band with its wolf crew unassigned to 0 and three hands walking home with 2.40 food, free next turn | the wolf row kept at `⚒0`, its detail cell reading `3 walking home wit…` in the quiet ink, the whole line on its hover |
-| `map_build_arc` | a rung in flight, a worked source with none, and a build the wire says is ROTTING | the ring carries the meter now: a green arc at 42% beside a DANGER arc at 75%, and a `🌱⚠` plate beside a plain `🌱` one — no percent on either |
-
-**THE PLACEMENT RULE IS ASKED AS ARITHMETIC, NOT BY PANNING.** `place()` is driven directly against a
-synthetic `bounds` with a non-zero origin, because where the panel opens is a calculation and a
-picture of one corner proves nothing about the other three. Each of the four quadrants is asserted by
-name; then the DEAD ZONE, which is the part a picture could never carry:
-
-- **It HOLDS a side.** The band is shoved past the zone to take a side, then nudged to either side of
-  centre INSIDE it, and the panel must not move. ⛔ **This is the leg that fails when the dead zone is
-  deleted** — without it the four corner claims all pass on a renderer that flips on every pixel.
-- **And it YIELDS past the zone, both ways.** A dead zone that never yields is a fixed side, and a
-  fixed side passes the hold claim.
-- **A fresh selection picks fresh.** The held side is put on the LEFT, the band ENTITY changes, and
-  the panel is asked from inside the zone — where nothing would move a side that was merely held.
-- **The rect never leaves `bounds`**, including one deliberately cramped room, whose PREMISE is
-  asserted first: 340 px cannot hold the band's box plus `BAND_GAP` plus the 300 px panel, so the
-  unclamped rect must overflow and the clamp is the only thing that can put it back.
-
-**THE FOOTER'S TOTAL IS DRIVEN THROUGH THE PAGER AND COMPARED AS STRINGS.** Its invariance is the
-entire justification for putting a total on a paged list — *the number stays the same whichever page
-you are on, which is what makes it worth reading* — and nothing else would catch a total that had
-quietly become the page's. It is also asserted AGAINST `SourceForecast.yield_components` composed
-from the merged rows, with the fixture staged so at least two different accounts are non-zero (food
-and a material): on a single-account band the "it sums no accounts together" claim passes vacuously.
-
-**AND THE BADGE CLAIMS ARE PAIRED, both halves in one frame.** `map_build_arc` asserts that the
-building source's plate carries its verb glyph and NO `%`, and that the non-building control's
-carries no verb glyph at all — the absence is only worth asserting because the presence is visible
-beside it, and the control's badge ENTRY is asserted to exist first so an empty face is not an absent
-plate. Faction knowledge is deliberately NOT pushed on this state, unlike `map_worked_ready`: with it
-every climbable source wears a ⌃ and the control has no claim left to make.
-
-**The arc itself is PIXELS, through `_closest_mark_distance`'s ratio idiom.** Every mark in this
-family is drawn at an alpha and blends with the terrain, so the claim is the DANGER distance on the
-rotting hex against the same distance on the hex whose arc is its own web's green — measured **0.024
-against 0.274, a ratio of 11.4×**, against a `BUILD_ARC_CONTRAST_MIN` of 2.5. A contrast inside one
-frame needs no absolute tolerance tuned.
-
-Sabotage-verified in two runs, each restored, and they fail independently:
-
-- **deleting the dead zone** (taking the side unconditionally) → exit 1 with **2** failures, both in
-  `map_source_list_quadrant`: the hold claim, and the fresh-selection claim that also rests on a side
-  being held inside the zone. The four corner claims and both yield claims stay green, correctly.
-- **making the footer total the PAGE's** (composed over `page_rows()`) → exit 1 with **2** failures,
-  both in `map_source_list_paged`: the invariance (`+2.65 /turn` against `+0.00 /turn`) and the
-  states-every-account claim. Nothing in the quadrant block moves.
+| `map_work_trails` | one band working six sources (both food webs plus a wood working), selected | row count and sort; the overstaffed pair's premises; the outline arcs per hex; the work bar's chips; the rate string |
+| `map_work_trails_busy` | twelve food sources (four overdrawing), a wood and a stone working sharing hexes, a far party, craft / roads / scouting / idle hands | every row; a shared hex wearing two kinds; the party row; the ring's kinds; the bar's chip count and placement clear of the minimap and the build stamp; `WorkTrailsLayer` processing; the attention marks and their state sentence on the hex card's rows; `MapView._add_hex_card_payload` builds the work rows, the hex rect and the avoid rect, and gives a remembered hex no work rows |
+| `map_trade_quiet` / `map_trade_focus` / `map_trade_pinned` / `map_trade_pooling_only` | a city of four wards pooling food and hide in, stone and bone out (plus a link to a camp the map does not show), one trade party in flight with stone, food and bone | the chip is on the bar with the party's hands; its sentence names stone and bone and the party's cargo and destination; links only to shown partners; dot direction follows each good's sign; every good flows in every state, each in its own colour; the camp's and the party's hex-card Trade rows; pooling alone adds no ring slice |
+| `map_work_trails_focus` | the busy band with the food chip hovered | the highlight kind; every other kind dimmed, with the same dots as the normal state; pinning by a chip press and unpinning on a second |
+| `map_work_trails_eye` | the busy band with the eye held | `work_overlay_hidden`; outline, ring, trails and marks absent; the layer idle; deselecting turns the layer off |
+| `map_build_arc` | a rung in flight, a worked source with none, and a build the wire says is ROTTING | the build arc and its progress outline, the stalled red mark beside a plain source, and `building` / `build_progress` on the row |
 
 **Two defects the frames themselves surfaced, both fixed rather than filed.** A working's row printed
 `⚒0` beside a marker printing `⚒3` — the extraction arm never filled `_source_crew`, which is the map
-the row reads (`overlay-channels.md`). And the pager re-rendered only its ROWS, leaving `1/2` showing
-on page 2 with `‹` still greyed out and every leader line pointing at the page that had just left.
+side of the one-number rule in `overlay-channels.md`.
 
 ### `map_ready_for_improvement` — the AGGREGATE ⌃, and why the frame is a contrast rather than a glow
 
@@ -1472,7 +1420,7 @@ assertion for an unrelated reason.
 
 ## The overlay's overstaffed flag measures the GEARED cap (issue #663)
 
-`map_source_list`'s worn pair publishes `useful_cutters` (`SOURCE_LIST_WORN_USEFUL`, 3) on both
+`map_work_trails`'s worn pair publishes `useful_cutters` (`SOURCE_LIST_WORN_USEFUL`, 3) on both
 `extract` rows, over a stand whose room is worth about five BARE cutters (`SOURCE_LIST_WORN_STOCK`
 311). The overstaffed crew is the published cap plus two, so it sits inside the bare quotient: an
 overlay still measuring `room ÷ perWorkerBiomass` would not flag it. A premise asserts exactly that

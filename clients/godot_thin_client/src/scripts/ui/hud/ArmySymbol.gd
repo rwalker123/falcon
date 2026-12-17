@@ -10,11 +10,16 @@ var _spec: Dictionary = {}
 ## A symbol for `unit` (an `army` row), sized by the vocab.
 static func make(unit: Dictionary) -> ArmySymbol:
 	var symbol := ArmySymbol.new()
-	symbol.custom_minimum_size = HudArmyVocab.SYMBOL_SIZE
-	symbol.size = HudArmyVocab.SYMBOL_SIZE
+	var room := Vector2(0.0, HudArmyVocab.SYMBOL_BARE_MARK_ROOM)
+	symbol.custom_minimum_size = HudArmyVocab.SYMBOL_SIZE + room
+	symbol.size = HudArmyVocab.SYMBOL_SIZE + room
 	symbol.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	symbol._spec = spec_for(unit)
 	return symbol
+
+## A symbol for a unit SIZE alone (no unit): the learned-size figure's decoration. Same frame, function and level mark.
+static func make_for_level(level: int) -> ArmySymbol:
+	return make({HudArmyVocab.UNIT_LEVEL_KEY: level})
 
 ## The spec `UnitSymbolRenderer.draw_symbol` reads for an own unit. The strength bar is the levied share of what the
 ## unit's levy asks for (full when the want is not stated), the same bar the map draws.
@@ -23,6 +28,8 @@ static func spec_for(unit: Dictionary) -> Dictionary:
 	var want := int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
 	var style: UnitSymbolStyle = UnitSymbolRenderer.style
 	return {
+		# The order of battle draws the size mark bare, above the frame; only the map plates it.
+		UnitSymbolRenderer.SPEC_PLATED: false,
 		UnitSymbolRenderer.SPEC_SIDE: UnitSymbolRenderer.SIDE_OWN,
 		UnitSymbolRenderer.SPEC_FACTION: HudConst.PLAYER_FACTION_ID,
 		UnitSymbolRenderer.SPEC_FUNCTION: style.function_of(unit),
@@ -40,5 +47,5 @@ func spec() -> Dictionary:
 	return _spec
 
 func _draw() -> void:
-	UnitSymbolRenderer.draw_symbol(self, _spec, Vector2(size.x * 0.5, HudArmyVocab.SYMBOL_CENTRE_Y),
+	UnitSymbolRenderer.draw_symbol(self, _spec, Vector2(size.x * 0.5, HudArmyVocab.SYMBOL_CENTRE_Y + HudArmyVocab.SYMBOL_BARE_MARK_ROOM),
 		HudArmyVocab.SYMBOL_HALF, UnitSymbolRenderer.LOD_MID)

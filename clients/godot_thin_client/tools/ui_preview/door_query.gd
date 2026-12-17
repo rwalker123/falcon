@@ -126,11 +126,23 @@ static func row_markup(hud: Node, key: String, nth: int = 0) -> String:
 			return ""
 	return markup.substr(at, end - at)
 
-## How many workers images the row carries.
+## How many door pills the row carries.
 static func mark_images(hud: Node, key: String, nth: int = 0) -> int:
-	return row_markup(hud, key, nth).count(_mark_path())
+	return row_markup(hud, key, nth).count(DoorChipArt.PATH_PREFIX)
 
-## The row's image tint as the 8-digit `RRGGBBAA` hex, `""` for no image.
+## The pill's texture path in the row ("" for none): it names the crewed / empty kind and the rest / hover / selected state.
+static func mark_pill_path(hud: Node, key: String, nth: int = 0) -> String:
+	var row := row_markup(hud, key, nth)
+	var at := row.find(DoorChipArt.PATH_PREFIX)
+	if at < 0:
+		return ""
+	return row.substr(at, row.find(DoorChipArt.PATH_SUFFIX, at) + DoorChipArt.PATH_SUFFIX.length() - at)
+
+## The state the row's pill wears: `{crewed, state}` (`{}` for no pill).
+static func mark_state(hud: Node, key: String, nth: int = 0) -> Dictionary:
+	return DoorChipArt.state_of(mark_pill_path(hud, key, nth))
+
+## The row's readout figure tint as the 8-digit `RRGGBBAA` hex, `""` for none (a door wears a pill, not a tinted figure).
 static func mark_tint(hud: Node, key: String, nth: int = 0) -> String:
 	var row := row_markup(hud, key, nth)
 	var img := _mark_img_start(row)
@@ -139,17 +151,33 @@ static func mark_tint(hud: Node, key: String, nth: int = 0) -> String:
 	var at := row.find("color=#", img)
 	return row.substr(at + 7, 8) if at >= 0 else ""
 
-## The plain text after the row's image (BBCode tags stripped, spaces trimmed): the crew count and any warn mark.
+## The row's crew count and any warn mark, as one string: the count is read from the PILL (it is drawn inside it), the warn
+## mark from the text beside it.
 static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
+	var count := int(mark_state(hud, key, nth).get("count", 0))
+	var beside := mark_beside_text(hud, key, nth)
+	if count <= 0:
+		return beside
+	return str(count) + (" " + beside if beside != "" else "")
+
+## The plain text of the row's MARK cell (BBCode tags stripped, spaces trimmed): what sits BESIDE the pill (a warn mark; a
+## readout's count). A crewed door's own count is inside its pill and is not here.
+static func mark_beside_text(hud: Node, key: String, nth: int = 0) -> String:
 	var row := row_markup(hud, key, nth)
-	var at := row.find(IMG_CLOSE, maxi(row.find(_mark_path()), 0))
-	if at < 0:
+	var cells := row.split("[/cell]")
+	if cells.size() < 3:
 		return ""
-	var tail := row.substr(at + IMG_CLOSE.length())
-	# The warn mark is art now (`[img…]res://…/warn.png[/img]`): read it back as the glyph it stands for, so
-	# the count-and-mark text is still `4 ⚠` and the claim still fails if the warning goes away.
+	var tail := String(cells[2])
 	tail = tail.replace(SymbolSprites.bbcode(SymbolSprites.KEY_WARN, SymbolSprites.INLINE_PX,
 		HudStyle.WARN), SymbolSprites.WARN_GLYPH)
+	# An image's body is its path, not text: cut every `[img…]…[/img]` out before the tags are stripped.
+	var img_open := tail.find(IMG_OPEN)
+	while img_open >= 0:
+		var img_end := tail.find(IMG_CLOSE, img_open)
+		if img_end < 0:
+			break
+		tail = tail.substr(0, img_open) + tail.substr(img_end + IMG_CLOSE.length())
+		img_open = tail.find(IMG_OPEN)
 	var plain := ""
 	var in_tag := false
 	for ch in tail:
@@ -159,7 +187,7 @@ static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
 			in_tag = false
 		elif not in_tag:
 			plain += ch
-	return plain.replace(NBSP, " ").strip_edges()
+	return plain.replace(NBSP, " ").replace("\u0002", "").strip_edges()
 
 ## True when the warn glyph is wrapped in the WARN ink.
 static func warn_mark_in_warn_ink(hud: Node, key: String, nth: int = 0) -> bool:
@@ -167,11 +195,12 @@ static func warn_mark_in_warn_ink(hud: Node, key: String, nth: int = 0) -> bool:
 	var art := SymbolSprites.swap_glyph_hex(suffix, HudStyle.WARN_HEX)
 	return row_markup(hud, key, nth).contains("[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, art])
 
-## True when the image sits in the row's THIRD cell (the mark column), i.e. after two closed cells: every figure shares
-## that column's left edge.
+## True when the mark (pill or readout figure) sits in the row's THIRD cell (the mark column).
 static func mark_in_column(hud: Node, key: String, nth: int = 0) -> bool:
 	var row := row_markup(hud, key, nth)
-	var img := _mark_img_start(row)
+	var img := row.find(DoorChipArt.PATH_PREFIX)
+	if img < 0:
+		img = _mark_img_start(row)
 	return img > 0 and row.substr(0, img).count("[/cell]") == 2
 
 ## The card-wide claims every chapter that renders door rows makes: each named door row carries the workers image
@@ -187,7 +216,7 @@ static func assert_marks(h: Object, label: String, door_keys: Array, aligned: bo
 		if aligned:
 			h._assert_hud("%s: door row `%s` wears its mark in the shared mark column" % [label, k],
 				mark_in_column(h._hud, k))
-	var images: int = _markup(h._hud).count(_mark_path())
+	var images: int = _markup(h._hud).count(DoorChipArt.PATH_PREFIX) + _markup(h._hud).count(_mark_path())
 	var doors: int = all_metas(h._hud).size()
 	h._assert_hud("%s: one workers image per door, plus one per readout that states a crew, none on any other readout (%d images, %d doors, %d crewed readouts)"
 			% [label, images, doors, crewed_readouts],

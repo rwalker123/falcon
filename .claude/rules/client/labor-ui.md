@@ -375,7 +375,7 @@ splits it through those two:
   player bands, builders counted once off the tile's `patch_builders_staffed`); the land row's and the
   Foraging row's hovers carry the words.
 - **Map hex badge:** `BandOverlayRenderer._queue_source_badge` stores `site_crew(crew, builders)` as the
-  badge's `crew`, and the source list's row reads that same entry's figure.
+  badge's `crew`, and the overlay's row model reads that same entry's figure.
 The tile card's other per-source counts use the same pair, each kind's builders read the way its sheet
 reads them: a herd's roster row (`SelectionCardController._herd_site_crew`, builders off the herd's
 `builders_staffed`, hover `3 hunting · 2 building`), a deposit working's door row
@@ -1933,7 +1933,7 @@ crew* wherever it is computed.
 > | extract | `useful_cutters` | `HudDepositVocab.published_useful_cutters` |
 >
 > The client's closed form answers a food row only where the wire is silent. The board row's note
-> (`source_yield_readout`), its `⚠ overstaffed` clause, the map's band source list
+> (`source_yield_readout`), its `⚠ overstaffed` clause, the map's work overlay
 > (`BandOverlayRenderer.food_overstaffed_text` and its extract arm), the drawer's standing summary
 > (`DrawerComposeController._overstaff_note_ceiling`) and the Groundwork row all read it.
 >
@@ -1980,7 +1980,7 @@ down, a herd thinned, a seam worked out — and no stepper can gate that.
 
 **THE WORD IS `HudDepositVocab.OVERSTAFFED_WORD`, and it carries no `DEPOSIT_` prefix on purpose.**
 `going back` and `unopened` describe things only a working does; this is one condition on three webs,
-so the work board's row hover, the map source list's `ATTENTION_OVERSTAFFED` clause and the Groundwork
+so the work board's row hover, the map work overlay's `ATTENTION_OVERSTAFFED` clause and the Groundwork
 roster's value cell all route through `HudDepositVocab.overstaffed_clause` — one spelling, or the
 player learns three marks for one state.
 
@@ -2076,7 +2076,7 @@ standing`.
 - The compose sheets: `ComposeState.forage_floor()` / `hunt_floor()` / **`deposit_floor()`** (floats,
   clamped on the way in), seeded from `HudBandLaborState.floor_for_forage` / `floor_for_hunt` /
   **`floor_for_extract`**.
-- A worked row / source-list row: the assignment's own `floor`, marked with its ZONE glyph
+- A worked row / overlay row: the assignment's own `floor`, marked with its ZONE glyph
   (`FoodIcons.for_floor_zone`). **A continuous number cannot wear one glyph per value**, and the zone
   is the whole of what one mark can honestly say; the exact percent is in the tooltip and in the work
   inspector's sentence (`50% left standing`, `HudComposeVocab.FLOOR_VALUE_FORMAT`).
@@ -2180,7 +2180,7 @@ that the verdict tracks the FLOOR.
 crew's throughput out-takes the biggest one-turn regrowth between that floor and the stock standing
 today. The contract says so in as many words: read this field, do not re-derive it, do not gate it.
 So every surface that says *overdrawing* — the tile card's tooltip, the drawer's standing summary, the
-work row, the map's source-list row and **the compose sheet** — is a lookup on the source's own
+work row, the map's overlay row and **the compose sheet** — is a lookup on the source's own
 standing row, and that one question has one answer.
 
 **The compose sheet was the fourth predicate, and both halves of it were wrong.** It computed
@@ -4297,7 +4297,7 @@ subtracts them exactly once and the working breakdown keeps them in the row's pa
 "Walking home" part: the band's `homeward_workers` now means plain walkers only. Nothing in the
 client nets `rejoining_*` out of anything. `HudWorkVocab.row_rejoining_line` says
 `3 walking back with 2.40 food — here in 1 turn` (food clause only when `rejoining_food > 0`),
-appended after the row's `homeward_line` in `_work_row_party_lines_text`; the map's source list
+appended after the row's `homeward_line` in `_work_row_party_lines_text`; the map's row model
 (`homeward_text`) shows it only when no plain walkers claim the cell. Frame
 `band_panel_work_row_rejoining`.
 
@@ -5339,9 +5339,8 @@ spelled and never a raw count.
     and the **hunted herds** (red ring on the herd tile + a band→herd link, drawn wherever the herd is
     since a far crew posts a work party). **The per-source RATE is no longer drawn on the map at
     all** (issue #650): a rate pill is ~90px and two markers in one hex's edge slots are ~55px apart,
-    so the rates left the markers and became the **source list** docked beside the band —
-    `BandSourceList`, one row per worked source, with the connector lines now running from each ROW to
-    its hex. `overlay-channels.md` owns that grammar and the autopsy on the on-tile pill that preceded
+    so the rates left the markers and became the **work bar's** chips and the goods travelling
+    on the selected band's trails. `overlay-channels.md` owns that grammar and the autopsy on the on-tile pill that preceded
     it; what belongs here is only that a staffed assignment's rate reaches the player through the ROW's
     `rate_text` rather than through a label over its tile, and that the row's producers are still this
     layer's (`SourceForecast.row_zero_account` for the account a zero may name, the sim-answered
@@ -6486,16 +6485,16 @@ inedible, and quoting its positive food rate against an inedible species' all-ze
 exactly what manufactures phantom food. The species-aware per-herd rate is
 `HerdTelemetryState.perWorkerYield`, and the local-hunt preview clamps with THAT.
 
-### The SOURCE LIST's rate cell is the one-slot surface — the board row stopped being one
+### The row model's rate string is the one-slot surface — the board row stopped being one
 
 **RETIRED — the work-board row's fall-through.** A board row had a fixed 46px rate column
 (`WORK_ROW_RATE_WIDTH`) beside its marks and its stepper, so it fell through **food → fodder →
 materials** picking exactly ONE account, and the material arm further named one material and counted
 the rest (`+0.24 fibre +3`). The row is TWO LINES now and the accounts have the second one to
 themselves, in full — `band-city-panel.md` → "THE ROW IS TWO LINES". What survives here is the
-SOURCE LIST's rate cell and the mechanism both surfaces were taught by.
+row model's rate string and the mechanism both surfaces were taught by.
 
-The source list's rate (`BandOverlayRenderer._yield_label_rate_text`, which outlived the on-tile pill
+The row's rate string (`BandOverlayRenderer._yield_label_rate_text`, which outlived the on-tile pill
 it was split out of — a draw call renders to a canvas and no assertion can read a glyph back off one,
 so the choice was already a function a harness could ask) still falls through **food → fodder →
 materials**, in the wire's own
@@ -6524,8 +6523,8 @@ row's stepper too**. Reported from play as a rate with no source name beside it.
 
 `SourceForecast.capped_material_components(rows, limit)` was the bounded joiner that answered it, and
 it is **RETIRED** with `ONE_SLOT_MATERIAL_LIMIT`, `MATERIAL_COMPONENTS_UNCAPPED` and
-`MATERIAL_OVERFLOW_FORMAT`: the board row's line two has the width and the source-list row elides to
-its tooltip, so no caller composes a shorter join, and an unreachable cap is a thing the next reader
+`MATERIAL_OVERFLOW_FORMAT`: the board row's line two has the width and the overlay's row model never
+has to elide it, so no caller composes a shorter join, and an unreachable cap is a thing the next reader
 assumes is load-bearing. `signed_material_components` is the plain joiner again — every material,
 signed, `" · "`-joined, `""` when there is nothing to say.
 

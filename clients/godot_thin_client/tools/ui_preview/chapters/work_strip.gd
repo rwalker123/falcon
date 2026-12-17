@@ -54,6 +54,9 @@ func run(harness) -> void:
 	await _far_party_foraging_line()
 	await _late_data_foraging_count()
 	await _mark_column_never_clipped()
+	await _door_chip_widths()
+	await _user_card_columns()
+	await _user_card_columns(true)
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -326,10 +329,11 @@ func _find_meta(node: Node, meta: StringName) -> Node:
 ## The card is a Foraging row with 1 harvester + 10 builders under two deposit rows with long values, rendered (a) in a
 ## drawer capped short so it scrolls (label 302 wide, content measured 312 before the post-render correction) and (b) at
 ## canvas-stretch scales above 1. Each asserts the label's laid-out content fits and the count is in the parsed text.
-const CLIP_DRAWER_CAP_HEIGHT := 100.0
+const CLIP_DRAWER_CAP_HEIGHT := 60.0
 const CLIP_STRETCH_BASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(960, 540)]
 const CLIP_BUILDERS := 10
 const CLIP_WIDTH_SLACK := 0.5
+const CLIP_CAP_PASSES := 3
 
 func _clip_card() -> Dictionary:
 	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
@@ -362,8 +366,10 @@ func _assert_mark_column(tag: String) -> void:
 			forage_line = line
 	h._assert_hud("%s: the table fits its label (content %s <= %s)" % [tag, str(detail.get_content_width()), str(detail.size.x)],
 		float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
-	h._assert_hud("%s: the Foraging count %s is in the rendered text (got `%s`)" % [tag, want, forage_line],
-		forage_line.strip_edges().ends_with(want))
+	# The count is drawn INSIDE the door's pill, so the rendered text carries none beside it.
+	h._assert_hud("%s: the Foraging count %s is inside the pill and not beside it (got `%s`)" % [tag, want, forage_line],
+		str(DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("count", 0)) == want
+			and not forage_line.replace("\u00a0", " ").strip_edges().ends_with(want))
 
 func _mark_column_never_clipped() -> void:
 	h._hud._compose.reset_forage_source()
@@ -371,8 +377,12 @@ func _mark_column_never_clipped() -> void:
 	h._show_tile(tile)
 	await h._settle()
 	var scroll: ScrollContainer = h._hud._drawer._subject_scroll
-	scroll.custom_minimum_size.y = CLIP_DRAWER_CAP_HEIGHT
+	# Let the drawer's own height fit land first: it runs a frame behind the render and would overwrite the cap.
 	await h._settle()
+	# The inline re-check lands a frame or two later and re-fits the drawer, so the cap is re-applied until it holds.
+	for _pass in range(CLIP_CAP_PASSES):
+		scroll.custom_minimum_size.y = CLIP_DRAWER_CAP_HEIGHT
+		await h._settle()
 	await h._settle()
 	h._assert_hud("the clip case really scrolls (vbar %s, label %s wide)" % [str(scroll.get_v_scroll_bar().visible), str(h._hud.tile_detail.size.x)],
 		scroll.get_v_scroll_bar().visible)
@@ -397,3 +407,487 @@ func _mark_column_never_clipped() -> void:
 	h._hud.update_deposits([])
 	h._hud.update_forage_patches([])
 	await h._settle()
+
+## THE DOOR CHIP FITS AT REAL DOCK WIDTHS (the three-column table, no inline fallback). The card the player reported:
+## Wood / Stone deposit doors and a crewed Foraging door, rendered with the left dock at each (width, canvas base) of
+## `CHIP_COMBOS` -- the reported ~420px card among them -- asserting the column shape holds and fits its label. The
+## last combo is narrow enough that the shape may legitimately fall back; it must still fit.
+const CHIP_COMBOS: Array = [[460.0, Vector2i(0, 0)], [380.0, Vector2i(0, 0)], [460.0, Vector2i(1280, 720)],
+	[380.0, Vector2i(1280, 720)], [420.0, Vector2i(960, 540)], [330.0, Vector2i(960, 540)]]
+## A label narrower than this may legitimately fall back to the inline shape: the fixture's long raw deposit values
+## (`extraction:gathering`) alone need more room than that.
+const CHIP_COLUMN_MIN_LABEL := 360.0
+## The most the mark column may end short of the label's right edge (the scratch measure leaves 3-4px).
+const CHIP_FLUSH_SLACK := 6.0
+
+func _door_chip_widths() -> void:
+	h._hud._compose.reset_forage_source()
+	var dock: Control = h._hud.left_dock_region
+	var base_width: float = dock.custom_minimum_size.x
+	var tile := _clip_card()
+	var window: Window = h._hud.get_window()
+	var base_scale: Vector2i = window.content_scale_size
+	var drawer = h._hud._drawer
+	for index in range(CHIP_COMBOS.size()):
+		var width: float = CHIP_COMBOS[index][0]
+		var scale_base: Vector2i = CHIP_COMBOS[index][1]
+		window.content_scale_size = base_scale if scale_base == Vector2i.ZERO else scale_base
+		await h._settle()
+		dock.custom_minimum_size.x = width
+		h._show_tile(tile)
+		await h._settle()
+		await h._settle()
+		var detail: RichTextLabel = h._hud.tile_detail
+		var tag := "chip card, dock %s at scale %s (label %s, content %s)" % [str(width),
+			str(drawer._land_ctx.fill_scale), str(detail.size.x), str(detail.get_content_width())]
+		if detail.size.x >= CHIP_COLUMN_MIN_LABEL:
+			h._assert_hud("%s: the table fits its label" % tag,
+				float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+			h._assert_hud("%s: the column shape holds (no inline fallback)" % tag, not drawer._marks_inline)
+			h._assert_hud("%s: the pills end flush with the label (%s px short, at most %s)" % [tag,
+					str(detail.size.x - float(detail.get_content_width())), str(CHIP_FLUSH_SLACK)],
+				detail.size.x - float(detail.get_content_width()) <= CHIP_FLUSH_SLACK)
+		await h._save("door_chip_%d_%d" % [int(width), index])
+	window.content_scale_size = base_scale
+	# The inline fallback, forced: a no-break space sits between the value and the mark, and the mark still ends in its pill.
+	dock.custom_minimum_size.x = CHIP_COMBOS[0][0]
+	h._show_tile(tile)
+	await h._settle()
+	await h._settle()
+	drawer._marks_inline = true
+	drawer._marks_inline_width = h._hud.tile_detail.size.x
+	drawer._apply_land_markup()
+	await h._settle()
+	var markup: String = h._hud.tile_detail.text
+	var marks := markup.count(DoorChipArt.PATH_PREFIX)
+	var gap: String = HudDisclosureVocab.DOOR_MARK_INLINE_GAP
+	var spaced := markup.count(gap + "[img=") + markup.count(gap + "[color=")
+	h._assert_hud("inline fallback: every mark is preceded by a no-break gap, never flush against its value (%d gaps, %d pills)" % [spaced, marks],
+		marks > 0 and spaced >= marks)
+	h._assert_hud("inline fallback: the door still ends in its pill",
+		markup.contains(DoorChipArt.PATH_PREFIX))
+	await h._save("door_chip_inline")
+	drawer._marks_inline = false
+	drawer._apply_land_markup()
+	dock.custom_minimum_size.x = base_width
+	h._hud.update_deposits([])
+	h._hud.update_forage_patches([])
+	await h._settle()
+
+## THE REPORTED CARD (tile 38,16): a 12-cell Height meter, Stone / Wood doors, Sacred ground and the 12-pip `From` split
+## bar (both readouts, no pill), a crewed Foraging door with its plants, and Grazing. The meters are the widest VALUES on
+## the card and carry no mark, so they must not decide where the pills go: the column layout has to hold at the reported
+## ~450px card and the 420 / 460 widths around it.
+const USER_CARD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0]
+const USER_HEIGHT_VALUE := 6
+const USER_STONE_STOCK := 25.0
+const USER_WOOD_STOCK := 100.0
+const USER_BELIEF_WEIGHT := 0.3
+const USER_BELIEF_DEAD := 8.0
+const USER_BELIEF_GATHERINGS := 3.0
+const USER_BELIEF_MONUMENT := 1.0
+
+## The SECOND reported card (tile 44,25): the first card's doors plus a trail road (its loss sentence rides the row's hover),
+## a river's two sides, and a Height whose number and bar share one line beside a wide `Sacred ground` key.
+## The docks the road card is judged at: the four the card was reported at, then narrower ones where the Height bar has to shrink.
+const USER_ROAD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0, 400.0, 380.0, 360.0, 340.0, 320.0]
+const USER_ROAD_HOVER_DOCK := 440.0
+## Where along the key column the cursor probe walks (inside every door row's key cell) and how finely.
+const CURSOR_PROBE_X := 10.0
+const CURSOR_PROBE_STEP := 2.0
+## The door rows on the road card (Stone, Wood, Road, Foraging).
+const USER_ROAD_DOORS := 4
+const USER_ROAD_TILE := Vector2i(44, 25)
+const USER_HEIGHT_VALUE_ROAD := 7
+const USER_ROAD_LOSS_SENTENCE := "15% less loss"
+
+func _user_card(with_road: bool = false) -> Dictionary:
+	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
+	workings.h = h
+	h._hud.update_deposit_rungs(workings._deposit_catalog())
+	var tile := BaseFx.food_tile_fixture()
+	tile["relative_height"] = USER_HEIGHT_VALUE
+	tile["belief"] = 3.0
+	tile["belief_weight"] = USER_BELIEF_WEIGHT
+	tile["belief_from_deaths"] = USER_BELIEF_DEAD
+	tile["belief_from_gatherings"] = USER_BELIEF_GATHERINGS
+	tile["belief_from_monument"] = USER_BELIEF_MONUMENT
+	var wood: Dictionary = workings._unopened_wood()
+	var stone: Dictionary = workings._unopened_stone()
+	wood["stock"] = USER_WOOD_STOCK
+	stone["stock"] = USER_STONE_STOCK
+	for deposit in [wood, stone]:
+		deposit["tile_x"] = int(tile["x"])
+		deposit["tile_y"] = int(tile["y"])
+	tile["deposits"] = [stone, wood]
+	if with_road:
+		var land = load("res://tools/ui_preview/chapters/land_readouts.gd").new()
+		land.h = h
+		tile["x"] = USER_ROAD_TILE.x
+		tile["y"] = USER_ROAD_TILE.y
+		tile["relative_height"] = USER_HEIGHT_VALUE_ROAD
+		tile["river_edges"] = land.RIVER_MASK_TWO_CLASS
+		var road: Dictionary = land._road_fixture(HudRouteVocab.RUNG_KEY_TRAIL, land.ROAD_METER_COMPLETE,
+			0.0, 0.0, 0, land.ROAD_GRACE_TRAIL, true, land.ROAD_FRICTION_TRAIL, land.ROAD_LINK_TRAIL)
+		road["tile_x"] = USER_ROAD_TILE.x
+		road["tile_y"] = USER_ROAD_TILE.y
+		CrewFx.stamp(road, SourceForecast.BARE_SOURCE_PREFIX)
+		tile["roads"] = [road]
+		for deposit in [stone, wood]:
+			deposit["tile_x"] = USER_ROAD_TILE.x
+			deposit["tile_y"] = USER_ROAD_TILE.y
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = 1
+	row["keepers_staffed"] = 1
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud.update_band_alerts([band])
+	h._hud.update_deposits([stone, wood])
+	return tile
+
+func _user_card_columns(with_road: bool = false) -> void:
+	h._hud._compose.reset_forage_source()
+	var dock: Control = h._hud.left_dock_region
+	var base_width: float = dock.custom_minimum_size.x
+	var tile := _user_card(with_road)
+	var drawer = h._hud._drawer
+	var card_name := "road_card" if with_road else "reported card"
+	if not with_road:
+		_user_card_order_claims(tile)
+	for width in (USER_ROAD_DOCKS if with_road else USER_CARD_DOCKS):
+		dock.custom_minimum_size.x = width
+		h._show_tile(tile)
+		await h._settle()
+		await h._settle()
+		var detail: RichTextLabel = h._hud.tile_detail
+		var tag := card_name + " at dock %s (label %s, content %s)" % [str(width), str(detail.size.x), str(detail.get_content_width())]
+		h._assert_hud("%s: the column shape holds (no inline fallback)" % tag, not drawer._marks_inline)
+		h._assert_hud("%s: the card fits its label" % tag, float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+		var groups := _table_groups(_tables_cells(String(detail.text)))
+		var run_tables: Array[Dictionary] = groups[0]
+		var key_widths: Array[float] = []
+		var mark_widths: Array[float] = []
+		var flush := true
+		for cells in run_tables:
+			key_widths.append(drawer._measure_run(_column_markup(cells, 0)))
+			if String(cells["markup"]).contains(DoorChipArt.PATH_PREFIX):
+				mark_widths.append(drawer._measure_run(_column_markup(cells, 2)))
+				# Flush is against the width the card was laid out for: a scrollbar the drawer grows takes 8px of the label.
+				if drawer._laid_out_width - drawer._measure_run(String(cells["markup"])) > CHIP_FLUSH_SLACK:
+					flush = false
+		h._assert_hud("%s: every table of the first run has one key column width, so keys and values share one x (%s)" % [tag, str(key_widths)],
+			_all_within(key_widths, USER_COLUMN_SLACK))
+		h._assert_hud("%s: every pill sits in one column of one width (%s)" % [tag, str(mark_widths)],
+			not mark_widths.is_empty() and _all_within(mark_widths, USER_COLUMN_SLACK))
+		h._assert_hud("%s: the pill table ends flush with the width it was laid out for (%s)" % [tag, str(drawer._laid_out_width)], flush)
+		if with_road:
+			_road_card_claims(tag, detail, drawer)
+			_mark_texture_claims(tag, HudRouteVocab.ROAD_ROW)
+			_mark_texture_claims(tag + " (crewed)", HudFloraVocab.FORAGING_KEY)
+			if width == USER_ROAD_HOVER_DOCK:
+				_font_atlas_claims(tag)
+		await h._save(("user_road_card_%d" if with_road else "user_card_%d") % int(width))
+		if with_road and width == USER_ROAD_HOVER_DOCK:
+			await _door_hover_claims(tag, detail)
+			await _height_fill_claims(tag, tile, detail)
+	dock.custom_minimum_size.x = base_width
+	h._hud.update_deposits([])
+	h._hud.update_forage_patches([])
+	await h._settle()
+
+const USER_COLUMN_SLACK := 1.0
+
+func _all_within(values: Array[float], slack: float) -> bool:
+	for value in values:
+		if absf(value - values[0]) > slack:
+			return false
+	return true
+
+## Every `[table=N]` of the card's markup as `{columns, cells, markup}`: the cells of each in order, split on the cell tags
+## (cells never nest, and a url inside one carries no `[cell`).
+func _tables_cells(markup: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var at := markup.find("[table=")
+	while at >= 0:
+		var end := markup.find("[/table]", at) + "[/table]".length()
+		var body := markup.substr(at, end - at)
+		var columns := int(body.substr("[table=".length(), 1))
+		var cells: Array[String] = []
+		var cell := body.find("[cell")
+		while cell >= 0:
+			var cell_end := body.find("[/cell]", cell) + "[/cell]".length()
+			cells.append(body.substr(cell, cell_end - cell))
+			cell = body.find("[cell", cell_end)
+		out.append({"columns": columns, "cells": cells, "markup": body, "start": at, "end": end})
+		at = markup.find("[table=", end)
+	return out
+
+## One column of a table as a one-column table of its own, to read that column's width.
+func _column_markup(table: Dictionary, column: int) -> String:
+	var columns := int(table["columns"])
+	var out := "[table=1]"
+	var cells: Array = table["cells"]
+	for i in range(column, cells.size(), columns):
+		out += String(cells[i])
+	return out + "[/table]"
+
+## The tables of the card grouped into RUNS: tables with only a line break between them are pieces of one run (a meter bar
+## lifted out of the pill table), and a run is what shares one key column.
+func _table_groups(tables: Array[Dictionary]) -> Array:
+	var groups: Array = []
+	var current: Array[Dictionary] = []
+	var previous_end := -1
+	for table in tables:
+		var start: int = table["start"]
+		if previous_end >= 0 and start - previous_end > 1:
+			groups.append(current)
+			current = []
+		current.append(table)
+		previous_end = int(table["end"])
+	if not current.is_empty():
+		groups.append(current)
+	return groups
+
+## The reported card's ROW ORDER: every door row first and contiguous, Foraging the last door with its plant lines,
+## Grazing directly under those, then the dashed rule and the land facts (Height, Sacred ground), and no From row.
+func _user_card_order_claims(tile: Dictionary) -> void:
+	var ctx := DetailFormat.Context.new()
+	var lines: Array = h._hud._drawer._tile_terrain_lines(tile, ctx)
+	var doors: Array = ctx.door_metas.keys()
+	doors.sort()
+	var contiguous := not doors.is_empty()
+	for i in range(doors.size()):
+		contiguous = contiguous and int(doors[i]) == i
+	h._assert_hud("reported card: the door rows are contiguous and first (%s)" % str(doors), contiguous)
+	var foraging := _row_at(lines, HudFloraVocab.FORAGING_KEY)
+	var grazing := _row_at(lines, HudFloraVocab.GRAZING_KEY)
+	var rule := lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE)
+	h._assert_hud("reported card: Foraging is the last door", int(doors[doors.size() - 1]) == foraging)
+	# Between Foraging and Grazing: its plant lines and plant rung rows, never a door, the rule, or a land fact.
+	var only_children := grazing > foraging and rule == grazing + 1
+	for i in range(foraging + 1, grazing):
+		var line := String(lines[i])
+		only_children = only_children and not ctx.door_metas.has(i) and line != DetailFormat.BREAKDOWN_DIVIDER_LINE \
+			and not line.begins_with(HudFloraVocab.FLORA_CROP_ROW + DetailFormat.DETAIL_KV_SEPARATOR)
+	h._assert_hud("reported card: Grazing sits under Foraging's plants and rungs, and the rule follows it (%s)" % str(lines), only_children)
+	h._assert_hud("reported card: Height and Sacred ground are the land facts under the rule, and there is no From row",
+		_row_at(lines, "Height") > rule and _row_at(lines, DetailFormat.SACRED_GROUND_ROW) > rule
+			and _row_at(lines, "From") < 0)
+
+func _row_at(lines: Array, key: String) -> int:
+	for i in range(lines.size()):
+		if String(lines[i]).begins_with(key + DetailFormat.DETAIL_KV_SEPARATOR):
+			return i
+	return -1
+
+
+## The reported road card's own claims, made at every dock: the Road row is the rung word alone (its loss sentence is the hover,
+## not a second line), the Height number and bar are one line, the door mark is bare ink (no outline, no fill) with a figure at
+## least the text's cap height and a count in a smaller font, and the two bars match.
+func _road_card_claims(tag: String, detail: RichTextLabel, drawer) -> void:
+	var text := detail.get_parsed_text()
+	var hover: String = DoorQ.hover_text(h._hud, HudRouteVocab.ROAD_ROW)
+	h._assert_hud("%s: the Road row carries no second line, and its hover opens with the loss sentence (%s)" % [tag, hover.split("\n")[0]],
+		not text.contains(USER_ROAD_LOSS_SENTENCE) and hover.begins_with(USER_ROAD_LOSS_SENTENCE))
+	var rows := _height_table_rows(String(detail.text))
+	var one_line := rows.size() >= 2 and _row_height_of(detail, rows[0]) == _row_height_of(detail, rows[1])
+	h._assert_hud("%s: the Height number and its bar are ONE line, as tall as the single-line River row under it (%s)" % [tag,
+		str(_row_height_of(detail, rows[0])) if rows.size() >= 2 else "no rows"], one_line)
+	var state := DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("%s: the Foraging crew count is inside its mark and nothing sits beside it" % tag,
+		int(state.get("count", 0)) > 0 and DoorQ.mark_beside_text(h._hud, HudFloraVocab.FORAGING_KEY).strip_edges() == "")
+	var font := detail.get_theme_font("normal_font")
+	var row_size := detail.get_theme_font_size("normal_font_size")
+	h._assert_hud("%s: the crew count is drawn in a SMALLER font than the row's (%s < %d)" % [tag, str(state.get("count_font_size", 0)), row_size],
+		int(state.get("count_font_size", 0)) > 0 and int(state.get("count_font_size", 0)) < row_size)
+	h._assert_hud("%s: the worker figure (%d px) is at least the text's cap height (%s px)" % [tag, DoorChipArt.FIGURE_PX, str(_cap_height(font, row_size))],
+		float(DoorChipArt.FIGURE_PX) >= _cap_height(font, row_size))
+	_bar_claims(tag, String(detail.text), drawer)
+
+## The mark's texture has no outline and no fill: its outer rows and columns are fully clear, and so is the gap between the
+## figure and the chevron of an uncrewed mark.
+func _mark_texture_claims(tag: String, key: String) -> void:
+	var path := DoorQ.mark_pill_path(h._hud, key)
+	var texture := load(path) as Texture2D
+	var img := texture.get_image() if texture != null else null
+	var bare := img != null
+	if bare:
+		for x in range(img.get_width()):
+			bare = bare and img.get_pixel(x, 0).a == 0.0 and img.get_pixel(x, img.get_height() - 1).a == 0.0
+		for y in range(img.get_height()):
+			bare = bare and img.get_pixel(0, y).a == 0.0
+		var gap_x := (DoorChipArt.FIGURE_LEFT_PX + DoorChipArt.FIGURE_PX + DoorChipArt.COUNT_GAP_PX / 2) * DoorChipArt.SUPERSAMPLE
+		bare = bare and img.get_pixel(gap_x, 0).a == 0.0
+	h._assert_hud("%s: the mark texture has no outline or fill (%s)" % [tag, path], bare)
+
+## The glyph height of a capital `H` at `size`: the cap height the figure is judged against.
+func _cap_height(font: Font, size: int) -> float:
+	var server := TextServerManager.get_primary_interface()
+	var rid: RID = font.get_rids()[0]
+	var dims := Vector2i(size, 0)
+	var glyph := server.font_get_glyph_index(rid, size, "H".unicode_at(0), 0)
+	server.font_render_glyph(rid, dims, glyph)
+	return server.font_get_glyph_uv_rect(rid, dims, glyph).size.y
+
+## Height and Sacred ground are ONE drawn bar each (no pip glyphs), text AFTER the bar, one length, one start x, tall enough
+## against the cap height, and filled in proportion to their value.
+func _bar_claims(tag: String, markup: String, drawer) -> void:
+	var states: Array[Dictionary] = []
+	var paths: Array[String] = []
+	var starts: Array[float] = []
+	var text_after := true
+	var no_pips := true
+	for key in ["Height", DetailFormat.SACRED_GROUND_ROW]:
+		var value := _value_cell(markup, key)
+		var at := value.find(MeterBarArt.PATH_PREFIX)
+		var path := value.substr(at, value.find(MeterBarArt.PATH_SUFFIX, at) + MeterBarArt.PATH_SUFFIX.length() - at) if at >= 0 else ""
+		states.append(MeterBarArt.state_of(path))
+		paths.append(path)
+		var plain := RegEx.create_from_string("\\[img[^\\]]*\\][^\\[]*\\[/img\\]|\\[[^\\]]*\\]").sub(value, "", true).replace("\u00a0", " ").strip_edges()
+		text_after = text_after and at >= 0 and not plain.is_empty() and value.rfind("[/img]") < value.rfind(plain.substr(plain.length() - 1))
+		no_pips = no_pips and not value.contains("▰") and not value.contains("▱")
+		starts.append(drawer._measure_run(_key_column_of(markup, key)))
+	h._assert_hud("%s: Height and Sacred ground are drawn bars, with no pip glyphs and the text AFTER the bar" % tag,
+		text_after and no_pips and not states[0].is_empty() and not states[1].is_empty())
+	var font: Font = h._hud.tile_detail.get_theme_font("normal_font")
+	var size: int = h._hud.tile_detail.get_theme_font_size("normal_font_size")
+	var bar_height := int(states[0].get("height", 0))
+	h._assert_hud("%s: the bar is tall (%d px against a %s px cap height)" % [tag, bar_height, str(_cap_height(font, size))],
+		float(bar_height) >= BAR_MIN_CAP_FRACTION * _cap_height(font, size) and bar_height == int(states[1].get("height", -1)))
+	h._assert_hud("%s: Height's fill is proportional to its value (%d px of %d)" % [tag, int(states[0].get("filled", -1)), HudDisclosureVocab.METER_BAR_LENGTH_PX],
+		int(states[0].get("filled", -1)) == MeterBarArt.fill_px(float(USER_HEIGHT_VALUE_ROAD) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX)))
+	var lengths_ok := paths.size() == 2
+	for path in paths:
+		var texture := load(path) as Texture2D
+		lengths_ok = lengths_ok and texture != null and texture.get_width() == HudDisclosureVocab.METER_BAR_LENGTH_PX * MeterBarArt.SUPERSAMPLE
+	h._assert_hud("%s: the two bars are drawn at one length (%d px)" % [tag, HudDisclosureVocab.METER_BAR_LENGTH_PX], lengths_ok)
+	h._assert_hud("%s: the two bars start at one x (key columns %s)" % [tag, str(starts)], absf(starts[0] - starts[1]) <= USER_COLUMN_SLACK)
+
+## A bar's height is at least this fraction of the row font's cap height.
+const BAR_MIN_CAP_FRACTION := 0.55
+
+
+## The value cell (markup) of the row named `key` in the card, `""` when there is none.
+func _value_cell(markup: String, key: String) -> String:
+	for table in _tables_cells(markup):
+		var cells: Array = table["cells"]
+		var columns := int(table["columns"])
+		for i in range(0, cells.size(), columns):
+			if String(cells[i]).contains(key + "[/color]"):
+				return String(cells[i + 1])
+	return ""
+
+## The key column of the table that holds `key`, as a one-column table (to read its width).
+func _key_column_of(markup: String, key: String) -> String:
+	for table in _tables_cells(markup):
+		if String(table["markup"]).contains(key + "[/color]"):
+			return _column_markup(table, 0)
+	return ""
+
+## The first two rows (Height, then the River row, which is a plain one-liner) of the table holding the Height row, each as a
+## three-column table of its own. `[]` when the card has no Height row.
+func _height_table_rows(markup: String) -> Array[String]:
+	var out: Array[String] = []
+	for table in _tables_cells(markup):
+		if not String(table["markup"]).contains("Height[/color]"):
+			continue
+		var cells: Array = table["cells"]
+		var columns := int(table["columns"])
+		for row in range(2):
+			var row_markup := "[table=%d]" % columns
+			for c in range(columns):
+				row_markup += String(cells[row * columns + c])
+			out.append(row_markup + "[/table]")
+		break
+	return out
+
+## How tall `markup` lays out at the card's width and fonts, wrapped as the card wraps it.
+func _row_height_of(detail: RichTextLabel, markup: String) -> float:
+	var probe := RichTextLabel.new()
+	probe.bbcode_enabled = true
+	probe.fit_content = true
+	probe.scroll_active = false
+	probe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	probe.add_theme_font_override("normal_font", detail.get_theme_font("normal_font"))
+	probe.add_theme_font_size_override("normal_font_size", detail.get_theme_font_size("normal_font_size"))
+	probe.add_theme_constant_override("table_h_separation", detail.get_theme_constant("table_h_separation"))
+	probe.custom_minimum_size.x = detail.size.x
+	probe.size.x = detail.size.x
+	probe.text = markup
+	detail.add_child(probe)
+	probe.position = Vector2(-4000.0, 0.0)
+	var height := probe.get_content_height()
+	probe.queue_free()
+	return height
+
+## With the pill gone, the row's own feedback is what says it opens: hovering a door row washes it and turns its mark `SIGNAL`
+## (the label's real `meta_hover_started`), and the label's cursor over a door row is the pointing hand.
+func _door_hover_claims(tag: String, detail: RichTextLabel) -> void:
+	var meta: String = DoorQ.meta_for(h._hud, HudRouteVocab.ROAD_ROW)
+	detail.meta_hover_started.emit(meta)
+	await h._settle()
+	var markup := String(detail.text)
+	h._assert_hud("%s: hovering a door row washes the row and lights its mark" % tag,
+		markup.contains("[cell bg=#%s]" % HudStyle.DOOR_HOVER_WASH_HEX)
+			and String(DoorQ.mark_state(h._hud, HudRouteVocab.ROAD_ROW).get("state", "")) == DoorChipArt.STATE_HOVER)
+	detail.meta_hover_ended.emit(meta)
+	await h._settle()
+	var bands := 0
+	var in_band := false
+	var y := 0.0
+	while y < detail.size.y:
+		var hand := detail.get_cursor_shape(Vector2(CURSOR_PROBE_X, y)) == Control.CURSOR_POINTING_HAND
+		if hand and not in_band:
+			bands += 1
+		in_band = hand
+		y += CURSOR_PROBE_STEP
+	h._assert_hud("%s: the cursor over a door row is the pointing hand (%d bands, at least %d: every door row, and the engine gives ANY meta the hand, so a hover-sentence row such as Sacred ground has it too)" % [tag, bands, USER_ROAD_DOORS],
+		bands >= USER_ROAD_DOORS)
+
+## Height's fill follows its value: a second value (70) renders a proportionally longer fill than the 7 the card carries.
+func _height_fill_claims(tag: String, tile: Dictionary, detail: RichTextLabel) -> void:
+	var high := tile.duplicate()
+	high["relative_height"] = USER_HEIGHT_VALUE_HIGH
+	h._show_tile(high)
+	await h._settle()
+	var value := _value_cell(String(detail.text), "Height")
+	var at := value.find(MeterBarArt.PATH_PREFIX)
+	var state := MeterBarArt.state_of(value.substr(at, value.find(MeterBarArt.PATH_SUFFIX, at) + MeterBarArt.PATH_SUFFIX.length() - at)) if at >= 0 else {}
+	var want := MeterBarArt.fill_px(float(USER_HEIGHT_VALUE_HIGH) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX))
+	h._assert_hud("%s: a second Height value (%d) fills proportionally more (%s px, want %d)" % [tag, USER_HEIGHT_VALUE_HIGH, str(state.get("filled", -1)), want],
+		int(state.get("filled", -1)) == want and want > MeterBarArt.fill_px(float(USER_HEIGHT_VALUE_ROAD) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX)))
+	h._show_tile(tile)
+	await h._settle()
+
+const USER_HEIGHT_VALUE_HIGH := 70
+
+## Building a crewed mark reads the font's atlas and must NOT convert it in place: the image the TextServer returns IS the font
+## cache's own atlas, so a convert would corrupt every glyph rasterized into it afterwards (HUD text losing characters).
+func _font_atlas_claims(tag: String) -> void:
+	var font: Font = h._hud.tile_detail.get_theme_font("normal_font")
+	var size: int = h._hud.tile_detail.get_theme_font_size("normal_font_size")
+	var server := TextServerManager.get_primary_interface()
+	var rid: RID = font.get_rids()[0]
+	var dims := Vector2i(DoorChipArt._count_size(size) * DoorChipArt.SUPERSAMPLE, 0)
+	var probe := "Q".unicode_at(0)
+	var glyph := server.font_get_glyph_index(rid, dims.x, probe, 0)
+	server.font_render_glyph(rid, dims, glyph)
+	var idx := server.font_get_glyph_texture_idx(rid, dims, glyph)
+	var before := server.font_get_texture_image(rid, dims, idx).get_format()
+	DoorChipArt.path_for(true, false, false, FONT_ATLAS_PROBE_COUNT, font, size)
+	var after_image := server.font_get_texture_image(rid, dims, idx)
+	h._assert_hud("%s: building a crewed mark leaves the font atlas format unchanged (%d -> %d)" % [tag, before, after_image.get_format()],
+		after_image.get_format() == before)
+	var fresh := server.font_get_glyph_index(rid, dims.x, "W".unicode_at(0), 0)
+	server.font_render_glyph(rid, dims, fresh)
+	var uv: Rect2 = server.font_get_glyph_uv_rect(rid, dims, fresh)
+	var atlas := server.font_get_texture_image(rid, dims, server.font_get_glyph_texture_idx(rid, dims, fresh))
+	var lit := false
+	for gy in range(int(uv.size.y)):
+		for gx in range(int(uv.size.x)):
+			var c := atlas.get_pixel(int(uv.position.x) + gx, int(uv.position.y) + gy)
+			lit = lit or c.r > 0.0 or c.a > 0.0
+	h._assert_hud("%s: a glyph rendered after the mark still has coverage" % tag, lit)
+
+const FONT_ATLAS_PROBE_COUNT := 7

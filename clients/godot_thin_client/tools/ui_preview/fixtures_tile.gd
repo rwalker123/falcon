@@ -36,7 +36,7 @@ static func three_role_tile_fixture() -> Dictionary:
 		"visibility_state": "active",
 		"habitability": 0.02,
 		"temperature": 19.0,
-		"height_display": "5 ▬▭▭▭▭▭▭▭▭▭",
+		"relative_height": 5,
 		"food_module": "riverine_delta",
 		"food_module_label": "Riverine Delta",
 		"food_kind": "river_garden",

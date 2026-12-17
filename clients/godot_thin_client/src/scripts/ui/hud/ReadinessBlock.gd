@@ -9,7 +9,8 @@ extends RefCounted
 ##
 ## `model`: `known` (false draws the unknown form), `readiness` (0..1), `tier` (`HudArmyVocab.READINESS_*`, -1 = from the
 ## number), `chips` (`HudArmyVocab.readiness_chips`), `warnings` (`[{text, tip}]`), `seen_turn` (`-1`, or the turn a stale
-## reading was taken), `hint` (the unknown form's sentence), `show_title` (default true).
+## reading was taken), `hint` (the unknown form's sentence), `show_title` (default true), `trailing` (an optional Control placed at the RIGHT end of the gauge + word line,
+## chips wrapping under it).
 
 const NODE_NAME := "Readiness"
 const CHIP_NAME := "Chip"
@@ -69,6 +70,13 @@ static func build(model: Dictionary) -> Control:
 	var word := String(HudArmyVocab.READINESS_WORDS[clampi(tier, 0, HudArmyVocab.READINESS_WORDS.size() - 1)]) if known \
 		else HudArmyVocab.READINESS_UNKNOWN_WORD
 	row.add_child(_label(word, WORD_FONT, tier_color(tier) if known else HudStyle.INK_FAINT, "Word"))
+	var trailing: Variant = model.get("trailing", null)
+	if trailing is Control:
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
+		row.add_child(trailing as Control)
 	column.add_child(row)
 	if not known:
 		var hint := _label(String(model.get("hint", HudArmyVocab.readiness_unknown_hint())), HINT_FONT, HudStyle.INK_FAINT,
