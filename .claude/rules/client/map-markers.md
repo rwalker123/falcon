@@ -42,7 +42,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   Beyond 3, a `×N` count pill folded onto the **right end of whichever nameplate is drawn**
   (nameplate-with-count) — one anchoring rule, fed the `Rect2` the bar or the pill returns.
   Food-days dot + the travel arrow draw on the active card only.
-- **SECONDARY — herds / food sites / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
+- **SECONDARY — herds / food sites (and a WORKED patch off a gathering site, #979) / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in
   `_compute_secondary_slots` by category priority **sacred → wonder → food → herd → working** (an army claims no slot) (sequential fill,
@@ -531,6 +531,27 @@ dot at upper-right, which is why upper-left is where the disc goes.
 `tribe_member_names`, `Village · 3 bands`) when the band is in a tribe, else its own
 `settlement_stage_*`. The map token, the selection card's roster row and the Band panel header all read
 it, so one band wears one mark everywhere.
+
+## A WORKED PATCH OFF A GATHERING SITE wears the food marker (#979)
+
+Seed Selection / Worked Land lets a band cultivate or farm fertile ground that carries no food module.
+Such a patch is a `forage_patches` row plus a `forage` labor row, and `food_sites` (food modules) never
+lists it, so it used to get no slot, no ring, no `⚒N` plate and no held-step disc, and the source
+list's leader line ended at the bare hex centre.
+
+- **The rule.** A tile one of the PLAYER's bands works with a `forage` row (`workers > 0`) and that
+  has no entry in `food_site_lookup` gets a food marker. `BandOverlayRenderer.compute_worked_offsite_patches`
+  resolves the sorted tile list; `MapView._draw` threads it in through
+  `SecondaryMarkerRenderer.set_worked_offsite_patches` ahead of `compute_slots` (threaded, never held,
+  like the workings hand-off), and `draw_worked_offsite_patches` draws it after the `food_sites` loop.
+- **It rides the FOOD category under the same `food_key(x, y)`**, right after the gathering sites, so
+  every consumer (`slot_of`, the worked ring, the badge, the held-step disc, the overflow roll-up)
+  works unchanged and the category order stays sacred -> wonder -> food -> herd -> working.
+- **The face is the generic forage face** (`face_for_food_site({})`), because that is what
+  `compute_source_rows` already gives such a tile's row icon: the marker and its source-list row stay
+  one face.
+- **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked.
+  Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
 
 ## Sacred ground holds slot 0
 

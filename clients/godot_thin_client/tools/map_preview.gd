@@ -116,6 +116,11 @@ const WORK_DRAWDOWN_FLOOR := 0.15
 ## then puts mid-Cultivate and `_snapshot_work_unstaffed` leaves rotting. Named because four fixtures
 ## and every build-state probe have to mean the same hex.
 const WORK_CULTIVATE_X := 9
+## The off-site Farm nobody works (the `map_offsite_farm_worked` control) and the crew on the worked one
+## (`_snapshot_work`'s forage row on patch A).
+const OFFSITE_UNWORKED_X := 4
+const OFFSITE_UNWORKED_Y := 3
+const OFFSITE_FARM_CREW := 5
 ## The workers on the mid-Cultivate patch's labor row in `_snapshot_work`.
 const WORK_CULTIVATE_WORKERS := 3
 const WORK_CULTIVATE_Y := 8
@@ -954,6 +959,53 @@ func _ready() -> void:
 		and BandOverlayRenderer.held_step_mark({}).is_empty())
 	_assert_map("map_held_ranch -- the mark is DRIVEN by the quotes: a source with its quotes emptied wears none",
 		BandOverlayRenderer.held_step_mark({"rung_quotes": []}).is_empty())
+	_map.set_faction_knowledge({})  # leave the following states on the honest "knows nothing" default
+
+	# State A-offsite -- **A WORKED PATCH OFF A GATHERING SITE WEARS THE FOOD MARKER** (#979). Seed
+	# Selection lets a band farm fertile ground that carries no food module; the patch is a
+	# `forage_patches` row plus a `forage` labor row, and used to draw nothing. Here patch A (a worked
+	# Farm) and patch B (worked, mid-Cultivate) have their food modules REMOVED; a built, UNWORKED Farm
+	# sits on another tile as the control. Fog is OFF so every tile is visible; the band is left
+	# UNSELECTED, because the marker must draw without selection.
+	_map.set_fow_enabled(false)
+	var offsite_snap := _snapshot_work_ready()
+	var kept_modules: Array = []
+	for module_variant in offsite_snap["food_modules"]:
+		var module: Dictionary = module_variant
+		if int(module.get("x", -1)) != FORAGE_A_X and int(module.get("x", -1)) != WORK_CULTIVATE_X:
+			kept_modules.append(module)
+	offsite_snap["food_modules"] = kept_modules
+	for patch_variant in offsite_snap["forage_patches"]:
+		var offsite_patch: Dictionary = patch_variant
+		if int(offsite_patch.get("x", -1)) == FORAGE_A_X:
+			offsite_patch["is_cultivated"] = true
+			offsite_patch["is_field"] = true
+			offsite_patch["current_rung"] = RUNG_FX.patch_rung_key(true, true)
+	var unworked_patch := _ready_patch(Vector2i(OFFSITE_UNWORKED_X, OFFSITE_UNWORKED_Y), true, true, true)
+	unworked_patch["is_field"] = true
+	unworked_patch["current_rung"] = RUNG_FX.patch_rung_key(true, true)
+	offsite_snap["forage_patches"].append(unworked_patch)
+	_display_snapshot(offsite_snap)
+	_map.set_faction_knowledge({"cultivation": 1.0, "seed_selection": 1.0})
+	_map.selected_unit_id = -1
+	_map.selected_tile = Vector2i(-1, -1)
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_offsite_farm_worked")
+	var offsite_a_key: String = _map.secondary_food_key(FORAGE_A_X, FORAGE_A_Y)
+	var offsite_b_key: String = _map.secondary_food_key(WORK_CULTIVATE_X, WORK_CULTIVATE_Y)
+	var offsite_idle_key: String = _map.secondary_food_key(OFFSITE_UNWORKED_X, OFFSITE_UNWORKED_Y)
+	var offsite_a_entry: Dictionary = _map._band_overlays._badge_entry_for(offsite_a_key)
+	_assert_map("map_offsite_farm_worked -- worked off-site tiles get a marker slot with the band UNSELECTED",
+		not _map.food_site_lookup.has(Vector2i(FORAGE_A_X, FORAGE_A_Y))
+		and _map.secondary_slot_of(offsite_a_key) >= 0 and _map.secondary_slot_of(offsite_b_key) >= 0)
+	_assert_map("map_offsite_farm_worked -- the Farm tile's badge carries its crew (%d) and the Farm held mark"
+			% int(offsite_a_entry.get("crew", -1)),
+		int(offsite_a_entry.get("crew", -1)) == OFFSITE_FARM_CREW
+		and String(offsite_a_entry.get(BandOverlayRenderer.HELD_MARK_GLYPH_KEY, "")) != ""
+		and String(offsite_a_entry.get(BandOverlayRenderer.HELD_MARK_LABEL_KEY, "")) == "Farm")
+	_assert_map("map_offsite_farm_worked -- an UNWORKED off-site Farm stays unmarked (the control)",
+		_map.secondary_slot_of(offsite_idle_key) == -1)
 	_map.set_faction_knowledge({})  # leave the following states on the honest "knows nothing" default
 
 	# State A-far — the SAME worked band on a large grid so fitted hexes go tiny (radius <

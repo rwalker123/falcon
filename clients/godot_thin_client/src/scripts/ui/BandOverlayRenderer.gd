@@ -451,6 +451,44 @@ func compute_worked_workings() -> Dictionary:
 			}
 	return _worked_workings
 
+## **THE WORKED PATCHES OFF A GATHERING SITE** (issue #979) — the tiles one of the player's bands works
+## with a forage row (`workers > 0`) that carry NO food module, sorted (x then y) so the order never
+## depends on band order. A Seed Selection / Worked Land patch is a `forage_patches` row without a food
+## site, so the food category's slot pass would never see it; `MapView._draw` threads this answer into
+## `SecondaryMarkerRenderer.set_worked_offsite_patches` ahead of `compute_slots`, which gives such a tile
+## the food marker. Same admission as the forage arm of `draw_worked_source_marks`; an expedition
+## carries no forage rows and is skipped. Recomputed every frame, held nowhere.
+func compute_worked_offsite_patches() -> Array[Vector2i]:
+	var seen: Dictionary = {}
+	for unit_variant in _view.units:
+		if not (unit_variant is Dictionary):
+			continue
+		var band: Dictionary = unit_variant
+		if not HudConst.is_player_unit(band):
+			continue
+		if bool(band.get("is_expedition", false)):
+			continue
+		for entry_variant in _labor_assignments_of_marker(band):
+			if not (entry_variant is Dictionary):
+				continue
+			var entry: Dictionary = entry_variant
+			if int(entry.get("workers", 0)) <= 0:
+				continue
+			if String(entry.get("kind", "")).strip_edges().to_lower() != LABOR_KIND_FORAGE:
+				continue
+			var tile := Vector2i(int(entry.get("target_x", -1)), int(entry.get("target_y", -1)))
+			if tile.x < 0 or tile.y < 0 or tile.y >= _view.grid_height:
+				continue
+			if _view.food_site_lookup.has(tile):
+				continue
+			seen[tile] = true
+	var tiles: Array[Vector2i] = []
+	for tile in seen:
+		tiles.append(tile)
+	tiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.x < b.x or (a.x == b.x and a.y < b.y))
+	return tiles
+
 ## Does the `deposits` section carry a working of `material` on this hex — the `(tile, material)` join
 ## every other surface makes, restated here because this renderer holds no deposit model.
 func _working_on_tile(tile: Vector2i, material: String) -> bool:
