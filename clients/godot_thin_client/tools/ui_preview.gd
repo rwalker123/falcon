@@ -357,6 +357,14 @@ func _is_headless() -> bool:
 	return DisplayServer.get_name() == HEADLESS_DISPLAY_DRIVER
 
 
+## Credit `count` claims a chapter REACHED but skipped for want of a renderer — `_save`'s rule for a
+## frame it could not capture, applied to a pixel assertion. A chapter is judged on whether it ran to
+## its end (`CHAPTER_EXPECTED_CHECKPOINTS`), and a skip under `--headless` is not an abort; without the
+## credit a chapter with pixel claims fails every headless run on a clean tree.
+func _skip_checkpoints(count: int) -> void:
+	_checkpoint_count += count
+
+
 ## Report a canvas the window would not hold. A real failure in a window — the frames drift, which is
 ## this harness's one product — and a skip under `--headless`, where the stub window can never hold it
 ## and reporting one would fail every clean run.

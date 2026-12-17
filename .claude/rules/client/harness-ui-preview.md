@@ -444,7 +444,14 @@ half correctly stays green (a different layer); dropping `selected` from the cre
 fails the two `primary` claims alone; and **repainting `_policy_rung_cell` at full ink with a dim
 `cell.modulate` fails the modulate claim ALONE — all four of that rung's luminance readings stay
 green (`0.93 → 0.49`, `0.70 → 0.38`)**, which is the demonstration that the two claims cover
-different failures and neither is redundant. Iterate on HUD styling without a server:
+different failures and neither is redundant.
+
+**Under `--headless` its four pixel claims are skipped and CREDITED**
+(`h._skip_checkpoints`, `_save`'s rule for an uncapturable frame): the chapter is judged on reaching
+its end, and before the credit it reported `1 of 5` on every headless run, the one failure on a
+clean tree.
+
+Iterate on HUD styling without a server:
 `scripts/preview.sh res://tools/ui_preview.tscn`
 
 ## The harness is a manifest; the states are chapters
