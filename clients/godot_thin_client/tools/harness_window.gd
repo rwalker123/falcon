@@ -36,3 +36,19 @@ static func seal_from_real_mouse(window: Window) -> void:
 	# placeholder.
 	window.mouse_passthrough_polygon = PackedVector2Array(
 		[Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	# ⛔ **THE PASSTHROUGH POLYGON ALONE DOES NOT SEAL IT ON macOS.** Real `Mouse motion` events still
+	# reached `band_panel_preview`'s viewport with the polygon in place (the guard named them, on runs
+	# where the human was using the machine), so the OS input callback is replaced too: every REAL
+	# mouse event is dropped and every other event is handed to the window as before. `push_input`
+	# never goes through this callback, so the harness's own gestures are untouched; nothing in the
+	# client calls `Input.parse_input_event`, which is the one other route through it.
+	if window.get_window_id() != DisplayServer.INVALID_WINDOW_ID:
+		DisplayServer.window_set_input_event_callback(_forward_unless_mouse.bind(window),
+			window.get_window_id())
+
+## The replacement OS input callback: a real mouse event is dropped, anything else goes on to the
+## window exactly as the engine's own callback would hand it.
+static func _forward_unless_mouse(event: InputEvent, window: Window) -> void:
+	if event is InputEventMouse:
+		return
+	window.push_input(event)
