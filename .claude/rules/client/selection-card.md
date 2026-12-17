@@ -252,6 +252,12 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         (`Context.fill_correction`) before the one write: no extra frame, no second write. A width of 0 (nothing laid out)
         or one more than `FLUSH_MAX_CORRECTION_PX` from the target (a table the REAL label wraps, which an unwrapped scratch
         cannot describe) leaves the estimate alone. Measured ends 3-4px short of the label (was 9-19).
+        ⛔ **THE LAND CARD'S ROWS ARE ONE DOOR BLOCK, THEN THE FACTS.** Every door row (deposits, roads, tile branches,
+        Foraging with its plants and rung rows) comes first and contiguous, so the work pills form one column; Grazing sits
+        directly under them; a dashed rule (`BREAKDOWN_DIVIDER_LINE`) ends the block and the land facts follow. The
+        grouping is `SubjectDrawerController._regroup_land_lines`, the producer's last step, which moves the line-index
+        keyed `Context` maps with the lines. The rule splits the card into two tables, so the door block and the facts
+        have separate key widths. Guards: `work_strip._user_card_order_claims`, `tile_branches._row_order_claims`.
         ⛔ **A TABLE'S VALUE COLUMN IS AS WIDE AS ITS WIDEST VALUE, MARKED OR NOT.** The pad widens only the widest MARKED
         value, so an unmarked value wider than the room the marked rows leave (the 12-cell `Height` meter on tile 38,16)
         made key + value + mark column wider than the label: the table overflowed, the key wrapped, and the card fell back

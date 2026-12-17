@@ -2549,14 +2549,26 @@ func run(harness) -> void:
 	h._show_tile(ground_tile)
 	await h._settle()
 	await h._save("tile_sacred_ground")
-	var ground_text := "\n".join(h._hud._drawer._tile_terrain_lines(ground_tile))
+	var ground_ctx := DetailFormat.Context.new()
+	var ground_lines: Array = h._hud._drawer._tile_terrain_lines(ground_tile, ground_ctx)
+	var ground_text := "\n".join(ground_lines)
 	h._assert_hud("the tile card states an own band's sacred ground — `%s`" % SACRED_TILE_ROW_TEXT,
 		ground_text.contains(SACRED_TILE_ROW_TEXT))
-	h._assert_hud("…with a sources row beneath it", ground_text.contains(DetailFormat.SACRED_SOURCES_ROW + DetailFormat.DETAIL_KV_SEPARATOR))
+	h._assert_hud("…and no `From` row beneath it: the sources ride the bar", not _has_row(ground_lines, "From"))
 	h._assert_hud("…whose sentence omits no stocked source — `%s`" % SACRED_TILE_SOURCES_SENTENCE,
 		DetailFormat.sacred_sources_sentence(ground_tile) == SACRED_TILE_SOURCES_SENTENCE)
-	h._assert_hud("…and its bar is %d pips wide, one violet shade per source" % DetailFormat.SACRED_SOURCES_PIPS,
-		_sources_pips_total(DetailFormat.sacred_sources_row(ground_tile)) == DetailFormat.SACRED_SOURCES_PIPS)
+	var ground_row := _row_index(ground_lines, DetailFormat.SACRED_GROUND_ROW)
+	var ground_run := String(ground_ctx.value_runs.get(ground_row, ""))
+	h._assert_hud("…its bar keeps %d filled blocks, split one colour per stocked source (dead, gatherings, monument)" % SACRED_TILE_FILLED,
+		ground_run.count(HudDisclosureVocab.BELIEFS_BAR_FILLED) == SACRED_TILE_FILLED
+			and ground_run.count("[color=#") == SACRED_TILE_SOURCE_COUNT + 1
+			and ground_run.contains(DetailFormat.sacred_source_color(0).to_html(false))
+			and ground_run.contains(DetailFormat.sacred_source_color(1).to_html(false))
+			and ground_run.contains(DetailFormat.sacred_source_color(2).to_html(false)))
+	h._assert_hud("…and its hover carries the sources sentence under who honours it",
+		String(ground_ctx.row_tooltips.get(DetailFormat.SACRED_GROUND_ROW, "")).contains(SACRED_TILE_SOURCES_SENTENCE))
+	h._assert_hud("…and the Beliefs pull-down's bar is the plain one, unchanged",
+		DetailFormat.sacred_ground_bar(SACRED_TILE_WEIGHT) == "▰▰▰▱▱ hallowed")
 	h._assert_hud("a held tile's hover names the band that honours it",
 		DetailFormat.sacred_ground_hover(ground_tile, [holder]).begins_with("Honoured by"))
 	# (b) UNHELD: belief the sim calls sacred, but none of the player's bands holds it.
@@ -2577,8 +2589,7 @@ func run(harness) -> void:
 	await h._settle()
 	var below_text := "\n".join(h._hud._drawer._tile_terrain_lines(below_line))
 	h._assert_hud("a hex holding belief at weight 0 has no Sacred ground row and no sources row",
-		not below_text.contains(DetailFormat.SACRED_GROUND_ROW)
-			and not below_text.contains(DetailFormat.SACRED_SOURCES_ROW + DetailFormat.DETAIL_KV_SEPARATOR))
+		not below_text.contains(DetailFormat.SACRED_GROUND_ROW) and not below_text.contains("From" + DetailFormat.DETAIL_KV_SEPARATOR))
 	await h._save("tile_sacred_ground_none")
 
 	# **PUT THE ROSTER BACK.** Everything after this chapter renders against whatever roster it
@@ -2598,9 +2609,19 @@ const SACRED_TILE_FROM_GATHERINGS := 2.9
 const SACRED_TILE_FROM_MONUMENT := 1.8
 const SACRED_TILE_SOURCES_SENTENCE := "From the dead 12 · from gatherings 3 · from the monument 2"
 
-## Pips the sources row's rendered value carries, summed over its colour runs.
-func _sources_pips_total(row: Dictionary) -> int:
-	return String(row.get("line", "")).count(HudDisclosureVocab.BELIEFS_BAR_FILLED)
+## The index of the row keyed `key` in `lines`, or -1.
+func _row_index(lines: Array, key: String) -> int:
+	for i in range(lines.size()):
+		if String(lines[i]).begins_with(key + DetailFormat.DETAIL_KV_SEPARATOR):
+			return i
+	return -1
+
+func _has_row(lines: Array, key: String) -> bool:
+	return _row_index(lines, key) >= 0
+
+## The held fixture's bar: weight 0.6 fills 3 of 5 blocks, split across the three stocked sources.
+const SACRED_TILE_FILLED := 3
+const SACRED_TILE_SOURCE_COUNT := 3
 
 # ---- THE ROAD LADDER'S OWN FIXTURE NUMBERS AND ITS EXPECTED SENTENCES ---------------------------
 #

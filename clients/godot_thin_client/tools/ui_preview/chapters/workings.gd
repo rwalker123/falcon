@@ -705,19 +705,18 @@ func run(harness) -> void:
 	await h._settle()
 	var order_lines: Array[String] = h._hud._drawer._tile_terrain_lines(
 		h._hud._selection.tile_info())
-	h._assert_hud("the road closes the live card — its row is the LAST line on it (%s)"
-			% str(order_lines.slice(maxi(0, order_lines.size() - 2))),
-		Readout.detail_row_index(order_lines, HudRouteVocab.ROAD_ROW) == order_lines.size() - 1)
-	# ⛔ **AND THE DEPOSITS DID NOT MOVE WITH IT.** Ray asked about the road alone, so the seams stay
-	# between the rivers and the two webs — a claim that has to be made HERE, because the road's move
-	# is a reordering of the one producer both blocks are emitted from.
-	h._assert_hud("…while the seams still sit ABOVE the two food webs, where they already were",
-		Readout.detail_row_index(order_lines, "Wood")
-				< Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY)
-			and Readout.detail_row_index(order_lines, "Stone")
-				< Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY)
-			and Readout.detail_row_index(order_lines, HudFloraVocab.GRAZING_KEY)
-				< Readout.detail_row_index(order_lines, HudRouteVocab.ROAD_ROW))
+	var road_at := Readout.detail_row_index(order_lines, HudRouteVocab.ROAD_ROW)
+	h._assert_hud("the road is a door row, so it sits in the door block between the seams and Foraging (%s)"
+			% str(order_lines),
+		Readout.detail_row_index(order_lines, "Wood") < road_at
+			and Readout.detail_row_index(order_lines, "Stone") < road_at
+			and road_at < Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY))
+	h._assert_hud("…and Grazing sits under Foraging's block, above any dashed rule that opens the land facts",
+		Readout.detail_row_index(order_lines, HudFloraVocab.FORAGING_KEY)
+				< Readout.detail_row_index(order_lines, HudFloraVocab.GRAZING_KEY)
+			and (order_lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE) < 0
+				or Readout.detail_row_index(order_lines, HudFloraVocab.GRAZING_KEY)
+					< order_lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE)))
 	await h._save("workings_road_last")
 
 	# ⛔⛔ **STATE workings-road-remembered — THE REGRESSION THIS PAIR EXISTS TO PREVENT.** The road
@@ -734,15 +733,12 @@ func run(harness) -> void:
 	h._assert_hud("a REMEMBERED hex still carries its road (%s)"
 			% Readout.detail_row_value(remembered_lines, HudRouteVocab.ROAD_ROW),
 		Readout.detail_row_index(remembered_lines, HudRouteVocab.ROAD_ROW) >= 0)
-	# **AND LAST THERE TOO** — the remembered branch returns early, so its append is a SECOND site and
-	# would be the one forgotten. The webs above it state a capacity with no stock, which is the other
-	# half of that branch and is asserted in `land_readouts.gd`; what is claimed here is the position.
-	h._assert_hud("…and it is the LAST line there too, as it is on the live card (%s)"
-			% str(remembered_lines.slice(maxi(0, remembered_lines.size() - 2))),
+	# **AND IN THE DOOR BLOCK THERE TOO** — the remembered branch returns early, so its regroup is a SECOND site.
+	h._assert_hud("…and it leads the card there too, above the webs (%s)" % str(remembered_lines),
 		Readout.detail_row_index(remembered_lines, HudRouteVocab.ROAD_ROW)
-				== remembered_lines.size() - 1
-			and Readout.detail_row_index(remembered_lines, HudFloraVocab.GRAZING_KEY)
-				< Readout.detail_row_index(remembered_lines, HudRouteVocab.ROAD_ROW))
+				< Readout.detail_row_index(remembered_lines, HudFloraVocab.FORAGING_KEY)
+			and Readout.detail_row_index(remembered_lines, HudFloraVocab.FORAGING_KEY)
+				< Readout.detail_row_index(remembered_lines, HudFloraVocab.GRAZING_KEY))
 	await h._save("workings_road_remembered")
 
 	# ⛔ **STATE workings-worked-buttons — THE CREW MARK IS THE ROW'S TRAILING MARK.** (The state name is

@@ -520,6 +520,7 @@ func _user_card_columns() -> void:
 	var base_width: float = dock.custom_minimum_size.x
 	var tile := _user_card()
 	var drawer = h._hud._drawer
+	_user_card_order_claims(tile)
 	for width in USER_CARD_DOCKS:
 		dock.custom_minimum_size.x = width
 		h._show_tile(tile)
@@ -604,3 +605,35 @@ func _table_groups(tables: Array[Dictionary]) -> Array:
 	if not current.is_empty():
 		groups.append(current)
 	return groups
+
+## The reported card's ROW ORDER: every door row first and contiguous, Foraging the last door with its plant lines,
+## Grazing directly under those, then the dashed rule and the land facts (Height, Sacred ground), and no From row.
+func _user_card_order_claims(tile: Dictionary) -> void:
+	var ctx := DetailFormat.Context.new()
+	var lines: Array = h._hud._drawer._tile_terrain_lines(tile, ctx)
+	var doors: Array = ctx.door_metas.keys()
+	doors.sort()
+	var contiguous := not doors.is_empty()
+	for i in range(doors.size()):
+		contiguous = contiguous and int(doors[i]) == i
+	h._assert_hud("reported card: the door rows are contiguous and first (%s)" % str(doors), contiguous)
+	var foraging := _row_at(lines, HudFloraVocab.FORAGING_KEY)
+	var grazing := _row_at(lines, HudFloraVocab.GRAZING_KEY)
+	var rule := lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE)
+	h._assert_hud("reported card: Foraging is the last door", int(doors[doors.size() - 1]) == foraging)
+	# Between Foraging and Grazing: its plant lines and plant rung rows, never a door, the rule, or a land fact.
+	var only_children := grazing > foraging and rule == grazing + 1
+	for i in range(foraging + 1, grazing):
+		var line := String(lines[i])
+		only_children = only_children and not ctx.door_metas.has(i) and line != DetailFormat.BREAKDOWN_DIVIDER_LINE \
+			and not line.begins_with(HudFloraVocab.FLORA_CROP_ROW + DetailFormat.DETAIL_KV_SEPARATOR)
+	h._assert_hud("reported card: Grazing sits under Foraging's plants and rungs, and the rule follows it (%s)" % str(lines), only_children)
+	h._assert_hud("reported card: Height and Sacred ground are the land facts under the rule, and there is no From row",
+		_row_at(lines, "Height") > rule and _row_at(lines, DetailFormat.SACRED_GROUND_ROW) > rule
+			and _row_at(lines, "From") < 0)
+
+func _row_at(lines: Array, key: String) -> int:
+	for i in range(lines.size()):
+		if String(lines[i]).begins_with(key + DetailFormat.DETAIL_KV_SEPARATOR):
+			return i
+	return -1

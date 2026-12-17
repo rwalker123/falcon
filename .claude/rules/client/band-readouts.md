@@ -647,13 +647,20 @@ to the plain word, losing the caret and the click with it.
   `None of your bands honours it.` (`DetailFormat.sacred_ground_hover`). A tile with belief but weight 0
   has no row; the raw dead count is never shown. The row is also the belief branch's door/readout host
   (`HudTileVocab.readout_row_key` → `DetailFormat.SACRED_GROUND_ROW`).
-  **The sources row** beneath it (`From:`, `DetailFormat.sacred_sources_row`) is a 12-pip split bar of the
-  three stocks (`belief_from_deaths` / `_gatherings` / `_monument`, cached in `MapView.tile_belief_sources`
-  as a `Vector3`), apportioned by largest remainder with every stocked source keeping a pip, each source
-  a shade of `HudStyle.BELIEF` (dead darker, monument lighter). Its hover is the sentence
+  **The sources are folded into the bar** (the `From:` row is gone): the bar's FILLED blocks wear one shade of
+  `HudStyle.BELIEF` per source (dead darker, monument lighter), split over the filled count by largest remainder
+  with every stocked source keeping a block when the count allows (`DetailFormat.sacred_sources_pips` /
+  `sacred_ground_run`; the stocks are `belief_from_deaths` / `_gatherings` / `_monument`, cached in
+  `MapView.tile_belief_sources`). The colours ride `DetailFormat.Context.value_runs` (`{line index: bbcode}`),
+  since a `Key: value` line carries one ink; empty blocks and the word keep the row's ink. The hover is who
+  honours it, then (the door's own sentence where the row is a door) a last line
   `From the dead 12 · from gatherings 3 · from the monument 2` (whole numbers, zero sources omitted). The
-  value's per-source colours ride `DetailFormat.Context.value_runs` (`{line index: bbcode}`), since a
-  `Key: value` line carries one ink.
+  Beliefs pull-down's bar (`sacred_ground_bar`) is unchanged.
+  **Row order on the land card** (`SubjectDrawerController._regroup_land_lines`, the producer's last step): the
+  door block first (deposits, roads, tile branches including Sacred ground WHEN it is a door, Foraging with its
+  plant lines and rung rows), Grazing directly under it, a dashed rule (`BREAKDOWN_DIVIDER_LINE`), then the facts
+  (Height, river sides, Sacred ground as a readout, the crop, other readouts). A Foraging row that is not a door
+  keeps its place above Grazing. The line-index keyed `door_metas` / `door_crews` / `value_runs` move with the lines.
 - **People head cohesion clause** (#703): `HudWidgets.zone_head` takes an optional second run
   (`clause`, `clause_color`, `clause_tooltip`) drawn as a third label after the readout;
   `BandPanelController._build_people_block` passes `· holds N` from `cohesion_ceiling` (only when > 0; a

@@ -124,6 +124,13 @@ const FILL_OVERFLOW_TOLERANCE := 0.5
 const DIGITS_PATTERN := "[0-9]"
 ## How many no-break spaces are laid out to read one's width (a single one is lost to the pixel grid).
 const PAD_PROBE_COUNT := 40
+## The land card's row groups, in display order (`_regroup_land_lines`): the door block, then the facts.
+const LAND_GROUP_DEPOSIT := 0
+const LAND_GROUP_ROAD := 1
+const LAND_GROUP_BRANCH := 2
+const LAND_GROUP_FOOD := 3
+const LAND_GROUP_GRAZE := 4
+const LAND_GROUP_FACTS := 5
 const TABLE_OPEN := "[table=3]"
 const TABLE_CLOSE := "[/table]"
 const FLUSH_MARGIN_PX := 1.0
@@ -797,7 +804,8 @@ func _pinned_actions_height() -> float:
 ## Append the held road lines, registering each road's `Road` row as a door at its index in the FINAL
 ## lines (the local index plus where the block lands).
 func _append_road_lines(lines: Array[String], road_lines: Array[String], road_doors: Dictionary,
-        ctx: DetailFormat.Context) -> void:
+        ctx: DetailFormat.Context, segs: Array) -> void:
+    segs.append([lines.size(), lines.size() + road_lines.size(), LAND_GROUP_ROAD])
     if ctx != null:
         for local in road_doors:
             ctx.door_metas[lines.size() + int(local)] = String(road_doors[local])
@@ -898,24 +906,27 @@ func _deposit_words(working: Dictionary) -> String:
 ## crew rides `Context.door_crews` and is drawn as the workers mark plus its count. The row is the door to the crew sheet where the branch can be worked
 ## here; where the site term refuses it stays a readout and the refusal is its hover.
 func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
-        ctx: DetailFormat.Context) -> void:
+        ctx: DetailFormat.Context, segs: Array) -> void:
     var models := _drawercompose.tile_branch_models(tile_info)
     var bands: Array = _band_labor.current_player_bands() if _band_labor != null else []
     var sacred := DetailFormat.sacred_ground_line(tile_info, bands)
     if sacred != "":
+        var sacred_start := lines.size()
         _add_row_hover(ctx, DetailFormat.SACRED_GROUND_ROW, DetailFormat.sacred_ground_hover(tile_info, bands))
         var belief_model := _tile_model_for_row(models, DetailFormat.SACRED_GROUND_ROW)
+        # The bar's filled blocks wear one shade per source, and the hover's last line states the stocks.
+        var run := DetailFormat.sacred_ground_run(tile_info)
+        if ctx != null and run != "":
+            ctx.value_runs[lines.size()] = run
         _append_tile_row(lines, ctx, sacred, belief_model)
-        var sources := DetailFormat.sacred_sources_row(tile_info)
-        if not sources.is_empty():
-            if ctx != null:
-                ctx.value_runs[lines.size()] = String(sources["run"])
-            _add_row_hover(ctx, DetailFormat.SACRED_SOURCES_ROW, String(sources["sentence"]))
-            _append_tile_row(lines, ctx, String(sources["line"]), {})
+        _add_row_hover(ctx, DetailFormat.SACRED_GROUND_ROW, DetailFormat.sacred_sources_sentence(tile_info))
+        if not belief_model.is_empty() and bool(belief_model["door"]):
+            segs.append([sacred_start, lines.size(), LAND_GROUP_BRANCH])
     for model in models:
         var row_key := String(model["row_key"])
         if row_key == DetailFormat.SACRED_GROUND_ROW:
             continue
+        var branch_start := lines.size()
         var base_line := "%s: %s" % [row_key, String(model["rung_name"])]
         var store := _own_store_at(tile_info, String(model["branch"]))
         if not store.is_empty():
@@ -927,6 +938,8 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         if not store.is_empty():
             _add_row_hover(ctx, row_key, HudWorkVocab.store_card_hover(store["improvement"],
                 String(store["owner_name"]), float(store["shelf_life"])))
+        if bool(model["door"]):
+            segs.append([branch_start, lines.size(), LAND_GROUP_BRANCH])
 
 ## The branch's published fixed store on this tile when it is one of the PLAYER's bands' (`{}` otherwise):
 ## `{improvement, owner_name, shelf_life}`; `shelf_life` is `STORE_NO_SHELF_LIFE` unless the owner's
@@ -999,6 +1012,8 @@ func _role_icon_px() -> int:
 func _tile_terrain_lines(tile_info: Dictionary,
         ctx: DetailFormat.Context = null) -> Array[String]:
     var lines: Array[String] = []
+    # `[start, end, group]` runs of `lines` that belong to the door block (see `_regroup_land_lines`); a line in none is a land fact.
+    var segs: Array = []
     if tile_info.is_empty():
         lines.append("Hover or click a tile to inspect details.")
         return lines
@@ -1135,6 +1150,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
             # **THE ROW IS THE DOOR TO ITS WORKING'S SHEET** where the retired button would have shown, and
             # that button's standing summary now rides the row: its `⚠` on the crew clause, every line of it
             # on the row's hover.
+            var deposit_start := lines.size()
             var working_door := _drawercompose.deposit_door_open(working)
             var working_facts: Dictionary = _drawercompose.deposit_standing_facts(working) \
                 if working_door else {}
@@ -1163,10 +1179,12 @@ func _tile_terrain_lines(tile_info: Dictionary,
             if not working_lines.is_empty():
                 _add_row_hover(ctx, HudDepositVocab.material_label(working),
                     String(working_facts.get("hover", "")))
+            if working_door:
+                segs.append([deposit_start, lines.size(), LAND_GROUP_DEPOSIT])
     # THE DEAD THIS PLACE HOLDS (issue #699) — belief is a property of the PLACE, so it is a land row,
     # and it is emitted here, above the discovered early-return, for the deposits' reason: the dead do
     # not wander off, so a remembered hex states them truly. No dead, no row.
-    _append_tile_branch_rows(lines, tile_info, ctx)
+    _append_tile_branch_rows(lines, tile_info, ctx, segs)
     # (A discovered Wondrous Site is a standing condition of the ground — it rides the chip strip.)
     #
     # A REMEMBERED TILE KEEPS BOTH WEBS' CAPACITIES AND LOSES BOTH THEIR STOCKS (issue #462). The rule
@@ -1199,13 +1217,17 @@ func _tile_terrain_lines(tile_info: Dictionary,
     var stock_known := visibility_state != HudConst.VISIBILITY_DISCOVERED
     var graze_lines := _graze_stock_lines(tile_info, stock_known)
     if not stock_known:
+        var remembered_forage_start := lines.size()
         lines.append_array(_forage_stock_lines(tile_info, false))
+        segs.append([remembered_forage_start, lines.size(), LAND_GROUP_FOOD])
+        var remembered_graze_start := lines.size()
         lines.append_array(graze_lines)
+        segs.append([remembered_graze_start, lines.size(), LAND_GROUP_GRAZE])
         # …AND THE ROAD LAST HERE TOO. A remembered hex keeps its road (the sim publishes one under
         # this very fog gate), so this append is what makes "Road is last" true in BOTH fog states
         # rather than only on the live card.
-        _append_road_lines(lines, road_lines, road_doors, ctx)
-        return lines
+        _append_road_lines(lines, road_lines, road_doors, ctx, segs)
+        return _regroup_land_lines(lines, ctx, segs, false)
     # FORAGING — the HUMAN-edible stock, and the first of the pair. Standing biomass over the patch's
     # ceiling, with the ecology phase inline: the phase is a condition OF this stock and gates whether
     # cultivation can accrue at all, so it belongs on the stock's own row rather than on a second row
@@ -1234,11 +1256,14 @@ func _tile_terrain_lines(tile_info: Dictionary,
     # start describing different stands.
     var patch_biomass := float(tile_info.get("patch_biomass", 0.0))
     var crop_species := String(tile_info.get("patch_committed_species", "")).strip_edges()
+    var food_door := false
     if workable and patch_capacity > 0.0:
+        var forage_start := lines.size()
         # **THE FORAGING ROW IS THE DOOR TO THE FORAGE SHEET** where the retired `Assign harvesters ▸`
         # would have shown, carrying that button's second line: the hex's crew (with the `⚠` of an over-take) rides
         # `Context.door_crews` and is drawn as the workers mark plus count; the summary's lines are the hover.
         var forage_door := _drawercompose.forage_door_open(tile_info)
+        food_door = forage_door
         var forage_facts: Dictionary = _drawercompose.forage_standing_facts(tile_info) \
             if forage_door else {}
         # **THE COUNT IS THE SITE'S WHOLE CREW WHETHER OR NOT THE ROW IS A DOOR**: a band that works the site
@@ -1277,12 +1302,15 @@ func _tile_terrain_lines(tile_info: Dictionary,
         # two numbers disagreeing about which stand is under discussion.
         lines.append_array(DetailFormat.flora_composition_lines(
             tile_info.get("patch_composition", []), crop_species, patch_biomass, _role_icon_px()))
+        segs.append([forage_start, lines.size(), LAND_GROUP_FOOD])
     # GRAZING — the animal-edible stock, directly under Foraging. Same shape, same phase-inline rule.
     # The adjacency IS the point: what HUMANS can eat here (seeds, nuts, tubers — food-module tiles
     # only) against what ANIMALS can eat here (grass and browse — cellulose people cannot digest, on
     # nearly every land tile). Your best farm is usually not your best pasture, and a comparison the
     # player cannot make in one glance is not a comparison.
+    var graze_start := lines.size()
     lines.append_array(graze_lines)
+    segs.append([graze_start, lines.size(), LAND_GROUP_GRAZE])
     # **GROUND A LESSON WOULD OPEN** (Worked Land): off the gathering sites and refused only for want of
     # a lesson, the card says which lesson and what teaches it instead of going silent. The verdict is
     # the server's (`site_refusal == needs_lesson`); once the lesson is learned the same ground reads
@@ -1346,6 +1374,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
     # build in flight. The FACTION's knowledge is not shown here; it is a property of your people.
     var tile_x := int(tile_info.get("x", -1))
     var tile_y := int(tile_info.get("y", -1))
+    var rung_start := lines.size()
     for quote in RungQuotes.quotes(tile_info, prefix):
         var verb := RungQuotes.verb_of(quote)
         if verb == "":
@@ -1392,8 +1421,62 @@ func _tile_terrain_lines(tile_info: Dictionary,
     #
     # THE ROAD BLOCK CLOSES THE CARD, composed far above beside the rivers and held until now — see
     # the placement note there. Last on the live branch as it is on the remembered one.
-    _append_road_lines(lines, road_lines, road_doors, ctx)
-    return lines
+    segs.append([rung_start, lines.size(), LAND_GROUP_FOOD])
+    _append_road_lines(lines, road_lines, road_doors, ctx, segs)
+    return _regroup_land_lines(lines, ctx, segs, food_door)
+
+## ⛔ **THE LAND CARD'S ROW ORDER: THE DOORS FIRST, THEN THE LAND'S FACTS.** Every row that opens a sheet (a deposit,
+## a road, a tile branch such as the food store or a sacred ground the belief branch offers, Foraging with its plants
+## and rungs) is one block, so the rows that carry a work pill are contiguous; Grazing sits directly under it (the two
+## food webs stay adjacent); a thin dashed rule (`BREAKDOWN_DIVIDER_LINE`) closes the block; the facts follow (Height,
+## river sides, a sacred ground that is only a readout, the crop, the lesson, every other readout). A row that is not a
+## door this render is a fact, except that a Foraging row with no door keeps its place above Grazing.
+##
+## The producer emits in its own order and tags each run it knows is a door (`segs`); this is the last step of the
+## producer, and it moves the line-index keyed `Context` maps (`door_metas`, `door_crews`, `value_runs`) with the lines,
+## so no caller sees a line and its metadata disagree. Row-keyed maps (`row_tooltips`) need no move.
+func _regroup_land_lines(lines: Array[String], ctx: DetailFormat.Context, segs: Array,
+        food_door: bool) -> Array[String]:
+    var group_of: Array[int] = []
+    group_of.resize(lines.size())
+    group_of.fill(LAND_GROUP_FACTS)
+    var has_doors := food_door
+    for seg in segs:
+        for i in range(int(seg[0]), mini(int(seg[1]), lines.size())):
+            group_of[i] = int(seg[2])
+        if int(seg[1]) > int(seg[0]) and int(seg[2]) < LAND_GROUP_FOOD:
+            has_doors = true
+    var order: Array[int] = []
+    var facts: Array[int] = []
+    for group in range(LAND_GROUP_FACTS):
+        for i in range(lines.size()):
+            if group_of[i] == group:
+                order.append(i)
+    for i in range(lines.size()):
+        if group_of[i] == LAND_GROUP_FACTS:
+            facts.append(i)
+    var rule_at := -1
+    if has_doors and not facts.is_empty() and not order.is_empty():
+        rule_at = order.size()
+    order.append_array(facts)
+    var out: Array[String] = []
+    var new_index: Dictionary = {}
+    for position in range(order.size()):
+        if position == rule_at:
+            out.append(DetailFormat.BREAKDOWN_DIVIDER_LINE)
+        new_index[order[position]] = out.size()
+        out.append(lines[order[position]])
+    if ctx != null:
+        ctx.door_metas = _remap_line_keys(ctx.door_metas, new_index)
+        ctx.door_crews = _remap_line_keys(ctx.door_crews, new_index)
+        ctx.value_runs = _remap_line_keys(ctx.value_runs, new_index)
+    return out
+
+func _remap_line_keys(source: Dictionary, new_index: Dictionary) -> Dictionary:
+    var moved: Dictionary = {}
+    for key in source:
+        moved[int(new_index.get(int(key), int(key)))] = source[key]
+    return moved
 
 ## The FORAGING row (or nothing) — the human-edible web's stock over its ceiling. The exact twin of
 ## `_graze_stock_lines` below, and it is a helper for that reason: the two webs are one rule rendered

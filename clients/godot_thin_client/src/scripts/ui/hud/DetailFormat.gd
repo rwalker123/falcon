@@ -3376,13 +3376,10 @@ static func party_mission_label(party: Dictionary, followed_name: String = "") -
 # (`belief_weight` > 0 -- the sim zeroes it below its adoption line, so the client states no line of its
 # own) -- the same strength bar and word the Beliefs pull-down draws, off the tile's own `belief_weight`
 # (equal to the holder's `belief_anchor_weight` where one of the player's bands holds it). The hover names
-# who honours it, or says none of the player's bands does. A SOURCES row beneath splits the tile's belief
-# into the dead / gatherings / monument stocks as a thin bar in three violet shades.
+# who honours it, or says none of the player's bands does. The bar's FILLED blocks are coloured by source
+# (the dead / gatherings / monument stocks, three violet shades) and the hover's last line states them.
 const SACRED_GROUND_ROW := "Sacred ground"
 const SACRED_GROUND_UNHELD_HOVER := "None of your bands honours it."
-const SACRED_SOURCES_ROW := "From"
-## The split bar is this many pips wide, apportioned across the sources by their stocks.
-const SACRED_SOURCES_PIPS := 12
 ## The three sources' pip shades, off `HudStyle.BELIEF` (the middle one IS the violet): the dead darker, the
 ## monument lighter, so the three read apart without leaving the family.
 const SACRED_SOURCES_DEAD_DARKEN := 0.4
@@ -3450,26 +3447,30 @@ static func sacred_sources_sentence(tile_info: Dictionary) -> String:
     var sentence := SACRED_SOURCES_SEPARATOR.join(parts)
     return sentence.substr(0, 1).to_upper() + sentence.substr(1)
 
-## The split bar's pips per source, apportioned by stock (largest remainder), every present source keeping at
-## least one pip so a small share still shows.
-static func sacred_sources_pips(counts: Array[int]) -> Array[int]:
+## The filled blocks' split per source, `[dead, gatherings, monument]`, summing to `filled`: apportioned by stock
+## (largest remainder), every stocked source keeping at least one block when `filled` allows. `[]` where the tile
+## holds no stock to split.
+static func sacred_sources_pips(counts: Array[int], filled: int) -> Array[int]:
     var total := 0
+    var stocked := 0
     for count in counts:
         total += count
+        if count > 0:
+            stocked += 1
     var pips: Array[int] = []
     if total <= 0:
         return pips
     var remainders: Array[float] = []
     var assigned := 0
     for count in counts:
-        var exact := float(SACRED_SOURCES_PIPS) * float(count) / float(total)
+        var exact := float(filled) * float(count) / float(total)
         var whole := int(floor(exact))
-        if count > 0:
+        if count > 0 and filled >= stocked:
             whole = maxi(whole, 1)
         pips.append(whole)
         remainders.append(exact - floor(exact) if count > 0 else -1.0)
         assigned += whole
-    while assigned < SACRED_SOURCES_PIPS:
+    while assigned < filled:
         var best := 0
         for i in range(pips.size()):
             if remainders[i] > remainders[best]:
@@ -3477,7 +3478,7 @@ static func sacred_sources_pips(counts: Array[int]) -> Array[int]:
         pips[best] += 1
         remainders[best] = -1.0
         assigned += 1
-    while assigned > SACRED_SOURCES_PIPS:
+    while assigned > filled:
         var widest := 0
         for i in range(pips.size()):
             if pips[i] > pips[widest]:
@@ -3495,26 +3496,25 @@ static func sacred_source_color(index: int) -> Color:
         _:
             return HudStyle.BELIEF
 
-## The sources row: `{"line": "From: ▰▰▰▰▰▰▰▰▰▰▰▰", "run": <the value's BBCode, one colour per source>,
-## "sentence": <its hover>}`, or `{}` where the tile holds no belief to split.
-static func sacred_sources_row(tile_info: Dictionary) -> Dictionary:
-    var counts := sacred_source_counts(tile_info)
-    var pips := sacred_sources_pips(counts)
-    if pips.is_empty():
-        return {}
+## The Sacred ground row's value as BBCode: the bar's FILLED blocks coloured by source (dead, gatherings, monument),
+## the empty blocks and the word in the row's value ink. `""` where the tile holds no stock to split (the row then
+## draws its plain single-ink value). The same blocks and word `sacred_ground_bar` draws.
+static func sacred_ground_run(tile_info: Dictionary) -> String:
+    var weight := float(tile_info.get("belief_weight", 0.0))
+    if weight <= 0.0:
+        return ""
+    var pips := HudDisclosureVocab.BELIEFS_BAR_PIPS
+    var step := clampi(int(ceil(weight * float(pips))), 1, pips)
+    var split := sacred_sources_pips(sacred_source_counts(tile_info), step)
+    if split.is_empty():
+        return ""
     var run := ""
-    var plain := ""
-    for i in range(pips.size()):
-        if pips[i] <= 0:
-            continue
-        var cells := HudDisclosureVocab.BELIEFS_BAR_FILLED.repeat(pips[i])
-        plain += cells
-        run += "[color=#%s]%s[/color]" % [sacred_source_color(i).to_html(false), cells]
-    return {
-        "line": "%s%s%s" % [SACRED_SOURCES_ROW, DETAIL_KV_SEPARATOR, plain],
-        "run": run,
-        "sentence": sacred_sources_sentence(tile_info),
-    }
+    for i in range(split.size()):
+        if split[i] > 0:
+            run += "[color=#%s]%s[/color]" % [sacred_source_color(i).to_html(false),
+                HudDisclosureVocab.BELIEFS_BAR_FILLED.repeat(split[i])]
+    var rest := HudDisclosureVocab.BELIEFS_BAR_EMPTY.repeat(pips - step) + " " + HudDisclosureVocab.BELIEFS_BAR_WORDS[step - 1]
+    return run + "[color=#%s]%s[/color]" % [HudStyle.INK_HEX, rest]
 
 ## The row's hover: who honours the ground, or that none of the player's bands does.
 static func sacred_ground_hover(tile_info: Dictionary, bands: Array) -> String:

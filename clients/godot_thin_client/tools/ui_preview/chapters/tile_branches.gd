@@ -123,14 +123,62 @@ func _tile_assignment(branch: String, workers: int) -> Dictionary:
 	return {"kind": "tile", "branch": branch, "target_x": TILE_X, "target_y": TILE_Y,
 		"workers": workers, "fauna_id": "", "floor": 0.5, "improvement": "", "kit_id": ""}
 
+## A land fact for the card to carry under the door block's rule.
+const HEIGHT_DISPLAY := "6 ▬▭▭▭▭▭▭▭▭▭▭▭"
+const SOURCE_GATHERINGS := 2.0
+const SOURCE_MONUMENT := 1.0
+## The bar fills `ceil(BELIEF_WEIGHT * pips)` blocks; two of them are shared by the three stocked sources.
+const SACRED_COLOURS_MIN := 3
+
+## The card's lines and the context they were produced with, off the real producer.
+func _card(tile: Dictionary) -> Dictionary:
+	var ctx := DetailFormat.Context.new()
+	return {"lines": h._hud._drawer._tile_terrain_lines(tile, ctx), "ctx": ctx}
+
+func _index_of(lines: Array, key: String) -> int:
+	for i in range(lines.size()):
+		if String(lines[i]).begins_with(key + DetailFormat.DETAIL_KV_SEPARATOR):
+			return i
+	return -1
+
+## The door block's claims: doors contiguous and first, one dashed rule after them, no `From` row, the Sacred ground
+## row's bar and hover carrying the sources, and a door/readout sacred row on the right side of the rule.
+func _row_order_claims(tile: Dictionary, sacred_is_door: bool, tag: String) -> void:
+	var card := _card(tile)
+	var lines: Array = card["lines"]
+	var ctx: DetailFormat.Context = card["ctx"]
+	var rule := lines.find(DetailFormat.BREAKDOWN_DIVIDER_LINE)
+	var door_indices: Array = ctx.door_metas.keys()
+	door_indices.sort()
+	var contiguous := not door_indices.is_empty()
+	for i in range(door_indices.size()):
+		contiguous = contiguous and int(door_indices[i]) == i
+	h._assert_hud("%s: the door rows are contiguous and first (%s)" % [tag, str(door_indices)], contiguous)
+	h._assert_hud("%s: one dashed rule closes the door block and the facts follow it" % tag,
+		rule == door_indices.size() and rule < lines.size() - 1)
+	h._assert_hud("%s: there is no From row" % tag, _index_of(lines, "From") < 0)
+	var sacred := _index_of(lines, DetailFormat.SACRED_GROUND_ROW)
+	h._assert_hud("%s: the Sacred ground row sits %s the rule" % [tag, "above" if sacred_is_door else "under"],
+		sacred >= 0 and ((sacred < rule) if sacred_is_door else (sacred > rule)))
+	h._assert_hud("%s: its bar's filled blocks carry one colour per stocked source" % tag,
+		String(ctx.value_runs.get(sacred, "")).count("[color=#") >= SACRED_COLOURS_MIN)
+	h._assert_hud("%s: its hover carries the sources sentence" % tag,
+		String(ctx.row_tooltips.get(DetailFormat.SACRED_GROUND_ROW, "")).contains(
+			DetailFormat.sacred_sources_sentence(tile)))
+
 func _tile(belief: float) -> Dictionary:
 	var tile := {
 		"x": TILE_X, "y": TILE_Y, "terrain_label": "Alluvial Plain", "tags_text": "none",
 		"visibility_state": "active", "habitability": 0.5, "temperature": 12.0,
+		"height_display": HEIGHT_DISPLAY,
 	}
 	if belief > 0.0:
 		tile["belief"] = belief
 		tile["belief_weight"] = BELIEF_WEIGHT
+		# The three stocks the Sacred ground bar's filled blocks are coloured by.
+		tile["belief_from_deaths"] = belief
+		tile["belief_from_gatherings"] = SOURCE_GATHERINGS
+		tile["belief_from_monument"] = SOURCE_MONUMENT
 	return tile
 
 func _improvement_row(branch: String, rung: String) -> Dictionary:
@@ -296,6 +344,7 @@ func run(harness) -> void:
 			and String(h._hud.tile_detail.text).contains("No store"))
 	h._assert_hud("…the retired foot buttons are gone from the scene",
 		not _foot_stack_exists())
+	_row_order_claims(_tile(BELIEF_PRESENT), true, "a sacred-ground door")
 	await h._save("tile_branches_rows")
 
 	# One lesson only: just that branch's row is a door; the other has no row (neither known nor held).
@@ -332,6 +381,7 @@ func run(harness) -> void:
 			and _reason_text(BELIEF_BRANCH).contains(HudTileVocab.SITE_BELIEF_HAVE_SOME))
 	h._assert_hud("…and pressing nothing opens no sheet (a readout row carries no door meta)",
 		not _press_door(BELIEF_BRANCH) and not h._hud.is_compose_sheet_open())
+	_row_order_claims(_tile(BELIEF_FEW), false, "a sacred-ground readout")
 	await h._save("tile_branches_site_greyed")
 	# ⛔ A refused branch is a readout, but a crew standing on it is still a stated fact: SIGNAL-ink figure + count,
 	# outside any url. No sim state produces it (belief never decays and the site term is checked when a crew is
@@ -542,8 +592,8 @@ func _door_state_claims() -> void:
 			and DoorQ.cell_tags(h._hud, ancestors).size() == 2
 			and DoorQ.cell_tags(h._hud, ancestors)[0].contains("bg=#" + HudStyle.DOOR_HOVER_WASH_HEX)
 			and DoorQ.cell_tags(h._hud, ancestors)[1].contains("bg=#" + HudStyle.DOOR_HOVER_WASH_HEX))
-	h._assert_hud("…and the table is still ONE table",
-		String(h._hud.tile_detail.text).count("[table=") == 1)
+	h._assert_hud("…and the card is still its two tables (the door block, then the land facts under the rule)",
+		String(h._hud.tile_detail.text).count("[table=") == 2)
 	await h._save("tile_branches_door_hovered")
 	h._hud.tile_detail.meta_hover_ended.emit(meta_a)
 	await h._settle()
