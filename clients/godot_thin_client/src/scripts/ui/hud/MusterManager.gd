@@ -67,12 +67,21 @@ func _row(point: Dictionary, editing: int, draft: String) -> Control:
 		if click != null and click.pressed and click.double_click and click.button_index == MOUSE_BUTTON_LEFT:
 			rename_started.emit(id))
 	row.add_child(label)
-	var rename := _icon_button(HudMusterVocab.RENAME_BUTTON_NAME, HudMusterVocab.RENAME_BUTTON_TEXT, HudMusterVocab.RENAME_BUTTON_TOOLTIP)
-	rename.pressed.connect(func() -> void: rename_started.emit(id))
-	row.add_child(rename)
-	var remove := _icon_button(HudMusterVocab.REMOVE_BUTTON_NAME, HudMusterVocab.REMOVE_BUTTON_TEXT, HudMusterVocab.REMOVE_BUTTON_TOOLTIP)
-	remove.pressed.connect(func() -> void: remove_requested.emit(id))
-	row.add_child(remove)
+	# The same bordered ghost square, glyph and ink as the detail column's `⋯`, sized to the star beside the name; a MenuButton
+	# so the popup is a window and opening it moves nothing.
+	var menu := MenuButton.new()
+	menu.text = HudArmyVocab.MENU_BUTTON_TEXT
+	menu.tooltip_text = HudMusterVocab.MENU_TOOLTIP
+	menu.focus_mode = Control.FOCUS_NONE
+	menu.flat = false
+	menu.custom_minimum_size = Vector2(HudMusterVocab.ROW_BUTTON_SIZE, HudMusterVocab.ROW_BUTTON_SIZE)
+	HudStyle.apply_button(menu, "ghost")
+	HudWidgets.fill_menu_popup(menu.get_popup(), [
+		{"label": HudMusterVocab.MENU_RENAME_TEXT, "on_pick": func() -> void: rename_started.emit(id)},
+		{"label": HudMusterVocab.MENU_DELETE_TEXT, "on_pick": func() -> void: remove_requested.emit(id)}])
+	HudStyle.apply_popup_menu(menu.get_popup())
+	menu.name = HudMusterVocab.MENU_NAME
+	row.add_child(menu)
 	return row
 
 ## `+ New on the map`, or, once a hex is picked, its name field (prefilled) with the hex beside it.
@@ -119,7 +128,7 @@ func _edit_line(text: String, on_save: Callable, on_cancel: Callable, on_draft: 
 	save.disabled = text.strip_edges() == ""
 	save.pressed.connect(func() -> void: on_save.call(field.text))
 	line.add_child(save)
-	var cancel := _icon_button(HudMusterVocab.ADD_CANCEL_NAME, HudMusterVocab.REMOVE_BUTTON_TEXT, HudArmyVocab.CHOOSER_CANCEL)
+	var cancel := _icon_button(HudMusterVocab.ADD_CANCEL_NAME, HudMusterVocab.CANCEL_TEXT, HudArmyVocab.CHOOSER_CANCEL)
 	cancel.pressed.connect(func() -> void: on_cancel.call())
 	line.add_child(cancel)
 	field.text_changed.connect(func(changed_text: String) -> void:
@@ -164,6 +173,16 @@ static func picker(model: Dictionary, on_pick: Callable) -> Control:
 	row.name = HudMusterVocab.PICKER_ROW_NAME
 	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var mark := TextureRect.new()
+	mark.name = HudMusterVocab.PICKER_ICON_NAME
+	mark.texture = HudSprites.for_mark(HudMusterVocab.MANAGER_BUTTON_MARK)
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(HudMusterVocab.PICKER_ICON_SIZE, HudMusterVocab.PICKER_ICON_SIZE)
+	mark.modulate = HudStyle.INK_DIM
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(mark)
 	var label := Label.new()
 	label.text = HudMusterVocab.PICKER_LABEL_TEXT
 	label.add_theme_font_size_override("font_size", HudMusterVocab.PICKER_LABEL_FONT_SIZE)

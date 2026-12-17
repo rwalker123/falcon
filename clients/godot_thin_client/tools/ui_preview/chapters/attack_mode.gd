@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`. Help mode's multi-select is
 ## asserted in `guard_stations.gd`, beside its fixtures.
 
-const EXPECTED_CHECKPOINTS := 60
+const EXPECTED_CHECKPOINTS := 65
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -260,6 +260,20 @@ func _muster_walks() -> Array:
 			rows.append({"unit": unit, "point": point, "turns": MUSTER_WALKS[point][unit]})
 	return rows
 
+func _menu_items(row: Node) -> Array:
+	var popup := (row.find_child(HudMusterVocab.MENU_NAME, true, false) as MenuButton).get_popup()
+	var out: Array = []
+	for index in range(popup.item_count):
+		out.append(popup.get_item_text(index))
+	return out
+
+func _menu_pick(row: Node, index: int) -> void:
+	(row.find_child(HudMusterVocab.MENU_NAME, true, false) as MenuButton).get_popup().id_pressed.emit(index)
+
+func _button_texts(node: Node) -> Array:
+	return node.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return not (b is MenuButton)).map(
+		func(b: Button) -> String: return b.text)
+
 func _picker(view: Node) -> OptionButton:
 	return view.find_child(HudMusterVocab.PICKER_NAME, true, false) as OptionButton
 
@@ -294,6 +308,10 @@ func _muster_picker(oob) -> void:
 		and oob.send_picks().size() == 3)
 	h._assert_hud("muster: with a point chosen a box's badge is its turns to the point (leaf '%s', 1st Platoon '%s')" % [_badge(view, SQUAD_ONE), _badge(view, PLATOON_ONE)],
 		_badge(view, SQUAD_ONE) == "2" and _badge(view, PLATOON_ONE) == "4")
+	var bar_icon := view.find_child(HudMusterVocab.PICKER_ICON_NAME, true, false) as TextureRect
+	h._assert_hud("muster: the send bar's picker wears the muster icon left of its label",
+		bar_icon != null and bar_icon.texture != null and bar_icon.get_parent() == _picker(view).get_parent()
+		and bar_icon.get_index() == 0)
 	var muster_button := view.find_child(HudMusterVocab.MANAGER_BUTTON_NAME, true, false) as Button
 	h._assert_hud("muster: the top-bar button is icon-only with `Muster points` as its tooltip",
 		muster_button != null and muster_button.text == "" and muster_button.icon != null and muster_button.tooltip_text == "Muster points")
@@ -352,6 +370,10 @@ func _muster_chooser(oob) -> void:
 	var drop := _picker(view)
 	h._assert_hud("muster: the March on... chooser carries the picker, on the default point",
 		drop != null and drop.get_item_text(drop.selected) == "Ford" and not oob.chooser().is_empty())
+	var chooser_icon := view.find_child(HudMusterVocab.PICKER_ICON_NAME, true, false) as TextureRect
+	h._assert_hud("muster: the March chooser's picker wears the muster icon too",
+		chooser_icon != null and chooser_icon.texture != null and chooser_icon.get_index() == 0
+		and chooser_icon.get_parent() == drop.get_parent())
 	var line := view.find_child(HudMusterVocab.ARRIVE_LINE_NAME, true, false) as Label
 	h._assert_hud("muster: the chooser says when the ticked Squads are all there (got '%s')" % [line.text if line != null else ""],
 		line != null and line.text.begins_with("All at Ford in "))
@@ -410,14 +432,17 @@ func _muster_manager(oob) -> void:
 		(ford_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).text == HudMusterVocab.STAR_ON_TEXT
 		and (ridge_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).text == HudMusterVocab.STAR_OFF_TEXT)
 	await h._save("oob_muster_manager")
+	h._assert_hud("muster manager: a point row has a ⋯ menu and neither ✎ nor ✕",
+		ridge_row.find_child(HudMusterVocab.MENU_NAME, true, false) is MenuButton
+		and _menu_items(ridge_row) == ["Rename", "Delete"] and _button_texts(ridge_row).find("✎") < 0 and _button_texts(ridge_row).find("✕") < 0)
 	sent.clear()
 	(ridge_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).pressed.emit()
 	(ford_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).pressed.emit()
-	(ridge_row.find_child(HudMusterVocab.REMOVE_BUTTON_NAME, true, false) as Button).pressed.emit()
-	h._assert_hud("muster manager: star, clear the star and delete send the three verbs (%s)" % [_lines()],
+	_menu_pick(ridge_row, 1)
+	h._assert_hud("muster manager: star, clear the star and Delete send the three verbs (%s)" % [_lines()],
 		_lines() == ["muster_default 0 %d" % RIDGE, "muster_default 0 none", "muster_remove 0 %d" % RIDGE])
-	# Rename: the pencil swaps the name for a field capped at the server's length; Enter sends it.
-	(ridge_row.find_child(HudMusterVocab.RENAME_BUTTON_NAME, true, false) as Button).pressed.emit()
+	# Rename: the menu's Rename swaps the name for a field capped at the server's length; Enter sends it.
+	_menu_pick(ridge_row, 0)
 	await h._settle()
 	view = oob.view_node()
 	var edit := view.muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
@@ -467,3 +492,28 @@ func _muster_manager(oob) -> void:
 	oob.escape()
 	h._assert_hud("muster manager: a second Esc shuts the list and keeps the view", not oob.muster().is_manager_open() and oob.is_open())
 	await h._settle()
+	await _picker_started_add(oob)
+
+## A point started from the send picker finishes the job: ✓ shuts the list, and when the snapshot carries the point the picker
+## lands on it.
+func _picker_started_add(oob) -> void:
+	oob.muster().escape()
+	h._hud.show_attack_mode(ENEMY, SQUAD_ONE, 0)
+	await h._settle()
+	_pick_item(oob.view_node(), HudMusterVocab.ADD_BUTTON_TEXT)
+	oob.muster()._commit_pick({TargetingController.PICK_TILE_KEY: NEW_TILE})
+	await h._settle()
+	sent.clear()
+	oob.view_node().muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false).text_submitted.emit("Hill camp")
+	await h._settle()
+	h._assert_hud("muster picker: saving a point started from the picker shuts the list (%s)" % [_lines()],
+		_lines() == ["muster_add 0 5 6 Hill camp"] and oob.view_node().muster_list() == null)
+	var points := _points()
+	points.append({"id": 9, "name": "Hill camp", "x": NEW_TILE.x, "y": NEW_TILE.y, "is_default": false})
+	h._hud.update_muster_points(points)
+	await h._settle()
+	var drop := _picker(oob.view_node())
+	h._assert_hud("muster picker: once the snapshot carries it the picker lands on the new point (got '%s')" % [drop.get_item_text(drop.selected)],
+		oob.muster().choice() == 9 and drop.get_item_text(drop.selected) == "Hill camp")
+	oob.leave_send()
+	h._hud.update_muster_points(_points())

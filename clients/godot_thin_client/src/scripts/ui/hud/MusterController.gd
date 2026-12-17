@@ -203,6 +203,9 @@ func save_add(text: String) -> void:
 	var tile: Vector2i = _adding["tile"]
 	_awaiting = tile
 	_choose_awaited = _pick_for_picker
+	# A point started from the send picker finishes the job: the list goes away and the picker lands on it once it is carried.
+	if _pick_for_picker:
+		_manager_open = false
 	_adding = {}
 	_draft = ""
 	command_requested.emit({HudArmyVocab.VERB_KEY: HudMusterVocab.VERB_ADD, HudMusterVocab.PAYLOAD_X: tile.x,
