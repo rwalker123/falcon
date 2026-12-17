@@ -29,8 +29,6 @@ const STATUS_MUSTERING := "mustering"
 const NO_POINT := -1
 ## The picker's last row: pick a hex on the map and name a new point.
 const PICK_NEW := -2
-## The sim's cap on a point's name (`muster_name_max_chars`); the refusal comes back from the server.
-const NAME_MAX_CHARS := 32
 
 # ---- Commands ---------------------------------------------------------------------------------------------------------
 

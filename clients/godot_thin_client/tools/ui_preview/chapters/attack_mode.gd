@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`. Help mode's multi-select is
 ## asserted in `guard_stations.gd`, beside its fixtures.
 
-const EXPECTED_CHECKPOINTS := 65
+const EXPECTED_CHECKPOINTS := 67
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -125,6 +125,14 @@ func _open(oob) -> void:
 	var view: OrderOfBattleView = oob.view_node()
 	h._assert_hud("attack: Attack opens the view aimed at the army with the near unit ticked",
 		oob.is_open() and oob.attack() == {"enemy": ENEMY} and oob.send_picks() == {SQUAD_ONE: true} and oob.help().is_empty())
+	# A card with no near unit and no near band (the sighted-army card) opens with NOTHING ticked, not the whole army.
+	oob.open_attack(ENEMY, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID)
+	h._assert_hud("attack: opened with no near unit and no near band, nothing is ticked (got %s)" % [str(oob.send_picks())],
+		oob.attack() == {"enemy": ENEMY} and oob.send_picks().is_empty())
+	oob.open_attack(ENEMY, SQUAD_ONE, HudConst.NO_BAND_ID)
+	h._assert_hud("attack: a near unit still pre-ticks just its own leaves (got %s)" % [str(oob.send_picks())],
+		oob.send_picks() == {SQUAD_ONE: true})
+	await h._settle()
 	h._assert_hud("attack: the bar names the army and its count apart (got '%s' '%s')" % [_text(view, "SendTitle"), _text(view, "SendCount")],
 		_text(view, HudArmyVocab.SEND_TITLE_NAME) == "Attack · Riverfolk Spears" and _text(view, HudArmyVocab.SEND_COUNT_NAME) == "· 9–15")
 	h._assert_hud("attack: the tally reads 10 soldiers against 9–15, arriving in 2 turns (got %s %s %s)"
@@ -441,13 +449,13 @@ func _muster_manager(oob) -> void:
 	_menu_pick(ridge_row, 1)
 	h._assert_hud("muster manager: star, clear the star and Delete send the three verbs (%s)" % [_lines()],
 		_lines() == ["muster_default 0 %d" % RIDGE, "muster_default 0 none", "muster_remove 0 %d" % RIDGE])
-	# Rename: the menu's Rename swaps the name for a field capped at the server's length; Enter sends it.
+	# Rename: the menu's Rename swaps the name for a field (no client length cap; the server refuses a long name); Enter sends it.
 	_menu_pick(ridge_row, 0)
 	await h._settle()
 	view = oob.view_node()
 	var edit := view.muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
-	h._assert_hud("muster manager: rename opens a field holding the name, capped at the server's length",
-		edit != null and edit.text == "Ridge" and edit.max_length == HudMusterVocab.NAME_MAX_CHARS)
+	h._assert_hud("muster manager: rename opens a field holding the name, with no client-side length cap",
+		edit != null and edit.text == "Ridge" and edit.max_length == 0)
 	var rename_view: Control = oob.view_node().muster_list()
 	var save := rename_view.find_child(HudMusterVocab.CONFIRM_BUTTON_NAME, true, false) as Button
 	var rename_edit := rename_view.find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit

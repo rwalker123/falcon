@@ -182,10 +182,14 @@ func open_attack(enemy_unit: int, near_unit: int, near_band: int) -> void:
 	_muster.preselect_default()
 	var focus := HudArmyVocab.NO_UNIT
 	var ctx := _send_context()
-	var near := ArmySendPick.pickable_leaves(_units, near_unit, ctx)
+	# Unit id 0 is the NO_UNIT sentinel, and `squads_under(units, 0)` walks from the root: the WHOLE army. Ask only
+	# for a real near unit, else nothing is ticked on its account.
+	var near: Array = []
+	if near_unit != HudArmyVocab.NO_UNIT:
+		near = ArmySendPick.pickable_leaves(_units, near_unit, ctx)
 	if not near.is_empty():
 		focus = near_unit
-	else:
+	elif near_unit != HudArmyVocab.NO_UNIT or near_band != HudConst.NO_BAND_ID:
 		for squad_variant in ArmyTree.squads_of_band(_units, near_band):
 			var squad_id := ArmyTree.id_of(squad_variant)
 			near = ArmySendPick.pickable_leaves(_units, squad_id, ctx)

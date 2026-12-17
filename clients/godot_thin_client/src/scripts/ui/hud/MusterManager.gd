@@ -142,7 +142,6 @@ func _edit_line(text: String, on_save: Callable, on_cancel: Callable, on_draft: 
 func _name_field(text: String) -> LineEdit:
 	var field := LineEdit.new()
 	field.text = text
-	field.max_length = HudMusterVocab.NAME_MAX_CHARS
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	HudStyle.apply_line_edit(field)
 	return field
