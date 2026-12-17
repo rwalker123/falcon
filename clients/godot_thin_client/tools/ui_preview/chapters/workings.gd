@@ -1283,7 +1283,7 @@ func run(harness) -> void:
 		h._hud._selection.tile_info(), crew_ctx)
 	await h._save("workings_tile_crews")
 	DoorQ.assert_marks(h, "workings_tile_crews", ["Wood", "Stone"])
-	h._assert_hud("the wood row states its own crew left of its pill (%s | %s)"
+	h._assert_hud("the wood row states its own crew inside its pill (%s | %s)"
 			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_pill_path(h._hud, "Wood")],
 		DoorQ.mark_text(h._hud, "Wood") == str(CARD_WOOD_CUTTERS)
 			and DoorQ.mark_state(h._hud, "Wood").get("crewed", false) == true)

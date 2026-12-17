@@ -639,7 +639,7 @@ func _door_state_claims() -> void:
 	_stage(_band(CREW_TWO, CREW_NONE), [], 1.0, 1.0)
 	h._show_tile(_tile(BELIEF_PRESENT))
 	await h._settle()
-	h._assert_hud("a crew on the belief branch shows its count left of its pill on the Sacred ground row (%s | %s)"
+	h._assert_hud("a crew on the belief branch shows its count inside its pill on the Sacred ground row (%s | %s)"
 			% [DoorQ.mark_pill_path(h._hud, ancestors), DoorQ.mark_text(h._hud, ancestors)],
 		DoorQ.mark_text(h._hud, ancestors) == str(CREW_TWO)
 			and DoorQ.mark_state(h._hud, ancestors).get("crewed", false) == true)

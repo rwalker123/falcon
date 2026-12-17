@@ -56,6 +56,7 @@ func run(harness) -> void:
 	await _mark_column_never_clipped()
 	await _door_chip_widths()
 	await _user_card_columns()
+	await _user_card_columns(true)
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -365,9 +366,10 @@ func _assert_mark_column(tag: String) -> void:
 			forage_line = line
 	h._assert_hud("%s: the table fits its label (content %s <= %s)" % [tag, str(detail.get_content_width()), str(detail.size.x)],
 		float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
-	# The door's chevron trails the count: the count is the last figure before it.
-	h._assert_hud("%s: the Foraging count %s is in the rendered text (got `%s`)" % [tag, want, forage_line],
-		forage_line.replace("\u00a0", " ").strip_edges().ends_with(want))
+	# The count is drawn INSIDE the door's pill, so the rendered text carries none beside it.
+	h._assert_hud("%s: the Foraging count %s is inside the pill and not beside it (got `%s`)" % [tag, want, forage_line],
+		str(DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("count", 0)) == want
+			and not forage_line.replace("\u00a0", " ").strip_edges().ends_with(want))
 
 func _mark_column_never_clipped() -> void:
 	h._hud._compose.reset_forage_source()
@@ -485,7 +487,15 @@ const USER_BELIEF_DEAD := 8.0
 const USER_BELIEF_GATHERINGS := 3.0
 const USER_BELIEF_MONUMENT := 1.0
 
-func _user_card() -> Dictionary:
+## The SECOND reported card (tile 44,25): the first card's doors plus a trail road (its loss sentence rides the row's hover),
+## a river's two sides, and a Height whose number and bar share one line beside a wide `Sacred ground` key.
+## The docks the road card is judged at: the four the card was reported at, then narrower ones where the Height bar has to shrink.
+const USER_ROAD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0, 400.0, 380.0, 360.0, 340.0, 320.0]
+const USER_ROAD_TILE := Vector2i(44, 25)
+const USER_HEIGHT_DISPLAY_ROAD := "7  ▰▱▱▱▱▱▱▱▱▱"
+const USER_ROAD_LOSS_SENTENCE := "15% less loss"
+
+func _user_card(with_road: bool = false) -> Dictionary:
 	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
 	workings.h = h
 	h._hud.update_deposit_rungs(workings._deposit_catalog())
@@ -504,6 +514,22 @@ func _user_card() -> Dictionary:
 		deposit["tile_x"] = int(tile["x"])
 		deposit["tile_y"] = int(tile["y"])
 	tile["deposits"] = [stone, wood]
+	if with_road:
+		var land = load("res://tools/ui_preview/chapters/land_readouts.gd").new()
+		land.h = h
+		tile["x"] = USER_ROAD_TILE.x
+		tile["y"] = USER_ROAD_TILE.y
+		tile["height_display"] = USER_HEIGHT_DISPLAY_ROAD
+		tile["river_edges"] = land.RIVER_MASK_TWO_CLASS
+		var road: Dictionary = land._road_fixture(HudRouteVocab.RUNG_KEY_TRAIL, land.ROAD_METER_COMPLETE,
+			0.0, 0.0, 0, land.ROAD_GRACE_TRAIL, true, land.ROAD_FRICTION_TRAIL, land.ROAD_LINK_TRAIL)
+		road["tile_x"] = USER_ROAD_TILE.x
+		road["tile_y"] = USER_ROAD_TILE.y
+		CrewFx.stamp(road, SourceForecast.BARE_SOURCE_PREFIX)
+		tile["roads"] = [road]
+		for deposit in [stone, wood]:
+			deposit["tile_x"] = USER_ROAD_TILE.x
+			deposit["tile_y"] = USER_ROAD_TILE.y
 	var band := BandFx.cultivating_forage_band_fixture()
 	var row: Dictionary = band["labor_assignments"][0]
 	row["workers"] = 1
@@ -514,20 +540,22 @@ func _user_card() -> Dictionary:
 	h._hud.update_deposits([stone, wood])
 	return tile
 
-func _user_card_columns() -> void:
+func _user_card_columns(with_road: bool = false) -> void:
 	h._hud._compose.reset_forage_source()
 	var dock: Control = h._hud.left_dock_region
 	var base_width: float = dock.custom_minimum_size.x
-	var tile := _user_card()
+	var tile := _user_card(with_road)
 	var drawer = h._hud._drawer
-	_user_card_order_claims(tile)
-	for width in USER_CARD_DOCKS:
+	var card_name := "road_card" if with_road else "reported card"
+	if not with_road:
+		_user_card_order_claims(tile)
+	for width in (USER_ROAD_DOCKS if with_road else USER_CARD_DOCKS):
 		dock.custom_minimum_size.x = width
 		h._show_tile(tile)
 		await h._settle()
 		await h._settle()
 		var detail: RichTextLabel = h._hud.tile_detail
-		var tag := "reported card at dock %s (label %s, content %s)" % [str(width), str(detail.size.x), str(detail.get_content_width())]
+		var tag := card_name + " at dock %s (label %s, content %s)" % [str(width), str(detail.size.x), str(detail.get_content_width())]
 		h._assert_hud("%s: the column shape holds (no inline fallback)" % tag, not drawer._marks_inline)
 		h._assert_hud("%s: the card fits its label" % tag, float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
 		var groups := _table_groups(_tables_cells(String(detail.text)))
@@ -547,7 +575,9 @@ func _user_card_columns() -> void:
 		h._assert_hud("%s: every pill sits in one column of one width (%s)" % [tag, str(mark_widths)],
 			not mark_widths.is_empty() and _all_within(mark_widths, USER_COLUMN_SLACK))
 		h._assert_hud("%s: the pill table ends flush with the width it was laid out for (%s)" % [tag, str(drawer._laid_out_width)], flush)
-		await h._save("user_card_%d" % int(width))
+		if with_road:
+			_road_card_claims(tag, detail, drawer)
+		await h._save(("user_road_card_%d" if with_road else "user_card_%d") % int(width))
 	dock.custom_minimum_size.x = base_width
 	h._hud.update_deposits([])
 	h._hud.update_forage_patches([])
@@ -637,3 +667,55 @@ func _row_at(lines: Array, key: String) -> int:
 		if String(lines[i]).begins_with(key + DetailFormat.DETAIL_KV_SEPARATOR):
 			return i
 	return -1
+
+
+## The reported road card's own claims, made at every dock: the Road row is the rung word alone (its loss sentence is the hover,
+## not a second line), the Height number and bar share one line, and the Foraging crew count is drawn inside its pill.
+func _road_card_claims(tag: String, detail: RichTextLabel, drawer) -> void:
+	var text := detail.get_parsed_text()
+	var hover: String = DoorQ.hover_text(h._hud, HudRouteVocab.ROAD_ROW)
+	h._assert_hud("%s: the Road row carries no second line, and its hover opens with the loss sentence (%s)" % [tag, hover.split("\n")[0]],
+		not text.contains(USER_ROAD_LOSS_SENTENCE) and hover.begins_with(USER_ROAD_LOSS_SENTENCE))
+	var rows := _height_table_rows(String(detail.text))
+	var one_line := rows.size() >= 2 and _row_height_of(detail, rows[0]) == _row_height_of(detail, rows[1])
+	h._assert_hud("%s: the Height number and its bar are ONE line, as tall as the single-line River row under it (%s)" % [tag,
+		str(_row_height_of(detail, rows[0])) if rows.size() >= 2 else "no rows"], one_line)
+	h._assert_hud("%s: the Foraging crew count is inside its pill and nothing sits beside it" % tag,
+		int(DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("count", 0)) > 0
+			and DoorQ.mark_beside_text(h._hud, HudFloraVocab.FORAGING_KEY).strip_edges() == "")
+
+## The first two rows (Height, then the River row, which is a plain one-liner) of the table holding the Height row, each as a
+## three-column table of its own. `[]` when the card has no Height row.
+func _height_table_rows(markup: String) -> Array[String]:
+	var out: Array[String] = []
+	for table in _tables_cells(markup):
+		if not String(table["markup"]).contains("Height[/color]"):
+			continue
+		var cells: Array = table["cells"]
+		var columns := int(table["columns"])
+		for row in range(2):
+			var row_markup := "[table=%d]" % columns
+			for c in range(columns):
+				row_markup += String(cells[row * columns + c])
+			out.append(row_markup + "[/table]")
+		break
+	return out
+
+## How tall `markup` lays out at the card's width and fonts, wrapped as the card wraps it.
+func _row_height_of(detail: RichTextLabel, markup: String) -> float:
+	var probe := RichTextLabel.new()
+	probe.bbcode_enabled = true
+	probe.fit_content = true
+	probe.scroll_active = false
+	probe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	probe.add_theme_font_override("normal_font", detail.get_theme_font("normal_font"))
+	probe.add_theme_font_size_override("normal_font_size", detail.get_theme_font_size("normal_font_size"))
+	probe.add_theme_constant_override("table_h_separation", detail.get_theme_constant("table_h_separation"))
+	probe.custom_minimum_size.x = detail.size.x
+	probe.size.x = detail.size.x
+	probe.text = markup
+	detail.add_child(probe)
+	probe.position = Vector2(-4000.0, 0.0)
+	var height := probe.get_content_height()
+	probe.queue_free()
+	return height

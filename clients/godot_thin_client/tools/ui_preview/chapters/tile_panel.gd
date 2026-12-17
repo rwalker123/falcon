@@ -1290,6 +1290,7 @@ func run(harness) -> void:
 	h._show_tile(TileFx.occupied_tile_fixture())
 	await h._settle()
 	await h._save("occupants_band")
+	await _assert_band_counts_never_clip(h)
 
 	# State 3e — the same hex with the wildlife row selected: the drawer swaps to the
 	# herd's Species / Biomass and the Hunt / Follow + policy verbs.
@@ -1749,7 +1750,7 @@ func run(harness) -> void:
 	# clause, every line of the summary on the row's hover -- crew count, rate, the overstaff note.
 	var standing_text := String(h._hud.tile_detail.text)
 	var standing_hover: String = DoorQ.hover_text(h._hud, HudFloraVocab.FORAGING_KEY)
-	h._assert_hud("the Foraging row carries the hex's crew left of its pill, and the over-take warning in WARN ink (%s | %s)"
+	h._assert_hud("the Foraging row carries the hex's crew inside its pill, and the over-take warning in WARN ink (%s | %s)"
 			% [DoorQ.mark_pill_path(h._hud, HudFloraVocab.FORAGING_KEY), DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)],
 		DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY) == "4" + HudSelectionVocab.DOOR_WARN_SUFFIX
 			and DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("crewed", false) == true
@@ -2325,7 +2326,7 @@ func _assert_long_army_name_keeps_count(h, own_army: Dictionary) -> void:
 		and rect.encloses(count_label.get_global_rect())
 		and count_label.get_global_rect().size.x >= count_label.get_minimum_size().x - 0.5)
 	h._assert_hud("army row: the long name is the part that is cut (ellipsis on the name, the full name on the hover)",
-		name_label != null and name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label != null and name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
 		and name_label.get_global_rect().end.x <= count_label.get_global_rect().position.x + 0.5
 		and button.tooltip_text.begins_with(LONG_ARMY_NAME))
 
@@ -2389,3 +2390,97 @@ func _clear_long_army_row(h) -> void:
 	for child in (h._hud._selectioncard._subject_list as VBoxContainer).get_children():
 		if child.has_meta(LONG_ARMY_ROW_META):
 			child.queue_free()
+
+
+## A band's HEAD COUNT is a number and is never clipped: at a row too narrow for the name, the NAME
+## is trimmed (hover = full name) while "11" keeps its whole width, and the counts stay flush right at
+## one x. The LAND row, whose meta is the expendable half, still ellipsises its meta (negative control).
+const COUNT_ROWS_HOST_META := "count_rows_host"
+const COUNT_ROWS_NARROW_WIDTH := 190.0
+const COUNT_ROWS_LONG_BAND := "Shepherd's Fold"
+const COUNT_ROWS_PEOPLE := "Feyrun"
+const COUNT_ROWS_BANDS := [[COUNT_ROWS_LONG_BAND, 801, 11], ["Reed Camp", 802, 10], ["Ash", 803, 8]]
+const COUNT_ROWS_LAND_META_LABEL := "Savanna Grassland with a very long module label"
+const COUNT_ROW_X_TOLERANCE := 0.5
+
+func _assert_band_counts_never_clip(h) -> void:
+	var card = h._hud._selectioncard
+	var prior_name := FactionNames.name_of(0)
+	FactionNames.update([{"faction": 0, "name": COUNT_ROWS_PEOPLE}])
+	var host := VBoxContainer.new()
+	host.set_meta(COUNT_ROWS_HOST_META, true)
+	host.custom_minimum_size.x = COUNT_ROWS_NARROW_WIDTH
+	host.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var buttons: Array = []
+	for entry in COUNT_ROWS_BANDS:
+		var unit := {"id": entry[0], "entity": entry[1], "faction": 0, "size": entry[2],
+			"turns_of_food": 10.0, "activity": "idle"}
+		var button: Button = card._build_band_row(unit)
+		host.add_child(button)
+		buttons.append(button)
+	var tile := TileFx.occupied_tile_fixture()
+	tile["food_module_label"] = COUNT_ROWS_LAND_META_LABEL
+	var land_button: Button = card._build_land_row(tile)
+	host.add_child(land_button)
+	(card._subject_list as VBoxContainer).add_child(host)
+	await h._settle()
+	var counts_ok := true
+	var xs: Array = []
+	for i in range(buttons.size()):
+		var meta := (buttons[i] as Button).get_meta("meta_label") as Label
+		var font := meta.get_theme_font("font")
+		var font_size := meta.get_theme_font_size("font_size")
+		var need := font.get_string_size(meta.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		counts_ok = counts_ok and meta.text == str(COUNT_ROWS_BANDS[i][2]) and meta.size.x >= need - COUNT_ROW_X_TOLERANCE \
+			and not meta.clip_text and (buttons[i] as Button).get_global_rect().encloses(meta.get_global_rect())
+		xs.append(meta.get_global_rect().end.x)
+	h._assert_hud("band rows: every head count (11 / 10 / 8) is whole -- not clipped -- inside its row (right edges %s)" % [xs], counts_ok)
+	h._assert_hud("band rows: the counts are right-aligned to one x (%s)" % [xs],
+		absf(xs[0] - xs[1]) <= COUNT_ROW_X_TOLERANCE and absf(xs[1] - xs[2]) <= COUNT_ROW_X_TOLERANCE)
+	var long_row := buttons[0] as Button
+	h._assert_hud("band rows: the long NAME carries the full `Band, People` name on the hover (%s)" % long_row.tooltip_text,
+		long_row.tooltip_text.begins_with(HudFormat.band_with_people(COUNT_ROWS_BANDS[0][0], 0)))
+	h._assert_hud("band rows: EVERY trimmed name's shaped text ends in an ellipsis (build path)", _all_trimmed_names_end_in_ellipsis(buttons))
+	# Patch path: 9 -> 11 must keep the guarantee (the min width follows the text).
+	var short_meta := (buttons[2] as Button).get_meta("meta_label") as Label
+	var patched := {"id": COUNT_ROWS_BANDS[2][0], "entity": COUNT_ROWS_BANDS[2][1], "faction": 0, "size": 11,
+		"turns_of_food": 10.0, "activity": "idle"}
+	card._update_band_row(buttons[2], patched)
+	await h._settle()
+	h._assert_hud("band rows: the in-place patch of 8 -> 11 widens the count label to fit (%s)" % short_meta.size.x,
+		short_meta.text == "11" and short_meta.size.x >= short_meta.get_minimum_size().x - COUNT_ROW_X_TOLERANCE
+		and short_meta.get_minimum_size().x > 0.0)
+	h._assert_hud("band rows: EVERY trimmed name's shaped text ends in an ellipsis (after the in-place patch)", _all_trimmed_names_end_in_ellipsis(buttons))
+	var land_meta := land_button.get_meta("meta_label") as Label
+	h._assert_hud("land row: its meta is still the elastic half (ellipsis, clipped) -- the count change did not flip it",
+		land_meta.clip_text and land_meta.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
+		and land_meta.size_flags_horizontal == Control.SIZE_EXPAND_FILL)
+	await h._save("tile_panel_band_counts_narrow")
+	host.queue_free()
+	await h.get_tree().process_frame
+	if prior_name == "":
+		FactionNames.reset()
+	else:
+		FactionNames.update([{"faction": 0, "name": prior_name}])
+
+## True when every name that does not fit its label is SHAPED with ellipsis glyphs, by the label's own
+## font, width and overrun mode. (Godot's plain `OVERRUN_TRIM_ELLIPSIS` silently drops the ellipsis at some
+## narrow widths -- `Shephe` with no "..." -- which is why the roster uses the `_FORCE` mode.) At least one
+## row must be trimmed, or the claim would pass vacuously.
+func _all_trimmed_names_end_in_ellipsis(buttons: Array) -> bool:
+	var trimmed := 0
+	for button in buttons:
+		var label := (button as Button).get_meta("name_label") as Label
+		var line := TextLine.new()
+		line.add_string(label.text, label.get_theme_font("font"), label.get_theme_font_size("font_size"))
+		var natural := line.get_line_width()
+		if natural <= label.size.x:
+			continue
+		trimmed += 1
+		line.width = label.size.x
+		line.text_overrun_behavior = label.text_overrun_behavior
+		var server := TextServerManager.get_primary_interface()
+		line.get_line_width()  # shapes lazily: force the fit to the width before the glyph count is read
+		if server.shaped_text_get_ellipsis_glyph_count(line.get_rid()) <= 0:
+			return false
+	return trimmed > 0

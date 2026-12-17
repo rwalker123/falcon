@@ -26,7 +26,7 @@ The selected tile's card is titled with its coordinates. Across its top are cond
 
 Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
 
-In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small rounded button with a worker and a **›**. The number beside it is how many people work there now; an outlined button with no number means nobody does. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred ground). A sacred ground your people can work sits with the work rows. The Sacred ground row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
+In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small rounded button with a worker and a **›**. The number inside the button is how many people work there now; an outlined button with no number means nobody does. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred ground). A sacred ground your people can work sits with the work rows. The Sacred ground row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
 
 ## Fog of war
 

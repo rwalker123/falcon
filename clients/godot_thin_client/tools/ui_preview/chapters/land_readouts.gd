@@ -877,6 +877,12 @@ func _road_tile_fixture(road: Dictionary) -> Dictionary:
 ## **THE KEEPER'S NAME RESOLVES INSIDE IT**, through this client's one band-naming rule — a road
 ## carries an id and nothing else — so a road kept by a band this walk's roster does not hold comes
 ## back UNNAMED, which is a real state and is asserted as one below.
+## The `Road` row's hover as the card registers it: the loss figure first, then the sight and span clauses.
+func _road_hover(road: Dictionary) -> String:
+	var ctx := DetailFormat.Context.new()
+	HudRouteVocab.road_lines(road, "", ctx)
+	return String(ctx.row_tooltips.get(HudRouteVocab.ROAD_ROW, ""))
+
 func _road_lines(road: Dictionary) -> Array[String]:
 	return h._hud._drawer._tile_terrain_lines(_road_tile_fixture(road))
 
@@ -1241,9 +1247,12 @@ func _assert_road_rows_are_conditional() -> void:
 	# reported from play as *"way too much, maybe just 15% less loss is enough, the rest can be a tool
 	# tip"*. The loss figure is the one that moves a decision (it is the reason to pave rather than
 	# leave a trail), so it stays and the other two go one hover away.
-	h._assert_hud("…and its payoff row is ONE clause: the loss it saves",
-		Readout.detail_row_value(wearing_lines, HudRouteVocab.ROAD_BONUS_ROW)
-			== HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_TRAIL_PERCENT)
+	h._assert_hud("…and its loss figure is the Road row's HOVER, with no payoff row of its own",
+		Readout.detail_row_index(wearing_lines, HudRouteVocab.ROAD_BONUS_ROW) < 0
+			and _road_hover(_road_fixture(
+				HudRouteVocab.RUNG_KEY_TRAIL, ROAD_METER_RISING, ROAD_DEMAND_TRAIL, 0.0, 2,
+				ROAD_GRACE_TRAIL, true, ROAD_FRICTION_TRAIL, ROAD_LINK_TRAIL)).begins_with(
+					HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_TRAIL_PERCENT))
 	# **NOTHING WAS DELETED — the sight and the span are in `bonus_tooltip`**, which the drawer
 	# registers on the block's hover through `Context.row_tooltips`. Asserted because a rendered frame
 	# cannot see a tooltip, and a cut that lost the detail would pass the row claim above.
@@ -1282,8 +1291,10 @@ func _assert_road_rows_are_conditional() -> void:
 				DetailFormat.format_work_units(ROAD_DEMAND_DIRT), ROAD_WANTS_DIRT,
 				HudRouteVocab.ROAD_UPKEEP_PLURAL_SUFFIX])
 	h._assert_hud("…and it saves %d%% of what is lost hauling" % ROAD_SAVING_DIRT_PERCENT,
-		Readout.detail_row_value(dirt_lines, HudRouteVocab.ROAD_BONUS_ROW).begins_with(
-			HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_DIRT_PERCENT))
+		_road_hover(_road_fixture(
+			HudRouteVocab.RUNG_KEY_DIRT_ROAD, ROAD_METER_COMPLETE, ROAD_DEMAND_DIRT, 0.0,
+			ROAD_WANTS_DIRT, ROAD_GRACE_DIRT, true, ROAD_FRICTION_DIRT, ROAD_LINK_DIRT)).begins_with(
+				HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_DIRT_PERCENT))
 
 	# THE TOP OF THE LADDER — dearest to keep, richest payoff. The pair is the branch's argument.
 	var paved_lines := _road_lines(_road_fixture(
@@ -1295,8 +1306,10 @@ func _assert_road_rows_are_conditional() -> void:
 			ROAD_GRACE_PAVED, true, ROAD_FRICTION_PAVED, ROAD_LINK_PAVED)).begins_with(
 				DetailFormat.format_work_units(ROAD_DEMAND_PAVED)))
 	h._assert_hud("…and RICHER: %d%% saved, above the dirt road's" % ROAD_SAVING_PAVED_PERCENT,
-		Readout.detail_row_value(paved_lines, HudRouteVocab.ROAD_BONUS_ROW)
-			== HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_PAVED_PERCENT)
+		_road_hover(_road_fixture(
+			HudRouteVocab.RUNG_KEY_PAVED_ROAD, ROAD_METER_COMPLETE, ROAD_DEMAND_PAVED, 0.0, ROAD_WANTS_PAVED,
+			ROAD_GRACE_PAVED, true, ROAD_FRICTION_PAVED, ROAD_LINK_PAVED)).begins_with(
+				HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_PAVED_PERCENT))
 	h._assert_hud("…and its %d-tile span is stated on the hover, not lost" % ROAD_LINK_PAVED,
 		HudRouteVocab.bonus_tooltip(_road_fixture(
 			HudRouteVocab.RUNG_KEY_PAVED_ROAD, ROAD_METER_COMPLETE, ROAD_DEMAND_PAVED, 0.0, ROAD_WANTS_PAVED,

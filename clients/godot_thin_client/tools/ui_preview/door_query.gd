@@ -151,8 +151,18 @@ static func mark_tint(hud: Node, key: String, nth: int = 0) -> String:
 	var at := row.find("color=#", img)
 	return row.substr(at + 7, 8) if at >= 0 else ""
 
-## The plain text of the row's MARK cell (BBCode tags stripped, spaces trimmed): the crew count and any warn mark.
+## The row's crew count and any warn mark, as one string: the count is read from the PILL (it is drawn inside it), the warn
+## mark from the text beside it.
 static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
+	var count := int(mark_state(hud, key, nth).get("count", 0))
+	var beside := mark_beside_text(hud, key, nth)
+	if count <= 0:
+		return beside
+	return str(count) + (" " + beside if beside != "" else "")
+
+## The plain text of the row's MARK cell (BBCode tags stripped, spaces trimmed): what sits BESIDE the pill (a warn mark; a
+## readout's count). A crewed door's own count is inside its pill and is not here.
+static func mark_beside_text(hud: Node, key: String, nth: int = 0) -> String:
 	var row := row_markup(hud, key, nth)
 	var cells := row.split("[/cell]")
 	if cells.size() < 3:

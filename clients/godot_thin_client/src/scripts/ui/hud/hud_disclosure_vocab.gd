@@ -137,6 +137,13 @@ const DOOR_MARK_INLINE_GAP := "\u00a0 "
 ## wide each: every no-break, so the tail never splits, and the figures land within about a pixel of one x.
 const DOOR_FINE_PAD_FONT_SIZE := 3
 
+## ⛔ **A METER BAR NEVER WRAPS.** An unmarked row whose value ends in a run of bar pips (`7  ▰▱▱▱▱▱▱▱▱▱`, the Height row) keeps its
+## segment count and SHRINKS the pips' font size when the room beside its key is too narrow, rather than letting the bar
+## wrap under its number. A run of at least `METER_BAR_MIN_PIPS` of the two pip glyphs is a bar (the Sacred ground bar,
+## five pips, is one); the shrink never goes below `METER_BAR_MIN_FONT_SIZE`, where the pips are still told apart.
+const METER_BAR_PIP_PATTERN := "[▰▱]{2,}"
+const METER_BAR_MIN_FONT_SIZE := 5
+
 ## A door meta from its kind and subject.
 static func door_meta(kind: String, subject: String) -> String:
 	return DOOR_META_PREFIX + kind + DOOR_PAYLOAD_SEPARATOR + subject
