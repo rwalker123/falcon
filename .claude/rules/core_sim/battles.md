@@ -84,8 +84,12 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   `report.losses`, the round log and `LastBattle` only ever see whole numbers.
 - A group breaks as one when its loss share reaches its stances' break points weighted by standing, raised to
   `battle.break_min_losses` bodies of its start headcount (capped at 1): no group, pack or recon party included,
-  breaks before it has lost that many people (killed + wounded). One statement (`round::floored_break_point`) carries it, called by `round::break_point` and by the peacetime card's `UnitState.breakPoint` (the stance blend floored to the unit's soldiers), so
-  the engine's check, the wire `breakPoint` and unit morale agree. A side routs when
+  breaks before it has lost that many people (killed + wounded). One statement (`round::floored_break_point`)
+  carries it, called by `round::break_point` (the engine's check, the battle wire's `breakPoint` and morale) and
+  by the peacetime card's `UnitState.breakPoint`. The card floors by the unit's own soldiers, wounded included,
+  so it is the unit's break point as if it fought alone; in a camp battle every Squad standing at the camp musters
+  into one Army group counted by its fit soldiers, so for a garrison of a few soldiers the battle's floor can be
+  lower than the card's (two Squads of 2: the cards read 1.0, the battle's group of 4 breaks at 0.5). A side routs when
   no group on it still fights; both routing in one round is `Spared`; an Army `Retreat` order is `CampTaken`.
 - A group that broke this round takes a pursuit round (`battle.pursuit_blow_share`, no blows back) from each opposing
   group set to Pursue that `movement::outpaces` it. Not on a `Spared` round.

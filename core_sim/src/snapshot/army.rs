@@ -473,7 +473,9 @@ mod tests {
 }
 
 /// The peacetime card's break point: the stances' blend by the army's defence share, floored to
-/// `battle.break_min_losses` of its `soldiers` exactly as `round::break_point` floors it in a battle.
+/// `battle.break_min_losses` of its own `soldiers` by the battle's floor statement: the unit's break
+/// point as if it fought alone. A camp battle merges the camp's Squads into one Army group counted by
+/// fit soldiers, so a small garrison's battle floor can be lower than this.
 fn card_break_point(defence_share: f32, soldiers: f32, battle: &BattleConfig) -> f32 {
     let blend = defence_share * battle.break_point_defence
         + (1.0 - defence_share) * battle.break_point_attack;
