@@ -154,7 +154,11 @@ const DECK_PLATE_GUARD := "guard"
 # ---- inks ----------------------------------------------------------------------------------------------------
 
 const ICON_INK := Color(0.07, 0.07, 0.09, 0.95)
+## The frame outline's ink. Its ALPHA is not this one: `draw_symbol` takes the size plate's (`PlatedMark.FILL.a`), so
+## the border and the plate above it read as one translucent dark family over terrain.
 const OUTLINE_INK := Color(0.05, 0.05, 0.07, 0.95)
+## Floor on a corner's mitre cosine, so a needle-sharp corner cannot throw its mitre point off to infinity.
+const MITRE_MIN_COS := 0.2
 ## The fill is the people's colour made SOLID and saturated so it reads against any terrain: its saturation is
 ## raised to at least `FILL_MIN_SATURATION` and its value held within `FILL_VALUE_MIN`..`FILL_VALUE_MAX`.
 const FILL_ALPHA := 1.0
@@ -749,6 +753,7 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 	fill.a = FILL_ALPHA if in_sight else LAST_KNOWN_FILL_ALPHA
 	fill *= tint
 	var outline := OUTLINE_INK
+	outline.a = PlatedMark.FILL.a
 	var outline_width := maxf(half * OUTLINE_WIDTH_SHARE, OUTLINE_WIDTH_MIN)
 	var icon_width := maxf(half * ICON_WIDTH_SHARE, ICON_WIDTH_MIN)
 	var points := style.frame_points(at, half, other)
@@ -824,24 +829,55 @@ const EDGES_SOLID := 0
 const EDGES_BROKEN := 1
 const EDGES_DASHED := 2
 
+## The frame's outline as one ring of non-overlapping pieces. Each edge is a band `width` wide centred on the edge,
+## and its ends are cut on the MITRE (the line bisecting the corner), so two edges meet exactly at a corner: no notch
+## on the outside (separate flat-ended lines left one) and no double-inked square (square caps overlapped there, which
+## shows once the ink is translucent). A broken or dashed edge is a run of pieces along the same band. Frames are convex.
 static func _draw_edges(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float,
 		mode: int) -> void:
-	for i in range(points.size()):
+	var count := points.size()
+	if count < 3:
+		return
+	var centroid := Vector2.ZERO
+	for p in points:
+		centroid += p
+	centroid /= float(count)
+	var normals: Array[Vector2] = []
+	for i in range(count):
 		var a := points[i]
-		var b := points[(i + 1) % points.size()]
-		# A thick line ends flat at its endpoint, so two edges meeting at a corner leave a notch on its outside. Running each
-		# edge half a line width past both corners (a square cap) fills that notch on the rectangle and the diamond alike.
-		var cap := (b - a).normalized() * width * 0.5
+		var b := points[(i + 1) % count]
+		var d := (b - a).normalized()
+		var n := Vector2(d.y, -d.x)
+		if n.dot((a + b) * 0.5 - centroid) < 0.0:
+			n = -n
+		normals.append(n)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in range(count):
+		var n_in: Vector2 = normals[(i - 1 + count) % count]
+		var n_out: Vector2 = normals[i]
+		var mitre := (n_in + n_out).normalized()
+		var reach := width * 0.5 / maxf(mitre.dot(n_out), MITRE_MIN_COS)
+		outer.append(points[i] + mitre * reach)
+		inner.append(points[i] - mitre * reach)
+	for i in range(count):
+		var j := (i + 1) % count
 		match mode:
 			EDGES_SOLID:
-				canvas.draw_line(a - cap, b + cap, color, width)
+				_edge_piece(canvas, outer, inner, i, j, 0.0, 1.0, color)
 			EDGES_BROKEN:
-				canvas.draw_line(a - cap, a.lerp(b, BROKEN_EDGE_KEPT_SHARE), color, width)
-				canvas.draw_line(a.lerp(b, 1.0 - BROKEN_EDGE_KEPT_SHARE), b + cap, color, width)
+				_edge_piece(canvas, outer, inner, i, j, 0.0, BROKEN_EDGE_KEPT_SHARE, color)
+				_edge_piece(canvas, outer, inner, i, j, 1.0 - BROKEN_EDGE_KEPT_SHARE, 1.0, color)
 			_:
 				var step := 1.0 / float(DASHES_PER_EDGE * 2 - 1)
 				for d in range(0, DASHES_PER_EDGE * 2 - 1, 2):
-					canvas.draw_line(a.lerp(b, step * d), a.lerp(b, step * (d + 1)), color, width)
+					_edge_piece(canvas, outer, inner, i, j, step * d, step * (d + 1), color)
+
+## One piece of edge `i`→`j`'s band, from `t0` to `t1` along it.
+static func _edge_piece(canvas: CanvasItem, outer: PackedVector2Array, inner: PackedVector2Array, i: int, j: int,
+		t0: float, t1: float, color: Color) -> void:
+	canvas.draw_colored_polygon(PackedVector2Array([outer[i].lerp(outer[j], t0), outer[i].lerp(outer[j], t1),
+		inner[i].lerp(inner[j], t1), inner[i].lerp(inner[j], t0)]), color)
 
 static func _draw_strength_bar(canvas: CanvasItem, at: Vector2, half: float, frame_bottom: float,
 		strength: float, color: Color, tint: Color) -> void:
