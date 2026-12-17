@@ -140,6 +140,9 @@ static func build_kinds(band: Dictionary, rows: Array) -> Array[Dictionary]:
 	var build_hands := 0
 	var build_wanted := 0
 	var builds := 0
+	# `build_crew` is the SOURCE's `builders_staffed` (no per-band split is published), so a source several
+	# rows name counts once, by its key.
+	var counted_builds := {}
 	for row_variant in rows:
 		var row: Dictionary = row_variant
 		var ring_kind := String(row.get(ROW_RING_KIND, ""))
@@ -157,6 +160,10 @@ static func build_kinds(band: Dictionary, rows: Array) -> Array[Dictionary]:
 			_add_rates(material_rates[ring_kind], row)
 		var crew := int(row.get(ROW_BUILD_CREW, 0))
 		if bool(row.get(ROW_BUILDING, false)) or crew > 0:
+			var source_key := String(row.get(ROW_KEY, ""))
+			if source_key != "" and counted_builds.has(source_key):
+				continue
+			counted_builds[source_key] = true
 			builds += 1
 			build_hands += crew
 			build_wanted += int(row.get(ROW_BUILD_WANTED, crew))

@@ -834,7 +834,7 @@ not part of that set and still draws.
   flagged), `party` (`party_workers > 0`), `seen` (fog: only an `active` tile is drawn to) and the
   attention `mark` / `mark_text`. `WorkOverlayModel.build_kinds` aggregates rows and the band's camp-side
   fields into the kinds the ring and bar share: food, one kind per extract material, craft
-  (`bench.workers`), build (`band`/`tile` labor rows plus every source's builders), roads, scouting,
+  (`bench.workers`), build (`band`/`tile` labor rows plus every source's builders, each source counted once by its row `key`: the build crew is the source's `builders_staffed`, with no per-band split published, so another band's builders on a shared source are included), roads, scouting,
   idle. Warriors are not a kind. The ring and the bar read the same list in the same order.
 - **The outline (static, in `MapView._draw`).** `BandOverlayRenderer.draw_work_outlines`: one outline per
   worked hex, inset to `OUTLINE_INSET` of the radius, from the top vertex clockwise, on a darker
@@ -867,7 +867,7 @@ not part of that set and still draws.
   which material a good is.
 - **Highlight state lives on `MapView`.** `work_highlight_kind()` is the hovered chip's kind, else the
   pinned one; `_kind_alpha` / `WorkTrailsLayer._tile_alpha` drop every other kind to `WORK_DIM_ALPHA`.
-  `work_overlay_hidden` (the eye held) skips the outline, ring, trails, dots and marks.
+  `work_overlay_hidden` (the eye held) skips the outline, ring, trails, dots and marks. Hover, pin and hidden state belong to the selected band: any change of `selected_unit_id` (another band, or none) clears all three and the bar's pin (`_clear_work_overlay_choice`).
 - **The bar.** `WorkBar` is a `Control` on its own `CanvasLayer` (`LAYER_INDEX` 100: above the map's
   `Node2D` at 0, below every docked HUD surface, 101 … 105), placed by arithmetic off
   `MapView.unreserved_screen_rect()` in `place()`, raised `BOTTOM_CLEARANCE` off the bottom edge so it

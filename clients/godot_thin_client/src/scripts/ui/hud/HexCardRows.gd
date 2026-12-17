@@ -253,25 +253,37 @@ static func _apply_work(row: Dictionary, works: Array, info: Dictionary) -> void
 		return
 	var workers := 0
 	var wanted := 0
-	var noun := ""
+	var build_crew := 0
+	var shown_build_crew := 0
+	var shown_build_wanted := 0
+	var noun: String
 	var parts: PackedStringArray = []
 	for text in [String(row[V.ROW_FIGURE]), String(row[V.ROW_SUB_FULL])]:
 		if text != "":
 			parts.append(text)
 	var state := ""
 	var state_color: Color = row[V.ROW_STATE_COLOR]
-	for work in works:
-		var job := String(work.get(WorkOverlayModel.ROW_JOB, ""))
+	var work_job: Dictionary = {}
+	var progress_parts: PackedStringArray = []
+	var rate_parts: PackedStringArray = []
+	for row_index in works.size():
+		var work: Dictionary = works[row_index]
 		var building := bool(work.get(WorkOverlayModel.ROW_BUILDING, false))
 		var crew := int(work.get(WorkOverlayModel.ROW_WORKERS, 0))
 		var want := maxi(int(work.get(WorkOverlayModel.ROW_WANTED, crew)), crew)
-		if building:
-			crew = int(work.get(WorkOverlayModel.ROW_BUILD_CREW, crew))
-			want = maxi(int(work.get(WorkOverlayModel.ROW_BUILD_WANTED, want)), crew)
+		# The build crew is the SOURCE's (`builders_staffed`), repeated on each band's row: counted once.
+		var built_by := int(work.get(WorkOverlayModel.ROW_BUILD_CREW, 0))
+		build_crew = maxi(build_crew, built_by)
+		# A build row that publishes no crew of its own is staffed by the hands it shows.
+		var shown_by := int(work.get(WorkOverlayModel.ROW_BUILD_CREW, crew))
+		shown_build_crew = maxi(shown_build_crew, shown_by)
+		shown_build_wanted = maxi(shown_build_wanted,
+			maxi(int(work.get(WorkOverlayModel.ROW_BUILD_WANTED, want)), shown_by))
 		workers += crew
 		wanted = maxi(wanted, want)
-		if noun == "":
-			noun = _crew_noun(job, String(work.get(WorkOverlayModel.ROW_RING_KIND, "")), building, info)
+		if work_job.is_empty() and crew > 0:
+			work_job = work
+		if row_index == 0:
 			row[V.ROW_BAR_COLOR] = WorkOverlayModel.job_color(work)
 		if state == "" and String(work.get(WorkOverlayModel.ROW_MARK_TEXT, "")) != "":
 			state = String(work[WorkOverlayModel.ROW_MARK_TEXT])
@@ -281,11 +293,34 @@ static func _apply_work(row: Dictionary, works: Array, info: Dictionary) -> void
 			var build_name := String(work.get(WorkOverlayModel.ROW_BUILD_NAME, ""))
 			# An unclaimed build row is already named for its build; a source row names it in the line.
 			if build_name != "" and String(row[V.ROW_KIND]) != V.ROW_KIND_WORK:
-				parts.append(V.BUILT_NAMED_FORMAT % [build_name, percent])
+				progress_parts.append(V.BUILT_NAMED_FORMAT % [build_name, percent])
 			else:
-				parts.append(V.BUILT_FORMAT % percent)
-		elif bool(work.get(WorkOverlayModel.ROW_BAND_SELECTED, false)) and String(work.get("rate_text", "")) != "":
-			parts.append(String(work["rate_text"]))
+				progress_parts.append(V.BUILT_FORMAT % percent)
+		if crew > 0 and bool(work.get(WorkOverlayModel.ROW_BAND_SELECTED, false)) \
+				and String(work.get("rate_text", "")) != "":
+			rate_parts.append(String(work["rate_text"]))
+	# An unclaimed building row is a pure build site: its hands are the builders.
+	var pure_build := String(row[V.ROW_KIND]) == V.ROW_KIND_WORK and bool(works[0].get(WorkOverlayModel.ROW_BUILDING, false))
+	var has_work_crew := not work_job.is_empty() and not pure_build
+	var lead: Dictionary = work_job if has_work_crew else works[0]
+	if has_work_crew:
+		noun = _crew_noun(String(lead.get(WorkOverlayModel.ROW_JOB, "")),
+			String(lead.get(WorkOverlayModel.ROW_RING_KIND, "")), false, info)
+		# The builders named once, only while some are staffed; the rung mark already shows the declared build.
+		if build_crew > 0:
+			parts.append(V.BUILD_CREW_CLAUSE_FORMAT % [build_crew, V.CREW_NOUN_BUILD])
+	else:
+		noun = _crew_noun(String(lead.get(WorkOverlayModel.ROW_JOB, "")),
+			String(lead.get(WorkOverlayModel.ROW_RING_KIND, "")), bool(lead.get(WorkOverlayModel.ROW_BUILDING, false)), info)
+		if bool(lead.get(WorkOverlayModel.ROW_BUILDING, false)):
+			workers = shown_build_crew
+			wanted = maxi(shown_build_wanted, shown_build_crew)
+	# Every band on the source repeats the source's one progress figure: said once.
+	if not pure_build:
+		progress_parts.append_array(rate_parts)
+	for text in progress_parts:
+		if not parts.has(text):
+			parts.append(text)
 	row[V.ROW_FIGURE] = V.CREW_OF_FORMAT % [workers, wanted, noun]
 	row[V.ROW_BAR] = clampf(float(workers) / float(maxi(wanted, 1)), 0.0, 1.0)
 	row[V.ROW_STATE] = state

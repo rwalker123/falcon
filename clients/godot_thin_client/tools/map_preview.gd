@@ -7026,6 +7026,38 @@ func _work_overlay_busy_states() -> void:
 	await _settle()
 	_assert_map("map_work_trails_busy — releasing the eye brings the overlay back",
 		_map._work_trails.visible and _map._work_trails.is_processing())
+	# A BAND SWITCH forgets the pinned chip and the held-hidden state; they belonged to the old band.
+	_map._on_work_kind_pressed("food")
+	_map._on_work_eye_held(true)
+	_map.selected_unit_id = -1
+	_assert_map("map_work_trails_busy — deselecting the band clears the pinned chip and the hidden state",
+		_map.work_highlight_kind() == "" and not _map.work_overlay_hidden)
+	_map.selected_unit_id = BAND_ENTITY
+	await _settle()
+	# BUILDERS ARE THE SOURCE'S: two bands on one source with 2 builders read 2 on the card and on the chip.
+	var shared_build := {
+		WorkOverlayModel.ROW_KEY: "herd:1", WorkOverlayModel.ROW_JOB: SourceForecast.LABOR_KIND_HUNT,
+		WorkOverlayModel.ROW_RING_KIND: "food", WorkOverlayModel.ROW_WORKERS: 3, WorkOverlayModel.ROW_WANTED: 4,
+		WorkOverlayModel.ROW_BUILD_CREW: 2, WorkOverlayModel.ROW_BUILD_WANTED: 2,
+		WorkOverlayModel.ROW_BUILDING: true, WorkOverlayModel.ROW_BAND_SELECTED: true,
+	}
+	var other_band := shared_build.duplicate()
+	other_band[WorkOverlayModel.ROW_WORKERS] = 1
+	var crew_row := HexCardRows._row(HudHexCardVocab.ROW_KIND_HERD, null, "", "Hunt")
+	HexCardRows._apply_work(crew_row, [shared_build, other_band], {})
+	var crew_figure := String(crew_row[HudHexCardVocab.ROW_FIGURE])
+	var crew_sub := String(crew_row[HudHexCardVocab.ROW_SUB_FULL])
+	_assert_map("map_work_trails_busy — a hunt with a staffed build still shows the hunters (%s)" % crew_figure,
+		crew_figure.ends_with(HudComposeVocab.HUNT_CREW_LABEL.to_lower()) and crew_figure.begins_with("4 of 4"))
+	_assert_map("map_work_trails_busy — the row names the source's 2 builders once, not 4 (%s)" % crew_sub,
+		crew_sub.contains("2 " + HudHexCardVocab.CREW_NOUN_BUILD) and not crew_sub.contains("4 " + HudHexCardVocab.CREW_NOUN_BUILD))
+	var chip_kinds := WorkOverlayModel.build_kinds({}, [shared_build, shared_build.duplicate()])
+	var chip_hands := -1
+	for chip in chip_kinds:
+		if chip[WorkOverlayModel.KIND_ID] == HudWorkTrailsVocab.KIND_BUILD:
+			chip_hands = int(chip[WorkOverlayModel.KIND_HANDS])
+	_assert_map("map_work_trails_busy — the Build chip counts the source's builders once (%d)" % chip_hands,
+		chip_hands == 2)
 	# THE MARK'S HOVER: an over-cut source's hex card row says so.
 	var warned := 0
 	for row_variant in rows:

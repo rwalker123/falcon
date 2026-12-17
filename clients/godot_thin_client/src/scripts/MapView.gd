@@ -1225,7 +1225,13 @@ static func faction_color(faction, fallback: Color) -> Color:
 	return Color.from_hsv(hue, FACTION_GENERATED_SATURATION, FACTION_GENERATED_VALUE, 1.0)
 
 
-var selected_unit_id: int = -1
+## Changing it (a different band, or none) drops the work overlay's pinned/hovered chip and hidden state:
+## they belong to the band they were set on.
+var selected_unit_id: int = -1:
+	set(value):
+		if value != selected_unit_id:
+			_clear_work_overlay_choice()
+		selected_unit_id = value
 var selected_herd_id: String = ""
 ## The selected army's `ArmyTree.occupant_key`, "" when none. Mutually exclusive with `selected_unit_id` and
 ## `selected_herd_id`; all three empty means the LAND is selected.
@@ -6374,6 +6380,14 @@ func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 ## The data tile under the pointer, `(-1, -1)` over none — the trails layer's "pointer is on that hex".
 func hovered_tile() -> Vector2i:
 	return _hovered_tile
+
+## Forget the pinned and hovered chip and the held-hidden state, on the bar as well as here.
+func _clear_work_overlay_choice() -> void:
+	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
+	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE
+	work_overlay_hidden = false
+	if _work_bar != null:
+		_work_bar.set_pinned(HudWorkTrailsVocab.KIND_NONE)
 
 func _on_work_kind_hovered(kind_id: String) -> void:
 	_work_hover_kind = kind_id

@@ -71,6 +71,8 @@ const REGROWTH_DECIMALS := 1
 const REGROWTH_MIN := 0.05
 const CREW_OF_FORMAT := "%d of %d %s"
 const CREW_NOUN_BUILD := "builders"
+## A source worked AND under construction names its staffed builders in the same row: "2 builders".
+const BUILD_CREW_CLAUSE_FORMAT := "%d %s"
 const CREW_NOUN_FALLBACK := "workers"
 const BUILT_FORMAT := "%d%% built"
 ## A build on a source's own row names what is being built: "Woodlot 40% built".
