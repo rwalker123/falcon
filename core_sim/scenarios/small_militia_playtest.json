@@ -1,0 +1,175 @@
+{
+  "name": "small_militia_playtest",
+  "opening": false,
+  "note": "#1028: a freshly split band of 8 people, a militia of 2 armed with clubs and no soldiers, with a Grey Wolf Pack of 6 already on its camp. The battle opens on turn 1 and no blow lands. On turn 2 one of the militia is wounded and the militia fights on: no group breaks before battle.break_min_losses (2) of it are down. On turn 3 both are down and the pack wins: the battle panel reads YOUR LINE BROKE in amber, the wolves take nothing and leave, and the map mark is amber, not red.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 0,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "messengers",
+        "cultivation",
+        "seed_selection",
+        "worked_land",
+        "woodcraft"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              12
+            ]
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "at": [
+            13,
+            11
+          ],
+          "size": 8,
+          "ages": {
+            "children": 0.25,
+            "working": 0.65,
+            "elders": 0.1
+          },
+          "founding_lines": 1,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 60.0
+            }
+          ],
+          "auto_craft": false,
+          "militia": 2,
+          "stock": {
+            "kits": {
+              "gathering": 5
+            },
+            "items": {
+              "clubs": 2
+            },
+            "materials": {}
+          }
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 5,
+            "target_x": 12,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [],
+  "herds": [
+    {
+      "id": "near_pack",
+      "species": "wolf",
+      "at": [
+        13,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "placed",
+      "raid_target": "home"
+    },
+    {
+      "id": "fowl",
+      "species": "fowl",
+      "at": [
+        16,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "boar",
+      "species": "boar",
+      "at": [
+        11,
+        9
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "aurochs",
+      "species": "aurochs",
+      "at": [
+        19,
+        13
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "deer",
+      "species": "deer",
+      "at": [
+        10,
+        1
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep2",
+      "species": "wild_sheep",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "rabbit",
+      "species": "rabbit",
+      "at": [
+        15,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep",
+      "species": "wild_sheep",
+      "at": [
+        11,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    }
+  ],
+  "rivals": [],
+  "config": {},
+  "deposits": []
+}
