@@ -656,9 +656,9 @@ another subclass and touches neither the renderer nor the hex-click code.
   real camp and is drawn (as a card of the hex's deck).
 - **Look.** Solid saturated people-colour fill, outline widths scaled with zoom (`OUTLINE_*` consts), a 1.5:1 friend
   frame (`NatoSymbolStyle.FRAME_ASPECT`).
-  The outline takes the size plate's alpha (`PlatedMark.FILL.a`), so border and plate read as one translucent family.
-  It is drawn as one ring of mitre-cut pieces (`_draw_edges`), not lines: flat-ended lines left a notch on each
-  corner's outside, and square-capped ones overlapped there, which shows as a darker square once the ink is translucent.
+  The outline is near-opaque `OUTLINE_INK`, drawn as one ring of mitre-cut pieces (`_draw_edges`), not lines: flat-ended lines left a notch on each
+  corner's outside, and square-capped ones overlapped there, which shows as a darker square wherever the ink is not fully opaque. (A half-opacity outline was tried and
+  dropped: its inner half over the fill read as a second, darker-blue border inside the black one.)
 
 **The function-icon table** (`UnitSymbolIcons.FUNCTION_ICONS`) registers the full APP-6 / MIL-STD-2525 land
 set, each key mapped to a procedural drawer; an unknown key draws infantry, never a blank frame. Today every

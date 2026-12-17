@@ -154,8 +154,6 @@ const DECK_PLATE_GUARD := "guard"
 # ---- inks ----------------------------------------------------------------------------------------------------
 
 const ICON_INK := Color(0.07, 0.07, 0.09, 0.95)
-## The frame outline's ink. Its ALPHA is not this one: `draw_symbol` takes the size plate's (`PlatedMark.FILL.a`), so
-## the border and the plate above it read as one translucent dark family over terrain.
 const OUTLINE_INK := Color(0.05, 0.05, 0.07, 0.95)
 ## Floor on a corner's mitre cosine, so a needle-sharp corner cannot throw its mitre point off to infinity.
 const MITRE_MIN_COS := 0.2
@@ -753,7 +751,6 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 	fill.a = FILL_ALPHA if in_sight else LAST_KNOWN_FILL_ALPHA
 	fill *= tint
 	var outline := OUTLINE_INK
-	outline.a = PlatedMark.FILL.a
 	var outline_width := maxf(half * OUTLINE_WIDTH_SHARE, OUTLINE_WIDTH_MIN)
 	var icon_width := maxf(half * ICON_WIDTH_SHARE, ICON_WIDTH_MIN)
 	var points := style.frame_points(at, half, other)
@@ -832,7 +829,7 @@ const EDGES_DASHED := 2
 ## The frame's outline as one ring of non-overlapping pieces. Each edge is a band `width` wide centred on the edge,
 ## and its ends are cut on the MITRE (the line bisecting the corner), so two edges meet exactly at a corner: no notch
 ## on the outside (separate flat-ended lines left one) and no double-inked square (square caps overlapped there, which
-## shows once the ink is translucent). A broken or dashed edge is a run of pieces along the same band. Frames are convex.
+## shows as a darker square wherever the ink is not fully opaque). A broken or dashed edge is a run of pieces along the same band. Frames are convex.
 static func _draw_edges(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float,
 		mode: int) -> void:
 	var count := points.size()
