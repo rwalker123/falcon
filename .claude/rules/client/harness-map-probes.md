@@ -1014,8 +1014,9 @@ band's local hunt — two routes to a worked source, one grammar) · `map_overfl
 take every visible slot, so both worked sources roll into the chip as `+2 ⌃`). **Both new states push
 `set_faction_knowledge` explicitly**: `map_preview` has no HUD, so without it every source reads "not
 ready" — the correct degradation, but an unreadable frame. `map_band_work`'s fixture gained a food site
-on each worked tile, and that is load-bearing: the first cut of the ring rendered nothing at all
-because the fixture had none, and the mark correctly degraded to the bare tile outline.
+on each worked tile: the first cut of the ring rendered nothing at all because the fixture had none.
+Since #979 a worked tile with no site still gets a marker with the generic forage face
+(`map_offsite_farm_worked`), so the sites now pick the face rather than decide whether a ring draws.
 
 > #### ⛔ THE A/B THAT WENT DEAD: `map_worked_ready` AND `map_worked_unstaffed` HASHED THE SAME
 >

@@ -4407,15 +4407,14 @@ func _snapshot_work() -> Dictionary:
 	# work_range 2 (forage green), scout radius 4 (azure) → three DISTINCT nested range borders in one
 	# frame: green R2 innermost, azure R4, red hunt R5 outermost (the deer sits on the hunt border).
 	var snap := _base_snapshot(_band(assignments, 2, 4), [_deer_herd(), _pelt_only_wolf_herd()])
-	# BOTH worked forage tiles carry a FOOD SITE, and that is load-bearing rather than dressing: the
-	# worked mark is a ring on the SOURCE's own marker (docs/plan_worked_source_marks.md §2.1), so a
-	# forage assignment on a tile with no site has nothing to ring and degrades to the bare tile
-	# outline. Without these two the frame could not show the green ring at all — which is exactly how
-	# the first cut of this state rendered, and why the fallback is visible here as well as the ring.
+	# BOTH worked forage tiles carry a FOOD SITE, which picks the marker's FACE: the worked mark is a
+	# ring on the SOURCE's own marker (docs/plan_worked_source_marks.md §2.1). Since #979 a worked tile
+	# with no site still gets a marker (the generic forage face, `map_offsite_farm_worked`), so the
+	# sites here set which icon draws rather than whether the ring can draw at all.
 	snap["food_modules"] = [
 		{"x": FORAGE_A_X, "y": FORAGE_A_Y, "module": "berry_patch", "kind": "forage"},
 		{"x": WORK_CULTIVATE_X, "y": WORK_CULTIVATE_Y, "module": "berry_patch", "kind": "forage"},
-		# The hay Field's own site, for the same load-bearing reason: no site, no marker to ring.
+		# The hay Field's own site, so it wears a site face rather than the generic forage sprig.
 		# `savanna_grassland` rather than the berry patch beside it — grassland is where hay comes
 		# from, and it resolves to a DIFFERENT bundled sprite, so the fodder tile is identifiable in
 		# the frame as something other than a third berry patch.
@@ -6894,8 +6893,8 @@ func _source_list_homeward_state() -> void:
 		and list._rows[slot].tooltip_text.contains(want))
 
 ## …and the same band with `PAGED_EXTRA_SOURCES` bolted on, so the list runs past one page. Each extra
-## is a forage patch with its own food SITE, for `map_band_work`'s own load-bearing reason: a forage
-## assignment on a tile with no site has no marker to ring and no face for its row's icon.
+## is a forage patch with its own food SITE, for `map_band_work`'s reason: the site picks the marker's
+## face and its row's icon (a worked tile with no site gets the generic forage face, #979).
 func _snapshot_source_list_paged() -> Dictionary:
 	var snap := _snapshot_source_list()
 	var assignments: Array = snap["populations"][0]["labor_assignments"]
