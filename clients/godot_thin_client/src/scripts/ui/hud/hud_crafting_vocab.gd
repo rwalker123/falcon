@@ -547,8 +547,6 @@ const ORDER_COUNT_TOOLTIP := "Made / asked for. − and + change how many this o
 const ORDER_COUNT_FLOOR_TOOLTIP := "Already at the fewest it can ask for — use ✕ to stop it."
 const ORDER_RAISE_GLYPH := "↑"
 const ORDER_RAISE_TOOLTIP := "Move this order up one place."
-## Raising an order over the WORKED order when that one has cut its pile pauses it with its pile intact.
-const ORDER_RAISE_PAUSES_TOOLTIP := "Move this order to the top — the order being worked pauses and keeps its cut pile."
 const ORDER_REMOVE_GLYPH := "✕"
 const ORDER_REMOVE_TOOLTIP_DRAWN := "Remove this order — its cut pile is lost."
 const ORDER_REMOVE_TOOLTIP_UNDRAWN := "Remove this order — nothing has been cut for it yet."

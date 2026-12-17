@@ -277,3 +277,11 @@ Harness: `chapters/war_party_pick.gd`.
   `ArmySymbol` carries `SYMBOL_BARE_MARK_ROOM` extra height above the frame and `BOX_HEIGHT` grew to match, so the mark sits
   inside the chart box rather than straddling its border.
   The map's plate is the opposite choice, for the same reason: see `map-markers.md` ("The plated mark is ONE helper").
+
+## A vocab tooltip is short lines, one fact each (#175, #978)
+
+A Godot tooltip does not wrap, so every `*TOOLTIP*` constant in a `hud_*_vocab.gd` leaf is short
+lines joined with `\n`, one fact a line, never one long sentence. `tools/tooltip_line_guard.tscn`
+fails any line over 80 characters (`harness-headless-guards.md`). A call site that joins a vocab
+tooltip onto other hover text starts it on a new line (`BandDetailLines._beliefs_hover`'s
+break-away warning), so the split is not undone by a space.

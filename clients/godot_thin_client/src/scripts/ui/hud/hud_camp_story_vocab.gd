@@ -190,8 +190,8 @@ const ODDS_YOU_OPEN_FORMAT := "You: %s strength, in the open"
 const ODDS_YOU_NONE := "You: no fight"
 const ODDS_THEM_FORMAT := "Them: %s strength"
 const ODDS_THEM_UNKNOWN := "Them: ? · not enough to judge"
-const ODDS_BAR_TOOLTIP := "Blue is your camp's strength. Red is theirs: solid is what we are sure of, striped is as much more as there could be."
-const ODDS_BAR_UNKNOWN_TOOLTIP := "We have not seen their arms, so there is not enough to judge their strength. Get within %d hexes."
+const ODDS_BAR_TOOLTIP := "Blue is your camp's strength.\nRed is theirs: solid is what we are sure of.\nStriped is as much more as there could be."
+const ODDS_BAR_UNKNOWN_TOOLTIP := "We have not seen their arms, so there is not enough to judge their strength.\nGet within %d hexes."
 const ODDS_UNKNOWN_MARK := "?"
 const ODDS_UNKNOWN_FONT := 12
 const SCOUTS_TEXT := "Send recon to follow them"
@@ -203,7 +203,7 @@ const HINT_DEFAULT := "Recon keeps them in sight past your camp's view. \"They m
 const HINT_SCOUTS := "Recon keeps them in sight wherever they go, so you see where they head and where they stop."
 const HINT_IGNORED := "No more warnings about this army. If they do attack, the camp is caught unready: the first round is theirs."
 const SCOUTS_TOOLTIP := "A recon party follows the army and keeps it in sight."
-const MEAN_NO_HARM_TOOLTIP := "Stops the warnings about this army for the rest of the session. Nothing in the game changes."
+const MEAN_NO_HARM_TOOLTIP := "Stops the warnings about this army for the rest of the session.\nNothing in the game changes."
 
 # ---- at the gates ---------------------------------------------------------------------------------------------------
 

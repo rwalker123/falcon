@@ -58,7 +58,7 @@ const LEVY_LEVELS: Array[Dictionary] = [
 	{"ceiling": 4, "token": "high", "label": "High"},
 ]
 const LEVY_HEAD := "Levy"
-const LEVY_TOOLTIP := "How much of each band's spare hands the tribe may take for its works and its scouts. A band's own sources are always kept up first."
+const LEVY_TOOLTIP := "How much of each band's spare hands the tribe may take.\nIt uses them for its works and its scouts.\nA band's own sources are always kept up first."
 
 # ---- command shapes (formatted by `Main.format_tribe_command`) --------------------------------------
 const COMMAND_WORK := "work"
@@ -279,7 +279,7 @@ const WARDS_HEAD := "Wards"
 const WARD_NAME_FORMAT := "%s ward"
 const CITY_FAILING_FORMAT := "Failing: short of %s · %d turns left"
 const CITY_FAILING_ONE_TURN := "Failing: short of %s · 1 turn left"
-const CITY_FAILING_TOOLTIP := "The wards together miss what a city needs. Meet it again before the turns run out, or the city falls."
+const CITY_FAILING_TOOLTIP := "The wards together miss what a city needs.\nMeet it again before the turns run out, or the city falls."
 const CITY_PICKER_FOLD_OPEN_TIP := "Hide the city's wards"
 const CITY_PICKER_FOLD_CLOSED_TIP := "Pick one of the city's wards"
 const CITY_PAGE_META := "city_page"

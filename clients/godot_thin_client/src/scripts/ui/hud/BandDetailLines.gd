@@ -876,7 +876,7 @@ func _beliefs_hover(reading: Dictionary) -> String:
     if not drift.is_empty():
         text += " " + String(drift["sentence"])
     if bool(reading["at_risk"]):
-        text += " " + HudDisclosureVocab.BELIEFS_BREAK_AWAY_TOOLTIP
+        text += "\n" + HudDisclosureVocab.BELIEFS_BREAK_AWAY_TOOLTIP
     return text
 
 ## `Beliefs: devout · traditional · may break away ⚱` — an ordinary key/value row beneath Morale, the

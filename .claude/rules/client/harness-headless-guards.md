@@ -18,6 +18,8 @@ paths:
   - "clients/godot_thin_client/tools/inspector_hidden_guard.tscn"
   - "clients/godot_thin_client/tools/patch_crossref_guard.gd"
   - "clients/godot_thin_client/tools/patch_crossref_guard.tscn"
+  - "clients/godot_thin_client/tools/tooltip_line_guard.gd"
+  - "clients/godot_thin_client/tools/tooltip_line_guard.tscn"
   - "clients/godot_thin_client/tests/**"
   # The fixture BUILDER, which is where every claim below about what the golden covers is actually
   # decided — it lives in `sim_schema` (shared with the codec's own round trip) rather than the
@@ -565,3 +567,28 @@ failure: `godot --headless --path . res://tools/inspector_hidden_guard.tscn`.
 **Why it must exist:** the failure is invisible in normal play — a stale-when-opened Inspector is
 indistinguishable from one that simply hasn't ticked yet — so nothing else catches a refactor that
 moves a line above or below the gate.
+
+## `tools/tooltip_line_guard.gd` / `.tscn`
+
+Headless guard for **one fact per line** in hovers (issue #175's rule, made a gate by #978). A Godot
+tooltip does not wrap, so a tooltip written as one long sentence renders as one line across most of
+the screen, over the map. #175 rewrote the wordy hovers as short lines joined with `\n`; the battles
+arc then added a run of single-sentence tooltips (the wounded row's was 159 characters) because
+nothing checked.
+
+It loads every `src/scripts/ui/hud/hud_*_vocab.gd`, reads each script's constant map, and measures
+every line of every constant whose name contains `TOOLTIP` — a `String`, and every `String` inside
+an `Array` or `Dictionary` constant (`STATE_TOOLTIPS`, `VICTORY_TOOLTIPS`, `FRONT_TOOLTIPS`). Reading
+the constant map rather than the source text measures the string exactly as the client holds it, so
+escapes and line continuations cannot fool it. A line over `TOOLTIP_LINE_MAX_CHARS` (80) fails,
+naming the file, the constant, the length and the line.
+
+- **The limit bounds the authored wording, not a filled-in one.** A `%s` / `%d` counts as its own two
+  characters, so a format whose placeholder takes a long name can still render past 80.
+- **It sees vocab constants only.** A tooltip assembled at a call site (`BandDetailLines`' Beliefs
+  hover joins its values and pull sentence there) or a literal outside a vocab leaf is not measured.
+- **80, not 72.** At 72 the sweep reached 43 constants, most of them settled non-battle copy a few
+  characters over and not reading as a run across the screen; at 80 it is the 29 that do.
+
+Sabotage: run at a limit of 72 it fails on 43 lines, each named. `godot --headless --path .
+res://tools/tooltip_line_guard.tscn`; exits non-zero on failure.

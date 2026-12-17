@@ -540,7 +540,7 @@ const BAND_UNFIT_KEY := "unfit_to_fight"
 const BAND_UNABLE_KEY := "unable_to_work"
 const WOUNDS_ROW_NODE := "WoundsRow"
 const WOUNDS_ROW_FORMAT := "%d wounded · %d unfit to fight · %d unable to work"
-const WOUNDS_ROW_TOOLTIP := "Wounded people are out of work and out of the fight while they heal. Some never fight again; a few can never work again. They stay in the band and keep eating."
+const WOUNDS_ROW_TOOLTIP := "Wounded: out of work and the fight while they heal.\nSome never fight again.\nA few never work again.\nThey stay in the band and still eat."
 const HEART_TOOLTIP_FORMAT := "⚠ Cut off · breaks away at %.2f grievance\nFix: visit with a band · scout home"
 
 const FOOD_CHART_COMPACT_HEIGHT := 42.0
@@ -553,7 +553,7 @@ const FOOD_CHART_COMPACT_HEIGHT := 42.0
 const PEOPLE_AWAY_FORMAT := " · %d away"
 ## The People head's cohesion clause: how many a band can hold together as one, amber when it holds more.
 const PEOPLE_HOLDS_FORMAT := "· holds %d"
-const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band. Sacred ground underfoot lets more stay. Past that, people drift off to another band."
+const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band.\nSacred ground underfoot lets more stay.\nPast that, people drift off to another band."
 
 ## **HANDS WALKING HOME FROM A STOOD-DOWN FAR PARTY** (#706). A far posting that ends hands nothing
 ## over at once: every porter finishes its walk and the hands at the source carry the load home. They
@@ -1881,7 +1881,7 @@ const WORK_ROW_RUNG_FIELD_CROP_FORMAT := "Farm — %s sown, and there is no impr
 
 const WORK_ROW_RUNG_PASTORAL_TOOLTIP := "Pastoral herd — tamed, and it keeps to your camp."
 
-const WORK_ROW_RUNG_PENNED_TOOLTIP := "Penned herd — corralled, and there is no taming it further. It eats from your storage every turn."
+const WORK_ROW_RUNG_PENNED_TOOLTIP := "Penned herd — corralled, and there is no taming it further.\nIt eats from your storage every turn."
 
 ## The under-contained managed-herd note (fauna neglect-escape arc): fewer keepers staffed than the
 ## herd needs, so it sheds whole animals into a nearby wild herd. Drives the row's amber stripe + the
@@ -3208,7 +3208,7 @@ const STORED_PAIR_FORMAT := "%d\u00a0/\u00a0%d"
 const WORK_ROW_STORED_FORMAT := STORED_PAIR_FORMAT + " stored"
 const WORK_ROW_STORED_SPOILED_FORMAT := " · %d spoiled"
 const WORK_ROW_STORED_META := &"work_row_stored_line"
-const WORK_ROW_STORED_TOOLTIP := "Dry food kept in this pit. The band that dug it adds its dry harvest and eats from it, soonest-to-spoil first."
+const WORK_ROW_STORED_TOOLTIP := "Dry food kept in this pit.\nThe band that dug it adds its dry harvest.\nThe band eats from it, soonest-to-spoil first."
 
 ## The reach clause (`store_in_reach`, #711): where the store HAS an owner band and that band is not
 ## within reach this turn, nothing goes in or out. The line says so and inks WARN, like a loss does.
@@ -3421,7 +3421,7 @@ const MAX_CHIP_META := &"max_chip"
 ## A staffed row's read-only crew number: the stepper's value column, so the numbers line up down the board.
 const CREW_NUMBER_WIDTH := WORKER_STEPPER_VALUE_WIDTH
 const CREW_NUMBER_META := &"crew_number"
-const MAX_CHIP_TOOLTIP := "The most hands the game will put on this source. Change it from the source's sheet."
+const MAX_CHIP_TOOLTIP := "The most hands the game will put on this source.\nChange it from the source's sheet."
 
 ## **THE MAX STEPPER** (compose sheets and the inspector): `No max` at 0, else the number.
 const MAX_STEPPER_NO_MAX := "No max"

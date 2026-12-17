@@ -12,6 +12,8 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
 const EXPECTED_CHECKPOINTS := 5
+## The pixel claims each face makes below — what a `--headless` run skips and credits as reached.
+const PIXEL_CLAIMS_PER_FACE := 4
 
 const Q := preload("res://tools/ui_preview/node_query.gd")
 
@@ -199,6 +201,7 @@ func run(harness) -> void:
 		# below names it.
 		if h._is_headless():
 			push_warning("ui_preview: no renderer — skipping %s's pixel probe; run without --headless" % what)
+			h._skip_checkpoints(PIXEL_CLAIMS_PER_FACE)
 			continue
 		var lit: PackedFloat32Array = await _two_line_face_luma(probe, host, lit_face)
 		var dim: PackedFloat32Array = await _two_line_face_luma(probe, host, dim_face)
