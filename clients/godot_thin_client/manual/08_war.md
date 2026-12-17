@@ -40,11 +40,11 @@ When they arrive, they fight the camp's army and militia.
 
 ## Battles
 
-A battle is fought over several rounds inside a turn, and can last several turns. Both sides take losses. Each side breaks when it has had enough, runs, or is pulled back.
+A battle is fought over several rounds inside a turn, and can last several turns. Both sides take losses. Each side breaks when it has had enough, runs, or is pulled back. A group does not break until at least two of its people are down.
 
 - The **battle panel** opens when a battle starts and shows each side's strength, morale and tiredness. The event dock's **Battles** channel follows it.
 - You order only your own units: **Hold**, **Regroup** or **Retreat**, and change their front line.
-- Predator packs attack camps the same way, once a pack has set off for the camp and reached it (see **Other Peoples → Danger**). A winning pack sniffs round and leaves; a beaten one runs off.
+- Predator packs attack camps the same way, once a pack has set off for the camp and reached it (see **Other Peoples → Danger**). A winning pack sniffs round and leaves; a beaten one runs off. A pack that breaks your line takes nothing and goes, so nobody else is hurt once the line breaks (a stray blow can still reach the people hiding while your line is fighting): the panel says *Your line broke*, not that the camp fell.
 
 ## When an army comes for your camp
 

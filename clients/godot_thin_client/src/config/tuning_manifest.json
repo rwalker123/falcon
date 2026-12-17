@@ -634,6 +634,17 @@
           "step": 0.1,
           "default": 1.5,
           "hint": "Extra lethality for a detached party. Never applied to a resident band."
+        },
+        {
+          "pointer": "/battle/break_min_losses",
+          "label": "Fewest losses to break",
+          "type": "float",
+          "min": 1,
+          "max": 10,
+          "step": 1,
+          "default": 2.0,
+          "unit": "people",
+          "hint": "No group in a battle breaks until this many of it are dead or wounded. Low: a small militia breaks on its first wound. High: small groups fight on."
         }
       ]
     },

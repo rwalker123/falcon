@@ -115,6 +115,10 @@ func _states_by_outcome(battles: BattleController, band_id: int) -> void:
 		var battle := StoryFx.battle(band_id, String(outcome), StoryFx.ROUND_COUNT)
 		h._assert_hud("state: my camp, outcome %s reads %s" % [outcome, expect[outcome]],
 			battles.mark_state(battle) == expect[outcome])
+	var pack_broke := BattleFx.pack_battle(band_id, HudBattleVocab.OUTCOME_CAMP_TAKEN)
+	h._assert_hud("state: a pack that broke my line reads LINE_BROKE, drawn in the held amber, not fallen red",
+		battles.mark_state(pack_broke) == HudCampStoryVocab.BATTLE_STATE_LINE_BROKE
+		and CampStoryRenderer.state_ink(HudCampStoryVocab.BATTLE_STATE_LINE_BROKE) == HudStyle.WARN)
 	var watching := BattleFx.onlooker_camp_battle(HudBattleVocab.OUTCOME_CAMP_TAKEN)
 	h._assert_hud("state: another people's fight reads WATCHING even when settled",
 		battles.mark_state(watching) == HudCampStoryVocab.BATTLE_STATE_WATCHING)

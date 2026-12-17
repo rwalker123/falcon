@@ -574,7 +574,9 @@ Both are one ranking with one setting changed (one round, or a fighter's time at
 ### Wolves are a nuisance
 
 - **A species may carry its own break point**; a *sniff and leave* pack (the wolf) breaks at its
-  first real loss, so a raid is one round. The wolf's attack is tuned so a typical raid on a camp
+  first real losses, so a raid is short. Like every group it loses at least
+  `battle.break_min_losses` people before it breaks (2 today, #1028), so a pack of 6 flees
+  once 2 wolves are down, not 1. The wolf's attack is tuned so a typical raid on a camp
   with an army costs a wound, not a death; a camp with no army loses a few people. Rival bands are
   where battles get interesting.
 
