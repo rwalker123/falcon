@@ -18,6 +18,8 @@ Select a herd or a tile, then choose **Assign hunters â–¸**, **Assign herders â–
 
 You can also drag the floor line on the chart.
 
+Every place your people work shows an icon on the map, with the number of workers under it, including fields sown away from a gathering site.
+
 Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**, and **Stop working here** ends the work.
 
 ## Distance

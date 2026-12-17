@@ -21,6 +21,8 @@ var _belief_places: Dictionary = {}
 ## The WORKED workings this frame, pushed in by `MapView._draw` — see `set_worked_workings`.
 ##   key (`working_key`) -> {"tile": Vector2i, "material": String, "crew": int}
 var _worked_workings: Dictionary = {}
+## Worked patches with no food module this frame (issue #979) — see `set_worked_offsite_patches`.
+var _worked_offsite_patches: Array[Vector2i] = []
 ## Per-tile roll-up of the worked sources the cap hid — see `set_hidden_source_state`.
 var _hidden_source_state: Dictionary = {}
 # Marks the `+N` chip appends for what it hides, severity-ordered. They deliberately reuse the
@@ -72,6 +74,11 @@ func compute_slots() -> void:
 		if fx < 0 or fy < 0 or not _view._is_tile_visible(fx, fy):
 			continue
 		_append_secondary(per_tile, Vector2i(fx, fy), food_key(fx, fy))
+	# A WORKED PATCH OFF A GATHERING SITE rides the food category under the same key (issue #979).
+	for ptile in _worked_offsite_patches:
+		if not _view._is_tile_visible(ptile.x, ptile.y) or _view.food_site_lookup.has(ptile):
+			continue
+		_append_secondary(per_tile, ptile, food_key(ptile.x, ptile.y))
 	for herd in _view.herds:
 		var hx := int((herd as Dictionary).get("x", -1))
 		var hy := int((herd as Dictionary).get("y", -1))
@@ -179,6 +186,17 @@ func working_key(x: int, y: int, material: String) -> String:
 ## other.
 func set_worked_workings(entries: Dictionary) -> void:
 	_worked_workings = entries if entries is Dictionary else {}
+
+## The worked patches with no food module this frame (issue #979), pushed in by `MapView._draw` ahead of
+## `compute_slots` — threaded, never held, the `set_worked_workings` hand-off.
+func set_worked_offsite_patches(tiles: Array[Vector2i]) -> void:
+	_worked_offsite_patches = tiles
+
+## Draw the marker of each worked patch off a gathering site (issue #979) — the generic forage face,
+## the same one `BandOverlayRenderer.compute_source_rows` gives such a tile's row icon.
+func draw_worked_offsite_patches(radius: float, origin: Vector2) -> void:
+	for ptile in _worked_offsite_patches:
+		draw_food_site({"x": ptile.x, "y": ptile.y}, radius, origin)
 
 # ---- THE MARKER'S FACE, ONE ANSWER PER FAMILY --------------------------------------------------
 #

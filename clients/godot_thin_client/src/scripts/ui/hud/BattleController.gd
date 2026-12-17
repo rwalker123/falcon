@@ -383,7 +383,13 @@ func mark_state(battle: Dictionary) -> String:
 		return HudCampStoryVocab.BATTLE_STATE_HELD
 	var verdict := HudCampStoryVocab.verdict(battle, String(sides["camp_name"]), bool(sides["camp_mine"]),
 		int(sides["militia"]), sides["units"])
-	return HudCampStoryVocab.BATTLE_STATE_HELD if bool(verdict["won"]) else HudCampStoryVocab.BATTLE_STATE_FALLEN
+	if bool(verdict["won"]):
+		return HudCampStoryVocab.BATTLE_STATE_HELD
+	# A pack that broke the viewer's line took nothing: the mark says so (amber), not that the camp fell.
+	if outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN and HudCampStoryVocab.is_pack_attack(battle) \
+			and bool(sides["camp_mine"]):
+		return HudCampStoryVocab.BATTLE_STATE_LINE_BROKE
+	return HudCampStoryVocab.BATTLE_STATE_FALLEN
 
 ## The held battles on `tile`, `[{id, title}]` in id order.
 func battles_on_tile(tile: Vector2i) -> Array:

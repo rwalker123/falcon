@@ -116,6 +116,11 @@ const WORK_DRAWDOWN_FLOOR := 0.15
 ## then puts mid-Cultivate and `_snapshot_work_unstaffed` leaves rotting. Named because four fixtures
 ## and every build-state probe have to mean the same hex.
 const WORK_CULTIVATE_X := 9
+## The off-site Farm nobody works (the `map_offsite_farm_worked` control) and the crew on the worked one
+## (`_snapshot_work`'s forage row on patch A).
+const OFFSITE_UNWORKED_X := 4
+const OFFSITE_UNWORKED_Y := 3
+const OFFSITE_FARM_CREW := 5
 ## The workers on the mid-Cultivate patch's labor row in `_snapshot_work`.
 const WORK_CULTIVATE_WORKERS := 3
 const WORK_CULTIVATE_Y := 8
@@ -954,6 +959,53 @@ func _ready() -> void:
 		and BandOverlayRenderer.held_step_mark({}).is_empty())
 	_assert_map("map_held_ranch -- the mark is DRIVEN by the quotes: a source with its quotes emptied wears none",
 		BandOverlayRenderer.held_step_mark({"rung_quotes": []}).is_empty())
+	_map.set_faction_knowledge({})  # leave the following states on the honest "knows nothing" default
+
+	# State A-offsite -- **A WORKED PATCH OFF A GATHERING SITE WEARS THE FOOD MARKER** (#979). Seed
+	# Selection lets a band farm fertile ground that carries no food module; the patch is a
+	# `forage_patches` row plus a `forage` labor row, and used to draw nothing. Here patch A (a worked
+	# Farm) and patch B (worked, mid-Cultivate) have their food modules REMOVED; a built, UNWORKED Farm
+	# sits on another tile as the control. Fog is OFF so every tile is visible; the band is left
+	# UNSELECTED, because the marker must draw without selection.
+	_map.set_fow_enabled(false)
+	var offsite_snap := _snapshot_work_ready()
+	var kept_modules: Array = []
+	for module_variant in offsite_snap["food_modules"]:
+		var module: Dictionary = module_variant
+		if int(module.get("x", -1)) != FORAGE_A_X and int(module.get("x", -1)) != WORK_CULTIVATE_X:
+			kept_modules.append(module)
+	offsite_snap["food_modules"] = kept_modules
+	for patch_variant in offsite_snap["forage_patches"]:
+		var offsite_patch: Dictionary = patch_variant
+		if int(offsite_patch.get("x", -1)) == FORAGE_A_X:
+			offsite_patch["is_cultivated"] = true
+			offsite_patch["is_field"] = true
+			offsite_patch["current_rung"] = RUNG_FX.patch_rung_key(true, true)
+	var unworked_patch := _ready_patch(Vector2i(OFFSITE_UNWORKED_X, OFFSITE_UNWORKED_Y), true, true, true)
+	unworked_patch["is_field"] = true
+	unworked_patch["current_rung"] = RUNG_FX.patch_rung_key(true, true)
+	offsite_snap["forage_patches"].append(unworked_patch)
+	_display_snapshot(offsite_snap)
+	_map.set_faction_knowledge({"cultivation": 1.0, "seed_selection": 1.0})
+	_map.selected_unit_id = -1
+	_map.selected_tile = Vector2i(-1, -1)
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_offsite_farm_worked")
+	var offsite_a_key: String = _map.secondary_food_key(FORAGE_A_X, FORAGE_A_Y)
+	var offsite_b_key: String = _map.secondary_food_key(WORK_CULTIVATE_X, WORK_CULTIVATE_Y)
+	var offsite_idle_key: String = _map.secondary_food_key(OFFSITE_UNWORKED_X, OFFSITE_UNWORKED_Y)
+	var offsite_a_entry: Dictionary = _map._band_overlays._badge_entry_for(offsite_a_key)
+	_assert_map("map_offsite_farm_worked -- worked off-site tiles get a marker slot with the band UNSELECTED",
+		not _map.food_site_lookup.has(Vector2i(FORAGE_A_X, FORAGE_A_Y))
+		and _map.secondary_slot_of(offsite_a_key) >= 0 and _map.secondary_slot_of(offsite_b_key) >= 0)
+	_assert_map("map_offsite_farm_worked -- the Farm tile's badge carries its crew (%d) and the Farm held mark"
+			% int(offsite_a_entry.get("crew", -1)),
+		int(offsite_a_entry.get("crew", -1)) == OFFSITE_FARM_CREW
+		and String(offsite_a_entry.get(BandOverlayRenderer.HELD_MARK_GLYPH_KEY, "")) != ""
+		and String(offsite_a_entry.get(BandOverlayRenderer.HELD_MARK_LABEL_KEY, "")) == "Farm")
+	_assert_map("map_offsite_farm_worked -- an UNWORKED off-site Farm stays unmarked (the control)",
+		_map.secondary_slot_of(offsite_idle_key) == -1)
 	_map.set_faction_knowledge({})  # leave the following states on the honest "knows nothing" default
 
 	# State A-far — the SAME worked band on a large grid so fitted hexes go tiny (radius <
@@ -4354,15 +4406,14 @@ func _snapshot_work() -> Dictionary:
 	# work_range 2 (forage green), scout radius 4 (azure) → three DISTINCT nested range borders in one
 	# frame: green R2 innermost, azure R4, red hunt R5 outermost (the deer sits on the hunt border).
 	var snap := _base_snapshot(_band(assignments, 2, 4), [_deer_herd(), _pelt_only_wolf_herd()])
-	# BOTH worked forage tiles carry a FOOD SITE, and that is load-bearing rather than dressing: the
-	# worked mark is a ring on the SOURCE's own marker (docs/plan_worked_source_marks.md §2.1), so a
-	# forage assignment on a tile with no site has nothing to ring and degrades to the bare tile
-	# outline. Without these two the frame could not show the green ring at all — which is exactly how
-	# the first cut of this state rendered, and why the fallback is visible here as well as the ring.
+	# BOTH worked forage tiles carry a FOOD SITE, which picks the marker's FACE: the worked mark is a
+	# ring on the SOURCE's own marker (docs/plan_worked_source_marks.md §2.1). Since #979 a worked tile
+	# with no site still gets a marker (the generic forage face, `map_offsite_farm_worked`), so the
+	# sites here set which icon draws rather than whether the ring can draw at all.
 	snap["food_modules"] = [
 		{"x": FORAGE_A_X, "y": FORAGE_A_Y, "module": "berry_patch", "kind": "forage"},
 		{"x": WORK_CULTIVATE_X, "y": WORK_CULTIVATE_Y, "module": "berry_patch", "kind": "forage"},
-		# The hay Field's own site, for the same load-bearing reason: no site, no marker to ring.
+		# The hay Field's own site, so it wears a site face rather than the generic forage sprig.
 		# `savanna_grassland` rather than the berry patch beside it — grassland is where hay comes
 		# from, and it resolves to a DIFFERENT bundled sprite, so the fodder tile is identifiable in
 		# the frame as something other than a third berry patch.
@@ -6750,8 +6801,8 @@ func _worn_working_assignment(tile: Vector2i, crew: int) -> Dictionary:
 	}
 
 ## …and the same band with `PAGED_EXTRA_SOURCES` bolted on: a busy band, ten and more sources. Each extra
-## is a forage patch with its own food SITE, for `map_band_work`'s own load-bearing reason: a forage
-## assignment on a tile with no site has no marker to ring and no face for its row's icon.
+## is a forage patch with its own food SITE, for `map_band_work`'s reason: the site picks the marker's
+## face and its row's icon (a worked tile with no site gets the generic forage face, #979).
 func _snapshot_work_busy() -> Dictionary:
 	var snap := _snapshot_work_overlay()
 	var assignments: Array = snap["populations"][0]["labor_assignments"]

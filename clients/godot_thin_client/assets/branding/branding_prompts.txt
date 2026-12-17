@@ -43,9 +43,10 @@
 # a filled palm with stroke fingers; that was the concept, not the drawing.)
 #
 # HOW IT IS SHOWN, which is what the prompt has to serve:
-#   - FULL-BLEED AND OPAQUE. Operating systems mask the square themselves (macOS rounds it,
-#     Windows and Linux show it square), so the image fills the whole square with no frame,
-#     no rounded corners and no transparency. No magenta key, no icon_key.py step.
+#   - FULL-BLEED AND OPAQUE. The generated art stays a plain square with no frame, no rounded
+#     corners and no transparency. No operating system masks an app icon (macOS shows a square
+#     file as a square), so the rounded tile, its 3D finish and the macOS margin and shadow are
+#     drawn afterwards by scripts/branding/build_app_icons.py, never painted into the art.
 #   - JUDGE IT AT 32px AND 16px, NOT AT 1024. Taskbars and file lists show it tiny. The hand's
 #     outline and the star must survive; rock grain and spray speckle become noise. Downscale
 #     candidates side by side before choosing, as for the other icon families.
@@ -69,11 +70,14 @@
 # candidates when shrunk: its glow is tighter, so the fingers stay separate, and its star sits
 # nearer the hand, so the reach still reads at small sizes.
 #
-# THE ICON FILES: app_icon.ico (Windows) and app_icon.icns (macOS) each carry BOTH versions, the
-# small crop (app_icon_small.png) at 16-64px and the full image at 128px and up. The .icns is built
-# with Pillow resizes into an AppIcon.iconset (icon_16x16 ... icon_512x512@2x, any slot of 64px or
-# less from the small file) and `iconutil -c icns`. The macOS export preset and project.godot's
-# config/macos_native_icon point at it; config/windows_native_icon points at the .ico.
+# THE ICON FILES are built from the two square PNGs by scripts/branding/build_app_icons.py (run it
+# from the repo root after replacing either PNG). app_icon.ico (Windows) and app_icon.icns (macOS)
+# each carry BOTH versions, the small crop (app_icon_small.png) at 16-64px and the full image at
+# 128px and up, each drawn as a rounded tile (corner radius 22.5%) lit from above with a bevelled
+# rim. The .icns follows Apple's grid: an 824/1024 tile on a transparent canvas with a soft drop
+# shadow. The .ico tile fills the square with a 4% margin. app_icon_tile.png is the 1024 tile for
+# project.godot's config/icon (the window and Linux icon). The macOS export preset and
+# config/macos_native_icon point at the .icns; config/windows_native_icon at the .ico.
 
 app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spread, pointing upward and slightly to the right, rendered as a crisp clean hand-shaped silhouette of bare dark rock surrounded by a soft halo of sprayed ochre pigment (#D98E3A), exactly like ancient hand stencils made by blowing pigment around a hand pressed to stone. Above and to the upper right of the fingertips, separated by a clear gap of empty space, a single small bright four-pointed star in warm bone-white (#EDE3CF) with a faint soft glow, the hand reaching toward it but not touching. The rock surface is a deep night-indigo stone (#171B2E to #232A45) with subtle fine grain and gentle cool highlights, lit softly as if by distant firelight from below. Simple bold composition: the hand fills about half the frame, centred slightly low, the star in the upper right with comfortable margin from the edges. Painterly, muted, earthy, hand-made texture, not photorealistic, not a 3D render, not a flat vector logo. Full-bleed square image filling the entire frame edge to edge, no frame, no border, no rounded corners, no vignette, no text, no letters, no watermark. Five fingers with natural adult proportions and a clearly separate thumb. Square 1:1, must read clearly as a hand and a star when shrunk to a tiny app icon.
 

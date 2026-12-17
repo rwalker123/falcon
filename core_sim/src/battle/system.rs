@@ -1000,14 +1000,19 @@ pub fn resolve_battles(
         }
         if let Some(outcome) = reports.iter().rev().find_map(|report| report.outcome) {
             let label = match outcome {
-                BattleOutcome::CampHeld => "The camp held",
-                BattleOutcome::CampTaken => "The camp fell to the pack",
-                BattleOutcome::Spared => "Both sides broke; the camp is spared",
+                BattleOutcome::CampHeld => "The camp held".to_string(),
+                BattleOutcome::CampTaken => match def.battle_success {
+                    BattleSuccess::SniffAndLeave => format!(
+                        "The defenders broke; the {} took nothing and left",
+                        def.animal_plural_or()
+                    ),
+                },
+                BattleOutcome::Spared => "Both sides broke; the camp is spared".to_string(),
             };
             end_battle(
                 battle,
                 outcome,
-                label,
+                &label,
                 tick,
                 faction,
                 band_id,

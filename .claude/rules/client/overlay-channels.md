@@ -1095,6 +1095,9 @@ Each mark docks to the ring of the source's OWN secondary marker, via the slot
 `compute_slots()` above the overlay pass**. That hoist is safe because it is a pure computation over
 `discovered_sites` / `food_sites` / `herds` / `last_hex_radius`, none of which mutate during `_draw`.
 
+A worked patch off a gathering site now has a marker of its own to ring (#979, see `map-markers.md`),
+so the bare tile-outline fallback is only the LOD / overflow case.
+
 - **The ring: green = we forage this, red = we hunt this, SLATE = we cut this**, at two weights —
   thin (`WORKED_RING_OTHER_ALPHA`) for any player band, bold plus a faint disc for the selected one.
   `FORAGE_WORKED_FILL`, the old whole-hex green tint, is **retired**: a fill belongs to a hex and a hex
