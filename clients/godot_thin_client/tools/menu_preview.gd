@@ -17,6 +17,8 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 ## The SHIPPED predicate both polled-input sites ask. Asserted directly rather than restated here —
 ## a harness that re-spelled the expression would keep passing after the real one drifted.
 const TextEntryFocus := preload("res://src/scripts/TextEntryFocus.gd")
+## The real landing scene, for the title-state frame: painting, veil and quote only exist there.
+const LANDING_SCREEN := preload("res://src/ui/LandingScreen.tscn")
 const OUT_DIR := "res://ui_preview_out"
 
 # Window the shell renders into.
@@ -223,9 +225,16 @@ func _ready() -> void:
 	_root.add_child(_shell)
 	await get_tree().process_frame
 
-	# Landing: full-bleed over the dark ground.
+	# The title state first: the REAL landing scene with no pane open.
+	await _run_landing_title_state()
+
+	# Landing: full-bleed over the dark ground, on the New Game pane (the landing itself opens on NO
+	# pane now, so the pane this frame is named for is opened the way a click opens it).
 	_bg.color = HudStyle.GROUND
 	_shell.mode = MenuShell.LANDING
+	if _shell.active_pane() != MenuShell.PANE_NONE:
+		_fail("landing: the shell should open with no pane, found '%s'" % _shell.active_pane())
+	_shell._activate_item(NEW_GAME_PANE_ID)
 	await _settle()
 	await _save("menu_landing")
 
@@ -285,6 +294,33 @@ func _ready() -> void:
 	await _run_manuals_states()
 
 	_finish()
+
+
+## **THE TITLE STATE** (`menu_landing_title.png`): `LandingScreen` itself, the rail over the painting and
+## its veil with the quote bottom-right. Opening a pane must hide the quote and closing it must bring
+## it back; the claim is asserted on the node, and the frame is what a human judges legibility from.
+func _run_landing_title_state() -> void:
+	var landing: Control = LANDING_SCREEN.instantiate()
+	_root.add_child(landing)
+	await _settle()
+	var quote: Control = landing._quote_box
+	var landing_shell: MenuShell = landing._shell
+	if landing_shell.active_pane() != MenuShell.PANE_NONE:
+		_fail("title state: the landing opened on pane '%s', not none" % landing_shell.active_pane())
+	if quote == null or not quote.visible:
+		_fail("title state: the quote is not shown with no pane open")
+	if landing_shell._pane_panel.visible:
+		_fail("title state: a pane card is up with no pane open")
+	await _save("menu_landing_title")
+	landing_shell._activate_item(NEW_GAME_PANE_ID)
+	await _settle()
+	if quote.visible:
+		_fail("title state: the quote stayed up over an open pane")
+	landing_shell._show_pane(MenuShell.PANE_NONE)
+	if not quote.visible:
+		_fail("title state: the quote did not return when the pane closed")
+	landing.queue_free()
+	await _settle()
 
 
 ## **THE NEW GAME PANE'S RIVAL COUNT, over the same fake transport.** The seam is real and so is

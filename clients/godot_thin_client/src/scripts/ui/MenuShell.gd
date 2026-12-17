@@ -58,6 +58,9 @@ signal apply_theme_requested
 ## (`.claude/rules/core_sim/world-handoff.md`). This file sends `save_game` / `delete_save` itself —
 ## those change a file and no world — but it never sends `load_game`.
 signal load_requested(slot: String)
+## The open pane changed (`PANE_NONE` = none: the landing's title state). Owners that paint around
+## the shell (the landing's quote) follow it rather than reading shell state.
+signal pane_changed(pane_id: String)
 
 const LANDING := "landing"
 const PAUSE := "pause"
@@ -107,6 +110,8 @@ const PRESETS := [
 
 ## The two pane ids the saves builder serves, matched on rather than compared to literals at the
 ## three call sites that re-open or rebuild them.
+## No pane open: the landing opens like this, rail over the painting.
+const PANE_NONE := ""
 const PANE_LOAD := "load"
 const PANE_SAVE := "save"
 ## The Manuals pane's id: a document list and reader built by `ManualsPane`.
@@ -292,8 +297,6 @@ const SEED_NOTE_TOO_LARGE_FORMAT := "The largest seed is %s."
 # ---- font sizes ----
 const TITLE_SIZE_LANDING := 44
 const TITLE_SIZE_PAUSE := 26
-const SUBTITLE_SIZE := 13
-const CAMPAIGN_SIZE := 12
 const PANE_TITLE_SIZE := 16
 const EYEBROW_SIZE := 11
 const BODY_SIZE := 14
@@ -360,7 +363,7 @@ var _title_label: Label
 var _nav_box: VBoxContainer
 
 # selection state (shared across setup/map_selection panes, like the prototype)
-var _active_pane := PANE_NEW_GAME
+var _active_pane := PANE_NONE
 var _selected_preset := "earthlike"
 var _selected_size := MapSizes.DEFAULT_KEY
 var _seed_edit: LineEdit
@@ -460,6 +463,10 @@ var _delete_armed_slot := ""
 var _last_op_note := {}
 
 
+func active_pane() -> String:
+	return _active_pane
+
+
 func set_mode(value: String) -> void:
 	mode = value
 	if _built:
@@ -533,22 +540,10 @@ func _build_rail() -> void:
 	_rail.add_child(wordmark)
 
 	_title_label = Label.new()
-	_title_label.text = "Shadow & Scale"
+	_title_label.text = "Out of the Cradle"
 	_title_label.add_theme_color_override("font_color", TITLE_COLOR)
 	_title_label.add_theme_font_size_override("font_size", TITLE_SIZE_LANDING)
 	wordmark.add_child(_title_label)
-
-	var subtitle := Label.new()
-	subtitle.text = "TRAIL  SOVEREIGNS"
-	subtitle.add_theme_color_override("font_color", HudStyle.INK_FAINT)
-	subtitle.add_theme_font_size_override("font_size", SUBTITLE_SIZE)
-	wordmark.add_child(subtitle)
-
-	var campaign := Label.new()
-	campaign.text = "Nomadic strategy saga"
-	campaign.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	campaign.add_theme_font_size_override("font_size", CAMPAIGN_SIZE)
-	wordmark.add_child(campaign)
 
 	# **THE NOTICE SITS ON THE RAIL, ABOVE THE NAV IT POINTS AT.** It is built once with the rail and
 	# not with a pane: the thing it reports (a run that could not start) is a fact about the SESSION,
@@ -575,12 +570,6 @@ func _build_rail() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rail.add_child(spacer)
 
-	var footer := Label.new()
-	footer.text = "Shadow & Scale — thin client"
-	footer.add_theme_color_override("font_color", HudStyle.INK_FAINT)
-	footer.add_theme_font_size_override("font_size", HINT_SIZE)
-	_rail.add_child(footer)
-
 
 # ---- mode application -------------------------------------------------------
 func _apply_mode() -> void:
@@ -597,7 +586,7 @@ func _apply_mode() -> void:
 		_shell.add_theme_stylebox_override("panel", HudStyle.empty_stylebox())
 		_pane_panel.add_theme_stylebox_override("panel", _card_stylebox())
 	if not _pane_visible_in_mode(_active_pane):
-		_active_pane = "resume" if is_pause else PANE_NEW_GAME
+		_active_pane = "resume" if is_pause else PANE_NONE
 	_apply_shell_layout()
 	_rebuild_nav()
 	_apply_notice()
@@ -768,6 +757,9 @@ func _show_pane(pane_id: String) -> void:
 	# field). `queue_free` releases focus only when the node actually leaves the tree at the end of
 	# the frame, so the release is made HERE, before the rebuild — see `release_text_focus`.
 	release_text_focus()
+	# No pane = no card: the painting shows through beside the rail. Pause always has a pane.
+	_pane_panel.visible = pane_id != PANE_NONE
+	pane_changed.emit(pane_id)
 	# The rival rows are rebuilt with the pane they live in; a reference to the outgoing ones would have
 	# `_refresh_rivals_row` writing into a freed node on the next answer.
 	_rivals_box = null
@@ -1540,8 +1532,8 @@ func set_faction_capacity(seam: FactionCapacity) -> void:
 	# latch is read from it now rather than only on the next answer.
 	_note_server_reachability()
 	_apply_notice()
-	# The setup pane is the LANDING SCREEN'S OPENING PANE — it is up before the owner has finished
-	# standing its seams up, so the first ask is made here rather than only from `_activate_item`.
+	# The setup pane can be up before the owner has finished standing its seams up (a harness
+	# or a re-injection), so the first ask is made here as well as from `_activate_item`.
 	if _built and _active_pane == PANE_NEW_GAME:
 		_request_faction_capacity()
 

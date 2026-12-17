@@ -10,11 +10,11 @@ config_version=5
 
 [application]
 
-config/name="ShadowScale Godot Thin Client"
-config/description="Spike client rendering tactical map overlays for Shadow-Scale"
+config/name="Out of the Cradle"
+config/description="Out of the Cradle — a turn-based strategy game"
 run/main_scene="res://src/ui/LandingScreen.tscn"
 config/features=PackedStringArray("4.7")
-config/icon="res://assets/icon.svg"
+config/icon="res://assets/branding/app_icon.png"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.043, 0.067, 0.078, 1)
 

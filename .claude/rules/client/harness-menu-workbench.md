@@ -200,6 +200,13 @@ in landing mode (`menu_manuals_list.png`), the reader on a real chapter with a t
 (`menu_manuals_reader_design.png`). It asserts the Escape ladder — consumed in the reader, not consumed
 on the list. Rationale in `.claude/rules/client/manuals-viewer.md`.
 
+
+**`menu_landing_title.png` is the title state, rendered through the REAL `LandingScreen` scene** (the
+painting, veil and quote only exist there, not on a bare `MenuShell`): no pane open, rail over the
+painting, quote bottom-right. It is asserted that opening a pane hides the quote and `PANE_NONE` brings
+it back. The landing opens on no pane, so every other landing frame opens its pane explicitly
+(`menu_landing.png` opens New Game). Legibility over the veil is judged from the frame.
+
 ## `tools/workbench_preview.gd` / `.tscn`
 
 Dev-only preview harness for the **Workbench**, the designer surface
