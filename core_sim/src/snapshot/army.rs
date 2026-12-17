@@ -16,6 +16,7 @@ use crate::army::{
 use crate::army_config::ArmyConfig;
 use crate::battle::muster::Weapon;
 use crate::battle::orders::front_word;
+use crate::battle::round::floored_break_point;
 use crate::battle::strength::{
     merge_readings, readiness_word, roster_reading, weapon_worth, Reading,
 };
@@ -379,8 +380,11 @@ pub(crate) fn unit_states(
                 last_battle_turn: unit.last_battle.map_or(0, |last| last.turn),
                 has_battle: unit.last_battle.is_some(),
                 strength_last_battle: unit.last_battle.map_or(0, |last| last.strength),
-                break_point: orders.defence_share * battle.break_point_defence
-                    + (1.0 - orders.defence_share) * battle.break_point_attack,
+                break_point: card_break_point(
+                    orders.defence_share,
+                    oob.soldiers_of(unit.id, &actuals) as f32,
+                    battle,
+                ),
                 wounded: oob.soldiers_of(unit.id, &wounded),
                 strength: reading.strength.round() as u32,
                 readiness: reading.readiness,
@@ -465,5 +469,36 @@ mod tests {
         assert_eq!(learning.battles_per_size, config.battles_per_size);
         assert_eq!(learning.ladder, config.ladder_words(ladder));
         assert_eq!(learning.ladder[0], learning.learned_word);
+    }
+}
+
+/// The peacetime card's break point: the stances' blend by the army's defence share, floored to
+/// `battle.break_min_losses` of its `soldiers` exactly as `round::break_point` floors it in a battle.
+fn card_break_point(defence_share: f32, soldiers: f32, battle: &BattleConfig) -> f32 {
+    let blend = defence_share * battle.break_point_defence
+        + (1.0 - defence_share) * battle.break_point_attack;
+    floored_break_point(blend, soldiers, battle)
+}
+
+#[cfg(test)]
+mod break_point_tests {
+    use super::*;
+    use crate::combat_config::CombatConfig;
+
+    #[test]
+    fn a_tiny_squads_card_break_point_is_floored_and_a_big_one_is_not() {
+        let battle = &CombatConfig::builtin().battle;
+        let blend = battle.break_point_defence;
+        assert_eq!(card_break_point(1.0, 2.0, battle), 1.0);
+        assert_eq!(
+            card_break_point(1.0, 4.0, battle),
+            battle.break_min_losses / 4.0
+        );
+        assert_eq!(card_break_point(1.0, 100.0, battle), blend);
+        assert_eq!(
+            card_break_point(1.0, 0.0, battle),
+            blend,
+            "no soldiers: raw blend"
+        );
     }
 }

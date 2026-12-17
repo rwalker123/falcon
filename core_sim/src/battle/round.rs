@@ -443,7 +443,24 @@ fn note_strikes(battle: &Battle, tally: &Tally, report: &mut RoundReport) {
 }
 
 /// The loss share at which a group breaks: its stances' break points, weighted by who stands in each.
+///
+/// No group breaks before it has lost `break_min_losses` of its people: the share is raised to that
+/// many bodies of the start headcount (and capped at 1).
 pub(crate) fn break_point(group: &BattleGroup, config: &BattleConfig) -> f32 {
+    floored_break_point(break_share(group, config), group.start_count, config)
+}
+
+/// A break share raised to `battle.break_min_losses` bodies of `start_count` (capped at 1); a group
+/// with no start headcount keeps `share`. The one floor statement, shared with the peacetime card.
+pub(crate) fn floored_break_point(share: f32, start_count: f32, config: &BattleConfig) -> f32 {
+    if start_count <= 0.0 {
+        return share;
+    }
+    share.max(config.break_min_losses / start_count).min(1.0)
+}
+
+/// The break share before the floor: the group's own override, else its stances' weighted points.
+fn break_share(group: &BattleGroup, config: &BattleConfig) -> f32 {
     if let Some(own) = group.break_point {
         return own;
     }
@@ -1786,6 +1803,54 @@ mod tests {
         plain.surprise = Surprise::default();
         plain.rounds_fought = 4;
         assert_eq!(place(&later, &ctx), place(&plain, &ctx));
+    }
+
+    /// The floor: no group breaks before it has lost `break_min_losses` people.
+    #[test]
+    fn no_group_breaks_before_it_has_lost_the_minimum_number_of_people() {
+        let cfg = config();
+        let floor = cfg.break_min_losses;
+        let point = |count: f32, own: Option<f32>| {
+            let mut g = group_of(GroupKind::Militia, count, true);
+            g.break_point = own;
+            break_point(&g, &cfg)
+        };
+        // Two people: one wound is 50% of the group, below the point, so it fights on.
+        assert!(point(2.0, None) > 1.0 / 2.0);
+        assert_eq!(point(2.0, None), 1.0, "both must be down");
+        // Three to five: the share (0.35) asks for one or two; the floor makes it two.
+        for count in [3.0_f32, 4.0, 5.0] {
+            assert!(point(count, None) >= floor / count - 1e-6, "{count}");
+            assert!(
+                point(count, None) > 1.0 / count,
+                "one loss never breaks {count}"
+            );
+        }
+        // A big group keeps the share as it stands; a per-group override is floored too.
+        assert_eq!(point(40.0, None), cfg.break_point_defence);
+        assert_eq!(point(40.0, Some(0.01)), floor / 40.0);
+        assert_eq!(point(1.0, Some(0.2)), 1.0, "capped at every body");
+        let mut empty = group_of(GroupKind::Militia, 0.0, true);
+        empty.start_count = 0.0;
+        assert_eq!(break_point(&empty, &cfg), cfg.break_point_defence);
+    }
+
+    /// A surprised camp's militia is absent in round 1: it is struck by nothing and takes no loss,
+    /// however the blows fall, and is struck in round 2. (An unsurprised camp's militia fights from
+    /// round 1, which is the usual reason a militia loss shows in round 1: the pack had been seen.)
+    #[test]
+    fn a_surprised_camps_militia_takes_no_loss_in_round_one() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, WOLF_SPEED, 0.0);
+        for seed in 0..20_u64 {
+            let mut b = surprised_camp();
+            let ctx = RoundContext { seed, ..ctx };
+            let report = fight_round(&mut b, &ctx);
+            let militia = b.group(GroupKind::Militia).unwrap();
+            assert_eq!(militia.killed + militia.wounded, 0.0, "seed {seed}");
+            assert_eq!(report.losses[1].killed + report.losses[1].wounded, 0.0);
+        }
     }
 
     #[test]

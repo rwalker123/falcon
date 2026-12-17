@@ -83,7 +83,7 @@ static func _rank(state: String) -> int:
 ## The state's ink: danger while fighting, the gold held, a darkened red fallen, grey watching.
 static func state_ink(state: String) -> Color:
 	match state:
-		HudCampStoryVocab.BATTLE_STATE_HELD:
+		HudCampStoryVocab.BATTLE_STATE_HELD, HudCampStoryVocab.BATTLE_STATE_LINE_BROKE:
 			return HudStyle.WARN
 		HudCampStoryVocab.BATTLE_STATE_FALLEN:
 			return HudStyle.DANGER.darkened(HudCampStoryVocab.BATTLE_FALLEN_DARKEN)

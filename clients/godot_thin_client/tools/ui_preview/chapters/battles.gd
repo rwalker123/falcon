@@ -207,6 +207,24 @@ func _pack(camp: int) -> void:
 	await h._settle()
 	battles.reset_world_state()
 
+	# The same pack BREAKS the line (`camp_taken`): it takes nothing and leaves, so the verdict is a warning, not a fall.
+	h._hud.update_battles([BattleFx.pack_battle(camp, HudBattleVocab.OUTCOME_CAMP_TAKEN)])
+	await h._settle()
+	h._assert_hud("pack broke: reopened by hand", battles.reopen(BattleFx.BATTLE_ID))
+	await h._settle()
+	var broke_panel: BattlePanel = battles.battle_panel()
+	var broke_head := broke_panel.find_child("OutcomeLine", true, false) as Label
+	var broke_why := broke_panel.find_child("VerdictWhy", true, false) as Label
+	h._assert_hud("pack broke: head says the line broke, in the warn ink (%s)" % (broke_head.text if broke_head else "none"),
+		broke_head != null and broke_head.text == "YOUR LINE BROKE"
+		and broke_head.get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("pack broke: why says it took nothing and left (%s)" % (broke_why.text if broke_why else "none"),
+		broke_why != null and broke_why.text.ends_with("The grey wolves took nothing and left."))
+	await h._save("battle_pack_broke_line")
+	battles.close_battle_panel()
+	await h._settle()
+	battles.reset_world_state()
+
 func _label_with(root: Node, text: String) -> Label:
 	if root is Label and (root as Label).text == text:
 		return root as Label

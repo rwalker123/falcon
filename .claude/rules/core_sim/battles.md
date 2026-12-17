@@ -82,7 +82,10 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   (`muster` floors the army, militia and weapon counts and splits the army's defence share into two whole stances;
   `pack_group` floors the pack's bodies), so `apply_combat_casualties`, the wounds, `group.killed` / `wounded`,
   `report.losses`, the round log and `LastBattle` only ever see whole numbers.
-- A group breaks as one when its loss share reaches its stances' break points weighted by standing; a side routs when
+- A group breaks as one when its loss share reaches its stances' break points weighted by standing, raised to
+  `battle.break_min_losses` bodies of its start headcount (capped at 1): no group, pack or recon party included,
+  breaks before it has lost that many people (killed + wounded). One statement (`round::floored_break_point`) carries it, called by `round::break_point` and by the peacetime card's `UnitState.breakPoint` (the stance blend floored to the unit's soldiers), so
+  the engine's check, the wire `breakPoint` and unit morale agree. A side routs when
   no group on it still fights; both routing in one round is `Spared`; an Army `Retreat` order is `CampTaken`.
 - A group that broke this round takes a pursuit round (`battle.pursuit_blow_share`, no blows back) from each opposing
   group set to Pursue that `movement::outpaces` it. Not on a `Spared` round.
@@ -191,6 +194,8 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   `animal_name_or()` / `animal_plural_or()` ("grey wolf" / "grey wolves", lowercase), empty for a unit attacker. Derived from
   `fauna_config.json` at capture, never saved. Feed labels use the plural: a pack's `BattleStarted` reads "Grey wolves attack
   the camp", its `BattleGroupBroke` reads "The grey wolves fled", and a unit battle's pack group reads "The pack fled".
+  A pack win (`CampTaken`) is worded from the species' `battle_success`: `sniff_and_leave` reads "The defenders broke; the
+  grey wolves took nothing and left".
 - **The camp's "heading for camp" warning is per pack.** `packClosing` is true while any sighted pack's `closing_band` is the
   band; `Herd::raid_target` is cleared where the battle ends (`resolve_battles`, Population) before the Visibility sweep
   rebuilds `SightedPacks`, so the frame after a battle (or a given-up raid) no longer counts the pack. A second pack that has set off
@@ -808,5 +813,5 @@ frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 
 | File | Purpose |
 |------|---------|
-| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
+| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `break_min_losses` 2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
 | `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

@@ -103,13 +103,16 @@ const FLAG_HEIGHT := 1.0
 ## inside the hex edge and a wash of the hex. All sizes are SCREEN pixels (the map zooms by recomputing the hex radius, so a
 ## constant here is constant on screen) except the swords, which scale with the hex.
 const BATTLE_STATE_KEY := "state"
-## The four states of a mark, from the battle (`BattleController.battle_marks`).
+## The states of a mark, from the battle (`BattleController.battle_marks`).
 const BATTLE_STATE_FIGHTING := "fighting"
 const BATTLE_STATE_HELD := "held"
 const BATTLE_STATE_FALLEN := "fallen"
+## A pack broke the viewer's line and left: drawn in the held amber, not the fallen red (the camp stands).
+const BATTLE_STATE_LINE_BROKE := "line_broke"
 const BATTLE_STATE_WATCHING := "watching"
 ## When two battles share a hex the one that reads loudest draws: first of these.
-const BATTLE_STATE_PRECEDENCE := [BATTLE_STATE_FIGHTING, BATTLE_STATE_FALLEN, BATTLE_STATE_HELD, BATTLE_STATE_WATCHING]
+const BATTLE_STATE_PRECEDENCE := [BATTLE_STATE_FIGHTING, BATTLE_STATE_FALLEN, BATTLE_STATE_LINE_BROKE, BATTLE_STATE_HELD,
+	BATTLE_STATE_WATCHING]
 ## A fighting mark's clock: one full pulse every this many seconds.
 const BATTLE_PULSE_PERIOD := 1.4
 ## The double line sits inside the hex's edge, CLEAR OF THE SELECTION RING: the white stroke of a selected hex
@@ -271,6 +274,10 @@ const REPLAY_LOG_PACK_FLEES_FORMAT := "The %s flees."
 
 const VERDICT_FALLEN := "%s HAS FALLEN"
 const VERDICT_HELD := "%s HELD"
+## A pack that breaks the camp's line takes nothing (its one success action is `sniff_and_leave`): the line broke, the camp stands.
+const VERDICT_PACK_BROKE_LINE := "YOUR LINE BROKE"
+const WHY_PACK_TOOK_NOTHING_FORMAT := " The %s took nothing and left."
+const WHY_PACK_TOOK_NOTHING := " They took nothing and left."
 const VERDICT_TOOK := "YOU TOOK %s"
 const VERDICT_HELD_AGAINST := "%s HELD AGAINST YOU"
 const VERDICT_BEATEN := "BEATEN IN THE OPEN"
@@ -398,6 +405,8 @@ const PEOPLE_SIDE_SUFFIX := ": %s"
 const ONLOOKER_TITLE_FORMAT := "Battle: %s and %s"
 const ONLOOKER_HELD := "%s HELD"
 const ONLOOKER_FELL := "%s HAS FALLEN"
+## A pack's `camp_taken` at someone else's camp: the line broke, nothing was taken.
+const ONLOOKER_PACK_BROKE_LINE := "%s'S LINE BROKE"
 const ONLOOKER_PREVAILED := "%s PREVAILED"
 const ONLOOKER_WHY_FORMAT := "%s: %d fighting. %s: %d fighting."
 const ONLOOKER_PEOPLE_FALLBACK := "Unknown people"
@@ -673,6 +682,10 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 			head = VERDICT_PACK_DRIVEN_OFF_FORMAT % animals.to_upper()
 		ink = HudStyle.HEALTHY if held else HudStyle.DANGER
 		why += they_broke if held else WHY_YOU_BROKE
+		if pack and taken:
+			head = VERDICT_PACK_BROKE_LINE
+			ink = HudStyle.WARN
+			why += (WHY_PACK_TOOK_NOTHING_FORMAT % animals) if animals != "" else WHY_PACK_TOOK_NOTHING
 		if militia == 0 and not held:
 			why += WHY_MILITIA_HOME_FORMAT % militia_set
 	else:
@@ -837,7 +850,8 @@ static func onlooker_verdict(battle: Dictionary, camp_name: String, people_camp:
 	elif outcome == HudBattleVocab.OUTCOME_CAMP_HELD:
 		head = (ONLOOKER_HELD % camp_name.to_upper()) if is_camp else (ONLOOKER_PREVAILED % people_camp.to_upper())
 	elif outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN:
-		head = (ONLOOKER_FELL % camp_name.to_upper()) if is_camp else (ONLOOKER_PREVAILED % people_attacker.to_upper())
+		var fell_format := ONLOOKER_PACK_BROKE_LINE if is_pack_attack(battle) else ONLOOKER_FELL
+		head = (fell_format % camp_name.to_upper()) if is_camp else (ONLOOKER_PREVAILED % people_attacker.to_upper())
 	if outcome != HudBattleVocab.OUTCOME_ONGOING:
 		ink = HudStyle.INK
 	else:

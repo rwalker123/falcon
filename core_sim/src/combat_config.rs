@@ -266,6 +266,9 @@ pub struct BattleConfig {
     pub break_point_defence: f32,
     /// Loss share at which a group on **attack** breaks. In `(0, 1]`.
     pub break_point_attack: f32,
+    /// The fewest people (killed plus wounded) any group must lose before it can break: a small
+    /// group's break share is raised to this many bodies. A count, finite and `>= 1`.
+    pub break_min_losses: f32,
     /// Share of a normal round's blows a pursuit round strikes a fleeing group with. In `(0, 1]`.
     pub pursuit_blow_share: f32,
     /// The share of a new band's working-age workers its militia opens at (rounded to a count). In
@@ -323,6 +326,13 @@ impl BattleConfig {
             false,
         )?;
         require_unit_range("battle.break_point_attack", self.break_point_attack, false)?;
+        if !self.break_min_losses.is_finite() || self.break_min_losses < 1.0 {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.break_min_losses",
+                constraint: "be finite and at least 1".to_string(),
+                value: self.break_min_losses.to_string(),
+            });
+        }
         require_unit_range("battle.pursuit_blow_share", self.pursuit_blow_share, false)?;
         require_unit_range(
             "battle.militia_opening_share",
@@ -775,6 +785,7 @@ mod tests {
         assert_eq!(battle.stray_share, 0.1);
         assert_eq!(battle.break_point_defence, 0.35);
         assert_eq!(battle.break_point_attack, 0.2);
+        assert_eq!(battle.break_min_losses, 2.0);
         assert_eq!(battle.militia_opening_share, 0.3);
         assert_eq!(battle.opening_defence_share, 0.8);
     }
@@ -783,7 +794,7 @@ mod tests {
     #[test]
     fn validate_rejects_each_out_of_range_battle_lever() {
         type Poke = fn(&mut BattleConfig);
-        let cases: [(&str, Poke); 22] = [
+        let cases: [(&str, Poke); 23] = [
             ("battle.rounds_per_turn", |b| b.rounds_per_turn = 0),
             ("battle.regroup_blow_share", |b| b.regroup_blow_share = 1.5),
             ("battle.stray_share", |b| b.stray_share = -0.1),
@@ -791,6 +802,7 @@ mod tests {
                 b.break_point_defence = 0.0
             }),
             ("battle.break_point_attack", |b| b.break_point_attack = 2.0),
+            ("battle.break_min_losses", |b| b.break_min_losses = 0.5),
             ("battle.pursuit_blow_share", |b| b.pursuit_blow_share = 0.0),
             ("battle.militia_opening_share", |b| {
                 b.militia_opening_share = f32::NAN
