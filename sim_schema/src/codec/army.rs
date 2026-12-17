@@ -2,8 +2,8 @@
 
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
-    ArmyLearningState, OccupationState, SightedArmyState, SightedLeaderState, SightedWeaponState,
-    StationWalkState, UnitItemState, UnitState,
+    ArmyLearningState, AttackWalkState, OccupationState, SightedArmyState, SightedLeaderState,
+    SightedWeaponState, StationWalkState, UnitItemState, UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -107,6 +107,7 @@ pub(crate) fn serialize_army_section<'a>(
     let occupations = create_occupations(builder, &snapshot.occupations);
     let learning = create_learning(builder, &snapshot.army_learning);
     let station_walks = create_station_walks(builder, &snapshot.station_walks);
+    let attack_walks = create_attack_walks(builder, &snapshot.attack_walks);
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
@@ -115,6 +116,7 @@ pub(crate) fn serialize_army_section<'a>(
             occupations: Some(occupations),
             learning: Some(learning),
             stationWalks: Some(station_walks),
+            attackWalks: Some(attack_walks),
         },
     )
 }
@@ -144,6 +146,10 @@ pub(crate) fn serialize_army_section_delta<'a>(
         .station_walks
         .as_ref()
         .map(|rows| create_station_walks(builder, rows));
+    let attack_walks = delta
+        .attack_walks
+        .as_ref()
+        .map(|rows| create_attack_walks(builder, rows));
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
@@ -152,6 +158,7 @@ pub(crate) fn serialize_army_section_delta<'a>(
             occupations,
             learning,
             stationWalks: station_walks,
+            attackWalks: attack_walks,
         },
     )
 }
@@ -160,6 +167,14 @@ fn decode_station_walk(row: fb::StationWalkState<'_>) -> StationWalkState {
     StationWalkState {
         from_band: row.fromBand(),
         to_band: row.toBand(),
+        turns: row.turns(),
+    }
+}
+
+fn decode_attack_walk(row: fb::AttackWalkState<'_>) -> AttackWalkState {
+    AttackWalkState {
+        unit: row.unit(),
+        enemy_unit: row.enemyUnit(),
         turns: row.turns(),
     }
 }
@@ -284,6 +299,26 @@ fn create_station_walks<'a>(
                 &fb::StationWalkStateArgs {
                     fromBand: row.from_band,
                     toBand: row.to_band,
+                    turns: row.turns,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn create_attack_walks<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[AttackWalkState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::AttackWalkState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            fb::AttackWalkState::create(
+                builder,
+                &fb::AttackWalkStateArgs {
+                    unit: row.unit,
+                    enemyUnit: row.enemy_unit,
                     turns: row.turns,
                 },
             )
@@ -503,6 +538,7 @@ pub(crate) fn decode_army_section(section: fb::ArmySection<'_>, snapshot: &mut W
     snapshot.occupations = map_rows(section.occupations(), decode_occupation);
     snapshot.army_learning = section.learning().map(decode_learning).unwrap_or_default();
     snapshot.station_walks = map_rows(section.stationWalks(), decode_station_walk);
+    snapshot.attack_walks = map_rows(section.attackWalks(), decode_attack_walk);
 }
 
 pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mut WorldDelta) {
@@ -512,4 +548,5 @@ pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mu
     delta.occupations = map_rows_if_present(section.occupations(), decode_occupation);
     delta.army_learning = section.learning().map(decode_learning);
     delta.station_walks = map_rows_if_present(section.stationWalks(), decode_station_walk);
+    delta.attack_walks = map_rows_if_present(section.attackWalks(), decode_attack_walk);
 }

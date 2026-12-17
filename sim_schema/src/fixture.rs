@@ -1150,6 +1150,7 @@ fn seed_snapshot() -> WorldSnapshot {
     }
     s.occupations = rows();
     s.station_walks = rows();
+    s.attack_walks = rows();
     // The viewer's naming ladder, a repeated string field the guard cannot exercise empty.
     s.army_learning.ladder = vec![String::new(); 2];
 

@@ -412,6 +412,22 @@ pub(crate) fn station_walks_to_array(
     array
 }
 
+/// `[{unit, enemy_unit, turns}]` -- the turns each of the viewer's units takes to reach each army in
+/// sight now (an estimate: the army moves).
+pub(crate) fn attack_walks_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::AttackWalkState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("unit", row.unit() as i64);
+        let _ = dict.insert("enemy_unit", row.enemyUnit() as i64);
+        let _ = dict.insert("turns", i64::from(row.turns()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
 /// `[{band, band_name, faction, unit, unit_name, people_name, since_turn, decide_by_turn}]` -- the viewer's
 /// camps an enemy unit holds, awaiting its victory order.
 pub(crate) fn occupations_to_array(

@@ -360,6 +360,7 @@ pub(crate) struct SeatPublishState {
     occupations: Whole<Vec<OccupationState>>,
     army_learning: Whole<ArmyLearningState>,
     station_walks: Whole<Vec<StationWalkState>>,
+    attack_walks: Whole<Vec<AttackWalkState>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -745,6 +746,7 @@ struct CampaignParts {
     occupations: Option<Vec<OccupationState>>,
     army_learning: Option<ArmyLearningState>,
     station_walks: Option<Vec<StationWalkState>>,
+    attack_walks: Option<Vec<AttackWalkState>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -784,6 +786,7 @@ struct CampaignBaselines<'a> {
     occupations: &'a mut Whole<Vec<OccupationState>>,
     army_learning: &'a mut Whole<ArmyLearningState>,
     station_walks: &'a mut Whole<Vec<StationWalkState>>,
+    attack_walks: &'a mut Whole<Vec<AttackWalkState>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -842,6 +845,7 @@ fn diff_campaign(
         occupations: diff_whole(baseline.occupations, &snapshot.occupations, write),
         army_learning: diff_whole(baseline.army_learning, &snapshot.army_learning, write),
         station_walks: diff_whole(baseline.station_walks, &snapshot.station_walks, write),
+        attack_walks: diff_whole(baseline.attack_walks, &snapshot.attack_walks, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1081,6 +1085,7 @@ impl SeatPublishState {
             occupations: Whole::default(),
             army_learning: Whole::default(),
             station_walks: Whole::default(),
+            attack_walks: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1263,6 +1268,7 @@ impl SeatPublishState {
             occupations,
             army_learning,
             station_walks,
+            attack_walks,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1397,6 +1403,7 @@ impl SeatPublishState {
                             occupations,
                             army_learning,
                             station_walks,
+                            attack_walks,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1520,6 +1527,7 @@ impl SeatPublishState {
             occupations: campaign_parts.occupations,
             army_learning: campaign_parts.army_learning,
             station_walks: campaign_parts.station_walks,
+            attack_walks: campaign_parts.attack_walks,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1743,6 +1751,7 @@ impl SeatPublishState {
             .reset(entry.snapshot.army_learning.clone());
         self.station_walks
             .reset(entry.snapshot.station_walks.clone());
+        self.attack_walks.reset(entry.snapshot.attack_walks.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -1991,6 +2000,7 @@ impl SeatPublishState {
             occupations: None,
             army_learning: None,
             station_walks: None,
+            attack_walks: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2154,6 +2164,7 @@ impl SeatPublishState {
             occupations: None,
             army_learning: None,
             station_walks: None,
+            attack_walks: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2301,6 +2312,7 @@ impl SeatPublishState {
             occupations: None,
             army_learning: None,
             station_walks: None,
+            attack_walks: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -4985,6 +4997,10 @@ pub fn capture_snapshot(
                 crate::snapshot::army::station_walk_states(oob, viewer, &members, &station_plan)
             })
             .unwrap_or_default();
+        // **THE WALKS FROM EACH OF THE VIEWER'S UNITS TO EACH ARMY IN SIGHT**, timed by the one
+        // `attack_walk_turns` function off the tiles the published unit rows already carry.
+        let attack_walk_states =
+            crate::snapshot::army::attack_walk_states(&army_states, &sighted_states, &station_plan);
         // **WHAT THE VIEWER'S PEOPLE HAS LEARNED OF UNIT SIZES.**
         let army_learning_state = order_of_battle
             .as_deref()
@@ -5308,6 +5324,7 @@ pub fn capture_snapshot(
             occupations: occupation_states,
             army_learning: army_learning_state,
             station_walks: station_walk_states,
+            attack_walks: attack_walk_states,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

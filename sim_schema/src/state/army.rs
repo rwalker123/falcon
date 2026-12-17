@@ -140,6 +140,19 @@ pub struct StationWalkState {
     pub turns: u32,
 }
 
+/// **One walk from one of the viewer's units to a sighted army in sight now**: the turns `unit` takes
+/// to reach `enemy_unit`'s present tile (an estimate: the army moves). Viewer-scoped; rides
+/// `ArmySection`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AttackWalkState {
+    /// The viewer's own soldier-holding unit (level 0, not in a battle).
+    pub unit: u64,
+    /// The sighted army's unit id, the one `unit_attack` takes.
+    pub enemy_unit: u64,
+    /// `0` = the unit stands on the army's hex.
+    pub turns: u32,
+}
+
 /// **What the viewer's people has learned of unit sizes** and how far it is from the next.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ArmyLearningState {

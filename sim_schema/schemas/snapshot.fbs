@@ -7448,6 +7448,15 @@ table StationWalkState {
   turns:uint = 0;
 }
 
+// ONE WALK FROM ONE OF THE VIEWER'S SOLDIER-HOLDING UNITS TO ONE SIGHTED ARMY IN SIGHT NOW: the turns
+// `unit` (a level-0 unit not in a battle, where it stands now) takes to reach `enemyUnit`'s present tile,
+// from the one sim function (`army::attack_walk_turns`). An estimate: the army moves. Viewer-scoped.
+table AttackWalkState {
+  unit:ulong = 0;
+  enemyUnit:ulong = 0;
+  turns:uint = 0;
+}
+
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet
 // on the way"; "Decided: what a sighting tells"). VIEWER-SCOPED: the viewer's own people's sighted set
 // only. The unit's exact size is never published: `sizeLow`..`sizeHigh` is the range the viewer's
@@ -7543,6 +7552,9 @@ table ArmySection {
   // Appended: every ordered pair of distinct member bands of each guard the viewer owns, with the
   // turns a unit takes to walk from one to the other. Whole list.
   stationWalks:[StationWalkState];
+  // Appended: the turns each of the viewer's soldier-holding units takes to reach each army in sight
+  // now (an estimate: the army moves). Whole list.
+  attackWalks:[AttackWalkState];
 }
 
 // THE VIEWER'S PEOPLE'S LEARNING OF UNIT SIZES. `learnedLevel` is the biggest unit size it has learned

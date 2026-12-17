@@ -35,7 +35,7 @@ use crate::components::BandId;
 use crate::orders::FactionId;
 use crate::tribe::TribeId;
 
-pub use station::{station_walk_turns, StationPlan};
+pub use station::{attack_walk_turns, station_walk_turns, StationPlan};
 pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
 /// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".

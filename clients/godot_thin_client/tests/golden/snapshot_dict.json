@@ -312,6 +312,28 @@
     "readiness_fresh_at": 87.660004,
     "readiness_worn_at": 33.330002
   },
+  "attack_walks": [
+    {
+      "enemy_unit": 36,
+      "turns": 5,
+      "unit": 151
+    },
+    {
+      "enemy_unit": 57,
+      "turns": 150,
+      "unit": 134
+    },
+    {
+      "enemy_unit": 162,
+      "turns": 135,
+      "unit": 29
+    },
+    {
+      "enemy_unit": 79,
+      "turns": 144,
+      "unit": 196
+    }
+  ],
   "axis_bias": {
     "agency": 0.000126,
     "equity": 0.000038,

@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 
 use bevy::math::UVec2;
-use sim_runtime::{ArmyLearningState, OccupationState, StationWalkState, UnitItemState, UnitState};
+use sim_runtime::{
+    ArmyLearningState, AttackWalkState, OccupationState, SightedArmyState, StationWalkState,
+    UnitItemState, UnitState,
+};
 
 use crate::army::march::UnitSupply;
 use crate::army::requested::{requested_rows, RequestedRow};
@@ -124,6 +127,42 @@ pub(crate) fn station_walk_states(
                     turns: plan.turns(*from, *to),
                 });
             }
+        }
+    }
+    rows
+}
+
+/// **Every walk from one of the viewer's units to one army in sight now.** `units` are the viewer's own
+/// published rows, so a unit's tile is the one the map draws (its party's tile away, its walk's
+/// position walking, its station camp at home). A row per level-0 unit that holds soldiers and is in no
+/// battle (exactly the units `unit_attack` can be sent for) by every sighted army `in_sight` (the set
+/// `unit_attack` accepts), timed by `attack_walk_turns`. An estimate: the army moves.
+pub(crate) fn attack_walk_states(
+    units: &[UnitState],
+    sighted: &[SightedArmyState],
+    plan: &StationPlan,
+) -> Vec<AttackWalkState> {
+    let sender = |unit: &&UnitState| {
+        unit.level == 0
+            && unit.kind != kind_word(UnitKind::Root)
+            && unit.warriors > 0
+            && unit.battle == 0
+    };
+    let mut rows = Vec::new();
+    for unit in units.iter().filter(sender) {
+        let from = UVec2::new(unit.x, unit.y);
+        for army in sighted.iter().filter(|army| army.in_sight) {
+            rows.push(AttackWalkState {
+                unit: unit.id,
+                enemy_unit: army.unit,
+                turns: crate::army::attack_walk_turns(
+                    from,
+                    UVec2::new(army.x, army.y),
+                    plan.grid_width,
+                    plan.wrap,
+                    plan.tiles_per_turn,
+                ),
+            });
         }
     }
     rows
@@ -465,5 +504,76 @@ mod tests {
         assert_eq!(learning.battles_per_size, config.battles_per_size);
         assert_eq!(learning.ladder, config.ladder_words(ladder));
         assert_eq!(learning.ladder[0], learning.learned_word);
+    }
+
+    const GRID_WIDTH: u32 = 40;
+    const OUR_ORIGIN: (u32, u32) = (10, 10);
+    const NEAR_ARMY: (u32, u32) = (13, 10);
+    const FAR_ARMY: (u32, u32) = (30, 30);
+    const OUR_SQUAD: u64 = 7;
+    const OUR_CONTAINER: u64 = 8;
+    const NEAR_ARMY_ID: u64 = 90;
+    const FAR_ARMY_ID: u64 = 91;
+    const NEAR_TURNS: u32 = 3;
+
+    fn own_unit(id: u64, level: u32) -> UnitState {
+        UnitState {
+            id,
+            level,
+            kind: "squad".to_string(),
+            warriors: 5,
+            x: OUR_ORIGIN.0,
+            y: OUR_ORIGIN.1,
+            ..UnitState::default()
+        }
+    }
+
+    fn sighted(unit: u64, at: (u32, u32), in_sight: bool) -> SightedArmyState {
+        SightedArmyState {
+            unit,
+            x: at.0,
+            y: at.1,
+            in_sight,
+            ..SightedArmyState::default()
+        }
+    }
+
+    #[test]
+    fn attack_walks_cover_each_squad_and_each_army_in_sight_only() {
+        let plan = StationPlan {
+            grid_width: GRID_WIDTH,
+            tiles_per_turn: 1,
+            ..StationPlan::default()
+        };
+        let units = [own_unit(OUR_SQUAD, 0), own_unit(OUR_CONTAINER, 1)];
+        let armies = [
+            sighted(NEAR_ARMY_ID, NEAR_ARMY, true),
+            sighted(FAR_ARMY_ID, FAR_ARMY, false),
+        ];
+        let rows = attack_walk_states(&units, &armies, &plan);
+        assert_eq!(
+            rows,
+            vec![AttackWalkState {
+                unit: OUR_SQUAD,
+                enemy_unit: NEAR_ARMY_ID,
+                turns: NEAR_TURNS,
+            }],
+            "the container and the out-of-sight army get no row"
+        );
+    }
+
+    #[test]
+    fn a_unit_in_a_battle_or_with_no_soldiers_has_no_attack_walk() {
+        let plan = StationPlan {
+            grid_width: GRID_WIDTH,
+            tiles_per_turn: 1,
+            ..StationPlan::default()
+        };
+        let mut fighting = own_unit(OUR_SQUAD, 0);
+        fighting.battle = 1;
+        let mut empty = own_unit(OUR_CONTAINER, 0);
+        empty.warriors = 0;
+        let armies = [sighted(NEAR_ARMY_ID, NEAR_ARMY, true)];
+        assert!(attack_walk_states(&[fighting, empty], &armies, &plan).is_empty());
     }
 }

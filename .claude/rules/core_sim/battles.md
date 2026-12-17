@@ -336,7 +336,13 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   carries `stationBand` (`station.unwrap_or(home)`, valid when `hasStation`), `walkingTo` (`0` = not walking) and
   `walkTurnsLeft`; a container leaves them `0`, and `x`/`y` for a stationed unit is the station band's tile.
   `ArmySection.stationWalks: [StationWalkState { fromBand, toBand, turns }]` lists every ordered pair of distinct member
-  bands of each guard the viewer owns, timed by `station_walk_turns`. `PopulationCohortState.stationedSoldiers` is the
+  bands of each guard the viewer owns, timed by `station_walk_turns`.
+  `ArmySection.attackWalks: [AttackWalkState { unit, enemyUnit, turns }]` (native key `attack_walks`, `[{unit,
+  enemy_unit, turns}]`) is one row per (the viewer's level-0 unit that holds soldiers and is in no battle) x (sighted
+  army `inSight` now, the set `unit_attack` accepts). `turns` is `army::attack_walk_turns` (`station_walk_turns` at
+  `band_move_tiles_per_turn`) from the unit's published `x`/`y` (its party's tile away, its walk's position walking,
+  its station camp at home) to the army's present tile: an estimate, since the army moves. The client states no
+  march speed of its own. `PopulationCohortState.stationedSoldiers` is the
   fighting soldiers standing in that band's camp wherever their home is (own resident bands only), beside
   `leviedSoldiers`, which stays the band's own staffed row. `ArmyLearningState
   { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder, battlesPerSize }` is
