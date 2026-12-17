@@ -128,6 +128,14 @@ pub struct UnitState {
     /// Whether `station_band` is set (band id `0` is real). Appended last.
     #[serde(default)]
     pub has_station: bool,
+    /// The unit is gathering first: the hex (`muster_x`, `muster_y`) it marches to and waits at.
+    /// Appended last.
+    pub has_muster: bool,
+    pub muster_x: u32,
+    pub muster_y: u32,
+    /// Units of its muster group (same hex, same target) standing on the hex now, and the group's size.
+    pub muster_in: u32,
+    pub muster_of: u32,
 }
 
 /// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`
@@ -150,6 +158,28 @@ pub struct AttackWalkState {
     /// The sighted army's unit id, the one `unit_attack` takes.
     pub enemy_unit: u64,
     /// `0` = the unit stands on the army's hex.
+    pub turns: u32,
+}
+
+/// **One muster point of the viewer's people**: a hex it named to gather units at. Viewer-scoped;
+/// rides `ArmySection`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MusterPointState {
+    /// Faction-unique, never reused, never 0.
+    pub id: u32,
+    pub name: String,
+    pub x: u32,
+    pub y: u32,
+    /// Whether the send bar starts on this point.
+    pub is_default: bool,
+}
+
+/// **One walk from one of the viewer's units to one of its muster points**, in turns (`0` = the
+/// unit stands on the hex). Viewer-scoped; rides `ArmySection`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MusterWalkState {
+    pub unit: u64,
+    pub point: u32,
     pub turns: u32,
 }
 

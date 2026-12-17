@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use bevy::math::UVec2;
 use sim_runtime::{
-    ArmyLearningState, AttackWalkState, OccupationState, SightedArmyState, StationWalkState,
-    UnitItemState, UnitState,
+    ArmyLearningState, AttackWalkState, MusterPointState, MusterWalkState, OccupationState,
+    SightedArmyState, StationWalkState, UnitItemState, UnitState,
 };
 
 use crate::army::march::UnitSupply;
@@ -132,6 +132,15 @@ pub(crate) fn station_walk_states(
     rows
 }
 
+/// Whether a published unit row is one `unit_attack` can be sent for: a level-0 unit that holds
+/// soldiers and is in no battle.
+fn is_sender(unit: &UnitState) -> bool {
+    unit.level == 0
+        && unit.kind != kind_word(UnitKind::Root)
+        && unit.warriors > 0
+        && unit.battle == 0
+}
+
 /// **Every walk from one of the viewer's units to one army in sight now.** `units` are the viewer's own
 /// published rows, so a unit's tile is the one the map draws (its party's tile away, its walk's
 /// position walking, its station camp at home). A row per level-0 unit that holds soldiers and is in no
@@ -142,14 +151,8 @@ pub(crate) fn attack_walk_states(
     sighted: &[SightedArmyState],
     plan: &StationPlan,
 ) -> Vec<AttackWalkState> {
-    let sender = |unit: &&UnitState| {
-        unit.level == 0
-            && unit.kind != kind_word(UnitKind::Root)
-            && unit.warriors > 0
-            && unit.battle == 0
-    };
     let mut rows = Vec::new();
-    for unit in units.iter().filter(sender) {
+    for unit in units.iter().filter(|unit| is_sender(unit)) {
         let from = UVec2::new(unit.x, unit.y);
         for army in sighted.iter().filter(|army| army.in_sight) {
             rows.push(AttackWalkState {
@@ -327,7 +330,8 @@ pub(crate) fn unit_states(
     let rows = requested_rows(oob, &actuals, &stock, battle, equipment);
     let mut held = squad_weapons(oob, bands, &rows, person, tuning);
     held.extend(away_weapons.iter().map(|(unit, w)| (*unit, w.clone())));
-    oob.units
+    let mut states: Vec<UnitState> = oob
+        .units
         .values()
         .filter(|unit| unit.faction == viewer)
         .map(|unit| {
@@ -382,7 +386,7 @@ pub(crate) fn unit_states(
                 status: unit
                     .march
                     .as_ref()
-                    .map_or(HOME_STATUS, |march| march.phase.as_str())
+                    .map_or(HOME_STATUS, |march| march.status_word())
                     .to_string(),
                 target_band: unit
                     .march
@@ -433,9 +437,89 @@ pub(crate) fn unit_states(
                         .max(1)
                 }),
                 has_station: station.is_some(),
+                has_muster: unit
+                    .march
+                    .as_ref()
+                    .is_some_and(|march| march.muster.is_some()),
+                muster_x: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.muster)
+                    .map_or(0, |hex| hex.x),
+                muster_y: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.muster)
+                    .map_or(0, |hex| hex.y),
+                muster_in: 0,
+                muster_of: 0,
             }
         })
+        .collect();
+    fill_muster_counts(oob, &mut states);
+    states
+}
+
+/// **How many of its muster group stand on the hex, and how many it has**, for every unit gathering:
+/// read off the published rows, so the count is of the tiles the map draws.
+fn fill_muster_counts(oob: &OrderOfBattle, states: &mut [UnitState]) {
+    let at: BTreeMap<u64, (u32, u32)> = states.iter().map(|s| (s.id, (s.x, s.y))).collect();
+    for state in states.iter_mut().filter(|state| state.has_muster) {
+        let group = crate::army::muster::group_of(oob, UnitId(state.id));
+        state.muster_of = u32::try_from(group.len()).unwrap_or(u32::MAX);
+        state.muster_in = u32::try_from(
+            group
+                .iter()
+                .filter(|id| at.get(&id.0) == Some(&(state.muster_x, state.muster_y)))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+    }
+}
+
+/// **The viewer's muster points**, in id order, the default marked.
+pub(crate) fn muster_point_states(oob: &OrderOfBattle, viewer: FactionId) -> Vec<MusterPointState> {
+    let Some(book) = oob.muster.get(&viewer) else {
+        return Vec::new();
+    };
+    book.points
+        .iter()
+        .map(|point| MusterPointState {
+            id: point.id,
+            name: point.name.clone(),
+            x: point.tile.x,
+            y: point.tile.y,
+            is_default: book.is_default(point.id),
+        })
         .collect()
+}
+
+/// **Every walk from one of the viewer's units to one of its muster points**: a row per level-0 unit
+/// that holds soldiers and is in no battle (the units `attack_walk_states` times) by every point,
+/// from the unit's published tile, timed by the same `station_walk_turns`.
+pub(crate) fn muster_walk_states(
+    units: &[UnitState],
+    points: &[MusterPointState],
+    plan: &StationPlan,
+) -> Vec<MusterWalkState> {
+    let mut rows = Vec::new();
+    for unit in units.iter().filter(|unit| is_sender(unit)) {
+        let from = UVec2::new(unit.x, unit.y);
+        for point in points {
+            rows.push(MusterWalkState {
+                unit: unit.id,
+                point: point.id,
+                turns: crate::army::station_walk_turns(
+                    from,
+                    UVec2::new(point.x, point.y),
+                    plan.grid_width,
+                    plan.wrap,
+                    plan.tiles_per_turn,
+                ),
+            });
+        }
+    }
+    rows
 }
 
 /// **What the viewer's people has learned of unit sizes** and how far it is from the next.

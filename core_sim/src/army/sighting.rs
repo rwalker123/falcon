@@ -287,6 +287,15 @@ impl SightedArmies {
         self.by_people.get(&people)?.get(&unit)
     }
 
+    /// **Where `people` last had report of `unit`**: the live tile while it is in sight (or a recon
+    /// party follows it), else the tile it was last seen at, until the entry fades. `None` once the
+    /// army is no longer known. **The one function** a march toward "where the army was" asks:
+    /// reports that are delayed by distance or communications (#1051) change what it returns and
+    /// nothing that calls it.
+    pub fn last_reported_tile(&self, people: FactionId, unit: UnitId) -> Option<UVec2> {
+        self.entry(people, unit).map(|army| army.tile)
+    }
+
     /// Every army `people` has sighted or last seen, in unit-id order.
     pub fn of_people(&self, people: FactionId) -> impl Iterator<Item = (&UnitId, &SightedArmy)> {
         self.by_people.get(&people).into_iter().flatten()
@@ -569,7 +578,7 @@ pub fn advance_sightings(
                     oob.units
                         .get(&enemy.unit)
                         .and_then(|u| u.march.as_ref())
-                        .map_or(HOME_STATUS, |march| march.phase.as_str())
+                        .map_or(HOME_STATUS, |march| march.status_word())
                         .to_string()
                 },
                 prev_tile: sighted

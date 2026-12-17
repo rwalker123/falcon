@@ -6,8 +6,8 @@
 //! nothing hashes a snapshot per frame any more, and the header carries no hash.
 
 use crate::state::army::{
-    ArmyLearningState, AttackWalkState, OccupationState, SightedArmyState, StationWalkState,
-    UnitState,
+    ArmyLearningState, AttackWalkState, MusterPointState, MusterWalkState, OccupationState,
+    SightedArmyState, StationWalkState, UnitState,
 };
 use crate::state::battles::BattleState;
 use crate::state::campaign::{
@@ -373,6 +373,8 @@ pub struct WorldSnapshot {
     /// the army moves). Viewer-scoped. Rides `ArmySection`.
     #[serde(default)]
     pub attack_walks: Vec<AttackWalkState>,
+    pub muster_points: Vec<MusterPointState>,
+    pub muster_walks: Vec<MusterWalkState>,
     /// **What other peoples are known to think of the viewer's**, as last reported
     /// (`docs/plan_early_diplomacy.md` §2). Ordered by the other people's id. Rides
     /// `GoodwillSection`.
@@ -591,6 +593,8 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame.
     #[serde(default)]
     pub attack_walks: Option<Vec<AttackWalkState>>,
+    pub muster_points: Option<Vec<MusterPointState>>,
+    pub muster_walks: Option<Vec<MusterWalkState>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub goodwill: Option<Vec<GoodwillState>>,

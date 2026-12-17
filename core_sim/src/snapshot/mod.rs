@@ -41,9 +41,9 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    ArmyLearningState, AttackWalkState, BattleState, BorderOverrideState, OccupationState,
-    SightedArmyState, StandingLinkState, StationWalkState, TradeRecordState, TreatyState,
-    UnitState,
+    ArmyLearningState, AttackWalkState, BattleState, BorderOverrideState, MusterPointState,
+    MusterWalkState, OccupationState, SightedArmyState, StandingLinkState, StationWalkState,
+    TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -1207,6 +1207,8 @@ mod tests {
             army_learning: ArmyLearningState::default(),
             station_walks: Vec::new(),
             attack_walks: Vec::new(),
+            muster_points: Vec::new(),
+            muster_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1307,6 +1309,8 @@ mod tests {
             army_learning: ArmyLearningState::default(),
             station_walks: Vec::new(),
             attack_walks: Vec::new(),
+            muster_points: Vec::new(),
+            muster_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1402,6 +1406,8 @@ mod tests {
             army_learning: ArmyLearningState::default(),
             station_walks: Vec::new(),
             attack_walks: Vec::new(),
+            muster_points: Vec::new(),
+            muster_walks: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),

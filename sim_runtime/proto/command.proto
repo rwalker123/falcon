@@ -1028,7 +1028,7 @@ message WarriorSettingsCommand {
 message UnitOrderCommand {
   uint32 faction_id = 1;
   // "new", "resize", "disband", "rename", "orders", "request", "move", "station", "march", "attack", "recall",
-  // "victory" or "war_party".
+  // "victory", "war_party", "muster_add", "muster_rename", "muster_remove" or "muster_default".
   string action = 2;
   // war_party: the band whose militia gives the people. station: the band the unit is stationed at.
   uint64 band_id = 3;
@@ -1057,6 +1057,13 @@ message UnitOrderCommand {
   uint64 target_unit = 14;
   // war_party: the band it is sent against; `count` (optional) is the food turns asked.
   uint64 target_band = 15;
+  // march, attack: gather first at the hex (`muster_x`, `muster_y`) when `has_muster`. muster_add:
+  // the hex of the new point (`has_muster` set) and `name` its name.
+  bool has_muster = 16;
+  uint32 muster_x = 17;
+  uint32 muster_y = 18;
+  // muster_rename, muster_remove, muster_default: the point acted on (`0` = none, for default).
+  uint32 muster_id = 19;
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.

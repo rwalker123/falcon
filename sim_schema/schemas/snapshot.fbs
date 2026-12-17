@@ -7438,6 +7438,15 @@ table UnitState {
   walkTurnsLeft:uint = 0;
   // Appended: whether stationBand is set (band id 0 is a real band).
   hasStation:bool = false;
+  // Appended: the unit is gathering first (`muster=<x>,<y>` on its order): the hex it marches to and
+  // waits at until every unit of its group stands there. `hasMuster` false = no muster (hex 0,0 is real).
+  hasMuster:bool = false;
+  musterX:uint = 0;
+  musterY:uint = 0;
+  // Appended: units of this unit's muster group (same hex, same target) standing on the hex now, and
+  // the group's size. Both 0 with no muster.
+  musterIn:uint = 0;
+  musterOf:uint = 0;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after
@@ -7454,6 +7463,26 @@ table StationWalkState {
 table AttackWalkState {
   unit:ulong = 0;
   enemyUnit:ulong = 0;
+  turns:uint = 0;
+}
+
+// ONE MUSTER POINT of the viewer's people: a hex the player named to gather units at before they march
+// together. `id` is faction-unique and never reused; `isDefault` marks the one the send bar starts on.
+// Viewer-scoped: the viewer's own people's points only.
+table MusterPointState {
+  id:uint = 0;
+  name:string;
+  x:uint = 0;
+  y:uint = 0;
+  isDefault:bool = false;
+}
+
+// ONE WALK FROM ONE OF THE VIEWER'S SOLDIER-HOLDING UNITS TO ONE OF ITS MUSTER POINTS: the turns `unit`
+// (a level-0 unit not in a battle, from its published tile) takes to reach the point's hex, from the
+// one sim function (`army::station_walk_turns`). Viewer-scoped.
+table MusterWalkState {
+  unit:ulong = 0;
+  point:uint = 0;
   turns:uint = 0;
 }
 
@@ -7555,6 +7584,10 @@ table ArmySection {
   // Appended: the turns each of the viewer's soldier-holding units takes to reach each army in sight
   // now (an estimate: the army moves). Whole list.
   attackWalks:[AttackWalkState];
+  // Appended: the viewer's muster points (whole list) and the turns each of its soldier-holding
+  // units takes to reach each of them (whole list).
+  musterPoints:[MusterPointState];
+  musterWalks:[MusterWalkState];
 }
 
 // THE VIEWER'S PEOPLE'S LEARNING OF UNIT SIZES. `learnedLevel` is the biggest unit size it has learned

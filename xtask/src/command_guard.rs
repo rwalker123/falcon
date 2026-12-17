@@ -895,6 +895,11 @@ mod tests {
             "unit_march 0 4 71204",
             "unit_march 0 4 71204 food=6",
             "unit_attack 0 4 17",
+            "unit_attack 0 4 17 muster=3,4",
+            "muster_add 0 3 4 Ford camp",
+            "muster_rename 0 1 Ridge",
+            "muster_remove 0 1",
+            "muster_default 0 none",
             "unit_recall 0 4",
             "unit_victory 0 4 raze",
         ] {

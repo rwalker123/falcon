@@ -1011,6 +1011,43 @@ against `defense`. The sources are under "What history says about breaking".
 - **Not here:** a warhorse is often spent after one charge. A charge limited to once a battle, or one
   that tires the horse, is a later choice.
 
+## Decided: sending several units, and muster points (#987)
+
+- **Units are picked in the order of battle, never on a card.** Attack on a sighted army opens the
+  order of battle in attack mode, aimed at that army; Call for help opens it in help mode. In both,
+  every box that can go carries a tick square, and the player ticks as many as they like. One send
+  bar names the target, counts the soldiers ticked, gives their arrival and sends one order per unit.
+  Outside the two modes the chart selects one unit as it always has.
+- **Arrival is the server's figure.** Help mode reads the station-walk table; attack mode reads
+  `attack_walks`, the turns from each unit to each army in sight. Both are timed by one walk
+  function at the band walking pace. Against an army it is an estimate, since the army moves.
+- **Units sent from different places arrive on different turns, and the first fights alone** until
+  the rest join (a chaser joins the battle its target is in). A muster point is how the player
+  avoids that.
+
+### Muster points
+
+- **A muster point is a hex the player names**, kept in a list for the people and saved with the
+  game. The player adds one in the order of battle by picking a hex on the map and naming it, and
+  can rename it, delete it, or star one as the **default**.
+- **Optional, and off unless the player set it up.** The send bar's muster picker (attack mode and
+  March on…, not help mode) starts on the default point when there is one and on **None** when there
+  is not. Picking a point replaces the staggered-arrival warning with when all will be there.
+- **Gathering.** Each sent unit marches to the point and waits, *Mustering · 2 of 3 in*. When the
+  last arrives they set off together. Mustering happens only before the attack; units come home
+  separately.
+- **The order carries the hex, not the point.** Deleting or renaming a point does not change an
+  order already given.
+- **If the army leaves sight while they gather, they still gather.** That is the player's strategic
+  choice; recon on the army is how it stays known. Once mustered, the force heads for where the army
+  was **last reported** and takes up the chase when it sees it. Today the last report is the
+  last-seen position, or the live one while recon follows it. Reports that take time to arrive,
+  faster as communications improve, are #1051, and they change only what the report says.
+- **On the map**, a muster point is an outline just inside its hex edge in the player's colour, its
+  name on hover, shown while the order of battle is open or while units are heading there.
+- **The AI musters too.** A rival sending units from different camps at one target gathers them first
+  at its own camp nearest the target.
+
 ## Open questions
 
 These are feel, and are tried in the prototypes rather than settled on paper.

@@ -662,6 +662,48 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   counted. `BattleViewer` carries the `person` row, the tuning and the fauna config it reads.
 - Pinned by `tests/sighting.rs` and the `battle::strength` unit tests.
 
+### Muster points (`army/muster.rs`, #987)
+
+Design: `docs/plan_battles.md` -> "Muster points". A muster point is a named hex a people keeps on a list; an
+order carries the **hex**, never the point, so renaming or removing a point later changes no order in flight.
+
+- **State.** `OrderOfBattle.muster: BTreeMap<FactionId, MusterBook { last_id, points: [MusterPoint { id, name,
+  tile }], default: Option<id> }>` (saved; `SAVE_FORMAT_VERSION` 114). An id is faction-unique and never
+  reused (`last_id` only rises). No default means mustering is off.
+- **Verbs** (`UnitOrderAction::Muster*`, `UnitOrderCommand` fields 16-19 `has_muster` / `muster_x` / `muster_y` /
+  `muster_id`, filed under the people's root unit like any `unit_*` order): `muster_add <f> <x> <y> <name...>`,
+  `muster_rename <f> <id> <name...>`, `muster_remove <f> <id>` (removing the default clears it),
+  `muster_default <f> <id|none>`. The name is the rest of the line, trimmed. Refused: a blank name, a name past
+  `muster_name_max_chars`, an off-map hex, more than `muster_points_max` points, an unknown id, a people with no
+  army yet.
+- **The token.** `unit_march <f> <unit> <band> [food=<turns>] [muster=<x>,<y>]` and `unit_attack <f> <unit>
+  <enemy_unit> [muster=<x>,<y>]` take the tokens in any order; a repeat or unknown token is refused, and
+  `unit_attack` takes no `food=`. An off-map hex is refused. `launch_party` sizes the walk's food as camp to hex
+  plus hex to target.
+- **The group** (`muster::group_of`): units of one faction with the same muster hex **and** the same target, not
+  `Returning`. `UnitMarch.muster: Option<UVec2>` is the hex the unit still gathers at; its wire status word is
+  `mustering` (`UnitMarch::status_word`, derived: no new `MarchPhase`). A mustering unit stays `Marching`
+  (never `Arrived`, which would open camp battles) and steps to the hex, then waits on it.
+- **Release** (`war::release_musters`, a pre-pass at the top of `advance_war`): when every member of a group
+  stands on the hex, all drop the muster that turn and step off together. The last arrival therefore reaches
+  the hex on turn T and the whole group sets off on T+1; a group of one sets off the turn after it arrives.
+  Changing a unit's order (`retarget`, recall, `send_home`) takes it out of the group. Mustering applies only
+  before the attack: nothing re-musters after set-off.
+- **An army out of sight at set-off** (attack only): `UnitMarch.by_report` is set at release, and the unit
+  marches toward `SightedArmies::last_reported_tile(viewer, enemy_unit)` (the ONE function that answers "where
+  does this people think that army is"; #1051 will make it lag). When the army comes into sight the flag clears
+  and the chase is the ordinary one; reaching the reported tile with nothing in sight holds there (`arrived`).
+  `unit_attack` itself stays refused at command time for an army not in sight now.
+- **The wire** (append-only): `ArmySection.musterPoints: [MusterPointState { id, name, x, y, isDefault }]` (native
+  `muster_points`, `[{id,name,x,y,is_default}]`, the viewer's own list), `ArmySection.musterWalks:
+  [MusterWalkState { unit, point, turns }]` (native `muster_walks`, `[{unit,point,turns}]`: each of the viewer's
+  soldier-holding level-0 units x each point, `station_walk_turns` from the unit's published hex), and `UnitState`
+  `hasMuster`, `musterX`, `musterY`, `musterIn` (group members standing on the hex now), `musterOf` (group size);
+  native unit keys `has_muster`, `muster_x`, `muster_y`, `muster_in`, `muster_of`.
+- Pinned by `tests/sighting.rs` (the group waits and sets off together, an order change leaves the group, an
+  out-of-sight army, the four verbs and their refusals, the checkpoint and the wire) and the `army::muster` and
+  `sim_runtime::command_text` unit tests.
+
 ### Camp under attack (`war.rs`, `army/sighting.rs`, `battle/unit_battle.rs`)
 
 - **The standoff.** A march on a camp halts `war.standoff_radius` (1) hexes from it, phase `MarchPhase::AtGates { since_turn }`
@@ -815,4 +857,4 @@ frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 | File | Purpose |
 |------|---------|
 | `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
-| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |
+| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to), `muster_points_max` 12 (muster points a people may keep) and `muster_name_max_chars` 32 (the longest muster point name; both validated >= 1). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

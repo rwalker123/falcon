@@ -46,6 +46,10 @@ pub struct ArmyConfig {
     /// The ladder index a **city's** guard stops at (`3` = Battalion on `modern`), clamped to the
     /// ladder's last index.
     pub guard_cap_city: u8,
+    /// **The most muster points one people may keep** (`muster_add` past it is refused).
+    pub muster_points_max: u32,
+    /// **The longest a muster point's name may be**, in characters.
+    pub muster_name_max_chars: u32,
 }
 
 impl Default for ArmyConfig {
@@ -87,6 +91,12 @@ impl ArmyConfig {
             if word.trim().is_empty() {
                 return Err(format!("{name} must not be blank"));
             }
+        }
+        if self.muster_points_max == 0 {
+            return Err("muster_points_max must be at least 1".to_string());
+        }
+        if self.muster_name_max_chars == 0 {
+            return Err("muster_name_max_chars must be at least 1".to_string());
         }
         if self.battles_per_size == 0 {
             return Err("battles_per_size must be at least 1".to_string());
@@ -243,7 +253,7 @@ mod tests {
     /// A config document with `ladders` and the rest at their opening values, plus `extra`.
     fn document(ladders: &str, extra: &str) -> String {
         format!(
-            r#"{{"ladders":{ladders},"guard_word":"Guard","city_word":"City","war_party_word":"war party","battles_per_size":3,"guard_cap_tribe":2,"guard_cap_city":3{extra}}}"#
+            r#"{{"ladders":{ladders},"guard_word":"Guard","city_word":"City","war_party_word":"war party","battles_per_size":3,"guard_cap_tribe":2,"guard_cap_city":3,"muster_points_max":12,"muster_name_max_chars":32{extra}}}"#
         )
     }
 

@@ -155,6 +155,8 @@ impl WorldSnapshot {
             army_learning,
             station_walks,
             attack_walks,
+            muster_points,
+            muster_walks,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -309,6 +311,8 @@ impl WorldSnapshot {
         replace_if_some(&mut self.army_learning, army_learning);
         replace_if_some(&mut self.station_walks, station_walks);
         replace_if_some(&mut self.attack_walks, attack_walks);
+        replace_if_some(&mut self.muster_points, muster_points);
+        replace_if_some(&mut self.muster_walks, muster_walks);
         replace_if_some(&mut self.goodwill, goodwill);
         replace_if_some(&mut self.own_goodwill, own_goodwill);
         replace_if_some(&mut self.goodwill_cuts, goodwill_cuts);
@@ -641,6 +645,8 @@ mod tests {
         delta.army_learning = Some(crate::state::army::ArmyLearningState::default());
         delta.station_walks = Some(Vec::new());
         delta.attack_walks = Some(Vec::new());
+        delta.muster_points = Some(Vec::new());
+        delta.muster_walks = Some(Vec::new());
         delta.goodwill = Some(Vec::new());
         delta.own_goodwill = Some(Vec::new());
         delta.goodwill_cuts = Some(Default::default());

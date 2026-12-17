@@ -379,6 +379,8 @@ pub mod knowledge {
                 army_learning: Default::default(),
                 station_walks: Default::default(),
                 attack_walks: Default::default(),
+                muster_points: Default::default(),
+                muster_walks: Default::default(),
                 goodwill: Vec::new(),
                 own_goodwill: Vec::new(),
                 goodwill_cuts: Default::default(),
