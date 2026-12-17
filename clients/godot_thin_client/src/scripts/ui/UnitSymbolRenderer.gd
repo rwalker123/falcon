@@ -60,6 +60,9 @@ const SPEC_ENTITY := "entity"
 ## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
 ## the caption and the heading itself.
 const SPEC_DECK := "deck"
+## `false` draws the size mark BARE (plain text above the frame, no pill) -- the order of battle's treatment, on its dark
+## panel. Absent (or `true`) keeps the map's plated mark, whose pill is there for legibility over terrain (#984).
+const SPEC_PLATED := "plated"
 ## An own unit's Readiness tier (`ArmyTree.readiness_tier`, from the sim's `readiness`); absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
 const SPEC_READINESS := "readiness"
 const NO_READINESS := -1
@@ -186,6 +189,9 @@ const HEADING_INK := Color(0.95, 0.93, 0.85, 0.95)
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
 const LEVEL_GAP := 3.0
+## A BARE size mark (`SPEC_PLATED` false): its font size and its gap above the frame's top edge.
+const BARE_MARK_FONT_SIZE := 11
+const BARE_MARK_GAP := 2.0
 const TEXT_INK := Color(0.96, 0.94, 0.88, 1.0)
 const TEXT_SHADOW := Color(0.0, 0.0, 0.0, 0.7)
 const TEXT_SHADOW_OFFSET := Vector2(1.0, 1.0)
@@ -770,7 +776,10 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		if level != LEVEL_UNKNOWN and not bool(spec.get(SPEC_DECK, false)):
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
 			# The mark rides on the shared plate, clear of the out-of-supply dot that sits on the frame's top corner.
-			PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half)), mark)
+			if bool(spec.get(SPEC_PLATED, true)):
+				PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half)), mark)
+			else:
+				_draw_bare_mark(canvas, Vector2(at.x, frame_top - BARE_MARK_GAP), mark)
 		if not bool(spec.get(SPEC_DECK, false)):
 			_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)),
 				ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS))), tint)
@@ -788,6 +797,15 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 	var heading: Variant = spec.get(SPEC_HEADING, Vector2.ZERO)
 	if not bool(spec.get(SPEC_DECK, false)) and heading is Vector2 and (heading as Vector2) != Vector2.ZERO:
 		_draw_heading(canvas, at, half, heading as Vector2)
+
+## The size mark as plain text, centred on `anchor_bottom` (its baseline), in the order of battle's ink.
+static func _draw_bare_mark(canvas: CanvasItem, anchor_bottom: Vector2, mark: String) -> void:
+	var font: Font = ThemeDB.fallback_font
+	if font == null or mark == "":
+		return
+	var width := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, BARE_MARK_FONT_SIZE).x
+	canvas.draw_string(font, Vector2(anchor_bottom.x - width * 0.5, anchor_bottom.y), mark, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		BARE_MARK_FONT_SIZE, HudStyle.INK)
 
 ## The y the size mark's plate sits on (its bottom edge): above the frame and the out-of-supply dot on its corner.
 static func mark_bottom(spec: Dictionary, at: Vector2, half: float) -> float:

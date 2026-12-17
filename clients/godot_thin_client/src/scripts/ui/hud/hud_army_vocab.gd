@@ -570,7 +570,7 @@ const CHART_BOX_NODE_FORMAT := "Unit_%d"
 const CHART_GHOST_NAME := "GhostSlot"
 const CHART_FOLD_NAME := "Fold_%d"
 const BOX_WIDTH := 168.0
-const BOX_HEIGHT := 66.0
+const BOX_HEIGHT := 68.0
 ## A box in a battle carries a troop bar and a readout under its two lines: every box then stands this much taller.
 const BOX_BATTLE_EXTRA_HEIGHT := 44.0
 const BOX_GAP_X := 14.0
@@ -611,6 +611,8 @@ const BOX_PADDING_V := 7
 const SYMBOL_SIZE := Vector2(28.0, 30.0)
 const SYMBOL_HALF := 9.0
 const SYMBOL_CENTRE_Y := 17.0
+## Extra height above the symbol for its bare size mark, so the mark sits inside its box and clear of the top edge.
+const SYMBOL_BARE_MARK_ROOM := 2.0
 const BOX_DISC_SIZE := 20.0
 const BOX_ROW_GAP := 4
 const BOX_NAME_FONT_SIZE := 13

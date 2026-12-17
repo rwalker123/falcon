@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 96
+const EXPECTED_CHECKPOINTS := 98
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -498,6 +498,15 @@ func _assert_icon_layout(view: OrderOfBattleView) -> void:
 	var symbol := view.find_child(HudArmyVocab.FIGURE_SYMBOL_NAME, true, false) as Control
 	h._assert_hud("oob top bar: the learned figure's unit symbol is decoration (ignores the mouse)",
 		symbol != null and symbol.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+	var chart_symbols := view.find_children("*", "ArmySymbol", true, false)
+	var unplated := symbol is ArmySymbol and not bool((symbol as ArmySymbol).spec().get(UnitSymbolRenderer.SPEC_PLATED, true))
+	for node in chart_symbols:
+		unplated = unplated and not bool((node as ArmySymbol).spec().get(UnitSymbolRenderer.SPEC_PLATED, true))
+	h._assert_hud("oob symbols: the top bar's and every chart box's size mark is bare (%d symbols)" % chart_symbols.size(),
+		unplated and chart_symbols.size() > 1)
+	var map_spec := UnitSymbolRenderer.sighted_spec({"unit": 1, "x": 1, "y": 1, "level": 1, "side": "other"}, 0, 1)
+	h._assert_hud("map symbols keep the plated size mark (the pill is for legibility over terrain)",
+		bool(map_spec.get(UnitSymbolRenderer.SPEC_PLATED, true)) and not map_spec.is_empty())
 
 ## The text of every chip of one kind (`Chip` = a reason, `Warning` = an amber warning) under a Readiness block.
 func _chip_texts(root: Node, kind: String) -> Array:

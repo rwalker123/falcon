@@ -269,3 +269,10 @@ Harness: `chapters/war_party_pick.gd`.
 - **The stance slider is a split bar**: `HudStyle.apply_split_slider` fills the part left of the handle in INFO (defence)
   and the unfilled track in DANGER (attack), with the `defend` / `strike_hard` marks at its ends and the readout on the key's
   line. It is still the defence share 0..1, sent on `drag_ended`.
+- **The order of battle draws a unit symbol's size mark BARE; the map keeps the pill.** Every `ArmySymbol` (chart boxes, Army
+  tab rows, the top bar's learned-size figure) sets `UnitSymbolRenderer.SPEC_PLATED` false, so `draw_symbol` writes the
+  mark (`BARE_MARK_FONT_SIZE`) as plain `HudStyle.INK` text just above the frame, textbook NATO. On the dark panel the
+  frame's own near-black outline ink would vanish, so the bare mark takes the panel ink instead. The plate (`PlatedMark`) exists
+  for legibility over terrain (#984); the map's lone unit, deck and camp guard row never set the key (default plated).
+  `ArmySymbol` carries `SYMBOL_BARE_MARK_ROOM` extra height above the frame and `BOX_HEIGHT` grew to match, so the mark sits
+  inside the chart box rather than straddling its border.

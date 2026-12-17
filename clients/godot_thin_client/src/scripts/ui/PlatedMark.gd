@@ -1,7 +1,7 @@
 class_name PlatedMark
 extends RefCounted
 
-## **THE ONE PLATED SIZE MARK** every soldier mark on the map is drawn with: a camp's home-guard row (a readiness-filled shield
+## **THE ONE PLATED SIZE MARK** every soldier mark on the MAP is drawn with (the order of battle's `ArmySymbol`s draw theirs bare, `UnitSymbolRenderer.SPEC_PLATED`): a camp's home-guard row (a readiness-filled shield
 ## then the guard's size mark) and the size mark above a unit symbol (the mark alone). Both renderers call `draw_above`, so the
 ## two cannot drift apart.
 ##
