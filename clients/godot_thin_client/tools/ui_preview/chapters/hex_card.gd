@@ -8,7 +8,7 @@ extends RefCounted
 ## the game draws. Whether `MapView` BUILDS those rows from a live band is `map_preview`'s question
 ## (`map_work_trails_busy`); this chapter is what the card SAYS and how it looks.
 
-const EXPECTED_CHECKPOINTS := 27
+const EXPECTED_CHECKPOINTS := 30
 
 const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -35,6 +35,7 @@ func run(harness) -> void:
 	await _workings()
 	await _trade()
 	await _discovered()
+	await _no_forage()
 	h._hud.show_tooltip({})
 
 func _hex_rect() -> Rect2:
@@ -228,6 +229,40 @@ func _discovered() -> void:
 		and _rows_of(h._hud.hex_card.model(), V.ROW_KIND_WORK).is_empty())
 	h._assert_hud("hex card discovered: the remembered band is a dim line on its row",
 		text.contains("Goosefen"))
+
+## A plant patch on ground that is no gathering site (the TILE panel's `No forage`) is not forage, and the
+## card must not call it that. Asked as a PAIR with a deposit row on the same hex, so "no patch row" cannot
+## pass on a card that rendered nothing. The card's height is asked here too: this hex carries a tag row,
+## whose HFlowContainer reports its height only after its first sort, and a card sized before that sort
+## left its last bar hanging below the card when the card before it was the same height, so the
+## card is shown twice.
+func _no_forage() -> void:
+	var info := _base("Prairie Steppe", {
+		"visibility_state": "active", "temperature": 12.0,
+		"food_module": "", "food_module_label": "None",
+		"patch_carrying_capacity": 240.0, "patch_biomass": 240.0,
+		"deposits": [{"x": 41, "y": 17, "material": STONE_MATERIAL, "stock": 40.0, "capacity": 40.0, "regrowth_rate": 0.0}],
+	})
+	await _show(info, "hex_card_no_forage")
+	# The same card again, at another hex: a fresh build whose height matches the last one's, the case in
+	# which Godot does not re-grow a card sized before its tag row sorted.
+	var again := info.duplicate()
+	var moved := _hex_rect()
+	moved.position += Vector2(0.0, HEX_RADIUS * 2.0)
+	again[V.INFO_HEX_RECT] = moved
+	h._hud.show_tooltip(again)
+	await h._settle()
+	var model: Dictionary = h._hud.hex_card.model()
+	h._assert_hud("hex card no forage: a patch on ground that is no gathering site gets no row, and the card never says Forage",
+		_rows_of(model, V.ROW_KIND_PATCH).is_empty() and not h._hud.hex_card_text().contains(V.PATCH_NAME_FALLBACK))
+	h._assert_hud("hex card no forage: the deposit on the same hex still has its row",
+		_rows_of(model, V.ROW_KIND_WORKING).size() == 1)
+	var card: Control = h._hud.hex_card
+	var content: Control = card.get_child(0)
+	var card_bottom := card.get_global_rect().end.y
+	h._assert_hud("hex card fit: the card holds its whole content, its last bar inside the card (content %.1f, card %.1f)"
+		% [content.get_global_rect().end.y, card_bottom],
+		content.get_global_rect().end.y <= card_bottom + 0.5 and card.size.y >= card.get_combined_minimum_size().y - 0.5)
 
 ## The rendered width of the header's coordinates label (the last Label of the header row).
 func _coords_label_width() -> float:

@@ -33,7 +33,6 @@ const BODY_FONT_SIZE := 13
 const SUB_FONT_SIZE := 11
 const TAG_FONT_SIZE := 11
 const BORDER_ALPHA := 0.9
-const BG_ALPHA := 0.96
 
 ## A bar that draws a filled fraction of a track. Inner so the card stays one script.
 class ThinBar extends Control:
@@ -47,13 +46,20 @@ class ThinBar extends Control:
 
 var _model: Dictionary = {}
 var _box: VBoxContainer
+## The last `place` arguments, so the card can re-place itself once its content has laid out.
+var _placed := false
+var _place_hex_rect := Rect2()
+var _place_viewport := Vector2.ZERO
+var _place_avoid := Rect2()
+var _refit_queued := false
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = 100
 	visible = false
 	var style := HudStyle.card_stylebox()
-	style.bg_color.a = BG_ALPHA
+	# Opaque, like the battle cards: a translucent fill lets the map's markers show through the text.
+	style.bg_color = HudStyle.PANEL_SOLID
 	style.border_color.a = BORDER_ALPHA
 	style.shadow_size = 0
 	style.content_margin_left = MARGIN_H
@@ -66,6 +72,12 @@ func _init() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_theme_constant_override("separation", SECTION_GAP)
 	add_child(_box)
+	# The tag row is an HFlowContainer, which reports its height only after its first sort, at the end of
+	# the frame `show_model` built it in. Sized before that, the card is one tag row short. Godot grows a
+	# Control to a LARGER minimum only when the minimum CHANGES, so moving between two hexes whose cards
+	# are the same height left the short card standing with its last bar hanging off the bottom. So the
+	# card measures again once that sort has run (`place` queues it), and on any later minimum change.
+	minimum_size_changed.connect(_refit)
 
 ## Show `model` (a `HexCardRows.build` result).
 func show_model(model: Dictionary) -> void:
@@ -109,6 +121,20 @@ func model() -> Dictionary:
 ## Place beside `hex_rect` (viewport coordinates): right of it, flipped left near the edge, clamped on
 ## screen and clear of `avoid` (the work bar) when that is a real rect.
 func place(hex_rect: Rect2, viewport_size: Vector2, avoid: Rect2) -> void:
+	_placed = true
+	_place_hex_rect = hex_rect
+	_place_viewport = viewport_size
+	_place_avoid = avoid
+	if not _refit_queued:
+		_refit_queued = true
+		_refit_after_sort.call_deferred()
+	_place_now()
+
+## Size the card to its minimum and put it beside the stored hex. Queues nothing, so a refit can call it.
+func _place_now() -> void:
+	var hex_rect := _place_hex_rect
+	var viewport_size := _place_viewport
+	var avoid := _place_avoid
 	var card := get_combined_minimum_size()
 	size = card
 	var pos := Vector2(hex_rect.end.x + PLACE_GAP, hex_rect.get_center().y - card.y * 0.5)
@@ -119,6 +145,19 @@ func place(hex_rect: Rect2, viewport_size: Vector2, avoid: Rect2) -> void:
 	if avoid.size != Vector2.ZERO and Rect2(pos, card).intersects(avoid):
 		pos.y = maxf(avoid.position.y - PLACE_GAP - card.y, 0.0)
 	position = pos
+
+## The deferred re-measure `place` queues: it runs after the containers built this frame have sorted.
+func _refit_after_sort() -> void:
+	_refit_queued = false
+	_refit()
+
+func _refit() -> void:
+	if not visible:
+		return
+	if _placed:
+		_place_now()
+	else:
+		size = get_combined_minimum_size()
 
 func _header(model: Dictionary) -> Control:
 	var row := HBoxContainer.new()

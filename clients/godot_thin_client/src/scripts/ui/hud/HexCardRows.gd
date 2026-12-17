@@ -128,6 +128,10 @@ static func _patch_row(info: Dictionary, rows: Array) -> void:
 	var capacity := float(info.get("patch_carrying_capacity", 0.0))
 	if capacity <= 0.0:
 		return
+	# The TILE panel's own test for "can anyone work this ground": a plant patch on a hex that is no
+	# gathering site is not forage, and the card must not call it that while the panel says No forage.
+	if not DetailFormat.tile_is_workable(info):
+		return
 	var face := SecondaryMarkerRenderer.face_for_food_site({"module": String(info.get("food_module", "")),
 		"terrain_id": int(info.get("terrain_id", -1))})
 	var name := String(info.get("food_module_label", ""))
