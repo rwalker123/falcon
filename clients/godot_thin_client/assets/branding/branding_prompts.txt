@@ -1,0 +1,162 @@
+# Branding Generation Prompts: "Out of the Cradle"
+#
+# The branding twin of assets/icons/icon_prompts.txt, assets/portraits/portrait_prompts.txt and
+# assets/terrain/texture_prompts.txt. These prompts generate the game's own identity art: the
+# APP ICON and the TITLE-SCREEN BACKGROUND behind the landing menu.
+#
+# THE NAME. The game is "Out of the Cradle" (the codename was Shadow-Scale). It comes from
+# Konstantin Tsiolkovsky's line, written 1911–12: "A planet is the cradle of the mind, but one
+# cannot live in the cradle forever." The game runs from a band of ~30 foragers leaving its home
+# hearth to a civilization leaving the planet, and both pictures hold BOTH ends of that arc: an
+# Earth-bound beginning reaching toward one star.
+#
+# THE CONCEPTS these prompts paint were drawn first as sketches on a design canvas (icon concept
+# #2, "Hand to the star", and the "Title screen" board):
+#   https://claude.ai/artifact/4Et3Rm3fGwHVwKjdoKYjXn
+# The sketches settle composition and palette; the generated art replaces them.
+#
+# THE SHARED PALETTE, carried by both pictures so they read as one identity:
+#   night indigo  #0B0F1E – #18203B   (sky, icon ground)
+#   ochre         #D98E3A              (the hand, the fire, the accent)
+#   bone          #EDE3CF              (the star, starlight)
+#   dawn amber    #E7A35A              (the horizon glow)
+#
+# THE STYLE matches the rest of the game's art: painterly, muted, earthy, not photoreal, not a
+# flat vector, no text anywhere in the image. The title and menu are drawn by the game over
+# the background, never painted into it.
+#
+# These are written for gpt-image-2 (the tool the portraits used), which takes no negative
+# prompt, so every exclusion that matters is in the prompt itself. For a tool that does take
+# one, each section gives a negative prompt.
+
+# ============================================================================
+# app_icon  ->  assets/branding/app_icon.png  (1024x1024)
+# ============================================================================
+#
+# THE SUBJECT: a cave-wall hand stencil reaching up toward a single star. The handprint is
+# humanity's oldest signature ("we were here"); the star is the last frontier. The hand
+# REACHES, it does not touch: keep a clear gap between the fingertips and the star.
+#
+# DRAW IT AS A REAL STENCIL. Ancient hand stencils were made by blowing pigment AROUND a hand
+# pressed to the rock, leaving a soft spray halo with the hand as a crisp negative shape. That
+# is what makes the icon look made by people rather than like a clip-art palm. (The sketch drew
+# a filled palm with stroke fingers; that was the concept, not the drawing.)
+#
+# HOW IT IS SHOWN, which is what the prompt has to serve:
+#   - FULL-BLEED AND OPAQUE. Operating systems mask the square themselves (macOS rounds it,
+#     Windows and Linux show it square), so the image fills the whole square with no frame,
+#     no rounded corners and no transparency. No magenta key, no icon_key.py step.
+#   - JUDGE IT AT 32px AND 16px, NOT AT 1024. Taskbars and file lists show it tiny. The hand's
+#     outline and the star must survive; rock grain and spray speckle become noise. Downscale
+#     candidates side by side before choosing, as for the other icon families.
+#   - ONE HAND, LEFT OR RIGHT, FINGERS SPREAD and pointing up and slightly toward the star, the
+#     thumb clearly separate. Five digits, proportioned like a real adult hand.
+#
+# AFTER GENERATING:
+#   1. Crop square, the hand roughly centred and a little low, the star in the upper right
+#      with margin from the edge (macOS rounding eats the corners).
+#   2. Save 1024x1024 PNG as assets/branding/app_icon.png.
+#   3. Make the SMALL-SIZE version, assets/branding/app_icon_small.png (256x256), for the 16–64px
+#      slots: the full image goes dark and soft below 64px, the fingers merging and the star
+#      fading. Crop the 1024 source to the 720px square (190,40)–(910,760), which keeps the
+#      fingers, palm and star; raise brightness, contrast and colour saturation by x1.35, x1.35
+#      and x1.25 (Pillow ImageEnhance); resize to 256. At 32px the fingers stay apart and the
+#      star stays bright, and at 16px it still reads as a hand.
+#   4. Wiring is separate work: project.godot `config/icon` (today res://assets/icon.svg) and the
+#      export presets' macOS/Windows icons, with the small version in the small slots.
+#
+# THE SHIPPED ICON was generated with gpt-image-2 from the prompt below, the better of two
+# candidates when shrunk: its glow is tighter, so the fingers stay separate, and its star sits
+# nearer the hand, so the reach still reads at small sizes.
+#
+# THE ICON FILES: app_icon.ico (Windows) and app_icon.icns (macOS) each carry BOTH versions, the
+# small crop (app_icon_small.png) at 16-64px and the full image at 128px and up. The .icns is built
+# with Pillow resizes into an AppIcon.iconset (icon_16x16 ... icon_512x512@2x, any slot of 64px or
+# less from the small file) and `iconutil -c icns`. The macOS export preset and project.godot's
+# config/macos_native_icon point at it; config/windows_native_icon points at the .ico.
+
+app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spread, pointing upward and slightly to the right, rendered as a crisp clean hand-shaped silhouette of bare dark rock surrounded by a soft halo of sprayed ochre pigment (#D98E3A), exactly like ancient hand stencils made by blowing pigment around a hand pressed to stone. Above and to the upper right of the fingertips, separated by a clear gap of empty space, a single small bright four-pointed star in warm bone-white (#EDE3CF) with a faint soft glow, the hand reaching toward it but not touching. The rock surface is a deep night-indigo stone (#171B2E to #232A45) with subtle fine grain and gentle cool highlights, lit softly as if by distant firelight from below. Simple bold composition: the hand fills about half the frame, centred slightly low, the star in the upper right with comfortable margin from the edges. Painterly, muted, earthy, hand-made texture, not photorealistic, not a 3D render, not a flat vector logo. Full-bleed square image filling the entire frame edge to edge, no frame, no border, no rounded corners, no vignette, no text, no letters, no watermark. Five fingers with natural adult proportions and a clearly separate thumb. Square 1:1, must read clearly as a hand and a star when shrunk to a tiny app icon.
+
+# Negative prompt (Leonardo.ai / Stable Diffusion):
+#   text, letters, watermark, signature, frame, border, rounded corners, badge, app-icon bezel,
+#   vignette, multiple hands, extra fingers, missing fingers, arm, wrist jewellery, person, face,
+#   moon, planet, many stars, galaxy, constellation lines, photorealistic, 3d render, glossy,
+#   flat vector, neon, oversaturated
+
+# ============================================================================
+# splash_background  ->  assets/branding/splash_background.jpg  (3840x2160)
+# ============================================================================
+#
+# THE SUBJECT: night falling over a ridge at the edge of the known world. A band's small
+# campfire burns on the near ground with a few people sitting around it, seen as silhouettes.
+# Sparks rise from the fire, and above them a faint trail of light climbs across the sky to
+# ONE bright star in the upper right: the same star as the icon. The fire is the cradle; the
+# star is where the game ends.
+#
+# HOW IT IS SHOWN, which is what the prompt has to serve:
+#   - THE LEFT ~40% IS THE MENU'S. The landing menu (title, New Game, Map Selection, Load Game,
+#     Options, Manuals, Exit to Desktop) sits over the left side, so that area must be calm,
+#     dark and low in detail: open night sky above, dark ground below, nothing that competes
+#     with text. The fire, the people and the star all sit in the RIGHT 60%.
+#   - THE BOTTOM-RIGHT CORNER CARRIES THE QUOTE. Tsiolkovsky's line is drawn there in small
+#     italic text, over the dark foreground ground, so keep that corner dark and quiet too.
+#   - IT IS STRETCHED TO EVERY WINDOW SIZE, letterboxed or cropped at the edges. Keep the fire
+#     and the star well inside the frame so a crop of a few percent loses nothing.
+#   - NO TEXT IN THE IMAGE. The title and menu are the game's own, so they stay editable and
+#     translatable.
+#
+# AFTER GENERATING:
+#   1. Generate at 16:9 at the largest size the tool offers: Nano Banana gives 5440x3060
+#      natively. (gpt-image-2 tops out at 1536x1024, 3:2, which needs a crop and an upscale; an
+#      upscale smears the painterly detail at full screen, so prefer a native 16:9 model.)
+#   2. DOWNSCALE to 3840x2160 (4K UHD) and save as assets/branding/splash_background.jpg at JPEG
+#      quality 90. The painting is 8.8MB as a PNG at this size and 0.76MB as a JPEG with no
+#      visible difference; Godot imports either.
+#      Why that size: the image is stretched to the window, and Godot only ever shrinks it on
+#      common screens (1920x1080, 2560x1440, 3840x2160, a 2880x1800 Retina laptop), and
+#      shrinking stays sharp. Larger than 4K only costs download size.
+#      16:10 and ultrawide screens crop the sides or top, so nothing important goes within ~6% of
+#      an edge (the composition rules above already keep the fire and star inside).
+#   3. Wiring is separate work: the landing screen paints this behind the menu, and the menu
+#      text may need a darker left-edge veil if the image is brighter than planned.
+#
+# THE SHIPPED SPLASH was generated with Nano Banana (gemini-nano-banana-3) at 5440x3060, the
+# better of two candidates. Its spark trail curves from the fire to the star, which is the whole
+# concept; the other let the sparks dissolve into the Milky Way, leaving the star unconnected.
+# Its left side is quiet enough that the menu reads over it with the mockup's left-edge veil
+# (#05070F at 88% fading to clear by 60% of the width). The bottom-right corner is lit rock rather
+# than the dark ground the prompt asked for, so the quote there wants a soft text shadow.
+
+splash_background: A wide cinematic painterly landscape at nightfall seen from a low ridge in a wild prehistoric world. The sky shades from deep night indigo (#080B17) at the top through dusky violet to a warm amber dawn glow (#E7A35A) along a distant horizon of layered blue mountain silhouettes. A faint soft band of the Milky Way crosses the upper right sky, with scattered small stars. In the right half of the image, on the dark near ground, a small campfire burns with a warm ochre glow (#F4A64A) that lights the ground around it, and three or four people sit and stand around the fire as simple dark silhouettes wrapped in hide cloaks, small in the frame. Glowing sparks rise from the fire, and above them a faint dotted trail of light curves gracefully up and to the right across the sky, ending at one single bright four-pointed star (#FFF3DC) high in the upper right corner with a soft glow, brighter than every other star. The left 40 percent of the image is calm and dark with very little detail: open night sky above and deep shadowed ground below, leaving clear quiet space for text to be placed over it later. The bottom right corner is dark foreground ground. Muted earthy palette of indigo, ochre, umber and bone white, painterly brushwork, atmospheric, hopeful and quiet, not horror, not ominous, not photorealistic, not a 3D render. No text, no letters, no title, no logo, no watermark, no frame, no border. Wide 16:9 landscape composition.
+
+# Negative prompt (Leonardo.ai / Stable Diffusion):
+#   text, letters, title, logo, watermark, signature, frame, border, ui elements, buttons,
+#   moon, planets, spaceship, rocket, city, buildings, modern objects, metal, horror, monsters,
+#   skulls, blood, fog, mist wall, detailed faces, crowd, bright left side, busy left side,
+#   photorealistic, 3d render, neon, oversaturated, lens flare
+
+# ============================================================================================
+# splash_background_ultrawide.jpg — the same painting, extended left to 32:9
+# ============================================================================================
+# SHOWN WHEN the window is wider than 2:1 (LandingScreen.MAX_COVER_ASPECT). It is cover-scaled
+# and anchored RIGHT, so a 21:9 window crops its open left side and the star and fire stay in
+# frame. The 16:9 painting cover-cropped on a 32:9 monitor lost the star and the fire, and
+# fitting it to the height left a flat strip on the left that no fade could hide.
+#
+# HOW IT WAS MADE (an OUTPAINT of the shipped painting, not a fresh generation):
+#   1. Build an 8192x2048 canvas: the shipped 16:9 painting scaled to 2048 tall (3641 wide) on the
+#      right, flat mid grey (#808080) on the left.
+#   2. Nano Banana (gemini-nano-banana-3) at 8192x2048, the canvas as the image reference, prompt
+#      "outpaint" below. It kept the original half near-exact (mean difference about 2/255).
+#   3. Its first pass MIRRORED the original's tree line and mountains across the join. Fix: cut a
+#      2048x2048 window around the join, grey out the mirrored band, and re-run the "seam" prompt
+#      at 2048x2048, feathered back in over ~200px at each edge.
+#   4. Lay the untouched original back over the right half (200px feather), crop to 32:9, and
+#      downscale to 7680x2160 (two 4K heights side by side). Save as JPEG quality 90 (1.3MB).
+#   Total cost about 420 Leonardo credits (290 for the outpaint pair, 128 for the seam pair). A
+#   Leonardo Agent attempt that GENERATED a separate left half instead of outpainting gave a hard
+#   seam with a mismatched horizon; outpaint from the real pixels.
+
+ultrawide_outpaint: Edit the attached image. Its right part is a finished painting; its left part is a flat grey placeholder. Replace ONLY the grey area with a seamless continuation of the painting to the left, so the whole image reads as one wide panorama. Keep the painting on the right exactly as it is: same fire, same four people, same spark trail, same bright star, unchanged. The continuation: the same night sky, deep indigo, growing darker toward the left edge, with only a few faint scattered stars and no Milky Way; the same layered blue mountain silhouettes continuing along the SAME horizon line at the same height; the warm amber dawn glow along the horizon continues from the painting's left edge and fades out gradually toward the far left (no new bright glow); the same dark rocky ridge foreground continues and becomes darker and simpler toward the left edge. The new area is calm and low in detail: no people, no fire, no second bright star, no buildings, no text. Match the painterly brushwork, palette and lighting so there is no visible seam where the grey area meets the painting.
+
+ultrawide_seam: Edit the attached image. It is a strip of one wide landscape painting at nightfall. The vertical flat grey band in the middle is missing paint. Fill ONLY the grey band so the left and right sides join into one continuous painting. IMPORTANT: do not mirror, reflect or copy the shapes on either side; the band must not be symmetric with its neighbours. Paint it as quiet, simple terrain: the distant layered blue mountain range continues along the same horizon line with different, irregular peaks; the dusky violet-to-faint-amber sky continues smoothly with no new bright spot; the foreground is a dark open plain with a few low rocks and sparse dry grass, no tree clusters. Keep everything outside the grey band exactly unchanged. Same painterly brushwork, palette and lighting, no visible edges.

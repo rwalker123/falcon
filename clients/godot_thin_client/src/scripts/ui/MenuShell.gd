@@ -59,6 +59,9 @@ signal apply_theme_requested
 ## (`.claude/rules/core_sim/world-handoff.md`). This file sends `save_game` / `delete_save` itself —
 ## those change a file and no world — but it never sends `load_game`.
 signal load_requested(slot: String)
+## The open pane changed (`PANE_NONE` = none: the landing's title state). Owners that paint around
+## the shell (the landing's quote) follow it rather than reading shell state.
+signal pane_changed(pane_id: String)
 ## A scenario row loaded from the same Load pane. `path` is exactly what the server listed (a public one
 ## is `public:<file>.json`) and `scenario_name` is its display name, carried so the loading overlay can
 ## say which scenario is coming. The handoff is the owner's, as it is for `load_requested`.
@@ -112,6 +115,8 @@ const PRESETS := [
 
 ## The two pane ids the saves builder serves, matched on rather than compared to literals at the
 ## three call sites that re-open or rebuild them.
+## No pane open: the landing opens like this, rail over the painting.
+const PANE_NONE := ""
 const PANE_LOAD := "load"
 const PANE_SAVE := "save"
 ## The Manuals pane's id: a document list and reader built by `ManualsPane`.
@@ -304,9 +309,11 @@ const SEED_NOTE_TOO_LARGE_FORMAT := "The largest seed is %s."
 
 # ---- font sizes ----
 const TITLE_SIZE_LANDING := 44
+## The wordmark's serif: the title's own face in every theme, so it is not a HudStyle palette value.
+const TITLE_FONT := preload("res://assets/fonts/fraunces/Fraunces.ttf")
+const TITLE_FONT_WEIGHT := 600
+const TITLE_WEIGHT_AXIS := "wght"
 const TITLE_SIZE_PAUSE := 26
-const SUBTITLE_SIZE := 13
-const CAMPAIGN_SIZE := 12
 const PANE_TITLE_SIZE := 16
 const EYEBROW_SIZE := 11
 const BODY_SIZE := 14
@@ -383,7 +390,7 @@ var _title_label: Label
 var _nav_box: VBoxContainer
 
 # selection state (shared across setup/map_selection panes, like the prototype)
-var _active_pane := PANE_NEW_GAME
+var _active_pane := PANE_NONE
 var _selected_preset := "earthlike"
 var _selected_size := MapSizes.DEFAULT_KEY
 var _seed_edit: LineEdit
@@ -450,7 +457,9 @@ var _server_unreachable := false
 ## The setup pane's primary action, held so the reachability latch can lock and unlock it. Rebuilt and
 ## re-nulled with the pane, exactly like the rival row's nodes.
 var _begin_button: Button = null
-## The re-ask clock, running only while `_server_unreachable` and only while the setup pane is up.
+## The re-ask clock. Landing mode: runs while `_server_unreachable` or the handed-in notice is
+## `NOTICE_NO_SERVER`, on ANY pane (the landing opens on none). Pause mode: only while the setup
+## pane is up and the latch holds.
 var _capacity_retry: Timer = null
 
 ## **THE RAIL NOTICE'S TEXT AND NODES** (`set_notice`). Held rather than passed straight to a label
@@ -486,6 +495,10 @@ var _save_name_caret := SAVE_NAME_CARET_AT_END
 var _delete_armed_slot := ""
 ## The last finished op, as a line under the actions row: `{"text": String, "ok": bool}`, or `{}`.
 var _last_op_note := {}
+
+
+func active_pane() -> String:
+	return _active_pane
 
 
 func set_mode(value: String) -> void:
@@ -565,22 +578,14 @@ func _build_rail() -> void:
 	_rail.add_child(wordmark)
 
 	_title_label = Label.new()
-	_title_label.text = "Shadow & Scale"
+	_title_label.text = "Out of the Cradle"
+	var title_font := FontVariation.new()
+	title_font.base_font = TITLE_FONT
+	title_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag(TITLE_WEIGHT_AXIS): TITLE_FONT_WEIGHT}
+	_title_label.add_theme_font_override("font", title_font)
 	_title_label.add_theme_color_override("font_color", TITLE_COLOR)
 	_title_label.add_theme_font_size_override("font_size", TITLE_SIZE_LANDING)
 	wordmark.add_child(_title_label)
-
-	var subtitle := Label.new()
-	subtitle.text = "TRAIL  SOVEREIGNS"
-	subtitle.add_theme_color_override("font_color", HudStyle.INK_FAINT)
-	subtitle.add_theme_font_size_override("font_size", SUBTITLE_SIZE)
-	wordmark.add_child(subtitle)
-
-	var campaign := Label.new()
-	campaign.text = "Nomadic strategy saga"
-	campaign.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	campaign.add_theme_font_size_override("font_size", CAMPAIGN_SIZE)
-	wordmark.add_child(campaign)
 
 	# **THE NOTICE SITS ON THE RAIL, ABOVE THE NAV IT POINTS AT.** It is built once with the rail and
 	# not with a pane: the thing it reports (a run that could not start) is a fact about the SESSION,
@@ -607,12 +612,6 @@ func _build_rail() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rail.add_child(spacer)
 
-	var footer := Label.new()
-	footer.text = "Shadow & Scale — thin client"
-	footer.add_theme_color_override("font_color", HudStyle.INK_FAINT)
-	footer.add_theme_font_size_override("font_size", HINT_SIZE)
-	_rail.add_child(footer)
-
 
 # ---- mode application -------------------------------------------------------
 func _apply_mode() -> void:
@@ -629,7 +628,7 @@ func _apply_mode() -> void:
 		_shell.add_theme_stylebox_override("panel", HudStyle.empty_stylebox())
 		_pane_panel.add_theme_stylebox_override("panel", _card_stylebox())
 	if not _pane_visible_in_mode(_active_pane):
-		_active_pane = "resume" if is_pause else PANE_NEW_GAME
+		_active_pane = "resume" if is_pause else PANE_NONE
 	_apply_shell_layout()
 	_rebuild_nav()
 	_apply_notice()
@@ -800,6 +799,9 @@ func _show_pane(pane_id: String) -> void:
 	# field). `queue_free` releases focus only when the node actually leaves the tree at the end of
 	# the frame, so the release is made HERE, before the rebuild — see `release_text_focus`.
 	release_text_focus()
+	# No pane = no card: the painting shows through beside the rail. Pause always has a pane.
+	_pane_panel.visible = pane_id != PANE_NONE
+	pane_changed.emit(pane_id)
 	# The rival rows are rebuilt with the pane they live in; a reference to the outgoing ones would have
 	# `_refresh_rivals_row` writing into a freed node on the next answer.
 	_rivals_box = null
@@ -1635,6 +1637,7 @@ func set_notice(text: String) -> void:
 	_notice_text = text
 	if _built:
 		_apply_notice()
+		_refresh_capacity_retry()
 
 
 func _apply_notice() -> void:
@@ -1673,9 +1676,11 @@ func set_faction_capacity(seam: FactionCapacity) -> void:
 	# latch is read from it now rather than only on the next answer.
 	_note_server_reachability()
 	_apply_notice()
-	# The setup pane is the LANDING SCREEN'S OPENING PANE — it is up before the owner has finished
-	# standing its seams up, so the first ask is made here rather than only from `_activate_item`.
-	if _built and _active_pane == PANE_NEW_GAME:
+	# The setup pane can be up before the owner has finished standing its seams up (a harness
+	# or a re-injection), so the first ask is made here as well as from `_activate_item`.
+	# The landing opens on NO pane, so in landing mode the first ask goes out whatever pane is open:
+	# the rail notice (and its retry clock) must work on the title screen too.
+	if _built and (_active_pane == PANE_NEW_GAME or mode == LANDING):
 		_request_faction_capacity()
 
 
@@ -1720,9 +1725,13 @@ func _note_server_reachability() -> void:
 		return
 	if _faction_capacity.state == FactionCapacity.STATE_FAILED:
 		_server_unreachable = _faction_capacity.server_is_unreachable()
-	elif _faction_capacity.state != FactionCapacity.STATE_PENDING:
+	elif _faction_capacity.state == FactionCapacity.STATE_READY:
 		_server_unreachable = false
 	if _server_unreachable:
+		return
+	# IDLE and PENDING are no evidence either way (nothing has been asked, or the ask is in flight),
+	# so a handed-in notice survives injection and stays until a server actually answers.
+	if _faction_capacity.state in [FactionCapacity.STATE_IDLE, FactionCapacity.STATE_PENDING]:
 		return
 	# **A SERVER THAT ANSWERED HAS RETRACTED "cannot connect", whoever put it on screen.** The line a
 	# failed session left behind (`set_notice`) says the same thing as this shell's own, so it goes
@@ -1745,23 +1754,30 @@ func _refresh_begin_enabled() -> void:
 	_begin_button.disabled = _server_unreachable or _seed_problem() != ""
 
 
-## Run the re-ask clock exactly while it can do something: the setup pane is the pane, and the screen
-## believes nothing is listening. Stopped in every other state, so a healthy screen and every other
-## pane are as quiet as they were before this existed.
+## Run the re-ask clock exactly while it can do something: the screen believes nothing is listening.
+## In landing mode that holds on any pane (including none — the title screen), and a handed-in
+## `NOTICE_NO_SERVER` counts as believing it; in pause mode only the setup pane runs it. Stopped in
+## every other state, so a healthy screen is as quiet as it was before this existed.
 func _refresh_capacity_retry() -> void:
 	if _capacity_retry == null or not is_instance_valid(_capacity_retry):
 		return
-	var wanted := _server_unreachable and _active_pane == PANE_NEW_GAME
+	var wanted := _retry_wanted()
 	if wanted and _capacity_retry.is_stopped():
 		_capacity_retry.start()
 	elif not wanted and not _capacity_retry.is_stopped():
 		_capacity_retry.stop()
 
 
+func _retry_wanted() -> bool:
+	if mode == LANDING:
+		return _server_unreachable or _notice_text == NOTICE_NO_SERVER
+	return _server_unreachable and _active_pane == PANE_NEW_GAME
+
+
 ## One re-ask per tick. `FactionCapacity.retry` is a no-op unless the seam is FAILED, so a tick that
 ## lands while the previous ask is still in flight costs nothing and no ask is ever doubled.
 func _on_capacity_retry_timeout() -> void:
-	if _faction_capacity == null or not _server_unreachable or _active_pane != PANE_NEW_GAME:
+	if _faction_capacity == null or not _retry_wanted():
 		return
 	_faction_capacity.retry()
 

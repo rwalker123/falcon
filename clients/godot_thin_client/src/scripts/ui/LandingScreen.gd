@@ -21,6 +21,48 @@ extends Control
 ## warm. A scene may hold the NODE; the palette holds its colour.
 @onready var _ground: ColorRect = $Ground
 
+## ---- THE TITLE PAINTING'S OWN COLOURS --------------------------------------------------------------
+## These belong to the PAINTING (its veil and the quote lit by its rock), not to the HUD palette, so
+## they are deliberately not `HudStyle` and do not change with the theme. `HudStyle` stays the palette
+## authority for every themed surface; the backdrop is art and keeps its own ink.
+const SPLASH_TEXTURE := preload("res://assets/branding/splash_background.jpg")
+## The same painting outpainted to 32:9 for ultrawide windows: the original scene is its right half,
+## extended leftward with open land and sky, so the star and the fire stay at the right edge.
+const SPLASH_ULTRAWIDE_TEXTURE := preload("res://assets/branding/splash_background_ultrawide.jpg")
+const VEIL_COLOR := Color("05070F")
+const VEIL_ALPHA_EDGE := 0.88
+const VEIL_ALPHA_MID := 0.35
+const VEIL_ALPHA_CLEAR := 0.0
+## Where along the width the veil reaches MID and then CLEAR (fractions of the screen width).
+const VEIL_OFFSET_MID := 0.42
+const VEIL_OFFSET_CLEAR := 0.60
+## Past this window aspect (width/height) the 16:9 painting would cover-crop away the star and the
+## fire, so the ultrawide painting is shown instead.
+const MAX_COVER_ASPECT := 2.0
+const QUOTE_COLOR := Color("EADFC9")
+const QUOTE_CREDIT_COLOR := Color("B9AE9A")
+const QUOTE_SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.6)
+const QUOTE_SHADOW_OFFSET := Vector2i(0, 2)
+const QUOTE_SHADOW_OUTLINE := 4
+## Serif faces for the painting's text (the title face's sibling; not themed, like the colours above).
+const QUOTE_FONT := preload("res://assets/fonts/fraunces/Fraunces-Italic.ttf")
+const QUOTE_FONT_WEIGHT := 400
+const QUOTE_WEIGHT_AXIS := "wght"
+## Extra pixels between the credit line's glyphs.
+const CREDIT_SPACING := 1
+const QUOTE_SIZE := 19
+const QUOTE_CREDIT_SIZE := 13
+const QUOTE_MAX_WIDTH := 460.0
+const QUOTE_INSET_RIGHT := 72.0
+const QUOTE_INSET_BOTTOM := 56.0
+const QUOTE_GAP := 10
+const QUOTE_TEXT := "“A planet is the cradle of the mind, but one cannot live in the cradle forever.”"
+const QUOTE_CREDIT_TEXT := "KONSTANTIN TSIOLKOVSKY, 1911"
+
+## Bottom-right quote; shown only while the shell has no pane open (the title state).
+var _quote_box: VBoxContainer = null
+var _painting: TextureRect = null
+
 var _command_client: CommandClient = null
 var _save_slots: SaveSlots = null
 var _scenario_listing: ScenarioListing = null
@@ -30,17 +72,122 @@ var _world_status: WorldStatusPoll = null
 
 
 func _ready() -> void:
+	# The ground stays UNDER the painting as its fallback: a missing/failed texture then shows the
+	# palette's backdrop instead of a bare clear colour.
 	_ground.color = HudStyle.GROUND
+	_build_backdrop()
+	resized.connect(_layout_backdrop)
+	_layout_backdrop()
 	_shell.mode = MenuShell.LANDING
 	_shell.new_game_requested.connect(_on_new_game_requested)
 	_shell.exit_requested.connect(_on_exit_requested)
 	_shell.apply_theme_requested.connect(_on_apply_theme_requested)
 	_shell.load_requested.connect(_on_load_requested)
+	_shell.pane_changed.connect(_on_pane_changed)
+	_on_pane_changed(_shell.active_pane())
 	_shell.scenario_load_requested.connect(_on_scenario_load_requested)
 	_show_pending_notice()
 	_setup_query_seams()
 	# Load the narrator's model while the player is in the menu (process-wide, a no-op under harnesses).
 	_warm_narrator.call_deferred()
+
+
+## Painting, veil and quote, back to front, all between `Ground` and `MenuShell`.
+func _build_backdrop() -> void:
+	var painting := TextureRect.new()
+	painting.texture = SPLASH_TEXTURE
+	painting.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	painting.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_painting = painting
+	add_child(painting)
+
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, VEIL_OFFSET_MID, VEIL_OFFSET_CLEAR])
+	gradient.colors = PackedColorArray([
+		Color(VEIL_COLOR, VEIL_ALPHA_EDGE),
+		Color(VEIL_COLOR, VEIL_ALPHA_MID),
+		Color(VEIL_COLOR, VEIL_ALPHA_CLEAR),
+	])
+	var veil_texture := GradientTexture2D.new()
+	veil_texture.gradient = gradient
+	veil_texture.fill_from = Vector2(0.0, 0.0)
+	veil_texture.fill_to = Vector2(1.0, 0.0)
+	var veil := TextureRect.new()
+	veil.texture = veil_texture
+	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	veil.stretch_mode = TextureRect.STRETCH_SCALE
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(veil)
+
+	_quote_box = VBoxContainer.new()
+	_quote_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quote_box.add_theme_constant_override("separation", QUOTE_GAP)
+	_quote_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_quote_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_quote_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_quote_box.offset_right = -QUOTE_INSET_RIGHT
+	_quote_box.offset_bottom = -QUOTE_INSET_BOTTOM
+	_quote_box.offset_left = -(QUOTE_INSET_RIGHT + QUOTE_MAX_WIDTH)
+	_quote_box.offset_top = -QUOTE_INSET_BOTTOM
+	var quote_font := FontVariation.new()
+	quote_font.base_font = QUOTE_FONT
+	quote_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag(QUOTE_WEIGHT_AXIS): QUOTE_FONT_WEIGHT}
+	var credit_font := FontVariation.new()
+	credit_font.spacing_glyph = CREDIT_SPACING
+	_quote_box.add_child(_quote_label(QUOTE_TEXT, QUOTE_SIZE, QUOTE_COLOR, quote_font))
+	_quote_box.add_child(_quote_label(QUOTE_CREDIT_TEXT, QUOTE_CREDIT_SIZE, QUOTE_CREDIT_COLOR, credit_font))
+	add_child(_quote_box)
+
+	# Everything above must sit BEHIND the menu: after Ground, before MenuShell.
+	move_child(painting, _ground.get_index() + 1)
+	move_child(veil, painting.get_index() + 1)
+	move_child(_quote_box, veil.get_index() + 1)
+
+
+## Up to `MAX_COVER_ASPECT` the 16:9 painting covers the window, centred. Wider, the ultrawide painting
+## covers it ANCHORED RIGHT, so whatever is cropped comes off its open left side and never the star or
+## the fire. Runs on every resize; the quote stays bottom-right in both.
+func _layout_backdrop() -> void:
+	if _painting == null or size.y <= 0.0:
+		return
+	if size.x / size.y <= MAX_COVER_ASPECT:
+		_painting.texture = SPLASH_TEXTURE
+		_painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_painting.position = Vector2.ZERO
+		_painting.size = size
+		return
+	_painting.texture = SPLASH_ULTRAWIDE_TEXTURE
+	var texture_size := SPLASH_ULTRAWIDE_TEXTURE.get_size()
+	var cover := maxf(size.x / texture_size.x, size.y / texture_size.y)
+	var drawn := texture_size * cover
+	_painting.stretch_mode = TextureRect.STRETCH_SCALE
+	_painting.position = Vector2(size.x - drawn.x, (size.y - drawn.y) * 0.5)
+	_painting.size = drawn
+
+
+func _quote_label(text: String, font_size: int, color: Color, font: Font) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_shadow_color", QUOTE_SHADOW_COLOR)
+	label.add_theme_constant_override("shadow_offset_x", QUOTE_SHADOW_OFFSET.x)
+	label.add_theme_constant_override("shadow_offset_y", QUOTE_SHADOW_OFFSET.y)
+	label.add_theme_constant_override("shadow_outline_size", QUOTE_SHADOW_OUTLINE)
+	return label
+
+
+## The quote is the title state's: it would collide with an open pane's card, so it hides while
+## any pane is up and returns when the shell is back to none.
+func _on_pane_changed(pane_id: String) -> void:
+	if _quote_box != null:
+		_quote_box.visible = pane_id == MenuShell.PANE_NONE
 
 
 func _warm_narrator() -> void:
@@ -81,8 +228,9 @@ func _setup_query_seams() -> void:
 	_shell.set_scenario_listing(_scenario_listing)
 	_faction_capacity = FactionCapacity.new()
 	_faction_capacity.set_sender(_send_query)
-	# Injection is what puts the first ask in flight — the setup pane is already up by now, and its
-	# rival control has nothing to offer until this answers.
+	# Injection is what puts the first ask in flight in landing mode, whatever pane is open (the
+	# landing opens on none): the rail's "cannot connect" notice and its retry clock depend on it,
+	# and the setup pane's rival control has nothing to offer until this answers.
 	_shell.set_faction_capacity(_faction_capacity)
 	_world_status = WorldStatusPoll.new()
 	_world_status.attach_any = GameLaunch.attach_world_env_set()

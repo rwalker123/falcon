@@ -126,9 +126,13 @@ states a number and never invents a range or a kind it cannot honour.
   (`_note_server_reachability`). A refusal whose sentence is a DIFFERENT fact — a seat held by another
   player — is left standing, since a reachable server does not make it untrue.
 - **An unreachable server heals itself, on a clock.** `RIVALS_RETRY_SECONDS` (3 s) re-asks while the
-  latch holds AND the setup pane is up, and nothing else runs it. A blocking state has to clear
-  without the player finding the one control that re-asks; a refused TCP connect on localhost returns
-  immediately, so the interval is the whole cost. Re-entering the pane still retries, as the saves
+  latch holds OR the handed-in notice is `NOTICE_NO_SERVER`, on ANY pane in landing mode (pause mode:
+  latch AND setup pane up). The landing opens on no pane, so the first ask goes out when the seam is
+  injected (`set_faction_capacity`) and the notice has to heal on the title screen too; an answer with
+  no pane open still raises or retracts the notice and never opens or rebuilds a pane. An IDLE or
+  PENDING seam is no evidence either way, so injection alone never retracts a handed-in notice. A
+  blocking state has to clear without the player finding the one control that re-asks; a refused TCP
+  connect on localhost returns immediately, so the interval is the whole cost. Re-entering the pane still retries, as the saves
   panes' "Try again" does, and a rebuild still never does — that would spin the socket once per redraw.
 - **The summary keeps `none asked for`**, distinct from the explicit `none`, because the REQUEST is
   different even though both worlds end up with no rivals.

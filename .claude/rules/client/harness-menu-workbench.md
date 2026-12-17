@@ -200,6 +200,21 @@ in landing mode (`menu_manuals_list.png`), the reader on a real chapter with a t
 (`menu_manuals_reader_design.png`). It asserts the Escape ladder — consumed in the reader, not consumed
 on the list. Rationale in `.claude/rules/client/manuals-viewer.md`.
 
+
+**`menu_landing_title.png` is the title state, rendered through the REAL `LandingScreen` scene** (the
+painting, veil and quote only exist there, not on a bare `MenuShell`): no pane open, rail over the
+painting, quote bottom-right. It is asserted that opening a pane hides the quote and `PANE_NONE` brings
+it back. The landing opens on no pane, so every other landing frame opens its pane explicitly
+(`menu_landing.png` opens New Game). Legibility over the veil is judged from the frame.
+
+**`menu_landing_title_32x9.png` / `_21x9.png` are the wide-mode title** (`ULTRAWIDE_SHAPES`): past
+`LandingScreen.MAX_COVER_ASPECT` (2:1) the screen swaps to `splash_background_ultrawide.jpg`, an
+outpainted 32:9 copy of the painting, cover-scaled and anchored RIGHT so any crop comes off its open
+left side, never the star or the fire. The quote stays bottom-right. Each shape asserts which painting
+is up, and the return to 16:9 asserts the swap back. The harness window cannot exceed 1500×900, so the
+shapes are made by SHRINKING THE HEIGHT: the 32:9 frame is 422px tall, too short for the rail and the
+quote together, so their overlap there is the squashed window, not the layout.
+
 ## `tools/workbench_preview.gd` / `.tscn`
 
 Dev-only preview harness for the **Workbench**, the designer surface

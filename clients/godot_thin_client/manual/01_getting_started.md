@@ -1,10 +1,12 @@
 # Getting Started
 
-*Shadow & Scale — Trail Sovereigns.* You lead a people of foragers across unequal land. Nothing is handed to you: what the land gives is what you get, and everything your people come to know, they learn by doing.
+*Out of the Cradle.* You lead a people of foragers across unequal land. Nothing is handed to you: what the land gives is what you get, and everything your people come to know, they learn by doing.
 
 This manual describes the game **as it plays in this build**. The game is in active development, so some systems are young and some chapters will grow. Press **Esc** at any time and open **Manuals** to come back here.
 
 ## The main menu
+
+The menu opens over the title painting, and each item opens its pane beside the menu.
 
 | Item | What it does |
 |---|---|
