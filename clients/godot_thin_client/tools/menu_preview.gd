@@ -294,6 +294,7 @@ func _ready() -> void:
 	await _save("menu_options_theme_pending_landing")
 
 	await _run_saves_states()
+	await _run_title_reachability_states()
 	await _run_new_game_states()
 	# APPENDED LAST so no earlier frame moves (`.claude/rules/client/harness-menu-workbench.md`).
 	await _run_manuals_states()
@@ -337,6 +338,51 @@ func _run_landing_title_state() -> void:
 	if not quote.visible:
 		_fail("title state: the quote did not return when the pane closed")
 	landing.queue_free()
+	await _settle()
+
+
+## **THE TITLE SCREEN HEALS ITSELF.** The landing opens on NO pane, so the capacity ask, the rail
+## notice and the retry clock must all work with none open. No PNG: the claims are on the nodes.
+func _run_title_reachability_states() -> void:
+	var title_shell: MenuShell = MENU_SHELL.instantiate()
+	title_shell.mode = MenuShell.LANDING
+	_root.add_child(title_shell)
+	await _settle()
+	var seam := FactionCapacity.new()
+	seam.set_sender(_send)
+	title_shell.set_notice(MenuShell.NOTICE_NO_SERVER)
+	title_shell.set_faction_capacity(seam)
+	if title_shell.active_pane() != MenuShell.PANE_NONE:
+		_fail("title reachability: the shell opened pane '%s'" % title_shell.active_pane())
+	if seam.state != FactionCapacity.STATE_PENDING:
+		_fail("title reachability: injection put no ask in flight with no pane open (%s)" % seam.state)
+	if title_shell._capacity_retry.is_stopped():
+		_fail("title reachability: a handed-in no-server notice left the retry clock stopped")
+	seam.deliver([{"request_id": _last_request_id, "ok": false, "error": FactionCapacity.ERROR_TRANSPORT}])
+	await _settle()
+	if not title_shell._notice_panel.visible:
+		_fail("title reachability: a transport failure raised no notice with no pane open")
+	if title_shell._notice_label.text != MenuShell.NOTICE_NO_SERVER:
+		_fail("title reachability: the notice reads '%s'" % title_shell._notice_label.text)
+	if title_shell.active_pane() != MenuShell.PANE_NONE:
+		_fail("title reachability: a failed answer opened pane '%s'" % title_shell.active_pane())
+	if title_shell._capacity_retry.is_stopped():
+		_fail("title reachability: an unreachable server left the title screen's clock stopped")
+	seam.retry()
+	seam.deliver([{
+		"request_id": _last_request_id,
+		"ok": true,
+		"kind": FactionCapacity.KIND_CAPACITY,
+		"archetypes": _archetype_rows(GRID_TINY),
+	}])
+	await _settle()
+	if title_shell._notice_panel.visible:
+		_fail("title reachability: a server answer left the notice up (%s)" % title_shell._notice_label.text)
+	if title_shell.active_pane() != MenuShell.PANE_NONE:
+		_fail("title reachability: an answer opened pane '%s'" % title_shell.active_pane())
+	if not title_shell._capacity_retry.is_stopped():
+		_fail("title reachability: the clock kept running after a server answered")
+	title_shell.queue_free()
 	await _settle()
 
 

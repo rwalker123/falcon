@@ -15,6 +15,8 @@ config/description="Out of the Cradle — a turn-based strategy game"
 run/main_scene="res://src/ui/LandingScreen.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://assets/branding/app_icon.png"
+config/macos_native_icon="res://assets/branding/app_icon.icns"
+config/windows_native_icon="res://assets/branding/app_icon.ico"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.043, 0.067, 0.078, 1)
 

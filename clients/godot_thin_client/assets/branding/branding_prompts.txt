@@ -68,6 +68,12 @@
 # THE SHIPPED ICON was generated with gpt-image-2 from the prompt below, the better of two
 # candidates when shrunk: its glow is tighter, so the fingers stay separate, and its star sits
 # nearer the hand, so the reach still reads at small sizes.
+#
+# THE ICON FILES: app_icon.ico (Windows) and app_icon.icns (macOS) each carry BOTH versions, the
+# small crop (app_icon_small.png) at 16-64px and the full image at 128px and up. The .icns is built
+# with Pillow resizes into an AppIcon.iconset (icon_16x16 ... icon_512x512@2x, any slot of 64px or
+# less from the small file) and `iconutil -c icns`. The macOS export preset and project.godot's
+# config/macos_native_icon point at it; config/windows_native_icon points at the .ico.
 
 app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spread, pointing upward and slightly to the right, rendered as a crisp clean hand-shaped silhouette of bare dark rock surrounded by a soft halo of sprayed ochre pigment (#D98E3A), exactly like ancient hand stencils made by blowing pigment around a hand pressed to stone. Above and to the upper right of the fingertips, separated by a clear gap of empty space, a single small bright four-pointed star in warm bone-white (#EDE3CF) with a faint soft glow, the hand reaching toward it but not touching. The rock surface is a deep night-indigo stone (#171B2E to #232A45) with subtle fine grain and gentle cool highlights, lit softly as if by distant firelight from below. Simple bold composition: the hand fills about half the frame, centred slightly low, the star in the upper right with comfortable margin from the edges. Painterly, muted, earthy, hand-made texture, not photorealistic, not a 3D render, not a flat vector logo. Full-bleed square image filling the entire frame edge to edge, no frame, no border, no rounded corners, no vignette, no text, no letters, no watermark. Five fingers with natural adult proportions and a clearly separate thumb. Square 1:1, must read clearly as a hand and a star when shrunk to a tiny app icon.
 

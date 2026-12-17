@@ -223,8 +223,9 @@ func _setup_query_seams() -> void:
 	_shell.set_save_slots(_save_slots)
 	_faction_capacity = FactionCapacity.new()
 	_faction_capacity.set_sender(_send_query)
-	# Injection is what puts the first ask in flight — the setup pane is already up by now, and its
-	# rival control has nothing to offer until this answers.
+	# Injection is what puts the first ask in flight in landing mode, whatever pane is open (the
+	# landing opens on none): the rail's "cannot connect" notice and its retry clock depend on it,
+	# and the setup pane's rival control has nothing to offer until this answers.
 	_shell.set_faction_capacity(_faction_capacity)
 	_world_status = WorldStatusPoll.new()
 	_world_status.attach_any = GameLaunch.attach_world_env_set()

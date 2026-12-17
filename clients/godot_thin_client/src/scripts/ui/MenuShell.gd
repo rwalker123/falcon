@@ -434,7 +434,9 @@ var _server_unreachable := false
 ## The setup pane's primary action, held so the reachability latch can lock and unlock it. Rebuilt and
 ## re-nulled with the pane, exactly like the rival row's nodes.
 var _begin_button: Button = null
-## The re-ask clock, running only while `_server_unreachable` and only while the setup pane is up.
+## The re-ask clock. Landing mode: runs while `_server_unreachable` or the handed-in notice is
+## `NOTICE_NO_SERVER`, on ANY pane (the landing opens on none). Pause mode: only while the setup
+## pane is up and the latch holds.
 var _capacity_retry: Timer = null
 
 ## **THE RAIL NOTICE'S TEXT AND NODES** (`set_notice`). Held rather than passed straight to a label
@@ -1502,6 +1504,7 @@ func set_notice(text: String) -> void:
 	_notice_text = text
 	if _built:
 		_apply_notice()
+		_refresh_capacity_retry()
 
 
 func _apply_notice() -> void:
@@ -1542,7 +1545,9 @@ func set_faction_capacity(seam: FactionCapacity) -> void:
 	_apply_notice()
 	# The setup pane can be up before the owner has finished standing its seams up (a harness
 	# or a re-injection), so the first ask is made here as well as from `_activate_item`.
-	if _built and _active_pane == PANE_NEW_GAME:
+	# The landing opens on NO pane, so in landing mode the first ask goes out whatever pane is open:
+	# the rail notice (and its retry clock) must work on the title screen too.
+	if _built and (_active_pane == PANE_NEW_GAME or mode == LANDING):
 		_request_faction_capacity()
 
 
@@ -1587,9 +1592,13 @@ func _note_server_reachability() -> void:
 		return
 	if _faction_capacity.state == FactionCapacity.STATE_FAILED:
 		_server_unreachable = _faction_capacity.server_is_unreachable()
-	elif _faction_capacity.state != FactionCapacity.STATE_PENDING:
+	elif _faction_capacity.state == FactionCapacity.STATE_READY:
 		_server_unreachable = false
 	if _server_unreachable:
+		return
+	# IDLE and PENDING are no evidence either way (nothing has been asked, or the ask is in flight),
+	# so a handed-in notice survives injection and stays until a server actually answers.
+	if _faction_capacity.state in [FactionCapacity.STATE_IDLE, FactionCapacity.STATE_PENDING]:
 		return
 	# **A SERVER THAT ANSWERED HAS RETRACTED "cannot connect", whoever put it on screen.** The line a
 	# failed session left behind (`set_notice`) says the same thing as this shell's own, so it goes
@@ -1612,23 +1621,30 @@ func _refresh_begin_enabled() -> void:
 	_begin_button.disabled = _server_unreachable or _seed_problem() != ""
 
 
-## Run the re-ask clock exactly while it can do something: the setup pane is the pane, and the screen
-## believes nothing is listening. Stopped in every other state, so a healthy screen and every other
-## pane are as quiet as they were before this existed.
+## Run the re-ask clock exactly while it can do something: the screen believes nothing is listening.
+## In landing mode that holds on any pane (including none — the title screen), and a handed-in
+## `NOTICE_NO_SERVER` counts as believing it; in pause mode only the setup pane runs it. Stopped in
+## every other state, so a healthy screen is as quiet as it was before this existed.
 func _refresh_capacity_retry() -> void:
 	if _capacity_retry == null or not is_instance_valid(_capacity_retry):
 		return
-	var wanted := _server_unreachable and _active_pane == PANE_NEW_GAME
+	var wanted := _retry_wanted()
 	if wanted and _capacity_retry.is_stopped():
 		_capacity_retry.start()
 	elif not wanted and not _capacity_retry.is_stopped():
 		_capacity_retry.stop()
 
 
+func _retry_wanted() -> bool:
+	if mode == LANDING:
+		return _server_unreachable or _notice_text == NOTICE_NO_SERVER
+	return _server_unreachable and _active_pane == PANE_NEW_GAME
+
+
 ## One re-ask per tick. `FactionCapacity.retry` is a no-op unless the seam is FAILED, so a tick that
 ## lands while the previous ask is still in flight costs nothing and no ask is ever doubled.
 func _on_capacity_retry_timeout() -> void:
-	if _faction_capacity == null or not _server_unreachable or _active_pane != PANE_NEW_GAME:
+	if _faction_capacity == null or not _retry_wanted():
 		return
 	_faction_capacity.retry()
 
