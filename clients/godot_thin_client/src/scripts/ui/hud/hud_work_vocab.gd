@@ -540,7 +540,7 @@ const BAND_UNFIT_KEY := "unfit_to_fight"
 const BAND_UNABLE_KEY := "unable_to_work"
 const WOUNDS_ROW_NODE := "WoundsRow"
 const WOUNDS_ROW_FORMAT := "%d wounded · %d unfit to fight · %d unable to work"
-const WOUNDS_ROW_TOOLTIP := "Wounded: out of work and the fight while they heal\nSome never fight again\nA few never work again\nThey stay in the band and still eat"
+const WOUNDS_ROW_TOOLTIP := "Wounded: out of work and the fight while they heal.\nSome never fight again.\nA few never work again.\nThey stay in the band and still eat."
 const HEART_TOOLTIP_FORMAT := "⚠ Cut off · breaks away at %.2f grievance\nFix: visit with a band · scout home"
 
 const FOOD_CHART_COMPACT_HEIGHT := 42.0
