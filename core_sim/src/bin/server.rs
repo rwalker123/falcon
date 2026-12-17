@@ -737,8 +737,11 @@ fn main() {
             // builds a trial candidate and drops it, so the live app, `world_active`, `world_epoch`,
             // the sink and the command log are not even passed in.
             Command::ListScenarios { request_id, reply } => {
-                let answer =
-                    handle_list_scenarios(Path::new(SCENARIO_BASE_DIR), &scenario_export_dir());
+                let answer = handle_list_scenarios(
+                    Path::new(SCENARIO_BASE_DIR),
+                    &scenario_export_dir(),
+                    core_sim::scenario::public_scenarios(),
+                );
                 answer_scenario_op(&reply, request_id, answer);
                 continue;
             }
@@ -3088,6 +3091,23 @@ fn build_scenario_candidate(
     })?
 }
 
+/// **The text a `load_scenario` path names.** A `public:<file>` path is answered from the built-in
+/// `public` table and never touches the disk; anything else is read from the file system. A name the
+/// table lacks, or a file that cannot be read, is a refusal at
+/// [`core_sim::scenario::FILE_REFUSAL_PATH`].
+fn load_scenario_text(
+    public: &[core_sim::scenario::PublicScenario],
+    path: &str,
+) -> Result<String, core_sim::scenario::ScenarioRefusal> {
+    use core_sim::scenario::{resolve_public_scenario, ScenarioRefusal, FILE_REFUSAL_PATH};
+    if let Some(built_in) = resolve_public_scenario(public, path) {
+        return built_in.map(str::to_string);
+    }
+    std::fs::read_to_string(path).map_err(|err| {
+        ScenarioRefusal::new(FILE_REFUSAL_PATH, format!("cannot read '{path}': {err}"))
+    })
+}
+
 /// **Build a world from a scenario file, or refuse it and leave everything as it was.**
 ///
 /// The candidate world ([`build_scenario_candidate`]) is built WITHOUT touching the live one: no
@@ -3104,18 +3124,9 @@ fn handle_load_scenario(
     path: &str,
     snapshot_server_flat: &Arc<SnapshotServer>,
 ) -> sim_runtime::ScenarioOpReply {
-    use core_sim::scenario::{ScenarioRefusal, FILE_REFUSAL_PATH};
-    let text = match std::fs::read_to_string(path) {
+    let text = match load_scenario_text(core_sim::scenario::public_scenarios(), path) {
         Ok(text) => text,
-        Err(err) => {
-            return scenario_refused(
-                path,
-                vec![ScenarioRefusal::new(
-                    FILE_REFUSAL_PATH,
-                    format!("cannot read '{path}': {err}"),
-                )],
-            );
-        }
+        Err(refusal) => return scenario_refused(path, vec![refusal]),
     };
     // Dropped on a refusal: the previous world, or the idle server, was never touched.
     let (mut candidate, applied) = match build_scenario_candidate(app, path, &text, "load_scenario")
@@ -3257,18 +3268,50 @@ fn handle_export_scenario(
 }
 
 /// **`list_scenarios`**: the fixture directory's `*.json` files, then the export directory's, and
-/// the scenario file's schema. An export directory that is missing adds nothing.
-fn handle_list_scenarios(base: &Path, export_dir: &Path) -> sim_runtime::ScenarioOpReply {
+/// the scenario file's schema. An export directory that is missing adds nothing. `listings` is what
+/// the Load Game menu shows: the `public` (built-in) scenarios first in table order, then the same
+/// entries as `files` in the same order. `files` and `schema` stay the editor's, so a public
+/// scenario (not editable) appears only in `listings`.
+fn handle_list_scenarios(
+    base: &Path,
+    export_dir: &Path,
+    public: &[core_sim::scenario::PublicScenario],
+) -> sim_runtime::ScenarioOpReply {
+    use core_sim::scenario::{public_scenario_path, scenario_file_stem, scenario_label};
     let mut files = core_sim::scenario::list_scenario_files(base);
     for exported in core_sim::scenario::list_export_files(base, export_dir) {
         if !files.contains(&exported) {
             files.push(exported);
         }
     }
+    let mut listings: Vec<sim_runtime::ScenarioListing> = public
+        .iter()
+        .map(|(file_name, text)| {
+            let (name, note) = scenario_label(text, &scenario_file_stem(file_name));
+            sim_runtime::ScenarioListing {
+                path: public_scenario_path(file_name),
+                name,
+                note,
+                public: true,
+            }
+        })
+        .collect();
+    listings.extend(files.iter().map(|file| {
+        // An unreadable file is still listed, under its stem: loading it reports why.
+        let text = std::fs::read_to_string(base.join(file)).unwrap_or_default();
+        let (name, note) = scenario_label(&text, &scenario_file_stem(file));
+        sim_runtime::ScenarioListing {
+            path: file.clone(),
+            name,
+            note,
+            public: false,
+        }
+    }));
     sim_runtime::ScenarioOpReply {
         ok: true,
         files,
         schema: core_sim::scenario::scenario_schema().to_string(),
+        listings,
         ..Default::default()
     }
 }
@@ -9819,6 +9862,8 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::ArmyClosing => "Army closing",
         CommandEventKind::ArmyAtGates => "Army at the gates",
         CommandEventKind::ScoutsSighted => "Recon sighted",
+        CommandEventKind::PredatorSighted => "Predator sighted",
+        CommandEventKind::PredatorClosing => "Predator closing",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -12406,7 +12451,7 @@ mod tests {
         std::fs::write(dir.join("a.json"), " {\"a\":2}").expect("write");
         std::fs::write(dir.join("notes.txt"), "no").expect("write");
 
-        let listed = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR));
+        let listed = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR), &[]);
         assert!(listed.ok);
         assert_eq!(
             listed.files,
@@ -12433,6 +12478,61 @@ mod tests {
         assert!(missing.refusals[0].starts_with("<file>: cannot read"));
     }
 
+    /// **A `public:` path is answered from the built-in table, never the disk.** A hit returns the
+    /// table's text, an unknown name is a refusal at `<file>`, and a non-`public:` path falls through
+    /// to a disk read.
+    #[test]
+    fn a_public_path_loads_from_the_built_in_table_only() {
+        let table: &[core_sim::scenario::PublicScenario] = &[("fx.json", "{\"name\": \"Fx\"}")];
+        assert_eq!(
+            load_scenario_text(table, "public:fx.json").expect("hit"),
+            "{\"name\": \"Fx\"}"
+        );
+        let miss = load_scenario_text(table, "public:nope.json").expect_err("miss");
+        assert_eq!(miss.to_string(), "<file>: no built-in scenario 'nope.json'");
+        let disk = load_scenario_text(table, "core_sim/scenarios/definitely_gone.json")
+            .expect_err("a plain path reads the disk");
+        assert!(disk.to_string().starts_with("<file>: cannot read"));
+    }
+
+    /// **The menu's listing: public entries first, then the dev entries in `files` order**, each
+    /// labelled from the file's `name`/`note`, a file that will not parse listed under its stem, and
+    /// the dev folder's non-recursive listing never including `public/`.
+    #[test]
+    fn listings_put_public_first_then_dev_in_files_order() {
+        let base = scenario_base("listings");
+        let dir = base.join(core_sim::scenario::SCENARIO_DIR);
+        std::fs::write(dir.join("b.json"), "{\"name\": \"Bee\", \"note\": \"hi\"}").expect("write");
+        std::fs::write(dir.join("a.json"), "not json at all").expect("write");
+        std::fs::create_dir_all(dir.join("public")).expect("public dir");
+        std::fs::write(dir.join("public").join("p.json"), "{}").expect("write");
+        let table: &[core_sim::scenario::PublicScenario] =
+            &[("z.json", "{\"name\": \"Zed\", \"note\": \"shipped\"}")];
+
+        let listed = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR), table);
+        assert_eq!(
+            listed.files,
+            vec![
+                "core_sim/scenarios/a.json".to_string(),
+                "core_sim/scenarios/b.json".to_string()
+            ],
+            "the editor's list is unchanged and leaves public/ out"
+        );
+        let rows: Vec<(&str, &str, &str, bool)> = listed
+            .listings
+            .iter()
+            .map(|l| (l.path.as_str(), l.name.as_str(), l.note.as_str(), l.public))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("public:z.json", "Zed", "shipped", true),
+                ("core_sim/scenarios/a.json", "a", "", false),
+                ("core_sim/scenarios/b.json", "Bee", "hi", false),
+            ]
+        );
+    }
+
     /// **An export opens in the editor, and only saves as a fixture.** The list is the fixtures,
     /// then the export directory's files; a read takes a `.json` directly in either directory and
     /// still refuses everything else; a missing export directory is just no entries; a write
@@ -12443,7 +12543,7 @@ mod tests {
         app.insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
         let base = scenario_base("exports");
 
-        let before = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR));
+        let before = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR), &[]);
         assert!(before.ok, "a missing export directory is not an error");
         assert!(before.files.is_empty());
 
@@ -12455,7 +12555,7 @@ mod tests {
         std::fs::write(exports.join("a_export.json"), "{\"a\":3}").expect("write");
         std::fs::write(exports.join("notes.txt"), "no").expect("write");
 
-        let listed = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR));
+        let listed = handle_list_scenarios(&base, std::path::Path::new(EXPORT_DIR), &[]);
         assert_eq!(
             listed.files,
             vec![

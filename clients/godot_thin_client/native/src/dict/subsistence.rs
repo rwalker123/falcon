@@ -576,6 +576,9 @@ pub(crate) fn herds_to_array(
         // otherwise collide with the "biting now" zero. Read the bool first; the countdown is
         // meaningless without it, exactly as `owner` is without `has_owner`.
         let _ = dict.insert("has_neglect_grace", herd.hasNeglectGrace());
+        // The sim's own verdict on whether the shortfall advances the countdown (a sub-animal
+        // shortfall does not); the client's under-kept alert gates on this, never on a threshold.
+        let _ = dict.insert("upkeep_neglected", herd.upkeepNeglected());
         let _ = dict.insert(
             "neglect_grace_remaining",
             i64::from(herd.neglectGraceRemaining()),
@@ -1227,6 +1230,8 @@ pub(crate) fn forage_patches_to_array(
         // NEXT, the plant web unwinding newest-first (a Field's meter goes before the tended ground
         // under it).
         let _ = dict.insert("has_neglect_grace", patch.hasNeglectGrace());
+        // The sim's own verdict on whether the shortfall advances the countdown; see the herd row.
+        let _ = dict.insert("upkeep_neglected", patch.upkeepNeglected());
         let _ = dict.insert(
             "neglect_grace_remaining",
             i64::from(patch.neglectGraceRemaining()),

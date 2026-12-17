@@ -707,7 +707,7 @@ credit        = practice / lesson_costs["storage"]                             /
   people rotting half of theirs. This is the lesson's version of "learning must not scale with hands".
 - **Capped at one full turn of practice per band per turn.** Rot of `storage_lesson_rot_turns` turns
   of need (1.0) is a full turn. More rot does not teach faster: a mammoth expiring whole is one bad
-  turn, not a year of practice. That makes the lesson the ladder's ~20 turns at full rate, the same
+  turn, not a year of practice. That makes the lesson the ladder's ~40 turns at full rate, the same
   as `cultivation` and `herding`, which open the rung-2 step on their branches as `storage` opens the
   drying rack.
 - **Kept food teaches too, at `storage_kept_weight` (0.25) of rot's pace.** `kept` is the food the
@@ -734,7 +734,7 @@ credit        = practice / lesson_costs["storage"]                             /
   that lost it may have had no excess at all.
 - **A band is the source.** Each band credits its own larder once per turn, as each worked source
   credits a rung lesson once per turn.
-- **Priced and checked like every other lesson.** `lesson_costs.storage` (20) is required by
+- **Priced and checked like every other lesson.** `lesson_costs.storage` (40) is required by
   `validate_lesson_cost_coverage` beside the rung and craft names. `storage` is also a contact tag in
   `start_profile_knowledge_tags.json`, so a people can learn it from a tied people who knows it. No
   start profile grants it.
@@ -1743,7 +1743,7 @@ turn; the Telling's `settlement.city_reached` beat tells the climb in the narrat
 **The granary is the store branch's third rung** (`food_stores:granary`, order 3, requires
 `storage_pit`, verb `store`, unlock `granaries`, build `work_cost` 120, `max_builders` 4, upkeep 1.0
 per `source_load` with the pit's meter decay and grace, `partial_credit: on_completion`). Practising
-the pit teaches `granaries` (`storage_pit.earns_knowledge`; `lesson_costs.granaries` 20; discovery id
+the pit teaches `granaries` (`storage_pit.earns_knowledge`; `lesson_costs.granaries` 80; discovery id
 2026 in `start_profile_knowledge_tags.json`). `demographics_config.json`: `keeping.fixed_stores` gains
 `food_stores:granary` capacity **2000** (the pit's 400) and `keeping.preservation` gains
 `food_stores:granary` dry **240** (the pit's 120); `KeepingConfig::store_spec` picks the highest rung

@@ -644,7 +644,14 @@ Passing a floor this branch does not have would be inventing a number nobody cho
 ⛔ **It takes no worker count**, for exactly the reason `knowledge_accrual` refuses one: practice is
 earned by *a turn the thing is used*, never by hands, or a faction would learn roadbuilding faster by
 parking people on the road. `knowledge.learn_rate` and `lesson_costs["roadbuilding"]` / `["paving"]`
-are the dials, and **13e tunes them** — the pass adds no lever of its own.
+are the dials — the pass adds no lever of its own.
+
+**The two road lessons are priced in TILE-TURNS** (issue #556): their row price times five, the
+reference connection length — `roadbuilding` **200** (40 × 5), `paving` **400** (80 × 5). A food lesson
+is paid one practice unit per worked site per turn; a connection pays one per tile, and every
+connection pays its own. Priced at the plain 40, one six-tile trail a split had just walked taught
+`roadbuilding` in 7 turns. At 200 one five-tile connection learns it at a worked site's pace (40
+turns), a six-tile one in 34, and two six-tile ones in 17.
 
 ## The build — `grade` and `pave` are TILE commands raised by a build crew
 
@@ -1283,7 +1290,8 @@ payoff filter); the no-regression half (a pair inside `reach_tiles` with no road
 and the knowledge chain end to end — `roadbuilding` rising from `0` over a standing trail and
 **stopping dead** when one tile drops to a `path`, length as the multiplier (a 6-tile connection is
 worth twice a 3-tile one), the weakest tile picking the lesson (all-dirt teaches `paving`, one trail
-tile in it teaches `roadbuilding`), a run of paths teaching nothing, and the `grade` gate opening —
+tile in it teaches `roadbuilding`), a run of paths teaching nothing, the exact lesson turn (one
+six-tile connection unknown after 33 turns and known at 34; two of them known at 17), and the `grade` gate opening —
 asserted through the very `knows(..)` expression the command's refusal reads.
 
 `core_sim/tests/route_sight.rs` and `core_sim/tests/route_wire.rs` both drive **whole turns** through

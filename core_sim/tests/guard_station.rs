@@ -458,6 +458,14 @@ fn a_battle_at_the_station_camp_fields_the_stationed_soldiers() {
             30.0,
             core_sim::shipped::root_standing(core_sim::shipped::animal()),
         ));
+    // The pack has set off for the station camp (Predators Phase 4): only a set-off pack fights.
+    rig.app
+        .world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .last_mut()
+        .expect("the pack was just placed")
+        .raid_target = Some(kin_band);
     run_turn(&mut rig.app);
     let battles = rig.app.world.resource::<Battles>();
     let battle = battles
@@ -617,6 +625,14 @@ fn a_mixed_garrison_battle_trains_both_origin_bands() {
             30.0,
             core_sim::shipped::root_standing(core_sim::shipped::animal()),
         ));
+    // The pack has set off for the station camp (Predators Phase 4): only a set-off pack fights.
+    rig.app
+        .world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .last_mut()
+        .expect("the pack was just placed")
+        .raid_target = Some(kin);
     run_turn(&mut rig.app);
     let oob = rig.app.world.resource::<OrderOfBattle>();
     assert_eq!(
@@ -682,6 +698,14 @@ fn only_the_squad_that_fought_earns_the_home_bands_skill() {
             30.0,
             core_sim::shipped::root_standing(core_sim::shipped::animal()),
         ));
+    // The pack has set off for the station camp (Predators Phase 4): only a set-off pack fights.
+    rig.app
+        .world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .last_mut()
+        .expect("the pack was just placed")
+        .raid_target = Some(kin);
     run_turn(&mut rig.app);
     let group_skill = {
         let battles = rig.app.world.resource::<core_sim::battle::Battles>();

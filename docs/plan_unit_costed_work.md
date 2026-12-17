@@ -28,7 +28,7 @@ meter it fills always ends at `1.0` (`intensification::RUNG_COMPLETE`). All four
 declare **0.04**, so cultivating a patch, sowing a field, taming a herd and fencing a pen are
 *literally the same 25-turn job*. The knowledge half is built identically — one
 `knowledge.progress_per_turn` of **0.05** against a `completion_threshold` of **1.0**, so **every
-lesson on both webs takes the same ~20 turns**, Cultivation and Seed Selection alike.
+lesson on both webs took the same ~20 turns**, Cultivation and Seed Selection alike (the shipped costs have since spread, see §4).
 
 Four consequences, and they are the reason this is worth reworking rather than retuning:
 
@@ -172,7 +172,7 @@ playtest disagrees.
 ## 4. What the lessons cost
 
 Each knowledge declares a **`lesson_cost` in practice units**, where one practice unit is one turn
-of working a teaching source at the food peak. Today's five lessons are all **20**.
+of working a teaching source at the food peak. The shipped lessons cost **40** (first in its knowledge-screen row), **80** (second) or **160** (third).
 
 **The ledger stays normalized.** `DiscoveryProgressLedger::add_progress` clamps to `1.0` and is
 shared with great discoveries, espionage and the start profiles — widening its unit is a large
@@ -190,8 +190,8 @@ question one quantum over — a craft lesson is charged per *item finished at a 
 items exactly as today. Leaving it as a fraction of a normalized threshold while its sibling became
 a cost is precisely the drift the slice-4 consolidation existed to prevent.
 
-Eventual spread (a later config edit, same PR as §3's): the rung-2 lessons stay 20, the rung-3
-lessons (`seed_selection`, `penning`) rise.
+The spread shipped in #556 as a config edit: lessons cost 40 / 80 / 160 by their position in the
+knowledge-screen row, and the two road lessons are priced in tile-turns (Roadbuilding 200, Paving 400).
 
 ## 5. What a worker is worth — and what knowledge does NOT do yet
 

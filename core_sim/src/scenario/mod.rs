@@ -239,6 +239,71 @@ pub fn list_scenario_files(base: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The scheme a public (built-in) scenario's path carries: `public:<file>.json`. It is a scheme,
+/// never a filesystem path, so it can neither read nor escape the disk.
+pub const PUBLIC_PATH_PREFIX: &str = "public:";
+
+/// One built-in scenario: its file name and its text.
+pub type PublicScenario = (&'static str, &'static str);
+
+/// **The scenarios that ship in every build**, `core_sim/scenarios/public/*.json` sorted by file
+/// name, built into the server by `build.rs` (a shipped server has no repo on disk).
+pub fn public_scenarios() -> &'static [PublicScenario] {
+    include!(concat!(env!("OUT_DIR"), "/public_scenarios.rs"))
+}
+
+/// The `public:<file>` path of a built-in scenario's file name.
+pub fn public_scenario_path(file_name: &str) -> String {
+    format!("{PUBLIC_PATH_PREFIX}{file_name}")
+}
+
+/// **Resolve a `public:` path against `table`.** `None` when `path` is not a `public:` path (the
+/// caller reads it from disk); `Some(Ok(text))` for a built-in scenario; `Some(Err)` for a
+/// `public:` name the table does not hold, refused at [`FILE_REFUSAL_PATH`]. The table is a
+/// parameter so a test can drive it with a fixture table.
+pub fn resolve_public_scenario<'a>(
+    table: &'a [PublicScenario],
+    path: &str,
+) -> Option<Result<&'a str, ScenarioRefusal>> {
+    let name = path.strip_prefix(PUBLIC_PATH_PREFIX)?;
+    Some(
+        table
+            .iter()
+            .find(|(file_name, _)| *file_name == name)
+            .map(|(_, text)| *text)
+            .ok_or_else(|| {
+                ScenarioRefusal::new(FILE_REFUSAL_PATH, format!("no built-in scenario '{name}'"))
+            }),
+    )
+}
+
+/// **The menu's label for a scenario file**: its top-level `name` and `note` keys, or the file stem
+/// and no note when the text does not parse or a key is absent. A deliberately lenient peek through
+/// a plain `serde_json::Value`: the strict-loading rules (`deny_unknown_fields`, pass 1) belong to
+/// `load_scenario`, which reports the file's real refusals when it is loaded.
+pub fn scenario_label(text: &str, file_stem: &str) -> (String, String) {
+    let value: Option<serde_json::Value> = serde_json::from_str(text).ok();
+    let key = |key: &str| {
+        value
+            .as_ref()
+            .and_then(|value| value.get(key))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    (
+        key("name").unwrap_or_else(|| file_stem.to_string()),
+        key("note").unwrap_or_default(),
+    )
+}
+
+/// The file stem of `name` (`a.json` -> `a`), or `name` itself when it has none.
+pub fn scenario_file_stem(name: &str) -> String {
+    Path::new(name)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| name.to_string())
+}
+
 /// **The scenario file's JSON Schema, generated from the structs `parse_scenario` deserializes**
 /// (so a key added to any section appears here with no further edit). Subschemas are inlined: a
 /// client walks one tree and resolves no `$ref`. Every object is `additionalProperties: false`
@@ -555,7 +620,18 @@ pub fn parse_scenario(
         ctx,
         &mut refusals,
     );
-    herds::check(&file.herds, &file.world, ctx, &mut refusals);
+    let declared_bands: BTreeSet<&str> = file
+        .factions
+        .iter()
+        .flat_map(|section| section.bands.iter().map(|band| band.id.as_str()))
+        .collect();
+    herds::check(
+        &file.herds,
+        &declared_bands,
+        &file.world,
+        ctx,
+        &mut refusals,
+    );
     deposits::check(&file.deposits, ctx, &mut refusals);
     rivals::check(&file.rivals, &file.factions, &mut refusals);
     match profile {
@@ -787,11 +863,23 @@ fn export_world(world: &World) -> WorldSection {
 /// only so the herd section can build the placement query its habitat check reads).
 pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
     let mut notes: Vec<String> = Vec::new();
-    let (herd_entries, herd_ids) = herds::export(world, &mut notes);
+    let (mut herd_entries, herd_ids) = herds::export(world, &mut notes);
+    let raid_targets: BTreeMap<String, BandId> = world
+        .resource::<crate::HerdRegistry>()
+        .herds
+        .iter()
+        .filter_map(|herd| Some((herd_ids.get(&herd.id)?.clone(), herd.raid_target?)))
+        .collect();
     let world: &World = world;
     let world_section = export_world(world);
     let mut ids = bands::export_ids(world, &mut notes);
     ids.herds = herd_ids;
+    for entry in &mut herd_entries {
+        entry.raid_target = raid_targets
+            .get(&entry.id)
+            .and_then(|band| ids.band(*band))
+            .map(str::to_string);
+    }
     let mut factions = bands::export(world, &ids, &mut notes);
     let first_faction = ids.first_faction();
     let exported_factions: BTreeSet<FactionId> = factions
@@ -934,7 +1022,7 @@ pub fn finish_scenario(
     // Herds are a setter (before the outfit replay). Every fit refusal is collected before any herd
     // or deposit is applied, so a refused file changes nothing.
     let (fitted, herd_refusals) = match &herd_setup {
-        Some(herd_setup) => herds::fit(world, &herd_setup.herds),
+        Some(herd_setup) => herds::fit(world, &herd_setup.herds, &setup.spawned),
         None => (Vec::new(), Vec::new()),
     };
     refusals.extend(herd_refusals);

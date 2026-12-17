@@ -390,6 +390,7 @@ func _an_abandoned_cultivate_under_a_declared_sow() -> Dictionary:
 	tile["patch_field_progress"] = 0.0
 	tile["patch_upkeep_supplied"] = 0.0
 	tile["patch_upkeep_shortfall"] = BaseFx.PLANT_TENDED_UPKEEP_PER_TURN
+	tile["patch_upkeep_neglected"] = true
 	return RungFx.stamp_patch(BaseFx.price_plant_build(tile, BOTH_METERS_FIELD_TURNS), HudComposeVocab.FORAGE_FORECAST_PREFIX)
 
 ## **A PATCH HOLDING A TENDED RUNG WHILE ITS FIELD GOES UP, WITH THE BAND'S KEEPING SHORT** — the one
@@ -404,6 +405,7 @@ func _two_live_meters_short_of_keeping() -> Dictionary:
 	tile["patch_field_progress"] = BOTH_METERS_FIELD_PROGRESS
 	tile["patch_upkeep_supplied"] = 0.0
 	tile["patch_upkeep_shortfall"] = BaseFx.PLANT_FIELD_UPKEEP_PER_TURN
+	tile["patch_upkeep_neglected"] = true
 	return RungFx.stamp_patch(BaseFx.price_plant_build(tile, BOTH_METERS_FIELD_TURNS), HudComposeVocab.FORAGE_FORECAST_PREFIX)
 
 ## **A METER PARKED ON PURPOSE — the one rung state that is NOT a failure** (§4.6a). It replaced
@@ -604,6 +606,7 @@ func _feral_field_patch() -> Dictionary:
 	tile["patch_is_field"] = false
 	tile["patch_field_progress"] = FERAL_FIELD_METER
 	tile["patch_upkeep_shortfall"] = 0.0
+	tile["patch_upkeep_neglected"] = false
 	tile["patch_upkeep_supplied"] = float(tile.get("patch_upkeep_demand", 0.0))
 	tile = BaseFx.price_plant_build(tile, SourceForecast.BUILD_TURNS_NO_ESTIMATE)
 	# Set AFTER the pricing, which stamps the head position every priced build gets: the whole point
@@ -626,6 +629,7 @@ func _short_kept_food_tile() -> Dictionary:
 	var tile := BaseFx.food_tile_fixture()
 	tile["patch_upkeep_supplied"] = 0.0
 	tile["patch_upkeep_shortfall"] = TURNS_KEEPING_SHORTFALL
+	tile["patch_upkeep_neglected"] = true
 	return BaseFx.price_plant_build(tile, BaseFx.BUILD_TURNS_REMAINING,
 		TURNS_METER_ROT_PER_TURN)
 
@@ -1220,6 +1224,7 @@ func run(harness) -> void:
 	blocked["patch_upkeep_demand"] = BLOCKED_UPKEEP_DEMAND
 	blocked["patch_upkeep_supplied"] = BLOCKED_UPKEEP_SUPPLIED
 	blocked["patch_upkeep_shortfall"] = BLOCKED_UPKEEP_DEMAND - BLOCKED_UPKEEP_SUPPLIED
+	blocked["patch_upkeep_neglected"] = true
 	# **AND THE KEEPER COUNT, because a source that owes NOBODY is not under-kept.** The rung's mark and
 	# its hover are both `SourceForecast.rung_is_under_kept`, whose demand term is `upkeepWorkersNeeded`
 	# — published on both sides of completion by any source that costs something to hold, so a fixture
@@ -1384,6 +1389,7 @@ func run(harness) -> void:
 	short_knowledge["patch_upkeep_demand"] = BLOCKED_UPKEEP_DEMAND
 	short_knowledge["patch_upkeep_supplied"] = BLOCKED_UPKEEP_SUPPLIED
 	short_knowledge["patch_upkeep_shortfall"] = BLOCKED_UPKEEP_DEMAND - BLOCKED_UPKEEP_SUPPLIED
+	short_knowledge["patch_upkeep_neglected"] = true
 	short_knowledge["patch_upkeep_workers_needed"] = BLOCKED_UPKEEP_KEEPERS
 	short_knowledge["patch_has_neglect_grace"] = true
 	short_knowledge["patch_neglect_grace_remaining"] = BLOCKED_GRACE_TURNS
@@ -1416,6 +1422,7 @@ func run(harness) -> void:
 	short_good["patch_upkeep_demand"] = BLOCKED_UPKEEP_DEMAND
 	short_good["patch_upkeep_supplied"] = BLOCKED_UPKEEP_SUPPLIED
 	short_good["patch_upkeep_shortfall"] = BLOCKED_UPKEEP_DEMAND - BLOCKED_UPKEEP_SUPPLIED
+	short_good["patch_upkeep_neglected"] = true
 	short_good["patch_upkeep_workers_needed"] = BLOCKED_UPKEEP_KEEPERS
 	short_good["patch_has_neglect_grace"] = true
 	short_good["patch_neglect_grace_remaining"] = BLOCKED_GRACE_TURNS
@@ -1994,6 +2001,7 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	# patch that is short and somehow not slipping.
 	slipped["patch_upkeep_supplied"] = 0.0
 	slipped["patch_upkeep_shortfall"] = BaseFx.PLANT_TENDED_UPKEEP_PER_TURN
+	slipped["patch_upkeep_neglected"] = true
 	BaseFx.price_plant_build(slipped, BaseFx.BUILD_TURNS_REMAINING, SLIPPED_METER_ROT_PER_TURN)
 	# **A BAND THAT DECLARED NOTHING.** Its forage assignment carries no `improvement` and no
 	# builders, so every reading below is the METER's answer and nothing else's.
@@ -2070,6 +2078,7 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	var kept := slipped.duplicate(true)
 	kept["patch_upkeep_supplied"] = kept["patch_upkeep_demand"]
 	kept["patch_upkeep_shortfall"] = 0.0
+	kept["patch_upkeep_neglected"] = false
 	h._assert_hud("…while a patch whose keeping is PAID registers no hover and no state word",
 		_under_kept_hover(kept) == ""
 			and not DetailFormat.rung_row_value(kept, HudComposeVocab.FORAGE_FORECAST_PREFIX,
@@ -2187,6 +2196,7 @@ func _both_live_meters_get_their_own_row() -> void:
 	# own reading the only thing on this card that says anything is happening.
 	both["patch_upkeep_supplied"] = float(both["patch_upkeep_demand"])
 	both["patch_upkeep_shortfall"] = 0.0
+	both["patch_upkeep_neglected"] = false
 	var sowing_band := BandFx.cultivating_forage_band_fixture(int(both["x"]), int(both["y"]))
 	sowing_band["labor_assignments"][0]["improvement"] = SourceForecast.IMPROVEMENT_SOW
 	h._hud._band_labor._player_band = sowing_band
@@ -2227,6 +2237,7 @@ func _both_live_meters_get_their_own_row() -> void:
 	var short_kept_both := both.duplicate(true)
 	short_kept_both["patch_upkeep_supplied"] = 0.0
 	short_kept_both["patch_upkeep_shortfall"] = BaseFx.PLANT_FIELD_UPKEEP_PER_TURN
+	short_kept_both["patch_upkeep_neglected"] = true
 	h._hud.clear_selection()
 	h._show_tile(short_kept_both)
 	await h._settle()

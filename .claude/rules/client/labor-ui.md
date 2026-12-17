@@ -4621,6 +4621,15 @@ shed read. **The old objection to a shortfall test is answered by the GRACE**: `
 counts the forgiven turns, which the `At risk:` row beside the warning states, so the notice still
 arrives before the animals go. See `band-city-panel.md` → "The under-herded ⚠".
 
+**THE GATE IS NOW THE SIM'S OWN VERDICT, NOT A CLIENT THRESHOLD.** `is_under_kept` is
+`crew > 0` AND the published `upkeepNeglected` (`upkeep_state`'s `neglected`, `patch_`-prefixed on a
+tile_info) — the exact predicate that advances `neglectTurns`. A herd is neglected only when its
+shortfall leaves a WHOLE animal uncontained, so a sub-animal shortfall (which `UPKEEP_WORK_MIN` passed)
+raised "Crew short 0.0 work — sheds in 3 turns" over a countdown that reset every turn and never moved.
+Gating on the sim's bool makes the warning and its countdown unable to disagree; `upkeep_is_short`
+stays for readouts that state the figure only. The orb's shortfall prints through `format_trimmed` at
+two decimals (`ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS`), since a real shortfall can be hundredths.
+
 **BOTH WARNINGS ARE GATED ON THE METER NOW, AND BOTH WOULD OTHERWISE HAVE BROKEN IN OPPOSITE
 DIRECTIONS** when `upkeepWorkersNeeded` began publishing mid-build. They took their `kind` for it, so
 each can ask `build_is_in_flight` of the right web:

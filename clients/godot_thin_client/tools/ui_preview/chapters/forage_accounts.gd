@@ -928,6 +928,7 @@ func _reopened_patch_tile_fixture() -> Dictionary:
 	tile["patch_upkeep_demand"] = float(REOPEN_UPKEEP_WANTS)
 	tile["patch_upkeep_supplied"] = float(REOPEN_KEEP_CREW)
 	tile["patch_upkeep_shortfall"] = float(REOPEN_UPKEEP_WANTS - REOPEN_KEEP_CREW)
+	tile["patch_upkeep_neglected"] = true
 	tile["patch_upkeep_workers_needed"] = REOPEN_UPKEEP_WANTS
 	tile["patch_has_neglect_grace"] = true
 	tile["patch_neglect_grace_remaining"] = 1

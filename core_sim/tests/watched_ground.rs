@@ -568,8 +568,9 @@ fn prey_standing_inside_the_ring_is_not_chased() {
     );
 }
 
-/// Run `TURNS` of movement then a raid pass each turn, and return the working-age people left.
-fn survivors(reach: u32) -> f32 {
+/// Run `TURNS` of movement then a battle pass each turn, and return the working-age people left. A
+/// pack that `sets_off` has a target (the band); one that does not never opens a battle.
+fn survivors(reach: u32, sets_off: bool) -> f32 {
     let route = |app: &mut App, camp: UVec2| {
         let spot = land_at(app, camp, 4)
             .into_iter()
@@ -578,6 +579,15 @@ fn survivors(reach: u32) -> f32 {
         (spot, vec![spot])
     };
     let (mut app, band, camp, _) = world_with(reach, route);
+    if sets_off {
+        app.world
+            .resource_mut::<HerdRegistry>()
+            .herds
+            .iter_mut()
+            .find(|herd| herd.id == "wolf")
+            .expect("the wolf")
+            .raid_target = Some(BandId(BAND_ID));
+    }
     // Prey on the camp itself draws an unwatched pack straight to the band.
     seat(&mut app, "deer", DEER, vec![camp]);
     for _ in 0..TURNS {
@@ -592,14 +602,58 @@ fn survivors(reach: u32) -> f32 {
 }
 
 #[test]
-fn a_band_with_scouts_on_duty_is_not_raided_and_one_without_is() {
+fn a_ring_keeps_off_a_pack_that_has_not_set_off_but_a_set_off_pack_walks_through_it() {
     assert_eq!(
-        survivors(REACH),
+        survivors(REACH, false),
         WORKING as f32,
         "a pack kept outside the ring never reaches raid radius"
     );
     assert!(
-        survivors(0) < WORKING as f32,
+        survivors(REACH, true) < WORKING as f32,
+        "a pack that has set off ignores the ring, walks in and fights"
+    );
+    assert!(
+        survivors(0, true) < WORKING as f32,
         "liveness: the same pack, unwatched, raids the band"
     );
+    assert_eq!(
+        survivors(0, false),
+        WORKING as f32,
+        "a pack that has not set off opens no battle, watched or not"
+    );
+}
+
+/// **A starving pack that will chase nothing steers toward the camp** (Predators Phase 4). Its only
+/// prey stands inside the ring, so `pursue` finds none it will chase; a hungry pack takes the camp as
+/// its attractor (still obeying the ring), a fed one stays put.
+#[test]
+fn a_starving_pack_with_no_prey_to_chase_steers_toward_the_camp() {
+    let moved = |hunger: f32| -> i64 {
+        let route = |app: &mut App, camp: UVec2| {
+            let (spot, deer) = land_at(app, camp, RING + 2)
+                .into_iter()
+                .find_map(|pos| {
+                    neighbour_at(app, pos, camp, RING + 1)?;
+                    let deer = land_at(app, camp, RING)
+                        .into_iter()
+                        .find(|&d| distance(app, d, pos) <= 3)?;
+                    Some((pos, deer))
+                })
+                .expect("a pack spot with a way in and a deer inside the ring");
+            seat(app, "deer", DEER, vec![deer]);
+            (spot, vec![spot])
+        };
+        let (mut app, _, camp, start) = world_with(REACH, route);
+        app.world
+            .resource_mut::<HerdRegistry>()
+            .herds
+            .iter_mut()
+            .find(|herd| herd.id == "wolf")
+            .unwrap()
+            .hunger = hunger;
+        step(&mut app);
+        distance(&app, herd_pos(&app, "wolf"), camp) as i64 - distance(&app, start, camp) as i64
+    };
+    assert_eq!(moved(1.0), -1, "the starving pack closed on the camp");
+    assert_eq!(moved(0.0), 0, "a fed pack with nothing to chase stays put");
 }

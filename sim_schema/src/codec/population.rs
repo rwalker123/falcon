@@ -1037,8 +1037,6 @@ fn create_populations<'a>(
                     fertilityHunger: cohort.fertility_hunger,
                     fertilityReserve: cohort.fertility_reserve,
                     fertilityTrend: cohort.fertility_trend,
-                    // Predators Phase 3 — the raid legibility pair, appended after fodderStore.
-                    raidRadius: cohort.raid_radius,
                     // The TOE's resolved tiers. Kit condition rides `kitItemConditions` below — one
                     // row per item, so a config that adds an item needs no schema edit.
                     hunterAttack: cohort.hunter_attack,
@@ -1313,6 +1311,8 @@ fn create_populations<'a>(
                     lastBattleMilitiaWounded: cohort.last_battle_militia_wounded,
                     lastBattleHealTurn: cohort.last_battle_heal_turn,
                     militiaCanAnswer: cohort.militia_can_answer,
+                    packsInSight: cohort.packs_in_sight,
+                    packClosing: cohort.pack_closing,
                 },
             )
         })
@@ -2048,6 +2048,8 @@ fn decode_population(
         last_battle_militia_wounded: cohort.lastBattleMilitiaWounded(),
         last_battle_heal_turn: cohort.lastBattleHealTurn(),
         militia_can_answer: cohort.militiaCanAnswer(),
+        packs_in_sight: cohort.packsInSight(),
+        pack_closing: cohort.packClosing(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),
@@ -2056,7 +2058,6 @@ fn decode_population(
         fertility_hunger: cohort.fertilityHunger(),
         fertility_reserve: cohort.fertilityReserve(),
         fertility_trend: cohort.fertilityTrend(),
-        raid_radius: cohort.raidRadius(),
         kit_item_conditions: map_rows(cohort.kitItemConditions(), |condition| {
             KitItemConditionState {
                 item_id: text(condition.itemId()),

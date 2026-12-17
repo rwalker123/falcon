@@ -665,6 +665,7 @@ fn create_herds<'a>(
                 // The neglect grace — appended last.
                 hasNeglectGrace: herd.has_neglect_grace,
                 neglectGraceRemaining: herd.neglect_grace_remaining,
+                upkeepNeglected: herd.upkeep_neglected,
                 // One hunter's BIOMASS throughput — appended last (append-only wire). The term the
                 // crew half of the compose sheet divides a ceiling by; see the schema comment for
                 // why it is not derived from `perWorkerYield / provisionsPerBiomass`.
@@ -879,6 +880,7 @@ fn create_forage_patches<'a>(
                 // The neglect grace — appended last.
                 hasNeglectGrace: patch.has_neglect_grace,
                 neglectGraceRemaining: patch.neglect_grace_remaining,
+                upkeepNeglected: patch.upkeep_neglected,
                 // One gatherer's BIOMASS throughput, seasonal weight folded in — appended last
                 // (append-only wire). The plant twin of the herd field; `0` in a dead season.
                 perWorkerBiomass: patch.per_worker_biomass,
@@ -1751,6 +1753,7 @@ fn decode_herd(herd: fb::HerdTelemetryState<'_>) -> HerdTelemetryState {
         build_toe: decode_build_toe(herd.buildToe()),
         has_neglect_grace: herd.hasNeglectGrace(),
         neglect_grace_remaining: herd.neglectGraceRemaining(),
+        upkeep_neglected: herd.upkeepNeglected(),
         provisions_per_biomass: herd.provisionsPerBiomass(),
         fodder_per_biomass: herd.fodderPerBiomass(),
         per_worker_biomass: herd.perWorkerBiomass(),
@@ -1836,6 +1839,7 @@ fn decode_forage_patch(patch: fb::ForagePatchState<'_>) -> ForagePatchState {
         build_toe: decode_build_toe(patch.buildToe()),
         has_neglect_grace: patch.hasNeglectGrace(),
         neglect_grace_remaining: patch.neglectGraceRemaining(),
+        upkeep_neglected: patch.upkeepNeglected(),
         provisions_per_biomass: patch.provisionsPerBiomass(),
         fodder_per_biomass: patch.fodderPerBiomass(),
         per_worker_biomass: patch.perWorkerBiomass(),

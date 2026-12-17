@@ -65,6 +65,7 @@ var _painting: TextureRect = null
 
 var _command_client: CommandClient = null
 var _save_slots: SaveSlots = null
+var _scenario_listing: ScenarioListing = null
 var _faction_capacity: FactionCapacity = null
 ## Polls whether a world is already running under this menu and attaches to it (`WorldStatusPoll`).
 var _world_status: WorldStatusPoll = null
@@ -84,6 +85,7 @@ func _ready() -> void:
 	_shell.load_requested.connect(_on_load_requested)
 	_shell.pane_changed.connect(_on_pane_changed)
 	_on_pane_changed(_shell.active_pane())
+	_shell.scenario_load_requested.connect(_on_scenario_load_requested)
 	_show_pending_notice()
 	_setup_query_seams()
 	# Load the narrator's model while the player is in the menu (process-wide, a no-op under harnesses).
@@ -221,6 +223,9 @@ func _setup_query_seams() -> void:
 	_save_slots = SaveSlots.new()
 	_save_slots.set_sender(_send_query)
 	_shell.set_save_slots(_save_slots)
+	_scenario_listing = ScenarioListing.new()
+	_scenario_listing.set_sender(_send_query)
+	_shell.set_scenario_listing(_scenario_listing)
 	_faction_capacity = FactionCapacity.new()
 	_faction_capacity.set_sender(_send_query)
 	# Injection is what puts the first ask in flight in landing mode, whatever pane is open (the
@@ -248,6 +253,8 @@ func _process(delta: float) -> void:
 	var replies: Array = _command_client.poll_query_replies()
 	if _save_slots != null:
 		_save_slots.deliver(replies)
+	if _scenario_listing != null:
+		_scenario_listing.deliver(replies)
 	if _faction_capacity != null:
 		_faction_capacity.deliver(replies)
 	if _world_status != null:
@@ -276,6 +283,7 @@ func _on_new_game_requested(preset_id: String, width: int, height: int, seed: St
 		"archetype_counts": archetype_counts,
 	}
 	GameLaunch.pending_load_slot = ""
+	_clear_pending_scenario()
 	get_tree().change_scene_to_file("res://src/Main.tscn")
 
 
@@ -286,7 +294,23 @@ func _on_new_game_requested(preset_id: String, width: int, height: int, seed: St
 func _on_load_requested(slot: String) -> void:
 	GameLaunch.pending_load_slot = slot
 	GameLaunch.pending_new_game = null
+	_clear_pending_scenario()
 	get_tree().change_scene_to_file("res://src/Main.tscn")
+
+
+## **A SCENARIO IS A HANDOFF TOO** — the fourth slot. `path` is armed exactly as the server listed it
+## and `Main` sends `load_scenario` itself, through the same retry latch and reveal gate as a load.
+func _on_scenario_load_requested(path: String, scenario_name: String) -> void:
+	GameLaunch.pending_scenario_path = path
+	GameLaunch.pending_scenario_name = scenario_name
+	GameLaunch.pending_load_slot = ""
+	GameLaunch.pending_new_game = null
+	get_tree().change_scene_to_file("res://src/Main.tscn")
+
+
+func _clear_pending_scenario() -> void:
+	GameLaunch.pending_scenario_path = ""
+	GameLaunch.pending_scenario_name = ""
 
 
 ## **A WORLD IS ALREADY RUNNING, AND THE MENU TAKES IT.** The epoch goes into `GameLaunch` and the scene
@@ -297,6 +321,7 @@ func _on_attach_requested(epoch: int) -> void:
 	GameLaunch.pending_attach_epoch = epoch
 	GameLaunch.pending_new_game = null
 	GameLaunch.pending_load_slot = ""
+	_clear_pending_scenario()
 	get_tree().change_scene_to_file("res://src/Main.tscn")
 
 

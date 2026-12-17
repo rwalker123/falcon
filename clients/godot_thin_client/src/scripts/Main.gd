@@ -60,6 +60,9 @@ var save_slots: SaveSlots = null
 ## `Main`'s end of the Workbench's `scenario_request` / `pick_tile` services — the scenario verbs'
 ## request table and the one-shot map-pick latch (`WorkbenchScenarioHost`).
 var scenario_host: WorkbenchScenarioHost = null
+## The Load pane's scenario listing, and the `load_scenario` ask a scenario handoff sends
+## (`ScenarioListing`). Shared with the pause menu, which lists through it.
+var scenario_listing: ScenarioListing = null
 # **THE SEAT.** Claimed once, at boot, on the long-lived command connection — the server takes the
 # faction every command acts on from the seat that CONNECTION holds, so without a grant nothing the
 # player clicks reaches the world (`.claude/rules/client/command-transport.md`). Owned here because
@@ -85,6 +88,10 @@ var _stream_seat_token: int = SnapshotStream.NO_SEAT_TOKEN
 # GameLaunch handoff in _build_world_request; it is what makes _try_send_world_request send
 # `load_game` rather than `new_game`, through the same retry and the same reveal gate.
 var _pending_load_slot: String = ""
+# The scenario this run is being built from (`GameLaunch.pending_scenario_path`, "" = none) — sent as
+# `load_scenario` through the same latch and reveal gate as a load. Once its world REVEALS the run is
+# recorded as attached (see `_try_reveal_world`), so a theme reload re-attaches rather than restarting it.
+var _pending_scenario_path: String = ""
 # **ATTACHED RUN:** a world is already running that this client did not ask for (a scenario loaded
 # from a terminal, `GameLaunch.pending_attach_epoch`). No world request of any kind is sent for it;
 # `_try_attach_request` asks for a full frame of it instead, once the stream has greeted.
@@ -100,6 +107,12 @@ var _drift_notice: ConfigDriftNotice = null
 # latch. Held so it can be retried in _process if the command socket wasn't ready at _ready.
 var _new_game_command: Dictionary = {}
 var _new_game_sent: bool = false
+# **A NON-TRANSPORT REFUSAL OF `load_game` / `load_scenario` IS STANDING.** The server answered, and its
+# answer is about THIS slot or file, so re-asking cannot change it. Held separately from
+# `_new_game_sent` because phase 2 of `_tick_new_game_retry` clears that latch after
+# `NEW_GAME_ANSWER_TIMEOUT` whenever no world has revealed — which a refusal never produces — and would
+# otherwise re-send the refused request every timeout. Set by a refusal; the retry tick skips while set.
+var _world_request_refused: bool = false
 var _new_game_retry_accum: float = 0.0
 var _new_game_elapsed: float = 0.0
 # Time since the last ACCEPTED new_game with no world to show for it (see _tick_new_game_retry).
@@ -189,6 +202,8 @@ const WORKBENCH_COMMAND_MESSAGE := "Workbench: %s sent."
 ## Label the Workbench's status lines wear on the event dock's System channel.
 const WORKBENCH_LOG_LABEL := "Workbench"
 const LOADING_OVERLAY_TEXT = "Generating world…"
+## Appended to a refused scenario's first reason when the server gave more than one.
+const SCENARIO_REFUSAL_MORE_FORMAT := " (+%d more)"
 ## What the System channel says when a refused or lost seat comes back — the retraction of
 ## `SeatClaim.REFUSED_HEADLINE`, and the reason that headline is safe to raise on a transient fault.
 const SEAT_RECOVERED_MESSAGE = "Your people's seat is held again — orders are being obeyed."
@@ -378,6 +393,9 @@ func _ready() -> void:
     save_slots = SaveSlots.new()
     save_slots.set_sender(Callable(self, "_send_query"))
     save_slots.op_finished.connect(_on_save_op_finished)
+    scenario_listing = ScenarioListing.new()
+    scenario_listing.set_sender(Callable(self, "_send_query"))
+    scenario_listing.load_finished.connect(_on_scenario_load_finished)
     scenario_host = WorkbenchScenarioHost.new()
     scenario_host.set_sender(Callable(self, "_send_query"))
     # The server now boots idle and only generates a world on `new_game` (or restores one on
@@ -617,7 +635,10 @@ func _connect_pause_menu() -> void:
         pause_menu.apply_theme_requested.connect(_on_pause_apply_theme)
     if not pause_menu.load_requested.is_connected(_on_pause_load):
         pause_menu.load_requested.connect(_on_pause_load)
+    if not pause_menu.scenario_load_requested.is_connected(_on_pause_scenario_load):
+        pause_menu.scenario_load_requested.connect(_on_pause_scenario_load)
     pause_menu.set_save_slots(save_slots)
+    pause_menu.set_scenario_listing(scenario_listing)
 
 func _show_pause_menu() -> void:
     _set_pause_menu_open(true)
@@ -680,6 +701,19 @@ func _on_pause_load(slot: String) -> void:
     if launch != null:
         launch.set("pending_load_slot", slot)
         launch.set("pending_new_game", null)
+        launch.set("pending_scenario_path", "")
+    get_tree().reload_current_scene()
+
+## **A SCENARIO LOADED FROM INSIDE A RUN** discards that run exactly as `_on_pause_load` does: arm the
+## fourth handoff slot and reload, so `_ready` puts the loading overlay back up and sends
+## `load_scenario` through the ordinary retry-until-revealed path.
+func _on_pause_scenario_load(path: String, scenario_name: String) -> void:
+    var launch: Node = get_node_or_null("/root/GameLaunch")
+    if launch != null:
+        launch.set("pending_scenario_path", path)
+        launch.set("pending_scenario_name", scenario_name)
+        launch.set("pending_load_slot", "")
+        launch.set("pending_new_game", null)
     get_tree().reload_current_scene()
 
 ## **DECIDE WHICH WORLD THIS RUN IS, AND HOW TO ASK FOR IT.** Either a `load_game <slot>` (the
@@ -695,6 +729,23 @@ func _build_world_request() -> void:
     var launch: Node = get_node_or_null("/root/GameLaunch")
     if _consume_attach_handoff(launch):
         return
+    # **A PENDING SCENARIO COMES BEFORE A LOAD** (attach > scenario > load > new game): it names the
+    # exact world to stand up, from a file, and the two are never armed together.
+    if launch != null:
+        _pending_scenario_path = String(launch.get("pending_scenario_path"))
+        if _pending_scenario_path != "":
+            var scenario_name := String(launch.get("pending_scenario_name"))
+            launch.set("pending_scenario_path", "")
+            launch.set("pending_scenario_name", "")
+            launch.set("pending_load_slot", "")
+            launch.set("pending_new_game", null)
+            launch.set("active_load_slot", "")
+            launch.set("active_new_game", null)
+            _new_game_command = {
+                "line": "",
+                "message": "Loading scenario “%s”." % (scenario_name if scenario_name != "" else _pending_scenario_path),
+            }
+            return
     # **A PENDING LOAD WINS.** The two slots are never armed together, and a load is the more
     # specific request: it names the exact world to stand up, where new_game only names how to
     # generate one. Consume-and-clear, the same contract `pending_new_game` follows.
@@ -766,6 +817,7 @@ func _consume_attach_handoff(launch: Node) -> bool:
     var attach_epoch := int(launch.get("pending_attach_epoch"))
     if attach_epoch == GameLaunch.NO_ATTACH_EPOCH and not (launch.get("pending_new_game") is Dictionary) \
             and String(launch.get("pending_load_slot")) == "" \
+            and String(launch.get("pending_scenario_path")) == "" \
             and launch.attach_world_env_set():
         # Entered without a handoff while the launcher says a world is running: attach, epoch unknown.
         launch.set("attach_env_spent", true)
@@ -793,6 +845,8 @@ func _consume_attach_handoff(launch: Node) -> bool:
     launch.set("active_load_slot", "")
     launch.set("pending_new_game", null)
     launch.set("pending_load_slot", "")
+    launch.set("pending_scenario_path", "")
+    launch.set("pending_scenario_name", "")
     return true
 
 
@@ -872,6 +926,14 @@ func _try_send_world_request() -> void:
     # from being a deadlock if the claim is slow.
     if not _snapshot_stream_ready():
         return
+    if _pending_scenario_path != "":
+        # `load_scenario` is answered on the query channel too, through the scenario seam. Same latch:
+        # the reveal gate, not the reply, ends the retry.
+        if scenario_listing == null or scenario_listing.is_busy():
+            return
+        if scenario_listing.request_load(_pending_scenario_path):
+            _new_game_sent = true
+        return
     if _pending_load_slot != "":
         # A load is not a text command: it carries a request id and is ANSWERED on the query channel
         # (`.claude/rules/core_sim/save-game.md`), so it goes out through the save seam. The latch is
@@ -913,6 +975,9 @@ func _tick_new_game_retry(delta: float) -> void:
         # The request was answered; there is nothing left to chase.
         return
     if _new_game_command.is_empty():
+        return
+    if _world_request_refused:
+        # The refusal stands on the loading overlay; nothing more is sent for it.
         return
     if _new_game_sent:
         _new_game_answer_accum += delta
@@ -4444,6 +4509,8 @@ func _return_to_landing(notice: String) -> void:
         launch.set("active_load_slot", "")
         launch.set("pending_new_game", null)
         launch.set("pending_load_slot", "")
+        launch.set("pending_scenario_path", "")
+        launch.set("pending_scenario_name", "")
         launch.set("active_attach_epoch", GameLaunch.NO_ATTACH_EPOCH)
         launch.set("pending_attach_epoch", GameLaunch.NO_ATTACH_EPOCH)
     get_tree().change_scene_to_file("res://src/ui/LandingScreen.tscn")
@@ -4464,6 +4531,8 @@ func _pump_forecast_queries() -> void:
         save_slots.deliver(replies)
     if scenario_host != null:
         scenario_host.deliver(replies)
+    if scenario_listing != null:
+        scenario_listing.deliver(replies)
     if seat_claim != null:
         seat_claim.deliver(replies)
     if hud == null or not hud.has_method("forecast_query"):
@@ -4471,6 +4540,24 @@ func _pump_forecast_queries() -> void:
     var query: ForecastQuery = hud.call("forecast_query")
     query.deliver(replies)
     query.expire_stale()
+
+
+## A `load_scenario` answer. Mirrors `_on_save_op_finished`: a refusal is put on the loading overlay
+## (the first line, `(+N more)` when there are others) and warned in full, and only a transport failure
+## clears the retry latch. A refusal sets `_world_request_refused`, which stops the answer-timeout re-send:
+## it is about THIS file and re-asking cannot change it.
+func _on_scenario_load_finished(path: String, ok: bool, transport: bool, refusals: Array) -> void:
+    if ok:
+        return
+    if transport:
+        _new_game_sent = false
+        return
+    _world_request_refused = true
+    push_warning("load_scenario(%s) refused: %s" % [path, "; ".join(PackedStringArray(refusals))])
+    var shown := String(refusals[0]) if not refusals.is_empty() else path
+    if refusals.size() > 1:
+        shown += SCENARIO_REFUSAL_MORE_FORMAT % (refusals.size() - 1)
+    _set_loading_overlay_text(shown)
 
 
 ## The save channel's answers that `Main` itself cares about — which is only the LOAD's.
@@ -4486,10 +4573,12 @@ func _on_save_op_finished(kind: String, slot: String, ok: bool, error: String, d
         # overlay — rather than leaving them on "Generating world…" forever.
         push_warning("load_game(%s) refused: %s" % [slot, error])
         _set_loading_overlay_text(SaveSlots.error_prose(error))
+        _world_request_refused = error != SaveSlots.ERROR_TRANSPORT
         # **ONLY A TRANSPORT FAILURE IS RE-ASKED** — the same split `ForecastQuery` makes. A token the
         # server spelled (`no_such_slot`, `unreadable`) is a statement about THIS slot and re-asking
-        # cannot change it, so the retry latch stays set and the reason stands on the overlay. A dead
-        # socket says nothing about the ask and heals on its own, so that one is chased.
+        # cannot change it, so `_world_request_refused` stops the retry tick from re-sending it and the
+        # reason stands on the overlay. A dead socket says nothing about the ask and heals on its own,
+        # so that one clears the latch and is chased.
         if error == SaveSlots.ERROR_TRANSPORT:
             _new_game_sent = false
         return
@@ -4640,6 +4729,13 @@ func _try_reveal_world(streamed: Dictionary) -> void:
     var launch_node: Node = get_node_or_null("/root/GameLaunch")
     if launch_node != null:
         launch_node.set("last_world_epoch", epoch)
+        if _pending_scenario_path != "":
+            # **A REVEALED SCENARIO IS AN ATTACHED RUN.** A theme apply re-arms from `active_*`, and
+            # re-arming the path would restart the scenario at turn 1; attaching to this epoch re-joins
+            # the world being played instead.
+            launch_node.set("active_attach_epoch", epoch)
+            launch_node.set("active_load_slot", "")
+            launch_node.set("active_new_game", null)
     _apply_snapshot(streamed)
     _apply_startup_view()
     _show_config_drift_notice()

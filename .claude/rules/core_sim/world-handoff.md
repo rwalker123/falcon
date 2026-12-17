@@ -124,6 +124,13 @@ baseline (`factions.md` → "A SEAT'S FIRST PUBLICATION IS ITS BASELINE"). It an
 `resync.no_world` only when the server is idle. Without this, the reveal waited on whatever command
 next forced a recapture.
 
+## The scenario slot
+
+`GameLaunch.pending_scenario_path` is the fourth way a world arrives (the Load pane's scenario rows,
+`.claude/rules/client/save-load-menu.md`). `Main` sends `load_scenario` on the `load_game` latch and reveal
+gate; precedence is attach > scenario > load > new game. Once revealed it is recorded as an attached run
+(`active_attach_epoch` = the revealed epoch) so a scene reload re-attaches instead of restarting it.
+
 ## Key scripts
 
 | Script | Purpose |

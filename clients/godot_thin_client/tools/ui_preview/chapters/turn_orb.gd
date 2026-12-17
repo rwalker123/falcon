@@ -68,6 +68,8 @@ const NEGLECT_GRACE_NOW := 0
 const NEGLECT_GRACE_FULL := 4
 
 const NEGLECT_GRACE_HERD := 3
+# A keeping shortfall far below one whole animal: real, but not neglect as the sim counts it.
+const SUB_ANIMAL_SHORTFALL := 0.01
 
 # **THE KEEPING BILLS THE CONTROL SET IS STAGED AT** — `intensification_ladder.json`'s own
 # `upkeep.work_per_turn` for the two plant rungs, both `scaled_by: flat`, so these are the ladder's
@@ -350,6 +352,7 @@ func _kept_herd_fixture() -> Dictionary:
 	# The pool covered it: supplied MEETS demand, so the published shortfall is nothing at all.
 	fixture["upkeep_supplied"] = HerdFx.ANIMAL_PEN_UPKEEP_DEMAND
 	fixture["upkeep_shortfall"] = 0.0
+	fixture["upkeep_neglected"] = false
 	# The rung's whole grace window, i.e. what a herd reads on a turn its keeping was met — so its
 	# silence can only come from the shortfall and never from an incidentally absent countdown.
 	fixture["has_neglect_grace"] = true
@@ -381,6 +384,7 @@ func _neglect_patches_fixture() -> Array:
 			"upkeep_demand": PLANT_TENDED_UPKEEP_DEMAND,
 			"upkeep_supplied": PLANT_TENDED_UPKEEP_SUPPLIED,
 			"upkeep_shortfall": PLANT_TENDED_UPKEEP_DEMAND - PLANT_TENDED_UPKEEP_SUPPLIED,
+			"upkeep_neglected": true,
 			"upkeep_workers_needed": PLANT_TENDED_KEEPERS_WANTED,
 			"has_neglect_grace": true, "neglect_grace_remaining": NEGLECT_GRACE_SOON},
 		{"x": 71, "y": 20, "ecology_phase": "thriving", "is_cultivated": true, "is_field": true,
@@ -388,6 +392,7 @@ func _neglect_patches_fixture() -> Array:
 			"upkeep_demand": PLANT_FIELD_UPKEEP_DEMAND,
 			"upkeep_supplied": PLANT_FIELD_UPKEEP_SUPPLIED,
 			"upkeep_shortfall": PLANT_FIELD_UPKEEP_DEMAND - PLANT_FIELD_UPKEEP_SUPPLIED,
+			"upkeep_neglected": true,
 			"upkeep_workers_needed": PLANT_FIELD_KEEPERS_WANTED,
 			"has_neglect_grace": true, "neglect_grace_remaining": NEGLECT_GRACE_NOW},
 		{"x": 72, "y": 20, "ecology_phase": "thriving", "is_cultivated": true, "is_field": false,
@@ -395,6 +400,7 @@ func _neglect_patches_fixture() -> Array:
 			"upkeep_demand": PLANT_TENDED_UPKEEP_DEMAND,
 			"upkeep_supplied": PLANT_TENDED_UPKEEP_SUPPLIED,
 			"upkeep_shortfall": PLANT_TENDED_UPKEEP_DEMAND - PLANT_TENDED_UPKEEP_SUPPLIED,
+			"upkeep_neglected": true,
 			"upkeep_workers_needed": PLANT_TENDED_KEEPERS_WANTED,
 			"has_neglect_grace": false, "neglect_grace_remaining": 0},
 		# A wild patch stands on no rung, so it owes nothing and is asked for nobody — the `0` keeper
@@ -409,6 +415,7 @@ func _neglect_patches_fixture() -> Array:
 			"upkeep_demand": PLANT_TENDED_UPKEEP_DEMAND,
 			"upkeep_supplied": PLANT_TENDED_UPKEEP_SUPPLIED,
 			"upkeep_shortfall": PLANT_TENDED_UPKEEP_DEMAND - PLANT_TENDED_UPKEEP_SUPPLIED,
+			"upkeep_neglected": true,
 			"upkeep_workers_needed": PLANT_TENDED_KEEPERS_WANTED,
 			"has_neglect_grace": true, "neglect_grace_remaining": NEGLECT_GRACE_NOW},
 		{"x": 66, "y": 10, "ecology_phase": "thriving", "is_cultivated": true, "is_field": false,
@@ -425,7 +432,8 @@ func _neglect_patches_fixture() -> Array:
 ## made out of the code under test can only agree with itself.
 func _expected_under_kept_detail(shortfall: float, clause: String) -> String:
 	return HudAttentionVocab.ATTENTION_UNDER_KEPT_DETAIL_FORMAT % [
-		DetailFormat.format_work_units(shortfall), clause]
+		DetailFormat.format_trimmed(shortfall,
+			HudAttentionVocab.ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS), clause]
 
 ## The CONSEQUENCE half of an under-kept detail — everything after the pool's own bill, which is the
 ## only place a countdown can appear. The bill itself carries digits now, so the *renders no countdown
@@ -1040,6 +1048,18 @@ func run(harness) -> void:
 			HudComposeVocab.BARE_FORECAST_PREFIX)
 		and not SourceForecast.is_under_kept(_kept_herd_fixture(),
 			HudComposeVocab.BARE_FORECAST_PREFIX))
+	# **THE GATE IS THE SIM'S VERDICT, NOT A SHORTFALL THRESHOLD.** The same crewed herd with a
+	# sub-animal shortfall (0.01) the sim does not count as neglect is NOT under-kept; flip only the
+	# published `upkeep_neglected` and it is — so the alert can never name a countdown that is not moving.
+	var sub_animal := _under_kept_herd_fixture()
+	sub_animal["upkeep_shortfall"] = SUB_ANIMAL_SHORTFALL
+	sub_animal["upkeep_neglected"] = false
+	var sub_animal_alert := SourceForecast.is_under_kept(sub_animal,
+		HudComposeVocab.BARE_FORECAST_PREFIX)
+	sub_animal["upkeep_neglected"] = true
+	h._assert_hud("…and a crewed herd with a sub-animal shortfall is under-kept only when the sim says neglected",
+		not sub_animal_alert
+		and SourceForecast.is_under_kept(sub_animal, HudComposeVocab.BARE_FORECAST_PREFIX))
 	# MOST URGENT FIRST — the rows are sorted on the wire's countdown, so the ground reverting NOW sits
 	# above the one with turns left. `ATTENTION_UNDER_KEPT_MAX_ROWS` caps the list, and a cap that kept an
 	# arbitrary three would be worse than none.

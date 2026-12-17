@@ -125,8 +125,10 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - `resolve_battles` replaces `advance_predator_raids` at its slot (Population stage, after
   `announce_bench_material_short`, before `advance_population_migration`). Per band in `BandId` order: reset
   `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
-  herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, within
-  `predators.raid_radius`. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
+  herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, that
+  has **set off for this band** (`Herd::raid_target == Some(band)`) and **stands on the camp's
+  tile**: a pack attacks by moving onto it, so reach is its movement and nothing else (`predators.raid_radius` is
+  retired). A pack that has not set off never opens a battle, even standing on the camp. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
   split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies (a wolf group is one pack: `pack_size` 6, spawned at that size and capped there, `combat.md` -> Predator raids) at the species' `combat`, with
   `pack_pursuit(species.battle_success)` as its pursuit. A carried battle whose herd has left the registry ends
   `CampHeld`.
@@ -146,9 +148,16 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   every weapon's `wield` block.
 - **A pack that ends a battle leaves.** After `end_battle`, `fauna::drive_pack_off` walks the herd away from the camp
   with the watched ring's own step (`step_out_of_watch`, `fauna.md` -> "A band's watched ring pushes a wild carnivore
-  off"), clearing its dwell, until it stands beyond `predators.raid_radius`. This covers a won battle
-  (`SniffAndLeave`), a routed pack and a spared camp, so a pack in range does not open a fresh battle every turn. A pack
-  with no step that increases its distance (cornered) stays where it is.
+  off"), clearing its dwell, for `fauna::map_steps_this_turn` steps (its ordinary map move, one today) the same turn, then restarting the dwell: the fight was the pause, and from there the pack keeps its ordinary cadence.
+  This covers a won battle (`SniffAndLeave`), a routed pack and a spared camp; the pack is off the camp's tile and
+  has no target, so no fresh battle opens until it wins a new roll and walks in again. A pack
+  with no step that increases its distance (cornered) stays where it is. **The pack's `raid_target` is cleared
+  where `drive_pack_off` is called**, so it rolls again from the next turn (`fauna.md` -> "Emergent raids").
+  **A pack that set off and stands on the camp's tile with no battle opened gives the raid up**: after the
+  camp loop, `give_up_raids_that_opened_no_battle` clears the `raid_target` of every such pack with no
+  unsettled battle at that camp (a camp with no working people opens none, a pack under one body is no
+  attacker), reusing what the battle pass decided rather than restating the attacker rules. A pack that
+  cannot step toward its camp clears its own target in Logistics (`fauna.md`).
 - Feed kinds and their detail: `combat.md` -> Predator raids.
 
 ## The wire (`snapshot/battles.rs`, `sim_schema/src/{state,codec}/battles.rs`)
@@ -178,6 +187,15 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   because faction 0 is a real people), `attackerUnit` (0 = none) and `attackerName` (the unit's resolved name, or the
   pack's species display); `attacker` and `species` keep their meaning (herd id or `unit-<id>`; species display).
   `BattleGroupState.unitId` is the unit that fights as the group (0 = none).
+- `BattleState` appends `attackerAnimal` / `attackerAnimals` (state `attacker_animal` / `attacker_animals`): the pack species'
+  `animal_name_or()` / `animal_plural_or()` ("grey wolf" / "grey wolves", lowercase), empty for a unit attacker. Derived from
+  `fauna_config.json` at capture, never saved. Feed labels use the plural: a pack's `BattleStarted` reads "Grey wolves attack
+  the camp", its `BattleGroupBroke` reads "The grey wolves fled", and a unit battle's pack group reads "The pack fled".
+- **The camp's "heading for camp" warning is per pack.** `packClosing` is true while any sighted pack's `closing_band` is the
+  band; `Herd::raid_target` is cleared where the battle ends (`resolve_battles`, Population) before the Visibility sweep
+  rebuilds `SightedPacks`, so the frame after a battle (or a given-up raid) no longer counts the pack. A second pack that has set off
+  for the camp keeps it lit (`battles_playtest`: `far_pack` has a `raid_target`); `tests/emergent_raids.rs`
+  `the_closing_warning_ends_the_turn_the_battle_does` pins the single-pack case on the encoded row.
 - `UnitState` also carries `battle` (the battle the unit is in, 0 = none), `morale` (`1 - loss_share / break_point`
   of its group, clamped `0..=1`; `1` out of battle), `fatigue` (its group's mean tiredness; `0`) and `routed` (its
   group broke), read by `unit_battle_readings` off the same `break_point` the engine breaks on.
@@ -188,7 +206,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
   contingents, breakPoint, frontOrder, tiredness, skill, skillTier }` (`tiredness` is the standing-weighted mean; `breakPoint` is the loss share of `startCount` at which the group breaks, read from
   `battle::round::break_point`, the function the engine breaks on); each contingent `{ weapon, tier, stance, standing, attack, defense, tiredness }` (empty `weapon` = bare hands).
-- `PopulationCohortState` carries `militia` (the count), `leviedSoldiers` (the band's staffed Warrior row), `levyGovernment`
+- `PopulationCohortState` carries `packsInSight` / `packClosing` (own bands only; the packs this band's people has
+  sighted within `predators.pursuit_radius` of the camp, and whether one has set off for it; `raidRadius` is
+  gone), `militia` (the count), `leviedSoldiers` (the band's staffed Warrior row), `levyGovernment`
   (`tribe` / `city` word of the government that levies it, empty for a band in none), `tribeId`, `armyToe` /
   `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`,
   `armySkill` / `armySkillTier`, `militiaSkill` / `militiaSkillTier`. They are read off `camp_preview`, the same

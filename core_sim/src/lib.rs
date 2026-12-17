@@ -302,9 +302,9 @@ pub use fauna::{
     herd_crew_keeping_next_turn, herd_default_hunt_kit, herd_density_gain,
     herd_destination_capacity, herd_ecology, herd_engage_rate, herd_feed_demand, herd_fenced_share,
     herd_fight_stage, herd_from_species, herd_head_count, herd_herded_fraction,
-    herd_herders_needed, herd_hunt_yield, herd_keeper_load, herd_keeper_loads, herd_keeping_basis,
-    herd_meter_rot, herd_past_recovery, herd_quarry_fight, herd_resistance,
-    herd_rung_already_built, herd_rung_key, herd_size_tier, herd_space_capacity,
+    herd_herders_needed, herd_hunt_yield, herd_is_neglected_now, herd_keeper_load,
+    herd_keeper_loads, herd_keeping_basis, herd_meter_rot, herd_past_recovery, herd_quarry_fight,
+    herd_resistance, herd_rung_already_built, herd_rung_key, herd_size_tier, herd_space_capacity,
     herd_standing_provisions, herd_standing_rung_share, herd_standing_scale, herd_take_room,
     herd_upkeep_demand, herd_upkeep_shortfall, herd_upkeep_supply, herd_upkeep_workers_needed,
     herd_wariness, herd_work_keeper_load, hunt_armed_crew, hunt_crew_room, hunt_crew_take_curve,
@@ -313,11 +313,12 @@ pub use fauna::{
     hunt_take_overdraws, hunt_take_workers, hunt_useful_crew, kill_carry_rate, kill_over_retreat,
     lives_to_report, migratory_corridor_tiles, next_turns_quarry, pen_site_in_world,
     pen_site_is_free, pen_tiles_claimed_by, per_hunter_take_biomass, project_arrivals_hunt,
-    project_realized_hunt, quantise_animal_take, quarry_default_hunt_kit, regrow_biomass,
-    regrowth_delta_at, repopulate_fauna, resolve_hunt_engagement, resolve_hunt_fight,
-    retreat_band_edge, retreat_mean, retreat_seed, spawn_initial_herds, species_requires_denial,
-    stamp_breeding_gains, stamp_migratory_game_trails, stay_fraction, sustainable_yield,
-    taken_pen_tiles, unqueue_build_and_cancel_ring, viable_marginal_animals, wild_herd_capacity,
+    project_realized_hunt, quantise_animal_take, quarry_default_hunt_kit, raid_draw,
+    raid_probability, raid_proximity, regrow_biomass, regrowth_delta_at, repopulate_fauna,
+    resolve_hunt_engagement, resolve_hunt_fight, retreat_band_edge, retreat_mean, retreat_seed,
+    roll_predator_raids, spawn_initial_herds, species_requires_denial, stamp_breeding_gains,
+    stamp_migratory_game_trails, stay_fraction, sustainable_yield, taken_pen_tiles,
+    unqueue_build_and_cancel_ring, viable_marginal_animals, wild_herd_capacity,
     would_be_herders_needed, AnimalTake, Contact, CrewContact, CrewCurve, CrewKeeping,
     EcologyPhase, EngagementQuantum, EngagementStop, FightCasualties, FightRate, HabitatRefusal,
     Herd, HerdDensityMap, HerdPayoff, HerdRegistry, HerdTelemetry, HerdTelemetryEntry, HuntCrew,
@@ -1157,6 +1158,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(army_metadata)
         .init_resource::<army::OrderOfBattle>()
         .init_resource::<army::sighting::SightedArmies>()
+        .init_resource::<army::pack_sighting::SightedPacks>()
         .insert_resource(combat_metadata)
         .insert_resource(creatures_handle)
         .insert_resource(creatures_metadata)
@@ -1424,6 +1426,9 @@ pub fn build_headless_app() -> App {
                     advance_herds,
                     advance_herd_grazing,
                     advance_predation,
+                    // **Hunger → intent** (Predators Phase 4): reads the `hunger` the predation
+                    // pass just stamped and sets a pack off for a camp.
+                    fauna::roll_predator_raids,
                     repopulate_fauna,
                     advance_husbandry,
                 )
@@ -1448,7 +1453,12 @@ pub fn build_headless_app() -> App {
                     .before(advance_husbandry)
                     .before(supply::balance_supply_networks),
                 advance_graze_regrowth.after(advance_herd_grazing),
-                supply::balance_supply_networks.after(advance_herds),
+                // **And before the raid roll** (Predators Phase 4), which reads the bands' camp
+                // tiles off the rows this writes. Declared on this side so the pooling stays
+                // unordered against the grazing and predation passes it shares nothing with.
+                supply::balance_supply_networks
+                    .after(advance_herds)
+                    .before(fauna::roll_predator_raids),
                 // ⛔ **AFTER THE POOLING, ALWAYS.** This spends the links that pass recorded, so it
                 // has to see them — and the ordering is what makes the payoff a *previous*-turn
                 // reading, the same one-turn lag `balance_supply_networks` already accepts against
@@ -1711,8 +1721,8 @@ pub fn build_headless_app() -> App {
                     .after(staffing::settle_chief_sources)
                     .before(systems::advance_labor_allocation),
                 // Battles resolve right after labor so warrior counts and band positions are
-                // current: a carnivore with `aggression > 0` within `predators.raid_radius` of a
-                // camp opens a battle, or a carried-over one is fought on (`battle::system`).
+                // current: a carnivore with `aggression > 0` that has set off for a camp and
+                // stands on its tile opens a battle, or a carried-over one is fought on (`battle::system`).
                 battle::resolve_battles.after(systems::announce_bench_material_short),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
@@ -1850,6 +1860,9 @@ pub fn build_headless_app() -> App {
                     // **Which of another people's armies each people has sighted**, off the
                     // settled `Active` tiles and its own away units' sight; tells it once on entry.
                     army::sighting::advance_sightings,
+                    // **Which wild packs each people has sighted**, and whether one has set off
+                    // for its camps (Predators Phase 4); tells it once on each edge.
+                    army::pack_sighting::advance_pack_sightings,
                 )
                     .chain(),
                 // Touches only `VisibilitySweepTracker`, so it overlaps the ledger clear rather
@@ -1890,6 +1903,7 @@ pub fn build_headless_app() -> App {
                     .after(sites::discover_sites)
                     // Both file lines on `CommandEventLog`.
                     .after(army::sighting::advance_sightings)
+                    .after(army::pack_sighting::advance_pack_sightings)
                     .before(treaties::credit_treaty_goodwill),
                 treaties::credit_treaty_goodwill.after(goodwill::credit_link_goodwill),
             )

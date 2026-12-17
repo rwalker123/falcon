@@ -238,6 +238,7 @@ static func unbuilt(tile: Dictionary) -> Dictionary:
 	tile["patch_upkeep_demand"] = 0.0
 	tile["patch_upkeep_supplied"] = 0.0
 	tile["patch_upkeep_shortfall"] = 0.0
+	tile["patch_upkeep_neglected"] = false
 	tile["patch_upkeep_workers_needed"] = 0
 	tile["patch_has_neglect_grace"] = false
 	tile["patch_neglect_grace_remaining"] = 0

@@ -1,8 +1,8 @@
 //! Battles at a camp (`docs/plan_battles.md`) — the live system that replaced the predator raid.
 //!
-//! A carnivore with `aggression > 0` within `predators.raid_radius` of a **resident** band opens a
-//! battle at its camp: the Warriors (and any militia the Warrior card calls) against the pack, whose
-//! size is its herd's biomass over the species' body mass. These tests drive the **real**
+//! A carnivore with `aggression > 0` that has **set off for** a **resident** band
+//! (`Herd::raid_target`) and **stands on its tile** opens a battle at its camp: the Warriors (and any
+//! militia the Warrior card calls) against the pack, whose size is its herd's biomass over the species' body mass. These tests drive the **real**
 //! `resolve_battles` against real cohort brackets and the real feed log.
 
 use bevy::app::App;
@@ -133,21 +133,31 @@ fn arena() -> (App, UVec2, Entity) {
 /// Seat a hand-built **stationary** herd of `species` at `pos`. Only its species + position matter to
 /// the raid path; biomass/cap/r/body are inert here.
 fn seat(app: &mut App, id: &str, species: &str, pos: UVec2) {
-    app.world
-        .resource_mut::<HerdRegistry>()
-        .herds
-        .push(Herd::new(
-            id.to_string(),
-            species.to_string(),
-            SizeClass::Small,
-            vec![pos],
-            120.0,
-            120.0,
-            0.0,
-            0.15,
-            30.0,
-            shipped::root_standing(shipped::animal()),
-        ));
+    seat_pack(app, id, species, pos, Some(core_sim::BandId(CAMP_BAND)));
+}
+
+/// Seat a herd with an explicit `raid_target` (`None` = a pack that has not set off).
+fn seat_pack(
+    app: &mut App,
+    id: &str,
+    species: &str,
+    pos: UVec2,
+    raid_target: Option<core_sim::BandId>,
+) {
+    let mut herd = Herd::new(
+        id.to_string(),
+        species.to_string(),
+        SizeClass::Small,
+        vec![pos],
+        120.0,
+        120.0,
+        0.0,
+        0.15,
+        30.0,
+        shipped::root_standing(shipped::animal()),
+    );
+    herd.raid_target = raid_target;
+    app.world.resource_mut::<HerdRegistry>().herds.push(herd);
 }
 
 /// Spawn a **resident** band on `tile` with `working` working-age adults and `warriors` assigned to
@@ -472,19 +482,77 @@ fn a_herbivore_never_attacks_a_camp() {
 #[test]
 fn a_distant_carnivore_never_attacks_a_camp() {
     let (mut app, pos, tile) = arena();
-    let radius = core_sim::FaunaConfigHandle::default()
-        .get()
-        .predators
-        .raid_radius;
-    // Seat the pack well past the raid radius from the band's tile.
+    // Seat the pack well away from the band's tile (set off, but not there).
     let far = UVec2::new(
-        (pos.x + radius * 4 + 3) % app.world.resource::<SimulationConfig>().grid_size.x,
+        (pos.x + FAR_HEXES) % app.world.resource::<SimulationConfig>().grid_size.x,
         pos.y,
     );
     seat(&mut app, "pred_wolf", WOLF, far);
     resident_band(&mut app, tile, 30, 4);
     app.world.run_system_once(resolve_battles);
     assert!(app.world.resource::<Battles>().by_id.is_empty());
+}
+
+/// Hexes from the camp that read as "nowhere near it".
+const FAR_HEXES: u32 = 11;
+/// One ordinary map move: where a pack stands after a battle.
+const ONE_MOVE: u32 = 1;
+
+/// **A pack set off for this band that stands beside the camp, not on it, opens no battle**: it must
+/// move onto the tile.
+#[test]
+fn a_set_off_pack_beside_the_camp_opens_no_battle() {
+    let (mut app, pos, tile) = arena();
+    let beside = UVec2::new(pos.x + 1, pos.y);
+    seat(&mut app, "pred_wolf", WOLF, beside);
+    resident_band(&mut app, tile, 30, 4);
+    app.world.run_system_once(resolve_battles);
+    assert!(app.world.resource::<Battles>().by_id.is_empty());
+    assert!(!has_line(&app, "battle_started"));
+}
+
+/// **A pack that has not set off never opens a battle, however close it stands** (Predators Phase 4).
+#[test]
+fn a_pack_that_has_not_set_off_opens_no_battle_at_the_camp() {
+    let (mut app, pos, tile) = arena();
+    seat_pack(&mut app, "pred_wolf", WOLF, pos, None);
+    resident_band(&mut app, tile, 30, 4);
+    app.world.run_system_once(resolve_battles);
+    assert!(app.world.resource::<Battles>().by_id.is_empty());
+    assert!(!has_line(&app, "battle_started"));
+}
+
+/// **A pack set off for another band opens none here.**
+#[test]
+fn a_pack_set_off_for_another_band_opens_no_battle_here() {
+    let (mut app, pos, tile) = arena();
+    seat_pack(
+        &mut app,
+        "pred_wolf",
+        WOLF,
+        pos,
+        Some(core_sim::BandId(CAMP_BAND + 1)),
+    );
+    resident_band(&mut app, tile, 30, 4);
+    app.world.run_system_once(resolve_battles);
+    assert!(app.world.resource::<Battles>().by_id.is_empty());
+}
+
+/// **The target clears when the battle ends**, so the pack may roll again from the next turn.
+#[test]
+fn the_raid_target_clears_when_the_battle_ends() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    resident_band(&mut app, tile, 30, 0);
+    assert!(app.world.resource::<HerdRegistry>().herds[0]
+        .raid_target
+        .is_some());
+    app.world.run_system_once(resolve_battles);
+    assert!(the_battle(&app).outcome.is_some(), "fixture: it settled");
+    assert_eq!(
+        app.world.resource::<HerdRegistry>().herds[0].raid_target,
+        None
+    );
 }
 
 /// **Weapons wear per blow struck**, and a camp nobody attacked pays nothing.
@@ -602,7 +670,7 @@ fn pack_distance(app: &App, camp: UVec2) -> u32 {
 }
 
 /// **A pack that wins goes away.** The camp falls to the wolves, who sniff round and leave: the next
-/// turn there is no new battle, and the pack stands outside the raid radius.
+/// turn there is no new battle, and the pack stands one move from the camp.
 #[test]
 fn a_pack_that_won_leaves_and_does_not_raid_again() {
     let (mut app, pos, tile) = arena();
@@ -614,11 +682,7 @@ fn a_pack_that_won_leaves_and_does_not_raid_again() {
         Some(core_sim::battle::BattleOutcome::CampTaken)
     );
     let started = battles_started(&app);
-    let radius = core_sim::FaunaConfigHandle::default()
-        .get()
-        .predators
-        .raid_radius;
-    assert!(pack_distance(&app, pos) > radius, "the pack went away");
+    assert_eq!(pack_distance(&app, pos), ONE_MOVE, "the pack went away");
     next_turn(&mut app);
     assert_eq!(battles_started(&app), started, "no new battle");
 }
@@ -641,11 +705,7 @@ fn a_pack_that_lost_runs_off_and_does_not_raid_again() {
         "fixture: a settled battle"
     );
     let started = battles_started(&app);
-    let radius = core_sim::FaunaConfigHandle::default()
-        .get()
-        .predators
-        .raid_radius;
-    assert!(pack_distance(&app, pos) > radius, "the pack ran off");
+    assert_eq!(pack_distance(&app, pos), ONE_MOVE, "the pack ran off");
     next_turn(&mut app);
     assert_eq!(battles_started(&app), started, "no new battle");
 }

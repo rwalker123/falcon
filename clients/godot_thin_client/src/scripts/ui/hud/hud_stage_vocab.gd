@@ -52,6 +52,8 @@ const TITLE_ATTACK_PICKER := "Attack"
 const TITLE_BATTLE := "Battle"
 ## A battle's tab and orb row name where it is fought.
 const TITLE_BATTLE_FORMAT := "Battle at %s"
+## A pack of animals at a camp: "Grey wolves at Rushford".
+const TITLE_BATTLE_PACK_FORMAT := "%s at %s"
 const TITLE_BATTLE_FIELD := "Battle in the open"
 const TITLE_OPENING := "The opening"
 const TITLE_FORK := "A question at the fire"

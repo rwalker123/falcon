@@ -1888,6 +1888,14 @@ pub enum CommandEventKind {
     /// `unit=<key> faction= x= y= size= kind=scouts near_...`; `unit` is the key `unit_attack`
     /// takes to chase it. Appended after [`Self::ArmyAtGates`].
     ScoutsSighted,
+    /// **A wild carnivore pack came into the owner's sight** (`army::pack_sighting`): a Notable
+    /// line, edge-gated on the people's `SightedPacks`. Detail `herd= species= x= y= band=
+    /// band_name= distance=` (the nearest own camp). Appended after [`Self::ScoutsSighted`].
+    PredatorSighted,
+    /// **A sighted pack has set off for one of the owner's camps** (`army::pack_sighting`): the Alert
+    /// twin of [`Self::PredatorSighted`], same detail, `band=` the camp it is closing on. Appended
+    /// after [`Self::PredatorSighted`].
+    PredatorClosing,
 }
 
 impl CommandEventKind {
@@ -1958,6 +1966,8 @@ impl CommandEventKind {
             CommandEventKind::ArmyClosing => "army_closing",
             CommandEventKind::ArmyAtGates => "army_at_gates",
             CommandEventKind::ScoutsSighted => "scouts_sighted",
+            CommandEventKind::PredatorSighted => "predator_sighted",
+            CommandEventKind::PredatorClosing => "predator_closing",
         }
     }
 }

@@ -25,6 +25,8 @@ fn main() {
         register_head_rerun_triggers(&git_dir);
     }
 
+    emit_public_scenarios();
+
     let build_id = git_build_id().unwrap_or_else(|| FALLBACK_BUILD_ID.to_string());
     println!("cargo:rustc-env=CORE_SIM_BUILD_ID={build_id}");
 }
@@ -133,4 +135,49 @@ fn common_git_dir(git_dir: &Path) -> PathBuf {
         Ok(contents) => git_dir.join(contents.trim()),
         Err(_) => git_dir.to_path_buf(),
     }
+}
+
+/// The folder of scenarios that ship in every build, relative to the crate dir.
+const PUBLIC_SCENARIO_DIR: &str = "scenarios/public";
+/// The extension a scenario file carries.
+const SCENARIO_EXTENSION: &str = "json";
+/// The generated table's file name under `OUT_DIR`; `core_sim::scenario` `include!`s it.
+const PUBLIC_SCENARIOS_FILE: &str = "public_scenarios.rs";
+
+/// Enumerate `scenarios/public/*.json` (sorted) and generate `$OUT_DIR/public_scenarios.rs`: a
+/// `&[(&str, &str)]` of `(file name, include_str! of the absolute path)`. Built in, the way configs
+/// are, because a shipped server has no repo on disk. Reruns when the folder or any file changes.
+fn emit_public_scenarios() {
+    let manifest_dir =
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let dir = manifest_dir.join(PUBLIC_SCENARIO_DIR);
+    println!("cargo:rerun-if-changed={}", dir.display());
+
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .filter(|name| {
+                    Path::new(name).extension().and_then(|ext| ext.to_str())
+                        == Some(SCENARIO_EXTENSION)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+
+    let mut table = String::from("&[\n");
+    for name in &names {
+        let path = dir.join(name);
+        println!("cargo:rerun-if-changed={}", path.display());
+        table.push_str(&format!(
+            "    ({name:?}, include_str!({:?})),\n",
+            path.display().to_string()
+        ));
+    }
+    table.push_str("]\n");
+    std::fs::write(out_dir.join(PUBLIC_SCENARIOS_FILE), table)
+        .expect("write the generated public scenario table");
 }

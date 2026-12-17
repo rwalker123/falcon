@@ -161,8 +161,8 @@ pub struct ForagePatch {
     pub ecology_phase: EcologyPhase,
     /// **HOW FAR UP ITS BRANCH THIS PATCH HAS BEEN WORKED, in cumulative work units** — the plant
     /// web's **one** meter (`docs/plan_standing_upkeep.md` §2.8). `plant:tended` runs `0 → 50` and
-    /// `plant:farm` `50 → 125`, each rung's span being its own `build.work_cost`, so a position of
-    /// `60` is a whole tended patch plus a Field one seventy-fifth of the way up.
+    /// `plant:farm` `50 → 140`, each rung's span being its own `build.work_cost`, so a position of
+    /// `60` is a whole tended patch plus a Field one ninetieth of the way up.
     ///
     /// # IT REPLACED TWO METERS, AND THE STATE THAT ALLOWED IS WHY
     ///
@@ -759,7 +759,15 @@ impl ForagePatch {
     /// `plant:farm` alone, so nothing below it can move.
     pub fn set_ladder_position(&mut self, position: f32, ladder: &LadderConfig) {
         let was = self.standing.held;
-        self.ladder_position = position.max(RUNG_UNSTARTED);
+        // **Snapped onto a rung boundary it is within `f32` round-off of**, so an arithmetic decay
+        // that does not divide a span evenly cannot leave the patch a hair under a rung it paid for.
+        let field_cost = self.field_cost_in_force();
+        self.ladder_position = crate::intensification::snap_to_rung_boundary(
+            ladder,
+            ladder.branch_of_kind(SourceKind::Patch),
+            position,
+            |def| plant_rung_cost(def, field_cost),
+        );
         if let Some(priced) = ladder.first_rung_scaled(SourceKind::Patch, CostScale::ReplacedShare)
         {
             if self.ladder_position <= plant_rung_span(priced.rung_id(), ladder).0 {
@@ -1019,7 +1027,7 @@ impl ForagePatch {
     /// # ⛔ EVERY rung, because ONE BLEED CAN CROSS TWO BOUNDARIES
     ///
     /// It reported only the **top** rung lost, which is right for every bleed the shipped ladder can
-    /// produce (a rot of `0.75` against spans of 50 and 75) and silently wrong the moment one is not:
+    /// produce (a rot of `0.9` against spans of 50 and 90) and silently wrong the moment one is not:
     /// a decay large enough to carry the position from inside the Field's range down past the tended
     /// rung's floor would take **two** rungs and announce **one**, and the loss that went unannounced
     /// is the cheaper-to-notice half. A rung the player paid 25 turns for must never be lost in
@@ -1097,7 +1105,7 @@ pub(crate) fn plant_rung_cost(rung: &RungDef, field_cost_multiplier: f32) -> Opt
 
 /// **WHERE A PLANT RUNG STARTS AND HOW WIDE IT IS AT THE LADDER'S OWN PRICE**, in cumulative work
 /// units — [`crate::intensification::rung_span`] at [`RUNG_COST_UNSCALED`]. `plant:tended` is
-/// `(0, 50)` and `plant:farm` `(50, 75)` on the shipped ladder.
+/// `(0, 50)` and `plant:farm` `(50, 90)` on the shipped ladder.
 ///
 /// **This is the REFERENCE span, not any patch's.** A Sow's price varies with how much of the tile
 /// it replaces, so a patch with a quoted Field leg is wider than this; ask [`patch_rung_span`] for
@@ -1146,9 +1154,9 @@ fn plant_standing(
 /// stands up to and including `destination`, each carrying what it owes **from here**
 /// (`docs/plan_standing_upkeep.md` §2.8).
 ///
-/// A `sow` on untended ground is two legs (`plant:tended` 0→50, then `plant:farm` 50→125) and costs
+/// A `sow` on untended ground is two legs (`plant:tended` 0→50, then `plant:farm` 50→140) and costs
 /// the whole branch; the same order on a patch that already holds the tended rung is **one** leg
-/// owing 75; and on a patch thirty units into its Cultivate it is two legs owing **20** and 75. That
+/// owing 90; and on a patch thirty units into its Cultivate it is two legs owing **20** and 90. That
 /// last case is the one the shape exists for: a previous improvement is a **receipt, not a
 /// discount**, so the player is never asked to buy work already paid for and never handed work they
 /// have not.
@@ -1761,7 +1769,7 @@ pub(crate) fn patch_is_wild_ground(patch: &ForagePatch) -> bool {
 /// [`crate::labor_config::CultivationConfig::field_reference_crop_share`] is the reference basket's
 /// own **weeded** share, so the shipped `plant:farm` price is what a Sow costs on ordinary sowable
 /// ground and moving the anchor retunes the whole curve without touching the rung. A bare penalty
-/// would make the ladder's declared 75 units the *cheapest* case and inflate the entire plant
+/// would make the ladder's declared 90 units the *cheapest* case and inflate the entire plant
 /// branch; a bare discount would deflate it. Exactly `capacity_per_tender`'s argument, one account
 /// over.
 ///
@@ -3159,7 +3167,7 @@ pub fn advance_forage_regrowth(
 /// - A **fully unmaintained** cultivated patch bleeds the rung's whole demand: it drops below its own
 ///   cost so the patch reverts to a wild depletable gather patch, and keeps decaying toward 0 (owner
 ///   clears at 0 — the investment is fully lost, and re-preparing must re-accrue from wherever
-///   progress landed). At the shipped rates that is `0.5`/turn on `plant:tended` and `0.75` on
+///   progress landed). At the shipped rates that is `0.5`/turn on `plant:tended` and `0.9` on
 ///   `plant:farm`, which is **exactly** what the retired `decay_fraction_per_turn` bled.
 /// - A **partly** maintained one bleeds the difference, and that is the whole reason the term is a
 ///   rate rather than a flag: half the hands means it slides at half rate, where the retired
@@ -3623,6 +3631,24 @@ pub fn patch_meter_rot(
     })
 }
 
+/// **Does the sim's neglect counter tick on this patch's keeping as it stands right now?** — the
+/// wire's `upkeepNeglected`. It is the `short` test [`advance_cultivation`] feeds
+/// `ForagePatch::neglect_turns` (any unmet work, or any unmet material), lifted into one function so
+/// the published flag and the counter cannot disagree.
+pub fn patch_is_neglected_now(
+    patch: &ForagePatch,
+    ladder: &LadderConfig,
+    tile_capacity: f32,
+    forage: &ForageLaborConfig,
+) -> bool {
+    crate::intensification::keeping_is_short(
+        patch_keeping_basis(patch, ladder, tile_capacity, forage),
+        patch.upkeep_supplied,
+        &patch_material_keeping_basis(patch, ladder, tile_capacity, forage),
+        &patch.upkeep_materials_supplied,
+    )
+}
+
 /// **WHAT WENT UNMET THIS TURN**, in work units — [`patch_upkeep_demand`] less what the meter's own
 /// crew supplied, floored at zero. Exactly what [`RungDef::upkeep_decay`] bleeds off the at-risk meter once
 /// the shortfall has outlasted that rung's grace.
@@ -3754,12 +3780,8 @@ pub fn advance_cultivation(
             &material_demand,
             &patch.upkeep_materials_supplied,
         );
-        let short = crate::intensification::keeping_is_short(
-            demand,
-            patch.upkeep_supplied,
-            &material_demand,
-            &patch.upkeep_materials_supplied,
-        );
+        // **The one predicate the wire's `upkeepNeglected` reads too.**
+        let short = patch_is_neglected_now(patch, &ladder, tile_capacity, forage);
         drop(material_demand);
         if !short {
             // The demand was met (or there was none to meet). Forgive whatever neglect had

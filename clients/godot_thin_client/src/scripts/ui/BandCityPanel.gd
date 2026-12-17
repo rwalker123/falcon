@@ -857,6 +857,16 @@ func set_page_key(key: String) -> void:
 	if _narrow_scroll != null:
 		_narrow_scroll.scroll_vertical = 0
 
+## **BRING ONE CONTROL INTO VIEW IN THE PAGE'S ONE SCROLL**, once the zones just handed over have laid out and the carried offset
+## has settled (a jump from a list to a row further down the page). A control freed by a re-render in the meantime is skipped.
+func reveal_control(target: Control) -> void:
+	for _frame in range(CARRY_SETTLE_FRAMES + 1):
+		await get_tree().process_frame
+	if not is_instance_valid(target) or not target.is_inside_tree():
+		return
+	var scroll: ScrollContainer = _wide_scroll if _wide_scroll.visible else _narrow_scroll
+	scroll.ensure_control_visible(target)
+
 ## Read the live offsets, so the next `set_zones` can put them back.
 func _capture_page_scroll() -> void:
 	if _wide_scroll == null or _narrow_scroll == null:

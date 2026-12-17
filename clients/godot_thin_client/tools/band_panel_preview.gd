@@ -2391,7 +2391,13 @@ func _ready() -> void:
 	await _save("band_panel_faction_work")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_faction_work_idle_labels()
+	_assert_faction_work_boxes()
+	# **ONE BAND OPENED, narrow and then bottom dock** — the band boxes carry the band's own Work rows, live.
+	await _assert_faction_work_opened()
+	# **THE REIMAGINED WORK ZONE AT REAL SCALE**: twelve bands, builds, idle hands, an overdrawn hunt.
+	await _assert_faction_work_at_scale()
+	# **THE HIERARCHY**: a city, a tribe and two lone bands, each level in its own word.
+	await _assert_faction_hierarchy()
 
 	# WIDE: all THREE zones abreast, which is the only layout in which the page can be read as a whole.
 	_panel.set_dock(SIDE_BOTTOM)
@@ -3746,6 +3752,7 @@ func _keeping_pool_patch_fixtures() -> Array:
 		"upkeep_demand": KEEPING_POOL_PATCH_DEMAND,
 		"upkeep_supplied": KEEPING_POOL_PATCH_SUPPLIED,
 		"upkeep_shortfall": KEEPING_POOL_PATCH_DEMAND - KEEPING_POOL_PATCH_SUPPLIED,
+		"upkeep_neglected": true,
 		"upkeep_workers_needed": int(KEEPING_POOL_PATCH_DEMAND),
 		"has_neglect_grace": true, "neglect_grace_remaining": 2,
 		# `band_panel_pools_wide` is that state on the 300px horizontal dock.
@@ -3829,6 +3836,7 @@ func _unbuilt_work_herd_fixtures() -> Array:
 		"upkeep_demand": UNBUILT_WORK_UPKEEP_DEMAND,
 		"upkeep_supplied": 0.0,
 		"upkeep_shortfall": UNBUILT_WORK_UPKEEP_DEMAND,
+		"upkeep_neglected": true,
 		# **THE MINIMUM VIABLE BUILD CREW, published mid-build like the demand beside it** — the same
 		# `ceil(demand / PER_WORKER_OUTPUT)`, wearing a different noun. Left at the wire's old `0` this
 		# fixture would stage a source the shipped sim cannot produce, and would let a client that
@@ -8120,7 +8128,7 @@ func _assert_faction_idle_card() -> void:
 		var idle: int = _hud._band_labor.people_idle(band)
 		total_idle += idle
 		if idle > 0:
-			by_band.append({"name": HudFormat.band_name(band), "idle": idle})
+			by_band.append({"name": TribeRoster.band_label(band), "idle": idle})
 	_assert_band_panel("faction idle card: both roster bands have idle hands (%s)" % str(by_band),
 		by_band.size() == 2)
 	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
@@ -8144,37 +8152,692 @@ func _assert_faction_idle_card() -> void:
 		% [total_idle, size_total, str(counts)],
 		int(counts.get(HudWorkVocab.PEOPLE_KEY_IDLE, 0)) == total_idle and _sum_counts(counts) == size_total)
 
-## The faction page's WORK zone: no Workforce bar, each band row ends in its idle count (amber) and
-## its summary ends in `N working`.
-func _assert_faction_work_idle_labels() -> void:
+## The faction page's WORK zone is the tribe page's band-box list over every band: one folding box per band, its sub-line
+## counting the band's jobs and idle hands, the head's count and the orb's flag glyph per attention severity, every box
+## CLOSED by default. No Workforce bar.
+func _assert_faction_work_boxes() -> void:
 	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	var labels := _collect_meta_controls(work_zone, HudWorkVocab.FACTION_ROW_IDLE_META, [])
 	var bands: Array = _hud._band_labor.player_bands()
-	_assert_band_panel("faction work zone: one idle label per band (%d of %d)" % [labels.size(), bands.size()],
-		labels.size() == bands.size())
+	var boxes := _collect_meta_controls(work_zone, HudTribeVocab.BAND_LINE_META, [])
+	_assert_band_panel("faction work zone: one band box per band (%d of %d)" % [boxes.size(), bands.size()],
+		boxes.size() == bands.size())
+	var subs := _collect_meta_controls(work_zone, HudTribeVocab.SUB_LINE_META, [])
 	var want: Array[String] = []
-	for band_variant in bands:
-		var idle: int = _hud._band_labor.people_idle(band_variant)
-		want.append(HudWorkVocab.FACTION_ROW_IDLE_FORMAT % idle if idle > 0 else HudWorkVocab.FACTION_ROW_NONE_IDLE)
+	for unit in TribeRoster.faction_units(bands):
+		want.append(TribePage.sub_line(TribeRoster.crew_split(_hud._band_labor,
+			(unit[TribeRoster.SUBJECT_MEMBERS] as Array)[0], [])))
 	var got: Array[String] = []
-	for label in labels:
-		got.append((label as Label).text)
-	_assert_band_panel("faction work zone: the idle labels read %s (got %s)" % [str(want), str(got)],
+	for sub in subs:
+		got.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	_assert_band_panel("faction work zone: each box's sub-line is its band's own split %s (got %s)" % [str(want), str(got)],
 		got == want)
-	var amber_ok := true
-	for label in labels:
-		var idle_count := int(label.get_meta(HudWorkVocab.FACTION_ROW_IDLE_META))
-		var colour: Color = (label as Label).get_theme_color("font_color")
-		amber_ok = amber_ok and (colour == HudStyle.WARN if idle_count > 0 else colour == HudStyle.INK_FAINT)
-	_assert_band_panel("faction work zone: amber when someone is idle, faint when none", amber_ok)
+	var names_whole := true
+	var name_links := _collect_meta_controls(work_zone, HudTribeVocab.NAME_LINK_META, [])
+	for link in name_links:
+		var full := String(link.get_meta(HudTribeVocab.NAME_LINK_META))
+		names_whole = names_whole and (link as Button).text == full \
+			and (link as Button).size.x >= ThemeDB.fallback_font.get_string_size(full,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, HudTribeVocab.BAND_LINE_FONT_SIZE).x
+	_assert_band_panel("faction work zone: every folded box shows its band's full name, unclipped (%d names)"
+		% name_links.size(), names_whole and name_links.size() == bands.size())
+	# The band boxes' folds only: NEEDS YOU and BUILDING NOW wear the same fold control on their heads.
+	var folds: Array[Control] = []
+	for box in boxes:
+		folds.append_array(_collect_meta_controls(box, HudTribeVocab.FOLD_META, []))
+	var all_closed := folds.size() == bands.size()
+	for fold in folds:
+		all_closed = all_closed and not bool(fold.get_meta(HudTribeVocab.FOLD_META))
+	_assert_band_panel("faction work zone: every band starts folded closed (%d folds)" % folds.size(), all_closed)
 	_assert_band_panel("faction work zone: the Workforce bar is gone (no composition key in the zone)",
 		_composition_counts(work_zone, HudWorkVocab.ZONE_HEADER_PEOPLE).is_empty())
-	var summary_ok := true
+	_assert_band_panel("faction work zone: no band's rows are drawn while folded",
+		_collect_meta_controls(work_zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+
+## Open one band on the faction page: its rows are the band page's own row nodes, a stepper press acts on THAT band and the
+## page stays the faction's, and the fold survives a snapshot. Rendered narrow, then on the bottom dock.
+func _assert_faction_work_opened() -> void:
+	var bands: Array = _hud._band_labor.player_bands()
+	var target: Dictionary = bands[0]
 	for band_variant in bands:
-		var split: Dictionary = _hud._band_labor.people_split(band_variant)
-		summary_ok = summary_ok and _has_button_containing(work_zone,
-			HudWorkVocab.FACTION_ROW_WORKING_FORMAT % int(split["working"]))
-	_assert_band_panel("faction work zone: every band's summary carries `N working`", summary_ok)
+		if HudBandLaborState.labor_assignments_of(band_variant).size() > 0:
+			target = band_variant
+			break
+	var fold_key := "%s%d:%d" % [HudTribeVocab.FACTION_FOLD_KEY_PREFIX, HudTribeVocab.NO_TRIBE,
+		int(target.get("band_id", -1))]
+	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
+	folds[fold_key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	await _save("band_panel_faction_work_open")
+	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
+	var rows := _collect_meta_controls(work_zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
+	_assert_band_panel("faction work opened: the opened band draws work rows (%d)" % rows.size(), rows.size() > 0)
+	_assert_band_panel("faction work opened: still on the faction page", _hud._bandpanel._panel_is_faction)
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	# THE ROWS ARE THE BAND PAGE'S OWN: count them there, through the band's own render.
+	_hud._bandpanel.render_band(target)
+	await _settle()
+	var own_rows := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
+	_assert_band_panel("faction work opened: the band's rows are the band page's rows (%d vs %d)"
+		% [rows.size(), own_rows.size()], rows.size() == own_rows.size())
+	_hud._bandpanel.render_faction()
+	await _settle()
+	# A ROW'S PRIORITY PILL (the live control a site row carries) ACTS ON THAT BAND AND THE PAGE STAYS.
+	var pills := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_PRIORITY_PILL_META, [])
+	_assert_band_panel("faction work opened: the opened band's rows carry a priority pill (%d)" % pills.size(),
+		not pills.is_empty())
+	if not pills.is_empty() and pills[0] is BaseButton:
+		var seen: Array[Dictionary] = []
+		var sink := func(payload: Dictionary) -> void: seen.append(payload)
+		_hud.work_priority_requested.connect(sink)
+		(pills[0] as BaseButton).pressed.emit()
+		_hud.work_priority_requested.disconnect(sink)
+		_assert_band_panel("faction work opened: a pill press emits work_priority_requested", not seen.is_empty())
+		if not seen.is_empty():
+			_assert_band_panel("faction work opened: …for THAT band (band_id %s)" % str(seen[0].get("band_id")),
+				int(seen[0].get("band_id", -2)) == int(target.get("band_id", -1)))
+		_assert_band_panel("faction work opened: …and the panel is still the faction page afterwards",
+			_hud._bandpanel._panel_is_faction)
+		_assert_band_panel("faction work opened: …with the band still opened",
+			not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	# THE FOLD SURVIVES A SNAPSHOT.
+	_hud._bandpanel.refresh_snapshot()
+	await _settle()
+	_assert_band_panel("faction work opened: the fold survives a snapshot re-render",
+		folds.has(fold_key) and not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK),
+			HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	# BOTTOM DOCK.
+	_panel.set_dock(SIDE_BOTTOM)
+	await _settle()
+	await _save("band_panel_faction_work_open_wide")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_assert_band_panel("faction work opened (bottom dock): the opened band's rows are drawn",
+		not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	_panel.set_dock(SIDE_LEFT)
+	folds.erase(fold_key)
+	_hud._bandpanel.rerender()
+	await _settle()
+
+## The twelve bands of the real-scale faction fixture, the first named for the playtest's.
+const SCALE_BAND_NAMES: Array[String] = ["Stagmoor", "Brackwater", "Greyfen", "Pinewold", "Saltmarch", "Ashfell",
+	"Thornhollow", "Lowfen", "Deepfen", "Teasel", "Junipergrove", "Marrowdale"]
+const SCALE_FIRST_ENTITY := 1000
+const SCALE_FORAGE_ROWS := 6
+const SCALE_ROW_WORKERS := 2
+const SCALE_HUNT_CREW := 4
+const SCALE_IDLE_EVERY := 3
+const SCALE_IDLE_HANDS := 4
+## The bands whose first forage row carries a declared build, and the first of them with nobody on it.
+const SCALE_BUILD_BANDS := 6
+const SCALE_FIRST_STALLED_BUILD := 4
+const SCALE_BUILD_CREW := 2
+const SCALE_OVERDRAWN_BANDS: Array[int] = [3, 7]
+const SCALE_STARVING_BAND := 9
+const SCALE_OPEN_BAND := 0
+
+func _faction_scale_roster() -> Array:
+	var roster: Array = []
+	for i in range(SCALE_BAND_NAMES.size()):
+		var band := _band_fixture().duplicate(true)
+		band["entity"] = SCALE_FIRST_ENTITY + i
+		band["name"] = SCALE_BAND_NAMES[i]
+		band["id"] = SCALE_BAND_NAMES[i]
+		band["current_x"] = 10 + i * 3
+		band["current_y"] = 5
+		band["pos"] = [10 + i * 3, 5]
+		# Every working-age hand is on a row, idle, or building: `builders_of` reads whatever else is left as builders.
+		var staffed := SCALE_FORAGE_ROWS * SCALE_ROW_WORKERS + (SCALE_HUNT_CREW if i in SCALE_OVERDRAWN_BANDS else 0)
+		var idle := SCALE_IDLE_HANDS if i % SCALE_IDLE_EVERY == 0 else 0
+		var crew := SCALE_BUILD_CREW if i < SCALE_FIRST_STALLED_BUILD else 0
+		band["working_age"] = staffed + idle + crew
+		band["size"] = staffed + idle + crew + int(band["children"]) + int(band["elders"])
+		band["idle_workers"] = idle
+		if i == SCALE_STARVING_BAND:
+			band["turns_of_food"] = 1.0
+		var rows: Array = []
+		for j in range(SCALE_FORAGE_ROWS):
+			rows.append({"kind": SourceForecast.LABOR_KIND_FORAGE, "workers": SCALE_ROW_WORKERS,
+				"workers_needed": SCALE_ROW_WORKERS, "floor": 0.5, "target_x": 10 + i * 3, "target_y": 6 + j,
+				"fauna_id": "", "improvement": SourceForecast.IMPROVEMENT_SOW if j == 0 and i < SCALE_BUILD_BANDS \
+					else SourceForecast.IMPROVEMENT_NONE, "actual_yield": 0.3, "sustainable_yield": 0.3})
+		if i in SCALE_OVERDRAWN_BANDS:
+			rows.append({"kind": SourceForecast.LABOR_KIND_HUNT, "workers": SCALE_HUNT_CREW, "fauna_id": UNDER_HERDED_WORK_HERD_ID,
+				"floor": 0.5, "target_x": 70, "target_y": 17, "actual_yield": 0.9, "sustainable_yield": 0.2})
+		band["labor_assignments"] = rows
+		roster.append(band)
+	return roster
+
+func _faction_scale_patches() -> Array:
+	var patches: Array = []
+	for i in range(SCALE_BUILD_BANDS):
+		var patch: Dictionary = (_track_climbing_patch_fixtures()[0] as Dictionary).duplicate(true)
+		patch["x"] = 10 + i * 3
+		patch["y"] = 6
+		patch["builders_staffed"] = 0 if i >= SCALE_FIRST_STALLED_BUILD else SCALE_BUILD_CREW
+		patch["builders_cap"] = SCALE_BUILD_CREW + 1
+		patches.append(patch)
+	return patches
+
+func _faction_zone_press(zone: Node, meta: StringName, value: Variant) -> bool:
+	for control in _collect_meta_controls(zone, meta, []):
+		if control.get_meta(meta) == value and control is BaseButton:
+			(control as BaseButton).pressed.emit()
+			return true
+	return false
+
+func _faction_click_row(row: Control) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	row.gui_input.emit(press)
+
+func _faction_section_fold(zone: Node, head_meta: StringName) -> BaseButton:
+	for head in _collect_meta_controls(zone, head_meta, []):
+		var folds := _collect_meta_controls(head, HudTribeVocab.FOLD_META, [])
+		if not folds.is_empty():
+			return folds[0] as BaseButton
+	return null
+
+func _assert_faction_work_at_scale() -> void:
+	var herds_before: Array = _hud._band_labor.world_herds().duplicate(true)
+	var patches_before: Array = _hud._band_labor.forage_patch_lookup().values().duplicate(true)
+	_set_forage_patches(_faction_scale_patches())
+	_push_bands(_faction_scale_roster())
+	var bands: Array = _hud._band_labor.player_bands()
+	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
+	folds.clear()
+	var open_band: Dictionary = bands[SCALE_OPEN_BAND]
+	folds[_hud._bandpanel._faction_fold_key(open_band)] = true
+	_panel.set_dock(SIDE_LEFT)
+	_panel.set_active_tab(&"work")
+	_hud._bandpanel.render_faction()
+	await _settle()
+	await _save("band_panel_faction_scale_by_band")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
+	# THE HANDS BLOCK sums the bands' own answers.
+	var want_building := 0
+	var want_idle := 0
+	var want_working_age := 0
+	for band_variant in bands:
+		want_building += _hud._band_labor.builders_of(band_variant)
+		want_idle += _hud._band_labor.people_idle(band_variant)
+		want_working_age += int((band_variant as Dictionary).get("working_age", 0))
+	var bar_nodes := _collect_meta_controls(zone, HudFactionWorkVocab.HANDS_BAR_META, [])
+	var hands: Dictionary = bar_nodes[0].get_meta(HudFactionWorkVocab.HANDS_BAR_META) if not bar_nodes.is_empty() else {}
+	_assert_band_panel("scale: the hands bar sums the bands' own idle (%s vs %d) and building (%s vs %d), and all %d hands"
+			% [hands.get("idle"), want_idle, hands.get("building"), want_building, want_working_age],
+		not hands.is_empty() and int(hands["idle"]) == want_idle and int(hands["building"]) == want_building
+			and int(hands["rows"]) + int(hands["building"]) + int(hands["idle"]) == want_working_age)
+	var food_nodes := _collect_meta_controls(zone, HudFactionWorkVocab.FOOD_LINE_META, [])
+	var want_food := 0.0
+	for band_variant in bands:
+		want_food += DetailFormat.band_net_food(band_variant)
+	_assert_band_panel("scale: the food line is the sum of the bands' net food (%s)" % str(want_food),
+		food_nodes.size() == 1 and is_equal_approx(float(food_nodes[0].get_meta(HudFactionWorkVocab.FOOD_LINE_META)), want_food))
+	# NEEDS YOU: one row per attention entry, the orb's own array.
+	var attention: Array = _hud._bandpanel._attention.build_band_attention(
+		_hud._band_labor.player_bands(), _hud._band_labor.player_expeditions())
+	var needs := _collect_meta_controls(zone, HudFactionWorkVocab.NEEDS_ROW_META, [])
+	_assert_band_panel("scale: NEEDS YOU has one row per attention entry (%d rows, %d entries)" % [needs.size(), attention.size()],
+		attention.size() > 0 and needs.size() == attention.size())
+	# The link repeats the band only where the label does not already name it.
+	var bare_links := 0
+	var named_links := 0
+	var link_ok := true
+	for row in needs:
+		var texts := _label_texts_under(row)
+		var label_text := texts[texts.size() - 2]
+		var link_text := texts[texts.size() - 1]
+		var label_names_band := false
+		for band_name in SCALE_BAND_NAMES:
+			label_names_band = label_names_band or label_text.contains(band_name)
+		if label_names_band:
+			bare_links += 1
+			link_ok = link_ok and link_text == HudFactionWorkVocab.BAND_JUMP_BARE
+		else:
+			named_links += 1
+			link_ok = link_ok and link_text.ends_with(" " + HudFactionWorkVocab.BAND_JUMP_BARE) and link_text.length() > 2
+	_assert_band_panel("scale: NEEDS YOU links read `›` where the label names the band (%d) and `<band> ›` where not (%d)"
+		% [bare_links, named_links], link_ok and bare_links > 0 and named_links > 0)
+	# BUILDING NOW: every declared build, stalled first.
+	var building := _collect_meta_controls(zone, HudFactionWorkVocab.BUILDING_ROW_META, [])
+	_assert_band_panel("scale: BUILDING NOW lists the %d declared builds (got %d)" % [SCALE_BUILD_BANDS, building.size()],
+		building.size() == SCALE_BUILD_BANDS)
+	var stalled_seen := 0
+	var order_ok := true
+	var seen_crewed := false
+	for row in building:
+		var stalled := not _label_texts_under(row).filter(
+			func(text: String) -> bool: return text == HudFactionWorkVocab.BUILD_NO_HANDS).is_empty()
+		stalled_seen += 1 if stalled else 0
+		if stalled and seen_crewed:
+			order_ok = false
+		seen_crewed = seen_crewed or not stalled
+	_assert_band_panel("scale: the %d stalled builds read `Nobody building` and sort before the crewed ones"
+			% (SCALE_BUILD_BANDS - SCALE_FIRST_STALLED_BUILD),
+		stalled_seen == SCALE_BUILD_BANDS - SCALE_FIRST_STALLED_BUILD and order_ok)
+	# A forage build carries the sim's estimate: crewed rows read `N building · ~T turns`, stalled ones stay bare.
+	var turns_rows := 0
+	var stalled_with_turns := 0
+	for row in building:
+		for text in _label_texts_under(row):
+			if text.contains("~") and text.contains("building"):
+				turns_rows += 1
+			elif text == HudFactionWorkVocab.BUILD_NO_HANDS and _label_texts_under(row).any(
+					func(other: String) -> bool: return other.contains("~")):
+				stalled_with_turns += 1
+	_assert_band_panel("scale: the %d crewed builds show `~N turns` (got %d) and a stalled one shows none (%d)"
+		% [SCALE_FIRST_STALLED_BUILD, turns_rows, stalled_with_turns],
+		turns_rows == SCALE_FIRST_STALLED_BUILD and stalled_with_turns == 0)
+	# COLLAPSE: each section hides its rows, and the fold survives a snapshot.
+	for spec in [[HudFactionWorkVocab.NEEDS_META, HudFactionWorkVocab.NEEDS_ROW_META],
+			[HudFactionWorkVocab.BUILDING_META, HudFactionWorkVocab.BUILDING_ROW_META]]:
+		var fold := _faction_section_fold(_zone_of(BandCityPanel.ZONE_WORK), spec[0])
+		_assert_band_panel("scale: the %s section has a fold" % spec[0], fold != null)
+		if fold == null:
+			continue
+		fold.pressed.emit()
+		await _settle()
+		_assert_band_panel("scale: collapsing %s hides its rows" % spec[0],
+			_collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), spec[1], []).is_empty())
+		_hud._bandpanel.refresh_snapshot()
+		await _settle()
+		_assert_band_panel("scale: …and it stays collapsed across a snapshot",
+			_collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), spec[1], []).is_empty())
+		_faction_section_fold(_zone_of(BandCityPanel.ZONE_WORK), spec[0]).pressed.emit()
+		await _settle()
+		_assert_band_panel("scale: …and opens again",
+			not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), spec[1], []).is_empty())
+	# A BUILDING NOW CLICK opens that band, switches to By band and lights the build's row.
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_WORK
+	_hud._bandpanel.rerender()
+	await _settle()
+	var pick_name: String = SCALE_BAND_NAMES[SCALE_FIRST_STALLED_BUILD]
+	var target_row: Control = null
+	for row in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BUILDING_ROW_META, []):
+		if _label_texts_under(row).has(pick_name):
+			target_row = row
+	_assert_band_panel("scale: the %s build has a BUILDING NOW row" % pick_name, target_row != null)
+	if target_row != null:
+		_faction_click_row(target_row)
+		await _settle()
+		var picked_band: Dictionary = bands[SCALE_FIRST_STALLED_BUILD]
+		_assert_band_panel("scale: the click switches the list to By band",
+			_hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_BAND)
+		_assert_band_panel("scale: …opens that band's fold",
+			folds.has(_hud._bandpanel._faction_fold_key(picked_band)))
+		var lit := 0
+		var lit_key := ""
+		for node in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.ROW_KEY_META, []):
+			var box := (node as PanelContainer).get_theme_stylebox("panel") if node is PanelContainer else null
+			if box is StyleBoxFlat and (box as StyleBoxFlat).bg_color == HudStyle.SIGNAL_WASH:
+				lit += 1
+				lit_key = String(node.get_meta(HudFactionWorkVocab.ROW_KEY_META))
+		_assert_band_panel("scale: …and lights exactly that build's row (%d lit: %s)" % [lit, lit_key],
+			lit == 1 and lit_key == "%d|forage:%d,6" % [int(picked_band["band_id"]), 10 + SCALE_FIRST_STALLED_BUILD * 3])
+		# The jump also brings its row into view, once the page has laid out: the page's one scroll moves off the top.
+		await _settle()
+		await _settle()
+		_assert_band_panel("scale: …and the page scrolls to it (offset %d)" % _panel._narrow_scroll.scroll_vertical,
+			_panel._narrow_scroll.scroll_vertical > 0)
+		await _save("band_panel_faction_scale_highlight")
+		# …and a fold toggle clears the highlight.
+		_faction_zone_press(_zone_of(BandCityPanel.ZONE_WORK), HudTribeVocab.FOLD_META, true)
+		await _settle()
+		_assert_band_panel("scale: a fold toggle clears the highlight", _hud._bandpanel._faction_highlight_key == "")
+		_hud._bandpanel._faction_needs_collapsed = false
+	# BY WORK: sections of every band's rows, each row tagged with its band; the toggle survives a snapshot.
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_hud._bandpanel.rerender()
+	await _settle()
+	_assert_band_panel("scale: the By work button switches the list",
+		_faction_zone_press(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.MODE_TOGGLE_META,
+			HudFactionWorkVocab.MODE_BY_WORK))
+	await _settle()
+	_hud._bandpanel.refresh_snapshot()
+	await _settle()
+	_assert_band_panel("scale: By work survives a snapshot", _hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_WORK)
+	await _save("band_panel_faction_scale_by_work")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
+	var tags := _collect_meta_controls(work_zone, HudFactionWorkVocab.BAND_TAG_META, [])
+	var tagged_rows := _collect_meta_controls(work_zone, HudFactionWorkVocab.ROW_KEY_META, [])
+	_assert_band_panel("scale: By work draws one band tag per work row (%d tags, %d rows)" % [tags.size(), tagged_rows.size()],
+		tagged_rows.size() >= SCALE_BAND_NAMES.size() * SCALE_FORAGE_ROWS and tags.size() == tagged_rows.size())
+	_assert_band_panel("scale: the sections lead with Agriculture", _has_label_text_upper(work_zone,
+		String(HudWorkVocab.WORK_SECTION_TITLES[HudWorkVocab.WORK_SECTION_AGRICULTURE])))
+	# BOTTOM DOCK.
+	_panel.set_dock(SIDE_BOTTOM)
+	await _settle()
+	await _save("band_panel_faction_scale_wide")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	# THE BAND AND TRIBE PAGES DRAW NO TAG.
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_panel.set_dock(SIDE_LEFT)
+	_hud._bandpanel.render_band(bands[SCALE_OPEN_BAND])
+	await _settle()
+	_assert_band_panel("scale: a band's own page carries no band tag",
+		_collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BAND_TAG_META, []).is_empty())
+	# PUT THE FACTION FIXTURE BACK.
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_hud._bandpanel._faction_needs_collapsed = false
+	_hud._bandpanel._faction_building_collapsed = false
+	_hud._bandpanel._faction_highlight_key = ""
+	_set_forage_patches(patches_before)
+	_set_world_herds(herds_before)
+	_push_bands(_faction_roster())
+	_hud._bandpanel.render_faction()
+	_panel.set_active_tab(&"work")
+	await _settle()
+
+## The hierarchy fixture: the scale roster's first nine bands as one city (4 wards), one tribe (3 bands) and two lone bands.
+const HIER_CITY_ID := 41
+const HIER_CITY_NAME := "Rushford"
+const HIER_TRIBE_ID := 42
+const HIER_TRIBE_NAME := "Reedwater"
+const HIER_WARDS := 4
+const HIER_TRIBE_BANDS := 3
+const HIER_LONE := 2
+const HIER_SHARED_WORK_AT := Vector2i(20, 9)
+const HIER_SHARED_WORKERS := 5
+## The ward whose crewed build the Building now click jumps to (a crewed build is index < SCALE_FIRST_STALLED_BUILD).
+const HIER_PICK_WARD := 3
+## A tile no band in the fixture works, for the ownerless land alert that has nowhere to jump.
+const SCALE_UNWORKED_TILE := 199
+
+func _hierarchy_roster() -> Array:
+	var roster := _faction_scale_roster().slice(0, HIER_WARDS + HIER_TRIBE_BANDS + HIER_LONE)
+	roster[1]["turns_of_food"] = 1.0
+	var ward_ids: Array = []
+	var ward_names: Array = []
+	var tribe_ids: Array = []
+	for i in range(HIER_WARDS):
+		ward_ids.append(int(roster[i]["entity"]) + FIXTURE_BAND_ID_OFFSET)
+		ward_names.append(roster[i]["name"])
+	for i in range(HIER_WARDS, HIER_WARDS + HIER_TRIBE_BANDS):
+		tribe_ids.append(int(roster[i]["entity"]) + FIXTURE_BAND_ID_OFFSET)
+	var works := [{"x": HIER_SHARED_WORK_AT.x, "y": HIER_SHARED_WORK_AT.y, "branch": "route", "target_rung": "route:dirt_road",
+		"priority": "normal", "bands": [ward_ids[1], ward_ids[0]], "workers": HIER_SHARED_WORKERS}]
+	for i in range(roster.size()):
+		var band: Dictionary = roster[i]
+		var in_group := i < HIER_WARDS + HIER_TRIBE_BANDS
+		if in_group:
+			# One labor row (the second; the first carries the build) works for the group, so the box reads `for the city`.
+			((band["labor_assignments"] as Array)[1] as Dictionary)["for_tribe"] = true
+		if i < HIER_WARDS:
+			band.merge({"tribe_id": HIER_CITY_ID, "tribe_name": HIER_CITY_NAME, "tribe_member_names": ward_names,
+				"tribe_member_bands": ward_ids, "tribe_levy_ceiling": 3, "tribe_works": works, "tribe_proposal": {},
+				"city_id": HIER_CITY_ID, "city_name": HIER_CITY_NAME, "city_ward_bands": ward_ids,
+				"city_ward_names": ward_names, "city_mayor_name": "Orrin", "city_mayor_kind": HudTribeVocab.MAYOR_KIND_MAYOR,
+				"city_stage_id": "village", "city_stage_label": "Village", "city_stage_icon": "🏘",
+				"city_failing_turns": 0, "city_grace_turns": 20, "city_short_of": 0, "ward_focus": 0}, true)
+		elif in_group:
+			band.merge({"tribe_id": HIER_TRIBE_ID, "tribe_name": HIER_TRIBE_NAME, "tribe_member_names": [],
+				"tribe_member_bands": tribe_ids, "tribe_levy_ceiling": 3, "tribe_works": works, "tribe_proposal": {},
+				"city_id": 0}, true)
+		else:
+			band.merge({"tribe_id": 0, "tribe_name": "", "tribe_member_names": [], "tribe_member_bands": [],
+				"tribe_levy_ceiling": 0, "tribe_works": [], "tribe_proposal": {}, "city_id": 0}, true)
+	return roster
+
+func _group_name_links(zone: Node) -> Array[String]:
+	var names: Array[String] = []
+	for link in _collect_meta_controls(zone, HudTribeVocab.NAME_LINK_META, []):
+		names.append(String(link.get_meta(HudTribeVocab.NAME_LINK_META)))
+	return names
+
+func _assert_faction_hierarchy() -> void:
+	var herds_before: Array = _hud._band_labor.world_herds().duplicate(true)
+	var patches_before: Array = _hud._band_labor.forage_patch_lookup().values().duplicate(true)
+	_set_forage_patches(_faction_scale_patches())
+	_push_bands(_hierarchy_roster())
+	var bands: Array = _hud._band_labor.player_bands()
+	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_panel.set_dock(SIDE_LEFT)
+	_panel.set_active_tab(&"work")
+	_hud._bandpanel.render_faction()
+	await _settle()
+	await _save("band_panel_faction_hierarchy_closed")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
+	# TOP LEVEL: cities, tribes, then lone bands, each group by name.
+	var want_titles: Array[String] = [HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
+		SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS]]
+	_assert_band_panel("hierarchy: the top level is the city, the tribe, then the two lone bands by name (%s)"
+		% str(_group_name_links(zone)), _group_name_links(zone) == want_titles)
+	var group_boxes := _collect_meta_controls(zone, HudFactionWorkVocab.GROUP_BOX_META, [])
+	_assert_band_panel("hierarchy: two group boxes (city, tribe) and %d lone band boxes (got %d, %d)"
+		% [HIER_LONE, group_boxes.size(), _collect_meta_controls(zone, HudTribeVocab.BAND_LINE_META, []).size()],
+		group_boxes.size() == 2 and _collect_meta_controls(zone, HudTribeVocab.BAND_LINE_META, []).size() == HIER_LONE)
+	var subs: Array[String] = []
+	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
+		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	_assert_band_panel("hierarchy: the group boxes say their kind and member count (%s)" % str(subs),
+		subs.size() >= 2 and subs[0] == HudTribeVocab.CITY_SUBTITLE_FORMAT % HIER_WARDS
+		and subs[1] == HudTribeVocab.SUBTITLE_FORMAT % HIER_TRIBE_BANDS)
+	var group_folds: Array[Control] = []
+	for box in group_boxes:
+		group_folds.append_array(_collect_meta_controls(box, HudTribeVocab.FOLD_META, []))
+	var all_closed := group_folds.size() == 2
+	for fold in group_folds:
+		all_closed = all_closed and not bool(fold.get_meta(HudTribeVocab.FOLD_META))
+	_assert_band_panel("hierarchy: both group boxes start folded closed", all_closed)
+	# THE HEADER counts top-level units by kind.
+	var want_units := "1 city · 1 tribe · %d bands" % HIER_LONE
+	var want_subtitle := want_units if FactionNames.name_of(HudConst.PLAYER_FACTION_ID) == "" \
+		else HudFormat.FACTION_PAGE_OWNED_FORMAT % [HudFormat.FACTION_PAGE_NAME, want_units]
+	_assert_band_panel("hierarchy: the header reads `%s` (got `%s`)" % [want_subtitle, _panel._stage_label.text],
+		_panel._stage_label.text == want_subtitle)
+	# THE IDLE CARD names a ward as a ward.
+	var cards := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_BAND), HudWorkVocab.IDLE_CARD_META, [])
+	var card_texts: Array[String] = []
+	if cards.size() == 1:
+		for label in _label_children(cards[0]):
+			card_texts.append(label.text)
+	_assert_band_panel("hierarchy: the idle card says `%s ward 4` (%s)" % [SCALE_BAND_NAMES[0], str(card_texts)],
+		card_texts.size() == 2 and card_texts[1].contains(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[0])
+		and not card_texts[1].contains(SCALE_BAND_NAMES[0] + " 4"))
+	# NEEDS YOU names a ward as a ward, and still never repeats it: `<ward> starving` links with a bare `›`, any other label
+	# links with `<ward> ward ›`.
+	var link_pairs: Array[String] = []
+	var bare_ok := false
+	var named_ok := false
+	for row in _collect_meta_controls(zone, HudFactionWorkVocab.NEEDS_ROW_META, []):
+		var texts := _label_texts_under(row)
+		var link_text := texts[texts.size() - 1]
+		var label_text := texts[texts.size() - 2]
+		link_pairs.append("%s | %s" % [label_text, link_text])
+		if label_text.contains(SCALE_BAND_NAMES[1]) and link_text == HudFactionWorkVocab.BAND_JUMP_BARE:
+			bare_ok = true
+		named_ok = named_ok or link_text.ends_with(
+			HudTribeVocab.WARD_NAME_FORMAT.replace("%s", "") + HudFactionWorkVocab.BAND_JUMP_FORMAT.replace("%s", ""))
+	_assert_band_panel("hierarchy: NEEDS YOU links a ward bare when the label names it and as `<ward> ward ›` when not (%s)"
+		% str(link_pairs), bare_ok and named_ok)
+	# AN OWNERLESS LAND ALERT: on a patch a ward works it jumps to that ward like an owned entry; on a patch nobody works
+	# it is plain text with no link, no tooltip and no click.
+	var worked_x := int(HudBandLaborState.labor_assignments_of(bands[HIER_PICK_WARD])[0]["target_x"])
+	var worked_y := int(HudBandLaborState.labor_assignments_of(bands[HIER_PICK_WARD])[0]["target_y"])
+	var land_attention: Array = []
+	for at in [Vector2i(worked_x, worked_y), Vector2i(SCALE_UNWORKED_TILE, SCALE_UNWORKED_TILE)]:
+		land_attention.append({"owner": AttentionController.OWNER_NONE, "severity": "warn", "label": "Berries under-kept",
+			"kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG, "x": at.x, "y": at.y})
+	var land_rows: Array = _hud._bandpanel._faction_needs_rows(land_attention)
+	_assert_band_panel("hierarchy: an ownerless entry on a worked patch resolves to its band and jumps; on an unworked one it does not (%s)"
+		% str(land_rows), land_rows.size() == 2 and bool(land_rows[0]["jumpable"])
+		and int(land_rows[0]["entity"]) == int(bands[HIER_PICK_WARD]["entity"]) and not bool(land_rows[1]["jumpable"]))
+	var land_nodes := FactionWorkView.build_needs_blocks(land_rows, false, func() -> void: pass, _hud._bandpanel._faction_pick)
+	var land_texts: Array[String] = []
+	for node in land_nodes:
+		if node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META):
+			land_texts.append(" | ".join(_label_texts_under(node)))
+	var worked_row: Control = null
+	var plain_row: Control = null
+	for node in land_nodes:
+		if node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META):
+			if int(node.get_meta(HudFactionWorkVocab.NEEDS_ROW_META)) == 0:
+				worked_row = node
+			else:
+				plain_row = node
+	_assert_band_panel("hierarchy: the worked-patch row links `%s ›` and the unworked one has no link, tooltip or click (%s)"
+		% [TribeRoster.band_label(bands[HIER_PICK_WARD]), str(land_texts)],
+		worked_row != null and plain_row != null and _label_texts_under(worked_row).back() == HudFactionWorkVocab.BAND_JUMP_FORMAT % TribeRoster.band_label(bands[HIER_PICK_WARD])
+		and plain_row.tooltip_text == "" and plain_row.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and not _label_texts_under(plain_row).has(HudFactionWorkVocab.BAND_JUMP_BARE)
+		and _label_texts_under(plain_row).size() == 2)
+	for node in land_nodes:
+		node.free()
+	var picked_fold_before := folds.size()
+	_hud._bandpanel._faction_pick(land_rows[0])
+	_assert_band_panel("hierarchy: picking the worked-patch row opens the ward's chain and lights `<band_id>|forage:x,y`",
+		folds.size() > picked_fold_before and folds.has(TribePage.fold_chain(bands[HIER_PICK_WARD])[1])
+		and _hud._bandpanel._faction_highlight_key == "%d|forage:%d,%d" % [int(bands[HIER_PICK_WARD]["band_id"]), worked_x, worked_y])
+	folds.erase(TribePage.fold_chain(bands[HIER_PICK_WARD])[0])
+	folds.erase(TribePage.fold_chain(bands[HIER_PICK_WARD])[1])
+	_hud._bandpanel._faction_highlight_key = ""
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_hud._bandpanel.rerender()
+	await _settle()
+	# OPEN THE CITY: the city page's own Work content.
+	var city_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_CITY, TribeRoster.UNIT_ID: HIER_CITY_ID})
+	folds[city_key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	await _save("band_panel_faction_hierarchy_city")
+	zone = _zone_of(BandCityPanel.ZONE_WORK)
+	var names := _group_name_links(zone)
+	_assert_band_panel("hierarchy: the opened city shows its wards by their own word (%s)" % str(names),
+		names.has(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[0]) and names.has(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[HIER_WARDS - 1]))
+	_assert_band_panel("hierarchy: …each ward box carries the Focus picker (%d)" % _collect_meta_controls(zone,
+		HudTribeVocab.WARD_FOCUS_PICKER_META, []).size(),
+		_collect_meta_controls(zone, HudTribeVocab.WARD_FOCUS_PICKER_META, []).size() == HIER_WARDS)
+	subs.clear()
+	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
+		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	var for_city := HudTribeVocab.CITY_FOR_FORMAT % 1
+	var for_city_count := 0
+	for sub in subs:
+		for_city_count += 1 if sub.contains(for_city) else 0
+	_assert_band_panel("hierarchy: …and reads `%s` on each ward (%d of %d)" % [for_city, for_city_count, HIER_WARDS],
+		for_city_count == HIER_WARDS)
+	_assert_band_panel("hierarchy: …and the city's shared works block follows (%d row)" % _collect_meta_controls(zone,
+		HudTribeVocab.WORK_ROW_META, []).size(),
+		_has_label_text_upper(zone, HudTribeVocab.WORKS_HEAD) and _collect_meta_controls(zone, HudTribeVocab.WORK_ROW_META, []).size() == 1)
+	_assert_band_panel("hierarchy: …and no ward's rows are drawn while the wards are folded",
+		_collect_meta_controls(zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	# OPEN THE TRIBE.
+	var tribe_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_TRIBE, TribeRoster.UNIT_ID: HIER_TRIBE_ID})
+	folds[tribe_key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	await _save("band_panel_faction_hierarchy_tribe")
+	zone = _zone_of(BandCityPanel.ZONE_WORK)
+	subs.clear()
+	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
+		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
+	var for_tribe_count := 0
+	for sub in subs:
+		for_tribe_count += 1 if sub.contains(HudTribeVocab.FOR_TRIBE_FORMAT % 1) else 0
+	_assert_band_panel("hierarchy: the opened tribe shows its bands `for the tribe` (%d of %d)" % [for_tribe_count, HIER_TRIBE_BANDS],
+		for_tribe_count == HIER_TRIBE_BANDS)
+	_assert_band_panel("hierarchy: …the tribe's bands carry no Focus picker (still %d, the wards')" % _collect_meta_controls(zone,
+		HudTribeVocab.WARD_FOCUS_PICKER_META, []).size(),
+		_collect_meta_controls(zone, HudTribeVocab.WARD_FOCUS_PICKER_META, []).size() == HIER_WARDS)
+	_assert_band_panel("hierarchy: …and the page is still the faction's", _hud._bandpanel._panel_is_faction)
+	# OPEN A WARD: the band tab's rows.
+	var ward: Dictionary = bands[0]
+	for key in TribePage.fold_chain(ward):
+		folds[key] = true
+	_hud._bandpanel.rerender()
+	await _settle()
+	var ward_rows := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
+	_assert_band_panel("hierarchy: an opened ward draws the band tab's rows (%d)" % ward_rows.size(), ward_rows.size() > 0)
+	_hud._bandpanel.refresh_snapshot()
+	await _settle()
+	_assert_band_panel("hierarchy: every level's fold survives a snapshot",
+		folds.has(city_key) and folds.has(tribe_key) and folds.has(TribePage.fold_chain(ward)[1])
+		and not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_panel.set_dock(SIDE_BOTTOM)
+	await _settle()
+	await _save("band_panel_faction_hierarchy_wide")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_assert_band_panel("hierarchy (bottom dock): the opened ward's rows are drawn",
+		not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
+	_panel.set_dock(SIDE_LEFT)
+	# A BUILDING NOW CLICK ON A WARD'S BUILD opens city -> ward and lights the row.
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_WORK
+	_hud._bandpanel.rerender()
+	await _settle()
+	var pick: Dictionary = bands[HIER_PICK_WARD]
+	var pick_label := TribeRoster.band_label(pick)
+	var tags := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BAND_TAG_META, [])
+	var ward_tags := 0
+	var bare_tags := 0
+	for tag in tags:
+		var tag_text := String(tag.get_meta(HudFactionWorkVocab.BAND_TAG_META))
+		ward_tags += 1 if tag_text == pick_label else 0
+		bare_tags += 1 if tag_text == HudFormat.band_name(pick) else 0
+	_assert_band_panel("hierarchy: By work tags a ward `%s` (%d rows) and never by its bare name (%d)" % [pick_label, ward_tags, bare_tags],
+		ward_tags > 0 and bare_tags == 0)
+	var target_row: Control = null
+	for row in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BUILDING_ROW_META, []):
+		if _label_texts_under(row).has(pick_label):
+			target_row = row
+	_assert_band_panel("hierarchy: the Building now list names the ward `%s`" % pick_label, target_row != null)
+	if target_row != null:
+		_faction_click_row(target_row)
+		await _settle()
+		var chain := TribePage.fold_chain(pick)
+		_assert_band_panel("hierarchy: the click opens the city and then the ward (%s)" % str(chain),
+			chain.size() == 2 and folds.has(chain[0]) and folds.has(chain[1])
+			and _hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_BAND)
+		var lit := 0
+		var lit_key := ""
+		for node in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.ROW_KEY_META, []):
+			var style := (node as PanelContainer).get_theme_stylebox("panel") if node is PanelContainer else null
+			if style is StyleBoxFlat and (style as StyleBoxFlat).bg_color == HudStyle.SIGNAL_WASH:
+				lit += 1
+				lit_key = String(node.get_meta(HudFactionWorkVocab.ROW_KEY_META))
+		_assert_band_panel("hierarchy: …and lights exactly the ward's build row (%d lit: %s)" % [lit, lit_key],
+			lit == 1 and lit_key == "%d|forage:%d,6" % [int(pick["band_id"]), 10 + HIER_PICK_WARD * 3])
+		await _settle()
+		await _settle()
+		await _save("band_panel_faction_hierarchy_jump")
+	# PUT THE FACTION FIXTURE BACK.
+	folds.clear()
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_hud._bandpanel._faction_highlight_key = ""
+	_set_forage_patches(patches_before)
+	_set_world_herds(herds_before)
+	_push_bands(_faction_roster())
+	_hud._bandpanel.render_faction()
+	_panel.set_active_tab(&"work")
+	await _settle()
+
+func _label_texts_under(node: Node) -> Array[String]:
+	var texts: Array[String] = []
+	if node is Label:
+		texts.append((node as Label).text)
+	for child in node.get_children():
+		texts.append_array(_label_texts_under(child))
+	return texts
+
+func _has_label_text_upper(node: Node, text: String) -> bool:
+	return _label_texts_under(node).has(text.to_upper())
 
 func _has_button_containing(node: Node, text: String) -> bool:
 	if node is Button and (node as Button).text.contains(text):
@@ -12778,6 +13441,7 @@ func _set_keeper_demand(fixture: Dictionary, wanted: int, supplied: int = -1) ->
 	fixture["upkeep_demand"] = float(wanted)
 	fixture["upkeep_supplied"] = float(paid)
 	fixture["upkeep_shortfall"] = float(wanted - paid)
+	fixture["upkeep_neglected"] = wanted > paid
 
 ## Walk everything reachable from `subject` and check the pair on every dict that carries either half.
 ## Deliberately a SCAN and not a per-fixture assertion: a guard you have to remember to call for each
@@ -15498,6 +16162,7 @@ func _roster_road_row(tile: Vector2i, rung: String, keeper: int, kept: bool,
 		"upkeep_demand": ROSTER_ROAD_DEMAND if shortfall > 0.0 else 0.0,
 		"upkeep_supplied": ROSTER_ROAD_DEMAND - shortfall if shortfall > 0.0 else 0.0,
 		"upkeep_shortfall": shortfall,
+		"upkeep_neglected": shortfall > 0.0,
 		"upkeep_workers_needed": 1,
 		"has_neglect_grace": shortfall > 0.0, "neglect_grace_remaining": 2,
 		"grants_sight": false, "friction_multiplier": 0.85, "holds_link_to_tiles": 6,
@@ -16017,6 +16682,7 @@ func _walked_away_workings_row() -> Dictionary:
 	row["upkeep_demand"] = WALKED_AWAY_DEMAND
 	row["upkeep_supplied"] = WALKED_AWAY_SUPPLIED
 	row["upkeep_shortfall"] = WALKED_AWAY_SHORTFALL
+	row["upkeep_neglected"] = true
 	row["upkeep_workers_needed"] = WALKED_AWAY_KEEPERS
 	row["has_neglect_grace"] = true
 	row["neglect_grace_remaining"] = WALKED_AWAY_GRACE
@@ -18735,6 +19401,7 @@ func _sections_tended_patch(tile: Vector2i, supplied: float, tools_short: bool) 
 		"upkeep_demand": SECTIONS_KEEP_DEMAND,
 		"upkeep_supplied": supplied,
 		"upkeep_shortfall": maxf(SECTIONS_KEEP_DEMAND - supplied, 0.0),
+		"upkeep_neglected": supplied < SECTIONS_KEEP_DEMAND,
 		"upkeep_hands": SECTIONS_KEEP_HANDS,
 		"upkeep_workers_needed": SECTIONS_KEEP_WORKERS,
 		"upkeep_next_worker_turn": SECTIONS_NEXT_WORKER_TURN,

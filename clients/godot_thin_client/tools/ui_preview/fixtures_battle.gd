@@ -73,6 +73,20 @@ static func battle(camp_band_id: int, outcome: String, army_order: String, army_
 		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: surprised_attack,
 	}
 
+## The wire's pack naming: kind "pack", the species' display name, and its lowercase one-animal / plural names.
+const PACK_ANIMAL := "grey wolf"
+const PACK_ANIMALS := "grey wolves"
+const PACK_NAME := "Grey Wolf Pack"
+
+## A camp battle against a pack of wild animals, as the decoder sends it (`attacker_kind` "pack" + the animal names).
+static func pack_battle(camp_band_id: int, outcome: String) -> Dictionary:
+	var out := battle(camp_band_id, outcome, HudBattleVocab.ORDER_HOLD, true, false)
+	out[HudBattleVocab.BATTLE_ATTACKER_KIND_KEY] = HudBattleVocab.ATTACKER_KIND_PACK
+	out[HudBattleVocab.BATTLE_ATTACKER_NAME_KEY] = PACK_NAME
+	out[HudBattleVocab.BATTLE_ATTACKER_ANIMAL_KEY] = PACK_ANIMAL
+	out[HudBattleVocab.BATTLE_ATTACKER_ANIMALS_KEY] = PACK_ANIMALS
+	return out
+
 static func toe_row(stance: String, item: String, count: float, attack: float, defense: float) -> Dictionary:
 	return {
 		HudBattleVocab.TOE_ROW_STANCE_KEY: stance,

@@ -176,6 +176,8 @@ fn create_battles<'a>(
             let attacker_kind = builder.shared_string(&battle.attacker_kind);
             let attacker_name = builder.shared_string(&battle.attacker_name);
             let site_kind = builder.shared_string(&battle.site_kind);
+            let attacker_animal = builder.shared_string(&battle.attacker_animal);
+            let attacker_animals = builder.shared_string(&battle.attacker_animals);
             let round_log = create_round_log(builder, &battle.round_log);
             let camp_name = builder.create_string(&battle.camp_name);
             fb::BattleState::create(
@@ -207,6 +209,8 @@ fn create_battles<'a>(
                     campName: Some(camp_name),
                     campX: battle.camp_x,
                     campY: battle.camp_y,
+                    attackerAnimal: Some(attacker_animal),
+                    attackerAnimals: Some(attacker_animals),
                 },
             )
         })
@@ -302,6 +306,8 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         camp_name: text(battle.campName()),
         camp_x: battle.campX(),
         camp_y: battle.campY(),
+        attacker_animal: text(battle.attackerAnimal()),
+        attacker_animals: text(battle.attackerAnimals()),
     }
 }
 

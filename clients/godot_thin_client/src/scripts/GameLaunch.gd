@@ -54,6 +54,21 @@ var pending_load_slot: String = ""
 ## armed and silently GENERATE a fresh world in place of the save the player was playing.
 var active_load_slot: String = ""
 
+## **THE SCENARIO HANDOFF — the fourth way a world arrives.** The Load pane's scenario rows
+## (`docs/plan_scenarios.md` §2.7) arm the PATH EXACTLY AS THE SERVER LISTED IT (a public one is
+## `public:<file>.json`; it is never converted or disk-checked client-side) and `Main._ready` consumes
+## it, sending `load_scenario` instead of `load_game` through the same retry latch and reveal gate —
+## `load_scenario` bumps the world epoch exactly as a load does. `""` when none is pending.
+## **Precedence in `Main`: attach > scenario > load > new game.** `pending_scenario_name` is the
+## listing's display name, carried so the loading overlay reads `Loading scenario "<name>".` and not a
+## raw path.
+##
+## There is NO `active_` counterpart: a scenario run is revealed as an ATTACHED run
+## (`active_attach_epoch` = the revealed epoch), because a theme apply that re-armed the path would
+## restart the scenario at turn 1 instead of re-attaching to the world being played.
+var pending_scenario_path: String = ""
+var pending_scenario_name: String = ""
+
 ## **THE ATTACH HANDOFF — the third way a world arrives, and the one where the client asks for none.**
 ## A world the client did not ask for is already running (a scenario loaded from a terminal, or by
 ## `scripts/run_stack.sh --scenario`; `docs/plan_scenarios.md` §2.7). `LandingScreen` records the

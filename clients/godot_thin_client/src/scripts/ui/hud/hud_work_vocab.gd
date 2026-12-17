@@ -210,12 +210,12 @@ static func scouting_tooltip(state: Dictionary, watched: int, kept_off: int) -> 
 
 const WARRIOR_ROLE_HINT := "Guards the band — matters once threats arrive."
 
-# Predators Phase 3 — the LIVE Warrior-card hint when a visible, camp-threatening predator sits within
-# raid range of the band (see `BandPanelController._band_predator_threat_present`). Replaces the static
-# hint above with a crimson alert; `%d` is the band's on-guard warrior count. The threat is derived
-# CLIENT-side from the herd telemetry (fog-filtered → only visible predators) + the sim's echoed
-# `raid_radius`; nothing new is asked of the wire beyond those two cohort fields.
-const WARRIOR_THREAT_ALERT_FORMAT := "⚠ Predator nearby — %d on guard"
+# Predators Phase 4 — the LIVE Warrior-card hint when a wild pack is in sight of the camp. Both facts are
+# the sim's own per-cohort answers (`packs_in_sight`, `pack_closing`); the client derives nothing. `%d` is
+# the band's on-guard warrior count (and, for the sighted line, the pack count first).
+const WARRIOR_PACK_CLOSING_FORMAT := "⚠ A pack is heading for camp — %d on guard"
+const WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT := "⚠ 1 pack in sight — %d on guard"
+const WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT := "⚠ %d packs in sight — %d on guard"
 
 # Appended to a clickable Current-actions row's tooltip: the row's LABEL is an inline link that jumps
 # the map to the source being worked (a forage tile, or a hunted herd's CURRENT tile). Scout/Warrior
@@ -390,32 +390,7 @@ const FACTION_FLAG_GLYPH := "●"
 ## because the count alone (`2`) is indistinguishable from the roster size on a small faction.
 const FACTION_FLAGGED_FORMAT := "%d of %d"
 
-## A band's one-line work summary. Counts rather than names: a row is one line and a band works up to
-## 34 sources.
-## Singular is spelled out rather than left to a `%d sources` that reads "1 sources" — which is the
-## COMMON case here, not an edge one: a young band works one patch, and that is the first thing a new
-## player sees on this tab.
-const FACTION_SOURCES_FORMAT := "%d sources"
-
-const FACTION_SOURCES_ONE := "1 source"
-
-const FACTION_PENS_FORMAT := "%d pens"
-
-const FACTION_PENS_ONE := "1 pen"
-
-const FACTION_SUMMARY_SEPARATOR := " · "
-
-## The faction's own alerts — the unworked-rung producer's, whose patches belong to the FACTION and so
-## have no band's row to sit on.
-const FACTION_LAND_ROW := "The land"
-
-## An expanded band's worked sources, and an expanded party's own facts.
-const FACTION_SOURCE_FORAGE_FORMAT := "Forage (%d, %d)"
-
-const FACTION_SOURCE_HUNT_FORMAT := "Hunt %s"
-
-const FACTION_SOURCE_CREW_FORMAT := "%d · %s"
-
+## An expanded party's own facts.
 const FACTION_PARTY_MISSION := "Mission"
 
 const FACTION_PARTY_CREW := "Crew"
@@ -513,13 +488,6 @@ const IDLE_CARD_REASON_FONT_SIZE := 11
 const IDLE_CARD_SEPARATION := 2
 const IDLE_CARD_META := &"idle_card"
 const IDLE_CARD_NUMBER_META := &"idle_card_number"
-
-## A faction band row's trailing idle label (`4 idle`, amber; `none idle`, faint).
-const FACTION_ROW_IDLE_FORMAT := "%d idle"
-const FACTION_ROW_NONE_IDLE := "none idle"
-const FACTION_ROW_IDLE_META := &"faction_row_idle"
-## `· N working` appended to a band row's work summary.
-const FACTION_ROW_WORKING_FORMAT := "%d working"
 
 ## Above this many dependents per 100 workers the band carries more mouths than hands → WARN. Stays
 ## here because the chip's own tint reads it beside the tooltip that `HudFormat.dependency_tooltip`
