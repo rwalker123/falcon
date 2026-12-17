@@ -34,6 +34,19 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 
 The bar also opens **⚒ Materials & Crafting** and **▲ What your people know**.
 
+## Managing work from the Faction page
+
+The Faction page's **Work** tab is where you can run every band at once.
+
+- **Hands** shows all your working-age people as one bar: on work rows, building, and idle, with the food your bands make per turn.
+- **Needs you** lists everything that wants your attention, the same list the turn orb shows. Click a row to open that band's work.
+- **Building now** lists every build in progress, those with nobody building first. Each shows how many are building and, where the game can tell, roughly how many turns are left. Click one to jump to its row.
+- **Work** lists the work itself, **By band** or **By work**. By band mirrors how your people are organised: a box for each city, then each tribe, then each band that belongs to neither. A city box says how many wards it has and a tribe box how many bands, with the crew bar and the most urgent warning of everyone inside. Open a city to see its wards (each with its Focus setting) and the city's shared works, open a tribe to see its bands and its shared works, and open a ward or band to see and change its work, just as on its own page. By work groups the same rows into Agriculture, Husbandry, Roadwork and Groundwork across all your bands, each row marked with the ward or band it belongs to. Clicking a row in Needs you or Building now opens the city or tribe and then the band, and lights the row.
+
+The page's heading counts your cities, tribes and bands, for example "1 city · 2 tribes · 1 band".
+
+Needs you and Building now can each be folded away.
+
 ## Carrying
 
 Everything a band moves is limited by its carry: the number of workers times what each can carry. If a band moves farther than it can carry its goods, what it cannot carry is left behind.
