@@ -1164,7 +1164,7 @@ func _ready() -> void:
 
 ## Apply the shared HudStyle console look to the selection panel: restyle its
 ## action buttons, tint the detail text, and bring the one remaining plain PanelContainer
-## (victory) up to the same card chrome the PanelCards already use.
+## (victory) up to the same overlay card chrome the PanelCards use (`HudStyle.overlay_card_stylebox()`).
 func _apply_hud_style() -> void:
     for detail in [tile_detail, occupant_detail]:
         if detail != null:
@@ -1178,7 +1178,7 @@ func _apply_hud_style() -> void:
         subject_divider.custom_minimum_size = Vector2(0.0, HudSelectionVocab.SUBJECT_DIVIDER_HEIGHT)
         subject_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
     if victory_panel != null:
-        victory_panel.add_theme_stylebox_override("panel", HudStyle.card_stylebox())
+        victory_panel.add_theme_stylebox_override("panel", HudStyle.overlay_card_stylebox())
 
 ## True while any command-targeting flow is armed. Reflective delegator: Main._unhandled_input probes it
 ## BY NAME so Esc yields to MapView's targeting-cancel, and a has_method probe fails SILENTLY — so it must

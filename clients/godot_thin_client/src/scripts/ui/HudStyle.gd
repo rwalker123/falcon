@@ -24,7 +24,7 @@ const PANEL_OPACITY := 0.92
 ## How solid the panels that sit OVER the map (`PanelCard`: Tile, Telling) are. Matches the landing pane
 ## card (`MenuShell.LANDING_PANE_ALPHA`). The Band / City panel stays opaque: it reserves its edge, so
 ## the map is never drawn under it and a translucent fill would only blend with the bare window.
-## Apply as `Color(PANEL_SOLID, OVERLAY_PANEL_OPACITY)`, read at build time so a palette swap reaches it.
+## Apply via `overlay_card_stylebox()`, which reads it at build time so a palette swap reaches it.
 const OVERLAY_PANEL_OPACITY := 0.65
 static var PANEL         := Color(0.067, 0.102, 0.118, 0.92)  # PANEL_SOLID @ PANEL_OPACITY
 static var PANEL_SOLID   := Color(0.067, 0.102, 0.118, 1.0)
@@ -291,6 +291,13 @@ const CARD_CORNER_RADIUS := 10
 const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.5)
 ## The modal's shadow runs one step deeper than a card's — it floats further off the surface.
 const DIALOG_SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.55)
+
+## The card for panels that sit over the map (PanelCard, Victory): `card_stylebox()` at the overlay
+## opacity. One definition so those panels cannot drift apart.
+static func overlay_card_stylebox() -> StyleBoxFlat:
+	var sb := card_stylebox()
+	sb.bg_color = Color(PANEL_SOLID, OVERLAY_PANEL_OPACITY)
+	return sb
 
 static func card_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
