@@ -317,14 +317,18 @@ func _run_landing_title_state() -> void:
 	if landing_shell._pane_panel.visible:
 		_fail("title state: a pane card is up with no pane open")
 	await _save("menu_landing_title")
-	# Ultrawide windows: the painting must keep its full height (star and fire) instead of being cover-
-	# cropped. The window is only PREVIEW_SIZE, so the SHAPES are forced (width kept, height shrunk).
+	# Ultrawide windows swap in the 32:9 painting, anchored right so the star and fire stay in frame.
+	# The window is only PREVIEW_SIZE, so the SHAPES are forced (width kept, height shrunk).
 	for shape in ULTRAWIDE_SHAPES:
 		landing.size = Vector2(PREVIEW_SIZE.x, PREVIEW_SIZE.x / float(shape["aspect"]))
 		await _settle()
+		if landing._painting.texture != landing.SPLASH_ULTRAWIDE_TEXTURE:
+			_fail("title state: a %s window did not get the ultrawide painting" % shape["frame"])
 		await _save(String(shape["frame"]))
 	landing.size = Vector2(PREVIEW_SIZE)
 	await _settle()
+	if landing._painting.texture != landing.SPLASH_TEXTURE:
+		_fail("title state: a 16:9 window did not go back to the 16:9 painting")
 	landing_shell._activate_item(NEW_GAME_PANE_ID)
 	await _settle()
 	if quote.visible:

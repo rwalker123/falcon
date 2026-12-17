@@ -467,12 +467,6 @@ var _delete_armed_slot := ""
 var _last_op_note := {}
 
 
-## The rail's left edge in this control's coordinates (the shell's left plus its inner pad), so an owner
-## can line its own text up with the menu.
-func rail_left_x() -> float:
-	return _shell.position.x + SHELL_PAD
-
-
 func active_pane() -> String:
 	return _active_pane
 

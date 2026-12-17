@@ -26,6 +26,9 @@ extends Control
 ## they are deliberately not `HudStyle` and do not change with the theme. `HudStyle` stays the palette
 ## authority for every themed surface; the backdrop is art and keeps its own ink.
 const SPLASH_TEXTURE := preload("res://assets/branding/splash_background.jpg")
+## The same painting outpainted to 32:9 for ultrawide windows: the original scene is its right half,
+## extended leftward with open land and sky, so the star and the fire stay at the right edge.
+const SPLASH_ULTRAWIDE_TEXTURE := preload("res://assets/branding/splash_background_ultrawide.jpg")
 const VEIL_COLOR := Color("05070F")
 const VEIL_ALPHA_EDGE := 0.88
 const VEIL_ALPHA_MID := 0.35
@@ -33,16 +36,9 @@ const VEIL_ALPHA_CLEAR := 0.0
 ## Where along the width the veil reaches MID and then CLEAR (fractions of the screen width).
 const VEIL_OFFSET_MID := 0.42
 const VEIL_OFFSET_CLEAR := 0.60
-## Past this window aspect (width/height) the painting stops covering the window (which on an ultrawide
-## would crop away the star and the fire) and sits at full height against the right edge instead.
+## Past this window aspect (width/height) the 16:9 painting would cover-crop away the star and the
+## fire, so the ultrawide painting is shown instead.
 const MAX_COVER_ASPECT := 2.0
-## The painting's own aspect (3840x2160).
-const PAINTING_ASPECT := 3840.0 / 2160.0
-## The painting's dark left edge (mean of its leftmost 2% column, measured once), filling the strip a
-## right-anchored painting leaves on the left. A named colour, not a load-time sample: it is art data.
-const EDGE_FILL_COLOR := Color("21222A")
-## The fade from that fill into the painting, as a fraction of the painting's width.
-const EDGE_FADE_FRACTION := 0.15
 const QUOTE_COLOR := Color("EADFC9")
 const QUOTE_CREDIT_COLOR := Color("B9AE9A")
 const QUOTE_SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.6)
@@ -66,9 +62,6 @@ const QUOTE_CREDIT_TEXT := "KONSTANTIN TSIOLKOVSKY, 1911"
 ## Bottom-right quote; shown only while the shell has no pane open (the title state).
 var _quote_box: VBoxContainer = null
 var _painting: TextureRect = null
-var _wide_layout := false
-var _edge_fill: ColorRect = null
-var _edge_fade: TextureRect = null
 
 var _command_client: CommandClient = null
 var _save_slots: SaveSlots = null
@@ -106,24 +99,6 @@ func _build_backdrop() -> void:
 	painting.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_painting = painting
 	add_child(painting)
-
-	_edge_fill = ColorRect.new()
-	_edge_fill.color = EDGE_FILL_COLOR
-	_edge_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_edge_fill)
-	var fade_gradient := Gradient.new()
-	fade_gradient.offsets = PackedFloat32Array([0.0, 1.0])
-	fade_gradient.colors = PackedColorArray([EDGE_FILL_COLOR, Color(EDGE_FILL_COLOR, 0.0)])
-	var fade_texture := GradientTexture2D.new()
-	fade_texture.gradient = fade_gradient
-	fade_texture.fill_from = Vector2(0.0, 0.0)
-	fade_texture.fill_to = Vector2(1.0, 0.0)
-	_edge_fade = TextureRect.new()
-	_edge_fade.texture = fade_texture
-	_edge_fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_edge_fade.stretch_mode = TextureRect.STRETCH_SCALE
-	_edge_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_edge_fade)
 
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, VEIL_OFFSET_MID, VEIL_OFFSET_CLEAR])
@@ -164,62 +139,30 @@ func _build_backdrop() -> void:
 	add_child(_quote_box)
 
 	# Everything above must sit BEHIND the menu: after Ground, before MenuShell.
-	move_child(_edge_fill, _ground.get_index() + 1)
-	move_child(painting, _edge_fill.get_index() + 1)
-	move_child(_edge_fade, painting.get_index() + 1)
-	move_child(veil, _edge_fade.get_index() + 1)
+	move_child(painting, _ground.get_index() + 1)
+	move_child(veil, painting.get_index() + 1)
 	move_child(_quote_box, veil.get_index() + 1)
 
 
-## Cover the window up to `MAX_COVER_ASPECT`; wider, the painting takes the full height at its own
-## aspect against the right edge, with the strip to its left filled and faded in. Runs on every resize.
+## Up to `MAX_COVER_ASPECT` the 16:9 painting covers the window, centred. Wider, the ultrawide painting
+## covers it ANCHORED RIGHT, so whatever is cropped comes off its open left side and never the star or
+## the fire. Runs on every resize; the quote stays bottom-right in both.
 func _layout_backdrop() -> void:
 	if _painting == null or size.y <= 0.0:
 		return
-	var wide := size.x / size.y > MAX_COVER_ASPECT
-	_edge_fill.visible = wide
-	_edge_fade.visible = wide
-	_wide_layout = wide
-	# Deferred: the shell lays itself out in its own `resized`, and the quote lines up with its rail.
-	_layout_quote.call_deferred()
-	if not wide:
+	if size.x / size.y <= MAX_COVER_ASPECT:
+		_painting.texture = SPLASH_TEXTURE
+		_painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_painting.position = Vector2.ZERO
 		_painting.size = size
-		_painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		return
-	var painting_w := size.y * PAINTING_ASPECT
-	var left := size.x - painting_w
+	_painting.texture = SPLASH_ULTRAWIDE_TEXTURE
+	var texture_size := SPLASH_ULTRAWIDE_TEXTURE.get_size()
+	var cover := maxf(size.x / texture_size.x, size.y / texture_size.y)
+	var drawn := texture_size * cover
 	_painting.stretch_mode = TextureRect.STRETCH_SCALE
-	_painting.position = Vector2(left, 0.0)
-	_painting.size = Vector2(painting_w, size.y)
-	_edge_fill.position = Vector2.ZERO
-	_edge_fill.size = Vector2(left, size.y)
-	_edge_fade.position = Vector2(left, 0.0)
-	_edge_fade.size = Vector2(painting_w * EDGE_FADE_FRACTION, size.y)
-
-
-## Cover mode: bottom-right over the painting's lit rock. Wide mode: that rock is under the figures, so
-## the quote moves into the dark left strip, bottom-left, left-aligned with the menu rail.
-func _layout_quote() -> void:
-	if _quote_box == null:
-		return
-	var alignment := HORIZONTAL_ALIGNMENT_LEFT if _wide_layout else HORIZONTAL_ALIGNMENT_RIGHT
-	for child in _quote_box.get_children():
-		(child as Label).horizontal_alignment = alignment
-	if _wide_layout:
-		var left := _shell.rail_left_x()
-		_quote_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-		_quote_box.grow_horizontal = Control.GROW_DIRECTION_END
-		_quote_box.offset_left = left
-		_quote_box.offset_right = left + QUOTE_MAX_WIDTH
-	else:
-		_quote_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		_quote_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		_quote_box.offset_right = -QUOTE_INSET_RIGHT
-		_quote_box.offset_left = -(QUOTE_INSET_RIGHT + QUOTE_MAX_WIDTH)
-	_quote_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_quote_box.offset_bottom = -QUOTE_INSET_BOTTOM
-	_quote_box.offset_top = -QUOTE_INSET_BOTTOM
+	_painting.position = Vector2(size.x - drawn.x, (size.y - drawn.y) * 0.5)
+	_painting.size = drawn
 
 
 func _quote_label(text: String, font_size: int, color: Color, font: Font) -> Label:

@@ -208,11 +208,12 @@ it back. The landing opens on no pane, so every other landing frame opens its pa
 (`menu_landing.png` opens New Game). Legibility over the veil is judged from the frame.
 
 **`menu_landing_title_32x9.png` / `_21x9.png` are the wide-mode title** (`ULTRAWIDE_SHAPES`): past
-`LandingScreen.MAX_COVER_ASPECT` (2:1) the painting stops covering, fits the height, anchors right, and
-the quote moves into the dark left strip under the rail. The harness window cannot exceed 1500×900, so
-the shapes are made by SHRINKING THE HEIGHT: the 32:9 frame is 422px tall, too short for the rail and
-the quote together, so their overlap there is the squashed window, not the layout. Judge the 21:9
-frame for quote placement.
+`LandingScreen.MAX_COVER_ASPECT` (2:1) the screen swaps to `splash_background_ultrawide.jpg`, an
+outpainted 32:9 copy of the painting, cover-scaled and anchored RIGHT so any crop comes off its open
+left side, never the star or the fire. The quote stays bottom-right. Each shape asserts which painting
+is up, and the return to 16:9 asserts the swap back. The harness window cannot exceed 1500×900, so the
+shapes are made by SHRINKING THE HEIGHT: the 32:9 frame is 422px tall, too short for the rail and the
+quote together, so their overlap there is the squashed window, not the layout.
 
 ## `tools/workbench_preview.gd` / `.tscn`
 

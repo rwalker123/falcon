@@ -128,3 +128,29 @@ splash_background: A wide cinematic painterly landscape at nightfall seen from a
 #   moon, planets, spaceship, rocket, city, buildings, modern objects, metal, horror, monsters,
 #   skulls, blood, fog, mist wall, detailed faces, crowd, bright left side, busy left side,
 #   photorealistic, 3d render, neon, oversaturated, lens flare
+
+# ============================================================================================
+# splash_background_ultrawide.jpg — the same painting, extended left to 32:9
+# ============================================================================================
+# SHOWN WHEN the window is wider than 2:1 (LandingScreen.MAX_COVER_ASPECT). It is cover-scaled
+# and anchored RIGHT, so a 21:9 window crops its open left side and the star and fire stay in
+# frame. The 16:9 painting cover-cropped on a 32:9 monitor lost the star and the fire, and
+# fitting it to the height left a flat strip on the left that no fade could hide.
+#
+# HOW IT WAS MADE (an OUTPAINT of the shipped painting, not a fresh generation):
+#   1. Build an 8192x2048 canvas: the shipped 16:9 painting scaled to 2048 tall (3641 wide) on the
+#      right, flat mid grey (#808080) on the left.
+#   2. Nano Banana (gemini-nano-banana-3) at 8192x2048, the canvas as the image reference, prompt
+#      "outpaint" below. It kept the original half near-exact (mean difference about 2/255).
+#   3. Its first pass MIRRORED the original's tree line and mountains across the join. Fix: cut a
+#      2048x2048 window around the join, grey out the mirrored band, and re-run the "seam" prompt
+#      at 2048x2048, feathered back in over ~200px at each edge.
+#   4. Lay the untouched original back over the right half (200px feather), crop to 32:9, and
+#      downscale to 7680x2160 (two 4K heights side by side). Save as JPEG quality 90 (1.3MB).
+#   Total cost about 420 Leonardo credits (290 for the outpaint pair, 128 for the seam pair). A
+#   Leonardo Agent attempt that GENERATED a separate left half instead of outpainting gave a hard
+#   seam with a mismatched horizon; outpaint from the real pixels.
+
+ultrawide_outpaint: Edit the attached image. Its right part is a finished painting; its left part is a flat grey placeholder. Replace ONLY the grey area with a seamless continuation of the painting to the left, so the whole image reads as one wide panorama. Keep the painting on the right exactly as it is: same fire, same four people, same spark trail, same bright star, unchanged. The continuation: the same night sky, deep indigo, growing darker toward the left edge, with only a few faint scattered stars and no Milky Way; the same layered blue mountain silhouettes continuing along the SAME horizon line at the same height; the warm amber dawn glow along the horizon continues from the painting's left edge and fades out gradually toward the far left (no new bright glow); the same dark rocky ridge foreground continues and becomes darker and simpler toward the left edge. The new area is calm and low in detail: no people, no fire, no second bright star, no buildings, no text. Match the painterly brushwork, palette and lighting so there is no visible seam where the grey area meets the painting.
+
+ultrawide_seam: Edit the attached image. It is a strip of one wide landscape painting at nightfall. The vertical flat grey band in the middle is missing paint. Fill ONLY the grey band so the left and right sides join into one continuous painting. IMPORTANT: do not mirror, reflect or copy the shapes on either side; the band must not be symmetric with its neighbours. Paint it as quiet, simple terrain: the distant layered blue mountain range continues along the same horizon line with different, irregular peaks; the dusky violet-to-faint-amber sky continues smoothly with no new bright spot; the foreground is a dark open plain with a few low rocks and sparse dry grass, no tree clusters. Keep everything outside the grey band exactly unchanged. Same painterly brushwork, palette and lighting, no visible edges.
