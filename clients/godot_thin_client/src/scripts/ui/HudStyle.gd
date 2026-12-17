@@ -21,6 +21,11 @@ static var GROUND        := Color(0.043, 0.067, 0.078, 1.0)   # #0b1114
 static var GROUND_2      := Color(0.055, 0.086, 0.102, 1.0)   # #0e161a
 ## The card fill IS the solid panel fill, at this opacity — see `apply_palette`, which derives it.
 const PANEL_OPACITY := 0.92
+## How solid the DOCKED panels (Tile, Telling, Band / City) sit over the map: one value for all of them,
+## so no docked panel reads as more see-through than its neighbour. Matches the landing pane card
+## (`MenuShell.LANDING_PANE_ALPHA`). Apply as `Color(PANEL_SOLID, DOCK_PANEL_OPACITY)`, read at build
+## time so a palette swap still reaches it.
+const DOCK_PANEL_OPACITY := 0.65
 static var PANEL         := Color(0.067, 0.102, 0.118, 0.92)  # PANEL_SOLID @ PANEL_OPACITY
 static var PANEL_SOLID   := Color(0.067, 0.102, 0.118, 1.0)
 static var LINE          := Color(0.149, 0.212, 0.235, 1.0)   # #26363c
