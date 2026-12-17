@@ -229,7 +229,7 @@ const ORDERS_FRONT_KEY := "Front line"
 const ORDERS_PURSUE_KEY := "If they break"
 const ORDERS_PURSUE_ON := "Pursue"
 const ORDERS_PURSUE_OFF := "Let them go"
-const ORDERS_FOLLOW_FORMAT := "Follow %s's orders instead"
+const ORDERS_FOLLOW_FORMAT := "Follow %s's orders"
 const ORDERS_FOLLOW_TOOLTIP := "Drop this unit's own orders and take the ones above it."
 
 const EQUIP_HEADERS := ["ITEM", "REQUESTED", "HAS", "SHORT"]
@@ -298,6 +298,48 @@ const ROOT_MARCH_NONE_NOTE := "No Squad is at home with soldiers to send."
 const ROOT_RECALL_TEXT := "Recall…"
 const ROOT_RECALL_NONE_NOTE := "Nobody is marching."
 const ROOT_RECALL_FORMAT := "%s marching."
+## The icon-only top-bar buttons name themselves at the head of their tooltip: `<name> — <what it does>`.
+const ROOT_MARCH_TOOLTIP_FORMAT := "March on… — %s"
+const ROOT_RECALL_TOOLTIP_FORMAT := "Recall… — %s"
+## The top bar's icon buttons: square, the mark inside at its own size, and the rule between Recall and Close.
+const TOPBAR_BUTTON_SIZE := 38.0
+const TOPBAR_ICON_SIZE := 28
+## The icon buttons' padding: (button - icon) / 2, so the button's own stylebox margin does not shrink the mark below
+## `TOPBAR_ICON_SIZE` (the stock margins left it ~16px, where the recall horn did not read).
+const TOPBAR_ICON_PADDING := 5
+const TOPBAR_SEPARATOR_HEIGHT := 24.0
+## The largest-unit figure's NATO symbol (decoration, left of the figure) and its hover.
+const FIGURE_SYMBOL_GAP := 6
+const FIGURE_LEARNED_SYMBOL_TOOLTIP := "The biggest unit your people can field."
+const FIGURE_LEARNED_LEVEL_KEY := "learned_level"
+## Marks (ids in `HudSprites`) the order-of-battle chrome wears, and their size on switches and tabs.
+const MARK_MARCH := "march"
+const MARK_RECALL := "recall"
+const MARK_STATION := "station"
+const MARK_STRIKE_HARD := "strike_hard"
+const MARK_WEAR_DOWN := "wear_down"
+const MARK_DEFEND := "defend"
+const MARK_PURSUE := "pursue"
+const MARK_LET_GO := "let_go"
+const MARK_ORDERS_TAB := "orders_tab"
+const MARK_EQUIPMENT_TAB := "equipment"
+const TAB_MARKS := {TAB_ORDERS: MARK_ORDERS_TAB, TAB_EQUIPMENT: MARK_EQUIPMENT_TAB}
+const MARK_SIZE := 18
+## The stance bar's end marks.
+const STANCE_MARK_SIZE := 20
+## The `Follow X's orders` button: the small type, and the vertical padding that makes it no taller than its line.
+const FOLLOW_BUTTON_PADDING_V := 1
+## The two-part switch (Front line, If they break): a 1px LINE frame, rounded, halves of equal width.
+const SWITCH_BORDER := 1
+const SWITCH_CORNER_RADIUS := 7
+## The underlined tabs: the selected tab's accent underline, and the rule under the whole row.
+const TAB_UNDERLINE := 2
+const TAB_RULE_THICKNESS := 1
+const TAB_ICON_GAP := 6
+## The stance bar's end marks sit this far from the slider.
+const STANCE_BAR_SEPARATION := 6
+const STATION_MARK_NAME := "StationMark"
+const FIGURE_SYMBOL_NAME := "LearnedSymbol"
 const CHOOSER_MARCH_TITLE := "Who marches?"
 const CHOOSER_RECALL_TITLE := "Who comes home?"
 const CHOOSER_ALL_FORMAT := "%s (all of it)"
@@ -501,8 +543,7 @@ const VIEW_TOPBAR_PADDING_H := 16
 const VIEW_TOPBAR_PADDING_V := 12
 const VIEW_TITLE_FONT_SIZE := 11
 const VIEW_PEOPLE_FONT_SIZE := 18
-const VIEW_CLOSE_TEXT := "Close"
-const VIEW_CLOSE_HINT := "Esc"
+const VIEW_CLOSE_TEXT := "✕"
 const VIEW_CLOSE_TOOLTIP := "Close (Esc or B)"
 const PROBLEM_STEPPER_NAME := "ProblemStepper"
 const PROBLEM_PREV_NAME := "ProblemPrev"

@@ -16,6 +16,10 @@ static func make(unit: Dictionary) -> ArmySymbol:
 	symbol._spec = spec_for(unit)
 	return symbol
 
+## A symbol for a unit SIZE alone (no unit): the learned-size figure's decoration. Same frame, function and level mark.
+static func make_for_level(level: int) -> ArmySymbol:
+	return make({HudArmyVocab.UNIT_LEVEL_KEY: level})
+
 ## The spec `UnitSymbolRenderer.draw_symbol` reads for an own unit. The strength bar is the levied share of what the
 ## unit's levy asks for (full when the want is not stated), the same bar the map draws.
 static func spec_for(unit: Dictionary) -> Dictionary:

@@ -251,6 +251,7 @@ func _build_readiness() -> Control:
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING,
 			"tip": HudArmyVocab.near_breaking_tip()})
 	var block := ReadinessBlock.build({
+		"trailing": _build_status(),
 		"known": true,
 		"readiness": float(_unit.get(HudArmyVocab.UNIT_READINESS_KEY, 1.0)),
 		"tier": HudArmyVocab.unit_readiness_tier(_unit),
@@ -260,9 +261,22 @@ func _build_readiness() -> Control:
 		"show_title": false,
 	})
 	block.name = HudArmyVocab.READINESS_NAME
+	block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return block
 
-## `10 of 28 soldiers  − +` on a Squad (the count alone above it), the unit's status on the right.
+## The unit's status (`At Ashby`, `Marching on Ashby · 3 turns`), handed to the readiness block's gauge line so it sits at
+## the right end of THAT line while the chips wrap under it. Off the soldiers row: a long one beside a big strength
+## figure overflowed the 380px column.
+func _build_status() -> Label:
+	var status := _label(ArmyReport.status_text(_units, _unit, _model.get("bands", {})), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	status.name = HudArmyVocab.STATUS_NAME
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if HudArmyVocab.is_away(_unit):
+		status.add_theme_color_override("font_color", HudStyle.WARN if ArmyReport.is_out_of_supply(_unit) else HudStyle.READY)
+		HudWidgets.set_label_tooltip(status, HudArmyVocab.status_line(_unit))
+	return status
+
+## `10 of 28 soldiers  − +` on a Squad (the count alone above it). The status moved to the readiness line: a long one beside a big strength figure overflowed the column.
 func _build_soldiers_row() -> Control:
 	var row := HBoxContainer.new()
 	row.name = HudArmyVocab.SOLDIERS_ROW_NAME
@@ -289,17 +303,6 @@ func _build_soldiers_row() -> Control:
 	row.add_child(strength)
 	if ArmyTree.holds_soldiers(_unit):
 		row.add_child(_build_stepper())
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(spacer)
-	var status := _label(ArmyReport.status_text(_units, _unit, _model.get("bands", {})), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	status.name = HudArmyVocab.STATUS_NAME
-	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if HudArmyVocab.is_away(_unit):
-		status.add_theme_color_override("font_color", HudStyle.WARN if ArmyReport.is_out_of_supply(_unit) else HudStyle.READY)
-		HudWidgets.set_label_tooltip(status, HudArmyVocab.status_line(_unit))
-	row.add_child(status)
 	return row
 
 ## The Squad's want: − sends one home to work, + levies a worker from its home band. One command per press.
@@ -343,6 +346,16 @@ func _build_station_block() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION + HudArmyVocab.ROW_SEPARATION)
 	column.add_child(row)
+	var mark := TextureRect.new()
+	mark.name = HudArmyVocab.STATION_MARK_NAME
+	mark.texture = HudSprites.for_mark(HudArmyVocab.MARK_STATION)
+	mark.custom_minimum_size = Vector2(HudArmyVocab.MARK_SIZE, HudArmyVocab.MARK_SIZE)
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.modulate = HudStyle.INK_DIM
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(mark)
 	var key := _label(HudArmyVocab.STATION_KEY_TEXT, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(key)
@@ -365,10 +378,16 @@ func _build_station_block() -> Control:
 		column.add_child(line)
 	return frame
 
+## UNDERLINED tabs: each a flat button with its mark and label, filling an equal share. The selected one has INK text and
+## icon and an accent underline; the others INK_DIM and a transparent underline of the same height, so nothing shifts. A
+## hairline runs under the whole row.
 func _build_tabs(current: String) -> Control:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
 	var row := HBoxContainer.new()
 	row.name = "UnitTabs"
 	row.add_theme_constant_override("separation", HudArmyVocab.TAB_SEPARATION)
+	column.add_child(row)
 	var short := false
 	for squad in ArmyTree.squads_under(_units, _id()):
 		short = short or ArmyReport.is_short(squad)
@@ -377,8 +396,32 @@ func _build_tabs(current: String) -> Control:
 		var text := String(HudArmyVocab.TAB_LABELS[which])
 		if which == HudArmyVocab.TAB_EQUIPMENT and short:
 			text += HudArmyVocab.EQUIP_TAB_WARN_TEXT
-		var button := _button("Tab_" + which, text, "primary" if which == current else "ghost")
+		var button := _button("Tab_" + which, text, "ghost")
+		_underline_tab(button, which == current)
+		HudStyle.fill_icon_label(button, HudSprites.for_mark(String(HudArmyVocab.TAB_MARKS[which])), text,
+			HudStyle.INK if which == current else HudStyle.INK_DIM, HudArmyVocab.MARK_SIZE, HudArmyVocab.TAB_ICON_GAP)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func() -> void: tab_requested.emit(which))
 		row.add_child(button)
-	return row
+	var rule := Panel.new()
+	rule.custom_minimum_size = Vector2(0.0, HudArmyVocab.TAB_RULE_THICKNESS)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
+	column.add_child(rule)
+	return column
+
+func _underline_tab(button: Button, selected: bool) -> void:
+	var ink := HudStyle.INK if selected else HudStyle.INK_DIM
+	var line := HudStyle.SIGNAL if selected else Color(HudStyle.SIGNAL, 0.0)
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+		box.border_width_bottom = HudArmyVocab.TAB_UNDERLINE
+		box.border_color = line
+		box.content_margin_left = HudArmyVocab.ROW_SEPARATION
+		box.content_margin_right = HudArmyVocab.ROW_SEPARATION
+		box.content_margin_top = HudArmyVocab.ROW_SEPARATION
+		box.content_margin_bottom = HudArmyVocab.ROW_SEPARATION
+		button.add_theme_stylebox_override(state, box)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(key, ink)

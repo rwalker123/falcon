@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 90
+const EXPECTED_CHECKPOINTS := 96
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -454,6 +454,7 @@ func _unit_header(oob) -> void:
 		and _chip_texts(block, "Chip") == ["3 wounded", "Tired"])
 	h._assert_hud("oob header: the amber warnings Hungry and Near breaking sit beside the reasons",
 		_chip_texts(block, "Warning") == ["Hungry", "Near breaking"])
+	_assert_icon_layout(view)
 	await h._save("oob_unit_header_warnings")
 	oob.open_view(4)
 	await h._settle()
@@ -464,6 +465,39 @@ func _unit_header(oob) -> void:
 	oob.close()
 	h._hud.update_army([])
 	await h._settle()
+
+## The icon top bar, the switches that never wrap and the status that left the soldiers row (issue #1040).
+func _assert_icon_layout(view: OrderOfBattleView) -> void:
+	var column := view.find_child("DetailScroll", true, false) as Control
+	var columns := column.get_global_rect()
+	var pair_ok := func(first_name: String, second_name: String) -> bool:
+		var first := view.find_child(first_name, true, false) as Control
+		var second := view.find_child(second_name, true, false) as Control
+		if first == null or second == null:
+			return false
+		var a := first.get_global_rect()
+		var b := second.get_global_rect()
+		return is_equal_approx(a.position.y, b.position.y) and a.size.y > 0.0 \
+			and columns.encloses(a) and columns.encloses(b)
+	h._assert_hud("oob switch: Strike hard and Wear them down share one row, both inside the detail column",
+		pair_ok.call("Front_strike_hard", "Front_wear_down"))
+	h._assert_hud("oob switch: Pursue and Let them go share one row, both inside the detail column",
+		pair_ok.call("Pursue_on", "Pursue_off"))
+	var march := view.find_child("March", true, false) as Button
+	var recall := view.find_child("Recall", true, false) as Button
+	var close := view.find_child("Close", true, false) as Button
+	h._assert_hud("oob top bar: March and Recall are icon-only, Close shows the ✕ glyph with no icon",
+		march.text == "" and march.icon != null and recall.text == "" and recall.icon != null
+		and close.text == "✕" and close.tooltip_text == HudArmyVocab.VIEW_CLOSE_TOOLTIP)
+	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	var soldiers_row := view.find_child(HudArmyVocab.SOLDIERS_ROW_NAME, true, false)
+	h._assert_hud("oob header: the status is no longer a child of the soldiers row",
+		status != null and soldiers_row != null and not soldiers_row.is_ancestor_of(status))
+	h._assert_hud("oob header: the long status ('%s') sits inside the detail column" % (status.text if status != null else ""),
+		status != null and columns.encloses(status.get_global_rect()))
+	var symbol := view.find_child(HudArmyVocab.FIGURE_SYMBOL_NAME, true, false) as Control
+	h._assert_hud("oob top bar: the learned figure's unit symbol is decoration (ignores the mouse)",
+		symbol != null and symbol.mouse_filter == Control.MOUSE_FILTER_IGNORE)
 
 ## The text of every chip of one kind (`Chip` = a reason, `Warning` = an amber warning) under a Readiness block.
 func _chip_texts(root: Node, kind: String) -> Array:
