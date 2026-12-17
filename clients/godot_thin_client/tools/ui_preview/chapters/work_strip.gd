@@ -585,6 +585,8 @@ func _user_card_columns(with_road: bool = false) -> void:
 			_road_card_claims(tag, detail, drawer)
 			_mark_texture_claims(tag, HudRouteVocab.ROAD_ROW)
 			_mark_texture_claims(tag + " (crewed)", HudFloraVocab.FORAGING_KEY)
+			if width == USER_ROAD_HOVER_DOCK:
+				_font_atlas_claims(tag)
 		await h._save(("user_road_card_%d" if with_road else "user_card_%d") % int(width))
 		if with_road and width == USER_ROAD_HOVER_DOCK:
 			await _door_hover_claims(tag, detail)
@@ -859,3 +861,33 @@ func _height_fill_claims(tag: String, tile: Dictionary, detail: RichTextLabel) -
 	await h._settle()
 
 const USER_HEIGHT_VALUE_HIGH := 70
+
+## Building a crewed mark reads the font's atlas and must NOT convert it in place: the image the TextServer returns IS the font
+## cache's own atlas, so a convert would corrupt every glyph rasterized into it afterwards (HUD text losing characters).
+func _font_atlas_claims(tag: String) -> void:
+	var font: Font = h._hud.tile_detail.get_theme_font("normal_font")
+	var size: int = h._hud.tile_detail.get_theme_font_size("normal_font_size")
+	var server := TextServerManager.get_primary_interface()
+	var rid: RID = font.get_rids()[0]
+	var dims := Vector2i(DoorChipArt._count_size(size) * DoorChipArt.SUPERSAMPLE, 0)
+	var probe := "Q".unicode_at(0)
+	var glyph := server.font_get_glyph_index(rid, dims.x, probe, 0)
+	server.font_render_glyph(rid, dims, glyph)
+	var idx := server.font_get_glyph_texture_idx(rid, dims, glyph)
+	var before := server.font_get_texture_image(rid, dims, idx).get_format()
+	DoorChipArt.path_for(true, false, false, FONT_ATLAS_PROBE_COUNT, font, size)
+	var after_image := server.font_get_texture_image(rid, dims, idx)
+	h._assert_hud("%s: building a crewed mark leaves the font atlas format unchanged (%d -> %d)" % [tag, before, after_image.get_format()],
+		after_image.get_format() == before)
+	var fresh := server.font_get_glyph_index(rid, dims.x, "W".unicode_at(0), 0)
+	server.font_render_glyph(rid, dims, fresh)
+	var uv: Rect2 = server.font_get_glyph_uv_rect(rid, dims, fresh)
+	var atlas := server.font_get_texture_image(rid, dims, server.font_get_glyph_texture_idx(rid, dims, fresh))
+	var lit := false
+	for gy in range(int(uv.size.y)):
+		for gx in range(int(uv.size.x)):
+			var c := atlas.get_pixel(int(uv.position.x) + gx, int(uv.position.y) + gy)
+			lit = lit or c.r > 0.0 or c.a > 0.0
+	h._assert_hud("%s: a glyph rendered after the mark still has coverage" % tag, lit)
+
+const FONT_ATLAS_PROBE_COUNT := 7

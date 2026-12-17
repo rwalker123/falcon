@@ -167,7 +167,10 @@ static func _blit_text(img: Image, text: String, font: Font, font_size: int, lef
 		server.font_render_glyph(rid, size, glyph)
 		var uv: Rect2 = server.font_get_glyph_uv_rect(rid, size, glyph)
 		var offset: Vector2 = server.font_get_glyph_offset(rid, size, glyph)
-		var atlas := server.font_get_texture_image(rid, size, server.font_get_glyph_texture_idx(rid, size, glyph))
+		# ⛔ The image the server returns IS the font cache's own atlas (the same object on a re-fetch): converting it in place
+		# corrupts the glyphs rasterized into it afterwards, so every read below works on a COPY.
+		var font_atlas := server.font_get_texture_image(rid, size, server.font_get_glyph_texture_idx(rid, size, glyph))
+		var atlas: Image = font_atlas.duplicate() if font_atlas != null else null
 		if atlas != null and uv.size.x > 0.0:
 			var coverage_in_red := atlas.get_format() == Image.FORMAT_L8
 			atlas.convert(Image.FORMAT_RGBA8)
