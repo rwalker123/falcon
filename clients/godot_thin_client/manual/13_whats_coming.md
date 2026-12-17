@@ -8,7 +8,7 @@ What comes after the city. *Not built:* leadership currently stops at the city. 
 
 - **Nations and confederations**, with tax in kind (#879, #869, #853)
 - **Provinces** under governors, once a nation is too big for one ruler (#947)
-- **One supply network**: requests go up the chain and goods move along roads (#955)
+- **One logistics network** for everything that moves: food, trade goods, materials, stores and army supplies (#955)
 - **Officials** fed from the nation's stores, and **money** in place of tax in kind (#856, #857)
 - **Highways and rail**, the top two kinds of road (#603)
 - **Corruption, policies and edicts**

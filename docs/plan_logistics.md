@@ -1,0 +1,525 @@
+# Plan: Logistics — one network for every good that moves
+
+Issue: [#955](https://github.com/rwalker123/falcon/issues/955). Status: **first draft for iteration**
+(2026-12-17). Parents and neighbours: `docs/plan_battles.md` → Logistics (the agreed shape this
+expands), `docs/plan_contact_and_logistics.md` (connections, the route ladder, cargo),
+`docs/plan_labor_at_scale.md` (tribe, city and nation orders; tax in kind; aid),
+`docs/plan_standing_upkeep.md` (roads and keeping).
+
+> **One system, from the first turn to the last.** A band of thirty sharing food with the camp
+> next door and an army group drawing fuel through a railhead are the same machine: holders that
+> ask, a chain that decides who gets what, and goods that travel the land. What changes over the
+> game is how many holders there are, what carries the goods, and how fast word travels. It is
+> never a second system.
+
+---
+
+## 1. What logistics is (the expert's frame)
+
+Every working logistics system, from a Neolithic porter line to a modern retailer's distribution
+network, is built from the same six parts. The design below names each one in the game's terms.
+
+| Part | What it is | Real-world examples |
+|---|---|---|
+| **Demand** | Who needs what, how much, by when | daily ration per soldier, a store's reorder point, a factory's bill of materials |
+| **Stock** | Goods held somewhere, waiting | granary, depot, warehouse, a unit's own wagons |
+| **Nodes** | Places goods are held or change hands | camps, depots, railheads, ports, distribution centres |
+| **Links and carriers** | How goods move between nodes, and what moves them | porters, mules, wagons, barges, trains, trucks, ships, aircraft |
+| **Information** | How demand and stock become known | runners, written requisitions, telegraph, radio, computers |
+| **Control** | Who decides what goes where when there is not enough | a quartermaster, a priority system, a market |
+
+The lessons that recur in every era, and that this design is built to reproduce:
+
+- **Pull and push.** Goods move because someone asks (pull: requisitions, reorders) or because the
+  supplier sends what it expects them to need (push: automatic daily rations, tax collected to a
+  store). Real systems use both: armies push food and fuel by consumption rate and pull everything
+  else by request.
+- **Inventory position, not just stock.** A competent quartermaster orders against
+  *on hand + on the way − already promised*. A system that only reads on hand over-orders every
+  turn something is in transit (the "bullwhip").
+- **Distance costs in time, carriers and loss.** The carrier eats from what it carries. A human
+  porter carrying grain on foot exhausts its load in a couple of weeks of walking; this is why
+  pre-modern armies foraged, why the Romans moved grain by sea (roughly 1 : 5 : 28 sea : river :
+  land in cost), and why the 1944 Red Ball Express trucks burned a large share of the fuel they
+  delivered.
+- **The bottleneck rules.** Throughput is set by the narrowest point: a port's handling capacity
+  (Antwerp in 1944), a single bridge, a change of rail gauge, a mountain pass.
+- **Stocks are positioned forward of need.** Depots sit between the source and the user so a
+  surge is met from nearby rather than from the far end of the line (Inca roadside storehouses,
+  WWII forward supply dumps, a retailer's regional distribution centres).
+- **Priority is a command decision.** When there is not enough, someone with authority decides.
+  The US military's priority system combines *who the user is* (how important the force) with
+  *how urgent the need is*. The Defense Production Act's rated orders let the state put its demand
+  ahead of the civil economy's. Conflicts are settled by the lowest commander over both askers.
+- **Information speed caps span.** A network can only respond as fast as its requests travel. The
+  Inca ran a moneyless empire on roads, storehouses, relay runners and knotted-cord records.
+  Telegraph and later radio let a single headquarters steer a continent.
+- **Lines of communication are targets.** Cutting supply beats fighting the army: blockades,
+  interdiction bombing of railways, raiding wagon trains.
+- **Networks connect at interfaces.** Two systems join at a border crossing, port or market, where
+  goods change hands or carriers, and where capacity, rules and delay sit (customs, gauge breaks,
+  a convoy's arrival).
+
+## 2. What the game has today (as built, 2026-12-17)
+
+The network replaces all of these paths. Verified in code; file references are to `core_sim/src`.
+
+| Path | What it does today | Its limits and quirks |
+|---|---|---|
+| **Pooling** `supply.rs` `balance_supply_networks` | same-people bands within reach (3, 4 with messengers, 5 in a tribe; a road holds it open to 6/10/16) equalise every commodity **per capita** | instant, costs no carriers or walking, only 5% friction; caps are per commodity per node (50), not by mass; equipment never pools; the same link test defines city wards |
+| **Trade** `dealings.rs`, `ExpeditionMission::Trade` | a party walks cargo (food, fodder, materials) to another band; offers, proposals, counters, treaties | items cannot be cargo; no prices (worth feeds goodwill only); terrain- and road-blind movement at 1 tile a turn |
+| **Work-party haul** `work_party.rs` | past the apron (2), one hunter walks each full pack home | its own pack model in biomass; stone weighs 3.0 there and 1.0 in carry |
+| **Party packs and kit** `issue_party_kit`, `PartyProvisions` | a party leaves with kit and food from its band | no resupply |
+| **Army supply** `army/march.rs` `unit_supply` | a unit lives on the food it carried; starving units desert 25% a turn | the declared seam for #955; `army/requested.rs` computes Requested/Has/Short but nothing ever moves gear to a unit |
+| **Split dowry, long-move shed** `fission.rs`, `plan_long_move_shed` | a splinter takes its share; a long move sheds what it cannot carry, **destroying** it | no storage to leave it in |
+| **Keep-on-hand** `keep_on_hand.rs`, `food_orders.rs` | a chief's stock target, filled by his own band's labour | a production quota, not a request anyone else answers |
+| **Fixed stores** `fixed_store.rs` | pit 400, granary 2000, **food only**, one owner band, usable within reach 3 | not a network node; no goods or equipment storage |
+| **Crafting and builds** `crafting.rs`, `tile_improvement.rs` | draw inputs from the band's own store; scarcity split by priority (`settle_scarce_store`) | no way to ask for inputs from elsewhere |
+| **Carry** `carry.rs` | one capacity model: 7 per worker, travois ×1.5, load = food + 0.5 fodder + items + materials | the raid pack (0.8) and work-party packs (biomass) are still separate models |
+| **Roads** `routes.rs` | per-tile rungs path/trail/dirt/paved; widen pooling reach and cut friction | **no capacity; no movement speed**; one keeper band; no depot |
+| **Movement** `systems::step_toward` | 1 tile a turn per axis for everything | no pathfinding, no terrain cost (`terrain.rs` `MovementProfile` foot/pack/mechanized/naval has zero readers), crosses water |
+| **Messengers** `messengers.rs` | scout reports return at walking pace | commands and requests act instantly anywhere |
+| **Command** `leadership.rs`, `tribe_levy.rs`, `army/` | chief → tribe → city; `LeaderReach` degrades orders past reach; army orders inherit from the nearest unit above | nation, tax, aid, postures and officials are design only |
+
+What this tells the design: **the pieces exist but none of them is a network.** Pooling is the
+largest flow in the game and it ignores carriers and time. No holder can ask another holder for
+anything. Roads hold links open but carry no traffic. Storage is food-only and private.
+
+## 3. The model
+
+Five objects and one turn pass. Everything in sections 4–9 is these five objects at a larger size.
+
+### 3.1 Holders (the nodes)
+
+**A holder is anything that holds stock and can ask for or give goods.** Today: a band's camp, a
+fixed store (pit, granary), an army unit, a party in the field. Later: a ward, a city store, a
+warehouse, a depot, a dump, a railhead, a port, a foreign market.
+
+Every holder has:
+
+- **Stock**, in the classes of §3.3, in the existing `LocalStore` and `BandEquipment` shapes.
+- **Capacity** per class (a granary holds dry food; a warehouse holds goods; a camp holds what its
+  people carry and what its stores hold).
+- **A place** on the map: the tile it stands on. A unit's place moves with it.
+- **A supplier**: the holder above it in the command chain (§3.4).
+- **Targets** per class: a *keep at least* (the reorder point) and a *keep at most* (beyond it the
+  holder offers its surplus). Below *at least* it asks; above *at most* it offers.
+
+**Decision: a holder's catchment is local.** Inside a holder's catchment (a camp's apron and reach,
+a city's wards) goods are distributed the same turn by the holder's own hands, as a band feeds
+itself today. The network only sees the holder, never the households inside it. **This is the
+scaling rule.** The number of holders grows with settlements, stores and units, not with
+population: a nation of a million people is a few hundred holders.
+
+### 3.2 Requests and offers (demand)
+
+**A request is a target minus the holder's inventory position:**
+`want = keep_at_least − (on hand + on the way − already promised)`. Counting what is on the way is
+what stops a holder asking again for goods already walking to it.
+
+Requests are generated, never typed in one by one:
+
+| Source of demand | Becomes |
+|---|---|
+| People eating | food and fodder targets in **turns of use** (the existing keep-on-hand `food` target, 20 turns) |
+| A chief's keep-on-hand order | the target itself (stone, wood, food, fodder today) |
+| A unit's Requested equipment and turns of food | the unit's targets (`army/requested.rs` already computes them) |
+| A bench order or a build's material pile | an input request at the holder doing the work |
+| A store or depot the player places | its own targets ("keep 2,000 grain here") |
+| Tax in kind and aid (#853) | the nation's reserve target, drawing on members' **spare** (their surplus above *keep at most*) |
+| A trade agreement | a standing request at the interface holder (§7) |
+| Replacements (#957) | a personnel request (§6.5) |
+
+**An offer is the surplus above *keep at most*.** A work party's take, a harvest, a workshop's
+output and a city's grain beyond its reserve are all offers. **Push is an offer with a named
+destination**: a holder can be told "send your surplus to the granary", which is how tax, harvest
+collection and a factory's output reach a store without anyone asking.
+
+### 3.3 Supply classes
+
+Goods group into classes because each class is asked for, carried and stored differently. The
+classes are config, so later eras add rows rather than code.
+
+| Class | Today it holds | Stored in | Example later rows |
+|---|---|---|---|
+| **Food** | provisions by `FoodMix` class (flesh, fresh plant, dry) | larder, pit, granary, silo | rations, canned food |
+| **Fodder** | fodder | camp, pen | hay, feed grain |
+| **Materials** | stone, wood, hide, bone, fibre, … with their quality bands | camp, storehouse, warehouse | ore, coal, steel, cement |
+| **Equipment** | weapons, tools, kits (`BandEquipment`) | camp, armoury | vehicles, spare parts |
+| **Fuel** | — | — | firewood for heat, charcoal, coal, oil |
+| **Ammunition** | — (arrows after #501) | — | shells, cartridges |
+| **People** | levy, recruits, replacements | — | conscripts, labour drafts |
+
+**Decision: classes are for priority and storage, not for separate machinery.** One request type,
+one allocation pass, one carrier model handle all of them. A class only changes which stores can
+hold it, how heavy it is (`materials.json` weights become the single weight table), and how it
+spoils on the way.
+
+### 3.4 The chain (who asks whom: the control graph)
+
+**Every holder has one supplier: the holder above it in the chain of command.** A band's supplier
+is its tribe, the tribe's is its city, the city's is the nation. A unit's supplier is the unit
+above it, up to its guard or army, whose supplier is the government that raised it. A store
+belongs to the government that built it.
+
+**The chain decides who gives; the land decides how it travels.** Goods never pass through the
+headquarters on their way. When the tribe settles that band A's spare grain goes to band B, the
+grain walks from A to B by the best route. The chain is only where the decision is made.
+
+**Decision: a request goes up the chain until it is filled.** Each level first looks inside its
+own branch (its own stock, then its members' offers, closest first), and passes what is still
+short to the level above. Requests are summed at each level, so the nation sees "the northern
+tribes are short 400 grain", not 40 separate asks.
+
+**Turn 1 is the same chain, one level deep.** The people is the root; each band is a holder under
+it. Two bands within reach of each other are siblings under the people, and the people (the
+player, or the AI) settles between them. That replaces per-capita pooling with *ask for what you
+need, give what you can spare*, and it lands the same turn because they are within each other's
+reach (§3.6).
+
+### 3.5 Priority (control: who gets served first)
+
+When there is not enough, the network needs a rule. **Decision: priority is set by command and
+broken by need and distance**, in this order:
+
+1. **Survival first, always.** Food for a holder that would starve within
+   `logistics.starving_turns` is served before anything else. No store is ever filled while its
+   own people go hungry. This is a floor, not a setting.
+2. **The asker's priority**, one of *Critical, High, Normal, Low*. It is set by the commander of
+   the asker, inherited the way unit orders are: the nearest level above that has set one. A unit's
+   default comes from its posture (Attacking and Regrouping above Holding above Resting); a
+   band's from the existing `SourcePriority`; a store's from its owner.
+3. **Urgency**: fewest turns until it runs out goes first.
+4. **Closeness**: a request is filled from the closest source first (the existing staffing rule,
+   *closest site filled first*), measured in travel turns, not tiles.
+
+**Who decides is the lowest commander over both askers.** Two bands of one tribe competing for
+the same grain are settled by the tribe's priorities; a band against a unit of the national army
+is settled by the nation's. The player sets priorities at the highest level they command and they
+flow down as defaults, pinned where set lower, with every number saying where it came from
+("High · set by the Nation"), exactly as the levy and guard settings work (`docs/plan_battles.md`
+→ "Governments raise soldiers").
+
+**Decision: the player's one strategic lever is a priority order per class at each level they
+command**, Auto by default. Auto is the defaults above. Setting it is the WWII choice between
+Patton and Montgomery: the theatre had fuel for one thrust, and the commander decided which. The
+AI uses the same lever.
+
+**Reserves.** A holder can be marked a reserve: it fills like any other, but it only releases on
+its commander's order or for the survival floor. A people's bad-year grain, a strategic petroleum
+reserve and a theatre's ammunition reserve are the same thing.
+
+### 3.6 Lanes and carriers (how goods travel: the transport graph)
+
+**Decision: inside reach, goods land the same turn; beyond it they travel in a lane.**
+
+- **Local delivery.** Between holders within each other's reach (the existing
+  `reach_tiles` 3/4/5, and what a road holds open), goods land the turn they are allocated. This is
+  today's pooling distance, so a band on turn 1 behaves as it does now. **It is no longer free**: it
+  is carried by the sender's carriers (§3.7), so a band of 5 cannot send 500 grain in a turn.
+- **A lane** is a standing flow from one holder to another along a fixed path of tiles. It is a
+  pipeline with one bucket per turn of travel: each turn every bucket moves one step and the last
+  one lands. Many allocations between the same two holders share one lane, so a nation's grain
+  flow is a few hundred lanes, not thousands of parties. A lane dissolves when nothing has moved
+  on it for `logistics.lane_idle_turns`.
+- **The path is the cheapest in travel time**, over the terrain's `MovementProfile` for the
+  carrier's mode and the route rungs under it. This is the first reader of `MovementProfile`, and
+  the point where a road starts to make travel faster, not only to hold a link open.
+- **Each route rung has a capacity per turn** (load units through a tile). A trail carries a
+  porter line; a paved road carries carts; a railway carries trains. Where many lanes share a
+  tile, the tile's capacity is shared by priority. **The bottleneck rules.**
+- **In transit, goods age.** Food rots on the way by the existing `spoilage::rots_in_transit`
+  rule, so fresh meat cannot cross a continent on foot and dried grain can.
+
+### 3.7 Carriers (what moves the goods)
+
+**Decision: lift is a stock a holder has, like any other good.** A carrier type is a config row:
+
+| Carrier | Mode | Lift (load units) | Speed (tiles a turn on its best rung) | Eats | Needs |
+|---|---|---|---|---|---|
+| porter | foot | `carry.per_worker_carry` (7), ×travois | 1 | food | a worker on the Haul job |
+| pack animal | foot | config | config | fodder | a domesticated pack species |
+| cart, wagon | wheeled | config | config | fodder | wheel + dirt road |
+| boat, barge | river, coast | config | config | food (crew) | boat-building; a landing at each end |
+| ship | sea | config | config | food or fuel | a harbour |
+| train | rail | config | config | fuel | railway |
+| truck | road | config | config | fuel | paved road |
+| aircraft | air | config | config | fuel | airfield |
+
+- **Lift is spent per turn of travel.** A lane bucket ties up its carriers until it lands and the
+  carriers walk home (the return trip is half the cost, as the work-party walk already prices it).
+  So a far lane costs many carrier-turns: that is distance costing carriers.
+- **Carriers eat on the way**, from what they carry if they must. A porter line too long for its
+  load delivers nothing, which is the pre-modern range limit appearing by itself.
+- **Porters are people.** The Haul job is a staffing row like any other, so moving goods competes
+  with working, through the existing deal. Pack animals come from the herds; vehicles are equipment
+  built at a bench and kept like any item.
+- **This is the one carry system** (`carry.rs`). The raid pack and the work-party packs move onto
+  it, and `materials.json` weights become the one weight table.
+
+### 3.8 Information (how far and how fast word travels)
+
+**Decision: a request reaches its supplier at the speed of word, and stock is known as last
+reported.**
+
+- Within `comm_range_tiles` a holder's state is known live, as today.
+- Beyond it, a request (and a report of stock) takes the walking turns a messenger needs
+  (`station_report_delay` already computes it). A far holder is supplied from what its supplier
+  last heard. It is the same delay #1051 gives recon reports.
+- **Information media are config rows**: runner, mounted courier, relay posts, signal fire,
+  telegraph, radio, network. Each sets a speed or a range, unlocked by knowledge, so a later
+  people's chain reacts in a turn across a continent.
+- **Leader reach caps the chain** (the existing `LeaderReach`, `orders_carried_out`). A supplier
+  over its reach allocates worse: requests are answered late and some goods go missing on the way,
+  the same "carried out worse, never refused" shape the plan already uses for tax and aid. The
+  books cap already in code (`writing.rs` miscount when books are over room) is this rule for food,
+  and it widens to every class.
+
+### 3.9 The turn pass
+
+One stage, `TurnStage::Logistics`, where pooling runs today:
+
+1. **Positions.** Each holder computes its inventory position and its requests and offers.
+2. **Up.** Requests and offers are summed up the chain, each level seeing its children's last
+   *reported* state (§3.8).
+3. **Down.** From the root down, each level allocates by §3.5: what its branch can spare goes to
+   what its branch asks, closest source first; the rest passes up.
+4. **Dispatch.** Each allocation becomes local delivery or a lane load, limited by the source's
+   free lift and the route's capacity. What cannot move this turn stays promised and goes first next
+   turn.
+5. **Move.** Lanes advance a bucket; arrivals land; goods in transit age; a cut tile (§8) stops what
+   is on it.
+6. **Book.** Every movement is a transfer-ledger row with its cause, as today.
+
+**Cost.** Steps 1–3 are linear in holders; step 4 in allocations; step 5 in lane buckets. Lane
+paths are cached and replanned only when a route rung or a cut changes. Nothing in the pass grows
+with population.
+
+## 4. How it grows: the same pass from turn 1 to the late game
+
+Nothing below is a new system. Each stage only adds rows: holder types, carriers, route rungs,
+information media, supply classes.
+
+| Stage | Holders | Carriers and routes | Word | What the player feels |
+|---|---|---|---|---|
+| **Turn 1, one band** | the camp | porters, paths | live | the camp feeds itself; the network is invisible |
+| **A few bands** | camps under the people | porters, trails worn by traffic | live | a short band is fed by a neighbour; distance matters |
+| **Tribe** | camps under the tribe | trails, first dirt roads | messengers | the tribe chooses which band is served first |
+| **Storage** | pits, granaries, storehouses as holders | the same | the same | grain is kept for a bad year and sent where it is short |
+| **City** | the city (its wards inside it), its granary | dirt and paved roads, pack animals, carts | runners, writing for the books | one store serves many wards; roads decide how far the city's reach runs |
+| **Nation** | cities, tribes, bands, national stores | roads, river boats | relay posts | tax in kind fills the national stores; aid goes out by the help-first order |
+| **Armies in the field** | units, a depot behind the front | wagons, a forward dump | couriers | an army's reach is its supply line; cutting a line starves a unit |
+| **Industrial** | warehouses, railheads, ports | rail, steamships, canals | telegraph | bulk moves by rail and sea; the bottleneck is a port or a railhead |
+| **Modern** | regional depots, airfields | trucks, aircraft, containers | radio, networks | a theatre is supplied across an ocean; the fight is over interfaces and priorities |
+
+### 4.1 Worked example: turn 1
+
+Two bands of one people stand 3 tiles apart. Band A has 30 turns of food; band B has 4. Each band
+targets 20 turns. B asks for 16 turns of food; A offers its 10 above *keep at most*. The people (the
+root) gives A's 10 to B. They are within reach, so it lands this turn, carried by A's porters: 10
+turns of food for 40 people is 64 load, and A's 25 workers carry 175. B still asks for 6 next turn.
+Ledger row: `Delivered`, A → B. This is today's pooling, made to ask instead of equalise.
+
+### 4.2 Worked example: a WWII-scale army group
+
+The same objects, at the size of 1944 northern Europe on this map:
+
+- **Holders**: the national store at the home port, a port of entry across the sea, a base depot,
+  a railhead, a forward dump per army, and each army, corps and division unit. Division to platoon
+  is inside the division's catchment (§3.1): the network never sees a platoon.
+- **Lanes**: a sea lane from the home port to the port of entry (ships, convoy capacity), a rail
+  lane from the port to the railhead, truck lanes from the railhead to the dumps and units.
+- **The bottleneck**: the port of entry's handling capacity and the rail lane's capacity.
+  Advancing past the railhead stretches the truck lanes, whose trucks burn the fuel they carry, so
+  the division's supply falls off with distance. This is the autumn-1944 supply crisis, appearing
+  from the rules alone.
+- **The decision**: the theatre does not have fuel for two thrusts. The theatre commander's
+  priority order says which army is *Critical*. That is the player's lever.
+- **The interdiction**: an enemy that cuts the rail lane (bombing, a raid on a bridge tile) leaves
+  the forward units on what the dumps hold.
+
+### 4.3 Worked example: US-style domestic logistics
+
+- **Holders**: cities (each one holder over its own wards and districts), regional warehouses
+  (distribution centres), ports, the national reserve.
+- **Flows**: farm regions offer grain upward with a push to the nearest elevator store (a
+  warehouse); cities ask; rail lanes carry bulk; truck lanes carry the last stretch.
+- **Positioning**: a regional warehouse with a *keep at least* is safety stock near demand, so a
+  city's surge is met in one turn instead of from the far end of the country.
+- **Priority in an emergency**: the nation raises the priority of war production's inputs above
+  the civil economy's, the Defense Production Act's rated order in game form.
+
+### 4.4 Connecting peoples (§7 in short)
+
+Two peoples' networks never merge. They meet at **interface holders** (a market, a border
+crossing, a port), where goods change owner and the agreement's terms apply. Lend-lease is a
+standing one-way agreement; a blockade is cutting the interface or the lanes to it.
+
+## 5. Storage: stores are holders the government owns
+
+- **Decision: fixed stores become holders.** A pit or granary is a holder with capacity for its
+  classes, owned by a government (the band that built it, or the tribe, city or nation that has
+  taken it over), with *keep at least* and *keep at most* targets. Its owner's chain decides what
+  goes in and out. This removes the one-owner, food-only limit: a city's granary serves every ward
+  by the network, not by a special reach rule.
+- **Storage ladders are the design doc's**: food storage (pit → granary → silo) and goods storage
+  (storehouse → warehouse), with depots and dumps as military variants, ports and railheads as
+  interfaces between modes. Each is a tile improvement with a standing upkeep (its keepers), the
+  same shape as a road.
+- **A depot need not be a settlement.** It can stand anywhere on a route; its keepers are people
+  posted there, fed by the network. That is how an army's reach is extended forward.
+- **Long moves stop destroying goods.** A band that cannot carry everything on a long move leaves
+  it in its store or a cache holder; the network can send it on later.
+
+## 6. Who uses the network
+
+### 6.1 Bands and settlements
+
+Food, fodder and materials move between bands by request and offer. The keep-on-hand orders become
+a band's targets; a chief's own labour still fills them first (producing near home is cheaper
+than being supplied), and the network fills what labour does not.
+
+### 6.2 Production
+
+**A bench order or a build's material pile is a request at the holder doing the work.** Crafting
+and building still draw from the holder's own stock, and the network keeps that stock up. A
+workshop that is short of iron asks; one with surplus tools offers. Scarcity between a holder's
+own jobs is still settled by the existing `settle_scarce_store` priority split.
+
+### 6.3 The military
+
+- **A unit is a holder.** Its targets are its Requested equipment (`army/requested.rs`) and its
+  turns of food, set by its orders. `unit_supply` (`army/march.rs`) is replaced inside: *in supply*
+  means a lane reaches it or its stock covers its need.
+- **Consumption by posture.** Attacking units use more food (and later ammunition) and wear gear
+  faster than Resting ones. Battle wear already exists (`battle/garrison.rs`) and makes requests.
+- **A unit can forage.** Living off the land is a source the unit draws from the tiles it stands
+  on, depleting them and angering their people. It is how a pre-modern army moved past its lines,
+  and how a modern one does not.
+- **Trains.** A unit's own wagons and trucks are its lift. Higher units hold more, so a division
+  carries days of supply for its units, as real formations did.
+- **Out of supply** keeps today's effect (desertion while starving) and adds fighting worse when
+  short of equipment, through the existing Has/Short.
+
+### 6.4 Trade
+
+A trade agreement is a standing request at an interface holder, with the return leg as the other
+people's request. Each people's own network carries its goods to and from the interface. One-off
+trade offers keep working as today's walking parties until they move onto the network.
+
+### 6.5 People: the levy, recruits and replacements
+
+**Decision: people are a supply class.** A unit short of soldiers asks for replacements (#957); a
+camp that trains recruits offers them; they walk a lane like any other good. The tribe's levy is
+the same thing. **The levy keeps its rule** (it comes first, within its ceiling). #1055's
+take-back happens because two parts of staffing disagree about that rule, and the network's single
+priority order is the one place it gets settled.
+
+## 7. Connecting peoples
+
+- **Interface holders.** A market, border crossing or port is a holder that belongs to the people
+  that built it, and agreements name one. Goods change owner at the interface (`ExchangeOut`,
+  `ExchangeIn` already book it).
+- **Agreements are standing requests.** A trade agreement says "N of X a turn for M of Y". Each
+  side's network fills its own leg to the interface. Lend-lease is the one-way case.
+- **Transit.** A lane may cross another people's land only with a transit treaty (the existing
+  road-rights treaty grows into it); without one the path routes around, or the goods change
+  carrier at the border.
+- **Interfaces have capacity.** A border crossing or port handles so much a turn. Later eras add
+  rules there: customs, tariffs once money exists (#857), and a break of gauge where two rail
+  networks meet.
+- **Blockade and embargo.** Cutting the interface or the lanes to it stops the flow. An embargo
+  is the other people's refusal to fill its leg.
+
+## 8. Interdiction: lines can be cut
+
+- **A lane is seen where it runs.** Kept roads are already `Seen` by their keepers; a lane's
+  loads are visible to anyone who sees the tile, more visible the larger the flow.
+- **An enemy unit on a lane's tile cuts it.** What is in that bucket is taken or destroyed; the lane
+  replans around the cut if another path exists, otherwise its holder is out of supply.
+- **Escorts and guards** are units ordered to hold a route, later.
+- **Raiding parties** use the existing war-party machinery against a lane's tiles. Wagon trains and
+  convoys are lanes with a guard.
+
+## 9. Player experience
+
+- **No new chores.** Every target and priority starts on Auto. A player who never opens the
+  logistics view still has a people that feeds itself, fills its stores and supplies its units.
+- **The levers are strategic**: a priority order per class at each level they command, reserves,
+  where to build stores and depots, which routes to improve, and push orders ("this band's surplus
+  goes to the granary").
+- **A map view of the network** (agreed in #955): holders, lanes by load against capacity, goods
+  moving, cut lanes and holders short of supply.
+- **Every holder's panel** shows its stock, targets, what it asked for, what is on the way and when
+  it lands, and why anything is short ("the tribe gave the grain to Rushford first: High").
+- **The order of battle's Equipment tab** links "on the way" into the map view (agreed in #955).
+
+## 10. What this design decides (summary)
+
+1. **One network** for every movement of goods and people; every existing path migrates onto it.
+2. **Holders** are camps, stores, units and interfaces; **a holder's catchment is local**, so the
+   network scales with holders, not people.
+3. **Requests count inventory position** (on hand + on the way − promised).
+4. **Offers and push**: surplus above *keep at most* is offered; a push names its destination.
+5. **The chain of command decides who gives; the land decides how it travels.**
+6. **Requests go up the chain until filled**, summed at each level.
+7. **Priority**: survival floor, then the asker's priority (Critical/High/Normal/Low, set by
+   command and inherited), then urgency, then closeness. **The lowest commander over both askers
+   decides.**
+8. **Reserves** release only on order or for the survival floor.
+9. **Local delivery is same-turn but costs lift**; **beyond reach, goods travel in lanes**
+   (pipelines with a bucket per turn of travel).
+10. **Lift is a stock**; carriers are config rows (porter to aircraft) that eat on the way.
+11. **Route rungs get a capacity and a speed**, and paths read the terrain's `MovementProfile`.
+12. **Word travels at a medium's speed**; a supplier acts on its last report; leader reach makes
+    allocation lossy, never refused.
+13. **Fixed stores become government-owned holders** for any class; depots can stand anywhere.
+14. **Units are holders**, supplied by lanes; they can forage.
+15. **People are a supply class** (levy, recruits, replacements).
+16. **Peoples connect at interface holders** through standing agreements, with transit treaties
+    and interface capacity.
+17. **Lanes can be cut** by an enemy on their tiles.
+
+## 11. Slices for implementation
+
+Ordered so each slice ships on its own, the game never regresses, and several run in parallel.
+Each becomes a sub-issue of #955 when the design is settled.
+
+| # | Slice | Depends on | Can run beside |
+|---|---|---|---|
+| L0 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
+| L1 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause | — | L0, L6 |
+| L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view | L1 | L3, L4 |
+| L3 | **Stores as holders**: pits and granaries owned by a government, goods storage, depots | L1 | L2, L4 |
+| L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
+| L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
+| L6 | **Terrain-aware movement**: paths read `MovementProfile` and route rungs give speed, for every mover, not just lanes | — | L0, L1 |
+| L7 | **Word and reach**: request delay by medium, lossy allocation past leader reach | L1 | L2–L5 |
+| L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
+| L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
+| L10 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
+| L11 | **Nation**: tax in kind and aid (#853) as targets and push orders on the network | L1, L3 | L9, L10 |
+| L12 | **Era rows**: pack animals, carts, boats, rail, trucks, information media | L2, L6 | anything |
+
+## 12. Open questions for iteration
+
+- **Default targets.** Is 20 turns of food the right *keep at least* for every band, and what is
+  *keep at most* (a multiple of it, or a storage-capacity share)?
+- **Local reach.** Keep today's pooling reach (3/4/5 and road-held) as the same-turn distance, or
+  derive it from carrier speed so it grows with carts?
+- **The root on turn 1.** The player decides at the people level before any chief or tribe exists.
+  Is that the right owner, or should two chiefless bands only trade by agreement?
+- **Foraging.** How much a foraging unit takes from a tile and what it costs the tile's people.
+- **Priority words.** *Critical / High / Normal / Low*, or the existing *High / Normal / Low* plus
+  the survival floor?
+- **How visible a lane is** to other peoples, and whether a small lane is concealed like a recon
+  party.
+
+## See also
+
+- `docs/plan_battles.md` → Logistics, Replacements and training, Governments raise soldiers
+- `docs/plan_contact_and_logistics.md` → Q4 (route ladder), Q5 (cargo riders)
+- `docs/plan_labor_at_scale.md` → nation orders (tax in kind, aid, leader reach)
+- `docs/plan_standing_upkeep.md` → keeping roads and stores
+- `.claude/rules/core_sim/campaign.md` (supply network as built), `routes.md`, `band-carry.md`,
+  `work-party.md`, `leadership.md`, `battles.md`
