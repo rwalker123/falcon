@@ -2289,6 +2289,8 @@ func _draw() -> void:
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
 	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
+	# A worked patch off a gathering site wears the food marker (issue #979) — threaded, never held.
+	_secondary_markers.set_worked_offsite_patches(_band_overlays.compute_worked_offsite_patches())
 	# The unit symbols' specs are built here and drawn below; they stand at the hex centre and claim no slot.
 	_unit_symbols.prepare()
 	_secondary_markers.compute_slots()
@@ -2338,6 +2340,7 @@ func _draw() -> void:
 		_secondary_markers.draw_herd(herd, radius, origin)
 	for site in food_sites:
 		_secondary_markers.draw_food_site(site, radius, origin)
+	_secondary_markers.draw_worked_offsite_patches(radius, origin)
 	for wsite in discovered_sites:
 		_secondary_markers.draw_discovered_site(wsite, radius, origin)
 	# The WORKINGS being cut — the fourth secondary family, drawn from the set threaded in above.
