@@ -9,6 +9,8 @@ extends RefCounted
 ## come off the band's own wire fields. Warriors are not on the ring: the army is not the workforce.
 
 ## Row keys the overlay reads (written by `BandOverlayRenderer._work_facts`).
+## The source the row works, `SecondaryMarkerRenderer`'s key (`herd:<id>`, `food:x,y`, `working:x,y:<material>`).
+const ROW_KEY := "key"
 const ROW_RING_KIND := "ring_kind"
 const ROW_JOB := "job_kind"
 const ROW_HEX := "hex"

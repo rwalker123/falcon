@@ -73,6 +73,8 @@ const CREW_OF_FORMAT := "%d of %d %s"
 const CREW_NOUN_BUILD := "builders"
 const CREW_NOUN_FALLBACK := "workers"
 const BUILT_FORMAT := "%d%% built"
+## A build on a source's own row names what is being built: "Woodlot 40% built".
+const BUILT_NAMED_FORMAT := "%s %d%% built"
 const NAME_WITH_BAND_FORMAT := "%s · %s"
 const JOB_NAME_FORMAT := "%s %s"
 const JOB_VERBS := {

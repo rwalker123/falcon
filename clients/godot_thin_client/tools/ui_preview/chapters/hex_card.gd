@@ -8,7 +8,7 @@ extends RefCounted
 ## the game draws. Whether `MapView` BUILDS those rows from a live band is `map_preview`'s question
 ## (`map_work_trails_busy`); this chapter is what the card SAYS and how it looks.
 
-const EXPECTED_CHECKPOINTS := 30
+const EXPECTED_CHECKPOINTS := 36
 
 const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -36,6 +36,7 @@ func run(harness) -> void:
 	await _trade()
 	await _discovered()
 	await _no_forage()
+	await _one_row_per_source()
 	h._hud.show_tooltip({})
 
 func _hex_rect() -> Rect2:
@@ -149,24 +150,26 @@ func _worked(selected: bool) -> void:
 	await _show(info, "hex_card_work_selected" if selected else "hex_card_work_unselected")
 	var model: Dictionary = h._hud.hex_card.model()
 	var work := _rows_of(model, V.ROW_KIND_WORK)
-	h._assert_hud("hex card work (selected=%s): three work rows with workers/wanted and a bar" % selected,
-		work.size() == 3 and String(work[0][V.ROW_FIGURE]) == "6 of 8 harvesters" and float(work[0][V.ROW_BAR]) > 0.0)
+	var patch := _rows_of(model, V.ROW_KIND_PATCH)
+	h._assert_hud("hex card work (selected=%s): the gather job is the patch's own row, crew as figure and bar; the hunt and build with no source row here stand alone" % selected,
+		patch.size() == 1 and String(patch[0][V.ROW_FIGURE]) == "6 of 8 harvesters" and float(patch[0][V.ROW_BAR]) == 0.75
+		and String(patch[0][V.ROW_NAME]) == FOOD_LABEL and work.size() == 2)
 	h._assert_hud("hex card work (selected=%s): the attention state is on the row, in its colour" % selected,
-		String(work[1][V.ROW_STATE]) != "" and work[1][V.ROW_STATE_COLOR] == WorkTrailsLayer.mark_color(WorkOverlayModel.MARK_WARN))
+		String(work[0][V.ROW_STATE]) != "" and work[0][V.ROW_STATE_COLOR] == WorkTrailsLayer.mark_color(WorkOverlayModel.MARK_WARN))
 	h._assert_hud("hex card work (selected=%s): the build says N%% built in both cases" % selected,
-		String(work[2][V.ROW_SUB]) == "40% built")
+		String(work[1][V.ROW_SUB]) == "40% built")
 	h._assert_hud("hex card work (selected=%s): the build row is named for the build" % selected,
-		String(work[2][V.ROW_NAME]).begins_with(V.BUILD_VERB) and String(work[2][V.ROW_NAME]).contains("woodlot")
-		and not String(work[2][V.ROW_NAME]).contains("Working"))
-	var rates := String(work[0][V.ROW_SUB])
+		String(work[1][V.ROW_NAME]).begins_with(V.BUILD_VERB) and String(work[1][V.ROW_NAME]).contains("woodlot")
+		and not String(work[1][V.ROW_NAME]).contains("Working"))
+	var rates := String(patch[0][V.ROW_SUB])
 	h._assert_hud("hex card work (selected=%s): the rates line shows only for the selected band" % selected,
 		(rates != "") == selected)
 	h._assert_hud("hex card work (selected=%s): every row carries the empty action slot" % selected,
 		work[0].has(V.ROW_ACTION) and (work[0][V.ROW_ACTION] as Dictionary).is_empty())
 	h._assert_hud("hex card work (selected=%s): the band tag is the name alone, no hex count; crew nouns are named" % selected,
 		h._hud.hex_card_text().contains(BAND_NAME) and not h._hud.hex_card_text().contains("hexes")
-		and String(work[1][V.ROW_FIGURE]) == "5 of 5 hunters" and String(work[2][V.ROW_FIGURE]).ends_with("builders")
-		and not String(work[0][V.ROW_FIGURE]).contains("/"))
+		and String(work[0][V.ROW_FIGURE]) == "5 of 5 hunters" and String(work[1][V.ROW_FIGURE]).ends_with("builders")
+		and not String(patch[0][V.ROW_FIGURE]).contains("/"))
 
 func _work_rows(selected: bool) -> Array:
 	var base := {
@@ -263,6 +266,73 @@ func _no_forage() -> void:
 	h._assert_hud("hex card fit: the card holds its whole content, its last bar inside the card (content %.1f, card %.1f)"
 		% [content.get_global_rect().end.y, card_bottom],
 		content.get_global_rect().end.y <= card_bottom + 0.5 and card.size.y >= card.get_combined_minimum_size().y - 0.5)
+
+## ONE ROW PER SOURCE: a herd, a patch and two workings on one hex, each worked. Each source keeps its own
+## name and icon, the crew becomes its figure and bar, and its stock moves to the front of the second line;
+## no work row stands beside it. A second herd of the same species nobody hunts is the control: the hunt
+## row is matched to its herd by the source key, never by the name the two share.
+func _one_row_per_source() -> void:
+	var base := {
+		WorkOverlayModel.ROW_BAND_NAME: BAND_NAME, WorkOverlayModel.ROW_BAND_SELECTED: true,
+		WorkOverlayModel.ROW_BAND_STAGE: "camp", WorkOverlayModel.ROW_MARK: WorkOverlayModel.MARK_NONE,
+		WorkOverlayModel.ROW_MARK_TEXT: "",
+	}
+	var jobs := [
+		{WorkOverlayModel.ROW_JOB: SourceForecast.LABOR_KIND_HUNT, WorkOverlayModel.ROW_TARGET: "Red Deer",
+			WorkOverlayModel.ROW_KEY: SecondaryMarkerRenderer.herd_key("herd_red_deer_01"),
+			WorkOverlayModel.ROW_WORKERS: 2, WorkOverlayModel.ROW_WANTED: 4, WorkOverlayModel.ROW_RING_KIND: "food",
+			"rate_text": "+0.40 food"},
+		{WorkOverlayModel.ROW_JOB: SourceForecast.LABOR_KIND_FORAGE, WorkOverlayModel.ROW_TARGET: FOOD_LABEL,
+			WorkOverlayModel.ROW_WORKERS: 3, WorkOverlayModel.ROW_WANTED: 3, WorkOverlayModel.ROW_RING_KIND: "food",
+			"rate_text": "+0.90 food"},
+		{WorkOverlayModel.ROW_JOB: HudConst.LABOR_KIND_EXTRACT, WorkOverlayModel.ROW_TARGET: "Stone",
+			WorkOverlayModel.ROW_WORKERS: 44, WorkOverlayModel.ROW_WANTED: 169, WorkOverlayModel.ROW_RING_KIND: STONE_MATERIAL,
+			"rate_text": "+8.8 stone"},
+		{WorkOverlayModel.ROW_JOB: HudConst.LABOR_KIND_EXTRACT, WorkOverlayModel.ROW_TARGET: "Wood",
+			WorkOverlayModel.ROW_BUILD_NAME: "Woodlot", WorkOverlayModel.ROW_BUILDING: true,
+			WorkOverlayModel.ROW_BUILD_PROGRESS: 0.4, WorkOverlayModel.ROW_BUILD_CREW: 2, WorkOverlayModel.ROW_BUILD_WANTED: 3,
+			WorkOverlayModel.ROW_WORKERS: 0, WorkOverlayModel.ROW_WANTED: 4, WorkOverlayModel.ROW_RING_KIND: WOOD_MATERIAL},
+	]
+	var work_rows: Array = []
+	for job in jobs:
+		var row: Dictionary = base.duplicate()
+		row.merge(job, true)
+		work_rows.append(row)
+	var info := _base("Rolling Hills", {
+		"visibility_state": "active", "temperature": 10.0,
+		"food_module": FOOD_MODULE, "food_module_label": FOOD_LABEL,
+		"patch_carrying_capacity": 400.0, "patch_biomass": 300.0,
+		"herds": RungFx.stamp_herds([
+			{"id": "herd_red_deer_00", "label": "Red Deer (herd_red_deer_00)", "species": "Red Deer", "biomass": 420.0,
+				"body_mass": 60.0, "carrying_capacity": 600.0},
+			{"id": "herd_red_deer_01", "label": "Red Deer (herd_red_deer_01)", "species": "Red Deer", "biomass": 300.0,
+				"body_mass": 60.0, "carrying_capacity": 600.0},
+		]),
+		"deposits": [
+			{"x": 41, "y": 17, "material": STONE_MATERIAL, "stock": 900.0, "capacity": 1000.0, "regrowth_rate": 0.0},
+			{"x": 41, "y": 17, "material": WOOD_MATERIAL, "stock": 180.0, "capacity": 600.0, "regrowth_rate": 0.04},
+		],
+		V.INFO_WORK_ROWS: work_rows,
+	})
+	await _show(info, "hex_card_one_row_per_source")
+	var model: Dictionary = h._hud.hex_card.model()
+	var herds := _rows_of(model, V.ROW_KIND_HERD)
+	var patch := _rows_of(model, V.ROW_KIND_PATCH)
+	var workings := _rows_of(model, V.ROW_KIND_WORKING)
+	h._assert_hud("one row per source: no work row stands beside its source; two herds, one patch, two workings",
+		_rows_of(model, V.ROW_KIND_WORK).is_empty() and herds.size() == 2 and patch.size() == 1 and workings.size() == 2)
+	h._assert_hud("one row per source: the worked stone keeps its name, the crew is its figure, the stock leads the second line",
+		String(workings[0][V.ROW_NAME]) == "Stone" and String(workings[0][V.ROW_FIGURE]) == "44 of 169 diggers"
+		and String(workings[0][V.ROW_SUB]).begins_with("900 stone left") and String(workings[0][V.ROW_SUB]).contains("+8.8 stone"))
+	h._assert_hud("one row per source: a build on the wood names the build and its progress after the stock and regrowth",
+		String(workings[1][V.ROW_FIGURE]) == "2 of 3 builders"
+		and String(workings[1][V.ROW_SUB]).begins_with("180 wood left · +")
+		and String(workings[1][V.ROW_SUB]).ends_with(V.BUILT_NAMED_FORMAT % ["Woodlot", 40]))
+	h._assert_hud("one row per source: the hunt lands on the herd its key names, not on the same-named herd beside it",
+		String(herds[0][V.ROW_FIGURE]) == "7 head" and String(herds[1][V.ROW_FIGURE]) == "2 of 4 hunters"
+		and String(herds[1][V.ROW_SUB]).begins_with("5 head"))
+	h._assert_hud("one row per source: the worked patch's figure is its crew, the bar its staffing",
+		String(patch[0][V.ROW_FIGURE]) == "3 of 3 harvesters" and float(patch[0][V.ROW_BAR]) == 1.0)
 
 ## The rendered width of the header's coordinates label (the last Label of the header row).
 func _coords_label_width() -> float:

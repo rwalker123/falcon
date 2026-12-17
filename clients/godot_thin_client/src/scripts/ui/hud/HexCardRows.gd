@@ -24,10 +24,14 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 	var rows: Array = model[V.MODEL_ROWS]
 	_band_rows(info, rows)
 	_remembered_rows(info, band_labor, rows)
-	_herd_rows(info, rows)
-	_patch_row(info, rows)
-	_working_rows(info, rows)
-	_work_rows(info, work_rows, rows)
+	# ONE ROW PER SOURCE: a source being worked takes its work rows into its own row (the crew is the
+	# figure and the bar, the stock moves to the second line); `claimed` marks the work rows taken, and only
+	# a work row whose source has no row of its own here is drawn on its own.
+	var claimed := {}
+	_herd_rows(info, work_rows, claimed, rows)
+	_patch_row(info, work_rows, claimed, rows)
+	_working_rows(info, work_rows, claimed, rows)
+	_work_rows(info, work_rows, claimed, rows)
 	_trade_rows(info, rows)
 	return model
 
@@ -101,7 +105,7 @@ static func _remembered_rows(info: Dictionary, band_labor: HudBandLaborState, ro
 		_set_sub(row, line, HudStyle.INK_DIM)
 		rows.append(row)
 
-static func _herd_rows(info: Dictionary, rows: Array) -> void:
+static func _herd_rows(info: Dictionary, work_rows: Array, claimed: Dictionary, rows: Array) -> void:
 	for herd in info.get("herds", []):
 		var face := SecondaryMarkerRenderer.face_for_herd(herd)
 		var row := _row(V.ROW_KIND_HERD, face.get("sprite"), String(face.get("glyph", "")),
@@ -122,9 +126,15 @@ static func _herd_rows(info: Dictionary, rows: Array) -> void:
 		var enclosed := RungQuotes.enclosed_verb(herd)
 		if enclosed != "" and RungQuotes.is_enclosed(herd):
 			row[V.ROW_NAME_ICON] = HudSprites.for_policy(enclosed)
+		var key := SecondaryMarkerRenderer.herd_key(String(herd.get("id", "")))
+		var name := SourceForecast.herd_display_name(herd).strip_edges()
+		_apply_work(row, _claim(work_rows, claimed, func(work: Dictionary) -> bool:
+			return String(work.get(WorkOverlayModel.ROW_JOB, "")) == SourceForecast.LABOR_KIND_HUNT \
+				and (String(work.get(WorkOverlayModel.ROW_KEY, "")) == key if work.has(WorkOverlayModel.ROW_KEY) \
+					else String(work.get(WorkOverlayModel.ROW_TARGET, "")) == name)), info)
 		rows.append(row)
 
-static func _patch_row(info: Dictionary, rows: Array) -> void:
+static func _patch_row(info: Dictionary, work_rows: Array, claimed: Dictionary, rows: Array) -> void:
 	var capacity := float(info.get("patch_carrying_capacity", 0.0))
 	if capacity <= 0.0:
 		return
@@ -148,9 +158,11 @@ static func _patch_row(info: Dictionary, rows: Array) -> void:
 		row[V.ROW_NAME_ICON] = HudSprites.for_policy(rung_verb)
 	row[V.ROW_BAR] = fraction
 	row[V.ROW_BAR_COLOR] = HudStyle.HEALTHY
+	_apply_work(row, _claim(work_rows, claimed, func(work: Dictionary) -> bool:
+		return String(work.get(WorkOverlayModel.ROW_JOB, "")) == SourceForecast.LABOR_KIND_FORAGE), info)
 	rows.append(row)
 
-static func _working_rows(info: Dictionary, rows: Array) -> void:
+static func _working_rows(info: Dictionary, work_rows: Array, claimed: Dictionary, rows: Array) -> void:
 	for deposit in info.get("deposits", []):
 		var material := HudDepositVocab.material_of(deposit)
 		var face := SecondaryMarkerRenderer.face_for_material(material)
@@ -165,6 +177,9 @@ static func _working_rows(info: Dictionary, rows: Array) -> void:
 		var regrowth := _regrowth_per_turn(deposit)
 		if regrowth >= V.REGROWTH_MIN:
 			_set_sub(row, V.REGROWTH_FORMAT % String.num(regrowth, V.REGROWTH_DECIMALS))
+		_apply_work(row, _claim(work_rows, claimed, func(work: Dictionary) -> bool:
+			return String(work.get(WorkOverlayModel.ROW_JOB, "")) == HudConst.LABOR_KIND_EXTRACT \
+				and String(work.get(WorkOverlayModel.ROW_RING_KIND, "")) == material), info)
 		rows.append(row)
 
 ## What a renewing deposit regrows next turn: the sim's own sampled curve at the current stock where the
@@ -196,17 +211,20 @@ static func _crew_noun(job: String, material: String, building: bool, info: Dict
 			return HudDepositVocab.crew_noun(branch).to_lower()
 	return V.CREW_NOUN_FALLBACK
 
-static func _work_rows(info: Dictionary, work_rows: Array, rows: Array) -> void:
+## The work rows of this hex not already taken into their source's row (`claimed` holds their indices).
+static func _work_rows(info: Dictionary, work_rows: Array, claimed: Dictionary, rows: Array) -> void:
 	var bands := {}
 	for work in work_rows:
 		bands[String(work.get(WorkOverlayModel.ROW_BAND_NAME, ""))] = true
-	for work in work_rows:
+	for i in work_rows.size():
+		if claimed.has(i):
+			continue
+		var work: Dictionary = work_rows[i]
 		var job := String(work.get(WorkOverlayModel.ROW_JOB, ""))
 		var verb := String(V.JOB_VERBS.get(job, V.JOB_VERB_FALLBACK))
 		var target := String(work.get(WorkOverlayModel.ROW_TARGET, ""))
-		var building := bool(work.get(WorkOverlayModel.ROW_BUILDING, false))
 		var build_name := String(work.get(WorkOverlayModel.ROW_BUILD_NAME, ""))
-		if building:
+		if bool(work.get(WorkOverlayModel.ROW_BUILDING, false)):
 			verb = V.BUILD_VERB
 			if build_name != "":
 				target = build_name
@@ -214,20 +232,62 @@ static func _work_rows(info: Dictionary, work_rows: Array, rows: Array) -> void:
 		if bands.size() > 1:
 			name = V.NAME_WITH_BAND_FORMAT % [name, String(work.get(WorkOverlayModel.ROW_BAND_NAME, ""))]
 		var row := _row(V.ROW_KIND_WORK, work.get("sprite"), String(work.get("glyph", "")), name)
-		var workers := int(work.get(WorkOverlayModel.ROW_WORKERS, 0))
-		var wanted := maxi(int(work.get(WorkOverlayModel.ROW_WANTED, workers)), workers)
-		var noun := _crew_noun(job, String(work.get(WorkOverlayModel.ROW_RING_KIND, "")), building, info)
-		if building:
-			workers = int(work.get(WorkOverlayModel.ROW_BUILD_CREW, workers))
-			wanted = maxi(int(work.get(WorkOverlayModel.ROW_BUILD_WANTED, wanted)), workers)
-		row[V.ROW_FIGURE] = V.CREW_OF_FORMAT % [workers, wanted, noun]
-		row[V.ROW_BAR] = clampf(float(workers) / float(maxi(wanted, 1)), 0.0, 1.0)
-		row[V.ROW_BAR_COLOR] = WorkOverlayModel.job_color(work)
-		var mark := int(work.get(WorkOverlayModel.ROW_MARK, WorkOverlayModel.MARK_NONE))
-		row[V.ROW_STATE] = String(work.get(WorkOverlayModel.ROW_MARK_TEXT, ""))
-		row[V.ROW_STATE_COLOR] = WorkTrailsLayer.mark_color(mark)
-		if bool(work.get(WorkOverlayModel.ROW_BUILDING, false)):
-			_set_sub(row, V.BUILT_FORMAT % int(round(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)) * 100.0)))
-		elif bool(work.get(WorkOverlayModel.ROW_BAND_SELECTED, false)):
-			_set_sub(row, String(work.get("rate_text", "")))
+		_apply_work(row, [work], info)
 		rows.append(row)
+
+## The work rows `matches` accepts that no source has taken yet, marked taken.
+static func _claim(work_rows: Array, claimed: Dictionary, matches: Callable) -> Array:
+	var out: Array = []
+	for i in work_rows.size():
+		if claimed.has(i) or not matches.call(work_rows[i]):
+			continue
+		claimed[i] = true
+		out.append(work_rows[i])
+	return out
+
+## Put `works` (one source's work rows, one per band working it) on `row`: the crew is the figure and the
+## bar, the attention state is the state, and the row's own figure (the stock) moves to the front of the
+## second line, before what it already said, the build's progress and the selected band's rates.
+static func _apply_work(row: Dictionary, works: Array, info: Dictionary) -> void:
+	if works.is_empty():
+		return
+	var workers := 0
+	var wanted := 0
+	var noun := ""
+	var parts: PackedStringArray = []
+	for text in [String(row[V.ROW_FIGURE]), String(row[V.ROW_SUB_FULL])]:
+		if text != "":
+			parts.append(text)
+	var state := ""
+	var state_color: Color = row[V.ROW_STATE_COLOR]
+	for work in works:
+		var job := String(work.get(WorkOverlayModel.ROW_JOB, ""))
+		var building := bool(work.get(WorkOverlayModel.ROW_BUILDING, false))
+		var crew := int(work.get(WorkOverlayModel.ROW_WORKERS, 0))
+		var want := maxi(int(work.get(WorkOverlayModel.ROW_WANTED, crew)), crew)
+		if building:
+			crew = int(work.get(WorkOverlayModel.ROW_BUILD_CREW, crew))
+			want = maxi(int(work.get(WorkOverlayModel.ROW_BUILD_WANTED, want)), crew)
+		workers += crew
+		wanted = maxi(wanted, want)
+		if noun == "":
+			noun = _crew_noun(job, String(work.get(WorkOverlayModel.ROW_RING_KIND, "")), building, info)
+			row[V.ROW_BAR_COLOR] = WorkOverlayModel.job_color(work)
+		if state == "" and String(work.get(WorkOverlayModel.ROW_MARK_TEXT, "")) != "":
+			state = String(work[WorkOverlayModel.ROW_MARK_TEXT])
+			state_color = WorkTrailsLayer.mark_color(int(work.get(WorkOverlayModel.ROW_MARK, WorkOverlayModel.MARK_NONE)))
+		if building:
+			var percent := int(round(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)) * 100.0))
+			var build_name := String(work.get(WorkOverlayModel.ROW_BUILD_NAME, ""))
+			# An unclaimed build row is already named for its build; a source row names it in the line.
+			if build_name != "" and String(row[V.ROW_KIND]) != V.ROW_KIND_WORK:
+				parts.append(V.BUILT_NAMED_FORMAT % [build_name, percent])
+			else:
+				parts.append(V.BUILT_FORMAT % percent)
+		elif bool(work.get(WorkOverlayModel.ROW_BAND_SELECTED, false)) and String(work.get("rate_text", "")) != "":
+			parts.append(String(work["rate_text"]))
+	row[V.ROW_FIGURE] = V.CREW_OF_FORMAT % [workers, wanted, noun]
+	row[V.ROW_BAR] = clampf(float(workers) / float(maxi(wanted, 1)), 0.0, 1.0)
+	row[V.ROW_STATE] = state
+	row[V.ROW_STATE_COLOR] = state_color
+	_set_sub(row, V.SUB_JOIN.join(parts))

@@ -145,7 +145,7 @@ func _wonder_key(wsite: Dictionary) -> String:
 func food_key(x: int, y: int) -> String:
 	return "food:%d,%d" % [x, y]
 
-func herd_key(herd_id: String) -> String:
+static func herd_key(herd_id: String) -> String:
 	return "herd:%s" % herd_id
 
 ## …and the SACRED GROUND's: one per tile, however many bands hold it.

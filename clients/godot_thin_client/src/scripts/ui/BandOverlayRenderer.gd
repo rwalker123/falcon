@@ -1486,7 +1486,7 @@ func _source_row(key: String, tile: Vector2i, facts: Dictionary, face: Dictionar
 		mark_text = HudWorkTrailsVocab.MARK_READY_FORMAT % verb if verb != "" \
 			else HudWorkTrailsVocab.MARK_READY_BARE
 	var row := {
-		"key": key,
+		WorkOverlayModel.ROW_KEY: key,
 		"tile": tile,
 		"color": color,
 		"sprite": face.get("sprite"),
