@@ -1,15 +1,15 @@
 extends RefCounted
 class_name DoorChipArt
 
-## ⛔ **THE DOOR PILL** -- the rounded, button-like mark a land-card door row ends in. A `[cell border=…]` was tried first
-## and could not be one: the borders of stacked rows merge into a grid, a wrapped row stretches its box to two lines, and
-## the corners are square. So the pill is an IMAGE, drawn here at runtime (one per visual state) and shown inline through
-## `[img=WxH]` on the row's first line: a rounded rectangle with a 1px border and an optional fill, the `workers` figure on
-## the left and an anti-aliased `›` chevron on the right. **A CREWED pill carries its crew count INSIDE it**, between the
-## figure and the chevron, drawn from the label's own font (glyphs blitted through the `TextServer`), so the pill is wider
-## by the count's width and an uncrewed one stays `PILL_WIDTH_PX` with no number.
+## ⛔ **THE DOOR MARK** -- what a land-card door row ends in. It was a rounded PILL (outline, fill, small figure, count beside
+## it); the row now carries the chevron, the hover wash and the pointing-hand cursor, which say *clickable* by themselves,
+## so the mark is the bare ink: a `workers` figure about a text line tall, the crew count in a SMALLER font than the row's
+## when crewed, and an anti-aliased `›` chevron. It is an IMAGE drawn here at runtime and shown inline through `[img=WxH]`
+## on the row's first line (a glyph run cannot be both this size and this baseline). **No outline, no fill.** The count is
+## drawn from the label's own font (glyphs blitted through the `TextServer`), so the mark is wider by the count's width
+## and an uncrewed one stays `PILL_WIDTH_PX` with no number. Ink: uncrewed `INK_DIM`, crewed `INK`, hovered/open `SIGNAL`.
 ##
-## Textures are cached by (state, colours) -- the key carries the colours, so a palette change makes new textures -- and
+## Textures are cached by (state, ink, count, font) -- the key carries the ink, so a palette change makes new textures -- and
 ## registered under a `res://` path with `take_over_path`, which is how a runtime texture is named from BBCode.
 ## Static-only: a pure builder with no node state.
 
@@ -25,26 +25,28 @@ const PATH_SEPARATOR := "_"
 ## Which `PATH_SEPARATOR` part of a crewed pill's path holds its count (after kind, state and colours).
 const COUNT_PART := 3
 
-## Displayed size in px. The texture is drawn at `SUPERSAMPLE` times this and scaled down by the label.
-const PILL_WIDTH_PX := 32
+## Displayed size in px. The texture is drawn at `SUPERSAMPLE` times this and scaled down by the label. `PILL_WIDTH_PX` is the
+## UNCREWED mark's width (figure + chevron), `PILL_HEIGHT_PX` the row it sits in (a little over the figure).
+const PILL_WIDTH_PX := 30
 const PILL_HEIGHT_PX := 18
 const SUPERSAMPLE := 2
-const BORDER_PX := 1.0
-## The figure's box and its distance from the pill's left end; the chevron's half extents and its distance from the right end.
-const FIGURE_PX := 12
-const FIGURE_LEFT_PX := 6
+## The figure's box (about the row text's cap height or a little over) and its distance from the left end; the chevron's half
+## extents and its distance from the right end.
+const FIGURE_PX := 16
+const FIGURE_LEFT_PX := 1
 const CHEVRON_HALF_WIDTH_PX := 2.5
 const CHEVRON_HALF_HEIGHT_PX := 3.5
-const CHEVRON_RIGHT_PX := 8.0
+const CHEVRON_RIGHT_PX := 6.0
 const CHEVRON_STROKE_PX := 1.4
-## Alpha of a crewed pill's fill (a faint `SIGNAL` wash, the colour the crew chips elsewhere rest in).
-const CREWED_FILL_ALPHA := 0.16
 const HALF := 0.5
-## Space either side of a crewed pill's count, between it and the figure and between it and the chevron.
+## Space between the figure and a crewed mark's count, and between the count and the chevron.
 const COUNT_GAP_PX := 3
+## How much smaller than the row's font the count is drawn, and the least it may be.
+const COUNT_FONT_SIZE_DELTA := 3
+const COUNT_MIN_FONT_SIZE := 8
 ## The count's size when the host gave no font (a detail surface with no label of its own).
-const DEFAULT_COUNT_FONT_SIZE := 12
-## Where the count sits vertically: the middle of its ascent-to-descent box on the pill's middle line.
+const DEFAULT_ROW_FONT_SIZE := 13
+## Where the count sits vertically: the middle of its ascent-to-descent box on the mark's middle line.
 const COUNT_BOX_HALVES := 2.0
 
 static var _cache: Dictionary = {}
@@ -65,67 +67,58 @@ static func path_for(crewed: bool, hovered: bool, selected: bool, count: int = 0
 		_cache[key] = path
 	return String(_cache[key])
 
-## The displayed width of the pill for `count` crew: the base pill, plus the count and its two gaps when crewed.
+## The displayed width of the mark for `count` crew: the base mark, plus the count and one gap when crewed.
 static func width_for(count: int, font: Font = null, font_size: int = 0) -> int:
 	if count <= 0:
 		return PILL_WIDTH_PX
-	var used := _count_font(font)
-	return PILL_WIDTH_PX + 2 * COUNT_GAP_PX + _count_width(str(count), used, _count_size(font_size))
+	return PILL_WIDTH_PX + COUNT_GAP_PX + _count_width(str(count), _count_font(font), _count_size(font_size))
 
 static func _count_font(font: Font) -> Font:
 	return font if font != null else ThemeDB.fallback_font
 
+## The count's own font size: the row's, less `COUNT_FONT_SIZE_DELTA` (never under `COUNT_MIN_FONT_SIZE`).
 static func _count_size(font_size: int) -> int:
-	return font_size if font_size > 0 else DEFAULT_COUNT_FONT_SIZE
+	var row := font_size if font_size > 0 else DEFAULT_ROW_FONT_SIZE
+	return maxi(row - COUNT_FONT_SIZE_DELTA, COUNT_MIN_FONT_SIZE)
 
 static func _count_width(text: String, font: Font, font_size: int) -> int:
 	return int(ceil(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x))
 
-## The state a registered path stands for, as `{crewed, state, count}` (`{}` for any other path): what a markup reader asks.
-## `count` is the crew drawn inside the pill, 0 for none.
+## The state a registered path stands for, as `{crewed, state, count, count_font_size}` (`{}` for any other path): what a markup reader asks.
+## `count` is the crew drawn in the mark, 0 for none, and `count_font_size` the size it is drawn at.
 static func state_of(path: String) -> Dictionary:
 	if not path.begins_with(PATH_PREFIX):
 		return {}
 	var parts := path.trim_prefix(PATH_PREFIX).trim_suffix(PATH_SUFFIX).split(PATH_SEPARATOR)
-	return {"crewed": parts[0] == KIND_CREWED, "state": parts[1], "count": int(parts[COUNT_PART]) if parts.size() > COUNT_PART else 0}
+	return {"crewed": parts[0] == KIND_CREWED, "state": parts[1], "count": int(parts[COUNT_PART]) if parts.size() > COUNT_PART else 0,
+		"count_font_size": int(parts[COUNT_PART + 1]) if parts.size() > COUNT_PART + 1 else 0}
 
-## Every visual input of one pill. Crewed rests in the `SIGNAL` family with `INK` figure and chevron; an empty door is a
-## faint outline with `INK_DIM` marks. A hovered or open door brightens its border to `SIGNAL` over the row's own wash.
+## Every visual input of one mark: just its ink. Uncrewed is `INK_DIM` (the dim figure is the "nobody is on this" read), crewed
+## `INK`; a hovered or open door is `SIGNAL`.
 static func _spec(crewed: bool, hovered: bool, selected: bool, count: int = 0, font: Font = null, font_size: int = 0) -> Dictionary:
 	var state := STATE_SELECTED if selected else (STATE_HOVER if hovered else STATE_REST)
-	var border := HudStyle.SIGNAL_DEEP if crewed else HudStyle.INK_FAINT
-	var fill := Color(HudStyle.SIGNAL, CREWED_FILL_ALPHA) if crewed else Color(0, 0, 0, 0)
 	var ink := HudStyle.INK if crewed else HudStyle.INK_DIM
-	if selected:
-		border = HudStyle.SIGNAL
-		fill = Color.html(HudStyle.DOOR_SELECTED_WASH_HEX)
-		ink = HudStyle.SIGNAL
-	elif hovered:
-		border = HudStyle.SIGNAL
-		fill = Color.html(HudStyle.DOOR_HOVER_WASH_HEX)
+	if selected or hovered:
 		ink = HudStyle.SIGNAL
 	var kind := KIND_CREWED if crewed else KIND_EMPTY
-	var colours := "%s%s%s" % [border.to_html(true), fill.to_html(true), ink.to_html(true)]
 	var shown := count if crewed else 0
 	var used := _count_font(font)
 	var size := _count_size(font_size)
-	var key := kind + PATH_SEPARATOR + state + PATH_SEPARATOR + colours
+	var key := kind + PATH_SEPARATOR + state + PATH_SEPARATOR + ink.to_html(true)
 	if shown > 0:
 		key += "%s%d%s%d%s%d" % [PATH_SEPARATOR, shown, PATH_SEPARATOR, size, PATH_SEPARATOR, used.get_instance_id()]
-	return {"key": key, "border": border, "fill": fill, "ink": ink, "count": shown, "font": used, "font_size": size}
+	return {"key": key, "ink": ink, "count": shown, "font": used, "font_size": font_size}
 
 static func _build(spec: Dictionary) -> ImageTexture:
 	var count := int(spec["count"])
 	var count_text := str(count) if count > 0 else ""
 	var font: Font = spec["font"]
-	var font_size := int(spec["font_size"])
-	var width := (width_for(count, font, font_size) if count > 0 else PILL_WIDTH_PX) * SUPERSAMPLE
+	var row_size := int(spec["font_size"])
+	var count_size := _count_size(row_size)
+	var shown_width := width_for(count, font, row_size)
+	var width := shown_width * SUPERSAMPLE
 	var height := PILL_HEIGHT_PX * SUPERSAMPLE
 	var img := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
-	var radius := float(height) * HALF
-	var border_px := BORDER_PX * float(SUPERSAMPLE)
-	var border: Color = spec["border"]
-	var fill: Color = spec["fill"]
 	var ink: Color = spec["ink"]
 	var figure := _figure_alpha()
 	var figure_px := FIGURE_PX * SUPERSAMPLE
@@ -142,17 +135,6 @@ static func _build(spec: Dictionary) -> ImageTexture:
 	for y in range(height):
 		for x in range(width):
 			var centre := Vector2(float(x) + HALF, float(y) + HALF)
-			# The pill is a capsule: the distance to its centre segment, less the radius, is the signed edge distance.
-			var edge := _segment_distance(centre, Vector2(radius, chevron_y), Vector2(float(width) - radius, chevron_y)) - radius
-			var outer := clampf(HALF - edge, 0.0, 1.0)
-			var inner := clampf(HALF - (edge + border_px), 0.0, 1.0)
-			var rim := maxf(outer - inner, 0.0)
-			var alpha := fill.a * inner + border.a * rim
-			var premult := Vector3(fill.r, fill.g, fill.b) * fill.a * inner + Vector3(border.r, border.g, border.b) * border.a * rim
-			var colour := Color(0, 0, 0, 0)
-			if alpha > 0.0:
-				colour = Color(premult.x / alpha, premult.y / alpha, premult.z / alpha, alpha)
-			# The figure: its alpha painted in the ink colour.
 			var fx := x - figure_left
 			var fy := y - figure_top
 			var mark_alpha := 0.0
@@ -161,15 +143,14 @@ static func _build(spec: Dictionary) -> ImageTexture:
 			var chevron_distance := minf(_segment_distance(centre, top, tip), _segment_distance(centre, tip, bottom))
 			mark_alpha = maxf(mark_alpha, clampf(stroke * HALF + HALF - chevron_distance, 0.0, 1.0) * ink.a)
 			if mark_alpha > 0.0:
-				colour = _over(Color(ink.r, ink.g, ink.b, mark_alpha), colour)
-			img.set_pixel(x, y, colour)
+				img.set_pixel(x, y, Color(ink.r, ink.g, ink.b, mark_alpha))
 	if count_text != "":
-		_blit_text(img, count_text, font, font_size, (FIGURE_LEFT_PX + FIGURE_PX + COUNT_GAP_PX) * SUPERSAMPLE, ink)
+		_blit_text(img, count_text, font, count_size, (FIGURE_LEFT_PX + FIGURE_PX + COUNT_GAP_PX) * SUPERSAMPLE, ink)
 	return ImageTexture.create_from_image(img)
 
 ## `text` painted into `img` in `ink`, left edge at `left_px` (supersampled px), centred on the image's middle line. The glyphs
 ## come from the font's own atlas through the `TextServer` at `SUPERSAMPLE` times the size, so the count is the label's
-## typeface and not a drawn imitation of it. A font with no renderable glyph leaves the pill without a number.
+## typeface and not a drawn imitation of it. A font with no renderable glyph leaves the mark without a number.
 static func _blit_text(img: Image, text: String, font: Font, font_size: int, left_px: int, ink: Color) -> void:
 	var rids := font.get_rids()
 	if rids.is_empty():

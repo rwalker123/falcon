@@ -500,6 +500,11 @@ func _tables_width(scratch: RichTextLabel, markup: String) -> float:
         if end < 0:
             break
         end += TABLE_CLOSE.length()
+        # Only a table that carries a door mark says where the marks end: a bar-only table (the facts under the rule)
+        # has no mark column, and a wide one is no measure of it.
+        if not markup.substr(at, end - at).contains(DoorChipArt.PATH_PREFIX):
+            at = markup.find(TABLE_OPEN, end)
+            continue
         scratch.text = markup.substr(at, end - at)
         var width := float(scratch.get_content_width())
         if width <= 0.0:

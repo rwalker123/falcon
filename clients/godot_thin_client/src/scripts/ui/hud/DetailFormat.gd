@@ -1421,13 +1421,18 @@ static func _pad_piece(piece: String, context: Context, key_widths: Array[float]
     return out
 
 ## Wrap the first bar of `value_run` in the fit tokens (see `FILL_BAR_OPEN`), or return the run untouched when it has none.
-## `plain` is the value as text (the bar pips are found in it); the widths are the host's own layout of each part.
+## `plain` is the value as text; the widths are the host's own layout of each part, and the last spec field is the pip count.
 static func _tokenize_meter_bar(value_run: String, plain: String, context: Context, table: int) -> String:
     var found := RegEx.create_from_string(HudDisclosureVocab.METER_BAR_PIP_PATTERN).search(value_run)
     if found == null:
         return value_run
     var bar := found.get_string()
-    var bar_width := _run_width(context, bar, bar)
+    var pips_only := ""
+    for i in range(bar.length()):
+        if HudDisclosureVocab.METER_BAR_PIPS.contains(bar.substr(i, 1)):
+            pips_only += bar.substr(i, 1)
+    var pips := pips_only.length()
+    var bar_width := _run_width(context, pips_only, pips_only)
     var rest_width := _run_width(context, value_run, plain) - bar_width
     # What a three-column row's CELLS add to their contents (the key's, the value's and the empty mark cell), as the host lays
     # a table out: the glyph advances do not describe it, so it is measured. 0 where the host supplied no measure.
@@ -1436,31 +1441,46 @@ static func _tokenize_meter_bar(value_run: String, plain: String, context: Conte
         var cell := "[table=1][cell]%s[/cell][/table]"
         cells_extra = 2.0 * (float(context.measure_width.call(cell % value_run)) - _run_width(context, value_run, plain)) \
             + float(context.measure_width.call(cell % ""))
-    return value_run.replace(bar, "%s%d|%f|%f|%f%s%s%s" % [FILL_BAR_OPEN, table, bar_width, rest_width, cells_extra, FILL_BAR_OPEN, bar, FILL_BAR_CLOSE])
+    return value_run.replace(bar, "%s%d|%f|%f|%f|%d%s%s%s" % [FILL_BAR_OPEN, table, bar_width, rest_width, cells_extra, pips,
+        FILL_BAR_OPEN, bar, FILL_BAR_CLOSE])
 
-## ⛔ **A BAR KEEPS ITS SEGMENTS AND GIVES UP SIZE.** Once every table's key width is known, a bar wider than the room beside
-## its key (and the rest of its value) is drawn at a smaller font size, scaled by room over width and floored at
-## `METER_BAR_MIN_FONT_SIZE`; one that fits is left exactly as it was.
+## ⛔ **EVERY BAR IS DRAWN THE SAME LENGTH** (`HudDisclosureVocab.METER_BAR_*`). Once every table's key width is known, the
+## common length is `METER_BAR_REFERENCE_PIPS` of the row font's pips, cut to the least room any bar has beside its key; each
+## bar is then drawn at the font size that makes ITS pip count span that length, so no bar wraps and the bars match.
 static func _fit_meter_bars(markup: String, context: Context, key_widths: Array[float]) -> String:
     var parts := markup.split(FILL_BAR_OPEN)
     if parts.size() == 1:
         return markup
-    var out := parts[0]
+    var pip_width := 0.0
+    var length := 0.0
+    var bars: Array[Dictionary] = []
     var i := 1
     while i + 1 < parts.size():
         var spec := parts[i].split("|")
         var tail := parts[i + 1]
         var close := tail.find(FILL_BAR_CLOSE)
-        var bar := tail.substr(0, close)
-        var after := tail.substr(close + 1)
-        var bar_width := float(spec[1])
         var room := context.fill_width - key_widths[int(spec[0])] - 2.0 * context.fill_h_separation \
             - float(spec[2]) - float(spec[3]) - FILL_SAFETY_MARGIN
-        if bar_width > room and bar_width > 0.0 and room > 0.0:
-            var size := maxi(int(floor(float(context.fill_font_size) * room / bar_width)), HudDisclosureVocab.METER_BAR_MIN_FONT_SIZE)
-            bar = "[font_size=%d]%s[/font_size]" % [size, bar]
-        out += bar + after
+        var pips := int(spec[4])
+        var per_pip := float(spec[1]) / float(maxi(pips, 1))
+        pip_width = maxf(pip_width, per_pip)
+        bars.append({"bar": tail.substr(0, close), "after": tail.substr(close + 1), "pips": pips, "room": room})
         i += 2
+    length = pip_width * float(HudDisclosureVocab.METER_BAR_REFERENCE_PIPS)
+    for entry in bars:
+        if float(entry["room"]) > 0.0:
+            length = minf(length, float(entry["room"]))
+    # The size a widest-pip-count bar is drawn at to span `length`; every other bar is that size scaled by its pip count.
+    var unit := maxi(int(floor(float(context.fill_font_size) * length \
+        / (pip_width * float(HudDisclosureVocab.METER_BAR_WIDEST_PIPS)))), HudDisclosureVocab.METER_BAR_MIN_FONT_SIZE)
+    var out := parts[0]
+    for entry in bars:
+        var size := maxi(unit * HudDisclosureVocab.METER_BAR_WIDEST_PIPS / maxi(int(entry["pips"]), 1),
+            HudDisclosureVocab.METER_BAR_MIN_FONT_SIZE)
+        # The size wraps each run of PIPS, never the colour tags between them (they would straddle the tags unbalanced).
+        var sized := RegEx.create_from_string("[%s]+" % HudDisclosureVocab.METER_BAR_PIPS).sub(
+            String(entry["bar"]), "[font_size=%d]$0[/font_size]" % size, true)
+        out += sized + String(entry["after"])
     return out
 
 ## The room a table's value column has beside its key and the mark column.

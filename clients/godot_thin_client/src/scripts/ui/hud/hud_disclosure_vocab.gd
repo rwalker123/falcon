@@ -137,12 +137,19 @@ const DOOR_MARK_INLINE_GAP := "\u00a0 "
 ## wide each: every no-break, so the tail never splits, and the figures land within about a pixel of one x.
 const DOOR_FINE_PAD_FONT_SIZE := 3
 
-## ⛔ **A METER BAR NEVER WRAPS.** An unmarked row whose value ends in a run of bar pips (`7  ▰▱▱▱▱▱▱▱▱▱`, the Height row) keeps its
-## segment count and SHRINKS the pips' font size when the room beside its key is too narrow, rather than letting the bar
-## wrap under its number. A run of at least `METER_BAR_MIN_PIPS` of the two pip glyphs is a bar (the Sacred ground bar,
-## five pips, is one); the shrink never goes below `METER_BAR_MIN_FONT_SIZE`, where the pips are still told apart.
-const METER_BAR_PIP_PATTERN := "[▰▱]{2,}"
+## ⛔ **EVERY METER BAR ON THE LAND CARD IS DRAWN THE SAME LENGTH, AND NEVER WRAPS.** An unmarked row whose value holds a run
+## of bar pips (`▰▱▱▱▱▱▱▱▱▱ 7` the Height row, `▰▱▱▱▱ a grave` the Sacred ground row -- bar FIRST, its words after) keeps its
+## own segment count, and the pips are SIZED so every bar spans one pixel length: `METER_BAR_REFERENCE_PIPS` of the row font's
+## pips, or less where the room beside a row's key is short. A bar of `n` pips is drawn at `unit * METER_BAR_WIDEST_PIPS / n`
+## font size (`unit` is the size a `METER_BAR_WIDEST_PIPS` bar is drawn at), so the two real bars (10 and 5 pips) differ by
+## exactly 2:1 and span the same width; no bar goes under `METER_BAR_MIN_FONT_SIZE`, where the pips still read apart.
+## The pattern matches from a bar's first pip to its last, colour tags between them (the Sacred ground bar's per-source
+## shades) included.
+const METER_BAR_PIP_PATTERN := "[▰▱](?:\\[/?color(?:=[^\\]]*)?\\]|[▰▱])*[▰▱]"
+const METER_BAR_PIPS := "▰▱"
 const METER_BAR_MIN_FONT_SIZE := 5
+const METER_BAR_REFERENCE_PIPS := 5
+const METER_BAR_WIDEST_PIPS := 10
 
 ## A door meta from its kind and subject.
 static func door_meta(kind: String, subject: String) -> String:

@@ -491,8 +491,14 @@ const USER_BELIEF_MONUMENT := 1.0
 ## a river's two sides, and a Height whose number and bar share one line beside a wide `Sacred ground` key.
 ## The docks the road card is judged at: the four the card was reported at, then narrower ones where the Height bar has to shrink.
 const USER_ROAD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0, 400.0, 380.0, 360.0, 340.0, 320.0]
+const USER_ROAD_HOVER_DOCK := 440.0
+## Where along the key column the cursor probe walks (inside every door row's key cell) and how finely.
+const CURSOR_PROBE_X := 10.0
+const CURSOR_PROBE_STEP := 2.0
+## The door rows on the road card (Stone, Wood, Road, Foraging).
+const USER_ROAD_DOORS := 4
 const USER_ROAD_TILE := Vector2i(44, 25)
-const USER_HEIGHT_DISPLAY_ROAD := "7  ▰▱▱▱▱▱▱▱▱▱"
+const USER_HEIGHT_DISPLAY_ROAD := "▰▱▱▱▱▱▱▱▱▱ 7"
 const USER_ROAD_LOSS_SENTENCE := "15% less loss"
 
 func _user_card(with_road: bool = false) -> Dictionary:
@@ -577,7 +583,11 @@ func _user_card_columns(with_road: bool = false) -> void:
 		h._assert_hud("%s: the pill table ends flush with the width it was laid out for (%s)" % [tag, str(drawer._laid_out_width)], flush)
 		if with_road:
 			_road_card_claims(tag, detail, drawer)
+			_mark_texture_claims(tag, HudRouteVocab.ROAD_ROW)
+			_mark_texture_claims(tag + " (crewed)", HudFloraVocab.FORAGING_KEY)
 		await h._save(("user_road_card_%d" if with_road else "user_card_%d") % int(width))
+		if with_road and width == USER_ROAD_HOVER_DOCK:
+			await _door_hover_claims(tag, detail)
 	dock.custom_minimum_size.x = base_width
 	h._hud.update_deposits([])
 	h._hud.update_forage_patches([])
@@ -670,7 +680,8 @@ func _row_at(lines: Array, key: String) -> int:
 
 
 ## The reported road card's own claims, made at every dock: the Road row is the rung word alone (its loss sentence is the hover,
-## not a second line), the Height number and bar share one line, and the Foraging crew count is drawn inside its pill.
+## not a second line), the Height number and bar are one line, the door mark is bare ink (no outline, no fill) with a figure at
+## least the text's cap height and a count in a smaller font, and the two bars match.
 func _road_card_claims(tag: String, detail: RichTextLabel, drawer) -> void:
 	var text := detail.get_parsed_text()
 	var hover: String = DoorQ.hover_text(h._hud, HudRouteVocab.ROAD_ROW)
@@ -680,9 +691,80 @@ func _road_card_claims(tag: String, detail: RichTextLabel, drawer) -> void:
 	var one_line := rows.size() >= 2 and _row_height_of(detail, rows[0]) == _row_height_of(detail, rows[1])
 	h._assert_hud("%s: the Height number and its bar are ONE line, as tall as the single-line River row under it (%s)" % [tag,
 		str(_row_height_of(detail, rows[0])) if rows.size() >= 2 else "no rows"], one_line)
-	h._assert_hud("%s: the Foraging crew count is inside its pill and nothing sits beside it" % tag,
-		int(DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("count", 0)) > 0
-			and DoorQ.mark_beside_text(h._hud, HudFloraVocab.FORAGING_KEY).strip_edges() == "")
+	var state := DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("%s: the Foraging crew count is inside its mark and nothing sits beside it" % tag,
+		int(state.get("count", 0)) > 0 and DoorQ.mark_beside_text(h._hud, HudFloraVocab.FORAGING_KEY).strip_edges() == "")
+	var font := detail.get_theme_font("normal_font")
+	var row_size := detail.get_theme_font_size("normal_font_size")
+	h._assert_hud("%s: the crew count is drawn in a SMALLER font than the row's (%s < %d)" % [tag, str(state.get("count_font_size", 0)), row_size],
+		int(state.get("count_font_size", 0)) > 0 and int(state.get("count_font_size", 0)) < row_size)
+	h._assert_hud("%s: the worker figure (%d px) is at least the text's cap height (%s px)" % [tag, DoorChipArt.FIGURE_PX, str(_cap_height(font, row_size))],
+		float(DoorChipArt.FIGURE_PX) >= _cap_height(font, row_size))
+	_bar_claims(tag, String(detail.text), drawer)
+
+## The mark's texture has no outline and no fill: its outer rows and columns are fully clear, and so is the gap between the
+## figure and the chevron of an uncrewed mark.
+func _mark_texture_claims(tag: String, key: String) -> void:
+	var path := DoorQ.mark_pill_path(h._hud, key)
+	var texture := load(path) as Texture2D
+	var img := texture.get_image() if texture != null else null
+	var bare := img != null
+	if bare:
+		for x in range(img.get_width()):
+			bare = bare and img.get_pixel(x, 0).a == 0.0 and img.get_pixel(x, img.get_height() - 1).a == 0.0
+		for y in range(img.get_height()):
+			bare = bare and img.get_pixel(0, y).a == 0.0
+		var gap_x := (DoorChipArt.FIGURE_LEFT_PX + DoorChipArt.FIGURE_PX + DoorChipArt.COUNT_GAP_PX / 2) * DoorChipArt.SUPERSAMPLE
+		bare = bare and img.get_pixel(gap_x, 0).a == 0.0
+	h._assert_hud("%s: the mark texture has no outline or fill (%s)" % [tag, path], bare)
+
+## The glyph height of a capital `H` at `size`: the cap height the figure is judged against.
+func _cap_height(font: Font, size: int) -> float:
+	var server := TextServerManager.get_primary_interface()
+	var rid: RID = font.get_rids()[0]
+	var dims := Vector2i(size, 0)
+	var glyph := server.font_get_glyph_index(rid, size, "H".unicode_at(0), 0)
+	server.font_render_glyph(rid, dims, glyph)
+	return server.font_get_glyph_uv_rect(rid, dims, glyph).size.y
+
+## Both bars read BAR FIRST then their words, start at one x (one value column) and span one drawn length.
+func _bar_claims(tag: String, markup: String, drawer) -> void:
+	var widths: Array[float] = []
+	var bar_first := true
+	var starts: Array[float] = []
+	var pips := RegEx.create_from_string("\\[font_size=(\\d+)\\]([▰▱]+)\\[/font_size\\]")
+	for key in ["Height", DetailFormat.SACRED_GROUND_ROW]:
+		var value := _value_cell(markup, key)
+		var plain := RegEx.create_from_string("\\[[^\\]]*\\]").sub(value, "", true).replace("\u00a0", " ").strip_edges()
+		bar_first = bar_first and not plain.is_empty() and "▰▱".contains(plain.substr(0, 1))
+		var total := 0.0
+		for found in pips.search_all(value):
+			total += drawer._measure_run("[font_size=%s]%s[/font_size]" % [found.get_string(1), found.get_string(2)])
+		widths.append(total)
+		starts.append(drawer._measure_run(_key_column_of(markup, key)))
+	h._assert_hud("%s: Height and Sacred ground both read the bar FIRST, then the text" % tag, bar_first)
+	h._assert_hud("%s: the two bars are drawn at one length (%s)" % [tag, str(widths)],
+		widths[0] > 0.0 and absf(widths[0] - widths[1]) <= BAR_LENGTH_SLACK)
+	h._assert_hud("%s: the two bars start at one x (key columns %s)" % [tag, str(starts)], absf(starts[0] - starts[1]) <= USER_COLUMN_SLACK)
+
+const BAR_LENGTH_SLACK := 2.0
+
+## The value cell (markup) of the row named `key` in the card, `""` when there is none.
+func _value_cell(markup: String, key: String) -> String:
+	for table in _tables_cells(markup):
+		var cells: Array = table["cells"]
+		var columns := int(table["columns"])
+		for i in range(0, cells.size(), columns):
+			if String(cells[i]).contains(key + "[/color]"):
+				return String(cells[i + 1])
+	return ""
+
+## The key column of the table that holds `key`, as a one-column table (to read its width).
+func _key_column_of(markup: String, key: String) -> String:
+	for table in _tables_cells(markup):
+		if String(table["markup"]).contains(key + "[/color]"):
+			return _column_markup(table, 0)
+	return ""
 
 ## The first two rows (Height, then the River row, which is a plain one-liner) of the table holding the Height row, each as a
 ## three-column table of its own. `[]` when the card has no Height row.
@@ -719,3 +801,27 @@ func _row_height_of(detail: RichTextLabel, markup: String) -> float:
 	var height := probe.get_content_height()
 	probe.queue_free()
 	return height
+
+## With the pill gone, the row's own feedback is what says it opens: hovering a door row washes it and turns its mark `SIGNAL`
+## (the label's real `meta_hover_started`), and the label's cursor over a door row is the pointing hand.
+func _door_hover_claims(tag: String, detail: RichTextLabel) -> void:
+	var meta: String = DoorQ.meta_for(h._hud, HudRouteVocab.ROAD_ROW)
+	detail.meta_hover_started.emit(meta)
+	await h._settle()
+	var markup := String(detail.text)
+	h._assert_hud("%s: hovering a door row washes the row and lights its mark" % tag,
+		markup.contains("[cell bg=#%s]" % HudStyle.DOOR_HOVER_WASH_HEX)
+			and String(DoorQ.mark_state(h._hud, HudRouteVocab.ROAD_ROW).get("state", "")) == DoorChipArt.STATE_HOVER)
+	detail.meta_hover_ended.emit(meta)
+	await h._settle()
+	var bands := 0
+	var in_band := false
+	var y := 0.0
+	while y < detail.size.y:
+		var hand := detail.get_cursor_shape(Vector2(CURSOR_PROBE_X, y)) == Control.CURSOR_POINTING_HAND
+		if hand and not in_band:
+			bands += 1
+		in_band = hand
+		y += CURSOR_PROBE_STEP
+	h._assert_hud("%s: the cursor over a door row is the pointing hand (%d bands, at least %d: every door row, and the engine gives ANY meta the hand, so a hover-sentence row such as Sacred ground has it too)" % [tag, bands, USER_ROAD_DOORS],
+		bands >= USER_ROAD_DOORS)
