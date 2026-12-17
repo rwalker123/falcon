@@ -15,6 +15,7 @@
 //! A unit's **size** (`level`) is stored: a child is always one below its parent.
 
 pub mod march;
+pub mod muster;
 pub mod orders;
 pub mod pack_sighting;
 pub mod requested;
@@ -25,6 +26,7 @@ pub mod victory;
 
 use std::collections::BTreeMap;
 
+use bevy::math::UVec2;
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
@@ -35,7 +37,7 @@ use crate::components::BandId;
 use crate::orders::FactionId;
 use crate::tribe::TribeId;
 
-pub use station::{station_walk_turns, StationPlan};
+pub use station::{attack_walk_turns, station_walk_turns, StationPlan};
 pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
 /// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".
@@ -270,6 +272,28 @@ pub struct UnitMarch {
     /// camp is still an enemy's; `None` for a unit launched at its chase target, and cleared by a
     /// new camp order or a recall.
     pub resume: Option<(MarchTarget, String)>,
+    /// **The hex this unit gathers at before it marches on its target** (`muster=<x>,<y>` on its
+    /// order), until every unit of its group stands there (`muster::group_of`). The order carries the
+    /// hex, never the muster point it was picked from.
+    pub muster: Option<UVec2>,
+    /// **Heading for where the target was last reported** (`sighting::last_reported_tile`): set when a
+    /// mustered group sets off for an army that is out of sight, cleared the turn it is in sight again.
+    pub by_report: bool,
+}
+
+/// The wire word of a unit that is gathering at its muster hex (walking there or waiting).
+pub const STATUS_MUSTERING: &str = "mustering";
+
+impl UnitMarch {
+    /// **The unit's status word**: `mustering` while it gathers (walking to the hex or waiting on
+    /// it), else its phase's.
+    pub fn status_word(&self) -> &'static str {
+        if self.muster.is_some() && self.phase == MarchPhase::Marching {
+            STATUS_MUSTERING
+        } else {
+            self.phase.as_str()
+        }
+    }
 }
 
 impl Unit {
@@ -316,6 +340,8 @@ pub struct OrderOfBattle {
     pub learned: BTreeMap<FactionId, u8>,
     /// **Battles each people's soldiers or war parties have fought in**, which teach it sizes.
     pub battles_fought: BTreeMap<FactionId, u32>,
+    /// **Each people's muster points** and its default (`army::muster`), saved with the tree.
+    pub muster: BTreeMap<FactionId, muster::MusterBook>,
 }
 
 impl OrderOfBattle {

@@ -214,8 +214,15 @@ fn begin_march(app: &mut App, unit: UnitId) {
 /// The rig with the rival's unit marching out at the player's camp.
 fn rival_out() -> Rig {
     let mut rig = rig();
-    apply_unit_march(&mut rig.app.world, RIVAL, rig.theirs.0, rig.home_id.0, None)
-        .expect("the rival unit marches");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        rig.theirs.0,
+        rig.home_id.0,
+        None,
+        None,
+    )
+    .expect("the rival unit marches");
     begin_march(&mut rig.app, rig.theirs);
     rig
 }
@@ -246,7 +253,7 @@ fn sightings_told(app: &App, people: FactionId) -> Vec<String> {
 }
 
 fn attack(app: &mut App, unit: UnitId, enemy: UnitId) -> Result<(), String> {
-    apply_unit_attack(&mut app.world, PLAYER, unit.0, enemy.0)
+    apply_unit_attack(&mut app.world, PLAYER, unit.0, enemy.0, None)
         .map(|_| ())
         .map_err(|refusal| refusal.to_string())
 }
@@ -276,8 +283,15 @@ fn east_of(app: &App, from: UVec2, tiles: u32) -> UVec2 {
 
 /// The player's own away unit sent far from every camp, so nothing it stands beside is Active.
 fn own_unit_out_far(rig: &mut Rig) -> Entity {
-    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
-        .expect("the player unit marches");
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the player unit marches");
     begin_march(&mut rig.app, rig.mine);
     let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
     let camp = position_of(&rig.app, rig.home);
@@ -313,8 +327,15 @@ fn an_enemy_army_on_an_active_tile_is_sighted() {
 #[test]
 fn an_army_assembling_in_camp_is_sighted_a_turn_before_it_leaves() {
     let mut rig = rig();
-    apply_unit_march(&mut rig.app.world, RIVAL, rig.theirs.0, rig.home_id.0, None)
-        .expect("the rival unit marches");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        rig.theirs.0,
+        rig.home_id.0,
+        None,
+        None,
+    )
+    .expect("the rival unit marches");
     let camp = position_of(&rig.app, rig.home);
     run_turn(&mut rig.app);
     let party = find_party(&mut rig.app.world, rig.theirs).expect("a party");
@@ -542,8 +563,15 @@ fn unit_phase(rig: &Rig) -> MarchPhase {
 #[test]
 fn an_away_unit_is_retargeted_at_a_sighted_army() {
     let mut rig = rival_out();
-    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
-        .expect("the player unit marches at the rival band");
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the player unit marches at the rival band");
     sight(&mut rig.app);
     attack(&mut rig.app, rig.mine, rig.theirs).expect("retargeted");
     let march = rig
@@ -952,8 +980,15 @@ fn a_chaser_fights_an_army_arrived_at_a_camp_that_is_not_the_chasers() {
     let mut rig = rival_out();
     // The rival's unit chases the player's, which stands `Arrived` at a camp that is the player's
     // own (not the rival's), so the rival has no camp to relieve and contact is a field battle.
-    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
-        .expect("the player unit marches");
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the player unit marches");
     begin_march(&mut rig.app, rig.mine);
     let camp = position_of(&rig.app, rig.home);
     let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
@@ -1972,8 +2007,15 @@ fn turned_aside() -> (Rig, Entity) {
     let camp = position_of(&rig.app, rig.home);
     let rival_at = east_of(&rig.app, camp, CAMP_TILES);
     put(&mut rig.app, rig.rival, rival_at);
-    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
-        .expect("the player unit marches at the rival camp");
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the player unit marches at the rival camp");
     begin_march(&mut rig.app, rig.mine);
     let (scout, id) = rival_recon(&mut rig, 1);
     sight(&mut rig.app);
@@ -2097,8 +2139,15 @@ fn a_recalled_unit_sent_at_an_army_has_no_camp_to_resume() {
     let camp = position_of(&rig.app, rig.home);
     let rival_at = east_of(&rig.app, camp, CAMP_TILES);
     put(&mut rig.app, rig.rival, rival_at);
-    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
-        .expect("the player unit marches at the rival camp");
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the player unit marches at the rival camp");
     begin_march(&mut rig.app, rig.mine);
     core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
         .expect("recalled");
@@ -2273,8 +2322,15 @@ fn rival_grown_out() -> Rig {
         .map(|u| u.id)
         .expect("the grown guard's Squad");
     rig.theirs = squad;
-    apply_unit_march(&mut rig.app.world, RIVAL, squad.0, rig.home_id.0, None)
-        .expect("the rival Squad marches");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        squad.0,
+        rig.home_id.0,
+        None,
+        None,
+    )
+    .expect("the rival Squad marches");
     begin_march(&mut rig.app, squad);
     rig
 }
@@ -2469,8 +2525,15 @@ fn army_at_the_gates() -> (Rig, Entity, BandId) {
     }
     common::army_rig::raise_squad(&mut rig.app.world, RIVAL, SIEGE_BODIES);
     rig.mine = common::army_rig::raise_squad(&mut rig.app.world, PLAYER, SIEGE_DEFENDERS);
-    apply_unit_march(&mut rig.app.world, RIVAL, rig.theirs.0, kin_id.0, None)
-        .expect("the rival unit marches on the second camp");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        rig.theirs.0,
+        kin_id.0,
+        None,
+        None,
+    )
+    .expect("the rival unit marches on the second camp");
     begin_march(&mut rig.app, rig.theirs);
     let kin_at = position_of(&rig.app, kin);
     let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
@@ -2786,4 +2849,289 @@ fn a_unit_homed_at_the_besieged_camp_but_stationed_elsewhere_defends_it() {
     let (site, holds_side) = joined.expect("the unit joins a battle");
     assert!(matches!(site, BattleSite::Camp(_)), "{site:?}");
     assert!(holds_side, "it stands with the camp");
+}
+
+// ---- muster points and the muster group (#987) -----------------------------------------------------
+
+/// Hexes east of the camp where the group gathers.
+const MUSTER_TILES: u32 = 3;
+/// Hexes east of the camp where the second unit's party starts, so it arrives after the Squad.
+const SECOND_START_TILES: u32 = 8;
+/// Heads in the second unit (a war party).
+const SECOND_HEADS: u32 = 2;
+/// Turns enough for any walk in the muster tests.
+const MUSTER_TURNS: u32 = 12;
+
+fn war_step(app: &mut App) {
+    app.world.run_system_once(core_sim::war::advance_war);
+}
+
+fn muster_attack(app: &mut App, unit: UnitId, enemy: UnitId, hex: UVec2) -> Result<(), String> {
+    apply_unit_attack(
+        &mut app.world,
+        PLAYER,
+        unit.0,
+        enemy.0,
+        Some((hex.x, hex.y)),
+    )
+    .map(|_| ())
+    .map_err(|refusal| refusal.to_string())
+}
+
+/// The player's Squad and a war party, both ordered at the rival army with the same muster hex; the
+/// Squad stands at camp, the war party's party is further out, and both are on the road.
+fn muster_group() -> (Rig, UnitId, UVec2) {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = SECOND_HEADS;
+    let second = apply_war_party(
+        &mut rig.app.world,
+        PLAYER,
+        rig.home_id.0,
+        SECOND_HEADS,
+        0,
+        rig.theirs.0,
+        None,
+    )
+    .expect("a war party goes out")
+    .unit;
+    let camp = position_of(&rig.app, rig.home);
+    let hex = east_of(&rig.app, camp, MUSTER_TILES);
+    muster_attack(&mut rig.app, rig.mine, rig.theirs, hex).expect("the Squad is sent to muster");
+    muster_attack(&mut rig.app, second, rig.theirs, hex).expect("the war party is sent to muster");
+    begin_march(&mut rig.app, rig.mine);
+    begin_march(&mut rig.app, second);
+    let party = find_party(&mut rig.app.world, second).expect("a party");
+    put_east(&mut rig.app, party, camp, SECOND_START_TILES);
+    (rig, second, hex)
+}
+
+fn party_at(rig: &mut Rig, unit: UnitId) -> UVec2 {
+    let party = find_party(&mut rig.app.world, unit).expect("a party");
+    position_of(&rig.app, party)
+}
+
+fn status_of(app: &App, unit: UnitId) -> &'static str {
+    march_of(app, unit).expect("away").status_word()
+}
+
+#[test]
+fn the_first_unit_waits_mustering_until_the_second_arrives_then_both_set_off_together() {
+    let (mut rig, second, hex) = muster_group();
+    let mine = rig.mine;
+    assert_eq!(status_of(&rig.app, mine), "mustering");
+    let mut waited = false;
+    let mut released = false;
+    for _ in 0..MUSTER_TURNS {
+        let first_there = party_at(&mut rig, mine) == hex;
+        let second_there = party_at(&mut rig, second) == hex;
+        war_step(&mut rig.app);
+        let (a, b) = (
+            march_of(&rig.app, mine).expect("away"),
+            march_of(&rig.app, second).expect("away"),
+        );
+        if first_there && !second_there {
+            waited = true;
+            assert_eq!(a.status_word(), "mustering", "the first waits");
+            assert!(a.muster.is_some() && b.muster.is_some());
+        }
+        if a.muster.is_none() || b.muster.is_none() {
+            assert!(
+                first_there && second_there,
+                "released only once both stood on the hex"
+            );
+            assert!(a.muster.is_none() && b.muster.is_none(), "together");
+            released = true;
+            break;
+        }
+    }
+    assert!(waited, "liveness: the first unit stood and waited");
+    assert!(released, "liveness: the group set off");
+    // The released units stepped off the hex the same turn.
+    assert_ne!(party_at(&mut rig, mine), hex, "the first marches on");
+    assert_ne!(party_at(&mut rig, second), hex, "the second marches on");
+    assert_eq!(status_of(&rig.app, mine), "marching");
+}
+
+#[test]
+fn a_unit_whose_order_changes_leaves_the_group() {
+    let (mut rig, second, hex) = muster_group();
+    let mine = rig.mine;
+    for _ in 0..MUSTER_TURNS {
+        war_step(&mut rig.app);
+        if party_at(&mut rig, mine) == hex {
+            break;
+        }
+    }
+    assert_eq!(status_of(&rig.app, rig.mine), "mustering");
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame.army.iter().find(|u| u.id == rig.mine.0).expect("row");
+    assert!(row.has_muster);
+    assert_eq!((row.muster_x, row.muster_y), (hex.x, hex.y));
+    assert_eq!((row.muster_in, row.muster_of), (1, 2));
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, second.0)
+        .expect("the war party is recalled");
+    assert!(march_of(&rig.app, second).unwrap().muster.is_none());
+    // The Squad is a group of one now and sets off the next step.
+    war_step(&mut rig.app);
+    assert!(march_of(&rig.app, rig.mine).unwrap().muster.is_none());
+}
+
+#[test]
+fn an_army_out_of_sight_at_set_off_is_headed_for_where_it_was_last_reported() {
+    let (mut rig, second, hex) = muster_group();
+    let mine = rig.mine;
+    // The group gathers, then the army walks off to the far east where nobody sees it.
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let camp = position_of(&rig.app, rig.home);
+    for _ in 0..MUSTER_TURNS {
+        war_step(&mut rig.app);
+        if party_at(&mut rig, mine) == hex && party_at(&mut rig, second) == hex {
+            break;
+        }
+    }
+    put_east(&mut rig.app, theirs, camp, FAR_TILES);
+    sight(&mut rig.app);
+    assert!(
+        !sighted(&rig.app, PLAYER, rig.theirs),
+        "liveness: out of sight"
+    );
+    let reported = rig
+        .app
+        .world
+        .resource::<SightedArmies>()
+        .last_reported_tile(PLAYER, rig.theirs)
+        .expect("a last report");
+    assert_eq!(reported, camp, "the last report is where it was last seen");
+    war_step(&mut rig.app);
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert!(march.muster.is_none() && march.by_report, "{march:?}");
+    for _ in 0..MUSTER_TURNS {
+        war_step(&mut rig.app);
+    }
+    assert_eq!(party_at(&mut rig, mine), camp, "it went to the report");
+    assert_eq!(status_of(&rig.app, rig.mine), "arrived", "and holds there");
+}
+
+#[test]
+fn a_muster_hex_off_the_map_is_refused_and_the_order_carries_the_hex_not_the_point() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    let grid = rig
+        .app
+        .world
+        .resource::<core_sim::SimulationConfig>()
+        .grid_size;
+    let refusal = apply_unit_attack(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.theirs.0,
+        Some((grid.x, 0)),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(refusal.contains("off the map"), "{refusal}");
+    // A point removed after the order was given does not change the order.
+    let camp = position_of(&rig.app, rig.home);
+    let hex = east_of(&rig.app, camp, MUSTER_TILES);
+    core_sim::army::muster::apply_muster_add(&mut rig.app.world, PLAYER, hex.x, hex.y, "Ford")
+        .expect("added");
+    muster_attack(&mut rig.app, rig.mine, rig.theirs, hex).expect("sent");
+    core_sim::army::muster::apply_muster_remove(&mut rig.app.world, PLAYER, 1).expect("removed");
+    assert_eq!(march_of(&rig.app, rig.mine).unwrap().muster, Some(hex));
+}
+
+#[test]
+fn the_four_muster_verbs_edit_the_list_and_refuse_what_they_should() {
+    use core_sim::army::muster::{
+        apply_muster_add, apply_muster_default, apply_muster_remove, apply_muster_rename,
+    };
+    let mut rig = rig();
+    let world = &mut rig.app.world;
+    let grid = world.resource::<core_sim::SimulationConfig>().grid_size;
+    let config = core_sim::army_config::ArmyConfig::builtin();
+    apply_muster_add(world, PLAYER, 3, 4, "  Ford camp ").expect("added");
+    apply_muster_add(world, PLAYER, 5, 6, "Ridge").expect("added");
+    let book = world.resource::<OrderOfBattle>().muster[&PLAYER].clone();
+    assert_eq!(book.points[0].name, "Ford camp", "trimmed");
+    assert_eq!((book.points[0].id, book.points[1].id), (1, 2));
+    assert_eq!(book.default, None, "no default: mustering is off");
+    for (x, y, name) in [(grid.x, 0, "Off"), (0, grid.y, "Off"), (1, 1, "   ")] {
+        assert!(
+            apply_muster_add(world, PLAYER, x, y, name).is_err(),
+            "{x},{y},{name}"
+        );
+    }
+    let long = "x".repeat(config.muster_name_max_chars as usize + 1);
+    assert!(apply_muster_add(world, PLAYER, 1, 1, &long).is_err());
+    apply_muster_default(world, PLAYER, Some(2)).expect("default set");
+    assert!(apply_muster_default(world, PLAYER, Some(9)).is_err());
+    apply_muster_rename(world, PLAYER, 2, "High ridge").expect("renamed");
+    assert!(apply_muster_rename(world, PLAYER, 9, "Nope").is_err());
+    assert!(apply_muster_rename(world, PLAYER, 2, "").is_err());
+    apply_muster_remove(world, PLAYER, 2).expect("removed the default");
+    let book = world.resource::<OrderOfBattle>().muster[&PLAYER].clone();
+    assert_eq!(book.default, None, "removing the default clears it");
+    assert_eq!(book.points.len(), 1);
+    assert!(apply_muster_remove(world, PLAYER, 2).is_err(), "gone");
+    // Ids are never reused.
+    apply_muster_add(world, PLAYER, 7, 7, "New").expect("added");
+    assert_eq!(
+        world.resource::<OrderOfBattle>().muster[&PLAYER].points[1].id,
+        3
+    );
+    // The cap.
+    for i in 0..config.muster_points_max {
+        let _ = apply_muster_add(world, PLAYER, 1, 1, &format!("P{i}"));
+    }
+    assert_eq!(
+        world.resource::<OrderOfBattle>().muster[&PLAYER]
+            .points
+            .len(),
+        config.muster_points_max as usize
+    );
+    assert!(apply_muster_add(world, PLAYER, 1, 1, "Over").is_err());
+    // Another people's list is its own.
+    assert!(!world
+        .resource::<OrderOfBattle>()
+        .muster
+        .contains_key(&RIVAL));
+}
+
+#[test]
+fn muster_points_and_the_default_survive_a_checkpoint_and_reach_the_wire_with_their_walks() {
+    use core_sim::army::muster::{apply_muster_add, apply_muster_default};
+    let mut rig = rig();
+    let camp = position_of(&rig.app, rig.home);
+    let hex = east_of(&rig.app, camp, MUSTER_TILES);
+    apply_muster_add(&mut rig.app.world, PLAYER, hex.x, hex.y, "Ford").expect("added");
+    apply_muster_default(&mut rig.app.world, PLAYER, Some(1)).expect("default");
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app.world.resource_mut::<OrderOfBattle>().muster.clear();
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    let book = rig.app.world.resource::<OrderOfBattle>().muster[&PLAYER].clone();
+    assert_eq!((book.points.len(), book.default), (1, Some(1)));
+    let frame = frame_for(&mut rig.app, PLAYER);
+    assert_eq!(frame.muster_points.len(), 1);
+    let point = &frame.muster_points[0];
+    assert_eq!(
+        (point.id, point.name.as_str(), point.x, point.y),
+        (1, "Ford", hex.x, hex.y)
+    );
+    assert!(point.is_default);
+    let walk = frame
+        .muster_walks
+        .iter()
+        .find(|w| w.unit == rig.mine.0)
+        .expect("a walk row for the Squad");
+    assert_eq!((walk.point, walk.turns), (1, MUSTER_TILES));
+    assert!(
+        frame_for(&mut rig.app, RIVAL).muster_points.is_empty(),
+        "viewer-scoped"
+    );
 }

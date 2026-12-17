@@ -425,13 +425,37 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         verb: "unit_march",
         aliases: &[],
         summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
-        usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>]",
+        usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>] [muster=<x>,<y>]",
     },
     CommandVerbHelp {
         verb: "unit_attack",
         aliases: &[],
         summary: "SEND A UNIT AT ANOTHER PEOPLE'S ARMY your people has sighted. A drafted unit at home (or a home guard, whose warriors march out as a new unit) leaves its band as a party; a unit already away turns on it. The unit walks to the army's current tile each turn and fights it in the open on contact. Refused unless the army is in your people's sighted set now and belongs to another people.",
-        usage: "unit_attack <faction_id> <unit_id> <enemy_unit_id>",
+        usage: "unit_attack <faction_id> <unit_id> <enemy_unit_id> [muster=<x>,<y>]",
+    },
+    CommandVerbHelp {
+        verb: "muster_add",
+        aliases: &[],
+        summary: "ADD A MUSTER POINT: a hex your people names, to gather several units at before they march together (`muster=<x>,<y>` on `unit_march` / `unit_attack`). The name is the rest of the line. Refused off the map, for a blank or over-long name, and past the cap on points.",
+        usage: "muster_add <faction_id> <x> <y> <name...>",
+    },
+    CommandVerbHelp {
+        verb: "muster_rename",
+        aliases: &[],
+        summary: "RENAME A MUSTER POINT. Orders already given keep their hex.",
+        usage: "muster_rename <faction_id> <point_id> <name...>",
+    },
+    CommandVerbHelp {
+        verb: "muster_remove",
+        aliases: &[],
+        summary: "REMOVE A MUSTER POINT; removing the default clears the default. Orders already given keep their hex.",
+        usage: "muster_remove <faction_id> <point_id>",
+    },
+    CommandVerbHelp {
+        verb: "muster_default",
+        aliases: &[],
+        summary: "SET THE DEFAULT MUSTER POINT the send bar starts on, or `none` for no default.",
+        usage: "muster_default <faction_id> <point_id|none>",
     },
     CommandVerbHelp {
         verb: "unit_recall",
@@ -634,6 +658,10 @@ const UNIT_WORD_FOLLOW: &str = "follow";
 const UNIT_WORD_DEFAULT: &str = "default";
 /// The key naming a march's food turns.
 const UNIT_KEY_FOOD: &str = "food";
+/// The key naming the hex a march gathers at first: `muster=<x>,<y>`.
+const UNIT_KEY_MUSTER: &str = "muster";
+/// The `muster_default` word that clears the default point.
+const MUSTER_WORD_NONE: &str = "none";
 /// `war_party ... unit=<enemy_unit_id>`: aim the party at a sighted army instead of a band.
 const UNIT_KEY_UNIT: &str = "unit";
 /// The orders a unit that took a camp may be given.
@@ -1992,6 +2020,68 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 front,
             })
         }
+        "muster_add" | "muster_rename" | "muster_remove" | "muster_default" => {
+            let faction_id = parse_u32(
+                parts
+                    .next()
+                    .ok_or(CommandParseError::MissingArgument("faction_id"))?,
+                "muster faction",
+            )?;
+            let action = match verb.as_str() {
+                "muster_add" => {
+                    let x = parse_u32(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("x"))?,
+                        "muster_add x",
+                    )?;
+                    let y = parse_u32(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("y"))?,
+                        "muster_add y",
+                    )?;
+                    UnitOrderAction::MusterAdd {
+                        x,
+                        y,
+                        name: parts.by_ref().collect::<Vec<_>>().join(" "),
+                    }
+                }
+                "muster_rename" => UnitOrderAction::MusterRename {
+                    id: parse_u32(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("point_id"))?,
+                        "muster_rename point",
+                    )?,
+                    name: parts.by_ref().collect::<Vec<_>>().join(" "),
+                },
+                "muster_remove" => UnitOrderAction::MusterRemove {
+                    id: parse_u32(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("point_id"))?,
+                        "muster_remove point",
+                    )?,
+                },
+                _ => {
+                    let word = parts
+                        .next()
+                        .ok_or(CommandParseError::MissingArgument("point_id|none"))?;
+                    UnitOrderAction::MusterDefault {
+                        id: if word.eq_ignore_ascii_case(MUSTER_WORD_NONE) {
+                            None
+                        } else {
+                            Some(parse_u32(word, "muster_default point")?)
+                        },
+                    }
+                }
+            };
+            if let Some(extra) = parts.next() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::UnitOrder { faction_id, action })
+        }
         "unit_new" | "war_party" | "unit_resize" | "unit_disband" | "unit_rename"
         | "unit_orders" | "unit_request" | "unit_move" | "unit_station" | "unit_march"
         | "unit_attack" | "unit_recall" | "unit_victory" => {
@@ -2129,29 +2219,28 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                             .ok_or(CommandParseError::MissingArgument("target_band_id"))?,
                         "unit_march target band",
                     )?;
-                    let mut food_turns = None;
-                    if let Some(token) = parts.next() {
-                        let value = token
-                            .strip_prefix(UNIT_KEY_FOOD)
-                            .and_then(|rest| rest.strip_prefix('='))
-                            .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
-                        food_turns = Some(parse_u32(value, "unit_march food")?);
-                    }
+                    let (food_turns, muster) = parse_march_tokens(&mut parts, true)?;
                     UnitOrderAction::March {
                         unit: first_id,
                         target_band,
                         food_turns,
+                        muster,
                     }
                 }
-                "unit_attack" => UnitOrderAction::Attack {
-                    unit: first_id,
-                    enemy_unit: parse_u64(
+                "unit_attack" => {
+                    let enemy_unit = parse_u64(
                         parts
                             .next()
                             .ok_or(CommandParseError::MissingArgument("enemy_unit_id"))?,
                         "unit_attack enemy unit",
-                    )?,
-                },
+                    )?;
+                    let (_, muster) = parse_march_tokens(&mut parts, false)?;
+                    UnitOrderAction::Attack {
+                        unit: first_id,
+                        enemy_unit,
+                        muster,
+                    }
+                }
                 "unit_recall" => UnitOrderAction::Recall { unit: first_id },
                 "unit_victory" => UnitOrderAction::Victory {
                     unit: first_id,
@@ -3400,6 +3489,39 @@ fn parse_build_source(tokens: &[&str]) -> Result<BuildSourceTokens, CommandParse
     }
 }
 
+/// **The `key=` tokens a march takes after its target**, in any order: `food=<turns>` (only when
+/// `food_allowed`) and `muster=<x>,<y>`. A repeated or unknown token is refused.
+#[allow(clippy::type_complexity)]
+fn parse_march_tokens<'a>(
+    parts: &mut impl Iterator<Item = &'a str>,
+    food_allowed: bool,
+) -> Result<(Option<u32>, Option<(u32, u32)>), CommandParseError> {
+    let mut food_turns = None;
+    let mut muster = None;
+    for token in parts {
+        let unexpected = || CommandParseError::UnexpectedToken(token.to_string());
+        let (key, value) = token.split_once('=').ok_or_else(unexpected)?;
+        match key.to_ascii_lowercase().as_str() {
+            UNIT_KEY_FOOD if food_allowed && food_turns.is_none() => {
+                food_turns = Some(parse_u32(value, "unit_march food")?);
+            }
+            UNIT_KEY_MUSTER if muster.is_none() => {
+                let (x, y) = value.split_once(',').ok_or_else(unexpected)?;
+                muster = Some((parse_u32(x, "muster x")?, parse_u32(y, "muster y")?));
+            }
+            _ => return Err(unexpected()),
+        }
+    }
+    Ok((food_turns, muster))
+}
+
+/// Append ` muster=<x>,<y>` to a rendered march line when the order gathers first.
+fn push_muster_token(line: &mut String, muster: Option<(u32, u32)>) {
+    if let Some((x, y)) = muster {
+        line.push_str(&format!(" {UNIT_KEY_MUSTER}={x},{y}"));
+    }
+}
+
 fn parse_u32(value: &str, context: &'static str) -> Result<u32, CommandParseError> {
     value
         .parse::<u32>()
@@ -3788,15 +3910,34 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 unit,
                 target_band,
                 food_turns,
+                muster,
             } => {
                 let mut line = format!("unit_march {faction_id} {unit} {target_band}");
                 if let Some(turns) = food_turns {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
+                push_muster_token(&mut line, *muster);
                 line
             }
-            UnitOrderAction::Attack { unit, enemy_unit } => {
-                format!("unit_attack {faction_id} {unit} {enemy_unit}")
+            UnitOrderAction::Attack {
+                unit,
+                enemy_unit,
+                muster,
+            } => {
+                let mut line = format!("unit_attack {faction_id} {unit} {enemy_unit}");
+                push_muster_token(&mut line, *muster);
+                line
+            }
+            UnitOrderAction::MusterAdd { x, y, name } => {
+                format!("muster_add {faction_id} {x} {y} {name}")
+            }
+            UnitOrderAction::MusterRename { id, name } => {
+                format!("muster_rename {faction_id} {id} {name}")
+            }
+            UnitOrderAction::MusterRemove { id } => format!("muster_remove {faction_id} {id}"),
+            UnitOrderAction::MusterDefault { id } => {
+                let word = id.map_or_else(|| MUSTER_WORD_NONE.to_string(), |id| id.to_string());
+                format!("muster_default {faction_id} {word}")
             }
             UnitOrderAction::Recall { unit } => format!("unit_recall {faction_id} {unit}"),
             UnitOrderAction::Victory { unit, order } => {
@@ -6775,6 +6916,7 @@ mod tests {
                         unit: 4,
                         target_band: 12,
                         food_turns: Some(6),
+                        muster: None,
                     },
                 },
             ),
@@ -6785,6 +6927,7 @@ mod tests {
                     action: UnitOrderAction::Attack {
                         unit: 4,
                         enemy_unit: 17,
+                        muster: None,
                     },
                 },
             ),
@@ -6796,6 +6939,7 @@ mod tests {
                         unit: 4,
                         target_band: 12,
                         food_turns: None,
+                        muster: None,
                     },
                 },
             ),
@@ -6851,9 +6995,53 @@ mod tests {
             "unit_request 1 4 spear default",
             "unit_move 1 4 2",
             "unit_station 1 4 3",
+            "unit_march 1 4 12 food=6 muster=3,0",
+            "unit_march 1 4 12 muster=3,0",
+            "unit_attack 1 4 17 muster=5,6",
+            "muster_add 1 3 0 Ford camp",
+            "muster_rename 1 2 North ford",
+            "muster_remove 1 2",
+            "muster_default 1 2",
+            "muster_default 1 none",
         ] {
             let payload = parse_command_line(line).expect(line);
             assert_eq!(render_command_line(&payload), line);
+        }
+    }
+
+    #[test]
+    fn a_march_takes_its_key_tokens_in_any_order() {
+        let both = parse_command_line("unit_march 1 4 12 muster=3,0 food=6").expect("both");
+        assert_eq!(
+            both,
+            parse_command_line("unit_march 1 4 12 food=6 muster=3,0").expect("both")
+        );
+        assert_eq!(
+            render_command_line(&both),
+            "unit_march 1 4 12 food=6 muster=3,0"
+        );
+    }
+
+    #[test]
+    fn the_muster_verbs_refuse_what_their_grammar_does_not_take() {
+        for line in [
+            "muster_add 1",
+            "muster_add 1 3",
+            "muster_add 1 x 2 Ford",
+            "muster_rename 1",
+            "muster_rename 1 x Ford",
+            "muster_remove 1",
+            "muster_remove 1 2 extra",
+            "muster_default 1",
+            "muster_default 1 none extra",
+            "unit_attack 1 4 17 food=6",
+            "unit_attack 1 4 17 muster=3",
+            "unit_attack 1 4 17 muster=a,b",
+            "unit_attack 1 4 17 muster=3,0 muster=4,0",
+            "unit_march 1 4 12 muster",
+            "unit_march 1 4 12 food=6 food=7",
+        ] {
+            assert!(parse_command_line(line).is_err(), "{line}");
         }
     }
 

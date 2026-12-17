@@ -24,6 +24,7 @@ signal chooser_pick_requested
 signal chooser_food_edited(text: String)
 signal chooser_confirmed
 signal chooser_cancelled
+signal muster_picked(point_id: int)
 signal station_requested
 signal station_band_picked(band_id: int)
 
@@ -53,7 +54,8 @@ func build(model: Dictionary) -> void:
 			func() -> void: chooser_pick_requested.emit(),
 			func(text: String) -> void: chooser_food_edited.emit(text),
 			func() -> void: chooser_confirmed.emit(),
-			func() -> void: chooser_cancelled.emit()))
+			func() -> void: chooser_cancelled.emit(),
+			func(id: int) -> void: muster_picked.emit(id)))
 		return
 	if _unit.is_empty():
 		return

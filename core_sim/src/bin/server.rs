@@ -7455,15 +7455,31 @@ fn handle_unit_order(
             unit,
             target_band,
             food_turns,
+            muster,
         } => core_sim::army::march::apply_unit_march(
             world,
             faction,
             *unit,
             *target_band,
             *food_turns,
+            *muster,
         ),
-        UnitOrderAction::Attack { unit, enemy_unit } => {
-            core_sim::army::march::apply_unit_attack(world, faction, *unit, *enemy_unit)
+        UnitOrderAction::Attack {
+            unit,
+            enemy_unit,
+            muster,
+        } => core_sim::army::march::apply_unit_attack(world, faction, *unit, *enemy_unit, *muster),
+        UnitOrderAction::MusterAdd { x, y, name } => {
+            core_sim::army::muster::apply_muster_add(world, faction, *x, *y, name)
+        }
+        UnitOrderAction::MusterRename { id, name } => {
+            core_sim::army::muster::apply_muster_rename(world, faction, *id, name)
+        }
+        UnitOrderAction::MusterRemove { id } => {
+            core_sim::army::muster::apply_muster_remove(world, faction, *id)
+        }
+        UnitOrderAction::MusterDefault { id } => {
+            core_sim::army::muster::apply_muster_default(world, faction, *id)
         }
         UnitOrderAction::Recall { unit } => {
             core_sim::army::march::apply_unit_recall(world, faction, *unit)

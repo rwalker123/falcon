@@ -49,6 +49,10 @@ pub const UNIT_ACTION_MARCH: &str = "march";
 pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
 pub const UNIT_ACTION_VICTORY: &str = "victory";
+pub const UNIT_ACTION_MUSTER_ADD: &str = "muster_add";
+pub const UNIT_ACTION_MUSTER_RENAME: &str = "muster_rename";
+pub const UNIT_ACTION_MUSTER_REMOVE: &str = "muster_remove";
+pub const UNIT_ACTION_MUSTER_DEFAULT: &str = "muster_default";
 
 /// **One verb on the order of battle** (`army/`): the command surface for drafting, shaping and
 /// ordering units. Words (`front`, the item id) travel as the player's text; the sim refuses an
@@ -98,11 +102,27 @@ pub enum UnitOrderAction {
         unit: u64,
         target_band: u64,
         food_turns: Option<u32>,
+        /// **Gather first** (`muster=<x>,<y>`): the hex the unit marches to and waits at until every
+        /// unit given the same hex and target stands on it.
+        muster: Option<(u32, u32)>,
     },
     /// **Send a unit at another people's army its people has sighted** (`unit_attack`): a drafted
     /// unit (at home it marches out, away it is retargeted) or a home guard (its warriors march
     /// out as a new unit). `enemy_unit` is the sighted unit's id.
-    Attack { unit: u64, enemy_unit: u64 },
+    Attack {
+        unit: u64,
+        enemy_unit: u64,
+        /// **Gather first** (`muster=<x>,<y>`), as on [`UnitOrderAction::March`].
+        muster: Option<(u32, u32)>,
+    },
+    /// **Add a muster point** (`muster_add`): a hex the player names, kept for the people.
+    MusterAdd { x: u32, y: u32, name: String },
+    /// **Rename a muster point** (`muster_rename`). Orders already given are unchanged.
+    MusterRename { id: u32, name: String },
+    /// **Remove a muster point** (`muster_remove`); removing the default clears the default.
+    MusterRemove { id: u32 },
+    /// **Set or clear the default muster point** (`muster_default`; `None` = `none`).
+    MusterDefault { id: Option<u32> },
     /// Turn a marching unit home.
     Recall { unit: u64 },
     /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
@@ -2820,16 +2840,41 @@ impl CommandEnvelope {
                         unit,
                         target_band,
                         food_turns,
+                        muster,
                     } => {
                         cmd.action = UNIT_ACTION_MARCH.to_string();
                         cmd.unit = *unit;
                         cmd.band_id = *target_band;
                         cmd.count = *food_turns;
+                        set_muster_hex(&mut cmd, *muster);
                     }
-                    UnitOrderAction::Attack { unit, enemy_unit } => {
+                    UnitOrderAction::Attack {
+                        unit,
+                        enemy_unit,
+                        muster,
+                    } => {
                         cmd.action = UNIT_ACTION_ATTACK.to_string();
                         cmd.unit = *unit;
                         cmd.target_unit = *enemy_unit;
+                        set_muster_hex(&mut cmd, *muster);
+                    }
+                    UnitOrderAction::MusterAdd { x, y, name } => {
+                        cmd.action = UNIT_ACTION_MUSTER_ADD.to_string();
+                        set_muster_hex(&mut cmd, Some((*x, *y)));
+                        cmd.name = Some(name.clone());
+                    }
+                    UnitOrderAction::MusterRename { id, name } => {
+                        cmd.action = UNIT_ACTION_MUSTER_RENAME.to_string();
+                        cmd.muster_id = *id;
+                        cmd.name = Some(name.clone());
+                    }
+                    UnitOrderAction::MusterRemove { id } => {
+                        cmd.action = UNIT_ACTION_MUSTER_REMOVE.to_string();
+                        cmd.muster_id = *id;
+                    }
+                    UnitOrderAction::MusterDefault { id } => {
+                        cmd.action = UNIT_ACTION_MUSTER_DEFAULT.to_string();
+                        cmd.muster_id = id.unwrap_or(0);
                     }
                     UnitOrderAction::Recall { unit } => {
                         cmd.action = UNIT_ACTION_RECALL.to_string();
@@ -3778,10 +3823,27 @@ impl CommandEnvelope {
                         unit: cmd.unit,
                         target_band: cmd.band_id,
                         food_turns: cmd.count,
+                        muster: muster_hex(&cmd),
                     },
                     UNIT_ACTION_ATTACK => UnitOrderAction::Attack {
                         unit: cmd.unit,
                         enemy_unit: cmd.target_unit,
+                        muster: muster_hex(&cmd),
+                    },
+                    UNIT_ACTION_MUSTER_ADD => UnitOrderAction::MusterAdd {
+                        x: cmd.muster_x,
+                        y: cmd.muster_y,
+                        name: cmd.name.unwrap_or_default(),
+                    },
+                    UNIT_ACTION_MUSTER_RENAME => UnitOrderAction::MusterRename {
+                        id: cmd.muster_id,
+                        name: cmd.name.unwrap_or_default(),
+                    },
+                    UNIT_ACTION_MUSTER_REMOVE => {
+                        UnitOrderAction::MusterRemove { id: cmd.muster_id }
+                    }
+                    UNIT_ACTION_MUSTER_DEFAULT => UnitOrderAction::MusterDefault {
+                        id: (cmd.muster_id != 0).then_some(cmd.muster_id),
                     },
                     UNIT_ACTION_RECALL => UnitOrderAction::Recall { unit: cmd.unit },
                     UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
@@ -4767,6 +4829,20 @@ fn work_party_query_from_proto(
     })
 }
 
+/// Write a `muster=<x>,<y>` hex onto the wire message (`has_muster` says it is set, because hex
+/// `0,0` is a real tile).
+fn set_muster_hex(cmd: &mut pb::UnitOrderCommand, muster: Option<(u32, u32)>) {
+    cmd.has_muster = muster.is_some();
+    let (x, y) = muster.unwrap_or_default();
+    cmd.muster_x = x;
+    cmd.muster_y = y;
+}
+
+/// Read the `muster=<x>,<y>` hex off the wire message.
+fn muster_hex(cmd: &pb::UnitOrderCommand) -> Option<(u32, u32)> {
+    cmd.has_muster.then_some((cmd.muster_x, cmd.muster_y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5623,6 +5699,7 @@ mod tests {
                     unit: 4,
                     target_band: 12,
                     food_turns: Some(6),
+                    muster: Some((3, 0)),
                 },
             },
             CommandPayload::UnitOrder {
@@ -5630,7 +5707,43 @@ mod tests {
                 action: UnitOrderAction::Attack {
                     unit: 4,
                     enemy_unit: 17,
+                    muster: None,
                 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Attack {
+                    unit: 4,
+                    enemy_unit: 17,
+                    muster: Some((5, 6)),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::MusterAdd {
+                    x: 0,
+                    y: 7,
+                    name: "Ford camp".to_string(),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::MusterRename {
+                    id: 2,
+                    name: "North ford".to_string(),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::MusterRemove { id: 2 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::MusterDefault { id: Some(2) },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::MusterDefault { id: None },
             },
             CommandPayload::UnitOrder {
                 faction_id: 1,

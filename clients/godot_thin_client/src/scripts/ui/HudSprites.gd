@@ -78,6 +78,7 @@ const SPRITE_PATHS := {
 	"pursue": SPRITE_DIR + "pursue.png",
 	"march": SPRITE_DIR + "march.png",
 	"recall": SPRITE_DIR + "recall.png",
+	"muster": SPRITE_DIR + "muster.png",
 	"strike_hard": SPRITE_DIR + "strike_hard.png",
 	"wear_down": SPRITE_DIR + "wear_down.png",
 	"defend": SPRITE_DIR + "defend.png",

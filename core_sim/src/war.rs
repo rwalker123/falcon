@@ -294,10 +294,53 @@ pub fn send_recon_home(world: &mut World, entity: Entity) {
         .remove::<crate::components::BandTravel>();
 }
 
+/// **A muster group sets off once every member stands on its hex** (`army::muster`): all of them drop
+/// the muster the same turn and step toward the target in this turn's marches. A target army that is
+/// out of its people's sight then is headed for where it was last reported
+/// (`UnitMarch::by_report`); one in sight is chased as ever. A group of one sets off the turn after it
+/// arrives.
+fn release_musters(world: &mut World) {
+    let groups = crate::army::muster::groups(world.resource::<OrderOfBattle>());
+    if groups.is_empty() {
+        return;
+    }
+    let tiles = crate::army::muster::party_tiles(world);
+    for (hex, members) in groups {
+        if !members.iter().all(|unit| tiles.get(unit) == Some(&hex)) {
+            continue;
+        }
+        for unit in members {
+            let Some((faction, target)) = world
+                .resource::<OrderOfBattle>()
+                .units
+                .get(&unit)
+                .and_then(|u| u.march.as_ref().map(|march| (u.faction, march.target)))
+            else {
+                continue;
+            };
+            let in_sight = target.army_unit().is_some_and(|enemy| {
+                world
+                    .get_resource::<crate::army::sighting::SightedArmies>()
+                    .is_some_and(|set| set.get(faction, enemy).is_some())
+            });
+            if let Some(march) = world
+                .resource_mut::<OrderOfBattle>()
+                .units
+                .get_mut(&unit)
+                .and_then(|u| u.march.as_mut())
+            {
+                march.muster = None;
+                march.by_report = target.army_unit().is_some() && !in_sight;
+            }
+        }
+    }
+}
+
 /// **Advance every march one turn.** An exclusive system: it reads and writes the order of battle,
 /// the parties and their home bands together.
 pub fn advance_war(world: &mut World) {
     sync_order_of_battle_world(world);
+    release_musters(world);
     let battle = world.resource::<CombatConfigHandle>().get();
     let upkeep = world
         .resource::<ExpeditionConfigHandle>()
@@ -727,7 +770,6 @@ fn step_party(
     let cur = cur_tile
         .and_then(|t| world.get::<Tile>(t))
         .map(|t| t.position)?;
-    let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
     let mut step = None;
     let holding = world
         .resource::<OrderOfBattle>()
@@ -735,10 +777,58 @@ fn step_party(
         .get(&party.unit)
         .and_then(|unit| unit.march.as_ref())
         .is_some_and(|march| march.phase.is_holding());
-    let (halt, at_the_gates) = halt_at(war, &party.target);
+    let (mut halt, mut at_the_gates) = halt_at(war, &party.target);
     let tick = world.resource::<crate::resources::SimulationTick>().0;
+    // **Gathering**: the unit walks to its muster hex and waits there, never arriving at its target.
+    // **Heading for a report**: a mustered group sent at an army out of sight walks to where the
+    // army was last reported, and takes up the chase the turn it sees it again.
+    let (mustering, by_report) = world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&party.unit)
+        .and_then(|unit| unit.march.as_ref())
+        .map_or((None, false), |march| (march.muster, march.by_report));
+    let mut target_pos = target_pos;
+    if let Some(hex) = mustering {
+        target_pos = hex;
+        halt = 0;
+        at_the_gates = false;
+    } else if by_report {
+        let enemy = party.target.army_unit();
+        let reported = enemy.and_then(|enemy| {
+            let sighted = world.get_resource::<crate::army::sighting::SightedArmies>()?;
+            sighted
+                .get(party.faction, enemy)
+                .is_none()
+                .then(|| sighted.last_reported_tile(party.faction, enemy))
+        });
+        match reported {
+            // Out of sight: on to the last report, or hold where it stands when none is left.
+            Some(report) => target_pos = report.unwrap_or(cur),
+            // In sight again (or no army to follow): the ordinary chase.
+            None => {
+                if let Some(march) = world
+                    .resource_mut::<OrderOfBattle>()
+                    .units
+                    .get_mut(&party.unit)
+                    .and_then(|unit| unit.march.as_mut())
+                {
+                    march.by_report = false;
+                }
+            }
+        }
+    }
+    let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
     if holding {
         // Fighting at the camp, or waiting on the victory order: the party stays where it stands.
+    } else if mustering.is_some() && distance <= halt {
+        // Standing on the muster hex: wait for the rest of the group.
+        set_phase(
+            world,
+            party,
+            ExpeditionPhase::Outbound,
+            MarchPhase::Marching,
+        );
     } else if distance <= halt {
         if at_the_gates {
             // Standing at the gates: the battle opens once the standoff has run its turns.
@@ -784,7 +874,14 @@ fn step_party(
             }
         }
         let arrived = hex_distance_wrapped(next, target_pos, grid.width, grid.wrap) <= halt;
-        if arrived && at_the_gates {
+        if mustering.is_some() {
+            set_phase(
+                world,
+                party,
+                ExpeditionPhase::Outbound,
+                MarchPhase::Marching,
+            );
+        } else if arrived && at_the_gates {
             halt_at_gates(world, party, tick);
         } else if arrived {
             set_phase(

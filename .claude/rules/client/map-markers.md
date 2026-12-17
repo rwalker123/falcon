@@ -2,7 +2,7 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/{BandMarkerRenderer,SecondaryMarkerRenderer}.gd"
   - "clients/godot_thin_client/src/scripts/ui/{IconSprites,FoodIcons,SiteSprites,StageSprites}.gd"
-  - "clients/godot_thin_client/src/scripts/ui/{UnitSymbolRenderer,UnitSymbolStyle,NatoSymbolStyle,UnitSymbolIcons,CampStoryRenderer,PlatedMark}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{UnitSymbolRenderer,UnitSymbolStyle,NatoSymbolStyle,UnitSymbolIcons,CampStoryRenderer,MusterRenderer,PlatedMark}.gd"
 ---
 
 <!-- Extracted verbatim from lines 1553-1605 of clients/godot_thin_client/CLAUDE.md at blob 20553fb8f9b193b80338a8c06765d511b81b601e
@@ -419,6 +419,7 @@ glyph.)
 
 | Script | Purpose |
 |--------|---------|
+| `ui/MusterRenderer.gd` | The muster points as hex outlines just inside the hex edge in the player's colour (a second inner line on the default); a hover name via `names_at`. Fed by `MapView.set_muster_marks` |
 | `ui/PlatedMark.gd` | The one plated size mark (camp home-guard row and unit symbol marks): `plate_rect`, `draw_above`, `draw_shield`, `fill_pill`; a translucent dark plate with no border, hugging its text |
 | `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the deck or a lone symbol; one pass after the secondaries), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |

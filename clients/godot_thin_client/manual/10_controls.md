@@ -27,6 +27,7 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 |---|---|
 | R | Event dock |
 | B | Order of battle (full screen; Esc closes it) |
+| Muster points (button in the order of battle) | Name, star, rename and delete muster points; Esc closes the list |
 | V | Victory standings |
 | ` | Workbench (see **Modding**) |
 | I | Inspector (a developer panel) |
@@ -47,7 +48,7 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 
 ## The stage and Back
 
-Every screen you open (Crafting, Knowledge, the outfitting card, the attack picker, a battle) and every question the game asks shows in the same place in the middle of the map. A strip along its top lists what is open as tabs, with the one you are looking at lit in gold. **‹ Back** shows the tab to its left. On the leftmost tab it reads **✕ Close** for a screen you opened, and **‹ Not now** for a question, which puts it off unanswered. **Esc** does the same step.
+Every screen you open (Crafting, Knowledge, the outfitting card, a battle) and every question the game asks shows in the same place in the middle of the map. A strip along its top lists what is open as tabs, with the one you are looking at lit in gold. **‹ Back** shows the tab to its left. On the leftmost tab it reads **✕ Close** for a screen you opened, and **‹ Not now** for a question, which puts it off unanswered. **Esc** does the same step.
 
 While you pick a tile on the map, open panels step aside and come back when you're done.
 

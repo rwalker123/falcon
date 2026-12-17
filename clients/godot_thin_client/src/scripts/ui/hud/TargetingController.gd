@@ -85,6 +85,7 @@ const MOVE_COMMAND := "move"
 const BANNER_INSTRUCTIONS := {
 	HudArmyVocab.PICK_COMMAND_MARCH: HudArmyVocab.PICK_INSTRUCTIONS[HudArmyVocab.PICK_COMMAND_MARCH],
 	HudArmyVocab.PICK_COMMAND_RAID: HudArmyVocab.PICK_INSTRUCTIONS[HudArmyVocab.PICK_COMMAND_RAID],
+	HudMusterVocab.PICK_COMMAND: HudMusterVocab.PICK_INSTRUCTION,
 	MOVE_COMMAND: "click a destination tile",
 	VERB_PICK_COMMAND_SCOUT: "click a tile to scout toward",
 	VERB_PICK_COMMAND_TRADE: "click a band to trade with",

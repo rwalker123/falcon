@@ -142,7 +142,7 @@ const FLUSH_OFFSCREEN_PX := 4000.0
 var _measure: RichTextLabel = null
 var _subject_fit_last_height: float = NAN
 
-## The sighted-army card's `Attack`: the HUD opens the attack picker for this army.
+## The sighted-army card's `Attack`: the HUD opens the order of battle in attack mode for this army.
 signal army_attack_requested(enemy_unit: int)
 
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
@@ -228,7 +228,7 @@ func on_forecast_answered(subject: String) -> void:
     if shown == subject:
         render_subject_drawer()
 
-## **THE SIGHTED-ARMY CARD** -- read-only: the `EnemyArmyCard` scouting report, with `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open the attack picker;
+## **THE SIGHTED-ARMY CARD** -- read-only: the `EnemyArmyCard` scouting report, with `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open attack mode;
 ## this controller holds neither the order of battle nor the picker.
 func _render_army_drawer() -> void:
     if _occupant_detail == null:

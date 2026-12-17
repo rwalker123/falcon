@@ -57,7 +57,13 @@ const WHAT_ATTACK: &str = "attack";
 /// `UnitState::status` words of an away unit that may still be sent at an army (not fighting, not
 /// waiting on a victory order). An `assembling` unit is away (it stands in its own camp for its first
 /// turn) and is retargeted in place without restarting the assembly.
-const STATUSES_RETARGETABLE: [&str; 4] = ["assembling", "marching", "arrived", "returning"];
+const STATUSES_RETARGETABLE: [&str; 5] = [
+    "assembling",
+    "mustering",
+    "marching",
+    "arrived",
+    "returning",
+];
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
 
@@ -133,25 +139,72 @@ impl War {
     }
 
     /// The `unit_attack` bid for `unit` on its best sighted army, if there is one.
-    fn attack(&self, view: &SeatView, unit: &UnitState, odds: f32) -> Option<Proposal> {
+    ///
+    /// **Several camps, one gathering.** Every other home unit that would pick the same army joins
+    /// the bid, and when they stand in two or more different camps each order carries `muster=` the
+    /// tile of the camp nearest the army (`muster_tile`), so the units gather before they set off
+    /// and arrive together. One unit, or every unit from one camp, carries no muster.
+    fn attack(
+        &self,
+        view: &SeatView,
+        sendable: &[&UnitState],
+        unit: &UnitState,
+        odds: f32,
+    ) -> Option<Proposal> {
         let (enemy, gain, distance) = self.best_army(view, unit, odds)?;
-        Some(self.proposal(
+        let mut group = vec![unit];
+        if unit.status == STATUS_HOME {
+            group.extend(sendable.iter().copied().filter(|other| {
+                other.id != unit.id
+                    && other.status == STATUS_HOME
+                    && other.warriors > 0
+                    && self
+                        .best_army(view, other, odds)
+                        .is_some_and(|(best, _, _)| best.unit == enemy.unit)
+            }));
+        }
+        let muster = muster_tile(
+            view.grid(),
+            Tile::new(enemy.x, enemy.y),
+            &group
+                .iter()
+                .map(|u| Tile::new(u.x, u.y))
+                .collect::<Vec<_>>(),
+        );
+        let commands: Vec<CommandPayload> = group
+            .iter()
+            .map(|u| {
+                self.unit_order(UnitOrderAction::Attack {
+                    unit: u.id,
+                    enemy_unit: enemy.unit,
+                    muster: muster.map(|tile| (tile.x, tile.y)),
+                })
+            })
+            .collect();
+        let warriors: u32 = group.iter().map(|u| u.warriors).sum();
+        let mut proposal = self.proposal(
             WHAT_ATTACK,
             enemy.unit,
             unit.home_band,
-            self.unit_order(UnitOrderAction::Attack {
-                unit: unit.id,
-                enemy_unit: enemy.unit,
-            }),
+            commands[0].clone(),
             gain,
             format!(
-                "attack {} ({}, {} warriors, {distance} tiles out) with {} warriors",
+                "attack {} ({}, {} warriors, {distance} tiles out) with {} warriors{}",
                 enemy.unit_name,
                 enemy.people_name,
                 estimated_size(enemy),
-                unit.warriors
+                warriors,
+                muster.map_or(String::new(), |tile| format!(
+                    ", {} units mustering at {},{}",
+                    group.len(),
+                    tile.x,
+                    tile.y
+                ))
             ),
-        ))
+        );
+        proposal.cost = Cost::claimed(0, unit.home_band, &commands);
+        proposal.commands = commands;
+        Some(proposal)
     }
 
     /// Whether `unit` is chasing an army that is still in the sighted set: it keeps it.
@@ -264,6 +317,7 @@ impl War {
                         unit: unit.id,
                         target_band: target.band,
                         food_turns: None,
+                        muster: None,
                     }),
                     target.gain,
                     format!(
@@ -281,6 +335,20 @@ impl War {
             .then(a.distance.cmp(&b.distance))
             .then(a_id.cmp(&b_id))
     }
+}
+
+/// **Where a group of units from different camps gathers**: the tile of the camp nearest the
+/// target (ties to the lowest `(x, y)`), or `None` when every unit stands in one camp (or there is
+/// one unit), since there is nothing to gather.
+fn muster_tile(grid: crate::geometry::Grid, target: Tile, camps: &[Tile]) -> Option<Tile> {
+    let first = camps.first()?;
+    if camps.iter().all(|camp| camp == first) {
+        return None;
+    }
+    camps
+        .iter()
+        .min_by_key(|camp| (grid.distance(**camp, target), camp.x, camp.y))
+        .copied()
 }
 
 impl Specialist for War {
@@ -328,7 +396,7 @@ impl Specialist for War {
                         && u.battle == 0
                         && !Self::keeps_chase(view, u))
             })
-            .filter_map(|u| self.attack(view, u, army_odds?))
+            .filter_map(|u| self.attack(view, &sendable, u, army_odds?))
             .max_by(|a, b| a.score.total_cmp(&b.score));
         if !at_war {
             match goals.aim {
@@ -798,7 +866,8 @@ mod tests {
             UnitOrderAction::March {
                 unit: 2,
                 target_band: RIVAL_BAND,
-                food_turns: None
+                food_turns: None,
+                muster: None
             }
         ));
         // Holding the minimum but not the army the band wants: not marched, the levy is asked.
@@ -985,7 +1054,10 @@ mod tests {
     fn attack_of(proposals: &[Proposal]) -> Option<(u64, u64)> {
         proposals.iter().find_map(|p| match &p.commands[..] {
             [CommandPayload::UnitOrder {
-                action: UnitOrderAction::Attack { unit, enemy_unit },
+                action:
+                    UnitOrderAction::Attack {
+                        unit, enemy_unit, ..
+                    },
                 ..
             }] => Some((*unit, *enemy_unit)),
             _ => None,
@@ -1193,5 +1265,42 @@ mod tests {
             warband.modifiers.fight_odds < garrison.modifiers.fight_odds,
             "bold vs cautious"
         );
+    }
+
+    /// **Units from two camps muster at the camp nearest the army**; one camp, or one unit, carries
+    /// no muster.
+    #[test]
+    fn units_from_different_camps_muster_at_the_camp_nearest_the_army() {
+        let at = |id: u64, x: u32| {
+            let mut u = unit(id, KIND_SQUAD, 12, STATUS_HOME);
+            u.x = x;
+            u
+        };
+        let musters = |units: Vec<UnitState>| -> Vec<(u64, Option<(u32, u32)>)> {
+            propose(
+                &defend(wanted(0)),
+                &view_with_army(units, vec![sighted(77, 3, 3)]),
+            )
+            .iter()
+            .flat_map(|p| p.commands.iter())
+            .filter_map(|c| match c {
+                CommandPayload::UnitOrder {
+                    action: UnitOrderAction::Attack { unit, muster, .. },
+                    ..
+                } => Some((*unit, *muster)),
+                _ => None,
+            })
+            .collect()
+        };
+        // Camps at x=0 and x=2, the army at x=3: both gather at the nearer camp, (2, 0).
+        let two = musters(vec![at(1, 0), at(2, 2)]);
+        assert_eq!(two.len(), 2, "{two:?}");
+        assert!(two.iter().all(|(_, m)| *m == Some((2, 0))), "{two:?}");
+        // Two units in one camp: no muster.
+        let one_camp = musters(vec![at(1, 0), at(2, 0)]);
+        assert_eq!(one_camp.len(), 2, "{one_camp:?}");
+        assert!(one_camp.iter().all(|(_, m)| m.is_none()), "{one_camp:?}");
+        // A lone unit: no muster.
+        assert_eq!(musters(vec![at(1, 0)]), vec![(1, None)]);
     }
 }

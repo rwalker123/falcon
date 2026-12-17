@@ -6,7 +6,8 @@ use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
 use crate::dict::battles::{
-    army_learning_to_dict, army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
+    army_learning_to_dict, army_to_array, attack_walks_to_array, battles_to_array,
+    muster_points_to_array, muster_walks_to_array, occupations_to_array, sighted_to_array,
     station_walks_to_array,
 };
 use crate::dict::campaign::{
@@ -913,6 +914,17 @@ fn decode_delta_against(
     // The walks between a guard's member bands: its own whole-section replace (absent = unchanged).
     if let Some(rows) = delta.army().and_then(|s| s.stationWalks()) {
         frame.insert_changed("station_walks", &station_walks_to_array(rows));
+    }
+    // Each unit's walk to each army in sight: its own whole-section replace (absent = unchanged).
+    if let Some(rows) = delta.army().and_then(|s| s.attackWalks()) {
+        frame.insert_changed("attack_walks", &attack_walks_to_array(rows));
+    }
+    // The viewer's muster points and each unit's walk to each: whole-section replaces (absent = unchanged).
+    if let Some(rows) = delta.army().and_then(|s| s.musterPoints()) {
+        frame.insert_changed("muster_points", &muster_points_to_array(rows));
+    }
+    if let Some(rows) = delta.army().and_then(|s| s.musterWalks()) {
+        frame.insert_changed("muster_walks", &muster_walks_to_array(rows));
     }
     // What the viewer's people has learned of unit sizes: absent = unchanged.
     if let Some(learning) = delta.army().and_then(|s| s.learning()) {

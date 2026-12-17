@@ -23,6 +23,12 @@ signal unit_order_requested(payload: Dictionary)
 ## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
 
+## The muster points' outline model, `{points, visible}`: `HudLayer` relays it so `Main` can hand it to the map.
+signal muster_map_changed(model: Dictionary)
+
+## **THE MUSTER POINTS CLUSTER** (`MusterController`): the points, the send picker's choice and the manager list. The picker
+## shows in attack mode and the March on... chooser only, never in help mode.
+var _muster: MusterController = MusterController.new()
 var _host: Node = null
 var _stage: StageController = null
 ## The `CanvasLayer` the full view lives on: `HudLayer.ARMY_VIEW_LAYER_INDEX`.
@@ -63,17 +69,40 @@ var _pending_wants: Dictionary = {}
 var _band_slices: Dictionary = {}
 ## The snapshot's `army.station_walks` (`[{from_band, to_band, turns}]`): the turns a unit takes between two member bands.
 var _station_walks: Array = []
-## Help mode (`HudArmyVocab.HELP_*_KEY`): the camp and army a threat card's "Call for help →" opened the view for, `{}` = off.
+## **SEND MODES** (help and attack): the view opened to pick SEVERAL units for one errand. The two are exclusive and each is
+## `{}` when off. Help (`HudArmyVocab.HELP_*_KEY`): the camp and army a threat card's "Call for help →" opened the view for.
+## Attack: `{enemy}`, the sighted army an `Attack` button aimed the view at.
 var _help: Dictionary = {}
+var _attack: Dictionary = {}
+## The snapshot's `attack_walks` (`[{unit, enemy_unit, turns}]`): the server's estimate of the turns each unit needs to reach
+## each army in sight.
+var _attack_walks: Array = []
+## The pick set of a send mode, `{leaf id: true}`. It exists only while a mode is on and is emptied the moment one ends; the
+## selection (`_selected`) only focuses the detail column and never decides what is sent.
+var _send_picks: Dictionary = {}
+## The snapshot's `muster_points`: a whole-section replace.
+func update_muster_points(list: Variant) -> void:
+	_muster.update_points(list)
+
+## The snapshot's `muster_walks`: a whole-section replace.
+func update_muster_walks(list: Variant) -> void:
+	_muster.update_walks(list)
+
+func muster() -> MusterController:
+	return _muster
+
+## The snapshot's `attack_walks`: a whole-section replace.
+func update_attack_walks(list: Variant) -> void:
+	if not (list is Array) or list == _attack_walks:
+		return
+	_attack_walks = list
+	_render()
+
 ## The snapshot's `army_learning` (`{learned_word, next_word, battles_to_next, ...}`).
 var _learning: Dictionary = {}
 ## The armies of other peoples the viewer's people has sighted (`ArmySection.sighted`), a whole-section
-## replace, and the attack picker an army-sighted row's `Attack` button opens.
+## replace.
 var _sighted: Array = []
-var _picker: AttackPickerPanel = null
-var _picker_enemy: int = 0
-var _picker_near_unit: int = 0
-var _picker_near_band: int = 0
 ## The map pick's three seams, set by the HUD (`TargetingController`): arm `(mission, band, commit)`, ask whether
 ## one is armed `(mission) -> bool`, and take it down.
 var _pick_arm: Callable = Callable()
@@ -81,6 +110,9 @@ var _pick_armed: Callable = Callable()
 var _pick_disarm: Callable = Callable()
 
 func setup(host: Node, stage: StageController, view_host: Node = null) -> void:
+	_muster.changed.connect(_render)
+	_muster.command_requested.connect(_relay)
+	_muster.map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
 	_host = host
 	_stage = stage
 	_view_host = view_host if view_host != null else host
@@ -96,18 +128,15 @@ func refresh_targets() -> void:
 	if latest != _targets:
 		_render()
 
-## The sighted set: keep the attack picker honest (an army that left sight closes it, since the sim would refuse the
-## order).
+## The sighted set: keep attack mode honest (an army that left sight ends it, since the sim would refuse the order).
 func update_sighted(list: Variant) -> void:
 	if not (list is Array) or list == _sighted:
 		return
 	_sighted = list
+	if not _attack.is_empty() and _sighted_army(int(_attack["enemy"])).is_empty():
+		leave_send()
+		return
 	_render()
-	if _picker_open():
-		if _sighted_army(_picker_enemy).is_empty():
-			close_attack_picker()
-		else:
-			_render_picker()
 
 ## One army row per people on one hex (`ArmyTree.armies_on_tile`): the tile panel's rows and the map's re-click stops.
 func armies_at(x: int, y: int) -> Array:
@@ -140,74 +169,105 @@ func _sighted_army(unit_id: int) -> Dictionary:
 			return army
 	return {}
 
-# ---- the attack picker -------------------------------------------------------------------------------------
+# ---- attack mode -------------------------------------------------------------------------------------------
 
-## An army-sighted row's `Attack`: open the picker for `enemy_unit`, `near_unit` (else `near_band`'s home guard)
-## preselected.
-func open_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void:
+## **ATTACK MODE**: an army-sighted row's `Attack` opens the full view aimed at `enemy_unit`. The near unit (else the first
+## unit standing at `near_band` that can go) starts ticked, revealed and centred. Opening it ends help mode.
+func open_attack(enemy_unit: int, near_unit: int, near_band: int) -> void:
 	if _sighted_army(enemy_unit).is_empty():
 		return
-	_picker_enemy = enemy_unit
-	_picker_near_unit = near_unit
-	_picker_near_band = near_band
-	_render_picker()
-
-func close_attack_picker() -> void:
-	# A picker held on the stage leaves through it, which runs this again as its closer.
-	if _stage.is_open(HudStageVocab.ID_ATTACK_PICKER):
-		_stage.close(HudStageVocab.ID_ATTACK_PICKER)
-		return
-	_picker_enemy = 0
-	if _picker != null and is_instance_valid(_picker):
-		_picker.dismiss()
-
-func attack_picker() -> AttackPickerPanel:
-	return _picker
-
-func _picker_open() -> bool:
-	return _picker_enemy != 0 and _picker != null and is_instance_valid(_picker) and _picker.is_open()
-
-func _render_picker() -> void:
-	if _picker_enemy == 0:
-		return
-	if _picker == null or not is_instance_valid(_picker):
-		_picker = AttackPickerPanel.new()
-		_picker.centre_vertically = true
-		_host.add_child(_picker)
-		_picker.closed.connect(close_attack_picker)
-		_picker.attack_confirmed.connect(_on_attack_confirmed)
-	# A re-render of a held picker (a sighted update) refreshes it where it is; it does not bring it forward.
-	if not _stage.is_open(HudStageVocab.ID_ATTACK_PICKER):
-		_stage.show_work(HudStageVocab.ID_ATTACK_PICKER, _picker, HudStageVocab.TITLE_ATTACK_PICKER, close_attack_picker)
-	var candidates := ArmyTree.attack_candidates(_units)
-	var pre := _picker_near_unit
-	var ids: Array = candidates.map(func(u: Dictionary) -> int: return int(u.get(HudArmyVocab.UNIT_ID_KEY, 0)))
-	if not ids.has(pre):
-		pre = HudArmyVocab.NO_UNIT
-		for squad_variant in ArmyTree.squads_of_band(_units, _picker_near_band):
-			if ids.has(ArmyTree.id_of(squad_variant)):
-				pre = ArmyTree.id_of(squad_variant)
+	_help = {}
+	_attack = {"enemy": enemy_unit}
+	_send_picks = {}
+	_muster.preselect_default()
+	var focus := HudArmyVocab.NO_UNIT
+	var ctx := _send_context()
+	# Unit id 0 is the NO_UNIT sentinel, and `squads_under(units, 0)` walks from the root: the WHOLE army. Ask only
+	# for a real near unit, else nothing is ticked on its account.
+	var near: Array = []
+	if near_unit != HudArmyVocab.NO_UNIT:
+		near = ArmySendPick.pickable_leaves(_units, near_unit, ctx)
+	if not near.is_empty():
+		focus = near_unit
+	elif near_unit != HudArmyVocab.NO_UNIT or near_band != HudConst.NO_BAND_ID:
+		for squad_variant in ArmyTree.squads_of_band(_units, near_band):
+			var squad_id := ArmyTree.id_of(squad_variant)
+			near = ArmySendPick.pickable_leaves(_units, squad_id, ctx)
+			if not near.is_empty():
+				focus = squad_id
 				break
-	var army := _sighted_army(_picker_enemy)
-	var heading := HudArmyVocab.ATTACK_HEADING_UNKNOWN
-	if not army.is_empty():
-		heading = HudArmyVocab.ATTACK_HEADING_FORMAT % [String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
-			HudArmyVocab.sighted_count_text(army)]
-	_picker.render({
-		AttackPickerPanel.PAYLOAD_ENEMY: _picker_enemy,
-		AttackPickerPanel.PAYLOAD_HEADING: heading,
-		AttackPickerPanel.PAYLOAD_CANDIDATES: candidates,
-		AttackPickerPanel.PAYLOAD_PRESELECTED: pre,
-	})
+	for id in near:
+		_send_picks[int(id)] = true
+	open_view(focus)
 
-func _on_attack_confirmed(unit_id: int, enemy_unit: int) -> void:
-	if unit_id == HudArmyVocab.NO_UNIT or enemy_unit == 0:
+func attack() -> Dictionary:
+	return _attack
+
+func send_picks() -> Dictionary:
+	return _send_picks
+
+func attack_walks() -> Array:
+	return _attack_walks
+
+## Whether a send mode (attack or help) is on.
+func in_send_mode() -> bool:
+	return not _attack.is_empty() or not _help.is_empty()
+
+## Ends whichever send mode is on and drops its picks; the view stays open.
+func leave_send() -> void:
+	_help = {}
+	_attack = {}
+	_send_picks = {}
+	_render()
+
+## A press on a box in a send mode: tick (or untick) every leaf under it that can go, and focus the box for the detail
+## column. A box with nothing that can go only focuses (the chart routes that to `select_unit`).
+func toggle_send(unit_id: int) -> void:
+	if not in_send_mode() or not ArmyTree.index(_units).has(unit_id):
 		return
-	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK, HudArmyVocab.PAYLOAD_UNIT: unit_id,
-		HudArmyVocab.PAYLOAD_ENEMY: enemy_unit})
-	close_attack_picker()
+	_send_picks = ArmySendPick.toggled(_send_picks, ArmySendPick.pickable_leaves(_units, unit_id, _send_context()))
+	_selected = unit_id
+	_chooser = {}
+	_reset_detail_state()
+	_render()
+
+## The bar's button. Attack: one `unit_attack` per ticked leaf, then the mode ends (the units now read Chasing). Help: one
+## `unit_station` per ticked leaf, the mode stays and the picks are spent.
+func confirm_send() -> void:
+	if _send_picks.is_empty():
+		return
+	if not _attack.is_empty():
+		var enemy := int(_attack["enemy"])
+		for id in _send_picks:
+			var order := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK, HudArmyVocab.PAYLOAD_UNIT: int(id),
+				HudArmyVocab.PAYLOAD_ENEMY: enemy}
+			order.merge(_muster.payload_for())
+			_relay(order)
+		leave_send()
+		return
+	var band := int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0))
+	for id in _send_picks:
+		_send_station(int(id), band)
+	_send_picks = {}
+	_render()
+
+## The mode's context over the live fields (`ArmySendPick.context_of` of the send part of the model).
+func _send_context() -> Dictionary:
+	return ArmySendPick.context_of(_send_fields())
+
+func _send_fields() -> Dictionary:
+	return {"attack": _attack, "attack_walks": _attack_walks, "attack_target": _sighted_army(int(_attack.get("enemy", 0))),
+		"send_picks": _send_picks, "help": _help, "bands": _slices_now(), "station_walks": _station_walks}
+
+## Picks that stopped being a unit that can go (a snapshot moved it, or it already answered) are dropped.
+func _settle_send() -> void:
+	if not in_send_mode():
+		_send_picks = {}
+		return
+	_send_picks = ArmySendPick.settled(_units, _send_picks, _send_context())
 
 func set_pick_hooks(arm: Callable, armed: Callable, disarm: Callable) -> void:
+	_muster.set_pick_hooks(arm, armed, _origin_band)
 	_pick_arm = arm
 	_pick_armed = armed
 	_pick_disarm = disarm
@@ -215,7 +275,7 @@ func set_pick_hooks(arm: Callable, armed: Callable, disarm: Callable) -> void:
 ## The pick was armed or taken down (a click, Esc, another verb): the view steps aside while it is armed, since the
 ## target is a click on the MAP, and comes back with the chooser when it is not.
 func refresh_pick_state() -> void:
-	if not _chooser.is_empty():
+	if not _chooser.is_empty() or is_open():
 		_render()
 
 func _pick_is_armed() -> bool:
@@ -268,6 +328,7 @@ func update_army(list: Variant) -> void:
 	if list == _units:
 		return
 	_units = list
+	_muster.update_units(_units)
 	_settle_pending_wants()
 	_settle_view()
 	_render()
@@ -316,6 +377,7 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	var was_open := is_open()
 	_ensure_view()
 	_view_open = true
+	_muster.set_view_open(true)
 	if not was_open:
 		_folds = ArmyReport.default_folds(_units, ArmyReport.leaf_capacity(_chart_width()))
 		_problem_index = -1
@@ -343,26 +405,17 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 		_selected = _first_army()
 	_render()
 
-## **HELP MODE**: the view opened for one camp under threat. The chart is the usual one; the banner names the camp and
-## the army, and the selected unit's detail says when it would stand there. `request` is `CampStoryController.help_requested`'s.
+## **HELP MODE**: the view opened for one camp under threat. The chart is the usual one with a tick on every box that can
+## go; the send bar names the camp, tallies the ticked units and says when they would stand there. `request` is
+## `CampStoryController.help_requested`'s.
 func open_help(request: Dictionary) -> void:
+	_attack = {}
+	_send_picks = {}
 	_help = request.duplicate()
 	open_view()
 
-func leave_help() -> void:
-	_help = {}
-	_render()
-
 func help() -> Dictionary:
 	return _help
-
-## The one-press Station at <camp>: the same `unit_station` the Station… chooser sends.
-func _on_help_station() -> void:
-	if _help.is_empty() or not bool(ArmyStation.help_line(_units, _selected, int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0)),
-			_slices_now(), _station_walks, int(_help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))["can_station"]):
-		return
-	_send_station(_selected, int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0)))
-	_render()
 
 func _send_station(unit_id: int, band_id: int) -> void:
 	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_STATION, HudArmyVocab.PAYLOAD_UNIT: unit_id,
@@ -386,12 +439,19 @@ func escape() -> void:
 		_cancel_rename()
 	elif not _chooser.is_empty():
 		_close_chooser()
+	elif _muster.escape():
+		return
+	elif in_send_mode():
+		leave_send()
 	else:
 		close()
 
 func close() -> void:
 	_view_open = false
+	_muster.set_view_open(false)
 	_help = {}
+	_attack = {}
+	_send_picks = {}
 	_pending_wants.clear()
 	_chooser = {}
 	_reset_detail_state()
@@ -436,10 +496,11 @@ func chooser() -> Dictionary:
 
 func reset_world_state() -> void:
 	_sighted = []
-	close_attack_picker()
 	close()
 	_units = []
+	_muster.reset_world_state()
 	_station_walks = []
+	_attack_walks = []
 	_selected = HudArmyVocab.NO_UNIT
 	_tab = HudArmyVocab.TAB_ORDERS
 	_folds = {}
@@ -472,10 +533,22 @@ func _ensure_view() -> void:
 	_view.chooser_cancelled.connect(_close_chooser)
 	_view.station_requested.connect(_open_station_chooser)
 	_view.station_band_picked.connect(_on_station_pick)
-	_view.help_station_requested.connect(_on_help_station)
-	_view.help_left.connect(leave_help)
+	_view.send_toggled.connect(toggle_send)
+	_view.send_confirmed.connect(confirm_send)
+	_view.send_left.connect(leave_send)
+	_view.muster_toggled.connect(_muster.toggle_manager)
+	_view.muster_picked.connect(_muster.choose)
+	_view.muster_default_requested.connect(_muster.set_default)
+	_view.muster_rename_started.connect(_muster.start_rename)
+	_view.muster_rename_saved.connect(_muster.save_rename)
+	_view.muster_draft_edited.connect(_muster.draft_edited)
+	_view.muster_rename_cancelled.connect(_muster.cancel_rename)
+	_view.muster_remove_requested.connect(_muster.remove)
+	_view.muster_new_requested.connect(_muster.begin_new)
+	_view.muster_add_saved.connect(_muster.save_add)
+	_view.muster_add_cancelled.connect(_muster.cancel_add)
 	_view_host.add_child(_view)
-	# The first child of its layer: the attack picker (added to the same layer) must stay above it.
+	# The first child of its layer, so anything else added to the same layer stays above it.
 	_view_host.move_child(_view, 0)
 
 ## The width the chart has at 100% -- the viewport less the view's margins and the detail column -- so the folds a view
@@ -600,6 +673,8 @@ func _open_chooser(mode: String) -> void:
 		if OrderOfBattleRoot.squad_can_act(squad, mode):
 			picked[ArmyTree.id_of(squad)] = true
 	_chooser = {"mode": mode, "picked": picked, "food": ""}
+	if mode == HudArmyVocab.CHOOSER_MODE_MARCH:
+		_muster.preselect_default()
 	_reset_detail_state()
 	_render()
 
@@ -668,13 +743,16 @@ func _commit_march(target: Dictionary) -> String:
 	var food := int(food_text) if food_text.is_valid_int() else 0
 	for id in _chooser.get("picked", {}):
 		if found.has("army"):
-			_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK, HudArmyVocab.PAYLOAD_UNIT: int(id),
-				HudArmyVocab.PAYLOAD_ENEMY: int(found["army"])})
+			var attack := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK, HudArmyVocab.PAYLOAD_UNIT: int(id),
+				HudArmyVocab.PAYLOAD_ENEMY: int(found["army"])}
+			attack.merge(_muster.payload_for())
+			_relay(attack)
 		else:
 			var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_MARCH, HudArmyVocab.PAYLOAD_UNIT: int(id),
 				HudArmyVocab.PAYLOAD_TARGET: int(found["band"])}
 			if food > 0:
 				payload[HudArmyVocab.PAYLOAD_FOOD] = food
+			payload.merge(_muster.payload_for())
 			_relay(payload)
 	_chooser = {}
 	_render()
@@ -723,12 +801,14 @@ func _render() -> void:
 		_panel.render({"units": _units, "learning": _learning, "item_names": _item_names, "bands": _band_slices})
 	if not is_open():
 		return
+	_settle_send()
 	_view.render(_model())
 	if _centre_request != HudArmyVocab.NO_UNIT:
 		_view.chart().request_centre(_centre_request)
 		_centre_request = HudArmyVocab.NO_UNIT
 	# The march's target is a click on the MAP, so the view steps aside while the pick is armed.
-	_view.visible = not (not _chooser.is_empty() and _pick_is_armed())
+	_view.visible = not (not _chooser.is_empty() and _pick_is_armed()) and not _muster.is_picking()
+	_view.focus_muster_field()
 
 func _turn_now() -> int:
 	return int(_turn_provider.call()) if _turn_provider.is_valid() else 0
@@ -764,11 +844,14 @@ func _model() -> Dictionary:
 	var chooser := _chooser.duplicate()
 	if not chooser.is_empty():
 		chooser["armed"] = _pick_is_armed()
+		chooser["muster"] = _muster.model()
 	return {
 		"bands": _band_slices, "station_walks": _station_walks, "units": _shown_units(), "folds": _folds, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "chooser": chooser, "learning": _learning, "problem_index": _problem_index,
 		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
-		"help": _help,
+		"help": _help, "attack": _attack, "attack_walks": _attack_walks,
+		"attack_target": _sighted_army(int(_attack.get("enemy", 0))), "send_picks": _send_picks,
+		"muster": _muster.model(),
 	}
 
 ## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,

@@ -1283,6 +1283,8 @@ var _secondary_markers: SecondaryMarkerRenderer = null
 # NATO-style unit symbols (owned by UnitSymbolRenderer — see ui/UnitSymbolRenderer.gd)
 var _unit_symbols: UnitSymbolRenderer = null
 var _camp_story_marks: CampStoryRenderer = null
+## The muster points' hex outlines (`MusterRenderer`), shown while the order of battle is open or a unit gathers.
+var _muster_marks: MusterRenderer = null
 # Selected-band / selected-herd overlays — range borders, worked-source highlights, the dashed-amber
 # pending overlay, the travel destination, the graze-range + pen-footprint rings, and the deferred
 # yield-label batch (owned by BandOverlayRenderer — see ui/BandOverlayRenderer.gd).
@@ -1428,6 +1430,7 @@ func _ready() -> void:
 	_secondary_markers = SecondaryMarkerRenderer.new(self)
 	_unit_symbols = UnitSymbolRenderer.new(self)
 	_camp_story_marks = CampStoryRenderer.new(self)
+	_muster_marks = MusterRenderer.new(self)
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
@@ -2322,6 +2325,7 @@ func _draw() -> void:
 	# Every held BATTLE is drawn into its hex here, under the band tokens and the markers: swords behind the token, its label and
 	# the corner icons, a double line just inside the hex edge. It takes no slot.
 	_camp_story_marks.draw_battlefields(radius, origin)
+	_muster_marks.draw_marks(radius, origin)
 
 	# Selected + hovered hex outlines: the TOPMOST tile border, drawn after every per-tile overlay
 	# border above — each of those stamps an outline on EVERY tile of its disk, so a selection drawn
@@ -2732,6 +2736,8 @@ func reset_world_state() -> void:
 		_unit_symbols.reset()
 	if _camp_story_marks != null:
 		_camp_story_marks.reset()
+	if _muster_marks != null:
+		_muster_marks.reset()
 	_band_overlays.reset_world_state()
 	# The bar describes a band of the world we are leaving; its model is rebuilt from the next frame's
 	# selection, and until then it must not stand over the new map.
@@ -3192,6 +3198,15 @@ func set_camp_story(story: Dictionary) -> void:
 	if _camp_story_marks != null:
 		_camp_story_marks.set_story(story)
 	queue_redraw()
+
+## The muster points' outlines (`MusterController.map_changed`, relayed by `Main`): `{points, visible}`.
+func set_muster_marks(model: Dictionary) -> void:
+	if _muster_marks != null:
+		_muster_marks.set_model(model)
+	queue_redraw()
+
+func muster_marks() -> MusterRenderer:
+	return _muster_marks
 
 func camp_story_marks() -> CampStoryRenderer:
 	return _camp_story_marks
@@ -4105,6 +4120,7 @@ func _tile_info_at(col: int, row: int) -> Dictionary:
 	info["herds"] = herds_here
 	# Remembered (ghost) bands last seen on this hex — the HUD tooltip names them.
 	info["remembered_bands"] = _remembered_on_tile(col, row)
+	info["muster_names"] = _muster_marks.names_at(col, row) if _muster_marks != null else []
 	info["unit_count"] = units_here.size()
 	info["herd_count"] = herds_here.size()
 	var harvest_here: Variant = harvest_sites.get(Vector2i(col, row), null)

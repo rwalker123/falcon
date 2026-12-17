@@ -54,6 +54,47 @@ static func where_of(units: Array, id: int, bands: Dictionary) -> Dictionary:
 		return {"text": HudArmyVocab.WHERE_AT_FORMAT % band_label(bands, dests[0]), "walking": false, "dests": dests}
 	return {"text": HudArmyVocab.WHERE_BANDS_FORMAT % dests.size(), "walking": false, "dests": dests}
 
+## The bands the leaves under `id` end at (a walking leaf counts at its destination), in leaf order.
+static func destinations(units: Array, id: int) -> Array:
+	var dests: Array = []
+	for leaf in leaves(units, id):
+		var dest := destination(leaf)
+		if not dests.has(dest):
+			dests.append(dest)
+	return dests
+
+## `{kind, tip}`, the one small mark after a box's name (issue #987 follow-up). `KIND_WALKING` only on a unit that ITSELF walks
+## (a soldier-holding leaf with `walk_turns_left > 0`, `Walking to <band> · <turns>`), never on a container above it. Else
+## `KIND_STATION` when a leaf under it (itself, for a Squad) is stationed, not walking, at a band other than its OWN home
+## camp (`home_band`, the camp that raised it; only Squads carry one, a leaf without `has_home_band` never counts). A
+## container shows it when ANY leaf under it is stationed away that way. The tip names the AWAY bands: `Stationed at <band>`
+## for one, `Stationed at <n> bands` for several. No place name is drawn on the box; the tip carries it.
+const KIND_NONE := ""
+const KIND_STATION := "station"
+const KIND_WALKING := "walking"
+
+static func mark_of(units: Array, id: int, bands: Dictionary) -> Dictionary:
+	var none := {"kind": KIND_NONE, "tip": ""}
+	var by_id := ArmyTree.index(units)
+	var unit: Dictionary = by_id.get(id, {})
+	if unit.is_empty():
+		return none
+	if bool(unit.get(HudArmyVocab.UNIT_HAS_STATION_KEY, false)) and is_walking(unit):
+		return {"kind": KIND_WALKING, "tip": HudArmyVocab.STATION_WALKING_SHORT_FORMAT % [
+			band_label(bands, destination(unit)), turns_text(int(unit.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))]}
+	var away: Array = []
+	for leaf in leaves(units, id):
+		if is_walking(leaf) or not bool(leaf.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)):
+			continue
+		var at := int(leaf.get(HudArmyVocab.UNIT_STATION_BAND_KEY, 0))
+		if at != int(leaf.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) and not away.has(at):
+			away.append(at)
+	if away.is_empty():
+		return none
+	var tip := HudArmyVocab.MARK_STATIONED_AT_FORMAT % band_label(bands, int(away[0])) if away.size() == 1 \
+		else HudArmyVocab.MARK_STATIONED_BANDS_FORMAT % away.size()
+	return {"kind": KIND_STATION, "tip": tip}
+
 ## The detail row's value: the single band, or `<n> bands`.
 static func detail_where(units: Array, id: int, bands: Dictionary) -> String:
 	var where := where_of(units, id, bands)
@@ -211,34 +252,6 @@ static func help_badge(units: Array, unit_id: int, band_id: int, bands: Dictiona
 	out["text"] = str(int(arrivals["max"]))
 	out["before"] = bool(arrivals["before"])
 	out["tip"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
-		% [camp, turns_text(int(arrivals["max"]))]
-	return out
-
-## **HELP MODE'S ANSWER** for the unit `unit_id` and the camp `band_id`: `{text, can_station, answered, turns, before, range}`.
-## `text` is the button's tooltip. Nothing selected, a unit that cannot go or a camp outside the guard's tribe cannot
-## (`can_station` false, `text` says why). When every leaf stands at or walks to the camp it is `answered`. Else `turns` is the
-## slowest leaf, `before` per `help_arrivals`, and `range` the line under the button.
-static func help_line(units: Array, unit_id: int, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
-	var camp := band_label(bands, band_id) if bands.has(band_id) else HudArmyVocab.HELP_CAMP_FALLBACK
-	var unit: Dictionary = ArmyTree.index(units).get(unit_id, {})
-	var out := {"text": "", "can_station": false, "answered": false, "turns": 0, "before": false, "range": ""}
-	if unit.is_empty():
-		out["text"] = HudArmyVocab.HELP_PICK_TOOLTIP
-		return out
-	if not can_reach(units, unit, band_id, bands):
-		out["text"] = HudArmyVocab.HELP_NOT_MEMBER_FORMAT % camp
-		return out
-	var arrivals := help_arrivals(units, [unit_id], band_id, bands, walks, army_turns)
-	if bool(arrivals["answered"]):
-		var walking := leaves(units, unit_id).any(func(leaf: Dictionary) -> bool: return is_walking(leaf))
-		out["answered"] = true
-		out["text"] = (HudArmyVocab.HELP_WALKING_FORMAT if walking else HudArmyVocab.HELP_STANDS_FORMAT) % camp
-		return out
-	out["can_station"] = true
-	out["turns"] = int(arrivals["max"])
-	out["before"] = bool(arrivals["before"])
-	out["range"] = range_text(arrivals)
-	out["text"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
 		% [camp, turns_text(int(arrivals["max"]))]
 	return out
 

@@ -70,9 +70,8 @@ func run(harness) -> void:
 	if attack != null:
 		attack.pressed.emit()
 		await h._settle()
-		var picker: AttackPickerPanel = oob.attack_picker()
-		h._assert_hud("unit hex: Attack opens the attack picker", picker != null and picker.visible)
-		oob.close_attack_picker()
+		h._assert_hud("unit hex: Attack opens the order of battle in attack mode", oob.is_open() and not oob.attack().is_empty())
+		oob.close()
 	# A last-seen army: the card says how long ago, and offers no Attack.
 	h._hud.show_tile_selection(_tile(GHOST_TILE))
 	await h._settle()

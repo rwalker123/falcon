@@ -258,6 +258,12 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("has_station", unit.hasStation());
         let _ = dict.insert("walking_to", unit.walkingTo() as i64);
         let _ = dict.insert("walk_turns_left", i64::from(unit.walkTurnsLeft()));
+        // The muster hex the unit gathers at (`has_muster`; hex 0,0 is real) and its group's count there.
+        let _ = dict.insert("has_muster", unit.hasMuster());
+        let _ = dict.insert("muster_x", i64::from(unit.musterX()));
+        let _ = dict.insert("muster_y", i64::from(unit.musterY()));
+        let _ = dict.insert("muster_in", i64::from(unit.musterIn()));
+        let _ = dict.insert("muster_of", i64::from(unit.musterOf()));
         array.push(&dict.to_variant());
     }
     array
@@ -406,6 +412,55 @@ pub(crate) fn station_walks_to_array(
         let mut dict = VarDictionary::new();
         let _ = dict.insert("from_band", row.fromBand() as i64);
         let _ = dict.insert("to_band", row.toBand() as i64);
+        let _ = dict.insert("turns", i64::from(row.turns()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{unit, enemy_unit, turns}]` -- the turns each of the viewer's units takes to reach each army in
+/// sight now (an estimate: the army moves).
+pub(crate) fn attack_walks_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::AttackWalkState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("unit", row.unit() as i64);
+        let _ = dict.insert("enemy_unit", row.enemyUnit() as i64);
+        let _ = dict.insert("turns", i64::from(row.turns()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{id, name, x, y, is_default}]` -- the viewer's muster points.
+pub(crate) fn muster_points_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::MusterPointState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("id", i64::from(row.id()));
+        let _ = dict.insert("name", row.name().unwrap_or_default());
+        let _ = dict.insert("x", i64::from(row.x()));
+        let _ = dict.insert("y", i64::from(row.y()));
+        let _ = dict.insert("is_default", row.isDefault());
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{unit, point, turns}]` -- the turns each of the viewer's units takes to reach each of its muster
+/// points.
+pub(crate) fn muster_walks_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::MusterWalkState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("unit", row.unit() as i64);
+        let _ = dict.insert("point", i64::from(row.point()));
         let _ = dict.insert("turns", i64::from(row.turns()));
         array.push(&dict.to_variant());
     }

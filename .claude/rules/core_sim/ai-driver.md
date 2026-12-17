@@ -1212,6 +1212,12 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
   1))`. One attack a turn (the best unit/army pair); a Squad at home that also has a band to march on
   gets the higher-scoring of the march and the attack. An army at the gates is answered the same way,
   by a home Squad; there is no sally.
+- **Several camps muster.** The attack bid takes every other home unit that would pick the same army, so a
+  war can start from two camps at once. When the group stands in two or more different camps each
+  `unit_attack` carries `muster=` the tile of the camp nearest the army (`muster_tile`; ties to the lowest
+  `(x, y)`) and the units gather before they set off; one unit, or every unit from one camp, carries none.
+  A unit with status `mustering` is retargetable like a marching one. The bench seat (`forager`) never
+  raids, so the ratchet does not move on this.
 - **A target is one shared reading** (`Targeting` in `targeting.rs`, called by `War` and by the rules
   orchestrator so they cannot disagree): a foreign non-expedition band the seat's people has **met**
   (`Targeting::met`, the sim's `dealings::check_destination` rule off the frame: its tile is `Active` in

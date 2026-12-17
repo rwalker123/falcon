@@ -25,6 +25,20 @@ pub fn station_walk_turns(
     crate::work_party::walk_turns(distance, tiles_per_turn)
 }
 
+/// **The walk from a unit's tile to a sighted army's tile, in turns**: `station_walk_turns` at the
+/// band walking pace. The one function the wire's `attackWalks` table (and any later reader of "how
+/// long to reach that army") asks. **An estimate: the army moves**, so the real chase can run longer
+/// or shorter; `0` means the unit stands on the army's hex.
+pub fn attack_walk_turns(
+    unit_at: UVec2,
+    army_at: UVec2,
+    grid_width: u32,
+    wrap: bool,
+    tiles_per_turn: u32,
+) -> u32 {
+    station_walk_turns(unit_at, army_at, grid_width, wrap, tiles_per_turn)
+}
+
 /// **What a sync reads to time a walk**: the turn, where each band's camp stands and the map and
 /// pace the distance is measured on.
 #[derive(Debug, Clone, Default)]
@@ -232,5 +246,17 @@ mod tests {
             .walk_position(&walk())
             .unwrap();
         assert_eq!(at, UVec2::new(10, 11));
+    }
+
+    #[test]
+    fn an_attack_walk_is_the_hex_distance_over_the_pace_rounded_up() {
+        let from = UVec2::new(10, 10);
+        let there = UVec2::new(10 + DISTANCE, 10);
+        assert_eq!(
+            attack_walk_turns(from, there, GRID_WIDTH, false, PACE),
+            DISTANCE
+        );
+        assert_eq!(attack_walk_turns(from, there, GRID_WIDTH, false, 2), 2);
+        assert_eq!(attack_walk_turns(from, from, GRID_WIDTH, false, PACE), 0);
     }
 }

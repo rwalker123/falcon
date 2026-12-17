@@ -52,9 +52,10 @@ static func _label(text: String, ink: Color, font_size: int) -> Label:
 ## The chooser: a title, one checkbox row per army / unit / Squad, then (marching) the food and the button that arms
 ## the map pick, or (recalling) the go button, and cancel. **THE TARGET IS PICKED ON THE MAP**, not from a list: the
 ## pick button arms the verb pick and the click on a band or an army commits. `model`: `{mode, picked, food, armed}`.
-## Callables: `on_toggle(ids, on)`, `on_pick`, `on_food(text)`, `on_go`, `on_cancel`.
+## Callables: `on_toggle(ids, on)`, `on_pick`, `on_food(text)`, `on_go`, `on_cancel`, and `on_muster(point_id)` for the muster
+## picker a MARCH carries (`model["muster"]`, `MusterController.model`); a recall has none.
 static func build_chooser(units: Array, model: Dictionary, on_toggle: Callable, on_pick: Callable,
-		on_food: Callable, on_go: Callable, on_cancel: Callable) -> VBoxContainer:
+		on_food: Callable, on_go: Callable, on_cancel: Callable, on_muster: Callable = Callable()) -> VBoxContainer:
 	var mode := String(model.get("mode", HudArmyVocab.CHOOSER_MODE_MARCH))
 	var picked: Dictionary = model.get("picked", {})
 	var marching := mode == HudArmyVocab.CHOOSER_MODE_MARCH
@@ -81,6 +82,8 @@ static func build_chooser(units: Array, model: Dictionary, on_toggle: Callable, 
 	buttons.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	if marching:
 		column.add_child(_build_food_row(model, on_food))
+		if on_muster.is_valid():
+			_add_muster(column, model, picked, on_muster)
 		var pick := Button.new()
 		pick.name = "ChooserPick"
 		var armed := bool(model.get("armed", false))
@@ -128,3 +131,18 @@ static func _build_food_row(model: Dictionary, on_food: Callable) -> Control:
 	food_row.add_child(food)
 	return food_row
 
+
+## The muster picker under the food row, and (with a point chosen) when the ticked Squads will all stand there.
+static func _add_muster(column: VBoxContainer, model: Dictionary, picked: Dictionary, on_muster: Callable) -> void:
+	var muster: Dictionary = model.get("muster", {})
+	column.add_child(MusterManager.picker(muster, on_muster))
+	var point := MusterBook.point_of(muster.get("points", []), int(muster.get("choice", HudMusterVocab.NO_POINT)))
+	if point.is_empty() or picked.is_empty():
+		return
+	var line := MusterBook.arrival_text(String(point.get(HudMusterVocab.POINT_NAME_KEY, "")), MusterBook.all_there_turns(
+		muster.get("walks", []), picked.keys(), int(point.get(HudMusterVocab.POINT_ID_KEY, HudMusterVocab.NO_POINT))))
+	if line == "":
+		return
+	var label := _label(line, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	label.name = HudMusterVocab.ARRIVE_LINE_NAME
+	column.add_child(label)

@@ -4079,3 +4079,13 @@ top-docked `EventDockPanel` publishing its overlay inset; the banner's top is as
 `assembling_sighted_army`. The pick is armed through `BandPanelController._arm_war_party_pick` and committed by
 `notify_targeting_click`; the sent lines are asserted by equality. The hint's absence from the feed is asserted off the
 HUD's `system_note_requested`. `command_guard` records the two `war_party` spellings through the real server parser.
+
+## `chapters/attack_mode.gd` — the send modes' multi-select (#987)
+
+Drives attack mode through `Hud.show_attack_mode` against a two-level guard with six leaves (one marching, one in a
+fight, so one cannot go), a sighted army of 9–15 and `attack_walks` rows, and clicks boxes through the chart's own hit
+test (`ArmyChart._click` at a box's `box_screen_rect`). Frames: `oob_attack_mode_open`, `oob_attack_mode_multi`,
+`oob_attack_mode_empty`. It asserts by equality that two ticked leaves send exactly two `unit_attack 0 <leaf> <enemy>`
+lines, that leaving the mode empties the pick set, and the no-bleed claim: after the mode, a box press only selects
+and the chart carries no tick square. Help mode's multi-select (`help_mode_multi`, one press sending two `unit_station`
+lines) is asserted in `chapters/guard_stations.gd`, beside the guard fixtures it needs.

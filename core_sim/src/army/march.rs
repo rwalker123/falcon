@@ -128,7 +128,27 @@ fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
         .unwrap_or(0)
 }
 
-/// **SEND A SQUAD AGAINST A BAND** - `unit_march <faction> <unit> <target_band> [food=<turns>]`.
+/// **The muster hex an order names**, refused when it is off the map.
+fn muster_hex(
+    world: &World,
+    muster: Option<(u32, u32)>,
+    verb: &str,
+) -> Result<Option<UVec2>, CommandRefusal> {
+    let Some((x, y)) = muster else {
+        return Ok(None);
+    };
+    let grid = world.resource::<SimulationConfig>().grid_size;
+    if x >= grid.x || y >= grid.y {
+        return Err(refused(
+            kind(),
+            format!("{verb}: the muster hex ({x}, {y}) is off the map."),
+        ));
+    }
+    Ok(Some(UVec2::new(x, y)))
+}
+
+/// **SEND A SQUAD AGAINST A BAND** - `unit_march <faction> <unit> <target_band> [food=<turns>]
+/// [muster=<x>,<y>]`.
 ///
 /// Refused when the unit is not the faction's, is not a Squad, is away already or holds no soldiers
 /// now; when the target is not a band this people knows (judged like a trade shipment's
@@ -139,9 +159,11 @@ pub fn apply_unit_march(
     unit: u64,
     target_band: u64,
     food_turns: Option<u32>,
+    muster: Option<(u32, u32)>,
 ) -> Result<UnitApplied, CommandRefusal> {
     const VERB: &str = "unit_march";
     let found = own_unit(world, faction, unit)?;
+    let muster_tile = muster_hex(world, muster, VERB)?;
     if !found.holds_soldiers() {
         return Err(refused(
             kind(),
@@ -160,6 +182,7 @@ pub fn apply_unit_march(
         &target_name,
         gate.aim,
         food_turns,
+        muster_tile,
     ))
 }
 
@@ -335,6 +358,7 @@ pub fn apply_war_party(
         &target_name,
         aim,
         food_turns,
+        None,
     ))
 }
 
@@ -392,7 +416,7 @@ fn resolve_army_target(
     })
 }
 
-/// **SEND A UNIT AT A SIGHTED ARMY** - `unit_attack <faction> <unit> <enemy_unit>`
+/// **SEND A UNIT AT A SIGHTED ARMY** - `unit_attack <faction> <unit> <enemy_unit> [muster=<x>,<y>]`
 /// (`.claude/rules/core_sim/battles.md` -> "Sighting is a decision").
 ///
 /// The enemy unit must be in the faction's sighted set now and be another people's. A Squad at home
@@ -404,9 +428,11 @@ pub fn apply_unit_attack(
     faction: FactionId,
     unit: u64,
     enemy_unit: u64,
+    muster: Option<(u32, u32)>,
 ) -> Result<UnitApplied, CommandRefusal> {
     const VERB: &str = "unit_attack";
     let found = own_unit(world, faction, unit)?;
+    let muster_tile = muster_hex(world, muster, VERB)?;
     let sighted = resolve_army_target(world, faction, enemy_unit, VERB)?;
     let target = sighted.target;
     if !found.can_be_sent_at_army() {
@@ -416,7 +442,7 @@ pub fn apply_unit_attack(
         ));
     }
     if found.is_away() {
-        return retarget(world, &found, target, &sighted.name, VERB);
+        return retarget(world, &found, target, &sighted.name, muster_tile, VERB);
     }
     let (band_entity, heads) = check_launchable(world, &found, VERB)?;
     Ok(launch_party(
@@ -429,6 +455,7 @@ pub fn apply_unit_attack(
         &sighted.name,
         sighted.tile,
         None,
+        muster_tile,
     ))
 }
 
@@ -439,6 +466,7 @@ fn retarget(
     found: &super::Unit,
     target: MarchTarget,
     target_name: &str,
+    muster: Option<UVec2>,
     verb: &str,
 ) -> Result<UnitApplied, CommandRefusal> {
     let phase = found.march.as_ref().map(|march| march.phase);
@@ -487,6 +515,10 @@ fn retarget(
         };
         march.target = target;
         march.target_name = target_name.to_string();
+        // A new order replaces the old gathering: the unit leaves its group, and joins the new
+        // one when the order names a hex.
+        march.muster = muster;
+        march.by_report = false;
         if !assembling {
             march.phase = MarchPhase::Marching;
         }
@@ -546,6 +578,7 @@ pub(crate) fn launch_party(
     target_name: &str,
     aim_tile: UVec2,
     food_turns: Option<u32>,
+    muster: Option<UVec2>,
 ) -> UnitApplied {
     let target_name = target_name.to_string();
     // ---- resolved; from here the band is debited ---------------------------------------------
@@ -576,7 +609,6 @@ pub(crate) fn launch_party(
         wrap: sim.map_topology.wrap_horizontal,
     };
     let from = band_pos.unwrap_or(aim_tile);
-    let distance = hex_distance_wrapped(from, aim_tile, grid.width, grid.wrap);
     let labor = world
         .resource::<crate::labor_config::LaborConfigHandle>()
         .get();
@@ -587,10 +619,18 @@ pub(crate) fn launch_party(
         MovementTuning::from_labor(&labor),
         grid,
     );
-    let walk_turns = if distance == 0 || pace == 0 {
-        0.0
-    } else {
-        (distance as f32 / pace as f32).ceil()
+    // A mustering unit walks camp -> muster hex -> target.
+    let leg_turns = |from: UVec2, to: UVec2| -> f32 {
+        let leg = hex_distance_wrapped(from, to, grid.width, grid.wrap);
+        if leg == 0 || pace == 0 {
+            0.0
+        } else {
+            (leg as f32 / pace as f32).ceil()
+        }
+    };
+    let walk_turns = match muster {
+        Some(hex) => leg_turns(from, hex) + leg_turns(hex, aim_tile),
+        None => leg_turns(from, aim_tile),
     };
     // The default is the walk there and back, the turn spent assembling in camp (the party eats in
     // every phase), and the configured margin on top, so the margin is what is left on arrival home.
@@ -729,6 +769,8 @@ pub(crate) fn launch_party(
             target_name: target_name.clone(),
             phase: MarchPhase::Assembling { since_turn: tick },
             resume: None,
+            muster,
+            by_report: false,
         });
     }
     let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);
@@ -781,6 +823,9 @@ pub fn send_home(world: &mut World, unit: UnitId) {
         .and_then(|u| u.march.as_mut())
     {
         march.resume = None;
+        // Turned for home: it gathers no more and leaves its muster group.
+        march.muster = None;
+        march.by_report = false;
     }
     if let Some(party) = find_party(world, unit) {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {

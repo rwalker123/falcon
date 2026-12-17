@@ -9,5 +9,7 @@
   "war_party_word": "war party",
   "battles_per_size": 3,
   "guard_cap_tribe": 2,
-  "guard_cap_city": 3
+  "guard_cap_city": 3,
+  "muster_points_max": 12,
+  "muster_name_max_chars": 32
 }

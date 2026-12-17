@@ -9,7 +9,6 @@ extends RefCounted
 const ID_CRAFTING := "crafting"
 const ID_KNOWLEDGE := "knowledge"
 const ID_LOADOUT := "loadout"
-const ID_ATTACK_PICKER := "attack_picker"
 ## The battle surfaces: `battle` names the KIND (the orb's way-back row carries it), and each battle is its own stage
 ## question, `battle:<id>`, so battles that settle together queue one panel each.
 const ID_BATTLE := "battle"
@@ -48,7 +47,6 @@ const WAITING_TOOLTIP := "Questions are held until you have finished here. Open 
 const TITLE_CRAFTING := "Materials & Crafting"
 const TITLE_KNOWLEDGE := "Knowledge"
 const TITLE_LOADOUT := "Outfitting"
-const TITLE_ATTACK_PICKER := "Attack"
 const TITLE_BATTLE := "Battle"
 ## A battle's tab and orb row name where it is fought.
 const TITLE_BATTLE_FORMAT := "Battle at %s"

@@ -230,6 +230,7 @@ fn march(rig: &mut Rig, food_turns: Option<u32>) -> Result<(), String> {
         rig.unit.0,
         rig.rival_id.0,
         food_turns,
+        None,
     )
     .map(|_| ())
     .map_err(|refusal| refusal.to_string())
@@ -284,7 +285,14 @@ fn party_of(rig: &mut Rig) -> Option<Entity> {
 fn a_march_is_refused_where_it_cannot_be_sent() {
     let mut rig = rig();
     // Not the faction's unit: another people names the player's unit.
-    let stranger = apply_unit_march(&mut rig.app.world, RIVAL, rig.unit.0, rig.rival_id.0, None);
+    let stranger = apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        rig.unit.0,
+        rig.rival_id.0,
+        None,
+        None,
+    );
     assert!(stranger.is_err(), "another people's unit is not yours");
     // Not a Squad: the people's box is not sent.
     let home_unit = rig
@@ -302,6 +310,7 @@ fn a_march_is_refused_where_it_cannot_be_sent() {
             PLAYER,
             home_unit.0,
             rig.rival_id.0,
+            None,
             None
         )
         .is_err(),
@@ -309,12 +318,28 @@ fn a_march_is_refused_where_it_cannot_be_sent() {
     );
     // The target is unknown.
     assert!(
-        apply_unit_march(&mut rig.app.world, PLAYER, rig.unit.0, u64::MAX - 1, None).is_err(),
+        apply_unit_march(
+            &mut rig.app.world,
+            PLAYER,
+            rig.unit.0,
+            u64::MAX - 1,
+            None,
+            None
+        )
+        .is_err(),
         "an unknown band is refused"
     );
     // The target is the marching people's own.
     assert!(
-        apply_unit_march(&mut rig.app.world, PLAYER, rig.unit.0, rig.home_id.0, None).is_err(),
+        apply_unit_march(
+            &mut rig.app.world,
+            PLAYER,
+            rig.unit.0,
+            rig.home_id.0,
+            None,
+            None
+        )
+        .is_err(),
         "your own people's band is not an enemy"
     );
     // No warriors.
@@ -1303,6 +1328,7 @@ fn a_camp_battle_at_home_leaves_the_guards_row_at_its_want() {
         raiders.0,
         rig.home_id.0,
         Some(FIELD_FOOD),
+        None,
     )
     .expect("the rival marches on the player's camp");
     let pool_before = working(&rig.app, rig.home);

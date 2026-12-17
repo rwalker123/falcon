@@ -8,7 +8,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk; **the order is load-bearing** (`test-harnesses.md`).
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 43
+const EXPECTED_CHECKPOINTS := 40
 ## A scroll offset past the bench, so the ledger fills the view (the scroll clamps it to its end).
 const LEDGER_SCROLL_TARGET := 100000
 
@@ -19,7 +19,6 @@ const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const OpeningCard := preload("res://tools/ui_preview/chapters/opening_card.gd")
-const Sighting := preload("res://tools/ui_preview/chapters/sighting.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 
 ## The id and depth of the left strip the band panel docked wide would reserve: the stage that is left is about 590px,
@@ -156,17 +155,6 @@ func _battle_and_picker(stage: StageController) -> void:
 	h._hud.battles().close_battle_panel()
 	h._hud.update_battles([])
 	await h._settle()
-	var sighting = Sighting.new()
-	sighting.h = h
-	h._hud.update_army(ArmyFx.marching())
-	h._hud.update_sighted_armies(sighting._sighted())
-	h._hud.show_attack_picker(sighting.SPEARS_UNIT, sighting.NEAR_UNIT, 0)
-	await h._settle()
-	await h._settle()
-	_assert_inside("attack picker", h._hud.order_of_battle().attack_picker())
-	h._hud.order_of_battle().close_attack_picker()
-	h._hud.update_army([])
-	h._hud.update_sighted_armies([])
 	stage.reset()
 	await h._settle()
 

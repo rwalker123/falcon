@@ -11,7 +11,8 @@ use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
 
 use crate::dict::battles::{
-    army_learning_to_dict, army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
+    army_learning_to_dict, army_to_array, attack_walks_to_array, battles_to_array,
+    muster_points_to_array, muster_walks_to_array, occupations_to_array, sighted_to_array,
     station_walks_to_array,
 };
 use crate::dict::campaign::{
@@ -1674,6 +1675,15 @@ pub(crate) fn snapshot_to_dict(
     }
     if let Some(rows) = snapshot.army().and_then(|s| s.stationWalks()) {
         let _ = dict.insert("station_walks", &station_walks_to_array(rows));
+    }
+    if let Some(rows) = snapshot.army().and_then(|s| s.attackWalks()) {
+        let _ = dict.insert("attack_walks", &attack_walks_to_array(rows));
+    }
+    if let Some(rows) = snapshot.army().and_then(|s| s.musterPoints()) {
+        let _ = dict.insert("muster_points", &muster_points_to_array(rows));
+    }
+    if let Some(rows) = snapshot.army().and_then(|s| s.musterWalks()) {
+        let _ = dict.insert("muster_walks", &muster_walks_to_array(rows));
     }
     if let Some(learning) = snapshot.army().and_then(|s| s.learning()) {
         let _ = dict.insert("army_learning", &army_learning_to_dict(learning));

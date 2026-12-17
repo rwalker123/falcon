@@ -33,8 +33,22 @@ signal chooser_confirmed
 signal chooser_cancelled
 signal station_requested
 signal station_band_picked(band_id: int)
-signal help_station_requested
-signal help_left
+## SEND MODES (attack and help): a box ticked on the chart, the bar's button and its ✕.
+signal send_toggled(unit_id: int)
+signal send_confirmed
+signal send_left
+## MUSTER POINTS: the top bar's button, the send picker's answer (a point id, `NO_POINT` or `PICK_NEW`) and the manager list's intents.
+signal muster_toggled
+signal muster_picked(point_id: int)
+signal muster_default_requested(point_id: int)
+signal muster_rename_started(point_id: int)
+signal muster_rename_saved(point_id: int, point_name: String)
+signal muster_rename_cancelled
+signal muster_draft_edited(text: String)
+signal muster_remove_requested(point_id: int)
+signal muster_new_requested
+signal muster_add_saved(point_name: String)
+signal muster_add_cancelled
 
 var _chart: ArmyChart = null
 var _detail_scroll: ScrollContainer = null
@@ -42,10 +56,12 @@ var _detail_host: VBoxContainer = null
 var _detail: ArmyDetailColumn = null
 var _top_bar: HBoxContainer = null
 var _top_holder: Control = null
-var _help_holder: VBoxContainer = null
+var _send_holder: VBoxContainer = null
 var _card_column: VBoxContainer = null
 var _margin: MarginContainer = null
 var _card: PanelContainer = null
+## The muster points list, a popover over the card under its top-bar button (absent while shut).
+var _muster_list: MusterManager = null
 
 func _ready() -> void:
 	name = HudArmyVocab.VIEW_NAME
@@ -63,6 +79,7 @@ func _ready() -> void:
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 	resized.connect(_fit_width)
+	resized.connect(_place_muster_list)
 	var card := PanelContainer.new()
 	card.name = HudArmyVocab.VIEW_CARD_NAME
 	var style := HudStyle.card_stylebox()
@@ -94,6 +111,7 @@ func _ready() -> void:
 	_chart.unit_pressed.connect(func(id: int) -> void: unit_pressed.emit(id))
 	_chart.fold_toggled.connect(func(id: int) -> void: fold_toggled.emit(id))
 	_chart.ghost_pressed.connect(func(id: int) -> void: ghost_pressed.emit(id))
+	_chart.send_toggled.connect(func(id: int) -> void: send_toggled.emit(id))
 	body.add_child(_chart)
 	var divider := Panel.new()
 	divider.custom_minimum_size = Vector2(HudBattleVocab.CARD_RULE_THICKNESS, 0.0)
@@ -150,7 +168,8 @@ func top_bar() -> Control:
 ## `renaming`, `draft`, `leader_open`.
 func render(model: Dictionary) -> void:
 	_render_top_bar(model)
-	_render_help_banner(model)
+	_render_send_bar(model)
+	_render_muster_list(model)
 	_chart.set_model(model)
 	_render_detail(model)
 
@@ -194,6 +213,9 @@ func _render_top_bar(model: Dictionary) -> void:
 	recall.disabled = away.is_empty()
 	recall.pressed.connect(func() -> void: recall_requested.emit())
 	_top_bar.add_child(recall)
+	var muster := _icon_button(HudMusterVocab.MANAGER_BUTTON_NAME, HudMusterVocab.MANAGER_BUTTON_MARK, "ghost", HudMusterVocab.MANAGER_BUTTON_TOOLTIP)
+	muster.pressed.connect(func() -> void: muster_toggled.emit())
+	_top_bar.add_child(muster)
 	_top_bar.add_child(_separator())
 	_top_bar.add_child(_close_button())
 
@@ -272,90 +294,152 @@ func _text(text: String, ink: Color, font_size: int) -> Label:
 	label.add_theme_color_override("font_color", ink)
 	return label
 
-# ---- help mode's banner -----------------------------------------------------------------------------------------
+# ---- the send bar (attack and help mode) ------------------------------------------------------------------------
 
-## `Call for help · <camp>` over the chart, with the answer button and a ✕ that leaves help mode. **A VIEW STATE ONLY**: the
-## holder exists only while help mode is on, and is freed the moment it ends, so a normal open carries no help node.
-func _render_help_banner(model: Dictionary) -> void:
-	var help: Dictionary = model.get("help", {})
-	if help.is_empty():
-		if _help_holder != null:
-			_card_column.remove_child(_help_holder)
-			_help_holder.queue_free()
-			_help_holder = null
+## **THE SEND BAR**, pinned under the top bar while a send mode is on: `<mark> Attack · <army> · 9–15` (or `Call for help ·
+## <camp>`), the tally (`16 soldiers`, and `vs 9–15` in attack), the arrival line, then the ONE filled action
+## button and ✕. **A VIEW STATE ONLY**: the holder exists only while a mode is on and is freed the moment it ends, so a
+## normal open carries no send node.
+func _render_send_bar(model: Dictionary) -> void:
+	var ctx := ArmySendPick.context_of(model)
+	if ctx.is_empty():
+		if _send_holder != null:
+			_card_column.remove_child(_send_holder)
+			_send_holder.queue_free()
+			_send_holder = null
 		return
-	if _help_holder == null:
-		_help_holder = VBoxContainer.new()
-		_help_holder.add_theme_constant_override("separation", 0)
-		_card_column.add_child(_help_holder)
-		_card_column.move_child(_help_holder, _top_holder.get_index() + 1)
-	for child in _help_holder.get_children():
-		_help_holder.remove_child(child)
+	if _send_holder == null:
+		_send_holder = VBoxContainer.new()
+		_send_holder.add_theme_constant_override("separation", 0)
+		_card_column.add_child(_send_holder)
+		_card_column.move_child(_send_holder, _top_holder.get_index() + 1)
+	for child in _send_holder.get_children():
+		_send_holder.remove_child(child)
 		child.queue_free()
+	var attack := String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK
+	var bar := ArmySendPick.bar_of(model.get("units", []), ctx)
 	var frame := PanelContainer.new()
-	frame.name = HudArmyVocab.HELP_BANNER_NAME
-	var style := HudStyle.chip_stylebox(HudStyle.WARN.darkened(0.6))
-	style.set_content_margin(SIDE_LEFT, HudArmyVocab.HELP_BANNER_PADDING_H)
-	style.set_content_margin(SIDE_RIGHT, HudArmyVocab.HELP_BANNER_PADDING_H)
-	style.set_content_margin(SIDE_TOP, HudArmyVocab.HELP_BANNER_PADDING_V)
-	style.set_content_margin(SIDE_BOTTOM, HudArmyVocab.HELP_BANNER_PADDING_V)
+	frame.name = HudArmyVocab.SEND_BAR_NAME
+	frame.custom_minimum_size = Vector2(0.0, HudArmyVocab.SEND_BAR_MIN_HEIGHT)
+	var tone := HudStyle.DANGER if attack else HudStyle.WARN
+	var style := HudStyle.chip_stylebox(tone.darkened(HudArmyVocab.SEND_BAR_DARKEN))
+	style.set_content_margin(SIDE_LEFT, HudArmyVocab.SEND_BAR_PADDING_H)
+	style.set_content_margin(SIDE_RIGHT, HudArmyVocab.SEND_BAR_PADDING_H)
+	style.set_content_margin(SIDE_TOP, HudArmyVocab.SEND_BAR_PADDING_V)
+	style.set_content_margin(SIDE_BOTTOM, HudArmyVocab.SEND_BAR_PADDING_V)
 	style.set_corner_radius_all(0)
 	frame.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudArmyVocab.HELP_ROW_SEPARATION)
+	row.add_theme_constant_override("separation", HudArmyVocab.SEND_BAR_SEPARATION)
 	frame.add_child(row)
-	var text := _text(HudArmyVocab.HELP_BANNER_FORMAT % String(help.get(HudArmyVocab.HELP_CAMP_KEY, "")),
-		HudStyle.INK, HudArmyVocab.NAME_FONT_SIZE)
-	text.name = HudArmyVocab.HELP_BANNER_TEXT_NAME
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(text)
-	var line := ArmyStation.help_line(model.get("units", []), int(model.get("selected", HudArmyVocab.NO_UNIT)),
-		int(help.get(HudArmyVocab.HELP_BAND_KEY, 0)), model.get("bands", {}), model.get("station_walks", []),
-		int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))
-	row.add_child(_build_answer(line))
-	var leave := _button(HudArmyVocab.HELP_LEAVE_NAME, HudArmyVocab.HELP_LEAVE_TEXT, "ghost", HudArmyVocab.HELP_LEAVE_TOOLTIP)
-	leave.pressed.connect(func() -> void: help_left.emit())
+	row.add_child(_send_title(model, ctx, attack, tone))
+	row.add_child(_send_tally(model, bar, attack))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	# THE MUSTER PICKER is attack mode's and the March chooser's; help mode, which sends to a camp already held, carries none.
+	if attack:
+		row.add_child(MusterManager.picker(model.get("muster", {}), func(id: int) -> void: muster_picked.emit(id)))
+	row.add_child(_send_go(bar, attack, tone))
+	var leave := _button(HudArmyVocab.SEND_LEAVE_NAME, HudArmyVocab.SEND_LEAVE_TEXT, "ghost",
+		HudArmyVocab.SEND_LEAVE_ATTACK_TOOLTIP if attack else HudArmyVocab.SEND_LEAVE_HELP_TOOLTIP)
+	leave.pressed.connect(func() -> void: send_left.emit())
 	row.add_child(leave)
-	_help_holder.add_child(frame)
+	_send_holder.add_child(frame)
 
-## The banner's answer: the filled button with the range line under it (`3 turns` / `2–5 turns`, green when every leaf is
-## before the army, else amber; absent when the unit cannot go or is answered).
-func _build_answer(line: Dictionary) -> Control:
+## Left: the mode and whose errand it is. An attack names THEIR army and, dim, how many they are.
+func _send_title(model: Dictionary, ctx: Dictionary, attack: bool, tone: Color) -> Control:
+	var group := HBoxContainer.new()
+	group.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if attack:
+		var mark := TextureRect.new()
+		mark.name = HudArmyVocab.SEND_MARK_NAME
+		mark.texture = HudSprites.for_mark(HudArmyVocab.MARK_STRIKE_HARD)
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.custom_minimum_size = Vector2(HudArmyVocab.SEND_MARK_SIZE, HudArmyVocab.SEND_MARK_SIZE)
+		mark.modulate = tone
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		group.add_child(mark)
+	var army: Dictionary = model.get("attack_target", {})
+	var title_text := HudArmyVocab.SEND_ATTACK_TITLE_FORMAT % String(army.get(HudArmyVocab.SIGHTED_NAME_KEY,
+		HudArmyVocab.SEND_ATTACK_TARGET_FALLBACK)) if attack else HudArmyVocab.SEND_HELP_TITLE_FORMAT % String(ctx.get("camp", ""))
+	var title := _text(title_text, HudStyle.INK, HudArmyVocab.SEND_TITLE_FONT_SIZE)
+	title.name = HudArmyVocab.SEND_TITLE_NAME
+	group.add_child(title)
+	if attack and not army.is_empty():
+		var count := _text(HudArmyVocab.SEND_COUNT_FORMAT % HudArmyVocab.sighted_count_text(army), HudStyle.INK_DIM,
+			HudArmyVocab.SEND_TITLE_FONT_SIZE)
+		count.name = HudArmyVocab.SEND_COUNT_NAME
+		group.add_child(count)
+	return group
+
+## Middle: `16 soldiers` (and `vs 9–15` in attack) over the arrival line, or the one instruction while nothing is ticked.
+func _send_tally(model: Dictionary, bar: Dictionary, attack: bool) -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	column.add_child(_build_answer_button(line))
-	var range_line := String(line.get("range", ""))
-	if range_line != "":
-		var label := _text(range_line, HudStyle.HEALTHY if bool(line["before"]) else HudStyle.WARN, HudArmyVocab.NAME_FONT_SIZE)
-		label.name = HudArmyVocab.HELP_RANGE_NAME
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		column.add_child(label)
+	if int(bar["picked"]) == 0:
+		var empty := _text(HudArmyVocab.SEND_EMPTY_TEXT, HudStyle.INK_DIM, HudArmyVocab.NAME_FONT_SIZE)
+		empty.name = HudArmyVocab.SEND_EMPTY_NAME
+		column.add_child(empty)
+		return column
+	var line := HBoxContainer.new()
+	line.name = HudArmyVocab.SEND_TALLY_NAME
+	line.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var number := _text(str(int(bar["soldiers"])), HudStyle.INK, HudArmyVocab.SEND_TALLY_FONT_SIZE)
+	number.name = "SendTallyNumber"
+	line.add_child(number)
+	var unit := _text(HudArmyVocab.SEND_SOLDIERS_TEXT, HudStyle.INK_DIM, HudArmyVocab.NAME_FONT_SIZE)
+	unit.size_flags_vertical = Control.SIZE_SHRINK_END
+	line.add_child(unit)
+	var army: Dictionary = model.get("attack_target", {})
+	if attack and not army.is_empty():
+		var versus := _text(HudArmyVocab.SEND_VERSUS_TEXT, HudStyle.INK_DIM, HudArmyVocab.NAME_FONT_SIZE)
+		versus.size_flags_vertical = Control.SIZE_SHRINK_END
+		line.add_child(versus)
+		var theirs := _text(HudArmyVocab.sighted_count_text(army), HudStyle.DANGER, HudArmyVocab.SEND_TALLY_FONT_SIZE)
+		theirs.name = HudArmyVocab.SEND_VERSUS_NAME
+		line.add_child(theirs)
+	column.add_child(line)
+	if String(bar["arrival"]) != "":
+		var warn := bool(bar["arrival_warn"])
+		var text := String(bar["arrival"])
+		if warn and attack:
+			text = HudArmyVocab.SEND_ARRIVE_WARN_MARK + " " + text
+		var ink := HudStyle.INK_DIM
+		if warn:
+			ink = HudStyle.WARN
+		elif not attack:
+			ink = HudStyle.HEALTHY
+		var arrival := _text(text, ink, HudArmyVocab.NAME_FONT_SIZE)
+		arrival.name = HudArmyVocab.SEND_ARRIVAL_NAME
+		if String(bar["arrival_tip"]) != "":
+			HudWidgets.set_label_tooltip(arrival, String(bar["arrival_tip"]))
+		column.add_child(arrival)
 	return column
 
-## Text only, in the header buttons' own face and padding (`HudStyle.apply_button`), with the fill recoloured: green when the
-## unit gets there before the army, amber after, a muted green with light ink once answered, grey when it cannot go.
-func _build_answer_button(line: Dictionary) -> Button:
-	var answered := bool(line["answered"])
-	var can_go := bool(line["can_station"])
-	var fill := HudStyle.HEALTHY if (answered or (can_go and bool(line["before"]))) else HudStyle.WARN
-	var ink := HudStyle.GROUND
-	if answered:
-		fill = HudStyle.HEALTHY.darkened(HudArmyVocab.HELP_ANSWERED_DARKEN)
-		ink = HudStyle.INK
-	elif not can_go:
-		fill = HudStyle.PANEL_SOLID.lightened(HudArmyVocab.HELP_DISABLED_LIGHTEN)
-		ink = HudStyle.INK_FAINT
-	var go := _button(HudArmyVocab.HELP_ANSWER_NAME,
-		HudArmyVocab.HELP_ANSWERED_TEXT if answered else HudArmyVocab.HELP_ANSWER_TEXT, "primary", String(line["text"]))
-	go.disabled = not can_go
+## Right: THE action. Solid fill in the mode's tone, so it cannot be mistaken for disabled chrome; greyed only while nothing
+## is ticked.
+func _send_go(bar: Dictionary, attack: bool, tone: Color) -> Button:
+	var live := int(bar["picked"]) > 0
+	var go := _button(HudArmyVocab.SEND_GO_NAME, HudArmyVocab.SEND_GO_ATTACK_TEXT if attack else HudArmyVocab.SEND_GO_HELP_TEXT,
+		"primary", (HudArmyVocab.SEND_GO_ATTACK_TOOLTIP if attack else HudArmyVocab.SEND_GO_HELP_TOOLTIP) if live \
+		else HudArmyVocab.SEND_GO_NONE_TOOLTIP)
+	go.custom_minimum_size = Vector2(HudArmyVocab.SEND_GO_MIN_WIDTH, HudArmyVocab.SEND_GO_MIN_HEIGHT)
+	go.disabled = not live
+	var fill := tone if live else HudStyle.PANEL_SOLID.lightened(HudArmyVocab.SEND_DISABLED_LIGHTEN)
+	if live and not attack:
+		fill = HudStyle.HEALTHY if bool(bar["arrival_before"]) else HudStyle.WARN
+	var ink := HudStyle.GROUND if live else HudStyle.INK_FAINT
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var box := go.get_theme_stylebox(state).duplicate() as StyleBoxFlat
 		box.bg_color = fill
 		go.add_theme_stylebox_override(state, box)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
 		go.add_theme_color_override(key, ink)
-	go.pressed.connect(func() -> void: help_station_requested.emit())
+	go.pressed.connect(func() -> void: send_confirmed.emit())
 	return go
 
 # ---- the detail column ----------------------------------------------------------------------------------------------
@@ -380,6 +464,7 @@ func _render_detail(model: Dictionary) -> void:
 	_detail.chooser_food_edited.connect(func(text: String) -> void: chooser_food_edited.emit(text))
 	_detail.chooser_confirmed.connect(func() -> void: chooser_confirmed.emit())
 	_detail.chooser_cancelled.connect(func() -> void: chooser_cancelled.emit())
+	_detail.muster_picked.connect(func(id: int) -> void: muster_picked.emit(id))
 	_detail.station_requested.connect(func() -> void: station_requested.emit())
 	_detail.station_band_picked.connect(func(band_id: int) -> void: station_band_picked.emit(band_id))
 	var detail_model := model.duplicate()
@@ -387,3 +472,45 @@ func _render_detail(model: Dictionary) -> void:
 	_detail_host.add_child(_detail)
 	_detail.build(detail_model)
 	_detail_scroll.set_deferred("scroll_vertical", scroll_at)
+
+# ---- the muster points list -----------------------------------------------------------------------------------------
+
+## The manager popover: built only while it is open, right-aligned under the top bar's `Muster points` button.
+func _render_muster_list(model: Dictionary) -> void:
+	if _muster_list != null:
+		remove_child(_muster_list)
+		_muster_list.queue_free()
+		_muster_list = null
+	var muster: Dictionary = model.get("muster", {})
+	if not bool(muster.get("open", false)):
+		return
+	_muster_list = MusterManager.new()
+	_muster_list.build(muster)
+	_muster_list.default_requested.connect(func(id: int) -> void: muster_default_requested.emit(id))
+	_muster_list.rename_started.connect(func(id: int) -> void: muster_rename_started.emit(id))
+	_muster_list.rename_saved.connect(func(id: int, text: String) -> void: muster_rename_saved.emit(id, text))
+	_muster_list.rename_cancelled.connect(func() -> void: muster_rename_cancelled.emit())
+	_muster_list.draft_edited.connect(func(text: String) -> void: muster_draft_edited.emit(text))
+	_muster_list.remove_requested.connect(func(id: int) -> void: muster_remove_requested.emit(id))
+	_muster_list.new_requested.connect(func() -> void: muster_new_requested.emit())
+	_muster_list.add_saved.connect(func(text: String) -> void: muster_add_saved.emit(text))
+	_muster_list.add_cancelled.connect(func() -> void: muster_add_cancelled.emit())
+	add_child(_muster_list)
+	_place_muster_list()
+
+## Right edge on the card's inner right edge, top just under the top bar.
+func _place_muster_list() -> void:
+	if _muster_list == null:
+		return
+	var side := _margin.get_theme_constant("margin_left")
+	var left := size.x - float(side) - HudArmyVocab.VIEW_TOPBAR_PADDING_H - HudMusterVocab.MANAGER_WIDTH
+	var top := float(HudArmyVocab.VIEW_MARGIN) + _top_holder.get_combined_minimum_size().y + HudMusterVocab.MANAGER_GAP
+	_muster_list.position = Vector2(left, top)
+
+## The keyboard goes to the list's name field after a build (a rebuild loses it).
+func focus_muster_field() -> void:
+	if _muster_list != null:
+		_muster_list.focus_field()
+
+func muster_list() -> MusterManager:
+	return _muster_list
