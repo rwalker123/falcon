@@ -338,12 +338,14 @@ the wire. It is the one row on the card that states a PAYOFF, which is why it is
 left in plain ink beside the bill below it.
 
 **`Buys:` was a key doing no work** — *40% less loss* already reads as a benefit, and the label only
-narrowed the column the sentence had to live in. So the value renders bare — and it is ONE clause,
-the loss figure, the sight and the span having moved to the block's hover.
+narrowed the column the sentence had to live in. It then became a second line under the `Road` value, which made
+the door row two lines tall and pushed its pill out of the flush-right column; **the `Road` row now states the rung
+alone and the loss figure LEADS ITS HOVER** (`road_lines` registers `bonus_value` then `bonus_tooltip`, joined, ahead
+of any hover the row already had, on `row_tooltips[ROAD_ROW]`). No payoff row is emitted for a road.
 
 > #### ⛔ THE KEY IS A BLANK, NOT ABSENT, AND THAT IS STRUCTURAL
 >
-> `ROAD_BONUS_ROW` is `" "`. `DetailFormat.detail_bbcode` renders a colon-free line **full width and
+> `ROAD_BONUS_ROW` is `" "` and is now emitted by no road (the deposit block shares the blank and the ink dispatch). `DetailFormat.detail_bbcode` renders a colon-free line **full width and
 > CLOSES the open `[table=2]` to do it** (`_split_kv` refuses `idx <= 0`, so a genuinely keyless line
 > is unreachable as a table row) — and this row sits in the MIDDLE of the block, so a keyless payoff
 > would split the tile card's one table in two and the road's keys would stop sharing a column with

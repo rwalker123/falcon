@@ -877,6 +877,12 @@ func _road_tile_fixture(road: Dictionary) -> Dictionary:
 ## **THE KEEPER'S NAME RESOLVES INSIDE IT**, through this client's one band-naming rule — a road
 ## carries an id and nothing else — so a road kept by a band this walk's roster does not hold comes
 ## back UNNAMED, which is a real state and is asserted as one below.
+## The `Road` row's hover as the card registers it: the loss figure first, then the sight and span clauses.
+func _road_hover(road: Dictionary) -> String:
+	var ctx := DetailFormat.Context.new()
+	HudRouteVocab.road_lines(road, "", ctx)
+	return String(ctx.row_tooltips.get(HudRouteVocab.ROAD_ROW, ""))
+
 func _road_lines(road: Dictionary) -> Array[String]:
 	return h._hud._drawer._tile_terrain_lines(_road_tile_fixture(road))
 
@@ -1241,9 +1247,12 @@ func _assert_road_rows_are_conditional() -> void:
 	# reported from play as *"way too much, maybe just 15% less loss is enough, the rest can be a tool
 	# tip"*. The loss figure is the one that moves a decision (it is the reason to pave rather than
 	# leave a trail), so it stays and the other two go one hover away.
-	h._assert_hud("…and its payoff row is ONE clause: the loss it saves",
-		Readout.detail_row_value(wearing_lines, HudRouteVocab.ROAD_BONUS_ROW)
-			== HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_TRAIL_PERCENT)
+	h._assert_hud("…and its loss figure is the Road row's HOVER, with no payoff row of its own",
+		Readout.detail_row_index(wearing_lines, HudRouteVocab.ROAD_BONUS_ROW) < 0
+			and _road_hover(_road_fixture(
+				HudRouteVocab.RUNG_KEY_TRAIL, ROAD_METER_RISING, ROAD_DEMAND_TRAIL, 0.0, 2,
+				ROAD_GRACE_TRAIL, true, ROAD_FRICTION_TRAIL, ROAD_LINK_TRAIL)).begins_with(
+					HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_TRAIL_PERCENT))
 	# **NOTHING WAS DELETED — the sight and the span are in `bonus_tooltip`**, which the drawer
 	# registers on the block's hover through `Context.row_tooltips`. Asserted because a rendered frame
 	# cannot see a tooltip, and a cut that lost the detail would pass the row claim above.
@@ -1282,8 +1291,10 @@ func _assert_road_rows_are_conditional() -> void:
 				DetailFormat.format_work_units(ROAD_DEMAND_DIRT), ROAD_WANTS_DIRT,
 				HudRouteVocab.ROAD_UPKEEP_PLURAL_SUFFIX])
 	h._assert_hud("…and it saves %d%% of what is lost hauling" % ROAD_SAVING_DIRT_PERCENT,
-		Readout.detail_row_value(dirt_lines, HudRouteVocab.ROAD_BONUS_ROW).begins_with(
-			HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_DIRT_PERCENT))
+		_road_hover(_road_fixture(
+			HudRouteVocab.RUNG_KEY_DIRT_ROAD, ROAD_METER_COMPLETE, ROAD_DEMAND_DIRT, 0.0,
+			ROAD_WANTS_DIRT, ROAD_GRACE_DIRT, true, ROAD_FRICTION_DIRT, ROAD_LINK_DIRT)).begins_with(
+				HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_DIRT_PERCENT))
 
 	# THE TOP OF THE LADDER — dearest to keep, richest payoff. The pair is the branch's argument.
 	var paved_lines := _road_lines(_road_fixture(
@@ -1295,8 +1306,10 @@ func _assert_road_rows_are_conditional() -> void:
 			ROAD_GRACE_PAVED, true, ROAD_FRICTION_PAVED, ROAD_LINK_PAVED)).begins_with(
 				DetailFormat.format_work_units(ROAD_DEMAND_PAVED)))
 	h._assert_hud("…and RICHER: %d%% saved, above the dirt road's" % ROAD_SAVING_PAVED_PERCENT,
-		Readout.detail_row_value(paved_lines, HudRouteVocab.ROAD_BONUS_ROW)
-			== HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_PAVED_PERCENT)
+		_road_hover(_road_fixture(
+			HudRouteVocab.RUNG_KEY_PAVED_ROAD, ROAD_METER_COMPLETE, ROAD_DEMAND_PAVED, 0.0, ROAD_WANTS_PAVED,
+			ROAD_GRACE_PAVED, true, ROAD_FRICTION_PAVED, ROAD_LINK_PAVED)).begins_with(
+				HudRouteVocab.ROAD_BONUS_FRICTION_FORMAT % ROAD_SAVING_PAVED_PERCENT))
 	h._assert_hud("…and its %d-tile span is stated on the hover, not lost" % ROAD_LINK_PAVED,
 		HudRouteVocab.bonus_tooltip(_road_fixture(
 			HudRouteVocab.RUNG_KEY_PAVED_ROAD, ROAD_METER_COMPLETE, ROAD_DEMAND_PAVED, 0.0, ROAD_WANTS_PAVED,
@@ -2549,14 +2562,34 @@ func run(harness) -> void:
 	h._show_tile(ground_tile)
 	await h._settle()
 	await h._save("tile_sacred_ground")
-	var ground_text := "\n".join(h._hud._drawer._tile_terrain_lines(ground_tile))
+	var ground_ctx := DetailFormat.Context.new()
+	var ground_lines: Array = h._hud._drawer._tile_terrain_lines(ground_tile, ground_ctx)
+	var ground_text := "\n".join(ground_lines)
 	h._assert_hud("the tile card states an own band's sacred ground — `%s`" % SACRED_TILE_ROW_TEXT,
 		ground_text.contains(SACRED_TILE_ROW_TEXT))
-	h._assert_hud("…with a sources row beneath it", ground_text.contains(DetailFormat.SACRED_SOURCES_ROW + DetailFormat.DETAIL_KV_SEPARATOR))
+	h._assert_hud("…and no `From` row beneath it: the sources ride the bar", not _has_row(ground_lines, "From"))
 	h._assert_hud("…whose sentence omits no stocked source — `%s`" % SACRED_TILE_SOURCES_SENTENCE,
 		DetailFormat.sacred_sources_sentence(ground_tile) == SACRED_TILE_SOURCES_SENTENCE)
-	h._assert_hud("…and its bar is %d pips wide, one violet shade per source" % DetailFormat.SACRED_SOURCES_PIPS,
-		_sources_pips_total(DetailFormat.sacred_sources_row(ground_tile)) == DetailFormat.SACRED_SOURCES_PIPS)
+	var ground_row := _row_index(ground_lines, DetailFormat.SACRED_GROUND_ROW)
+	var ground_run := String(ground_ctx.value_runs.get(ground_row, ""))
+	var bar_path := _bar_path_of(ground_run)
+	h._assert_hud("…its bar is ONE drawn bar filled to the weight (%d px of %d), split into one stretch per stocked source (dead, gatherings, monument), and no pip glyphs"
+			% [MeterBarArt.fill_px(SACRED_TILE_WEIGHT), HudDisclosureVocab.METER_BAR_LENGTH_PX],
+		int(MeterBarArt.state_of(bar_path).get("filled", -1)) == MeterBarArt.fill_px(SACRED_TILE_WEIGHT)
+			and int(MeterBarArt.state_of(bar_path).get("stretches", 0)) == SACRED_TILE_SOURCE_COUNT
+			and bar_path.contains(DetailFormat.sacred_source_color(0).to_html(false))
+			and bar_path.contains(DetailFormat.sacred_source_color(1).to_html(false))
+			and bar_path.contains(DetailFormat.sacred_source_color(2).to_html(false))
+			and not ground_run.contains("▰") and not ground_run.contains("▱"))
+	h._assert_hud("…and its hover carries the sources sentence under who honours it",
+		String(ground_ctx.row_tooltips.get(DetailFormat.SACRED_GROUND_ROW, "")).contains(SACRED_TILE_SOURCES_SENTENCE))
+	var plain_bar := DetailFormat.sacred_ground_bar(SACRED_TILE_WEIGHT, h._hud.tile_detail.get_theme_font("normal_font"),
+		h._hud.tile_detail.get_theme_font_size("normal_font_size"))
+	h._assert_hud("…and the Beliefs pull-down's bar is the same drawn bar, in the plain shade, with the same fill and word",
+		plain_bar.ends_with(" hallowed") and not plain_bar.contains("▰")
+			and int(MeterBarArt.state_of(_bar_path_of(plain_bar)).get("filled", -1)) == int(MeterBarArt.state_of(bar_path).get("filled", -2))
+			and int(MeterBarArt.state_of(_bar_path_of(plain_bar)).get("stretches", 0)) == 1
+			and int(MeterBarArt.state_of(_bar_path_of(plain_bar)).get("height", 0)) == int(MeterBarArt.state_of(bar_path).get("height", -1)))
 	h._assert_hud("a held tile's hover names the band that honours it",
 		DetailFormat.sacred_ground_hover(ground_tile, [holder]).begins_with("Honoured by"))
 	# (b) UNHELD: belief the sim calls sacred, but none of the player's bands holds it.
@@ -2577,8 +2610,7 @@ func run(harness) -> void:
 	await h._settle()
 	var below_text := "\n".join(h._hud._drawer._tile_terrain_lines(below_line))
 	h._assert_hud("a hex holding belief at weight 0 has no Sacred ground row and no sources row",
-		not below_text.contains(DetailFormat.SACRED_GROUND_ROW)
-			and not below_text.contains(DetailFormat.SACRED_SOURCES_ROW + DetailFormat.DETAIL_KV_SEPARATOR))
+		not below_text.contains(DetailFormat.SACRED_GROUND_ROW) and not below_text.contains("From" + DetailFormat.DETAIL_KV_SEPARATOR))
 	await h._save("tile_sacred_ground_none")
 
 	# **PUT THE ROSTER BACK.** Everything after this chapter renders against whatever roster it
@@ -2590,7 +2622,7 @@ func run(harness) -> void:
 ## 5), which the row spells as the Beliefs bar's third word. Spelled as a LITERAL.
 const SACRED_TILE_BELIEF := 23.6
 const SACRED_TILE_WEIGHT := 0.6
-const SACRED_TILE_ROW_TEXT := "Sacred ground: ▰▰▰▱▱ hallowed"
+const SACRED_TILE_ROW_TEXT := "Sacred ground: hallowed"
 ## The three source stocks (they sum to `SACRED_TILE_BELIEF`'s whole-number reading, 12 + 3 + 2 = 17 here is
 ## the dead-equivalent figure the sentence prints) and the sentence they state.
 const SACRED_TILE_FROM_DEATHS := 12.2
@@ -2598,9 +2630,19 @@ const SACRED_TILE_FROM_GATHERINGS := 2.9
 const SACRED_TILE_FROM_MONUMENT := 1.8
 const SACRED_TILE_SOURCES_SENTENCE := "From the dead 12 · from gatherings 3 · from the monument 2"
 
-## Pips the sources row's rendered value carries, summed over its colour runs.
-func _sources_pips_total(row: Dictionary) -> int:
-	return String(row.get("line", "")).count(HudDisclosureVocab.BELIEFS_BAR_FILLED)
+## The index of the row keyed `key` in `lines`, or -1.
+func _row_index(lines: Array, key: String) -> int:
+	for i in range(lines.size()):
+		if String(lines[i]).begins_with(key + DetailFormat.DETAIL_KV_SEPARATOR):
+			return i
+	return -1
+
+func _has_row(lines: Array, key: String) -> bool:
+	return _row_index(lines, key) >= 0
+
+## The held fixture's bar: weight 0.6 fills 3 of 5 blocks, split across the three stocked sources.
+const SACRED_TILE_FILLED := 3
+const SACRED_TILE_SOURCE_COUNT := 3
 
 # ---- THE ROAD LADDER'S OWN FIXTURE NUMBERS AND ITS EXPECTED SENTENCES ---------------------------
 #
@@ -3243,3 +3285,10 @@ func _all_nodes(root: Node, out: Array[Node] = []) -> Array[Node]:
 	for child in root.get_children():
 		_all_nodes(child, out)
 	return out
+
+## The meter bar's registered path inside a BBCode run (`""` when there is no bar).
+func _bar_path_of(run: String) -> String:
+	var at := run.find(MeterBarArt.PATH_PREFIX)
+	if at < 0:
+		return ""
+	return run.substr(at, run.find(MeterBarArt.PATH_SUFFIX, at) + MeterBarArt.PATH_SUFFIX.length() - at)

@@ -774,24 +774,26 @@ func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
 	var row := _make_roster_row(lit, dot)
 	# No leader glyph: the symbol set has none that reads as one, so the mark slot stays empty (it holds the column).
 	row.add_child(_row_icon(null, "", lit))
-	row.add_child(_army_name_label(String(row_data["name"]), lit))
-	row.add_child(_army_count_label(HudArmyVocab.row_count_text(row_data)))
+	row.add_child(_elastic_name_label(String(row_data["name"]), lit))
+	row.add_child(_fixed_count_label(HudArmyVocab.row_count_text(row_data)))
 	button.add_child(row)
 	var captured: Dictionary = row_data
 	button.pressed.connect(func() -> void: _on_army_row_pressed(captured))
 	return button
 
-## An army row's name is the ELASTIC half (the reverse of the band rows, whose count gives way): it takes the slack, clips
-## and ends in an ellipsis when the row is short, and the full name rides the row's tooltip. The soldier count keeps its width.
-func _army_name_label(text: String, selected: bool) -> Label:
+## A COUNT row's name (army, band, herd) is the ELASTIC half: it takes the slack, clips and ends in an
+## ellipsis when the row is short, and the full name rides the row's tooltip. The count keeps its width.
+func _elastic_name_label(text: String, selected: bool) -> Label:
 	var label := _roster_name_label(text, selected)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# `_FORCE`: the plain mode silently drops the "..." at some narrow widths, leaving a name cut
+	# mid-word with no sign it was cut.
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
 	return label
 
-## The soldier count, at its full width and at the row's right end whatever the name takes.
-func _army_count_label(text: String) -> Label:
+## A COUNT (soldiers, people, hunters), at its full width and at the row's right end whatever the name takes.
+func _fixed_count_label(text: String) -> Label:
 	var label := _roster_meta_label(text)
 	label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	label.clip_text = false
@@ -805,8 +807,8 @@ func _build_battle_row(row_data: Dictionary, lit: bool) -> Button:
 	button.tooltip_text = HudSelectionVocab.BATTLE_ROW_TOOLTIP
 	var row := _make_roster_row(lit, HudStyle.DANGER)
 	row.add_child(_row_icon(null, HudSelectionVocab.BATTLE_ROW_GLYPH, lit))
-	row.add_child(_army_name_label(String(row_data["title"]), lit))
-	row.add_child(_army_count_label(HudStageVocab.REOPEN_LABEL))
+	row.add_child(_elastic_name_label(String(row_data["title"]), lit))
+	row.add_child(_fixed_count_label(HudStageVocab.REOPEN_LABEL))
 	button.add_child(row)
 	var captured: Dictionary = row_data
 	button.pressed.connect(func() -> void: _on_battle_row_pressed(captured))
@@ -840,17 +842,15 @@ func _build_band_row(unit: Dictionary) -> Button:
 	# rule the land and herd rows carry, so the three lead with one column of marks (issue #249).
 	var icon := _row_icon(_band_row_sprite(unit), _band_row_glyph(unit), selected)
 	row.add_child(icon)
-	var name_label := _roster_name_label(_band_row_name(unit), selected)
+	var name_label := _elastic_name_label(_band_row_name(unit), selected)
 	row.add_child(name_label)
-	var meta_label := _roster_meta_label(str(int(unit.get("size", 0))))
+	var meta_label := _fixed_count_label(str(int(unit.get("size", 0))))
 	row.add_child(meta_label)
 	var glyph_label := _roster_activity_mark(activity)
 	row.add_child(glyph_label)
 	# Surface the data-driven settlement-stage label (e.g. "Nomadic band") on hover; omit when
 	# the band has no resolved stage (pre-stage / missing snapshot).
-	var stage_label := String(HudFormat.settlement_stage_view(unit)["label"])
-	if stage_label != "":
-		button.tooltip_text = stage_label
+	button.tooltip_text = _band_row_tooltip(unit)
 	button.add_child(row)
 	button.pressed.connect(_on_roster_row_selected.bind("unit", entity_id))
 	_store_row_refs(button, row, name_label, meta_label, glyph_label, icon)
@@ -882,7 +882,14 @@ func _update_band_row(button: Button, unit: Dictionary) -> void:
 	_set_row_name(button, _band_row_name(unit), selected)
 	_set_row_meta(button, str(int(unit.get("size", 0))))
 	_set_row_activity_mark(button, _band_row_activity(unit, is_player))
-	button.tooltip_text = String(HudFormat.settlement_stage_view(unit)["label"])
+	button.tooltip_text = _band_row_tooltip(unit)
+
+## A band row's hover: the FULL `Band, People` name (the name is the half that gives, so a narrow
+## row may show it trimmed) then the data-driven settlement-stage label when the band has one.
+func _band_row_tooltip(unit: Dictionary) -> String:
+	var stage_label := String(HudFormat.settlement_stage_view(unit)["label"])
+	var full_name := _band_row_name(unit)
+	return full_name if stage_label == "" else full_name + "\n" + stage_label
 
 ## One selectable wildlife row: an ecology-tier dot, the species glyph + name, and — as the meta —
 ## the hunters on it. Selecting it drives the drawer + the map ring to the herd.
@@ -900,7 +907,7 @@ func _build_herd_row(herd: Dictionary) -> Button:
 	# and a Desert Gazelle sharing a hex were three identical 🦌 rows until the art landed.
 	var icon := _row_icon(FaunaSprites.for_herd(label), glyph, selected)
 	row.add_child(icon)
-	var name_label := _roster_name_label(name_text, selected)
+	var name_label := _elastic_name_label(name_text, selected)
 	row.add_child(name_label)
 	# The fauna id (`game_fowl_27`) is a DATABASE KEY, not player-facing text: it is the handle the
 	# code addresses this herd with (the `pressed` bind below, and every `assign_labor`/`tame`
@@ -910,7 +917,7 @@ func _build_herd_row(herd: Dictionary) -> Button:
 	var meta := _herd_row_meta(herd)
 	var meta_label: Label = null
 	if meta != "":
-		meta_label = _roster_meta_label(meta)
+		meta_label = _fixed_count_label(meta)
 		row.add_child(meta_label)
 	# The hunters' MARK, on the land row's own footing — see `_roster_activity_mark`.
 	var mark := _roster_activity_mark(_herd_row_activity(herd))
@@ -1160,8 +1167,9 @@ func _set_row_meta(button: Button, text: String) -> void:
 	if button.has_meta("meta_label"):
 		(button.get_meta("meta_label") as Label).text = text
 
-## The row's IDENTITY — never elastic, never truncated. It takes its natural width and the meta
-## beside it absorbs whatever is left (see `_roster_meta_label`).
+## The row's IDENTITY at its natural width. On the LAND row it is never truncated: the meta beside it
+## absorbs whatever is left (see `_roster_meta_label`). The COUNT rows (army, band, herd) reverse the
+## split through `_elastic_name_label`: a count is a number and must never be cut, so the name gives.
 func _roster_name_label(text: String, selected: bool) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -1172,7 +1180,8 @@ func _roster_name_label(text: String, selected: bool) -> Label:
 func _roster_meta_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
-	# The META is the row's ELASTIC, EXPENDABLE half: it claims the slack after the name (hence the
+	# On the LAND row the META is the row's ELASTIC, EXPENDABLE half (a COUNT never is: see
+	# `_fixed_count_label`): it claims the slack after the name (hence the
 	# right alignment the rows have always read with) and, when the row runs out of width in a 320px
 	# dock, it is the meta that gives — ellipsised, not hard-cut, and never the name, which is the
 	# row's identity. Free for the short band/herd metas ("120", "1 🏹"); it is the land row's
@@ -1181,7 +1190,7 @@ func _roster_meta_label(text: String) -> Label:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS_FORCE
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	return label

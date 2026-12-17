@@ -34,6 +34,8 @@ The selected tile's card is titled with its coordinates. Across its top are cond
 
 Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
 
+In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred ground; the height and sacred ground bars are drawn the same length, the bar first, then its number or words). A sacred ground your people can work sits with the work rows. The Sacred ground row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
+
 ## Fog of war
 
 Every tile is **unexplored**, **discovered** (you remember what was there), or **visible** right now. Your bands, scouts, parties and the places you work let you see.

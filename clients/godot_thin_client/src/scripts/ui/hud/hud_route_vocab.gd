@@ -1062,15 +1062,17 @@ static func road_lines(road: Dictionary, keeper_label: String = "",
 		material_id: String = ROAD_MATERIAL_NO_ID) -> Array[String]:
 	var lines: Array[String] = []
 	lines.append("%s: %s" % [ROAD_ROW, road_row_value(road, queued_tiles)])
-	var bonus := bonus_value(road)
-	if bonus != "":
-		lines.append("%s: %s" % [ROAD_BONUS_ROW, bonus])
-	# **THE REST OF THE PAYOFF GOES TO THE ROW'S HOVER**, keyed on the row that stopped saying it
-	# (`DetailFormat.hover_wrap` shows it over that row alone).
+	# ⛔ **THE LOSS FIGURE IS THE `Road` ROW'S HOVER, NOT A ROW OF ITS OWN.** It was a second line under the
+	# value (`15% less loss`, a blank-keyed row) that made the door row two lines tall and pushed its pill off
+	# the flush-right column. The row now says the rung alone; the figure leads the hover, ahead of the sight
+	# and span clauses (`bonus_tooltip`) and ahead of whatever the row already carries.
 	if ctx != null:
-		var spare := bonus_tooltip(road)
-		if spare != "":
-			ctx.row_tooltips[ROAD_BONUS_ROW] = spare
+		var sentences: Array[String] = []
+		for sentence in [bonus_value(road), bonus_tooltip(road), String(ctx.row_tooltips.get(ROAD_ROW, ""))]:
+			if String(sentence) != "":
+				sentences.append(String(sentence))
+		if not sentences.is_empty():
+			ctx.row_tooltips[ROAD_ROW] = HudSelectionVocab.DOOR_HOVER_SEPARATOR.join(sentences)
 	# ⛔ **ONE ROW FOR THE STANDING COST, AND IT NAMES THE BAND.** The bill and the keeper were two
 	# rows and three figures; the row states the decision now (*whose job, and are they covering it*)
 	# and the figures ride the hover beside the payoff's.

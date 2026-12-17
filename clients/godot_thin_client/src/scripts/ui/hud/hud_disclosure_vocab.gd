@@ -128,9 +128,27 @@ const DOOR_MARK_OPAQUE_ALPHA_HEX := "ff"
 ## count on the figure's line (a plain space let `2` wrap away from the figure it counts).
 const DOOR_MARK_COUNT_FORMAT := "\u00a0%d"
 const DOOR_MARK_NBSP := "\u00a0"
+## ⛔ **A DOOR'S MARK IS ONE BARE-INK IMAGE** (`DoorChipArt`, no pill): the worker figure, the crew count in a smaller font beside
+## it, and a `›` chevron, drawn straight onto the row. `DOOR_PILL_IMG_FORMAT` is its `[img=WxH]path[/img]` run;
+## `DOOR_MARK_INLINE_GAP` is the space between a value and its mark in the inline fallback (never flush).
+const DOOR_PILL_IMG_FORMAT := "[img=%dx%d]%s[/img]"
+const DOOR_MARK_INLINE_GAP := "\u00a0 "
 ## The pad's remainder (under one NBSP) is filled with NBSPs at this font size, which are a fraction of a pixel
 ## wide each: every no-break, so the tail never splits, and the figures land within about a pixel of one x.
 const DOOR_FINE_PAD_FONT_SIZE := 3
+
+## ⛔ **EVERY METER BAR IS ONE DRAWN BAR** (`MeterBarArt`): a rounded track `METER_BAR_LENGTH_PX` long with a continuous
+## fill from the left, in place of rows of `▰▱` pips. Its height is `METER_BAR_HEIGHT_PER_CAP` of the row font's cap height
+## (never under `METER_BAR_MIN_HEIGHT_PX`); the track is `INK_FAINT` at `METER_BAR_TRACK_ALPHA`. Height fills its value over
+## `HEIGHT_VALUE_MAX`; Sacred ground fills its weight, split into the source shades with each stocked source keeping at least
+## `SACRED_SOURCE_MIN_PX`.
+const METER_BAR_LENGTH_PX := 80
+const METER_BAR_HEIGHT_PER_CAP := 0.6
+const METER_BAR_MIN_HEIGHT_PX := 4
+const METER_BAR_TRACK_ALPHA := 0.55
+const METER_BAR_IMG_FORMAT := "[img=%dx%d]%s[/img]"
+const HEIGHT_VALUE_MAX := 100
+const SACRED_SOURCE_MIN_PX := 2
 
 ## A door meta from its kind and subject.
 static func door_meta(kind: String, subject: String) -> String:
@@ -200,13 +218,11 @@ const BELIEFS_PLACE_RELAY_KEY := "belief_relay_hops"
 const BELIEFS_PLACE_WEIGHT_KEY := "belief_anchor_weight"
 const BELIEFS_PLACE_RELAY_DIRECT := 0
 const BELIEFS_PLACE_RELAY_UNREACHED := 255
-## THE STRENGTH BAR: `w` in (0, 1) fills `clamp(ceil(w * BELIEFS_BAR_PIPS), 1, BELIEFS_BAR_PIPS)` pips of the
-## ▰▱ style the Tribe row uses, and the step names the place. Index 0 is step 1.
-const BELIEFS_BAR_PIPS := 5
-const BELIEFS_BAR_FILLED := "▰"
-const BELIEFS_BAR_EMPTY := "▱"
+## THE STRENGTH BAR: `w` in (0, 1) is drawn as a continuous fill (`MeterBarArt`); the WORD comes from the step
+## `clamp(ceil(w * BELIEFS_BAR_STEPS), 1, BELIEFS_BAR_STEPS)`, which names the place. Index 0 is step 1.
+const BELIEFS_BAR_STEPS := 5
 const BELIEFS_BAR_WORDS: Array[String] = ["a grave", "burial ground", "hallowed", "sacred", "holy"]
-## `%s` = the pips, `%s` = the word.
+## `%s` = the drawn bar, `%s` = the word.
 const BELIEFS_BAR_FORMAT := "%s %s"
 ## The popover's own-ground lines. Line A carries the bar and the clickable `show ▸`; line B is by relay hops.
 const BELIEFS_PLACE_OWN_FORMAT := "Honours its sacred ground  %s  %s"
