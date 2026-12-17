@@ -21,7 +21,7 @@ implementation deleted.
 | Script | Its part in the scale flow |
 |--------|----------------------------|
 | `ClientSettings.gd` | Holds `ui_scale` (default `1.0`, clamped to [0.75, 1.50], `[ui]` section of `user://client_settings.cfg`). Its own section, not `[map]` — it is not a map setting |
-| `ui_scaler.gd` (`UiScaler` autoload) | The **only** writer of `Window.content_scale_factor`. Applies once on `_ready` and on every `ClientSettings.changed`, and does nothing else |
+| `ui_scaler.gd` (`UiScaler` autoload) | The **only** writer of `Window.content_scale_factor`. Applies once on `_ready` and on every `ClientSettings.changed`. Also sets the window's `min_size` (`MIN_WINDOW_SIZE`, 1280x720 in screen points) — see "The window has a floor" |
 | `ui/MenuShell.gd` | The Options pane's "Interface scale" row — the first row in the pane, since it governs the legibility of every row under it. Writes `ClientSettings` **and stops**. Its arrival is why `_make_speed_slider_row` takes a `step` parameter: the builder is the pane's general slider row now, and a type-size increment is not a speed granularity. **The row reads in PERCENT** (`75%` … `150%`), not the speed rows' `%.2f×` — a UI scale is a percentage everywhere else a user has met one. That is a per-row `format_readout` `Callable`, carried on the slider's meta beside the label, because the "Restore defaults" path reads the label back off meta rather than through the builder: a formatter passed only to the builder renders `135%` on drag and `1.00×` after a reset |
 | `MapView.gd` | Counter-scales **itself** so the map is immune, and owns `screen_size_local()` — the one expression that converts the screen into map-local units |
 | `CachedMapRenderer.gd` | Sizes the cache SubViewport from `map_view.screen_size_local()`, never from the raw viewport rect |
@@ -173,3 +173,14 @@ The governor is active only when the client booted as the game: a deferred check
 harnesses run the same project and load this autoload, and a 10 fps unfocused throttle would slow their
 windows ~10x and could trip their watchdogs; they instantiate LandingScreen/Main as children, so they
 are never the current scene and `Engine.max_fps` stays untouched there.
+
+## The window has a floor, and it is the font's floor
+
+The stretch shrinks the whole 1920x1080 layout to fit the window's tighter side, so a window dragged
+narrow renders every font at a fraction of its size — a 650-wide window drew the title screen at
+about a third. `UiScaler` therefore sets `Window.min_size` to `MIN_WINDOW_SIZE` (1280x720), which
+keeps the stretch at two-thirds or above. It is in screen POINTS (times `screen_get_scale`), since a
+pixel floor on a 2x Retina screen would allow a window half that size. It applies only when the
+client booted as the game (`current_scene` is `run/main_scene`, the frame-rate governor's test):
+the preview harnesses pin windows smaller than the floor, and a floor there would move their frames.
+
