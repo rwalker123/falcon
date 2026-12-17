@@ -81,9 +81,10 @@ func _feed_walks() -> Array:
 				walks.append({"from_band": from_id, "to_band": to_id, "turns": WALK_BASE + absi(from_id - to_id) % WALK_MOD})
 	return walks
 
-func _squad(id: int, parent: int, ordinal: String, soldiers: int, at: int) -> Dictionary:
+## `home` is the camp that raised the Squad (the station when omitted); a Squad stationed elsewhere stands away from it.
+func _squad(id: int, parent: int, ordinal: String, soldiers: int, at: int, home: int = -1) -> Dictionary:
 	var squad: Dictionary = ArmyFx._unit(id, parent, "squad", 0, "Squad", ordinal + " Squad", "", soldiers, false, GUARD, [])
-	squad["home_band"] = at
+	squad["home_band"] = at if home < 0 else home
 	squad["station_band"] = at
 	return squad
 
@@ -95,13 +96,17 @@ func _units() -> Array:
 		ArmyFx._unit(PLATOON_TWO, GUARD, "unit", 1, "Platoon", "2nd Platoon", "", 13, false, GUARD, []),
 		_squad(SQUAD_ONE, PLATOON_ONE, "1st", 10, RUSHFORD),
 		_squad(SQUAD_TWO, PLATOON_ONE, "2nd", 8, RUSHFORD),
-		_squad(SQUAD_THREE, PLATOON_ONE, "3rd", 8, MILLSTONE),
+		_squad(SQUAD_THREE, PLATOON_ONE, "3rd", 8, MILLSTONE, RUSHFORD),
 		_squad(SQUAD_FOUR, PLATOON_TWO, "4th", 7, DUSKMERE),
 		_squad(SQUAD_FIVE, PLATOON_TWO, "5th", 6, RUSHFORD)]
 	var walker: Dictionary = units[units.size() - 1]
 	walker["walking_to"] = DUSKMERE
 	walker["walk_turns_left"] = FIVE_WALKS
 	return units
+
+func _mark_of(view: Node, unit_id: int) -> Control:
+	return view.find_child("Unit_%d" % unit_id, true, false).find_child(
+		HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) as Control
 
 func _label_in(root: Node, node_name: String) -> String:
 	var label := root.find_child(node_name, true, false) as Label
@@ -119,18 +124,20 @@ func _view(oob) -> void:
 		% (walk_mark.tooltip_text if walk_mark != null else "none"),
 		walk_mark != null and walk_mark.tooltip_text == "Walking to Duskmere · 1 turn"
 		and walk_mark.get_theme_color("font_color") == HudStyle.WARN)
-	h._assert_hud("stations: no box carries a place name any more",
-		view.find_child("Where", true, false) == null)
-	var millstone := view.find_child("Unit_%d" % SQUAD_THREE, true, false).find_child(
-		HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) as TextureRect
-	h._assert_hud("stations: a Squad stationed away from its Platoon's other Squads gets the anchor, `Stationed at Millstone`",
+	h._assert_hud("stations: the walking Squad's Platoon and the Guard carry no arrow (the walk is not propagated up)",
+		not (_mark_of(view, PLATOON_TWO) is Label) and not (_mark_of(view, GUARD) is Label))
+	h._assert_hud("stations: no box carries a place name any more", view.find_child("Where", true, false) == null)
+	var millstone := _mark_of(view, SQUAD_THREE) as TextureRect
+	h._assert_hud("stations: a Squad stationed away from the camp that raised it gets the anchor, `Stationed at Millstone`",
 		millstone != null and millstone.tooltip_text == "Stationed at Millstone" and millstone.modulate == HudStyle.INK_DIM)
-	h._assert_hud("stations: a Squad at the same place as its parent shows no mark",
-		view.find_child("Unit_%d" % SQUAD_FOUR, true, false).find_child(HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) == null)
-	var spread := view.find_child("Unit_%d" % PLATOON_ONE, true, false).find_child(
-		HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) as TextureRect
-	h._assert_hud("stations: a Platoon not where its Guard is carries `Stationed at 2 bands`",
-		spread != null and spread.tooltip_text == "Stationed at 2 bands")
+	h._assert_hud("stations: Squads stationed at their own camp show no mark",
+		_mark_of(view, SQUAD_ONE) == null and _mark_of(view, SQUAD_TWO) == null and _mark_of(view, SQUAD_FOUR) == null)
+	for parent in [PLATOON_ONE, GUARD]:
+		var up := _mark_of(view, parent) as TextureRect
+		h._assert_hud("stations: unit %d, above the away Squad, carries `Stationed at Millstone` (got '%s')"
+			% [parent, up.tooltip_text if up != null else "none"], up != null and up.tooltip_text == "Stationed at Millstone")
+	h._assert_hud("stations: a Platoon whose Squads stand at home (the walker not yet away) shows no mark",
+		_mark_of(view, PLATOON_TWO) == null)
 	var figure := view.find_child("FigureValue_walking", true, false) as Label
 	h._assert_hud("stations: the top bar counts the units walking to a new station, amber (got '%s')" % (figure.text if figure != null else "none"),
 		figure != null and figure.text == "1" and figure.get_theme_color("font_color") == HudStyle.WARN
