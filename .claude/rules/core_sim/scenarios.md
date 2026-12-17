@@ -386,6 +386,15 @@ opening outfit window). A herd is `herd<n>` in the export order: worldgen herds 
 other herd by `(species key, y, x, id)`. A worldgen herd that has died out keeps its slot as a
 `gone` entry, so the ids after it do not shift. Every section that names a band or a herd uses these ids.
 
+**A set-off pack is a herd key.** A `placed` herd may carry `"raid_target": "<band id>"` (a band id from
+`factions[].bands`, the same ids every other section names a band by; `x-pick: "band"` in the schema). The
+loader sets `Herd::raid_target` to that band's runtime id, so the pack has already set off for the camp and
+opens its battle there (`fauna.md` -> "Emergent raids") with no roll. Pass 1 refuses a name that is no band,
+a species that is not a carnivore with `aggression > 0`, and a `worldgen` entry; the fit refuses a band the
+file did not spawn. The export writes the key back from the live `raid_target`, so a set-off pack reloads
+set off. `battles_playtest.json` sets it on `near_pack` (`"home"`), which is what opens its turn-1 battle
+(`tests/battles_playtest_scenario.rs`; the key's refusals are pinned in `tests/scenario_loader.rs`).
+
 **A worldgen herd that died out stays dead.** The loader leaves a worldgen herd the file does not name
 as worldgen made it, so the export names the dead ones. `spawn_initial_herds` records each herd it
 spawns in `WorldgenHerdRoster` (`fauna.rs`: id, species, spawn tile; not part of `SimState`). The

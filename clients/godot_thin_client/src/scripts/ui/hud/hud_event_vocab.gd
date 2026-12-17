@@ -87,6 +87,10 @@ const SIGHTING_KINDS := [KIND_ARMY_SIGHTED, KIND_SCOUTS_SIGHTED]
 ## A sighted army closing on one of the viewer's camps, and one halted at a camp's gates (both Alert).
 const KIND_ARMY_CLOSING := "army_closing"
 const KIND_ARMY_AT_GATES := "army_at_gates"
+## A wild predator pack entered a people's sight (Notable), and a sighted pack set off for one of its camps
+## (Alert) — `predator_sighted` / `predator_closing` (`.claude/rules/core_sim/fauna.md`, Predators Phase 4).
+const KIND_PREDATOR_SIGHTED := "predator_sighted"
+const KIND_PREDATOR_CLOSING := "predator_closing"
 ## Where an army-sighted row's Attack was, once the army is no longer in sight.
 const OUT_OF_SIGHT_NOTE := "Out of sight"
 const ARMY_SIGHTED_LABEL_FORMAT := "%s sights the %s (%s warriors), %s"
@@ -143,6 +147,22 @@ static func camp_event_label(kind: String, side: String, band_name: String, peop
 ## so every round reads whatever the player's own settings are. The player's settings are held aside
 ## and restored when the battle closes (`EventDockPanel.begin_battle_focus` / `end_battle_focus`).
 const BATTLE_FOCUS_CHANNELS: Array[String] = [CHANNEL_BATTLES]
+## The `key=` a PACK's `battle_started` detail carries and a unit battle's (camp or field) never does
+## (`band= battle= army= militia= pack= species=<display>`): a pack fight does not take the dock over.
+const DETAIL_KEY_SPECIES := "species"
+const DETAIL_PAIR_SEPARATOR := " "
+const DETAIL_KEY_VALUE_SEPARATOR := "="
+
+## Whether a row's `detail` carries the whole `key=` fragment (a token, never a substring of another).
+static func detail_has_key(detail: String, key: String) -> bool:
+	for fragment in detail.split(DETAIL_PAIR_SEPARATOR, false):
+		if fragment.begins_with(key + DETAIL_KEY_VALUE_SEPARATOR):
+			return true
+	return false
+
+## Whether a `battle_started` row is a pack of wild animals attacking (so it opens no battle focus).
+static func is_pack_battle_started(detail: String) -> bool:
+	return detail_has_key(detail, DETAIL_KEY_SPECIES)
 const BATTLE_FOCUS_DETAIL_LEVEL := "routine"
 const DEFAULT_CHANNEL := CHANNEL_WORLD
 
@@ -270,6 +290,8 @@ const RUNG_BY_KIND := {
 	KIND_SCOUTS_SIGHTED: RUNG_NOTABLE,
 	KIND_ARMY_CLOSING: RUNG_ALERT,
 	KIND_ARMY_AT_GATES: RUNG_ALERT,
+	KIND_PREDATOR_SIGHTED: RUNG_NOTABLE,
+	KIND_PREDATOR_CLOSING: RUNG_ALERT,
 	KIND_CAMP_RAZED: RUNG_NOTABLE,
 	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
@@ -665,6 +687,8 @@ static func apply_palette() -> void:
 		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_AT_GATES: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_PREDATOR_SIGHTED: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
+		KIND_PREDATOR_CLOSING: {"glyph": "⚠", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},

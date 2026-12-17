@@ -273,6 +273,19 @@ fn battle_state(
             .and_then(|fauna| fauna.species_by_display(&species))
             .map_or(viewer.person, |def| def.combat),
     };
+    let (animal, animals) = match &battle.attacker {
+        Attacker::Pack { .. } => viewer
+            .fauna
+            .and_then(|fauna| fauna.species_by_display(&species))
+            .map(|def| {
+                (
+                    def.animal_name_or().to_string(),
+                    def.animal_plural_or().to_string(),
+                )
+            })
+            .unwrap_or_default(),
+        Attacker::Unit { .. } => Default::default(),
+    };
     let (attacker_kind, faction, unit, attacker_name) = match &battle.attacker {
         Attacker::Pack { .. } => (ATTACKER_PACK, None, 0, species.clone()),
         Attacker::Unit { faction, unit } => (
@@ -335,6 +348,8 @@ fn battle_state(
         camp_name: camp.map(|info| info.name.clone()).unwrap_or_default(),
         camp_x: camp.and_then(|info| info.tile).map_or(0, |tile| tile.x),
         camp_y: camp.and_then(|info| info.tile).map_or(0, |tile| tile.y),
+        attacker_animal: animal,
+        attacker_animals: animals,
     }
 }
 

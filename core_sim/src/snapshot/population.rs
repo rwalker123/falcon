@@ -1619,9 +1619,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// band, which is why the name rides the crossing at all.
     pub(crate) band_names: &'a BandNameLookup,
     pub(crate) work_range: u32,
-    /// Echo of `fauna.predators.raid_radius` — surfaced per-cohort exactly like `work_range` (a global
-    /// lever the client needs per-band to check whether a visible aggressive predator is in raid range).
-    pub(crate) raid_radius: u32,
+    /// **What the band's people sees of the wild packs near this camp** (Predators Phase 4). Read
+    /// for an own resident band only; the default (nothing in sight) everywhere else.
+    pub(crate) pack_watch: PackWatch,
     pub(crate) expedition_levers: &'a ExpeditionLevers<'a>,
     pub(crate) settlement_stage_config: &'a crate::settlement_stage_config::SettlementStageConfig,
     pub(crate) travel_target: Option<UVec2>,
@@ -2215,7 +2215,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         pooling_steady,
         band_names,
         work_range,
-        raid_radius,
+        pack_watch,
         expedition_levers,
         settlement_stage_config,
         travel_target,
@@ -3544,9 +3544,11 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         fertility_hunger: cohort.last_fertility_factors.hunger.raw(),
         fertility_reserve: cohort.last_fertility_factors.reserve.raw(),
         fertility_trend: cohort.last_fertility_factors.trend.raw(),
-        // Predators Phase 3 — the raid legibility pair. `raid_radius` echoes the global lever
-        // (like `work_range`);
-        raid_radius,
+        // Predators Phase 4 — the pack-watch pair, own resident bands only (they carry the card).
+        packs_in_sight: warrior_card
+            .as_ref()
+            .map_or(0, |_| pack_watch.packs_in_sight),
+        pack_closing: warrior_card.as_ref().is_some_and(|_| pack_watch.closing),
         // The minimal TOE — the three kits' remaining condition and the three tiers they resolve to
         // (resolved above, off the band's own wear).
         kit_item_conditions,
@@ -4427,6 +4429,44 @@ pub(crate) fn band_loadout_windows<'a>(
 /// is a constant with a non-`const` constructor.
 static EMPTY_PARENT_STORE: std::sync::OnceLock<LocalStore> = std::sync::OnceLock::new();
 
+/// **The wild packs a band's people sees near the band's camp** (Predators Phase 4): how many sighted
+/// packs stand within `predators.pursuit_radius` of this camp (so a far scout's sighting never lights
+/// an unrelated camp), and whether one of them has set off for this very camp.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct PackWatch {
+    pub(crate) packs_in_sight: u32,
+    pub(crate) closing: bool,
+}
+
+impl PackWatch {
+    /// The pair for the band `band` of `people` standing at `camp`, off the people's sighted packs.
+    pub(crate) fn of(
+        sighted: Option<&crate::army::pack_sighting::SightedPacks>,
+        people: crate::orders::FactionId,
+        band: Option<crate::components::BandId>,
+        camp: Option<UVec2>,
+        pursuit_radius: u32,
+        width: u32,
+        wrap: bool,
+    ) -> Self {
+        let (Some(sighted), Some(camp)) = (sighted, camp) else {
+            return Self::default();
+        };
+        let mut watch = Self::default();
+        for (_, pack) in sighted.of_people(people) {
+            if crate::grid_utils::hex_distance_wrapped(pack.tile, camp, width, wrap)
+                <= pursuit_radius
+            {
+                watch.packs_in_sight += 1;
+            }
+            if band.is_some() && pack.closing_band == band {
+                watch.closing = true;
+            }
+        }
+        watch
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4623,7 +4663,7 @@ mod tests {
             pooling_steady,
             band_names: &BandNameLookup::default(),
             work_range: 0,
-            raid_radius: 0,
+            pack_watch: PackWatch::default(),
             expedition_levers: &levers(),
             settlement_stage_config:
                 &crate::settlement_stage_config::SettlementStageConfig::builtin(),

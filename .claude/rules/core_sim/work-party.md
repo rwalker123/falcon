@@ -1118,7 +1118,7 @@ clamp note on the feed line; `scout 0` drops the row. The Scout row exists exact
 - **The payoff - predators keep off the watched ground**: with `scouting_reach > 0` the band's ring
   (`visibility_systems::watched_radius` = `reach_tiles + scouting_reach`, `0` with no reach; the
   snapshot's `PopulationCohortState.watchedRadius`, which the client draws as the map border) pushes wild carnivores out and keeps them from
-  stepping in or chasing prey inside (`fauna.md`), so a pack never reaches `raid_radius`;
+  stepping in or chasing prey inside (`fauna.md`), so a pack that has not set off never stands on the camp (a pack set off for the camp walks through the ring);
   `PopulationCohort::predators_kept_off` counts the packs it moved this turn.
 - **Wire**: `LaborAssignment.scoutingRange` / `scoutingReach`, `PopulationCohortState.scoutingRangeMax`
   (the local range is `moveFerryReachTiles`) and `predatorsKeptOff`. `SAVE_FORMAT_VERSION` 57.

@@ -651,16 +651,13 @@ stretch, and widening it into that gap would put it over a live HUD column.
   for a standing role being indistinguishable from a worked source. Both mount a PICKER over its gear
   line. See "The role cards carry the band's OTHER two kits" below for the picker half and for why the
   prose trails.
-  **The Warrior card carries a LIVE THREAT ALERT** (Predators Phase 3): when
-  `_band_predator_threat_present(band)` is true its static hint is replaced by the crimson
-  (`HudStyle.THREAT_ACCENT`) `HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT` — `⚠ Predator nearby — N on
-  guard`, N being the on-guard warrior count — so the guarding role is legible exactly when the threat
-  it answers is. **The danger is DERIVED CLIENT-SIDE, not a wire flag**: a herd counts as a menacing
-  predator when it is VISIBLE (`_band_labor.world_herds()` is already fog-filtered), has
-  `prey_sense_radius > 0`, has `attack × aggression > 0` (the same THREAT product the map overlay
-  draws), and sits within `raid_radius` (the sim's echoed `predators.raid_radius`, per cohort) odd-r
-  hex distance of the band tile — measured with the shared wrap-aware `SourceForecast.hex_distance_wrapped`,
-  never a hand-rolled distance. **The zone has no height tier**: the chart and the hinted cards are always drawn, and the
+  **The Warrior card carries a LIVE PACK ALERT** (Predators Phase 4): `_band_pack_alert_text(band, count)`
+  replaces its static hint with `HudWorkVocab.WARRIOR_PACK_CLOSING_FORMAT` (`⚠ A pack is heading for camp — N
+  on guard`, crimson `HudStyle.THREAT_ACCENT`) when the cohort's `pack_closing` is true, else with the
+  `WARRIOR_PACKS_IN_SIGHT_*` line (`⚠ N packs in sight — M on guard`, amber `HudStyle.WARN`) when
+  `packs_in_sight` > 0, and adds nothing at 0. **Both are the sim's own per-cohort answers** (sighted packs
+  within pursuit range of THIS camp; a sighted pack set off for it) — the client derives no distance and
+  reads no herd list, and the wire carries no species, so the line names none. **The zone has no height tier**: the chart and the hinted cards are always drawn, and the
   blocks flow (see "One page, one scroll").
 - **Zone `work` — four collapsible SECTIONS in one scroll since `docs/plan_site_crews.md`; see "THE WORK TAB IS FOUR SECTIONS". What follows describes the retired PAGED BOARD** (`BandPanelController.build_work_zone` / `_fill_work_zone`). Header (`WORK` ·
   n sources · total /turn · the fodder total when non-zero · **`Output 62%` when the band is below

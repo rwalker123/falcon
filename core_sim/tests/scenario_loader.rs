@@ -2259,3 +2259,55 @@ fn the_writing_playtest_goes_over_its_books_and_learns_writing() {
     assert!(miscounted > 0.0, "food goes missing to miscount");
     assert!(learned_on.is_some(), "the traffic teaches writing");
 }
+
+const BATTLES: &str = include_str!("../scenarios/battles_playtest.json");
+
+/// The battles file with herd `index` replaced by `entry`.
+fn battles_with_herd(index: usize, entry: Value) -> String {
+    let mut file: Value = serde_json::from_str(BATTLES).expect("the battles file is JSON");
+    file["herds"][index] = entry;
+    file.to_string()
+}
+
+/// **A placed pack can be set off for a band, and only a raider for a real band.** The file's own
+/// `near_pack` names `home`; a name that is no band, a herbivore and a worldgen entry are each
+/// refused with their own path.
+#[test]
+fn a_herds_raid_target_sets_off_a_raider_for_a_band_in_the_file() {
+    let (mut app, applied) = load(BATTLES).expect("the shipped battles file loads");
+    let runtime = applied.herds.get("near_pack").expect("the near pack");
+    let band = *app
+        .world
+        .resource::<HerdRegistry>()
+        .herds
+        .iter()
+        .find(|herd| &herd.id == runtime)
+        .expect("the herd")
+        .raid_target
+        .as_ref()
+        .expect("the file set the pack off");
+    let mut bands = app.world.query::<(&BandId, &PopulationCohort)>();
+    assert!(
+        bands
+            .iter(&app.world)
+            .any(|(id, cohort)| *id == band && cohort.faction == HOME),
+        "the target is the player's home band"
+    );
+
+    let refused = |entry: Value, key: &str| {
+        let refusals = pass_one(&battles_with_herd(0, entry)).expect_err("a refusal");
+        assert!(
+            refusals
+                .iter()
+                .any(|r| r.path == "herds[0].raid_target" && r.reason.contains(key)),
+            "{refusals:?}"
+        );
+    };
+    let herd = |species: &str, origin: &str, target: &str| {
+        json!({"id": "x", "species": species, "at": [13, 11], "stock": 1.0, "origin": origin,
+               "raid_target": target})
+    };
+    refused(herd("wolf", "placed", "nobody"), "names no band");
+    refused(herd("deer", "placed", "home"), "never raids");
+    refused(herd("wolf", "worldgen", "home"), "only a placed herd");
+}

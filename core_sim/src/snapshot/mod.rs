@@ -1583,7 +1583,7 @@ mod tests {
             pooling_steady: 0.0,
             band_names: &crate::snapshot::population::BandNameLookup::default(),
             work_range: 0,
-            raid_radius: 0,
+            pack_watch: crate::snapshot::population::PackWatch::default(),
             expedition_levers: &levers,
             settlement_stage_config: &stages,
             travel_target: None,

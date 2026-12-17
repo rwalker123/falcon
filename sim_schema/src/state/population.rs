@@ -1135,12 +1135,6 @@ pub struct PopulationCohortState {
     pub fertility_reserve: i64,
     #[serde(default)]
     pub fertility_trend: i64,
-    /// Echo of `fauna.predators.raid_radius` — how close (odd-r hex distance) an aggressive carnivore
-    /// must be to raid this band's camp. A global lever surfaced per-cohort (same idiom as
-    /// [`Self::work_range`]) so the client can check whether a visible aggressive predator is within
-    /// **exact** raid range of the band. Appended (append-only).
-    #[serde(default)]
-    pub raid_radius: u32,
     /// **Remaining condition on each item in the band's TOE**, one row per item the config carries
     /// (`docs/plan_hunt_through_combat.md` §4.8, `docs/plan_early_game_labor.md`). On
     /// `equipment.json`'s 0–100 scale; **`0` = dry**, at which point any role resolving through that
@@ -2180,6 +2174,13 @@ pub struct PopulationCohortState {
     /// The militia the camp would call to a battle now. Appended last.
     #[serde(default)]
     pub militia_can_answer: u32,
+    /// Wild packs this band's people has sighted within `predators.pursuit_radius` of this camp. Own
+    /// resident bands only. Appended last.
+    #[serde(default)]
+    pub packs_in_sight: u32,
+    /// A sighted pack has set off for this camp. Own resident bands only. Appended last.
+    #[serde(default)]
+    pub pack_closing: bool,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

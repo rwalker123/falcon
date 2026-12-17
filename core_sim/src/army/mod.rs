@@ -16,6 +16,7 @@
 
 pub mod march;
 pub mod orders;
+pub mod pack_sighting;
 pub mod requested;
 pub mod sighting;
 pub mod station;
