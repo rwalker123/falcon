@@ -298,9 +298,8 @@ const ROOT_MARCH_NONE_NOTE := "No Squad is at home with soldiers to send."
 const ROOT_RECALL_TEXT := "Recall…"
 const ROOT_RECALL_NONE_NOTE := "Nobody is marching."
 const ROOT_RECALL_FORMAT := "%s marching."
-## The icon-only top-bar buttons name themselves at the head of their tooltip: `<name> — <what it does>`.
-const ROOT_MARCH_TOOLTIP_FORMAT := "March on… — %s"
-const ROOT_RECALL_TOOLTIP_FORMAT := "Recall… — %s"
+## The icon-only top-bar buttons name themselves at the head of their tooltip: `<ROOT_*_TEXT> — <what it does>`.
+const ROOT_TOOLTIP_FORMAT := "%s — %s"
 ## The top bar's icon buttons: square, the mark inside at its own size, and the rule between Recall and Close.
 const TOPBAR_BUTTON_SIZE := 38.0
 const TOPBAR_ICON_SIZE := 28
@@ -310,14 +309,12 @@ const TOPBAR_ICON_PADDING := 5
 const TOPBAR_SEPARATOR_HEIGHT := 24.0
 ## The largest-unit figure's NATO symbol (decoration, left of the figure) and its hover.
 const FIGURE_SYMBOL_GAP := 6
-const FIGURE_LEARNED_SYMBOL_TOOLTIP := "The biggest unit your people can field."
 const FIGURE_LEARNED_LEVEL_KEY := "learned_level"
 ## Marks (ids in `HudSprites`) the order-of-battle chrome wears, and their size on switches and tabs.
 const MARK_MARCH := "march"
 const MARK_RECALL := "recall"
 const MARK_STATION := "station"
 const MARK_STRIKE_HARD := "strike_hard"
-const MARK_WEAR_DOWN := "wear_down"
 const MARK_DEFEND := "defend"
 const MARK_PURSUE := "pursue"
 const MARK_LET_GO := "let_go"
@@ -812,7 +809,6 @@ const LEADER_NAME_FONT_SIZE := 18
 const SECTION_SEPARATION := 8
 const ROW_SEPARATION := 6
 const ROW_KEY_WIDTH := 92.0
-const STANCE_LABEL_WIDTH := 84.0
 const DRAFT_NAME_WIDTH := 160.0
 const DEFENCE_PERCENT_SCALE := 100
 const DEFENCE_DECIMALS := 2

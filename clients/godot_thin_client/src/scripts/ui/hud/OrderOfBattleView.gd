@@ -184,13 +184,13 @@ func _render_top_bar(model: Dictionary) -> void:
 		func(squad: Dictionary) -> bool: return OrderOfBattleRoot.squad_can_act(squad, HudArmyVocab.CHOOSER_MODE_MARCH))
 	var away := ArmyTree.marching_squads(units)
 	var march_note := HudArmyVocab.ROOT_MARCH_NOTE if any_home else HudArmyVocab.ROOT_MARCH_NONE_NOTE
-	var march := _icon_button("March", HudArmyVocab.MARK_MARCH, "primary", HudArmyVocab.ROOT_MARCH_TOOLTIP_FORMAT % march_note)
+	var march := _icon_button("March", HudArmyVocab.MARK_MARCH, "primary", HudArmyVocab.ROOT_TOOLTIP_FORMAT % [HudArmyVocab.ROOT_MARCH_TEXT, march_note])
 	march.disabled = not any_home
 	march.pressed.connect(func() -> void: march_requested.emit())
 	_top_bar.add_child(march)
 	var recall_note := (HudArmyVocab.ROOT_RECALL_FORMAT % ArmyTree.root_status(units, ArmyReport.squad_word(units)).trim_suffix(" marching")) \
 		if not away.is_empty() else HudArmyVocab.ROOT_RECALL_NONE_NOTE
-	var recall := _icon_button("Recall", HudArmyVocab.MARK_RECALL, "ghost", HudArmyVocab.ROOT_RECALL_TOOLTIP_FORMAT % recall_note)
+	var recall := _icon_button("Recall", HudArmyVocab.MARK_RECALL, "ghost", HudArmyVocab.ROOT_TOOLTIP_FORMAT % [HudArmyVocab.ROOT_RECALL_TEXT, recall_note])
 	recall.disabled = away.is_empty()
 	recall.pressed.connect(func() -> void: recall_requested.emit())
 	_top_bar.add_child(recall)

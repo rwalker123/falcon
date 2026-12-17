@@ -35,12 +35,12 @@ static func build(units: Array, learning: Dictionary, with_walking: bool = false
 	return row
 
 ## The learned figure with its size's NATO symbol to the left: decoration only (ignores the mouse), the hover on the
-## wrapper naming what the figure is. The figure's own hover (the cap sentence) still wins over the figure itself.
+## wrapper carrying the figure's own tooltip, so the symbol and the figure say the same thing.
 static func _with_symbol(figure: Control, level: int) -> Control:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", HudArmyVocab.FIGURE_SYMBOL_GAP)
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
-	box.tooltip_text = HudArmyVocab.FIGURE_LEARNED_SYMBOL_TOOLTIP
+	box.tooltip_text = figure.tooltip_text
 	var symbol := ArmySymbol.make_for_level(level)
 	symbol.name = HudArmyVocab.FIGURE_SYMBOL_NAME
 	symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
