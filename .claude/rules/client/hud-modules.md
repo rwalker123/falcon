@@ -237,3 +237,43 @@ place). A sighted army that is assembling reads `<People> are raising an army at
 `camp_name` on the army, which `Hud.sighted_with_camps` fills from the band the player knows at its tile (else the
 hex is named); `Main` hands the dock the same annotated list, and `UnitSymbolRenderer` draws no heading for it.
 Harness: `chapters/war_party_pick.gd`.
+
+## Order of battle: icon top bar, underlined tabs, switches (#1040)
+
+- **The top bar's March / Recall / Close are icon-only squares** (`HudArmyVocab.TOPBAR_BUTTON_SIZE`). The mark is the
+  button's `icon` (`HudSprites` ids `march` / `recall`), tinted to the variant's text ink through
+  `HudStyle.tint_button_icon` (the marks are one flat pale tone, made to be tinted), so the NAME rides the tooltip
+  (`ROOT_TOOLTIP_FORMAT` filled with `ROOT_MARCH_TEXT` / `ROOT_RECALL_TEXT`: `March on… — <note>`). Close shows the `✕` glyph, not an
+  icon, and the old `Esc` hint label is gone (the tooltip says `Esc or B`). A hairline separates Recall from Close. The icon is `TOPBAR_ICON_SIZE` (28) in a
+  38px square, and `TOPBAR_ICON_PADDING` trims the button's own stylebox margin to fit it: with the stock margins
+  `expand_icon` shrank the mark to ~16px, where the recall horn did not read.
+- **The learned-size figure wears that size's NATO symbol** (`ArmySymbol.make_for_level`, the same draw path as a chart
+  box) at its left: decoration, `MOUSE_FILTER_IGNORE`; the wrapper's tooltip names it, the figure's own cap-sentence
+  tooltip still wins over the figure.
+- **The unit's status sits at the right end of the readiness line**, not on the soldiers row: a status like
+  `Marching on Ashby · 3 turns` beside a big strength figure overflowed the 380px column. It rides `ReadinessBlock`'s optional `trailing` slot, on the
+  gauge-and-word row itself, so the reason / warning chips wrap UNDER that row and the status never floats against the
+  chip block. The node keeps `STATUS_NAME`.
+- **A tab or switch half is a flat Button holding a centred HBox (mark + `Text` label)** (`HudStyle.fill_icon_label`),
+  not `Button.icon`: an icon pins to the button's edge while its text centres, so the pair drifts apart in a wide half.
+  The button's own `text` is empty; read the label off its `Text` child.
+- **The detail tabs are underlined, not a primary/ghost pair**: flat, icon + label, equal width; the selected tab has INK
+  ink and a 2px `HudStyle.SIGNAL` underline, the rest INK_DIM with a TRANSPARENT underline of the same height so nothing
+  shifts, over a hairline. Orders wears `symbols/flag.png` (the `orders_tab` entry in `HudSprites`, which carries the full
+  path rather than a second resolver); Equipment wears `hud/equipment.png`.
+- **Front line and If they break are two-part SWITCHES, not a flow row.** Equal-width halves in an HBox (separation 0)
+  inside a rounded 1px LINE frame, the lit half the `primary` variant, the other flat and transparent. An HBox of
+  `SIZE_EXPAND_FILL` halves cannot wrap (an `HFlowContainer` did, putting "Wear them down" on a second line), and
+  "Wear them down" fits half the content width. `UnitDetailView._flow_row` is deleted. The harness asserts both halves
+  of each switch share one global y inside the detail column (`order_of_battle.gd`, `_assert_icon_layout`).
+- **The stance slider is a split bar**: `HudStyle.apply_split_slider` fills the part left of the handle in INFO (defence)
+  and the unfilled track in DANGER (attack), with the `defend` / `strike_hard` marks at its ends and the readout on the key's
+  line. It is still the defence share 0..1, sent on `drag_ended`.
+- **The order of battle draws a unit symbol's size mark BARE; the map keeps the pill.** Every `ArmySymbol` (chart boxes, Army
+  tab rows, the top bar's learned-size figure) sets `UnitSymbolRenderer.SPEC_PLATED` false, so `draw_symbol` writes the
+  mark (`BARE_MARK_FONT_SIZE`) as plain `HudStyle.INK` text just above the frame, textbook NATO. On the dark panel the
+  frame's own near-black outline ink would vanish, so the bare mark takes the panel ink instead. The plate (`PlatedMark`) exists
+  for legibility over terrain (#984); the map's lone unit, deck and camp guard row never set the key (default plated).
+  `ArmySymbol` carries `SYMBOL_BARE_MARK_ROOM` extra height above the frame and `BOX_HEIGHT` grew to match, so the mark sits
+  inside the chart box rather than straddling its border.
+  The map's plate is the opposite choice, for the same reason: see `map-markers.md` ("The plated mark is ONE helper").

@@ -63,13 +63,6 @@ func _row() -> HBoxContainer:
 	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	return row
 
-## A row of choices that WRAPS under its key when the zone is narrow, so no button is cut off at the edge.
-func _flow_row() -> HFlowContainer:
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", HudArmyVocab.ROW_SEPARATION)
-	row.add_theme_constant_override("v_separation", HudArmyVocab.ROW_SEPARATION)
-	return row
-
 func _button(text: String, variant: String, on_press: Callable, tip: String = "") -> Button:
 	var button := Button.new()
 	button.text = text
@@ -102,14 +95,64 @@ func _build_orders() -> void:
 		var from: Dictionary = _by_id.get(int(_unit.get(HudArmyVocab.UNIT_ORDERS_FROM_KEY, 0)), {})
 		source_line = HudArmyVocab.ORDERS_FOLLOWS_FORMAT % String(from.get(HudArmyVocab.UNIT_NAME_KEY, ""))
 	# Following a leader is the normal case, not a warning: both read in plain dim ink.
+	var source_row := _row()
+	source_row.name = "OrdersSourceRow"
 	var source := _label(source_line, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	source.name = "OrdersSource"
-	add_child(source)
+	source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	source_row.add_child(source)
+	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
+		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
+		var follow := _button(HudArmyVocab.ORDERS_FOLLOW_FORMAT % parent_name, "ghost",
+			func() -> void: _orders({HudArmyVocab.PAYLOAD_FOLLOW: true}), HudArmyVocab.ORDERS_FOLLOW_TOOLTIP)
+		follow.name = "FollowParent"
+		follow.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
+		HudWidgets.trim_button_padding(follow, HudArmyVocab.FOLLOW_BUTTON_PADDING_V)
+		follow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		source_row.add_child(follow)
+	add_child(source_row)
 
+	add_child(_build_stance())
+
+	var front_now := String(_unit.get(HudArmyVocab.UNIT_FRONT_KEY, HudBattleVocab.FRONT_STRIKE_HARD))
+	var front_specs: Array = []
+	for choice in HudBattleVocab.FRONTS:
+		var picked: String = choice
+		front_specs.append({"name": "Front_" + picked, "text": String(HudBattleVocab.FRONT_LABELS[picked]), "mark": picked,
+			"lit": picked == front_now, "tip": String(HudBattleVocab.FRONT_TOOLTIPS[picked]),
+			"press": func() -> void: _orders({HudArmyVocab.PAYLOAD_FRONT: picked})})
+	add_child(_switch_block("FrontRow", HudArmyVocab.ORDERS_FRONT_KEY, front_specs))
+
+	var pursue_now := bool(_unit.get(HudArmyVocab.UNIT_PURSUE_KEY, false))
+	var pursue_specs: Array = []
+	for spec in [[true, HudArmyVocab.ORDERS_PURSUE_ON, HudArmyVocab.MARK_PURSUE],
+			[false, HudArmyVocab.ORDERS_PURSUE_OFF, HudArmyVocab.MARK_LET_GO]]:
+		var on: bool = spec[0]
+		pursue_specs.append({"name": "Pursue_" + ("on" if on else "off"), "text": String(spec[1]), "mark": String(spec[2]),
+			"lit": on == pursue_now, "tip": HudBattleVocab.PURSUE_TOOLTIP,
+			"press": func() -> void: _orders({HudArmyVocab.PAYLOAD_PURSUE: on})})
+	add_child(_switch_block("PursueRow", HudArmyVocab.ORDERS_PURSUE_KEY, pursue_specs))
+
+## `Stance` and its readout on one line; under it the slider at full width with `defend` at its left end and
+## `strike_hard` at its right, drawn as a SPLIT BAR: the defence share left of the handle in the defence colour, the rest
+## in the attack colour. The slider is still the defence share 0..1, sent on release.
+func _build_stance() -> Control:
 	var share := clampf(float(_unit.get(HudArmyVocab.UNIT_DEFENCE_KEY, 0.0)), 0.0, 1.0)
-	var stance := _row()
-	stance.name = "StanceRow"
-	stance.add_child(_key(HudArmyVocab.ORDERS_STANCE_KEY))
+	var block := VBoxContainer.new()
+	block.name = "StanceRow"
+	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var head := _row()
+	var key := _label(HudArmyVocab.ORDERS_STANCE_KEY, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
+	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(key)
+	var readout := _label(HudArmyVocab.ORDERS_STANCE_FORMAT % roundi(share * HudArmyVocab.DEFENCE_PERCENT_SCALE),
+		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(readout)
+	block.add_child(head)
+	var bar := _row()
+	bar.add_theme_constant_override("separation", HudArmyVocab.STANCE_BAR_SEPARATION)
+	bar.add_child(_mark(HudArmyVocab.MARK_DEFEND, HudStyle.INFO, HudArmyVocab.STANCE_MARK_SIZE))
 	var slider := HSlider.new()
 	slider.name = "StanceSlider"
 	slider.min_value = 0.0
@@ -119,53 +162,68 @@ func _build_orders() -> void:
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.tooltip_text = HudArmyVocab.ORDERS_STANCE_TOOLTIP
-	HudStyle.apply_slider(slider)
-	stance.add_child(slider)
-	var readout := _label(HudArmyVocab.ORDERS_STANCE_FORMAT % roundi(share * HudArmyVocab.DEFENCE_PERCENT_SCALE),
-		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	readout.custom_minimum_size = Vector2(HudArmyVocab.STANCE_LABEL_WIDTH, 0.0)
-	stance.add_child(readout)
+	HudStyle.apply_split_slider(slider, HudStyle.INFO, HudStyle.DANGER)
+	bar.add_child(slider)
+	bar.add_child(_mark(HudArmyVocab.MARK_STRIKE_HARD, HudStyle.DANGER, HudArmyVocab.STANCE_MARK_SIZE))
+	block.add_child(bar)
 	slider.value_changed.connect(func(v: float) -> void:
 		readout.text = HudArmyVocab.ORDERS_STANCE_FORMAT % roundi(v * HudArmyVocab.DEFENCE_PERCENT_SCALE))
 	# Sent on release, not per drag tick: one command per decision.
 	slider.drag_ended.connect(func(changed: bool) -> void:
 		if changed:
 			_orders({HudArmyVocab.PAYLOAD_DEFENCE: slider.value}))
-	add_child(stance)
+	return block
 
-	var front_now := String(_unit.get(HudArmyVocab.UNIT_FRONT_KEY, HudBattleVocab.FRONT_STRIKE_HARD))
-	var front := _flow_row()
-	front.name = "FrontRow"
-	front.add_child(_key(HudArmyVocab.ORDERS_FRONT_KEY))
-	for choice in HudBattleVocab.FRONTS:
-		var picked: String = choice
-		var button := _button(String(HudBattleVocab.FRONT_LABELS[picked]),
-			"primary" if picked == front_now else "ghost",
-			func() -> void: _orders({HudArmyVocab.PAYLOAD_FRONT: picked}),
-			String(HudBattleVocab.FRONT_TOOLTIPS[picked]))
-		button.name = "Front_" + picked
-		front.add_child(button)
-	add_child(front)
+func _mark(mark_id: String, tint: Color, px: int) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.texture = HudSprites.for_mark(mark_id)
+	rect.custom_minimum_size = Vector2(px, px)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.modulate = tint
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return rect
 
-	var pursue_now := bool(_unit.get(HudArmyVocab.UNIT_PURSUE_KEY, false))
-	var pursue := _flow_row()
-	pursue.name = "PursueRow"
-	pursue.add_child(_key(HudArmyVocab.ORDERS_PURSUE_KEY))
-	for spec in [[true, HudArmyVocab.ORDERS_PURSUE_ON], [false, HudArmyVocab.ORDERS_PURSUE_OFF]]:
-		var on: bool = spec[0]
-		var button := _button(String(spec[1]), "primary" if on == pursue_now else "ghost",
-			func() -> void: _orders({HudArmyVocab.PAYLOAD_PURSUE: on}), HudBattleVocab.PURSUE_TOOLTIP)
-		button.name = "Pursue_" + ("on" if on else "off")
-		pursue.add_child(button)
-	add_child(pursue)
-
-	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
-		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
-		var follow := _button(HudArmyVocab.ORDERS_FOLLOW_FORMAT % parent_name, "ghost",
-			func() -> void: _orders({HudArmyVocab.PAYLOAD_FOLLOW: true}), HudArmyVocab.ORDERS_FOLLOW_TOOLTIP)
-		follow.name = "FollowParent"
-		follow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		add_child(follow)
+## The key on its own line, then a TWO-PART SWITCH under it: equal halves in a rounded 1px LINE frame, the lit half the
+## `primary` button, the other flat and transparent in dim ink. An HBox of equal-width halves cannot wrap, which is why it
+## replaces the flow row: "Wear them down" always fits half the column.
+func _switch_block(node_name: String, key_text: String, specs: Array) -> Control:
+	var block := VBoxContainer.new()
+	block.name = node_name
+	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	block.add_child(_label(key_text, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE))
+	var frame := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	style.border_color = HudStyle.LINE
+	style.set_border_width_all(HudArmyVocab.SWITCH_BORDER)
+	style.set_corner_radius_all(HudArmyVocab.SWITCH_CORNER_RADIUS)
+	frame.add_theme_stylebox_override("panel", style)
+	var halves := HBoxContainer.new()
+	halves.add_theme_constant_override("separation", 0)
+	frame.add_child(halves)
+	for spec in specs:
+		var half := _button(String(spec["text"]), "primary" if bool(spec["lit"]) else "ghost", spec["press"], String(spec["tip"]))
+		half.name = String(spec["name"])
+		half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if not bool(spec["lit"]):
+			for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+				var box := (half.get_theme_stylebox(state) as StyleBoxFlat).duplicate() as StyleBoxFlat
+				box.border_width_left = 0
+				box.border_width_right = 0
+				box.border_width_top = 0
+				box.border_width_bottom = 0
+				if state != "hover" and state != "pressed":
+					box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+				half.add_theme_stylebox_override(state, box)
+			half.add_theme_color_override("font_color", HudStyle.INK_DIM)
+		HudStyle.fill_icon_label(half, HudSprites.for_mark(String(spec["mark"])), String(spec["text"]),
+			HudStyle.button_font_color("primary") if bool(spec["lit"]) else HudStyle.INK_DIM,
+			HudArmyVocab.MARK_SIZE, HudArmyVocab.TAB_ICON_GAP)
+		halves.add_child(half)
+	block.add_child(frame)
+	return block
 
 # ---- Equipment ---------------------------------------------------------------------------------------
 

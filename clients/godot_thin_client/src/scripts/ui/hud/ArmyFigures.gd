@@ -31,8 +31,22 @@ static func build(units: Array, learning: Dictionary, with_walking: bool = false
 			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
 					and event.pressed:
 				on_learned.call())
-	row.add_child(learned)
+	row.add_child(_with_symbol(learned, int(learning.get(HudArmyVocab.FIGURE_LEARNED_LEVEL_KEY, 0))))
 	return row
+
+## The learned figure with its size's NATO symbol to the left: decoration only (ignores the mouse), the hover on the
+## wrapper carrying the figure's own tooltip, so the symbol and the figure say the same thing.
+static func _with_symbol(figure: Control, level: int) -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", HudArmyVocab.FIGURE_SYMBOL_GAP)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.tooltip_text = figure.tooltip_text
+	var symbol := ArmySymbol.make_for_level(level)
+	symbol.name = HudArmyVocab.FIGURE_SYMBOL_NAME
+	symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(symbol)
+	box.add_child(figure)
+	return box
 
 static func _figure(key: String, value: String, caption: String, ink: Color, tip: String) -> Control:
 	var column := VBoxContainer.new()

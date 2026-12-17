@@ -419,7 +419,7 @@ glyph.)
 
 | Script | Purpose |
 |--------|---------|
-| `ui/PlatedMark.gd` | The one plated size mark (camp home-guard row and unit symbol marks): `plate_rect`, `draw_above`, `draw_shield`, `fill_pill`; the band name pill's plate with an `INK_FAINT` border |
+| `ui/PlatedMark.gd` | The one plated size mark (camp home-guard row and unit symbol marks): `plate_rect`, `draw_above`, `draw_shield`, `fill_pill`; a translucent dark plate with no border, hugging its text |
 | `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the deck or a lone symbol; one pass after the secondaries), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
 | `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
@@ -639,11 +639,13 @@ another subclass and touches neither the renderer nor the hex-click code.
   people's home-guard figures are not sent to the client. Not a selection stop (the tile panel's Armies row lists the
   unit). Probe: `MapView.home_guard_badges()` (`rect`, `mark`, `readiness`, `fill`, `has_plate`).
 - **The plated mark is ONE helper, `PlatedMark`** (`ui/PlatedMark.gd`, `draw_above`), used by the camp row and by the size
-  mark above every unit symbol (own and sighted). The plate is the band name pill's: `MapView.MARKER_BADGE_BG` fill,
-  `MARKER_BADGE_FG` text at `MARKER_BADGE_FONT_SIZE`, `BAND_NAME_PILL_PAD_X` padding and `BAND_NAME_PILL_BORDER_WIDTH`,
-  with a faint `HudStyle.INK_FAINT` border instead of the faction colour. Its width hugs the content (the shield, when
-  there is one, plus the mark). A unit's mark draws from mid zoom up, as before (not at far zoom, so it matches the camp
-  row), clear of the out-of-supply dot. Every strength bar has a `UnitSymbolRenderer.BAR_OUTLINE_WIDTH` dark outline
+  mark above every unit symbol (own and sighted). **It reads as PART OF THE ICON**: a translucent dark fill
+  (`PlatedMark.FILL`, alpha 0.5, so terrain shows through), NO border, padding just big enough for the glyphs (`PAD_X`,
+  `PAD_V`), rounded ends, `MARKER_BADGE_FG` text at `MARKER_BADGE_FONT_SIZE`. The band NAME pill keeps its own border and
+  padding. The plate sits `UnitSymbolRenderer.PLATE_GAP` (1px) above the frame's top edge (and above the deck's farthest
+  card); it is lifted clear of the out-of-supply dot on the frame's corner only when the symbol shows that dot AND the
+  plate is wide enough to reach it (`mark_bottom`). Its width hugs the content (the shield, when there is one, plus the
+  mark). A unit's mark draws from mid zoom up (not at far zoom, so it matches the camp row). Every strength bar has a `UnitSymbolRenderer.BAR_OUTLINE_WIDTH` dark outline
   (`BAR_OUTLINE_INK`) so a full bar reads on any terrain.
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
@@ -651,6 +653,9 @@ another subclass and touches neither the renderer nor the hex-click code.
   real camp and is drawn (as a card of the hex's deck).
 - **Look.** Solid saturated people-colour fill, outline widths scaled with zoom (`OUTLINE_*` consts), a 1.5:1 friend
   frame (`NatoSymbolStyle.FRAME_ASPECT`).
+  The outline is near-opaque `OUTLINE_INK`, drawn as one ring of mitre-cut pieces (`_draw_edges`), not lines: flat-ended lines left a notch on each
+  corner's outside, and square-capped ones overlapped there, which shows as a darker square wherever the ink is not fully opaque. (A half-opacity outline was tried and
+  dropped: its inner half over the fill read as a second, darker-blue border inside the black one.)
 
 **The function-icon table** (`UnitSymbolIcons.FUNCTION_ICONS`) registers the full APP-6 / MIL-STD-2525 land
 set, each key mapped to a procedural drawer; an unknown key draws infantry, never a blank frame. Today every

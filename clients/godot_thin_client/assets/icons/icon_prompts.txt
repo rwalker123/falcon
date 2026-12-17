@@ -2485,3 +2485,63 @@ area_reach: Flat vector interface mark of a single short very THICK straight wal
 # STATUS: SHIPPED at `assets/icons/hud/area_lore.png`, keyed `--size 256 --lo 85 --hi 240`, coverage 34.3%.
 # Chosen of two for the wider band; three turns stay distinct at the 14px tab size.
 area_lore: Flat vector interface mark of a single bold carved spiral like an ancient rock carving, one thick even band winding inward in three full turns to a round centre, the gaps between the turns filled with the SAME flat magenta as the background, seen straight on, no stone slab behind it, no face, no eye, no snail, no shell, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in pale bone-cream with a slightly warmer ochre at the centre in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the spiral on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+
+# ============================================================================
+# ORDER OF BATTLE MARKS  ->  assets/icons/hud/   (ui/HudSprites.gd), issue #1040
+# ============================================================================
+#
+# The order of battle's top-bar commands and the selected unit's Orders tab
+# (prototype https://claude.ai/artifact/Ufz6rpTM1uYFehCwxxdN74). The top bar's March on… and
+# Recall… become icon buttons with their words as the hover label; the Orders tab's two choices
+# (Front line, If they break) become two-part switches with a mark on each half; the stance
+# slider carries a mark at each end; the Orders / Equipment tabs carry a mark each.
+#
+# THEY TAKE THE BATTLE MARKS' TREATMENT: ONE flat pale tone, because the game TINTS them — the
+# lit half of a switch is INK, the other INK_DIM, a disabled button fainter still. Same pipeline:
+# key at `--size 256 --lo 85 --hi 240`, judge at 16px on the dark panel. Generated with GPT Image 2,
+# MEDIUM quality, 1024x1024, two candidates each, prompt enhance OFF.
+#
+# REUSED, NOT REGENERATED: Pursue -> `hud/pursue.png` (the battle panel's own mark for the same
+# order); the Orders tab -> `symbols/flag.png`; Stationed at -> `hud/station.png`.
+# `strike_hard` doubles as the stance slider's ATTACK end and `defend` as its DEFENCE end: the
+# slider is the same question as the front line (hit or hold), so one drawing per answer.
+#
+# KEPT APART BY SILHOUETTE: `march` is a STRAIGHT spear-tipped arrow (`move` is a curved arrow
+# with no spearhead); `let_go` is a spear standing UPRIGHT (`broken` is two halves crossed);
+# `equipment` is a BUNDLE of upright spears, never crossed weapons (which reads as `broken`).
+
+# march.png — March on…: choose who goes, then the target.
+# STATUS: SHIPPED at `hud/march.png`, keyed `--size 256 --lo 85 --hi 240`, coverage 10.2%. Chosen of two for the
+# thicker shaft; the thinner one (7.8%) went to a hairline at 16px.
+march: Flat vector interface mark of one bold straight horizontal arrow pointing to the right whose head is a large leaf-shaped knapped stone spearhead, a thick straight wooden shaft no thinner than one sixth of the icon width, no feathers, no fletching, no curve, no hand, no figure, no footprints, no motion lines, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+# recall.png — Recall…: the war horn that calls the marching units home.
+# STATUS: SHIPPED at `hud/recall.png`, keyed `--size 256 --lo 85 --hi 240`, coverage 19.0%. Chosen of two for the
+# solid bell; the other cut the bell's mouth as an open ellipse, which reads as a ring at 16px.
+recall: Flat vector interface mark of a single curved animal-horn war horn lying on its side, the narrow mouthpiece on the left curving up and widening into a broad open round bell on the right, one or two plain carved bands around it, a thick fat crescent shape, no strap, no cord, no hand, no figure, no musical notes, no sound lines, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+# strike_hard.png — Front line: Strike hard (the biggest hitters go in first); the stance slider's attack end.
+# STATUS: SHIPPED at `hud/strike_hard.png`, keyed `--size 256 --lo 85 --hi 240`, coverage 17.8%. Chosen of two for
+# the thicker handle.
+strike_hard: Flat vector interface mark of a single heavy stone-headed war club held diagonally, a thick straight wooden handle from the bottom-left rising to a large lumpy rounded stone head lashed on at the top-right, the head about a third of the icon wide, no spikes, no blade, no hand, no figure, no motion lines, no second weapon, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+# wear_down.png — Front line: Wear them down (sturdy fighters who hit back go in first).
+# STATUS: SHIPPED at `hud/wear_down.png`, keyed `--size 256 --lo 85 --hi 240`, coverage 59.2%. Chosen of two because
+# it is the TWO shields asked for; the other drew three, whose gaps close at 16px.
+wear_down: Flat vector interface mark of a shield wall seen straight on from the front, two tall upright rectangular hide shields with rounded tops standing side by side and overlapping by a third, a clear magenta gap line separating the front shield from the one behind it, no spears, no figures, no hands, no weapons, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+# defend.png — the stance slider's defence end: one round shield.
+# STATUS: SHIPPED at `hud/defend.png`, keyed `--size 256 --lo 85 --hi 240`, coverage 56.5%. The two renders were
+# near-identical; this one has the larger boss, which survives as a dot at 16px.
+defend: Flat vector interface mark of a single round hide shield seen straight on from the front, a bold disc with one round central boss cut out by a thin magenta ring, no spear, no figure, no hand, no weapon, no emblem, no cross, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+# let_go.png — If they break: Let them go (hold the field, do not chase).
+# STATUS: SHIPPED at `hud/let_go.png`, keyed `--size 256 --lo 85 --hi 240`. Chosen of two for the thicker shaft and
+# wider ground bar.
+let_go: Flat vector interface mark of a single spear standing straight upright, its leaf-shaped stone spearhead at the top and its thick straight wooden shaft planted into one short thick horizontal ground bar at the bottom, the shaft no thinner than one sixth of the icon width, no second spear, no flag, no figure, no hand, no motion lines, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
+
+# equipment.png — the Equipment tab: the unit's weapons and gear.
+# STATUS: SHIPPED at `hud/equipment.png`, keyed `--size 256 --lo 85 --hi 240`. Chosen of two for the bolder heads;
+# the slimmer bundle blurs into one post at 16px.
+equipment: Flat vector interface mark of a bundle of three thick upright spears standing side by side and slightly fanned at the top, leaf-shaped stone spearheads up, bound together around the middle by one wide band of cord, no crossed weapons, no X shape, no figure, no hand, no shield, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the mark on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
