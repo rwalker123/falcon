@@ -38,6 +38,12 @@ const QUOTE_CREDIT_COLOR := Color("B9AE9A")
 const QUOTE_SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.6)
 const QUOTE_SHADOW_OFFSET := Vector2i(0, 2)
 const QUOTE_SHADOW_OUTLINE := 4
+## Serif faces for the painting's text (the title face's sibling; not themed, like the colours above).
+const QUOTE_FONT := preload("res://assets/fonts/fraunces/Fraunces-Italic.ttf")
+const QUOTE_FONT_WEIGHT := 400
+const QUOTE_WEIGHT_AXIS := "wght"
+## Extra pixels between the credit line's glyphs.
+const CREDIT_SPACING := 1
 const QUOTE_SIZE := 19
 const QUOTE_CREDIT_SIZE := 13
 const QUOTE_MAX_WIDTH := 460.0
@@ -114,8 +120,13 @@ func _build_backdrop() -> void:
 	_quote_box.offset_bottom = -QUOTE_INSET_BOTTOM
 	_quote_box.offset_left = -(QUOTE_INSET_RIGHT + QUOTE_MAX_WIDTH)
 	_quote_box.offset_top = -QUOTE_INSET_BOTTOM
-	_quote_box.add_child(_quote_label(QUOTE_TEXT, QUOTE_SIZE, QUOTE_COLOR))
-	_quote_box.add_child(_quote_label(QUOTE_CREDIT_TEXT, QUOTE_CREDIT_SIZE, QUOTE_CREDIT_COLOR))
+	var quote_font := FontVariation.new()
+	quote_font.base_font = QUOTE_FONT
+	quote_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag(QUOTE_WEIGHT_AXIS): QUOTE_FONT_WEIGHT}
+	var credit_font := FontVariation.new()
+	credit_font.spacing_glyph = CREDIT_SPACING
+	_quote_box.add_child(_quote_label(QUOTE_TEXT, QUOTE_SIZE, QUOTE_COLOR, quote_font))
+	_quote_box.add_child(_quote_label(QUOTE_CREDIT_TEXT, QUOTE_CREDIT_SIZE, QUOTE_CREDIT_COLOR, credit_font))
 	add_child(_quote_box)
 
 	# Everything above must sit BEHIND the menu: after Ground, before MenuShell.
@@ -124,12 +135,13 @@ func _build_backdrop() -> void:
 	move_child(_quote_box, veil.get_index() + 1)
 
 
-func _quote_label(text: String, font_size: int, color: Color) -> Label:
+func _quote_label(text: String, font_size: int, color: Color, font: Font) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", font)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_shadow_color", QUOTE_SHADOW_COLOR)

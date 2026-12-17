@@ -296,6 +296,10 @@ const SEED_NOTE_TOO_LARGE_FORMAT := "The largest seed is %s."
 
 # ---- font sizes ----
 const TITLE_SIZE_LANDING := 44
+## The wordmark's serif: the title's own face in every theme, so it is not a HudStyle palette value.
+const TITLE_FONT := preload("res://assets/fonts/fraunces/Fraunces.ttf")
+const TITLE_FONT_WEIGHT := 600
+const TITLE_WEIGHT_AXIS := "wght"
 const TITLE_SIZE_PAUSE := 26
 const PANE_TITLE_SIZE := 16
 const EYEBROW_SIZE := 11
@@ -541,6 +545,10 @@ func _build_rail() -> void:
 
 	_title_label = Label.new()
 	_title_label.text = "Out of the Cradle"
+	var title_font := FontVariation.new()
+	title_font.base_font = TITLE_FONT
+	title_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag(TITLE_WEIGHT_AXIS): TITLE_FONT_WEIGHT}
+	_title_label.add_theme_font_override("font", title_font)
 	_title_label.add_theme_color_override("font_color", TITLE_COLOR)
 	_title_label.add_theme_font_size_override("font_size", TITLE_SIZE_LANDING)
 	wordmark.add_child(_title_label)
