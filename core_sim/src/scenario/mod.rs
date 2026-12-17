@@ -239,6 +239,71 @@ pub fn list_scenario_files(base: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The scheme a public (built-in) scenario's path carries: `public:<file>.json`. It is a scheme,
+/// never a filesystem path, so it can neither read nor escape the disk.
+pub const PUBLIC_PATH_PREFIX: &str = "public:";
+
+/// One built-in scenario: its file name and its text.
+pub type PublicScenario = (&'static str, &'static str);
+
+/// **The scenarios that ship in every build**, `core_sim/scenarios/public/*.json` sorted by file
+/// name, built into the server by `build.rs` (a shipped server has no repo on disk).
+pub fn public_scenarios() -> &'static [PublicScenario] {
+    include!(concat!(env!("OUT_DIR"), "/public_scenarios.rs"))
+}
+
+/// The `public:<file>` path of a built-in scenario's file name.
+pub fn public_scenario_path(file_name: &str) -> String {
+    format!("{PUBLIC_PATH_PREFIX}{file_name}")
+}
+
+/// **Resolve a `public:` path against `table`.** `None` when `path` is not a `public:` path (the
+/// caller reads it from disk); `Some(Ok(text))` for a built-in scenario; `Some(Err)` for a
+/// `public:` name the table does not hold, refused at [`FILE_REFUSAL_PATH`]. The table is a
+/// parameter so a test can drive it with a fixture table.
+pub fn resolve_public_scenario<'a>(
+    table: &'a [PublicScenario],
+    path: &str,
+) -> Option<Result<&'a str, ScenarioRefusal>> {
+    let name = path.strip_prefix(PUBLIC_PATH_PREFIX)?;
+    Some(
+        table
+            .iter()
+            .find(|(file_name, _)| *file_name == name)
+            .map(|(_, text)| *text)
+            .ok_or_else(|| {
+                ScenarioRefusal::new(FILE_REFUSAL_PATH, format!("no built-in scenario '{name}'"))
+            }),
+    )
+}
+
+/// **The menu's label for a scenario file**: its top-level `name` and `note` keys, or the file stem
+/// and no note when the text does not parse or a key is absent. A deliberately lenient peek through
+/// a plain `serde_json::Value`: the strict-loading rules (`deny_unknown_fields`, pass 1) belong to
+/// `load_scenario`, which reports the file's real refusals when it is loaded.
+pub fn scenario_label(text: &str, file_stem: &str) -> (String, String) {
+    let value: Option<serde_json::Value> = serde_json::from_str(text).ok();
+    let key = |key: &str| {
+        value
+            .as_ref()
+            .and_then(|value| value.get(key))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    (
+        key("name").unwrap_or_else(|| file_stem.to_string()),
+        key("note").unwrap_or_default(),
+    )
+}
+
+/// The file stem of `name` (`a.json` -> `a`), or `name` itself when it has none.
+pub fn scenario_file_stem(name: &str) -> String {
+    Path::new(name)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| name.to_string())
+}
+
 /// **The scenario file's JSON Schema, generated from the structs `parse_scenario` deserializes**
 /// (so a key added to any section appears here with no further edit). Subschemas are inlined: a
 /// client walks one tree and resolves no `$ref`. Every object is `additionalProperties: false`

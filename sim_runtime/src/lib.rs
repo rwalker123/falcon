@@ -13,9 +13,9 @@ pub use commands::{
     DenialRaidForecastReply, DenialRow, DepositCrewTakeQuery, DepositCrewTakeReply,
     DepositCrewTakeRow, FactionCapacityQuery, FactionCapacityReply, ForageCrewTakeQuery,
     ForageCrewTakeReply, ForageCrewTakeRow, HuntCrewTakeQuery, HuntCrewTakeReply, HuntCrewTakeRow,
-    QueryPayload, QueryReply, QueryReplyEnvelope, ScenarioOpReply, StaffingPreviewLoss,
-    StaffingPreviewQuery, StaffingPreviewReply, WorkPartyForecastQuery, WorkPartyForecastReply,
-    WorkPartySource, WorldStatusReply,
+    QueryPayload, QueryReply, QueryReplyEnvelope, ScenarioListing, ScenarioOpReply,
+    StaffingPreviewLoss, StaffingPreviewQuery, StaffingPreviewReply, WorkPartyForecastQuery,
+    WorkPartyForecastReply, WorkPartySource, WorldStatusReply,
 };
 pub use commands::{
     BandOrderAction, BandOrderRow, BundleRequest, CancelScope, CityOrderAction, CommandDecodeError,

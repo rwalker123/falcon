@@ -25,7 +25,7 @@ the document builds on them.
 | D4 | **Each arc owns its own section** of the format, the same way rule files own arcs |
 | D5 | **Strict loading** (`.claude/rules/core_sim/config-loading.md`): an unknown key or a missing required field is an error, and there are no serde defaults |
 | D6 | **An entry that does not fit its tile is REFUSED, and the refusal says why.** A scenario may also override a tile's terrain or flora |
-| D7 | **Dev-only.** Never reachable from `start_profiles.json` or the player's New Game screen |
+| D7 | **Two tiers, both loaded from the Load Game menu.** *Public* scenarios (`core_sim/scenarios/public/`) are built into the server and ship in every build. *Dev* scenarios (the fixtures in `core_sim/scenarios/` and the exports) are listed only when their files are on disk, which is a server run from the repo. Neither is reachable from `start_profiles.json` or the New Game screen. (Revised from "dev-only".) |
 | D8 | **A live game can be exported** to a scenario file |
 
 ---
@@ -201,8 +201,11 @@ the cereal stand it relied on.
   (`.claude/rules/core_sim/save-game.md` → "None of the save verbs are replayable"). Setters are not
   commands, so a log that began before them could not reproduce them. The origin is captured
   **after** setup, which means a rollback can never undo the scenario.
-- **Dev-only (D7).** Nothing in `start_profiles.json`, the New Game screen or the main menu names
-  it. Its presence on the wire is the same kind of dev surface as `set_config_override`.
+- **Reached from Load Game (D7).** The Load pane lists `list_scenarios`' `listings`: the public
+  scenarios built into the server (path form `public:<file>.json`, never read from disk), then the
+  dev files the server finds on disk. A shipped server has no repo beside it, so the dev group is
+  absent there with no flag deciding it. Nothing in `start_profiles.json` or the New Game screen
+  names a scenario.
 - **The client must take a world it did not ask for.** Today a client at the main menu sends
   `new_game` or `load_game` and waits for the answer, so a scenario sent from a terminal reaches a
   client that did not request it. Slice 1 has to confirm what the client does when a world becomes
@@ -285,7 +288,7 @@ A **Scenario** page on the Workbench registry (`.claude/rules/client/workbench.m
 
 ## 3. Deliberately out of scope
 
-- **Anything a player can reach.** No profile, menu entry or New Game option (D7).
+- **A New Game option.** A scenario is loaded, never picked as a start profile (D7).
 - **Scripting later turns.** A scenario describes the state at turn 1. A command that should land on
   turn 40 is a playtest the dev drives; the file does not contain it.
 - **Injecting into a running world.** `load_scenario` always builds a new world. Adding a herd to the
