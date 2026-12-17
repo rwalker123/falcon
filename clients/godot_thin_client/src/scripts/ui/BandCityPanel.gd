@@ -2970,10 +2970,9 @@ func _apply_stage_visual(label: Label, sprite_rect: TextureRect, sprite: Texture
 ## the panel reads as the panel's own surface rather than as a second kind of card. One definition, so
 ## two surfaces cannot drift into two looks.
 static func panel_card_stylebox() -> StyleBoxFlat:
-	# Square-edged card (the strip meets the screen edge — no rounding/shadow). Docked, so it wears the
-	# same opacity as the Tile panel beside it.
+	# Square-edged card (the strip meets the screen edge — no rounding/shadow).
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(HudStyle.PANEL_SOLID, HudStyle.DOCK_PANEL_OPACITY)
+	sb.bg_color = HudStyle.PANEL_SOLID
 	sb.set_border_width_all(1)
 	sb.border_color = HudStyle.LINE
 	sb.content_margin_left = PANEL_CONTENT_MARGIN_H

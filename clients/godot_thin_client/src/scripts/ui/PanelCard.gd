@@ -84,10 +84,10 @@ func _build() -> void:
 		return
 	_built = true
 
-	# Card chrome: dark translucent surface, hairline border, rounded corners. A PanelCard is a docked
-	# panel, so it wears the shared dock opacity rather than the floating card's.
+	# Card chrome: dark translucent surface, hairline border, rounded corners. A PanelCard sits over
+	# the map, so it wears the map-overlay opacity rather than the generic card's.
 	var card_style := HudStyle.card_stylebox()
-	card_style.bg_color = Color(HudStyle.PANEL_SOLID, HudStyle.DOCK_PANEL_OPACITY)
+	card_style.bg_color = Color(HudStyle.PANEL_SOLID, HudStyle.OVERLAY_PANEL_OPACITY)
 	add_theme_stylebox_override("panel", card_style)
 
 	# Adopt the authored CardContent node if present, otherwise create an empty
