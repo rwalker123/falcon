@@ -359,7 +359,7 @@ const BATTLE_MARK_OFF_ALPHA := 0.35
 
 # ---- The battle panel: the front, tiredness, skill and surprise -----------------------------------------
 
-const BATTLE_TIRED_TOOLTIP_FORMAT := "Tiredness %d%%\nTired fighters land fewer blows and are easier to hit\nWaiting fighters and Regroup recover"
+const BATTLE_TIRED_TOOLTIP_FORMAT := "Tiredness %d%%\nTired fighters land fewer blows and are easier to hit.\nWaiting fighters and Regroup recover."
 const BATTLE_TIRED_PERCENT_SCALE := 100
 ## A group tires amber once its tiredness passes this share.
 const BATTLE_TIRED_WARN_SHARE := 0.5

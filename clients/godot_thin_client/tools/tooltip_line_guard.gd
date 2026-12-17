@@ -24,6 +24,8 @@ const TOOLTIP_MARK := "TOOLTIP"
 var _failures := 0
 var _checks := 0
 var _files := 0
+## Tooltip lines measured, apart from the per-file load checks, so an empty sweep cannot pass.
+var _lines := 0
 
 
 func _ready() -> void:
@@ -38,8 +40,8 @@ func _ready() -> void:
 		if file_name.begins_with(VOCAB_PREFIX) and file_name.ends_with(VOCAB_SUFFIX):
 			_check_vocab(VOCAB_DIR.path_join(file_name))
 	_check(_files > 0, "found no vocab files under %s" % VOCAB_DIR)
-	_check(_checks > _files, "measured no tooltip constants")
-	print("tooltip_line_guard: %d vocab files, %d checks, %d failed" % [_files, _checks, _failures])
+	_check(_lines > 0, "measured no tooltip lines")
+	print("tooltip_line_guard: %d vocab files, %d lines, %d checks, %d failed" % [_files, _lines, _checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
@@ -78,6 +80,7 @@ func _strings_in(value: Variant) -> Array[String]:
 
 func _check_lines(file_name: String, key: String, text: String) -> void:
 	for line: String in text.split("\n"):
+		_lines += 1
 		_check(line.length() <= TOOLTIP_LINE_MAX_CHARS,
 			"%s %s has a %d-character line (max %d) -- split it one fact per line (#175): %s"
 				% [file_name, key, line.length(), TOOLTIP_LINE_MAX_CHARS, line])
