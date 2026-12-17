@@ -11,6 +11,7 @@ What comes after the city. *Not built:* leadership currently stops at the city. 
 - **One supply network**: requests go up the chain and goods move along roads (#955)
 - **Officials** fed from the nation's stores, and **money** in place of tax in kind (#856, #857)
 - **Highways and rail**, the top two kinds of road (#603)
+- **Borders**: set boundary stones on land you hold, and ask other peoples to recognise them. No one is ever stopped from entering; you tell a trespasser to leave, and act if they refuse (#1056)
 - **Corruption, policies and edicts**
 
 ## Founding and seasonal camps

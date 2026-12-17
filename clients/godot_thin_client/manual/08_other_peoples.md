@@ -32,7 +32,7 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 
 - **Peoples who make the first move.** Other peoples send gifts, offer trades, and propose or end treaties themselves. *Not built:* they only answer your dealings. (#829)
 - **Peaceful absorption.** A band drawn to a stronger, similar people is pulled, then asked, then made to join it. *Partly built:* the pull is measured and shown, but no band changes hands. (#821)
-- **Warning others off.** Demand that another people leave your herd or patch. *Not built.* (#844)
+- **Warning others off.** Demand that another people leave your herd or patch, or pay you to stay. *Not built.* (#844)
 - **More rival characters.** A wider cast of rivals, each playing in its own style. *Partly built:* personalities exist. (#958, #822)
 - **Raiders.** Hostile bands come for you when their own food runs thin. *Partly built:* raiding rivals attack, but their own hunger does not drive them yet. (#903, #369)
 - **Wolves to dogs.** A wolf that shadows your hunts comes to heel and hunts beside you. *Not built.* (#367)

@@ -1,0 +1,195 @@
+# Borders — a claim is a promise to act
+
+Issue **#1056** (arc #695). Step 8 of the civilization ladder (`docs/plan_civilization_steps.md`,
+"the video's ladder", row 8): *a claimed boundary another polity can recognise or contest*. The
+demand that enforces a claim is **#844**'s; the dealings it rides on are
+`docs/plan_early_diplomacy.md`'s.
+
+Status: **designed, not built.** Worked out with Ray on 2026-12-17. The open questions are at the
+end.
+
+## The rule
+
+- **Early game has no borders, on purpose.** Borders arrive with the city and nation levels of
+  orders (`docs/plan_labor_at_scale.md` → "Leaders").
+- **No one is ever prevented from entering your land.** A border is not a wall the engine enforces.
+  Movement, pathing and reach never read a claim.
+- **Diplomacy is the enforcement path.** If a rival is in your land and you do not want them there,
+  you tell them to get out *or else*. If they choose "or else", it is up to you to act, with your own
+  forces.
+
+## What history says
+
+How ancient peoples said "this is ours", and what the design takes from it:
+
+- **Graves came first.** Burying the dead somewhere marked it as a people's place (the Natufians;
+  megalithic tombs in Neolithic Europe). Belief already counts the dead underfoot.
+- **The offence was taking without asking, more than being there.** Hunter-gatherer peoples
+  expected a visitor to ask before taking food or water from another group's country.
+- **A boundary stone meant nothing until both sides swore to it.** Lagash and Umma's line was set
+  by a third king, Mesilim of Kish. Umma tore the stone out and took the fields; Lagash went to war
+  and made Umma swear by the gods not to cross again (the Stele of the Vultures). Umma later farmed
+  Lagash land by paying barley for it, and stopping the payment meant war again.
+- **Moving a marker was cursed.** Babylonian boundary stones (kudurru), Deuteronomy's "cursed is he
+  who moves his neighbour's landmark", Rome's god Terminus.
+- **Most borders were zones, not lines.** People crossed them constantly. States watched choke
+  points and answered raids with raids. In the end, a people held what it could defend and kept an
+  eye on.
+
+## Three layers, each owned by one system
+
+| Layer | What it is | Who sets it |
+|---|---|---|
+| **Control** | How firmly a people holds each hex | computed every turn, never set by the player |
+| **Claim** | A statement: *"I will defend this"* | the player (or the AI), by setting a stone |
+| **Recognition** | Whether another people accepts the claim | each other people, through a dealing |
+
+A claim has **no strength of its own**. It is a piece of land and a promise. The strength behind it
+is control (can you hold it) and diplomacy (will others honour it).
+
+### Control
+
+Per hex, per people, recomputed each turn from systems that already exist:
+
+- **Distance to the people's bands.** Every band radiates, weighted by its size: a city far, a camp
+  a hex or two.
+- **The dead.** Land within a band's ancestors' reach (the violet outline, `belief.md` → "Kin relay
+  the reach") is strongly held. That reach is an **input to control, never its boundary**: it is the
+  migration walk test, and growing it would also move migration and morale.
+- **Use.** Hexes a people works or has built on.
+- **Force.** A unit stationed on or beside a hex.
+- **Watching.** Sight of the hex, **one hex** beyond where the people stands. Sight further out does
+  not count.
+- **Heritage** strengthens control near home; **Influence** extends how far it reaches
+  (`docs/plan_heritage_and_influence.md`). Both are thin today and grow as later systems feed them.
+- **Watchtowers and checkpoints** (later) raise control of the hexes around them, learned by
+  stationing units out in the open, for instance along trade routes.
+
+Control is never shown as ownership. It decides **where a stone can go** and **what you can say**
+on a hex.
+
+### The three states of a claimed hex
+
+A claimed hex takes a state from its control. The state decides what a foreign presence means and
+which diplomatic actions are open.
+
+| State | What makes it | A foreign force there |
+|---|---|---|
+| **Heartland** | the city centre and the built, worked land around it | must **ask permission**, army or not. Entering without asking and being accepted is an offence in itself: the warning was given when the claim was made. |
+| **Held** | claimed land with use, force or one-hex sight behind it | does not ask. You can tell it to **get out** (#844's demand). |
+| **Frontier** | claimed land that is far, empty and unwatched | does not ask. You can make a **request** to leave. |
+
+A watchtower lifts a frontier hex to held: raising control is how a people opens stronger actions on
+a piece of land.
+
+### The claim
+
+- **A claim is a statement: "I will defend this."** It is the same act as #844's request, *"I will
+  act if you don't"*, said **in advance and about an area**. That adds two things a one-off request
+  cannot: trespass into heartland is an offence with no demand needed, and other peoples can
+  recognise it.
+- **Stones mark the edge.** Setting a stone is one act; it claims the land inside the stones and
+  within the people's control. Each hex inside is then tracked on its own: its state, how far its
+  claim has faded, whether it is contested.
+- **A stone can go only where the people has control.** No stone three valleys away where it has
+  never been. A stone at the weak frontier is allowed; the claim there is only as good as the
+  control behind it.
+- **Land you work but have not claimed** is yours until someone takes it. #844's demand still
+  applies there; the claim only says ahead of time that you will defend it.
+- **Holding a claim costs nothing.** Other peoples wanting it is cost enough.
+
+### Recognition
+
+Announcing a claim is a **dealing**. Each people answers for itself, and the answers cost
+progressively more:
+
+1. **Silence** — not recognised. Recognition is opt-in. No cost.
+2. **"I don't recognise it"** — a bigger hit to relations than silence.
+3. **"Time to pick a side."** The claimant can force an answer. Refusing to give one is the biggest
+   hit, worse than a plain no.
+
+The hit falls on **the claimant's goodwill toward the rival**. A refusal to answer a forced question
+also counts against the rival's **word** (below) with every people who hears of it: dodging is a kind
+of broken faith.
+
+**Recognising a claim is a promise** — a treaty term (`docs/plan_early_diplomacy.md` → treaties). A
+people that recognised it and then trespasses without asking, or ignores a demand, breaks that
+promise.
+
+### Enforcement
+
+**Enforcement is the "or else" happening**: attacking the trespasser's forces inside the claim with
+the combat that exists, or diplomatic pressure (ending a treaty, stopping trade, refusing dealings).
+No new mechanism.
+
+**What the claim changes is how other peoples judge it.** Each third people judges by its own
+recognition: one that recognised the claim sees enforcement as **defence**; one that did not sees
+**aggression**. A border some neighbours recognise is cheap to defend against some rivals and dear
+against others. Peoples who recognise each other's claims, and judge disputes the same way, are how
+alliances form.
+
+### A claim fades when it is not backed
+
+- **Failing to back a claim weakens it**, hex by hex, until it is gone. Then anyone can claim the
+  land.
+- **What counts as failing:** a demand the rival refused and you did not act on, **or** an implicit
+  one: a foreign force entered your heartland without permission and you did nothing.
+- **A trespasser in held or frontier land you never challenged costs nothing.** You are allowed to
+  tolerate visitors.
+
+### Contested land
+
+- **Two peoples can claim the same hex only on the frontier.** The hex is **contested** until one
+  claim fades. Either claimant can demand the other leave; third peoples judge the fight by which
+  claim they recognised.
+- **Heartland and held land change hands only through fading.** The holder failed to back the
+  claim, it faded, and then another people claimed it.
+
+### Pay to stay
+
+A demand has a third answer besides leave and "or else": **pay to stay**, as Umma farmed Lagash land
+for barley. It goes through the existing exchange design (a priced offer, a standing agreed-trade
+term for a recurring payment). It is an early-game answer, because #844's demand exists before any
+border; once borders exist the same answer covers a claim. It belongs to #844.
+
+### A people's word
+
+Goodwill is how one people feels about another, and it fades and can be bought with gifts ("goodwill
+is really a bribe"). **A people's word** is a separate record per pair: promises kept and broken,
+claims backed and abandoned, forced questions dodged. It fades slowly if at all, and gifts do not
+buy it back. Goodwill says how they feel about you; their word says how far you can trust them.
+
+### Why a rival honours a claim
+
+Four reasons, weighed the same by the AI and shown to the player:
+
+- **Your force** — they would lose the fight (army Strength, #1003).
+- **Your record** — you have backed your claims before.
+- **What they would lose** — treaties, trade, goodwill with you.
+- **Their own word** — they recognised the claim.
+
+### The AI
+
+The AI does what a player does with the same reasons: sets stones where its control is, answers
+announcements, forces answers, backs or abandons its claims, and honours or tests other peoples'
+claims by the four reasons above.
+
+## What exists today
+
+- **"Open Borders"** (`FactionBorderPolicies`, `factions.md`) decides only whether a people takes in
+  another people's leavers and hosts their stationed parties. It never gates movement. Its name
+  collides with real borders and is to be replaced.
+- **#844** — the demand, complying and refusing, and the hostile state after.
+- **Goodwill and treaties** — `diplomacy.md`. A treaty breach already costs goodwill
+  (`goodwill.broken_treaty`); a people's word is new.
+
+## Open questions
+
+- **The new name for "Open Borders".** Something like *Takes in* or *Hosts*.
+- **How a third people "hears"** of a broken promise or a dodged question: everyone at once, or
+  carried news over connections, like goodwill today.
+- **How fast a claim fades** per unbacked demand, and how long a refused demand waits before it
+  counts as unbacked. Opening values for playtest.
+- **What sets a stone's reach**: how far behind a line of stones the claim extends, where control
+  thins out.
+- **How the player sees all this**: claim, state and contest per hex, drawn as hex outlines.
