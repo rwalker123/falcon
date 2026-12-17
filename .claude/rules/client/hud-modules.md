@@ -243,7 +243,7 @@ Harness: `chapters/war_party_pick.gd`.
 - **The top bar's March / Recall / Close are icon-only squares** (`HudArmyVocab.TOPBAR_BUTTON_SIZE`). The mark is the
   button's `icon` (`HudSprites` ids `march` / `recall`), tinted to the variant's text ink through
   `HudStyle.tint_button_icon` (the marks are one flat pale tone, made to be tinted), so the NAME rides the tooltip
-  (`ROOT_MARCH_TOOLTIP_FORMAT` / `ROOT_RECALL_TOOLTIP_FORMAT`: `March on… — <note>`). Close shows the `✕` glyph, not an
+  (`ROOT_TOOLTIP_FORMAT` filled with `ROOT_MARCH_TEXT` / `ROOT_RECALL_TEXT`: `March on… — <note>`). Close shows the `✕` glyph, not an
   icon, and the old `Esc` hint label is gone (the tooltip says `Esc or B`). A hairline separates Recall from Close. The icon is `TOPBAR_ICON_SIZE` (28) in a
   38px square, and `TOPBAR_ICON_PADDING` trims the button's own stylebox margin to fit it: with the stock margins
   `expand_icon` shrank the mark to ~16px, where the recall horn did not read.
