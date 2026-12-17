@@ -376,11 +376,12 @@ func _help_mode(oob) -> void:
 	view = oob.view_node()
 	h._assert_hud("help mode: a parent with only some leaves ticked shows the dash (%s)" % _tick(view, PLATOON_TWO),
 		_tick(view, PLATOON_TWO) == "some" and _tick(view, SQUAD_FIVE) == "none" and _tick(view, SQUAD_FOUR) == "all")
-	(view.find_child(HudArmyVocab.SEND_CLEAR_NAME, true, false) as Button).pressed.emit()
+	for picked in oob.send_picks().keys():
+		_press(oob.view_node(), int(picked))
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("help mode: Clear unticks everything and the button greys",
-		oob.send_picks().is_empty() and _go(view).disabled and view.find_child(HudArmyVocab.SEND_CLEAR_NAME, true, false) == null)
+	h._assert_hud("help mode: unticking every box greys the button and the bar carries no Clear",
+		oob.send_picks().is_empty() and _go(view).disabled and view.find_child("SendClear", true, false) == null)
 	# The army already at the gates: every walk is after it, so amber.
 	request[HudArmyVocab.HELP_TURNS_KEY] = 0
 	oob.open_help(request)

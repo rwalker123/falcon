@@ -227,10 +227,6 @@ func toggle_send(unit_id: int) -> void:
 	_reset_detail_state()
 	_render()
 
-func clear_send() -> void:
-	_send_picks = {}
-	_render()
-
 ## The bar's button. Attack: one `unit_attack` per ticked leaf, then the mode ends (the units now read Chasing). Help: one
 ## `unit_station` per ticked leaf, the mode stays and the picks are spent.
 func confirm_send() -> void:
@@ -535,7 +531,6 @@ func _ensure_view() -> void:
 	_view.station_band_picked.connect(_on_station_pick)
 	_view.send_toggled.connect(toggle_send)
 	_view.send_confirmed.connect(confirm_send)
-	_view.send_cleared.connect(clear_send)
 	_view.send_left.connect(leave_send)
 	_view.muster_toggled.connect(_muster.toggle_manager)
 	_view.muster_picked.connect(_muster.choose)

@@ -206,7 +206,7 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   A click anywhere on a box that can go emits `send_toggled` (one render: tick and focus), any other box only focuses.
   The send bar (`OrderOfBattleView._render_send_bar`, pinned under the top bar, absent outside a mode) holds the mode and
   target (`Attack · <army>` with its dim count, or `Call for help · <camp>`), the tally (`N soldiers`, and `vs <their
-  count>` in attack; `Pick units on the chart` while empty), the arrival line, `Clear`, the one filled action button and ✕.
+  count>` in attack; `Pick units on the chart` while empty), the arrival line, the one filled action button and ✕.
 - **Arrival times.** Attack reads the snapshot's `attack_walks` (`[{unit, enemy_unit, turns}]`, an estimate), held by the
   controller like `station_walks` (`Main` -> `Hud.update_attack_walks` -> `update_attack_walks`) and never computed on the
   client: a box's neutral badge is its slowest eligible leaf's turns; the bar says `Arrive in N turns`, or amber

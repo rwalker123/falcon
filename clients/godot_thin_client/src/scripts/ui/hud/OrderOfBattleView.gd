@@ -33,10 +33,9 @@ signal chooser_confirmed
 signal chooser_cancelled
 signal station_requested
 signal station_band_picked(band_id: int)
-## SEND MODES (attack and help): a box ticked on the chart, the bar's button, its Clear and its ✕.
+## SEND MODES (attack and help): a box ticked on the chart, the bar's button and its ✕.
 signal send_toggled(unit_id: int)
 signal send_confirmed
-signal send_cleared
 signal send_left
 ## MUSTER POINTS: the top bar's button, the send picker's answer (a point id, `NO_POINT` or `PICK_NEW`) and the manager list's intents.
 signal muster_toggled
@@ -298,7 +297,7 @@ func _text(text: String, ink: Color, font_size: int) -> Label:
 # ---- the send bar (attack and help mode) ------------------------------------------------------------------------
 
 ## **THE SEND BAR**, pinned under the top bar while a send mode is on: `<mark> Attack · <army> · 9–15` (or `Call for help ·
-## <camp>`), the tally (`16 soldiers`, and `vs 9–15` in attack), the arrival line, then `Clear`, the ONE filled action
+## <camp>`), the tally (`16 soldiers`, and `vs 9–15` in attack), the arrival line, then the ONE filled action
 ## button and ✕. **A VIEW STATE ONLY**: the holder exists only while a mode is on and is freed the moment it ends, so a
 ## normal open carries no send node.
 func _render_send_bar(model: Dictionary) -> void:
@@ -341,10 +340,6 @@ func _render_send_bar(model: Dictionary) -> void:
 	# THE MUSTER PICKER is attack mode's and the March chooser's; help mode, which sends to a camp already held, carries none.
 	if attack:
 		row.add_child(MusterManager.picker(model.get("muster", {}), func(id: int) -> void: muster_picked.emit(id)))
-	if int(bar["picked"]) > 0:
-		var clear := _button(HudArmyVocab.SEND_CLEAR_NAME, HudArmyVocab.SEND_CLEAR_TEXT, "ghost", HudArmyVocab.SEND_CLEAR_TOOLTIP)
-		clear.pressed.connect(func() -> void: send_cleared.emit())
-		row.add_child(clear)
 	row.add_child(_send_go(bar, attack, tone))
 	var leave := _button(HudArmyVocab.SEND_LEAVE_NAME, HudArmyVocab.SEND_LEAVE_TEXT, "ghost",
 		HudArmyVocab.SEND_LEAVE_ATTACK_TOOLTIP if attack else HudArmyVocab.SEND_LEAVE_HELP_TOOLTIP)

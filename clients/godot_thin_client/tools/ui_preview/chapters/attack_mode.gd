@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`. Help mode's multi-select is
 ## asserted in `guard_stations.gd`, beside its fixtures.
 
-const EXPECTED_CHECKPOINTS := 59
+const EXPECTED_CHECKPOINTS := 60
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -179,12 +179,13 @@ func _multi(oob) -> void:
 ## Nothing ticked: the one instruction and a greyed button. Then two ticked, one press, two orders.
 func _empty_and_send(oob) -> void:
 	var view: OrderOfBattleView = oob.view_node()
-	(view.find_child(HudArmyVocab.SEND_CLEAR_NAME, true, false) as Button).pressed.emit()
+	for picked in oob.send_picks().keys():
+		_press(oob.view_node(), int(picked))
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("attack: Clear unticks all; the bar says what to do and the button is off",
+	h._assert_hud("attack: unticking every box leaves the bar saying what to do, the button off and no Clear",
 		oob.send_picks().is_empty() and _text(view, HudArmyVocab.SEND_EMPTY_NAME) == "Pick units on the chart"
-		and _go(view).disabled and view.find_child(HudArmyVocab.SEND_CLEAR_NAME, true, false) == null
+		and _go(view).disabled and view.find_child("SendClear", true, false) == null
 		and view.find_child(HudArmyVocab.SEND_ARRIVAL_NAME, true, false) == null)
 	view.chart().fit()
 	await h._settle()
@@ -424,6 +425,11 @@ func _muster_manager(oob) -> void:
 		edit != null and edit.text == "Ridge" and edit.max_length == HudMusterVocab.NAME_MAX_CHARS)
 	var rename_view: Control = oob.view_node().muster_list()
 	var save := rename_view.find_child(HudMusterVocab.CONFIRM_BUTTON_NAME, true, false) as Button
+	var rename_edit := rename_view.find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
+	var rename_cancel := rename_view.find_child(HudMusterVocab.ADD_CANCEL_NAME, true, false) as Control
+	var gap_right: float = rename_view.global_position.x + rename_view.size.x - (rename_cancel.global_position.x + rename_cancel.size.x)
+	h._assert_hud("muster manager: the rename field fills the row, ✓ ✕ at the right edge (field %d wide, ✕ %d px from the edge)" % [rename_edit.size.x, gap_right],
+		rename_edit.size.x > HudMusterVocab.MANAGER_WIDTH * 0.45 and gap_right <= float(HudMusterVocab.MANAGER_PADDING) + 2.0)
 	h._assert_hud("muster manager: the rename row ends in a primary ✓ (`Save`) and a ✕",
 		save != null and save.text == "✓" and save.tooltip_text == "Save" and not save.disabled
 		and rename_view.find_child(HudMusterVocab.ADD_CANCEL_NAME, true, false) != null)

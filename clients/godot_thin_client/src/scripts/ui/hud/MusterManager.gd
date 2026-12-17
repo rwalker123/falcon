@@ -109,6 +109,7 @@ func _add_row(adding: Dictionary) -> Control:
 ## Enter does the same as ✓.
 func _edit_line(text: String, on_save: Callable, on_cancel: Callable, on_draft: Callable) -> Control:
 	var line := HBoxContainer.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	var field := _name_field(text)
 	field.name = HudMusterVocab.EDIT_NAME
