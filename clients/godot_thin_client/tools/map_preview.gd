@@ -8722,6 +8722,11 @@ func _assert_pill_inside_hex(label: String, tile: Vector2i) -> void:
 		% [label, pill, radius, poke], pill.size != Vector2.ZERO and top_outside == 0 and pill.end.y < radius)
 
 ## A lone unit draws its plain symbol and no card: no deck info, a symbol at the deck anchor, its plate above and caption below.
+## The most the size plate may float above its symbol's frame: it reads as part of the icon.
+const PLATE_GAP_MAX := 2.0
+## Where down the plate the dark-fill sample is taken: above the glyphs' tops, clear of the rounded edge.
+const PLATE_SAMPLE_TOP_SHARE := 0.2
+
 func _assert_lone_unit(label: String, tile: Vector2i) -> void:
 	var radius: float = _map.last_hex_radius
 	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
@@ -8732,6 +8737,14 @@ func _assert_lone_unit(label: String, tile: Vector2i) -> void:
 		not _map.tile_has_deck(tile) and (_map.unit_deck_info(tile) as Dictionary).is_empty() and not lone.is_empty()
 		and (lone["center"] as Vector2).distance_to(anchor) < 0.5 and (lone["plate"] as Rect2).size != Vector2.ZERO
 		and String(lone["caption"]) != "")
+	# The plate sits right on the symbol's frame (about 1px clear): part of the icon, not a label floating over it.
+	var frame_top := (lone["center"] as Vector2).y - UnitSymbolRenderer.style.frame_half_height(float(lone["half"]),
+		false)
+	var other_top := (lone["center"] as Vector2).y - UnitSymbolRenderer.style.frame_half_height(float(lone["half"]),
+		true)
+	var plate_gap := minf(absf(frame_top - (lone["plate"] as Rect2).end.y), absf(other_top - (lone["plate"] as Rect2).end.y))
+	_assert_map("%s - the size plate sits within %.0f px of the symbol's frame (%.1f px)" % [label, PLATE_GAP_MAX, plate_gap],
+		plate_gap <= PLATE_GAP_MAX)
 
 
 ## No secondary slot belongs to an army: no slot key names one, whatever the zoom.
@@ -9492,7 +9505,8 @@ func _assert_unit_mark_plate_and_bar_outline(tile: Vector2i) -> void:
 		return
 	var px := float(image.get_width()) / maxf(get_viewport().get_visible_rect().size.x, 1.0)
 	var plate: Rect2 = info["plate"]
-	var sample := Vector2(plate.position.x + plate.size.y * 0.5, plate.get_center().y)
+	# The plate hugs its glyphs, so sample its PADDING strip above the text (centre column), not the text itself.
+	var sample := Vector2(plate.get_center().x, plate.position.y + plate.size.y * PLATE_SAMPLE_TOP_SHARE)
 	var plate_luma := image.get_pixelv(Vector2i(int(sample.x * px), int(sample.y * px))).get_luminance()
 	var ground_luma := image.get_pixelv(Vector2i(int((plate.position.x - 6.0) * px), int(sample.y * px))).get_luminance()
 	_assert_map("unit mark - the size mark above a unit's symbol sits on a dark plate (%.2f against ground %.2f)" % [plate_luma, ground_luma],

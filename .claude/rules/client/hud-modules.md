@@ -276,3 +276,4 @@ Harness: `chapters/war_party_pick.gd`.
   for legibility over terrain (#984); the map's lone unit, deck and camp guard row never set the key (default plated).
   `ArmySymbol` carries `SYMBOL_BARE_MARK_ROOM` extra height above the frame and `BOX_HEIGHT` grew to match, so the mark sits
   inside the chart box rather than straddling its border.
+  The map's plate is the opposite choice, for the same reason: see `map-markers.md` ("The plated mark is ONE helper").

@@ -143,7 +143,7 @@ const BADGE_RIM_WIDTH := 1.5
 const BADGE_TEXT_SHARE := 0.62
 const BADGE_EMBOLDEN := 0.8
 ## The plate above the deck sits this far over the farthest card's top edge; a caption under it this far below.
-const PLATE_GAP := 3.0
+const PLATE_GAP := 1.0
 const CAPTION_GAP := 2.0
 ## The deck item kinds and the probes' key for the camp.
 const DECK_CAMP_KEY := "camp"
@@ -188,7 +188,6 @@ const HEADING_INK := Color(0.95, 0.93, 0.85, 0.95)
 
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
-const LEVEL_GAP := 3.0
 ## A BARE size mark (`SPEC_PLATED` false): its font size and its gap above the frame's top edge.
 const BARE_MARK_FONT_SIZE := 11
 const BARE_MARK_GAP := 2.0
@@ -511,7 +510,7 @@ func _draw_lone(spec: Dictionary, at: Vector2, tile: Vector2i, radius: float, or
 	var info := {"center": at, "half": half, "plate": Rect2(), "bar": Rect2(), "caption": "", "spec_id": int(spec[SPEC_ID])}
 	if lod >= LOD_MID and level != LEVEL_UNKNOWN:
 		var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
-		info["plate"] = PlatedMark.plate_rect(Vector2(at.x, mark_bottom(spec, at, half)), mark, false)
+		info["plate"] = PlatedMark.plate_rect(Vector2(at.x, mark_bottom(spec, at, half, mark)), mark, false)
 	if lod >= LOD_MID:
 		var frame_bottom := at.y + style.frame_half_height(half, String(spec[SPEC_SIDE]) == SIDE_OTHER)
 		info["bar"] = Rect2(at.x - half, frame_bottom + BAR_GAP, half * 2.0, maxf(half * BAR_HEIGHT_SHARE, 2.0))
@@ -777,7 +776,7 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
 			# The mark rides on the shared plate, clear of the out-of-supply dot that sits on the frame's top corner.
 			if bool(spec.get(SPEC_PLATED, true)):
-				PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half)), mark)
+				PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half, mark)), mark)
 			else:
 				_draw_bare_mark(canvas, Vector2(at.x, frame_top - BARE_MARK_GAP), mark)
 		if not bool(spec.get(SPEC_DECK, false)):
@@ -807,11 +806,19 @@ static func _draw_bare_mark(canvas: CanvasItem, anchor_bottom: Vector2, mark: St
 	canvas.draw_string(font, Vector2(anchor_bottom.x - width * 0.5, anchor_bottom.y), mark, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		BARE_MARK_FONT_SIZE, HudStyle.INK)
 
-## The y the size mark's plate sits on (its bottom edge): above the frame and the out-of-supply dot on its corner.
-static func mark_bottom(spec: Dictionary, at: Vector2, half: float) -> float:
+## The y the size mark's plate sits on (its bottom edge): `PLATE_GAP` above the frame's top edge, so the plate reads as part of
+## the symbol. The out-of-supply dot sits on the frame's top CORNER, so the plate is lifted clear of it only when the symbol
+## shows that dot AND the plate (centred, hugging its text) is wide enough to reach it; a narrow mark sits down on the frame.
+static func mark_bottom(spec: Dictionary, at: Vector2, half: float, mark: String = "") -> float:
 	var other := String(spec.get(SPEC_SIDE, SIDE_OWN)) == SIDE_OTHER
 	var frame_top := at.y - style.frame_half_height(half, other)
-	return frame_top - LEVEL_GAP - half * SUPPLY_DOT_SHARE
+	var bottom := frame_top - PLATE_GAP
+	if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
+		var dot_radius := half * SUPPLY_DOT_SHARE
+		var reach := PlatedMark.plate_rect(Vector2(at.x, bottom), mark, false).size.x * 0.5
+		if reach >= half - dot_radius:
+			bottom = frame_top - dot_radius - PLATE_GAP
+	return bottom
 
 const EDGES_SOLID := 0
 const EDGES_BROKEN := 1

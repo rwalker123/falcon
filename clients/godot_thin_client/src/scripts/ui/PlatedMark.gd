@@ -1,14 +1,20 @@
 class_name PlatedMark
 extends RefCounted
 
-## **THE ONE PLATED SIZE MARK** every soldier mark on the MAP is drawn with (the order of battle's `ArmySymbol`s draw theirs bare, `UnitSymbolRenderer.SPEC_PLATED`): a camp's home-guard row (a readiness-filled shield
-## then the guard's size mark) and the size mark above a unit symbol (the mark alone). Both renderers call `draw_above`, so the
-## two cannot drift apart.
+## **THE ONE PLATED SIZE MARK** every soldier mark on the MAP is drawn with (the order of battle's `ArmySymbol`s draw theirs
+## bare, `UnitSymbolRenderer.SPEC_PLATED`): a camp's home-guard row (a readiness-filled shield then the guard's size mark) and the
+## size mark above a unit symbol (the mark alone). Both renderers call `draw_above`, so the two cannot drift apart.
 ##
-## The plate is the band NAME PILL's: the same dark fill (`MapView.MARKER_BADGE_BG`), the same text colour and size
-## (`MARKER_BADGE_FG`, `MARKER_BADGE_FONT_SIZE`), the same padding and border width and the same rounded pill shape, with a
-## FAINT border in `HudStyle.INK_FAINT` instead of the faction colour. Its width hugs its contents: a `•••` plate is short and
-## an `XXXXX` plate longer. The shield is a small fixed size, filled with the readiness colour and drawn without a rim.
+## **IT READS AS PART OF THE ICON, NOT A LABEL FLOATING OVER IT**: a translucent dark fill (`FILL`, so terrain shows
+## through), NO border, padding just big enough for the glyphs (`PAD_X` / `PAD_V`), rounded ends, and white text at full
+## opacity. The band NAME pill keeps its own faction-coloured border and padding (`MapView`); this plate no longer borrows
+## them. Its width hugs its contents: a `•••` plate is short and an `XXXXX` plate longer. The shield is a small fixed size,
+## filled with the readiness colour and drawn without a rim.
+
+## The plate's translucent dark fill (alpha `FILL.a` is what lets terrain through), and its padding round the glyphs.
+const FILL := Color(0.05, 0.06, 0.08, 0.65)
+const PAD_X := 2.0
+const PAD_V := 1.0
 
 ## The shield's half-width and half-height in pixels, the gap between it and the mark, and its outline in half-extents about
 ## its centre (a flat top, straight sides and a point at the foot).
@@ -27,9 +33,8 @@ static func plate_rect(anchor_bottom: Vector2, text: String, has_shield: bool) -
 		return Rect2()
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MapView.MARKER_BADGE_FONT_SIZE)
 	var content_width := text_size.x + ((SHIELD_HALF_WIDTH * 2.0 + SHIELD_MARK_GAP) if has_shield else 0.0)
-	var border := MapView.BAND_NAME_PILL_BORDER_WIDTH
-	var half_h := text_size.y * 0.5 * MapView.MARKER_BADGE_HEIGHT_FACTOR + border
-	var half_w := content_width * 0.5 + MapView.BAND_NAME_PILL_PAD_X + border + half_h
+	var half_w := content_width * 0.5 + PAD_X
+	var half_h := text_size.y * 0.5 + PAD_V
 	return Rect2(anchor_bottom.x - half_w, anchor_bottom.y - half_h * 2.0, half_w * 2.0, half_h * 2.0)
 
 ## Draw the plate with its bottom-centre at `anchor_bottom`: the shield first (when `shield` is a Color) then `text`.
@@ -40,13 +45,12 @@ static func draw_above(canvas: CanvasItem, anchor_bottom: Vector2, text: String,
 	if rect.size == Vector2.ZERO or font == null:
 		return rect
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MapView.MARKER_BADGE_FONT_SIZE)
-	var border := MapView.BAND_NAME_PILL_BORDER_WIDTH
 	var center := rect.get_center()
-	var half_h := rect.size.y * 0.5
-	var half_w := rect.size.x * 0.5
-	# `half_h - border` / `half_w - border` is the body the fill covers; the border is the ring round it.
-	fill_pill(canvas, center, half_w - half_h, half_h, HudStyle.INK_FAINT)
-	fill_pill(canvas, center, half_w - half_h, half_h - border, MapView.MARKER_BADGE_BG)
+	var body := StyleBoxFlat.new()
+	body.bg_color = FILL
+	body.set_corner_radius_all(ceili(rect.size.y * 0.5))
+	body.anti_aliasing = true
+	canvas.draw_style_box(body, rect)
 	var content_width := text_size.x + ((SHIELD_HALF_WIDTH * 2.0 + SHIELD_MARK_GAP) if shield is Color else 0.0)
 	var cursor := center.x - content_width * 0.5
 	if shield is Color:
