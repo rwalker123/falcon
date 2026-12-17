@@ -181,7 +181,7 @@ func _rebuild(units: Array, selected: int) -> void:
 		var unit: Dictionary = by_id[id]
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
 			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
-			ArmyStation.where_of(units, id, _model.get("bands", {})), ArmySendPick.badge_of(units, id, ctx),
+			ArmyStation.where_of(units, id, _model.get("bands", {})), _badge(units, id, ctx),
 			_send_look(units, id, ctx))
 		box.position = rect.position
 		_canvas.add_child(box)
@@ -192,6 +192,12 @@ func _rebuild(units: Array, selected: int) -> void:
 			_fold_rects[id] = Rect2(fold.position, fold.size)
 	_lines.setup(_layout["lines"], Vector2(float(_layout["width"]), float(_layout["height"])))
 	_canvas.size = Vector2(float(_layout["width"]), float(_layout["height"]))
+
+## A box's arrival badge: the send mode's, else (a March chooser with a muster point chosen) the turns to that point.
+func _badge(units: Array, id: int, ctx: Dictionary) -> Dictionary:
+	if not ctx.is_empty():
+		return ArmySendPick.badge_of(units, id, ctx)
+	return ArmySendPick.chooser_badge(units, id, _model.get("chooser", {}))
 
 ## The little toggle centred on a box's bottom edge: `▾` open, `▸ N` folded (N = units hidden).
 func _fold_toggle(id: int, hidden: int, rect: Rect2) -> PanelContainer:
@@ -392,7 +398,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 			var tip := ArmyBox.tooltip(by_id.get(int(hit["id"]), {}), int(_model.get("turn", 0)))
 			var ctx := _send_ctx()
 			var units: Array = _model.get("units", [])
-			var badge := ArmySendPick.badge_of(units, int(hit["id"]), ctx)
+			var badge := _badge(units, int(hit["id"]), ctx)
 			if bool(badge.get("show", false)):
 				tip += "\n" + String(badge["tip"])
 			var why := ArmySendPick.refusal_of(units, int(hit["id"]), ctx)

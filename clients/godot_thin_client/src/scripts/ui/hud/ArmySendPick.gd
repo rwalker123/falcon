@@ -100,6 +100,9 @@ static func attack_turns(walks: Array, unit: int, enemy: int) -> int:
 ## says the chip wears the plain ink (an attack has no before/after).
 static func attack_badge(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 	var out := {"show": false, "text": "", "before": false, "tip": "", "neutral": true}
+	var point := chosen_muster(ctx.get("muster", {}))
+	if not point.is_empty():
+		return muster_badge(pickable_leaves(units, id, ctx), ctx["muster"], point)
 	var worst := -1
 	for leaf in pickable_leaves(units, id, ctx):
 		worst = maxi(worst, attack_turns(ctx["attack_walks"], int(leaf), int(ctx["enemy"])))
@@ -109,6 +112,37 @@ static func attack_badge(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 	out["text"] = str(worst)
 	out["tip"] = HudArmyVocab.SEND_ARRIVE_ONE_FORMAT % ArmyStation.turns_text(worst)
 	return out
+
+## The chosen muster point of a `MusterController.model`, `{}` for None.
+static func chosen_muster(muster: Dictionary) -> Dictionary:
+	return MusterBook.point_of(muster.get("points", []), int(muster.get("choice", HudMusterVocab.NO_POINT)))
+
+## **WITH A MUSTER POINT CHOSEN** a box's badge is its slowest leaf's turns TO THE POINT, so the boxes agree with the bar's
+## `All at <point> in N turns`. Same chip as the attack badge (neutral ink); nothing to show when no leaf has a walk row.
+static func muster_badge(leaf_ids: Array, muster: Dictionary, point: Dictionary) -> Dictionary:
+	var out := {"show": false, "text": "", "before": false, "tip": "", "neutral": true}
+	var worst := MusterBook.all_there_turns(muster.get("walks", []), leaf_ids, int(point.get(HudMusterVocab.POINT_ID_KEY, HudMusterVocab.NO_POINT)))
+	if worst < 0:
+		return out
+	out["show"] = true
+	out["text"] = str(worst)
+	out["tip"] = MusterBook.arrival_text(String(point.get(HudMusterVocab.POINT_NAME_KEY, "")), worst)
+	return out
+
+## The March on... chooser's badge for a box: the slowest ticked-or-not Squad under it that can march, to the chosen point; `{}`
+## with None or outside a march chooser.
+static func chooser_badge(units: Array, id: int, chooser: Dictionary) -> Dictionary:
+	if String(chooser.get("mode", "")) != HudArmyVocab.CHOOSER_MODE_MARCH:
+		return {}
+	var muster: Dictionary = chooser.get("muster", {})
+	var point := chosen_muster(muster)
+	if point.is_empty():
+		return {}
+	var leaves: Array = []
+	for squad in ArmyTree.squads_under(units, id):
+		if OrderOfBattleRoot.squad_can_act(squad, HudArmyVocab.CHOOSER_MODE_MARCH):
+			leaves.append(ArmyTree.id_of(squad))
+	return muster_badge(leaves, muster, point)
 
 ## One chart box's badge in the current mode, `{}` outside a send mode.
 static func badge_of(units: Array, id: int, ctx: Dictionary) -> Dictionary:

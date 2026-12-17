@@ -543,6 +543,7 @@ func _ensure_view() -> void:
 	_view.muster_rename_started.connect(_muster.start_rename)
 	_view.muster_rename_saved.connect(_muster.save_rename)
 	_view.muster_draft_edited.connect(_muster.draft_edited)
+	_view.muster_rename_cancelled.connect(_muster.cancel_rename)
 	_view.muster_remove_requested.connect(_muster.remove)
 	_view.muster_new_requested.connect(_muster.begin_new)
 	_view.muster_add_saved.connect(_muster.save_add)

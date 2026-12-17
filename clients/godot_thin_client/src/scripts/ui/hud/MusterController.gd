@@ -232,6 +232,11 @@ func save_rename(id: int, text: String) -> void:
 			HudArmyVocab.PAYLOAD_NAME: point_name})
 	changed.emit()
 
+func cancel_rename() -> void:
+	_editing = HudMusterVocab.NO_POINT
+	_draft = ""
+	changed.emit()
+
 func remove(id: int) -> void:
 	if _choice == id:
 		_choice = HudMusterVocab.NO_POINT

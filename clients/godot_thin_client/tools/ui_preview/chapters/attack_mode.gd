@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`. Help mode's multi-select is
 ## asserted in `guard_stations.gd`, beside its fixtures.
 
-const EXPECTED_CHECKPOINTS := 52
+const EXPECTED_CHECKPOINTS := 59
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -291,6 +291,11 @@ func _muster_picker(oob) -> void:
 	h._assert_hud("muster: a chosen point says when all will be there, in place of the stagger warning (got '%s')" % [line.text],
 		line.text == "All at Ford in 4 turns" and line.get_theme_color("font_color") != HudStyle.WARN and line.tooltip_text == ""
 		and oob.send_picks().size() == 3)
+	h._assert_hud("muster: with a point chosen a box's badge is its turns to the point (leaf '%s', 1st Platoon '%s')" % [_badge(view, SQUAD_ONE), _badge(view, PLATOON_ONE)],
+		_badge(view, SQUAD_ONE) == "2" and _badge(view, PLATOON_ONE) == "4")
+	var muster_button := view.find_child(HudMusterVocab.MANAGER_BUTTON_NAME, true, false) as Button
+	h._assert_hud("muster: the top-bar button is icon-only with `Muster points` as its tooltip",
+		muster_button != null and muster_button.text == "" and muster_button.icon != null and muster_button.tooltip_text == "Muster points")
 	view.chart().fit()
 	await h._settle()
 	await h._save("oob_attack_muster_picker")
@@ -302,6 +307,8 @@ func _muster_picker(oob) -> void:
 	_pick_item(view, HudMusterVocab.PICKER_NONE_TEXT)
 	await h._settle()
 	view = oob.view_node()
+	h._assert_hud("muster: with None the badges go back to turns to the army (leaf '%s', 1st Platoon '%s')" % [_badge(view, SQUAD_ONE), _badge(view, PLATOON_ONE)],
+		_badge(view, SQUAD_ONE) == "2" and _badge(view, PLATOON_ONE) == "3")
 	h._assert_hud("muster: None brings back the ordinary arrival line and its warning (got '%s')" % [_arrival(view).text],
 		_arrival(view).text == "⚠ Arrive over 2–3 turns" and oob.muster().choice() == HudMusterVocab.NO_POINT)
 	_pick_item(view, "Ridge")
@@ -347,6 +354,8 @@ func _muster_chooser(oob) -> void:
 	var line := view.find_child(HudMusterVocab.ARRIVE_LINE_NAME, true, false) as Label
 	h._assert_hud("muster: the chooser says when the ticked Squads are all there (got '%s')" % [line.text if line != null else ""],
 		line != null and line.text.begins_with("All at Ford in "))
+	h._assert_hud("muster: the chooser's boxes show their turns to the point too (3rd Squad '%s')" % [_badge(view, SQUAD_THREE)],
+		_badge(view, SQUAD_THREE) == "4")
 	view.chart().fit()
 	await h._settle()
 	await h._save("oob_march_muster_picker")
@@ -413,6 +422,12 @@ func _muster_manager(oob) -> void:
 	var edit := view.muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
 	h._assert_hud("muster manager: rename opens a field holding the name, capped at the server's length",
 		edit != null and edit.text == "Ridge" and edit.max_length == HudMusterVocab.NAME_MAX_CHARS)
+	var rename_view: Control = oob.view_node().muster_list()
+	var save := rename_view.find_child(HudMusterVocab.CONFIRM_BUTTON_NAME, true, false) as Button
+	h._assert_hud("muster manager: the rename row ends in a primary ✓ (`Save`) and a ✕",
+		save != null and save.text == "✓" and save.tooltip_text == "Save" and not save.disabled
+		and rename_view.find_child(HudMusterVocab.ADD_CANCEL_NAME, true, false) != null)
+	await h._save("oob_muster_manager_rename")
 	sent.clear()
 	edit.text_submitted.emit("Low Ridge")
 	h._assert_hud("muster manager: Enter in the field sends muster_rename (%s)" % [_lines()], _lines() == ["muster_rename 0 %d Low Ridge" % RIDGE])
@@ -424,6 +439,16 @@ func _muster_manager(oob) -> void:
 	edit = view.muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
 	h._assert_hud("muster manager: a picked hex opens the name field with `Muster 1` ready (got '%s')" % [edit.text if edit != null else ""],
 		edit != null and edit.text == "Muster 1")
+	var new_view: Control = view.muster_list()
+	var new_save := new_view.find_child(HudMusterVocab.CONFIRM_BUTTON_NAME, true, false) as Button
+	var coords := new_view.find_child(HudMusterVocab.COORDS_NAME, true, false) as Label
+	h._assert_hud("muster manager: the hex sits on a small dim line UNDER the field (got '%s')" % [coords.text if coords != null else ""],
+		coords != null and coords.text == "(5, 6)" and coords.global_position.y >= edit.global_position.y + edit.size.y
+		and coords.get_theme_color("font_color") == HudStyle.INK_DIM)
+	edit.text_changed.emit("  ")
+	h._assert_hud("muster manager: ✓ is disabled while the name is blank", new_save != null and new_save.disabled)
+	edit.text = "Muster 1"
+	edit.text_changed.emit("Muster 1")
 	await h._save("oob_muster_manager_new")
 	sent.clear()
 	edit.text_submitted.emit("Hill camp")

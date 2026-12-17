@@ -10,6 +10,7 @@ extends PanelContainer
 signal default_requested(point_id: int)
 signal rename_started(point_id: int)
 signal rename_saved(point_id: int, point_name: String)
+signal rename_cancelled
 signal draft_edited(text: String)
 signal remove_requested(point_id: int)
 signal new_requested
@@ -49,11 +50,8 @@ func _row(point: Dictionary, editing: int, draft: String) -> Control:
 	star.pressed.connect(func() -> void: default_requested.emit(HudMusterVocab.NO_POINT if starred else id))
 	row.add_child(star)
 	if id == editing:
-		var field := _name_field(draft)
-		field.name = HudMusterVocab.EDIT_NAME
-		field.text_changed.connect(func(text: String) -> void: draft_edited.emit(text))
-		field.text_submitted.connect(func(text: String) -> void: rename_saved.emit(id, text))
-		row.add_child(field)
+		row.add_child(_edit_line(draft, func(text: String) -> void: rename_saved.emit(id, text),
+			func() -> void: rename_cancelled.emit(), func(text: String) -> void: draft_edited.emit(text)))
 		return row
 	var label := Label.new()
 	label.name = HudMusterVocab.POINT_NAME_LABEL
@@ -91,21 +89,45 @@ func _add_row(adding: Dictionary) -> Control:
 		add.pressed.connect(func() -> void: new_requested.emit())
 		row.add_child(add)
 		return row
-	var field := _name_field(String(adding.get("name", "")))
-	field.name = HudMusterVocab.EDIT_NAME
-	field.text_changed.connect(func(text: String) -> void: draft_edited.emit(text))
-	field.text_submitted.connect(func(text: String) -> void: add_saved.emit(text))
-	row.add_child(field)
+	var edit_line := _edit_line(String(adding.get("name", "")), func(text: String) -> void: add_saved.emit(text),
+		func() -> void: add_cancelled.emit(), func(text: String) -> void: draft_edited.emit(text))
+	row.free()
 	var tile: Vector2i = adding["tile"]
 	var coords := Label.new()
+	coords.name = HudMusterVocab.COORDS_NAME
 	coords.text = HudMusterVocab.COORDS_FORMAT % [tile.x, tile.y]
 	coords.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
 	coords.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	row.add_child(coords)
+	var stack := VBoxContainer.new()
+	stack.name = HudMusterVocab.ADD_NAME
+	stack.add_theme_constant_override("separation", HudMusterVocab.MANAGER_ROW_SEPARATION)
+	stack.add_child(edit_line)
+	stack.add_child(coords)
+	return stack
+
+## A name field with the commit beside it: `[field] [✓] [✕]`. ✓ is the primary button and is off while the name is blank;
+## Enter does the same as ✓.
+func _edit_line(text: String, on_save: Callable, on_cancel: Callable, on_draft: Callable) -> Control:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var field := _name_field(text)
+	field.name = HudMusterVocab.EDIT_NAME
+	line.add_child(field)
+	var save := _icon_button(HudMusterVocab.CONFIRM_BUTTON_NAME, HudMusterVocab.CONFIRM_BUTTON_TEXT, HudMusterVocab.CONFIRM_BUTTON_TOOLTIP)
+	HudStyle.apply_button(save, "primary")
+	save.disabled = text.strip_edges() == ""
+	save.pressed.connect(func() -> void: on_save.call(field.text))
+	line.add_child(save)
 	var cancel := _icon_button(HudMusterVocab.ADD_CANCEL_NAME, HudMusterVocab.REMOVE_BUTTON_TEXT, HudArmyVocab.CHOOSER_CANCEL)
-	cancel.pressed.connect(func() -> void: add_cancelled.emit())
-	row.add_child(cancel)
-	return row
+	cancel.pressed.connect(func() -> void: on_cancel.call())
+	line.add_child(cancel)
+	field.text_changed.connect(func(changed_text: String) -> void:
+		save.disabled = changed_text.strip_edges() == ""
+		on_draft.call(changed_text))
+	field.text_submitted.connect(func(submitted: String) -> void:
+		if submitted.strip_edges() != "":
+			on_save.call(submitted))
+	return line
 
 func _name_field(text: String) -> LineEdit:
 	var field := LineEdit.new()
