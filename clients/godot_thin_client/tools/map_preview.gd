@@ -2165,8 +2165,7 @@ func _ready() -> void:
 	await _overlay_picker_state()
 	await _ready_for_improvement_state()
 	await _worked_working_states()
-	await _source_list_states()
-	_source_list_warn_art_clip_claims()
+	await _work_overlay_states()
 	await _faction_palette_state()
 	await _exchange_network_states()
 	# APPENDED, so no earlier frame moves.
@@ -6397,16 +6396,16 @@ func _worked_working_states() -> void:
 		and _map.secondary_slot_of(_map.secondary_herd_key(WORKING_BESIDE_HERD_ID)) >= 0)
 	var beside_frame: Image = await _capture()
 	var working_slate := _closest_mark_distance(beside_frame, beside_working,
-		BandOverlayRenderer.EXTRACT_WORKED_COLOR)
+		HudStyle.WORK_WOOD)
 	var herd_slate := _closest_mark_distance(beside_frame, beside_herd,
-		BandOverlayRenderer.EXTRACT_WORKED_COLOR)
-	var herd_red := _closest_mark_distance(beside_frame, beside_herd, BandOverlayRenderer.HUNT_WORKED_COLOR)
+		HudStyle.WORK_WOOD)
+	var herd_red := _closest_mark_distance(beside_frame, beside_herd, HudStyle.WORK_FOOD)
 	var working_red := _closest_mark_distance(beside_frame, beside_working,
-		BandOverlayRenderer.HUNT_WORKED_COLOR)
-	_assert_map("map_working_beside_herd — the WORKING wears the extraction mark and the herd does not (%.3f vs %.3f)"
+		HudStyle.WORK_FOOD)
+	_assert_map("map_working_beside_herd — the WORKING wears its material's outline (the selected band's work outline replaces the ring) and the herd does not (%.3f vs %.3f)"
 			% [working_slate, herd_slate],
 		herd_slate >= working_slate * WORKING_MARK_CONTRAST_MIN)
-	_assert_map("map_working_beside_herd — the HERD wears the hunt mark and the working does not (%.3f vs %.3f)"
+	_assert_map("map_working_beside_herd — the HERD wears the food outline and the working does not (%.3f vs %.3f)"
 			% [herd_red, working_red],
 		working_red >= herd_red * WORKING_MARK_CONTRAST_MIN)
 	# **AND THE PILL STATES THE WORKING'S OWN ACCOUNT**, through the same fall-through the frame's
@@ -6526,7 +6525,7 @@ func _worked_working_states() -> void:
 	# shipped on: *"having 1 way up there is worse then letting them overlapp a bit. I would move the
 	# pill back down"*), then asserted the accepted overlap that replaced it — two ~90px plates
 	# touching over markers ~55px apart, which is the arithmetic that finally moved the rates OFF the
-	# map into `BandSourceList`. **Neither claim has a subject any more.** What survives is the half
+	# map into the work bar. **Neither claim has a subject any more.** What survives is the half
 	# both cuts rested on and that the leader lines now rest on: each source keeps its OWN anchor, at
 	# its own marker's slot centre, never at the shared hex centre — which is what stops two rows
 	# pointing at one point and reading as one working.
@@ -6545,17 +6544,10 @@ func _worked_working_states() -> void:
 	_assert_working_slots("map_working_pills_crowded", WORKING_CROWDED_GRID_W,
 		WORKING_CROWDED_GRID_H, [WORKING_MATERIAL_WOOD, WORKING_MATERIAL_STONE],
 		[WORKING_MATERIAL_WOOD, WORKING_MATERIAL_STONE])
-	# **WHERE EACH LEADER LINE LANDS IS ASKED OF THE ROW MODEL**, which is the one thing a harness can
-	# read — `compute_source_rows` hands back the anchor as a number, where a canvas draw could only
-	# be photographed, and two lines converging on one hex are not separable in a PNG.
 	var crowded_tile := _work_grid_center(WORKING_CROWDED_GRID_W, WORKING_CROWDED_GRID_H) \
 		+ WORKING_WORKED_OFFSET
-	var crowded_hex: Vector2 = _map._hex_center_wrapped(crowded_tile.x, crowded_tile.y,
-		_map.last_hex_radius, _map.last_origin)
-	var crowded_wood_slot: int = _map.secondary_slot_of(
-		_map.secondary_working_key(crowded_tile.x, crowded_tile.y, WORKING_MATERIAL_WOOD))
-	var crowded_stone_slot: int = _map.secondary_slot_of(
-		_map.secondary_working_key(crowded_tile.x, crowded_tile.y, WORKING_MATERIAL_STONE))
+	# **TWO ROWS, ONE HEX**: both workings produce a row of their own and both name the shared hex, so the
+	# work outline splits that hex's perimeter between them rather than drawing one arc.
 	var crowded_rows: Dictionary = _rows_by_key(pill_overlays.source_rows())
 	var crowded_wood_row: Dictionary = crowded_rows.get(
 		_map.secondary_working_key(crowded_tile.x, crowded_tile.y, WORKING_MATERIAL_WOOD), {})
@@ -6563,23 +6555,9 @@ func _worked_working_states() -> void:
 		_map.secondary_working_key(crowded_tile.x, crowded_tile.y, WORKING_MATERIAL_STONE), {})
 	_assert_map("map_working_pills_crowded — premise: both workings on the shared hex produce a row of their own",
 		not crowded_wood_row.is_empty() and not crowded_stone_row.is_empty())
-	var crowded_wood_anchor: Vector2 = crowded_wood_row.get("anchor", Vector2.ZERO)
-	var crowded_stone_anchor: Vector2 = crowded_stone_row.get("anchor", Vector2.ZERO)
-	_assert_map("map_working_pills_crowded — each row anchors to its OWN marker's slot centre, never to the shared hex centre",
-		crowded_wood_anchor == _map.secondary_slot_center(crowded_hex, crowded_wood_slot,
-				_map.last_hex_radius)
-		and crowded_stone_anchor == _map.secondary_slot_center(crowded_hex, crowded_stone_slot,
-				_map.last_hex_radius)
-		and crowded_wood_anchor != crowded_hex and crowded_stone_anchor != crowded_hex)
-	# **AND THE TWO ANCHORS ARE GENUINELY APART.** "Each row on its own marker" is vacuous if the two
-	# markers landed on the same point, which is exactly what anchoring to the hex centre would do —
-	# so the separation is measured against a ring's own DIAMETER, the widest thing either source
-	# draws on that hex.
-	var crowded_ring_diameter: float = _map.last_hex_radius \
-		* BandOverlayRenderer.WORKED_RING_FACTOR * 2.0
-	_assert_map("map_working_pills_crowded — the two rows' anchors clear a ring's diameter (%.1f px apart, ring %.1f)"
-			% [crowded_wood_anchor.distance_to(crowded_stone_anchor), crowded_ring_diameter],
-		crowded_wood_anchor.distance_to(crowded_stone_anchor) > crowded_ring_diameter)
+	_assert_map("map_working_pills_crowded — the two rows name ONE hex and two different kinds of work",
+		crowded_wood_row.get("tile") == crowded_stone_row.get("tile")
+		and crowded_wood_row.get("ring_kind") != crowded_stone_row.get("ring_kind"))
 	# **AND THE ROWS KEEP THEIR OWN RATES.** Two sources crowded onto one hex used to be two plates
 	# inking one continuous dark shape; as rows they are two lines with two figures, and each states
 	# the account its own material pays into.
@@ -6589,13 +6567,12 @@ func _worked_working_states() -> void:
 		String(crowded_wood_row.get("rate_text", "")) != ""
 		and String(crowded_stone_row.get("rate_text", "")) != "")
 
-## ---- THE DOCKED SOURCE LIST (issue #650) -------------------------------------------------------
+## ---- THE WORK OVERLAY (docs/plan_work_trails.md) -----------------------------------------------
 ##
-## The rates left the map and became a docked panel, and **none of the states above can judge it**:
-## they render at `DEFAULT_CANVAS_SIZE`, where the project's `canvas_items` stretch puts every Control
-## on screen at 0.52× (see `SOURCE_LIST_WINDOW_SIZE`). These render the panel at 1:1 and ask the
-## claims a picture cannot carry — the SORT, the PAGER, the footer's invariant total, and the
-## placement rule with its dead zone — of the row model and of `place()` directly.
+## The selected band's outline arcs, trails, goods, attention marks, token ring and work bar. The bar is a
+## Control, and **the states above cannot judge it**: they render at `DEFAULT_CANVAS_SIZE`, where the
+## project's `canvas_items` stretch puts every Control on screen at 0.52× (see `SOURCE_LIST_WINDOW_SIZE`).
+## These render at 1:1 and ask the claims a picture cannot carry of the row model and the bar's arithmetic.
 
 ## The band's own working, on a free hex one column east of the camp: this fixture's only MATERIAL
 ## account, which is what makes the footer's total more than one number.
@@ -6605,7 +6582,7 @@ const SOURCE_LIST_WOOD_CREW := 3
 const SOURCE_LIST_WOOD_TAKE := 0.30
 
 ## The extra sources the PAGED fixture adds, one row per tile: enough to carry the band past
-## `BandSourceList.PAGE_SIZE` and onto a second page. The rates DESCEND and are all distinct, so the
+## a busy band (ten and more worked sources). The rates DESCEND and are all distinct, so the
 ## sort's "non-increasing headline" claim has something to order; the three that overdraw are what
 ## give the attention block more than one row to lift onto page 1.
 const PAGED_EXTRA_SOURCES := [
@@ -6617,6 +6594,17 @@ const PAGED_EXTRA_SOURCES := [
 	{"tile": Vector2i(4, 7), "rate": 0.12, "overdraws": false},
 ]
 const PAGED_EXTRA_CREW := 2
+## The busy band's extras: a far party, a stone working on the wood hex, and the camp-side kinds.
+const WORK_BUSY_PARTY_WORKERS := 2
+const WORK_BUSY_STONE_CREW := 2
+const WORK_BUSY_STONE_TAKE := 0.2
+const WORK_BUSY_ROADWORK_KIND := "roadwork"
+const WORK_BUSY_ROAD_CREW := 2
+const WORK_BUSY_SCOUT_CREW := 1
+const WORK_BUSY_BENCH_CREW := 3
+const WORK_BUSY_IDLE := 4
+## The ring and the bar are asked of at least this many sources on the busy band.
+const WORK_BUSY_MIN_SOURCES := 10
 
 ## ---- THE CREW THAT OUTGREW ITS GROUND ----------------------------------------------------------
 ##
@@ -6666,42 +6654,6 @@ const RATE_OVERRUN_MATERIALS := [
 	{"material_id": "fibre", "amount": 0.10},
 ]
 
-## The bounds the PLACEMENT probe drives `place()` against — a synthetic rect with a NON-ZERO origin,
-## so a claim cannot pass by quietly assuming the room starts at the screen corner.
-const QUADRANT_BOUNDS := Rect2(Vector2(120.0, 80.0), Vector2(1600.0, 900.0))
-## …and the synthetic band FOOTPRINT it places beside: about the size of a token with its nameplate
-## under it, because the rule is stated against the band's whole inked rect now rather than against
-## its centre (`BandSourceList.place`'s ⛔).
-const QUADRANT_BAND_SIZE := Vector2(64.0, 40.0)
-## Where in `QUADRANT_BOUNDS` each quadrant's band stands, as a fraction of the room.
-const QUADRANT_NEAR := 0.25
-const QUADRANT_FAR := 0.75
-## How far off centre the probe puts the band. `NUDGE` stays INSIDE the dead zone
-## (1600 · 0.12 = 192 px, so 100 is comfortably within it) and `SHOVE` is clearly outside it — the
-## pair is what tells "the side is held" apart from "the side is fixed".
-const QUADRANT_NUDGE := 100.0
-const QUADRANT_SHOVE := 400.0
-## Fresh subjects for the probe. The panel resets its held sides when the band ENTITY changes, so a
-## leg that wants a fresh pick asks with a new one rather than by reaching into a member.
-const QUADRANT_ENTITY_A := 9301
-const QUADRANT_ENTITY_B := 9302
-## The cramped room, for the CLAMP: 340 px cannot hold the band's 64 px box plus `BAND_GAP` plus the
-## panel's 300 px on either side, so wherever the band stands the unclamped rect overflows and the
-## clamp is the only thing that can put it back. Asserted as a premise rather than assumed.
-const QUADRANT_CRAMPED_BOUNDS := Rect2(Vector2(40.0, 40.0), Vector2(340.0, 260.0))
-## Where the band stands in that room — hard against its right edge, so the panel opens LEFT and runs
-## off the near side.
-const QUADRANT_CRAMPED_INSET := 20.0
-## How far the quadrant PICTURE pans the map, as a fraction of the viewport: enough to carry the camp
-## well off centre so the panel visibly opens back into the room.
-##
-## **THE ZOOM IS WHAT MAKES THE PAN POSSIBLE.** `MapView` clamps `pan_offset` to keep the map on
-## screen, and at the cover FIT a 16×12 grid barely overhangs a 1920×1080 canvas — so a pan at fit
-## zoom is clamped almost to nothing and the band stays in the middle, which is the one thing this
-## picture must not show.
-const QUADRANT_ZOOM_STEPS := 2
-const QUADRANT_PAN_FRACTION := Vector2(0.22, 0.18)
-
 ## The character a build badge must NOT wear any more (issue #650): the meter is the ring's ARC, and a
 ## percent on the plate answered the wrong question. Named because an ABSENCE is being asserted.
 const BADGE_PERCENT_MARK := "%"
@@ -6733,7 +6685,7 @@ const MARK_DISTANCE_FLOOR := 0.0001
 ## One band working SIX sources across all three webs — the two food webs of `_snapshot_work` plus a
 ## WOOD working, which is what puts a second ACCOUNT in the footer's total. The forage/hunt half is
 ## untouched, so these rows carry the same figures `map_band_work` has always rendered.
-func _snapshot_source_list() -> Dictionary:
+func _snapshot_work_overlay() -> Dictionary:
 	var snap := _snapshot_work()
 	var assignments: Array = snap["populations"][0]["labor_assignments"]
 	assignments.append({
@@ -6797,55 +6749,11 @@ func _worn_working_assignment(tile: Vector2i, crew: int) -> Dictionary:
 		],
 	}
 
-## **THE STOOD-DOWN HUNT** — the source list's band with its wolf crew unassigned to 0 and those
-## hands walking home (the per-row `homeward_*` keys): the reported case, where the source vanished
-## from the list and nothing said where its hunters went.
-const SOURCE_LIST_HOMEWARD_WORKERS := 3
-const SOURCE_LIST_HOMEWARD_ALL_HOME_IN := 1
-const SOURCE_LIST_HOMEWARD_FOOD := 2.4
-
-func _snapshot_source_list_homeward() -> Dictionary:
-	var snap := _snapshot_source_list()
-	for entry_variant in snap["populations"][0]["labor_assignments"]:
-		var entry: Dictionary = entry_variant
-		if String(entry.get("fauna_id", "")) == WOLF_HERD_ID:
-			entry["workers"] = 0
-			entry[HudWorkVocab.HOMEWARD_WORKERS_KEY] = SOURCE_LIST_HOMEWARD_WORKERS
-			entry[HudWorkVocab.HOMEWARD_ALL_HOME_IN_KEY] = SOURCE_LIST_HOMEWARD_ALL_HOME_IN
-			entry[HudWorkVocab.HOMEWARD_FOOD_KEY] = SOURCE_LIST_HOMEWARD_FOOD
-	return snap
-
-## `map_source_list_homeward`: the crew-0 source KEEPS its row, and the row's detail cell states its
-## walkers in the quiet ink, the whole line on the row's hover.
-func _source_list_homeward_state() -> void:
-	_display_snapshot(_snapshot_source_list_homeward())
-	_map.selected_unit_id = BAND_ENTITY
-	_map._fit_map_to_view()
-	await _settle()
-	await _save("map_source_list_homeward")
-	var want := HudWorkVocab.ROW_HOMEWARD_LINE_FORMAT % [SOURCE_LIST_HOMEWARD_WORKERS,
-		HudWorkVocab.HOMEWARD_FOOD_CLAUSE_FORMAT % SourceForecast.format_magnitude(
-			SOURCE_LIST_HOMEWARD_FOOD), HudWorkVocab.ROW_HOMEWARD_FREE_NEXT_TURN]
-	var wolf_key: String = _map.secondary_herd_key(WOLF_HERD_ID)
-	var list: BandSourceList = _map._source_list
-	var slot := -1
-	var page := list.page_rows()
-	for i in range(page.size()):
-		if String((page[i] as Dictionary).get("key", "")) == wolf_key:
-			slot = i
-	_assert_map("map_source_list_homeward — the crew-0 source with hands walking home keeps its row (slot %d)"
-			% slot, slot >= 0 and int((page[slot] as Dictionary).get("crew", -1)) == 0)
-	_assert_map("map_source_list_homeward — …its detail cell states the walkers (`%s`), in the quiet ink, the whole line on its hover"
-			% (list._row_details[slot].text if slot >= 0 else ""),
-		slot >= 0 and list._row_details[slot].text == want
-		and list._row_details[slot].get_theme_color("font_color").is_equal_approx(HudStyle.INK_DIM)
-		and list._rows[slot].tooltip_text.contains(want))
-
-## …and the same band with `PAGED_EXTRA_SOURCES` bolted on, so the list runs past one page. Each extra
+## …and the same band with `PAGED_EXTRA_SOURCES` bolted on: a busy band, ten and more sources. Each extra
 ## is a forage patch with its own food SITE, for `map_band_work`'s own load-bearing reason: a forage
 ## assignment on a tile with no site has no marker to ring and no face for its row's icon.
-func _snapshot_source_list_paged() -> Dictionary:
-	var snap := _snapshot_source_list()
+func _snapshot_work_busy() -> Dictionary:
+	var snap := _snapshot_work_overlay()
 	var assignments: Array = snap["populations"][0]["labor_assignments"]
 	var sites: Array = snap["food_modules"]
 	for extra_variant in PAGED_EXTRA_SOURCES:
@@ -6858,6 +6766,24 @@ func _snapshot_source_list_paged() -> Dictionary:
 			"realized_yield": float(extra["rate"]), "overdraws": bool(extra["overdraws"]),
 		})
 		sites.append({"x": tile.x, "y": tile.y, "module": "berry_patch", "kind": "forage"})
+	# THE FAR PARTY: the farthest extra is worked by a posted party, not a local crew.
+	var farthest: Dictionary = assignments[assignments.size() - 1]
+	farthest["party_workers"] = WORK_BUSY_PARTY_WORKERS
+	# TWO JOBS ON ONE HEX: a stone working beside the wood one, so the hex's perimeter is split in two.
+	assignments.append({
+		"kind": HudConst.LABOR_KIND_EXTRACT, "workers": WORK_BUSY_STONE_CREW,
+		"target_x": SOURCE_LIST_WOOD_TILE.x, "target_y": SOURCE_LIST_WOOD_TILE.y,
+		"material": WORKING_MATERIAL_STONE, "floor": WORK_PEAK_FLOOR,
+		SourceForecast.ASSIGNMENT_MATERIAL_YIELD_KEY: [
+			{"material_id": WORKING_MATERIAL_STONE, "amount": WORK_BUSY_STONE_TAKE}],
+	})
+	(snap["deposits"] as Array).append(_working_deposit(SOURCE_LIST_WOOD_TILE, WORKING_MATERIAL_STONE))
+	# THE CAMP-SIDE KINDS: roads, scouts, the bench and idle hands, so the ring and the bar carry them all.
+	assignments.append({"kind": WORK_BUSY_ROADWORK_KIND, "workers": WORK_BUSY_ROAD_CREW})
+	assignments.append({"kind": HudConst.LABOR_KIND_SCOUT, "workers": WORK_BUSY_SCOUT_CREW})
+	var busy_band: Dictionary = snap["populations"][0]
+	busy_band[HudCraftingVocab.BAND_BENCH_KEY] = {HudCraftingVocab.BENCH_WORKERS_KEY: WORK_BUSY_BENCH_CREW}
+	busy_band["idle_workers"] = WORK_BUSY_IDLE
 	return snap
 
 ## **THE BUILD ARC'S A/B/C, IN ONE FRAME**: the mid-Cultivate patch of `_snapshot_work_ready` (a rung
@@ -7014,52 +6940,307 @@ func _badge_face(key: String) -> String:
 func _canvas_stretch_scale() -> float:
 	return float(get_window().size.x) / maxf(get_viewport().get_visible_rect().size.x, 1.0)
 
-## A synthetic band footprint centred on `centre` — see `QUADRANT_BAND_SIZE`.
-func _quadrant_band(centre: Vector2) -> Rect2:
-	return Rect2(centre - QUADRANT_BAND_SIZE * 0.5, QUADRANT_BAND_SIZE)
+## The busy band: ten and more worked sources, a hex with two jobs, a far party, every camp-side kind. Asks
+## the claims a picture cannot carry, and renders the highlight, the pin and the eye.
+func _work_overlay_busy_states() -> void:
+	_display_snapshot(_snapshot_work_busy())
+	_map.selected_unit_id = BAND_ENTITY
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_work_trails_busy")
+	var overlays: BandOverlayRenderer = _map._band_overlays
+	# A COPY: the renderer clears its own array at the head of every draw.
+	var rows: Array = overlays.source_rows().duplicate()
+	_assert_map("map_work_trails_busy — a busy band yields a row per source (%d rows)" % rows.size(),
+		rows.size() >= WORK_BUSY_MIN_SOURCES)
+	var every_row_whole := true
+	for row_variant in rows:
+		var row: Dictionary = row_variant
+		if int(row.get("wanted", 0)) <= 0 or not row.has("hex") or String(row.get("ring_kind", "")) == "":
+			every_row_whole = false
+	_assert_map("map_work_trails_busy — every row carries a wanted crew, a hex and a kind", every_row_whole)
+	var tile_jobs: Dictionary = {}
+	var party_rows := 0
+	for row_variant in rows:
+		var row: Dictionary = row_variant
+		tile_jobs[row["tile"]] = int(tile_jobs.get(row["tile"], 0)) + 1
+		if bool(row.get("party", false)):
+			party_rows += 1
+	var shared_hexes := 0
+	for tile in tile_jobs:
+		if int(tile_jobs[tile]) > 1:
+			shared_hexes += 1
+	_assert_map("map_work_trails_busy — a hex carries two jobs (%d) and a far party is flagged (%d)"
+			% [shared_hexes, party_rows], shared_hexes >= 1 and party_rows >= 1)
+	var kinds: Array = overlays.work_kinds()
+	var kind_ids: Array[String] = []
+	for kind_variant in kinds:
+		kind_ids.append(String((kind_variant as Dictionary)["id"]))
+	_assert_map("map_work_trails_busy — the ring carries food, both materials and every camp-side kind (%s)"
+			% ",".join(PackedStringArray(kind_ids)),
+		kind_ids.has("food") and kind_ids.has(WORKING_MATERIAL_WOOD) and kind_ids.has(WORKING_MATERIAL_STONE)
+		and kind_ids.has("craft") and kind_ids.has("roads") and kind_ids.has("scout") and kind_ids.has("idle"))
+	var worker_sum := 0
+	for row_variant in rows:
+		worker_sum += int((row_variant as Dictionary)["workers"])
+	var source_hands := 0
+	for kind_variant in kinds:
+		var kind: Dictionary = kind_variant
+		if kind["id"] == "food" or kind["id"] == WORKING_MATERIAL_WOOD or kind["id"] == WORKING_MATERIAL_STONE:
+			source_hands += int(kind["hands"])
+	_assert_map("map_work_trails_busy — the chips' source hands add up to the rows' crews (%d / %d)"
+			% [source_hands, worker_sum], source_hands == worker_sum)
+	_assert_map("map_work_trails_busy — the selected band's sources wear the outline, not the ring (%d keys)"
+			% overlays._selected_source_keys.size(), overlays._selected_source_keys.size() >= WORK_BUSY_MIN_SOURCES)
+	# THE BAR: one chip per kind, inside the unreserved rect and clear of the bottom edge's stamp.
+	var bar: WorkBar = _map._work_bar
+	var room: Rect2 = _map.unreserved_screen_rect()
+	var placed := bar.placed_rect()
+	_assert_map("map_work_trails_busy — the bar shows one chip per kind (%d) inside the unreserved rect (%s in %s)"
+			% [bar.chip_count(), placed, room],
+		bar.visible and bar.chip_count() == kinds.size() and room.encloses(placed)
+		and placed.end.y <= room.end.y - WorkBar.BOTTOM_CLEARANCE + 1.0)
+	# THE ANIMATION LAYER ticks only while there is something to animate.
+	_assert_map("map_work_trails_busy — the trails layer is processing while a band is selected",
+		_map._work_trails.is_processing() and _map._work_trails.visible)
+	# HOVER A CHIP: everything of another kind drops to the dim alpha.
+	_map._on_work_kind_hovered("food")
+	await _settle()
+	await _save("map_work_trails_focus")
+	_assert_map("map_work_trails_busy — hovering the food chip highlights food",
+		_map.work_highlight_kind() == "food")
+	_map._on_work_kind_unhovered()
+	_map._on_work_kind_pressed(WORKING_MATERIAL_WOOD)
+	_assert_map("map_work_trails_busy — a click pins a kind, and the pin outlives the pointer",
+		_map.work_highlight_kind() == WORKING_MATERIAL_WOOD)
+	_map._on_work_kind_pressed(WORKING_MATERIAL_WOOD)
+	_assert_map("map_work_trails_busy — clicking the pinned chip again clears it",
+		_map.work_highlight_kind() == "")
+	# THE EYE, HELD: no outline, trail, dot, mark or ring.
+	_map._on_work_eye_held(true)
+	await _settle()
+	await _save("map_work_trails_eye")
+	_assert_map("map_work_trails_busy — while the eye is held the trails layer is off",
+		not _map._work_trails.visible and not _map._work_trails.is_processing())
+	_map._on_work_eye_held(false)
+	await _settle()
+	_assert_map("map_work_trails_busy — releasing the eye brings the overlay back",
+		_map._work_trails.visible and _map._work_trails.is_processing())
+	# A BAND SWITCH forgets the pinned chip and the held-hidden state; they belonged to the old band.
+	_map._on_work_kind_pressed("food")
+	_map._on_work_eye_held(true)
+	_map.selected_unit_id = -1
+	_assert_map("map_work_trails_busy — deselecting the band clears the pinned chip and the hidden state",
+		_map.work_highlight_kind() == "" and not _map.work_overlay_hidden)
+	_map.selected_unit_id = BAND_ENTITY
+	await _settle()
+	# BUILDERS ARE THE SOURCE'S: two bands on one source with 2 builders read 2 on the card and on the chip.
+	var shared_build := {
+		WorkOverlayModel.ROW_KEY: "herd:1", WorkOverlayModel.ROW_JOB: SourceForecast.LABOR_KIND_HUNT,
+		WorkOverlayModel.ROW_RING_KIND: "food", WorkOverlayModel.ROW_WORKERS: 3, WorkOverlayModel.ROW_WANTED: 4,
+		WorkOverlayModel.ROW_BUILD_CREW: 2, WorkOverlayModel.ROW_BUILD_WANTED: 2,
+		WorkOverlayModel.ROW_BUILDING: true, WorkOverlayModel.ROW_BAND_SELECTED: true,
+	}
+	var other_band := shared_build.duplicate()
+	other_band[WorkOverlayModel.ROW_WORKERS] = 1
+	var crew_row := HexCardRows._row(HudHexCardVocab.ROW_KIND_HERD, null, "", "Hunt")
+	HexCardRows._apply_work(crew_row, [shared_build, other_band], {})
+	var crew_figure := String(crew_row[HudHexCardVocab.ROW_FIGURE])
+	var crew_sub := String(crew_row[HudHexCardVocab.ROW_SUB_FULL])
+	_assert_map("map_work_trails_busy — a hunt with a staffed build still shows the hunters (%s)" % crew_figure,
+		crew_figure.ends_with(HudComposeVocab.HUNT_CREW_LABEL.to_lower()) and crew_figure.begins_with("4 of 4"))
+	_assert_map("map_work_trails_busy — the row names the source's 2 builders once, not 4 (%s)" % crew_sub,
+		crew_sub.contains("2 " + HudHexCardVocab.CREW_NOUN_BUILD) and not crew_sub.contains("4 " + HudHexCardVocab.CREW_NOUN_BUILD))
+	var chip_kinds := WorkOverlayModel.build_kinds({}, [shared_build, shared_build.duplicate()])
+	var chip_hands := -1
+	for chip in chip_kinds:
+		if chip[WorkOverlayModel.KIND_ID] == HudWorkTrailsVocab.KIND_BUILD:
+			chip_hands = int(chip[WorkOverlayModel.KIND_HANDS])
+	_assert_map("map_work_trails_busy — the Build chip counts the source's builders once (%d)" % chip_hands,
+		chip_hands == 2)
+	# THE MARK'S HOVER: an over-cut source's hex card row says so.
+	var warned := 0
+	for row_variant in rows:
+		var row: Dictionary = row_variant
+		if int(row["mark"]) == WorkOverlayModel.MARK_WARN:
+			for card_row in overlays.work_rows_on_tile(row["tile"], _map.last_hex_radius, _map.last_origin):
+				if String(card_row.get(WorkOverlayModel.ROW_MARK_TEXT, "")) != "":
+					warned += 1
+					break
+	var mark_dump: Array[String] = []
+	for row_variant in rows:
+		mark_dump.append("%d:%s" % [int((row_variant as Dictionary)["mark"]), String((row_variant as Dictionary)["mark_text"])])
+	_assert_map("map_work_trails_busy — over-drawn sources say so on their hex (%d; marks %s)" % [warned, "|".join(PackedStringArray(mark_dump))], warned >= 1)
+	# THE HEX CARD'S PAYLOAD: built by the map for a worked hex, from the same rows the overlay draws.
+	var card_info := {"visibility_state": "active"}
+	var card_tile: Vector2i = rows[0]["tile"]
+	_map._add_hex_card_payload(card_info, card_tile)
+	var card_rows: Array = card_info.get(HudHexCardVocab.INFO_WORK_ROWS, [])
+	var card_rect: Rect2 = card_info.get(HudHexCardVocab.INFO_HEX_RECT, Rect2())
+	_assert_map("map_work_trails_busy — the hover payload carries the hex's work rows, tagged with the band (%d)" % card_rows.size(),
+		not card_rows.is_empty() and card_rows[0].has(WorkOverlayModel.ROW_BAND_NAME)
+		and bool(card_rows[0][WorkOverlayModel.ROW_BAND_SELECTED]) and card_rect.size.x > 0.0)
+	var remembered := {"visibility_state": "discovered"}
+	_map._add_hex_card_payload(remembered, card_tile)
+	_assert_map("map_work_trails_busy — a remembered hex carries no work rows",
+		not remembered.has(HudHexCardVocab.INFO_WORK_ROWS))
+	# DESELECT: the bar is gone and the layer stops ticking.
+	_map.selected_unit_id = -1
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("map_work_trails_busy — with nothing selected the bar is hidden and the layer is idle",
+		not bar.visible and not _map._work_trails.is_processing())
+	_map.selected_unit_id = BAND_ENTITY
 
-## Place the live panel beside a synthetic band and hand back its rect. `entity` is the SUBJECT: pass
-## the same one to keep the held sides, a fresh one to make the panel pick fresh.
-func _place_probe(centre: Vector2, bounds: Rect2, entity: int) -> Rect2:
-	var list: BandSourceList = _map._source_list
-	list.update_rows(_map._band_overlays.source_rows(), entity,
-		_map._band_overlays.source_total_text())
-	list.place(_quadrant_band(centre), bounds)
-	return Rect2(list.position, list.size)
+## ---- TRADE ON THE WORK OVERLAY (docs/plan_work_trails.md "Trade") ---------------------------------
+##
+## A city of four wards: the selected band pools with three of them (a fourth link names a camp the map does
+## not show) and nets MANY goods in mixed directions — food and hide in, stone and bone out. One trade party
+## is out with a mixed cargo. **EVERY GOOD, NEVER FOOD ALONE**: the claims below are about stone and bone.
+const TRADE_BAND_ID := 9101
+const TRADE_WARDS := [
+	{"entity": 9102, "tile": Vector2i(BAND_X - 2, BAND_Y - 2)},
+	{"entity": 9103, "tile": Vector2i(BAND_X - 3, BAND_Y + 1)},
+	{"entity": 9104, "tile": Vector2i(BAND_X + 3, BAND_Y + 3)},
+]
+const TRADE_HIDDEN_PARTNER_ID := 9199
+const TRADE_PARTY_ENTITY := 9201
+const TRADE_PARTY_TILE := Vector2i(BAND_X + 2, BAND_Y - 3)
+const TRADE_DEST_ENTITY := 9250
+const TRADE_DEST_TILE := Vector2i(BAND_X + 5, BAND_Y - 4)
+const TRADE_DEST_NAME := "Ashford"
+const TRADE_PARTY_SIZE := 3
+const TRADE_NETS := [
+	{"commodity": "provisions", "direction": 0, "amount": 1.2},
+	{"commodity": "hide", "direction": 0, "amount": 0.4},
+	{"commodity": "stone", "direction": 1, "amount": 3.0},
+	{"commodity": "bone", "direction": 1, "amount": 0.8},
+]
 
-## Did the panel open to the RIGHT of the band it was placed beside? The OBSERVABLE form of
-## `BandSourceList._side_x` — read off where the rect landed rather than out of a member, so the
-## claim is about the placement and not about the flag behind it.
-func _opened_right(panel: Rect2, band_centre: Vector2) -> bool:
-	return panel.position.x >= band_centre.x
+func _snapshot_trade(with_party: bool) -> Dictionary:
+	var snap := _snapshot_work_overlay()
+	var city: Dictionary = snap["populations"][0]
+	city["band_id"] = TRADE_BAND_ID
+	city["name"] = "Rushford"
+	var links: Array = []
+	for ward_variant in TRADE_WARDS:
+		var ward: Dictionary = ward_variant
+		var tile: Vector2i = ward["tile"]
+		snap["populations"].append(_with_stage({
+			"entity": int(ward["entity"]), "band_id": int(ward["entity"]), "faction": 0,
+			"current_x": tile.x, "current_y": tile.y, "size": 12,
+			"id": "Ward %d" % (int(ward["entity"]) - 9101), "name": "Ward %d" % (int(ward["entity"]) - 9101),
+		}, STAGE_NOMADIC))
+		links.append({"band_id": int(ward["entity"]), "distance_tiles": 3, "rung_id": ""})
+	links.append({"band_id": TRADE_HIDDEN_PARTNER_ID, "distance_tiles": 4, "rung_id": ""})
+	city["pooling_links"] = links
+	var crossings: Array = []
+	for net_variant in TRADE_NETS:
+		var net: Dictionary = net_variant
+		crossings.append({"commodity": net["commodity"], "readings": [], "direction": int(net["direction"]),
+			"link": 0, "cause": 0, "counterparty_band_id": 0, "counterparty_name": "",
+			"counterparty_faction": 0, "party_id": 0, "amount": float(net["amount"])})
+	city["transfer_crossings"] = crossings
+	if with_party:
+		snap["populations"].append(_with_stage({
+			"entity": TRADE_DEST_ENTITY, "band_id": TRADE_DEST_ENTITY, "faction": 1,
+			"current_x": TRADE_DEST_TILE.x, "current_y": TRADE_DEST_TILE.y, "size": 10,
+			"id": TRADE_DEST_NAME, "name": TRADE_DEST_NAME}, STAGE_NOMADIC))
+		var party := _expedition(TRADE_PARTY_ENTITY, TRADE_PARTY_TILE.x, TRADE_PARTY_TILE.y, "outbound")
+		party["size"] = TRADE_PARTY_SIZE
+		party["id"] = "Trade party"
+		party["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_TRADE
+		party["home_band_entity"] = BAND_ENTITY
+		party["expedition_destination_band"] = TRADE_DEST_ENTITY
+		party["expedition_destination_name"] = TRADE_DEST_NAME
+		party["expedition_cargo_food"] = 4.0
+		party["expedition_cargo_materials"] = [{"material_id": "stone", "amount": 20.0},
+			{"material_id": "bone", "amount": 2.0}]
+		snap["populations"].append(party)
+	return snap
 
-## A multi-material overdrawn rate ("<rates> ⚠ <floor>") is wider before its `⚠` than the rate cell, so
-## the unclipped warn art would land over the next column. Such a cell keeps the glyph in its (ellipsised)
-## text; a rate whose `⚠` fits keeps the art.
-const SOURCE_LIST_OVERFLOW_RATE_TEXT := "+0.30 wood +0.20 stone +0.10 food /turn ⚠ 50% left standing"
-const SOURCE_LIST_FITTING_RATE_TEXT := "+0.3 ⚠"
+func _trade_kind(kinds: Array) -> Dictionary:
+	for kind_variant in kinds:
+		if String((kind_variant as Dictionary)["id"]) == "trade":
+			return kind_variant
+	return {}
 
-func _source_list_warn_art_clip_claims() -> void:
-	var list := BandSourceList.new()
-	var long_cell := Label.new()
-	long_cell.text = SOURCE_LIST_OVERFLOW_RATE_TEXT
-	list._attach_warn_art(long_cell, HudStyle.WARN, SymbolSprites.KEY_WARN, BandSourceList.RATE_WIDTH)
-	var overhang := false
-	for child in long_cell.get_children():
-		if child is TextureRect and (child as TextureRect).position.x + (child as TextureRect).size.x > BandSourceList.RATE_WIDTH:
-			overhang = true
-	_assert_map("source list — an overflowing overdrawn rate draws no warn art past its cell's right edge", not overhang)
-	_assert_map("…and keeps its glyph in the text instead", long_cell.text.contains(SymbolSprites.WARN_GLYPH))
-	var short_cell := Label.new()
-	short_cell.text = SOURCE_LIST_FITTING_RATE_TEXT
-	list._attach_warn_art(short_cell, HudStyle.WARN, SymbolSprites.KEY_WARN, BandSourceList.RATE_WIDTH)
-	_assert_map("…while a rate whose ⚠ fits still wears the art", short_cell.get_child_count() == 1
-		and not short_cell.text.contains(SymbolSprites.WARN_GLYPH))
-	long_cell.free()
-	short_cell.free()
-	list.free()
+func _work_overlay_trade_states() -> void:
+	_display_snapshot(_snapshot_trade(true))
+	_map.selected_unit_id = BAND_ENTITY
+	_map._fit_map_to_view()
+	_map._on_work_kind_unhovered()
+	await _settle()
+	await _save("map_trade_quiet")
+	var overlays: BandOverlayRenderer = _map._band_overlays
+	var trade: Dictionary = overlays.trade().duplicate()
+	var kind := _trade_kind(overlays.work_kinds())
+	var sentence := String(kind.get("tooltip", ""))
+	_assert_map("map_trade — the Trade chip is on the bar with the party's hands (%s)" % kind.get("hands", -1),
+		not kind.is_empty() and int(kind["hands"]) == TRADE_PARTY_SIZE and _map._work_bar.visible)
+	_assert_map("map_trade — the chip sentence names food, hide, stone and bone and the party's cargo and "
+			+ "destination (%s)" % sentence,
+		sentence.contains("+1.2 food") and sentence.contains("+0.4 hide") and sentence.contains("−3 stone")
+		and sentence.contains("−0.8 bone") and sentence.contains("Local exchange")
+		and sentence.contains("party of 3 carrying 20 stone") and sentence.contains("to " + TRADE_DEST_NAME))
+	_assert_map("map_trade — the chip's figure is the largest net good, signed (%s)" % kind.get("rate_text", ""),
+		String(kind.get("rate_text", "")) == "⇄ −3 stone")
+	_assert_map("map_trade — three links to the partners the map shows, none to the camp it does not (%d)"
+			% trade["links"].size(), trade["links"].size() == TRADE_WARDS.size())
+	var goods: Array = trade["goods"]
+	var rich := WorkTradeModel.link_streams(goods)
+	var forward_by_id: Dictionary = {}
+	for stream in rich:
+		forward_by_id[String(stream["id"])] = bool(stream["forward"])
+	_assert_map("map_trade — a good netted in flows toward the camp and one netted out flows away (%s)" % forward_by_id,
+		forward_by_id.get("food", false) and forward_by_id.get("hide", false)
+		and forward_by_id.has("stone") and not forward_by_id["stone"] and not forward_by_id["bone"])
+	var colours: Dictionary = {}
+	for stream in rich:
+		colours[stream["color"]] = true
+	_assert_map("map_trade — every good flows in every state, each in its own colour (%d streams, %d colours)"
+			% [rich.size(), colours.size()],
+		rich.size() == TRADE_NETS.size() and colours.size() == TRADE_NETS.size())
+	var party_rows: Array = trade["parties"]
+	_assert_map("map_trade — one party in flight, its trail runs camp, party, destination (%d points)"
+			% (party_rows[0]["points"].size() if not party_rows.is_empty() else 0),
+		party_rows.size() == 1 and party_rows[0]["points"].size() == 3
+		and not WorkTradeModel.party_streams(party_rows[0]).is_empty()
+		and bool(WorkTradeModel.party_streams(party_rows[0])[0]["forward"]))
+	var card := {"visibility_state": "active"}
+	_map._add_hex_card_payload(card, Vector2i(BAND_X, BAND_Y))
+	var camp_rows: Array = card.get(HudHexCardVocab.INFO_TRADE_ROWS, [])
+	_assert_map("map_trade — the camp's hex card carries a Trade row naming stone and bone (%s)" % camp_rows,
+		camp_rows.size() == 1 and String(camp_rows[0]["sub"]).contains("−3 stone")
+		and String(camp_rows[0]["sub"]).contains("−0.8 bone"))
+	var party_card := {"visibility_state": "active"}
+	_map._add_hex_card_payload(party_card, TRADE_PARTY_TILE)
+	var party_card_rows: Array = party_card.get(HudHexCardVocab.INFO_TRADE_ROWS, [])
+	_assert_map("map_trade — the party's hex names its cargo and destination (%s)" % party_card_rows,
+		party_card_rows.size() == 1 and String(party_card_rows[0]["sub"]).contains("20 stone")
+		and String(party_card_rows[0]["sub"]).contains(TRADE_DEST_NAME))
+	# FOCUS (a hover) and the PIN.
+	_map._on_work_kind_hovered("trade")
+	await _settle()
+	await _save("map_trade_focus")
+	_assert_map("map_trade — hovering the chip highlights trade", _map.work_highlight_kind() == "trade")
+	_map._on_work_kind_unhovered()
+	_map._on_work_kind_pressed("trade")
+	await _settle()
+	await _save("map_trade_pinned")
+	_map._on_work_kind_pressed("trade")
+	# POOLING ALONE: no party, so no hands and no ring slice — only the party adds one.
+	_display_snapshot(_snapshot_trade(false))
+	_map.selected_unit_id = BAND_ENTITY
+	await _settle()
+	await _save("map_trade_pooling_only")
+	var pooled_kind := _trade_kind(overlays.work_kinds())
+	_assert_map("map_trade — local exchange alone adds no ring slice (%s hands) while the party did (%d)"
+			% [pooled_kind.get("hands", -1), int(kind["hands"])],
+		not pooled_kind.is_empty() and int(pooled_kind["hands"]) == 0 and int(kind["hands"]) == TRADE_PARTY_SIZE)
+	_map.selected_unit_id = BAND_ENTITY
 
-func _source_list_states() -> void:
+func _work_overlay_states() -> void:
 	await _set_canvas(SOURCE_LIST_WINDOW_SIZE)
 	await _settle()
 	_map.set_fow_enabled(false)
@@ -7074,14 +7255,14 @@ func _source_list_states() -> void:
 			% [SOURCE_LIST_WINDOW_SIZE, get_window().size, _canvas_stretch_scale(),
 				SOURCE_LIST_EXPECTED_SCALE])
 
-	# State "source list" (issue #650) — **THE FRAME TO LOOK AT.** One band working six sources across
-	# all three webs, selected, with the docked list beside its token and a leader line from every row
-	# to its own hex.
-	_display_snapshot(_snapshot_source_list())
+	# State "work trails" — **THE FRAME TO LOOK AT.** One band working six sources across all three webs,
+	# selected: the outline arcs on the worked hexes, the trails to camp, the ring on the token and the work
+	# bar at the bottom.
+	_display_snapshot(_snapshot_work_overlay())
 	_map.selected_unit_id = BAND_ENTITY
 	_map._fit_map_to_view()
 	await _settle()
-	await _save("map_source_list")
+	await _save("map_work_trails")
 
 	var overlays: BandOverlayRenderer = _map._band_overlays
 	var rows: Array = overlays.source_rows()
@@ -7089,13 +7270,13 @@ func _source_list_states() -> void:
 	# rather than restated as a number, so a fixture that grew a source cannot leave this behind. The
 	# `warrior` row is not a source and drops out on the same kind test the row pass makes.
 	var worked := 0
-	for entry_variant in _snapshot_source_list()["populations"][0]["labor_assignments"]:
+	for entry_variant in _snapshot_work_overlay()["populations"][0]["labor_assignments"]:
 		var entry_kind := String((entry_variant as Dictionary).get("kind", ""))
 		if entry_kind == SourceForecast.LABOR_KIND_FORAGE \
 				or entry_kind == SourceForecast.LABOR_KIND_HUNT \
 				or entry_kind == HudConst.LABOR_KIND_EXTRACT:
 			worked += 1
-	_assert_map("map_source_list — one row per worked source (%d rows, %d worked assignments)"
+	_assert_map("map_work_trails — one row per worked source (%d rows, %d worked assignments)"
 			% [rows.size(), worked],
 		rows.size() == worked and worked > 0)
 
@@ -7125,7 +7306,7 @@ func _source_list_states() -> void:
 			sort_holds = false          # the headline figure climbed within a group
 		previous_rank = rank
 		previous_yield = figure
-	_assert_map("map_source_list — attention rows lead and the sort KEY never climbs within a group (%s)"
+	_assert_map("map_work_trails — attention rows lead and the sort KEY never climbs within a group (%s)"
 			% " ".join(PackedStringArray(sequence)),
 		sort_holds)
 
@@ -7137,10 +7318,10 @@ func _source_list_states() -> void:
 	# by the bare `perWorkerBiomass`.
 	var worn_cap := _worn_cap()
 	var worn_bare := _worn_bare_cap()
-	_assert_map("map_source_list — premise: the cut-back stand PRICES a ceiling (max %d cutters)"
+	_assert_map("map_work_trails — premise: the cut-back stand PRICES a ceiling (max %d cutters)"
 			% worn_cap,
 		worn_cap != HudDepositVocab.CUTTERS_UNCAPPED and worn_cap > 0)
-	_assert_map(("map_source_list — premise: gear lowers the cap below the bare quotient, and the bare "
+	_assert_map(("map_work_trails — premise: gear lowers the cap below the bare quotient, and the bare "
 			+ "one would NOT flag the crew (%d published < %d cutters <= %d bare)")
 			% [worn_cap, worn_cap + SOURCE_LIST_WASTED_HANDS, worn_bare],
 		worn_cap + SOURCE_LIST_WASTED_HANDS <= worn_bare)
@@ -7149,9 +7330,9 @@ func _source_list_states() -> void:
 		SOURCE_LIST_WORN_TILE.x, SOURCE_LIST_WORN_TILE.y, WORKING_MATERIAL_WOOD), {})
 	var fit_row: Dictionary = by_key.get(_map.secondary_working_key(
 		SOURCE_LIST_FIT_TILE.x, SOURCE_LIST_FIT_TILE.y, WORKING_MATERIAL_WOOD), {})
-	_assert_map("map_source_list — premise: both halves of the pair produced a row of their own",
+	_assert_map("map_work_trails — premise: both halves of the pair produced a row of their own",
 		not worn_row.is_empty() and not fit_row.is_empty())
-	_assert_map(("map_source_list — the crew that outgrew its ground is flagged OVERSTAFFED "
+	_assert_map(("map_work_trails — the crew that outgrew its ground is flagged OVERSTAFFED "
 			+ "(%d cutters on ground that can use %d → rank %d, `%s`)")
 			% [worn_cap + SOURCE_LIST_WASTED_HANDS, worn_cap,
 				int(worn_row.get("attention", BandOverlayRenderer.ATTENTION_NONE)),
@@ -7163,7 +7344,7 @@ func _source_list_states() -> void:
 	# ⛔ **AND THE FULLY-STAFFED TWIN CARRIES NOTHING — `workers == useful` IS THE GOOD STATE.** This
 	# is the half the predicate's strictness exists for: a `>=` would put a hazard on every correctly
 	# crewed source in the game, and the frame would look like a world in permanent trouble.
-	_assert_map(("map_source_list — …while the SAME ground crewed EXACTLY to its ceiling carries no "
+	_assert_map(("map_work_trails — …while the SAME ground crewed EXACTLY to its ceiling carries no "
 			+ "hazard at all (%d cutters on ground that can use %d → rank %d, `%s`)")
 			% [worn_cap, worn_cap,
 				int(fit_row.get("attention", BandOverlayRenderer.ATTENTION_NONE)),
@@ -7186,7 +7367,7 @@ func _source_list_states() -> void:
 			overstaffed_at = i
 		elif rank == BandOverlayRenderer.ATTENTION_NONE and first_calm_at < 0:
 			first_calm_at = i
-	_assert_map(("map_source_list — …and it sorts BELOW the losses and ABOVE the calm rows "
+	_assert_map(("map_work_trails — …and it sorts BELOW the losses and ABOVE the calm rows "
 			+ "(over-cut at %d, overstaffed at %d, first calm at %d)")
 			% [over_cut_at, overstaffed_at, first_calm_at],
 		over_cut_at >= 0 and overstaffed_at >= 0 and first_calm_at >= 0
@@ -7198,7 +7379,7 @@ func _source_list_states() -> void:
 	var wood_key: String = _map.secondary_working_key(SOURCE_LIST_WOOD_TILE.x,
 		SOURCE_LIST_WOOD_TILE.y, WORKING_MATERIAL_WOOD)
 	var wood_row: Dictionary = _rows_by_key(rows).get(wood_key, {})
-	_assert_map("map_source_list — premise: the wood working produced a row of its own",
+	_assert_map("map_work_trails — premise: the wood working produced a row of its own",
 		not wood_row.is_empty())
 	var wood_entry := {
 		SourceForecast.ASSIGNMENT_MATERIAL_KEY: WORKING_MATERIAL_WOOD,
@@ -7216,200 +7397,12 @@ func _source_list_states() -> void:
 		_working_deposit(SOURCE_LIST_WOOD_TILE, WORKING_MATERIAL_WOOD),
 		overlays._entry_floor(wood_entry))
 	var wood_expected := wood_face if wood_mark == "" else "%s %s" % [wood_face, wood_mark]
-	_assert_map("map_source_list — the row's rate IS `_yield_label_rate_text` driven with its own arguments (`%s`)"
+	_assert_map("map_work_trails — the row's rate IS `_yield_label_rate_text` driven with its own arguments (`%s`)"
 			% String(wood_row.get("rate_text", "")),
 		String(wood_row.get("rate_text", "")) == wood_expected)
 
-	# **AND THE RATE CELL ELIDES RATHER THAN OVERRUNNING ITS NEIGHBOUR.** The material arm states EVERY
-	# material by design, so a two-material take is wider than the fixed `RATE_WIDTH` column — the
-	# retired PILL sized to its measured run and could not overflow, and a list row's cell cannot do
-	# that. Both halves are asserted: the composed string still names BOTH materials (nothing is
-	# shortened) and its measured run really does outrun the column, or the elide is unexercised and
-	# this passes on a cell that never overflowed.
-	var pair_face: String = overlays._yield_label_rate_text(0.0, 0.0,
-		RATE_OVERRUN_MATERIALS, SourceForecast.YIELD_ACCOUNT_FOOD,
-		BandOverlayRenderer.MARKER_NAMES_NO_MATERIAL)
-	var pair_width: float = ThemeDB.fallback_font.get_string_size(pair_face,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, BandSourceList.ROW_FONT_SIZE).x
-	_assert_map("map_source_list — a two-material rate names both and outruns its column, so it MUST elide (`%s` = %.1f px against RATE_WIDTH %.1f)"
-			% [pair_face, pair_width, BandSourceList.RATE_WIDTH],
-		pair_face.contains(String((RATE_OVERRUN_MATERIALS[0] as Dictionary)["material_id"]))
-		and pair_face.contains(String((RATE_OVERRUN_MATERIALS[1] as Dictionary)["material_id"]))
-		and pair_width > BandSourceList.RATE_WIDTH)
-	_assert_map("map_source_list — …and the rate cell is the one that trims it, with the whole run kept on the row's hover",
-		_map._source_list._row_rates[0].text_overrun_behavior
-			== TextServer.OVERRUN_TRIM_ELLIPSIS
-		and _map._source_list._row_rates[0].clip_text
-		and _map._source_list._row_rates[0].text != ""
-		and _tokens_all_in(_map._source_list._row_rates[0].text,
-			_map._source_list._rows[0].tooltip_text.replace(SymbolSprites.WARN_GLYPH, " ")))
-
-
-	# State "source list quadrant" (issue #650) — **THE PLACEMENT RULE, ASKED AS ARITHMETIC.** Driven
-	# against a synthetic `bounds` rather than by panning the map: where the panel opens is a
-	# calculation, and a picture of one corner proves nothing about the other three.
-	var quadrant_centre: Vector2 = QUADRANT_BOUNDS.position + QUADRANT_BOUNDS.size * 0.5
-	var corners := [
-		{"name": "north-west", "at": Vector2(QUADRANT_NEAR, QUADRANT_NEAR),
-			"right": true, "below": true},
-		{"name": "north-east", "at": Vector2(QUADRANT_FAR, QUADRANT_NEAR),
-			"right": false, "below": true},
-		{"name": "south-west", "at": Vector2(QUADRANT_NEAR, QUADRANT_FAR),
-			"right": true, "below": false},
-		{"name": "south-east", "at": Vector2(QUADRANT_FAR, QUADRANT_FAR),
-			"right": false, "below": false},
-	]
-	for i in range(corners.size()):
-		var corner: Dictionary = corners[i]
-		var at: Vector2 = corner["at"]
-		var centre: Vector2 = QUADRANT_BOUNDS.position + QUADRANT_BOUNDS.size * at
-		var band := _quadrant_band(centre)
-		var rect := _place_probe(centre, QUADRANT_BOUNDS, QUADRANT_ENTITY_A + i)
-		var opens_right: bool = rect.position.x >= band.end.x
-		var opens_below: bool = rect.position.y >= band.end.y
-		_assert_map("map_source_list_quadrant — a band in the %s quadrant opens the panel into the DIAGONALLY OPPOSITE one (%s / %s)"
-				% [String(corner["name"]),
-					"right" if opens_right else "left", "below" if opens_below else "above"],
-			opens_right == bool(corner["right"]) and opens_below == bool(corner["below"]))
-		_assert_map("map_source_list_quadrant — …and the %s placement stays inside the room (%s in %s)"
-				% [String(corner["name"]), rect, QUADRANT_BOUNDS],
-			QUADRANT_BOUNDS.encloses(rect))
-
-	# **THE DEAD ZONE HOLDS A SIDE.** Past the zone the side is TAKEN; inside it the side already held
-	# is KEPT, whichever way the band drifts. ⛔ This is the leg that fails if the dead zone is deleted
-	# — without it the four corners above all still pass on a panel that flips on every pixel.
-	var shove_left := Vector2(quadrant_centre.x - QUADRANT_SHOVE, quadrant_centre.y)
-	var shove_right := Vector2(quadrant_centre.x + QUADRANT_SHOVE, quadrant_centre.y)
-	var nudge_left := Vector2(quadrant_centre.x - QUADRANT_NUDGE, quadrant_centre.y)
-	var nudge_right := Vector2(quadrant_centre.x + QUADRANT_NUDGE, quadrant_centre.y)
-	var took_right := _place_probe(shove_left, QUADRANT_BOUNDS, QUADRANT_ENTITY_A)
-	_assert_map("map_source_list_quadrant — premise: %.0f px LEFT of centre (past the %.0f px dead zone) opens the panel RIGHT"
-			% [QUADRANT_SHOVE, QUADRANT_BOUNDS.size.x * BandSourceList.DEAD_ZONE_FRACTION],
-		_opened_right(took_right, shove_left))
-	var held_near := _place_probe(nudge_left, QUADRANT_BOUNDS, QUADRANT_ENTITY_A)
-	var held_across := _place_probe(nudge_right, QUADRANT_BOUNDS, QUADRANT_ENTITY_A)
-	_assert_map("map_source_list_quadrant — the DEAD ZONE holds the side: crossing centre by %.0f px keeps the panel on the RIGHT (x %.1f then %.1f)"
-			% [QUADRANT_NUDGE, held_near.position.x, held_across.position.x],
-		_opened_right(held_near, nudge_left) and _opened_right(held_across, nudge_right))
-	# **AND IT YIELDS PAST THE ZONE, BOTH WAYS.** A dead zone that never yields is a fixed side, and a
-	# fixed side passes the hold claim above.
-	var yielded_left := _place_probe(shove_right, QUADRANT_BOUNDS, QUADRANT_ENTITY_A)
-	_assert_map("map_source_list_quadrant — …and YIELDS past it: %.0f px right of centre the panel flips to the LEFT side"
-			% QUADRANT_SHOVE,
-		not _opened_right(yielded_left, shove_right))
-	var yielded_back := _place_probe(shove_left, QUADRANT_BOUNDS, QUADRANT_ENTITY_A)
-	_assert_map("map_source_list_quadrant — …and flips BACK, so the yield is not a one-way trip",
-		_opened_right(yielded_back, shove_left))
-	# **A FRESH SELECTION PICKS FRESH.** Put the held side on the LEFT, then change the subject and ask
-	# from INSIDE the dead zone, where nothing would move a side that was merely held.
-	_place_probe(shove_right, QUADRANT_BOUNDS, QUADRANT_ENTITY_A)
-	var fresh := _place_probe(nudge_right, QUADRANT_BOUNDS, QUADRANT_ENTITY_B)
-	_assert_map("map_source_list_quadrant — a NEW band resets the held side rather than inheriting the last one's quadrant",
-		_opened_right(fresh, nudge_right))
-	# **AND THE RECT NEVER LEAVES THE ROOM**, including a room too narrow to hold the unclamped answer.
-	_assert_map("map_source_list_quadrant — premise: %.0f px of room cannot hold the band's %.0f px box plus the %.0f px gap plus the %.0f px panel, so the unclamped rect MUST overflow"
-			% [QUADRANT_CRAMPED_BOUNDS.size.x, QUADRANT_BAND_SIZE.x, BandSourceList.BAND_GAP,
-				BandSourceList.PANEL_WIDTH],
-		QUADRANT_CRAMPED_BOUNDS.size.x < QUADRANT_BAND_SIZE.x + BandSourceList.BAND_GAP
-			+ BandSourceList.PANEL_WIDTH)
-	var cramped := _place_probe(
-		Vector2(QUADRANT_CRAMPED_BOUNDS.end.x - QUADRANT_CRAMPED_INSET,
-			QUADRANT_CRAMPED_BOUNDS.position.y + QUADRANT_CRAMPED_INSET),
-		QUADRANT_CRAMPED_BOUNDS, QUADRANT_ENTITY_B)
-	_assert_map("map_source_list_quadrant — …and it is CLAMPED back into the cramped room (%s in %s)"
-			% [cramped, QUADRANT_CRAMPED_BOUNDS],
-		QUADRANT_CRAMPED_BOUNDS.encloses(cramped))
-
-	# …and one PICTURE of a genuinely off-centre band, so the rule has a frame too: the map is panned
-	# until the camp sits well off centre and the panel opens back into the room.
-	for _step in range(QUADRANT_ZOOM_STEPS):
-		_map.zoom_step(1)
-	_map.pan_offset += get_viewport().get_visible_rect().size * QUADRANT_PAN_FRACTION
-	_map.queue_redraw()
-	await _settle()
-	await _save("map_source_list_quadrant")
-	_map.fit_to_view()
-	_map.pan_offset = Vector2.ZERO
-
-	# State "source list paged" (issue #650) — **TEN A PAGE, AND A TOTAL THAT DOES NOT MOVE.**
-	_display_snapshot(_snapshot_source_list_paged())
-	_map.selected_unit_id = BAND_ENTITY
-	_map._fit_map_to_view()
-	await _settle()
-	await _save("map_source_list_paged")
-
-	var list: BandSourceList = _map._source_list
-	var all_rows: Array = overlays.source_rows()
-	var pages: int = list._page_count()
-	var expected_pages := int(ceil(float(all_rows.size()) / float(BandSourceList.PAGE_SIZE)))
-	_assert_map("map_source_list_paged — %d rows fill %d pages of %d (the ceiling)"
-			% [all_rows.size(), pages, BandSourceList.PAGE_SIZE],
-		all_rows.size() > BandSourceList.PAGE_SIZE and pages == expected_pages)
-	var page_one: Array = list.page_rows()
-	_assert_map("map_source_list_paged — page 1 holds exactly PAGE_SIZE rows (%d)" % page_one.size(),
-		page_one.size() == BandSourceList.PAGE_SIZE)
-	# **EVERY ATTENTION ROW IS ON PAGE 1** — *a row you would act on must never be the row that got
-	# cut*, as an assertion. Counted on both sides, because "0 of 0" would pass vacuously.
-	var attention_total := 0
-	for row_variant in all_rows:
-		if int((row_variant as Dictionary).get("attention",
-				BandOverlayRenderer.ATTENTION_NONE)) != BandOverlayRenderer.ATTENTION_NONE:
-			attention_total += 1
-	var attention_on_page_one := 0
-	for row_variant in page_one:
-		if int((row_variant as Dictionary).get("attention",
-				BandOverlayRenderer.ATTENTION_NONE)) != BandOverlayRenderer.ATTENTION_NONE:
-			attention_on_page_one += 1
-	_assert_map("map_source_list_paged — all %d attention rows are on page 1 (%d there)"
-			% [attention_total, attention_on_page_one],
-		attention_total > 1 and attention_on_page_one == attention_total)
-	_assert_map("map_source_list_paged — the pager's PREV is disabled on page 1 and NEXT is not",
-		list._prev_button.disabled and not list._next_button.disabled)
-	# ⛔ **THE FOOTER'S TOTAL IS THE BAND'S, NOT THE PAGE'S** — the invariance that is the whole
-	# justification for putting a total on a paged list. Driven through the pager, compared as strings.
-	var total_page_one := list.total_text()
-	list._on_page_step(1)
-	var page_two: Array = list.page_rows()
-	var total_page_two := list.total_text()
-	_assert_map("map_source_list_paged — the last page holds the remainder (%d of %d)"
-			% [page_two.size(), all_rows.size()],
-		page_two.size() == all_rows.size() - BandSourceList.PAGE_SIZE)
-	_assert_map("map_source_list_paged — ⛔ the footer's total is IDENTICAL on both pages (`%s` / `%s`)"
-			% [total_page_one, total_page_two],
-		total_page_one != "" and total_page_one == total_page_two)
-	_assert_map("map_source_list_paged — the pager's NEXT is disabled on the last page and PREV is not",
-		list._next_button.disabled and not list._prev_button.disabled)
-	list._on_page_step(-1)
-	# **AND THE TOTAL IS NOT A SUM ACROSS ACCOUNTS.** Recomposed here from the fixture's own rows
-	# through `SourceForecast.yield_components` + `merged_material_rows` — the merge is BY MATERIAL ID
-	# and never across ids, so a band cutting wood while foraging reads two accounts rather than one
-	# meaningless number. Staged so at least two accounts are non-zero, or the claim passes vacuously.
-	var expected_food := 0.0
-	var expected_fodder := 0.0
-	var expected_sets: Array = []
-	for entry_variant in _snapshot_source_list_paged()["populations"][0]["labor_assignments"]:
-		var entry: Dictionary = entry_variant
-		var entry_kind := String(entry.get("kind", ""))
-		if entry_kind == SourceForecast.LABOR_KIND_FORAGE \
-				or entry_kind == HudConst.LABOR_KIND_EXTRACT:
-			expected_food += overlays._entry_realized_yield(entry)
-			expected_fodder += overlays._entry_fodder(entry)
-		elif entry_kind == SourceForecast.LABOR_KIND_HUNT:
-			expected_food += float(entry["realized_yield"]) if entry.has("realized_yield") \
-				else float(entry.get("sustainable_yield", 0.0))
-		else:
-			continue
-		expected_sets.append(overlays._entry_materials(entry))
-	var expected_total: String = SourceForecast.yield_components(expected_food, expected_fodder,
-		SourceForecast.YIELD_ACCOUNT_FOOD, SourceForecast.merged_material_rows(expected_sets))
-	var account_count := list.total_text().split(
-		SourceForecast.COMPONENT_SEPARATOR).size()
-	_assert_map("map_source_list_paged — the total states every ACCOUNT and sums none of them together (%d accounts: `%s`)"
-			% [account_count, expected_total],
-		list.total_text() == expected_total
-		and account_count >= MULTI_ACCOUNT_MIN)
-
-	await _source_list_homeward_state()
+	await _work_overlay_busy_states()
+	await _work_overlay_trade_states()
 
 	# State "build arc" (issue #650) — **THE RING CARRIES THE BUILD NOW.** Three sources in one frame:
 	# a rung in flight, a worked source with none, and a build the wire says is rotting.
@@ -7418,6 +7411,14 @@ func _source_list_states() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_build_arc")
+	var arc_rows: Dictionary = _rows_by_key(overlays.source_rows())
+	var arc_building: Dictionary = arc_rows.get(_map.secondary_food_key(WORK_CULTIVATE_X, WORK_CULTIVATE_Y), {})
+	var arc_rotting: Dictionary = arc_rows.get(_map.secondary_food_key(BUILD_ARC_ROT_TILE.x, BUILD_ARC_ROT_TILE.y), {})
+	_assert_map("map_build_arc — the build in flight is its own arc with a progress outline (progress %.2f)"
+			% float(arc_building.get("build_progress", -1.0)),
+		bool(arc_building.get("building", false)) and float(arc_building.get("build_progress", 0.0)) > 0.0)
+	_assert_map("map_build_arc — the rotting build wears the red stalled mark",
+		int(arc_rotting.get("mark", 0)) == WorkOverlayModel.MARK_STALLED)
 
 	var building_key: String = _map.secondary_food_key(WORK_CULTIVATE_X, WORK_CULTIVATE_Y)
 	var rotting_key: String = _map.secondary_food_key(BUILD_ARC_ROT_TILE.x, BUILD_ARC_ROT_TILE.y)

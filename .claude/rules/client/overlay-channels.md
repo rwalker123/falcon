@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,AnnotationRenderer}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
   - "clients/godot_thin_client/src/scripts/ui/overlay/**"
 ---
 
@@ -744,25 +744,24 @@ legend button wears `◐` rather than a swatch that could only name one stop of 
 
 ## A worked source's RATE carries ONE component (issues #337 / #449 / #527 / #650)
 
-> #### ⛔ THE RATE LEFT THE MAP — IT IS A ROW IN `BandSourceList` NOW, AND THAT IS ARITHMETIC
+> #### ⛔ THE RATE IS NOT ON THE MAP'S MARKERS — IT IS THE WORK BAR'S CHIP AND THE DOTS ON A TRAIL
 >
-> Issue #650. Selecting a band put ~20 floating elements over four hexes. A rate pill is ~90px wide,
-> two markers in one hex's edge slots sit ~55px apart, and a hex holds three slots — **a rate cannot
-> live above its own marker at those numbers.** So the rates became a list docked beside the selected
-> band, each row joined to its hex by a LEADER LINE, which is the association a pill's position used
-> to carry. `_queue_yield_label` / `_draw_yield_label` / `_deferred_yield_labels` and the plate's
-> whole const family are deleted; `flush_yield_labels` keeps its name (MapView reaches it by name)
-> and its BADGE half.
+> Selecting a band puts ~20 floating elements over four hexes. A rate pill is ~90px wide, two markers in
+> one hex's edge slots sit ~55px apart, and a hex holds three slots — **a rate cannot live above its own
+> marker at those numbers**, and a collision pass over the pills was tried and removed. The selected
+> band's rates are the work bar's chips (`WorkBar`, one per kind of work) and the goods travelling on the
+> trails (`WorkTrailsLayer`); see "THE SELECTED BAND'S WORK OVERLAY" below. `_queue_yield_label` /
+> `_draw_yield_label` / `_deferred_yield_labels` and the plate's const family are deleted;
+> `flush_yield_labels` keeps its name (MapView reaches it by name) and draws the badge batch and the
+> token ring.
 >
-> **Everything below about WHICH account is stated survives unchanged and is the ROW's rule now** —
-> `_yield_label_rate_text`, `_entry_*`, `yield_label_overdraw` and `YIELD_LABEL_COMPONENT_MIN` are
-> the row's producers, called from `BandOverlayRenderer.compute_source_rows`. What changed is the
-> surface, not the vocabulary.
+> **Which ACCOUNT a source states is unchanged and is the row's rule** — `_yield_label_rate_text`,
+> `_entry_*`, `yield_label_overdraw` and `YIELD_LABEL_COMPONENT_MIN` are producers of
+> `BandOverlayRenderer.compute_source_rows`.
 >
-> **The far-zoom LOD gate went with the pill.** `show_yields` existed because a map-scale label is
-> unreadable; a fixed-size panel is exactly as readable at hex radius 12 as at 80 (the
-> `BAND_NAME_PILL` property), so rows are built at EVERY zoom. `map_working_farzoom` asserts both
-> halves in one frame: every marker suppressed, every row still there.
+> **There is no far-zoom LOD gate on the rows**: the model is built at every zoom, and the bar is
+> screen-space, so it is as readable at hex radius 12 as at 80. `map_working_farzoom` asserts every
+> marker suppressed and every row still there.
 
 A source can pay more than one account, but the row's rate cell sits beside a floor mark and a `⚠` —
 there is no room for a second rate. `BandOverlayRenderer._yield_label_rate_text` therefore
@@ -816,45 +815,88 @@ already had.
   `COMPONENT_SEPARATOR` would be two numbers with nothing between them, which is worse than the
   repetition. The named form is the default and every other readout in the HUD takes it.
 
-### ⛔ ONE ROW PER SOURCE, ONE LEADER LINE PER ROW — AND NO PLACEMENT PASS ANYWHERE
+### ⛔ THE SELECTED BAND'S WORK OVERLAY — one row model, a static half in `_draw`, an animated half in its own node
 
-The pills that used to hang over their markers overlapped, and the two cures that were tried are the
-reason this arc ended where it did. Both are recorded because both would be re-proposed:
+`docs/plan_work_trails.md` is the design; this is what is built. **Everything below is for the SELECTED
+band's own sources.** The `⚒N` plate, the rung glyph, the build arc and the worked ring stay as they were
+for every other band; for the selected band's sources `BandOverlayRenderer` records the source keys
+(`_selected_source_keys`, filled because `draw_worked_source_marks` walks the selected band FIRST) and
+`_draw_worked_mark` / `flush_yield_labels` skip them, so one hex never wears both. The held-step disc is
+not part of that set and still draws.
 
-- ⛔ **A COLLISION PASS SHIPPED AND WAS REMOVED — DO NOT RE-ADD IT AS AN IMPROVEMENT.**
-  `_lift_clear_of_placed` lifted a colliding pill straight up off any plate already inked that frame.
-  Ray, on the live frame it shipped on: *"having 1 way up there is worse then letting them overlapp a
-  bit. I would move the pill back down"*. It guarded an ambiguity nobody had reported and made the
-  ordinary two-workings frame worse to do it.
-- **Then the overlap was ACCEPTED, and that is what finally failed.** A pill's POSITION was the whole
-  of what tied a rate to its source — no leader line, no colour key, no name on the plate — so a pill
-  moved off its anchor cost more than two plates touching. Accepting the touch was correct given the
-  surface, and the surface was the problem: ~90px plates over markers ~55px apart, three slots to a
-  hex, is not solvable by placement.
-
-**SO THE RATE MOVED OFF THE MAP AND GREW THE THING A PILL NEVER HAD: A LINE TO ITS HEX.**
-`BandSourceList` states one row per staffed source and `MapView._draw` runs a leader line from each
-row on the current page to that source's `_label_anchor` — its own marker's slot, falling back to the
-hex centre. The link is `_draw_worked_link`, unchanged in weight, alpha and seam test; what changed is
-that it starts at a ROW rather than at the band's token, and that **every kind draws one**, forage
-included (it had none).
-
-**THERE IS STILL NO PLACEMENT PASS ANYWHERE IN THIS FILE.** Every mark lands on its own source's
-marker and two that overlap are left to overlap. The panel is placed by a quadrant rule against
-`MapView.unreserved_screen_rect()`, which is placement of ONE surface against the room — not of marks
-against each other, and not something a marker ever consults.
-
-**AND THE LEADER LINES ARE DRAWN IN THE SAME FRAME THE PANEL IS PLACED.** Control layout is deferred
-a frame, so a row anchor read back off layout would lag visibly under a pan; `BandSourceList.place()`
-computes the geometry ARITHMETICALLY and `row_anchor()` reads that measurement — one function
-measures, two consumers read it, the `_name_pill_rects` rule from `map-markers.md`.
+- **One model.** `compute_source_rows` is the only producer. Each row carries, beside the text cells, what
+  `_work_facts` resolves: `job_kind`, `ring_kind` (`food` for forage and hunt, the material id for an
+  extract row), `hex` (map-local, on the BAND's wrap image so every outline and trail is contiguous with
+  the camp across the seam), `workers`, `wanted` (the published ceiling `worked_row_ceiling` /
+  `published_useful_cutters` resolve, the crew itself where none is published), `build_crew` /
+  `build_wanted` / `build_progress` / `building` (the badge entry's one resolution; a working's builders
+  come off its own `builders_staffed`), `accounts` (the goods the source pays, the main one first and
+  flagged), `party` (`party_workers > 0`), `seen` (fog: only an `active` tile is drawn to) and the
+  attention `mark` / `mark_text`. `WorkOverlayModel.build_kinds` aggregates rows and the band's camp-side
+  fields into the kinds the ring and bar share: food, one kind per extract material, craft
+  (`bench.workers`), build (`band`/`tile` labor rows plus every source's builders, each source
+  counted once by its row `key`: the build crew is the source's `builders_staffed`, with no per-band
+  split published, so another band's builders on a shared source are included), roads, scouting,
+  idle. Warriors are not a kind. The ring and the bar read the same list in the same order.
+- **The outline (static, in `MapView._draw`).** `BandOverlayRenderer.draw_work_outlines`: one outline per
+  worked hex, inset to `OUTLINE_INSET` of the radius, from the top vertex clockwise, on a darker
+  under-stroke. The perimeter is split between the hex's jobs in proportion to `wanted`, with
+  `OUTLINE_JOB_GAP`; the solid part of an arc is `workers / wanted`, the rest `OUTLINE_FAINT_ALPHA`. A
+  build is its own arc (kind `build`, red once stalled) and its progress a second thin outline at
+  `PROGRESS_INSET`, filled clockwise.
+- **One food colour.** Forage and hunt are one kind (food), so they share `HudStyle.WORK_FOOD` for the outline, the trail and the default dots; there is no hunt colour, red being reserved for alarm. Goods dots keep their per-account colours.
+- **The attention mark.** One round mark on the hex's top vertex, the highest rank only: stalled build
+  (red `!`), over-drawing or under-kept (amber `!`), overstaffed (amber `!`), next rung ready (gold `⌃`).
+  Amber and red breathe; ready has an expanding halo. Its sentence is `mark_text`, which is that job's STATE on the
+  hex card (`map-renderers.md` → `ui/HexCard.gd`).
+- **The token ring.** `_draw_token_ring` runs in `flush_yield_labels` (last in `_draw`, so the token does
+  not paint over it) on the token's own rim, from the top clockwise, one segment per kind in proportion to
+  its hands.
+- **The animated half is its own node.** `WorkTrailsLayer` is a child `Node2D` of `MapView` with its own
+  `_draw`/`_process`. `MapView._draw` hands it the rows, camp centre and radius through `set_state` each
+  time it redraws (so a pan or zoom refreshes the geometry); between those it only moves dots and pulses
+  marks. It requests redraws of ITSELF only while a band is selected, the overlay is not hidden and there is
+  a trail; otherwise `_process` is off and it is invisible. **`MapView._draw` never runs every frame
+  because of it.**
+- **Trails and goods.** One quadratic trail per worked hex to the camp, its bend a stable seed from the
+  tile (`bend_seed`), its width growing with the crew to a cap, in the colour of the hex's largest job. A
+  far party uses the same trail. **One look in every state**: every account the source pays draws its own
+  stream in its own colour, 1–4 slow dots at `DOT_ALPHA` and `DOT_SPEED`. Hovering or pinning a chip
+  changes neither the count, the speed nor the colours; it only dims the other kinds (Ray: the only
+  difference when highlighting should be the filter). Dot counts grow with the log of the rate and the trail's length (`dot_count`). A
+  build's dots run outward from camp. Dots fade over `END_FADE_SPAN` at each end. Account colours are
+  `HudStyle.WORK_*` tokens, looked up by material id with `WORK_MATERIAL_FALLBACK`; nothing branches on
+  which material a good is.
+- **Highlight state lives on `MapView`.** `work_highlight_kind()` is the hovered chip's kind, else the
+  pinned one; `_kind_alpha` / `WorkTrailsLayer._tile_alpha` drop every other kind to `WORK_DIM_ALPHA`.
+  `work_overlay_hidden` (the eye held) skips the outline, ring, trails, dots and marks. Hover, pin
+  and hidden state belong to the selected band: any change of `selected_unit_id` (another band, or
+  none) clears all three and the bar's pin (`_clear_work_overlay_choice`).
+- **The bar.** `WorkBar` is a `Control` on its own `CanvasLayer` (`LAYER_INDEX` 100: above the map's
+  `Node2D` at 0, below every docked HUD surface, 101 … 105), placed by arithmetic off
+  `MapView.unreserved_screen_rect()` in `place()`, raised `BOTTOM_CLEARANCE` off the bottom edge so it
+  clears the build stamp. Width is `width_for(chips)`, so it grows with the number of kinds and never with
+  the number of sites. It derives nothing; chip hover / click / the eye are signals `MapView` handles.
+- **Seams and fog.** The trail walk is `eff_col + _wrapped_col_delta` from the camp's column (the
+  connected-path idiom of `_unwrapped_path_points`); a row with `seen == false` draws no outline, trail,
+  dot or mark.
+- **Trade rides the same overlay** (`WorkTradeModel`, built in `BandOverlayRenderer` beside `build_kinds`).
+  Local exchange: one link per `pooling_links` partner the map shows (never one to a camp it cannot place),
+  `HudStyle.TRADE`; direction is the selected band's own net per good (`TradeLedger.moving_goods`) because
+  pooling is anonymous — a good netted in flows toward the camp, one netted out flows away, no link gets an
+  amount. Every good flows in every state, in its own colour. Trade parties (`expedition_mission == trade`,
+  `home_band_entity` = the band) draw a dashed camp → party → destination trail carrying their
+  `expedition_cargo_*` accounts, flowing home when `returning`. The chip is the kind `trade`
+  (`HudWorkTrailsVocab.KIND_TRADE`); its hands are the parties' `size`, so only a party adds a ring slice.
+  Goods are never summed across commodities.
+- **Probes.** `map_preview` states `map_work_trails*` and `map_build_arc` (`harness-map-probes.md`).
 
 ### THE ATTENTION LADDER IS FOUR RUNGS, AND THE NEW ONE IS THE LOWEST
 
 `compute_source_rows` ranks every row it builds, and `_row_precedes` sorts on that rank first, so the
-rows a player would act on are the ones page 1 cannot cut. High to low:
+rows a player would act on lead the order. The rank also picks the attention mark (below the table). High to low:
 
-| rank | class | predicate | which cell states it |
+| rank | class | predicate | the row's text cell |
 |---|---|---|---|
 | 4 | `ATTENTION_BUILD_STALLED` | `SourceForecast.build_is_stalled`, off the badge entry | the BUILD cell's own sentinel face |
 | 3 | `ATTENTION_OVER_CUT` | the sim's `overdraws` verdict | the RATE cell's `⚠` and WARN ink |
@@ -871,7 +913,7 @@ the first calm row), not the flag, because the order is the feature.
 
 ⛔ **AND THE CLAUSE IS UNGATED HERE, unlike on the work board.** `BandPanelController` suppresses it
 wherever the wire's `workers_needed` answers, because that row's FACE already states the same
-condition in figures and two spellings on one row is the defect. A source-list row states no such
+condition in figures and two spellings on one row is the defect. A row states no such
 note — the rate cell is a rate — so the clause is this surface's ONLY voice for the condition, and
 gating it here would simply delete the reading. Same producer, same word; the gate belongs to the
 surface that has a second voice, not to the predicate.
@@ -891,16 +933,13 @@ idle-crew class had no shipped predicate; this one does.
 **A CREW-0 SOURCE WITH HANDS WALKING HOME KEEPS ITS ROW.** `compute_source_rows` admits an entry
 with `workers > 0` OR `HudWorkVocab.row_homeward_workers(entry) > 0`, and stamps
 `homeward_text` (`HudWorkVocab.row_homeward_line`, the work board row's own sentence). It drew no
-marker, so it reads `⚒0` and its leader line falls back to the hex centre. `BandSourceList` puts
-the walker line in the detail cell in `INK_DIM` where neither an attention clause nor a build
-countdown has taken it, and always carries it on the row's hover; in the 122px column it elides
-(`3 walking home wit…`), the whole line on the hover. `map_preview`'s `map_source_list_homeward`
-asserts the row, the cell's text and ink, and the hover.
+marker, so it reads `⚒0` and carries the walker line (`homeward_text`) in the model. The trail runs from its
+hex centre.
 
 ### ⛔ A ROW'S `⚒N` AND ITS MARKER'S `⚒N` ARE ONE NUMBER, AND THE EXTRACTION ARM DID NOT FILL IT
 
 `_source_crew` is the per-source crew map the mark pass fills and `compute_source_rows` READS — the
-whole point being that the plate under a marker and the row joined to it by a leader line cannot
+whole point being that the plate under a marker and the row the outline is drawn from cannot
 disagree about how many hands are on the source. The two food webs fill it as they walk their bands.
 **The workings arm did not**: it walked `_worked_workings` (where the crew is already summed across
 bands) and passed that number straight to `_queue_source_badge`, so the marker printed `⚒3` while the
@@ -986,7 +1025,7 @@ RUNWAY, which the tile card and the roster state and a hex-sized pill has never 
 
 **The same fork reaches the drawer's standing summary** (`DrawerComposeController._standing_summary_model`
 takes the `deposits` row on its `extract` calls), so the Stone row's hover on the tile card and the working's
-row in `BandSourceList` cannot answer differently about one working. An `extract` row arriving without a row answers the finite
+row in the row model cannot answer differently about one working. An `extract` row arriving without a row answers the finite
 reading, which is the safe way round: the failure being forbidden is a quarry claiming `♻`.
 
 Frames: `map_working_pills` (a renewing wood, a rate-0 rock and a forage patch at one zoom — one mark
@@ -1110,7 +1149,7 @@ Each mark docks to the ring of the source's OWN secondary marker, via the slot
 - **A WORKED WORKING WEARS EVERY PART A HUNTED HERD WEARS** (issue #650) — the ring, the tile
   outline and the band link, through the SAME routines, differing only in the colour
   the ring already states. **The RATE is not among them and has not been since the same issue** — it
-  is a row in `BandSourceList` joined to its hex by a leader line; see the boxed note at the head of
+  is the work bar's chip and the dots on a trail; see the boxed note at the head of
   "A worked source's RATE carries ONE component" above. The wood and stone workings are a THIRD kind of worked source and they
   arrive at this pass differently from the two food webs, in ways worth keeping straight:
   - **The set is resolved in a pass of its own, `compute_worked_workings`, which `MapView._draw` runs
@@ -1210,7 +1249,7 @@ picture with each hex probed for its own web's mark colour and for the absence o
 ## The worked-source badge's `⚒N` is the whole site crew
 
 The badge entry's `crew` is `HudWorkVocab.site_crew(hands, builders)` (`builders` = the source's
-`builders_staffed`), and the source list's row reads that entry's `crew`, so the hex, the list, the Work row
+`builders_staffed`), and the row model reads that entry's `crew`, so the hex, the bar, the Work row
 and the tile card print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
 
 ## The held-step mark on a worked marker (issue #175)

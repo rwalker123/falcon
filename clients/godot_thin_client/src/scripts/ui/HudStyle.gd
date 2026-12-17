@@ -125,6 +125,63 @@ static var CREW_BARE_LINE := HEALTHY.darkened(CREW_BARE_LINE_DARKEN)
 static var CREW_BUILD := VOICE_INK.darkened(CREW_BUILD_DARKEN)
 static var CREW_BUILD_LINE := VOICE_INK.lightened(CREW_BUILD_LINE_LIGHTEN)
 
+# ---- Work trails: the kind of work, and the account a good belongs to ------------------------
+# The selected band's overlay (`WorkOverlayModel`, `WorkTrailsLayer`, `WorkBar`) names hands by KIND OF
+# WORK on the map and the bar, and goods by ACCOUNT on the dots. Every one is DERIVED from an authored
+# token inside `apply_palette`, so a theme swap re-tints the overlay with the rest of the HUD.
+## Blend weights for the accounts that are a mix of two authored tokens.
+const WORK_FODDER_BLEND := 0.5
+const WORK_FIBRE_BLEND := 0.5
+const WORK_HIDE_DARKEN := 0.15
+static var WORK_FOOD := HEALTHY
+static var WORK_CRAFT := SIGNAL
+static var WORK_BUILD := VOICE_INK.lightened(CREW_BUILD_LINE_LIGHTEN)
+static var WORK_ROADS := SIGNAL_DEEP
+static var WORK_SCOUT := INFO
+static var WORK_IDLE := INK_FAINT
+## A material with no row in `work_material_color`: still a good, still drawn, in the plain ink.
+static var WORK_MATERIAL_FALLBACK := INK_DIM
+static var WORK_WOOD := VOICE_PIGMENT
+static var WORK_STONE := INK_DIM
+static var WORK_FODDER := HEALTHY.lerp(WARN, WORK_FODDER_BLEND)
+static var WORK_HIDE := HUNT_DANGER_ACCENT.darkened(WORK_HIDE_DARKEN)
+static var WORK_FIBRE := VOICE_PIGMENT.lerp(HEALTHY, WORK_FIBRE_BLEND)
+static var WORK_BONE := INK
+## The attention mark's three faces: a stalled build, a source that is losing something, and a rung
+## that is ready to climb.
+static var WORK_MARK_STALLED := DANGER
+static var WORK_MARK_WARN := WARN
+static var WORK_MARK_READY := TRADE
+## Material id -> colour. A lookup for ART only: nothing branches on which material a good is.
+static var WORK_MATERIAL_COLORS := {}
+
+## The colour of a material's dots, bars and arcs, keyed by its id, falling back to the plain ink.
+static func work_material_color(material_id: String) -> Color:
+	if WORK_MATERIAL_COLORS.is_empty():
+		_derive_work_colors()
+	return WORK_MATERIAL_COLORS.get(material_id, WORK_MATERIAL_FALLBACK)
+
+static func _derive_work_colors() -> void:
+	WORK_FOOD = HEALTHY
+	WORK_CRAFT = SIGNAL
+	WORK_BUILD = VOICE_INK.lightened(CREW_BUILD_LINE_LIGHTEN)
+	WORK_ROADS = SIGNAL_DEEP
+	WORK_IDLE = INK_FAINT
+	WORK_MATERIAL_FALLBACK = INK_DIM
+	WORK_WOOD = VOICE_PIGMENT
+	WORK_STONE = INK_DIM
+	WORK_FODDER = HEALTHY.lerp(WARN, WORK_FODDER_BLEND)
+	WORK_HIDE = HUNT_DANGER_ACCENT.darkened(WORK_HIDE_DARKEN)
+	WORK_FIBRE = VOICE_PIGMENT.lerp(HEALTHY, WORK_FIBRE_BLEND)
+	WORK_BONE = INK
+	WORK_MARK_STALLED = DANGER
+	WORK_MARK_WARN = WARN
+	WORK_MARK_READY = TRADE
+	WORK_MATERIAL_COLORS = {
+		"wood": WORK_WOOD, "stone": WORK_STONE, "hide": WORK_HIDE,
+		"fibre": WORK_FIBRE, "bone": WORK_BONE,
+	}
+
 # Hex strings for BBCode-based labels (RichTextLabel headers, command feed). DERIVED from the
 # colours above by `apply_palette` — never edit one of these to change a tint.
 static var SIGNAL_HEX := "4fe0cf"
@@ -198,6 +255,7 @@ static func apply_palette(p: Dictionary) -> void:
 	CREW_BARE_LINE = HEALTHY.darkened(CREW_BARE_LINE_DARKEN)
 	CREW_BUILD = VOICE_INK.darkened(CREW_BUILD_DARKEN)
 	CREW_BUILD_LINE = VOICE_INK.lightened(CREW_BUILD_LINE_LIGHTEN)
+	_derive_work_colors()
 	SIGNAL_HEX = SIGNAL.to_html(false)
 	WARN_HEX = WARN.to_html(false)
 	DANGER_HEX = DANGER.to_html(false)

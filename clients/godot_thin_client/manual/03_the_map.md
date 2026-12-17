@@ -16,6 +16,14 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each army, then each herd, then the land itself. An army shows as one line per people, and clicking yours opens the order of battle.
 
+**Selecting a band shows its work.** Every hex the band works gets an outline inside its border, in the colour of the job (food, a material, a build). The outline fills clockwise as hands are put on the job, and a faint remainder shows how many more it could use. A thin trail runs from each worked hex back to the camp, and small dots travelling along it are the goods coming home, each kind of good in its own colour. Point at a chip in the work bar to fade every other kind of work. A round mark on a hex's top corner means something needs you: red for a build that has stalled, amber for a source being over-cut, slipping or overstaffed, and gold when the next step is ready. A ring around the band's token splits by kind of work.
+
+**Hovering a hex shows a card.** Point at any hex and a card appears beside it: the terrain and its coordinates, small tags (the food kind, temperature, a river, `last seen` for ground you only remember, the name of each band working the hex), then a row for each herd, forage patch, working and job on the hex. Every figure names what it counts: `128 head`, `40 stone left`, `3 of 3 hunters`. A bar shows how full a herd, patch or seam is, or how well a job is staffed. A small pen or field icon after a name marks a penned herd or a cultivated patch. A wood stand that has been cut shows what it grows back each turn. A job that needs you says so beneath its name. The rates a job brings in appear only for the band you have selected; a build is named for what is being built and shows how much is done.
+
+**Trade shows with it.** If the selected band exchanges goods with the camps beside it, thin gold lines join it to each of them, and small dots in the colour of each good drift along them: toward the band for goods it is taking in, away for goods it is sending out. Any good can move, not only food, so a stone or bone shows as its own colour. Point at the Trade chip to fade everything else. A trade party sent out by the band is drawn as a dashed gold trail to where it is and on to its destination, with its cargo travelling along it, and its hands take a Trade slice of the ring on the band.
+
+A bar along the bottom of the map lists the band's kinds of work (and a Trade chip when it trades, naming the goods coming in and going out), each with its hands, how fully staffed it is and its income per turn. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
+
 ## The tile panel
 
 The selected tile's card is titled with its coordinates. Across its top are condition chips:
