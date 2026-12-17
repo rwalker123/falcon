@@ -12,7 +12,7 @@ extends RefCounted
 ## filled with the readiness colour and drawn without a rim.
 
 ## The plate's translucent dark fill (alpha `FILL.a` is what lets terrain through), and its padding round the glyphs.
-const FILL := Color(0.05, 0.06, 0.08, 0.65)
+const FILL := Color(0.05, 0.06, 0.08, 0.5)
 const PAD_X := 2.0
 const PAD_V := 1.0
 

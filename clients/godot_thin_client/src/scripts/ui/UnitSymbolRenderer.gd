@@ -829,12 +829,15 @@ static func _draw_edges(canvas: CanvasItem, points: PackedVector2Array, color: C
 	for i in range(points.size()):
 		var a := points[i]
 		var b := points[(i + 1) % points.size()]
+		# A thick line ends flat at its endpoint, so two edges meeting at a corner leave a notch on its outside. Running each
+		# edge half a line width past both corners (a square cap) fills that notch on the rectangle and the diamond alike.
+		var cap := (b - a).normalized() * width * 0.5
 		match mode:
 			EDGES_SOLID:
-				canvas.draw_line(a, b, color, width)
+				canvas.draw_line(a - cap, b + cap, color, width)
 			EDGES_BROKEN:
-				canvas.draw_line(a, a.lerp(b, BROKEN_EDGE_KEPT_SHARE), color, width)
-				canvas.draw_line(a.lerp(b, 1.0 - BROKEN_EDGE_KEPT_SHARE), b, color, width)
+				canvas.draw_line(a - cap, a.lerp(b, BROKEN_EDGE_KEPT_SHARE), color, width)
+				canvas.draw_line(a.lerp(b, 1.0 - BROKEN_EDGE_KEPT_SHARE), b + cap, color, width)
 			_:
 				var step := 1.0 / float(DASHES_PER_EDGE * 2 - 1)
 				for d in range(0, DASHES_PER_EDGE * 2 - 1, 2):

@@ -643,7 +643,7 @@ another subclass and touches neither the renderer nor the hex-click code.
   unit). Probe: `MapView.home_guard_badges()` (`rect`, `mark`, `readiness`, `fill`, `has_plate`).
 - **The plated mark is ONE helper, `PlatedMark`** (`ui/PlatedMark.gd`, `draw_above`), used by the camp row and by the size
   mark above every unit symbol (own and sighted). **It reads as PART OF THE ICON**: a translucent dark fill
-  (`PlatedMark.FILL`, alpha 0.65, so terrain shows through), NO border, padding just big enough for the glyphs (`PAD_X`,
+  (`PlatedMark.FILL`, alpha 0.5, so terrain shows through), NO border, padding just big enough for the glyphs (`PAD_X`,
   `PAD_V`), rounded ends, `MARKER_BADGE_FG` text at `MARKER_BADGE_FONT_SIZE`. The band NAME pill keeps its own border and
   padding. The plate sits `UnitSymbolRenderer.PLATE_GAP` (1px) above the frame's top edge (and above the deck's farthest
   card); it is lifted clear of the out-of-supply dot on the frame's corner only when the symbol shows that dot AND the
