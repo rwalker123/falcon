@@ -55,6 +55,7 @@ func run(harness) -> void:
 	await _late_data_foraging_count()
 	await _mark_column_never_clipped()
 	await _door_chip_widths()
+	await _user_card_columns()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -470,3 +471,136 @@ func _door_chip_widths() -> void:
 	h._hud.update_deposits([])
 	h._hud.update_forage_patches([])
 	await h._settle()
+
+## THE REPORTED CARD (tile 38,16): a 12-cell Height meter, Stone / Wood doors, Sacred ground and the 12-pip `From` split
+## bar (both readouts, no pill), a crewed Foraging door with its plants, and Grazing. The meters are the widest VALUES on
+## the card and carry no mark, so they must not decide where the pills go: the column layout has to hold at the reported
+## ~450px card and the 420 / 460 widths around it.
+const USER_CARD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0]
+const USER_HEIGHT_DISPLAY := "6 ▬▭▭▭▭▭▭▭▭▭▭▭"
+const USER_STONE_STOCK := 25.0
+const USER_WOOD_STOCK := 100.0
+const USER_BELIEF_WEIGHT := 0.3
+const USER_BELIEF_DEAD := 8.0
+const USER_BELIEF_GATHERINGS := 3.0
+const USER_BELIEF_MONUMENT := 1.0
+
+func _user_card() -> Dictionary:
+	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
+	workings.h = h
+	h._hud.update_deposit_rungs(workings._deposit_catalog())
+	var tile := BaseFx.food_tile_fixture()
+	tile["height_display"] = USER_HEIGHT_DISPLAY
+	tile["belief"] = 3.0
+	tile["belief_weight"] = USER_BELIEF_WEIGHT
+	tile["belief_from_deaths"] = USER_BELIEF_DEAD
+	tile["belief_from_gatherings"] = USER_BELIEF_GATHERINGS
+	tile["belief_from_monument"] = USER_BELIEF_MONUMENT
+	var wood: Dictionary = workings._unopened_wood()
+	var stone: Dictionary = workings._unopened_stone()
+	wood["stock"] = USER_WOOD_STOCK
+	stone["stock"] = USER_STONE_STOCK
+	for deposit in [wood, stone]:
+		deposit["tile_x"] = int(tile["x"])
+		deposit["tile_y"] = int(tile["y"])
+	tile["deposits"] = [stone, wood]
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = 1
+	row["keepers_staffed"] = 1
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud.update_band_alerts([band])
+	h._hud.update_deposits([stone, wood])
+	return tile
+
+func _user_card_columns() -> void:
+	h._hud._compose.reset_forage_source()
+	var dock: Control = h._hud.left_dock_region
+	var base_width: float = dock.custom_minimum_size.x
+	var tile := _user_card()
+	var drawer = h._hud._drawer
+	for width in USER_CARD_DOCKS:
+		dock.custom_minimum_size.x = width
+		h._show_tile(tile)
+		await h._settle()
+		await h._settle()
+		var detail: RichTextLabel = h._hud.tile_detail
+		var tag := "reported card at dock %s (label %s, content %s)" % [str(width), str(detail.size.x), str(detail.get_content_width())]
+		h._assert_hud("%s: the column shape holds (no inline fallback)" % tag, not drawer._marks_inline)
+		h._assert_hud("%s: the card fits its label" % tag, float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+		var groups := _table_groups(_tables_cells(String(detail.text)))
+		var run_tables: Array[Dictionary] = groups[0]
+		var key_widths: Array[float] = []
+		var mark_widths: Array[float] = []
+		var flush := true
+		for cells in run_tables:
+			key_widths.append(drawer._measure_run(_column_markup(cells, 0)))
+			if String(cells["markup"]).contains(DoorChipArt.PATH_PREFIX):
+				mark_widths.append(drawer._measure_run(_column_markup(cells, 2)))
+				# Flush is against the width the card was laid out for: a scrollbar the drawer grows takes 8px of the label.
+				if drawer._laid_out_width - drawer._measure_run(String(cells["markup"])) > CHIP_FLUSH_SLACK:
+					flush = false
+		h._assert_hud("%s: every table of the first run has one key column width, so keys and values share one x (%s)" % [tag, str(key_widths)],
+			_all_within(key_widths, USER_COLUMN_SLACK))
+		h._assert_hud("%s: every pill sits in one column of one width (%s)" % [tag, str(mark_widths)],
+			not mark_widths.is_empty() and _all_within(mark_widths, USER_COLUMN_SLACK))
+		h._assert_hud("%s: the pill table ends flush with the width it was laid out for (%s)" % [tag, str(drawer._laid_out_width)], flush)
+		await h._save("user_card_%d" % int(width))
+	dock.custom_minimum_size.x = base_width
+	h._hud.update_deposits([])
+	h._hud.update_forage_patches([])
+	await h._settle()
+
+const USER_COLUMN_SLACK := 1.0
+
+func _all_within(values: Array[float], slack: float) -> bool:
+	for value in values:
+		if absf(value - values[0]) > slack:
+			return false
+	return true
+
+## Every `[table=N]` of the card's markup as `{columns, cells, markup}`: the cells of each in order, split on the cell tags
+## (cells never nest, and a url inside one carries no `[cell`).
+func _tables_cells(markup: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var at := markup.find("[table=")
+	while at >= 0:
+		var end := markup.find("[/table]", at) + "[/table]".length()
+		var body := markup.substr(at, end - at)
+		var columns := int(body.substr("[table=".length(), 1))
+		var cells: Array[String] = []
+		var cell := body.find("[cell")
+		while cell >= 0:
+			var cell_end := body.find("[/cell]", cell) + "[/cell]".length()
+			cells.append(body.substr(cell, cell_end - cell))
+			cell = body.find("[cell", cell_end)
+		out.append({"columns": columns, "cells": cells, "markup": body, "start": at, "end": end})
+		at = markup.find("[table=", end)
+	return out
+
+## One column of a table as a one-column table of its own, to read that column's width.
+func _column_markup(table: Dictionary, column: int) -> String:
+	var columns := int(table["columns"])
+	var out := "[table=1]"
+	var cells: Array = table["cells"]
+	for i in range(column, cells.size(), columns):
+		out += String(cells[i])
+	return out + "[/table]"
+
+## The tables of the card grouped into RUNS: tables with only a line break between them are pieces of one run (a meter bar
+## lifted out of the pill table), and a run is what shares one key column.
+func _table_groups(tables: Array[Dictionary]) -> Array:
+	var groups: Array = []
+	var current: Array[Dictionary] = []
+	var previous_end := -1
+	for table in tables:
+		var start: int = table["start"]
+		if previous_end >= 0 and start - previous_end > 1:
+			groups.append(current)
+			current = []
+		current.append(table)
+		previous_end = int(table["end"])
+	if not current.is_empty():
+		groups.append(current)
+	return groups

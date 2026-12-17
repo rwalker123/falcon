@@ -252,6 +252,20 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         (`Context.fill_correction`) before the one write: no extra frame, no second write. A width of 0 (nothing laid out)
         or one more than `FLUSH_MAX_CORRECTION_PX` from the target (a table the REAL label wraps, which an unwrapped scratch
         cannot describe) leaves the estimate alone. Measured ends 3-4px short of the label (was 9-19).
+        ⛔ **A TABLE'S VALUE COLUMN IS AS WIDE AS ITS WIDEST VALUE, MARKED OR NOT.** The pad widens only the widest MARKED
+        value, so an unmarked value wider than the room the marked rows leave (the 12-cell `Height` meter on tile 38,16)
+        made key + value + mark column wider than the label: the table overflowed, the key wrapped, and the card fell back
+        to the inline marks. `DetailFormat._split_wide_rows` lifts such a row (measured by the host through
+        `Context.measure_width`, since a meter's glyphs are art the font advances do not describe) out into a `[table=2]` of
+        its own between two halves of the `[table=3]`; each piece pads its OWN widest marked value (`FILL_PIECE`), so every
+        piece's pills end at the label's edge. `_pad_keys` pins every key cell of the run to the run's widest key, measured
+        (`Context.pad_unit` / `fine_pad_unit` are the host's measured widths of the pad glyphs: the estimated unit came out
+        15% short in a key cell), so keys do not wrap and values and bars keep one x across the pieces. A half left empty
+        is dropped. Nothing is shortened: the bars are drawn as before. `SubjectDrawerController._layout_width` keeps the
+        layout it has when the label grows by no more than a scrollbar (the bar appearing and vanishing re-laid the card
+        out forever); the pad correction measures only `[table=3]` pieces. Guard: `work_strip._user_card_columns` renders
+        the reported tile at docks 500/470/460/440 and asserts no inline fallback, fit, one key width, one pill width and
+        flush ends; with the split disabled the 440 case fails.
         **The column is also CHECKED AFTER THE RENDER, and the scale is the stretch's.** The table has a
         minimum width of its own, so `SubjectDrawerController._verify_mark_column` reads the label's laid-out
         `get_content_width()` after the markup is written and, if it exceeds the label's width, re-renders ONCE with every

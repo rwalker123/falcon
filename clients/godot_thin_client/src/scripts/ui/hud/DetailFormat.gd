@@ -1132,6 +1132,12 @@ class Context extends RefCounted:
     ## Pixels added to every table's pad (negative shrinks it): the host's measured correction, so the mark column ends
     ## flush with the label whatever the font hinting does to the estimate.
     var fill_correction: float = 0.0
+    ## The host's own layout of a BBCode run, in px (`Callable(String) -> float`): how wide a value really draws.
+    var measure_width: Callable = Callable()
+    ## The no-break space's drawn width at the label's size and at `DOOR_FINE_PAD_FONT_SIZE`, as the host measured them
+    ## (`0.0` = estimate from the glyph advance): a pad built from the estimate came out 15% short in a key cell.
+    var pad_unit: float = 0.0
+    var fine_pad_unit: float = 0.0
     ## OUT-PARAMETER of the render: each door's hover sentence (`row_tooltips` of its row, which the door's
     ## url replaced the `hover:` run of). `wire_row_hovers` cannot answer a door, so the host reads this.
     var door_tooltips: Dictionary = {}
@@ -1260,7 +1266,7 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             var row_key := String(kv[0])
             if fills:
                 table_key_widths[table_index] = maxf(table_key_widths[table_index],
-                    _rendered_width(context, row_key))
+                    _run_width(context, _key_cell(row_key, context), row_key))
             var value_hex := _value_hex(row_key, String(kv[1]), context)
             var value_run := "[color=#%s]%s[/color]" % [value_hex,
                 SymbolSprites.swap_glyph_hex(rung_badge_markup(String(kv[1])), value_hex)]
@@ -1320,12 +1326,25 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                     value_run = hover_wrap(row_key, value_run, context)
                 if not context.disclosures.has(row_key):
                     key_run = hover_wrap(row_key, key_run, context)
-            out += "%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, value_cell_open, value_run]
-            if fills:
-                out += "%s%s[/cell]" % [value_cell_open, mark_cell]
+            if not fills:
+                out += "%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, value_cell_open, value_run]
+                continue
+            # The key cell is topped up (outside any url) to the widest key of its table, so a table split in two
+            # below keeps its keys and its values on one x.
+            var key_pad := "%s%d|%f%s" % [FILL_KEY_TOKEN, table_index,
+                _run_width(context, _key_cell(row_key, context), row_key), FILL_KEY_TOKEN]
+            var row_core := "%s%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, key_pad, value_cell_open, value_run]
+            var third_cell := "%s%s[/cell]" % [value_cell_open, mark_cell]
+            if has_mark:
+                out += row_core + third_cell
+            else:
+                # ⛔ An UNMARKED row can be wider than the value column the marked rows leave room for (a meter bar):
+                # `_split_wide_rows` lifts it out into a table of its own once the widths are known.
+                out += "%s%d|%f%s%s%s%s%s" % [FILL_ROW_OPEN, table_index,
+                    _run_width(context, value_run, String(kv[1])), FILL_ROW_OPEN, row_core, FILL_ROW_MID, third_cell, FILL_ROW_END]
     if table_open:
         out += "[/table]"
-    if fills and out.contains(FILL_TOKEN):
+    if fills:
         out = _fill_door_values(out, context, table_key_widths, table_widest_marked,
             max_count_width, max_readout_width)
     return out
@@ -1336,6 +1355,15 @@ const FILL_TOKEN := "\u0001"
 ## Marks where the mark column's filler goes (`<own count width>` between two of them): it tops every row's count up to the
 ## card's widest, so the mark column is one width and the figures share its left edge.
 const FILL_COUNT_TOKEN := "\u0002"
+## Brackets an UNMARKED row of the padded table: `OPEN <table>|<value width> OPEN <the two cells> MID <the empty mark
+## cell> END`. `_split_wide_rows` keeps the row in the table, or lifts it out when its value is wider than the column.
+const FILL_ROW_OPEN := "\u0004"
+const FILL_ROW_MID := "\u0005"
+const FILL_ROW_END := "\u0006"
+## Marks where a key cell's top-up goes: `<table>|<own key width>` between two of them.
+const FILL_KEY_TOKEN := "\u0007"
+## Marks where a table was split: the rows either side are separate pieces, each padding its own widest marked value.
+const FILL_PIECE := "\u0008"
 ## Slack left at the right edge so font rounding can never push the table past the label and wrap a value. The
 ## glyph advances are measured the way the label draws them (`_rendered_width`), so this only absorbs sub-pixel layout.
 const FILL_SAFETY_MARGIN := 6.0
@@ -1345,20 +1373,13 @@ static func _fill_door_values(markup: String, context: Context, key_widths: Arra
     # The mark column's width: the widest count then the pill (every pill shares one left edge and one width), or the
     # widest readout figure + count, whichever is wider.
     var mark_col_width := maxf(max_count_width + float(DoorChipArt.PILL_WIDTH_PX), max_readout_width)
-    var parts := markup.split(FILL_TOKEN)
+    markup = _split_wide_rows(markup, context, key_widths, widest_marked, mark_col_width)
+    markup = _pad_keys(markup, context, key_widths)
+    # Each piece of a split table pads its OWN widest marked value, so every piece reaches the label's right edge and the
+    # pills of all of them share one x.
     var out := ""
-    for i in range(parts.size()):
-        if i % 2 == 0:
-            out += parts[i]
-            continue
-        var spec := parts[i].split("|")
-        var table := int(spec[0])
-        # Only the widest marked value of a table is padded: it sets the value column's width for every row.
-        if absf(float(spec[1]) - widest_marked[table]) < 0.01:
-            # key | value | mark column: two gutters.
-            var room := context.fill_width - key_widths[table] - 2.0 * context.fill_h_separation \
-                - float(spec[1]) - mark_col_width - FILL_SAFETY_MARGIN + context.fill_correction
-            out += _pad_run(context, room)
+    for piece in markup.split(FILL_PIECE):
+        out += _pad_piece(piece, context, key_widths, mark_col_width)
     var finished := ""
     var counts := out.split(FILL_COUNT_TOKEN)
     for j in range(counts.size()):
@@ -1366,7 +1387,83 @@ static func _fill_door_values(markup: String, context: Context, key_widths: Arra
             finished += counts[j]
         else:
             finished += _pad_run(context, max_count_width - float(counts[j]))
-    return finished
+    # A half left empty by a lifted first or last row is no table at all.
+    return finished.replace("\n[table=3][/table]", "").replace("[table=3][/table]\n", "")
+
+static func _pad_piece(piece: String, context: Context, key_widths: Array[float], mark_col_width: float) -> String:
+    var parts := piece.split(FILL_TOKEN)
+    var widest := 0.0
+    for i in range(1, parts.size(), 2):
+        widest = maxf(widest, float(parts[i].split("|")[1]))
+    var out := ""
+    for i in range(parts.size()):
+        if i % 2 == 0:
+            out += parts[i]
+            continue
+        var spec := parts[i].split("|")
+        # Only the widest marked value of a piece is padded: it sets the value column's width for every row.
+        if absf(float(spec[1]) - widest) < 0.01:
+            # key | value | mark column: two gutters.
+            var room := context.fill_width - key_widths[int(spec[0])] - 2.0 * context.fill_h_separation \
+                - float(spec[1]) - mark_col_width - FILL_SAFETY_MARGIN + context.fill_correction
+            out += _pad_run(context, room)
+    return out
+
+## The room a table's value column has beside its key and the mark column.
+static func _value_room(context: Context, key_width: float, mark_col_width: float) -> float:
+    return context.fill_width - key_width - 2.0 * context.fill_h_separation - mark_col_width - FILL_SAFETY_MARGIN
+
+## An unmarked value's width: the host's own layout of the run when it supplied one (a meter bar's glyphs are art the
+## font's advances do not describe), else the plain text measured.
+static func _run_width(context: Context, run: String, plain: String) -> float:
+    if context.measure_width.is_valid():
+        return float(context.measure_width.call(run))
+    return _rendered_width(context, plain)
+
+## ⛔ **A TABLE'S VALUE COLUMN IS AS WIDE AS ITS WIDEST VALUE, MARKED OR NOT.** The pad only widens the widest MARKED value,
+## so an unmarked value wider than the room the marked rows leave (a 12-cell meter bar) made key + value + mark column
+## wider than the label: the table overflowed, its key wrapped, and the whole card fell back to the inline marks. Such a row
+## is lifted out into a `[table=2]` of its own, between two halves of the `[table=3]`, so it can never decide where the
+## pills go; `_pad_keys` pins every piece to the run's widest key so keys and values keep one x.
+static func _split_wide_rows(markup: String, context: Context, key_widths: Array[float],
+        widest_marked: Array[float], mark_col_width: float) -> String:
+    var out := ""
+    var rest := markup
+    while true:
+        var a := rest.find(FILL_ROW_OPEN)
+        if a < 0:
+            out += rest
+            break
+        out += rest.substr(0, a)
+        var b := rest.find(FILL_ROW_OPEN, a + 1)
+        var mid := rest.find(FILL_ROW_MID, b)
+        var end := rest.find(FILL_ROW_END, mid)
+        if b < 0 or mid < 0 or end < 0:
+            out += rest
+            break
+        var spec := rest.substr(a + 1, b - a - 1).split("|")
+        var core := rest.substr(b + 1, mid - b - 1)
+        var third := rest.substr(mid + 1, end - mid - 1)
+        var table := int(spec[0])
+        var wide: bool = widest_marked[table] > 0.0 \
+            and float(spec[1]) > _value_room(context, key_widths[table], mark_col_width)
+        if wide:
+            out += FILL_PIECE + "[/table]\n[table=2]" + core + "[/table]\n[table=3]" + FILL_PIECE
+        else:
+            out += core + third
+        rest = rest.substr(end + 1)
+    return out
+
+static func _pad_keys(markup: String, context: Context, key_widths: Array[float]) -> String:
+    var parts := markup.split(FILL_KEY_TOKEN)
+    var out := ""
+    for i in range(parts.size()):
+        if i % 2 == 0:
+            out += parts[i]
+            continue
+        var spec := parts[i].split("|")
+        out += _pad_run(context, key_widths[int(spec[0])] - float(spec[1]))
+    return out
 
 ## A run's width as the label draws it: each glyph's advance rounded to whole device pixels at `fill_scale` (the
 ## engine hints small text that way), which `get_string_size` alone does not do.
@@ -1386,8 +1483,10 @@ static func _glyph_advance(context: Context, glyph: String, size: int) -> float:
 ## No-break filler `width` px wide: whole NBSPs, then NBSPs at a tiny font size for the remainder (each a fraction of
 ## a pixel wide, so the width lands within about a pixel and the tail never splits).
 static func _pad_run(context: Context, width: float) -> String:
-    var pad_unit := _glyph_advance(context, "\u00a0", context.fill_font_size)
-    var fine_unit := _glyph_advance(context, "\u00a0", HudDisclosureVocab.DOOR_FINE_PAD_FONT_SIZE)
+    var pad_unit := context.pad_unit if context.pad_unit > 0.0 \
+        else _glyph_advance(context, "\u00a0", context.fill_font_size)
+    var fine_unit := context.fine_pad_unit if context.fine_pad_unit > 0.0 \
+        else _glyph_advance(context, "\u00a0", HudDisclosureVocab.DOOR_FINE_PAD_FONT_SIZE)
     if pad_unit <= 0.0 or width < fine_unit:
         return ""
     var whole := int(floor(width / pad_unit))

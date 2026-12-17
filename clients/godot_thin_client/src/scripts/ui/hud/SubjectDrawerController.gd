@@ -113,6 +113,8 @@ var _marks_inline_width: float = 0.0
 var _marks_inline_tile: String = ""
 ## Bumped by every markup write, so `_verify_mark_column` can tell a reading of a stale layout from a settled one.
 var _markup_serial: int = 0
+## The label width the markup was last laid out for (see `_layout_width`); 0 until a card is rendered.
+var _laid_out_width: float = 0.0
 ## True while `_apply_land_markup` runs: the label's own `resized` and hover signals must not re-enter it.
 var _applying_land_markup: bool = false
 var _mark_check_pending: bool = false
@@ -120,7 +122,9 @@ var _mark_check_pending: bool = false
 const FILL_OVERFLOW_TOLERANCE := 0.5
 ## How far short of the label's right edge the mark column may end, and the measured error below which no correction is made.
 const DIGITS_PATTERN := "[0-9]"
-const TABLE_OPEN := "[table="
+## How many no-break spaces are laid out to read one's width (a single one is lost to the pixel grid).
+const PAD_PROBE_COUNT := 40
+const TABLE_OPEN := "[table=3]"
 const TABLE_CLOSE := "[/table]"
 const FLUSH_MARGIN_PX := 1.0
 const FLUSH_TOLERANCE_PX := 0.5
@@ -354,6 +358,7 @@ func _render_land_drawer() -> void:
     if tile_key != _marks_inline_tile:
         _marks_inline = false
         _marks_inline_tile = tile_key
+        _laid_out_width = 0.0
     # A hovered door that this render no longer carries is not hovered.
     if not ctx.door_metas.values().has(_hovered_door):
         _hovered_door = ""
@@ -392,9 +397,21 @@ func _apply_land_markup() -> void:
     _apply_land_markup_guarded()
     _applying_land_markup = false
 
+## ⛔ **THE WIDTH THE CARD IS LAID OUT FOR NEVER GROWS BY A SCROLLBAR.** The shape of the table depends on the width (the
+## pad, a meter bar lifted out of the column), and its height on the shape, and the drawer shows a scrollbar by height: a
+## card laid out for W that needs the bar becomes W minus the bar, and laid out for that it may not need it, so the width
+## went back up, the layout back to the first, and the frame loop never ended. A label that grows by no more than a bar's
+## breadth keeps the layout it has (a few px short of flush, stable); one that shrinks is always re-laid out.
+func _layout_width() -> float:
+    var width := _tile_detail.size.x
+    var growth := width - _laid_out_width
+    if _laid_out_width > 0.0 and growth > 0.0 and growth <= _scrollbar_width() + FILL_OVERFLOW_TOLERANCE:
+        return _laid_out_width
+    return width
+
 func _apply_land_markup_guarded() -> void:
     # The wash spans the label (see `DetailFormat.Context.fill_width`), measured in the label's own font.
-    _land_ctx.fill_width = _tile_detail.size.x
+    _land_ctx.fill_width = _layout_width()
     _land_ctx.fill_font = _tile_detail.get_theme_font("normal_font")
     _land_ctx.fill_font_size = _tile_detail.get_theme_font_size("normal_font_size")
     _land_ctx.fill_h_separation = float(_tile_detail.get_theme_constant("table_h_separation"))
@@ -403,6 +420,7 @@ func _apply_land_markup_guarded() -> void:
     _land_ctx.fill_scale = (_tile_detail.get_viewport().get_final_transform() \
         * _tile_detail.get_global_transform_with_canvas()).get_scale().x
     var measured_width := _land_ctx.fill_width
+    _laid_out_width = measured_width
     # The decision was taken at one label width: a width that moved by more than the scrollbar's own (a dock resize,
     # not the bar appearing, which would flip the shape back and forth forever) is a new question.
     if _marks_inline and absf(measured_width - _marks_inline_width) > _scrollbar_width():
@@ -434,6 +452,10 @@ func _apply_land_markup_guarded() -> void:
 ## no extra frame. A table that cannot fit even unpadded is the inline fallback, decided here at once.
 func _flush_markup() -> String:
     _land_ctx.fill_correction = 0.0
+    _land_ctx.measure_width = _measure_run
+    _land_ctx.pad_unit = _measure_run("\u00a0".repeat(PAD_PROBE_COUNT)) / float(PAD_PROBE_COUNT)
+    _land_ctx.fine_pad_unit = _measure_run("[font_size=%d]%s[/font_size]" % [HudDisclosureVocab.DOOR_FINE_PAD_FONT_SIZE,
+        "\u00a0".repeat(PAD_PROBE_COUNT)]) / float(PAD_PROBE_COUNT)
     var markup := DetailFormat.detail_bbcode(_land_lines, _land_ctx)
     if _land_ctx.fill_width <= 0.0:
         return markup
@@ -451,7 +473,17 @@ func _flush_markup() -> String:
     _land_ctx.fill_correction = target - width
     return DetailFormat.detail_bbcode(_land_lines, _land_ctx)
 
-## The widest TABLE in `markup`, laid out unwrapped in `scratch`. Only tables are measured: a prose line is not a column and
+## How wide `run` draws on one line, in the scratch label (0 when it cannot be laid out).
+func _measure_run(run: String) -> float:
+    var scratch := _measure_label()
+    if scratch == null:
+        return 0.0
+    scratch.text = run
+    var width := float(scratch.get_content_width())
+    scratch.text = ""
+    return width
+
+## The widest padded (three-column) TABLE in `markup`, laid out unwrapped in `scratch`. A table lifted out for its meter bar is wider than the room by definition and says nothing about where the pills end. Only tables are measured: a prose line is not a column and
 ## the real label wraps it, while the unwrapped scratch would report it at full length.
 func _tables_width(scratch: RichTextLabel, markup: String) -> float:
     var widest := 0.0
@@ -542,7 +574,7 @@ func _write_land_markup(markup: String) -> void:
 
 ## The label's width settles after the first render (and moves with the dock), and the wash spans it.
 func _on_detail_resized() -> void:
-    if _land_ctx != null and not is_equal_approx(_tile_detail.size.x, _land_ctx.fill_width) \
+    if _land_ctx != null and not is_equal_approx(_layout_width(), _land_ctx.fill_width) \
             and _selection.subject() == HudSelectionState.SUBJECT_LAND:
         _apply_land_markup()
 
