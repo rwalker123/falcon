@@ -7156,23 +7156,25 @@ func _work_overlay_trade_states() -> void:
 	_assert_map("map_trade — three links to the partners the map shows, none to the camp it does not (%d)"
 			% trade["links"].size(), trade["links"].size() == TRADE_WARDS.size())
 	var goods: Array = trade["goods"]
-	var rich := WorkTradeModel.link_streams(goods, true)
+	var rich := WorkTradeModel.link_streams(goods)
 	var forward_by_id: Dictionary = {}
 	for stream in rich:
 		forward_by_id[String(stream["id"])] = bool(stream["forward"])
 	_assert_map("map_trade — a good netted in flows toward the camp and one netted out flows away (%s)" % forward_by_id,
 		forward_by_id.get("food", false) and forward_by_id.get("hide", false)
 		and forward_by_id.has("stone") and not forward_by_id["stone"] and not forward_by_id["bone"])
-	_assert_map("map_trade — quiet is the largest good only; rich is every good (%d / %d)"
-			% [WorkTradeModel.link_streams(goods, false).size(), rich.size()],
-		WorkTradeModel.link_streams(goods, false).size() == 1 and rich.size() == TRADE_NETS.size()
-		and String(WorkTradeModel.link_streams(goods, false)[0]["id"]) == "stone")
+	var colours: Dictionary = {}
+	for stream in rich:
+		colours[stream["color"]] = true
+	_assert_map("map_trade — every good flows in every state, each in its own colour (%d streams, %d colours)"
+			% [rich.size(), colours.size()],
+		rich.size() == TRADE_NETS.size() and colours.size() == TRADE_NETS.size())
 	var party_rows: Array = trade["parties"]
 	_assert_map("map_trade — one party in flight, its trail runs camp, party, destination (%d points)"
 			% (party_rows[0]["points"].size() if not party_rows.is_empty() else 0),
 		party_rows.size() == 1 and party_rows[0]["points"].size() == 3
-		and not WorkTradeModel.party_streams(party_rows[0], true).is_empty()
-		and bool(WorkTradeModel.party_streams(party_rows[0], true)[0]["forward"]))
+		and not WorkTradeModel.party_streams(party_rows[0]).is_empty()
+		and bool(WorkTradeModel.party_streams(party_rows[0])[0]["forward"]))
 	var card := {"visibility_state": "active"}
 	_map._add_hex_card_payload(card, Vector2i(BAND_X, BAND_Y))
 	var camp_rows: Array = card.get(HudHexCardVocab.INFO_TRADE_ROWS, [])

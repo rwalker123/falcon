@@ -858,9 +858,10 @@ not part of that set and still draws.
   because of it.**
 - **Trails and goods.** One quadratic trail per worked hex to the camp, its bend a stable seed from the
   tile (`bend_seed`), its width growing with the crew to a cap, in the colour of the hex's largest job. A
-  far party uses the same trail. Quiet by default: the main account only, 1–4 slow dots at `QUIET_ALPHA`;
-  on focus (pointer on the hex, or a chip of that kind hovered or pinned) every account's dots at full
-  alpha and speed. Dot counts grow with the log of the rate and the trail's length (`dot_count`). A
+  far party uses the same trail. **One look in every state**: every account the source pays draws its own
+  stream in its own colour, 1–4 slow dots at `DOT_ALPHA` and `DOT_SPEED`. Hovering or pinning a chip
+  changes neither the count, the speed nor the colours; it only dims the other kinds (Ray: the only
+  difference when highlighting should be the filter). Dot counts grow with the log of the rate and the trail's length (`dot_count`). A
   build's dots run outward from camp. Dots fade over `END_FADE_SPAN` at each end. Account colours are
   `HudStyle.WORK_*` tokens, looked up by material id with `WORK_MATERIAL_FALLBACK`; nothing branches on
   which material a good is.
@@ -879,7 +880,7 @@ not part of that set and still draws.
   Local exchange: one link per `pooling_links` partner the map shows (never one to a camp it cannot place),
   `HudStyle.TRADE`; direction is the selected band's own net per good (`TradeLedger.moving_goods`) because
   pooling is anonymous — a good netted in flows toward the camp, one netted out flows away, no link gets an
-  amount. Quiet draws the largest good; focus every good. Trade parties (`expedition_mission == trade`,
+  amount. Every good flows in every state, in its own colour. Trade parties (`expedition_mission == trade`,
   `home_band_entity` = the band) draw a dashed camp → party → destination trail carrying their
   `expedition_cargo_*` accounts, flowing home when `returning`. The chip is the kind `trade`
   (`HudWorkTrailsVocab.KIND_TRADE`); its hands are the parties' `size`, so only a party adds a ring slice.

@@ -182,13 +182,11 @@ static func goods_text(goods: Array) -> String:
 	return HudWorkTrailsVocab.TRADE_GOOD_JOIN.join(PackedStringArray(parts))
 
 ## The streams a trail carries, from goods `[{id, net}]` or cargo `[{id, amount}]`-shaped rows normalised
-## to `{id, rate, forward}`: quiet = only the largest, rich = every good. `forward_of` says, per row,
+## to `{id, rate, forward}`, one per good, each in its own colour. `forward_of` says, per row,
 ## whether it travels along the polyline's own order.
-static func streams(rows: Array, full: bool) -> Array[Dictionary]:
+static func streams(rows: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in range(rows.size()):
-		if i > 0 and not full:
-			break
 		var row: Dictionary = rows[i]
 		out.append({
 			STREAM_ID: String(row[STREAM_ID]),
@@ -200,21 +198,21 @@ static func streams(rows: Array, full: bool) -> Array[Dictionary]:
 	return out
 
 ## The streams of a pooling link, whose polyline runs partner → camp: a good netted IN flows forward.
-static func link_streams(goods: Array, full: bool) -> Array[Dictionary]:
+static func link_streams(goods: Array) -> Array[Dictionary]:
 	var rows: Array = []
 	for good in goods:
 		rows.append({STREAM_ID: String(good[GOOD_ID]), STREAM_RATE: absf(float(good[GOOD_NET])),
 			STREAM_FORWARD: float(good[GOOD_NET]) > 0.0})
-	return streams(rows, full)
+	return streams(rows)
 
 ## The streams of a trade party, whose polyline runs camp → party → destination: outbound flows forward,
 ## a party heading home flows back.
-static func party_streams(party: Dictionary, full: bool) -> Array[Dictionary]:
+static func party_streams(party: Dictionary) -> Array[Dictionary]:
 	var rows: Array = []
 	for cargo in party[PARTY_CARGO]:
 		rows.append({STREAM_ID: String(cargo[CARGO_ID]), STREAM_RATE: float(cargo[CARGO_AMOUNT]),
 			STREAM_FORWARD: not bool(party[PARTY_RETURNING])})
-	return streams(rows, full)
+	return streams(rows)
 
 # ---- the map ----------------------------------------------------------------------------------------
 
