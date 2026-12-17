@@ -96,7 +96,7 @@ const MILITIA_CARD_TITLE := "Militia"
 const MILITIA_CARD_HINT := "Workers who take up weapons when the camp is attacked."
 const MILITIA_COUNT_TOOLTIP := "How many of the band's working people answer the call when the camp is attacked."
 const MILITIA_SHORT_FORMAT := "⚠ %d short of weapons"
-const MILITIA_SHORT_TOOLTIP := "Those without a weapon stay out of the fight. Press to see what the militia carries."
+const MILITIA_SHORT_TOOLTIP := "Those without a weapon stay out of the fight.\nPress to see what the militia carries."
 const MILITIA_LEVIED_FORMAT := "%d of %s's people serve as soldiers, levied by %s."
 const MILITIA_LEVIED_ONE_FORMAT := "1 of %s's people serves as a soldier, levied by %s."
 const MILITIA_LEVY_UNNAMED := "the tribe"
@@ -134,13 +134,13 @@ const SHORTFALL_CAUSE_SEPARATOR := ", "
 const PEOPLE_LOSS_FORMAT := "−%d workers: fell at %s (%s)"
 const PEOPLE_LOSS_ONE_FORMAT := "−1 worker: fell at %s (%s)"
 const PEOPLE_LOSS_NODE := "BattleLossRow"
-const PEOPLE_LOSS_TOOLTIP := "The camp's whole loss in its last fight. The dead were workers, so there are fewer hands at work."
+const PEOPLE_LOSS_TOOLTIP := "The camp's whole loss in its last fight.\nThe dead were workers, so there are fewer hands at work."
 
 ## The turn stamp the event feed uses for a tick (`T2`): `last_battle_turn` is that tick.
 static func turn_stamp(tick: int) -> String:
 	return HudEventVocab.TURN_STAMP_FORMAT % tick
 const WAR_PARTY_BUTTON := "War party…"
-const WAR_PARTY_TOOLTIP := "Send some of the militia to raid another people's band. They do no work while away."
+const WAR_PARTY_TOOLTIP := "Send some of the militia to raid another people's band.\nThey do no work while away."
 const WAR_PARTY_TITLE := "WAR PARTY"
 const WAR_PARTY_COUNT_KEY := "People"
 const WAR_PARTY_FOOD_KEY := "Food (turns)"
@@ -174,7 +174,6 @@ const FRONT_TOOLTIPS := {
 }
 
 const SKILL_LABELS := {SKILL_RAW: "Raw", SKILL_TRAINED: "Trained", SKILL_SEASONED: "Seasoned", SKILL_VETERAN: "Veteran"}
-const SKILL_ARMY_TOOLTIP_FORMAT := "Army skill: %s. Trains to Trained in peace; only battle takes it higher. New warriors pull it down."
 const SKILL_MILITIA_TOOLTIP_FORMAT := "\nMilitia skill: %s — learned only in battle."
 const SKILL_SEGMENT_HEIGHT := 6.0
 const SKILL_SEGMENT_GAP := 2.0
@@ -334,8 +333,8 @@ const BATTLE_BAR_TOOLTIP_BREAK_FORMAT := "\nThe white tick is where it breaks: a
 const BATTLE_BROKEN_TOOLTIP_OURS := "Broken: too many lost to hold the front. Gone home to rebuild."
 const BATTLE_BROKEN_TOOLTIP_THEIRS := "Broken: they turned and ran."
 const BATTLE_BROKEN_TOOLTIP_DOWN := "Down: no one left standing in this group."
-const BATTLE_PURSUE_TOOLTIP_ON := "Pursue: on. If the attackers break, this group follows and cuts down the ones it catches. Click to let them go."
-const BATTLE_PURSUE_TOOLTIP_OFF := "Pursue: off. If the attackers break, this group lets them go. Click to pursue."
+const BATTLE_PURSUE_TOOLTIP_ON := "Pursue: on.\nIf the attackers break, this group follows and cuts down the ones it catches.\nClick to let them go."
+const BATTLE_PURSUE_TOOLTIP_OFF := "Pursue: off.\nIf the attackers break, this group lets them go.\nClick to pursue."
 const BATTLE_PURSUE_TOOLTIP_MILITIA := "The militia hold the camp and do not pursue."
 const BATTLE_PURSUE_TOOLTIP_FIXED := "This group pursues attackers who break."
 const BATTLE_MARK_BROKEN := "broken"
@@ -360,7 +359,7 @@ const BATTLE_MARK_OFF_ALPHA := 0.35
 
 # ---- The battle panel: the front, tiredness, skill and surprise -----------------------------------------
 
-const BATTLE_TIRED_TOOLTIP_FORMAT := "Tiredness %d%% — tired fighters land fewer blows and are easier to hit; waiting fighters and Regroup recover"
+const BATTLE_TIRED_TOOLTIP_FORMAT := "Tiredness %d%%\nTired fighters land fewer blows and are easier to hit\nWaiting fighters and Regroup recover"
 const BATTLE_TIRED_PERCENT_SCALE := 100
 ## A group tires amber once its tiredness passes this share.
 const BATTLE_TIRED_WARN_SHARE := 0.5
@@ -369,9 +368,9 @@ const BATTLE_TIRED_BAR_MIN_WIDTH := 80.0
 const BATTLE_SKILL_WORD_WIDTH := 70.0
 const BATTLE_FRONT_TOOLTIP_PREFIX := "Front line: "
 const BATTLE_TAG_SURPRISED := "Surprised"
-const BATTLE_TAG_SURPRISED_TOOLTIP := "The attackers weren't seen coming: half the camp fought round 1, and the militia joined a round late."
+const BATTLE_TAG_SURPRISED_TOOLTIP := "The attackers weren't seen coming.\nHalf the camp fought round 1, and the militia joined a round late."
 const BATTLE_TAG_CAUGHT_UNREADY := "Caught them unready"
-const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready: only part of their force fought round 1, and those who did landed fewer blows."
+const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready.\nOnly part of their force fought round 1, and those who did landed fewer blows."
 const BATTLE_TAG_FONT_SIZE := 11
 const BATTLE_DETAIL_SEPARATION := 2
 

@@ -1824,7 +1824,7 @@ const PLACE_NEEDLE_JOIN_WITH := "Camp beside it to form a tribe with Fenwatch an
 const PLACE_NEEDLE_NONE := "No sacred ground yet — it forms where the band buries its people."
 const PLACE_NEEDLE_LOW := "Lowmarsh"
 const PLACE_BANNED_WORDS: Array[String] = ["dead", "walking reach", "near", "+0.", "ancestors", "urn", "anchor", "hops"]
-const PLACE_TOOLTIP := "Sacred ground grows stronger as a band buries its people there, holds gatherings there or raises a monument on it."
+const PLACE_TOOLTIP := "Sacred ground grows stronger as a band buries its people there,\nholds gatherings there or raises a monument on it."
 const PLACE_MORE_PLACES := 5
 const PLACE_MORE_NEEDLE := "+2 more places"
 

@@ -25,7 +25,7 @@ const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods mov
 	+ "Learning writing makes room for more."
 ## The loss sentence says what is happening NOW (the published share is this turn's miscount, 0 within room).
 const TOOLTIP_LOSS_WITHIN_FORMAT := "Your people can keep track of %d, so nothing goes missing."
-const TOOLTIP_LOSS_OVER_FORMAT := "Your people can keep track of %d, and %d%% of the food going through them is going missing."
+const TOOLTIP_LOSS_OVER_FORMAT := "Your people can keep track of %d.\n%d%% of the food going through them is going missing."
 const PERCENT_PER_UNIT := 100.0
 
 ## The knowledge whose `Where, now` is the live books reading rather than the generic unlockless line.

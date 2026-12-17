@@ -478,7 +478,7 @@ const DEAL_ALL_KEEP_FORMAT := "— all %d keep it; %d needed to gather"
 const DEAL_ALL_KEEP_NONE_FORMAT := "— all %d keep it"
 ## The hover: `%s` is the rung's past-tense word (`tended` / `sown` / `tamed` / `penned`) and `%s` the
 ## row's own label (`once tended`), both taken from `IMPROVEMENT_PAYOFF_ROW_LABELS`.
-const DEAL_ALL_KEEP_TOOLTIP_FORMAT := "Holding %s ground takes work every turn. This crew spends every hand keeping it, so it gathers nothing %s."
+const DEAL_ALL_KEEP_TOOLTIP_FORMAT := "Holding %s ground takes work every turn.\nThis crew spends every hand keeping it, so it gathers nothing %s."
 ## The prefix the row label wears over the rung's past-tense word.
 const DEAL_LABEL_PAST_PREFIX := "once "
 

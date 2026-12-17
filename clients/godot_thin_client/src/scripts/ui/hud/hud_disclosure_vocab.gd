@@ -172,7 +172,7 @@ static func parse_door_meta(meta: String) -> Array:
 const BELIEFS_BREAK_AWAY_KEY := "culture_break_away_risk"
 const BELIEFS_BREAK_AWAY_CLAUSE := "may break away"
 const BELIEFS_BREAK_AWAY_TOOLTIP := \
-	"This band's ways have drifted far from its people's; a purist band that drifts further breaks away as a new people."
+	"This band's ways have drifted far from its people's.\nA purist band that drifts further breaks away as a new people."
 
 # ---- CULTURE PRESSURE (#820, read-only: joining is #821), shown as ISSUE CARDS (#1008). The cohort key
 # carries one row per people pulling the band, strongest first (the sim sorts; never re-sorted here).
@@ -232,7 +232,7 @@ const BELIEFS_PLACE_UNREACHED_LINE := "Far from its sacred ground — morale is 
 const BELIEFS_PLACE_NONE := "No sacred ground yet — it forms where the band buries its people."
 ## What the whole popover says on hover (a `RichTextLabel` has no per-line tooltips).
 const BELIEFS_PLACE_TOOLTIP := \
-    "Sacred ground grows stronger as a band buries its people there, holds gatherings there or raises a monument on it."
+    "Sacred ground grows stronger as a band buries its people there,\nholds gatherings there or raises a monument on it."
 ## A stronger place held by the player's other bands. Line 1: who, the bar, where; line 2: what to do about it.
 ## `%s` = who, `%s` = bar+word, `%s` = distance and bearing, `%s` = the `show ▸` link.
 const BELIEFS_STRONGER_FORMAT := "%s's sacred ground  %s  %s  %s"

@@ -130,7 +130,7 @@ func run(harness) -> void:
 		and _text("StrengthRange") == "%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH]
 		and close_bar != null and close_bar.low == CLOSE_STRENGTH_LOW and close_bar.high == CLOSE_STRENGTH_HIGH
 		and close_bar.mine == StoryFx.CAMP_STRENGTH and close_bar.mine_label == "%s %d" % [camp["name"], StoryFx.CAMP_STRENGTH]
-		and close_bar.tooltip_text.contains("blue")
+		and close_bar.tooltip_text.containsn("blue")
 		and _text("SoldiersLine") == "%d–%d soldiers · mostly spears, some bows" % [CLOSE_LOW, CLOSE_HIGH]
 		and _text("Word") == "Worn" and _node("Gauge").lit == 6
 		and _texts("Text", "Chips") == ["%d wounded" % CLOSE_WOUNDED, "Tired"]
