@@ -258,9 +258,10 @@ const NOTICE_NO_SERVER := "Unable to connect to the server. Please try restartin
 ## a selected nav row, in the other state colour: a notice must read as a condition, never as a
 ## control the player could press.
 const NOTICE_WASH_ALPHA := 0.14
-## How solid the landing screen's pane card sits over the title painting: just under opaque, so the
-## painting's light shows faintly through while text and controls keep full contrast.
-const LANDING_PANE_ALPHA := 0.86
+## How solid the landing screen's pane card sits over the title painting. Between the menu rail
+## (no card, only LandingScreen's veil at 0.35-0.88) and an opaque card, so the painting shows
+## through while the pane still reads as a surface.
+const LANDING_PANE_ALPHA := 0.65
 
 # ---- layout constants (named; no bare literals) ----
 const LANDING_PAD_X := 72.0
