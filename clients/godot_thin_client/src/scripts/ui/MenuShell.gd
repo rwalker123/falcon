@@ -258,6 +258,9 @@ const NOTICE_NO_SERVER := "Unable to connect to the server. Please try restartin
 ## a selected nav row, in the other state colour: a notice must read as a condition, never as a
 ## control the player could press.
 const NOTICE_WASH_ALPHA := 0.14
+## How solid the landing screen's pane card sits over the title painting: just under opaque, so the
+## painting's light shows faintly through while text and controls keep full contrast.
+const LANDING_PANE_ALPHA := 0.86
 
 # ---- layout constants (named; no bare literals) ----
 const LANDING_PAD_X := 72.0
@@ -2679,7 +2682,7 @@ func _preset_for(pid: String) -> Dictionary:
 # ---- styleboxes -------------------------------------------------------------
 func _card_stylebox() -> StyleBoxFlat:
 	var sb := HudStyle.card_stylebox()
-	sb.bg_color = HudStyle.PANEL
+	sb.bg_color = Color(HudStyle.PANEL, LANDING_PANE_ALPHA)
 	return sb
 
 
