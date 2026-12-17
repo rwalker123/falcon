@@ -84,8 +84,9 @@ func _build() -> void:
 		return
 	_built = true
 
-	# Card chrome: dark translucent surface, hairline border, rounded corners.
-	add_theme_stylebox_override("panel", HudStyle.card_stylebox())
+	# Card chrome: dark translucent surface, hairline border, rounded corners. A PanelCard sits over
+	# the map, so it wears the map-overlay opacity rather than the generic card's.
+	add_theme_stylebox_override("panel", HudStyle.overlay_card_stylebox())
 
 	# Adopt the authored CardContent node if present, otherwise create an empty
 	# one as the card's sole child. Either way the content container stays put —

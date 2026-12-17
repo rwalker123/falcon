@@ -711,7 +711,8 @@ neither is contributed to them** — the perpendicular one here, the bar's own a
   (a `PanelContainer`, `STOP` by default) and passes even with the root and card set to `IGNORE`.
 - **It must be opaque.** Reserved chrome sits on the HUD's own background; an overlay sits on
   terrain, which can be snow or desert. The card fills with `HudStyle.PANEL_SOLID` (alpha 1.0), not
-  the translucent `PANEL` every docked card uses. `event_dock_over_bright_terrain` is the frame that
+  the translucent overlay fill (`HudStyle.overlay_card_stylebox()`, `OVERLAY_PANEL_OPACITY`) the
+  docked map cards use. `event_dock_over_bright_terrain` is the frame that
   holds that to account.
 - **It must say how deep it is drawn** — `occupancy_changed(edge, extent)` and `occupied_extent()`.
   A container draws a docked panel underneath the bar for free; a FREE-FLOATING card places itself by
