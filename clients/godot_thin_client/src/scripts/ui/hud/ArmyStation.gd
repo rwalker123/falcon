@@ -54,6 +54,51 @@ static func where_of(units: Array, id: int, bands: Dictionary) -> Dictionary:
 		return {"text": HudArmyVocab.WHERE_AT_FORMAT % band_label(bands, dests[0]), "walking": false, "dests": dests}
 	return {"text": HudArmyVocab.WHERE_BANDS_FORMAT % dests.size(), "walking": false, "dests": dests}
 
+## The bands the leaves under `id` end at (a walking leaf counts at its destination), in leaf order.
+static func destinations(units: Array, id: int) -> Array:
+	var dests: Array = []
+	for leaf in leaves(units, id):
+		var dest := destination(leaf)
+		if not dests.has(dest):
+			dests.append(dest)
+	return dests
+
+## `{kind, tip}`, the one small mark after a box's name (issue #987 follow-up): `KIND_WALKING` while any leaf under it walks
+## (`Walking to <band> · <turns>`, the server's `walk_turns_left`), else `KIND_STATION` when it stands somewhere other than
+## its parent does (`Stationed at <band>` / `Stationed at <n> bands`), else `KIND_NONE`. A unit with no parent (the root) has
+## no place to differ from. No place name is drawn on the box; the tip carries it.
+const KIND_NONE := ""
+const KIND_STATION := "station"
+const KIND_WALKING := "walking"
+
+static func mark_of(units: Array, id: int, bands: Dictionary) -> Dictionary:
+	var under := leaves(units, id)
+	if under.is_empty():
+		return {"kind": KIND_NONE, "tip": ""}
+	var walking := under.filter(func(leaf: Dictionary) -> bool: return is_walking(leaf))
+	var dests := destinations(units, id)
+	if not walking.is_empty():
+		if dests.size() == 1 or walking.size() == 1:
+			var turns := 0
+			for leaf in walking:
+				turns = maxi(turns, int((leaf as Dictionary).get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))
+			return {"kind": KIND_WALKING, "tip": HudArmyVocab.STATION_WALKING_SHORT_FORMAT % [
+				band_label(bands, destination(walking[0])), turns_text(turns)]}
+		return {"kind": KIND_WALKING, "tip": HudArmyVocab.STATION_WALK_MANY_FORMAT % units_text(walking.size())}
+	var by_id := ArmyTree.index(units)
+	var parent_id := int((by_id.get(id, {}) as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
+	if not by_id.has(parent_id):
+		return {"kind": KIND_NONE, "tip": ""}
+	var parent_dests := destinations(units, parent_id)
+	var same := parent_dests.size() == dests.size()
+	for dest in dests:
+		same = same and parent_dests.has(dest)
+	if same:
+		return {"kind": KIND_NONE, "tip": ""}
+	var tip := HudArmyVocab.MARK_STATIONED_AT_FORMAT % band_label(bands, int(dests[0])) if dests.size() == 1 \
+		else HudArmyVocab.MARK_STATIONED_BANDS_FORMAT % dests.size()
+	return {"kind": KIND_STATION, "tip": tip}
+
 ## The detail row's value: the single band, or `<n> bands`.
 static func detail_where(units: Array, id: int, bands: Dictionary) -> String:
 	var where := where_of(units, id, bands)

@@ -181,7 +181,7 @@ func _rebuild(units: Array, selected: int) -> void:
 		var unit: Dictionary = by_id[id]
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
 			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
-			ArmyStation.where_of(units, id, _model.get("bands", {})), _badge(units, id, ctx),
+			ArmyStation.mark_of(units, id, _model.get("bands", {})), _badge(units, id, ctx),
 			_send_look(units, id, ctx))
 		box.position = rect.position
 		_canvas.add_child(box)
@@ -398,6 +398,9 @@ func _get_tooltip(at_position: Vector2) -> String:
 			var tip := ArmyBox.tooltip(by_id.get(int(hit["id"]), {}), int(_model.get("turn", 0)))
 			var ctx := _send_ctx()
 			var units: Array = _model.get("units", [])
+			var place := String(ArmyStation.mark_of(units, int(hit["id"]), _model.get("bands", {})).get("tip", ""))
+			if place != "":
+				tip += "\n" + place
 			var badge := _badge(units, int(hit["id"]), ctx)
 			if bool(badge.get("show", false)):
 				tip += "\n" + String(badge["tip"])

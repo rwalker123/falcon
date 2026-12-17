@@ -114,16 +114,23 @@ func _view(oob) -> void:
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
 	var walker := view.find_child("Unit_%d" % SQUAD_FIVE, true, false)
-	h._assert_hud("stations: a walking Squad's box reads `→ Duskmere` in amber (got '%s')" % _label_in(walker, "Where"),
-		_label_in(walker, "Where") == "→ Duskmere")
-	var where := walker.find_child("Where", true, false) as Label
-	h._assert_hud("stations: …and in the warning ink", where.get_theme_color("font_color") == HudStyle.WARN)
-	h._assert_hud("stations: a Squad that stands reads `at Rushford`",
-		_label_in(view.find_child("Unit_%d" % SQUAD_ONE, true, false), "Where") == "at Rushford")
-	h._assert_hud("stations: a container whose units stand at two bands reads `2 bands`",
-		_label_in(view.find_child("Unit_%d" % PLATOON_ONE, true, false), "Where") == "2 bands")
-	h._assert_hud("stations: a container whose units end at one band reads `at Duskmere`",
-		_label_in(view.find_child("Unit_%d" % PLATOON_TWO, true, false), "Where") == "at Duskmere")
+	var walk_mark := walker.find_child(HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) as Label
+	h._assert_hud("stations: a walking Squad's name is followed by an amber arrow, `Walking to Duskmere · 1 turn` (got '%s')"
+		% (walk_mark.tooltip_text if walk_mark != null else "none"),
+		walk_mark != null and walk_mark.tooltip_text == "Walking to Duskmere · 1 turn"
+		and walk_mark.get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("stations: no box carries a place name any more",
+		view.find_child("Where", true, false) == null)
+	var millstone := view.find_child("Unit_%d" % SQUAD_THREE, true, false).find_child(
+		HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) as TextureRect
+	h._assert_hud("stations: a Squad stationed away from its Platoon's other Squads gets the anchor, `Stationed at Millstone`",
+		millstone != null and millstone.tooltip_text == "Stationed at Millstone" and millstone.modulate == HudStyle.INK_DIM)
+	h._assert_hud("stations: a Squad at the same place as its parent shows no mark",
+		view.find_child("Unit_%d" % SQUAD_FOUR, true, false).find_child(HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) == null)
+	var spread := view.find_child("Unit_%d" % PLATOON_ONE, true, false).find_child(
+		HudArmyVocab.BOX_PLACE_MARK_NAME, true, false) as TextureRect
+	h._assert_hud("stations: a Platoon not where its Guard is carries `Stationed at 2 bands`",
+		spread != null and spread.tooltip_text == "Stationed at 2 bands")
 	var figure := view.find_child("FigureValue_walking", true, false) as Label
 	h._assert_hud("stations: the top bar counts the units walking to a new station, amber (got '%s')" % (figure.text if figure != null else "none"),
 		figure != null and figure.text == "1" and figure.get_theme_color("font_color") == HudStyle.WARN
@@ -403,12 +410,18 @@ func _help_mode(oob) -> void:
 	(view.find_child(HudArmyVocab.SEND_LEAVE_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()
+	# The help fixture stands units elsewhere (a place mark is drawn from where a unit stands against its parent), so the
+	# normal-open node set is compared against the normal fixture again.
+	h._hud.update_army(_units())
+	await h._settle()
+	view = oob.view_node()
 	h._assert_hud("help mode: ✕ leaves it, clears the picks; the view stays open with no send node and the normal node set",
 		oob.help().is_empty() and oob.send_picks().is_empty() and oob.is_open() and _help_nodes(view) == 0
 		and _node_names(view) == normal_all and _node_names(view.detail()) == normal_detail)
 	await h._save("oob_after_help")
 	oob.open_help(request)
 	oob.close()
+	h._hud.update_army(_units())
 	oob.open_view(PLATOON_ONE)
 	await h._settle()
 	view = oob.view_node()

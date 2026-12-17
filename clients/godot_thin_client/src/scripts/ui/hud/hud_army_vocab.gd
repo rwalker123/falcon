@@ -372,7 +372,13 @@ const NO_STATION_PICK := -1
 const WHERE_AT_FORMAT := "at %s"
 const WHERE_WALKING_FORMAT := "→ %s"
 const WHERE_BANDS_FORMAT := "%d bands"
-const WHERE_NAME := "Where"
+## The small mark after a box's name when the unit is not where its parent is (`ArmyStation.mark_of`): its tooltip, node name,
+## the amber walking glyph, and its side (the name's line height).
+const MARK_STATIONED_AT_FORMAT := "Stationed at %s"
+const MARK_STATIONED_BANDS_FORMAT := "Stationed at %d bands"
+const BOX_PLACE_MARK_NAME := "PlaceMark"
+const BOX_WALK_GLYPH := "→"
+const BOX_PLACE_MARK_SIZE := 14.0
 ## The detail column's row and its button.
 const STATION_ROW_NAME := "StationRow"
 const STATION_AT_NAME := "StationAt"

@@ -4,17 +4,17 @@ extends RefCounted
 ## **ONE UNIT'S BOX ON THE ORG CHART** (`docs/plan_battles.md`, "The panel"): all-`static`, a fixed size from the vocab.
 ## Line 1 is the unit's symbol with its level mark, its name (ellipsis) and a small leader disc (the portrait, or a
 ## dashed ring with no leader); line 2 is `N soldiers`, a READY dot when anything in it is marching and an amber ⚠ when
-## anything in it has a problem, then (right-aligned) where it stands: `at <band>`, amber `→ <band>` while it walks,
-## `<n> bands` for a container spread over several (`ArmyStation.where_of`). A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
+## anything in it has a problem. No place name is drawn: a unit NOT where its parent is gets one small mark right after its name
+## (the station anchor, or an amber → while it walks; `ArmyStation.mark_of`), its tooltip saying where. A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
 ## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
 
 ## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it; `where` is
-## `ArmyStation.where_of`'s answer (`{text, walking}`). `help_badge` is the arrival chip of a send mode (`ArmySendPick.badge_of`).
+## `ArmyStation.mark_of`'s answer (`{kind, tip}`). `help_badge` is the arrival chip of a send mode (`ArmySendPick.badge_of`).
 ## `send` is `{}` outside a send mode, else `{tick, dim, color}`: `tick` is `ArmySendPick.ALL` / `SOME` / `NONE` or "" (a box
 ## that cannot be ticked draws no square), `dim` fades the contents of a box that cannot go, and `color` is the mode's ink
 ## for the square and the outline of a ticked box.
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
-		current_turn: int, where: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {}) -> PanelContainer:
+		current_turn: int, place_mark: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {}) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var mustering := MusterBook.status_text(unit)
 	var box := PanelContainer.new()
@@ -64,6 +64,9 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	name_label.add_theme_font_size_override("font_size", HudArmyVocab.BOX_NAME_FONT_SIZE)
 	name_label.add_theme_color_override("font_color", HudStyle.INK)
 	head.add_child(name_label)
+	var place := _place_mark(place_mark)
+	if place != null:
+		head.add_child(place)
 	var disc := InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.BOX_DISC_SIZE, true)
 	disc.name = "Portrait"
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,18 +99,6 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 		warn.add_theme_font_size_override("font_size", HudArmyVocab.BOX_SOLDIERS_FONT_SIZE)
 		warn.add_theme_color_override("font_color", HudStyle.WARN)
 		line.add_child(warn)
-	if String(where.get("text", "")) != "":
-		var at := Label.new()
-		at.name = HudArmyVocab.WHERE_NAME
-		at.text = String(where["text"])
-		at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		at.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		at.clip_text = true
-		at.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		at.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		at.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
-		at.add_theme_color_override("font_color", HudStyle.WARN if bool(where.get("walking", false)) else HudStyle.INK_DIM)
-		line.add_child(at)
 	if bool(help_badge.get("show", false)):
 		line.add_child(_help_badge(help_badge))
 	column.add_child(line)
@@ -168,6 +159,35 @@ static func _help_badge(badge: Dictionary) -> Control:
 	return chip
 
 ## The tooltip on a box: `name · size · led by <leader>` or `… · no leader`.
+## The small mark after the name: the station anchor (dim) or the amber walking arrow, `null` when the unit is where its parent is.
+static func _place_mark(model: Dictionary) -> Control:
+	var kind := String(model.get("kind", ArmyStation.KIND_NONE))
+	if kind == ArmyStation.KIND_NONE:
+		return null
+	var size := Vector2(HudArmyVocab.BOX_PLACE_MARK_SIZE, HudArmyVocab.BOX_PLACE_MARK_SIZE)
+	var mark: Control
+	if kind == ArmyStation.KIND_WALKING:
+		var arrow := Label.new()
+		arrow.text = HudArmyVocab.BOX_WALK_GLYPH
+		arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		arrow.add_theme_font_size_override("font_size", HudArmyVocab.BOX_NAME_FONT_SIZE)
+		arrow.add_theme_color_override("font_color", HudStyle.WARN)
+		mark = arrow
+	else:
+		var anchor := TextureRect.new()
+		anchor.texture = HudSprites.for_mark(HudArmyVocab.MARK_STATION)
+		anchor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		anchor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		anchor.modulate = HudStyle.INK_DIM
+		mark = anchor
+	mark.name = HudArmyVocab.BOX_PLACE_MARK_NAME
+	mark.custom_minimum_size = size
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.tooltip_text = String(model.get("tip", ""))
+	mark.set_meta("kind", kind)
+	return mark
+
 static func tooltip(unit: Dictionary, current_turn: int) -> String:
 	var line := _tooltip_head(unit)
 	if HudArmyVocab.shows_troops(unit):
