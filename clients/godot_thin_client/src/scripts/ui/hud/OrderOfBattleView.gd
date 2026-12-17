@@ -38,6 +38,17 @@ signal send_toggled(unit_id: int)
 signal send_confirmed
 signal send_cleared
 signal send_left
+## MUSTER POINTS: the top bar's button, the send picker's answer (a point id, `NO_POINT` or `PICK_NEW`) and the manager list's intents.
+signal muster_toggled
+signal muster_picked(point_id: int)
+signal muster_default_requested(point_id: int)
+signal muster_rename_started(point_id: int)
+signal muster_rename_saved(point_id: int, point_name: String)
+signal muster_draft_edited(text: String)
+signal muster_remove_requested(point_id: int)
+signal muster_new_requested
+signal muster_add_saved(point_name: String)
+signal muster_add_cancelled
 
 var _chart: ArmyChart = null
 var _detail_scroll: ScrollContainer = null
@@ -49,6 +60,8 @@ var _send_holder: VBoxContainer = null
 var _card_column: VBoxContainer = null
 var _margin: MarginContainer = null
 var _card: PanelContainer = null
+## The muster points list, a popover over the card under its top-bar button (absent while shut).
+var _muster_list: MusterManager = null
 
 func _ready() -> void:
 	name = HudArmyVocab.VIEW_NAME
@@ -66,6 +79,7 @@ func _ready() -> void:
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 	resized.connect(_fit_width)
+	resized.connect(_place_muster_list)
 	var card := PanelContainer.new()
 	card.name = HudArmyVocab.VIEW_CARD_NAME
 	var style := HudStyle.card_stylebox()
@@ -155,6 +169,7 @@ func top_bar() -> Control:
 func render(model: Dictionary) -> void:
 	_render_top_bar(model)
 	_render_send_bar(model)
+	_render_muster_list(model)
 	_chart.set_model(model)
 	_render_detail(model)
 
@@ -198,6 +213,9 @@ func _render_top_bar(model: Dictionary) -> void:
 	recall.disabled = away.is_empty()
 	recall.pressed.connect(func() -> void: recall_requested.emit())
 	_top_bar.add_child(recall)
+	var muster := _button(HudMusterVocab.MANAGER_BUTTON_NAME, HudMusterVocab.MANAGER_BUTTON_TEXT, "ghost", HudMusterVocab.MANAGER_BUTTON_TOOLTIP)
+	muster.pressed.connect(func() -> void: muster_toggled.emit())
+	_top_bar.add_child(muster)
 	_top_bar.add_child(_separator())
 	_top_bar.add_child(_close_button())
 
@@ -319,6 +337,9 @@ func _render_send_bar(model: Dictionary) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
+	# THE MUSTER PICKER is attack mode's and the March chooser's; help mode, which sends to a camp already held, carries none.
+	if attack:
+		row.add_child(MusterManager.picker(model.get("muster", {}), func(id: int) -> void: muster_picked.emit(id)))
 	if int(bar["picked"]) > 0:
 		var clear := _button(HudArmyVocab.SEND_CLEAR_NAME, HudArmyVocab.SEND_CLEAR_TEXT, "ghost", HudArmyVocab.SEND_CLEAR_TOOLTIP)
 		clear.pressed.connect(func() -> void: send_cleared.emit())
@@ -447,6 +468,7 @@ func _render_detail(model: Dictionary) -> void:
 	_detail.chooser_food_edited.connect(func(text: String) -> void: chooser_food_edited.emit(text))
 	_detail.chooser_confirmed.connect(func() -> void: chooser_confirmed.emit())
 	_detail.chooser_cancelled.connect(func() -> void: chooser_cancelled.emit())
+	_detail.muster_picked.connect(func(id: int) -> void: muster_picked.emit(id))
 	_detail.station_requested.connect(func() -> void: station_requested.emit())
 	_detail.station_band_picked.connect(func(band_id: int) -> void: station_band_picked.emit(band_id))
 	var detail_model := model.duplicate()
@@ -454,3 +476,44 @@ func _render_detail(model: Dictionary) -> void:
 	_detail_host.add_child(_detail)
 	_detail.build(detail_model)
 	_detail_scroll.set_deferred("scroll_vertical", scroll_at)
+
+# ---- the muster points list -----------------------------------------------------------------------------------------
+
+## The manager popover: built only while it is open, right-aligned under the top bar's `Muster points` button.
+func _render_muster_list(model: Dictionary) -> void:
+	if _muster_list != null:
+		remove_child(_muster_list)
+		_muster_list.queue_free()
+		_muster_list = null
+	var muster: Dictionary = model.get("muster", {})
+	if not bool(muster.get("open", false)):
+		return
+	_muster_list = MusterManager.new()
+	_muster_list.build(muster)
+	_muster_list.default_requested.connect(func(id: int) -> void: muster_default_requested.emit(id))
+	_muster_list.rename_started.connect(func(id: int) -> void: muster_rename_started.emit(id))
+	_muster_list.rename_saved.connect(func(id: int, text: String) -> void: muster_rename_saved.emit(id, text))
+	_muster_list.draft_edited.connect(func(text: String) -> void: muster_draft_edited.emit(text))
+	_muster_list.remove_requested.connect(func(id: int) -> void: muster_remove_requested.emit(id))
+	_muster_list.new_requested.connect(func() -> void: muster_new_requested.emit())
+	_muster_list.add_saved.connect(func(text: String) -> void: muster_add_saved.emit(text))
+	_muster_list.add_cancelled.connect(func() -> void: muster_add_cancelled.emit())
+	add_child(_muster_list)
+	_place_muster_list()
+
+## Right edge on the card's inner right edge, top just under the top bar.
+func _place_muster_list() -> void:
+	if _muster_list == null:
+		return
+	var side := _margin.get_theme_constant("margin_left")
+	var left := size.x - float(side) - HudArmyVocab.VIEW_TOPBAR_PADDING_H - HudMusterVocab.MANAGER_WIDTH
+	var top := float(HudArmyVocab.VIEW_MARGIN) + _top_holder.get_combined_minimum_size().y + HudMusterVocab.MANAGER_GAP
+	_muster_list.position = Vector2(left, top)
+
+## The keyboard goes to the list's name field after a build (a rebuild loses it).
+func focus_muster_field() -> void:
+	if _muster_list != null:
+		_muster_list.focus_field()
+
+func muster_list() -> MusterManager:
+	return _muster_list

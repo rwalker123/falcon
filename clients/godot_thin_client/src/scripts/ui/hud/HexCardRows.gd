@@ -60,6 +60,8 @@ static func _tags(info: Dictionary, work_rows: Array) -> Array:
 		tags.append(_tag(V.TAG_RIVER, null, "", HudStyle.SIGNAL))
 	if String(info.get("visibility_state", "")) == "discovered":
 		tags.append(_tag(V.TAG_LAST_SEEN, null, "", HudStyle.INK_FAINT))
+	for point_name in info.get("muster_names", []):
+		tags.append(_tag(HudMusterVocab.TAG_FORMAT % String(point_name), null, "", HudStyle.INK))
 	var seen_bands := {}
 	for row in work_rows:
 		var band_name := String(row.get(WorkOverlayModel.ROW_BAND_NAME, ""))

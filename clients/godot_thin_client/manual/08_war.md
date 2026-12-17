@@ -96,6 +96,7 @@ A unit given no order raids after a few turns.
 - **See their army ›** on the warning and the *At the gates* card opens the same card as clicking the army's hex.
 - A unit sent at an army reads *Chasing the …* and fights it on contact. If the army is attacking one of your camps, the unit joins the defence.
 - **March on…** lists sighted armies beside bands.
+- **Muster points.** Units sent from different places reach an army on different turns, and the first to arrive fights alone. A **muster point** gathers them first. In the order of battle press **Muster points** to name a hex: **+ New on the map**, click the hex, type a name and press Enter. A star marks the **default**, and you can rename or delete any point. When you attack, or march on, pick a point from **Muster** beside the send button (it starts on your default, or **None**); the line then reads *All at Ford in 4 turns*. Each unit marches to the point and waits, *Mustering · 2 of 3 in*, and when the last arrives they set off together. If the army slipped out of sight while they gathered, they head for where it was last reported and take up the chase when they see it again. A point shows on the map as an outline inside its hex while the order of battle is open or units are on their way to one.
 
 ## Armies on the map
 

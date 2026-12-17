@@ -27,6 +27,7 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 |---|---|
 | R | Event dock |
 | B | Order of battle (full screen; Esc closes it) |
+| Muster points (button in the order of battle) | Name, star, rename and delete muster points; Esc closes the list |
 | V | Victory standings |
 | ` | Workbench (see **Modding**) |
 | I | Inspector (a developer panel) |

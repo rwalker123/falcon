@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE PICK SET HOLDS LEAVES** (the soldier-holding level-0 units), never containers: a ticked parent is its eligible
 ## leaves ticked, and a parent's mark is derived (`state_of`), so the set is what is sent and nothing else.
 ##
-## `ctx` is the mode's context, `context_of`'s answer: `{mode, enemy, attack_walks, picks}` for attack,
+## `ctx` is the mode's context, `context_of`'s answer: `{mode, enemy, attack_walks, picks, muster}` for attack (`muster` is `MusterController.model`),
 ## `{mode, band, army_turns, bands, station_walks, camp, picks}` for help, `{}` outside a send mode.
 
 const ALL := "all"
@@ -20,7 +20,8 @@ static func context_of(model: Dictionary) -> Dictionary:
 	var attack: Dictionary = model.get("attack", {})
 	if not attack.is_empty():
 		return {"mode": HudArmyVocab.MODE_ATTACK, "enemy": int(attack.get("enemy", 0)),
-			"attack_walks": model.get("attack_walks", []), "picks": model.get("send_picks", {})}
+			"attack_walks": model.get("attack_walks", []), "picks": model.get("send_picks", {}),
+			"muster": model.get("muster", {})}
 	var help: Dictionary = model.get("help", {})
 	if not help.is_empty():
 		return {"mode": HudArmyVocab.MODE_HELP, "band": int(help.get(HudArmyVocab.HELP_BAND_KEY, 0)),
@@ -153,6 +154,10 @@ static func bar_of(units: Array, ctx: Dictionary) -> Dictionary:
 			out["arrival_tip"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["arrival_before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
 				% [String(ctx.get("camp", "")), ArmyStation.turns_text(int(arrivals["max"]))]
 		return out
+	var gathered := _muster_arrival(ctx)
+	if gathered != "":
+		out["arrival"] = gathered
+		return out
 	var low := -1
 	var high := -1
 	var first_name := ""
@@ -173,3 +178,15 @@ static func bar_of(units: Array, ctx: Dictionary) -> Dictionary:
 	out["arrival_warn"] = true
 	out["arrival_tip"] = HudArmyVocab.SEND_ARRIVE_STAGGER_TOOLTIP_FORMAT % first_name
 	return out
+
+## **WITH A MUSTER POINT CHOSEN** the bar says when they will all stand there, `All at <point> in N turns` (N = the slowest ticked
+## unit's walk), in place of the stagger warning: mustering removes the stagger. "" with None, or when no ticked unit has a walk
+## to it, which leaves the ordinary line.
+static func _muster_arrival(ctx: Dictionary) -> String:
+	var muster: Dictionary = ctx.get("muster", {})
+	var point := MusterBook.point_of(muster.get("points", []), int(muster.get("choice", HudMusterVocab.NO_POINT)))
+	if point.is_empty():
+		return ""
+	var turns := MusterBook.all_there_turns(muster.get("walks", []), (ctx.get("picks", {}) as Dictionary).keys(),
+		int(point.get(HudMusterVocab.POINT_ID_KEY, HudMusterVocab.NO_POINT)))
+	return MusterBook.arrival_text(String(point.get(HudMusterVocab.POINT_NAME_KEY, "")), turns)

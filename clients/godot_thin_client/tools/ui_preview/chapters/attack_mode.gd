@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`. Help mode's multi-select is
 ## asserted in `guard_stations.gd`, beside its fixtures.
 
-const EXPECTED_CHECKPOINTS := 24
+const EXPECTED_CHECKPOINTS := 52
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -30,6 +30,14 @@ const ENEMY_FACTION := 2
 ## The server's estimate (turns) for each unit to reach the Spears.
 const WALKS := {SQUAD_ONE: 2, SQUAD_TWO: 2, SQUAD_THREE: 3, SQUAD_FOUR: 1, SQUAD_FIVE: 2}
 const FIGHT_UNIT := 7
+## Muster points: the starred Ford and the plain Ridge, and the turns each ticked unit takes to reach each.
+const RIDGE := 1
+const FORD := 2
+const RIDGE_TILE := Vector2i(12, 8)
+const FORD_TILE := Vector2i(10, 7)
+const MUSTER_WALKS := {RIDGE: {SQUAD_ONE: 1, SQUAD_TWO: 2, SQUAD_THREE: 2, SQUAD_FOUR: 1, SQUAD_FIVE: 3},
+	FORD: {SQUAD_ONE: 2, SQUAD_TWO: 3, SQUAD_THREE: 4, SQUAD_FOUR: 1, SQUAD_FIVE: 2}}
+const NEW_TILE := Vector2i(5, 6)
 
 var h
 var sent: Array = []
@@ -99,7 +107,11 @@ func run(harness) -> void:
 	await _empty_and_send(oob)
 	await _no_bleed(oob)
 	await _ends(oob)
+	await _muster_picker(oob)
+	await _muster_manager(oob)
 	oob.close()
+	h._hud.update_muster_points([])
+	h._hud.update_muster_walks([])
 	h._hud.update_army([])
 	h._hud.update_sighted_armies([])
 	h._hud.update_attack_walks([])
@@ -233,3 +245,194 @@ func _ends(oob) -> void:
 	await h._settle()
 	h._assert_hud("attack: closing the view ends the mode; a normal open carries no send node",
 		oob.attack().is_empty() and oob.send_picks().is_empty() and _tick_count(oob.view_node()) == 0)
+
+# ---- muster points (#987) ------------------------------------------------------------------------------------------
+
+func _points() -> Array:
+	return [{"id": RIDGE, "name": "Ridge", "x": RIDGE_TILE.x, "y": RIDGE_TILE.y, "is_default": false},
+		{"id": FORD, "name": "Ford", "x": FORD_TILE.x, "y": FORD_TILE.y, "is_default": true}]
+
+func _muster_walks() -> Array:
+	var rows: Array = []
+	for point in MUSTER_WALKS:
+		for unit in MUSTER_WALKS[point]:
+			rows.append({"unit": unit, "point": point, "turns": MUSTER_WALKS[point][unit]})
+	return rows
+
+func _picker(view: Node) -> OptionButton:
+	return view.find_child(HudMusterVocab.PICKER_NAME, true, false) as OptionButton
+
+func _pick_item(view: Node, text: String) -> void:
+	var drop := _picker(view)
+	for index in range(drop.item_count):
+		if drop.get_item_text(index) == text:
+			drop.select(index)
+			drop.item_selected.emit(index)
+			return
+
+func _arrival(view: Node) -> Label:
+	return view.find_child(HudArmyVocab.SEND_ARRIVAL_NAME, true, false) as Label
+
+## The send bar's picker: preselected on the default, the arrival line, the order token, no stagger warning.
+func _muster_picker(oob) -> void:
+	h._hud.update_muster_points(_points())
+	h._hud.update_muster_walks(_muster_walks())
+	h._hud.show_attack_mode(ENEMY, SQUAD_ONE, 0)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	var drop := _picker(view)
+	h._assert_hud("muster: attack mode opens with the picker on the default point (got '%s')" % [drop.get_item_text(drop.selected) if drop != null else "none"],
+		drop != null and drop.get_item_text(drop.selected) == "Ford" and oob.muster().choice() == FORD
+		and drop.item_count == 4 and drop.get_item_text(3) == HudMusterVocab.ADD_BUTTON_TEXT)
+	_press(view, PLATOON_ONE)
+	await h._settle()
+	view = oob.view_node()
+	var line := _arrival(view)
+	h._assert_hud("muster: a chosen point says when all will be there, in place of the stagger warning (got '%s')" % [line.text],
+		line.text == "All at Ford in 4 turns" and line.get_theme_color("font_color") != HudStyle.WARN and line.tooltip_text == ""
+		and oob.send_picks().size() == 3)
+	view.chart().fit()
+	await h._settle()
+	await h._save("oob_attack_muster_picker")
+	_pick_item(view, "Ridge")
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("muster: picking another point changes the time and leaves the ticks alone (got '%s')" % [_arrival(view).text],
+		_arrival(view).text == "All at Ridge in 2 turns" and oob.send_picks().size() == 3)
+	_pick_item(view, HudMusterVocab.PICKER_NONE_TEXT)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("muster: None brings back the ordinary arrival line and its warning (got '%s')" % [_arrival(view).text],
+		_arrival(view).text == "⚠ Arrive over 2–3 turns" and oob.muster().choice() == HudMusterVocab.NO_POINT)
+	_pick_item(view, "Ridge")
+	await h._settle()
+	sent.clear()
+	_go(oob.view_node()).pressed.emit()
+	await h._settle()
+	h._assert_hud("muster: every order carries the chosen hex (%s)" % [_lines()],
+		_lines() == ["unit_attack 0 %d %d muster=12,8" % [SQUAD_ONE, ENEMY], "unit_attack 0 %d %d muster=12,8" % [SQUAD_TWO, ENEMY],
+			"unit_attack 0 %d %d muster=12,8" % [SQUAD_THREE, ENEMY]])
+	# A mode opened with no default starts on None.
+	h._hud.update_muster_points([{"id": RIDGE, "name": "Ridge", "x": RIDGE_TILE.x, "y": RIDGE_TILE.y, "is_default": false}])
+	h._hud.show_attack_mode(ENEMY, SQUAD_ONE, 0)
+	await h._settle()
+	drop = _picker(oob.view_node())
+	h._assert_hud("muster: with no default the picker starts on None", drop.get_item_text(drop.selected) == "None" and oob.muster().choice() == -1)
+	h._hud.update_muster_points(_points())
+	await _muster_chooser(oob)
+	await _muster_status(oob)
+	oob.leave_send()
+
+## The March on... chooser carries the picker (and the arrival under it); help mode, the recall chooser and a plain open do not.
+func _muster_chooser(oob) -> void:
+	oob.leave_send()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("muster no bleed: a plain open of the view carries no picker", _picker(view) == null)
+	oob.open_help({HudArmyVocab.HELP_BAND_KEY: 7, HudArmyVocab.HELP_CAMP_KEY: "Rushford", HudArmyVocab.HELP_ARMY_KEY: "x",
+		HudArmyVocab.HELP_TURNS_KEY: 3})
+	await h._settle()
+	h._assert_hud("muster no bleed: help mode carries no picker", _picker(oob.view_node()) == null and not oob.help().is_empty())
+	oob.leave_send()
+	(oob.view_node().find_child("Recall", true, false) as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("muster no bleed: the recall chooser carries no picker", _picker(oob.view_node()) == null and not oob.chooser().is_empty())
+	oob.escape()
+	(oob.view_node().find_child("March", true, false) as Button).pressed.emit()
+	await h._settle()
+	view = oob.view_node()
+	var drop := _picker(view)
+	h._assert_hud("muster: the March on... chooser carries the picker, on the default point",
+		drop != null and drop.get_item_text(drop.selected) == "Ford" and not oob.chooser().is_empty())
+	var line := view.find_child(HudMusterVocab.ARRIVE_LINE_NAME, true, false) as Label
+	h._assert_hud("muster: the chooser says when the ticked Squads are all there (got '%s')" % [line.text if line != null else ""],
+		line != null and line.text.begins_with("All at Ford in "))
+	view.chart().fit()
+	await h._settle()
+	await h._save("oob_march_muster_picker")
+	oob.escape()
+	await h._settle()
+
+## A unit gathering at its hex reads `Mustering · 2 of 3 in` on its box and in the detail column.
+func _muster_status(oob) -> void:
+	var units := _units()
+	var gathering: Dictionary = units[4]
+	gathering["status"] = "mustering"
+	gathering["has_muster"] = true
+	gathering["muster_x"] = FORD_TILE.x
+	gathering["muster_y"] = FORD_TILE.y
+	gathering["muster_in"] = 2
+	gathering["muster_of"] = 3
+	h._hud.update_army(units)
+	oob.select_unit(SQUAD_ONE)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	var box := view.find_child("Unit_%d" % SQUAD_ONE, true, false)
+	var where := box.find_child(HudMusterVocab.BOX_LINE_NAME, true, false) as Label
+	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	h._assert_hud("muster: a gathering unit's box says how many are in (got '%s')" % [where.text if where != null else ""],
+		where != null and where.text == "Mustering · 2 of 3 in")
+	h._assert_hud("muster: its status line says the same (got '%s')" % [status.text if status != null else ""],
+		status != null and status.text.begins_with("Mustering · 2 of 3 in"))
+	view.chart().fit()
+	await h._settle()
+	await h._save("oob_muster_status")
+	h._hud.update_army(_units())
+	await h._settle()
+
+## The manager list: the star, the name, rename, delete and a new point from the map.
+func _muster_manager(oob) -> void:
+	oob.open_view()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("muster manager: the list is shut until the button is pressed", view.muster_list() == null)
+	(view.find_child(HudMusterVocab.MANAGER_BUTTON_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	view = oob.view_node()
+	var list: Control = view.muster_list()
+	h._assert_hud("muster manager: one row per point and a `+ New on the map` row",
+		list != null and list.find_child(HudMusterVocab.MANAGER_ROW_NAME_FORMAT % RIDGE, true, false) != null
+		and list.find_child(HudMusterVocab.MANAGER_ROW_NAME_FORMAT % FORD, true, false) != null
+		and (list.find_child(HudMusterVocab.ADD_BUTTON_NAME, true, false) as Button).text == "+ New on the map")
+	var ford_row := list.find_child(HudMusterVocab.MANAGER_ROW_NAME_FORMAT % FORD, true, false)
+	var ridge_row := list.find_child(HudMusterVocab.MANAGER_ROW_NAME_FORMAT % RIDGE, true, false)
+	h._assert_hud("muster manager: the default's star is filled, the other hollow",
+		(ford_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).text == HudMusterVocab.STAR_ON_TEXT
+		and (ridge_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).text == HudMusterVocab.STAR_OFF_TEXT)
+	await h._save("oob_muster_manager")
+	sent.clear()
+	(ridge_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).pressed.emit()
+	(ford_row.find_child(HudMusterVocab.STAR_NAME, true, false) as Button).pressed.emit()
+	(ridge_row.find_child(HudMusterVocab.REMOVE_BUTTON_NAME, true, false) as Button).pressed.emit()
+	h._assert_hud("muster manager: star, clear the star and delete send the three verbs (%s)" % [_lines()],
+		_lines() == ["muster_default 0 %d" % RIDGE, "muster_default 0 none", "muster_remove 0 %d" % RIDGE])
+	# Rename: the pencil swaps the name for a field capped at the server's length; Enter sends it.
+	(ridge_row.find_child(HudMusterVocab.RENAME_BUTTON_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	view = oob.view_node()
+	var edit := view.muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
+	h._assert_hud("muster manager: rename opens a field holding the name, capped at the server's length",
+		edit != null and edit.text == "Ridge" and edit.max_length == HudMusterVocab.NAME_MAX_CHARS)
+	sent.clear()
+	edit.text_submitted.emit("Low Ridge")
+	h._assert_hud("muster manager: Enter in the field sends muster_rename (%s)" % [_lines()], _lines() == ["muster_rename 0 %d Low Ridge" % RIDGE])
+	# A new point: the map pick commits a hex, the name field appears prefilled, Enter adds it.
+	await h._settle()
+	oob.muster()._commit_pick({TargetingController.PICK_TILE_KEY: NEW_TILE})
+	await h._settle()
+	view = oob.view_node()
+	edit = view.muster_list().find_child(HudMusterVocab.EDIT_NAME, true, false) as LineEdit
+	h._assert_hud("muster manager: a picked hex opens the name field with `Muster 1` ready (got '%s')" % [edit.text if edit != null else ""],
+		edit != null and edit.text == "Muster 1")
+	await h._save("oob_muster_manager_new")
+	sent.clear()
+	edit.text_submitted.emit("Hill camp")
+	h._assert_hud("muster manager: Enter sends muster_add with the hex (%s)" % [_lines()], _lines() == ["muster_add 0 5 6 Hill camp"])
+	# Esc puts away a rename first, then the list.
+	oob.muster().start_rename(FORD)
+	oob.escape()
+	h._assert_hud("muster manager: Esc ends a rename, then shuts the list",
+		oob.muster().model()["editing"] == -1 and oob.muster().is_manager_open())
+	oob.escape()
+	h._assert_hud("muster manager: a second Esc shuts the list and keeps the view", not oob.muster().is_manager_open() and oob.is_open())
+	await h._settle()

@@ -163,6 +163,8 @@ signal battle_order_requested(payload: Dictionary)
 signal battle_panel_closed
 ## The camp-under-attack story's map marks (reach rings, arrows, flags, battlefield marks): `Main` hands them to MapView.
 signal camp_story_map_changed(story: Dictionary)
+## The muster points' map outline model, `{points, visible}` (`MusterController.map_changed`, relayed by the order of battle).
+signal muster_map_changed(model: Dictionary)
 ## One order-of-battle command (`unit_draft` / `unit_resize` / ... / `unit_move`): `{ verb, faction, ... }`,
 ## spelled by `Main.format_unit_order`. RELAYED from `OrderOfBattleController`.
 signal unit_order_requested(payload: Dictionary)
@@ -962,6 +964,7 @@ func _ready() -> void:
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
     # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
     _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
+    _order_of_battle.muster_map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
     _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
     # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
@@ -1692,6 +1695,14 @@ func update_station_walks(list: Variant) -> void:
 ## Reached BY NAME from `Main`.
 func update_attack_walks(list: Variant) -> void:
     _order_of_battle.update_attack_walks(list)
+
+## The snapshot's `muster_points`: the viewer's own named hexes (a whole-section replace). Reached BY NAME from `Main`.
+func update_muster_points(list: Variant) -> void:
+    _order_of_battle.update_muster_points(list)
+
+## The snapshot's `muster_walks`: the turns each unit needs to reach each muster point. Reached BY NAME from `Main`.
+func update_muster_walks(list: Variant) -> void:
+    _order_of_battle.update_muster_walks(list)
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.

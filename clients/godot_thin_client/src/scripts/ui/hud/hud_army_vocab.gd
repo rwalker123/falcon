@@ -56,6 +56,8 @@ const STATUS_RETURNING := "returning"
 const STATUS_AT_GATES := "at_gates"
 ## A raised unit's first turn, spent in its own camp before it takes a step (#969). It has no heading.
 const STATUS_ASSEMBLING := "assembling"
+## A unit gathering at, or waiting on, its muster hex (`HudMusterVocab`): still out on a march, so `is_away` holds.
+const STATUS_MUSTERING := HudMusterVocab.STATUS_MUSTERING
 const ITEM_NAME_KEY := "item"
 const ITEM_REQUESTED_KEY := "requested"
 const ITEM_DEFAULT_KEY := "is_default"
@@ -187,7 +189,8 @@ const PICK_MISSION_MARCH := "march"
 const PICK_MISSION_RAID := "raid"
 const PICK_COMMAND_MARCH := "march"
 const PICK_COMMAND_RAID := "raid"
-const PICK_COMMANDS := {PICK_MISSION_MARCH: PICK_COMMAND_MARCH, PICK_MISSION_RAID: PICK_COMMAND_RAID}
+const PICK_COMMANDS := {PICK_MISSION_MARCH: PICK_COMMAND_MARCH, PICK_MISSION_RAID: PICK_COMMAND_RAID,
+	HudMusterVocab.PICK_MISSION: HudMusterVocab.PICK_COMMAND}
 ## The banner's instruction, keyed by the banner's command.
 const PICK_INSTRUCTIONS := {
 	PICK_COMMAND_MARCH: "click a band or an army to march on",
@@ -767,6 +770,8 @@ static func status_line(unit: Dictionary, home_name: String = "") -> String:
 			return STATUS_RETURNING_TEXT
 		STATUS_ASSEMBLING:
 			return STATUS_ASSEMBLING_TEXT
+		STATUS_MUSTERING:
+			return MusterBook.status_text(unit)
 	return status
 
 ## The short word on a chart box: Marching / Arrived / Returning, `At <home_name>` at home, else the raw status.
@@ -789,6 +794,8 @@ static func status_tag(unit: Dictionary, home_name: String = "") -> String:
 			return STATUS_TAG_RETURNING
 		STATUS_ASSEMBLING:
 			return STATUS_TAG_ASSEMBLING
+		STATUS_MUSTERING:
+			return MusterBook.status_text(unit)
 	return status
 
 ## Whether the unit is in a battle (the wire's `battle`, 0 for none).

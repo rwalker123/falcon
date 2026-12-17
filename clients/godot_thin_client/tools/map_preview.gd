@@ -8557,6 +8557,7 @@ func _unit_symbol_states() -> void:
 		UnitSymbolRenderer.style.function_keys().size() == 26 and UnitSymbolRenderer.style.modifier_keys().size() == 7)
 	await _unit_symbol_camp_states()
 	await _camp_story_marks_state()
+	await _muster_marks_state()
 	await _unit_symbol_shared_hex_state()
 	await _unit_symbol_far_stack_state()
 	await _unit_symbol_centre_states()
@@ -9604,6 +9605,30 @@ func _unit_symbol_camp_states() -> void:
 				(_map.band_label_tiles() as Array).has(SYMBOL_GATES_TILE)
 				and _symbol_spec(_map.unit_symbol_specs(), SYMBOL_GATES_UNIT, UnitSymbolRenderer.SIDE_OTHER).size() > 0)
 	_display_camp_scenario(Vector2i(GRID_W, GRID_H), _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
+
+## **THE MUSTER POINTS** (`MusterRenderer`): a hex outline just inside the edge in the player's colour, a second inner line on
+## the default, the name on the hover card, and nothing at all while hidden (order of battle shut, no unit gathering).
+const MUSTER_POINTS := [
+	{"id": 1, "name": "Ridge", "x": 8, "y": 6, "is_default": true},
+	{"id": 2, "name": "Ford", "x": 10, "y": 6, "is_default": false}]
+func _muster_marks_state() -> void:
+	_display_camp_scenario(Vector2i(GRID_W, GRID_H), [], [], false)
+	_map.set_camp_story({})
+	_map.set_muster_marks({"points": MUSTER_POINTS, "visible": false})
+	_center_symbols_on(Vector2i(9, 6))
+	await _settle()
+	_assert_map("muster - hidden while the order of battle is shut and no unit gathers",
+		_map.muster_marks().shown_points().is_empty() and _map.muster_marks().names_at(8, 6).is_empty())
+	await _save("map_muster_hidden")
+	_map.set_muster_marks({"points": MUSTER_POINTS, "visible": true})
+	await _settle()
+	await _save("map_muster_outline")
+	_assert_map("muster - both points are drawn and each names itself on its hex only",
+		_map.muster_marks().shown_points().size() == 2 and _map.muster_marks().names_at(8, 6) == ["Ridge"]
+		and _map.muster_marks().names_at(10, 6) == ["Ford"] and _map.muster_marks().names_at(9, 6).is_empty())
+	_assert_map("muster - the hover payload carries the name",
+		(_map._tile_info_at(8, 6) as Dictionary).get("muster_names", []) == ["Ridge"])
+	_map.set_muster_marks({})
 
 ## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
 ## arrow from the army, the occupier's flag over an occupied camp, and a battle drawn INTO its hex (swords, a double outline

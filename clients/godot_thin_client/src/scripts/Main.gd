@@ -456,6 +456,8 @@ func _ready() -> void:
             hud.connect("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed"))
         if hud.has_signal("camp_story_map_changed") and not hud.is_connected("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed")):
             hud.connect("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed"))
+        if hud.has_signal("muster_map_changed") and not hud.is_connected("muster_map_changed", Callable(self, "_on_hud_muster_map_changed")):
+            hud.connect("muster_map_changed", Callable(self, "_on_hud_muster_map_changed"))
         if hud.has_signal("diplomacy_command_requested") and not hud.is_connected("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command")):
             hud.connect("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command"))
         if hud.has_signal("improvement_requested") and not hud.is_connected("improvement_requested", Callable(self, "_on_hud_improvement")):
@@ -1217,6 +1219,11 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # The turns each own unit needs to reach each army in sight (a whole-section replace; an estimate).
     if snapshot.has("attack_walks") and SnapshotSections.changed(snapshot, "attack_walks"):
         _hud_invoke("update_attack_walks", [snapshot["attack_walks"]])
+    # The viewer's muster points and the turns each own unit needs to reach each (whole-section replaces).
+    if snapshot.has("muster_points") and SnapshotSections.changed(snapshot, "muster_points"):
+        _hud_invoke("update_muster_points", [snapshot["muster_points"]])
+    if snapshot.has("muster_walks") and SnapshotSections.changed(snapshot, "muster_walks"):
+        _hud_invoke("update_muster_walks", [snapshot["muster_walks"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -2889,6 +2896,9 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
 ## (`unit`, `parent`) and `station` (`unit`, `band_id`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
 static func format_unit_order(payload: Dictionary) -> Dictionary:
     var verb := String(payload.get(HudArmyVocab.VERB_KEY, ""))
+    # The four muster-point verbs name no unit and are not `unit_*` commands.
+    if HudMusterVocab.VERBS.has(verb):
+        return MusterBook.command_of(payload)
     if not HudArmyVocab.VERBS.has(verb):
         return {}
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
@@ -2920,12 +2930,17 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             var march_line := "%s %d" % [base, target]
             if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
                 march_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+            if MusterBook.order_token(payload) != "":
+                march_line += " " + MusterBook.order_token(payload)
             return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}
         HudArmyVocab.VERB_ATTACK:
             var enemy := int(payload.get(HudArmyVocab.PAYLOAD_ENEMY, HudArmyVocab.NO_UNIT))
             if enemy == HudArmyVocab.NO_UNIT:
                 return {}
-            return {"line": "%s %d" % [base, enemy], "message": HudArmyVocab.MESSAGE_ATTACK}
+            var attack_line := "%s %d" % [base, enemy]
+            if MusterBook.order_token(payload) != "":
+                attack_line += " " + MusterBook.order_token(payload)
+            return {"line": attack_line, "message": HudArmyVocab.MESSAGE_ATTACK}
         HudArmyVocab.VERB_RECALL:
             return {"line": base, "message": HudArmyVocab.MESSAGE_RECALL}
         HudArmyVocab.VERB_STATION:
@@ -3355,6 +3370,11 @@ func _on_hud_battle_order(payload: Dictionary) -> void:
 func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
     if map_view != null and map_view.has_method("set_camp_story"):
         map_view.set_camp_story(story)
+
+## The muster points' outline model (`{points, visible}`) goes to the map.
+func _on_hud_muster_map_changed(model: Dictionary) -> void:
+    if map_view != null and map_view.has_method("set_muster_marks"):
+        map_view.set_muster_marks(model)
 
 ## The battle panel closed: the event dock gives the player's own settings back.
 func _on_hud_battle_panel_closed() -> void:

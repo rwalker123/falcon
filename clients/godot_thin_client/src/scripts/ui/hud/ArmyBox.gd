@@ -16,6 +16,7 @@ extends RefCounted
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
 		current_turn: int, where: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {}) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
+	var mustering := MusterBook.status_text(unit)
 	var box := PanelContainer.new()
 	box.name = HudArmyVocab.CHART_BOX_NODE_FORMAT % id
 	box.custom_minimum_size = size
@@ -110,6 +111,17 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	if bool(help_badge.get("show", false)):
 		line.add_child(_help_badge(help_badge))
 	column.add_child(line)
+	# A unit gathering at a muster hex says how many are in, on a line of its own (the right-aligned `at <band>` has no room).
+	if mustering != "":
+		var gather := Label.new()
+		gather.name = HudMusterVocab.BOX_LINE_NAME
+		gather.text = mustering
+		gather.clip_text = true
+		gather.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		gather.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gather.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
+		gather.add_theme_color_override("font_color", HudStyle.WARN)
+		column.add_child(gather)
 
 	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit) else null
 	if troops != null:

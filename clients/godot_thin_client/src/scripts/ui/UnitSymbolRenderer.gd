@@ -408,6 +408,9 @@ static func _own_target_tile(unit: Dictionary, status: String, band: int, band_t
 		return band_tiles.get(int(unit.get(HudArmyVocab.UNIT_WALKING_TO_KEY, 0)), none)
 	if status == HudArmyVocab.STATUS_RETURNING:
 		return band_tiles.get(band, none)
+	# A unit gathering at its muster hex heads for that hex until the group sets off.
+	if status == HudMusterVocab.STATUS_MUSTERING and bool(unit.get(HudMusterVocab.UNIT_HAS_KEY, false)):
+		return Vector2i(int(unit.get(HudMusterVocab.UNIT_X_KEY, 0)), int(unit.get(HudMusterVocab.UNIT_Y_KEY, 0)))
 	if status != HudArmyVocab.STATUS_MARCHING:
 		return none
 	var chased := int(unit.get(HudArmyVocab.UNIT_TARGET_UNIT_KEY, 0))
