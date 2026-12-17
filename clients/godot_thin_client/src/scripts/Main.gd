@@ -1214,6 +1214,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # The turns a unit takes between a guard's member bands (a whole-section replace).
     if snapshot.has("station_walks") and SnapshotSections.changed(snapshot, "station_walks"):
         _hud_invoke("update_station_walks", [snapshot["station_walks"]])
+    # The turns each own unit needs to reach each army in sight (a whole-section replace; an estimate).
+    if snapshot.has("attack_walks") and SnapshotSections.changed(snapshot, "attack_walks"):
+        _hud_invoke("update_attack_walks", [snapshot["attack_walks"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -4258,9 +4261,9 @@ func _push_event_dock_occupancy() -> void:
 func _on_band_labels_changed(labels: Dictionary) -> void:
     _event_dock_invoke("set_band_labels", [labels])
 
-## The dock's `Attack` button on an army-sighted row: the HUD opens the picker of units that can go.
+## The dock's `Attack` button on an army-sighted row: the HUD opens the order of battle in attack mode.
 func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_band: int) -> void:
-    _hud_invoke("show_attack_picker", [enemy_unit, near_unit, near_band])
+    _hud_invoke("show_attack_mode", [enemy_unit, near_unit, near_band])
 
 ## The dock's `Work tab` link, relayed to the HUD. **The band arrives as the sim's durable `band_id`**
 ## — the dock's only handle on a band is an event's `band=` detail token — and the roster join onto

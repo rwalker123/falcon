@@ -214,34 +214,6 @@ static func help_badge(units: Array, unit_id: int, band_id: int, bands: Dictiona
 		% [camp, turns_text(int(arrivals["max"]))]
 	return out
 
-## **HELP MODE'S ANSWER** for the unit `unit_id` and the camp `band_id`: `{text, can_station, answered, turns, before, range}`.
-## `text` is the button's tooltip. Nothing selected, a unit that cannot go or a camp outside the guard's tribe cannot
-## (`can_station` false, `text` says why). When every leaf stands at or walks to the camp it is `answered`. Else `turns` is the
-## slowest leaf, `before` per `help_arrivals`, and `range` the line under the button.
-static func help_line(units: Array, unit_id: int, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
-	var camp := band_label(bands, band_id) if bands.has(band_id) else HudArmyVocab.HELP_CAMP_FALLBACK
-	var unit: Dictionary = ArmyTree.index(units).get(unit_id, {})
-	var out := {"text": "", "can_station": false, "answered": false, "turns": 0, "before": false, "range": ""}
-	if unit.is_empty():
-		out["text"] = HudArmyVocab.HELP_PICK_TOOLTIP
-		return out
-	if not can_reach(units, unit, band_id, bands):
-		out["text"] = HudArmyVocab.HELP_NOT_MEMBER_FORMAT % camp
-		return out
-	var arrivals := help_arrivals(units, [unit_id], band_id, bands, walks, army_turns)
-	if bool(arrivals["answered"]):
-		var walking := leaves(units, unit_id).any(func(leaf: Dictionary) -> bool: return is_walking(leaf))
-		out["answered"] = true
-		out["text"] = (HudArmyVocab.HELP_WALKING_FORMAT if walking else HudArmyVocab.HELP_STANDS_FORMAT) % camp
-		return out
-	out["can_station"] = true
-	out["turns"] = int(arrivals["max"])
-	out["before"] = bool(arrivals["before"])
-	out["range"] = range_text(arrivals)
-	out["text"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
-		% [camp, turns_text(int(arrivals["max"]))]
-	return out
-
 ## Whether any of the player's soldier-holding units is walking to `band_id` (read off the unit rows, never remembered).
 static func walking_to_band(units: Array, band_id: int) -> bool:
 	for unit_variant in units:

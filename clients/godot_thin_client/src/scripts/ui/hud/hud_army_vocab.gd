@@ -359,6 +359,10 @@ const UNIT_WALK_TURNS_KEY := "walk_turns_left"
 const WALK_FROM_KEY := "from_band"
 const WALK_TO_KEY := "to_band"
 const WALK_TURNS_KEY := "turns"
+## `attack_walks` rows: `{unit, enemy_unit, turns}`.
+const ATTACK_WALK_UNIT_KEY := "unit"
+const ATTACK_WALK_ENEMY_KEY := "enemy_unit"
+const ATTACK_WALK_TURNS_KEY := "turns"
 ## No band named (the chooser's pick before one is made).
 const NO_STATION_PICK := -1
 ## A box's line under the soldiers: `at Ashby`, amber `→ Ashby` while it walks, `3 bands` for a container spread out.
@@ -405,34 +409,74 @@ const STATION_RADIO_WIDTH := 14.0
 const STATION_ROW_PADDING_H := 10
 const STATION_ROW_PADDING_V := 6
 const STATION_ROW_FONT_SIZE := 13
-## HELP MODE: the order of battle opened from a threat card's "Call for help →" for one camp. The request dict's keys (what
-## `CampStoryController.help_requested` emits and `OrderOfBattleController.open_help` takes), the banner, and the selected
-## unit's arrival line and one-press Station button.
+## **SEND MODES** (help and attack): the order of battle opened to pick SEVERAL units for one errand. Help mode answers a
+## threat card's "Call for help →" (the request dict's keys are `HELP_*_KEY`, what `CampStoryController.help_requested`
+## emits and `OrderOfBattleController.open_help` takes); attack mode (`open_attack`) aims the same chart at a sighted army.
+## Both share one chart tick (`SEND_TICK_*`), one send bar (`SEND_*`) and one pick set held by the controller.
 const HELP_BAND_KEY := "band_id"
 const HELP_CAMP_KEY := "camp"
 const HELP_ARMY_KEY := "army"
 const HELP_TURNS_KEY := "turns"
-const HELP_BANNER_NAME := "HelpBanner"
-const HELP_BANNER_TEXT_NAME := "HelpBannerText"
-const HELP_LEAVE_NAME := "HelpLeave"
-const HELP_LEAVE_TEXT := "✕"
-const HELP_LEAVE_TOOLTIP := "Stop choosing who stands at this camp."
-const HELP_BANNER_FORMAT := "Call for help · %s"
-const HELP_BANNER_PADDING_H := 14
-const HELP_BANNER_PADDING_V := 6
-## The banner's one button, acting on the unit selected in the chart. Text only, in the header buttons' own size: it is
-## FILLED, which is what makes it the loudest thing on the view. Green when the unit gets there before the army, amber
-## after, a muted green once answered, grey when it cannot go.
-const HELP_ANSWER_NAME := "HelpAnswer"
-const HELP_ANSWER_TEXT := "Answer call for help"
-const HELP_ANSWERED_TEXT := "Answered ✓"
-## The answered fill is the green darkened by this; the greyed fill is the panel ground lightened by this.
-const HELP_ANSWERED_DARKEN := 0.45
-const HELP_DISABLED_LIGHTEN := 0.18
-## The line under the button: the turns the selected leaves need, `3 turns` or `2–5 turns`.
-const HELP_RANGE_NAME := "HelpRange"
+const MODE_ATTACK := "attack"
+const MODE_HELP := "help"
+const SEND_BAR_NAME := "SendBar"
+const SEND_TITLE_NAME := "SendTitle"
+const SEND_COUNT_NAME := "SendCount"
+const SEND_MARK_NAME := "SendMark"
+const SEND_TALLY_NAME := "SendTally"
+const SEND_VERSUS_NAME := "SendVersus"
+const SEND_EMPTY_NAME := "SendEmpty"
+const SEND_ARRIVAL_NAME := "SendArrival"
+const SEND_GO_NAME := "SendGo"
+const SEND_CLEAR_NAME := "SendClear"
+const SEND_LEAVE_NAME := "SendLeave"
+const SEND_TICK_NAME := "SendTick"
+const SEND_LEAVE_TEXT := "✕"
+const SEND_LEAVE_ATTACK_TOOLTIP := "Stop choosing who attacks."
+const SEND_LEAVE_HELP_TOOLTIP := "Stop choosing who stands at this camp."
+const SEND_ATTACK_TITLE_FORMAT := "Attack · %s"
+const SEND_HELP_TITLE_FORMAT := "Call for help · %s"
+const SEND_COUNT_FORMAT := "· %s"
+const SEND_ATTACK_TARGET_FALLBACK := "That army"
+const SEND_EMPTY_TEXT := "Pick units on the chart"
+const SEND_SOLDIERS_TEXT := "soldiers"
+const SEND_VERSUS_TEXT := "vs"
+const SEND_GO_ATTACK_TEXT := "Attack"
+const SEND_GO_HELP_TEXT := "Answer call for help"
+const SEND_GO_ATTACK_TOOLTIP := "Send the ticked units at this army."
+const SEND_GO_HELP_TOOLTIP := "Send the ticked units to this camp."
+const SEND_GO_NONE_TOOLTIP := "Tick units on the chart first."
+const SEND_CLEAR_TEXT := "Clear"
+const SEND_CLEAR_TOOLTIP := "Untick every unit."
+const SEND_ARRIVE_ONE_FORMAT := "Arrive in %s"
+const SEND_ARRIVE_RANGE_FORMAT := "Arrive over %d–%d turns"
+const SEND_ARRIVE_WARN_MARK := "⚠"
+const SEND_ARRIVE_STAGGER_TOOLTIP_FORMAT := "%s arrives first and fights alone until the rest join."
+const SEND_CANNOT_ATTACK_TIP := "Cannot attack right now."
+const SEND_CANNOT_HELP_TIP := "Cannot reach this camp."
+const SEND_STANDS_TIP := "Already answered."
+const SEND_BAR_PADDING_H := 14
+const SEND_BAR_PADDING_V := 8
+const SEND_BAR_SEPARATION := 18
+const SEND_TALLY_FONT_SIZE := 22
+const SEND_TITLE_FONT_SIZE := 16
+const SEND_BAR_MIN_HEIGHT := 60.0
+const SEND_GO_MIN_WIDTH := 150.0
+const SEND_GO_MIN_HEIGHT := 34.0
+const SEND_BAR_DARKEN := 0.7
+const SEND_DISABLED_LIGHTEN := 0.18
+const SEND_MARK_SIZE := 20
+## The tick square on a chart box: it hangs off the box's top-left corner so it never covers the symbol.
+const SEND_TICK_SIZE := 18.0
+const SEND_TICK_OVERHANG := 7.0
+const SEND_TICK_BORDER := 2.0
+const SEND_TICK_STROKE := 2.5
+const SEND_TICK_INSET := 4.0
+const SEND_TICK_RADIUS := 3
+const SEND_DIM_ALPHA := 0.4
+const SEND_PICKED_BORDER := 2
+const SEND_BADGE_NAME := "SendBadge"
 const HELP_RANGE_FORMAT := "%d–%d turns"
-## The small badge on every chart box in help mode: its turns, or a ✓ for a unit already standing at the camp.
 const HELP_BADGE_NAME := "HelpBadge"
 const HELP_BADGE_TEXT_NAME := "HelpBadgeText"
 const HELP_BADGE_STANDS_TEXT := "✓"
@@ -440,14 +484,9 @@ const HELP_BADGE_FONT_SIZE := 11
 const HELP_BADGE_PADDING_H := 5
 const HELP_BADGE_PADDING_V := 0
 const HELP_BADGE_RADIUS := 4
-const HELP_BADGE_STANDS_FORMAT := "Stands at %s"
-const HELP_ROW_SEPARATION := 8
 const HELP_ARRIVES_BEFORE_FORMAT := "Reaches %s in %s, before them"
 const HELP_ARRIVES_AFTER_FORMAT := "Reaches %s in %s, after them"
 const HELP_STANDS_FORMAT := "Stands at %s"
-const HELP_WALKING_FORMAT := "Walking to %s"
-const HELP_NOT_MEMBER_FORMAT := "%s is not one of this guard's camps"
-const HELP_PICK_TOOLTIP := "Select a unit in the chart first."
 const HELP_CAMP_FALLBACK := "the camp"
 ## The guard box on the tribe page.
 const GUARD_IN_UNITS_FORMAT := " in %d units"
@@ -842,16 +881,6 @@ const SIGHTED_LAST_SEEN_KEY := "last_seen_turn"
 const SIGHTED_KIND_KEY := "kind"
 const SIGHTED_KIND_SCOUTS := "scouts"
 const SIGHTED_CARD_HANDS_KEY := "Hands"
-## The attack picker card (opened from an army-sighted row's Attack button).
-const ATTACK_TITLE := "SEND AGAINST AN ARMY"
-const ATTACK_HEADING_FORMAT := "%s (%s soldiers)"
-const ATTACK_HEADING_UNKNOWN := "That army"
-const ATTACK_UNIT_FORMAT := "%s · %d soldiers"
-const ATTACK_CONFIRM := "Attack"
-const ATTACK_CANCEL := "Cancel"
-const ATTACK_NONE := "No Squad can go. Levy soldiers into one first."
-const ATTACK_WIDTH := 320.0
-const ATTACK_PLACEMENT_X := 0.5
 
 # ---- Units on a hex (the selection card's rows and the sighted-army card) ------------------------------------
 
@@ -946,7 +975,7 @@ static func row_count_text(row: Dictionary) -> String:
 
 # ---- The enemy-army card (`EnemyArmyCard`, the scouting report) ---------------------------------------------------
 
-const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
+const SIGHTED_CARD_ATTACK_TOOLTIP := "Open the order of battle and pick who goes after this army."
 const ENEMY_TONE_NEUTRAL := "neutral"
 const ENEMY_TONE_AMBER := "amber"
 const ENEMY_TONE_DANGER := "danger"

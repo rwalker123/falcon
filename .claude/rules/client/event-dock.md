@@ -1363,7 +1363,7 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 `Attack` and `Keep going` only while its `unit=` army is in that set and the player has not pressed
 `Keep going` for its `seq`; both disappear the moment the army leaves sight. `Keep going` sends nothing.
 `Attack` emits `army_attack_requested(enemy_unit, near_unit, near_band)`, which `Main` relays to
-`Hud.show_attack_picker`; the dock never holds the order of battle. Harness: `chapters/sighting.gd`.
+`Hud.show_attack_mode`; the dock never holds the order of battle. Harness: `chapters/sighting.gd`.
 
 ## Battle rows read in words
 

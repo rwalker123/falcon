@@ -593,7 +593,7 @@ var _right_column_bottom_clearance: float = 0.0
 ## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
 ## dismissal — exactly the trade already accepted for the Band/City panel itself.
 ## **THE ORDER OF BATTLE'S FULL VIEW** is a full-screen surface over the map and the docks (a modal with a dim
-## scrim), so it draws above the event bar. The attack picker is not on this layer: it is a stage work screen.
+## scrim), so it draws above the event bar.
 const ARMY_VIEW_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` and handed to `OrderOfBattleController.setup`.
 const ARMY_VIEW_LAYER_NAME := &"ArmyViewLayer"
@@ -1123,9 +1123,9 @@ func _ready() -> void:
     # The pending band verb's sheet lives in THIS drawer, so the panel controller — which owns the
     # sheet's builders and re-renders on every edit to it — is handed the drawer's redraw.
     _bandpanel.set_drawer_rerender(func() -> void: _drawer.render_subject_drawer())
-    # The sighted-army card's `Attack` opens the same picker the event dock's does.
+    # The sighted-army card's `Attack` opens the same attack mode the event dock's does.
     _drawer.army_attack_requested.connect(
-        func(enemy: int) -> void: _order_of_battle.open_attack_picker(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
+        func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
     _load_ui_balance_config()
     _connect_zoom_rail()
@@ -1688,6 +1688,11 @@ func update_army(units: Variant) -> void:
 func update_station_walks(list: Variant) -> void:
     _order_of_battle.update_station_walks(list)
 
+## The snapshot's `attack_walks`: the turns each unit needs to reach each army in sight (a whole-section replace).
+## Reached BY NAME from `Main`.
+func update_attack_walks(list: Variant) -> void:
+    _order_of_battle.update_attack_walks(list)
+
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.
 func update_sighted_armies(list: Variant) -> void:
@@ -1711,10 +1716,10 @@ func sighted_with_camps(list: Array) -> Array:
         out.append(army)
     return out
 
-## The event dock's `Attack` button: open the picker of units that can be sent at `enemy_unit`, the near
-## unit (or, failing it, the near band's home guard) preselected.
-func show_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void:
-    _order_of_battle.open_attack_picker(enemy_unit, near_unit, near_band)
+## The event dock's `Attack` button: open the order of battle in attack mode aimed at `enemy_unit`, the near
+## unit (or, failing it, the near band's home guard) already ticked. Reached BY NAME from `Main`.
+func show_attack_mode(enemy_unit: int, near_unit: int, near_band: int) -> void:
+    _order_of_battle.open_attack(enemy_unit, near_unit, near_band)
 
 func toggle_order_of_battle() -> void:
     _order_of_battle.toggle()

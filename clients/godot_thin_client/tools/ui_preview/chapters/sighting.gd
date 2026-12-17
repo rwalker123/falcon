@@ -1,12 +1,12 @@
 extends RefCounted
 
 ## "Sighting is a decision" (`docs/plan_battles.md`): an enemy army entering sight is a row on the event dock
-## with Attack / Keep going, an Attack picker of the player's own units that can go, the order of battle's
+## with Attack / Keep going, Attack mode on the order of battle (tick the units to send), the order of battle's
 ## March picker listing sighted armies beside bands, the home guard's "Send out at…", and the chase status line.
 ##
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`.
 
-const EXPECTED_CHECKPOINTS := 24
+const EXPECTED_CHECKPOINTS := 22
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -105,30 +105,23 @@ func _dock_row() -> void:
 	FactionNames.reset()
 
 func _picker() -> void:
-	h._hud.show_attack_picker(SPEARS_UNIT, NEAR_UNIT, 0)
+	h._hud.update_attack_walks([{"unit": NEAR_UNIT, "enemy_unit": SPEARS_UNIT, "turns": 2}])
+	h._hud.show_attack_mode(SPEARS_UNIT, NEAR_UNIT, 0)
 	await h._settle()
 	var oob = h._hud.order_of_battle()
-	var picker: AttackPickerPanel = oob.attack_picker()
-	h._assert_hud("sighting: the attack picker opens", picker != null and picker.visible)
-	if picker == null:
-		return
-	h._assert_hud("sighting: it preselects the near unit", picker.selected_unit() == NEAR_UNIT)
-	h._assert_hud("sighting: a Squad is offered by its name and size",
-		_has_button_text(picker, HudArmyVocab.ATTACK_UNIT_FORMAT % ["Ashfell Squad", 10]))
-	h._assert_hud("sighting: a unit with a fight on its hands is not offered", picker.find_child("Pick_%d" % ArmyFx.ROOT, true, false) == null)
-	await h._save("sighting_attack_picker")
+	h._assert_hud("sighting: Attack opens the order of battle aimed at the army",
+		oob.is_open() and oob.attack() == {"enemy": SPEARS_UNIT})
+	h._assert_hud("sighting: the near unit starts ticked", oob.send_picks() == {NEAR_UNIT: true})
+	await h._save("sighting_attack_mode")
 	_sent_units.clear()
-	(picker.find_child("AttackConfirm", true, false) as Button).pressed.emit()
+	(oob.view_node().find_child(HudArmyVocab.SEND_GO_NAME, true, false) as Button).pressed.emit()
 	h._assert_hud("sighting: Attack sends the unit at the army",
 		_sent_units.size() == 1 and String(MAIN_SCRIPT.format_unit_order(_sent_units[0]).get("line", ""))
 		== "unit_attack 0 %d %d" % [NEAR_UNIT, SPEARS_UNIT])
-	h._assert_hud("sighting: the picker closes after the order", not picker.visible)
-
-func _has_button_text(root: Node, text: String) -> bool:
-	for node in root.find_children("*", "Button", true, false):
-		if (node as Button).text == text:
-			return true
-	return false
+	h._assert_hud("sighting: the mode ends after the order and the view stays open",
+		oob.attack().is_empty() and oob.send_picks().is_empty() and oob.is_open())
+	oob.close()
+	h._hud.update_attack_walks([])
 
 func _march_picker() -> void:
 	var units := ArmyFx.marching()
@@ -186,10 +179,9 @@ func _last_seen_not_offered() -> void:
 	h._assert_hud("sighting: a click on a last-seen army is refused: nothing is sent and the pick stays armed",
 		_sent_units.is_empty() and h._hud._targeting.is_verb_pick_armed(HudArmyVocab.PICK_MISSION_MARCH))
 	h._hud._targeting.disarm_verb_picks()
-	oob.open_attack_picker(GHOST_ARMY, 4, 0)
+	oob.open_attack(GHOST_ARMY, 4, 0)
 	await h._settle()
-	h._assert_hud("sighting: the attack picker does not open on a last-seen army",
-		oob.attack_picker() == null or not oob.attack_picker().visible)
+	h._assert_hud("sighting: attack mode does not open on a last-seen army", oob.attack().is_empty())
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
 	await h.get_tree().process_frame

@@ -15,6 +15,8 @@ extends Control
 signal unit_pressed(unit_id: int)
 signal fold_toggled(unit_id: int)
 signal ghost_pressed(parent_id: int)
+## SEND MODES: a click on a box that can be ticked (`ArmySendPick`); the view relays it, the controller also focuses the unit.
+signal send_toggled(unit_id: int)
 
 ## How far (px) a press may travel and still be a click.
 const DRAG_THRESHOLD := 4.0
@@ -140,13 +142,18 @@ func set_model(model: Dictionary) -> void:
 	_apply_view()
 	_flush_pending()
 
-## Help mode's badge for a box (`ArmyStation.help_badge`), `{}` outside help mode so the box builds no badge node.
-func _help_badge(units: Array, id: int) -> Dictionary:
-	var help: Dictionary = _model.get("help", {})
-	if help.is_empty():
+## The send context of the model (`ArmySendPick.context_of`), `{}` outside attack and help mode.
+func _send_ctx() -> Dictionary:
+	return ArmySendPick.context_of(_model)
+
+## What a box wears in a send mode: `{}` outside one, else `{tick, dim, color}` (`ArmyBox.build`).
+func _send_look(units: Array, id: int, ctx: Dictionary) -> Dictionary:
+	if ctx.is_empty():
 		return {}
-	return ArmyStation.help_badge(units, id, int(help.get(HudArmyVocab.HELP_BAND_KEY, 0)), _model.get("bands", {}),
-		_model.get("station_walks", []), int(help.get(HudArmyVocab.HELP_TURNS_KEY, 0)))
+	var leaves := ArmySendPick.pickable_leaves(units, id, ctx)
+	var attack := String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK
+	return {"tick": ArmySendPick.state_of(ctx["picks"], leaves) if not leaves.is_empty() else "",
+		"dim": ArmySendPick.is_dim(units, id, ctx), "color": HudStyle.DANGER if attack else HudStyle.SIGNAL}
 
 func _rebuild(units: Array, selected: int) -> void:
 	for child in _canvas.get_children():
@@ -157,6 +164,7 @@ func _rebuild(units: Array, selected: int) -> void:
 	_fold_rects.clear()
 	_ghost_hit = {}
 	var by_id := ArmyTree.index(units)
+	var ctx := _send_ctx()
 	var box_size := Vector2(HudArmyVocab.BOX_WIDTH, float(_layout["box_height"]))
 	for node_variant in _layout["nodes"]:
 		var node: Dictionary = node_variant
@@ -173,7 +181,8 @@ func _rebuild(units: Array, selected: int) -> void:
 		var unit: Dictionary = by_id[id]
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
 			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
-			ArmyStation.where_of(units, id, _model.get("bands", {})), _help_badge(units, id))
+			ArmyStation.where_of(units, id, _model.get("bands", {})), ArmySendPick.badge_of(units, id, ctx),
+			_send_look(units, id, ctx))
 		box.position = rect.position
 		_canvas.add_child(box)
 		_box_rects[id] = rect
@@ -363,7 +372,11 @@ func _click(at: Vector2) -> void:
 			if bool(_ghost_hit.get("enabled", false)):
 				ghost_pressed.emit(int(hit["id"]))
 		_:
-			unit_pressed.emit(int(hit["id"]))
+			var units: Array = _model.get("units", [])
+			if not ArmySendPick.pickable_leaves(units, int(hit["id"]), _send_ctx()).is_empty():
+				send_toggled.emit(int(hit["id"]))
+			else:
+				unit_pressed.emit(int(hit["id"]))
 
 func _get_tooltip(at_position: Vector2) -> String:
 	var hit := hit_test(at_position)
@@ -377,8 +390,13 @@ func _get_tooltip(at_position: Vector2) -> String:
 		_:
 			var by_id := ArmyTree.index(_model.get("units", []))
 			var tip := ArmyBox.tooltip(by_id.get(int(hit["id"]), {}), int(_model.get("turn", 0)))
-			var badge := _help_badge(_model.get("units", []), int(hit["id"]))
-			return tip + "\n" + String(badge["tip"]) if bool(badge.get("show", false)) else tip
+			var ctx := _send_ctx()
+			var units: Array = _model.get("units", [])
+			var badge := ArmySendPick.badge_of(units, int(hit["id"]), ctx)
+			if bool(badge.get("show", false)):
+				tip += "\n" + String(badge["tip"])
+			var why := ArmySendPick.refusal_of(units, int(hit["id"]), ctx)
+			return tip + "\n" + why if why != "" else tip
 
 ## The connector lines, drawn under the boxes.
 class ChartLines extends Control:

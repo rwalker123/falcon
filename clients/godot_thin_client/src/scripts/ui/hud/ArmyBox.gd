@@ -9,9 +9,12 @@ extends RefCounted
 ## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
 
 ## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it; `where` is
-## `ArmyStation.where_of`'s answer (`{text, walking}`).
+## `ArmyStation.where_of`'s answer (`{text, walking}`). `help_badge` is the arrival chip of a send mode (`ArmySendPick.badge_of`).
+## `send` is `{}` outside a send mode, else `{tick, dim, color}`: `tick` is `ArmySendPick.ALL` / `SOME` / `NONE` or "" (a box
+## that cannot be ticked draws no square), `dim` fades the contents of a box that cannot go, and `color` is the mode's ink
+## for the square and the outline of a ticked box.
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
-		current_turn: int, where: Dictionary = {}, help_badge: Dictionary = {}) -> PanelContainer:
+		current_turn: int, where: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {}) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var box := PanelContainer.new()
 	box.name = HudArmyVocab.CHART_BOX_NODE_FORMAT % id
@@ -20,8 +23,17 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := HudStyle.card_stylebox()
 	style.bg_color = HudStyle.PANEL_SOLID
-	style.border_color = HudStyle.SIGNAL if selected else HudStyle.LINE
-	style.set_border_width_all(HudArmyVocab.BOX_BORDER_PICKED if selected else HudArmyVocab.BOX_BORDER_NORMAL)
+	var tick := String(send.get("tick", ""))
+	var ticked := tick != "" and tick != ArmySendPick.NONE
+	style.border_color = HudStyle.LINE
+	var border := HudArmyVocab.BOX_BORDER_NORMAL
+	if selected:
+		style.border_color = HudStyle.SIGNAL
+		border = HudArmyVocab.BOX_BORDER_PICKED
+	if ticked:
+		style.border_color = send.get("color", HudStyle.SIGNAL)
+		border = HudArmyVocab.SEND_PICKED_BORDER
+	style.set_border_width_all(border)
 	style.set_corner_radius_all(HudArmyVocab.BOX_CORNER_RADIUS)
 	style.content_margin_left = HudArmyVocab.BOX_PADDING_H
 	style.content_margin_right = HudArmyVocab.BOX_PADDING_H
@@ -32,6 +44,8 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", HudArmyVocab.BOX_ROW_GAP)
+	if bool(send.get("dim", false)):
+		column.modulate = Color(1.0, 1.0, 1.0, HudArmyVocab.SEND_DIM_ALPHA)
 	box.add_child(column)
 
 	var head := HBoxContainer.new()
@@ -104,14 +118,24 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	var readout := UnitBattleReadout.build(unit, troops == null)
 	if readout != null:
 		column.add_child(readout)
+	if tick != "":
+		var mark := SendTick.new()
+		mark.name = HudArmyVocab.SEND_TICK_NAME
+		mark.state = tick
+		mark.tint = send.get("color", HudStyle.SIGNAL)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(mark)
 	return box
 
-## HELP MODE ONLY: the small number (or ✓) saying when this unit would stand at the camp, green before the army, amber after.
+## SEND MODES ONLY: the small number (or ✓) saying when this unit would stand at the camp, green before the army, amber after.
 ## A box built without `help_badge` carries none of these nodes.
 static func _help_badge(badge: Dictionary) -> Control:
+	var neutral := bool(badge.get("neutral", false))
 	var tint := HudStyle.HEALTHY if bool(badge.get("before", false)) else HudStyle.WARN
+	if neutral:
+		tint = HudStyle.INK_DIM
 	var chip := PanelContainer.new()
-	chip.name = HudArmyVocab.HELP_BADGE_NAME
+	chip.name = HudArmyVocab.SEND_BADGE_NAME if neutral else HudArmyVocab.HELP_BADGE_NAME
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var style := StyleBoxFlat.new()
@@ -147,6 +171,38 @@ static func _tooltip_head(unit: Dictionary) -> String:
 	if leader == "":
 		return HudArmyVocab.BOX_TIP_NO_LEADER_FORMAT % [unit_name, word]
 	return HudArmyVocab.BOX_TIP_LEADER_FORMAT % [unit_name, word, leader]
+
+## The tick square of a send mode, hung off the box's top-left corner. Empty = not picked; filled with a check = every
+## eligible leaf under the box picked; filled with a dash = some of them. Drawn from lines, so no font has to carry a glyph.
+class SendTick extends Control:
+	var state: String = ArmySendPick.NONE
+	var tint: Color = HudStyle.SIGNAL
+
+	func _draw() -> void:
+		var side := HudArmyVocab.SEND_TICK_SIZE
+		var origin := Vector2(-float(HudArmyVocab.BOX_PADDING_H), -float(HudArmyVocab.BOX_PADDING_V)) \
+			- Vector2.ONE * HudArmyVocab.SEND_TICK_OVERHANG
+		var square := Rect2(origin, Vector2(side, side))
+		var box := StyleBoxFlat.new()
+		box.set_corner_radius_all(HudArmyVocab.SEND_TICK_RADIUS)
+		if state == ArmySendPick.NONE:
+			box.bg_color = HudStyle.PANEL_SOLID
+			box.border_color = HudStyle.INK_DIM
+			box.set_border_width_all(int(HudArmyVocab.SEND_TICK_BORDER))
+			draw_style_box(box, square)
+			return
+		box.bg_color = tint
+		draw_style_box(box, square)
+		var inset := HudArmyVocab.SEND_TICK_INSET
+		var mid := square.get_center()
+		if state == ArmySendPick.SOME:
+			draw_line(Vector2(square.position.x + inset, mid.y), Vector2(square.end.x - inset, mid.y), HudStyle.GROUND,
+				HudArmyVocab.SEND_TICK_STROKE)
+			return
+		var check := PackedVector2Array([Vector2(square.position.x + inset, mid.y),
+			Vector2(square.position.x + side * 0.42, square.end.y - inset),
+			Vector2(square.end.x - inset, square.position.y + inset)])
+		draw_polyline(check, HudStyle.GROUND, HudArmyVocab.SEND_TICK_STROKE)
 
 ## The READY dot: a unit with anything marching.
 class Dot extends Control:

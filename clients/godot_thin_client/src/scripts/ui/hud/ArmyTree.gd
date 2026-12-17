@@ -339,14 +339,6 @@ static func can_attack(_units: Array, unit: Dictionary) -> bool:
 	return [HudArmyVocab.STATUS_HOME, HudArmyVocab.STATUS_MARCHING, HudArmyVocab.STATUS_ARRIVED,
 		HudArmyVocab.STATUS_RETURNING, HudArmyVocab.STATUS_ASSEMBLING].has(status)
 
-## Every unit of `units` that `can_attack`, in the list's order.
-static func attack_candidates(units: Array) -> Array:
-	var out: Array = []
-	for unit in units:
-		if can_attack(units, unit):
-			out.append(unit)
-	return out
-
 ## A home guard whose soldiers are all gone but that was asked for (warriors 0, `soldiers_want` above 0): still a unit, so the
 ## tile panel lists it as its name and a count of 0 (the map gives it a red shield, `home_guard_units`). A unit standing none and
 ## wanting none was never a guard, and a unit out in the field with none left is not listed.

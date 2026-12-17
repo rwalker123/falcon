@@ -666,9 +666,9 @@ func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) 
 	var view: OrderOfBattleView = oob.view_node()
 	h._assert_hud("help: it opens the order of battle in help mode for the camp (%s)" % [requests],
 		requests.size() == 1 and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and oob.is_open() and not oob.help().is_empty())
-	var banner := view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
+	var banner := view.find_child(HudArmyVocab.SEND_TITLE_NAME, true, false) as Label
 	var expected := "Call for help · %s" % HudFormat.band_name(camp)
-	h._assert_hud("help: the banner reads '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
+	h._assert_hud("help: the bar reads '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
 		banner != null and banner.text == expected)
 	oob.close()
 	h._assert_hud("help: closing the order of battle leaves help mode", oob.help().is_empty())
@@ -687,9 +687,9 @@ func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) 
 	link.pressed.emit()
 	await h._settle()
 	view = oob.view_node()
-	banner = view.find_child(HudArmyVocab.HELP_BANNER_TEXT_NAME, true, false) as Label
+	banner = view.find_child(HudArmyVocab.SEND_TITLE_NAME, true, false) as Label
 	expected = "Call for help · %s" % HudFormat.band_name(camp)
-	h._assert_hud("help: at the gates the banner reads the same '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
+	h._assert_hud("help: at the gates the bar reads the same '%s' (got '%s')" % [expected, banner.text if banner != null else "none"],
 		banner != null and banner.text == expected)
 	h._assert_hud("help: the gates question is still unanswered",
 		h._hud.turn_orb_controller()._camp_answered.is_empty() and story.threat_card() != null)
