@@ -137,19 +137,18 @@ const DOOR_MARK_INLINE_GAP := "\u00a0 "
 ## wide each: every no-break, so the tail never splits, and the figures land within about a pixel of one x.
 const DOOR_FINE_PAD_FONT_SIZE := 3
 
-## ⛔ **EVERY METER BAR ON THE LAND CARD IS DRAWN THE SAME LENGTH, AND NEVER WRAPS.** An unmarked row whose value holds a run
-## of bar pips (`▰▱▱▱▱▱▱▱▱▱ 7` the Height row, `▰▱▱▱▱ a grave` the Sacred ground row -- bar FIRST, its words after) keeps its
-## own segment count, and the pips are SIZED so every bar spans one pixel length: `METER_BAR_REFERENCE_PIPS` of the row font's
-## pips, or less where the room beside a row's key is short. A bar of `n` pips is drawn at `unit * METER_BAR_WIDEST_PIPS / n`
-## font size (`unit` is the size a `METER_BAR_WIDEST_PIPS` bar is drawn at), so the two real bars (10 and 5 pips) differ by
-## exactly 2:1 and span the same width; no bar goes under `METER_BAR_MIN_FONT_SIZE`, where the pips still read apart.
-## The pattern matches from a bar's first pip to its last, colour tags between them (the Sacred ground bar's per-source
-## shades) included.
-const METER_BAR_PIP_PATTERN := "[▰▱](?:\\[/?color(?:=[^\\]]*)?\\]|[▰▱])*[▰▱]"
-const METER_BAR_PIPS := "▰▱"
-const METER_BAR_MIN_FONT_SIZE := 5
-const METER_BAR_REFERENCE_PIPS := 5
-const METER_BAR_WIDEST_PIPS := 10
+## ⛔ **EVERY METER BAR IS ONE DRAWN BAR** (`MeterBarArt`): a rounded track `METER_BAR_LENGTH_PX` long with a continuous
+## fill from the left, in place of rows of `▰▱` pips. Its height is `METER_BAR_HEIGHT_PER_CAP` of the row font's cap height
+## (never under `METER_BAR_MIN_HEIGHT_PX`); the track is `INK_FAINT` at `METER_BAR_TRACK_ALPHA`. Height fills its value over
+## `HEIGHT_VALUE_MAX`; Sacred ground fills its weight, split into the source shades with each stocked source keeping at least
+## `SACRED_SOURCE_MIN_PX`.
+const METER_BAR_LENGTH_PX := 80
+const METER_BAR_HEIGHT_PER_CAP := 0.6
+const METER_BAR_MIN_HEIGHT_PX := 4
+const METER_BAR_TRACK_ALPHA := 0.55
+const METER_BAR_IMG_FORMAT := "[img=%dx%d]%s[/img]"
+const HEIGHT_VALUE_MAX := 100
+const SACRED_SOURCE_MIN_PX := 2
 
 ## A door meta from its kind and subject.
 static func door_meta(kind: String, subject: String) -> String:
@@ -219,13 +218,11 @@ const BELIEFS_PLACE_RELAY_KEY := "belief_relay_hops"
 const BELIEFS_PLACE_WEIGHT_KEY := "belief_anchor_weight"
 const BELIEFS_PLACE_RELAY_DIRECT := 0
 const BELIEFS_PLACE_RELAY_UNREACHED := 255
-## THE STRENGTH BAR: `w` in (0, 1) fills `clamp(ceil(w * BELIEFS_BAR_PIPS), 1, BELIEFS_BAR_PIPS)` pips of the
-## ▰▱ style the Tribe row uses, and the step names the place. Index 0 is step 1.
-const BELIEFS_BAR_PIPS := 5
-const BELIEFS_BAR_FILLED := "▰"
-const BELIEFS_BAR_EMPTY := "▱"
+## THE STRENGTH BAR: `w` in (0, 1) is drawn as a continuous fill (`MeterBarArt`); the WORD comes from the step
+## `clamp(ceil(w * BELIEFS_BAR_STEPS), 1, BELIEFS_BAR_STEPS)`, which names the place. Index 0 is step 1.
+const BELIEFS_BAR_STEPS := 5
 const BELIEFS_BAR_WORDS: Array[String] = ["a grave", "burial ground", "hallowed", "sacred", "holy"]
-## `%s` = the pips, `%s` = the word.
+## `%s` = the drawn bar, `%s` = the word.
 const BELIEFS_BAR_FORMAT := "%s %s"
 ## The popover's own-ground lines. Line A carries the bar and the clickable `show ▸`; line B is by relay hops.
 const BELIEFS_PLACE_OWN_FORMAT := "Honours its sacred ground  %s  %s"

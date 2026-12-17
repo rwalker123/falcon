@@ -479,7 +479,7 @@ func _door_chip_widths() -> void:
 ## the card and carry no mark, so they must not decide where the pills go: the column layout has to hold at the reported
 ## ~450px card and the 420 / 460 widths around it.
 const USER_CARD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0]
-const USER_HEIGHT_DISPLAY := "6 ▬▭▭▭▭▭▭▭▭▭▭▭"
+const USER_HEIGHT_VALUE := 6
 const USER_STONE_STOCK := 25.0
 const USER_WOOD_STOCK := 100.0
 const USER_BELIEF_WEIGHT := 0.3
@@ -498,7 +498,7 @@ const CURSOR_PROBE_STEP := 2.0
 ## The door rows on the road card (Stone, Wood, Road, Foraging).
 const USER_ROAD_DOORS := 4
 const USER_ROAD_TILE := Vector2i(44, 25)
-const USER_HEIGHT_DISPLAY_ROAD := "▰▱▱▱▱▱▱▱▱▱ 7"
+const USER_HEIGHT_VALUE_ROAD := 7
 const USER_ROAD_LOSS_SENTENCE := "15% less loss"
 
 func _user_card(with_road: bool = false) -> Dictionary:
@@ -506,7 +506,7 @@ func _user_card(with_road: bool = false) -> Dictionary:
 	workings.h = h
 	h._hud.update_deposit_rungs(workings._deposit_catalog())
 	var tile := BaseFx.food_tile_fixture()
-	tile["height_display"] = USER_HEIGHT_DISPLAY
+	tile["relative_height"] = USER_HEIGHT_VALUE
 	tile["belief"] = 3.0
 	tile["belief_weight"] = USER_BELIEF_WEIGHT
 	tile["belief_from_deaths"] = USER_BELIEF_DEAD
@@ -525,7 +525,7 @@ func _user_card(with_road: bool = false) -> Dictionary:
 		land.h = h
 		tile["x"] = USER_ROAD_TILE.x
 		tile["y"] = USER_ROAD_TILE.y
-		tile["height_display"] = USER_HEIGHT_DISPLAY_ROAD
+		tile["relative_height"] = USER_HEIGHT_VALUE_ROAD
 		tile["river_edges"] = land.RIVER_MASK_TWO_CLASS
 		var road: Dictionary = land._road_fixture(HudRouteVocab.RUNG_KEY_TRAIL, land.ROAD_METER_COMPLETE,
 			0.0, 0.0, 0, land.ROAD_GRACE_TRAIL, true, land.ROAD_FRICTION_TRAIL, land.ROAD_LINK_TRAIL)
@@ -588,6 +588,7 @@ func _user_card_columns(with_road: bool = false) -> void:
 		await h._save(("user_road_card_%d" if with_road else "user_card_%d") % int(width))
 		if with_road and width == USER_ROAD_HOVER_DOCK:
 			await _door_hover_claims(tag, detail)
+			await _height_fill_claims(tag, tile, detail)
 	dock.custom_minimum_size.x = base_width
 	h._hud.update_deposits([])
 	h._hud.update_forage_patches([])
@@ -727,27 +728,43 @@ func _cap_height(font: Font, size: int) -> float:
 	server.font_render_glyph(rid, dims, glyph)
 	return server.font_get_glyph_uv_rect(rid, dims, glyph).size.y
 
-## Both bars read BAR FIRST then their words, start at one x (one value column) and span one drawn length.
+## Height and Sacred ground are ONE drawn bar each (no pip glyphs), text AFTER the bar, one length, one start x, tall enough
+## against the cap height, and filled in proportion to their value.
 func _bar_claims(tag: String, markup: String, drawer) -> void:
-	var widths: Array[float] = []
-	var bar_first := true
+	var states: Array[Dictionary] = []
+	var paths: Array[String] = []
 	var starts: Array[float] = []
-	var pips := RegEx.create_from_string("\\[font_size=(\\d+)\\]([▰▱]+)\\[/font_size\\]")
+	var text_after := true
+	var no_pips := true
 	for key in ["Height", DetailFormat.SACRED_GROUND_ROW]:
 		var value := _value_cell(markup, key)
-		var plain := RegEx.create_from_string("\\[[^\\]]*\\]").sub(value, "", true).replace("\u00a0", " ").strip_edges()
-		bar_first = bar_first and not plain.is_empty() and "▰▱".contains(plain.substr(0, 1))
-		var total := 0.0
-		for found in pips.search_all(value):
-			total += drawer._measure_run("[font_size=%s]%s[/font_size]" % [found.get_string(1), found.get_string(2)])
-		widths.append(total)
+		var at := value.find(MeterBarArt.PATH_PREFIX)
+		var path := value.substr(at, value.find(MeterBarArt.PATH_SUFFIX, at) + MeterBarArt.PATH_SUFFIX.length() - at) if at >= 0 else ""
+		states.append(MeterBarArt.state_of(path))
+		paths.append(path)
+		var plain := RegEx.create_from_string("\\[img[^\\]]*\\][^\\[]*\\[/img\\]|\\[[^\\]]*\\]").sub(value, "", true).replace("\u00a0", " ").strip_edges()
+		text_after = text_after and at >= 0 and not plain.is_empty() and value.rfind("[/img]") < value.rfind(plain.substr(plain.length() - 1))
+		no_pips = no_pips and not value.contains("▰") and not value.contains("▱")
 		starts.append(drawer._measure_run(_key_column_of(markup, key)))
-	h._assert_hud("%s: Height and Sacred ground both read the bar FIRST, then the text" % tag, bar_first)
-	h._assert_hud("%s: the two bars are drawn at one length (%s)" % [tag, str(widths)],
-		widths[0] > 0.0 and absf(widths[0] - widths[1]) <= BAR_LENGTH_SLACK)
+	h._assert_hud("%s: Height and Sacred ground are drawn bars, with no pip glyphs and the text AFTER the bar" % tag,
+		text_after and no_pips and not states[0].is_empty() and not states[1].is_empty())
+	var font: Font = h._hud.tile_detail.get_theme_font("normal_font")
+	var size: int = h._hud.tile_detail.get_theme_font_size("normal_font_size")
+	var bar_height := int(states[0].get("height", 0))
+	h._assert_hud("%s: the bar is tall (%d px against a %s px cap height)" % [tag, bar_height, str(_cap_height(font, size))],
+		float(bar_height) >= BAR_MIN_CAP_FRACTION * _cap_height(font, size) and bar_height == int(states[1].get("height", -1)))
+	h._assert_hud("%s: Height's fill is proportional to its value (%d px of %d)" % [tag, int(states[0].get("filled", -1)), HudDisclosureVocab.METER_BAR_LENGTH_PX],
+		int(states[0].get("filled", -1)) == MeterBarArt.fill_px(float(USER_HEIGHT_VALUE_ROAD) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX)))
+	var lengths_ok := paths.size() == 2
+	for path in paths:
+		var texture := load(path) as Texture2D
+		lengths_ok = lengths_ok and texture != null and texture.get_width() == HudDisclosureVocab.METER_BAR_LENGTH_PX * MeterBarArt.SUPERSAMPLE
+	h._assert_hud("%s: the two bars are drawn at one length (%d px)" % [tag, HudDisclosureVocab.METER_BAR_LENGTH_PX], lengths_ok)
 	h._assert_hud("%s: the two bars start at one x (key columns %s)" % [tag, str(starts)], absf(starts[0] - starts[1]) <= USER_COLUMN_SLACK)
 
-const BAR_LENGTH_SLACK := 2.0
+## A bar's height is at least this fraction of the row font's cap height.
+const BAR_MIN_CAP_FRACTION := 0.55
+
 
 ## The value cell (markup) of the row named `key` in the card, `""` when there is none.
 func _value_cell(markup: String, key: String) -> String:
@@ -825,3 +842,20 @@ func _door_hover_claims(tag: String, detail: RichTextLabel) -> void:
 		y += CURSOR_PROBE_STEP
 	h._assert_hud("%s: the cursor over a door row is the pointing hand (%d bands, at least %d: every door row, and the engine gives ANY meta the hand, so a hover-sentence row such as Sacred ground has it too)" % [tag, bands, USER_ROAD_DOORS],
 		bands >= USER_ROAD_DOORS)
+
+## Height's fill follows its value: a second value (70) renders a proportionally longer fill than the 7 the card carries.
+func _height_fill_claims(tag: String, tile: Dictionary, detail: RichTextLabel) -> void:
+	var high := tile.duplicate()
+	high["relative_height"] = USER_HEIGHT_VALUE_HIGH
+	h._show_tile(high)
+	await h._settle()
+	var value := _value_cell(String(detail.text), "Height")
+	var at := value.find(MeterBarArt.PATH_PREFIX)
+	var state := MeterBarArt.state_of(value.substr(at, value.find(MeterBarArt.PATH_SUFFIX, at) + MeterBarArt.PATH_SUFFIX.length() - at)) if at >= 0 else {}
+	var want := MeterBarArt.fill_px(float(USER_HEIGHT_VALUE_HIGH) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX))
+	h._assert_hud("%s: a second Height value (%d) fills proportionally more (%s px, want %d)" % [tag, USER_HEIGHT_VALUE_HIGH, str(state.get("filled", -1)), want],
+		int(state.get("filled", -1)) == want and want > MeterBarArt.fill_px(float(USER_HEIGHT_VALUE_ROAD) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX)))
+	h._show_tile(tile)
+	await h._settle()
+
+const USER_HEIGHT_VALUE_HIGH := 70

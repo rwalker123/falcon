@@ -124,7 +124,7 @@ func _tile_assignment(branch: String, workers: int) -> Dictionary:
 		"workers": workers, "fauna_id": "", "floor": 0.5, "improvement": "", "kit_id": ""}
 
 ## A land fact for the card to carry under the door block's rule.
-const HEIGHT_DISPLAY := "6 ▬▭▭▭▭▭▭▭▭▭▭▭"
+const HEIGHT_VALUE := 6
 const SOURCE_GATHERINGS := 2.0
 const SOURCE_MONUMENT := 1.0
 ## The bar fills `ceil(BELIEF_WEIGHT * pips)` blocks; two of them are shared by the three stocked sources.
@@ -160,8 +160,11 @@ func _row_order_claims(tile: Dictionary, sacred_is_door: bool, tag: String) -> v
 	var sacred := _index_of(lines, DetailFormat.SACRED_GROUND_ROW)
 	h._assert_hud("%s: the Sacred ground row sits %s the rule" % [tag, "above" if sacred_is_door else "under"],
 		sacred >= 0 and ((sacred < rule) if sacred_is_door else (sacred > rule)))
-	h._assert_hud("%s: its bar's filled blocks carry one colour per stocked source" % tag,
-		String(ctx.value_runs.get(sacred, "")).count("[color=#") >= SACRED_COLOURS_MIN)
+	var run := String(ctx.value_runs.get(sacred, ""))
+	var bar_at := run.find(MeterBarArt.PATH_PREFIX)
+	var bar_state := MeterBarArt.state_of(run.substr(bar_at, run.find(MeterBarArt.PATH_SUFFIX, bar_at) + MeterBarArt.PATH_SUFFIX.length() - bar_at)) if bar_at >= 0 else {}
+	h._assert_hud("%s: its drawn bar carries one stretch per stocked source" % tag,
+		int(bar_state.get("stretches", 0)) >= SACRED_COLOURS_MIN)
 	h._assert_hud("%s: its hover carries the sources sentence" % tag,
 		String(ctx.row_tooltips.get(DetailFormat.SACRED_GROUND_ROW, "")).contains(
 			DetailFormat.sacred_sources_sentence(tile)))
@@ -170,7 +173,7 @@ func _tile(belief: float) -> Dictionary:
 	var tile := {
 		"x": TILE_X, "y": TILE_Y, "terrain_label": "Alluvial Plain", "tags_text": "none",
 		"visibility_state": "active", "habitability": 0.5, "temperature": 12.0,
-		"height_display": HEIGHT_DISPLAY,
+		"relative_height": HEIGHT_VALUE,
 	}
 	if belief > 0.0:
 		tile["belief"] = belief

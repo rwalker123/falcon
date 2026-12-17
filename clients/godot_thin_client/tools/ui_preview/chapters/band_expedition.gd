@@ -1813,11 +1813,11 @@ const PLACE_RELAY_UNREACHED := 255
 const PLACE_HERE_WEIGHT := 0.55
 const PLACE_FEN_WEIGHT := 0.9
 const PLACE_LOW_WEIGHT := 0.1
-const PLACE_NEEDLE_OWN := "Honours its sacred ground ▰▰▰▱▱ hallowed [show ▸]"
+const PLACE_NEEDLE_OWN := "Honours its sacred ground hallowed [show ▸]"
 const PLACE_NEEDLE_NEAR := "Keeps the band devout and traditional, and lifts morale while it stays close."
 const PLACE_NEEDLE_KIN := "Close to it through kin camped between — keeps the band devout and traditional."
 const PLACE_NEEDLE_UNREACHED := "Far from its sacred ground — morale is slipping."
-const PLACE_NEEDLE_STRONGER := "Fenwatch tribe's sacred ground ▰▰▰▰▰ holy 3 hexes E [show ▸]"
+const PLACE_NEEDLE_STRONGER := "Fenwatch tribe's sacred ground holy 3 hexes E [show ▸]"
 const PLACE_NEEDLE_JOIN_TRIBE := "Camp beside it to join the Fenwatch tribe."
 const PLACE_NEEDLE_JOIN_WITH := "Camp beside it to form a tribe with Fenwatch and 1 other band."
 const PLACE_NEEDLE_NONE := "No sacred ground yet — it forms where the band buries its people."
@@ -1855,7 +1855,8 @@ func _beliefs_place_states() -> void:
 	await h._save("band_beliefs_place_direct")
 	var direct := _flat(_popover_text())
 	h._assert_hud("Beliefs ▸ direct: own bar + show link, the direct line, the formed tribe's stronger place with bar, hexes, join wording (%s)" % direct,
-		direct.contains(PLACE_NEEDLE_OWN) and direct.contains(PLACE_NEEDLE_NEAR)
+		_popover_markup().contains(MeterBarArt.PATH_PREFIX) and not _popover_markup().contains("▰")
+		and direct.contains(PLACE_NEEDLE_OWN) and direct.contains(PLACE_NEEDLE_NEAR)
 		and direct.contains(PLACE_NEEDLE_STRONGER) and direct.contains(PLACE_NEEDLE_JOIN_TRIBE)
 		and not direct.contains(PLACE_NEEDLE_LOW)
 		and direct.find(PLACE_NEEDLE_OWN) < direct.find(PLACE_NEEDLE_NEAR)

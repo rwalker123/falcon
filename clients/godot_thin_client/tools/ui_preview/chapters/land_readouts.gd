@@ -2572,16 +2572,24 @@ func run(harness) -> void:
 		DetailFormat.sacred_sources_sentence(ground_tile) == SACRED_TILE_SOURCES_SENTENCE)
 	var ground_row := _row_index(ground_lines, DetailFormat.SACRED_GROUND_ROW)
 	var ground_run := String(ground_ctx.value_runs.get(ground_row, ""))
-	h._assert_hud("…its bar keeps %d filled blocks, split one colour per stocked source (dead, gatherings, monument)" % SACRED_TILE_FILLED,
-		ground_run.count(HudDisclosureVocab.BELIEFS_BAR_FILLED) == SACRED_TILE_FILLED
-			and ground_run.count("[color=#") == SACRED_TILE_SOURCE_COUNT + 1
-			and ground_run.contains(DetailFormat.sacred_source_color(0).to_html(false))
-			and ground_run.contains(DetailFormat.sacred_source_color(1).to_html(false))
-			and ground_run.contains(DetailFormat.sacred_source_color(2).to_html(false)))
+	var bar_path := _bar_path_of(ground_run)
+	h._assert_hud("…its bar is ONE drawn bar filled to the weight (%d px of %d), split into one stretch per stocked source (dead, gatherings, monument), and no pip glyphs"
+			% [MeterBarArt.fill_px(SACRED_TILE_WEIGHT), HudDisclosureVocab.METER_BAR_LENGTH_PX],
+		int(MeterBarArt.state_of(bar_path).get("filled", -1)) == MeterBarArt.fill_px(SACRED_TILE_WEIGHT)
+			and int(MeterBarArt.state_of(bar_path).get("stretches", 0)) == SACRED_TILE_SOURCE_COUNT
+			and bar_path.contains(DetailFormat.sacred_source_color(0).to_html(false))
+			and bar_path.contains(DetailFormat.sacred_source_color(1).to_html(false))
+			and bar_path.contains(DetailFormat.sacred_source_color(2).to_html(false))
+			and not ground_run.contains("▰") and not ground_run.contains("▱"))
 	h._assert_hud("…and its hover carries the sources sentence under who honours it",
 		String(ground_ctx.row_tooltips.get(DetailFormat.SACRED_GROUND_ROW, "")).contains(SACRED_TILE_SOURCES_SENTENCE))
-	h._assert_hud("…and the Beliefs pull-down's bar is the plain one, unchanged",
-		DetailFormat.sacred_ground_bar(SACRED_TILE_WEIGHT) == "▰▰▰▱▱ hallowed")
+	var plain_bar := DetailFormat.sacred_ground_bar(SACRED_TILE_WEIGHT, h._hud.tile_detail.get_theme_font("normal_font"),
+		h._hud.tile_detail.get_theme_font_size("normal_font_size"))
+	h._assert_hud("…and the Beliefs pull-down's bar is the same drawn bar, in the plain shade, with the same fill and word",
+		plain_bar.ends_with(" hallowed") and not plain_bar.contains("▰")
+			and int(MeterBarArt.state_of(_bar_path_of(plain_bar)).get("filled", -1)) == int(MeterBarArt.state_of(bar_path).get("filled", -2))
+			and int(MeterBarArt.state_of(_bar_path_of(plain_bar)).get("stretches", 0)) == 1
+			and int(MeterBarArt.state_of(_bar_path_of(plain_bar)).get("height", 0)) == int(MeterBarArt.state_of(bar_path).get("height", -1)))
 	h._assert_hud("a held tile's hover names the band that honours it",
 		DetailFormat.sacred_ground_hover(ground_tile, [holder]).begins_with("Honoured by"))
 	# (b) UNHELD: belief the sim calls sacred, but none of the player's bands holds it.
@@ -2614,7 +2622,7 @@ func run(harness) -> void:
 ## 5), which the row spells as the Beliefs bar's third word. Spelled as a LITERAL.
 const SACRED_TILE_BELIEF := 23.6
 const SACRED_TILE_WEIGHT := 0.6
-const SACRED_TILE_ROW_TEXT := "Sacred ground: ▰▰▰▱▱ hallowed"
+const SACRED_TILE_ROW_TEXT := "Sacred ground: hallowed"
 ## The three source stocks (they sum to `SACRED_TILE_BELIEF`'s whole-number reading, 12 + 3 + 2 = 17 here is
 ## the dead-equivalent figure the sentence prints) and the sentence they state.
 const SACRED_TILE_FROM_DEATHS := 12.2
@@ -3277,3 +3285,10 @@ func _all_nodes(root: Node, out: Array[Node] = []) -> Array[Node]:
 	for child in root.get_children():
 		_all_nodes(child, out)
 	return out
+
+## The meter bar's registered path inside a BBCode run (`""` when there is no bar).
+func _bar_path_of(run: String) -> String:
+	var at := run.find(MeterBarArt.PATH_PREFIX)
+	if at < 0:
+		return ""
+	return run.substr(at, run.find(MeterBarArt.PATH_SUFFIX, at) + MeterBarArt.PATH_SUFFIX.length() - at)

@@ -561,6 +561,13 @@ func _verify_mark_column() -> void:
         _marks_inline_width = _tile_detail.size.x
         _apply_land_markup()
 
+## The land label's font and size, which the drawn bars are sized to (`null` / 0 before the label exists: the default).
+func _row_font() -> Font:
+    return _tile_detail.get_theme_font("normal_font") if _tile_detail != null else null
+
+func _row_font_size() -> int:
+    return _tile_detail.get_theme_font_size("normal_font_size") if _tile_detail != null else 0
+
 ## The tile the land card shows, for keying the shape decision.
 func _land_tile_key() -> String:
     var info := _selection.tile_info()
@@ -920,7 +927,7 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         _add_row_hover(ctx, DetailFormat.SACRED_GROUND_ROW, DetailFormat.sacred_ground_hover(tile_info, bands))
         var belief_model := _tile_model_for_row(models, DetailFormat.SACRED_GROUND_ROW)
         # The bar's filled blocks wear one shade per source, and the hover's last line states the stocks.
-        var run := DetailFormat.sacred_ground_run(tile_info)
+        var run := DetailFormat.sacred_ground_run(tile_info, _row_font(), _row_font_size())
         if ctx != null and run != "":
             ctx.value_runs[lines.size()] = run
         _append_tile_row(lines, ctx, sacred, belief_model)
@@ -1035,8 +1042,10 @@ func _tile_terrain_lines(tile_info: Dictionary,
     var visibility_state := String(tile_info.get("visibility_state", ""))
     if visibility_state == HudConst.VISIBILITY_UNEXPLORED:
         return lines
-    if tile_info.has("height_display"):
-        lines.append("Height: %s" % String(tile_info["height_display"]))
+    if tile_info.has("relative_height"):
+        if ctx != null:
+            ctx.value_runs[lines.size()] = DetailFormat.height_run(int(tile_info["relative_height"]), _row_font(), _row_font_size())
+        lines.append("Height: %d" % int(tile_info["relative_height"]))
     # Hex-edge rivers — which SIDES of this tile carry water (the sides a crossing cost will
     # apply to). Terrain-intrinsic permanent geography, so it renders before the discovered
     # early-return, like Pasture below. Guarded on the key so a rehydrated snapshot

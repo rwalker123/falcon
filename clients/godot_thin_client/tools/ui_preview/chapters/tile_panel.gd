@@ -480,7 +480,7 @@ func _barren_tile_fixture() -> Dictionary:
 		"temperature": 2.0,
 		"food_module": "",
 		"food_module_label": "",
-		"height_display": "62 ▮▮▮▮▮▯▯▯",
+		"relative_height": 62,
 	}
 
 ## THE CROWDED HEX — 3 bands + 2 herds, i.e. six subject rows once the land is counted. The state

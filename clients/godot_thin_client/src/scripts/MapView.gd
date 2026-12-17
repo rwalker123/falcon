@@ -3790,7 +3790,6 @@ func _tile_info_at(col: int, row: int) -> Dictionary:
 	var relative_height := relative_height_at(col, row)
 	if relative_height >= 0:
 		info["relative_height"] = relative_height
-		info["height_display"] = format_height(relative_height)
 	var tile_key := Vector2i(col, row)
 	if discovered_site_lookup.has(tile_key):
 		var wsite: Dictionary = discovered_site_lookup[tile_key]
