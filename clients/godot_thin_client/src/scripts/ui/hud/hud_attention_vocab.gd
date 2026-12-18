@@ -359,6 +359,10 @@ const ATTENTION_AWAITING_OVERFLOW_DETAIL := "Jump to the next parked party"
 # tile). Mission words come from HudExpeditionVocab.EXPEDITION_MISSION_LABELS, the demand
 # headline from HudExpeditionVocab.EXPEDITION_PHASE_LABELS — neither is retyped here.
 const ATTENTION_AWAITING_DETAIL_FORMAT := "%s · %s"
+## A war party holding a taken camp waits on its victory order: one row per own occupation, "<camp>: choose what to do",
+## "Raid, Raze, Conquer or Withdraw · decides in 2 turns" (the countdown words are `HudCampStoryVocab.decides_text`).
+const ATTENTION_VICTORY_LABEL_FORMAT := "%s: choose what to do"
+const ATTENTION_VICTORY_DETAIL_FORMAT := "Raid, Raze, Conquer or Withdraw · %s"
 
 const ATTENTION_TILE_FORMAT := "(%d, %d)"
 

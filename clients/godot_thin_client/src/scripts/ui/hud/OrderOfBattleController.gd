@@ -19,6 +19,8 @@ extends RefCounted
 
 ## One `HudArmyVocab.VERB_*` command: `{ verb, faction, ...fields }`, spelled by `Main.format_unit_order`.
 signal unit_order_requested(payload: Dictionary)
+## The unit card's "Open battle" link (relayed by `HudLayer` to `BattleController.reopen`).
+signal battle_requested(unit_id: int)
 
 ## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
@@ -516,6 +518,7 @@ func _ensure_view() -> void:
 	_view.ghost_pressed.connect(_on_ghost_pressed)
 	_view.tab_requested.connect(select_tab)
 	_view.command_requested.connect(_on_detail_command)
+	_view.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	_view.problem_step_requested.connect(step_problem)
 	_view.march_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_MARCH))
 	_view.recall_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_RECALL))

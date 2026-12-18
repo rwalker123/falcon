@@ -104,6 +104,9 @@ const KIND_CAMP_RAIDED := "camp_raided"
 const KIND_CAMP_RAZED := "camp_razed"
 const KIND_CAMP_CONQUERED := "camp_conquered"
 const KIND_CAMP_WITHDRAWN := "camp_withdrawn"
+## A battle between two other peoples that the viewer had in sight (`battle/witness.rs`): one line when it
+## settles, composed by the sim. Never filed for a pack raid or to either side of the fight.
+const KIND_BATTLE_WITNESSED := "battle_witnessed"
 ## The four victory outcomes, one `camp_*` event pair each.
 const CAMP_KINDS: Array[String] = [KIND_CAMP_RAIDED, KIND_CAMP_RAZED, KIND_CAMP_CONQUERED, KIND_CAMP_WITHDRAWN]
 const SIDE_LOST := "lost"
@@ -301,6 +304,8 @@ const RUNG_BY_KIND := {
 	KIND_PREDATOR_CLOSING: RUNG_ALERT,
 	KIND_CAMP_RAZED: RUNG_NOTABLE,
 	KIND_CAMP_WITHDRAWN: RUNG_NOTABLE,
+	# Other peoples' fight: news, not a threat to the viewer.
+	KIND_BATTLE_WITNESSED: RUNG_ROUTINE,
 	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
 	KIND_BATTLE_ROUND: RUNG_NOTABLE,
@@ -469,6 +474,7 @@ const CHANNEL_BY_KIND := {
 	KIND_ARMY_AT_GATES: CHANNEL_BATTLES,
 	KIND_CAMP_RAZED: DEFAULT_CHANNEL,
 	KIND_CAMP_WITHDRAWN: DEFAULT_CHANNEL,
+	KIND_BATTLE_WITNESSED: DEFAULT_CHANNEL,
 	KIND_CAMP_CONQUERED: DEFAULT_CHANNEL,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
 	# births and the raids — they happen to a BAND, in the world, on the sim's own turn, exactly as a
@@ -700,6 +706,7 @@ static func apply_palette() -> void:
 		KIND_PREDATOR_CLOSING: {"glyph": "⚠", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_WITHDRAWN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_WITNESSED: {"glyph": "⚔", "color": HudStyle.INK_DIM},
 		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 	}

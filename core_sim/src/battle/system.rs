@@ -20,6 +20,7 @@ use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
 use super::surprise::{is_surprised, WorldView};
 use super::unit_battle::{resolve_unit_battles, PartyParts, UnitPass};
+use super::witness::{file_witness_lines, WitnessWorld};
 use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
 use crate::army::{OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
@@ -258,6 +259,17 @@ pub fn record_last_camp_battle(
         _ => tick,
     };
     cohort.last_camp_battle = Some(record);
+}
+
+/// What the witness pass reads beyond the battle system's own params, bundled to stay inside Bevy's
+/// argument budget.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct WitnessParams<'w, 's> {
+    /// What each people can see now: the unit pass's surprise test and the witness test both read it.
+    visibility: Option<Res<'w, crate::visibility::VisibilityLedger>>,
+    registry: Option<Res<'w, crate::orders::FactionRegistry>>,
+    names: Option<Res<'w, crate::faction_names::FactionNames>>,
+    band_name_rows: Query<'w, 's, (&'static BandId, &'static crate::components::BandName)>,
 }
 
 /// What the battle system reads and writes of one band.
@@ -682,10 +694,10 @@ pub fn resolve_battles(
     graze: Option<Res<GrazeRegistry>>,
     mut bands: Query<CampParts, With<ResidentBand>>,
     mut belief: ResMut<BeliefRegistry>,
-    visibility: Option<Res<crate::visibility::VisibilityLedger>>,
     mut parties: Query<PartyParts, Without<ResidentBand>>,
     party_ids: Query<PartyIds>,
     army_config: Option<Res<crate::army_config::ArmyConfigHandle>>,
+    witness: WitnessParams,
 ) {
     let recon_parties: BTreeMap<BandId, Entity> =
         party_ids.iter().map(|(entity, id)| (*id, entity)).collect();
@@ -729,7 +741,7 @@ pub fn resolve_battles(
                 grid,
                 map_seed,
                 tick,
-                visibility: visibility.as_deref(),
+                visibility: witness.visibility.as_deref(),
                 recon_parties: &recon_parties,
             },
             &mut battles,
@@ -738,6 +750,40 @@ pub fn resolve_battles(
             &mut parties,
             &tiles,
             &mut belief,
+            &mut event_log,
+        );
+        let band_names: BTreeMap<BandId, String> = witness
+            .band_name_rows
+            .iter()
+            .map(|(id, name)| (*id, name.0.clone()))
+            .collect();
+        let camps: BTreeMap<BandId, crate::snapshot::battles::CampInfo> = bands
+            .iter()
+            .map(|(_, band_id, cohort, ..)| {
+                (
+                    *band_id,
+                    crate::snapshot::battles::CampInfo {
+                        faction: cohort.faction,
+                        name: band_names.get(band_id).cloned().unwrap_or_default(),
+                        tile: tiles.get(cohort.current_tile).ok().map(|t| t.position),
+                    },
+                )
+            })
+            .collect();
+        file_witness_lines(
+            &WitnessWorld {
+                tick,
+                peoples: witness
+                    .registry
+                    .as_deref()
+                    .map_or(&[], |registry| registry.factions()),
+                names: witness.names.as_deref(),
+                camps: &camps,
+                fog_enabled: sim_config.fog_enabled,
+                visibility: witness.visibility.as_deref(),
+            },
+            &battles,
+            tree,
             &mut event_log,
         );
     }
@@ -807,7 +853,7 @@ pub fn resolve_battles(
             // at the end of the turn before were outside its faction's sight.
             let surprised = is_surprised(
                 &WorldView {
-                    visibility: visibility.as_deref(),
+                    visibility: witness.visibility.as_deref(),
                 },
                 faction,
                 &[herd.previous_pos],

@@ -31,6 +31,8 @@ const HANDS: f32 = 300.0;
 const CLUBS: u32 = 6;
 /// A militia count past anything the camp can arm.
 const MILITIA_ALL: u32 = 1000;
+/// Most turns the onlooker watches the raid for before it must have settled.
+const WATCHED_TURNS: u32 = 40;
 /// The weapon the army is armed with.
 const CLUB_ITEM: &str = "clubs";
 
@@ -544,4 +546,64 @@ fn the_last_camp_battle_round_trips_the_checkpoint_and_the_save() {
         .find(|b| b.id.0 == band_id)
         .expect("the band is saved");
     assert_eq!(saved.cohort.last_camp_battle, Some(record));
+}
+
+/// **A pack's raid on a camp is no battle between peoples**: an onlooker that can see it gets the
+/// battle on the wire but no `battle_witnessed` line.
+#[test]
+fn a_pack_raid_seen_by_an_onlooker_gives_it_no_witness_line() {
+    const ONLOOKER: FactionId = FactionId(1);
+    let (mut app, band_id) = camp_with_a_pack();
+    app.insert_resource(core_sim::FactionRegistry::with_ai_factions(1));
+    let (parent, camp) = {
+        let mut query = app.world.query::<(Entity, &BandId, &PopulationCohort)>();
+        let (entity, _, cohort) = query
+            .iter(&app.world)
+            .find(|(_, id, _)| id.0 == band_id)
+            .expect("the camp");
+        let tile = app
+            .world
+            .get::<core_sim::Tile>(cohort.current_tile)
+            .unwrap();
+        (entity, tile.position)
+    };
+    common::army_rig::plant_camp_of(&mut app, parent, ONLOOKER, camp);
+    run_turn(&mut app);
+    let seen = frame_for(&mut app, ONLOOKER);
+    assert_eq!(
+        seen.battles.len(),
+        1,
+        "the lit camp's battle is on the wire"
+    );
+    let settled = |app: &App| {
+        app.world
+            .resource::<core_sim::CommandEventLog>()
+            .iter()
+            .any(|e| e.kind == core_sim::CommandEventKind::BattleEnded)
+    };
+    for _ in 0..WATCHED_TURNS {
+        if settled(&app) {
+            break;
+        }
+        run_turn(&mut app);
+    }
+    let frame = frame_for(&mut app, ONLOOKER);
+    let log = app.world.resource::<core_sim::CommandEventLog>();
+    assert!(
+        log.iter()
+            .any(|e| e.kind == core_sim::CommandEventKind::BattleEnded),
+        "the raid settled, so a witness line was due had a people fought it"
+    );
+    assert!(
+        !log.iter()
+            .any(|e| e.kind == core_sim::CommandEventKind::BattleWitnessed),
+        "a pack has no people to watch"
+    );
+    assert!(
+        !frame
+            .command_events
+            .iter()
+            .any(|e| e.kind == "battle_witnessed"),
+        "a pack has no people to watch"
+    );
 }

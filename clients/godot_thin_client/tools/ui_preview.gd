@@ -88,6 +88,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/camp_aftermath.gd",
 	"res://tools/ui_preview/chapters/enemy_army_card.gd",
 	"res://tools/ui_preview/chapters/hex_card.gd",
+	"res://tools/ui_preview/chapters/victory_choice.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -1077,6 +1078,29 @@ func _assert_compose_sheet_fits(state: String) -> void:
 		% [state, worst, usable, sheet._card.size.x, worst_row],
 		worst <= usable + Spine.COMPOSE_FIT_SLACK)
 	_assert_compose_sheet_card_holds_its_content(state)
+	_assert_compose_sheet_rows_inside_scroll(state)
+
+
+## **EVERY ROW OF THE BODY MUST LIE INSIDE THE SCROLL'S VISIBLE RECT.** The scroll clips its content to
+## its own rect, so a row whose right edge sits past the scroll's right edge is drawn cut off (the
+## commit button lost its right border). Measured in GLOBAL space, rows against the scroll.
+func _assert_compose_sheet_rows_inside_scroll(state: String) -> void:
+	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
+	var view: Rect2 = sheet._scroll.get_global_rect().grow_individual(
+		-ComposeSheet.BODY_CLIP_INSET, 0.0, -ComposeSheet.BODY_CLIP_INSET, 0.0)
+	var worst_over: float = 0.0
+	var worst_row := ""
+	for child in sheet._body.get_children():
+		if not (child is Control) or not (child as Control).visible:
+			continue
+		var rect: Rect2 = (child as Control).get_global_rect()
+		var over: float = maxf(view.position.x - rect.position.x, rect.end.x - view.end.x)
+		if over > worst_over:
+			worst_over = over
+			worst_row = "%s %s" % [child.get_class(), Q.widest_control_face(child)]
+	_assert_hud("%s: every compose body row lies inside the scroll (%.2fpx over; scroll %s, body %s) %s"
+		% [state, worst_over, view, sheet._body.get_global_rect(), worst_row],
+		worst_over <= 0.0)
 
 
 ## **THE CARD MUST BE AT LEAST AS TALL AS THE PANEL IT DRAWS — the height twin of the rule above, and

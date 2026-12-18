@@ -1548,6 +1548,7 @@ mod tests {
             comm_range_tiles: 0,
         };
         population_state(PopulationStateInputs {
+            order_of_battle: None,
             camp_orders: None,
             garrison: None,
             levy_government: String::new(),

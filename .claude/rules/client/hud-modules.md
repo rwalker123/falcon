@@ -169,8 +169,21 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
 
 - `HudArmyVocab` carries `engaged` / `awaiting_victory` (`in_battle`, `awaits_victory`, `can_recall`),
   the four victory orders (raid, raze, conquer, withdraw; default line "Raids by itself if you give no
-  order.") and the readout consts. `UnitDetailView._build_victory_block` sends `unit_victory`; Recall
-  shows only for marching/arrived units.
+  order.") and the readout consts. **The four orders are chosen on the battle result panel**, not the unit
+  card: `BattlePanel._build_victory_block` (`VictoryBlock` > `VictoryOrders` > `Victory_<order>` + `VictoryDefault`
+  with `HudCampStoryVocab.decides_text`) shows under the verdict of a settled battle while the viewer's own
+  `army.occupations` row (`faction` = the player, `band` = the battle's camp; `HudCampStoryVocab.own_occupation_at`)
+  exists, and sends `{verb: victory, unit, order}` through `BattleController.victory_order_requested` (`HudLayer`
+  stamps the faction and relays it to `unit_order_requested`, i.e. `unit_victory`). `BattleController.update_occupations`
+  holds a settled battle past its turn while an own row names its camp (mark, reopen, panel) and re-renders an open
+  panel when the row comes or goes. `UnitDetailView._build_victory_block` is one line, `Waiting on your choice`, and an
+  `Open battle ▸` link (`battle_requested(unit_id)` relayed by the view/controller to `HudLayer`, which reopens
+  `BattleController.battle_id_of_unit`). Recall shows only for marching/arrived units. The orb's row for a war party
+  waiting on its order is `AttentionController._victory_order_attention` (one per own occupation, `<camp>: choose what
+  to do`; an attack-mission party gets no generic awaiting row), and its Jump reopens the battle through the
+  `_battle_reopen` seam. Battles of other peoples (`onlooker`) are marks, hex clicks and tile-card entries only: they
+  are never `battle_rows_changed` rows. `ArmyTree.children_of` includes war parties, so a people with no guard still
+  shows what it has out under the root (the tree's empty-state line is for a faction with no unit besides the root).
 - `UnitBattleReadout.build(unit)` is the morale bar, `Tired N%` and `Routed` mark shown on chart boxes
   and the selected-unit header whenever `battle != 0`. A box that carries the troop bar drops the `Routed` word
   (its ✕ and `Broken · …` line say it); the header, which has neither, keeps it. The troop line says when in words
@@ -279,8 +292,8 @@ The occupied banner needs `Hud.update_occupations` (`army.occupations`, a whole-
 **A camp battle's `camp_taken` is not the camp's end.** The victor's order (raid, raze, conquer, withdraw; an
 unanswered occupation raids by default) decides it a turn or two later, so the battle panel's verdict says what
 the battle decided and no more (`HudCampStoryVocab.verdict` / `onlooker_verdict`): my camp `<CAMP>'S DEFENCE
-BROKE` with `They hold the camp and will raid, burn or take it.`; a camp my unit attacked `YOU HOLD <CAMP>` with
-`Choose what to do with it.`; an onlooker `<CAMP>'S DEFENCE BROKE`. A pack's `camp_taken` and a field battle keep
+BROKE` with `They hold the camp and will raid, burn or take it.`; a camp my unit attacked `YOU TOOK <CAMP>` with
+`Choose what to do with it.` (or, when 0 faced the attacker, `Nobody stood to fight.`); an onlooker `<CAMP>'S DEFENCE BROKE`. A pack's `camp_taken` and a field battle keep
 their own wording. The map's mark state `fallen` is internal; no player-facing text says it.
 
 **The outcome opens its own stage question.** `CampAftermathController` (`hud.aftermath()`, `RefCounted`,

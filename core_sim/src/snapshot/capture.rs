@@ -3494,10 +3494,7 @@ pub fn capture_snapshot(
         // both read as not-visible — matching `visibility_raster_from_ledger`, which emits an
         // all-unexplored raster in the same state.
         let foreign_band_is_visible = |position: Option<UVec2>| -> bool {
-            if !config.fog_enabled {
-                return true;
-            }
-            position.is_some_and(|pos| visibility_ledger.is_visible(viewer, pos.x, pos.y))
+            visibility_ledger.is_in_sight(config.fog_enabled, viewer, position)
         };
         // **Every live band's name, by id** — a crossing names its counterparty off this, and a
         // shipment's counterparty may be a band the viewer holds no row for.
@@ -3840,6 +3837,7 @@ pub fn capture_snapshot(
                         _ => None,
                     };
                     Some(population_state(PopulationStateInputs {
+                        order_of_battle: order_of_battle.as_deref(),
                         camp_orders,
                         garrison,
                         levy_government,

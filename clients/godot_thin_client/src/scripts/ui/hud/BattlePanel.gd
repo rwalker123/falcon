@@ -30,6 +30,8 @@ signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
 ## The empty militia row's link: open this camp's band, where the militia is set.
 signal militia_setting_requested(band_id: int)
+## One of the four victory orders was pressed for the viewer's unit awaiting it at this camp.
+signal victory_requested(unit_id: int, order: String)
 
 const PAYLOAD_BATTLE := "battle"
 ## The viewer's side of the battle, resolved by the controller: the camp's name, whether the camp is the
@@ -53,6 +55,10 @@ const PAYLOAD_ONLOOKER := "onlooker"
 const PAYLOAD_PEOPLE_CAMP := "people_camp"
 const PAYLOAD_PEOPLE_ATTACKER := "people_attacker"
 const PAYLOAD_MORALE := "morale"
+## The viewer's OWN `army.occupations` row at this battle's camp (`{}` when none) and the current turn: while the row is
+## there the panel carries the four victory orders under the verdict, with the default and its countdown.
+const PAYLOAD_VICTORY := "victory"
+const PAYLOAD_TURN := "turn"
 const MORALE_BEFORE_KEY := "before"
 const MORALE_AFTER_KEY := "after"
 
@@ -177,6 +183,9 @@ func render(payload: Dictionary) -> void:
 	body.add_child(_build_log_line())
 	body.add_child(_build_transport())
 	body.add_child(_build_morale_slot(payload.get(PAYLOAD_MORALE, {})))
+	var occupation: Dictionary = payload.get(PAYLOAD_VICTORY, {})
+	if not live and not occupation.is_empty():
+		body.add_child(_build_victory_block(occupation, int(payload.get(PAYLOAD_TURN, 0))))
 	if live:
 		var rows := VBoxContainer.new()
 		rows.name = "BattleRows"
@@ -509,6 +518,34 @@ func _build_verdict_overlay(battle: Dictionary) -> Control:
 		column.add_child(label)
 	overlay.modulate.a = 0.0
 	return overlay
+
+## **THE VICTORY CHOICE**: Raid / Raze / Conquer / Withdraw for the unit that took this camp (the same orders, labels and
+## tooltips the unit card carried), and the line saying what happens when none is given and how long that takes.
+func _build_victory_block(occupation: Dictionary, turn: int) -> Control:
+	var block := VBoxContainer.new()
+	block.name = HudCampStoryVocab.VICTORY_BLOCK_NAME
+	block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
+	var unit_id := int(occupation.get(HudCampStoryVocab.OCCUPATION_UNIT_KEY, HudArmyVocab.NO_UNIT))
+	var row := HBoxContainer.new()
+	row.name = HudCampStoryVocab.VICTORY_ORDERS_NAME
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	for order in HudArmyVocab.VICTORY_ORDERS:
+		var chosen: String = order
+		var button := Button.new()
+		button.name = HudCampStoryVocab.VICTORY_BUTTON_PREFIX + chosen
+		button.text = String(HudArmyVocab.VICTORY_LABELS[chosen])
+		button.tooltip_text = String(HudArmyVocab.VICTORY_TOOLTIPS[chosen])
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		HudStyle.apply_button(button, "ghost" if chosen == HudArmyVocab.VICTORY_WITHDRAW else "primary")
+		button.pressed.connect(func() -> void: victory_requested.emit(unit_id, chosen))
+		row.add_child(button)
+	block.add_child(row)
+	var default_line := _label(HudCampStoryVocab.VICTORY_DEFAULT_FORMAT % HudCampStoryVocab.decides_text(
+		int(occupation.get(HudCampStoryVocab.OCCUPATION_DECIDE_BY_KEY, turn)), turn),
+		HudCampStoryVocab.FIELD_VERDICT_SUB_FONT_SIZE, HudStyle.INK_FAINT, HudCampStoryVocab.VICTORY_DEFAULT_NAME)
+	block.add_child(default_line)
+	return block
 
 # ---- the log line, the transport and the morale slot -------------------------------------------
 

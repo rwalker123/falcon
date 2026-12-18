@@ -22,6 +22,7 @@ pub mod strength;
 pub mod surprise;
 pub mod system;
 pub mod unit_battle;
+pub mod witness;
 
 use std::collections::BTreeMap;
 

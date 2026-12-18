@@ -185,6 +185,13 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   attacking units' resolved names (`attacker_names`, built over every band's name, so a rival unit's name resolves).
   Pinned by `tests/battle_wire.rs` (a camp battle: lit tile receives, dark tile and other tile do not, participants
   unchanged) and `tests/field_battle.rs` (a field hex).
+- **An onlooker's feed line** (`battle/witness.rs`, `CommandEventKind::BattleWitnessed`, `battle_witnessed`): one line per
+  registered people that is not a participant (`participates`) and has the battle's site tile in sight
+  (`VisibilityLedger::is_in_sight` over `site_tile`, the same two seams the wire's onlooker test uses), filed the
+  turn a camp battle with a marching attacker or a field battle settles. No band rides on it. A pack's raid on a camp and a
+  recon skirmish give onlookers none. Label `<A> attacked <camp> of the <B>: the camp fell|the camp held|both sides broke`
+  or `<A> and <B> fought at (x, y): the <A> prevailed|the <B> held|both sides broke`; detail `battle= outcome= rounds=` plus
+  `band= attacker= camp_faction=` or `field=x,y factions=a,b`. Pinned in `tests/war.rs`, `battle_wire.rs`, `field_battle.rs`.
 - **Both sides are named.** `BattleState` appends `campFaction` + `hasCampFaction` (the camp band's people; false for
   a field battle, because faction 0 is a real people) and `campName` (the camp band's name, empty for a field battle),
   so an onlooker who does not know the band still has a title; `campX` / `campY` (appended last) are the camp band's
@@ -396,6 +403,11 @@ of another people as a detached party; the unit stays in the order of battle, ma
   `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved; `resume` is the `(Band target, name)` a unit was marching on when `unit_attack` turned it aside at an army or recon party, see "A chase" — `SAVE_FORMAT_VERSION` 108). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
   (the levy row is short those heads, so the Squad's home actual is 0 while it is out). An away unit is refused
   `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
+- **A war party's published `expedition_phase`** (`published_expedition_phase`, `snapshot/population.rs`): the party is
+  parked at `AwaitingOrders` as a movement lock while it assembles, stands at the gates, waits to fight or fights, but the
+  client reads `"awaiting"` as "needs a command". The wire says `"awaiting"` only while the unit's march is
+  `AwaitingVictory` (the Raid / Raze / Conquer / Withdraw decision) and `"outbound"` in every other march state. The sim's own
+  phase and lock are unchanged; a unit missing from the order of battle publishes the party's own phase.
 - **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
   the faction's, is not a Squad, is away already or stands no soldiers, when the target is not a band the people has
   met (`dealings::check_destination`, the shipment's gate) or is the people's own. Nothing is taken before every
