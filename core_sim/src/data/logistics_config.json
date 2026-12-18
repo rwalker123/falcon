@@ -1,0 +1,14 @@
+{
+  "_comment": "LOGISTICS (#955, docs/plan_logistics.md, slice L1): the levers of the pass that moves goods between a faction's bands in reach. Every number is a PLAYTEST DIAL. look_ahead_turns is the forecast horizon; starving_turns is the survival floor (food runs out within it -> going hungry); safety_turns is the buffer a band keeps, in turns of use, per good group; default_goal_turns_material is a material's goal with no order (use x this, whole units, at least 1); kit_wear_per_turn and bench_lead_turns set a kit's default goal (hands + ceil(hands x wear x lead)); not_now_turns is the cooldown on a 'Not now'.",
+  "look_ahead_turns": 5,
+  "starving_turns": 2,
+  "safety_turns": {
+    "food": 2.0,
+    "fodder": 2.0,
+    "material": 1.0
+  },
+  "default_goal_turns_material": 5,
+  "kit_wear_per_turn": 0.05,
+  "bench_lead_turns": 5,
+  "not_now_turns": 20
+}

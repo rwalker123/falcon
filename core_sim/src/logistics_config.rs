@@ -1,0 +1,222 @@
+//! Data-driven tuning for the logistics pass (`docs/plan_logistics.md`, slice L1).
+//!
+//! Loaded from `data/logistics_config.json` (env override `LOGISTICS_CONFIG_PATH`). Reach is **not**
+//! here: who is in reach of whom is today's link rule ([`crate::supply::bands_link`]) and its
+//! `supply_network_config.json` levers. This file holds what a band *decides*: how far ahead it
+//! looks, how much slack it keeps, and the defaults a goal falls back to.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use crate::config_load::{load_config_from_env, ConfigLoadError};
+use bevy::prelude::Resource;
+use serde::Deserialize;
+use thiserror::Error;
+
+pub const BUILTIN_LOGISTICS_CONFIG: &str = include_str!("data/logistics_config.json");
+
+/// **The safety buffer per good group, in turns of use** — what a band keeps beyond what it will
+/// use inside the look-ahead before it counts itself short.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct SafetyTurns {
+    pub food: f32,
+    pub fodder: f32,
+    pub material: f32,
+}
+
+impl Default for SafetyTurns {
+    fn default() -> Self {
+        Self {
+            food: 2.0,
+            fodder: 2.0,
+            material: 1.0,
+        }
+    }
+}
+
+/// Root logistics configuration.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct LogisticsConfig {
+    /// **The forecast horizon**, in turns: `forecast = stock + net x this`.
+    pub look_ahead_turns: u32,
+    /// **The survival floor**: food that runs out within this many turns is *going hungry*.
+    pub starving_turns: u32,
+    /// The safety buffer, in turns of use, per good group.
+    pub safety_turns: SafetyTurns,
+    /// A material with no order has a goal of `use x this` (whole units, at least 1).
+    pub default_goal_turns_material: u32,
+    /// A kit's default goal is `hands + ceil(hands x this x bench_lead_turns)`.
+    pub kit_wear_per_turn: f32,
+    /// The bench lead a kit's default goal covers, in turns.
+    pub bench_lead_turns: u32,
+    /// How long a "Not now" on a chief's ask hides it.
+    pub not_now_turns: u32,
+}
+
+impl Default for LogisticsConfig {
+    fn default() -> Self {
+        Self {
+            look_ahead_turns: 5,
+            starving_turns: 2,
+            safety_turns: SafetyTurns::default(),
+            default_goal_turns_material: 5,
+            kit_wear_per_turn: 0.05,
+            bench_lead_turns: 5,
+            not_now_turns: 20,
+        }
+    }
+}
+
+impl LogisticsConfig {
+    pub fn builtin() -> Arc<Self> {
+        Arc::new(
+            serde_json::from_str(BUILTIN_LOGISTICS_CONFIG)
+                .expect("builtin logistics config should parse"),
+        )
+    }
+
+    pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
+        let config: Self = serde_json::from_str(json)?;
+        Ok(config)
+    }
+
+    pub fn from_file(path: &Path) -> Result<Self, LogisticsConfigError> {
+        let contents = fs::read_to_string(path).map_err(|source| LogisticsConfigError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let config = Self::from_json_str(&contents)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Every lever must leave the pass able to move something: a zero look-ahead forecasts nothing,
+    /// a negative buffer or wear would make a band short of less than it uses.
+    pub fn validate(&self) -> Result<(), LogisticsConfigError> {
+        if self.look_ahead_turns < 1 {
+            return Err(LogisticsConfigError::Invalid(
+                "look_ahead_turns must be >= 1: a forecast needs a horizon".to_string(),
+            ));
+        }
+        if self.default_goal_turns_material < 1 {
+            return Err(LogisticsConfigError::Invalid(
+                "default_goal_turns_material must be >= 1: a goal is at least one unit".to_string(),
+            ));
+        }
+        if self.not_now_turns < 1 {
+            return Err(LogisticsConfigError::Invalid(
+                "not_now_turns must be >= 1: a snooze that lasts no turn is no snooze".to_string(),
+            ));
+        }
+        let safety = &self.safety_turns;
+        for (name, value) in [
+            ("safety_turns.food", safety.food),
+            ("safety_turns.fodder", safety.fodder),
+            ("safety_turns.material", safety.material),
+            ("kit_wear_per_turn", self.kit_wear_per_turn),
+        ] {
+            if !value.is_finite() || value < 0.0 {
+                return Err(LogisticsConfigError::Invalid(format!(
+                    "{name} ({value}) must be finite and >= 0"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum LogisticsConfigError {
+    #[error("failed to read logistics config from {path:?}: {source}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("failed to parse logistics config: {0}")]
+    Parse(#[from] serde_json::Error),
+    #[error("invalid logistics config: {0}")]
+    Invalid(String),
+}
+
+impl ConfigLoadError for LogisticsConfigError {
+    fn is_not_found(&self) -> bool {
+        matches!(self, Self::Read { source, .. } if source.kind() == io::ErrorKind::NotFound)
+    }
+}
+
+#[derive(Resource, Debug, Clone)]
+pub struct LogisticsConfigHandle(pub Arc<LogisticsConfig>);
+
+impl LogisticsConfigHandle {
+    pub fn new(config: Arc<LogisticsConfig>) -> Self {
+        Self(config)
+    }
+
+    pub fn get(&self) -> Arc<LogisticsConfig> {
+        Arc::clone(&self.0)
+    }
+
+    pub fn replace(&mut self, config: Arc<LogisticsConfig>) {
+        self.0 = config;
+    }
+}
+
+impl Default for LogisticsConfigHandle {
+    fn default() -> Self {
+        Self(LogisticsConfig::builtin())
+    }
+}
+
+#[derive(Resource, Debug, Clone, Default)]
+pub struct LogisticsConfigMetadata {
+    path: Option<PathBuf>,
+}
+
+impl LogisticsConfigMetadata {
+    pub fn new(path: Option<PathBuf>) -> Self {
+        Self { path }
+    }
+
+    pub fn path(&self) -> Option<&PathBuf> {
+        self.path.as_ref()
+    }
+}
+
+pub fn load_logistics_config_from_env() -> (Arc<LogisticsConfig>, LogisticsConfigMetadata) {
+    let (config, source) = load_config_from_env(
+        "LOGISTICS_CONFIG_PATH",
+        "logistics_config",
+        "src/data/logistics_config.json",
+        LogisticsConfig::builtin,
+        LogisticsConfig::from_file,
+    );
+    (config, LogisticsConfigMetadata::new(source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_config_parses_and_validates() {
+        let config = LogisticsConfig::builtin();
+        config.validate().expect("the shipped levers are valid");
+        assert_eq!(config.look_ahead_turns, 5);
+        assert_eq!(config.safety_turns.food, 2.0);
+    }
+
+    #[test]
+    fn a_zero_look_ahead_is_refused() {
+        let config = LogisticsConfig {
+            look_ahead_turns: 0,
+            ..LogisticsConfig::default()
+        };
+        assert!(config.validate().is_err());
+    }
+}

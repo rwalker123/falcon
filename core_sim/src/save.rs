@@ -209,7 +209,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 112 | One battle count and the last camp battle (#974, #975): a battle gained `hidden_killed` / `hidden_wounded` (the camp's hidden people lost over its life, whole) and each round-log row the same, cumulative; `PopulationCohort` gained `last_camp_battle` (`LastCampBattle`: the battle id, its latest turn, the camp side's dead and wounded, the militia's, the heal turn); a version-111 blob lacks them |
 /// | 113 | Emergent raids (#365): `Herd` gained `hunger` and `raid_target`, and `SimState` gained `sighted_packs` (`SightedPacks`); a version-112 blob lacks them |
 /// | 114 | Muster points (#987): `OrderOfBattle` gained `muster` (each people's `MusterBook`: its points and its default) and `UnitMarch` gained `muster` (the hex a unit gathers at) and `by_report` (heading for the army's last reported tile); a version-113 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 114;
+/// | 115 | Logistics L1 (#1075): `SimState` gained `logistics` (`LogisticsState`: answer-for-me, snoozes, queued moves, open asks) and `LaborAllocation` gained `goals` (a leader band's goals per good); `TransferCause` gained `Delivered`; a version-114 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 115;
 
 /// gzip level for the payload document.
 ///

@@ -60,7 +60,7 @@ static func is_trade(crossing: Dictionary) -> bool:
 	return HudTradeVocab.TRADE_CAUSES.has(cause_of(crossing))
 
 static func is_pooled(crossing: Dictionary) -> bool:
-	return cause_of(crossing) == HudTradeVocab.CAUSE_POOLED
+	return HudTradeVocab.LOCAL_CAUSES.has(cause_of(crossing))
 
 static func is_shipment(crossing: Dictionary) -> bool:
 	return HudTradeVocab.SHIPMENT_CAUSES.has(cause_of(crossing))
@@ -343,9 +343,6 @@ static func counterparty_label(shipment: Dictionary) -> String:
 static func network_id(band: Dictionary) -> int:
 	return int(band.get(HudTradeVocab.NETWORK_ID_KEY, HudTradeVocab.NO_NETWORK))
 
-static func network_span(band: Dictionary) -> int:
-	return int(band.get(HudTradeVocab.NETWORK_SPAN_KEY, 0))
-
 static func band_id_of(band: Dictionary) -> int:
 	return int(band.get("band_id", HudConst.NO_BAND_ID))
 
@@ -502,7 +499,7 @@ static func good_across_network(band: Dictionary, commodity: String,
 	var total := 0.0
 	for camp in camps:
 		var member: Dictionary = camp[CAMP_BAND]
-		var net := cause_net(member, commodity, [HudTradeVocab.CAUSE_POOLED])
+		var net := cause_net(member, commodity, HudTradeVocab.LOCAL_CAUSES)
 		total += net
 		var row := camp.duplicate()
 		row[SCOPED_NET] = net

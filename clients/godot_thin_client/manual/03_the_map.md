@@ -59,7 +59,7 @@ Choose an overlay from the **◐** menu on the minimap. The button beside it ope
 | Terrain Tags | The land's features |
 | Moisture & Rain Shadows | Wet and dry ground, and the dry lee of mountains |
 
-Under **Map layers**, **Trade network** draws the links between your camps that share goods.
+Under **Map layers**, **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
 
 ## Wondrous sites
 

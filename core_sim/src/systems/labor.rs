@@ -341,10 +341,6 @@ pub struct LaborConfigs<'w> {
     /// **The tribes** (#862): a member band's staffing deals its tribe's levy from a budget
     /// (`staffing::LevyPlan`). `Option`: a hand-built test world installs none.
     pub tribes: Option<Res<'w, crate::tribe::TribeRegistry>>,
-    /// **This turn's supply networks** - what the steady pooling term the hunting need clock reads
-    /// is struck over ([`crate::snapshot::pooling_steady_nets`]).
-    /// `Option`: a hand-built test world that never installed it has no networks.
-    pub supply_membership: Option<Res<'w, crate::supply::SupplyNetworkMembership>>,
     /// **Whose feet are on a road** — the treaties and the foreign-road share a party's walk is
     /// read through ([`crate::routes::road_reach_for`]).
     pub rights: crate::routes::RoadRights<'w>,
@@ -6227,18 +6223,6 @@ pub fn advance_labor_allocation(
         .map(|parts| (parts.4.map_or(u64::MAX, |id| id.0), parts.0))
         .collect();
     band_order.sort_unstable();
-    // **EVERY NETWORKED BAND'S STEADY POOLING TERM**, struck once over the whole network before any
-    // band is paid - the need clock's runway reads it, as the published runway does, so a
-    // neighbour's lumpy turn neither fires nor delays a hunt.
-    let no_networks = crate::supply::SupplyNetworkMembership::default();
-    let pooling_steady = crate::snapshot::pooling_steady_nets(
-        cohorts
-            .iter()
-            .map(|parts| (parts.0, parts.1, Some(parts.2))),
-        configs.supply_membership.as_deref().unwrap_or(&no_networks),
-        &demographics_cfg,
-        &supply_cfg,
-    );
     // **EVERY BAND'S HOLDINGS ON THE TAKE SOURCES** (`source_holders`): a chief never lists a source
     // another band of his people holds, and a band later in band order sees the rows an earlier
     // band's chief just made (refreshed below after each band's managing passes).
@@ -6865,7 +6849,6 @@ pub fn advance_labor_allocation(
                         &cohort,
                         &allocation,
                         &demographics_cfg,
-                        pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
                     ),
                     levy: band_id.and_then(|id| {
                         crate::tribe_levy::levy_plan(
@@ -12298,7 +12281,6 @@ pub fn advance_labor_allocation(
                         false,
                         herd,
                         &fauna,
-                        pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
                     );
                     let kit = row.kit_choice(&equipment_cfg);
                     let other_rows = allocation.rows_excluding_source(

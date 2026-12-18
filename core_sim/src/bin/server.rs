@@ -1659,6 +1659,38 @@ enum Command {
         faction: FactionId,
         band_id: u64,
     },
+    /// **Logistics (#1075)**: queue a goods move. See `handle_supply_move`.
+    SupplyMove {
+        faction: FactionId,
+        from_band: u64,
+        to_band: u64,
+        good: String,
+        amount: u32,
+    },
+    /// Queue moves covering a band's short goods. See `handle_supply_fill`.
+    SupplyFill {
+        faction: FactionId,
+        to_band: u64,
+        good: Option<String>,
+    },
+    /// Snooze a chief's open ask. See `handle_supply_not_now`.
+    SupplyNotNow {
+        faction: FactionId,
+        band_id: u64,
+        good: String,
+    },
+    /// Answer chiefs' asks from leaderless bands. See `handle_supply_answer_for_me`.
+    SupplyAnswerForMe {
+        faction: FactionId,
+        on: bool,
+    },
+    /// A leader band's goal for one good. See `handle_band_goal`.
+    BandGoal {
+        faction: FactionId,
+        band_id: u64,
+        good: String,
+        value: u32,
+    },
     /// **"Not now"** on a proposed build. See `handle_defer_proposal`.
     DeferProposal {
         faction: FactionId,
@@ -8313,6 +8345,25 @@ fn handle_defer_proposal(
     );
 }
 
+/// **A logistics verb's outcome** (#1075): a refusal rides the event feed like the chief's verbs; a
+/// success is logged.
+fn finish_logistics(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    command: &'static str,
+    result: Result<(), String>,
+) {
+    match result {
+        Ok(()) => info!(
+            target: "shadow_scale::command",
+            command = command,
+            faction = %faction.0,
+            "command.logistics.applied"
+        ),
+        Err(reason) => emit_command_failure(app, CommandEventKind::Extraction, faction, reason),
+    }
+}
+
 /// **STOP A STAFFED ROW** (#871) - `stop_labor <faction> <band> <source>` removes the band's row for
 /// the source (its work party is stood down and walks home, its declared build goes with it), or its
 /// Roadwork pool for the lone token `roadwork`. It exists because `assign_labor`'s count is the
@@ -9353,6 +9404,54 @@ fn command_from_payload(
             faction: FactionId(faction_id),
             band_id,
         }),
+        ProtoCommandPayload::SupplyMove {
+            faction_id,
+            from_band,
+            to_band,
+            good,
+            amount,
+        } => Some(Command::SupplyMove {
+            faction: FactionId(faction_id),
+            from_band,
+            to_band,
+            good,
+            amount,
+        }),
+        ProtoCommandPayload::SupplyFill {
+            faction_id,
+            to_band,
+            good,
+        } => Some(Command::SupplyFill {
+            faction: FactionId(faction_id),
+            to_band,
+            good,
+        }),
+        ProtoCommandPayload::SupplyNotNow {
+            faction_id,
+            band_id,
+            good,
+        } => Some(Command::SupplyNotNow {
+            faction: FactionId(faction_id),
+            band_id,
+            good,
+        }),
+        ProtoCommandPayload::SupplyAnswerForMe { faction_id, on } => {
+            Some(Command::SupplyAnswerForMe {
+                faction: FactionId(faction_id),
+                on,
+            })
+        }
+        ProtoCommandPayload::BandGoal {
+            faction_id,
+            band_id,
+            good,
+            value,
+        } => Some(Command::BandGoal {
+            faction: FactionId(faction_id),
+            band_id,
+            good,
+            value,
+        }),
         ProtoCommandPayload::DeferProposal {
             faction_id,
             band_id,
@@ -10188,6 +10287,11 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::CityOrder { faction, .. } => Some((*faction, "city_order")),
         Command::ApproveProposal { faction, .. } => Some((*faction, "approve_proposal")),
         Command::DeferProposal { faction, .. } => Some((*faction, "defer_proposal")),
+        Command::SupplyMove { faction, .. } => Some((*faction, "supply_move")),
+        Command::SupplyFill { faction, .. } => Some((*faction, "supply_fill")),
+        Command::SupplyNotNow { faction, .. } => Some((*faction, "supply_not_now")),
+        Command::SupplyAnswerForMe { faction, .. } => Some((*faction, "supply_answer_for_me")),
+        Command::BandGoal { faction, .. } => Some((*faction, "band_goal")),
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
         Command::BenchAuto { faction, .. } => Some((*faction, "bench_auto")),
@@ -10745,6 +10849,69 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             build_key,
         } => {
             handle_defer_proposal(app, faction, band_id, &build_key);
+        }
+        Command::SupplyMove {
+            faction,
+            from_band,
+            to_band,
+            good,
+            amount,
+        } => {
+            use core_sim::logistics_commands as logistics;
+            let result = logistics::apply_supply_move(
+                &mut app.world,
+                faction,
+                BandId(from_band),
+                BandId(to_band),
+                &good,
+                amount,
+            );
+            finish_logistics(app, faction, "supply_move", result.map(|_| ()));
+        }
+        Command::SupplyFill {
+            faction,
+            to_band,
+            good,
+        } => {
+            let result = core_sim::logistics_commands::apply_supply_fill(
+                &mut app.world,
+                faction,
+                BandId(to_band),
+                good.as_deref(),
+            );
+            finish_logistics(app, faction, "supply_fill", result.map(|_| ()));
+        }
+        Command::SupplyNotNow {
+            faction,
+            band_id,
+            good,
+        } => {
+            let result = core_sim::logistics_commands::apply_supply_not_now(
+                &mut app.world,
+                faction,
+                BandId(band_id),
+                &good,
+            );
+            finish_logistics(app, faction, "supply_not_now", result);
+        }
+        Command::SupplyAnswerForMe { faction, on } => {
+            core_sim::logistics_commands::apply_answer_for_me(&mut app.world, faction, on);
+            finish_logistics(app, faction, "supply_answer_for_me", Ok(()));
+        }
+        Command::BandGoal {
+            faction,
+            band_id,
+            good,
+            value,
+        } => {
+            let result = core_sim::logistics_commands::apply_band_goal(
+                &mut app.world,
+                faction,
+                BandId(band_id),
+                &good,
+                value,
+            );
+            finish_logistics(app, faction, "band_goal", result);
         }
         Command::ExtendPen {
             faction,

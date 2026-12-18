@@ -707,6 +707,8 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.envoy_terms = seeded_terms();
         cohort.culture_pressures = rows();
         cohort.band_orders = rows();
+        cohort.store_rows = rows();
+        cohort.open_asks = rows();
         // A band improvement's own `build_legs` and `upkeep_toe` are nested repeated fields, so
         // both levels are seeded, as the tile improvement's are.
         cohort.band_improvements = rows_of(BandImprovementState {

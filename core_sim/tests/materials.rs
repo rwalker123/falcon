@@ -34,6 +34,8 @@ const LEAVE_IT_ALL: f32 = 1.0;
 const TAKE_IT_ALL: f32 = 0.0;
 
 const HIDE: &str = "hide";
+/// The hide each band delivers to the other.
+const DELIVERED_HIDE: u32 = 40;
 const TOUGHNESS: &str = "toughness";
 const SUPPLENESS: &str = "suppleness";
 
@@ -383,6 +385,8 @@ fn hide_at(app: &App, band: Entity, key: &BandKey) -> Option<(Scalar, f32, f32)>
 /// **Pooling moves a material WITH its characteristics, and never averages one rating into
 /// another.**
 ///
+/// (Logistics L1, #1075: the goods now move by delivery, not per-capita pooling.)
+///
 /// Two neighbouring bands, each holding one hide batch of the *opposite* rating: a mammoth-grade
 /// hide (`tough` high, `supple` low) and a hare-grade one. The balancer runs per rating, so each
 /// band should end up holding **both** batches, each still reading exactly what it read before.
@@ -391,7 +395,7 @@ fn hide_at(app: &App, band: Entity, key: &BandKey) -> Option<(Scalar, f32, f32)>
 /// no-op balancer), both ratings survive as separate batches (a scalar pool would leave one), and
 /// the readings are unmoved (a pool that averaged them would land both on the midpoint).
 #[test]
-fn pooling_a_material_between_bands_preserves_its_characteristics() {
+fn delivering_a_material_between_bands_preserves_its_characteristics() {
     let mut app = base_world();
     app.world
         .insert_resource(SupplyNetworkConfigHandle::default());
@@ -443,16 +447,44 @@ fn pooling_a_material_between_bands_preserves_its_characteristics() {
     seed_mutual_tie(&mut app, STIFF_BAND, SUPPLE_BAND);
 
     app.world.run_system_once(balance_supply_networks);
+    // Logistics L1 (#1075): goods move by delivery, not pooling. Each band sends the other a share of
+    // its hide (leaderless bands give up to their stock).
+    app.world
+        .insert_resource(core_sim::LogisticsConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::logistics::LogisticsState::default());
+    app.world
+        .insert_resource(core_sim::EquipmentConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::DemographicsConfigHandle::default());
+    app.world.insert_resource(LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::ExpeditionConfigHandle::default());
+    app.world.init_resource::<core_sim::writing::FactionBooks>();
+    for (from, to) in [(STIFF_BAND, SUPPLE_BAND), (SUPPLE_BAND, STIFF_BAND)] {
+        core_sim::logistics_commands::apply_supply_move(
+            &mut app.world,
+            TEST_FACTION,
+            from,
+            to,
+            HIDE,
+            DELIVERED_HIDE,
+        )
+        .expect("the move is queued");
+    }
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
 
     for (holder, name) in [
         (stiff, "the stiff-hide band"),
         (soft, "the supple-hide band"),
     ] {
         let (tough_amount, tough_reading, tough_supple) = hide_at(&app, holder, &tough_key)
-            .unwrap_or_else(|| panic!("{name} should hold some of the stiff rating after pooling"));
+            .unwrap_or_else(|| {
+                panic!("{name} should hold some of the stiff rating after the delivery")
+            });
         let (supple_amount, supple_tough, supple_reading) = hide_at(&app, holder, &supple_key)
             .unwrap_or_else(|| {
-                panic!("{name} should hold some of the supple rating after pooling")
+                panic!("{name} should hold some of the supple rating after the delivery")
             });
         assert!(
             tough_amount > scalar_zero() && supple_amount > scalar_zero(),

@@ -5587,7 +5587,7 @@ Each sits under a small section head (`HudWidgets.zone_head`), in this order:
    carries the same two links: at the right end of an outgoing row's second line, after `Take it` /
    `Reject it` on a reply. `refill_lists` rebuilds the section in place, since a frame that moves only
    the dealings moves a party between a dealing row and a road row.
-3. **This turn** — the tab's original content (below): the network line, `⇄ Local exchange`, `⇄ Trade
+3. **This turn** — the tab's original content (below): `⇄ Local exchange`, `⇄ Trade
    route`.
 4. **History** (`TradeHistoryRoster.build_section`) — every record `trade_history_for_band` returns,
    newest first, no cap and no `+N more`; `No trades yet` when empty. See "The history".
@@ -5618,8 +5618,7 @@ the drawer's own scrolling flow (`build_flat_sections`).
 
 ### `This turn`: the FULL tier, always
 
-The network line (`NETWORK  5 camps ›   within 5 tiles` — the span is `supply_network_span_tiles`, never
-`reach_tiles`), then `⇄ Local exchange` (one line per good that MOVED, its net summed across its own
+`⇄ Local exchange` (one line per good that MOVED, its net summed across its own
 ratings and never across goods), then `⇄ Trade route` (`▲ Imports` / `▼ Exports`, one line per
 shipment, no date).
 
@@ -5635,7 +5634,7 @@ arm rows opened. A strip-height body simply flows on into the next column (`trad
 the tab reads `even`. A section with nothing in it is not drawn, heading included — Local exchange with
 no moving good, Trade route with no shipment, an Imports or Exports sub-head with no shipment that way.
 A turn with neither (including one whose pooled piles all net even) is the empty turn
-(`TradeLedger.has_trade` is false): the network line and *"Nothing crossed this turn."* The camps list
+(`TradeLedger.has_trade` is false): *"Nothing crossed this turn."* alone The camps list
 scoped to a good is the roster, not the tab: it still lists every camp, the even ones included, with its
 `sat even` count.
 
@@ -5658,7 +5657,7 @@ the counterparty), cargo summed per good; a direction past `SHIPMENT_FOLD_TRIGGE
 
 ### The list popover and the hover card
 
-**Nothing expands in place.** The network line, a good's row and a fold row all open ONE list popover — the Band tab's disclosure idiom (`DisclosureController._open_popover`): a
+**Nothing expands in place.** A good's row and a fold row open ONE list popover — the Band tab's disclosure idiom (`DisclosureController._open_popover`): a
 `PopupPanel` parented on the HUD, in `HudStyle.card_stylebox()`, so it is a window and changes no
 zone's height. It carries its own `ScrollContainer`, which is a window's and not the tab's.
 
@@ -6294,3 +6293,4 @@ ward` and returns to the city page, and the leader block words the head by `HudF
 (`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states
 `Can join <city> — joins in N turns unless it moves` in the tribe block of its Band tab. The rationale and the wire
 are in `tribe-panel.md` -> "A city on screen".
+| `ui/hud/hud_stores_vocab.gd` · `StoreRowView.gd` · `BandStoresView.gd` | The STORES zone (`ZONE_STORES`, a flow flank 410px wide, `ZONE_SPEC_BEYOND_THRESHOLD` so it does not raise the wide-shell threshold; a "Stores" tab with a short-count badge in the narrow shell). `HudStoresVocab` = wire keys, words, sizes and readers over `store_rows`; `StoreRowView` = one custom-drawn 30px row (stock fill, forecast ▼, goal line, hands tick, moved chip, status); a leader band's row has a draggable goal handle (arrows, Shift x5) sending `band_goal` on release; `BandStoresView.build_zone` composes head + groups (SHORT first). Harness: `ui_preview/chapters/logistics.gd`. |

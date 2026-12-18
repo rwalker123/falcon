@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 70] = [
+const SIM_STATE_RESOURCES: [&str; 71] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -209,6 +209,10 @@ const SIM_STATE_RESOURCES: [&str; 70] = [
     // deposits. A load publishes its first frame with no turn in between, so it rides `SimState`
     // (`readings` and `on_books`; the within-turn `touched` scratch restores empty).
     "FactionBooks",
+    // **The logistics state (#1075)**: answer-for-me, the snoozed asks and the queued moves steer later
+    // turns; the open asks are re-derived every pass but published, so the first frame after a load
+    // needs them. All Entity-free (bands are named by `BandId`).
+    "LogisticsState",
     // Previous-turn positions, so `calculate_visibility` can sweep the corridor a band crossed.
     "VisibilitySweepTracker",
 ];
@@ -414,7 +418,7 @@ const CONFIG_RESOURCES: [&str; 50] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 35] = [
+const CONFIG_RESOURCES_CONT: [&str; 37] = [
     "ArmyConfigHandle",
     "ArmyConfigMetadata",
     "DiplomacyConfigHandle",
@@ -433,6 +437,8 @@ const CONFIG_RESOURCES_CONT: [&str; 35] = [
     "EquipmentConfigMetadata",
     "ExtractionConfigHandle",
     "ExtractionConfigMetadata",
+    "LogisticsConfigHandle",
+    "LogisticsConfigMetadata",
     "MaterialsConfigHandle",
     "MaterialsConfigMetadata",
     "RecipesConfigHandle",

@@ -138,9 +138,8 @@ pub struct FoodLedger {
     pub larder: f32,
     /// What the people eat each turn: the cohort's `food_demand` at its current brackets.
     pub need: f32,
-    /// **The food a turn that is not a sim-staffed source row**: the band's steady pooling net
-    /// (`snapshot::pooling_steady_nets`, the standing term the published runway adds) and each need
-    /// row at its `sustainable` rate, as `FoodFlow` reads it.
+    /// **The food a turn that is not a sim-staffed source row**: each need row at its `sustainable`
+    /// rate, as `FoodFlow` reads it.
     pub standing: f32,
 }
 
@@ -151,7 +150,6 @@ pub(crate) fn food_ledger_of(
     cohort: &crate::components::PopulationCohort,
     allocation: &LaborAllocation,
     demographics: &crate::demographics_config::DemographicsConfig,
-    pooling_steady: f32,
 ) -> FoodLedger {
     let need = crate::systems::food_demand(
         cohort.children,
@@ -170,43 +168,8 @@ pub(crate) fn food_ledger_of(
     FoodLedger {
         larder: cohort.stores.get(crate::components::FOOD).to_f32(),
         need,
-        standing: pooling_steady + need_rows,
+        standing: need_rows,
     }
-}
-
-/// **THE STEADY POOLING NET OF ONE BAND, read off a world** - the command path's twin of the turn's
-/// per-network pre-pass (`snapshot::pooling_steady_nets`), `0` in no network or with no membership.
-fn pooling_steady_of(world: &bevy::prelude::World, band: bevy::prelude::Entity) -> f32 {
-    let (Some(membership), Some(supply), Some(demographics)) = (
-        world.get_resource::<crate::supply::SupplyNetworkMembership>(),
-        world.get_resource::<crate::supply_network_config::SupplyNetworkConfigHandle>(),
-        world.get_resource::<crate::demographics_config::DemographicsConfigHandle>(),
-    ) else {
-        return NO_FOOD;
-    };
-    let bands: Vec<(
-        bevy::prelude::Entity,
-        &crate::components::PopulationCohort,
-        Option<&LaborAllocation>,
-    )> = world
-        .iter_entities()
-        .filter_map(|entity| {
-            Some((
-                entity.id(),
-                entity.get::<crate::components::PopulationCohort>()?,
-                entity.get::<LaborAllocation>(),
-            ))
-        })
-        .collect();
-    crate::snapshot::population::pooling_steady_nets(
-        bands.into_iter(),
-        membership,
-        &demographics.get(),
-        &supply.get(),
-    )
-    .get(&band)
-    .copied()
-    .unwrap_or(NO_FOOD)
 }
 
 impl FoodLedger {
@@ -3769,12 +3732,7 @@ pub(crate) fn with_band_staffing_over<R>(
                 food: world
                     .get_resource::<crate::demographics_config::DemographicsConfigHandle>()
                     .map_or(FoodLedger::OFF, |demographics| {
-                        food_ledger_of(
-                            cohort,
-                            &allocation,
-                            &demographics.get(),
-                            pooling_steady_of(world, band),
-                        )
+                        food_ledger_of(cohort, &allocation, &demographics.get())
                     }),
                 levy: levy_of_band(world, band),
                 bench: &bench_plan,

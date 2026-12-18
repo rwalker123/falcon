@@ -1,0 +1,368 @@
+//! **THE PLAYER'S LOGISTICS VERBS** (#1075): `supply_move`, `supply_fill`, `supply_not_now`,
+//! `supply_answer_for_me` and `band_goal`. Each is a function on the `World` returning `Err(reason)`
+//! — the server's handler writes the reason to the event feed, a test reads it. The moves are only
+//! *queued* here; [`crate::logistics_pass::advance_logistics`] carries them in the turn.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+use crate::{
+    components::{BandId, LaborAllocation, PopulationCohort, ResidentBand, FODDER, FOOD},
+    logistics::{giveable, GoodFigures, LogisticsState, QueuedMove, Snooze, Urgency},
+    logistics_config::LogisticsConfigHandle,
+    logistics_pass::{band_goods, order_kind, world_hands, BandFacts, FigureConfigs},
+    orders::FactionId,
+    resources::SimulationTick,
+    supply::SupplyNetworkMembership,
+};
+
+/// One band as a command finds it.
+struct Found {
+    entity: Entity,
+    faction: FactionId,
+}
+
+fn find_band(world: &mut World, id: BandId) -> Option<Found> {
+    let mut query =
+        world.query_filtered::<(Entity, &BandId, &PopulationCohort), With<ResidentBand>>();
+    query
+        .iter(world)
+        .find(|(_, band, _)| **band == id)
+        .map(|(entity, _, cohort)| Found {
+            entity,
+            faction: cohort.faction,
+        })
+}
+
+/// A faction's own band, or the refusal that says it is not.
+fn own_band(world: &mut World, faction: FactionId, id: BandId) -> Result<Found, String> {
+    match find_band(world, id) {
+        Some(found) if found.faction == faction => Ok(found),
+        _ => Err(format!("Band {} is not one of your bands.", id.0)),
+    }
+}
+
+/// **A BAND'S FORECAST GOODS, off the world** — what the pass reads, struck for the commands.
+pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodFigures> {
+    let (Some(cfg), Some(equipment)) = (
+        world.get_resource::<LogisticsConfigHandle>(),
+        world.get_resource::<crate::equipment_config::EquipmentConfigHandle>(),
+    ) else {
+        return BTreeMap::new();
+    };
+    let (cfg, equipment) = (cfg.get(), equipment.get());
+    let labor = world.resource::<crate::LaborConfigHandle>().get();
+    let demographics = world.resource::<crate::DemographicsConfigHandle>().get();
+    let recipes = world
+        .get_resource::<crate::recipes_config::RecipesConfigHandle>()
+        .map_or_else(crate::recipes_config::RecipesConfig::builtin, |h| h.get());
+    let materials = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map_or_else(crate::materials_config::MaterialsConfig::builtin, |h| {
+            h.get()
+        });
+    let Some(cohort) = world.get::<PopulationCohort>(entity) else {
+        return BTreeMap::new();
+    };
+    let hands = world_hands(world, entity, &equipment);
+    let wear = crate::auto_craft::band_wear(world, entity, &equipment);
+    let facts = BandFacts {
+        cohort,
+        allocation: world.get::<LaborAllocation>(entity),
+        wear: &wear,
+        has_leader: crate::staffing::band_has_a_leader(world, entity),
+        hands: &hands,
+        bench: world.get::<crate::components::BandBench>(entity),
+    };
+    band_goods(
+        &facts,
+        &FigureConfigs {
+            logistics: &cfg,
+            labor: &labor,
+            demographics: &demographics,
+            equipment: &equipment,
+            recipes: &recipes,
+            materials: &materials,
+        },
+    )
+    .into_iter()
+    .map(|f| (f.inputs.good.clone(), f))
+    .collect()
+}
+
+/// A good token as a figure's key: the player may say `food` for the larder.
+fn good_key(good: &str) -> &str {
+    if good == crate::keep_on_hand::FOOD_KIND {
+        FOOD
+    } else {
+        good
+    }
+}
+
+fn linked_distance(world: &World, a: Entity, b: &BandId) -> Option<u32> {
+    world
+        .resource::<SupplyNetworkMembership>()
+        .pooling_links_of(a)
+        .iter()
+        .find(|link| link.band == *b)
+        .map(|link| link.distance_tiles)
+}
+
+/// **`supply_move <faction> <from> <to> <good> <amount>`** — queue a move for this turn's pass. From a
+/// leaderless band: up to its stock. From a band with a leader: up to what it would give the asker
+/// ([`giveable`], at the urgency of the receiver's need) — the player *asks* a chief. Returns the
+/// units queued.
+pub fn apply_supply_move(
+    world: &mut World,
+    faction: FactionId,
+    from: BandId,
+    to: BandId,
+    good: &str,
+    amount: u32,
+) -> Result<u32, String> {
+    let giver = own_band(world, faction, from)?;
+    let taker = own_band(world, faction, to)?;
+    if from == to {
+        return Err("A band cannot send goods to itself.".to_string());
+    }
+    if linked_distance(world, giver.entity, &to).is_none() {
+        return Err(format!("Band {} is not in reach of band {}.", from.0, to.0));
+    }
+    if amount == 0 {
+        return Err("Nothing to move: the amount is zero.".to_string());
+    }
+    let good = good_key(good);
+    let cfg = world.resource::<LogisticsConfigHandle>().get();
+    let giver_goods = world_band_goods(world, giver.entity);
+    let Some(held) = giver_goods.get(good) else {
+        return Err(format!("Band {} holds no {good}.", from.0));
+    };
+    let urgency = world_band_goods(world, taker.entity)
+        .get(good)
+        .map_or(Urgency::Routine, |f| f.urgency);
+    let cap = if held.inputs.has_leader {
+        giveable(&held.inputs, held.inputs.stock, urgency, &cfg)
+    } else {
+        held.inputs.stock.max(0.0).floor() as u32
+    };
+    let units = amount.min(cap);
+    if units == 0 {
+        return Err(format!("Band {} has no {good} it can give.", from.0));
+    }
+    world
+        .resource_mut::<LogisticsState>()
+        .queued
+        .push(QueuedMove {
+            faction,
+            from,
+            to,
+            good: good.to_string(),
+            amount: units,
+        });
+    Ok(units)
+}
+
+/// **`supply_fill <faction> <to> [<good>]`** — plan and queue moves covering `to`'s short goods
+/// (all, or one): givers in reach, closest first, each up to what it would give at the asker's
+/// urgency. Returns the units queued.
+pub fn apply_supply_fill(
+    world: &mut World,
+    faction: FactionId,
+    to: BandId,
+    good: Option<&str>,
+) -> Result<u32, String> {
+    let taker = own_band(world, faction, to)?;
+    let cfg = world.resource::<LogisticsConfigHandle>().get();
+    let mut short: Vec<GoodFigures> = world_band_goods(world, taker.entity)
+        .into_values()
+        .filter(|f| f.short > 0)
+        .collect();
+    if let Some(good) = good {
+        let key = good_key(good);
+        short.retain(|f| f.inputs.good == key);
+        if short.is_empty() {
+            return Err(format!("Band {} is not short of {good}.", to.0));
+        }
+    }
+    short.sort_by(|a, b| {
+        a.urgency
+            .cmp(&b.urgency)
+            .then(b.people_without.total_cmp(&a.people_without))
+            .then(a.inputs.good.cmp(&b.inputs.good))
+    });
+    // Everyone in reach of the asker, closest first.
+    let mut givers: Vec<(u32, BandId, Entity)> = Vec::new();
+    let links: Vec<(BandId, u32)> = world
+        .resource::<SupplyNetworkMembership>()
+        .pooling_links_of(taker.entity)
+        .iter()
+        .map(|link| (link.band, link.distance_tiles))
+        .collect();
+    for (id, distance) in links {
+        if let Some(found) = find_band(world, id) {
+            if found.faction == faction {
+                givers.push((distance, id, found.entity));
+            }
+        }
+    }
+    givers.sort();
+    let giver_goods: Vec<(BandId, BTreeMap<String, GoodFigures>)> = givers
+        .iter()
+        .map(|(_, id, entity)| (*id, world_band_goods(world, *entity)))
+        .collect();
+    let mut queued = 0;
+    let mut taken: BTreeMap<(BandId, String), u32> = BTreeMap::new();
+    for figures in short {
+        let mut left = figures.short;
+        for (id, goods) in &giver_goods {
+            if left == 0 {
+                break;
+            }
+            let Some(held) = goods.get(&figures.inputs.good) else {
+                continue;
+            };
+            let already = taken
+                .get(&(*id, figures.inputs.good.clone()))
+                .copied()
+                .unwrap_or(0);
+            let stock = held.inputs.stock - already as f32;
+            let units = giveable(&held.inputs, stock, figures.urgency, &cfg).min(left);
+            if units == 0 {
+                continue;
+            }
+            left -= units;
+            queued += units;
+            *taken.entry((*id, figures.inputs.good.clone())).or_default() += units;
+            world
+                .resource_mut::<LogisticsState>()
+                .queued
+                .push(QueuedMove {
+                    faction,
+                    from: *id,
+                    to,
+                    good: figures.inputs.good.clone(),
+                    amount: units,
+                });
+        }
+    }
+    Ok(queued)
+}
+
+/// **`supply_not_now <faction> <asker> <good>`** — snooze a chief's open ask for `not_now_turns`; it
+/// shows again if its urgency worsens or its short grows.
+pub fn apply_supply_not_now(
+    world: &mut World,
+    faction: FactionId,
+    asker: BandId,
+    good: &str,
+) -> Result<(), String> {
+    own_band(world, faction, asker)?;
+    let good = good_key(good);
+    let tick = world.resource::<SimulationTick>().0;
+    let cfg = world.resource::<LogisticsConfigHandle>().get();
+    let mut state = world.resource_mut::<LogisticsState>();
+    let Some(ask) = state
+        .open_asks
+        .get_mut(&faction)
+        .and_then(|asks| asks.iter_mut().find(|a| a.band == asker && a.good == good))
+    else {
+        return Err(format!("Band {} has no open ask for {good}.", asker.0));
+    };
+    let until = tick + cfg.not_now_turns as u64;
+    ask.snoozed_until = Some(until);
+    let snooze = Snooze {
+        faction,
+        band: asker,
+        good: good.to_string(),
+        until_turn: until,
+        urgency: ask.urgency,
+        short: ask.want,
+    };
+    state
+        .snoozes
+        .retain(|s| !(s.faction == faction && s.band == asker && s.good == good));
+    state.snoozes.push(snooze);
+    Ok(())
+}
+
+/// **`supply_answer_for_me <faction> on|off`**.
+pub fn apply_answer_for_me(world: &mut World, faction: FactionId, on: bool) {
+    world
+        .resource_mut::<LogisticsState>()
+        .answer_for_me
+        .insert(faction, on);
+}
+
+/// **`band_goal <faction> <band> <good> <value>`** — a leader band's goal: turns for food and
+/// fodder, units otherwise. A good with an order sets the order's `target` (priority kept); the rest
+/// write the band's `goals`. Refused for a band with no leader.
+pub fn apply_band_goal(
+    world: &mut World,
+    faction: FactionId,
+    band: BandId,
+    good: &str,
+    value: u32,
+) -> Result<(), String> {
+    let found = own_band(world, faction, band)?;
+    if !crate::staffing::band_has_a_leader(world, found.entity) {
+        return Err(format!(
+            "Band {} has no leader yet - a goal needs one; move its goods by hand.",
+            band.0
+        ));
+    }
+    let good = good_key(good).to_string();
+    let kind = order_kind(&good).to_string();
+    let turns_kind = good == FOOD || good == FODDER;
+    let equipment = world
+        .resource::<crate::equipment_config::EquipmentConfigHandle>()
+        .get();
+    let is_kit = equipment.item(&good).is_some();
+    let minimum = if is_kit { 0 } else { 1 };
+    if value < minimum {
+        return Err(format!("A goal for {good} must be at least {minimum}."));
+    }
+    let existing = world
+        .get::<LaborAllocation>(found.entity)
+        .and_then(|a| a.order_for(&kind).copied());
+    match existing {
+        Some(order) => crate::command_seam::apply_band_order(
+            world,
+            faction,
+            band.0,
+            &kind,
+            sim_runtime::BandOrderAction::Set {
+                target: value,
+                priority: order.priority.as_str().to_string(),
+            },
+            None,
+        )
+        .map(|_| ())
+        .map_err(|refusal| refusal.to_string()),
+        None if turns_kind => {
+            // No order yet: the chief takes the kind at the goal the player named.
+            crate::command_seam::apply_band_order(
+                world,
+                faction,
+                band.0,
+                &kind,
+                sim_runtime::BandOrderAction::Set {
+                    target: value,
+                    priority: crate::components::SourcePriority::Normal
+                        .as_str()
+                        .to_string(),
+                },
+                None,
+            )
+            .map(|_| ())
+            .map_err(|refusal| refusal.to_string())
+        }
+        None => {
+            let mut allocation = world
+                .get_mut::<LaborAllocation>(found.entity)
+                .ok_or_else(|| format!("Band {} has no allocation.", band.0))?;
+            allocation.goals.insert(good, value);
+            Ok(())
+        }
+    }
+}

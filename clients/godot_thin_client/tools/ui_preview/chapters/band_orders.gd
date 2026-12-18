@@ -14,7 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 63
+const EXPECTED_CHECKPOINTS := 60
 
 var h
 var _workings
@@ -201,15 +201,7 @@ func _stone_sheets() -> void:
 	h._assert_hud("…and the ETA", _has_text("Back to 30 in ≈"))
 	h._assert_hud("…with no Assign diggers eyebrow or commit row",
 		not _has_text("Stop working here") and _find_meta(_sheet(), HudWidgets.COMPOSE_COMMIT_META) == null)
-	_sent.clear()
-	h._assert_hud("the − button is live", _press(BandOrdersSheets.META_STEPPER_LESS))
-	h._assert_hud("…and sends `set 29 normal` (got `%s`)" % _last_line(),
-		_last_line() == "band_order 0 %d stone set 29 normal" % bid)
-	_sent.clear()
-	_press(BandOrdersSheets.META_STEPPER_MORE)
-	h._assert_hud("the + button sends `set 31 normal` (got `%s`)" % _last_line(),
-		_last_line() == "band_order 0 %d stone set 31 normal" % bid)
-	_sent.clear()
+	h._assert_hud("the keep stepper is gone (the goal is Stores's)", _find_meta(_sheet(), &"band_order_keep_less") == null)
 	var high := _find_priority_button("high")
 	h._assert_hud("the Priority picker is there", high != null)
 	if high != null:
@@ -391,11 +383,6 @@ func _food_sheets() -> void:
 		_has_text("Harvest (%d, %d)" % [HARVEST_X, HARVEST_Y]) and not _has_text("(-1, -1)"))
 	h._assert_hud("…and that he works every row at Best", _has_text("works every row at Best and never overdraws."))
 	h._assert_hud("…and the by-products", _has_text("Also brings in hide +0.4 and bone +0.2 a turn."))
-	_sent.clear()
-	_press(BandOrdersSheets.META_STEPPER_MORE)
-	h._assert_hud("the food stepper sends `set 21 high` (got `%s`)" % _last_line(),
-		_last_line() == "band_order 0 %d food set 21 high" % int(band["band_id"]))
-
 	var above := chief_band(true, true, true, 26.0)
 	_push(above)
 	h._hud._drawercompose.refresh_compose_sheet()

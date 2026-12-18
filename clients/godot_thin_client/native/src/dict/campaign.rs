@@ -159,6 +159,8 @@ pub(crate) fn faction_policies_to_array(
         let _ = dict.insert("open_borders", state.openBorders());
         // The standing answer to a gift from this people's own people (on = lands on arrival).
         let _ = dict.insert("accept_own_gifts", state.acceptOwnGifts());
+        // Logistics (L1): whether the pass answers chiefs' open asks from leaderless bands.
+        let _ = dict.insert("answer_for_me", state.answerForMe());
         // The viewer's per-people overrides of `open_borders`: [{other_faction, open}].
         let mut overrides = VarArray::new();
         if let Some(list) = state.borderOverrides() {

@@ -34,6 +34,7 @@ use crate::{
     intensification::{LadderConfig, BUILTIN_INTENSIFICATION_LADDER},
     labor_config::{LaborConfig, BUILTIN_LABOR_CONFIG},
     leadership_config::{LeadershipConfig, BUILTIN_LEADERSHIP_CONFIG},
+    logistics_config::{LogisticsConfig, BUILTIN_LOGISTICS_CONFIG},
     materials_config::{MaterialsConfig, BUILTIN_MATERIALS_CONFIG},
     mobility_config::{MobilityConfig, BUILTIN_MOBILITY_CONFIG},
     recipes_config::{RecipesConfig, BUILTIN_RECIPES_CONFIG},
@@ -180,6 +181,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             builtin_json: BUILTIN_INTENSIFICATION_LADDER,
             validate: validate_ladder,
         },
+        ConfigOverrideKind::Logistics => ConfigKindSpec {
+            kind,
+            env_var: "LOGISTICS_CONFIG_PATH",
+            default_rel_path: "src/data/logistics_config.json",
+            builtin_json: BUILTIN_LOGISTICS_CONFIG,
+            validate: validate_logistics,
+        },
         ConfigOverrideKind::SettlementStage => ConfigKindSpec {
             kind,
             env_var: "SETTLEMENT_STAGE_CONFIG_PATH",
@@ -188,6 +196,12 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             validate: |json| erase(SettlementStageConfig::from_json_str(json)),
         },
     }
+}
+
+/// A logistics candidate: parse, then the levers' own ranges.
+fn validate_logistics(json: &str) -> Result<(), String> {
+    let config = LogisticsConfig::from_json_str(json).map_err(|err| err.to_string())?;
+    config.validate().map_err(|err| err.to_string())
 }
 
 /// A connections candidate: parse, then the messengers values' own ordering rules.

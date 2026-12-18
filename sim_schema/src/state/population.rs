@@ -2000,10 +2000,6 @@ pub struct PopulationCohortState {
     /// fertility reserve beside the larder. Appended last.
     #[serde(default)]
     pub food_in_stores_in_reach: f32,
-    /// **The steady pooling term of the food runway**, food per turn, signed: the band's share of
-    /// its network's net less its own net, `0` in no network. Appended last.
-    #[serde(default)]
-    pub pooling_steady_net: f32,
     /// **Keep-on-hand orders** (#874): one row per mined material this people has discovered any
     /// deposit of or holds a nonzero target for. Own bands only. Appended last.
     #[serde(default)]
@@ -2181,6 +2177,51 @@ pub struct PopulationCohortState {
     /// A sighted pack has set off for this camp. Own resident bands only. Appended last.
     #[serde(default)]
     pub pack_closing: bool,
+    /// **Logistics (L1, #1075)**: one row per good the band holds or wants, forecast. Own bands only.
+    #[serde(default)]
+    pub store_rows: Vec<StoreRowState>,
+    /// A leader band's asks the pass could not fill this turn. Own bands only.
+    #[serde(default)]
+    pub open_asks: Vec<OpenAskState>,
+}
+
+/// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of
+/// [`PopulationCohortState::store_rows`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct StoreRowState {
+    pub good: String,
+    /// `"food"`, `"material"` or `"kit"`.
+    pub group: String,
+    pub stock: f32,
+    pub use_per_turn: f32,
+    pub net: f32,
+    pub forecast: f32,
+    /// Turns until it runs out while falling; `-1` = not falling.
+    pub runout: f32,
+    /// A leader band's goal in units; `0` = none.
+    pub goal: f32,
+    pub goal_turns: bool,
+    pub goal_value: u32,
+    pub hands: f32,
+    pub short: u32,
+    pub status: u8,
+    pub urgency: u8,
+    pub give_hungry: u32,
+    pub give_slipping: u32,
+    pub give_routine: u32,
+    pub people_without: f32,
+}
+
+/// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct OpenAskState {
+    pub good: String,
+    pub want: u32,
+    pub urgency: u8,
+    /// Turns until it runs out while falling; `-1` = not falling.
+    pub runout: f32,
+    /// The turn a "Not now" hides it until; `-1` = not snoozed.
+    pub snoozed_until: i64,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).
