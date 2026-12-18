@@ -284,7 +284,9 @@ carries its own AI half.
   another people's leavers and hosts their stationed parties. It never gates movement. Its name
   collides with real borders and is to be replaced.
 - **#844** — the demand, complying and refusing, and the hostile state after. Whether peoples have
-  a wider war state (peace, cold war, war, truce) is #1073's; borders defines none.
+  a wider war state (peace, cold war, war, truce) is #1073's; borders defines none. **While two
+  peoples are at war, their standing agreements and border crossings (checkpoints) stop** (Ray,
+  2026-12-17), so transit rights and tolls between them lapse with them.
 - **Logistics** — `docs/plan_logistics.md` (#955, PR #1058): lanes, holders, interdiction and the
   information media. Borders reads them; logistics owns them. A holder in contested land counts as
   Use for whoever keeps it, so building one there presses a frontier claim.
