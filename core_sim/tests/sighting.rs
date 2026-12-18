@@ -45,6 +45,8 @@ const CLUBS: u32 = 12;
 const MAX_TURNS: u32 = 60;
 /// Bodies on each side of a hand-built camp battle: enough that a turn's rounds do not settle it.
 const ASSAULT_BODIES: f32 = 400.0;
+/// Turns a test wound takes to heal: longer than any test runs.
+const WOUND_TURNS: u32 = 1000;
 
 struct Rig {
     app: App,
@@ -3134,4 +3136,97 @@ fn muster_points_and_the_default_survive_a_checkpoint_and_reach_the_wire_with_th
         frame_for(&mut rig.app, RIVAL).muster_points.is_empty(),
         "viewer-scoped"
     );
+}
+
+// --- A unit with no fit soldier never fights, chases or is sent ---------------------------------
+
+/// Wound `people` of the cohort on `entity`, every one of them a warrior.
+fn wound_warriors(app: &mut App, entity: Entity, people: u32) {
+    let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+    cohort.apply_wounded(
+        Scalar::from_u32(people),
+        Scalar::from_u32(people),
+        WOUND_TURNS,
+    );
+}
+
+fn phase_of(app: &App, unit: UnitId) -> Option<MarchPhase> {
+    app.world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|u| u.march.as_ref().map(|m| m.phase))
+}
+
+#[test]
+fn an_all_wounded_chaser_opens_no_battle_and_goes_home() {
+    let mut rig = staged_chase();
+    let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    wound_warriors(&mut rig.app, mine, DRAFTED);
+    run_turn(&mut rig.app);
+    assert_eq!(phase_of(&rig.app, rig.mine), Some(MarchPhase::Returning));
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let fought_by_mine = rig
+            .app
+            .world
+            .resource::<Battles>()
+            .by_id
+            .values()
+            .any(|b| b.groups.iter().any(|g| g.unit == Some(rig.mine)));
+        assert!(!fought_by_mine, "an all-wounded unit never fights");
+    }
+}
+
+#[test]
+fn an_all_wounded_unit_arrived_at_a_camp_opens_no_battle_and_goes_home() {
+    let mut rig = rival_out();
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    wound_warriors(&mut rig.app, theirs, DRAFTED);
+    hold_party(&mut rig.app, rig.theirs, theirs, MarchPhase::Arrived);
+    run_turn(&mut rig.app);
+    let home_id = rig.home_id;
+    assert!(
+        rig.app
+            .world
+            .resource::<Battles>()
+            .by_id
+            .values()
+            .all(|b| b.site.camp() != Some(home_id)),
+        "no camp battle opens with nobody fit to fight"
+    );
+    assert_eq!(phase_of(&rig.app, rig.theirs), Some(MarchPhase::Returning));
+}
+
+#[test]
+fn unit_attack_refuses_a_unit_with_every_soldier_wounded() {
+    // An away unit being retargeted.
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the chase begins");
+    begin_march(&mut rig.app, rig.mine);
+    let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    wound_warriors(&mut rig.app, mine, DRAFTED);
+    let refusal = attack(&mut rig.app, rig.mine, rig.theirs).unwrap_err();
+    assert!(
+        refusal.contains("every soldier in that unit is wounded"),
+        "{refusal}"
+    );
+
+    // A home Squad whose soldiers are all wounded.
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    wound_warriors(&mut rig.app, rig.home, DRAFTED);
+    let refusal = attack(&mut rig.app, rig.mine, rig.theirs).unwrap_err();
+    assert!(
+        refusal.contains("every soldier in that unit is wounded"),
+        "{refusal}"
+    );
+    assert!(find_party(&mut rig.app.world, rig.mine).is_none());
+
+    // One fit soldier is enough.
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    wound_warriors(&mut rig.app, rig.home, DRAFTED - 1);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("a unit with one fit soldier is sent");
 }

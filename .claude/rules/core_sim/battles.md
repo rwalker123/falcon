@@ -347,7 +347,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `ArmySection.stationWalks: [StationWalkState { fromBand, toBand, turns }]` lists every ordered pair of distinct member
   bands of each guard the viewer owns, timed by `station_walk_turns`.
   `ArmySection.attackWalks: [AttackWalkState { unit, enemyUnit, turns }]` (native key `attack_walks`, `[{unit,
-  enemy_unit, turns}]`) is one row per (the viewer's level-0 unit that holds soldiers and is in no battle) x (sighted
+  enemy_unit, turns}]`) is one row per (the viewer's level-0 unit that holds a fit soldier, `warriors` above `wounded`, and is in no battle) x (sighted
   army `inSight` now, the set `unit_attack` accepts). `turns` is `army::attack_walk_turns` (`station_walk_turns` at
   `band_move_tiles_per_turn`) from the unit's published `x`/`y` (its party's tile away, its walk's position walking,
   its station camp at home) to the army's present tile: an estimate, since the army moves. The client states no
@@ -431,7 +431,7 @@ of another people as a detached party; the unit stays in the order of battle, ma
   on turn N is on its camp's tile, status `assembling`, at the end of N and one stride out at the end of N+1 (the people who can
   see the camp get `army_sighted` on turn N); the party eats `workers x provision_upkeep_per_worker` (`spoilage::eat_least_time_left`); the unit's
   `warriors` follow the party's working head count; a party that is not returning looks up its target among resident
-  bands and turns home (`send_home`) if the band is gone or is now of the marching people; otherwise it steps toward the
+  bands and turns home (`send_home`) if the band is gone or is now of the marching people (no feed line is filed for it); **a party whose cohort has no fit soldier (`fight_pool() == 0`: every soldier wounded) while still marching, assembling, at the gates or arrived (not Returning, not `is_holding()`) is turned home the same way before it steps** (a party with no one at all is `end_empty_parties`'); otherwise it steps toward the
   target's **current** tile by `movement::hexes_this_turn(&[Mover::People], ..)` (the band walking pace) and, within `war.assault_radius`, halts with
   phase `AwaitingOrders` and `march.phase = Arrived` (it stays out, eating); a party that had no food this turn loses
   `ceil(workers x war.starving_desertion_share)` soldiers, who go back into the home band's cohort as workers (the Squad's want is unchanged). A
@@ -461,7 +461,7 @@ stands and never re-reports it `Arrived`).
 - **Opening.** Per camp in `BandId` order, a camp with no unsettled battle and Arrived units of other peoples
   targeting it: the people of the **lowest `UnitId`** opens, and every Arrived unit of that people targeting the camp
   joins as its own Unit group (`Engaged`); units of other peoples stay `Arrived` and wait. A camp already in any
-  unsettled battle (a pack's included) makes every unit wait. A camp with no working people opens nothing. The camp's
+  unsettled battle (a pack's included) makes every unit wait. A camp with no working people opens nothing. A unit whose party has no fit soldier (`fight_pool() == 0`) does not join (nor does it stand as a relief), and a camp with no joining unit left opens nothing; `advance_war` sends such a unit home. The camp's
   side is mustered exactly as against a pack (the camp Squad's orders, `camp_weapons`).
 - **The Unit group** is `muster`'s army split run on the party: bodies are the party's standing warriors, weapons are
   its own `BandEquipment` (`weapons_on_hand`), defence share / front / pursuit are the unit's **effective** orders, skill
@@ -497,7 +497,7 @@ open.
 - **Contact.** After the march step, two away units of different peoples whose parties stand within
   `war.contact_radius` hexes (`combat_config.json` -> `war`, opening 1: the same or an adjacent hex, `0` the same hex) open
   a battle when each is `Marching` or `Returning` (a unit that is `Assembling` in its camp, `Arrived` at a camp, fighting at a camp, waiting for its victory
-  order or already in a battle is not eligible; a chaser's contact with its army target is the exception, see "Sighting is a decision") and its party has a warrior. Units are taken in `UnitId` order; the lowest
+  order or already in a battle is not eligible; a chaser's contact with its army target is the exception, see "Sighting is a decision") and its party has a fit soldier (`fight_pool() > 0`; the wounded do not count, so an all-wounded unit never opens or joins a battle and `unit_group` returns `None` for it). Units are taken in `UnitId` order; the lowest
   pairs with the lowest-id unit of another people in reach. A unit in contact with a fighter of the other people joins its
   own people's side, in a battle opened this turn or one carried over; a unit of a third people has no side and fights
   no one. A unit is in at most one battle at a time.
@@ -557,7 +557,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   with `not_sighted` unless the enemy is in the sender's set **now**. A Squad at home launches through the same
   `launch_party` as `unit_march` (same kit and food rules, aimed at the army's current tile); a war party or a Squad
   already away (Assembling, Marching, Arrived or Returning) is retargeted in place (an assembling unit takes the new target and keeps assembling); one fighting or awaiting a victory order is
-  refused. There is no sally: the camp's soldiers are its Squads, which are sent as Squads.
+  refused. A unit whose party has no fit soldier is refused too, `"unit_attack: every soldier in that unit is wounded."` (an away unit by its party's `fight_pool()`; a home Squad by its soldiers less its share of the band's wounded warriors, dealt in unit-id order by `OrderOfBattle::deal_wounded`, the deal the snapshot's readings use; `unit_march` and `war_party` launch through the same `check_launchable`). There is no sally: the camp's soldiers are its Squads, which are sent as Squads.
 - **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
   turns home — unless it was turned aside from a camp.

@@ -128,6 +128,30 @@ fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
         .unwrap_or(0)
 }
 
+/// A home Squad's soldiers fit to fight: its share of the band's staffed levy row, less its share
+/// of the band's wounded warriors (`OrderOfBattle::deal_wounded`, as the snapshot deals them).
+fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> u32 {
+    let soldiers = band_soldiers(world);
+    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&soldiers);
+    let heads = actuals.get(&unit).copied().unwrap_or(0);
+    let Some(band) = band else {
+        return heads;
+    };
+    let wounded = band_entity(world, band)
+        .and_then(|entity| world.get::<PopulationCohort>(entity))
+        .map_or(0, |cohort| {
+            crate::wounds::whole_people(cohort.wounds.wounded_warriors())
+        });
+    let dealt = world
+        .resource::<OrderOfBattle>()
+        .deal_wounded(band, wounded, &actuals);
+    let hurt = dealt
+        .iter()
+        .find(|(squad, _)| *squad == unit)
+        .map_or(0, |(_, hurt)| *hurt);
+    heads.saturating_sub(hurt)
+}
+
 /// **The muster hex an order names**, refused when it is off the map.
 fn muster_hex(
     world: &World,
@@ -477,7 +501,17 @@ fn retarget(
         ));
     }
     let assembling = matches!(phase, Some(MarchPhase::Assembling { .. }));
-    if let Some(party) = find_party(world, found.id) {
+    let party_entity = find_party(world, found.id);
+    if party_entity
+        .and_then(|party| world.get::<PopulationCohort>(party))
+        .is_some_and(|cohort| cohort.fight_pool() == 0)
+    {
+        return Err(refused(
+            kind(),
+            format!("{verb}: every soldier in that unit is wounded."),
+        ));
+    }
+    if let Some(party) = party_entity {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             if let ExpeditionMission::Attack {
                 target: party_target,
@@ -554,6 +588,12 @@ pub(crate) fn check_launchable(
         return Err(refused(
             kind(),
             format!("{verb}: that unit holds no soldiers."),
+        ));
+    }
+    if squad_fit_soldiers(world, found.id, found.band) == 0 {
+        return Err(refused(
+            kind(),
+            format!("{verb}: every soldier in that unit is wounded."),
         ));
     }
     let Some(band) = found.band else {

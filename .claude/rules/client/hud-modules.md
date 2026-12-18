@@ -173,7 +173,19 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
 - `UnitBattleReadout.build(unit)` is the morale bar, `Tired N%` and `Routed` mark shown on chart boxes
   and the selected-unit header whenever `battle != 0`. A box that carries the troop bar drops the `Routed` word
   (its ✕ and `Broken · …` line say it); the header, which has neither, keeps it. The troop line says when in words
-  (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`. A Squad's count reads `ArmyTree.soldiers_text`: `<standing> of <want> soldiers` while they differ, else `<want> soldiers`, on the box and the detail column alike; −/+ move the want, held optimistically by the controller (`_pending_wants`) until a snapshot carries it. The troop bar is the last battle alone: its length is `strength_last_battle` (what the unit fielded), split into survived (`strength − fallen`, less the wounded), fallen and wounded, so neither a want change nor a refill redraws it.
+  (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`. A Squad's count reads `ArmyTree.soldiers_text` in the detail column (`<standing> of <want>` beside `soldiers`; the chart box draws the fill bar below instead); −/+ move the want, held optimistically by the controller (`_pending_wants`) until a snapshot carries it. The troop bar is the last battle alone: its length is `strength_last_battle` (what the unit fielded), split into survived (`strength − fallen`, less the wounded), fallen and wounded, so neither a want change nor a refill redraws it.
+- `SoldierFillBar` (all-`static`, `ui/hud/`) is the chart box's soldier count (#1052): a thin continuous bar measured
+  against `max(soldiers_want, warriors)`, so it never overflows and a Ten and a Hundred read alike. Left to right it is
+  the fit soldiers (`warriors - wounded`, the troop bar's `VOICE_INK`), the wounded (`WARN` amber) and an outline for the
+  places still to fill; no number is drawn. Its tooltip is `<warriors> of <want> soldiers.` plus the levy sentence while
+  warriors < want (`6 of 6 soldiers.` when full). Containers get it from their aggregated `warriors` / `soldiers_want`. A
+  unit wanting nothing and holding nothing draws none. **An empty unit** (`is_empty_unit`: a bar to draw, nobody fit)
+  wears the `WARN` border (`BOX_BORDER_EMPTY`, yielding to a pick or send tick) and a dimmed symbol
+  (`EMPTY_SYMBOL_ALPHA`), and its detail column puts the same bar under the name and drops the readiness gauge. The
+  last-battle troop bar is unchanged and sits under the fill bar on a unit that fought.
+  `ArmyTree.can_attack` needs a FIT soldier (`SoldierFillBar.fit_of > 0`), matching the server's `attack_walks`; in attack
+  mode a box holding soldiers that are all wounded dims with `ArmySendPick.refusal_of` = `All wounded`
+  (`SEND_ALL_WOUNDED_TIP`), so the camp threat's send-out answer never offers it. Harness: `chapters/army_fill_bar.gd`.
 - `BattlePanel` knows ownership: `BattleController.update_army` hands it the player's unit ids; my camp
   makes army/militia mine, a unit group is mine iff its id is in my army. Unit groups are keyed
   `unit_<id>` in the panel and sent as `group="unit"` + `unit_id`

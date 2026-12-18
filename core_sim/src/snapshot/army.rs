@@ -133,12 +133,12 @@ pub(crate) fn station_walk_states(
     rows
 }
 
-/// Whether a published unit row is one `unit_attack` can be sent for: a level-0 unit that holds
-/// soldiers and is in no battle.
+/// Whether a published unit row is one `unit_attack` can be sent for: a level-0 unit that holds a
+/// fit soldier (warriors above its wounded) and is in no battle.
 fn is_sender(unit: &UnitState) -> bool {
     unit.level == 0
         && unit.kind != kind_word(UnitKind::Root)
-        && unit.warriors > 0
+        && unit.warriors > unit.wounded
         && unit.battle == 0
 }
 
@@ -317,12 +317,7 @@ pub(crate) fn unit_states(
     // The band's wounded dealt to its home Squads in unit-id order, each up to its soldiers.
     let mut wounded: BTreeMap<UnitId, u32> = away_wounded.clone();
     for (band, own) in bands {
-        let mut left = own.wounded;
-        for squad in oob.home_squads(*band) {
-            let given = actuals.get(&squad).copied().unwrap_or(0).min(left);
-            left -= given;
-            wounded.insert(squad, given);
-        }
+        wounded.extend(oob.deal_wounded(*band, own.wounded, &actuals));
     }
     let stock: BTreeMap<BandId, BTreeMap<String, u32>> = bands
         .iter()
@@ -651,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_in_a_battle_or_with_no_soldiers_has_no_attack_walk() {
+    fn a_unit_in_a_battle_or_with_no_fit_soldier_has_no_attack_walk() {
         let plan = StationPlan {
             grid_width: GRID_WIDTH,
             tiles_per_turn: 1,
@@ -662,7 +657,9 @@ mod tests {
         let mut empty = own_unit(OUR_CONTAINER, 0);
         empty.warriors = 0;
         let armies = [sighted(NEAR_ARMY_ID, NEAR_ARMY, true)];
-        assert!(attack_walk_states(&[fighting, empty], &armies, &plan).is_empty());
+        let mut hurt = own_unit(OUR_SQUAD, 0);
+        hurt.wounded = hurt.warriors;
+        assert!(attack_walk_states(&[fighting, empty, hurt], &armies, &plan).is_empty());
     }
 }
 

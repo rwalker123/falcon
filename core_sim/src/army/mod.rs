@@ -493,6 +493,25 @@ impl OrderOfBattle {
         actuals
     }
 
+    /// **The band's wounded dealt to its home Squads** in unit-id order, each up to its soldiers
+    /// (`actuals`). The one deal the snapshot's readings and the launch's "fit" check share.
+    pub fn deal_wounded(
+        &self,
+        band: BandId,
+        band_wounded: u32,
+        actuals: &BTreeMap<UnitId, u32>,
+    ) -> Vec<(UnitId, u32)> {
+        let mut left = band_wounded;
+        self.home_squads(band)
+            .into_iter()
+            .map(|squad| {
+                let given = actuals.get(&squad).copied().unwrap_or(0).min(left);
+                left -= given;
+                (squad, given)
+            })
+            .collect()
+    }
+
     /// **A unit's soldiers, aggregated**: a Squad's actual heads, a war party's party, and the sum
     /// over everything below a bigger unit.
     pub fn soldiers_of(&self, id: UnitId, actuals: &BTreeMap<UnitId, u32>) -> u32 {

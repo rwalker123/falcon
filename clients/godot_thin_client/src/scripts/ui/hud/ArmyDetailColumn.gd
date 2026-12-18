@@ -129,6 +129,11 @@ func _build_header() -> Control:
 	var sub := _label(subline(), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	sub.name = HudArmyVocab.DETAIL_SUB_NAME
 	column.add_child(sub)
+	# An empty unit shows its fill bar under the name (the readiness gauge below is dropped while nobody stands).
+	if SoldierFillBar.is_empty_unit(_unit):
+		var fill := SoldierFillBar.build(_unit)
+		if fill != null:
+			column.add_child(fill)
 	var readout := UnitBattleReadout.build(_unit)
 	if readout != null:
 		column.add_child(readout)
@@ -233,7 +238,8 @@ func _build_soldiers_block() -> Control:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 0)
 	block.add_child(_build_soldiers_row())
-	block.add_child(_build_readiness())
+	if not SoldierFillBar.is_empty_unit(_unit):
+		block.add_child(_build_readiness())
 	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	if ArmyTree.holds_soldiers(_unit) and standing < int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) \
 			and not HudArmyVocab.is_away(_unit):
