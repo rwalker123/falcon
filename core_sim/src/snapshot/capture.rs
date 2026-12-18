@@ -4715,6 +4715,7 @@ pub fn capture_snapshot(
                 );
                 crate::snapshot::army::occupation_states(
                     oob,
+                    viewer,
                     &own_bands,
                     &band_names,
                     &names,

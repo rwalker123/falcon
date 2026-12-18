@@ -780,7 +780,7 @@ order carries the **hex**, never the point, so renaming or removing a point late
 
 - **Occupations.** `ArmySection.occupations: [OccupationState { band, bandName, faction, unit, unitName, peopleName,
   sinceTurn, decideByTurn }]`, one per unit `AwaitingVictory`, `decideByTurn = sinceTurn + war.victory_order_wait_turns`; shown
-  to the occupier's and the occupied people, absent once the order is given.
+  to the occupier's people (the unit's faction, who chooses Raid / Raze / Conquer) and the occupied band's people, once each, absent once the order is given.
 - **Morale shock.** Through the existing morale mechanism: `PopulationCohort.pending_war_shock` is consumed by
   `simulate_population` into a new `MoraleContributions.war` factor (`MoraleCause::War`, wire code 7, published as
   `moraleWar`). Taking the camp adds `war.camp_taken_morale_shock` (0.3); each warrior lost defending it adds

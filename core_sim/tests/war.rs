@@ -1934,6 +1934,16 @@ fn an_occupied_camp_is_listed_with_its_deadline_and_clears() {
         row.decide_by_turn,
         since_turn + u64::from(war_levers(&rig.app).victory_order_wait_turns)
     );
+    let occupier = frame_for(&mut rig.app, PLAYER);
+    assert_eq!(
+        occupier.occupations.len(),
+        1,
+        "the occupier is shown its occupation once, to give the victory order"
+    );
+    let held = &occupier.occupations[0];
+    assert_eq!(held.band, rig.rival_id.0);
+    assert_eq!(held.faction, PLAYER.0);
+    assert_eq!(held.unit, rig.unit.0);
     let other = frame_for(&mut rig.app, THIRD);
     assert!(other.occupations.is_empty(), "a third people sees nothing");
     order(&mut rig, PLAYER, "withdraw").expect("the order");
@@ -1941,6 +1951,10 @@ fn an_occupied_camp_is_listed_with_its_deadline_and_clears() {
     assert!(
         after.occupations.is_empty(),
         "the order ends the occupation"
+    );
+    assert!(
+        frame_for(&mut rig.app, PLAYER).occupations.is_empty(),
+        "and the occupier's row too"
     );
 }
 
