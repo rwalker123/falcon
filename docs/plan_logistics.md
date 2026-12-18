@@ -837,20 +837,57 @@ them.
 | L10 | #1083 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
 | L11 | #853 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
 | L12 | #1084 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
+| L13 | #1098 | **Retire the old movers**: work-party haul, one-off trade offers and shipments, a split's stores onto lanes and holders | L2, L9 (trade half) | L3, L4 |
+| L14 | #1099 | **The player's levers**: priority order per class per level, push orders, reserves, targets; the same for the AI | L1 | L2, L3 |
+| L15 | #1100 | **The knowledge screen's Logistics row** (§3.10) | — | anything |
 
-## 12. Open questions for iteration
+**Every slice's done also means** its AI half (the PR's `AI:` line), saved and loaded with the game,
+published in the snapshot, every number a Workbench lever, and the player manual's Logistics chapter
+(created by #1075) updated. Each issue says so.
 
-- **Default targets.** Is 20 turns of food the right *keep at least* for every band, and what is
-  *keep at most* (a multiple of it, or a storage-capacity share)?
-- **Local reach.** Keep today's pooling reach (3/4/5 and road-held) as the same-turn distance, or
-  derive it from carrier speed so it grows with carts?
-- **The root on turn 1.** The player decides at the people level before any chief or tribe exists.
-  Is that the right owner, or should two chiefless bands only trade by agreement?
-- **Foraging.** How much a foraging unit takes from a tile and what it costs the tile's people.
-- **Priority words.** *Critical / High / Normal / Low*, or the existing *High / Normal / Low* plus
-  the survival floor?
-- **How visible a lane is** to other peoples, and whether a small lane is concealed like a recon
-  party.
+## 12. Decisions still to make
+
+Each is its own issue, with a recommendation, and blocks the slice that needs it.
+
+| Decision | Issue | Blocks |
+|---|---|---|
+| How much a holder keeps before it asks, and before it offers | #1091 | #1075 (L1) |
+| Who settles between a people's bands before any chief or tribe | #1092 | #1075 (L1) |
+| The priority words | #1093 | #1075 (L1), #1099 (L14) |
+| How far goods land the same turn | #1094 | #1076 (L2) |
+| Foraging: how much a unit takes and what it costs | #1095 | #1078 (L4) |
+| How visible a lane is | #1096 | #1083 (L10) |
+| Corruption on the network: skimming, ghost shipments, audits | #1097 | — (after #1080 and #905) |
+
+## 13. Coverage: every part of this design has an issue
+
+| Section | Issue(s) |
+|---|---|
+| §3.1 holders, catchment | #1075 |
+| §3.2 requests, offers, push | #1075, #1099 (push orders), #853 (tax) |
+| §3.3 supply classes | #1075 (the table), #1084 (fuel, ammunition) |
+| §3.4 the chain | #1075 |
+| §3.5 priority, reserves | #1075, #1099, #1093 |
+| §3.6 lanes, route capacity | #1076; movement contract #1060 (#660, #282, #1059, #601, #756, #217, #599) |
+| §3.7 carriers | #1074 (porters, one model), #1076 (Haul job), #1084 (later carriers), #866 (traders) |
+| §3.8 word, media, reach | #1080 |
+| §3.9 expertise | #1080 (the seam, the officer post), #956 (Logistics statistic, experience), #905 (traits), #856 (officials), #1097 (corruption) |
+| §3.10 knowledge | #1075 (books per level), #1080 (writing's foresight, relay posts), #1077 (storehouse, caches, loss teaches storage), #1078 (provisioning), #1084 (pack animals, later records and storage rungs), #1100 (the row), #995 (books wording) |
+| §3.11 the turn pass | #1075, #1076 |
+| §4 eras | #1084 |
+| §5 storage | #1077, #1084 (silo, warehouse, dumps) |
+| §6.1 bands | #1075 |
+| §6.2 production | #1079 |
+| §6.3 military | #1078, #1095 |
+| §6.4 trade | #1082, #1098 |
+| §6.5 people | #1081, #957, #1055 |
+| §6.6 city trades | #866 |
+| §6.7 rations | #868 |
+| §6.8 nation tax and aid | #853 |
+| §7 connecting peoples | #1082 |
+| §7.1 borders | #1082, #1083; borders' own slices #1063, #1066, #844, #1068; war state #1073 |
+| §8 interdiction | #1083, #1096 |
+| §9 player experience | #1075 (holder panel), #1076 (map view), #1078 (Equipment tab link), #1099 (levers), the manual chapter in every slice |
 
 ## See also
 
