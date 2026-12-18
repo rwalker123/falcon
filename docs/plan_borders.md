@@ -277,6 +277,7 @@ carries its own AI half.
 | Oaths | #1070 | #1065, #1062 |
 | A stationed party speaks for its people | #1071 | #1065 |
 | Arbitration | #1072 | #1067, #1071, #1062 |
+| A nation's claim covers its member cities | #1085 | #1064, #879 (the nation by confederation) |
 
 ## What exists today
 
