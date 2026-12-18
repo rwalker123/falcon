@@ -86,7 +86,7 @@ case "${1:-}" in
       cat "$msg"; echo
       for extra in "$thread/$seq"-marked.png "$thread/$seq"-clean.png "$thread/$seq"-facts.json \
         "$thread/$seq"-claude-steps.json "$thread/$seq"-run.json "$thread/$seq"-run-end.png "$thread/$seq"-ui.json; do
-        [[ -e "$extra" ]] && echo "[attached: $extra]"
+        if [[ -e "$extra" ]]; then echo "[attached: $extra]"; fi
       done
     done
     ;;

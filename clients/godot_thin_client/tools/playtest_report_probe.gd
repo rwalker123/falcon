@@ -157,6 +157,7 @@ func _ready() -> void:
 		for entry in ui:
 			chains.append(entry["chain"])
 	_expect(_any_ends_with(chains, "ProbeRoot > ProbeButton") and _any_ends_with(chains, "ProbeRoot > SecondButton"), "007-ui.json lists the buttons")
+	_check_loop_shapes()
 	_finish()
 
 func _any_ends_with(items: Array, tail: String) -> bool:
@@ -201,6 +202,38 @@ func _check_report(json: Dictionary) -> void:
 	var ui: Dictionary = strokes[2]
 	_expect(ui["kind"] == "ui" and ui["ui"]["text"] == BUTTON_TEXT, "stroke on a control addresses the control")
 	_expect(String(ui["ui"]["path"]).ends_with("ProbeButton"), "ui address carries the node path")
+
+## Hand-drawn loop shapes, on a plain 100 px grid (hex = floor(p / 100), centre at +50). Found in the
+## first live playtest: a circle that OVERSHOOTS its start and crosses itself read as an open line and
+## listed every hex it touched.
+const LOOP_CELL := 100.0
+const LOOP_STEPS := 48
+
+func _check_loop_shapes() -> void:
+	var hex_at := func(p: Vector2) -> Vector2i: return Vector2i(int(floor(p.x / LOOP_CELL)), int(floor(p.y / LOOP_CELL)))
+	var hex_center := func(h: Vector2i) -> Vector2: return Vector2(h) * LOOP_CELL + Vector2.ONE * LOOP_CELL * 0.5
+	var target := Vector2(250.0, 250.0)
+	# 1.4 turns around the centre of hex (2,2): ends a long way from where it started, crossing itself.
+	var overshoot := _arc(target, 45.0, TAU * 1.4)
+	_expect(overshoot[0].distance_to(overshoot[overshoot.size() - 1]) > PlaytestStrokeAddress.CLOSED_STROKE_GAP_PX,
+		"overshoot fixture really ends far from its start")
+	_expect(PlaytestStrokeAddress.is_closed(overshoot), "an overshooting, self-crossing circle is closed")
+	var inside := PlaytestStrokeAddress.hexes_for_stroke(overshoot, hex_at, hex_center)
+	_expect(inside == [Vector2i(2, 2)], "overshooting circle lists only the hex inside it: %s" % str(inside))
+	# A tight loop round a marker off the hex centre encloses no centre: it points at the hex it is in.
+	var tight := _arc(Vector2(220.0, 220.0), 12.0, TAU * 1.2)
+	var tight_hexes := PlaytestStrokeAddress.hexes_for_stroke(tight, hex_at, hex_center)
+	_expect(tight_hexes == [Vector2i(2, 2)], "a tight loop missing every centre names the hex it sits in: %s" % str(tight_hexes))
+	# A gentle curve is still an open line.
+	var curve := _arc(target, 150.0, TAU * 0.3)
+	_expect(not PlaytestStrokeAddress.is_closed(curve), "a gentle curve stays open")
+
+func _arc(center: Vector2, radius: float, sweep: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(LOOP_STEPS + 1):
+		var angle := sweep * float(i) / float(LOOP_STEPS)
+		points.append(center + Vector2(cos(angle), sin(angle)) * radius)
+	return points
 
 func _expect(ok: bool, what: String) -> void:
 	if not ok:

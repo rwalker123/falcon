@@ -11,6 +11,12 @@ extends RefCounted
 ## A stroke whose end lies within this many image pixels of its start counts as a closed loop: the
 ## player circled something, so the address is what is INSIDE it rather than what it crosses.
 const CLOSED_STROKE_GAP_PX := 48.0
+## ...or within this fraction of the stroke's bbox diagonal, so a big, loose circle still closes.
+const CLOSED_STROKE_GAP_FRACTION := 0.25
+## A hand-drawn circle usually OVERSHOOTS and crosses itself, which leaves its end far from its start.
+## A crossing between two segments at least this many apart closes the loop at the crossing (nearer
+## pairs are the jitter of a slow pen, not a loop).
+const LOOP_MIN_SEGMENT_SPAN := 3
 ## Candidate-hex sampling step, in image pixels. A hex is far wider than this at any playable zoom, so
 ## a grid of probes over the bbox lands in every hex the bbox touches.
 const HEX_SAMPLE_STEP_PX := 12.0
@@ -42,9 +48,26 @@ static func centroid(points: PackedVector2Array) -> Vector2:
 	return sum / float(points.size())
 
 static func is_closed(points: PackedVector2Array) -> bool:
+	return not loop_polygon(points).is_empty()
+
+## The loop a stroke encloses, or an empty array for an open stroke. A self-crossing stroke encloses the
+## part between its FIRST crossing (the overshoot past it is ignored); otherwise a stroke whose end comes
+## back near its start encloses all of it.
+static func loop_polygon(points: PackedVector2Array) -> PackedVector2Array:
 	if points.size() < 3:
-		return false
-	return points[0].distance_to(points[points.size() - 1]) <= CLOSED_STROKE_GAP_PX
+		return PackedVector2Array()
+	for j in range(2, points.size() - 1):
+		for i in range(0, j - LOOP_MIN_SEGMENT_SPAN + 1):
+			var crossing: Variant = Geometry2D.segment_intersects_segment(points[i], points[i + 1], points[j], points[j + 1])
+			if crossing != null:
+				var loop := PackedVector2Array([crossing])
+				loop.append_array(points.slice(i + 1, j + 1))
+				return loop
+	var gap := points[0].distance_to(points[points.size() - 1])
+	var diagonal := bbox(points).size.length()
+	if gap <= maxf(CLOSED_STROKE_GAP_PX, diagonal * CLOSED_STROKE_GAP_FRACTION):
+		return points
+	return PackedVector2Array()
 
 ## The deepest captured control whose rect holds `point`, or `{}`. `controls` is in tree order
 ## (parents before children, layers ascending), so the LAST hit is the deepest and topmost.
@@ -81,8 +104,9 @@ static func hexes_for_stroke(points: PackedVector2Array, hex_at: Callable, hex_c
 	var seen := {}
 	if points.is_empty():
 		return found
-	if is_closed(points):
-		var box := bbox(points)
+	var loop := loop_polygon(points)
+	if not loop.is_empty():
+		var box := bbox(loop)
 		var y := box.position.y
 		while y <= box.end.y + HEX_SAMPLE_STEP_PX:
 			var x := box.position.x
@@ -91,10 +115,15 @@ static func hexes_for_stroke(points: PackedVector2Array, hex_at: Callable, hex_c
 				if hex.x >= 0 and hex.y >= 0 and not seen.has(hex):
 					seen[hex] = true
 					var center: Vector2 = hex_center.call(hex)
-					if Geometry2D.is_point_in_polygon(center, points):
+					if Geometry2D.is_point_in_polygon(center, loop):
 						found.append(hex)
 				x += HEX_SAMPLE_STEP_PX
 			y += HEX_SAMPLE_STEP_PX
+		# A loop drawn tight around a marker can miss every hex centre: it points at the hex it surrounds.
+		if found.is_empty():
+			var middle: Vector2i = hex_at.call(centroid(loop))
+			if middle.x >= 0 and middle.y >= 0:
+				found.append(middle)
 		return found
 	for i in range(points.size()):
 		var from := points[maxi(i - 1, 0)]
