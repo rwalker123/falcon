@@ -21,6 +21,7 @@ mod board;
 mod brain;
 mod geometry;
 mod ground;
+mod help_digest;
 mod import_record;
 mod instruments;
 mod link;
@@ -80,6 +81,9 @@ const IMPORT_RECORD_SUBCOMMAND: &str = "import-record";
 const LLM_DIGEST_SUBCOMMAND: &str = "llm-digest";
 /// The first argument that checks a model's reply file (`llm_digest`).
 const LLM_CHECK_SUBCOMMAND: &str = "llm-check";
+/// The first argument that writes the player-facing situation reports for the help-bot experiment
+/// (`help_digest`).
+const HELP_DIGEST_SUBCOMMAND: &str = "help-digest";
 /// The player's own subcommand name, accepted so `sim_ai play …` reads as the pair of `bench`.
 const PLAY_SUBCOMMAND: &str = "play";
 
@@ -211,6 +215,11 @@ fn main() {
         Some(LLM_DIGEST_SUBCOMMAND) => {
             argv.remove(1);
             llm_digest::run_digest(llm_digest::DigestArgs::parse_from(argv))
+                .map_err(|err| err.to_string())
+        }
+        Some(HELP_DIGEST_SUBCOMMAND) => {
+            argv.remove(1);
+            help_digest::run(help_digest::HelpDigestArgs::parse_from(argv))
                 .map_err(|err| err.to_string())
         }
         Some(LLM_CHECK_SUBCOMMAND) => {

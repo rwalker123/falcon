@@ -29,7 +29,7 @@ use crate::orchestrator::{Alarm, Plan};
 use crate::view::{row_key, SeatMemory, SeatView};
 
 /// The `assign_labor` role of the Roadwork pool, which a `stop_labor roadwork` ends.
-const ROLE_ROADWORK: &str = "roadwork";
+pub(crate) const ROLE_ROADWORK: &str = "roadwork";
 /// The `assign_labor` role of a deposit working, which a `stop_labor <x> <y> <material>` ends.
 pub const ROLE_EXTRACT: &str = "extract";
 
