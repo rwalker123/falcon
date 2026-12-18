@@ -260,12 +260,16 @@ in this plan ("setting a stone", "boundary stones") are the design's, not the sc
 - **The three states are an overlay, `Claims`,** on the minimap's ◐ channel list beside the existing
   channels: each people's colour at three strengths (heartland strongest, frontier lightest), and a
   contested hex striped in both colours. Its legend is the legend button's, as for every channel.
+  It follows the same fog rule as the line, and so does the hex card's row: a rival's state and
+  fading show only where you have seen, as you last saw them.
 - **The violet reach outline is unchanged** and stays a band's: it shows for a selected band, never
   for a city, and is not a claim edge.
 - **The hex card gains one row** under the land facts, only on a claimed hex: an icon for the state
   (a house for heartland, a flag for held, a standing stone for frontier), whose claim it is
-  (`Yours`, a people's name, or `Contested`), the state's name, a ⚠ when the claim is fading, and a
-  small split bar of how firmly each side holds the hex (control, with its numbers on hover).
+  (`Yours`, a people's name, or `Contested`), the state's name, and a ⚠ when the claim is fading.
+  While making a claim it adds a small bar of the city's own control on that hex, with its numbers
+  on hover. A rival's control is never shown: its real strength is known only through a stationed
+  party.
 - **Control is shown only while making a claim** (below). It is never a standing overlay, because
   its job is to answer "where can the claim go?". It has no view of its own, not even for tuning:
   its weights are judged by eye in the `Make claim` lighting when that is built (#1064), on a real
@@ -276,10 +280,11 @@ claim is made or managed, because only a city claims:
 - **Counts** of the city's heartland, held and frontier hexes as icons, and a ⚠ count of fading
   hexes, each with its words on hover.
 - **`Make claim`**: the map lights the hexes where the claim can go, brighter where the city's control
-  is stronger, and darkens the rest; a bar across the top of the map reads `Make claim: click a lit
+  is stronger, and darkens the rest; the targeting banner reads `Make claim: click a lit
   hex`, with `Done`. Each click extends the claim out to that hex. Hexes on a rival's heartland or held
-  land are never lit (Contested land, above). No existing mode asks the player to click a hex to place
-  something, so this bar is new.
+  land are never lit (Contested land, above). It is one more map pick beside the band verbs' and
+  the muster pick, on the banner they already use (`TargetingController`, `targeting.md`), so Esc
+  cancels it and a refused click gets the same hint at the cursor; it is not a new bar.
 - **One row per people the city has met**, icons only, words on hover:
   - *Ours*: does it recognise our claim (a tick, a question mark for no answer, a cross for refused,
     a dashed stone for no claim near it).
@@ -373,7 +378,7 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
 | Alliances | designed on their own beside #1073's war state; borders supplies inputs only | #1089 |
 | The new name for "Open Borders" | *Hospitality* | #1061 |
-| How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever; opening values picked in #1064's `Make claim` lighting | #1063 |
+| How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
 | How fast an unbacked claim fades | a lever's share per unbacked event (opening 25%), after a lever's wait (opening 2 turns) | #1067 |
