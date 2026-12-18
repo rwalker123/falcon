@@ -174,6 +174,23 @@ The AI does what a player does with the same reasons: sets stones where its cont
 announcements, forces answers, backs or abandons its claims, and honours or tests other peoples'
 claims by the four reasons above.
 
+## Build order
+
+Everything here works at city level. A nation adds only that its claim covers its member cities, so
+borders are built for cities now and nations inherit them. Each slice is playable on its own, and each
+carries its own AI half.
+
+| Slice | Issue | Needs first |
+|---|---|---|
+| The demand, with pay to stay | #844 | — |
+| A people's word | #1062 | — |
+| Control, shown on the map | #1063 | — |
+| Rename "Open Borders" | #1061 | — |
+| Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city) |
+| Recognition | #1065 | #1064, #1062, #829 (the AI starts dealings) |
+| Permission and trespass | #1066 | #1065, #844 |
+| Fading and contested frontier | #1067 | #1066 |
+
 ## What exists today
 
 - **"Open Borders"** (`FactionBorderPolicies`, `factions.md`) decides only whether a people takes in
