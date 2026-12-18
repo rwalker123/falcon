@@ -277,7 +277,68 @@ reported.**
   books cap already in code (`writing.rs` miscount when books are over room) is this rule for food,
   and it widens to every class.
 
-### 3.9 The turn pass
+### 3.9 Expertise: who runs the network, and how well
+
+Two armies with the same roads and wagons are not equally supplied: one has a quartermaster who
+orders ahead, finds return loads and keeps the books, the other does not. **Decision: every level
+of the chain runs the network with an expertise, and everything that makes a people better or
+worse at logistics changes that one expertise.**
+
+**One seam.** The pass reads a level's expertise through one function,
+`logistics_expertise(level) → Expertise`, as everything asks "is this unit supplied" through
+`unit_supply`. Leaders (#956), leader traits (#905), officials (#856), knowledge and practice all
+feed it; nothing else in the pass reads them. Before any of them ships, every level returns the
+**neutral expertise**, which is exactly the behaviour of §3.1–§3.8, so L1 needs none of them.
+
+**What expertise changes.** Each effect is a bounded multiplier on a stated network value (the
+battles rule: stated values stay stated, situations multiply), with every bound a Workbench lever:
+
+| Effect | What a good logistician does | What a poor one does | Where the pass reads it |
+|---|---|---|---|
+| **Span** | runs more holders and more load well | is over reach sooner | the reach in §3.8 |
+| **Foresight** | asks ahead: target includes the need over the lane's travel time | asks only when short, so goods arrive late (the bullwhip) | step 1, the inventory position |
+| **Loss** | little goes missing on the way or in the books | more is miscounted, spoiled or stolen | step 5, and the books cap |
+| **Lift use** | finds return loads and full carriers, so fewer carriers move the same goods | carriers walk back empty and half full | step 4, lift spent per load |
+| **Reaction** | acts on a report the turn it arrives | adds turns of staff delay | step 2, on top of word delay |
+
+**Where expertise comes from**, stacked in this order:
+
+1. **The people's knowledge** sets what is possible: messengers, writing for the books, later
+   relay posts and telegraph (§3.8). Knowledge is learned by practice, as every rung is: a people
+   that moves goods learns to move them better.
+2. **The staff** sets how much the level can handle: officials paid from the stores stretch span
+   (#856); traders are full-time carriers (§6.6).
+3. **The leader running the level** sets how well it is done: a leader's **Logistics** statistic
+   (#956) moves every effect above, from poor to good.
+4. **The leader's traits** bend it (#905), for better or worse.
+
+**Leaders as quartermasters.** By default a level's own leader runs its logistics: a chief for a
+band, the paramount chief for a tribe, the Mayor, the Ruler, a unit's leader for its trains.
+**A level can be given a logistics officer instead**: any leader from the pool (#956), assigned to
+a level's logistics post, as real armies have a quartermaster beside the commander. The officer's
+Logistics statistic is used in place of the commander's, and the commander keeps command. A level
+with no leader runs at the neutral expertise.
+
+**Logistics experience comes from running the network.** As leaders come from fighting, a leader
+running a level's logistics banks experience for the load the level allocates and moves, and its
+Logistics statistic rises with it. A people that runs a long war or a large trade learns to
+supply it.
+
+**Traits that hurt, not only help** (#905 picks them; the network only needs the hook). Each is a
+bend on the same effects or on the priority order, never a separate mechanism:
+
+- **Hoarder**: keeps its own level's stock above its target before it passes anything down.
+- **Favours home**: serves its own home holder one step ahead of the priority order.
+- **Corrupt**: skims a share of what passes through as loss, the design document's leakage and
+  ghost shipments (§6, "Leakage & Kickbacks"), and what audits and writing later catch.
+- **Cautious / reckless**: routes lanes around contested ground at a cost in travel time, or
+  straight through it at a risk of a cut.
+- **Thrifty**: low loss and good lift use, slow to react.
+
+**The player sees it on the holder's panel**: who runs this level's logistics, their Logistics
+statistic, and the effect in plain words ("orders 2 turns ahead · loses little on the way").
+
+### 3.10 The turn pass
 
 One stage, `TurnStage::Logistics`, where pooling runs today:
 
@@ -547,6 +608,10 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
 19. **Peoples connect at interface holders** through standing agreements, with transit treaties
     and interface capacity.
 20. **Lanes can be cut** by an enemy on their tiles.
+21. **Expertise runs the network**: each level of the chain has one expertise (span, foresight,
+    loss, lift use, reaction) read through one seam; knowledge, staff, the leader's Logistics
+    statistic and traits feed it; a level can be given a leader as its logistics officer; experience
+    comes from running it (§3.9).
 
 ## 11. Slices for implementation
 
@@ -562,7 +627,7 @@ Each becomes a sub-issue of #955 when the design is settled.
 | L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
 | L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
 | L6 | **Terrain-aware movement**: paths read `MovementProfile` and route rungs give speed, for every mover, not just lanes | — | L0, L1 |
-| L7 | **Word and reach**: request delay by medium, lossy allocation past leader reach | L1 | L2–L5 |
+| L7 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
 | L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
 | L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
 | L10 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
