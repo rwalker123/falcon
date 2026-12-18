@@ -174,6 +174,35 @@ The AI does what a player does with the same reasons: sets stones where its cont
 announcements, forces answers, backs or abandons its claims, and honours or tests other peoples'
 claims by the four reasons above.
 
+## Knowledge
+
+**No knowledge gates the core loop.** Reaching a city is the gate: stones, recognition, the demand
+and enforcement need nothing more. Diplomacy needs no knowledge today either; dealings are limited
+only by connections and envoys. Knowledge makes borders stronger, learned by doing, the way every
+lesson is (`intensification_ladder.json`):
+
+| Knowledge | Area | Learned by | What it does |
+|---|---|---|---|
+| **Watchkeeping** (new) | war | turns a unit stands stationed out in the open, e.g. along a trade route | unlocks **watchtowers**, which raise control around them and can lift frontier land to held (#1068) |
+| **Writing** (exists) | lore, records | keeping books | an **inscribed stone**: its claim fades more slowly when not backed, because a written claim is harder to deny (#1069) |
+| **Oaths** (new) | lore, rites, after Ritual | turns a treaty stands unbroken | recognition becomes a **sworn promise**: breaking it costs much more of the breaker's word, and kept oaths count for more (#1070) |
+| **Messengers** (exists) | lore, rites | keeping far kin in touch | news of a broken promise or a dodged question travels over connections, as goodwill news does; Messengers carry it further |
+
+## Diplomacy paths
+
+Three ways to play borders, from the design as it stands, and each a purpose an AI personality can
+hold (`ai-personality-is-purpose`):
+
+- **The strong.** Claim widely and back every claim by force. The record does the work.
+- **The trusted.** Keep its word, recognise others' claims, gather recognitions. Alliances grow from
+  peoples that recognise each other's claims and judge disputes alike. Later, **Arbitration**: a
+  trusted people settles another pair's boundary, as Mesilim of Kish did for Lagash and Umma, and
+  gains Influence.
+- **The payer.** Answer demands with pay to stay; buy access instead of fighting for land.
+
+The trusted path is where step 11's other route begins, confederation with peoples that are not
+yours (#695). That is beyond this plan; it is named so the plan does not close it off.
+
 ## Build order
 
 Everything here works at city level. A nation adds only that its claim covers its member cities, so
@@ -190,6 +219,9 @@ carries its own AI half.
 | Recognition | #1065 | #1064, #1062, #829 (the AI starts dealings) |
 | Permission and trespass | #1066 | #1065, #844 |
 | Fading and contested frontier | #1067 | #1066 |
+| Watchkeeping and watchtowers | #1068 | #1063 |
+| Inscribed stones | #1069 | #1067 |
+| Oaths | #1070 | #1065, #1062 |
 
 ## What exists today
 
@@ -203,8 +235,6 @@ carries its own AI half.
 ## Open questions
 
 - **The new name for "Open Borders".** Something like *Takes in* or *Hosts*.
-- **How a third people "hears"** of a broken promise or a dodged question: everyone at once, or
-  carried news over connections, like goodwill today.
 - **How fast a claim fades** per unbacked demand, and how long a refused demand waits before it
   counts as unbacked. Opening values for playtest.
 - **What sets a stone's reach**: how far behind a line of stones the claim extends, where control
