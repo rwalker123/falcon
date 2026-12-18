@@ -303,9 +303,10 @@ battles rule: stated values stay stated, situations multiply), with every bound 
 
 **Where expertise comes from**, stacked in this order:
 
-1. **The people's knowledge** sets what is possible: messengers, writing for the books, later
-   relay posts and telegraph (§3.8). Knowledge is learned by practice, as every rung is: a people
-   that moves goods learns to move them better.
+1. **The people's knowledge** sets what is possible and raises every level at once: the books
+   and writing for span, loss and foresight, messengers and relay posts for word, travois and pack
+   animals for lift (§3.10). Knowledge is learned by practice, as every rung is: a people that
+   moves goods learns to move them better.
 2. **The staff** sets how much the level can handle: officials paid from the stores stretch span
    (#856); traders are full-time carriers (§6.6).
 3. **The leader running the level** sets how well it is done: a leader's **Logistics** statistic
@@ -338,7 +339,104 @@ bend on the same effects or on the priority order, never a separate mechanism:
 **The player sees it on the holder's panel**: who runs this level's logistics, their Logistics
 statistic, and the effect in plain words ("orders 2 turns ahead · loses little on the way").
 
-### 3.10 The turn pass
+### 3.10 Logistics knowledge: what a people learns about moving goods
+
+Knowledge and leaders do different jobs. **Knowledge gives steps**: a lesson unlocks a holder, a
+carrier or an improvement, or raises the expertise of every level of a people's chain at once.
+**Leaders give the continuous part** (§3.9): how well one level does what the people knows how to
+do. Every lesson below is learned the way every rung is, by practising the thing it improves, and
+every cost is a Workbench lever priced on the row rule (40 / 80 / 160 along a row,
+`intensification_ladder.json` → `knowledge`).
+
+**Decision: a Logistics row on the knowledge screen gathers what already exists and adds only
+what the network lacks.** Five shipped lessons already serve it:
+
+| Lesson (cost) | Learned today by | What it does on the network |
+|---|---|---|
+| **Storage** (40) → **Granaries** (80) | watching surplus food rot, and eating food kept in the larder (`spoilage::storage_practice`); practising the pit | stores become holders; less is lost while held |
+| **Travois** (80) | practice | carrier lift ×1.5 |
+| **Messengers** (80) | ties to far kin, and deliveries between one's own bands per tile walked (`messengers.rs`) | word travels faster; local reach widens |
+| **Writing** (40) | keeping books on granaries and pooling links that ship, twice as fast when over room (`writing::writing_practice`) | the books room: span, and less miscounted |
+| **Roadbuilding** (200) → **Paving** (400) | standing connections, per tile-turn | route speed and capacity |
+
+Two patterns already run through them, and the network extends both rather than adding lessons
+beside them.
+
+#### The books are the network's records (writing, granaries and tallying are one thread)
+
+Today a people keeps **books** on the things that hold goods in nobody's hands: granaries and
+pooling links that shipped (`writing.rs`). Over the books' room, a share of the food moving through
+them is miscounted, and that same overload is what teaches writing fastest. Granaries are what put
+a store on the books in the first place (`management.books_from_rung`). That is already a
+records system, historically right: writing began as the accounts of grain stores.
+
+**Decision: the books become the chain's records, and there is no separate tallying lesson.**
+
+- **What is on the books** widens from granaries and pooling links to every store holder on or
+  above the books rung, every lane that moved goods this turn and every local delivery between
+  holders. Every supply class is counted, not just food.
+- **The books are kept per level of the chain**, not per people. Each level keeps the books on what
+  it allocates: its own holders and its lanes. On turn 1 there is one level (the people), so the
+  reading is exactly today's. A nation of 300 holders is not one overloaded ledger; it is a tribe
+  keeping its bands' books, a city its wards', the nation its members'.
+- **The room is the level's span** (§3.9). It starts at the existing `books_room` 3 (what a people
+  keeps in its head and on tally sticks), and grows with the records rungs, officials (#856) and the
+  leader running the level.
+- **Over room, the miscount is the level's loss**, for every class: the existing
+  `miscount_share` rule, widened.
+- **Records give foresight.** A people without writing asks when it is short. **Writing** is the
+  first step of foresight: holders ask ahead for their need over the lane's travel time. This is
+  the "order ahead" lesson; it is writing, not a new knowledge.
+- **The records row climbs**: writing, then later rungs (ledgers and accounting, printed forms,
+  punched cards, computers). Each raises the room, cuts the miscount and adds a step of foresight.
+  All are config rows.
+- **The learning stays as it is.** Writing is still taught by keeping books, fastest when over
+  room. More holders and lanes on the books teach it faster, which is a people with a growing
+  network outgrowing its tally sticks.
+
+#### Loss teaches storage (rot, shed goods and caches are one thread)
+
+Food that rots teaches storage, and food eaten after it was kept teaches it too
+(`spoilage::storage_practice`: `rot_practice + kept_practice`, measured against the band's own
+need). A long move that cannot carry everything **destroys** what is left behind today
+(`plan_long_move_shed`), because there is nowhere to put it.
+
+**Decision: goods lost on a move teach storage the way rotting food does, and the store you learn
+to build is also the cache you leave behind.** No separate caching lesson.
+
+- **One loss input.** The storage practice reads *lost* as food rotted **plus goods shed on a
+  move**, through the one `storage_practice` function. Leaving behind what you cannot carry is the
+  same lesson as watching food spoil.
+- **Food storage and goods storage are the two branches the design document already names**:
+  pit → granary → silo for dry food, storehouse → warehouse for everything else. Rot teaches the
+  food branch (as today); **materials and equipment shed on a move teach the goods branch**, whose
+  first rung is the **storehouse**, gated on `storage` like the pit.
+- **A store left behind is a cache.** A pit or storehouse stays a holder its people owns when the
+  band that built it moves away. The network can send goods into it and draw on it later, and an
+  unkept store decays under its own upkeep as today. So a moving people's caches along its
+  migration route are its first depots, and a long move with a store to fill no longer destroys
+  anything.
+- **Goods kept and later used teach too**, as kept food does, so a people that uses its caches
+  learns storage even if it never loses a thing.
+
+#### New lessons
+
+| Lesson | Row position (opening cost) | Learned by | What it gives |
+|---|---|---|---|
+| **Pack animals** | second (80) | hauling goods while the people holds a herd species fit to carry (a fauna roster flag) | the first carrier after porters: more lift a head, eats fodder not food |
+| **Provisioning** | second (80) | parties and units that come home hungry or lose people to hunger | parties and units ask ahead like holders, and pack food that keeps (dry first) for long lanes, so less rots on the way |
+| **Relay posts** | third (160), after messengers | messengers plus traffic on a long lane | a relay post built on a route: word along it is faster, and porters passing rest, stretching a porter line's reach |
+
+**The Logistics row**, left to right: storage → granaries / storehouses (the two store branches),
+travois → pack animals (carriers), messengers → relay posts (word), writing → later records
+(the books), roadbuilding → paving (routes), provisioning. The knowledge screen's rows already lay
+lessons out this way (#726).
+
+**When each lands**: the books per level and writing's foresight ship with L1 and L7; shed goods
+teaching storage, storehouses and caches with L3; provisioning with L4; pack animals with L12;
+relay posts with L7.
+
+### 3.11 The turn pass
 
 One stage, `TurnStage::Logistics`, where pooling runs today:
 
@@ -612,6 +710,11 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
     loss, lift use, reaction) read through one seam; knowledge, staff, the leader's Logistics
     statistic and traits feed it; a level can be given a leader as its logistics officer; experience
     comes from running it (§3.9).
+22. **Logistics knowledge** (§3.10): a Logistics row of lessons. **The books become the chain's
+    records**, kept per level, counting every store, lane and delivery; writing gives foresight; no
+    separate tallying lesson. **Goods shed on a move teach storage as rot does**; the goods branch
+    starts at the storehouse; a store left behind is a cache. New lessons: pack animals,
+    provisioning, relay posts.
 
 ## 11. Slices for implementation
 
@@ -623,7 +726,7 @@ Each becomes a sub-issue of #955 when the design is settled.
 | L0 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
 | L1 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
 | L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1 | L3, L4 |
-| L3 | **Stores as holders**: pits and granaries owned by a government, goods storage, depots | L1 | L2, L4 |
+| L3 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
 | L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
 | L6 | **Terrain-aware movement**: paths read `MovementProfile` and route rungs give speed, for every mover, not just lanes | — | L0, L1 |
@@ -632,7 +735,7 @@ Each becomes a sub-issue of #955 when the design is settled.
 | L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
 | L10 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
 | L11 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
-| L12 | **Era rows**: pack animals, carts, boats, rail, trucks, information media | L2, L6 | anything |
+| L12 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
 
 ## 12. Open questions for iteration
 
