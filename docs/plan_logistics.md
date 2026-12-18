@@ -126,7 +126,7 @@ Requests are generated, never typed in one by one:
 | A unit's Requested equipment and turns of food | the unit's targets (`army/requested.rs` already computes them) |
 | A bench order or a build's material pile | an input request at the holder doing the work |
 | A store or depot the player places | its own targets ("keep 2,000 grain here") |
-| Tax in kind and aid (#853) | the nation's reserve target, drawing on members' **spare** (their surplus above *keep at most*) |
+| Tax in kind and aid (#853) | the nation's own requests (aid, national works, a step toward its reserve), allowed to draw a member down to its *keep at least*, under the ceiling (§6.8) |
 | A trade agreement | a standing request at the interface holder (§7) |
 | Replacements (#957) | a personnel request (§6.5) |
 
@@ -184,7 +184,9 @@ broken by need and distance**, in this order:
 
 1. **Survival first, always.** Food for a holder that would starve within
    `logistics.starving_turns` is served before anything else. No store is ever filled while its
-   own people go hungry. This is a floor, not a setting.
+   own people go hungry. This is a floor, not a setting. **It is measured at the ration the holder
+   chose** (§6.7), so a city on Short rations is not "starving" and the floor never overrides the
+   player's ration.
 2. **The asker's priority**, one of *Critical, High, Normal, Low*. It is set by the commander of
    the asker, inherited the way unit orders are: the nearest level above that has set one. A unit's
    default comes from its posture (Attacking and Regrouping above Holding above Resting); a
@@ -415,6 +417,68 @@ the same thing. **The levy keeps its rule** (it comes first, within its ceiling)
 take-back happens because two parts of staffing disagree about that rule, and the network's single
 priority order is the one place it gets settled.
 
+### 6.6 City trades: traders are full-time carriers (#866)
+
+The labor plan takes a share of a city's people out of the pool for good as crafters, builders and
+traders, each sized by an Auto (`docs/plan_labor_at_scale.md` → "City orders"). Only the traders
+touch the network, but #866 waits on it as a whole so the three trades ship together.
+
+- **A trader is a full-time carrier.** The city's porters made a career: a trader carries more and
+  loses less on the way than a spare hand on the Haul job, by the same rule that makes a full-time
+  crafter better at the bench (`logistics.trader_lift_multiplier`, a Workbench lever).
+- **Traders' Auto is sized to the city's lanes.** The plan's "traders to the trade routes' cargo"
+  is the load the city's outgoing lanes need carried each turn, beyond what its spare hands
+  already carry. That number exists only once lanes do, so traders need L2.
+- **Crafters' inputs come through the network** once L5 ships; until then the bench draws from the
+  city's own store as it does today. Builders do not touch the network.
+
+### 6.7 Rations (#868)
+
+A city's ration level (Full, Short, Starvation) sets how fast it eats what it holds. It changes no
+movement, but three network rules read it, so #868 lands on top of L1:
+
+- **The request is measured at Full.** A city on Short rations still asks for enough to eat
+  fully: a besieged town on half rations still wants relief. Rations decide how slowly it eats
+  what it has, never how little it asks for.
+- **The survival floor is measured at the chosen ration** (§3.5), so the network never overrides
+  the player's choice by treating a rationing city as starving.
+- **Withholding from a ward is inside the city.** The labor plan lets the ration policy withhold
+  food from one ward at a goodwill cost. A city is one holder and its wards share inside it
+  (§3.1), so that is the city's own internal sharing rule; the network never sees it.
+- **Aid sees a rationing city as short**, in its normal priority order, never ahead of it as
+  starving (§6.8).
+
+### 6.8 Nation tax and aid (#853)
+
+The labor plan's nation tax is Auto and in kind: each turn it collects only what that turn's aid
+and national works need plus a step toward a reserve for a bad year, from members' spare, under a
+per-member ceiling, at a morale cost, and less than owed past the leader's reach
+(`docs/plan_labor_at_scale.md` → "Nation orders"). On the network that is:
+
+- **Tax is the nation's own requests.** Aid to a short member, a national work's material pile and
+  the reserve's step are requests at the nation level. The nation fills them from its members.
+  **Nothing is collected without a request behind it**, which is the plan's "nothing beyond".
+- **Tax reaches deeper than an offer.** An ordinary offer is a member's surplus above its
+  *keep at most*, given freely. Tax may draw a member down to its *keep at least* (its own needs,
+  "never from what it needs to eat"), and no further. A member at or below *keep at least* pays
+  nothing.
+- **The ceiling caps each member's share** in the allocation step: None, Low, Normal or High, the
+  most the nation's requests may take from that member in a turn. Exempt is a ceiling of None.
+- **Goods go where they are needed, not through the capital.** Tax for aid walks from the paying
+  member straight to the member being helped; tax for a national work walks to the work. Only the
+  reserve's step travels to a national store holder (L3). This is the plan's "the stores never
+  hand a member back what they just took", and it stops a tax hauling grain to the capital and
+  back.
+- **The help-first order is the nation's priority order** (§3.5) for food. Aid is the nation
+  allocating its members' tax and its reserve to members that are short.
+- **Morale is charged per taxed transfer.** The cost scales with the share of the member's spare
+  that went, booked as a new `Tax` transfer cause (and `Aid` on the receiving side) in the
+  existing ledger, so the morale pass reads one source.
+- **Less than owed past the leader's reach** is §3.8's lossy allocation: some of what is taken
+  goes missing on the way.
+- **Labour tax (a national work handed to the nearest member) is not goods**, and stays on the
+  levy and staffing side.
+
 ## 7. Connecting peoples
 
 - **Interface holders.** A market, border crossing or port is a holder that belongs to the people
@@ -476,9 +540,13 @@ priority order is the one place it gets settled.
 13. **Fixed stores become government-owned holders** for any class; depots can stand anywhere.
 14. **Units are holders**, supplied by lanes; they can forage.
 15. **People are a supply class** (levy, recruits, replacements).
-16. **Peoples connect at interface holders** through standing agreements, with transit treaties
+16. **City traders are full-time carriers**, sized by Auto to the city's lane load (#866).
+17. **Rations**: a city asks at Full and is floored at its chosen ration (#868).
+18. **Nation tax is the nation's own requests**, reaching a member down to *keep at least* under
+    the ceiling, shipped straight to where it is needed, with a `Tax`/`Aid` ledger cause (#853).
+19. **Peoples connect at interface holders** through standing agreements, with transit treaties
     and interface capacity.
-17. **Lanes can be cut** by an enemy on their tiles.
+20. **Lanes can be cut** by an enemy on their tiles.
 
 ## 11. Slices for implementation
 
@@ -488,8 +556,8 @@ Each becomes a sub-issue of #955 when the design is settled.
 | # | Slice | Depends on | Can run beside |
 |---|---|---|---|
 | L0 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
-| L1 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause | — | L0, L6 |
-| L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view | L1 | L3, L4 |
+| L1 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
+| L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1 | L3, L4 |
 | L3 | **Stores as holders**: pits and granaries owned by a government, goods storage, depots | L1 | L2, L4 |
 | L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
 | L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
@@ -498,7 +566,7 @@ Each becomes a sub-issue of #955 when the design is settled.
 | L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
 | L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
 | L10 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
-| L11 | **Nation**: tax in kind and aid (#853) as targets and push orders on the network | L1, L3 | L9, L10 |
+| L11 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
 | L12 | **Era rows**: pack animals, carts, boats, rail, trucks, information media | L2, L6 | anything |
 
 ## 12. Open questions for iteration
