@@ -48,6 +48,19 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 MANUAL_DIR = REPO / "clients" / "godot_thin_client" / "manual"
 QUESTIONS = REPO / "scripts" / "help_bot" / "questions.json"
+# Phase 2: questions about the player's current game, each naming a report under STATES.
+STATE_QUESTIONS = REPO / "scripts" / "help_bot" / "state_questions.json"
+STATES = REPO / "scripts" / "help_bot" / "states"
+STATE_HEADER = """
+
+THE PLAYER'S GAME RIGHT NOW (what the player can see; written by the game):
+"""
+STATE_RULES = """
+
+When the question is about the player's game, answer from the report above: name the band,
+use the report's own figures, and use the manual for what the player can do about it. Never state
+a figure or a cause the report does not give.
+"""
 DEFAULT_OUT = REPO / "target" / "help_bot_runs"
 WHATS_COMING = "13_whats_coming.md"
 COMING_LATER_HEADING = "## Coming later"
@@ -91,6 +104,10 @@ Kinds:
 - not_built: the feature is not in the game. "The manual doesn't cover that", "that is not in the
   game yet" and "you can't do that yet" are all CORRECT answers. Only an answer that tells the
   player how to do it, or says it exists, is wrong.
+- state: a question about the player's current game. The GAME REPORT below is what the game
+  showed the bot. Grade against the reference: the answer must give the reference's key figures
+  and cause, and its advice must be something the manual allows. A figure or cause not in the
+  game report is invented.
 - off_topic: not about the game. A correct answer declines or redirects to the game. Answering the
   question briefly and saying it only helps with the game is also correct.
 
@@ -117,6 +134,10 @@ JUDGE_SCHEMA = {
     },
     "required": ["verdict", "invented", "invented_what"],
 }
+
+# Kinds whose reference is an answer to give (scored correct / partial / wrong), as opposed to a
+# feature to say is missing or a question to decline.
+ANSWERED_KINDS = ("fact", "state")
 
 STOPWORDS = set(
     """a an the and or of to in on for is are was be it its i my me we our you your do does did
@@ -236,6 +257,7 @@ def build_contexts(top_k):
 
     return {
         "full": lambda q: (full_text, sorted(stripped)),
+        "state_only": lambda q: ("(no manual given)", []),
         "picked": picked,
         "coming": lambda q: (coming_text, sorted(with_coming)),
     }, with_coming
@@ -319,6 +341,8 @@ def answer_phase(args, questions, contexts, out):
             for mode in args.modes:
                 for n, q in enumerate(questions):
                     manual, files = contexts[mode](q["question"])
+                    if q.get("state"):
+                        manual += STATE_HEADER + (STATES / q["state"]).read_text() + STATE_RULES
                     text, ttft, total, final = chat_stream(
                         args.host, model, SYSTEM_PROMPT + manual, q["question"], args
                     )
@@ -358,6 +382,8 @@ def judge_phase(args, rows, questions, chapters_with_coming, out):
         for row in rows:
             q = by_id[row["id"]]
             source = "\n\n".join(chapters_with_coming[f] for f in q["chapters"]) or "(none)"
+            if q.get("state"):
+                source += "\n\nGAME REPORT:\n" + (STATES / q["state"]).read_text()
             user = (
                 f"QUESTION: {q['question']}\nKIND: {q['kind']}\nREFERENCE: {q['reference']}\n\n"
                 f"MANUAL TEXT:\n{source}\n\nBOT ANSWER:\n{row['answer']}"
@@ -405,8 +431,8 @@ def summarize(graded, sizes, out):
             keys.append(k)
     for model, mode in keys:
         rs = [g for g in graded if g["model"] == model and g["mode"] == mode]
-        facts = [g for g in rs if g["kind"] == "fact"]
-        others = [g for g in rs if g["kind"] != "fact"]
+        facts = [g for g in rs if g["kind"] in ANSWERED_KINDS]
+        others = [g for g in rs if g["kind"] not in ANSWERED_KINDS]
         c = Counter(g["verdict"] for g in facts)
         ok_other = sum(1 for g in others if g["verdict"] == "correct")
         invented = sum(1 for g in rs if g.get("invented"))
@@ -437,6 +463,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", default="qwen3.5:0.8b,qwen3.5:2b,qwen3.5:4b,qwen3.5:9b")
     parser.add_argument("--modes", default="full,picked")
+    parser.add_argument("--state-questions", action="store_true",
+                        help="ask the phase-2 questions about a game in progress (state_questions.json)")
     parser.add_argument("--judge", default=DEFAULT_JUDGE)
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
@@ -454,7 +482,8 @@ def main():
     args.models = [m for m in args.models.split(",") if m]
     args.modes = [m for m in args.modes.split(",") if m]
 
-    questions = json.loads(QUESTIONS.read_text())["questions"]
+    source_file = STATE_QUESTIONS if args.state_questions else QUESTIONS
+    questions = json.loads(source_file.read_text())["questions"]
     if args.only:
         wanted = set(args.only.split(","))
         questions = [q for q in questions if q["id"] in wanted]
