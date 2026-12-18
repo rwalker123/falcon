@@ -163,7 +163,7 @@ alliances form.
 - **Two peoples can claim the same hex only on the frontier.** The hex is **contested** until one
   claim fades. Either claimant can ask the other to leave (a request, as on any frontier); third
   peoples judge the fight by which claim they recognised.
-- **A contested hex stays contested whatever either side builds there** (proposed, not yet agreed,
+- **A contested hex stays contested whatever either side builds there** (agreed, Ray 2026-12-17;
   #1067). Use, force or a watchtower raises the builder's control, which makes its enforcement weigh
   more and its claim slower to fade, but it does not make the hex held for one side or drop the
   other's claim. The contest ends only when one claim fades, or by arbitration (#1072).
@@ -318,7 +318,6 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
-| A contested hex someone builds on | stays contested; building raises control, so enforcement weighs more and the claim fades slower | #1067 |
 | How fast an unbacked claim fades | a lever's share per unbacked event (opening 25%), after a lever's wait (opening 2 turns) | #1067 |
 | How Arbitration is learned | turns stationed with two peoples at once while holding a treaty with each | #1072 |
 
