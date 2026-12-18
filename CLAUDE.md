@@ -202,6 +202,11 @@ easy:
   which auto-assigns each checkout its own block of four TCP ports via
   `SIM_PORT_BASE` (see `core_sim/CLAUDE.md` → Environment Overrides). Never run two
   servers on the default 41000–41003 block at once.
+- **Playtest chat arrives in the worktree.** Whenever the game is running from your worktree,
+  keep `scripts/playtest_inbox.sh wait` running in the background. F1 in a debug client starts
+  a thread there (a marked-up screenshot and a question or report), and that command's exit is
+  how it reaches you. You reply into the thread and the game shows it. The protocol is in
+  `.claude/rules/client/playtest-report.md`.
 - **Builds are already isolated** — each worktree has its own `target/`, so cargo
   artifacts don't collide (at the cost of disk).
 - `.claude/worktrees/` is gitignored so searches, `git status`, and `git add` from

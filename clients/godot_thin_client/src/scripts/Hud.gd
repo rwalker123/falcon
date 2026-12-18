@@ -3367,6 +3367,11 @@ func show_tooltip(info: Dictionary) -> void:
 func hex_card_text() -> String:
     return hex_card.text_dump() if hex_card != null else ""
 
+## What the HUD has selected, read-only. The playtest report (issue #1102) records it; nothing else
+## reaches past the HUD for it.
+func selection_state() -> HudSelectionState:
+    return _selection
+
 ## The roster state `ConnectionsRoster.subject_label` reads, handed to the map so a remembered band's
 ## ghost names itself by the Peoples tab's own rule. `Main` pushes it once at wiring.
 func band_labor_state() -> HudBandLaborState:

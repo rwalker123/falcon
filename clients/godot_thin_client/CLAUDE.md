@@ -172,6 +172,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `command-transport.md` | One seated command connection: the seat claim, the token the SNAPSHOT stream greets with, which verbs stay off it, reconnect, and End Turn as a submission | `CommandClient.gd`, `SeatClaim.gd`, `SnapshotStream.gd`, `SnapshotLoader.gd`, `bridge/command_link.rs`, `Main.gd` |
 | `new-game-setup.md` | The New Game pane's per-archetype people counts (Rivals, Minor peoples): the capacity ask, the omitted count that means "you decide", and the shared query-id allocator | `FactionCapacity.gd`, `MenuShell.gd`, `LandingScreen.gd`, `Main.gd` |
 | `manuals-viewer.md` | The in-game Manuals pane: the player manual that ships vs the dev-only design doc and `docs/`, one section at a time, Markdown to BBCode, and the rule that a player-visible change updates `manual/` | `MarkdownBBCode.gd`, `ManualsPane.gd`, `ManualLibrary.gd`, `manual/**` |
+| `playtest-report.md` | The debug-only in-game playtest report: F1 freeze + red-pen markup, the thread folder format shared with the watching Claude session, the chat panel and its poll | `devtools/**`, `playtest_report_probe.gd` |
 | `inspector-panels.md` | Every `ui/inspector/` panel | `Inspector.gd`, `ui/inspector/**` |
 | `workbench.md` | The designer surface replacing the Inspector: shell, page registry, config tuning | `ui/workbench/**`, `tools/workbench_*` |
 | `telling-panel.md` | The Telling book UX and the narrative fork | `TellingPanel.gd`, `NarrativeForkPanel.gd` |
@@ -272,6 +273,7 @@ shown build can never go stale.
 | `V` | Show/hide the Victory panel (**hidden by default**, persisted) |
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
 | `B` | Open/close the full-screen **order of battle** (see `.claude/rules/client/hud-modules.md`) |
+| `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
 | Double-click herd | Quick-assign the player band's idle workers to hunt it (Sustain) |
 | `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else close the order of battle (a rename or an open chooser first), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else open/close the pause menu (`Main.escape_claimant`) |
 
