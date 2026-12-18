@@ -187,8 +187,8 @@ broken by need and distance**, in this order:
 unit, store, nation, interface), its class (§3.3), **what it is for** (survival, work gear, army
 gear, build, reserve, trade, …), **how many people go without** it, its turns until it runs out,
 and the travel turns to each source. *People going without* is the one measure of need that
-compares across purposes: a worker without a hoe, a soldier without a spear and a family without
-grain each count as one. A request that leaves no one without (a store topping up its *keep at
+compares across purposes: a worker without a hoe, a soldier without a spear and each person
+without grain count as one. A request that leaves no one without (a store topping up its *keep at
 least*) counts zero and is ordered by urgency and closeness.
 
 1. **Survival first, always.** Food for a holder that would starve within
@@ -617,11 +617,14 @@ workshop that is short of iron asks; one with surplus tools offers. Scarcity bet
 own jobs is still settled by the existing `settle_scarce_store` priority split.
 
 **A bench is also a supplier: a request no stock fills becomes a make order.** Goods flow both
-ways through a workshop, inputs in and products out, and the network drives both. An equipment
-request that climbs the chain (§3.4) and finds no spare stock anywhere in a level's branch is
-answered at that level by a **make order** at a bench in the branch with room, closest first, in
-the §3.5 order. Every bench reads the same order, so a change of footing changes what the benches
-make.
+ways through a workshop, inputs in and products out, and the network drives both. **Stock is
+looked for before anything is made**: an equipment request climbs the chain (§3.4) exactly as any
+other request does, and only what is still short once it has climbed as far as it can (the root,
+or the end of its supplier's reach, §3.8) is answered by a **make order**. The make order goes to
+a bench with room in the branch of the highest level the request reached, closest to the asker
+first, in the §3.5 order. A band with its own bench therefore still takes a sibling's spare
+spears before its bench makes one. Every bench reads the same order, so a change of footing
+changes what the benches make.
 
 What today's crafting has becomes the band-scale case of this, nothing replaced
 (`docs/plan_crafting_and_materials.md` §7):
@@ -630,12 +633,17 @@ What today's crafting has becomes the band-scale case of this, nothing replaced
   shortfall lines, ranked by workers going without and netted against the queue. On the network
   they are every request the chain sent here, in §3.5 order, netted against the inventory position
   (on the way and already promised as well as queued). At turn 1, one band with one bench, the list
-  is what it is today.
+  is what it is today. **That holds because today's three tiers are kept**: the peace footing
+  gives *build* a lower default tier than *work gear*, so every non-build shortage comes first,
+  and a holder's own build requests keep its build queue's order (a holder orders its own jobs,
+  as `settle_scarce_store` does), so the current build comes before later ones.
 - **Auto-craft fills the requests that reached the bench.** At city scale (#866's crafters) that is
   the only way a bench runs. **The player's own orders are never gated on a request**: hand-queued
   work stays.
 - **Forecast wear is foresight** (§3.9): asking ahead for gear that will wear out is the holder's
-  target over its lead time, read through the expertise seam, not a separate crafting rule.
+  target over its lead time, read through the expertise seam, not a separate crafting rule. **Until
+  that seam lands (L7, #1080), today's forecast lines (#778) stay as they are**, so the bench never
+  loses its "coming up" suggestions in between.
 - **Bench-tool suggestions stay local.** A bench improving its own tools is the holder's own
   investment, not anyone's request.
 - **The army's weapon line stops being a band's row.** Today `army_weapon_line`
@@ -889,17 +897,17 @@ them.
 | L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
 | L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
 | L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
-| L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
-| L5 | #1079 | **Production on the network**: bench and build inputs ask the network, and an equipment request no stock fills becomes a make order; craft suggestions and auto-craft read the requests that reached the bench (§6.2). Lands before L4 needs it, so units ask for their weapons instead of `army_weapon_line` | L1 | L2–L4 |
+| L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging; the unit's own weapon request replaces `army_weapon_line` | L1, L5 (L2 for supply beyond reach) | L2, L3 |
+| L5 | #1079 | **Production on the network**: bench and build inputs ask the network, and an equipment request no stock fills becomes a make order; craft suggestions and auto-craft read the requests that reached the bench (§6.2); today's forecast lines stay until L7 | L1 | L2, L3, L7 |
 | L6 | #1060 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
-| L7 | #1080 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
+| L7 | #1080 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it. Today's craft forecast lines (#778) become foresight here | L1 | L2–L5 |
 | L8 | #1081 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
 | L9 | #1082 | **Interfaces and agreements**: standing trade, transit rights and tolls (#1066, #844), the border-crossing holder as borders' checkpoint, interface capacity | L2 | L10 |
 | L10 | #1083 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
 | L11 | #853 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
 | L12 | #1084 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
 | L13 | #1098 | **Retire the old movers**: work-party haul, one-off trade offers and shipments, a split's stores onto lanes and holders | L2, L9 (trade half) | L3, L4 |
-| L14 | #1099 | **The player's levers**: priority order per class per level, push orders, reserves, targets; the same for the AI | L1 | L2, L3 |
+| L14 | #1099 | **The player's levers**: the footing (its command, inherited down the chain, shown on every "served first" line), priority order per class per level, push orders, reserves, targets; the same for the AI | L1 | L2, L3 |
 | L15 | #1100 | **The knowledge screen's Logistics row** (§3.10) | — | anything |
 
 **Every slice's done also means** its AI half (the PR's `AI:` line), saved and loaded with the game,
@@ -929,7 +937,7 @@ Each is its own issue, with a recommendation, and blocks the slice that needs it
 | §3.2 requests, offers, push | #1075, #1099 (push orders), #853 (tax) |
 | §3.3 supply classes | #1075 (the table), #1084 (fuel, ammunition) |
 | §3.4 the chain | #1075 |
-| §3.5 priority, request tags, footings, reserves | #1075, #1099, #1093, #1104 |
+| §3.5 priority, request tags, footings, reserves | #1075, #1099 (the footing and priority levers), #1093, #1104 (which footings) |
 | §3.6 lanes, route capacity | #1076; movement contract #1060 (#660, #282, #1059, #601, #756, #217, #599) |
 | §3.7 carriers | #1074 (porters, one model), #1076 (Haul job), #1084 (later carriers), #866 (traders) |
 | §3.8 word, media, reach | #1080 |
