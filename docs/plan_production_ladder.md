@@ -20,7 +20,7 @@ tools: everything this builds on), `docs/plan_intensification_ladder.md` and
 ## 1. The rule every rung obeys
 
 **A recipe's work and inputs never change.** Making a sled costs the same work with bare hands,
-at a tanning frame, in a tannery and in a factory. Every step up the ladder raises **what one
+at a tanning bench, in a tannery and in a factory. Every step up the ladder raises **what one
 person delivers per turn**, never the size of the job. This is the rule build kits already follow
 (`docs/plan_standing_upkeep.md` §4.8: gear is productivity), carried into production.
 
@@ -28,11 +28,11 @@ Each step adds **one lever** and keeps every lever below it:
 
 | Step | What is new | The lever it adds | Status |
 |---|---|---|---|
-| **Hand crafter** | anyone free works at the bench | the material's bare-hand rate and quality ceiling | built |
-| **Tool user** | a bench tool for one material | faster work, a higher quality ceiling, less waste | built |
-| **Workshop** | a building on a hex, for one craft | a work bonus for its crafters; heat; a place machines can stand | §4 |
-| **Powered works** | a power source feeds the workshop | machines: tools that deliver work from power, not from muscle | §6 |
-| **Factory** | the workshop's top rung | room for many machines and their tenders, fed by an engine | §7 |
+| **Hand crafter** | anyone free works by hand | the craft line's bare-hand rate and quality ceiling | built |
+| **Bench user** | a bench for one craft line (§3.4) | faster work, a higher quality ceiling, less waste | built, per material today |
+| **Workshop** | a building on a hex holding a few benches | a work bonus for its crafters; heat; room for more benches | §4 |
+| **Powered works** | a power source feeds the workshop | machines: benches that deliver work from power, not from muscle | §6 |
+| **Factory** | a building holding many benches | room for many machines and their tenders, fed by an engine | §7 |
 | **Industry** | factories make parts for other factories | a machine is a bill of parts; output moves in bulk | §8 |
 
 **The rate, as built and as it grows.** Today a bench order advances by
@@ -44,12 +44,14 @@ rate = Σ crafters ( speed of what they work with ) × workshop_bonus × progres
          where "what they work with" is bare hands, a tool, or a machine with power
 ```
 
-- **A machine is a bench tool that needs power.** It bounds one material like a tool, wears per
-  item like a tool, and declares a speed like a tool. The only new thing is that it draws power,
-  and unpowered it gives nothing: its tender falls back to their own tool or bare hands.
-- **The workshop bonus is a multiplier on its own craft's crafters**, 1.0 at a bench.
-- **Quality stays `min(material reading, ceiling)`**, the ceiling now coming from the best of
-  tool, machine and workshop for that material.
+- **The bench is the unit that scales.** A band carries a few benches, a workshop holds a few, a
+  factory holds many. What a place can make is the benches it holds.
+- **A machine is a bench that needs power.** It serves one craft line like a bench, wears per item
+  like a bench, and declares a speed like a bench. The only new thing is that it draws power, and
+  unpowered it gives nothing: its tender falls back to their own bench or bare hands.
+- **The workshop bonus is a multiplier on the crafters working there**, 1.0 for a band's benches.
+- **Quality stays `min(material reading, ceiling)`**, the ceiling now coming from the bench or
+  machine the work is done at.
 
 ---
 
@@ -60,8 +62,9 @@ rate = Σ crafters ( speed of what they work with ) × workshop_bonus × progres
 - **Recipes:** 25. Every one but `hurdles` turns raw materials straight into finished gear.
   Hurdles are the only material a recipe makes.
 - **Bench tools:** loom (fibre), tanning frame (hide), bone awl (bone), billet (stone). Each makes
-  crafters about four times faster than bare hands and lifts the quality ceiling.
-- **The bench:** one per band (`BandBench`). It works every workable order at once, each capped at
+  crafters about four times faster than bare hands and lifts the quality ceiling. Each serves
+  exactly one material (`bounds_material`).
+- **The queue:** one per band (`BandBench`, called "the bench" in code and on screen). It works every workable order at once, each capped at
   `crafters_per_item` per item in flight, crewed from the band's free hands at distance 0. It
   suggests what to make and can auto-craft.
 - **Crafts are knowledge:** tanning, weaving, bone-working and knapping, learned by making things
@@ -83,14 +86,26 @@ Every one of these uses materials that have a producer today:
 
 | Made material | From | Craft | What it is for |
 |---|---|---|---|
-| **leather** | hide | tanning | a better sled, harness, bags, clothing |
-| **cordage** | fibre | weaving | traps, nets, hafting, hurdles, rigging later |
-| **timber** | wood (axe, wedges) | woodworking | sled frames, a workshop's build pile, later boats and carts |
-| **charcoal** | wood | charcoal burning | the first fuel that runs hot enough for clay and metal (§5) |
+| **leather** | hide | tanning | a leather sled; later harness, bags, clothing |
+| **cordage** | fibre | weaving | corded traps, wattle hurdles; later nets, hafting, rigging |
+| **timber** | wood | woodworking | wattle hurdles; later a workshop's build pile, boats and carts |
 
-Each chain keeps the old one-step recipe. The two-step path is **better or cheaper in the scarce
-input**, the same pattern bone and flint already follow: two recipes for one item, both
-craftable, neither retired. A band that skips the chain still makes its kit.
+**Charcoal moved to P3** (decided 2026-12-18): nothing burns it until a kiln exists, and an
+unused material is visible dead content in the Workbench catalogue, the reason bronze stays out
+of config.
+
+Each chain keeps the old one-step recipe. **The two-step path makes a longer-lasting version of
+the same item** (decided 2026-12-18): a new tier of the item with a higher
+`starting_durability`, its other stats unchanged. It is the tier pattern bone and flint already
+follow (durability and performance are separate axes), so both recipes stay craftable and
+neither is retired. Tanning first saves no hide, so "cheaper" was never the honest offer; the
+extra work buys life.
+
+| Made from it | Item | Replaces nothing; sits beside |
+|---|---|---|
+| leather + cordage | sled, `leather` tier | the hide sled and the framed sled |
+| cordage + wood | traps, `corded` tier | the bone and wood traps |
+| timber + cordage | hurdles (wattle) | the wood-and-hide hurdles: needs no hide (#841) |
 
 ### 3.2 What a made material's quality is
 
@@ -132,9 +147,36 @@ never 1.7. That is #591, and the chains here follow whatever it decides.
 
 ### 3.3 New crafts
 
-`woodworking` and `charcoal_burning` join the four shipped crafts. Each is hand-workable and
-learned by doing, so neither needs a tool first. That is the existing rule: tools are earned,
-never a prerequisite.
+**`woodworking` joins the four shipped crafts, and wood moves into it** (decided 2026-12-18).
+Wood belonged to weaving (withies), which would have put timber on the weaving bench. Wood and
+timber now form the woodworking line, with its own bench (§3.4). Withy baskets still go to the
+weaving bench, because a recipe's bench comes from the material it reads, and baskets read fibre.
+Woodworking is hand-workable and learned by doing, so it needs no bench first: tools are earned,
+never a prerequisite. `charcoal_burning` arrives with charcoal in P3.
+
+### 3.4 Benches serve a craft line (decided 2026-12-18)
+
+**What is a bench tool today is a bench: a station for one craft line**, not for one material.
+The tanning bench (today's tanning frame) works everything traceable to hide: hide, leather and
+what is made from leather. The weaving bench (the loom) works fibre and cordage; the carpenter's
+bench works wood and timber.
+
+- **A made material belongs to the craft of what it is made from.** Leather declares `tanning`,
+  as hide does; a bench serves every material of its craft (`bounds_craft`, replacing
+  `bounds_material`).
+- **So quality in is quality out through the whole chain.** Excellent hide makes excellent
+  leather at the tanning bench, and the same bench sews it into an excellent sled. By hand both
+  steps cap at `good`.
+- **A recipe that mixes lines goes to the bench of the material it reads** (decided
+  2026-12-18), today's `bench_material` rule unchanged: the leather sled reads leather, so it is
+  tanning work, and its cordage is an ingredient.
+- **The gating rules carry over a level.** A bench is gated on its own craft, is never made from
+  a material of its own craft, and its craft must have a hand-workable material, so the craft is
+  learned by hand before the bench exists.
+- **P1 adds one bench, the carpenter's bench**, for the new woodworking line.
+- **Counting benches is P2's.** Today any number of items can be worked at one tool. Once
+  workshops exist, the number of benches caps how many items are worked at a bench at once;
+  working by hand stays unlimited, because anyone can scrape a hide on the ground.
 
 ---
 
@@ -149,9 +191,9 @@ engine that builds a pen, a granary and a monument. It is not a new building sys
 - **It sits on a hex, and it stays there.** A smithy, a tannery or a mill does not travel. A band
   that moves away leaves it behind to rot unless someone keeps it, exactly as a farm is left. This
   is what makes settling a real choice: the workshop is something to lose. *Recommended; open as D2.*
-- **It serves one craft.** A tannery serves tanning, a weaving shed weaving, a kiln yard
-  clay-working. That is the same shape as a bench tool, which serves one material. The roster of
-  workshops is config, one row per craft, never code. *Recommended; open as D3.*
+- **What it can make is the benches it holds** (D3, decided 2026-12-18). A workshop is a few
+  benches under one roof, of any craft lines; a tannery is simply a workshop holding tanning
+  benches. There is no per-craft workshop type: the bench (§3.4) already says what can be made.
 - **It is a holder in the logistics network** (`docs/plan_logistics.md` §6.2). Its inputs arrive
   by request, its products leave as offers, and its crafters walk to it as any crew walks to its
   site. That is why it waits on logistics L5 (#1079): a workshop with no way to receive hide is a
@@ -161,24 +203,25 @@ engine that builds a pen, a granary and a monument. It is not a new building sys
 
 | Gives | How | Shape it reuses |
 |---|---|---|
-| **More work per crafter** | `workshop_bonus` multiplies the craft's crafters working there | the productivity rule (§1) |
-| **Its tools stay put** | bench tools for its craft are held by the workshop, not the band | the fission rule already says "bench tools stay with the workshop" |
-| **Heat**, for heat workshops | a temperature ceiling (§5) | `needs_tool { stat, at_least }` |
-| **Room for machines**, from the powered rung up | §6 | the bench tool |
+| **More work per crafter** | `workshop_bonus` multiplies the crafters working there | the productivity rule (§1) |
+| **Room for benches** | the rung says how many benches it holds; they stay with the building, not the band | the fission rule already says "bench tools stay with the workshop" |
+| **Heat**, for heat benches | a temperature ceiling (§5) | `needs_tool { stat, at_least }` |
+| **Room for machines**, from the powered rung up | §6 | the bench |
 
 **It does not cut a recipe's work, and it does not raise the per-item crew cap.** A sled still
-takes one or two crafters at a time; a workshop that makes more sleds at once does it by running
-more items at once, which the bench already does (#873).
+takes one or two crafters at a time; a workshop makes more sleds at once by holding more tanning
+benches, each working one item.
 
 ### 4.3 The rungs
 
-Each craft's workshop is a branch with three rungs, learned in order by working the one below:
+The workshop is one branch with three rungs, learned in order by working the one below; each
+rung holds more benches:
 
 ```text
-bench (carried, built today) → workshop (built on a hex) → works (needs power, §6) → factory (§7)
+benches the band carries (built today) → workshop (a few) → works (powered, §6) → factory (many, §7)
 ```
 
-The bench stays the carried rung zero. A band that never settles keeps crafting as it does today.
+The carried benches stay rung zero. A band that never settles keeps crafting as it does today.
 
 ---
 
@@ -215,7 +258,7 @@ to workshops in its reach:
 | **Engine** | any hex | fuel per turn (§5) | late |
 | **Grid** | anywhere the grid reaches | a power station | electricity |
 
-- **A machine is a bench tool that needs power.** A power loom bounds fibre, declares a speed far
+- **A machine is a bench that needs power.** A power loom serves the weaving line, declares a speed far
   above the hand loom, and draws power per turn of use. Its tender delivers the machine's speed
   instead of their own.
 - **Short power is shared, never refused.** When the machines on a source ask for more than it
@@ -234,7 +277,7 @@ to workshops in its reach:
 **A factory is the workshop's top rung**, not a new kind of thing. It differs from the works below
 it in three numbers, all config:
 
-- **Room:** how many machines and tenders it holds.
+- **Room:** how many benches and machines, and so tenders, it holds.
 - **The bonus:** a higher `workshop_bonus`, for organised work under one roof.
 - **The power it needs:** a factory asks more than an animal gin can give, so it needs an engine
   or a large water wheel.
@@ -295,9 +338,9 @@ asks for it, never from a quota:
 
 | Slice | What | Depends on |
 |---|---|---|
-| **P1** (#1115) | in-between materials: leather, cordage, timber, charcoal; made-material quality (D1); woodworking and charcoal burning crafts | #591 for counted outputs (#1109 decided) |
-| **P2** (#1116) | the workshop rung: one per craft, on a hex, a logistics holder; workshop bonus; tools held by it | #1110, #1111, #1079 |
-| **P3** (#1117) | heat and fuel: the `heat` axis, heat workshops, fuel per item; charcoal first, pottery and metal once #326 lands | #1115, #1116 |
+| **P1** (#1115) | in-between materials: leather, cordage, timber; made-material quality (D1); benches serve a craft line; the woodworking craft and carpenter's bench | #591 for counted outputs (#1109 decided) |
+| **P2** (#1116) | the workshop rung: on a hex, a logistics holder, holding benches; bench count caps items worked at a bench; workshop bonus | #1110, #1079 (#1111 decided) |
+| **P3** (#1117) | heat and fuel: the `heat` axis, heat benches, fuel per item; charcoal and the charcoal-burning craft first, pottery and metal once #326 lands | #1115, #1116 |
 | **P4** (#1118) | power: the power branch, the animal gin and water wheel, machines as powered tools | #1116, #1113 |
 | **P5** (#1119) | the factory rung | #1118, #1079 |
 | **P6** (#1120) | industry: parts and machine tools | #1119, #1114 |
@@ -313,9 +356,9 @@ manual updated where the player sees it.
 |---|---|---|
 | **D1** (#1109) | How does a made material get its quality? | **Decided:** quality in is quality out, per axis, capped by the maker's ceiling (§3.2) |
 | **D2** (#1110) | Does a workshop stay on its hex or travel with the band? | stays, and is a logistics holder (§4.1) |
-| **D3** (#1111) | One workshop per craft, or one general workshop? | one per craft, as a tool bounds one material (§4.1) |
+| **D3** (#1111) | One workshop per craft, or one general workshop? | **Decided:** neither; a workshop holds benches, and its benches say what it makes (§4.1) |
 | **D4** (#1112) | Which systems ask for made goods first? | build piles and storage (§9) |
-| **D5** (#1113) | Is a machine a bench tool that draws power? | yes (§6) |
+| **D5** (#1113) | Is a machine a bench that draws power? | yes (§6) |
 | **D6** (#1114) | Does industrial precision need a new term? | decide when P6 opens (§8) |
 
 ## 13. Coverage: every part of this design has an issue

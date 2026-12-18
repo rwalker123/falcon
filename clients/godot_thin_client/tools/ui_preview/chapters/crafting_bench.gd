@@ -2739,7 +2739,7 @@ const TOOL_LINE_LOOM := "Fibre crafts 4× faster · 15% less fibre · up to exce
 const TOOL_LINE_FRAME := "Hide crafts 4× faster · 20% less hide · up to excellent"
 const TOOL_LINE_AWL := "Bone crafts 3.2× faster · 30% less bone · up to excellent"
 const TOOL_TIP_LOOM := "With a loom, fibre work goes 4× as fast as by hand, uses 15% less fibre, and can reach excellent quality (bare hands top out at good)."
-const BENCH_REASON := "Saves about 36 bench turns on hide work (takes 24 to make)"
+const BENCH_REASON := "Saves about 36 bench turns on tanning (takes 24 to make)"
 
 func _tool_item(speed: float, ceiling: float, efficiency: float) -> Dictionary:
 	return {"tiers": [{"id": "plain", "effects": [
@@ -2775,7 +2775,7 @@ func _bench_tool_band() -> Dictionary:
 	batches.append(_batch_row(TANNING_FRAME_ID, "", "", 0, 0.0, "Never made",
 		HudCraftingVocab.LIFE_SEVERITY_WARN))
 	var suggestion := _suggestion(TANNING_FRAME_ID, 1, 0.0, 0.0, [
-		_source(HudCraftingVocab.SOURCE_KIND_BENCH, "", 0, 0, "", "hide", 0.0, 0.0, 0.0)])
+		_source(HudCraftingVocab.SOURCE_KIND_BENCH, "", 0, 0, "", "tanning", 0.0, 0.0, 0.0)])
 	suggestion["bench_turns_saved"] = BENCH_TOOL_TURNS_SAVED
 	suggestion["bench_build_turns"] = BENCH_TOOL_BUILD_TURNS
 	band["craft_suggestions"] = [suggestion]
@@ -3125,6 +3125,7 @@ func _recipe_states() -> void:
 	await _assert_one_row_per_material_made()
 	await _material_suggestion_state()
 	await _bench_tool_state()
+	await _made_materials_state()
 	h._hud.close_crafting_panel()
 	await h._settle()
 
@@ -3413,17 +3414,68 @@ func _material_suggestion_state() -> void:
 	h._hud.update_band_alerts([_crafting_band()])
 
 ## A material recipe: its output is `material_id`, which is what the ledger keys its row by.
-func _stock_recipe(id: String, label: String, inputs: Array) -> Dictionary:
+func _stock_recipe(id: String, label: String, inputs: Array, material_id: String = HURDLES_MATERIAL,
+		display_name: String = HURDLES_NAME) -> Dictionary:
 	var rows: Array = []
 	for input in inputs:
 		rows.append({"material_id": String(input[0]), "amount": float(input[1]),
 			"reads_axis": String(input[2])})
 	return {
-		"id": id, "display_name": HURDLES_NAME, "craft": "shaping",
+		"id": id, "display_name": display_name, "craft": "shaping",
 		"group": HudCraftingVocab.GROUP_STOCK, "work": 3.0, "requires_knowledge": [],
 		"inputs": rows, "label": label,
-		"outputs": [{"equipment_id": "", "material_id": HURDLES_MATERIAL, "amount": 1.0}],
+		"outputs": [{"equipment_id": "", "material_id": material_id, "amount": 1.0}],
 	}
+
+## **THE PRODUCTION LADDER'S P1 MATERIALS** (`docs/plan_production_ladder.md` §3) - leather, cordage and
+## timber are made materials, and `hurdles` now has two recipes labelled `Hide` and `Wattle`. All four
+## are stock rows drawn by the one stock path, and the carpenter's bench is a bench tool among the rest.
+func _made_materials_state() -> void:
+	var recipes := _recipes()
+	recipes.append(_stock_recipe("leather", "", [["hide", 2.0, ""]], "leather", "Leather"))
+	recipes.append(_stock_recipe("timber", "", [["wood", 3.0, ""]], "timber", "Timber"))
+	recipes.append(_stock_recipe(HURDLES_WOOD_RECIPE, "Hide", [["wood", 4.0, ""], ["hide", 0.5, ""]]))
+	recipes.append(_stock_recipe("hurdles_wattle", "Wattle", [["wood", 4.0, ""], ["fibre", 2.0, ""]]))
+	recipes.append(_tool_recipe("carpenters_bench", "Carpenter's bench", "woodworking",
+		[["wood", 6.0, ""]]))
+	var knowledge := _craft_knowledge()
+	knowledge.append({"faction": 0, "craft_id": "woodworking", "display_name": "Woodworking",
+		"known": false, "progress": TANNING_PROGRESS, "completion_threshold": CRAFT_THRESHOLD})
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), recipes, knowledge)
+	var band := _crafting_band()
+	var offers: Array = band["craft_offers"]
+	offers.append(_offer("leather", "Leather", HudCraftingVocab.GROUP_STOCK, "", true, "Hide",
+		HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"output_material_id": "leather"}))
+	offers.append(_offer("timber", "Timber", HudCraftingVocab.GROUP_STOCK, "", true, "Wood",
+		HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"output_material_id": "timber"}))
+	offers.append(_offer(HURDLES_WOOD_RECIPE, HURDLES_NAME, HudCraftingVocab.GROUP_STOCK, "", true,
+		"Hide", HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"recipe_label": "Hide"}))
+	offers.append(_offer("hurdles_wattle", HURDLES_NAME, HudCraftingVocab.GROUP_STOCK, "", true,
+		"Wattle", HudCraftingVocab.SEVERITY_NEUTRAL, [], false,
+		{"recipe_label": "Wattle", "suggested": false}))
+	offers.append(_offer("carpenters_bench", "Carpenter's bench", HudCraftingVocab.GROUP_TOOL,
+		"carpenters_bench", true, "Unlocks good band woodworking", HudCraftingVocab.SEVERITY_GOOD))
+	var suggestion := _suggestion("carpenters_bench", 1, 0.0, 0.0, [
+		_source(HudCraftingVocab.SOURCE_KIND_BENCH, "", 0, 0, "", "bone_working", 0.0, 0.0, 0.0)])
+	suggestion["bench_turns_saved"] = BENCH_TOOL_TURNS_SAVED
+	suggestion["bench_build_turns"] = BENCH_TOOL_BUILD_TURNS
+	band["craft_suggestions"] = [suggestion]
+	h._hud.update_band_alerts([band])
+	h._hud.open_crafting_panel(band)
+	await h._settle()
+	var panel: CraftingPanel = h._hud.crafting_panel().panel()
+	if panel == null:
+		h._assert_hud("crafting/made materials - the panel opens", false)
+		return
+	var texts: Array = _label_texts(panel)
+	for name in ["Leather", "Timber", "Hurdles", "Carpenter's bench"]:
+		h._assert_hud("crafting/made materials - a `%s` row is drawn" % name, texts.has(name))
+	h._assert_hud("crafting/made materials - the bench reason names the craft, never the raw id",
+		texts.has("Saves about 36 bench turns on bone-working (takes 24 to make)")
+			and not " | ".join(texts).contains("bone_working"))
+	await h._save("crafting_made_materials")
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
+	h._hud.update_band_alerts([_crafting_band()])
 
 ## Every ledger row whose Item cell carries `item_name` — the rows, not the first match, since the
 ## claim is how MANY there are. A row is an `HBoxContainer` whose own direct children include the

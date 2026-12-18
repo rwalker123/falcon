@@ -52,6 +52,10 @@ pub const BONE_WORKING_DISCOVERY_ID: u32 = 2010;
 /// separately in the ladder's `lesson_costs`.
 pub const KNAPPING_DISCOVERY_ID: u32 = 2017;
 
+/// Discovery id for the faction-level **Woodworking** knowledge — the craft of `wood` and `timber`.
+/// See [`TANNING_DISCOVERY_ID`]; the next free id after the ladder's own 2027.
+pub const WOODWORKING_DISCOVERY_ID: u32 = 2028;
+
 /// The craft name `materials.json` spells for [`TANNING_DISCOVERY_ID`]. Named here so the sim never
 /// spells a craft outside this module and a test fixture.
 pub const TANNING_CRAFT: &str = "tanning";
@@ -62,6 +66,8 @@ pub const BONE_WORKING_CRAFT: &str = "bone_working";
 /// See [`TANNING_CRAFT`]. The craft of `stone` — see [`KNAPPING_DISCOVERY_ID`] for why it is not
 /// `quarrying`.
 pub const KNAPPING_CRAFT: &str = "knapping";
+/// See [`TANNING_CRAFT`]. The craft of `wood` and `timber`.
+pub const WOODWORKING_CRAFT: &str = "woodworking";
 
 /// **The craft ids the sim has a discovery for** — the bounded coded set, exactly as
 /// `intensification::discovery_id_for` is for the ladder's knowledge names. A craft a material
@@ -76,11 +82,12 @@ pub const KNAPPING_CRAFT: &str = "knapping";
 /// **Deliberately not derived from `materials.json`** ([`crafts_declared_by`] is that reading): a
 /// material retiring its craft must not quietly retire the *requirement* to price it, and the loaders
 /// already reconcile the roster against this coded set.
-pub const CRAFTS_WITH_A_DISCOVERY: [&str; 4] = [
+pub const CRAFTS_WITH_A_DISCOVERY: [&str; 5] = [
     TANNING_CRAFT,
     WEAVING_CRAFT,
     BONE_WORKING_CRAFT,
     KNAPPING_CRAFT,
+    WOODWORKING_CRAFT,
 ];
 
 /// **THE FIRST CRAFT A RECIPE NEEDS THAT THE ASKER DOES NOT KNOW** — the one test of whether a recipe
@@ -103,6 +110,7 @@ pub fn craft_discovery_id(craft: &str) -> Option<u32> {
         WEAVING_CRAFT => Some(WEAVING_DISCOVERY_ID),
         BONE_WORKING_CRAFT => Some(BONE_WORKING_DISCOVERY_ID),
         KNAPPING_CRAFT => Some(KNAPPING_DISCOVERY_ID),
+        WOODWORKING_CRAFT => Some(WOODWORKING_DISCOVERY_ID),
         _ => None,
     }
 }
@@ -167,6 +175,7 @@ mod tests {
             WEAVING_DISCOVERY_ID,
             BONE_WORKING_DISCOVERY_ID,
             KNAPPING_DISCOVERY_ID,
+            WOODWORKING_DISCOVERY_ID,
         ];
         let mut sorted = ids.to_vec();
         sorted.sort_unstable();
@@ -197,10 +206,11 @@ mod tests {
                 BONE_WORKING_CRAFT,
                 KNAPPING_CRAFT,
                 TANNING_CRAFT,
-                WEAVING_CRAFT
+                WEAVING_CRAFT,
+                WOODWORKING_CRAFT
             ],
-            "the shipped table declares the three organic crafts plus stone's knapping - wood is \
-             worked by `weaving` and mints no craft of its own"
+            "the shipped table declares the three organic crafts, stone's knapping and wood's \
+             woodworking"
         );
     }
 }

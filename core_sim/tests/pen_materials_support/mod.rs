@@ -39,7 +39,7 @@ pub fn stocked_with_pen_materials() -> LocalStore {
                 .outputs
                 .iter()
                 .find(|output| output.material_id() == Some(PEN_MATERIAL))
-                .map(|output| output.characteristics.clone())
+                .map(|output| output.fixed_characteristics())
         })
         .expect("the shipped book makes the pen's material");
     let band = materials

@@ -5652,6 +5652,10 @@ pub struct DrawnInputs {
     /// **WHETHER THE ITEM WAS SET ASIDE WITH A BENCH TOOL IN HAND** - the tool's tier, quality ceiling
     /// and `craft_material_efficiency` applied. What the wear charge on completion is gated on.
     pub at_tool: bool,
+    /// **The quality ceiling the item was worked under** - the bench tool's `quality_ceiling` when
+    /// `at_tool`, else the bench material's bare-hand one. A copied output axis is capped by it,
+    /// exactly as the grade's reading is.
+    pub quality_ceiling: f32,
 }
 
 /// **One material's share of a draw** — a row of [`DrawnInputs::withdrawn`].
@@ -11708,6 +11712,7 @@ mod tests {
                 grade: None,
                 withdrawn: Vec::new(),
                 at_tool: false,
+                quality_ceiling: 0.0,
             },
         });
         bench.finish_item(index, 0);
@@ -11731,6 +11736,7 @@ mod tests {
                 grade: None,
                 withdrawn: Vec::new(),
                 at_tool: false,
+                quality_ceiling: 0.0,
             },
         });
         let removed = bench.remove_kit(1).expect("the kit order is on the queue");
