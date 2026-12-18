@@ -22,6 +22,15 @@ Choose to begin as settled founders rather than a roaming band, and set up seaso
 
 Rafts and boats to cross rivers and seas, and to fish the deep water. *Not built.*
 
+## Workshops, power and factories
+
+Crafting grows past the band's bench: workshops built for one craft, kilns and furnaces burning fuel, animal and water power driving machines, and factories making parts for other factories. *Not built:* crafting currently happens only at each band's bench. (#1108)
+
+- **Workshops** for one craft each, built on a hex and kept like a farm (#1116)
+- **Heat and fuel**: kilns and furnaces, charcoal, then pottery and metal (#1117)
+- **Power**: animal gins and water wheels driving machines (#1118)
+- **Factories** and **industry** (#1119, #1120)
+
 ## The ages beyond
 
 Metallurgy, machines, power, information and flight: the later steps of the design. *Not built:* the game currently spans foragers to early farmers and herders.
