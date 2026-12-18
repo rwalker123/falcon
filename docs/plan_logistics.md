@@ -595,7 +595,12 @@ own jobs is still settled by the existing `settle_scarce_store` priority split.
   faster than Resting ones. Battle wear already exists (`battle/garrison.rs`) and makes requests.
 - **A unit can forage.** Living off the land is a source the unit draws from the tiles it stands
   on, depleting them and angering their people. It is how a pre-modern army moved past its lines,
-  and how a modern one does not.
+  and how a modern one does not. **Foraging inside another people's claim is taking without
+  asking** (`docs/plan_borders.md` → "What history says"): an offence in their heartland, grounds
+  for a demand in held land, and a reason a lane's supply beats living off a neighbour's land.
+- **Holding ground costs supply.** A unit stationed to back a claim is a holder like any other: if
+  the network cannot reach it, it cannot stay. Depots and forward caches are how a people holds a
+  far frontier (§7.1).
 - **Trains.** A unit's own wagons and trucks are its lift. Higher units hold more, so a division
   carries days of supply for its units, as real formations did.
 - **Out of supply** keeps today's effect (desertion while starving) and adds fighting worse when
@@ -684,14 +689,60 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
   `ExchangeIn` already book it).
 - **Agreements are standing requests.** A trade agreement says "N of X a turn for M of Y". Each
   side's network fills its own leg to the interface. Lend-lease is the one-way case.
-- **Transit.** A lane may cross another people's land only with a transit treaty (the existing
-  road-rights treaty grows into it); without one the path routes around, or the goods change
-  carrier at the border.
+- **Transit: paths never read a claim.** Borders are not walls (`docs/plan_borders.md` → "The
+  rule": movement, pathing and reach never read a claim), so a lane's path crosses another people's
+  land like any other. What crossing it *means* is diplomacy's: a lane in another people's claim is
+  a foreign presence, judged by the hex's state (§7.1). Using their roads is the existing
+  road-rights treaty (a foreign built road reads at `foreign_road_share` without one).
 - **Interfaces have capacity.** A border crossing or port handles so much a turn. Later eras add
   rules there: customs, tariffs once money exists (#857), and a break of gauge where two rail
   networks meet.
 - **Blockade and embargo.** Cutting the interface or the lanes to it stops the flow. An embargo
   is the other people's refusal to fill its leg.
+
+### 7.1 Borders: what a claim means for a lane (agreed with the borders design)
+
+Settled with the borders design session (`docs/plan_borders.md`, #1056, PR #1057), 2026-12-17.
+Borders are a claim and a promise to act, never a wall; logistics never reads a claim to decide
+where goods can go, and borders never stop a lane. They meet in five places:
+
+- **A lane in another people's claim is a foreign force**, as a standing presence along its tiles,
+  judged by the hex's state. In **heartland** it needs permission (#1066); in **held** or
+  **frontier** land it can be told to get out (#844), like any other presence. A standing
+  permission for a lane is **transit rights**, a treaty term over #1066's permission (what an
+  earlier draft here called a transit treaty).
+- **Tolls are pay to stay for a lane.** When a lane in held land is told to leave, the third
+  answer (#844's pay to stay) becomes a recurring payment: a standing agreed-trade term the lane
+  carries at its interface (L9).
+- **Logistics builds give control.** Kept roads, depots, caches and relay posts count as **Use** in
+  borders' control, for whoever keeps them, even in another people's claim (which only becomes a
+  second claim on frontier land, the one state that can be claimed twice). Passing lane traffic
+  does not count: it is transit, not holding. A depot or cache built in contested frontier is a way
+  to press a claim, and the first thing a rival will demand removed or cut off.
+- **The checkpoint is the border-crossing interface holder.** One thing, two readers: logistics
+  owns the holder (its capacity and the goods that change owner there); borders owns what it means
+  on a claim (it counts toward control, and it is where heartland permission, transit rights and
+  tolls are asked and paid). There is no separate checkpoint improvement.
+- **Diplomatic news rides the information media** (§3.8): announcements, broken promises and
+  dodged answers travel at the same speed as requests, so a relay post speeds both.
+
+And two consequences that fall out of the rules rather than being added:
+
+- **Supply bounds the frontier.** Borders' control counts force, and a stationed unit that cannot
+  be supplied cannot stay (§6.3). So the frontier a people can hold is as far as its depots and
+  caches reach.
+- **Interdiction runs both ways.** A lane routed through a rival's claim, recognised or not, can be
+  told to leave or cut by the rival's own enforcement (§8). Routing through an unrecognised claim
+  is a risk the player and the logistics officer take knowingly (the cautious and reckless traits
+  of §3.9).
+- **Watchkeeping from escorts.** A unit escorting a lane counts as "stationed along a trade route",
+  so guarding lanes teaches borders' Watchkeeping and its watchtowers (#1068). The watchtower and
+  the relay post stay two improvements.
+
+**War and peace.** Borders defines no war state; a refused demand leaves #844's hostile state, and
+#1073 may generalise it into states between peoples. If it does, a standing trade agreement and its
+interface holder are suspended while two peoples are at war; until then they run under goodwill and
+treaties as today.
 
 ## 8. Interdiction: lines can be cut
 
@@ -699,6 +750,11 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
   loads are visible to anyone who sees the tile, more visible the larger the flow.
 - **An enemy unit on a lane's tile cuts it.** What is in that bucket is taken or destroyed; the lane
   replans around the cut if another path exists, otherwise its holder is out of supply.
+- **Cutting a lane is judged like any other act of force.** Inside your own claim it is
+  enforcement of the claim; elsewhere it is an attack. Each third people judges it by its own
+  recognition of the claim, defence or aggression (`docs/plan_borders.md` → "Enforcement"); no
+  separate rule. Starving a trespasser out by cutting its lane is a cheaper "or else" than a
+  battle.
 - **Escorts and guards** are units ordered to hold a route, later.
 - **Raiding parties** use the existing war-party machinery against a lane's tiles. Wagon trains and
   convoys are lanes with a guard.
@@ -744,9 +800,12 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
 17. **Rations**: a city asks at Full and is floored at its chosen ration (#868).
 18. **Nation tax is the nation's own requests**, reaching a member down to *keep at least* under
     the ceiling, shipped straight to where it is needed, with a `Tax`/`Aid` ledger cause (#853).
-19. **Peoples connect at interface holders** through standing agreements, with transit treaties
-    and interface capacity.
-20. **Lanes can be cut** by an enemy on their tiles.
+19. **Peoples connect at interface holders** through standing agreements, with interface capacity.
+    The border-crossing holder is borders' checkpoint. Paths never read a claim; a lane in another
+    people's claim is a foreign presence, with transit rights and tolls by borders' rules (§7.1).
+20. **Lanes can be cut** by an enemy on their tiles; inside a claim that is enforcement, judged by
+    each third people's recognition. Logistics builds count as Use for control, and supply bounds
+    the frontier a people can hold (§7.1).
 21. **Expertise runs the network**: each level of the chain has one expertise (span, foresight,
     loss, lift use, reaction) read through one seam; knowledge, staff, the leader's Logistics
     statistic and traits feed it; a level can be given a leader as its logistics officer; experience
@@ -773,7 +832,7 @@ Each becomes a sub-issue of #955 when the design is settled.
 | L6 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
 | L7 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
 | L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
-| L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
+| L9 | **Interfaces and agreements**: standing trade, transit rights and tolls (#1066, #844), the border-crossing holder as borders' checkpoint, interface capacity | L2 | L10 |
 | L10 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
 | L11 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
 | L12 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
