@@ -168,6 +168,36 @@ Four reasons, weighed the same by the AI and shown to the player:
 - **What they would lose** — treaties, trade, goodwill with you.
 - **Their own word** — they recognised the claim.
 
+### The diplomat: your people at their fire
+
+There is no "diplomat" unit. Two built things carry diplomacy in person, and borders use both
+(`docs/plan_contact_and_logistics.md` → "Settled by #774"; `diplomacy.md` → envoys):
+
+- **The envoy** carries a proposal to a camp, waits for the answer, and walks home with it.
+- **The stationed party** lives with another people's band. Today it raises the host's goodwill
+  toward its people each turn and sends news home.
+
+**An announcement travels like a treaty**: over a road, or by envoy to a people with no road to you
+(#1065).
+
+**A stationed party is your voice at the host's fire** (#1071):
+
+- **It weighs in recognition.** A people with your people living among it leans toward recognising
+  your claim. In the AI it is a term in the recognition decision beside the four reasons, scaled by
+  how many are posted and for how long.
+- **A forced answer put through it costs more to dodge.** Refusing to answer someone sitting at your
+  fire is a plainer insult than letting an envoy walk home empty-handed.
+- **Permission is asked and answered through it at once.** A people with a party posted at yours can
+  ask to cross your heartland without a round trip, and you can ask theirs the same way.
+- **It lets the host judge your real strength.** Without one, a rival judges your force by what it
+  can see; with one, it knows (`plan_contact_and_logistics.md`'s channel table names diplomats as
+  the strongest channel). A strong people gains from being watched; a weak one may prefer not to be.
+- **Recalling it is a signal.** Pulling your people out of a rival's camp before enforcing a claim is
+  seen as what it is.
+
+**Arbitration needs a party at both fires** (#1072): a people can offer to settle another pair's
+contested frontier only with parties stationed with both, and a good word with each.
+
 ### The AI
 
 The AI does what a player does with the same reasons: sets stones where its control is, answers
@@ -197,7 +227,7 @@ hold (`docs/plan_ai_opponents.md` → "A personality is a purpose, not a route t
 - **The trusted.** Keep its word, recognise others' claims, gather recognitions. Alliances grow from
   peoples that recognise each other's claims and judge disputes alike. Later, **Arbitration**: a
   trusted people settles another pair's boundary, as Mesilim of Kish did for Lagash and Umma, and
-  gains Influence.
+  gains Influence (#1072).
 - **The payer.** Answer demands with pay to stay; buy access instead of fighting for land.
 
 The trusted path is where step 11's other route begins, confederation with peoples that are not
@@ -222,6 +252,8 @@ carries its own AI half.
 | Watchkeeping and watchtowers | #1068 | #1063 |
 | Inscribed stones | #1069 | #1067 |
 | Oaths | #1070 | #1065, #1062 |
+| A stationed party speaks for its people | #1071 | #1065 |
+| Arbitration | #1072 | #1067, #1071, #1062 |
 
 ## What exists today
 
