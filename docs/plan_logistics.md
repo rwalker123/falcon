@@ -173,7 +173,7 @@ tribes are short 400 grain", not 40 separate asks.
 
 **Turn 1 is the same chain, one level deep.** The people is the root; each band is a holder under
 it. Two bands within reach of each other are siblings under the people, and the people (the
-player, or the AI) settles between them. That replaces per-capita pooling with *ask for what you
+player, or the AI) settles between them (*recommended; open in #1092*). That replaces per-capita pooling with *ask for what you
 need, give what you can spare*, and it lands the same turn because they are within each other's
 reach (§3.6).
 
@@ -187,7 +187,8 @@ broken by need and distance**, in this order:
    own people go hungry. This is a floor, not a setting. **It is measured at the ration the holder
    chose** (§6.7), so a city on Short rations is not "starving" and the floor never overrides the
    player's ration.
-2. **The asker's priority**, one of *Critical, High, Normal, Low*. It is set by the commander of
+2. **The asker's priority**, one of *Critical, High, Normal, Low* (*the words and the posture
+   defaults below are recommended; open in #1093*). It is set by the commander of
    the asker, inherited the way unit orders are: the nearest level above that has set one. A unit's
    default comes from its posture (Attacking and Regrouping above Holding above Resting); a
    band's from the existing `SourcePriority`; a store's from its owner.
@@ -216,7 +217,8 @@ reserve and a theatre's ammunition reserve are the same thing.
 **Decision: inside reach, goods land the same turn; beyond it they travel in a lane.**
 
 - **Local delivery.** Between holders within each other's reach (the existing
-  `reach_tiles` 3/4/5, and what a road holds open), goods land the turn they are allocated. This is
+  `reach_tiles` 3/4/5, and what a road holds open; *the distance is recommended, open in #1094*),
+  goods land the turn they are allocated. This is
   today's pooling distance, so a band on turn 1 behaves as it does now. **It is no longer free**: it
   is carried by the sender's carriers (§3.7), so a band of 5 cannot send 500 grain in a turn.
 - **A lane** is a standing flow from one holder to another along a fixed path of tiles. It is a
@@ -386,7 +388,7 @@ every cost is a Workbench lever priced on the row rule (40 / 80 / 160 along a ro
 `intensification_ladder.json` → `knowledge`).
 
 **Decision: a Logistics row on the knowledge screen gathers what already exists and adds only
-what the network lacks.** Five shipped lessons already serve it:
+what the network lacks.** Seven shipped lessons, in five rows, already serve it:
 
 | Lesson (cost) | Learned today by | What it does on the network |
 |---|---|---|
@@ -514,8 +516,10 @@ information media, supply classes.
 
 ### 4.1 Worked example: turn 1
 
-Two bands of one people stand 3 tiles apart. Band A has 30 turns of food; band B has 4. Each band
-targets 20 turns. B asks for 16 turns of food; A offers its 10 above *keep at most*. The people (the
+*The numbers here are illustrative; the real targets are #1091's decision.* Two bands of one
+people stand 3 tiles apart. Band A has 30 turns of food; band B has 4. Each band keeps at least 20
+turns and at most 20 turns, for simplicity. B asks for 16 turns of food; A offers its 10 above
+*keep at most*. The people (the
 root) gives A's 10 to B. They are within reach, so it lands this turn, carried by A's porters: 10
 turns of food for 40 people is 64 load, and A's 25 workers carry 175. B still asks for 6 next turn.
 Ledger row: `Delivered`, A → B. This is today's pooling, made to ask instead of equalise.
@@ -726,7 +730,7 @@ where goods can go, and borders never stop a lane. They meet in five places:
 - **Diplomatic news rides the information media** (§3.8): announcements, broken promises and
   dodged answers travel at the same speed as requests, so a relay post speeds both.
 
-And two consequences that fall out of the rules rather than being added:
+And three consequences that fall out of the rules rather than being added:
 
 - **Supply bounds the frontier.** Borders' control counts force, and a stationed unit that cannot
   be supplied cannot stay (§6.3). So the frontier a people can hold is as far as its depots and
@@ -780,11 +784,11 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 4. **Offers and push**: surplus above *keep at most* is offered; a push names its destination.
 5. **The chain of command decides who gives; the land decides how it travels.**
 6. **Requests go up the chain until filled**, summed at each level.
-7. **Priority**: survival floor, then the asker's priority (Critical/High/Normal/Low, set by
-   command and inherited), then urgency, then closeness. **The lowest commander over both askers
+7. **Priority**: survival floor, then the asker's priority (set by command and inherited; the
+   words are open in #1093), then urgency, then closeness. **The lowest commander over both askers
    decides.**
 8. **Reserves** release only on order or for the survival floor.
-9. **Local delivery is same-turn but costs lift**; **beyond reach, goods travel in lanes**
+9. **Local delivery is same-turn but costs lift** (how far it reaches is open in #1094); **beyond reach, goods travel in lanes**
    (pipelines with a bucket per turn of travel).
 10. **Lift is a stock**; carriers are config rows (porter to aircraft) that eat on the way.
 11. **Route rungs get a capacity and a speed**, and paths read the terrain's `MovementProfile`.
