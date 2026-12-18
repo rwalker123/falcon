@@ -169,6 +169,15 @@ alliances form.
   other's claim. The contest ends only when one claim fades, or by arbitration (#1072).
 - **Heartland and held land change hands only through fading.** The holder failed to back the
   claim, it faded, and then another people claimed it.
+- **A claim made on a rival's claim** (agreed, Ray 2026-12-18):
+  - On its **heartland or held** land it cannot be made; those hexes are not offered.
+  - On its **frontier** it can, and the hex is contested at once.
+  - The rival takes it as an answer of *"I don't recognise it"* to its own claim, with that answer's
+    hit to its goodwill toward the claimant (Recognition, above).
+  - A people that had **recognised** the rival's claim breaks that promise by claiming over it, which
+    counts against its word with every people who hears of it.
+  - The rival learns of it when it sees the new edge, or when the news reaches it, as an announcement
+    does.
 
 ### Pay to stay
 
@@ -231,6 +240,54 @@ The AI does what a player does with the same reasons: sets stones where its cont
 announcements, forces answers, backs or abandons its claims, and honours or tests other peoples'
 claims by the four reasons above.
 
+## On screen
+
+Agreed with Ray 2026-12-18 (#1090), from the prototype at
+https://claude.ai/artifact/8oqxNuUnH23xsXhU1jmQgf.
+
+**One word: claim.** The player makes a claim; nothing on screen says "stone". The stone is a
+picture only: the small standing stones along a claim's edge, and the icon on the button. The words
+in this plan ("setting a stone", "boundary stones") are the design's, not the screen's.
+
+**The map**
+- **One line per people, round its claim, in its colour,** on the hex edges, over a dark under-stroke.
+  Nothing is drawn inside it. Stones stand on the line at mid and near zoom and drop out at far zoom.
+- **A fading claim's line goes faint**, hex by hex, as the claim fades.
+- **The line is a map layer**, `Borders`, on the minimap's ☰ map-layers list, on by default.
+- **A rival's claim is drawn only where you have seen**, through the fog of war as it stands: unexplored
+  land shows no line, and land seen but out of sight shows the line as you last saw it. Your own claim
+  is always drawn.
+- **The three states are an overlay, `Claims`,** on the minimap's ◐ channel list beside the existing
+  channels: each people's colour at three strengths (heartland strongest, frontier lightest), and a
+  contested hex striped in both colours. Its legend is the legend button's, as for every channel.
+- **The violet reach outline is unchanged** and stays a band's: it shows for a selected band, never
+  for a city, and is not a claim edge.
+- **The hex card gains one row** under the land facts, only on a claimed hex: an icon for the state
+  (a house for heartland, a flag for held, a standing stone for frontier), whose claim it is
+  (`Yours`, a people's name, or `Contested`), the state's name, a ⚠ when the claim is fading, and a
+  small split bar of how firmly each side holds the hex (control, with its numbers on hover).
+- **Control is shown only while making a claim** (below). It is never a standing overlay, because
+  its job is to answer "where can the claim go?".
+
+**The city page** (the Band/City dock's city page, #865) gains a `CLAIM` column, the only place a
+claim is made or managed, because only a city claims:
+- **Counts** of the city's heartland, held and frontier hexes as icons, and a ⚠ count of fading
+  hexes, each with its words on hover.
+- **`Make claim`**: the map lights the hexes where the claim can go, brighter where the city's control
+  is stronger, and darkens the rest; a bar across the top of the map reads `Make claim: click a lit
+  hex`, with `Done`. Each click extends the claim out to that hex. Hexes on a rival's heartland or held
+  land are never lit (Contested land, above). No existing mode asks the player to click a hex to place
+  something, so this bar is new.
+- **One row per people the city has met**, icons only, words on hover:
+  - *Ours*: does it recognise our claim (a tick, a question mark for no answer, a cross for refused,
+    a dashed stone for no claim near it).
+  - *Theirs*: do we recognise its claim, the same marks.
+  - *Word*: five dots, promises kept and broken, hollow while untested (#1062).
+  - *Holds them*: the four reasons a rival honours a claim (force, record, what it would lose, its own
+    word), each bright, half-lit or dim by how much it weighs.
+  - A horn button, **Make them answer**, only while that people has not answered.
+- **A band's page shows no borders.** Its Peoples tab stays as it is.
+
 ## Knowledge
 
 **No knowledge gates the core loop.** Reaching a city is the gate: stones, recognition, the demand
@@ -270,7 +327,7 @@ carries its own AI half.
 |---|---|---|
 | The demand, with pay to stay | #844 | — |
 | A people's word | #1062 | — |
-| Control, shown on the map | #1063 | #1090 (borders on screen) |
+| Control, shown while making a claim | #1063 | #1090 (borders on screen) |
 | Rename "Open Borders" | #1061 | — |
 | Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city), #1088, #1090 |
 | Recognition | #1065 | #1064, #1062, #829 (the AI starts dealings) |
@@ -313,7 +370,6 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | A rival pulls up your stone | allowed; an offence you may answer, and left unanswered it fades the claim | #1087 |
 | A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
 | Alliances | designed on their own beside #1073's war state; borders supplies inputs only | #1089 |
-| Borders on screen | claims as hex outlines, the state as the outline's weight or dash, control as a map overlay, the four reasons as a split bar | #1090 |
 | The new name for "Open Borders" | *Hospitality* | #1061 |
 | How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
