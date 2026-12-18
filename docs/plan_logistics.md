@@ -739,10 +739,9 @@ And two consequences that fall out of the rules rather than being added:
   so guarding lanes teaches borders' Watchkeeping and its watchtowers (#1068). The watchtower and
   the relay post stay two improvements.
 
-**War and peace.** Borders defines no war state; a refused demand leaves #844's hostile state, and
-#1073 may generalise it into states between peoples. If it does, a standing trade agreement and its
-interface holder are suspended while two peoples are at war; until then they run under goodwill and
-treaties as today.
+**War and peace (decided by Ray, 2026-12-17).** While two peoples are at war, their standing
+agreements and border crossings stop, and transit rights and tolls lapse with the agreements
+(recorded in `docs/plan_borders.md` and on #1073, which designs the states between peoples).
 
 ## 8. Interdiction: lines can be cut
 
@@ -819,23 +818,25 @@ treaties as today.
 ## 11. Slices for implementation
 
 Ordered so each slice ships on its own, the game never regresses, and several run in parallel.
-Each becomes a sub-issue of #955 when the design is settled.
+Each slice is a sub-issue of #955, except L6 (the terrain movement arc, #1060) and L11 (the
+nation tax, #853), which are owned elsewhere and named here because logistics waits on or carries
+them.
 
-| # | Slice | Depends on | Can run beside |
-|---|---|---|---|
-| L0 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
-| L1 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
-| L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
-| L3 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
-| L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
-| L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
-| L6 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
-| L7 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
-| L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
-| L9 | **Interfaces and agreements**: standing trade, transit rights and tolls (#1066, #844), the border-crossing holder as borders' checkpoint, interface capacity | L2 | L10 |
-| L10 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
-| L11 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
-| L12 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
+| # | Issue | Slice | Depends on | Can run beside |
+|---|---|---|---|---|
+| L0 | #1074 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
+| L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
+| L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
+| L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
+| L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
+| L5 | #1079 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
+| L6 | #1060 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
+| L7 | #1080 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
+| L8 | #1081 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
+| L9 | #1082 | **Interfaces and agreements**: standing trade, transit rights and tolls (#1066, #844), the border-crossing holder as borders' checkpoint, interface capacity | L2 | L10 |
+| L10 | #1083 | **Interdiction**: cutting lanes, capture, rerouting | L2, L4 | L9 |
+| L11 | #853 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
+| L12 | #1084 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
 
 ## 12. Open questions for iteration
 
