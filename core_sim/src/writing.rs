@@ -119,6 +119,22 @@ impl FactionBooks {
         self.touched.clear();
     }
 
+    /// **Count the routes a turn's deliveries crossed** (the logistics pass, which knows them only
+    /// after planning): the reading is struck again with `routes`, the granaries unchanged.
+    pub fn count_routes(
+        &mut self,
+        config: &crate::supply_network_config::ManagementConfig,
+        faction: FactionId,
+        routes: u32,
+        knows_writing: bool,
+    ) {
+        let granaries = self.on_books.get(&faction).map_or(0, |s| s.len() as u32);
+        self.readings.insert(
+            faction,
+            BooksReading::of(config, granaries, routes, knows_writing),
+        );
+    }
+
     /// `faction`'s reading (all zero for a people with nothing on the books).
     pub fn reading(&self, faction: FactionId) -> BooksReading {
         self.readings.get(&faction).copied().unwrap_or_default()

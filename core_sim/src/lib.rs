@@ -130,6 +130,10 @@ pub mod writing;
 // band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
 #[allow(dead_code)]
 pub mod leaderless_staffing;
+pub mod logistics;
+pub mod logistics_commands;
+mod logistics_config;
+pub mod logistics_pass;
 pub mod staffing_preview;
 mod start_profile;
 pub mod starting_loadout;
@@ -470,6 +474,9 @@ pub use leadership::{
 pub use leadership_config::{
     load_leadership_config_from_env, LeadershipConfig, LeadershipConfigHandle,
     LeadershipConfigMetadata, BUILTIN_LEADERSHIP_CONFIG,
+};
+pub use logistics_config::{
+    load_logistics_config_from_env, LogisticsConfig, LogisticsConfigHandle, LogisticsConfigMetadata,
 };
 pub use map_preset::{ErosionConfig, MapPreset, MapPresets, MapPresetsHandle, BUILTIN_MAP_PRESETS};
 pub use mapgen::WorldGenSeed;
@@ -1020,6 +1027,8 @@ pub fn build_headless_app() -> App {
     }
     let supply_network_handle =
         supply_network_config::SupplyNetworkConfigHandle::new(supply_network_config);
+    let (logistics_config, logistics_metadata) = logistics_config::load_logistics_config_from_env();
+    let logistics_handle = logistics_config::LogisticsConfigHandle::new(logistics_config);
     let (wellbeing_config, wellbeing_metadata) = wellbeing_config::load_wellbeing_config_from_env();
     let wellbeing_handle = wellbeing_config::WellbeingConfigHandle::new(wellbeing_config);
     let culture_effects = CultureEffectsCache::default();
@@ -1168,9 +1177,12 @@ pub fn build_headless_app() -> App {
         .insert_resource(demographics_metadata)
         .insert_resource(supply_network_handle)
         .insert_resource(supply_network_metadata)
+        .insert_resource(logistics_handle)
+        .insert_resource(logistics_metadata)
         .insert_resource(wellbeing_handle)
         .insert_resource(wellbeing_metadata)
         .insert_resource(supply::SupplyNetworkMembership::default())
+        .insert_resource(logistics::LogisticsState::default())
         .insert_resource(writing::FactionBooks::default())
         .insert_resource(visibility::VisibilityLedger::default())
         .insert_resource(visibility::VisibilitySweepTracker::default())
@@ -1468,7 +1480,23 @@ pub fn build_headless_app() -> App {
                 // **And after the herd pass**: a kept road's slip or loss is announced on the
                 // `CommandEventLog` the plant and herd passes write, so the order the feed appends
                 // in is declared — plant, herd, road, working.
+                // **The logistics pass sits between the two**: it moves the goods the links allow
+                // and wears the trails they walked, which `advance_roads` then spends.
+                //
+                // It is exclusive (the kit hands are struck off the whole world), so it conflicts
+                // with every system in the stage that has not an edge to it: it follows the fauna
+                // and husbandry passes, whose goods it must see settled, and follows the raid roll.
+                logistics_pass::advance_logistics
+                    .after(supply::balance_supply_networks)
+                    .after(advance_herd_grazing)
+                    .after(advance_graze_regrowth)
+                    .after(advance_predation)
+                    .after(repopulate_fauna)
+                    .after(advance_husbandry)
+                    .after(fauna::roll_predator_raids)
+                    .before(routes::advance_roads),
                 routes::advance_roads
+                    .after(logistics_pass::advance_logistics)
                     .after(supply::balance_supply_networks)
                     .after(advance_husbandry),
                 // ⛔ **AFTER THE ROAD PASS, ALWAYS** — declared rather than left to the ambiguity

@@ -582,7 +582,7 @@ fn hunt_turn_pass(
 
 /// **The road tiles whose builds are this band's tribe levy**, the capture's own reading
 /// (`tribe_levy::band_levied_road_tiles`); empty for a band in no tribe or a world with none.
-fn levied_roads_of(world: &World, band: Entity) -> Vec<bevy::prelude::UVec2> {
+pub(crate) fn levied_roads_of(world: &World, band: Entity) -> Vec<bevy::prelude::UVec2> {
     let (Some(registry), Some(ladder), Some(id)) = (
         world.get_resource::<crate::tribe::TribeRegistry>(),
         world.get_resource::<LadderConfigHandle>(),
@@ -594,7 +594,7 @@ fn levied_roads_of(world: &World, band: Entity) -> Vec<bevy::prelude::UVec2> {
 }
 
 /// The band's kit ledger — a band with none reads as start-stocked, as the snapshot's does.
-fn band_wear(world: &World, band: Entity, equipment: &EquipmentConfig) -> BandEquipment {
+pub(crate) fn band_wear(world: &World, band: Entity, equipment: &EquipmentConfig) -> BandEquipment {
     world
         .get::<BandEquipment>(band)
         .cloned()

@@ -146,9 +146,6 @@ pub(crate) fn meals_by_class(
 /// hunts again as the meat runs low rather than burning the reserve to its last turn. When drying
 /// (#708) lengthens the kill's shelf life the longer classes join the count with no new lever. Net
 /// eating — demand less steady income — is unchanged. The turn and the snapshot both call this.
-/// **The pooling term is the band's steady one** ([`crate::snapshot::pooling_steady_nets`]), the
-/// runway's own: it is a share of the network's net (demand less income), which the larder subset
-/// does not touch, so it applies to the kill-class larder unchanged.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct NeedClock {
     pub meal: NeedMeal,
@@ -157,7 +154,7 @@ pub(crate) struct NeedClock {
     pub runway: f32,
 }
 
-#[allow(clippy::too_many_arguments)] // the band's terms, the herd, the config and the pooling term
+#[allow(clippy::too_many_arguments)] // the band's terms, the herd and the config
 pub(crate) fn need_clock(
     cohort: &PopulationCohort,
     allocation: Option<&LaborAllocation>,
@@ -166,7 +163,6 @@ pub(crate) fn need_clock(
     is_expedition: bool,
     herd: &crate::fauna::Herd,
     fauna: &FaunaConfig,
-    pooling_steady: f32,
 ) -> NeedClock {
     let keeping = &demographics.keeping;
     let class = fauna
@@ -181,15 +177,7 @@ pub(crate) fn need_clock(
             ),
             food_per_animal: herd_food_per_animal(herd, fauna),
         },
-        runway: kill_turns_of_food(
-            cohort,
-            allocation,
-            demographics,
-            held,
-            is_expedition,
-            class,
-            pooling_steady,
-        ),
+        runway: kill_turns_of_food(cohort, allocation, demographics, held, is_expedition, class),
     }
 }
 

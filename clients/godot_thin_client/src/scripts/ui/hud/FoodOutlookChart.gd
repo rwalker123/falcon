@@ -10,11 +10,9 @@ class_name FoodOutlookChart
 ## re-derives no yield and no ecology.
 ##
 ## The walk, per turn i of the horizon — **MEAL BEFORE INCOME**, the sim's order:
-##     food += standing_net                       (pooling settles in Logistics, ahead of the meal)
 ##     short = food < drain                        (the meal cannot be covered: the band goes hungry)
 ##     food = max(0, food − drain) + Σ arrival_schedule[i] over the band's sources
-## with `drain` (the people's NEED, `food_need` — not what they ate) and `standing_net` (the band's STEADY pooling term, signed —
-## `DetailFormat.band_pooling_steady_net`) held FLAT across the projection — this is a "if nothing
+## with `drain` (the people's NEED, `food_need` — not what they ate) held FLAT across the projection — this is a "if nothing
 ## changes" readout, not a forecast of the player's future decisions.
 ##
 ## **IT IS THE SIM'S RUNWAY WALK, TERM FOR TERM** (`snapshot::population::larder_runway_turns`,
@@ -71,10 +69,9 @@ func _init() -> void:
 
 ## Compose + store the projection. `start_food` is the band's current larder (provisions),
 ## `arrivals[i]` the merged food landing i+1 turns from now, `drain` the flat per-turn NEED
-## (`food_need`), `standing_net` the flat per-turn pooled food net (signed; the sim's `standing_net`).
+## (`food_need`).
 ## `current_turn` labels the empty marker (`UNKNOWN_TURN` → relative).
-func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: float, current_turn: int,
-		standing_net: float = 0.0) -> void:
+func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: float, current_turn: int) -> void:
 	_arrivals = arrivals
 	_current_turn = current_turn
 	_empty_index = NO_EMPTY_TURN
@@ -87,7 +84,6 @@ func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: floa
 	# below already asks the question in the right order — pool, then check the meal — so the retired
 	# "larder below one meal marks turn 1" shortcut, which ran ahead of pooling, is simply gone.
 	for i in range(arrivals.size()):
-		food += standing_net
 		var short := food < drain
 		food = maxf(food - drain, 0.0) + arrivals[i]
 		_series.push_back(food)

@@ -3663,14 +3663,7 @@ static func band_is_starving(band: Dictionary) -> bool:
 ## This turn's POOLED food, in minus out — the `pooled` crossings on `provisions`, off the per-cause
 ## list (`TradeLedger.cause_net`). The Local arm's four terms also carry a split's dowry; this does not.
 static func band_pooled_food_net(band: Dictionary) -> float:
-    return TradeLedger.cause_net(band, HudConst.STORE_ITEM_PROVISIONS, [HudTradeVocab.CAUSE_POOLED])
-
-## The band's STEADY pooling term, food per turn, signed (`PopulationCohortState.poolingSteadyNet`): its
-## share of its supply network's steady net minus its own steady net, `0` in no network. This — not
-## this turn's lumpy crossings (`band_pooled_food_net`) — is the standing rate the sim's runway
-## (`turnsOfFood`) walks, so the FOOD OUTLOOK chart reads it.
-static func band_pooling_steady_net(band: Dictionary) -> float:
-    return float(band.get("pooling_steady_net", 0.0))
+    return TradeLedger.cause_net(band, HudConst.STORE_ITEM_PROVISIONS, HudTradeVocab.LOCAL_CAUSES)
 
 ## The STEADY total food income = Gathered + Hunted (Σ per-source realized average across the band's
 ## forage + hunt assignments). Summed from the SAME per-source realized values as the breakdown rows, so

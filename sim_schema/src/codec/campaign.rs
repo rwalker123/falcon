@@ -430,6 +430,7 @@ fn create_faction_policies<'a>(
                     openBorders: state.open_borders,
                     acceptOwnGifts: state.accept_own_gifts,
                     borderOverrides: Some(border_overrides),
+                    answerForMe: state.answer_for_me,
                 },
             )
         })
@@ -718,6 +719,7 @@ fn decode_faction_policy(state: fb::FactionPolicyState<'_>) -> FactionPolicyStat
             other_faction: row.otherFaction(),
             open: row.open(),
         }),
+        answer_for_me: state.answerForMe(),
     }
 }
 

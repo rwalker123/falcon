@@ -1467,7 +1467,8 @@ impl TransferDirection {
 ///
 /// | cause | link | writer |
 /// |---|---|---|
-/// | `Pooled` | local | `supply::balance_supply_networks` — food, fodder and material ratings |
+/// | `Pooled` | local | retired (L1, #1075): the per-capita pooling no longer runs; the variant stays for the wire and old saves |
+/// | `Delivered` | local | `logistics_pass::advance_logistics` — a move between two bands in reach, **with the counterparty named** |
 /// | `DowryOut` / `DowryIn` | local | `systems::fission` — the parent's share handed to a splinter |
 /// | `ShipmentOut` | route | `send_trade_expedition` — the **cargo** only |
 /// | `ShipmentIn` | route | `advance_expeditions` — a shipment landing |
@@ -1484,8 +1485,8 @@ impl TransferDirection {
 /// them off a trade readout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TransferCause {
-    /// Supply-network pooling between camps standing together. **Anonymous by construction** — the
-    /// pot has no counterparty, see [`TransferCrossing::counterparty`].
+    /// Retired supply-network pooling (nothing writes it since L1); kept so the wire code and old
+    /// saves still decode. It was anonymous by construction — the pot had no counterparty.
     Pooled,
     /// The parent's side of a split: the share of its stores that walked out with the splinter.
     DowryOut,
@@ -1523,6 +1524,9 @@ pub enum TransferCause {
     /// the camp band as sent; the counterparty is the raiding unit's home band. The goods ride the
     /// party's pack and land home as [`Self::PartyHome`].
     Plunder,
+    /// **A delivery between two bands of one people in reach** (`logistics_pass`, #1075) — a queued
+    /// move, a chief's filled ask or an answered one. The counterparty is named on both sides.
+    Delivered,
 }
 
 impl TransferCause {
@@ -1530,9 +1534,10 @@ impl TransferCause {
     /// the route arm.
     pub fn link(self) -> TransferLink {
         match self {
-            TransferCause::Pooled | TransferCause::DowryOut | TransferCause::DowryIn => {
-                TransferLink::Local
-            }
+            TransferCause::Pooled
+            | TransferCause::Delivered
+            | TransferCause::DowryOut
+            | TransferCause::DowryIn => TransferLink::Local,
             TransferCause::ShipmentOut
             | TransferCause::ShipmentIn
             | TransferCause::PartyHome
@@ -1561,6 +1566,7 @@ impl TransferCause {
             TransferCause::ExchangeOut => 9,
             TransferCause::ExchangeIn => 10,
             TransferCause::Plunder => 11,
+            TransferCause::Delivered => 12,
         }
     }
 }
@@ -1609,7 +1615,8 @@ pub struct TransferCrossing {
     /// `ShipmentOut` and `ShipmentReturned`, the sender on `ShipmentIn`) and on a dowry (the other
     /// half of the split).
     ///
-    /// ⛔ **NEVER on [`TransferCause::Pooled`] — an invariant, not an omission.** A pooling pass
+    /// (Always `None` on the retired [`TransferCause::Pooled`]; a [`TransferCause::Delivered`] names
+    /// both ends.) The old pooling note follows. A pooling pass
     /// moves a commodity toward one per-capita balance across the whole component, so what a band
     /// receives is a share of a pot every surplus member paid into; naming "who gave it" would invent
     /// a pairing the balancer never made. `PartyHome` / `PartyProvisions` have none either: the other
@@ -6718,6 +6725,13 @@ pub struct LaborAllocation {
     /// the priority and who works the kind. Intent: inside equality, saved. A kind absent here has
     /// no order and is crewed by hand.
     pub orders: std::collections::BTreeMap<String, BandOrder>,
+    /// **A LEADER BAND'S GOALS FOR THE GOODS WITH NO ORDER** (#1075, `docs/plan_logistics.md` §3.1),
+    /// keyed by good id (a material id or an equipment item id): how much of it the leader wants held,
+    /// in whole units. A good with a [`BandOrder`] keeps its goal in the order's `target` instead
+    /// (turns for food and fodder), so a good is never in both. Only a band with a leader has goals
+    /// (`logistics::apply_band_goal` refuses the rest); an unset good reads the config default
+    /// (`logistics::goal_units`). Intent: inside equality, saved.
+    pub goals: std::collections::BTreeMap<String, u32>,
     /// **THE KINDS THE CHIEF TOOK OVER THAT THE EVENT FEED HAS NOT SAID YET**: written by
     /// `keep_on_hand::manage_dig_rows` when the leader's arrival creates orders, drained by
     /// `leadership::announce_chief_takeover` into one line per band. Saved: the announcement can
@@ -7019,6 +7033,7 @@ impl PartialEq for LaborAllocation {
     fn eq(&self, other: &Self) -> bool {
         self.assignments == other.assignments
             && self.orders == other.orders
+            && self.goals == other.goals
             && self.order_rows == other.order_rows
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode

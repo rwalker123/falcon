@@ -458,6 +458,44 @@ message DeferProposalCommand {
   string build_key = 3;
 }
 
+// LOGISTICS (#1075). `supply_move`: queue a move of `amount` units of `good` between two bands of one
+// faction in reach, carried by the sender's porters in this turn's pass.
+message SupplyMoveCommand {
+  uint32 faction_id = 1;
+  uint64 from_band = 2;
+  uint64 to_band = 3;
+  string good = 4;
+  uint32 amount = 5;
+}
+
+// `supply_fill`: plan and queue moves covering `to_band`'s short goods (all, or `good` when set).
+message SupplyFillCommand {
+  uint32 faction_id = 1;
+  uint64 to_band = 2;
+  optional string good = 3;
+}
+
+// `supply_not_now`: snooze a chief's open ask for `logistics.not_now_turns`.
+message SupplyNotNowCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  string good = 3;
+}
+
+// `supply_answer_for_me`: while on, the pass answers chiefs' open asks from the faction's leaderless bands.
+message SupplyAnswerForMeCommand {
+  uint32 faction_id = 1;
+  bool on = 2;
+}
+
+// `band_goal`: a leader band's goal for one good (turns for food and fodder, units otherwise).
+message BandGoalCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  string good = 3;
+  uint32 value = 4;
+}
+
 // A BAND ORDER (#860): `kind` is "food", "fodder" or a material id. `target` and `priority` (`high`,
 // `normal` or `low`) are read for SET only. Refused for a band with no leader yet.
 message BandOrderCommand {
@@ -871,6 +909,8 @@ enum ConfigOverrideKind {
   // The settlement stage ladder (docs/plan_city_from_tribe.md) - the town and city thresholds a
   // scenario's `config` section lowers. Append-only.
   CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16;
+  // The logistics pass (docs/plan_logistics.md, L1): look-ahead, safety buffers, goal defaults. Append-only.
+  CONFIG_OVERRIDE_KIND_LOGISTICS = 17;
 }
 
 // Stage a config-tuning override that takes effect at the NEXT new_game — `build_headless_app`
@@ -2137,5 +2177,11 @@ message CommandEnvelope {
     BattleOrderCommand battle_order = 108;
     // 108 is held by `battle_order`, so the order-of-battle verbs take 109 (append-only).
     UnitOrderCommand unit_order = 109;
+    // 109 is held by `unit_order`, so the logistics verbs take 110-114 (append-only).
+    SupplyMoveCommand supply_move = 110;
+    SupplyFillCommand supply_fill = 111;
+    SupplyNotNowCommand supply_not_now = 112;
+    SupplyAnswerForMeCommand supply_answer_for_me = 113;
+    BandGoalCommand band_goal = 114;
   }
 }

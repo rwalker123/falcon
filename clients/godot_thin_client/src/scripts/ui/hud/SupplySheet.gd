@@ -1,0 +1,431 @@
+class_name SupplySheet
+extends Control
+
+## **THE SUPPLY SHEET** (Logistics L1, #1075): a modal card, `HudStoresVocab.SHEET_WIDTH` x `SHEET_HEIGHT`, over a scrim. Left: the
+## band's goods (supply mode: SHORT OF; send mode: CAN SPARE), each one line. Right, for the picked good: what it is short of,
+## then every same-faction band IN REACH with a stepper (shift-click steps by ten), the figures that say what it can give, and the
+## bands out of reach as one line. Footer: Fill <good>, Fill every need, and the strong Move button. The sheet PLANS, the server
+## decides: Move emits one `{from, to, good, amount}` per (giver, good) and the pass clamps each to what can be carried.
+## The arithmetic is `SupplyPlan`'s; the words are `HudStoresVocab`'s. Rebuilt whole on every change -- it holds no nodes of state.
+
+signal move_requested(moves: Array)
+signal closed
+
+var _subject_id := -1
+var _mode := SupplyPlan.MODE_SUPPLY
+var _good := ""
+var _amounts: Dictionary = {}
+var _bands: Array = []
+var _names: Dictionary = {}
+var _card: PanelContainer = null
+
+func _ready() -> void:
+	name = "SupplySheet"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+
+func is_open() -> bool:
+	return visible
+
+func subject_id() -> int:
+	return _subject_id
+
+func good() -> String:
+	return _good
+
+func amounts() -> Dictionary:
+	return _amounts
+
+func set_names(names: Dictionary) -> void:
+	_names = names
+
+## Open on `band_id` in `mode`, on `good` (`""` = the first of the left list). `bands`: every own band dict.
+func open(band_id: int, mode: String, good_id: String, bands: Array) -> void:
+	_subject_id = band_id
+	_mode = mode
+	_good = good_id
+	_amounts = {}
+	_bands = bands
+	visible = true
+	_rebuild()
+
+## A new snapshot: keep the picks, refresh the figures. A subject that has gone closes the sheet.
+func refresh(bands: Array) -> void:
+	_bands = bands
+	if visible:
+		if _subject().is_empty():
+			close()
+		else:
+			_rebuild()
+
+func close() -> void:
+	if not visible:
+		return
+	visible = false
+	_amounts = {}
+	for child in get_children():
+		child.queue_free()
+	closed.emit()
+
+func _subject() -> Dictionary:
+	for band in _bands:
+		if int((band as Dictionary).get("band_id", -1)) == _subject_id:
+			return band as Dictionary
+	return {}
+
+func _others() -> Array:
+	return _bands.filter(func(b): return int((b as Dictionary).get("band_id", -1)) != _subject_id)
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		close()
+		accept_event()
+
+# ---- Build --------------------------------------------------------------------------------------------------
+
+func _label(text: String, size: int, ink: Color, wrap: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", ink)
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+func _rebuild() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	var subject := _subject()
+	if subject.is_empty():
+		return
+	var left := SupplyPlan.left_goods(subject, _mode)
+	if _good == "" or HudStoresVocab.row_of(subject, _good).is_empty() \
+			or (not left.is_empty() and not _in_rows(left, _good)):
+		_good = String((left[0] as Dictionary).get("good", "")) if not left.is_empty() else ""
+	var scrim := ColorRect.new()
+	scrim.color = HudStoresVocab.SCRIM_COLOR
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(scrim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	_card = PanelContainer.new()
+	_card.custom_minimum_size = Vector2(HudStoresVocab.SHEET_WIDTH, HudStoresVocab.SHEET_HEIGHT)
+	_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := HudStyle.card_stylebox()
+	style.bg_color = HudStyle.PANEL_SOLID
+	style.set_content_margin_all(HudStoresVocab.SHEET_PADDING)
+	_card.add_theme_stylebox_override("panel", style)
+	center.add_child(_card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", HudStoresVocab.SHEET_SEPARATION)
+	_card.add_child(column)
+	column.add_child(_header(subject))
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", HudStoresVocab.SHEET_SEPARATION * 2)
+	column.add_child(body)
+	body.add_child(_left_column(subject, left))
+	body.add_child(_right_column(subject))
+	column.add_child(_footer(subject, left))
+
+func _in_rows(rows: Array, good_id: String) -> bool:
+	for row in rows:
+		if String((row as Dictionary).get("good", "")) == good_id:
+			return true
+	return false
+
+func _header(subject: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	var fmt := HudStoresVocab.SHEET_TITLE_SUPPLY_FORMAT if _mode == SupplyPlan.MODE_SUPPLY \
+		else HudStoresVocab.SHEET_TITLE_SEND_FORMAT
+	var title := _label(fmt % HudFormat.band_name(subject), HudStoresVocab.TITLE_FONT_SIZE, HudStyle.INK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var close_button := Button.new()
+	close_button.text = HudStoresVocab.CLOSE_GLYPH
+	close_button.tooltip_text = HudStoresVocab.CLOSE_TIP
+	close_button.focus_mode = Control.FOCUS_NONE
+	HudStyle.apply_button(close_button, "ghost")
+	close_button.pressed.connect(close)
+	close_button.set_meta("supply_close", true)
+	row.add_child(close_button)
+	return row
+
+func _left_column(subject: Dictionary, left: Array) -> Control:
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = HudStoresVocab.SHEET_LEFT_WIDTH
+	column.add_theme_constant_override("separation", 4)
+	column.add_child(HudWidgets.alloc_section_label(
+		HudStoresVocab.LEFT_SHORT_HEAD if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.LEFT_SPARE_HEAD))
+	if left.is_empty():
+		column.add_child(_label(HudStoresVocab.NOTHING_SHORT if _mode == SupplyPlan.MODE_SUPPLY \
+			else HudStoresVocab.NOTHING_TO_SPARE, HudStoresVocab.BODY_FONT_SIZE, HudStyle.INK_DIM))
+		return column
+	# Covered goods sink to the bottom (stable otherwise).
+	var live: Array = []
+	var covered: Array = []
+	for row in left:
+		var is_cov := _mode == SupplyPlan.MODE_SUPPLY \
+			and SupplyPlan.is_covered(subject, String((row as Dictionary).get("good", "")), _amounts)
+		(covered if is_cov else live).append(row)
+	for row in live + covered:
+		column.add_child(_need_row(subject, row as Dictionary, row in covered))
+	return column
+
+func _need_row(subject: Dictionary, row: Dictionary, covered: bool) -> Control:
+	var good_id := String(row.get("good", ""))
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(0.0, HudStoresVocab.NEED_ROW_HEIGHT)
+	button.focus_mode = Control.FOCUS_NONE
+	button.toggle_mode = false
+	HudStyle.apply_button(button, "primary" if good_id == _good else "ghost")
+	button.set_meta("supply_need", good_id)
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	line.offset_left = 6
+	line.offset_right = -6
+	line.add_theme_constant_override("separation", 6)
+	var dot := ColorRect.new()
+	dot.color = HudStoresVocab.good_color(row)
+	dot.custom_minimum_size = Vector2(HudStoresVocab.DOT_SIZE, HudStoresVocab.DOT_SIZE)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(dot)
+	var name_label := _label(HudStoresVocab.good_title(good_id, _names), HudStoresVocab.BODY_FONT_SIZE,
+		HudStyle.INK_FAINT if covered else HudStyle.INK)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(name_label)
+	var figure := ""
+	var ink := HudStyle.INK_DIM
+	if _mode == SupplyPlan.MODE_SUPPLY:
+		figure = "✓" if covered else "short %d" % int(row.get("short", 0))
+		ink = HudStyle.HEALTHY if covered else HudStoresVocab.status_color(row)
+	else:
+		figure = "spare %d" % int(row.get("give_routine", 0))
+	var figure_label := _label(figure, HudStoresVocab.SMALL_FONT_SIZE, ink)
+	figure_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(figure_label)
+	button.add_child(line)
+	button.pressed.connect(func() -> void:
+		_good = good_id
+		_rebuild())
+	return button
+
+func _right_column(subject: Dictionary) -> Control:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", HudStoresVocab.SHEET_SEPARATION)
+	if _good == "":
+		return column
+	var row := HudStoresVocab.row_of(subject, _good)
+	var label := HudStoresVocab.good_label(_good, _names)
+	var name := HudFormat.band_name(subject)
+	var head := ""
+	if _mode == SupplyPlan.MODE_SEND:
+		head = HudStoresVocab.HEAD_SEND_FORMAT % [name, int(row.get("give_routine", 0)), label]
+	elif HudStoresVocab.is_hungry(row):
+		head = HudStoresVocab.HEAD_HUNGRY_FORMAT % [name, int(row.get("short", 0)), label]
+	elif HudStoresVocab.is_short(row):
+		var runout := float(row.get("runout", HudStoresVocab.NO_RUNOUT))
+		head = (HudStoresVocab.HEAD_SHORT_FORMAT % [name, int(row.get("short", 0)), label, int(ceilf(runout))]) \
+			if runout >= 0.0 else HudStoresVocab.HEAD_SHORT_NO_RUNOUT_FORMAT % [name, int(row.get("short", 0)), label]
+	else:
+		head = HudStoresVocab.HEAD_COVERED_FORMAT % [name, label]
+	var head_label := _label(head, HudStoresVocab.BODY_FONT_SIZE + 1, HudStoresVocab.status_color(row)
+		if _mode == SupplyPlan.MODE_SUPPLY else HudStyle.INK, true)
+	head_label.set_meta("supply_head", head)
+	column.add_child(head_label)
+	column.add_child(_planned_bar(row))
+	column.add_child(HudWidgets.alloc_section_label(
+		(HudStoresVocab.TAKE_HEAD_FORMAT if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.SEND_HEAD_FORMAT) % label.to_upper()))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 4)
+	scroll.add_child(list)
+	column.add_child(scroll)
+	var entries := SupplyPlan.candidates(subject, _good, _others(), _mode)
+	var in_reach: Array = entries.filter(func(e): return bool((e as Dictionary)["in_reach"]))
+	var out_of_reach := entries.size() - in_reach.size()
+	if in_reach.is_empty():
+		list.add_child(_label(HudStoresVocab.NO_GIVERS if _mode == SupplyPlan.MODE_SUPPLY else HudStoresVocab.NO_TAKERS,
+			HudStoresVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, true))
+	for entry in in_reach:
+		list.add_child(_giver_row(subject, entry as Dictionary))
+	if out_of_reach > 0:
+		list.add_child(_label(HudStoresVocab.OUT_OF_REACH_ONE if out_of_reach == 1
+			else HudStoresVocab.OUT_OF_REACH_MANY % out_of_reach, HudStoresVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT))
+	return column
+
+func _planned_bar(row: Dictionary) -> Control:
+	var short := maxf(float(row.get("short", 0)), 1.0)
+	var planned := float(SupplyPlan.planned_total(_amounts, _good))
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size.y = HudStoresVocab.BAR_HEIGHT
+	bar.show_percentage = false
+	bar.min_value = 0.0
+	bar.max_value = short if _mode == SupplyPlan.MODE_SUPPLY else maxf(float(row.get("give_routine", 1)), 1.0)
+	bar.value = planned
+	bar.add_theme_stylebox_override("background", _flat(HudStyle.LINE_SOFT))
+	bar.add_theme_stylebox_override("fill", _flat(HudStyle.HEALTHY))
+	return bar
+
+func _flat(color: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(HudStoresVocab.BAR_CORNER)
+	return sb
+
+func _giver_row(subject: Dictionary, entry: Dictionary) -> Control:
+	var id := int(entry["id"])
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.y = HudStoresVocab.GIVER_ROW_HEIGHT
+	panel.add_theme_stylebox_override("panel", HudStyle.readout_stylebox())
+	panel.set_meta("supply_giver", id)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	panel.add_child(line)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 0)
+	var name_line := HBoxContainer.new()
+	name_line.add_theme_constant_override("separation", 6)
+	var name_label := _label(String(entry["name"]), HudStoresVocab.BODY_FONT_SIZE + 1, HudStyle.INK)
+	name_line.add_child(name_label)
+	if bool(entry["leader"]) and _mode == SupplyPlan.MODE_SUPPLY:
+		var crown := _label(HudStoresVocab.CHIEF_MARK, HudStoresVocab.BODY_FONT_SIZE, HudStyle.WARN)
+		crown.tooltip_text = HudStoresVocab.CHIEF_TIP
+		name_line.add_child(crown)
+	text.add_child(name_line)
+	var amount := int((_amounts.get(_good, {}) as Dictionary).get(id, 0))
+	var info := ""
+	var ink := HudStyle.INK_DIM
+	if _mode == SupplyPlan.MODE_SEND:
+		info = HudStoresVocab.TAKER_SHORT_FORMAT % [int(entry["short"]), int(entry["stock"])]
+	elif bool(entry["leader"]):
+		var urgency_word := HudStoresVocab.URGENCY_WORD_HUNGRY \
+			if int(entry["urgency"]) == HudStoresVocab.URGENCY_HUNGRY else HudStoresVocab.URGENCY_WORD_SHORT
+		info = HudStoresVocab.GIVER_STOCK_CHIEF_FORMAT % [int(entry["cap"]), HudFormat.band_name(subject), urgency_word]
+	else:
+		info = HudStoresVocab.GIVER_STOCK_FORMAT % [int(entry["stock"]), int(entry["spare"])]
+		if amount > int(entry["spare"]):
+			info = HudStoresVocab.GIVER_LEAVES_FORMAT % (amount - int(entry["spare"]))
+			ink = HudStyle.WARN
+	text.add_child(_label(info, HudStoresVocab.SMALL_FONT_SIZE, ink, true))
+	line.add_child(text)
+	line.add_child(_stepper(id, amount, int(entry["cap"])))
+	return panel
+
+func _stepper(id: int, amount: int, cap: int) -> Control:
+	var box := HBoxContainer.new()
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_theme_constant_override("separation", 4)
+	var less := Button.new()
+	less.text = HudWorkVocab.STEPPER_MINUS_FACE
+	less.focus_mode = Control.FOCUS_NONE
+	less.disabled = amount <= 0
+	HudStyle.apply_button(less, "ghost")
+	less.set_meta("supply_less", id)
+	less.pressed.connect(func() -> void: _step(id, -_step_size(), cap))
+	box.add_child(less)
+	var value := _label(str(amount), HudStoresVocab.BODY_FONT_SIZE + 2, HudStyle.INK if amount > 0 else HudStyle.INK_FAINT)
+	value.custom_minimum_size.x = 36.0
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.set_meta("supply_value", amount)
+	box.add_child(value)
+	var more := Button.new()
+	more.text = HudWorkVocab.STEPPER_PLUS_FACE
+	more.focus_mode = Control.FOCUS_NONE
+	more.disabled = amount >= cap
+	HudStyle.apply_button(more, "ghost")
+	more.set_meta("supply_more", id)
+	more.pressed.connect(func() -> void: _step(id, _step_size(), cap))
+	box.add_child(more)
+	return box
+
+## Whether Shift rode the last input event (read off the event's own modifiers, not polled from the keyboard).
+var _shift_held := false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventWithModifiers:
+		_shift_held = (event as InputEventWithModifiers).shift_pressed
+
+func _step_size() -> int:
+	return HudStoresVocab.STEP_SHIFT if _shift_held else 1
+
+func _step(id: int, delta: int, cap: int) -> void:
+	var by_good: Dictionary = _amounts.get(_good, {})
+	by_good[id] = clampi(int(by_good.get(id, 0)) + delta, 0, cap)
+	_amounts[_good] = by_good
+	_rebuild()
+
+func _footer(subject: Dictionary, left: Array) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudStoresVocab.SHEET_SEPARATION)
+	var fill_one := Button.new()
+	fill_one.text = HudStoresVocab.FILL_GOOD_FORMAT % HudStoresVocab.good_label(_good, _names)
+	fill_one.focus_mode = Control.FOCUS_NONE
+	fill_one.disabled = _good == ""
+	HudStyle.apply_button(fill_one, "ghost")
+	fill_one.set_meta("supply_fill_good", true)
+	fill_one.pressed.connect(func() -> void:
+		_amounts[_good] = _plan(subject, _good)
+		_rebuild())
+	row.add_child(fill_one)
+	var fill_all := Button.new()
+	fill_all.text = HudStoresVocab.FILL_ALL
+	fill_all.focus_mode = Control.FOCUS_NONE
+	fill_all.disabled = left.is_empty()
+	HudStyle.apply_button(fill_all, "ghost")
+	fill_all.set_meta("supply_fill_all", true)
+	fill_all.pressed.connect(func() -> void:
+		for r in left:
+			var g := String((r as Dictionary).get("good", ""))
+			_amounts[g] = _plan(subject, g)
+		_rebuild())
+	row.add_child(fill_all)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	var totals := SupplyPlan.totals(subject, _others(), _amounts, _mode)
+	var move := Button.new()
+	var total := int(totals["total"])
+	var ask := int(totals["ask"])
+	move.text = (HudStoresVocab.MOVE_ASK_FORMAT % [total, ask]) if ask > 0 and ask < total \
+		else HudStoresVocab.MOVE_FORMAT % total
+	move.focus_mode = Control.FOCUS_NONE
+	move.disabled = total <= 0
+	HudStyle.apply_button(move, "primary")
+	move.set_meta("supply_move", true)
+	move.pressed.connect(_on_move)
+	row.add_child(move)
+	return row
+
+func _plan(subject: Dictionary, good_id: String) -> Dictionary:
+	return SupplyPlan.fill_supply(subject, good_id, _others()) if _mode == SupplyPlan.MODE_SUPPLY \
+		else SupplyPlan.fill_send(subject, good_id, _others())
+
+func _on_move() -> void:
+	var moves: Array = []
+	for good_id in _amounts:
+		for id in (_amounts[good_id] as Dictionary):
+			var amount := int((_amounts[good_id] as Dictionary)[id])
+			if amount <= 0:
+				continue
+			if _mode == SupplyPlan.MODE_SUPPLY:
+				moves.append({"from": int(id), "to": _subject_id, "good": String(good_id), "amount": amount})
+			else:
+				moves.append({"from": _subject_id, "to": int(id), "good": String(good_id), "amount": amount})
+	move_requested.emit(moves)
+	close()

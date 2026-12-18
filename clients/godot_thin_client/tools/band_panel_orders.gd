@@ -97,6 +97,8 @@ func _texts(node: Node, out: Array = []) -> Array:
 		out.append((node as Label).text)
 	elif node is Button:
 		out.append((node as Button).text)
+	elif node is LinkButton:
+		out.append((node as LinkButton).text)
 	for child in node.get_children():
 		_texts(child, out)
 	return out
@@ -157,9 +159,9 @@ func run(harness) -> void:
 		h._collect_meta_controls(h._panel, String(HudOrdersVocab.GROUP_PORTRAIT_META)).size() == (1 if LeaderPortrait.has_art() else 0))
 	h._assert_band_panel("…with a line per order (4 got %d)" % _lines().size(), _lines().size() == 4)
 	h._assert_band_panel("…in the fixed order Food, Fodder, Stone, Wood", _line_kinds() == ["food", "fodder", "stone", "wood"])
-	h._assert_band_panel("…Food's own line", _has("· 12 turns · keep 20 turns"))
-	h._assert_band_panel("…a material's line", _has("· 12.4 on hand · keep 30"))
-	h._assert_band_panel("…the refilling state with its ETA", _has("Refilling · back to 20 turns in ≈"))
+	h._assert_band_panel("…Food's own line", _has("· 12 turns") and not _has("keep 20 turns"))
+	h._assert_band_panel("…a material's line", _has("· 12.4 on hand") and not _has("keep 30"))
+	h._assert_band_panel("…the refilling state with its ETA", _has("Refilling · back to") and _has("20 turns") and _has("in ≈"))
 	h._assert_band_panel("…every order starts FOLDED: no site rows, no Also lines, no reserve line",
 		not _has("↳ Also") and _carets_open() == [false, false, false, false] and _reserve_lines().is_empty())
 	h._assert_band_panel("…the summary line", _has("Orrin's orders take 31 of 34 workers."))

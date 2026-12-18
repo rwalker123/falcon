@@ -67,8 +67,6 @@ const WOOD_SHIPPED_OUT := 1.1
 const FOOD_PARTY_HOME := 3.1
 const FOOD_DOWRY_OUT := 18.0
 const BARROWMERE_BONE_OUT := 0.8
-## Food the outlook state's band pools away each turn — past its surplus, so its larder empties.
-const OUTLOOK_POOLED_OUT := 4.0
 ## The cancelled and the late-returned shipments' parties and cargo.
 const CANCEL_PARTY := 7301
 const RETURN_PARTY := 7302
@@ -168,33 +166,13 @@ func run(harness) -> void:
 		card != null and not card.get_global_rect().intersects(bone_row.get_global_rect()))
 	card.dismiss()
 
-	# ---- 3. THE CAMPS LIST, UNDER THE NETWORK LINE -------------------------------------------------
-	trade.open_list(TradeZoneController.KIND_CAMPS)
-	await h._settle()
-	await h._settle()
-	await h._save("trade_tab_camps")
-	var list := trade.list_body()
-	var list_text := _text_of(list)
-	h._assert_band_panel("the camps list lists every member, this band first (5 rows)",
-		trade.is_list_open() and list.get_child_count() == 5)
-	h._assert_band_panel("…a relay camp names the first hop on its chain (`via Barrowmere`)",
-		list_text.contains(HudTradeVocab.VIA_FORMAT % NAMES[BARROWMERE]))
-	h._assert_band_panel("…an unroaded link reads `open ground`, a roaded one the rung's own word",
-		list_text.contains(HudTradeVocab.OPEN_GROUND_WORD) and list_text.contains("trail"))
-	_assert_hangs_from_its_row("trade_tab_camps", trade, false)
-	h._assert_scroll_only_where_sanctioned()
-	# The row that opened it closes it.
-	trade.open_list(TradeZoneController.KIND_CAMPS)
-	await h._settle()
-	h._assert_band_panel("…and the row that opened the list closes it again",
-		not trade.is_list_open())
-
 	trade.open_list(TradeZoneController.KIND_CAMPS + TradeZoneController.KIND_SCOPE_SEPARATOR
 		+ HudTradeVocab.COMMODITY_FOOD)
 	await h._settle()
 	await h._settle()
 	await h._save("trade_tab_camps_food")
-	list_text = _text_of(list)
+	var list := trade.list_body()
+	var list_text := _text_of(list)
 	h._assert_band_panel("scoped to food: `2 camps moved it; 2 sat even`",
 		trade._popover_sub.text == HudTradeVocab.GOOD_SCOPE_SUMMARY_FORMAT % [
 			HudTradeVocab.count_text(2, HudTradeVocab.CAMP_WORDS), 2])
@@ -242,9 +220,8 @@ func run(harness) -> void:
 	await h._save("trade_tab_empty")
 	zone = panel.block_host(BandCityPanel.ZONE_TRADE, null)
 	badge = panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {})
-	h._assert_band_panel("the empty turn states the network, then says nothing crossed",
-		_find_named(zone, TradeZoneController.NETWORK_LINE_NAME) != null
-			and _text_of(zone).contains(HudTradeVocab.EMPTY_HEAD))
+	h._assert_band_panel("the empty turn says nothing crossed",
+		_text_of(zone).contains(HudTradeVocab.EMPTY_HEAD))
 	h._assert_band_panel("…and carries no badge", String(badge.get("text", "")) == "")
 	h._assert_band_panel("…while the other two sections keep their heads and say so (`Nothing waiting`, `No trades yet`)",
 		_text_of(zone).contains(HudDealingsVocab.EMPTY) and _text_of(zone).contains(HudDealingsVocab.HISTORY_EMPTY))
@@ -349,14 +326,6 @@ func run(harness) -> void:
 	_assert_hangs_from_its_row("trade_tab_wide_route_list", trade, WANT_EITHER)
 	trade.dismiss()
 
-	# ---- 6b. THE CAMPS LIST OFF THE WIDE SECTION'S NETWORK LINE ---------------------------------
-	await _reveal(trade, TradeZoneController.ROW_OPENS_META, TradeZoneController.KIND_CAMPS)
-	trade.open_list(TradeZoneController.KIND_CAMPS)
-	await h._settle()
-	await h._settle()
-	await h._save("trade_tab_wide_camps")
-	_assert_hangs_from_its_row("trade_tab_wide_camps", trade, WANT_EITHER)
-	h._assert_band_panel("…and the whole camps list is in it (5 camps)", list.get_child_count() == 5)
 	trade.dismiss()
 
 	# ---- 6c. A HOVER CARD OFF A GOOD'S ROW IN THE WIDE SECTION ------------------------------------
@@ -401,7 +370,7 @@ func run(harness) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
 	await h._settle()
 	await h._settle()
-	for kind in [TradeZoneController.KIND_CAMPS,
+	for kind in [
 			TradeZoneController.KIND_CAMPS + TradeZoneController.KIND_SCOPE_SEPARATOR + HudTradeVocab.COMMODITY_FOOD,
 			TradeZoneController.KIND_CAMPS + TradeZoneController.KIND_SCOPE_SEPARATOR + "bone"]:
 		await _reveal(trade, TradeZoneController.ROW_OPENS_META, kind)
@@ -428,8 +397,7 @@ func run(harness) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
 	await h._settle()
 	await h._settle()
-	for kind in [TradeZoneController.KIND_ROUTE_IN, TradeZoneController.KIND_ROUTE_OUT,
-			TradeZoneController.KIND_CAMPS]:
+	for kind in [TradeZoneController.KIND_ROUTE_IN, TradeZoneController.KIND_ROUTE_OUT]:
 		await _reveal(trade, TradeZoneController.ROW_OPENS_META, kind)
 		trade.open_list(kind)
 		await h._settle()
@@ -455,32 +423,6 @@ func run(harness) -> void:
 		_find_named(zone, TradeZoneController.FULL_TIER_NAME) != null and tab_scroll != null
 			and tab_scroll.get_v_scroll_bar().max_value - tab_scroll.get_v_scroll_bar().page > 0.0)
 	h._assert_zone_content_fits()
-
-	# ---- 8. THE FOOD OUTLOOK CHART EMPTIES WHEN THE RUNWAY SAYS IT DOES ---------------------------
-	# The sim's runway carries the band's STEADY pooling term as a standing rate on every step of its walk;
-	# the chart walks the same arrivals and must carry it too, or on a pooling turn the dashed
-	# `empty` marker lands on a different turn than the `(N turns)` beside it. The fixture's
-	# `turns_of_food` is DERIVED here the sim's way (`_sim_runway`), never typed.
-	await h._pin_canvas(SIDE_CANVAS)
-	panel.set_dock(SIDE_LEFT)
-	var pooling_band := _outlook_pooling_band()
-	h._push_bands([pooling_band])
-	panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await h._settle()
-	await h._save("trade_tab_outlook_pooling")
-	var band_zone: Control = panel.block_host(BandCityPanel.ZONE_BAND, null)
-	var charts := _find_all(band_zone, "FoodOutlookChart")
-	# `turns_of_food` is `k + fraction` for the first short meal `k` (0-based), so its whole part IS
-	# that meal's index; the chart marks the same meal, counted from now (`empty_turn()` = index + 1).
-	var runway_turns := float(pooling_band["turns_of_food"])
-	var short_meal := int(floorf(runway_turns))
-	var without := _sim_runway(pooling_band, 0.0)
-	h._assert_band_panel("precondition: the pooled food moves the runway (%.2f turns with it, %.2f without), so this state tests the term"
-			% [runway_turns, without], runway_turns < BandFoodStatus.UNLIMITED_TURNS
-			and not is_equal_approx(runway_turns, without))
-	h._assert_band_panel("the FOOD OUTLOOK chart marks the meal `turns_of_food` names (meal %d; chart index %s)"
-			% [short_meal, str((charts[0] as FoodOutlookChart).empty_turn() - 1) if not charts.is_empty() else "none"],
-		charts.size() == 1 and (charts[0] as FoodOutlookChart).empty_turn() - 1 == short_meal)
 
 	# **EVERY COUNT ON THE TAB, AT ONE AND AT TWO** — the pairs themselves, so a count no fixture
 	# reaches at 1 (a 1-tile link, a single import) is still claimed.
@@ -859,46 +801,6 @@ func _shipments_only(list: Array) -> Array:
 ## Does `node` draw a section head for `label` (`HudWidgets.zone_head` upper-cases its title)?
 func _has_heading(node: Node, label: String) -> bool:
 	return _text_of(node).contains(label.to_upper())
-
-## **THE SIM'S RUNWAY, TRANSCRIBED** (`snapshot::population::meal_first_runway`, the
-## `MealOrder::BeforeIncome` arm): `k + max(available_k, 0) / need` for the first meal `k` (0-based)
-## that comes up short, where `available_k` is the store after that turn's pooling. Walked over the
-## merged arrivals first — pool, check the meal, eat, then the take lands — and, if the store survives
-## the schedule, the same arithmetic in closed form on the steady income from the current larder
-## (`net = need − income − pooled`; the first short meal is `⌊(larder + pooled − need) / net⌋ + 1`, or
-## `0` when even the first is short). `net ≤ 0` never runs short. The drain is the fixture's
-## `food_need`, the sim's demand.
-func _sim_runway(band: Dictionary, standing_net: float) -> float:
-	var larder := DetailFormat.band_provisions(band)
-	var drain := DetailFormat.band_food_need(band)
-	if drain <= 0.0:
-		return BandFoodStatus.UNLIMITED_TURNS
-	var arrivals := DetailFormat.merged_arrival_schedule(band)
-	var food := larder
-	for i in range(arrivals.size()):
-		food += standing_net
-		if food < drain:
-			return minf(float(i) + maxf(food, 0.0) / drain, BandFoodStatus.UNLIMITED_TURNS)
-		food = food - drain + arrivals[i]
-	var net_drain := drain - (DetailFormat.band_food_income(band) + standing_net)
-	if net_drain <= 0.0:
-		return BandFoodStatus.UNLIMITED_TURNS
-	var first_meal := larder + standing_net
-	var short_meal := 0.0 if first_meal < drain else floorf((first_meal - drain) / net_drain) + 1.0
-	var available := maxf(first_meal - short_meal * net_drain, 0.0)
-	return minf(short_meal + available / drain, BandFoodStatus.UNLIMITED_TURNS)
-
-## The harness's arrivals band (a net-POSITIVE larder on its own) pooling food AWAY this turn, enough
-## that its larder now empties inside the horizon — with `turns_of_food` derived the sim's way.
-func _outlook_pooling_band() -> Dictionary:
-	var band: Dictionary = h._arrivals_band_fixture()
-	band[DetailFormat.TRANSFER_LOCAL_SENT_TURN_KEY] = OUTLOOK_POOLED_OUT
-	band[HudTradeVocab.CROSSINGS_KEY] = [
-		_x(HudTradeVocab.COMMODITY_FOOD, HudTradeVocab.DIRECTION_OUT, HudTradeVocab.CAUSE_POOLED,
-			OUTLOOK_POOLED_OUT)]
-	band["pooling_steady_net"] = -OUTLOOK_POOLED_OUT
-	band["turns_of_food"] = _sim_runway(band, DetailFormat.band_pooling_steady_net(band))
-	return band
 
 func _x(commodity: String, direction: int, cause: int, amount: float, readings: Array = []) -> Dictionary:
 	return BandFx.transfer_crossing(commodity, direction, cause, amount, readings)

@@ -102,8 +102,25 @@ Every holder has:
   people carry and what its stores hold).
 - **A place** on the map: the tile it stands on. A unit's place moves with it.
 - **A supplier**: the holder above it in the command chain (§3.4).
-- **Targets** per class: a *keep at least* (the reorder point) and a *keep at most* (beyond it the
-  holder offers its surplus). Below *at least* it asks; above *at most* it offers.
+- **Who runs it**: its leader (a band's chief, a unit's commander, a store's owning government),
+  or, with no leader anywhere above it, the player directly (§3.4).
+- **A goal** per class, **only when it has a leader**: what the leader works toward (a band
+  chief's order keep target, a unit's Requested, a store's fill level). A band the player runs
+  directly has no goals and cannot set one; it shows stock against its forecast, and kit against
+  the hands that carry it. **A goal does not trigger an ask** (§3.2); it is what the leader's own
+  work aims at and the line routine asks are given from.
+  - **A band chief's goal is his band order's keep target** (#860): food and fodder in turns of
+    use, a material in units, stepped by the order's own step. It is set on the band's **Stores**
+    tab by dragging the goal line (§9), not on the Work tab; Work keeps the order's crews and
+    priority and names the goal it is filling to ("Refilling · back to 10 turns").
+  - **Kit has a goal too.** Its floor is the hands that carry it; the goal starts at those hands
+    plus the wear expected while the bench makes a replacement
+    (`logistics.kit_wear_per_turn` × `logistics.bench_lead_turns`, rounded up), and may be dragged
+    below the hands if the leader accepts some workers going without. Below the goal is the
+    bench's work (L5, §6.2), never an ask; an ask comes only when hands go without.
+- **A forecast** per class: its stock and net flow (made minus used) projected over its
+  look-ahead, read as "food runs out in 3 turns, short 12". The player always sees the true
+  forecast; a leader acts on as far ahead as its expertise sees (§3.9).
 
 **Decision: a holder's catchment is local.** Inside a holder's catchment (a camp's apron and reach,
 a city's wards) goods are distributed the same turn by the holder's own hands, as a band feeds
@@ -113,28 +130,55 @@ population: a nation of a million people is a few hundred holders.
 
 ### 3.2 Requests and offers (demand)
 
-**A request is a target minus the holder's inventory position:**
-`want = keep_at_least − (on hand + on the way − already promised)`. Counting what is on the way is
-what stops a holder asking again for goods already walking to it.
+**Decision (#1091): a holder asks only when it can't keep up.** Its leader projects stock and net
+flow over the look-ahead its expertise allows. It asks only if that path runs out before help
+could arrive, and only for the part its own flow can't cover:
+`want = shortfall over the look-ahead − on the way + already promised away`. Below its goal with a
+positive flow it does not ask: it is catching up on its own. Equipment is the same, with crafting
+as the flow. Counting what is on the way is what stops a holder asking again for goods already
+walking to it. A holder whose purpose is holding (a store, a depot) has no flow of its own, so it
+asks at routine urgency to reach its goal.
+
+**Every ask carries an urgency**, from the asker's forecast:
+
+| Urgency | Means |
+|---|---|
+| **Going hungry** | runs out of food within `logistics.starving_turns` (the survival floor, §3.5) |
+| **Slipping** | runs out within the look-ahead |
+| **Routine** | a store or depot filling to its goal; a standing request |
+
+**Decision (#1091): what a holder gives depends on the urgency of the ask.** A giver holds back a
+different amount per urgency, counting its own flow over its look-ahead:
+
+- **To a holder going hungry**: everything above a small safety buffer (`logistics.safety_buffer`).
+- **To one slipping, or routine**: whatever is above its own goal plus its own decline over the
+  look-ahead. A holder with no goal (a band the player runs) holds back its safety buffer for food
+  and materials instead.
+- **Kit in workers' hands is never given**, at any urgency: a giver keeps the larger of its kit
+  goal and its hands.
+
+So a band with 15 food, +4 a turn and a goal of 20 feeds a neighbour at 0 food eating 6 a turn:
+6, then 6 again from 13, and so on, until the next gift would cross its safety buffer. Its
+shrinking stock is the signal that the arrangement can't last, and its chief says so as advice.
 
 Requests are generated, never typed in one by one:
 
 | Source of demand | Becomes |
 |---|---|
-| People eating | food and fodder targets in **turns of use** (the existing keep-on-hand `food` target, 20 turns) |
-| A chief's keep-on-hand order | the target itself (stone, wood, food, fodder today) |
-| A unit's Requested equipment and turns of food | the unit's targets (`army/requested.rs` already computes them) |
+| People eating | food and fodder forecasts, in turns of use |
+| A chief's keep-on-hand order | the goal (stone, wood, food, fodder today), set from the Stores tab |
+| A unit's Requested equipment and turns of food | the unit's goals (`army/requested.rs` already computes them) |
 | A bench order or a build's material pile | an input request at the holder doing the work |
 | Workers going without the gear their job needs (today's craft-suggestion shortfall lines: pools, site crews, take rows, builds) | the holder's equipment request, **people going without** counted per line (§3.5); what no stock fills becomes a make order (§6.2) |
-| A store or depot the player places | its own targets ("keep 2,000 grain here") |
-| Tax in kind and aid (#853) | the nation's own requests (aid, national works, a step toward its reserve), allowed to draw a member down to its *keep at least*, under the ceiling (§6.8) |
+| A store or depot the player places | its goal ("keep 2,000 grain here") |
+| Tax in kind and aid (#853) | the nation's own requests (aid, national works, a step toward its reserve), allowed to reach a member as deep as a going-hungry ask would, under the ceiling (§6.8) |
 | A trade agreement | a standing request at the interface holder (§7) |
 | Replacements (#957) | a personnel request (§6.5) |
 
-**An offer is the surplus above *keep at most*.** A work party's take, a harvest, a workshop's
-output and a city's grain beyond its reserve are all offers. **Push is an offer with a named
-destination**: a holder can be told "send your surplus to the granary", which is how tax, harvest
-collection and a factory's output reach a store without anyone asking.
+**An offer is what a holder can give at routine urgency.** A work party's take, a harvest, a
+workshop's output and a city's grain beyond its reserve are all offers. **Push is an offer with a
+named destination**: a holder can be told "send your surplus to the granary", which is how tax,
+harvest collection and a factory's output reach a store without anyone asking.
 
 ### 3.3 Supply classes
 
@@ -172,11 +216,29 @@ own branch (its own stock, then its members' offers, closest first), and passes 
 short to the level above. Requests are summed at each level, so the nation sees "the northern
 tribes are short 400 grain", not 40 separate asks.
 
-**Turn 1 is the same chain, one level deep.** The people is the root; each band is a holder under
-it. Two bands within reach of each other are siblings under the people, and the people (the
-player, or the AI) settles between them (*recommended; open in #1092*). That replaces per-capita pooling with *ask for what you
-need, give what you can spare*, and it lands the same turn because they are within each other's
-reach (§3.6).
+**Decision (#1092): you command what you run; you ask the leaders you don't.** Asks and offers
+are how leaders deal with each other. They are not a chore for the player:
+
+- **A holder with no leader anywhere above it is the player's** (on turn 1, every band: no band
+  starts with a chief). It has no asks and no offers. The player sees every band's forecast and
+  moves goods directly, **taking** from one band they run and **giving** to another (push/take).
+  There is no separate Auto: the player balances as they see fit.
+- **A holder with a leader is asked, never taken from.** The player requests from it like any
+  other leader, and its leader answers by the giving rule (§3.2), most urgent first; a partial
+  answer is normal. The player is one leader among equals here; a "give it anyway" override is a
+  priority lever (L14, #1099).
+- **A leader who needs something from a holder the player runs asks the player.** The ask sits in
+  the turn orb, re-sized from the leader's forecast each turn, until answered or no longer needed.
+  The answers: **Give** (all or part); **Not now**, so it does not ask the player again for
+  `logistics.not_now_turns` (the proposals' pattern, `defer_proposal`), broken early if its
+  urgency worsens (slipping to going hungry); and **ignoring it**, a no for this turn only. A no
+  sends the leader to its next possible giver first. An optional **answer for me** lets the giving
+  rule answer leaders' asks for the player.
+- **A chiefless band inside a tribe is the tribe chief's**, and he runs it less well: span and
+  reach (§3.9) model it.
+
+The AI's people plays the player's part for its own bands the same way. All of this replaces
+per-capita pooling, and it lands the same turn between holders within each other's reach (§3.6).
 
 ### 3.5 Priority (control: who gets served first)
 
@@ -197,14 +259,16 @@ least*) counts zero and is ordered by urgency and closeness.
    chose** (§6.7), so a city on Short rations is not "starving" and the floor never overrides the
    player's ration.
 2. **The asker's priority**, one of *Critical, High, Normal, Low* (*the words and the posture
-   defaults below are recommended; open in #1093*). It is set by the commander of
+   defaults below are recommended; open in #1093, a player lever for L14*). Until it lands, every
+   asker is Normal and urgency decides. It is set by the commander of
    the asker, inherited the way unit orders are: the nearest level above that has set one. A unit's
    default comes from its posture (Attacking and Regrouping above Holding above Resting); a
    band's from the existing `SourcePriority`; a store's from its owner. **Beneath all of them, the
    footing (below) gives each purpose its default tier.**
 3. **People going without**: most first. This is today's craft-suggestion score (*workers going
    without*, `craft_suggestions.rs`), widened to every purpose.
-4. **Urgency**: fewest turns until it runs out goes first.
+4. **Urgency** (§3.2): going hungry, then slipping, then routine; within one, fewest turns until
+   it runs out goes first.
 5. **Closeness**: a request is filled from the closest source first (the existing staffing rule,
    *closest site filled first*), measured in travel turns, not tiles.
 
@@ -361,7 +425,7 @@ battles rule: stated values stay stated, situations multiply), with every bound 
 | Effect | What a good logistician does | What a poor one does | Where the pass reads it |
 |---|---|---|---|
 | **Span** | runs more holders and more load well | is over reach sooner | the reach in §3.8 |
-| **Foresight** | asks ahead: target includes the need over the lane's travel time | asks only when short, so goods arrive late (the bullwhip) | step 1, the inventory position |
+| **Foresight** | asks ahead: goal includes the need over the lane's travel time | asks only when short, so goods arrive late (the bullwhip) | step 1, the inventory position |
 | **Loss** | little goes missing on the way or in the books | more is miscounted, spoiled or stolen | step 5, and the books cap |
 | **Lift use** | finds return loads and full carriers, so fewer carriers move the same goods | carriers walk back empty and half full | step 4, lift spent per load |
 | **Reaction** | acts on a report the turn it arrives | adds turns of staff delay | step 2, on top of word delay |
@@ -393,7 +457,7 @@ supply it.
 **Traits that hurt, not only help** (#905 picks them; the network only needs the hook). Each is a
 bend on the same effects or on the priority order, never a separate mechanism:
 
-- **Hoarder**: keeps its own level's stock above its target before it passes anything down.
+- **Hoarder**: keeps its own level's stock above its goal before it passes anything down.
 - **Favours home**: serves its own home holder one step ahead of the priority order.
 - **Corrupt**: skims a share of what passes through as loss, the design document's leakage and
   ghost shipments (§6, "Leakage & Kickbacks"), and what audits and writing later catch.
@@ -542,13 +606,16 @@ information media, supply classes.
 
 ### 4.1 Worked example: turn 1
 
-*The numbers here are illustrative; the real targets are #1091's decision.* Two bands of one
-people stand 3 tiles apart. Band A has 30 turns of food; band B has 4. Each band keeps at least 20
-turns and at most 20 turns, for simplicity. B asks for 16 turns of food; A offers its 10 above
-*keep at most*. The people (the
-root) gives A's 10 to B. They are within reach, so it lands this turn, carried by A's porters: 10
-turns of food for 40 people is 64 load, and A's 25 workers carry 175. B still asks for 6 next turn.
-Ledger row: `Delivered`, A → B. This is today's pooling, made to ask instead of equalise.
+*The numbers here are illustrative.* Two bands of one people stand 3 tiles apart, neither with a
+chief. Band A has 30 turns of food and a positive flow; band B has 4 turns and a negative one. B's
+forecast reads "food runs out in 4 turns". Neither band asks: both are the player's. The player
+takes 10 turns of food from A and gives it to B. They are within reach, so it lands this turn,
+carried by A's porters: 10 turns of food for 40 people is 64 load, and A's 25 workers carry 175.
+Ledger row: `Delivered`, A → B.
+
+Once A has a chief, the player can no longer take from A. B's need goes to A's chief as the
+player's request; with B slipping, he gives whatever A holds above its goal. Once B has a chief
+too, B asks A itself and the player is not involved.
 
 ### 4.2 Worked example: a WWII-scale army group
 
@@ -574,7 +641,7 @@ The same objects, at the size of 1944 northern Europe on this map:
   (distribution centres), ports, the national reserve.
 - **Flows**: farm regions offer grain upward with a push to the nearest elevator store (a
   warehouse); cities ask; rail lanes carry bulk; truck lanes carry the last stretch.
-- **Positioning**: a regional warehouse with a *keep at least* is safety stock near demand, so a
+- **Positioning**: a regional warehouse with a goal is safety stock near demand, so a
   city's surge is met in one turn instead of from the far end of the country.
 - **Priority in an emergency**: the nation raises the priority of war production's inputs above
   the civil economy's, the Defense Production Act's rated order in game form.
@@ -589,7 +656,7 @@ standing one-way agreement; a blockade is cutting the interface or the lanes to 
 
 - **Decision: fixed stores become holders.** A pit or granary is a holder with capacity for its
   classes, owned by a government (the band that built it, or the tribe, city or nation that has
-  taken it over), with *keep at least* and *keep at most* targets. Its owner's chain decides what
+  taken it over), with a goal per class. Its owner's chain decides what
   goes in and out. This removes the one-owner, food-only limit: a city's granary serves every ward
   by the network, not by a special reach rule.
 - **Storage ladders are the design doc's**: food storage (pit → granary → silo) and goods storage
@@ -606,7 +673,7 @@ standing one-way agreement; a blockade is cutting the interface or the lanes to 
 ### 6.1 Bands and settlements
 
 Food, fodder and materials move between bands by request and offer. The keep-on-hand orders become
-a band's targets; a chief's own labour still fills them first (producing near home is cheaper
+a band's goals; a chief's own labour still fills them first (producing near home is cheaper
 than being supplied), and the network fills what labour does not.
 
 ### 6.2 Production
@@ -641,7 +708,7 @@ What today's crafting has becomes the band-scale case of this, nothing replaced
   the only way a bench runs. **The player's own orders are never gated on a request**: hand-queued
   work stays.
 - **Forecast wear is foresight** (§3.9): asking ahead for gear that will wear out is the holder's
-  target over its lead time, read through the expertise seam, not a separate crafting rule. **Until
+  goal over its lead time, read through the expertise seam, not a separate crafting rule. **Until
   that seam lands (L7, #1080), today's forecast lines (#778) stay as they are**, so the bench never
   loses its "coming up" suggestions in between.
 - **Bench-tool suggestions stay local.** A bench improving its own tools is the holder's own
@@ -653,7 +720,7 @@ What today's crafting has becomes the band-scale case of this, nothing replaced
 
 ### 6.3 The military
 
-- **A unit is a holder.** Its targets are its Requested equipment (`army/requested.rs`) and its
+- **A unit is a holder.** Its goals are its Requested equipment (`army/requested.rs`) and its
   turns of food, set by its orders. `unit_supply` (`army/march.rs`) is replaced inside: *in supply*
   means a lane reaches it or its stock covers its need.
 - **Consumption by posture.** Attacking units use more food (and later ammunition) and wear gear
@@ -726,10 +793,10 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
 - **Tax is the nation's own requests.** Aid to a short member, a national work's material pile and
   the reserve's step are requests at the nation level. The nation fills them from its members.
   **Nothing is collected without a request behind it**, which is the plan's "nothing beyond".
-- **Tax reaches deeper than an offer.** An ordinary offer is a member's surplus above its
-  *keep at most*, given freely. Tax may draw a member down to its *keep at least* (its own needs,
-  "never from what it needs to eat"), and no further. A member at or below *keep at least* pays
-  nothing.
+- **Tax reaches deeper than an offer.** An ordinary offer is what a member gives at routine
+  urgency, given freely. Tax may reach as deep as a going-hungry ask would (§3.2): everything
+  above what the member's own forecast needs, "never from what it needs to eat", and no further.
+  A member whose forecast runs out pays nothing.
 - **The ceiling caps each member's share** in the allocation step: None, Low, Normal or High, the
   most the nation's requests may take from that member in a turn. Exempt is a ceiling of None.
 - **Goods go where they are needed, not through the capital.** Tax for aid walks from the paying
@@ -825,14 +892,26 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 
 ## 9. Player experience
 
-- **No new chores.** Every target and priority starts on Auto. A player who never opens the
-  logistics view still has a people that feeds itself, fills its stores and supplies its units.
+- **No new chores.** Every goal and priority starts on Auto. Bands the player runs need the
+  player to move goods between them, so **every band shows its forecast** ("food runs out in 3
+  turns, short 12") and a short band is impossible to miss; leaders' asks wait in the turn orb.
+  Once leaders exist, a player who never opens the logistics view still has a people that feeds
+  itself, fills its stores and supplies its units.
 - **The levers are strategic**: the footing (peace or war), a priority order per class at each
   level they command, reserves, where to build stores and depots, which routes to improve, and push orders ("this band's surplus
   goes to the granary").
 - **A map view of the network** (agreed in #955): holders, lanes by load against capacity, goods
   moving, cut lanes and holders short of supply.
-- **Every holder's panel** shows its stock, targets, what it asked for, what is on the way and when
+- **A band's Stores tab** is its civilian table of equipment: every good it holds, food and
+  fodder, materials and kit, as one row each: a bar of stock against its goal (or its hands, for
+  kit), the forecast marked on it, and a status ("hungry · short 22", "short 3", "spare 68",
+  "lasts 8 turns", "kept up"). Short goods lead the tab, most urgent first. A chief's goals are set
+  here by dragging the goal line (arrow keys step it). In the bottom dock it is its own zone,
+  flowing in columns; in a side dock it is a tab, badged with the count of short goods. A row
+  opens the **Supply** sheet for that good: what the band is short of, which bands can give and
+  how much without going short, filled one good at a time or every need at once. A chiefless
+  band's goods are moved directly; a chief's band is asked (§3.4).
+- **Every holder's panel** shows its stock, goals, forecast, what it asked for, what is on the way and when
   it lands, and why anything is short ("the tribe gave the grain to Rushford first: High").
 - **The order of battle's Equipment tab** links "on the way" into the map view (agreed in #955).
 
@@ -841,14 +920,20 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 1. **One network** for every movement of goods and people; every existing path migrates onto it.
 2. **Holders** are camps, stores, units and interfaces; **a holder's catchment is local**, so the
    network scales with holders, not people.
-3. **Requests count inventory position** (on hand + on the way − promised).
-4. **Offers and push**: surplus above *keep at most* is offered; a push names its destination.
+3. **A holder asks only when it can't keep up**: its forecast (stock and net flow over its
+   look-ahead, counting what is on the way and promised) runs out before help could arrive. A goal
+   does not trigger an ask (#1091).
+4. **Giving depends on the ask's urgency** (going hungry, slipping, routine); routine giving is the
+   offer, and a push names its destination (#1091).
+4a. **You command what you run; you ask the leaders you don't.** A leaderless holder is the
+   player's: no asks, the player takes and gives. A led holder is asked; a leader asks the player
+   through the turn orb, with Give, Not now and answer-for-me (#1092).
 5. **The chain of command decides who gives; the land decides how it travels.**
 6. **Requests go up the chain until filled**, summed at each level.
 7. **Priority**: survival floor, then the asker's priority (set by command and inherited; the
-   words are open in #1093), then people going without, then urgency, then closeness. **The lowest
-   commander over both askers decides.** The ladder is fixed; **purposes and footings** are config
-   rows a people adds over the game, and a footing sets each purpose's default tier (#1104).
+   words are open in #1093, an L14 lever), then people going without, then urgency, then closeness.
+   **The lowest commander over both askers decides.** The ladder is fixed; **purposes and footings**
+   are config rows a people adds over the game, and a footing sets each purpose's default tier (#1104).
 8. **Reserves** release only on order or for the survival floor.
 9. **Local delivery is same-turn but costs lift** (how far it reaches is open in #1094); **beyond reach, goods travel in lanes**
    (pipelines with a bucket per turn of travel).
@@ -863,8 +948,8 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 15. **People are a supply class** (levy, recruits, replacements).
 16. **City traders are full-time carriers**, sized by Auto to the city's lane load (#866).
 17. **Rations**: a city asks at Full and is floored at its chosen ration (#868).
-18. **Nation tax is the nation's own requests**, reaching a member down to *keep at least* under
-    the ceiling, shipped straight to where it is needed, with a `Tax`/`Aid` ledger cause (#853).
+18. **Nation tax is the nation's own requests**, reaching a member as deep as a going-hungry ask
+    under the ceiling, shipped straight to where it is needed, with a `Tax`/`Aid` ledger cause (#853).
 19. **Peoples connect at interface holders** through standing agreements, with interface capacity.
     The border-crossing holder is borders' checkpoint. Paths never read a claim; a lane in another
     people's claim is a foreign presence, with transit rights and tolls by borders' rules (§7.1).
@@ -894,8 +979,8 @@ them.
 | # | Issue | Slice | Depends on | Can run beside |
 |---|---|---|---|---|
 | L0 | #1074 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
-| L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
-| L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
+| L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; the band's **Stores** tab with chief goals set on it and the **Supply** sheet (§9); replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
+| L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L0, L1, L6 | L3, L4 |
 | L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging; the unit's own weapon request replaces `army_weapon_line` | L1, L5 (L2 for supply beyond reach) | L2, L3 |
 | L5 | #1079 | **Production on the network**: bench and build inputs ask the network, and an equipment request no stock fills becomes a make order; craft suggestions and auto-craft read the requests that reached the bench (§6.2); today's forecast lines stay until L7 | L1 | L2, L3, L7 |
@@ -907,7 +992,7 @@ them.
 | L11 | #853 | **Nation**: tax in kind and aid (#853) as the nation's requests, `Tax`/`Aid` causes (§6.8) | L1, L2, L3 | L9, L10 |
 | L12 | #1084 | **Era rows**: pack animals, carts, boats, rail, trucks, information media, later records rungs | L2, L6 | anything |
 | L13 | #1098 | **Retire the old movers**: work-party haul, one-off trade offers and shipments, a split's stores onto lanes and holders | L2, L9 (trade half) | L3, L4 |
-| L14 | #1099 | **The player's levers**: the footing (its command, inherited down the chain, shown on every "served first" line), priority order per class per level, push orders, reserves, targets; the same for the AI | L1 | L2, L3 |
+| L14 | #1099 | **The player's levers**: the footing (its command, inherited down the chain, shown on every "served first" line), priority order per class per level, push orders, reserves, goals; the same for the AI | L1 | L2, L3 |
 | L15 | #1100 | **The knowledge screen's Logistics row** (§3.10) | — | anything |
 
 **Every slice's done also means** its AI half (the PR's `AI:` line), saved and loaded with the game,
@@ -920,9 +1005,9 @@ Each is its own issue, with a recommendation, and blocks the slice that needs it
 
 | Decision | Issue | Blocks |
 |---|---|---|
-| How much a holder keeps before it asks, and before it offers | #1091 | #1075 (L1) |
-| Who settles between a people's bands before any chief or tribe | #1092 | #1075 (L1) |
-| The priority words | #1093 | #1075 (L1), #1099 (L14) |
+| ~~How much a holder keeps before it asks, and before it offers~~ decided: ask only when you can't keep up, give by urgency (§3.2) | #1091 | — |
+| ~~Who settles between a people's bands before any chief or tribe~~ decided: command what you run, ask the leaders you don't (§3.4) | #1092 | — |
+| The priority words | #1093 | #1099 (L14) |
 | Footings: which exist, who switches them, what switching costs | #1104 | #1093, #1099 (L14) |
 | How far goods land the same turn | #1094 | #1076 (L2) |
 | Foraging: how much a unit takes and what it costs | #1095 | #1078 (L4) |

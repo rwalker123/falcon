@@ -8,10 +8,6 @@ class_name BandOrdersSheets
 ## `rebuild` (Callable re-running the sheet), `close` (Callable), `show_on_map` (Callable(x, y)).
 
 const META_CHIEF_BOX := &"band_order_chief_box"
-const META_KEEP_BOX := &"band_order_keep_box"
-const META_STEPPER_LESS := &"band_order_keep_less"
-const META_STEPPER_MORE := &"band_order_keep_more"
-const META_STEPPER_VALUE := &"band_order_keep_value"
 const META_CREW_BOX := &"band_order_crew_box"
 const META_NEXT_BOX := &"band_order_next_box"
 const META_RELEASE := &"band_order_release"
@@ -207,46 +203,6 @@ static func disable_node(node: Node, keep: Array, tip: String) -> void:
     for child in node.get_children():
         disable_node(child, keep, tip)
 
-## The `Keep on hand` box: `12.4 on hand · keep [− 30 +]`. `on_set` receives the new target.
-static func keep_box(parent: Container, order: Dictionary, noun: String, on_set: Callable) -> void:
-    parent.add_child(HudWidgets.alloc_section_label(HudOrdersVocab.KEEP_ON_HAND_LABEL))
-    var box := _box(parent, META_KEEP_BOX)
-    var kind := String(order.get("kind", ""))
-    var turns_kind := HudOrdersVocab.is_turns_kind(kind)
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudOrdersVocab.SRC_ROW_SEPARATION)
-    row.add_child(BandOrdersView.text(HudOrdersVocab.have_text(order) if not turns_kind \
-        else HudOrdersVocab.have_text(order), HudOrdersVocab.NAME_FONT_SIZE + 2, HudStyle.INK))
-    var gap := Control.new()
-    gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    row.add_child(gap)
-    row.add_child(BandOrdersView.text(HudOrdersVocab.KEEP_WORD, HudOrdersVocab.LINE_FONT_SIZE,
-        HudStyle.INK_DIM))
-    var target := int(order.get("target", 0))
-    var less := Button.new()
-    less.text = HudWorkVocab.STEPPER_MINUS_FACE
-    less.tooltip_text = (HudOrdersVocab.KEEP_LESS_FOOD_TIP if turns_kind else HudOrdersVocab.KEEP_LESS_TIP_FORMAT) % noun
-    HudStyle.apply_button(less, "ghost")
-    less.set_meta(META_STEPPER_LESS, kind)
-    less.disabled = target <= HudOrdersVocab.KEEP_MIN
-    less.pressed.connect(func() -> void: on_set.call(maxi(target - HudOrdersVocab.KEEP_STEP, HudOrdersVocab.KEEP_MIN)))
-    row.add_child(less)
-    var value := BandOrdersView.text(HudOrdersVocab.STEPPER_TURNS_FORMAT % target if turns_kind else str(target),
-        HudOrdersVocab.NAME_FONT_SIZE + 2, HudStyle.INK)
-    value.custom_minimum_size.x = HudWorkVocab.WORKER_STEPPER_VALUE_WIDTH * 1.5
-    value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    value.set_meta(META_STEPPER_VALUE, target)
-    row.add_child(value)
-    var more := Button.new()
-    more.text = HudWorkVocab.STEPPER_PLUS_FACE
-    more.tooltip_text = (HudOrdersVocab.KEEP_MORE_FOOD_TIP if turns_kind else HudOrdersVocab.KEEP_MORE_TIP_FORMAT) % noun
-    HudStyle.apply_button(more, "ghost")
-    more.set_meta(META_STEPPER_MORE, kind)
-    more.pressed.connect(func() -> void: on_set.call(target + HudOrdersVocab.KEEP_STEP))
-    row.add_child(more)
-    box.add_child(row)
-
 static func priority_block(parent: Container, order: Dictionary, on_pick: Callable) -> void:
     parent.add_child(HudWidgets.alloc_section_label(HudOrdersVocab.PRIORITY_LABEL))
     parent.add_child(HudWidgets.build_work_priority_picker(on_pick,
@@ -307,8 +263,7 @@ static func material_rows(band: Dictionary, material: String) -> Array:
             rows.append(row)
     return rows
 
-## The whole-order sheet of a stone / wood order (opened from the Work tab; boards 2 and 3): the keep
-## stepper, priority, the stands the chief works (each with its coordinates) and `Crew all <material> yourself`.
+## The whole-order sheet of a stone / wood order (opened from the Work tab; boards 2 and 3): priority, the stands the chief works (each with its coordinates) and `Crew all <material> yourself`.
 static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: Dictionary,
         material: String) -> void:
     var band: Dictionary = ctx["band"]
@@ -317,8 +272,6 @@ static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: 
         HudOrdersVocab.who_verb(band, "keeps"), material]))
     var priority := String(order.get("priority", HudOrdersVocab.PRIORITY_NORMAL))
     var current_target := int(order.get("target", 0))
-    keep_box(target, order, material, func(new_target: int) -> void:
-        orders.send_set(band, material, new_target, priority))
     priority_block(target, order, func(level: String) -> void:
         orders.send_set(band, material, current_target, level))
     var crew_noun := String(HudOrdersVocab.CREW_NOUNS.get(material, "workers"))
@@ -465,8 +418,6 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
             HudOrdersVocab.SMALL_FONT_SIZE + 1, HudStyle.INK_FAINT, true))
     var priority := String(order.get("priority", HudOrdersVocab.PRIORITY_NORMAL))
     var current_target := int(order.get("target", 0))
-    keep_box(target, order, kind, func(new_target: int) -> void:
-        orders.send_set(band, kind, new_target, priority))
     priority_block(target, order, func(level: String) -> void:
         orders.send_set(band, kind, current_target, level))
     target.add_child(HudWidgets.alloc_section_label(

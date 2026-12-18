@@ -407,6 +407,11 @@ const BAND_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
+    # **STORES** (Logistics L1, #1075): a flank of its own on a bottom dock (rows flow in 410px columns), a badged tab on a side dock.
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_STORES,
+        BandCityPanel.ZONE_SPEC_LABEL: HudStoresVocab.ZONE_TAB,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_STORES_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
+        BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true},
     # **TRADE IS NARROW-ONLY** (issue #731, option iii): a fourth tab on a side dock, and NO fourth
     # flank on a wide shell — its content rides under Parties there (`build_parties_zone`), so the
     # shell threshold stays the three flanks' 1190 rather than rising to 1569 and tabbing every laptop
@@ -851,13 +856,9 @@ func _build_food_outlook_block(band: Dictionary) -> VBoxContainer:
     # STEADY debit the Food breakdown itemizes, so the two readouts cannot disagree. **The pens' feed
     # is no longer a term** — a pen eats its fenced pasture and its keeper's hay, never the larder — and
     # raids stay out for the reason they always did: an episodic past loss is not a steady drain.
-    # **The band's STEADY pooling term rides every step** as the sim's runway walk carries it
-    # (`larder_runway_turns`' `standing_net`, `pooling_steady_net`), so the empty marker and the
-    # `(N turns)` agree.
     chart.set_projection(
         DetailFormat.band_provisions(band), arrivals,
-        DetailFormat.band_food_need(band), _band_labor.current_turn(),
-        DetailFormat.band_pooling_steady_net(band))
+        DetailFormat.band_food_need(band), _band_labor.current_turn())
     # **A DRAWN CHART TAKES ITS HEIGHT FROM THE STRIP**, capped at its natural height and floored at the compact one, so the
     # block (head + chart) is never taller than the strip it flows in.
     var room := _zone_box().y - HudWorkVocab.ZONE_HEAD_HEIGHT - float(HudWorkVocab.ALLOC_BLOCK_SEPARATION)
@@ -8783,6 +8784,36 @@ func _push_zone_badges(band: Dictionary) -> void:
     # Peoples carries the treaty proposals awaiting this band's answer (hot), else how many ties the band
     # holds, parked included, and nothing at none.
     _push_peoples_badge(int(band.get("band_id", HudConst.NO_BAND_ID)))
+    # Stores carries how many goods are short (hot when any is hungry).
+    var short_rows := HudStoresVocab.short_rows(band)
+    var any_hungry := not short_rows.is_empty() and HudStoresVocab.is_hungry(short_rows[0])
+    _panel.set_tab_badge(BandCityPanel.ZONE_STORES,
+        str(short_rows.size()) if not short_rows.is_empty() else "", any_hungry)
+
+## **THE STORES ZONE** (#1075): `BandStoresView`'s blocks for this band. `names` is the roster's item names.
+func build_stores_zone(band: Dictionary) -> Control:
+    return BandStoresView.build_zone(band, _item_display_names, _band_labor.current_turn(), _stores_callbacks())
+
+## What the Stores rows can do, wired to the supply controller (`set_supply`): open the sheet, set a goal, send.
+func _stores_callbacks() -> Dictionary:
+    if _supply == null:
+        return {}
+    return {
+        "open": func(band: Dictionary, good: String) -> void: _supply.open_sheet(band, SupplyController.MODE_SUPPLY, good),
+        "send": func(band: Dictionary) -> void: _supply.open_sheet(band, SupplyController.MODE_SEND, ""),
+        "goal": func(band: Dictionary, good: String, value: int) -> void: _supply.send_goal(band, good, value),
+        "moved": func(band: Dictionary) -> Array: return _supply.moved_this_turn(band),
+    }
+
+var _supply: SupplyController = null
+
+func set_supply(controller: SupplyController) -> void:
+    _supply = controller
+
+## Bring the Stores tab/zone forward (the Work tab's goal link).
+func show_stores_tab() -> void:
+    if _panel != null:
+        _panel.set_active_tab(BandCityPanel.ZONE_STORES)
 
 ## Recall the selected in-flight expedition (folds it home). Emits recall_expedition_requested;
 ## Main formats the `recall_expedition …` command.
@@ -8858,6 +8889,7 @@ func render_band(unit: Dictionary) -> void:
         BandCityPanel.ZONE_BAND: build_band_zone(_band_labor.panel_band()),
         BandCityPanel.ZONE_WORK: build_work_zone(_band_labor.panel_band()),
         BandCityPanel.ZONE_PARTIES: build_parties_zone(_band_labor.panel_band(), _trade_wide, _trade_wide),
+        BandCityPanel.ZONE_STORES: build_stores_zone(_band_labor.panel_band()),
     }
     # The Peoples roster moves on the same flip and reads the same record: a tab of its own in the
     # narrow shell, a section after Trade's under Parties in the wide one.

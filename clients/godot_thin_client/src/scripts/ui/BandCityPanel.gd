@@ -191,13 +191,19 @@ const ZONE_PEOPLES := &"peoples"
 ## The faction page's ARMY zone (issue #968): the order of battle, a flank of its own in the wide shell and a tab in
 ## the narrow one. Only the faction page declares it -- a band has no army, only a militia.
 const ZONE_ARMY := &"army"
+## The band page's STORES zone (Logistics L1, #1075): every good the band holds against what it needs, the leader's goals
+## as draggable handles. A flank of its own in the wide shell (one 8-row column per `ZONE_STORES_WIDTH`, flowing sideways)
+## and a badged tab in the narrow one.
+const ZONE_STORES := &"stores"
+## One Stores column: `HudStoresVocab.BAR_WIDTH` plus the name, figures, moved chip and status words of a 30px row.
+const ZONE_STORES_WIDTH := 410.0
 ## Every zone key the panel knows. **The persisted tab is validated against THIS rather than against
 ## the live layout**, because prefs load before any subject has declared one — the only layout
 ## standing at that moment is the bootstrap `DEFAULT_ZONE_LAYOUT`, and a player who left on the
 ## faction page's `parties` tab must have that selection survive a check against a layout no subject
 ## has authored yet. A key the live layout lacks is handled by `_effective_tab`, which falls back to
 ## the first zone that has content.
-const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_TRADE, ZONE_PEOPLES, ZONE_ARMY]
+const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_STORES, ZONE_TRADE, ZONE_PEOPLES, ZONE_ARMY]
 ## A zone descriptor's fields (`set_zone_layout`). Named consts rather than bare strings, the
 ## `HudWidgets.MENU_ENTRY_*` idiom: a mistyped key in a Dictionary literal is silent.
 const ZONE_SPEC_KEY := "key"
@@ -219,6 +225,11 @@ const ZONE_SPEC_NARROW_ONLY := "narrow_only"
 ## page scrolls sideways as ONE; the narrow shell stacks the same blocks in a single vertical scroll. A flow zone owns no
 ## scroll of its own.
 const ZONE_SPEC_FLOW := "flow"
+## **A ZONE THE PAGE SCROLLS TO, NOT ONE THE SHELL THRESHOLD PAYS FOR** (`true` on a layout descriptor). It sits in the wide
+## shell's row like any flank and the page scrolls sideways to it (`One page, one scroll`), but `wide_shell_min_width()` does not
+## count it, so adding it does not move the width at which the bottom dock tabs. The Stores zone declares it (#1075): the
+## three flanks are what the shell needs to be worth choosing, and a fourth 410px flank would have tabbed every laptop dock.
+const ZONE_SPEC_BEYOND_THRESHOLD := "beyond_threshold"
 ## Frames after a re-render during which the carried scroll offset is re-applied as the content's extent settles.
 const CARRY_SETTLE_FRAMES := 3
 ## A zone whose wide-shell width is `ZONE_WIDTH_EXPAND` takes whatever the fixed flanks leave. Exactly
@@ -1830,6 +1841,9 @@ func _wide_separator_span() -> float:
 func wide_shell_min_width() -> float:
 	var span := _wide_separator_span() + PANEL_CHROME_H
 	for spec in _wide_layout():
+		if bool(spec.get(ZONE_SPEC_BEYOND_THRESHOLD, false)):
+			span -= RAIL_SEPARATOR_SPAN
+			continue
 		var width := _spec_width(spec)
 		span += width if width > 0.0 else ZONE_WORK_MIN_WIDTH
 	return span

@@ -15,6 +15,7 @@ pub mod dealings;
 pub mod food;
 pub mod land;
 pub mod scripted;
+pub mod supply;
 pub mod targeting;
 pub mod war;
 
@@ -49,6 +50,8 @@ pub const SPECIALIST_SCRIPTED: SpecialistId = "scripted";
 pub const SPECIALIST_DEALINGS: SpecialistId = "dealings";
 /// The seat's bench auto-craft switch. Always on, like [`SPECIALIST_DEALINGS`].
 pub const SPECIALIST_CRAFT: SpecialistId = "craft";
+/// The seat's fill of its leaderless bands' shortages. Always on, like [`SPECIALIST_CRAFT`].
+pub const SPECIALIST_SUPPLY: SpecialistId = "supply";
 /// Every specialist a `--disable` may name.
 pub const DISABLEABLE_SPECIALISTS: [SpecialistId; 2] = [SPECIALIST_FOOD, SPECIALIST_LAND];
 

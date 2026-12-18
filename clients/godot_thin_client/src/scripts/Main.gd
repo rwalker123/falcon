@@ -438,6 +438,8 @@ func _ready() -> void:
             hud.connect("extend_pen_requested", Callable(self, "_on_hud_extend_pen"))
         if hud.has_signal("band_order_requested") and not hud.is_connected("band_order_requested", Callable(self, "_on_hud_band_order")):
             hud.connect("band_order_requested", Callable(self, "_on_hud_band_order"))
+        if hud.has_signal("supply_command_requested") and not hud.is_connected("supply_command_requested", Callable(self, "_on_hud_supply_command")):
+            hud.connect("supply_command_requested", Callable(self, "_on_hud_supply_command"))
         if hud.has_signal("upkeep_mode_requested") and not hud.is_connected("upkeep_mode_requested", Callable(self, "_on_hud_upkeep_mode")):
             hud.connect("upkeep_mode_requested", Callable(self, "_on_hud_upkeep_mode"))
         if hud.has_signal("tribe_scout_requested") and not hud.is_connected("tribe_scout_requested", Callable(self, "_on_hud_tribe_scout")):
@@ -2821,6 +2823,36 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
+## **THE LOGISTICS VERBS** (L1, #1075), one payload shape: `{verb, faction, ...}` --
+## `supply_move <f> <from> <to> <good> <amount>`, `supply_fill <f> <to> [<good>]`, `supply_not_now <f> <asker> <good>`,
+## `supply_answer_for_me <f> on|off`, `band_goal <f> <band> <good> <value>`. Declines on an unknown verb, a missing id or a
+## non-positive move rather than guessing.
+static func format_supply_command(payload: Dictionary) -> Dictionary:
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var good := String(payload.get("good", "")).strip_edges()
+    match String(payload.get("verb", "")):
+        "supply_move":
+            var amount := int(payload.get("amount", 0))
+            if good == "" or amount <= 0 or not payload.has("from") or not payload.has("to"):
+                return {}
+            return {"line": "supply_move %d %d %d %s %d" % [faction, int(payload["from"]), int(payload["to"]), good, amount]}
+        "supply_fill":
+            if not payload.has("to"):
+                return {}
+            var tail := (" " + good) if good != "" else ""
+            return {"line": "supply_fill %d %d%s" % [faction, int(payload["to"]), tail]}
+        "supply_not_now":
+            if good == "" or not payload.has("asker"):
+                return {}
+            return {"line": "supply_not_now %d %d %s" % [faction, int(payload["asker"]), good]}
+        "supply_answer_for_me":
+            return {"line": "supply_answer_for_me %d %s" % [faction, "on" if bool(payload.get("on", false)) else "off"]}
+        "band_goal":
+            if good == "" or not payload.has("band") or not payload.has("value"):
+                return {}
+            return {"line": "band_goal %d %d %s %d" % [faction, int(payload["band"]), good, maxi(int(payload["value"]), 0)]}
+    return {}
+
 ## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]`** --
 ## the band's settings for the next battle at its camp (`docs/plan_battles.md`): `militia` is a head COUNT (the
 ## militia card's stepper). Only the keys the payload NAMES are sent, so one control sends one setting and leaves
@@ -3343,6 +3375,10 @@ func _on_hud_tribe_scout(payload: Dictionary) -> void:
 func _on_hud_tribe_command(payload: Dictionary) -> void:
     _send_formatted_command(format_tribe_command(payload))
 
+## Send a logistics verb. No optimistic write: the next snapshot carries the rows, the books and the asks.
+func _on_hud_supply_command(payload: Dictionary) -> void:
+    _send_formatted_command(format_supply_command(payload))
+
 ## Send a band order (set / release / claim). No optimistic write: the server restaffs at once and the
 ## next snapshot carries the order and its rows.
 func _on_hud_band_order(payload: Dictionary) -> void:
@@ -3556,6 +3592,8 @@ func _send_runtime_command(line: String, message: String,
 const ESC_RESUME := "resume"
 const ESC_OPENING_CARD := "opening_card"
 const ESC_COMPOSE_SHEET := "compose_sheet"
+## The Supply sheet (#1075) is a modal like the compose sheet: it answers ESC ahead of a pick or the stage.
+const ESC_SUPPLY_SHEET := "supply_sheet"
 const ESC_TARGETING := "targeting"
 const ESC_VERB_FORM := "verb_form"
 const ESC_WORK_INSPECTOR := "work_inspector"
@@ -3570,13 +3608,16 @@ const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
-        opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false) -> String:
+        opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
+        supply_sheet_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
         return ESC_OPENING_CARD
     if compose_open:
         return ESC_COMPOSE_SHEET
+    if supply_sheet_open:
+        return ESC_SUPPLY_SHEET
     if targeting:
         return ESC_TARGETING
     if verb_form_open:
@@ -3607,7 +3648,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
-            hud != null and hud.has_method("is_order_of_battle_open") and bool(hud.call("is_order_of_battle_open")))
+            hud != null and hud.has_method("is_order_of_battle_open") and bool(hud.call("is_order_of_battle_open")),
+            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3621,6 +3663,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_COMPOSE_SHEET:
                 hud.call("close_compose_sheet")
+                get_viewport().set_input_as_handled()
+            ESC_SUPPLY_SHEET:
+                hud.call("close_supply_sheet")
                 get_viewport().set_input_as_handled()
             ESC_TARGETING:
                 return

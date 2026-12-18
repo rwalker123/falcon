@@ -23,6 +23,8 @@ signal order_sheet_requested(band_entity: int, kind: String)
 signal crafting_requested(band: Dictionary)
 
 ## The player flipped an order's (or its reserve line's) fold: the Work tab re-renders.
+## The state line's goal link: bring the Stores tab/zone forward (#1075).
+signal stores_requested
 signal view_changed
 
 var _band_labor: HudBandLaborState
@@ -96,6 +98,9 @@ func send_claim(band: Dictionary, kind: String, row: Dictionary = {}) -> void:
 
 func open_sheet(band: Dictionary, kind: String) -> void:
     order_sheet_requested.emit(int(band.get("entity", -1)), kind)
+
+func open_stores() -> void:
+    stores_requested.emit()
 
 func open_bench(band: Dictionary) -> void:
     crafting_requested.emit(band)

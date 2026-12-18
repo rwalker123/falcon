@@ -310,7 +310,7 @@ func _collect_rings() -> Array:
 		var band_id := TradeLedger.band_id_of(unit)
 		if band_id == HudConst.NO_BAND_ID:
 			continue
-		var net := TradeLedger.cause_net(unit, HudTradeVocab.COMMODITY_FOOD, [HudTradeVocab.CAUSE_POOLED])
+		var net := TradeLedger.cause_net(unit, HudTradeVocab.COMMODITY_FOOD, HudTradeVocab.LOCAL_CAUSES)
 		if TradeLedger.is_even(net):
 			continue
 		out.append({MARK_BAND: band_id, MARK_NET: net, MARK_GIVER: net < 0.0})

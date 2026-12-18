@@ -150,6 +150,9 @@ signal tribe_command_requested(payload: Dictionary)
 ## kind, action, target, priority, x, y, herd_id }`; Main formats `band_order <faction> <band_id> <kind> ...`.
 ## RELAYED from `BandOrdersController`, the only emitter.
 signal band_order_requested(payload: Dictionary)
+## A logistics verb (Logistics L1, #1075): `{verb, faction, ...}` from `SupplyController`; Main formats `supply_move`,
+## `supply_fill`, `supply_not_now`, `supply_answer_for_me` and `band_goal` (`Main.format_supply_command`).
+signal supply_command_requested(payload: Dictionary)
 ## Emitted when the player flips the faction page's OPEN BORDERS toggle (issue #512,
 ## `docs/plan_band_fission.md` §Defection). Payload keys: { faction, open }. Main formats
 ## `set_open_borders <faction> open|closed`. A FACTION policy — whether another people's leavers and
@@ -459,6 +462,7 @@ var _overlays: Dictionary = {}
 # fork panel all live in the controller now; `update_band_alerts` feeds its band half via
 # `set_band_attention`, and the five reflective methods are thin delegators below.
 var _turnorb: TurnOrbController = null
+var _supply: SupplyController = null
 ## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
 ## before every controller that hands it a surface.
 var _stage: StageController = null
@@ -628,6 +632,14 @@ var _compose_layer: CanvasLayer = null
 ## on it), so the sheet's viewport arithmetic — `ComposeSheet._sync_to_viewport`, which reads
 ## `get_viewport().get_visible_rect()` and writes a parent-local `position` — resolves to exactly the
 ## global coordinates it did as a child of the HUD.
+## Reached by `Main` through `has_method` for the Esc claimant chain (`Main.escape_claimant`).
+func is_supply_sheet_open() -> bool:
+    return _supply != null and _supply.is_sheet_open()
+
+func close_supply_sheet() -> void:
+    if _supply != null:
+        _supply.close_sheet()
+
 func compose_host() -> Node:
     return _compose_layer
 
@@ -860,7 +872,13 @@ func _ready() -> void:
     _drawercompose.set_work_strip_sources(_bandpanel, _rungcard)
     _drawercompose.set_band_orders(_bandorders)
     _bandpanel.set_band_orders(_bandorders)
+    # LOGISTICS (L1): the supply sheet, the Stores rows' actions and the orb's supply rows are one cluster.
+    _supply = SupplyController.new()
+    _supply.setup(compose_host, _turnorb)
+    _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
+    _bandpanel.set_supply(_supply)
     _bandorders.order_sheet_requested.connect(_drawercompose.open_order_sheet)
+    _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
     # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
     # the source, and the compose controller resolves the selection and opens the right sheet.
     _bandpanel.source_sheet_requested.connect(_drawercompose.open_source_sheet)
@@ -1788,6 +1806,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _aftermath.set_item_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
+    _supply.set_item_names(_loadout.item_display_names())
 
 ## Open / close the OPENING LOADOUT picker. Reached BY NAME from the preview harnesses, which stand
 ## the panel up without a live campaign — the `open_crafting_panel` idiom.
@@ -2992,6 +3011,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # registry (bands + the fork producer) as ONE replace — set_attention is wholesale, so a separate
     # call would wipe these rows.
     _turnorb.set_band_attention(attention)
+    _supply.refresh(player_bands, _topbar.faction_policy(), _band_labor.current_turn())
     _camp_story.note_bands()
     # Pending was reconciled at step 1a; the panels now render the confirmed state.
     # Keep the dockable Band/City panel a persistent, live command center: shown whenever ≥1

@@ -1,0 +1,284 @@
+class_name SupplyController
+extends RefCounted
+
+## **LOGISTICS ON SCREEN: THE SUPPLY SHEET, THE STORES ROWS' ACTIONS AND THE ORB'S SUPPLY ROWS** (Logistics L1, #1075). One
+## controller owns the cluster: it ingests the player's bands each snapshot (`refresh`), builds the turn orb's SUPPLY half of the
+## attention registry (a chiefless band that is short of something; a chief's open ask that nobody filled), opens and refreshes the
+## `SupplySheet`, and is the ONLY emitter of the five logistics verbs -- `supply_move`, `supply_fill`, `supply_not_now`,
+## `supply_answer_for_me`, `band_goal` -- as `command_requested` payloads that `HudLayer` relays and `Main.format_supply_command`
+## renders. There is no optimistic write: the next snapshot carries the rows, the books and the asks.
+
+const MODE_SUPPLY := SupplyPlan.MODE_SUPPLY
+const MODE_SEND := SupplyPlan.MODE_SEND
+
+## `{verb, faction, ...}`: see `Main.format_supply_command`.
+signal command_requested(payload: Dictionary)
+
+const VERB_MOVE := "supply_move"
+const VERB_FILL := "supply_fill"
+const VERB_NOT_NOW := "supply_not_now"
+const VERB_ANSWER := "supply_answer_for_me"
+const VERB_GOAL := "band_goal"
+
+## An orb action's `action` word.
+const ACTION_SHEET := "sheet"
+const ACTION_NOT_NOW := "not_now"
+const ACTION_GIVE := "give"
+const ACTION_ANSWER := "answer_for_me"
+
+var _popover_host: Callable
+var _orb: TurnOrbController = null
+var _sheet: SupplySheet = null
+var _bands: Array = []
+var _policy: Dictionary = {}
+var _turn := 0
+var _names: Dictionary = {}
+
+## `popover_host`: a Callable returning the Control the sheet is parented into (`HudLayer.popover_layer`).
+func setup(popover_host: Callable, orb: TurnOrbController) -> void:
+	_popover_host = popover_host
+	_orb = orb
+	if _orb != null:
+		_orb.supply_action_requested.connect(on_orb_action)
+
+func set_item_names(names: Dictionary) -> void:
+	_names = names
+	if _sheet != null:
+		_sheet.set_names(names)
+
+## One snapshot: the player's own bands (no parties), the faction's policy and the turn.
+func refresh(player_bands: Array, policy: Dictionary, turn: int) -> void:
+	_bands = player_bands
+	_policy = policy
+	_turn = turn
+	if _sheet != null and _sheet.is_open():
+		_sheet.refresh(_bands)
+	if _orb != null:
+		_orb.set_supply_attention(attention_rows(), _has_leader_band(), bool(_policy.get(HudStoresVocab.KEY_ANSWER_FOR_ME, false)))
+
+func _has_leader_band() -> bool:
+	for band in _bands:
+		if HudOrdersVocab.has_leader(band as Dictionary):
+			return true
+	return false
+
+func _faction_of(band: Dictionary) -> int:
+	return int(band.get("faction", HudConst.PLAYER_FACTION_ID))
+
+func band_by_id(band_id: int) -> Dictionary:
+	for band in _bands:
+		if int((band as Dictionary).get("band_id", -1)) == band_id:
+			return band as Dictionary
+	return {}
+
+# ---- The sheet -----------------------------------------------------------------------------------------------
+
+func is_sheet_open() -> bool:
+	return _sheet != null and _sheet.visible
+
+func close_sheet() -> void:
+	if _sheet != null:
+		_sheet.close()
+
+func sheet() -> SupplySheet:
+	if _sheet == null:
+		_sheet = SupplySheet.new()
+		_sheet.set_names(_names)
+		_sheet.move_requested.connect(_on_sheet_move)
+		var host: Node = _popover_host.call() if _popover_host.is_valid() else null
+		if host != null:
+			host.add_child(_sheet)
+	return _sheet
+
+func open_sheet(band: Dictionary, mode: String, good: String) -> void:
+	sheet().open(int(band.get("band_id", -1)), mode, good, _bands)
+
+func _on_sheet_move(moves: Array) -> void:
+	for move in moves:
+		send_move(int((move as Dictionary)["from"]), int((move as Dictionary)["to"]),
+			String((move as Dictionary)["good"]), int((move as Dictionary)["amount"]))
+
+# ---- Sends -----------------------------------------------------------------------------------------------------
+
+func send_move(from_id: int, to_id: int, good: String, amount: int) -> void:
+	command_requested.emit({"verb": VERB_MOVE, "faction": HudConst.PLAYER_FACTION_ID,
+		"from": from_id, "to": to_id, "good": _wire_good(good), "amount": amount})
+
+func send_fill(to_id: int, good: String = "") -> void:
+	command_requested.emit({"verb": VERB_FILL, "faction": HudConst.PLAYER_FACTION_ID, "to": to_id,
+		"good": _wire_good(good)})
+
+func send_not_now(asker_id: int, good: String) -> void:
+	command_requested.emit({"verb": VERB_NOT_NOW, "faction": HudConst.PLAYER_FACTION_ID, "asker": asker_id,
+		"good": _wire_good(good)})
+
+func send_answer_for_me(on: bool) -> void:
+	command_requested.emit({"verb": VERB_ANSWER, "faction": HudConst.PLAYER_FACTION_ID, "on": on})
+
+## `band_goal <faction> <band> <good> <value>`: turns for food and fodder, units otherwise.
+func send_goal(band: Dictionary, good: String, value: int) -> void:
+	command_requested.emit({"verb": VERB_GOAL, "faction": _faction_of(band),
+		"band": int(band.get("band_id", -1)), "good": _wire_good(good), "value": value})
+
+## The store rows say `food`; the sim's own word for the larder is the same on the verbs, so nothing is translated.
+func _wire_good(good: String) -> String:
+	return good
+
+# ---- The chip on a Stores row -----------------------------------------------------------------------------------
+
+## `[{good, text, tip}]`: what landed on or left this band this turn by a local delivery, per good.
+func moved_this_turn(band: Dictionary) -> Array:
+	var net := {}
+	var who := {}
+	for crossing_variant in band.get(HudTradeVocab.CROSSINGS_KEY, []) as Array:
+		var crossing: Dictionary = crossing_variant
+		if int(crossing.get("cause", -1)) != HudStoresVocab.CAUSE_DELIVERED:
+			continue
+		var commodity := String(crossing.get("commodity", ""))
+		var good := HudStoresVocab.GOOD_FOOD if commodity == HudTradeVocab.COMMODITY_FOOD else commodity
+		var incoming := int(crossing.get("direction", 0)) == HudTradeVocab.DIRECTION_IN
+		var amount := int(roundf(float(crossing.get("amount", 0.0))))
+		if amount <= 0:
+			continue
+		net[good] = int(net.get(good, 0)) + (amount if incoming else -amount)
+		var other_id := int(crossing.get("counterparty_band_id", -1))
+		var other_name := String(crossing.get("counterparty_name", ""))
+		if other_name == "" and not band_by_id(other_id).is_empty():
+			other_name = HudFormat.band_name(band_by_id(other_id))
+		var line := (HudStoresVocab.MOVED_IN_FORMAT if incoming else HudStoresVocab.MOVED_OUT_FORMAT) % [amount, other_name]
+		if not who.has(good):
+			who[good] = []
+		(who[good] as Array).append(line)
+	var out: Array = []
+	for good in net:
+		var total := int(net[good])
+		if total == 0:
+			continue
+		out.append({"good": good, "text": ("+%d" % total) if total > 0 else "−%d" % -total,
+			"tip": ", ".join(PackedStringArray(who[good]))})
+	return out
+
+# ---- The orb's half -----------------------------------------------------------------------------------------------
+
+## The SUPPLY half of the attention registry: a row per chiefless band short of something, a row per leader band with an
+## unsnoozed open ask. Every row is non-locating and carries a `supply` block the orb draws its buttons from.
+func attention_rows() -> Array:
+	var rows: Array = []
+	for band_variant in _bands:
+		var band: Dictionary = band_variant
+		if HudOrdersVocab.has_leader(band):
+			var ask_row := _ask_row(band)
+			if not ask_row.is_empty():
+				rows.append(ask_row)
+			continue
+		var short := HudStoresVocab.short_rows(band)
+		if not short.is_empty():
+			rows.append(_short_row(band, short))
+	return rows
+
+func _severity(row: Dictionary) -> String:
+	return HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL if HudStoresVocab.is_hungry(row) \
+		else HudAttentionVocab.ATTENTION_SEVERITY_WARN
+
+func _dots(rows: Array) -> Array:
+	return rows.map(func(r): return HudStoresVocab.good_color(r))
+
+func _short_row(band: Dictionary, short: Array) -> Dictionary:
+	var worst: Dictionary = short[0]
+	var name := HudFormat.band_name(band)
+	var good := String(worst.get("good", ""))
+	var label := HudStoresVocab.good_label(good, _names)
+	var runout := int(ceilf(float(worst.get("runout", 0.0))))
+	var title := ""
+	if good == HudStoresVocab.GOOD_FOOD and HudStoresVocab.is_hungry(worst):
+		title = HudStoresVocab.ORB_HUNGRY_FORMAT % name
+	elif HudStoresVocab.is_kit(worst) or float(worst.get("runout", HudStoresVocab.NO_RUNOUT)) < 0.0:
+		title = HudStoresVocab.ORB_KIT_SHORT_FORMAT % [name, label]
+	else:
+		title = HudStoresVocab.ORB_RUNS_OUT_FORMAT % [name, label, runout]
+	var detail := HudStoresVocab.ORB_SUB_FORMAT % [int(worst.get("short", 0)), label]
+	if short.size() > 1:
+		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % (short.size() - 1)
+	var payload := {"band_id": int(band.get("band_id", -1)), "good": good}
+	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
+		"dots": _dots(short.slice(1)),
+		"actions": [_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET, payload)]})
+
+func _ask_row(band: Dictionary) -> Dictionary:
+	var asks := HudStoresVocab.live_asks(band, _turn)
+	if asks.is_empty():
+		return {}
+	var first: Dictionary = asks[0]
+	var who := HudOrdersVocab.who(band)
+	var good := String(first.get("good", ""))
+	var label := HudStoresVocab.good_label(good, _names)
+	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [who, int(first.get("want", 0)), label]) if asks.size() == 1 \
+		else HudStoresVocab.ORB_ASK_MANY_FORMAT % [who, asks.size()]
+	var runout := float(first.get("runout", HudStoresVocab.NO_RUNOUT))
+	var band_name := HudFormat.band_name(band)
+	var detail := ""
+	if int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY:
+		detail = HudStoresVocab.ORB_ASK_SUB_HUNGRY_FORMAT % [band_name, label]
+	elif runout >= 0.0:
+		detail = HudStoresVocab.ORB_ASK_SUB_RUNOUT_FORMAT % [band_name, label, int(ceilf(runout))]
+	else:
+		detail = HudStoresVocab.ORB_ASK_SUB_NO_RUNOUT_FORMAT % [band_name, label]
+	var id := int(band.get("band_id", -1))
+	var actions: Array = [
+		_action(HudStoresVocab.ORB_NOT_NOW_BUTTON, "ghost", HudStoresVocab.ORB_NOT_NOW_TIP, ACTION_NOT_NOW,
+			{"band_id": id, "goods": asks.map(func(a): return String((a as Dictionary).get("good", "")))}),
+		_action(HudStoresVocab.ORB_CHOOSE_BUTTON, "ghost", "", ACTION_SHEET, {"band_id": id, "good": good}),
+	]
+	var source := give_source(band, first)
+	if not source.is_empty():
+		var amount := mini(int(first.get("want", 0)), int(source["give"]))
+		actions.append(_action(HudStoresVocab.ORB_GIVE_FORMAT % String(source["name"]), "primary", "", ACTION_GIVE,
+			{"band_id": id, "good": good, "giver_id": int(source["id"]), "amount": amount}))
+	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"dots": _dots(asks.slice(1)), "actions": actions})
+
+## The closest leaderless band in reach of `asker` that can give the ask: `{id, name, give}` or `{}`.
+func give_source(asker: Dictionary, ask: Dictionary) -> Dictionary:
+	var good := String(ask.get("good", ""))
+	var urgency := int(ask.get("urgency", HudStoresVocab.URGENCY_ROUTINE))
+	var best := {}
+	var best_distance := -1
+	for other_variant in _bands:
+		var other: Dictionary = other_variant
+		if HudOrdersVocab.has_leader(other):
+			continue
+		var id := int(other.get("band_id", -1))
+		var distance := HudStoresVocab.distance_to(asker, id)
+		if distance < 0:
+			continue
+		var give := HudStoresVocab.give_at(HudStoresVocab.row_of(other, good), urgency)
+		if give <= 0:
+			continue
+		if best.is_empty() or distance < best_distance:
+			best = {"id": id, "name": HudFormat.band_name(other), "give": give}
+			best_distance = distance
+	return best
+
+func _action(label: String, variant: String, tip: String, action: String, payload: Dictionary) -> Dictionary:
+	var full := payload.duplicate()
+	full["action"] = action
+	return {"label": label, "variant": variant, "tip": tip, "payload": full}
+
+func _row(kind: String, severity: String, title: String, detail: String, supply: Dictionary) -> Dictionary:
+	return {"kind": kind, "severity": severity, "label": title, "detail": detail,
+		"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
+		HudStoresVocab.ORB_SUPPLY_KEY: supply}
+
+## An orb button was pressed (`TurnOrb.supply_action_requested`).
+func on_orb_action(payload: Dictionary) -> void:
+	match String(payload.get("action", "")):
+		ACTION_SHEET:
+			var band := band_by_id(int(payload.get("band_id", -1)))
+			if not band.is_empty():
+				open_sheet(band, MODE_SUPPLY, String(payload.get("good", "")))
+		ACTION_NOT_NOW:
+			for good in payload.get("goods", []) as Array:
+				send_not_now(int(payload.get("band_id", -1)), String(good))
+		ACTION_GIVE:
+			send_move(int(payload["giver_id"]), int(payload["band_id"]), String(payload["good"]), int(payload["amount"]))
+		ACTION_ANSWER:
+			send_answer_for_me(bool(payload.get("on", false)))
