@@ -623,6 +623,11 @@ on that seam and never on a catalog engine.
 
 ## Writing: the third ceiling caps management, not people (decided)
 
+> **Widened by the logistics design (2026-12-17):** the books are kept **per level of the chain**
+> (band, tribe, city, nation), not per people, and count every store, lane and delivery for every
+> supply class; writing also gives foresight. Turn 1 reads the same. See
+> `docs/plan_logistics.md` §3.10 "The books are the network's records".
+
 ### What exists
 
 - **The Telling already has writing as a medium.** `voice.mediums` climbs oral → painted → written
