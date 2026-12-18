@@ -339,7 +339,10 @@ const TRANSPORT_SEPARATION := 8
 const TRANSPORT_BUTTON_SIZE := Vector2(40.0, 36.0)
 const TRANSPORT_GLYPH_SIZE := 16.0
 const TRANSPORT_GLYPH_WIDTH := 1.8
-const TRANSPORT_MARKS_HEIGHT := 16.0
+## The marks control is two bands: the ticks and dividers in the top `TRANSPORT_MARK_TICK_HEIGHT`, the labels in the rest, so
+## no line is ever drawn through label text.
+const TRANSPORT_MARKS_HEIGHT := 24.0
+const TRANSPORT_MARK_TICK_HEIGHT := 8.0
 const TRANSPORT_MARKS_FONT_SIZE := 11
 const TRANSPORT_MARK_PAD := 4.0
 ## A turn boundary on the timeline: a stronger line than a round tick, full height.
@@ -368,7 +371,7 @@ const FIELD_VERDICT_COST_SEPARATOR := " · "
 const ROUND_MARK_FORMAT := "R%d"
 ## The first mark of a turn, on a fight of more than one turn.
 const TURN_MARK_FORMAT := "T%d · R%d"
-const TRANSPORT_RESTART_TIP := "Replay from the start"
+const TRANSPORT_RESTART_TIP := "Replay this turn"
 const TRANSPORT_PLAY_TIP := "Play"
 const TRANSPORT_PAUSE_TIP := "Pause"
 const TRANSPORT_SKIP_TIP := "Skip to the result"
@@ -884,22 +887,18 @@ static func onlooker_verdict(battle: Dictionary, camp_name: String, people_camp:
 ## reads** (group `killed` / `wounded` plus the round's hidden figures), never of what is standing, and the log starts at the
 ## battle's first round, so the baseline is zero and the rounds sum to the cost. The standing before a round is the
 ## previous frame's end, except at the first frame of a turn after the first, where a reinforcement may have joined in
-## between: there it is the round's end plus its own losses, capped at the start. A battle with no log yet still plays ONE
+## between: there it is the round's end plus its own losses, capped at the start. **Each frame's `*_start` counts only the
+## groups its row carries** (the first `row_groups.size()` of the battle's, split by side), so an early turn never counts a
+## later reinforcement. A battle with no log yet still plays ONE
 ## frame (turn 1), built from the groups' totals.
 static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Array:
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var mine_flags: Array = []
-	var you_start := 0
-	var them_start := 0
+	var starts: Array = []
 	for group_variant in groups:
 		var group: Dictionary = group_variant
-		var mine := group_is_mine(group, camp_mine, my_units)
-		mine_flags.append(mine)
-		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
-		if mine:
-			you_start += start
-		else:
-			them_start += start
+		mine_flags.append(group_is_mine(group, camp_mine, my_units))
+		starts.append(roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))))
 	var rows: Array = []
 	var log: Array = battle.get(BATTLE_ROUND_LOG_KEY, [])
 	if log.is_empty():
@@ -947,6 +946,14 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				them_now += stand
 				them_broke = them_broke or broke
 			index += 1
+		# A row's start counts only the groups the row carries: a reinforcement is not on the field before it joins.
+		var you_start := 0
+		var them_start := 0
+		for group_index in range(mini(round_groups.size(), starts.size())):
+			if bool(mine_flags[group_index]):
+				you_start += int(starts[group_index])
+			else:
+				them_start += int(starts[group_index])
 		var now := _tally(round_groups, mine_flags, entry, camp_mine)
 		var you_lost := maxi(int(now[LOSS_YOURS_DEAD]) - int(before[LOSS_YOURS_DEAD]), 0) \
 			+ maxi(int(now[LOSS_YOURS_WOUNDED]) - int(before[LOSS_YOURS_WOUNDED]), 0)

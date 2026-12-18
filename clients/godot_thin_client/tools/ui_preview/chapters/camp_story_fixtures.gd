@@ -290,6 +290,31 @@ static func multi_turn_battle(camp_id: int, turns: int, per_turn: int, outcome: 
 	out["hidden_wounded"] = final["hidden_wounded"]
 	return out
 
+## The people a reinforcement brings (a fourth group, the camp's, joining on the battle's second turn).
+const REINFORCEMENT_START := 20
+## A two-turn fight in which a group JOINS on turn 2: the battle's `groups` gain a fourth (the camp's), turn 1's rows carry
+## only the first three and turn 2's rows all four, the sim's shape (groups are only appended). Turn 1 has `per_turn` rounds
+## and so does turn 2.
+static func reinforced_battle(camp_id: int, per_turn: int) -> Dictionary:
+	var out: Dictionary = multi_turn_battle(camp_id, 2, per_turn)
+	var log: Array = out["round_log"]
+	var killed := 0
+	var hurt := 0
+	for row_variant in log:
+		var row: Dictionary = row_variant
+		if int(row["turn"]) <= STARTED_TURN:
+			continue
+		hurt += 1
+		(row["groups"] as Array).append(_led(REINFORCEMENT_START - killed - hurt, killed, hurt))
+	var groups: Array = out[HudBattleVocab.BATTLE_GROUPS_KEY]
+	var joiner: Dictionary = (groups[1] as Dictionary).duplicate(true)
+	joiner[HudBattleVocab.GROUP_START_KEY] = float(REINFORCEMENT_START)
+	joiner[HudBattleVocab.GROUP_STANDING_KEY] = float(REINFORCEMENT_START - killed - hurt)
+	joiner[HudBattleVocab.GROUP_KILLED_KEY] = float(killed)
+	joiner[HudBattleVocab.GROUP_WOUNDED_KEY] = float(hurt)
+	groups.append(joiner)
+	return out
+
 static func occupations(band_id: int, band_name: String, decide_by: int) -> Array:
 	return [{"band": band_id, "band_name": band_name, "faction": 1, "unit": ENEMY_UNIT,
 		"unit_name": ENEMY_NAME, "people_name": ENEMY_PEOPLE, "since_turn": 5, "decide_by_turn": decide_by}]

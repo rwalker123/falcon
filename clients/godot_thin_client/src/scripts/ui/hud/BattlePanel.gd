@@ -1103,57 +1103,88 @@ class TransportGlyph extends Control:
 			out.append(origin + (point as Vector2) * edge)
 		return out
 
-## The timeline's marks over the WHOLE fight: a tick at the start of every round, labelled "R1 R2 ..." by the round within its
-## turn (a bounded few when there are many rounds), the round the clock is in lit. Once the fight spans more than one turn a
-## stronger divider is drawn at every turn boundary after the first and each turn's first mark is labelled "T<turn> · R1";
-## a turn's first mark and the lit one are always labelled, and a turn label wins over a round label it would overlap.
+## The timeline's marks over the WHOLE fight: a tick (in the top band, above the labels) at the start of every round and, once the fight spans more than one turn,
+## a stronger divider at every turn boundary after the first (all always drawn). Labels are placed GREEDILY by priority --
+## the lit mark (always labelled, nudged in from the right edge if need be), then each turn's first mark "T<turn> · R1" left
+## to right, then the stride-thinned round labels "R1 R2 ..." -- and a label is skipped when its extent (measured text width
+## plus `TRANSPORT_MARK_LABEL_GAP`) would overlap one already placed or run past the control's edge, so a long fight of one
+## round a turn never piles its turn labels up.
 class RoundMarks extends Control:
 	## One `{turn, turn_round}` per frame.
 	var rounds: Array = []
 	var multi_turn := false
 	var current := 0
+	## What the last draw did, for the harness: the placed labels and the indices of the dividers drawn.
+	var placed_labels: Array = []
+	var drawn_dividers: Array = []
+	## Where the tick band ends and the label band begins (y), as last drawn.
+	var tick_bottom := 0.0
+	var label_top := 0.0
+
+	## The labels to draw, `[{index, x, width, text, lit, turn}]`, for marks over `width` pixels. Pure: a function of the marks
+	## and the font, so the harness can place labels without a render.
+	static func place_labels(marks: Array, multi_turn_fight: bool, lit_index: int, width: float, font: Font, font_size: int) -> Array:
+		var count := marks.size()
+		var stride := maxi(ceili(float(count) / float(HudCampStoryVocab.TRANSPORT_MAX_LABELLED_MARKS)), 1)
+		var span := width / float(maxi(count, 1))
+		var candidates: Array = []
+		for index in range(count):
+			var mark: Dictionary = marks[index]
+			var turn_start := multi_turn_fight and int(mark["turn_round"]) == 1
+			var lit := index == lit_index
+			if index % stride != 0 and not lit and not turn_start:
+				continue
+			var text := HudCampStoryVocab.TURN_MARK_FORMAT % [int(mark["turn"]), int(mark["turn_round"])] if turn_start \
+				else HudCampStoryVocab.ROUND_MARK_FORMAT % int(mark["turn_round"])
+			var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var priority := 0 if lit else (1 if turn_start else 2)
+			candidates.append({"index": index, "x": span * float(index) + HudCampStoryVocab.TRANSPORT_MARK_PAD,
+				"width": text_width, "text": text, "lit": lit, "turn": turn_start, "priority": priority})
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["priority"]) != int(b["priority"]):
+				return int(a["priority"]) < int(b["priority"])
+			return int(a["index"]) < int(b["index"]))
+		var placed: Array = []
+		for candidate in candidates:
+			var label: Dictionary = candidate
+			var left := float(label["x"])
+			if bool(label["lit"]):
+				left = clampf(left, 0.0, maxf(width - float(label["width"]), 0.0))
+				label["x"] = left
+			var right := left + float(label["width"]) + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
+			var fits := bool(label["lit"]) or left + float(label["width"]) <= width
+			for other_variant in placed:
+				var other: Dictionary = other_variant
+				var other_right := float(other["x"]) + float(other["width"]) + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
+				if left < other_right and float(other["x"]) < right:
+					fits = false
+					break
+			if fits:
+				placed.append(label)
+		return placed
 
 	func _draw() -> void:
 		var count := rounds.size()
+		placed_labels = []
+		drawn_dividers = []
 		if count == 0:
 			return
 		var font := get_theme_default_font()
 		var font_size := HudCampStoryVocab.TRANSPORT_MARKS_FONT_SIZE
-		var stride := maxi(ceili(float(count) / float(HudCampStoryVocab.TRANSPORT_MAX_LABELLED_MARKS)), 1)
 		var span := size.x / float(count)
-		var labels: Array = []
+		tick_bottom = HudCampStoryVocab.TRANSPORT_MARK_TICK_HEIGHT
+		label_top = size.y - 1.0 - font.get_ascent(font_size)
 		for index in range(count):
 			var mark: Dictionary = rounds[index]
 			var turn_start := multi_turn and int(mark["turn_round"]) == 1
 			var x := span * float(index)
 			if turn_start and index > 0:
-				draw_line(Vector2(x, 0.0), Vector2(x, size.y), HudStyle.INK_DIM, HudCampStoryVocab.TRANSPORT_TURN_DIVIDER_WIDTH)
+				draw_line(Vector2(x, 0.0), Vector2(x, tick_bottom), HudStyle.INK_DIM, HudCampStoryVocab.TRANSPORT_TURN_DIVIDER_WIDTH)
+				drawn_dividers.append(index)
 			else:
-				draw_line(Vector2(x, 0.0), Vector2(x, size.y), HudStyle.LINE, 1.0)
-			if index % stride != 0 and index != current and not turn_start:
-				continue
-			var text := HudCampStoryVocab.TURN_MARK_FORMAT % [int(mark["turn"]), int(mark["turn_round"])] if turn_start \
-				else HudCampStoryVocab.ROUND_MARK_FORMAT % int(mark["turn_round"])
-			labels.append({"x": x + HudCampStoryVocab.TRANSPORT_MARK_PAD, "text": text, "lit": index == current, "turn": turn_start})
-		# A turn label wins: a round label is dropped when a turn label starts inside its width, and an unlit round
-		# label is dropped when the lit one starts inside its width.
-		for i in range(labels.size()):
-			var label: Dictionary = labels[i]
-			var width := font.get_string_size(String(label["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-			var right := float(label["x"]) + width + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
-			var blocked := false
-			for j in range(labels.size()):
-				if j == i:
-					continue
-				var other: Dictionary = labels[j]
-				var other_x := float(other["x"])
-				if other_x <= float(label["x"]) or other_x >= right:
-					continue
-				if bool(other["turn"]) and not bool(label["turn"]):
-					blocked = true
-				elif not bool(label["turn"]) and bool(other["lit"]) and not bool(label["lit"]):
-					blocked = true
-			if blocked:
-				continue
+				draw_line(Vector2(x, 0.0), Vector2(x, tick_bottom), HudStyle.LINE, 1.0)
+		placed_labels = place_labels(rounds, multi_turn, current, size.x, font, font_size)
+		for label_variant in placed_labels:
+			var label: Dictionary = label_variant
 			draw_string(font, Vector2(float(label["x"]), size.y - 1.0), String(label["text"]), HORIZONTAL_ALIGNMENT_LEFT,
 				-1.0, font_size, HudStyle.WARN if bool(label["lit"]) else HudStyle.INK_FAINT)

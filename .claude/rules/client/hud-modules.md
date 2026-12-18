@@ -317,14 +317,23 @@ One fight puts up ONE surface, `BattlePanel`, and every figure in it is one coun
   appended, so an early row can carry fewer groups than a later one. `replay_frames` stamps each frame `turn` (battle
   relative: `turn - started_turn + 1`, floored at 1), `turn_round` and `turn_rounds`; within a turn `you_before` is the
   previous frame's end, but at the first frame of a turn after the first it is `mini(start, now + lost)`, since a
-  reinforcement can join between turns. **A new turn plays only its own rounds:** `_settle_replay_state` starts the
+  reinforcement can join between turns. **Each frame's `you_start` / `them_start` sums only the groups its row carries**
+  (the first `row_groups.size()` of the battle's, split by side), so dragging back to turn 1 never counts a later
+  joiner in "of N" or in the bar's whole. **A new turn plays only its own rounds:** `_settle_replay_state` starts the
   clock at `latest_turn_start()` (the first frame of the latest turn), and restart (or play on a finished replay)
   returns there; the slider still spans `0.._total`, so dragging back reaches earlier turns, and a reopen (no replay)
   sits at `_total` over the whole timeline. The field box's middle column shows `turn_round` over `of turn_rounds`
   and reads `TURN n · ROUND` once the fight has more than one turn (`ROUND` for one). `RoundMarks` takes
   `{turn, turn_round}` per frame, labels each tick `R<turn_round>`, labels a turn's first mark `T<n> · R1` and draws
-  a 2px `INK_DIM` divider at every turn boundary after the first; the label stride still thins a long fight, but a
-  turn's first mark and the lit mark are always labelled, and a turn label wins over a round label it would overlap.
+  a 2px `INK_DIM` divider at every turn boundary after the first. Every tick and divider is drawn; labels are placed
+  GREEDILY by priority (`RoundMarks.place_labels`, a pure static function): the lit mark (always labelled, nudged in
+  from the right edge), then each turn's first mark left to right, then the stride-thinned round labels. A label is
+  skipped when its measured width plus `TRANSPORT_MARK_LABEL_GAP` would overlap one already placed or run past the
+  edge, so a 20-turn fight of one round a turn thins its turn labels instead of piling them. **The marks and the labels
+  are two bands**: every tick and divider is drawn in the top `TRANSPORT_MARK_TICK_HEIGHT` of the control and the labels
+  sit on its baseline below, so no line crosses a label's text (a label-against-label test alone passed while the ticks
+  cut `T1 · R1` in two). Restart's tooltip reads
+  "Replay this turn" (it returns to `latest_turn_start()`).
 - **The stage and the way back.** A panel is a parkable question per battle; closing it leaves an orb row for the rest of the turn (`Open ▸`, `TurnOrb`'s answered row with `reopen`), and a click on the battlefield mark reopens it, verdict showing, never replaying. **ONE LIST: the held battles.** `BattleController.battle_marks()` (`[{id, tile, state}]`, `state` from `mark_state`: an onlooker's -> `watching`, ongoing -> `fighting`, a settled one the player held (or was spared) -> `held`, else `fallen`; a field battle's tile is `field_x/y`, an onlooker camp battle's is the wired `camp_x/y` (`has_camp_faction`), the viewer's own camp's is its band's) is read by the map's mark (`CampStoryController.set_battlefield_provider`; it keeps no record), the ring (`MapView._battles_on_tile`, `OCCUPANT_KIND_BATTLE`, between armies and herds; `battle_selected` -> `Hud.show_battle_selection` -> `reopen`) and the tile card's "Battle this turn" rows (`HudSelectionState.SUBJECT_BATTLE`; the drawer keeps the land card). A settled battle is held through the turn it settled in. **ONLOOKER** (`BattleController._view`: no own camp, unit group or attacker): held, marked, in the orb, but never asked of the stage; its panel builds no controls (`BattlePanel._controls`), is titled by both peoples (`FactionMark.faction_name(camp_faction)`, the attacker's people; the wire `camp_name` stands in for an unknown band) and its cost lines read "<People>: N dead, M wounded". The "you" slot of the one count is the camp's side. The decoder carries `camp_faction`, `has_camp_faction`, `camp_name`, `camp_x`, `camp_y` on every battle: set for EVERY camp battle, the viewer's own included (false / `""` / 0,0 only off a field battle), so an unmet people's camp still has a tile. It is not an onlooker test; `_view` decides that. Harness: `chapters/battle_marks.gd` and the `tile_panel` ring walk (the guard maps the `battle` row kind to its occupant kind). Harness: `chapters/camp_story.gd` (`_replays`: the sums, the fixed size, the round boundaries, the transport and the kept speed, the 110-against-150 `large_battle`, the controls, the way back) with `camp_story_fixtures.gd` (`battle`, `at_round`, `later_turn`; the one-round fight is the Rushford case, yours 7 dead and 1 wounded, theirs 4 and 1).
 
 ## The `assembling` status (#969)
