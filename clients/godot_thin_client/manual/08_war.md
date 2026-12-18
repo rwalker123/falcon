@@ -43,7 +43,7 @@ When they arrive, they fight the camp's army and militia.
 
 A battle is fought over several rounds inside a turn, and can last several turns. Both sides take losses. Each side breaks when it has had enough, runs, or is pulled back. A group does not break until at least two of its people are down.
 
-- The **battle panel** opens when a battle starts and shows each side's strength, morale and tiredness. The event dock's **Battles** channel follows it.
+- The **battle panel** opens when a battle starts and shows each side's strength, morale and tiredness. The event dock records the battle's rows on its **Battles** channel and stays as you left it.
 - You order only your own units: **Hold**, **Regroup** or **Retreat**, and change their front line.
 - Predator packs attack camps the same way, once a pack has set off for the camp and reached it (see **Other Peoples → Danger**). A winning pack sniffs round and leaves; a beaten one runs off. A pack that breaks your line takes nothing and goes, so nobody else is hurt once the line breaks (a stray blow can still reach the people hiding while your line is fighting): the panel says *Your line broke*, not that the camp fell.
 
@@ -65,7 +65,7 @@ You get two warnings, and you answer on each.
 Every fight has **one panel**, and it opens by itself.
 
 - **The field.** The panel is the same size from the moment it opens. Each side shows its name and what it is made of (*40 army - 70 militia*), a big number of how many are still standing, and a bar: standing in the side's colour, wounded in amber, dead in dark red, with *N dead - M wounded* under it. A round's losses flash beside the number as they land, and *line broke* appears when a side gives way. In the middle is the round.
-- **The replay.** The battle plays round by round, 2.4 seconds a round. A line under the field says what happened. Below it are restart, play or pause and skip, a timeline you can drag (it marks R1, R2 and so on), and the speeds **1x**, **2x**, **4x** and **Max** (one round at a time, as fast as it can); the speed you pick is remembered. Click the field to skip to the end. Then the verdict appears over the field: *<Camp> has fallen*, *<Camp> held*, *Beaten in the open* or *You won the field*, with a line on who faced whom and what each side lost: *Yours: 7 dead, 1 wounded - Theirs: 4 dead, 1 wounded*. Dead and wounded are always counted apart, and your dead include the camp's people who were not fighting. If your camp's morale moved, a line under the controls says so. The event dock's battle rows say the same numbers.
+- **The replay.** The battle plays round by round, 2.4 seconds a round. A line under the field says what happened. Below it are restart, play or pause and skip, a timeline you can drag (it marks R1, R2 and so on), and the speeds **1x**, **2x**, **4x** and **Max** (one round at a time, as fast as it can); the speed you pick is remembered. Click the field to skip to the end. Then the verdict appears over the field: *<Camp>'s defence broke* (they hold the camp and will raid, burn or take it), *You hold <Camp>* (yours to decide what to do with it), *<Camp> held*, *Beaten in the open* or *You won the field*, with a line on who faced whom and what each side lost: *Yours: 7 dead, 1 wounded - Theirs: 4 dead, 1 wounded*. Dead and wounded are always counted apart, and your dead include the camp's people who were not fighting. If your camp's morale moved, a line under the controls says so. The event dock's battle rows say the same numbers.
 - **While the fight goes on.** Only a fight that is not over shows its controls: a row for each group holding a position, with its bar, its orders (Hold, Regroup, Retreat), its front and the pursue mark. A fight that ended this turn shows none, because there is nothing left to order. A fight that lasts several turns replays that turn's rounds in the same panel each turn.
 - **Getting it back.** Close the panel and the fight stays in the turn orb as a row you can press to open it again, and the mark on the map opens it too, until the turn ends. Opening it again shows the verdict straight away. Fights that end together queue, one panel each.
 
@@ -85,6 +85,8 @@ A unit that takes a camp waits for your order:
 A unit given no order raids after a few turns.
 
 **An occupied camp.** While an enemy unit holds your camp, its band panel opens on a red **OCCUPIED** banner with a countdown to the turn the occupier must decide. The occupier's flag stands over the camp on the map, and the band's morale lists what the war cost it.
+
+**After the battle.** The turn the occupier's order is carried out, both sides get a second panel, *After the battle · <Camp>*. It says what happened (*Ashfell was raided*, *was burned*, *was taken by the Reed people*, or *They withdrew from Ashfell*; from the other side *You raided Ashfell* and so on) and lists what was taken, one row per good with its count: captives, food, weapons and materials, and for a burned camp what was burned. Hover a row for its sentence. Like a battle panel it waits as a turn-orb row if something else is showing, and stays in the orb for the rest of the turn once closed. The event dock keeps the same outcome as a row.
 
 ## Armies that meet on the way
 

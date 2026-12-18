@@ -164,23 +164,16 @@ person having a birthday is not, however consequential the bracket it moves them
 every transition below it. Either assertion alone passes on a table that has collapsed all five onto
 one rung, which is precisely the state both reports were complaining about.
 
-## A battle takes the dock onto the Battles channel alone, and gives it back
+## Battle rows ride the Battles channel and the dock does not change for them
 
 Five kinds ride the `battles` channel and replaced `predator_raid`: `battle_started`,
 `battle_group_broke` and `battle_ended` are Alert, `battle_round` and `militia_short` are Notable
 (`militia_short` wears the `hunt_danger` amber, the rest the threat crimson).
 
-`ingest_events` calls `begin_battle_focus()` when a row of kind `battle_started` is ingested, **except a
-pack's**: its detail carries the whole `species=` token (`HudEventVocab.DETAIL_KEY_SPECIES`, matched by
-`is_pack_battle_started`, a fragment match and never a substring; a unit battle's camp or field detail has
-none), and a fight with wild animals is held like the battle panel's never-asked rule, so the dock stays as it is. The dock
-expands, the floor goes to `HudEventVocab.BATTLE_FOCUS_DETAIL_LEVEL` (`routine`) and only
-`BATTLE_FOCUS_CHANNELS` stay on, so a round log reads without the world's rows between them. The
-player's own expanded state, floor and channel toggles are held in `_focus_saved`, and `_save_prefs`
-writes THOSE while the focus is active, so quitting mid-battle never persists the battle's view.
-`end_battle_focus()` restores them; the battle panel's close calls it, and `reset()` (every full
-frame) ends the focus too, since a rollback may carry no battle and the close is not guaranteed to
-arrive. A chip pressed during the focus changes the live view only.
+A battle starting only records its rows: `ingest_events` does not expand the dock, move the detail
+floor or touch the channel toggles, whatever the battle. The battle panel is the surface a fight is
+read on, so the dock stays as the player left it. (The dock once took itself onto the Battles channel
+alone for the length of a battle; that machinery is gone.)
 
 ## A kind the dock IGNORES is dropped at INGEST, in both inlets
 
@@ -1336,18 +1329,24 @@ does (#176), and `hud_event_vocab.RUNG_BY_KIND` rungs it `RUNG_NOTABLE` -- the w
 worth knowing, not a danger. The founding and prompt kinds left the sim with the stage's removal from the
 sedentarization meter, so neither has a rung or a fixture.
 
-## `camp_raided` / `camp_razed` / `camp_conquered` — the war news (#850)
+## `camp_raided` / `camp_razed` / `camp_conquered` / `camp_withdrawn` — the war news (#850, #1052)
 
-Each event is two rows, one per side, carrying `band= from= to= side=lost|gained captives=`. The
-dock composes the label itself (`EventDockPanel._camp_event_label`, tables in `HudEventVocab`):
-"We raided X and took N captives." / "<people> raided X ...", "X now answers to us." / "X was
-taken by <people>." The band is joined by `band=` (the roster's name, else the camp's name cut out of
-the sim's **unswapped** sentence, since the people swap rewrites the ` of Faction N` span the name is
-recovered from); the other people by `from=` / `to=` through `FactionNames`. A row missing its
-tokens keeps the sim's label. `captives` is in `DETAIL_KEY_HIDDEN` because the label states it.
+Each event is two rows, one per side, carrying `band= from= to= side=lost|gained captives= food= took=
+burned_food= burned=` (the last two on a raze only; a withdrawal carries none of the goods). The dock
+composes the label itself (`EventDockPanel._camp_event_label`, tables in `HudEventVocab`), in the SAME
+words as the after-the-battle panel's headline (`HudAftermathVocab`): lost side `X was raided` / `X was
+burned` / `X was taken by <people>` / `They withdrew from X`; gained side `You raided X` / `You burned X` /
+`X answers to you now` / `You withdrew from X`. The band is joined by `band=` through
+`HudEventVocab.camp_name_of` (the roster's name, else the camp's name cut out of the sim's **unswapped**
+sentence, since the people swap rewrites the ` of Faction N` span the name is recovered from), the one
+resolver the panel reads too; the other people by `to=` on a lost row through `FactionNames`. A row missing
+its tokens keeps the sim's label. The row's detail phrase is `HudAftermathVocab.summary`
+(`lost 40 food, 6 goods, 2 captives` / `carried off ...`, empty when nothing moved); the items are counted,
+not named, because the dock holds no item catalogue and the panel names each.
 
-Rungs are per KIND, so they cannot differ by side: raid and raze are Notable, conquest Alert, on
-both. They ride the World channel (the default).
+Rungs are per KIND, so they cannot differ by side: raid, raze and withdrawal are Notable, conquest Alert,
+on both. They ride the World channel (the default). The panel the same rows open is in
+`hud-modules.md` -> "After the battle".
 
 ## An army sighted is a decision (`army_sighted`)
 

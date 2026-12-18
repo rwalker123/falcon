@@ -564,6 +564,23 @@ fn retarget(
     ))
 }
 
+/// **Where a unit sets out from**, the one answer the launch and its food sizing share. A walking
+/// unit stands where `StationPlan::walk_position` puts it now (the hex its row publishes); a
+/// stationed unit stands at its station band's camp, not its home's. `None` for a unit at home
+/// (the home band's own tile). The party still belongs to its home band: it walks home to fold back.
+fn set_out_tile(world: &mut World, unit: &super::Unit) -> Option<Entity> {
+    if let Some(walk) = unit.station_walk {
+        let at = super::StationPlan::of_world(world).walk_position(&walk)?;
+        return world
+            .resource::<crate::resources::TileRegistry>()
+            .index(at.x, at.y);
+    }
+    unit.station
+        .and_then(|station| self::band_entity(world, station))
+        .and_then(|entity| world.get::<PopulationCohort>(entity))
+        .map(|station| station.current_tile)
+}
+
 /// **A unit is ready to leave**: at home, a Squad with soldiers now and a live band. Returns the
 /// band's entity and the soldiers it would send. Nothing is changed.
 pub(crate) fn check_launchable(
@@ -575,12 +592,6 @@ pub(crate) fn check_launchable(
         return Err(refused(
             kind(),
             format!("{verb}: that unit is already away."),
-        ));
-    }
-    if found.station_walk.is_some() {
-        return Err(refused(
-            kind(),
-            format!("{verb}: that unit is walking to its station."),
         ));
     }
     let heads = squad_soldiers(world, found.id);
@@ -626,13 +637,18 @@ pub(crate) fn launch_party(
     let expedition_cfg = world.resource::<ExpeditionConfigHandle>().get();
     let pack = pack_of(world, faction);
     let battle = world.resource::<CombatConfigHandle>().get();
-    // **A stationed unit sets out from where it stands**: its station band's camp, not its home's.
-    // The party still belongs to its home band: it walks home to fold back into it.
-    let station_tile = found
-        .station
-        .and_then(|station| self::band_entity(world, station))
-        .and_then(|entity| world.get::<PopulationCohort>(entity))
-        .map(|station| station.current_tile);
+    // **A march or attack order replaces a station walk**: the walk is cancelled (the unit keeps
+    // the station it set out from) and the party sets out from where the walk had got to.
+    let station_tile = set_out_tile(world, found);
+    if found.station_walk.is_some() {
+        if let Some(unit) = world
+            .resource_mut::<OrderOfBattle>()
+            .units
+            .get_mut(&found.id)
+        {
+            unit.station_walk = None;
+        }
+    }
     let (band_pos, cohort_template) = {
         let mut cohort = world
             .get::<PopulationCohort>(band_entity)

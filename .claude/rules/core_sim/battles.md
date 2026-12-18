@@ -331,7 +331,10 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   guard's tribe. Per Squad: already there is unchanged; picking the band it stood at before a walk cancels the walk; else a
   walk of `station_walk_turns` from that pre-walk band's camp begins. Refused for the root, a war party, a unit in no
   guard, a container with no Squad under it, an away unit or a container holding one ("that unit is away; recall it
-  first."), and a band that is not a member of the tribe. `unit_march` and `unit_attack` refuse a walking unit. A unit is
+  first."), and a band that is not a member of the tribe. A `unit_march` or `unit_attack` sent at a walking Squad replaces the walk
+  (the newer order wins, as a retarget replaces a march target): `launch_party` cancels it (`station_walk = None`, the unit keeps the
+  station it set out from) and the party sets out from `StationPlan::walk_position` now, the hex the row publishes, which the
+  food sizing measures from (`set_out_tile`). A unit is
   resolved among the commanding faction's own units, so another people's id reads as not yours. An away unit is
   refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request`.
   `unit_march`, `unit_recall`, `unit_attack` and `unit_victory` take a Squad or a war party ("War between peoples").
@@ -819,8 +822,16 @@ gone, or already of the unit's people, sends the unit home.
   re-parents its units on the sync. Grievance decays only while `discontent_fraction <= 0` (`grievance_decay`), so
   conquest unrest fades once the band is content.
 - **Withdraw.** Home, nothing taken.
-- **Feed.** `camp_raided` / `camp_razed` / `camp_conquered`, two rows each (`side=lost|gained`, tokens `band= from= to=
-  captives=`), the `band_changed_hands` shape.
+- **Feed.** `camp_raided` / `camp_razed` / `camp_conquered` / `camp_withdrawn` (`CampWithdrawn`, appended last, filed on
+  `Withdraw`, which used to file nothing), two rows each (`side=lost|gained`, tokens `band= from= to= captives=`), the
+  `band_changed_hands` shape, built by `push_camp_events`. A raid, raze or conquest row also carries what moved, the same
+  on both rows, whole numbers rounded down: `food=<n>` (the `take_food_mix` take), `took=<id>:<n>,...` (every kit item
+  and material batch carried off, summed per id, kit ids as `equipment.json`, material ids as `materials.json`; left
+  out when empty) and, on a raze only, `burned_food=<n>` and `burned=<id>:<n>,...` (the `raze_burn_share` destroyed:
+  the fodder under id `fodder`, then each material; left out when empty). A conquest and a withdraw carry no goods
+  tokens (`captives=0` on both). `raid()` returns the itemised take and `raze()` what it burned; the label sentence
+  stays as it was ("withdraws from" for the new kind) and the client composes its own. The sim's `sim_ai` reads no `camp_*` event (only the
+  `command failed` label suffix), so the AI is unchanged.
 
 Pinned by `tests/war.rs` (the refusals, the launch's debits, the box's soldiers unchanged beside an away Squad, a war party out and back, the walk after a moved
 camp, desertion on no food, the recall, a checkpoint mid-march, the decoded frame).

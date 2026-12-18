@@ -3230,3 +3230,85 @@ fn unit_attack_refuses_a_unit_with_every_soldier_wounded() {
     wound_warriors(&mut rig.app, rig.home, DRAFTED - 1);
     attack(&mut rig.app, rig.mine, rig.theirs).expect("a unit with one fit soldier is sent");
 }
+
+// --- A march or attack order replaces a station walk ---------------------------------------------
+
+/// Hexes east of the camp the guard's kin band is moved to, so a walk to it takes turns.
+const KIN_TILES: u32 = 8;
+/// Turns a station walk is left to run before the order replaces it.
+const WALK_TURNS_RUN: u32 = 2;
+
+/// The rig with its guard Squad mid-walk to the far kin band; returns the kin band, its pre-walk
+/// band and where the guard stands now.
+fn rig_mid_walk() -> (Rig, BandId, UVec2) {
+    let mut rig = rival_out();
+    let kin = {
+        let mut query = rig.app.world.query::<(&BandId, &PopulationCohort)>();
+        query
+            .iter(&rig.app.world)
+            .find(|(id, c)| c.faction == PLAYER && **id != rig.home_id && **id != rig.rival_id)
+            .map(|(id, _)| *id)
+            .expect("the guard's kin band")
+    };
+    let kin_entity = find_band(&mut rig.app, kin);
+    let camp = position_of(&rig.app, rig.home);
+    let far = east_of(&rig.app, camp, KIN_TILES);
+    put(&mut rig.app, kin_entity, far);
+    core_sim::army::orders::apply_unit_station(&mut rig.app.world, PLAYER, rig.mine.0, kin.0)
+        .expect("the guard sets out for its kin band");
+    for _ in 0..WALK_TURNS_RUN {
+        run_turn(&mut rig.app);
+    }
+    sight(&mut rig.app);
+    let walk = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&rig.mine)
+        .and_then(|u| u.station_walk)
+        .expect("the guard is still walking");
+    let at = core_sim::army::StationPlan::of_world(&mut rig.app.world)
+        .walk_position(&walk)
+        .expect("a walk position");
+    assert_ne!(at, camp, "the walk has left the camp");
+    assert_ne!(at, far, "the walk has not arrived");
+    (rig, kin, at)
+}
+
+fn assert_set_out_from_the_walk(rig: &mut Rig, at: UVec2) {
+    let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.mine].clone();
+    assert_eq!(unit.station_walk, None, "the order replaced the walk");
+    assert_eq!(
+        unit.station, None,
+        "the unit keeps the station it set out from"
+    );
+    let party = find_party(&mut rig.app.world, rig.mine).expect("the party set out");
+    assert_eq!(
+        position_of(&rig.app, party),
+        at,
+        "it sets out from where the walk had got to"
+    );
+}
+
+#[test]
+fn an_attack_order_replaces_a_station_walk_and_sets_out_from_the_walk_position() {
+    let (mut rig, _kin, at) = rig_mid_walk();
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the walking unit is sent at the army");
+    assert_set_out_from_the_walk(&mut rig, at);
+}
+
+#[test]
+fn a_march_order_replaces_a_station_walk_and_sets_out_from_the_walk_position() {
+    let (mut rig, _kin, at) = rig_mid_walk();
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the walking unit marches on the camp");
+    assert_set_out_from_the_walk(&mut rig, at);
+}

@@ -307,7 +307,7 @@ func _open_feed() -> void:
 			"battle=11 field=33,9 units=6"),
 	])
 	await h._settle()
-	h._assert_hud("open feed: a unit battle_started begins the battle focus", dock.is_battle_focus_active())
+	h._assert_hud("open feed: a unit battle_started leaves the dock collapsed", not dock.is_expanded())
 	for event in dock._events:
 		var label: String = dock._row_label(event)
 		h._assert_hud("open feed: '%s' keeps the sim's label and never says camp 0" % label,
@@ -315,10 +315,9 @@ func _open_feed() -> void:
 	var phrase := EventDockPanel.detail_phrase("battle=11 field=33,9 units=5,900")
 	h._assert_hud("open feed: the detail words the hex and hides the unit ids (got '%s')" % phrase,
 		phrase.find("In the open (33, 9)") != -1 and phrase.find("900") == -1)
-	dock.end_battle_focus()
 	dock.ingest_events([_news_row(7103, "battle_started", "Grey wolves attack the camp",
 		"band=1 battle=12 army=8.000 militia=4.000 pack=6.000 species=Grey Wolf Pack")])
-	h._assert_hud("open feed: a pack battle_started does not begin the battle focus", not dock.is_battle_focus_active())
+	h._assert_hud("open feed: a pack battle_started leaves the dock collapsed", not dock.is_expanded())
 	await h._save("open_battle_feed")
 	dock.queue_free()
 	await h._settle()
@@ -421,12 +420,12 @@ func _war_news() -> void:
 	for event in dock._events:
 		by_seq[int(event.get("seq", 0))] = event
 	var expected := {
-		7001: "We raided Cinderford and took 2 captives.",
-		7002: "%s raided %s and took 1 captive." % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
-		7003: "We razed Cinderford.",
-		7004: "%s razed %s and took 3 captives." % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
-		7005: "Cinderford now answers to us.",
-		7006: "%s was taken by %s." % [PLAYER_BAND_NAME, RIVAL_PEOPLE],
+		7001: "You raided Cinderford",
+		7002: "%s was raided" % PLAYER_BAND_NAME,
+		7003: "You burned Cinderford",
+		7004: "%s was burned" % PLAYER_BAND_NAME,
+		7005: "Cinderford answers to you now",
+		7006: "%s was taken by %s" % [PLAYER_BAND_NAME, RIVAL_PEOPLE],
 	}
 	for seq in expected:
 		var event: Dictionary = by_seq.get(seq, {})
