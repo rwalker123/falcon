@@ -125,6 +125,7 @@ Requests are generated, never typed in one by one:
 | A chief's keep-on-hand order | the target itself (stone, wood, food, fodder today) |
 | A unit's Requested equipment and turns of food | the unit's targets (`army/requested.rs` already computes them) |
 | A bench order or a build's material pile | an input request at the holder doing the work |
+| Workers going without the gear their job needs (today's craft-suggestion shortfall lines: pools, site crews, take rows, builds) | the holder's equipment request, **people going without** counted per line (§3.5); what no stock fills becomes a make order (§6.2) |
 | A store or depot the player places | its own targets ("keep 2,000 grain here") |
 | Tax in kind and aid (#853) | the nation's own requests (aid, national works, a step toward its reserve), allowed to draw a member down to its *keep at least*, under the ceiling (§6.8) |
 | A trade agreement | a standing request at the interface holder (§7) |
@@ -182,6 +183,14 @@ reach (§3.6).
 When there is not enough, the network needs a rule. **Decision: priority is set by command and
 broken by need and distance**, in this order:
 
+**Every request carries the same tags**, which is what the order below reads: who asked (band,
+unit, store, nation, interface), its class (§3.3), **what it is for** (survival, work gear, army
+gear, build, reserve, trade, …), **how many people go without** it, its turns until it runs out,
+and the travel turns to each source. *People going without* is the one measure of need that
+compares across purposes: a worker without a hoe, a soldier without a spear and a family without
+grain each count as one. A request that leaves no one without (a store topping up its *keep at
+least*) counts zero and is ordered by urgency and closeness.
+
 1. **Survival first, always.** Food for a holder that would starve within
    `logistics.starving_turns` is served before anything else. No store is ever filled while its
    own people go hungry. This is a floor, not a setting. **It is measured at the ration the holder
@@ -191,10 +200,26 @@ broken by need and distance**, in this order:
    defaults below are recommended; open in #1093*). It is set by the commander of
    the asker, inherited the way unit orders are: the nearest level above that has set one. A unit's
    default comes from its posture (Attacking and Regrouping above Holding above Resting); a
-   band's from the existing `SourcePriority`; a store's from its owner.
-3. **Urgency**: fewest turns until it runs out goes first.
-4. **Closeness**: a request is filled from the closest source first (the existing staffing rule,
+   band's from the existing `SourcePriority`; a store's from its owner. **Beneath all of them, the
+   footing (below) gives each purpose its default tier.**
+3. **People going without**: most first. This is today's craft-suggestion score (*workers going
+   without*, `craft_suggestions.rs`), widened to every purpose.
+4. **Urgency**: fewest turns until it runs out goes first.
+5. **Closeness**: a request is filled from the closest source first (the existing staffing rule,
    *closest site filled first*), measured in travel turns, not tiles.
+
+**Decision: the ladder is fixed; what grows is the vocabulary it reads.** A people's priorities
+change over the game by adding **purposes** and **footings**, both config rows, never by reordering
+the ladder. That keeps every outcome explainable in one line ("High · war footing · 12 soldiers
+without spears"), for the player and for whoever debugs it.
+
+**Footings** set the default tier per purpose for a whole branch of the chain. In peace, work gear
+is High and army gear Normal. On war footing, army gear rises and work gear falls, so the network
+and every bench (§6.2) serve the army first without anyone re-ranking a request by hand. A footing
+is set by command and inherited down like every other order; the player and the AI use the same
+lever (the AI orchestrator's war stance is its trigger). Later footings (famine relief, siege,
+rebuilding) are new rows. **Which footings exist, who switches them, what switching costs, and how
+posture and `SourcePriority` combine with the footing's default are open in #1104.**
 
 **Who decides is the lowest commander over both askers.** Two bands of one tribe competing for
 the same grain are settled by the tribe's priorities; a band against a unit of the national army
@@ -203,8 +228,9 @@ flow down as defaults, pinned where set lower, with every number saying where it
 ("High · set by the Nation"), exactly as the levy and guard settings work (`docs/plan_battles.md`
 → "Governments raise soldiers").
 
-**Decision: the player's one strategic lever is a priority order per class at each level they
-command**, Auto by default. Auto is the defaults above. Setting it is the WWII choice between
+**Decision: the player's strategic levers are the footing and a priority order per class at each
+level they command**, Auto by default. Auto is the defaults above. The footing moves everything
+at once (the people goes to war); the priority order backs one asker over another inside it. Setting it is the WWII choice between
 Patton and Montgomery: the theatre had fuel for one thrust, and the commander decided which. The
 AI uses the same lever.
 
@@ -590,6 +616,33 @@ and building still draw from the holder's own stock, and the network keeps that 
 workshop that is short of iron asks; one with surplus tools offers. Scarcity between a holder's
 own jobs is still settled by the existing `settle_scarce_store` priority split.
 
+**A bench is also a supplier: a request no stock fills becomes a make order.** Goods flow both
+ways through a workshop, inputs in and products out, and the network drives both. An equipment
+request that climbs the chain (§3.4) and finds no spare stock anywhere in a level's branch is
+answered at that level by a **make order** at a bench in the branch with room, closest first, in
+the §3.5 order. Every bench reads the same order, so a change of footing changes what the benches
+make.
+
+What today's crafting has becomes the band-scale case of this, nothing replaced
+(`docs/plan_crafting_and_materials.md` §7):
+
+- **Craft suggestions are the requests that reached this bench.** Today they are its own band's
+  shortfall lines, ranked by workers going without and netted against the queue. On the network
+  they are every request the chain sent here, in §3.5 order, netted against the inventory position
+  (on the way and already promised as well as queued). At turn 1, one band with one bench, the list
+  is what it is today.
+- **Auto-craft fills the requests that reached the bench.** At city scale (#866's crafters) that is
+  the only way a bench runs. **The player's own orders are never gated on a request**: hand-queued
+  work stays.
+- **Forecast wear is foresight** (§3.9): asking ahead for gear that will wear out is the holder's
+  target over its lead time, read through the expertise seam, not a separate crafting rule.
+- **Bench-tool suggestions stay local.** A bench improving its own tools is the holder's own
+  investment, not anyone's request.
+- **The army's weapon line stops being a band's row.** Today `army_weapon_line`
+  (`craft_suggestions.rs`) puts the warriors' clubs on their home band's list because a unit
+  cannot ask. Once units are holders (L4) the unit asks, and its request reaches a bench like any
+  other. A detached party is likewise resupplied once it is a holder.
+
 ### 6.3 The military
 
 - **A unit is a holder.** Its targets are its Requested equipment (`army/requested.rs`) and its
@@ -766,8 +819,8 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 
 - **No new chores.** Every target and priority starts on Auto. A player who never opens the
   logistics view still has a people that feeds itself, fills its stores and supplies its units.
-- **The levers are strategic**: a priority order per class at each level they command, reserves,
-  where to build stores and depots, which routes to improve, and push orders ("this band's surplus
+- **The levers are strategic**: the footing (peace or war), a priority order per class at each
+  level they command, reserves, where to build stores and depots, which routes to improve, and push orders ("this band's surplus
   goes to the granary").
 - **A map view of the network** (agreed in #955): holders, lanes by load against capacity, goods
   moving, cut lanes and holders short of supply.
@@ -785,8 +838,9 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
 5. **The chain of command decides who gives; the land decides how it travels.**
 6. **Requests go up the chain until filled**, summed at each level.
 7. **Priority**: survival floor, then the asker's priority (set by command and inherited; the
-   words are open in #1093), then urgency, then closeness. **The lowest commander over both askers
-   decides.**
+   words are open in #1093), then people going without, then urgency, then closeness. **The lowest
+   commander over both askers decides.** The ladder is fixed; **purposes and footings** are config
+   rows a people adds over the game, and a footing sets each purpose's default tier (#1104).
 8. **Reserves** release only on order or for the survival floor.
 9. **Local delivery is same-turn but costs lift** (how far it reaches is open in #1094); **beyond reach, goods travel in lanes**
    (pipelines with a bucket per turn of travel).
@@ -818,6 +872,9 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
     separate tallying lesson. **Goods shed on a move teach storage as rot does**; the goods branch
     starts at the storehouse; a store left behind is a cache. New lessons: pack animals,
     provisioning, relay posts.
+23. **A bench is a supplier as well as an asker**: an equipment request no stock fills becomes a
+    make order at the closest bench with room. Craft suggestions become the requests that reached
+    the bench, and auto-craft fills them (§6.2).
 
 ## 11. Slices for implementation
 
@@ -833,7 +890,7 @@ them.
 | L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
 | L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
-| L5 | #1079 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
+| L5 | #1079 | **Production on the network**: bench and build inputs ask the network, and an equipment request no stock fills becomes a make order; craft suggestions and auto-craft read the requests that reached the bench (§6.2). Lands before L4 needs it, so units ask for their weapons instead of `army_weapon_line` | L1 | L2–L4 |
 | L6 | #1060 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
 | L7 | #1080 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
 | L8 | #1081 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
@@ -858,6 +915,7 @@ Each is its own issue, with a recommendation, and blocks the slice that needs it
 | How much a holder keeps before it asks, and before it offers | #1091 | #1075 (L1) |
 | Who settles between a people's bands before any chief or tribe | #1092 | #1075 (L1) |
 | The priority words | #1093 | #1075 (L1), #1099 (L14) |
+| Footings: which exist, who switches them, what switching costs | #1104 | #1093, #1099 (L14) |
 | How far goods land the same turn | #1094 | #1076 (L2) |
 | Foraging: how much a unit takes and what it costs | #1095 | #1078 (L4) |
 | How visible a lane is | #1096 | #1083 (L10) |
@@ -871,7 +929,7 @@ Each is its own issue, with a recommendation, and blocks the slice that needs it
 | §3.2 requests, offers, push | #1075, #1099 (push orders), #853 (tax) |
 | §3.3 supply classes | #1075 (the table), #1084 (fuel, ammunition) |
 | §3.4 the chain | #1075 |
-| §3.5 priority, reserves | #1075, #1099, #1093 |
+| §3.5 priority, request tags, footings, reserves | #1075, #1099, #1093, #1104 |
 | §3.6 lanes, route capacity | #1076; movement contract #1060 (#660, #282, #1059, #601, #756, #217, #599) |
 | §3.7 carriers | #1074 (porters, one model), #1076 (Haul job), #1084 (later carriers), #866 (traders) |
 | §3.8 word, media, reach | #1080 |
@@ -881,7 +939,7 @@ Each is its own issue, with a recommendation, and blocks the slice that needs it
 | §4 eras | #1084 |
 | §5 storage | #1077, #1084 (silo, warehouse, dumps) |
 | §6.1 bands | #1075 |
-| §6.2 production | #1079 |
+| §6.2 production, the bench as supplier | #1079 (make orders, suggestions, auto-craft), #1080 (forecast as foresight), #1078 (the army's weapon line) |
 | §6.3 military | #1078, #1095 |
 | §6.4 trade | #1082, #1098 |
 | §6.5 people | #1081, #957, #1055 |
