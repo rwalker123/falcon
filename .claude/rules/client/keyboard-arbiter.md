@@ -57,8 +57,8 @@ returning who should receive Escape: someone hit this exact problem and solved i
 ## The registry — every gameplay key in ONE table
 
 `KeyboardArbiter.REGISTRY` is one row per gameplay key: its `id`, its **class**, how it is read
-(`kind`), its keycode, and the `site` that consumes it. Eighteen rows in four classes —
-`CLASS_MAP_MOTION` (W/A/S/D, Q·E), `CLASS_MAP_VIEW` (C fit, H grid, T textures), `CLASS_PANEL_TOGGLE`
+(`kind`), its keycode, and the `site` that consumes it. Nineteen rows in four classes —
+`CLASS_MAP_MOTION` (W/A/S/D, Q·E), `CLASS_MAP_VIEW` (C fit, H grid, T textures, O ocean motion), `CLASS_PANEL_TOGGLE`
 (I V R F B, the backquote Workbench and the debug-only F1 playtest report), `CLASS_ESCAPE`.
 
 **It is the roster a test can walk, and that is its whole point.** Nothing could enumerate the

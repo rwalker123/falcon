@@ -74,7 +74,7 @@ at scale 2 to prove it). The chat panel is `MOUSE_BEHAVIOR_DISABLED` for the run
 Stop (and Esc) live on their own control. A `control` is an absolute node path or the `A > B > C` chain a
 stroke address prints (`PlaytestControlLookup`, shared by both directions). A run stops at the first
 `not_found`; afterwards it writes `NNN-run.json`, `NNN-run-end.png` (not under a headless renderer),
-`NNN-ui.json` per `describe_ui`, and an automatic `MMM-ray.md` outcome message that wakes the session.
+`NNN-ui.json` for the first `describe_ui` (`NNN-ui-2.json`, `-3`, … for later ones), and an automatic `MMM-ray.md` outcome message that wakes the session.
 
 ## Verify
 

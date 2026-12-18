@@ -30,6 +30,9 @@ SEQ_WIDTH=3
 
 root="$(git -C "${CLAUDE_PROJECT_DIR:-$PWD}" rev-parse --show-toplevel 2>/dev/null || true)"
 if [[ -z "$root" ]]; then
+  # `announce` runs from the UserPromptSubmit hook, where exit 2 BLOCKS the prompt: an optional notice
+  # must never stop Ray typing, so it stays silent and succeeds.
+  [[ "${1:-}" == "announce" ]] && exit 0
   echo "playtest_inbox: not inside a git checkout" >&2
   exit 2
 fi
@@ -56,11 +59,15 @@ waiting() {
   return 0
 }
 
+# 1 + the highest NNN of ANY file in the thread -- attachments and *.tmp included, the same rule as the
+# client's PlaytestThread.next_seq. Counting only committed .md files would reuse the number of a
+# capture the game is still writing (its PNGs land before its .md), and two messages would share it.
 next_seq() {
-  local newest
-  newest="$(newest_message "$1")"
+  local highest
+  highest="$(find "$1" -maxdepth 1 -type f -name '[0-9][0-9][0-9]-*' -print 2>/dev/null \
+    | sed 's#.*/##' | sort | tail -n 1)"
   local last=0
-  [[ -n "$newest" ]] && last=$((10#${newest%%-*}))
+  [[ -n "$highest" ]] && last=$((10#${highest%%-*}))
   printf "%0${SEQ_WIDTH}d" $((last + 1))
 }
 
@@ -85,7 +92,8 @@ case "${1:-}" in
       echo "=== $(basename "$msg" .md)"
       cat "$msg"; echo
       for extra in "$thread/$seq"-marked.png "$thread/$seq"-clean.png "$thread/$seq"-facts.json \
-        "$thread/$seq"-claude-steps.json "$thread/$seq"-run.json "$thread/$seq"-run-end.png "$thread/$seq"-ui.json; do
+        "$thread/$seq"-claude-steps.json "$thread/$seq"-run.json "$thread/$seq"-run-end.png \
+        "$thread/$seq"-ui.json "$thread/$seq"-ui-[0-9]*.json; do
         if [[ -e "$extra" ]]; then echo "[attached: $extra]"; fi
       done
     done

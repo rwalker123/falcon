@@ -75,7 +75,8 @@ happen.
 The verbs are `click`, `click_hex`, `double_click_hex`, `key`, `type`, `center_hex`, `wait`,
 `wait_turn` and `describe_ui`. A `control` is an absolute node path, or an `A > B > C` chain, the
 same forms a stroke address prints. **When you are not sure of a path, run a one-step
-`describe_ui` script first.** It writes `NNN-ui.json`, the visible control tree. Every step needs a
+`describe_ui` script first.** It writes `NNN-ui.json`, the visible control tree; a second
+`describe_ui` in the same script writes `NNN-ui-2.json`, a third `NNN-ui-3.json`, and so on. Every step needs a
 `label` naming what it does.
 
 A run ends with an automatic message in the thread, plus `NNN-run.json` (the status of each step)
