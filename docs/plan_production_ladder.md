@@ -57,7 +57,7 @@ rate = Σ crafters ( speed of what they work with ) × workshop_bonus × progres
 
 - **Materials:** hide, fibre, bone, wood, stone, hurdles, and the three cash-crop materials (grape,
   tea, tobacco). Each declares quality axes rather than one score, so there is no best hide.
-- **Recipes:** 26. Every one but `hurdles` turns raw materials straight into finished gear.
+- **Recipes:** 25. Every one but `hurdles` turns raw materials straight into finished gear.
   Hurdles are the only material a recipe makes.
 - **Bench tools:** loom (fibre), tanning frame (hide), bone awl (bone), billet (stone). Each makes
   crafters about four times faster than bare hands and lifts the quality ceiling.
@@ -115,12 +115,15 @@ output's:
   leather; a hare pelt still makes soft, weak leather. There is still no best leather.
 - **The made batch is an ordinary batch.** It merges by band, pools by rating and is spent worst
   first, with no new store code.
-- Today a material output carries no grade (`crafting.md`: "A MATERIAL OUTPUT CARRIES NO
-  GRADE"), which is why hurdles have none. This rule gives a made material a reading, and hurdles
-  can take one too.
-- **Every output axis names its source.** A recipe that leaves an output axis unmapped is
-  refused at load, never defaulted: a defaulted axis is a silently wrong reading, the same reason
-  a source must name exactly the axes its material declares.
+- **Today a material output states a fixed reading.** `hurdles` writes its axes as literals
+  (`stoutness 0.6`, `span 0.6`); it has no *grade* (`crafting.md`: "A MATERIAL OUTPUT CARRIES NO
+  GRADE"), but it does have a reading. D1 adds the second form, a reading **copied from an input
+  axis**, and keeps the first.
+- **Every output axis is either copied or fixed.** A recipe names, per output axis, an input axis
+  to copy from (`"hide.toughness"`) or a literal number. An axis with neither is refused at load,
+  never defaulted: a defaulted axis is a silently wrong reading, the same reason a source must name
+  exactly the axes its material declares. Hurdles keep their fixed readings, and nothing reads them
+  yet.
 - **Nothing in the chain improves a material.** A better tool or workshop only raises the cap;
   poor hide makes poor leather at the finest tannery. Garbage in, garbage out.
 
