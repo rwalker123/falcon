@@ -1109,6 +1109,127 @@
           "hint": "Practice a people needs to learn Messengers. Low: learned almost at once. High: a long wait."
         }
       ]
+    },
+    {
+      "kind": "control",
+      "label": "Control",
+      "env_var": "CONTROL_CONFIG_PATH",
+      "params": [
+        {
+          "pointer": "/weights/presence",
+          "label": "Presence weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "How much a hex's control comes from a band standing near it: strongest on the camp, thinning with distance."
+        },
+        {
+          "pointer": "/weights/reach",
+          "label": "Ancestors weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "hint": "How much of control is land within a band's ancestors' reach, the violet outline."
+        },
+        {
+          "pointer": "/weights/use",
+          "label": "Use weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "hint": "How much of control is hexes a people works or has built on: foraged and hunted ground, improvements, kept roads."
+        },
+        {
+          "pointer": "/weights/force",
+          "label": "Force weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "hint": "How much of control a unit stationed at a camp adds on the camp's hex and, in part, its neighbours."
+        },
+        {
+          "pointer": "/weights/watch",
+          "label": "Watching weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.1,
+          "hint": "How much of control is one hex around where a people stands."
+        },
+        {
+          "pointer": "/presence/base_radius",
+          "label": "Camp radius",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.5,
+          "default": 2.0,
+          "unit": "hexes",
+          "hint": "How far a band's presence reaches before its people are counted."
+        },
+        {
+          "pointer": "/presence/radius_per_person",
+          "label": "Radius per person",
+          "type": "float",
+          "min": 0,
+          "max": 0.2,
+          "step": 0.005,
+          "default": 0.04,
+          "unit": "hexes",
+          "hint": "Hexes of reach each person in a band adds, so a city radiates further than a camp."
+        },
+        {
+          "pointer": "/presence/max_radius",
+          "label": "Widest presence",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "default": 10.0,
+          "unit": "hexes",
+          "hint": "The furthest any band's presence reaches, however large."
+        },
+        {
+          "pointer": "/heritage/near_home_gain",
+          "label": "Heritage gain",
+          "type": "float",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "How much a fully rooted people's presence is strengthened near its camps."
+        },
+        {
+          "pointer": "/influence/radius_bonus",
+          "label": "Influence reach",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.5,
+          "default": 3.0,
+          "unit": "hexes",
+          "hint": "Hexes of presence a full-strength Influence adds to every band."
+        },
+        {
+          "pointer": "/force/neighbor_share",
+          "label": "Unit neighbour share",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "The share of a stationed unit's hold the six hexes beside its camp take."
+        }
+      ]
     }
   ]
 }

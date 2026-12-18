@@ -3656,11 +3656,7 @@ pub fn capture_snapshot(
                     let belief_reach: Vec<UVec2> = cohort
                         .belief_anchor
                         .map(|anchor| {
-                            walk.region_around(
-                                &roads,
-                                crate::routes::Walker::new(cohort.faction, treaties_in_force),
-                                anchor,
-                            )
+                            walk.belief_region(&roads, cohort.faction, treaties_in_force, anchor)
                         })
                         .unwrap_or_default();
                     // The relayed REGION is "where could this band walk NOW and be tied in", so it
