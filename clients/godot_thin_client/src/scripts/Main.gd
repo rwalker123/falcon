@@ -454,8 +454,6 @@ func _ready() -> void:
             hud.connect("battle_order_requested", Callable(self, "_on_hud_battle_order"))
         if hud.has_signal("unit_order_requested") and not hud.is_connected("unit_order_requested", Callable(self, "_on_hud_unit_order")):
             hud.connect("unit_order_requested", Callable(self, "_on_hud_unit_order"))
-        if hud.has_signal("battle_panel_closed") and not hud.is_connected("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed")):
-            hud.connect("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed"))
         if hud.has_signal("camp_story_map_changed") and not hud.is_connected("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed")):
             hud.connect("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed"))
         if hud.has_signal("muster_map_changed") and not hud.is_connected("muster_map_changed", Callable(self, "_on_hud_muster_map_changed")):
@@ -3413,11 +3411,6 @@ func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
 func _on_hud_muster_map_changed(model: Dictionary) -> void:
     if map_view != null and map_view.has_method("set_muster_marks"):
         map_view.set_muster_marks(model)
-
-## The battle panel closed: the event dock gives the player's own settings back.
-func _on_hud_battle_panel_closed() -> void:
-    if event_dock != null and event_dock.has_method("end_battle_focus"):
-        event_dock.call("end_battle_focus")
 
 ## Send one of the diplomacy commands (answer a dealing, propose a trade, the gift toggle). No
 ## optimistic write: the pending item leaves the next `dealings` section the server sends.

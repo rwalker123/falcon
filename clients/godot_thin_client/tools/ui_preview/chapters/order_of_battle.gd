@@ -65,6 +65,11 @@ func _drop_tab() -> void:
 func _figure(root: Node, key: String) -> String:
 	return _text_of(root, HudArmyVocab.FIGURE_VALUE_NODE_FORMAT % key)
 
+## The tooltip of a chart box's soldier fill bar.
+func _fill_tip(view: Node, unit_id: int) -> String:
+	var bar := view.find_child("Unit_%d" % unit_id, true, false).find_child(HudArmyVocab.FILL_BAR_NAME, true, false) as Control
+	return bar.tooltip_text if bar != null else ""
+
 func _tribe_ten(oob) -> void:
 	h._hud.update_army([])
 	await h._settle()
@@ -125,14 +130,14 @@ func _soldiers_want(oob) -> void:
 		_text_of(view, "SoldiersCount") == "10 of 28" and _text_of_caption(view) == "soldiers")
 	h._assert_hud("oob soldiers: the levy line is shown under it",
 		_text_of(view, "LevyNote") == "More come from the bands each turn, as the levy allows.")
-	h._assert_hud("oob soldiers: the box says '10 of 28 soldiers' too",
-		_text_of(view.find_child("Unit_%d" % ArmyFx.HOME, true, false), "Warriors") == "10 of 28 soldiers")
+	h._assert_hud("oob soldiers: the box's fill bar says '10 of 28 soldiers.' in its tooltip",
+		_fill_tip(view, ArmyFx.HOME).begins_with("10 of 28 soldiers."))
 	await h._save("oob_soldiers_short")
 	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
 	await h._settle()
 	h._assert_hud("oob soldiers: pressing + shows the new want at once ('10 of 29')",
 		_text_of(view, "SoldiersCount") == "10 of 29"
-		and _text_of(view.find_child("Unit_%d" % ArmyFx.HOME, true, false), "Warriors") == "10 of 29 soldiers")
+		and _fill_tip(view, ArmyFx.HOME).begins_with("10 of 29 soldiers."))
 	units = ArmyFx.two_level()
 	for unit in units:
 		if int(unit["id"]) == ArmyFx.HOME:

@@ -157,6 +157,8 @@ static func refusal_of(units: Array, id: int, ctx: Dictionary) -> String:
 	if ctx.is_empty() or not pickable_leaves(units, id, ctx).is_empty():
 		return ""
 	if String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK:
+		if SoldierFillBar.is_all_wounded(ArmyTree.index(units).get(id, {})):
+			return HudArmyVocab.SEND_ALL_WOUNDED_TIP
 		return HudArmyVocab.SEND_CANNOT_ATTACK_TIP
 	if bool(badge_of(units, id, ctx).get("show", false)):
 		return HudArmyVocab.SEND_STANDS_TIP

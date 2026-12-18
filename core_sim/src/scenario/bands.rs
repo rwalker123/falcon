@@ -116,6 +116,11 @@ pub struct BandEntry {
     /// the Squad empty, as a new tribe opens.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub soldiers: Option<u32>,
+    /// Soldiers of the band wounded at load (#1052), so a playtest opens with a unit that cannot
+    /// fight: `count` of its Warrior row are wounded for `turns` turns
+    /// ([`apply_wounded_soldiers`]). Absent wounds nobody.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wounded_soldiers: Option<WoundedSoldiers>,
     /// Absent leaves the band's bench auto-craft off, `true` switches it
     /// on after the outfit, as the server's `set_auto_craft` does.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -750,6 +755,66 @@ pub(super) fn apply_militia(world: &mut World, setup: &ScenarioSetup) {
     }
 }
 
+/// The `wounded_soldiers` key: how many of a band's soldiers are wounded at load, and for how many
+/// turns. Both are required inside the key.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WoundedSoldiers {
+    pub count: u32,
+    pub turns: u32,
+}
+
+/// **The `wounded_soldiers` setter** (#1052): after the soldiers are dealt, `count` of the band's
+/// Warrior-row soldiers are wounded for `turns` turns through the game's own wound seam
+/// (`PopulationCohort::apply_wounded`, every one of them a warrior). Refused when `count` or
+/// `turns` is 0, or `count` is more than the soldiers the band stands.
+pub(super) fn apply_wounded_soldiers(
+    world: &mut World,
+    setup: &ScenarioSetup,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    for faction_setup in &setup.factions {
+        for (j, entry) in faction_setup.bands.iter().enumerate() {
+            let Some(wounded) = entry.wounded_soldiers else {
+                continue;
+            };
+            let Some(band) = setup.spawned.get(&entry.id).copied() else {
+                continue;
+            };
+            let path = format!(
+                "factions[{}].bands[{j}].wounded_soldiers",
+                faction_setup.file_index
+            );
+            if wounded.turns == 0 || wounded.count == 0 {
+                refusals.push(ScenarioRefusal::new(
+                    path,
+                    "`count` and `turns` must both be at least 1: a band with no wounded leaves the key out",
+                ));
+                continue;
+            }
+            let mut query = world.query::<(&BandId, &LaborAllocation, &mut PopulationCohort)>();
+            for (id, allocation, mut cohort) in query.iter_mut(world) {
+                if *id != band {
+                    continue;
+                }
+                let soldiers = allocation.workers_on(&crate::components::LaborTarget::Warrior);
+                if wounded.count > soldiers {
+                    refusals.push(ScenarioRefusal::new(
+                        path.clone(),
+                        format!(
+                            "{} soldiers cannot be wounded: the band stands only {soldiers}",
+                            wounded.count
+                        ),
+                    ));
+                    continue;
+                }
+                let people = crate::scalar::Scalar::from_u32(wounded.count);
+                cohort.apply_wounded(people, people, wounded.turns);
+            }
+        }
+    }
+}
+
 /// **The `army_sizes_learned` setter** (#968): the faction's army has fought `n` x
 /// `army.battles_per_size` battles, each counted through the game's own
 /// `OrderOfBattle::register_battle` (so the learned size is capped at the top of the ladder as in
@@ -1104,6 +1169,7 @@ fn export_band(
         leader,
         militia,
         soldiers: None,
+        wounded_soldiers: None,
         stock,
     })
 }

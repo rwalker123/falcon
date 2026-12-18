@@ -272,13 +272,16 @@ const REPLAY_LOG_THEY_BREAK := "Theirs breaks."
 const REPLAY_LOG_PACK_FLEE_FORMAT := "The %s flee."
 const REPLAY_LOG_PACK_FLEES_FORMAT := "The %s flees."
 
-const VERDICT_FALLEN := "%s HAS FALLEN"
+## A camp battle's `camp_taken` is not the camp's end: the victor's order (raid, raze, conquer, withdraw) decides that a turn or two later.
+const VERDICT_FALLEN := "%s'S DEFENCE BROKE"
+const WHY_DEFENCE_BROKE := " They hold the camp and will raid, burn or take it."
 const VERDICT_HELD := "%s HELD"
 ## A pack that breaks the camp's line takes nothing (its one success action is `sniff_and_leave`): the line broke, the camp stands.
 const VERDICT_PACK_BROKE_LINE := "YOUR LINE BROKE"
 const WHY_PACK_TOOK_NOTHING_FORMAT := " The %s took nothing and left."
 const WHY_PACK_TOOK_NOTHING := " They took nothing and left."
-const VERDICT_TOOK := "YOU TOOK %s"
+const VERDICT_TOOK := "YOU HOLD %s"
+const WHY_YOU_HOLD := " Choose what to do with it."
 const VERDICT_HELD_AGAINST := "%s HELD AGAINST YOU"
 const VERDICT_BEATEN := "BEATEN IN THE OPEN"
 const VERDICT_WON := "YOU WON THE FIELD"
@@ -404,7 +407,7 @@ const COST_PACK_FORMAT := "%s: %%s"
 const PEOPLE_SIDE_SUFFIX := ": %s"
 const ONLOOKER_TITLE_FORMAT := "Battle: %s and %s"
 const ONLOOKER_HELD := "%s HELD"
-const ONLOOKER_FELL := "%s HAS FALLEN"
+const ONLOOKER_FELL := "%s'S DEFENCE BROKE"
 ## A pack's `camp_taken` at someone else's camp: the line broke, nothing was taken.
 const ONLOOKER_PACK_BROKE_LINE := "%s'S LINE BROKE"
 const ONLOOKER_PREVAILED := "%s PREVAILED"
@@ -686,6 +689,8 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 			head = VERDICT_PACK_BROKE_LINE
 			ink = HudStyle.WARN
 			why += (WHY_PACK_TOOK_NOTHING_FORMAT % animals) if animals != "" else WHY_PACK_TOOK_NOTHING
+		if taken and not pack:
+			why += WHY_DEFENCE_BROKE
 		if militia == 0 and not held:
 			why += WHY_MILITIA_HOME_FORMAT % militia_set
 	else:
@@ -693,6 +698,8 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 		head = (VERDICT_TOOK if taken else VERDICT_HELD_AGAINST) % camp_name.to_upper()
 		ink = HudStyle.HEALTHY if taken else HudStyle.DANGER
 		why += they_broke if taken else WHY_YOU_BROKE
+		if taken:
+			why += WHY_YOU_HOLD
 	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY, false)) and camp_mine and not is_field \
 			and outcome != HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CAUGHT_UNREADY

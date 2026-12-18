@@ -9973,6 +9973,7 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::CampRaided => "Camp raided",
         CommandEventKind::CampRazed => "Camp razed",
         CommandEventKind::CampConquered => "Camp conquered",
+        CommandEventKind::CampWithdrawn => "Camp withdrawn",
         CommandEventKind::ArmySighted => "Army sighted",
         CommandEventKind::ArmyClosing => "Army closing",
         CommandEventKind::ArmyAtGates => "Army at the gates",

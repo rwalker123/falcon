@@ -13,6 +13,10 @@ const ID_LOADOUT := "loadout"
 ## question, `battle:<id>`, so battles that settle together queue one panel each.
 const ID_BATTLE := "battle"
 const BATTLE_SURFACE_FORMAT := "battle:%d"
+## The after-the-battle surfaces: `aftermath` names the KIND (the orb's way-back row carries it), and each camp outcome is its
+## own stage question, `aftermath:<id>`.
+const ID_AFTERMATH := "aftermath"
+const AFTERMATH_SURFACE_FORMAT := "aftermath:%d"
 const ID_OPENING := "opening"
 const ID_FORK := "fork"
 const ID_CAMP_WARNING := "camp_warning"
@@ -53,6 +57,8 @@ const TITLE_BATTLE_FORMAT := "Battle at %s"
 ## A pack of animals at a camp: "Grey wolves at Rushford".
 const TITLE_BATTLE_PACK_FORMAT := "%s at %s"
 const TITLE_BATTLE_FIELD := "Battle in the open"
+## An outcome's tab and orb row name the camp it was done to.
+const TITLE_AFTERMATH_FORMAT := "After the battle at %s"
 const TITLE_OPENING := "The opening"
 const TITLE_FORK := "A question at the fire"
 const TITLE_CAMP_WARNING := "An army approaches"
@@ -68,3 +74,6 @@ const REOPEN_LABEL := "Open ▸"
 
 static func battle_surface(battle_id: int) -> String:
 	return BATTLE_SURFACE_FORMAT % battle_id
+
+static func aftermath_surface(id: int) -> String:
+	return AFTERMATH_SURFACE_FORMAT % id

@@ -162,7 +162,7 @@ signal warrior_settings_requested(payload: Dictionary)
 ## One group's order in the battle at the camp (`battle_order <faction> <band> army|militia <order> [pursue=]`).
 ## Payload keys: { faction, band_id, group, order, pursue? }. RELAYED from `BattleController`.
 signal battle_order_requested(payload: Dictionary)
-## The battle panel closed (the player's close, or its battle is gone): `Main` ends the event dock's battle focus.
+## The battle panel closed (the player's close, or its battle is gone).
 signal battle_panel_closed
 ## The camp-under-attack story's map marks (reach rings, arrows, flags, battlefield marks): `Main` hands them to MapView.
 signal camp_story_map_changed(story: Dictionary)
@@ -513,6 +513,11 @@ var _crafting: CraftingPanelController = null
 # The BATTLES cluster (`docs/plan_battles.md`): the battle panel, a free-floating card on the floating
 # room, with the battles the server sent held by id.
 var _battles: BattleController = null
+# The AFTER-THE-BATTLE panel: what a camp's fate came to once the victory order was given (`camp_raided` ... events).
+var _aftermath: CampAftermathController = null
+# The orb's way-back rows of the two battle surfaces, merged into the one list the orb takes.
+var _battle_rows: Array = []
+var _aftermath_rows: Array = []
 # The CAMP-UNDER-ATTACK story (`docs/plan_battles.md`): the warning, the gates, the battle replay and the aftermath.
 var _camp_story: CampStoryController = null
 # The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
@@ -975,7 +980,14 @@ func _ready() -> void:
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
     # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
-    _battles.battle_rows_changed.connect(func(rows: Array) -> void: _turnorb.set_battle_rows(rows))
+    _battles.battle_rows_changed.connect(func(rows: Array) -> void:
+        _battle_rows = rows
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
+    _aftermath = CampAftermathController.new()
+    _aftermath.setup(self, _band_labor, _stage)
+    _aftermath.rows_changed.connect(func(rows: Array) -> void:
+        _aftermath_rows = rows
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, _stage, _army_view_layer)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
@@ -1029,6 +1041,8 @@ func _ready() -> void:
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
         if surface_id == HudStageVocab.ID_BATTLE:
             _battles.reopen(subject)
+        elif surface_id == HudStageVocab.ID_AFTERMATH:
+            _aftermath.reopen(subject)
         else:
             _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
@@ -1284,6 +1298,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     _turnorb.set_turn(turn)
     _camp_story.set_turn(turn)
     _battles.set_turn(turn)
+    _aftermath.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -1687,6 +1702,10 @@ func camp_story() -> CampStoryController:
 func battles() -> BattleController:
     return _battles
 
+## The after-the-battle cluster, for the harnesses' assertions.
+func aftermath() -> CampAftermathController:
+    return _aftermath
+
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army_learning(learning: Variant) -> void:
     if learning is Dictionary and not (learning as Dictionary).is_empty():
@@ -1784,6 +1803,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _crafting.set_equipment_config(config_json)
     # ...and the order of battle names its weapons off the same roster.
     _order_of_battle.set_item_display_names(_loadout.item_display_names())
+    _aftermath.set_item_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
@@ -2506,6 +2526,7 @@ func reset_world_state() -> void:
     _crafting.close()
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
+    _aftermath.reset_world_state()
     _camp_story.reset_world_state()
     _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
@@ -2885,6 +2906,7 @@ func _load_ui_balance_config() -> void:
 ## `commandEvents` ring, so a player opening the client mid-session sees recent history.
 func ingest_command_events(events_variant: Variant) -> void:
     _telling.ingest_events(events_variant)
+    _aftermath.ingest_events(events_variant)
     # The opening card reads the same beats — only tick 0's, once per world.
     _opening.ingest_command_events(events_variant)
     # **AND THE ATTENTION MODEL TAKES THE BUILD HAND-OFFS OFF THE SAME ARRAY**

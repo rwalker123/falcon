@@ -11,7 +11,7 @@ What comes after the city. *Not built:* leadership currently stops at the city. 
 - **One logistics network** for everything that moves: food, trade goods, materials, stores and army supplies. *Partly built:* camps in reach send goods to each other (see Logistics). (#955)
 - **Officials** fed from the nation's stores, and **money** in place of tax in kind (#856, #857)
 - **Highways and rail**, the top two kinds of road (#603)
-- **Borders**: set boundary stones on land you hold, and ask other peoples to recognise them. No one is ever stopped from entering; you tell a trespasser to leave, and act if they refuse (#1056)
+- **Borders**: a city claims the land it holds, and asks other peoples to recognise the claim. No one is ever stopped from entering; you tell a trespasser to leave, and act if they refuse (#1056)
 - **Corruption, policies and edicts**
 
 ## Founding and seasonal camps
@@ -21,6 +21,15 @@ Choose to begin as settled founders rather than a roaming band, and set up seaso
 ## Boats
 
 Rafts and boats to cross rivers and seas, and to fish the deep water. *Not built.*
+
+## Workshops, power and factories
+
+Crafting grows past the band's bench: workshops built for one craft, kilns and furnaces burning fuel, animal and water power driving machines, and factories making parts for other factories. *Not built:* crafting currently happens only at each band's bench. (#1108)
+
+- **Workshops** for one craft each, built on a hex and kept like a farm (#1116)
+- **Heat and fuel**: kilns and furnaces, charcoal, then pottery and metal (#1117)
+- **Power**: animal gins and water wheels driving machines (#1118)
+- **Factories** and **industry** (#1119, #1120)
 
 ## The ages beyond
 

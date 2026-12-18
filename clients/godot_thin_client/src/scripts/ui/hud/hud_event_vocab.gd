@@ -42,8 +42,7 @@ const DEFAULT_RUNG := RUNG_ROUTINE
 const CHANNEL_WORLD := "world"
 const CHANNEL_SYSTEM := "system"
 ## A battle at the player's camp: its start, each round, a side breaking, its end, and the militia
-## failing to muster. Its own channel so a battle's round log can be read alone
-## (`BATTLE_FOCUS_CHANNELS`) without the world's births and discoveries between the rows.
+## failing to muster. Its own channel so a battle's round log can be read alone.
 const CHANNEL_BATTLES := "battles"
 const CHANNEL_ORDER: Array[String] = [CHANNEL_WORLD, CHANNEL_SYSTEM, CHANNEL_BATTLES]
 const CHANNEL_LABELS := {
@@ -104,52 +103,64 @@ const ARMY_SIGHTED_KEEP_GOING_TOOLTIP := "Leave it be: nothing is sent."
 const KIND_CAMP_RAIDED := "camp_raided"
 const KIND_CAMP_RAZED := "camp_razed"
 const KIND_CAMP_CONQUERED := "camp_conquered"
+const KIND_CAMP_WITHDRAWN := "camp_withdrawn"
+## The four victory outcomes, one `camp_*` event pair each.
+const CAMP_KINDS: Array[String] = [KIND_CAMP_RAIDED, KIND_CAMP_RAZED, KIND_CAMP_CONQUERED, KIND_CAMP_WITHDRAWN]
 const SIDE_LOST := "lost"
 const SIDE_GAINED := "gained"
-## The label each row reads, composed client-side because the sim's own ("X was raided by Faction 1",
-## "X of Faction 1 raided by us") says neither the viewer's people nor the captives in plain words. The
-## gained row is the viewer's own act ("We ..."); the lost row names the people who did it. `%s`
-## slots: band, then (lost rows) the other people. A raid or raze appends the captives clause.
+## The label each row reads, composed client-side in the viewer's own words (the sim's "X was raided by Faction 1" says
+## neither the viewer's people nor which side they are on). It is the SAME wording as the after-the-battle panel's headline
+## (`HudAftermathVocab`); what was taken rides the detail phrase. `{camp}` is the band, `{people}` the other people.
 const CAMP_LABEL_GAINED := {
-	KIND_CAMP_RAIDED: "We raided %1$s",
-	KIND_CAMP_RAZED: "We razed %1$s",
-	KIND_CAMP_CONQUERED: "%1$s now answers to us.",
+	KIND_CAMP_RAIDED: "You raided {camp}",
+	KIND_CAMP_RAZED: "You burned {camp}",
+	KIND_CAMP_CONQUERED: "You conquered {camp}",
+	KIND_CAMP_WITHDRAWN: "You withdrew from {camp}",
 }
 const CAMP_LABEL_LOST := {
-	KIND_CAMP_RAIDED: "%2$s raided %1$s",
-	KIND_CAMP_RAZED: "%2$s razed %1$s",
-	KIND_CAMP_CONQUERED: "%1$s was taken by %2$s.",
+	KIND_CAMP_RAIDED: "{people} raided {camp}",
+	KIND_CAMP_RAZED: "{people} burned {camp}",
+	KIND_CAMP_CONQUERED: "{people} conquered {camp}",
+	KIND_CAMP_WITHDRAWN: "{people} withdrew from {camp}",
 }
-const CAMP_CAPTIVES_CLAUSE_ONE := " and took 1 captive."
-const CAMP_CAPTIVES_CLAUSE_MANY := " and took %d captives."
-const CAMP_NO_CAPTIVES_END := "."
 ## The sim's own wording of the two rows, only for recovering the camp's NAME when the roster does not
 ## hold the band: the lost row reads "<name> was <past> by ...", the gained "<name> of <people> <past> by us".
 const CAMP_SIM_LOST_SPLIT := " was "
 const CAMP_SIM_GAINED_SPLIT := " of Faction "
+const CAMP_SIM_WITHDRAW_LOST_SPLIT := " withdraws from "
+const CAMP_SIM_WITHDRAW_GAINED_SPLIT := "We withdraw from "
 
 ## The camp-event label for one row, or "" when `kind` is not a camp event.
-static func camp_event_label(kind: String, side: String, band_name: String, people_name: String,
-		captives: int) -> String:
+static func camp_event_label(kind: String, side: String, band_name: String, people_name: String) -> String:
 	var table: Dictionary = CAMP_LABEL_GAINED if side == SIDE_GAINED else CAMP_LABEL_LOST
 	if not table.has(kind):
 		return ""
-	var text := String(table[kind]).replace("%1$s", band_name).replace("%2$s", people_name)
-	if kind == KIND_CAMP_CONQUERED:
-		return text
-	if captives == 1:
-		return text + CAMP_CAPTIVES_CLAUSE_ONE
-	if captives > 1:
-		return text + CAMP_CAPTIVES_CLAUSE_MANY % captives
-	return text + CAMP_NO_CAPTIVES_END
+	return String(table[kind]).replace("{camp}", band_name).replace("{people}", people_name)
 
-## While a battle is open the dock expands onto this channel set ALONE, at the loosest detail floor,
-## so every round reads whatever the player's own settings are. The player's settings are held aside
-## and restored when the battle closes (`EventDockPanel.begin_battle_focus` / `end_battle_focus`).
-const BATTLE_FOCUS_CHANNELS: Array[String] = [CHANNEL_BATTLES]
-## The `key=` a PACK's `battle_started` detail carries and a unit battle's (camp or field) never does
-## (`band= battle= army= militia= pack= species=<display>`): a pack fight does not take the dock over.
-const DETAIL_KEY_SPECIES := "species"
+## **THE CAMP'S NAME FOR A CAMP-EVENT ROW**, one resolver for the dock's label and the after-the-battle panel: the roster's
+## name for `band=` when it holds the band, else recovered from the sim's own sentence (`label`, unswapped).
+static func camp_name_of(roster_name: String, sim_label: String, side: String, kind: String = "") -> String:
+	if roster_name != "":
+		return roster_name
+	if kind == KIND_CAMP_WITHDRAWN:
+		if side == SIDE_GAINED:
+			var at := sim_label.find(CAMP_SIM_WITHDRAW_GAINED_SPLIT)
+			var rest := sim_label.substr(at + CAMP_SIM_WITHDRAW_GAINED_SPLIT.length()) if at != -1 else ""
+			var of_at := rest.find(CAMP_SIM_GAINED_SPLIT)
+			return rest.substr(0, of_at) if of_at > 0 else rest
+		var lost_at := sim_label.find(CAMP_SIM_WITHDRAW_LOST_SPLIT)
+		return sim_label.substr(lost_at + CAMP_SIM_WITHDRAW_LOST_SPLIT.length()) if lost_at != -1 else ""
+	var split := CAMP_SIM_GAINED_SPLIT if side == SIDE_GAINED else CAMP_SIM_LOST_SPLIT
+	var split_at := sim_label.find(split)
+	return sim_label.substr(0, split_at) if split_at > 0 else ""
+
+## One `key=value` token of a detail line, "" when absent.
+static func detail_token(detail: String, key: String) -> String:
+	for fragment in detail.split(DETAIL_PAIR_SEPARATOR, false):
+		if fragment.begins_with(key + DETAIL_KEY_VALUE_SEPARATOR):
+			return fragment.substr(key.length() + 1)
+	return ""
+
 const DETAIL_PAIR_SEPARATOR := " "
 const DETAIL_KEY_VALUE_SEPARATOR := "="
 
@@ -160,10 +171,6 @@ static func detail_has_key(detail: String, key: String) -> bool:
 			return true
 	return false
 
-## Whether a `battle_started` row is a pack of wild animals attacking (so it opens no battle focus).
-static func is_pack_battle_started(detail: String) -> bool:
-	return detail_has_key(detail, DETAIL_KEY_SPECIES)
-const BATTLE_FOCUS_DETAIL_LEVEL := "routine"
 const DEFAULT_CHANNEL := CHANNEL_WORLD
 
 ## The client's OWN kind — socket state, a rejected command, a rollback, and the HUD's own refusals
@@ -293,6 +300,7 @@ const RUNG_BY_KIND := {
 	KIND_PREDATOR_SIGHTED: RUNG_NOTABLE,
 	KIND_PREDATOR_CLOSING: RUNG_ALERT,
 	KIND_CAMP_RAZED: RUNG_NOTABLE,
+	KIND_CAMP_WITHDRAWN: RUNG_NOTABLE,
 	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
 	KIND_BATTLE_ROUND: RUNG_NOTABLE,
@@ -460,6 +468,7 @@ const CHANNEL_BY_KIND := {
 	KIND_ARMY_CLOSING: CHANNEL_BATTLES,
 	KIND_ARMY_AT_GATES: CHANNEL_BATTLES,
 	KIND_CAMP_RAZED: DEFAULT_CHANNEL,
+	KIND_CAMP_WITHDRAWN: DEFAULT_CHANNEL,
 	KIND_CAMP_CONQUERED: DEFAULT_CHANNEL,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
 	# births and the raids — they happen to a BAND, in the world, on the sim's own turn, exactly as a
@@ -690,6 +699,7 @@ static func apply_palette() -> void:
 		KIND_PREDATOR_SIGHTED: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 		KIND_PREDATOR_CLOSING: {"glyph": "⚠", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_CAMP_WITHDRAWN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 	}

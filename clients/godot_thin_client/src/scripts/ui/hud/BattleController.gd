@@ -7,8 +7,7 @@ extends RefCounted
 ##
 ## Built on the `CraftingPanelController` idiom: `HudLayer` holds one as `_battles`, hands it the shared
 ## `HudBandLaborState` BY REFERENCE, a HOST `Node` and the stage, keeps thin delegators for the entry points reached by
-## name, and RELAYS this controller's signals onto its own so `Main` can format the command and end the event dock's
-## battle focus.
+## name, and RELAYS this controller's signals onto its own so `Main` can format the command.
 ##
 ## **ONE PANEL PER BATTLE, ONE STAGE QUESTION PER PANEL** (`battle:<id>`): battles that settle together queue behind each
 ## other on the stage, a busy stage parks a battle as a turn-orb row, and each panel replays only ITS battle. A battle is
@@ -20,7 +19,7 @@ extends RefCounted
 ## the next turn resolves (`set_turn`); a battle still being fought stays every turn it fights. A battle that vanishes WITHOUT an outcome (a rollback, a new world) is dropped.
 ##
 ## **CLOSING IS THE PLAYER'S, AND IT IS REMEMBERED**: a closed battle is not reopened by the next snapshot of the SAME
-## state. Closing emits `battle_panel_closed`, which `Main` turns into the event dock's `end_battle_focus`. **THE WAY
+## state. Closing emits `battle_panel_closed`. **THE WAY
 ## BACK**: a battle that is not on the stage is a row in the turn orb for the rest of the turn it was seen
 ## (`battle_rows_changed`, answered rows whose press is `reopen`), and `reopen` is also what a click on the battlefield
 ## mark calls. A reopen shows the verdict state directly; it never replays.
