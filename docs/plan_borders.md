@@ -86,7 +86,7 @@ which diplomatic actions are open.
 |---|---|---|
 | **Heartland** | the city centre and the built, worked land around it | must **ask permission**, army or not. Entering without asking and being accepted is an offence in itself: the warning was given when the claim was made. |
 | **Held** | claimed land with use, force or one-hex sight behind it | does not ask. You can tell it to **get out** (#844's demand). |
-| **Frontier** | claimed land that is far, empty and unwatched | does not ask. You can make a **request** to leave. |
+| **Frontier** | claimed land that is far, empty and unwatched | does not ask. You can make a **request** to leave: the same act as a demand (refused and not acted on, it fades the claim), but enforcing it weighs less with other peoples, because the claim behind it is thin. |
 
 A watchtower lifts a frontier hex to held: raising control is how a people opens stronger actions on
 a piece of land.
@@ -94,8 +94,8 @@ a piece of land.
 **A lane is a foreign force**, as a standing presence along its tiles (`plan_logistics.md` §3.6, #1076;
 §7). Paths stay claim-blind: a lane is routed exactly as it would be with no claim, and the claim
 decides only what diplomacy can say about it. Through heartland it needs permission, and a
-**standing** permission for a lane is a treaty term, **transit rights** (#1066). In held or frontier
-land it can be told to get out like anything else.
+**standing** permission for a lane is a treaty term, **transit rights** (#1066). On held land it can
+be told to get out, and on frontier asked to leave, like anything else.
 
 ### The claim
 
@@ -161,8 +161,12 @@ alliances form.
 ### Contested land
 
 - **Two peoples can claim the same hex only on the frontier.** The hex is **contested** until one
-  claim fades. Either claimant can demand the other leave; third peoples judge the fight by which
-  claim they recognised.
+  claim fades. Either claimant can ask the other to leave (a request, as on any frontier); third
+  peoples judge the fight by which claim they recognised.
+- **A contested hex stays contested whatever either side builds there** (proposed, not yet agreed,
+  #1067). Use, force or a watchtower raises the builder's control, which makes its enforcement weigh
+  more and its claim slower to fade, but it does not make the hex held for one side or drop the
+  other's claim. The contest ends only when one claim fades, or by arbitration (#1072).
 - **Heartland and held land change hands only through fading.** The holder failed to back the
   claim, it faded, and then another people claimed it.
 
@@ -266,12 +270,12 @@ carries its own AI half.
 |---|---|---|
 | The demand, with pay to stay | #844 | — |
 | A people's word | #1062 | — |
-| Control, shown on the map | #1063 | — |
+| Control, shown on the map | #1063 | #1090 (borders on screen) |
 | Rename "Open Borders" | #1061 | — |
-| Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city) |
+| Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city), #1088, #1090 |
 | Recognition | #1065 | #1064, #1062, #829 (the AI starts dealings) |
-| Permission and trespass | #1066 | #1065, #844 |
-| Fading and contested frontier | #1067 | #1066 |
+| Permission and trespass | #1066 | #1065, #844, #1086 |
+| Fading and contested frontier | #1067 | #1066, #1087 |
 | Watchkeeping and watchtowers | #1068 | #1063 |
 | Inscribed stones | #1069 | #1067 |
 | Oaths | #1070 | #1065, #1062 |
@@ -281,9 +285,12 @@ carries its own AI half.
 
 ## What exists today
 
-- **"Open Borders"** (`FactionBorderPolicies`, `factions.md`) decides only whether a people takes in
-  another people's leavers and hosts their stationed parties. It never gates movement. Its name
-  collides with real borders and is to be replaced.
+- **"Open Borders"** (`FactionBorderPolicies`, `factions.md` → "Open Borders") is consent, read
+  through one function, `admits`: whether a people takes in another people's leavers (the unhappy
+  trickle and defecting parties), hosts their stationed parties, and lets them into the breeding shed.
+  It is also a **treaty term** (open borders), and closing the border toward a treaty partner ends
+  the treaty. It never gates movement. Its name, the setting and the treaty term both, collides with
+  real borders and is to be replaced (#1061).
 - **#844** — the demand, complying and refusing, and the hostile state after. Whether peoples have
   a wider war state (peace, cold war, war, truce) is #1073's; borders defines none. **While two
   peoples are at war, their standing agreements and border crossings (checkpoints) stop** (Ray,
@@ -311,6 +318,7 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
+| A contested hex someone builds on | stays contested; building raises control, so enforcement weighs more and the claim fades slower | #1067 |
 | How fast an unbacked claim fades | a lever's share per unbacked event (opening 25%), after a lever's wait (opening 2 turns) | #1067 |
 | How Arbitration is learned | turns stationed with two peoples at once while holding a treaty with each | #1072 |
 
