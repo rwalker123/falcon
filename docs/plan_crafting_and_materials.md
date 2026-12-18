@@ -384,6 +384,12 @@ to send anyone home — and an empty queue leaves the crew standing at an idle b
 The panel opens with a short ranked list of what to make. It is computed **in `core_sim`**, so the
 AI's Craft specialist (#668) and auto-craft (#779) read the same list rather than each deriving one.
 
+**On the logistics network this list becomes the requests that reached the bench**
+(`docs/plan_logistics.md` §6.2, #1079): a band's own shortfall lines are one source among every
+holder's equipment requests, ordered by the network's priority ladder (§3.5), where *workers going
+without* widens to *people going without* and a footing can put army gear first. The rules below
+are its turn-1, one-band case.
+
 - **The score is workers going without the tool their job needs.** A missing hoe costs a gardener
   work; a missing spear costs a hunter attack and carry, which is food, not work — so no single unit
   of *output* can rank them against each other. A worker without the tool means the same thing for
