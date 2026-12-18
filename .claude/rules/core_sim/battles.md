@@ -795,6 +795,7 @@ are **unable to work**; shares accrue fractionally (a whole person crosses only 
   wounded warriors), `warrior_row_cap()`. A wounded warrior keeps his place on the row and does not fight.
 - **Fold-back and fission**: a party's ledger is absorbed into the home band's (`WoundLedger::absorb`, clocks kept); a split
   hands the wounded over in proportion; a launched party starts with none, because a Squad's launch takes only its fit soldiers (`tests/sighting.rs` `a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal`).
+- **A launched Squad's wounded are not dealt to the Squads still home.** `OrderOfBattle::deal_wounded` (the one deal the snapshot and `squad_fit_soldiers` share) first sets aside the Warrior row's heads beyond the home Squads' summed wants (`row - want_at`): those are the wounded of Squads that are away, left home when only their fit soldiers went, and only the rest of the band's wounded warriors are dealt to the home Squads. Pinned by `tests/sighting.rs` `a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there`.
 - **Wire** (appended): `PopulationCohortState.{wounded, unfitToFight, unableToWork}` and `UnitState.wounded`.
 - Pinned by `tests/wounds.rs`, `wounds.rs` unit tests, `hunt_yield_vector::a_hunt_wounds_hunters_who_are_then_out_of_work`.
 

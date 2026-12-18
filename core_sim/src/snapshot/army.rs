@@ -317,7 +317,7 @@ pub(crate) fn unit_states(
     // The band's wounded dealt to its home Squads in unit-id order, each up to its soldiers.
     let mut wounded: BTreeMap<UnitId, u32> = away_wounded.clone();
     for (band, own) in bands {
-        wounded.extend(oob.deal_wounded(*band, own.wounded, &actuals));
+        wounded.extend(oob.deal_wounded(*band, own.wounded, own.warriors, &actuals));
     }
     let stock: BTreeMap<BandId, BTreeMap<String, u32>> = bands
         .iter()

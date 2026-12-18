@@ -495,13 +495,19 @@ impl OrderOfBattle {
 
     /// **The band's wounded dealt to its home Squads** in unit-id order, each up to its soldiers
     /// (`actuals`). The one deal the snapshot's readings and the launch's "fit" check share.
+    ///
+    /// The row's heads beyond the home Squads' summed wants (`row_soldiers` less `want_at`) are the
+    /// wounded of Squads that are away, left home when only their fit soldiers went; they are not
+    /// dealt to the Squads still at home.
     pub fn deal_wounded(
         &self,
         band: BandId,
         band_wounded: u32,
+        row_soldiers: u32,
         actuals: &BTreeMap<UnitId, u32>,
     ) -> Vec<(UnitId, u32)> {
-        let mut left = band_wounded;
+        let away_wounded = row_soldiers.saturating_sub(self.want_at(band));
+        let mut left = band_wounded.saturating_sub(away_wounded);
         self.home_squads(band)
             .into_iter()
             .map(|squad| {

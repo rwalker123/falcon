@@ -3319,6 +3319,77 @@ fn a_march_order_replaces_a_station_walk_and_sets_out_from_the_walk_position() {
 const LAUNCH_WOUNDED: u32 = 3;
 const LAUNCH_WOUND_TURNS: u32 = 4;
 
+/// Squad A's soldiers and wounded, and Squad B's soldiers (all fit), at one band.
+const SQUAD_A: u32 = 5;
+const SQUAD_A_WOUNDED: u32 = 4;
+const SQUAD_B: u32 = 3;
+
+#[test]
+fn a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there() {
+    let mut rig = rival_out();
+    // Grow the guard one size up so it can hold two Squads.
+    let config = rig
+        .app
+        .world
+        .resource::<core_sim::army_config::ArmyConfigHandle>()
+        .get();
+    for _ in 0..config.battles_per_size {
+        rig.app
+            .world
+            .resource_mut::<OrderOfBattle>()
+            .register_battle(PLAYER, &config);
+    }
+    sync_order_of_battle_world(&mut rig.app.world);
+    let guard = rig.mine.0;
+    let a = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|u| u.parent == Some(UnitId(guard)) && u.holds_soldiers())
+        .expect("the grown guard's 1st Squad")
+        .id;
+    let b = core_sim::army::orders::apply_unit_new(&mut rig.app.world, PLAYER, guard)
+        .expect("a second Squad")
+        .unit;
+    core_sim::army::orders::apply_unit_resize(&mut rig.app.world, PLAYER, a.0, SQUAD_A)
+        .expect("A resized");
+    core_sim::army::orders::apply_unit_resize(&mut rig.app.world, PLAYER, b.0, SQUAD_B)
+        .expect("B resized");
+    common::army_rig::set_soldiers(&mut rig.app.world, rig.home, SQUAD_A + SQUAD_B);
+    sight(&mut rig.app);
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .apply_wounded(
+            Scalar::from_u32(SQUAD_A_WOUNDED),
+            Scalar::from_u32(SQUAD_A_WOUNDED),
+            LAUNCH_WOUND_TURNS,
+        );
+
+    // A's fit soldier goes; its four wounded stay on the band's Warrior row.
+    attack(&mut rig.app, a, rig.theirs).expect("A's one fit soldier is sent");
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&a].sent,
+        SQUAD_A - SQUAD_A_WOUNDED
+    );
+
+    // B is all fit: the snapshot reads no wounded and a launch sends its whole want.
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame.army.iter().find(|u| u.id == b.0).expect("B's row");
+    assert_eq!(row.warriors, SQUAD_B);
+    assert_eq!(row.wounded, 0, "A's wounded are not B's");
+    attack(&mut rig.app, b, rig.theirs)
+        .expect("B is not refused: its wounded share is A's, not its own");
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&b].sent,
+        SQUAD_B,
+        "B sends every soldier it has"
+    );
+}
+
 #[test]
 fn a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal() {
     let mut rig = rival_out();

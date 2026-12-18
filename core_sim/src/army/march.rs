@@ -142,9 +142,10 @@ fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> 
         .map_or(0, |cohort| {
             crate::wounds::whole_people(cohort.wounds.wounded_warriors())
         });
+    let row = soldiers.get(&band).copied().unwrap_or(0);
     let dealt = world
         .resource::<OrderOfBattle>()
-        .deal_wounded(band, wounded, &actuals);
+        .deal_wounded(band, wounded, row, &actuals);
     let hurt = dealt
         .iter()
         .find(|(squad, _)| *squad == unit)
