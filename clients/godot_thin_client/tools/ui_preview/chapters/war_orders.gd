@@ -421,11 +421,11 @@ func _war_news() -> void:
 		by_seq[int(event.get("seq", 0))] = event
 	var expected := {
 		7001: "You raided Cinderford",
-		7002: "%s was raided" % PLAYER_BAND_NAME,
+		7002: "%s raided %s" % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
 		7003: "You burned Cinderford",
-		7004: "%s was burned" % PLAYER_BAND_NAME,
-		7005: "Cinderford answers to you now",
-		7006: "%s was taken by %s" % [PLAYER_BAND_NAME, RIVAL_PEOPLE],
+		7004: "%s burned %s" % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
+		7005: "You conquered Cinderford",
+		7006: "%s conquered %s" % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
 	}
 	for seq in expected:
 		var event: Dictionary = by_seq.get(seq, {})

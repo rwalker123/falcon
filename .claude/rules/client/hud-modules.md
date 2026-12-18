@@ -290,9 +290,16 @@ by the turn that just resolved: tick = turn - 1), de-duplicates on kind, camp an
 (`HudStageVocab.aftermath_surface`): it takes the stage when free and waits as a turn-orb row when busy. Closing leaves a
 reopen row (`answered_camp_kind(ID_AFTERMATH)`, merged with the battle rows in `Hud` before `set_battle_rows`); `set_turn`
 drops every outcome and its row the next turn. Onlookers are never sent the rows, so they get nothing.
-`CampAftermathPanel` (a `BattleCard`) draws `HudAftermathVocab.model`: a headline from the viewer's side, then one row per
-good (icon, name, count; the sentence on hover) under `Taken` (lost side) or `Carried off` (gained side), and on a raze a
-`Burned` group; a withdrawal is the headline and `Nothing was taken.`. Names come from the kit roster
+`CampAftermathPanel` (a `BattleCard`) draws `HudAftermathVocab.model`: a headline with the people as its subject
+(the dock's label), a line under it where no list can speak (conquest: `The band and all it holds answer to
+them/you now.`, a moves-nothing conquest being the whole band changing hands; a withdrawal, or a raid or raze that found
+nothing: `They left with nothing.` / `Your soldiers left with nothing.`), a pinned totals line per group (`Carried off ·
+550 goods, 48 kinds`, `Burned · 120 goods, 9 kinds`; captives count as goods; `1 good` / `1 kind`), then ONE goods area
+holding each group's `GridContainer` of `GRID_COLUMNS` (3) cells (icon, ellipsis-clipped name, right-aligned count; the
+sentence on hover, `Spear: 4 carried off.`). The goods group is `Carried off` on both sides (the word "taken" appears
+nowhere); a raze adds `Burned`. Order: captives, food, then every other good by count descending, ties by name. **The
+goods area's height is capped at `GOODS_MAX_LINES` (8) cell-lines and scrolls inside itself, so the card's height is
+bounded by the cap, never by the haul**; the width is the card's. Names come from the kit roster
 (`_loadout.item_display_names()` via `set_item_names`), else the id's underscores read as words
 (`HudLoadoutVocab.material_label`); icons are `HudSprites` marks (`workers` for captives, `food`, the id's own mark when
 art exists, else `kit_fallback`). Harness: `chapters/camp_aftermath.gd`.

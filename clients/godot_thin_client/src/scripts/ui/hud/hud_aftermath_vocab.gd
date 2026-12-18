@@ -22,27 +22,23 @@ const PAIR_SEPARATOR := ":"
 
 # ---- the words ---------------------------------------------------------------------------------------------------------
 const TITLE_FORMAT := "AFTER THE BATTLE · %s"
-## `{camp}` is the band, `{people}` the people that took it.
-const HEADLINE_LOST := {
-	HudEventVocab.KIND_CAMP_RAIDED: "{camp} was raided",
-	HudEventVocab.KIND_CAMP_RAZED: "{camp} was burned",
-	HudEventVocab.KIND_CAMP_CONQUERED: "{camp} was taken by {people}",
-	HudEventVocab.KIND_CAMP_WITHDRAWN: "They withdrew from {camp}",
-}
-const HEADLINE_GAINED := {
-	HudEventVocab.KIND_CAMP_RAIDED: "You raided {camp}",
-	HudEventVocab.KIND_CAMP_RAZED: "You burned {camp}",
-	HudEventVocab.KIND_CAMP_CONQUERED: "{camp} answers to you now",
-	HudEventVocab.KIND_CAMP_WITHDRAWN: "You withdrew from {camp}",
-}
-const HEADING_TAKEN := "Taken"
+## The headline is `HudEventVocab.camp_event_label` (the dock's label too), so the two never disagree; the people is the
+## subject of every one. The line under it says what the outcome moved when the goods list cannot.
+const LINE_CONQUERED_LOST := "The band and all it holds answer to them now."
+const LINE_CONQUERED_GAINED := "The band and all it holds answer to you now."
+const LINE_NOTHING_LOST := "They left with nothing."
+const LINE_NOTHING_GAINED := "Your soldiers left with nothing."
 const HEADING_CARRIED := "Carried off"
 const HEADING_BURNED := "Burned"
-const NOTHING_TAKEN := "Nothing was taken."
+const HEADING_TOTALS_FORMAT := "%s · %s, %s"
+const TOTAL_GOODS_ONE := "1 good"
+const TOTAL_GOODS_FORMAT := "%d goods"
+const TOTAL_KINDS_ONE := "1 kind"
+const TOTAL_KINDS_FORMAT := "%d kinds"
 
 # ---- the panel's look -----------------------------------------------------------------------------------------------
 const PANEL_NAME := "CampAftermathPanel"
-const PANEL_WIDTH := 420.0
+const PANEL_WIDTH := 480.0
 const PANEL_PLACEMENT_X := 0.5
 const HEADLINE_FONT_SIZE := 20
 const HEADING_FONT_SIZE := 11
@@ -54,7 +50,19 @@ const NOTHING_FONT_SIZE := 13
 const HEADLINE_NODE := "AftermathHeadline"
 const GROUP_NODE_FORMAT := "AftermathGroup_%d"
 const ROW_NODE_FORMAT := "AftermathRow_%s"
-const NOTHING_NODE := "AftermathNothing"
+const LINE_NODE := "AftermathLine"
+const TOTALS_NODE_FORMAT := "AftermathTotals_%d"
+const SCROLL_NODE := "AftermathGoods"
+const GRID_NODE_FORMAT := "AftermathGrid_%d"
+## The goods grid: columns, the width of one cell (name clips inside it), and the most cell-lines the goods area shows before it
+## scrolls inside itself, so the card's height is bounded by this and never by the haul.
+const GRID_COLUMNS := 3
+const CELL_WIDTH := 138.0
+const GRID_H_SEPARATION := 6
+const GRID_V_SEPARATION := 4
+const GOODS_MAX_LINES := 8
+const COUNT_MIN_WIDTH := 34.0
+const LINE_FONT_SIZE := 13
 const COUNT_NODE := "Count"
 
 # ---- the goods ---------------------------------------------------------------------------------------------------------
@@ -68,7 +76,6 @@ const MARK_CAPTIVES := "workers"
 const MARK_FOOD := "food"
 const MARK_FALLBACK := "kit_fallback"
 ## A row's hover sentence: the count and the noun, then what happened to them.
-const TIP_TAKEN_FORMAT := "%s: %d taken."
 const TIP_CARRIED_FORMAT := "%s: %d carried off."
 const TIP_BURNED_FORMAT := "%s: %d burned."
 
@@ -110,8 +117,17 @@ static func parse(detail: String) -> Dictionary:
 	}
 
 static func headline(kind: String, side: String, camp: String, people: String) -> String:
-	var table: Dictionary = HEADLINE_GAINED if side == HudEventVocab.SIDE_GAINED else HEADLINE_LOST
-	return String(table.get(kind, "")).replace("{camp}", camp).replace("{people}", people)
+	return HudEventVocab.camp_event_label(kind, side, camp, people)
+
+## The line under the headline: a conquest moves no goods (the whole band changes hands), a withdrawal or an empty raid or
+## raze left with nothing; "" when a goods list follows.
+static func line_of(kind: String, side: String, has_goods: bool) -> String:
+	var gained := side == HudEventVocab.SIDE_GAINED
+	if kind == HudEventVocab.KIND_CAMP_CONQUERED:
+		return LINE_CONQUERED_GAINED if gained else LINE_CONQUERED_LOST
+	if kind == HudEventVocab.KIND_CAMP_WITHDRAWN or not has_goods:
+		return LINE_NOTHING_GAINED if gained else LINE_NOTHING_LOST
+	return ""
 
 ## The headline's ink: the viewer's loss reads danger, their act healthy, a withdrawal plain.
 static func headline_color(kind: String, side: String) -> Color:
@@ -137,34 +153,49 @@ static func _mark_of(id: String) -> String:
 static func _row(id: String, name: String, count: int, tip_format: String, mark: String) -> Dictionary:
 	return {"id": id, "name": name, "count": count, "mark": mark, "tip": tip_format % [name, count]}
 
+static func _plain(count: int, one: String, many_format: String) -> String:
+	return one if count == 1 else many_format % count
+
+## Captives and food first, then every other good by count descending, ties by name.
+static func _ordered(items: Array, names: Dictionary) -> Array:
+	var out := items.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["count"]) != int(b["count"]):
+			return int(a["count"]) > int(b["count"])
+		return good_name(String(a["id"]), names) < good_name(String(b["id"]), names))
+	return out
+
 static func _group(heading: String, tip_format: String, captives: int, food: int, items: Array, names: Dictionary) -> Dictionary:
 	var rows: Array = []
 	if captives > 0:
 		rows.append(_row(GOOD_CAPTIVES, NAME_CAPTIVES_ONE if captives == 1 else NAME_CAPTIVES_MANY, captives, tip_format, MARK_CAPTIVES))
 	if food > 0:
 		rows.append(_row(GOOD_FOOD, NAME_FOOD, food, tip_format, MARK_FOOD))
-	for item in items:
+	for item in _ordered(items, names):
 		var id := String((item as Dictionary)["id"])
 		rows.append(_row(id, good_name(id, names), int((item as Dictionary)["count"]), tip_format, _mark_of(id)))
-	return {"heading": heading, "rows": rows}
+	var goods := 0
+	for row in rows:
+		goods += int((row as Dictionary)["count"])
+	var totals := HEADING_TOTALS_FORMAT % [heading, _plain(goods, TOTAL_GOODS_ONE, TOTAL_GOODS_FORMAT),
+		_plain(rows.size(), TOTAL_KINDS_ONE, TOTAL_KINDS_FORMAT)]
+	return {"heading": heading, "totals": totals, "rows": rows, "goods": goods}
 
-## **THE PANEL'S MODEL**: `{title, head, color, groups: [{heading, rows: [{id, name, count, mark, tip}]}], nothing}`.
-## `groups` holds the Taken / Carried off group and, on a raze, the Burned one; a group with no row is left out, and `nothing`
-## is true when the outcome moved no goods at all (a withdrawal, or a raid that found nothing).
+## **THE PANEL'S MODEL**: `{title, head, line, color, groups: [{heading, totals, rows: [{id, name, count, mark, tip}]}]}`.
+## `groups` holds the Carried off group (both sides) and, on a raze, the Burned one; a group with no row is left out.
 static func model(kind: String, detail: String, camp: String, people: String, names: Dictionary) -> Dictionary:
 	var tokens := parse(detail)
 	var side := String(tokens["side"])
 	var groups: Array = []
-	var moved := _group(HEADING_CARRIED if side == HudEventVocab.SIDE_GAINED else HEADING_TAKEN,
-		TIP_CARRIED_FORMAT if side == HudEventVocab.SIDE_GAINED else TIP_TAKEN_FORMAT,
-		int(tokens["captives"]), int(tokens["food"]), tokens["took"], names)
+	var moved := _group(HEADING_CARRIED, TIP_CARRIED_FORMAT, int(tokens["captives"]), int(tokens["food"]), tokens["took"], names)
 	var burned := _group(HEADING_BURNED, TIP_BURNED_FORMAT, 0, int(tokens["burned_food"]), tokens["burned"], names)
 	if not (moved["rows"] as Array).is_empty():
 		groups.append(moved)
 	if not (burned["rows"] as Array).is_empty():
 		groups.append(burned)
 	return {"title": TITLE_FORMAT % camp.to_upper(), "head": headline(kind, side, camp, people),
-		"color": headline_color(kind, side), "groups": groups, "nothing": groups.is_empty(),
+		"line": line_of(kind, side, not groups.is_empty()),
+		"color": headline_color(kind, side), "groups": groups,
 		"surface_title": HudStageVocab.TITLE_AFTERMATH_FORMAT % camp}
 
 ## The dock row's detail: `lost 40 food, 6 goods, 2 captives` / `carried off ...`; "" when nothing moved. The items are

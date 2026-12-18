@@ -114,14 +114,14 @@ const SIDE_GAINED := "gained"
 const CAMP_LABEL_GAINED := {
 	KIND_CAMP_RAIDED: "You raided {camp}",
 	KIND_CAMP_RAZED: "You burned {camp}",
-	KIND_CAMP_CONQUERED: "{camp} answers to you now",
+	KIND_CAMP_CONQUERED: "You conquered {camp}",
 	KIND_CAMP_WITHDRAWN: "You withdrew from {camp}",
 }
 const CAMP_LABEL_LOST := {
-	KIND_CAMP_RAIDED: "{camp} was raided",
-	KIND_CAMP_RAZED: "{camp} was burned",
-	KIND_CAMP_CONQUERED: "{camp} was taken by {people}",
-	KIND_CAMP_WITHDRAWN: "They withdrew from {camp}",
+	KIND_CAMP_RAIDED: "{people} raided {camp}",
+	KIND_CAMP_RAZED: "{people} burned {camp}",
+	KIND_CAMP_CONQUERED: "{people} conquered {camp}",
+	KIND_CAMP_WITHDRAWN: "{people} withdrew from {camp}",
 }
 ## The sim's own wording of the two rows, only for recovering the camp's NAME when the roster does not
 ## hold the band: the lost row reads "<name> was <past> by ...", the gained "<name> of <people> <past> by us".

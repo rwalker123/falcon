@@ -6,7 +6,7 @@ extends RefCounted
 ## close and its dropping on the next turn, plus the camp battle's new verdict wording for both sides of a `camp_taken` and
 ## the dock staying collapsed when a battle starts.
 
-const EXPECTED_CHECKPOINTS := 31
+const EXPECTED_CHECKPOINTS := 39
 
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 
@@ -75,21 +75,21 @@ func run(harness) -> void:
 	h._assert_hud("raid (lost): the panel opens on the stage, one outcome for the pair", raided != 0 and panel != null and panel.is_open()
 		and aftermath.outcome_ids().size() == 1)
 	h._assert_hud("raid (lost): the headline is '%s'" % _label(panel, HudAftermathVocab.HEADLINE_NODE),
-		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "Saltmarch was raided")
-	h._assert_hud("raid (lost): the group is headed Taken",
-		(panel.find_child("AftermathGroup_0", true, false).get_child(0) as Label).text == "TAKEN")
+		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "%s raided Saltmarch" % RIVAL_NAME)
+	h._assert_hud("raid (lost): the group is headed Carried off with its totals (%s)" % _label(panel, "AftermathTotals_0"),
+		_label(panel, "AftermathTotals_0") == "Carried off · 53 goods, 5 kinds")
 	h._assert_hud("raid (lost): counts read captives 2, food 40, spears 6, hides 3 (%s %s %s %s)"
 			% [_row_count(panel, "captives"), _row_count(panel, "food"), _row_count(panel, "spear"), _row_count(panel, "hide")],
 		_row_count(panel, "captives") == "2" and _row_count(panel, "food") == "40" and _row_count(panel, "spear") == "6"
 		and _row_count(panel, "hide") == "3")
 	h._assert_hud("raid (lost): an id with no client name reads as words ('%s')" % _row_tip(panel, "flint_blank"),
-		_row_tip(panel, "flint_blank") == "Flint Blank: 2 taken.")
+		_row_tip(panel, "flint_blank") == "Flint Blank: 2 carried off.")
 	h._assert_hud("raid (lost): a catalogued item uses its name ('%s')" % _row_tip(panel, "spear"),
-		_row_tip(panel, "spear") == "Spear: 6 taken.")
+		_row_tip(panel, "spear") == "Spear: 6 carried off.")
 	await h._save("aftermath_raid_lost")
 	await _close(raided)
 	h._assert_hud("raid: closing leaves a reopen row in the orb",
-		(aftermath._last_rows as Array).size() == 1 and String(aftermath._last_rows[0]["detail"]) == "Saltmarch was raided")
+		(aftermath._last_rows as Array).size() == 1 and String(aftermath._last_rows[0]["detail"]) == "%s raided Saltmarch" % RIVAL_NAME)
 	aftermath.reopen(raided)
 	await h._settle()
 	h._assert_hud("raid: the reopen row brings the panel back", _panel(raided).is_open())
@@ -106,9 +106,8 @@ func run(harness) -> void:
 	panel = _panel(gained)
 	h._assert_hud("raid (gained): the headline is '%s'" % _label(panel, HudAftermathVocab.HEADLINE_NODE),
 		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "You raided Cinderford")
-	h._assert_hud("raid (gained): the group is headed Carried off and the tooltip says carried off ('%s')" % _row_tip(panel, "spear"),
-		(panel.find_child("AftermathGroup_0", true, false).get_child(0) as Label).text == "CARRIED OFF"
-		and _row_tip(panel, "spear") == "Spear: 4 carried off.")
+	h._assert_hud("raid (gained): the tooltip says carried off ('%s') and the totals read goods and kinds" % _row_tip(panel, "spear"),
+		_label(panel, "AftermathTotals_0") == "Carried off · 32 goods, 3 kinds" and _row_tip(panel, "spear") == "Spear: 4 carried off.")
 	await h._save("aftermath_raid_gained")
 	await _close(gained)
 
@@ -118,10 +117,10 @@ func run(harness) -> void:
 		"band=%d from=%d to=%d side=lost captives=1 food=30 took=hide:2 burned_food=30 burned=fodder:12,hide:2" % [OUR_CAMP, OUR_PEOPLE, RIVAL])])
 	panel = _panel(razed)
 	h._assert_hud("raze: the headline is '%s'" % _label(panel, HudAftermathVocab.HEADLINE_NODE),
-		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "Saltmarch was burned")
-	h._assert_hud("raze: a second group Burned lists the burned food and goods",
-		(panel.find_child("AftermathGroup_1", true, false).get_child(0) as Label).text == "BURNED"
-		and panel.find_child("AftermathGroup_1", true, false).find_child(HudAftermathVocab.ROW_NODE_FORMAT % "fodder", true, false) != null)
+		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "%s burned Saltmarch" % RIVAL_NAME)
+	h._assert_hud("raze: a second group Burned lists the burned food and goods (%s)" % _label(panel, "AftermathTotals_1"),
+		_label(panel, "AftermathTotals_1") == "Burned · 44 goods, 3 kinds"
+		and panel.find_child("AftermathGrid_1", true, false).find_child(HudAftermathVocab.ROW_NODE_FORMAT % "fodder", true, false) != null)
 	await h._save("aftermath_raze")
 	await _close(razed)
 
@@ -131,19 +130,21 @@ func run(harness) -> void:
 		"band=%d from=%d to=%d side=lost captives=0 food=0" % [OUR_CAMP, OUR_PEOPLE, RIVAL])])
 	panel = _panel(conquered)
 	h._assert_hud("conquest: the headline names the taker ('%s')" % _label(panel, HudAftermathVocab.HEADLINE_NODE),
-		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "Saltmarch was taken by %s" % RIVAL_NAME)
-	h._assert_hud("conquest: nothing moved, so no good rows", panel.find_child("AftermathGroup_0", true, false) == null)
+		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "%s conquered Saltmarch" % RIVAL_NAME)
+	h._assert_hud("conquest: the line says the band changes hands, and no goods list is drawn",
+		_label(panel, HudAftermathVocab.LINE_NODE) == "The band and all it holds answer to them now."
+		and panel.find_child(HudAftermathVocab.SCROLL_NODE, true, false) == null)
 	await h._save("aftermath_conquest")
 	await _close(conquered)
 
-	# A withdrawal: the headline, and `Nothing was taken.`
+	# A withdrawal: the headline, and that they left with nothing.
 	h._hud.update_overlay(TURN + 4, {})
 	var withdrew := await _file([_row_at(TURN + 4, "camp_withdrawn", OUR_PEOPLE, "Faction 2 withdraws from Saltmarch",
 		"band=%d from=%d to=%d side=lost captives=0" % [OUR_CAMP, OUR_PEOPLE, RIVAL])])
 	panel = _panel(withdrew)
 	h._assert_hud("withdrawal: the headline is '%s'" % _label(panel, HudAftermathVocab.HEADLINE_NODE),
-		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "They withdrew from Saltmarch")
-	h._assert_hud("withdrawal: it says nothing was taken", _label(panel, HudAftermathVocab.NOTHING_NODE) == "Nothing was taken.")
+		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "%s withdrew from Saltmarch" % RIVAL_NAME)
+	h._assert_hud("withdrawal: it says they left with nothing", _label(panel, HudAftermathVocab.LINE_NODE) == "They left with nothing.")
 	await h._save("aftermath_withdrawn")
 	await _close(withdrew)
 
@@ -161,11 +162,12 @@ func run(harness) -> void:
 	h._hud.stage().take(HudStageVocab.aftermath_surface(second))
 	await h._settle()
 	h._assert_hud("two outcomes: taking the waiting one shows it, headed with its own camp",
-		_panel(second).is_open() and _label(_panel(second), HudAftermathVocab.HEADLINE_NODE) == "They withdrew from Hollow")
+		_panel(second).is_open() and _label(_panel(second), HudAftermathVocab.HEADLINE_NODE) == "%s withdrew from Hollow" % CINDER_NAME)
 	await _close(second)
 	h._hud.update_overlay(TURN + 9, {})
 	await h._settle()
 
+	await _large_haul()
 	_verdict_wording()
 	await _dock_stays_collapsed()
 	FactionNames.reset()
@@ -204,3 +206,64 @@ func _dock_stays_collapsed() -> void:
 	h._assert_hud("battle started: the dock stays collapsed and records the row", not dock.is_expanded() and dock._events.size() == 1)
 	dock.queue_free()
 	await h._settle()
+
+## A haul of `kinds` goods, counts falling from `top` by one every third kind: `good_01:top,...`.
+func _took(kinds: int, top: int) -> String:
+	var parts: Array[String] = []
+	for i in range(kinds):
+		parts.append("good_%02d:%d" % [i + 1, maxi(top - i / 3, 1)])
+	return ",".join(parts)
+
+func _total(token: String) -> int:
+	var sum := 0
+	for entry in HudAftermathVocab.parse_list(token):
+		sum += int(entry["count"])
+	return sum
+
+## A big loot does not grow the card: the goods are a 3-column grid in an area capped at `GOODS_MAX_LINES`, scrolling inside.
+func _large_haul() -> void:
+	var aftermath = h._hud.aftermath()
+	h._hud.update_overlay(TURN + 10, {})
+	var mid_took := _took(30, 8)
+	var mid := await _file([_row_at(TURN + 10, "camp_razed", OUR_PEOPLE, "Saltmarch was razed by Faction 2",
+		"band=%d from=%d to=%d side=lost captives=4 food=60 took=%s burned_food=20 burned=%s" % [OUR_CAMP, OUR_PEOPLE, RIVAL, mid_took, _took(4, 6)])])
+	var mid_panel := _panel(mid)
+	await h._settle()
+	var mid_height := mid_panel.size.y
+	var mid_width := mid_panel.size.x
+	await _close(mid)
+	h._hud.update_overlay(TURN + 11, {})
+	var big_took := _took(48, 17)
+	var big_burned := _took(9, 20)
+	var big := await _file([_row_at(TURN + 11, "camp_razed", OUR_PEOPLE, "Saltmarch was razed by Faction 2",
+		"band=%d from=%d to=%d side=lost captives=6 food=120 took=%s burned_food=40 burned=%s" % [OUR_CAMP, OUR_PEOPLE, RIVAL, big_took, big_burned])])
+	var panel := _panel(big)
+	await h._settle()
+	var goods := _total(big_took) + 6 + 120
+	h._assert_hud("large haul: ~550 goods of 50 kinds (%d goods)" % goods, goods >= 500 and goods <= 600)
+	h._assert_hud("large haul: the totals read '%s'" % _label(panel, "AftermathTotals_0"),
+		_label(panel, "AftermathTotals_0") == "Carried off · %d goods, 50 kinds" % goods)
+	var burned_goods := _total(big_burned) + 40
+	h._assert_hud("large haul: the burned group's totals read '%s'" % _label(panel, "AftermathTotals_1"),
+		_label(panel, "AftermathTotals_1") == "Burned · %d goods, 10 kinds" % burned_goods)
+	var grid := panel.find_child("AftermathGrid_0", true, false) as GridContainer
+	h._assert_hud("large haul: the goods are a grid of %d columns" % HudAftermathVocab.GRID_COLUMNS,
+		grid != null and grid.columns == HudAftermathVocab.GRID_COLUMNS and grid.get_child_count() == 50)
+	var counts: Array[int] = []
+	for cell in grid.get_children():
+		counts.append(int(((cell as Node).find_child(HudAftermathVocab.COUNT_NODE, true, false) as Label).text))
+	var ordered := true
+	for i in range(3, counts.size() - 1):
+		ordered = ordered and counts[i] >= counts[i + 1]
+	h._assert_hud("large haul: captives, then food, then goods by count descending (%s)" % [str(counts.slice(0, 8))],
+		counts[0] == 6 and counts[1] == 120 and ordered)
+	var scroll := panel.find_child(HudAftermathVocab.SCROLL_NODE, true, false) as ScrollContainer
+	var line_height := HudAftermathVocab.ROW_ICON_SIZE + HudAftermathVocab.GRID_V_SEPARATION
+	h._assert_hud("large haul: the goods area is capped at %d lines (%.0f px)" % [HudAftermathVocab.GOODS_MAX_LINES, scroll.custom_minimum_size.y],
+		is_equal_approx(scroll.custom_minimum_size.y, HudAftermathVocab.GOODS_MAX_LINES * line_height))
+	h._assert_hud("large haul: the card is as tall as a mid-size haul already past the cap (%.0f vs %.0f)" % [panel.size.y, mid_height],
+		absf(panel.size.y - mid_height) < 1.0)
+	h._assert_hud("large haul: the card keeps the width of a mid-size haul (%.0f vs mid %.0f)" % [panel.size.x, mid_width], is_equal_approx(panel.size.x, mid_width))
+	await h._save("aftermath_large_haul")
+	await _close(big)
+	h._hud.update_overlay(TURN + 12, {})

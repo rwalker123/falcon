@@ -1334,9 +1334,9 @@ sedentarization meter, so neither has a rung or a fixture.
 Each event is two rows, one per side, carrying `band= from= to= side=lost|gained captives= food= took=
 burned_food= burned=` (the last two on a raze only; a withdrawal carries none of the goods). The dock
 composes the label itself (`EventDockPanel._camp_event_label`, tables in `HudEventVocab`), in the SAME
-words as the after-the-battle panel's headline (`HudAftermathVocab`): lost side `X was raided` / `X was
-burned` / `X was taken by <people>` / `They withdrew from X`; gained side `You raided X` / `You burned X` /
-`X answers to you now` / `You withdrew from X`. The band is joined by `band=` through
+words as the after-the-battle panel's headline (`HudAftermathVocab.headline` IS `camp_event_label`); the people is
+the subject: lost side `<People> raided X` / `<People> burned X` / `<People> conquered X` / `<People> withdrew from X`;
+gained side `You raided X` / `You burned X` / `You conquered X` / `You withdrew from X`. The band is joined by `band=` through
 `HudEventVocab.camp_name_of` (the roster's name, else the camp's name cut out of the sim's **unswapped**
 sentence, since the people swap rewrites the ` of Faction N` span the name is recovered from), the one
 resolver the panel reads too; the other people by `to=` on a lost row through `FactionNames`. A row missing
