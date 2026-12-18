@@ -5,6 +5,7 @@ paths:
   - "clients/godot_thin_client/tools/playtest_report_probe.tscn"
   - "scripts/playtest_inbox.sh"
   - ".claude/settings.json"
+  - ".claude/skills/playtest/**"
 ---
 
 # In-game playtest report (issue #1102) — a debug-build developer tool
@@ -29,37 +30,17 @@ a 3-digit sequence **shared by both authors**:
 A message exists only once its `.md` does: attachments first, then `NNN-ray.md.tmp` renamed. Readers ignore
 `*.tmp`. Next sequence = 1 + the highest `NNN` of any file present. `PlaytestThread` owns all of this.
 
-## How a session works the inbox
+## The session side
 
-Nothing outside a Claude Code session can push input into one, so the session watches the folder.
-`scripts/playtest_inbox.sh` is its only interface to it. **A thread is waiting when its newest
-message is Ray's**, and replying is what clears it, so there is no separate read mark.
+`scripts/playtest_inbox.sh` is the session's only interface to the folder: `wait`, `list`,
+`show`, `reply <dir> <file|-> [<steps.json>]` and `announce`. **A thread is waiting when its newest
+message is Ray's**, and replying is what clears it, so there is no separate read mark. `announce`
+runs from two hooks in `.claude/settings.json`: `SessionStart`, and `UserPromptSubmit`, so a
+message sent while no session was watching surfaces the next time Ray types in the terminal.
 
-| Command | What it does |
-|---|---|
-| `wait` | Blocks until a thread is waiting, prints its path, exits |
-| `list` | Every waiting thread, oldest first |
-| `show <dir>` | The thread's messages in order, with attachment paths |
-| `reply <dir> <file\|-> [<steps.json>]` | Posts Markdown as the next Claude message, optionally with a step script |
-| `announce` | Run by the `SessionStart` hook in `.claude/settings.json`: names waiting threads |
-
-When the game is running from this worktree, run `wait` **in the background** (Bash
-`run_in_background`). Its exit wakes the session. Then:
-
-1. `show` the thread. Look at `marked.png` for any message that has one, and at `facts.json` for
-   what each stroke points at. Open `clean.png` only when the red marks hide something.
-2. **Reply before doing long work.** Ray is watching the panel, and an unanswered thread wakes
-   `wait` again at once. For "fix it", reply with what you are about to do, then do it.
-3. Start `wait` again.
-
-The normal rules about what a message authorizes still apply. A question gets an answer, and a bug
-report is a finding, the same as a pasted screenshot. "Fix it" and "file it" in the thread are
-Ray's own words and count as his instruction. An automatic run-outcome message (below) is the
-game's, not Ray's, and authorizes nothing.
-
-To show Ray how to do something, attach a step script. Run `describe_ui` first when you are not
-sure of a Control's path. The run's outcome comes back as a new message, with `NNN-run.json` and
-`NNN-run-end.png` beside the steps file.
+How a session takes part (launching the stack, the watcher it must re-arm, replying, step scripts,
+what a message authorizes) is the `/playtest` skill, `.claude/skills/playtest/SKILL.md`. It loads
+only when a playtest starts, which is why it is not here.
 
 ## Where things happen
 

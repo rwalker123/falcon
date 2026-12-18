@@ -21,7 +21,7 @@
 #                                                the next Claude message in the thread. With
 #                                                <steps.json>, attach a step script the game
 #                                                offers to run (Ray presses Run steps).
-#   scripts/playtest_inbox.sh announce           For the SessionStart hook: one line naming
+#   scripts/playtest_inbox.sh announce           For the SessionStart and UserPromptSubmit hooks: one line naming
 #                                                the waiting threads, or nothing.
 set -euo pipefail
 
@@ -109,7 +109,7 @@ case "${1:-}" in
   announce)
     count="$(waiting | wc -l | tr -d ' ')"
     if [[ "$count" -gt 0 ]]; then
-      echo "Playtest inbox: $count in-game thread(s) waiting for a reply in $inbox. Read .claude/rules/client/playtest-report.md, then scripts/playtest_inbox.sh list / show / reply."
+      echo "Playtest inbox: $count in-game thread(s) waiting for a reply in $inbox. Answer them as the /playtest skill (.claude/skills/playtest/SKILL.md) describes, and start its watcher."
     fi
     ;;
   *)
