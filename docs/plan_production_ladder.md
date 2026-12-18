@@ -94,8 +94,8 @@ craftable, neither retired. A band that skips the chain still makes its kit.
 
 ### 3.2 What a made material's quality is
 
-**Recommended (D1, open): each axis of the output is read from an axis of the input, capped by the
-ceiling of whatever made it.** A recipe that makes a material maps its input's axes to the
+**Decided (D1, #1109, 2026-12-18): quality in is quality out.** Each axis of the output is read
+from an axis of the input, capped by the ceiling of whatever made it. A recipe that makes a material maps its input's axes to the
 output's:
 
 ```json
@@ -118,6 +118,11 @@ output's:
 - Today a material output carries no grade (`crafting.md`: "A MATERIAL OUTPUT CARRIES NO
   GRADE"), which is why hurdles have none. This rule gives a made material a reading, and hurdles
   can take one too.
+- **Every output axis names its source.** A recipe that leaves an output axis unmapped is
+  refused at load, never defaulted: a defaulted axis is a silently wrong reading, the same reason
+  a source must name exactly the axes its material declares.
+- **Nothing in the chain improves a material.** A better tool or workshop only raises the cap;
+  poor hide makes poor leather at the finest tannery. Garbage in, garbage out.
 
 **Counted things.** A made object such as a hurdle or a plank is counted, not measured: you own 2,
 never 1.7. That is #591, and the chains here follow whatever it decides.
@@ -287,7 +292,7 @@ asks for it, never from a quota:
 
 | Slice | What | Depends on |
 |---|---|---|
-| **P1** (#1115) | in-between materials: leather, cordage, timber, charcoal; made-material quality (D1); woodworking and charcoal burning crafts | #1109, #591 for counted outputs |
+| **P1** (#1115) | in-between materials: leather, cordage, timber, charcoal; made-material quality (D1); woodworking and charcoal burning crafts | #591 for counted outputs (#1109 decided) |
 | **P2** (#1116) | the workshop rung: one per craft, on a hex, a logistics holder; workshop bonus; tools held by it | #1110, #1111, #1079 |
 | **P3** (#1117) | heat and fuel: the `heat` axis, heat workshops, fuel per item; charcoal first, pottery and metal once #326 lands | #1115, #1116 |
 | **P4** (#1118) | power: the power branch, the animal gin and water wheel, machines as powered tools | #1116, #1113 |
@@ -303,7 +308,7 @@ manual updated where the player sees it.
 
 | # | Question | Recommendation |
 |---|---|---|
-| **D1** (#1109) | How does a made material get its quality? | per axis from an input axis, capped by the maker's ceiling (§3.2) |
+| **D1** (#1109) | How does a made material get its quality? | **Decided:** quality in is quality out, per axis, capped by the maker's ceiling (§3.2) |
 | **D2** (#1110) | Does a workshop stay on its hex or travel with the band? | stays, and is a logistics holder (§4.1) |
 | **D3** (#1111) | One workshop per craft, or one general workshop? | one per craft, as a tool bounds one material (§4.1) |
 | **D4** (#1112) | Which systems ask for made goods first? | build piles and storage (§9) |
