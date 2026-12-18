@@ -601,7 +601,10 @@ pub(crate) fn check_launchable(
             format!("{verb}: that unit holds no soldiers."),
         ));
     }
-    if squad_fit_soldiers(world, found.id, found.band) == 0 {
+    // Only the fit soldiers leave: the wounded keep their place on the home band's Warrior row and
+    // in its wound ledger, and heal there.
+    let fit = squad_fit_soldiers(world, found.id, found.band);
+    if fit == 0 {
         return Err(refused(
             kind(),
             format!("{verb}: every soldier in that unit is wounded."),
@@ -612,7 +615,7 @@ pub(crate) fn check_launchable(
     };
     let entity = band_entity(world, band)
         .ok_or_else(|| refused(kind(), format!("{verb}: its band is gone.")))?;
-    Ok((entity, heads))
+    Ok((entity, fit))
 }
 
 /// **Take a unit's party out of its band and send it** - the one launch `unit_march`, `unit_attack`

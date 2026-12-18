@@ -124,6 +124,8 @@ When the 3 turns are up most of the wounded return to work and to the ranks. Abo
 
 **On screen.** Under the people bar the band panel shows one amber line, *N wounded · N unfit to fight · N unable to work*, and hides it when all three are 0. In the order of battle a unit's troop bar shows its wounded soldiers as an amber stretch between those still standing and those who fell; hover the bar for the count.
 
+**Only soldiers fit to fight are sent out.** A unit marching out leaves its wounded at home, where they heal and rejoin it when it comes back.
+
 **A unit with every soldier wounded does not fight.** It cannot be sent at an army (in attack mode its box is faded, *All wounded*) or on a march, and one already out gives up its chase or its march and walks home to heal. It opens no battle and joins none on the way.
 
 A recon party that is caught by an army fights briefly and breaks early; its wounded come home with it and heal on the same clock. An army that turned aside from a march to chase recon (or another army) goes back to marching on the camp it was sent at once the chase is over, unless that camp is gone; it goes home only if it was beaten.

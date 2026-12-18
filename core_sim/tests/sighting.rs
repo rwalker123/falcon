@@ -3312,3 +3312,112 @@ fn a_march_order_replaces_a_station_walk_and_sets_out_from_the_walk_position() {
     .expect("the walking unit marches on the camp");
     assert_set_out_from_the_walk(&mut rig, at);
 }
+
+// --- A launch takes only the fit soldiers --------------------------------------------------------
+
+/// Soldiers of the drafted Squad wounded before it is sent, and the turns their wounds take to heal.
+const LAUNCH_WOUNDED: u32 = 3;
+const LAUNCH_WOUND_TURNS: u32 = 4;
+
+#[test]
+fn a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    {
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(rig.home).unwrap();
+        cohort.apply_wounded(
+            Scalar::from_u32(LAUNCH_WOUNDED),
+            Scalar::from_u32(LAUNCH_WOUNDED),
+            LAUNCH_WOUND_TURNS,
+        );
+    }
+    let before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .wounds
+        .clone();
+    let row_before = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.home)
+        .unwrap()
+        .workers_on(&LaborTarget::Warrior);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the fit soldiers are sent");
+    let fit = DRAFTED - LAUNCH_WOUNDED;
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let party_cohort = rig.app.world.get::<PopulationCohort>(party).unwrap();
+    assert_eq!(
+        party_cohort.work_pool(),
+        fit,
+        "the party is the fit soldiers"
+    );
+    assert!(
+        party_cohort.wounds.is_clear(),
+        "the party starts with no wounds"
+    );
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&rig.mine].sent,
+        fit
+    );
+    let home = rig.app.world.get::<PopulationCohort>(rig.home).unwrap();
+    assert_eq!(
+        home.wounds, before,
+        "the home band keeps its wounds and their clocks"
+    );
+    let row_after = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.home)
+        .unwrap()
+        .workers_on(&LaborTarget::Warrior);
+    assert_eq!(
+        row_before - row_after,
+        fit,
+        "only the fit left the Warrior row"
+    );
+
+    // Recalled, folded home and healed, the Squad is whole again through the levy.
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if march_of(&rig.app, rig.mine).is_none() {
+            break;
+        }
+    }
+    assert!(march_of(&rig.app, rig.mine).is_none(), "folded home");
+    let at_fold = rig.app.world.get::<PopulationCohort>(rig.home).unwrap();
+    assert!(
+        at_fold.wounds.wounded_warriors().to_f32() >= LAUNCH_WOUNDED as f32 - 0.5,
+        "the wounded were not healed in transit: their clock ran at home"
+    );
+    for _ in 0..(LAUNCH_WOUND_TURNS + 2) {
+        run_turn(&mut rig.app);
+    }
+    sync_order_of_battle_world(&mut rig.app.world);
+    let home = rig.app.world.get::<PopulationCohort>(rig.home).unwrap();
+    assert!(
+        home.wounds.wounded_warriors().to_f32() < 0.5,
+        "the wounds healed"
+    );
+    // The fit heads folded back as workers and the Squad is home with its want unchanged, so the
+    // levy row is asked for the whole Squad again (how many of them it staffs on a given turn is
+    // the levy budget's call, which this fixture's labor rows move turn to turn).
+    assert!(find_party(&mut rig.app.world, rig.mine).is_none());
+    let unit = &rig.app.world.resource::<OrderOfBattle>().units[&rig.mine];
+    assert_eq!(unit.warriors, DRAFTED, "the Squad's want is unchanged");
+    assert_eq!(unit.sent, 0, "nobody of the Squad is out");
+    assert!(!unit.is_away());
+    let want = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.home)
+        .unwrap()
+        .assignments
+        .iter()
+        .find(|a| a.target == LaborTarget::Warrior)
+        .and_then(|a| a.max_workers);
+    assert_eq!(want, Some(DRAFTED), "the levy row asks for the whole Squad");
+}

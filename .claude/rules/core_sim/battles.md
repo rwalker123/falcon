@@ -399,7 +399,7 @@ of another people as a detached party; the unit stays in the order of battle, ma
 - **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
   the faction's, is not a Squad, is away already or stands no soldiers, when the target is not a band the people has
   met (`dealings::check_destination`, the shipment's gate) or is the people's own. Nothing is taken before every
-  refusal is passed. `launch_party` then (1) takes the soldiers out of the band's cohort and its levy row, (2) takes
+  refusal is passed. `launch_party` then (1) takes the Squad's **fit** soldiers out of the band's cohort and its levy row (`check_launchable` returns `squad_fit_soldiers`: the Squad's soldiers less its dealt share of the band's wounded warriors; its wounded stay home on the Warrior row and in the band's `WoundLedger`, untouched, and heal there on the normal clock; `Unit.sent` is the fit heads and the food and kit sizing use them), (2) takes
   the unit's requested weapons per item through `BandEquipment::issue_item_to`, freshest first, a short stock staying
   short, (3) takes food by `LocalStore::take_food_mix` up to the **one carry**, the wanted turns being the `food=`
   override or `2 x ceil(distance / pace) + war::ASSEMBLING_TURNS + war.food_margin_turns` (the walk there and back, the assembling turn in camp, then the margin; the `pace` is `hexes_this_turn(&[Mover::People], ..)`, the band walking pace), and (4) spawns the party
@@ -794,7 +794,7 @@ are **unable to work**; shares accrue fractionally (a whole person crosses only 
   `fight_pool()` / `fight_pool_scalar()` (musters, unit strength), `fighting_warriors(row)` (the Warrior row less its
   wounded warriors), `warrior_row_cap()`. A wounded warrior keeps his place on the row and does not fight.
 - **Fold-back and fission**: a party's ledger is absorbed into the home band's (`WoundLedger::absorb`, clocks kept); a split
-  hands the wounded over in proportion; a launched party starts with none.
+  hands the wounded over in proportion; a launched party starts with none, because a Squad's launch takes only its fit soldiers (`tests/sighting.rs` `a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal`).
 - **Wire** (appended): `PopulationCohortState.{wounded, unfitToFight, unableToWork}` and `UnitState.wounded`.
 - Pinned by `tests/wounds.rs`, `wounds.rs` unit tests, `hunt_yield_vector::a_hunt_wounds_hunters_who_are_then_out_of_work`.
 
