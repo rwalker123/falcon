@@ -240,15 +240,16 @@ Today every mover steps in a straight line at 1 tile a turn and reads no terrain
 lake (#601, through `routes::trace_path`). `terrain.rs`'s `MovementProfile` (foot, pack,
 mechanized, naval) is authored and has no readers.
 
-**Decision: terrain movement is its own work, owned by the movement issues, and logistics is one
-of its consumers.** Every mover uses it: band moves, scouts, trade and work parties, armies, road
+**Decision: terrain movement is its own work, the terrain movement arc (#1060), and logistics is
+one of its consumers.** Every mover uses it: band moves, scouts, trade and work parties, armies, road
 wear-in and lanes. #601 already refuses to fix roads on their own so that the code has one answer
 to "can you cross this hex, and how long does it take"; logistics building its own pathing for
 lanes would be a third answer. The order, on the existing issues:
 
 1. **#660** (terrain-cost pathfinding, already a recommendation issue) is the design step.
-2. **#282** (movement through impassable terrain), then **#601** (road wear-in over water) on
-   the same predicate.
+2. **#282** (movement through impassable terrain) owns the traversability rule; **#1059** builds
+   the step cost and the one path search; then **#601** (road wear-in), **#756** (herds and game
+   trails) and **#217** (scout pull-back) move onto them.
 3. **#599** (board distances in non-hex metrics): distances are hex distances everywhere, which
    matters because local reach and lane lengths are measured with them.
 
@@ -732,7 +733,7 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
    (pipelines with a bucket per turn of travel).
 10. **Lift is a stock**; carriers are config rows (porter to aircraft) that eat on the way.
 11. **Route rungs get a capacity and a speed**, and paths read the terrain's `MovementProfile`.
-    **Terrain movement is a prerequisite owned by the movement issues** (#660, #282, #601, #599),
+    **Terrain movement is a prerequisite owned by the terrain movement arc** (#1060),
     one traversability rule, step cost and path search for every mover; lanes (L2) wait on it.
 12. **Word travels at a medium's speed**; a supplier acts on its last report; leader reach makes
     allocation lossy, never refused.
@@ -769,7 +770,7 @@ Each becomes a sub-issue of #955 when the design is settled.
 | L3 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
 | L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
-| L6 | **Terrain-aware movement** (a prerequisite owned outside #955: #660 design, then #282, #601, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
+| L6 | **Terrain-aware movement** (a prerequisite owned outside #955: the terrain movement arc #1060 — #660, #282, #1059, #601, #756, #217, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
 | L7 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
 | L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
 | L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
