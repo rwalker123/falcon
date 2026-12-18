@@ -191,7 +191,7 @@ lesson is (`intensification_ladder.json`):
 ## Diplomacy paths
 
 Three ways to play borders, from the design as it stands, and each a purpose an AI personality can
-hold (`ai-personality-is-purpose`):
+hold (`docs/plan_ai_opponents.md` → "A personality is a purpose, not a route to food"):
 
 - **The strong.** Claim widely and back every claim by force. The record does the work.
 - **The trusted.** Keep its word, recognise others' claims, gather recognitions. Alliances grow from
