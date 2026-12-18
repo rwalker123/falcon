@@ -104,9 +104,20 @@ Every holder has:
 - **A supplier**: the holder above it in the command chain (§3.4).
 - **Who runs it**: its leader (a band's chief, a unit's commander, a store's owning government),
   or, with no leader anywhere above it, the player directly (§3.4).
-- **A goal** per class: what its leader works toward (the chief's existing keep-on-hand orders,
-  a unit's Requested, a store's fill level). **A goal does not trigger an ask** (§3.2); it is what
-  the leader's own work aims at and the line routine asks are given from.
+- **A goal** per class, **only when it has a leader**: what the leader works toward (a band
+  chief's order keep target, a unit's Requested, a store's fill level). A band the player runs
+  directly has no goals and cannot set one; it shows stock against its forecast, and kit against
+  the hands that carry it. **A goal does not trigger an ask** (§3.2); it is what the leader's own
+  work aims at and the line routine asks are given from.
+  - **A band chief's goal is his band order's keep target** (#860): food and fodder in turns of
+    use, a material in units, stepped by the order's own step. It is set on the band's **Stores**
+    tab by dragging the goal line (§9), not on the Work tab; Work keeps the order's crews and
+    priority and names the goal it is filling to ("Refilling · back to 10 turns").
+  - **Kit has a goal too.** Its floor is the hands that carry it; the goal starts at those hands
+    plus the wear expected while the bench makes a replacement
+    (`logistics.kit_wear_per_turn` × `logistics.bench_lead_turns`, rounded up), and may be dragged
+    below the hands if the leader accepts some workers going without. Below the goal is the
+    bench's work (L5, §6.2), never an ask; an ask comes only when hands go without.
 - **A forecast** per class: its stock and net flow (made minus used) projected over its
   look-ahead, read as "food runs out in 3 turns, short 12". The player always sees the true
   forecast; a leader acts on as far ahead as its expertise sees (§3.9).
@@ -140,8 +151,11 @@ asks at routine urgency to reach its goal.
 different amount per urgency, counting its own flow over its look-ahead:
 
 - **To a holder going hungry**: everything above a small safety buffer (`logistics.safety_buffer`).
-- **To one slipping**: whatever is above its own goal.
-- **Routine**: whatever is well above its goal is offered freely.
+- **To one slipping, or routine**: whatever is above its own goal plus its own decline over the
+  look-ahead. A holder with no goal (a band the player runs) holds back its safety buffer for food
+  and materials instead.
+- **Kit in workers' hands is never given**, at any urgency: a giver keeps the larger of its kit
+  goal and its hands.
 
 So a band with 15 food, +4 a turn and a goal of 20 feeds a neighbour at 0 food eating 6 a turn:
 6, then 6 again from 13, and so on, until the next gift would cross its safety buffer. Its
@@ -152,7 +166,7 @@ Requests are generated, never typed in one by one:
 | Source of demand | Becomes |
 |---|---|
 | People eating | food and fodder forecasts, in turns of use |
-| A chief's keep-on-hand order | the goal (stone, wood, food, fodder today) |
+| A chief's keep-on-hand order | the goal (stone, wood, food, fodder today), set from the Stores tab |
 | A unit's Requested equipment and turns of food | the unit's goals (`army/requested.rs` already computes them) |
 | A bench order or a build's material pile | an input request at the holder doing the work |
 | Workers going without the gear their job needs (today's craft-suggestion shortfall lines: pools, site crews, take rows, builds) | the holder's equipment request, **people going without** counted per line (§3.5); what no stock fills becomes a make order (§6.2) |
@@ -888,6 +902,15 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
   goes to the granary").
 - **A map view of the network** (agreed in #955): holders, lanes by load against capacity, goods
   moving, cut lanes and holders short of supply.
+- **A band's Stores tab** is its civilian table of equipment: every good it holds, food and
+  fodder, materials and kit, as one row each: a bar of stock against its goal (or its hands, for
+  kit), the forecast marked on it, and a status ("hungry · short 22", "short 3", "spare 68",
+  "lasts 8 turns", "kept up"). Short goods lead the tab, most urgent first. A chief's goals are set
+  here by dragging the goal line (arrow keys step it). In the bottom dock it is its own zone,
+  flowing in columns; in a side dock it is a tab, badged with the count of short goods. A row
+  opens the **Supply** sheet for that good: what the band is short of, which bands can give and
+  how much without going short, filled one good at a time or every need at once. A chiefless
+  band's goods are moved directly; a chief's band is asked (§3.4).
 - **Every holder's panel** shows its stock, goals, forecast, what it asked for, what is on the way and when
   it lands, and why anything is short ("the tribe gave the grain to Rushford first: High").
 - **The order of battle's Equipment tab** links "on the way" into the map view (agreed in #955).
@@ -956,7 +979,7 @@ them.
 | # | Issue | Slice | Depends on | Can run beside |
 |---|---|---|---|---|
 | L0 | #1074 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
-| L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
+| L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; the band's **Stores** tab with chief goals set on it and the **Supply** sheet (§9); replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
 | L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L0, L1, L6 | L3, L4 |
 | L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging; the unit's own weapon request replaces `army_weapon_line` | L1, L5 (L2 for supply beyond reach) | L2, L3 |
