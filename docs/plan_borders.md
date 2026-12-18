@@ -267,7 +267,9 @@ in this plan ("setting a stone", "boundary stones") are the design's, not the sc
   (`Yours`, a people's name, or `Contested`), the state's name, a ⚠ when the claim is fading, and a
   small split bar of how firmly each side holds the hex (control, with its numbers on hover).
 - **Control is shown only while making a claim** (below). It is never a standing overlay, because
-  its job is to answer "where can the claim go?".
+  its job is to answer "where can the claim go?". It has no view of its own, not even for tuning:
+  its weights are judged by eye in the `Make claim` lighting when that is built (#1064), on a real
+  map (agreed, Ray 2026-12-18).
 
 **The city page** (the Band/City dock's city page, #865) gains a `CLAIMS` column, the only place a
 claim is made or managed, because only a city claims:
@@ -327,7 +329,7 @@ carries its own AI half.
 |---|---|---|
 | The demand, with pay to stay | #844 | — |
 | A people's word | #1062 | — |
-| Control, shown while making a claim | #1063 | #1090 (borders on screen) |
+| Control, computed with no view of its own | #1063 | — |
 | Rename "Open Borders" | #1061 | — |
 | Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city), #1088, #1090 |
 | Recognition | #1065 | #1064, #1062, #829 (the AI starts dealings) |
@@ -371,7 +373,7 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
 | Alliances | designed on their own beside #1073's war state; borders supplies inputs only | #1089 |
 | The new name for "Open Borders" | *Hospitality* | #1061 |
-| How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
+| How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever; opening values picked in #1064's `Make claim` lighting | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
 | How fast an unbacked claim fades | a lever's share per unbacked event (opening 25%), after a lever's wait (opening 2 turns) | #1067 |
