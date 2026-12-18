@@ -490,6 +490,7 @@ fn fight_camp(
         pack_speed: 0.0,
         hidden: (camp.in_camp() - militia_standing).max(0.0),
         seed: battle_seed(pass.map_seed, tick, battle_id),
+        turn: tick,
         people_tire_rate: pass.configs.creatures.get().person_tire_rate(),
         pack_tire_rate: pass.configs.creatures.get().person_tire_rate(),
     };

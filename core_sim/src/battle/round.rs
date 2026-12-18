@@ -89,6 +89,9 @@ pub struct RoundContext<'a> {
     pub hidden: f32,
     /// Rollback-stable: composed by the caller from `(map_seed, tick, battle id)`.
     pub seed: u64,
+    /// The turn being fought (the tick; the clock [`Battle::started_turn`] uses). Stamped on every
+    /// [`crate::battle::RoundLogEntry`] the turn adds.
+    pub turn: u64,
 }
 
 impl RoundContext<'_> {
@@ -861,10 +864,11 @@ pub fn rest_overnight(battle: &mut Battle, config: &BattleConfig) {
 }
 
 /// **Fight a turn's rounds** ([`BattleConfig::rounds_per_turn`]), stopping early when the battle
-/// ends. A battle unsettled at the limit carries over with its damage on the ledgers.
+/// ends. A battle unsettled at the limit carries over with its damage on the ledgers. Each round
+/// appends one [`crate::battle::RoundLogEntry`] stamped with `ctx.turn`; the log is never cleared,
+/// so it holds every round of the battle.
 pub fn fight_turn(battle: &mut Battle, ctx: &RoundContext) -> Vec<RoundReport> {
     let mut reports = Vec::new();
-    battle.round_log.clear();
     battle.hidden_lost_this_turn = 0.0;
     for _ in 0..ctx.battle.rounds_per_turn {
         if battle.outcome.is_some() {
@@ -873,6 +877,7 @@ pub fn fight_turn(battle: &mut Battle, ctx: &RoundContext) -> Vec<RoundReport> {
         reports.push(fight_round(battle, ctx));
         battle.round_log.push(crate::battle::RoundLogEntry {
             round: battle.rounds_fought,
+            turn: ctx.turn,
             groups: battle
                 .groups
                 .iter()
@@ -1011,6 +1016,7 @@ mod tests {
             pack_tire_rate: 1.0,
             hidden,
             seed: 7,
+            turn: 1,
         }
     }
 
@@ -1375,10 +1381,46 @@ mod tests {
         assert_eq!(lost(army), 0.0, "four damage is not yet a body");
         assert!(army.ledger.pending() > 0.0, "but it is banked");
         let banked = army.ledger.pending();
-        let second = fight_turn(&mut b, &ctx);
+        let second_ctx = RoundContext { turn: 2, ..ctx };
+        let second = fight_turn(&mut b, &second_ctx);
         assert_eq!(second.len(), 1);
         assert_eq!(b.rounds_fought, 2);
+        assert_eq!(b.round_log.len(), 2, "the log keeps the first turn's round");
+        assert_eq!(
+            b.round_log
+                .iter()
+                .map(|e| (e.round, e.turn))
+                .collect::<Vec<_>>(),
+            vec![(1, ctx.turn), (2, 2)]
+        );
         assert!(b.group(GroupKind::Army).unwrap().ledger.pending() > banked);
+    }
+
+    #[test]
+    fn the_round_log_keeps_the_whole_battle_across_turns() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 400.0, false),
+            pack_group(2.0, WOLF),
+        ]);
+        let ctx = context(&combat, &cfg, WOLF_SPEED, 0.0);
+        for turn in [ctx.turn, ctx.turn + 1] {
+            if b.outcome.is_some() {
+                break;
+            }
+            fight_turn(&mut b, &RoundContext { turn, ..ctx });
+        }
+        assert_eq!(b.round_log.len(), b.rounds_fought as usize);
+        for (index, entry) in b.round_log.iter().enumerate() {
+            assert_eq!(entry.round as usize, index + 1);
+            assert!(entry.groups.len() <= b.groups.len());
+        }
+        assert!(b.round_log.windows(2).all(|w| w[0].turn <= w[1].turn));
+        let turns: std::collections::BTreeSet<u64> = b.round_log.iter().map(|e| e.turn).collect();
+        if b.rounds_fought > cfg.rounds_per_turn {
+            assert_eq!(turns.len(), 2, "both turns' rows are kept");
+        }
     }
 
     // ---- The battle layer: front order, rotation, tiredness, skill, surprise (#850) ----------

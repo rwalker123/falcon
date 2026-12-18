@@ -143,6 +143,7 @@ pub(super) fn resolve_recon_skirmishes(
             pack_speed: 0.0,
             hidden: 0.0,
             seed: battle_seed(pass.map_seed, pass.tick, battle.id),
+            turn: pass.tick,
             people_tire_rate: pass.configs.creatures.get().person_tire_rate(),
             pack_tire_rate: pass.configs.creatures.get().person_tire_rate(),
         };

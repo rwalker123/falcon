@@ -50,13 +50,12 @@ var _stage: StageController = null
 
 ## One panel per battle id.
 var _panels: Dictionary = {}
-## Last known state of each battle by id, the replay key of that state, the key the player closed it at, the turn it was
-## last seen, and the tally BEFORE the turn's rounds (what a replay's deltas start from).
+## Last known state of each battle by id, the replay key of that state, the key the player closed it at, and the turn it
+## was last seen. The battle's history is the sim's `round_log` (every round since it began), never a record kept here.
 var _battles: Dictionary = {}
 var _keys: Dictionary = {}
 var _closed: Dictionary = {}
 var _seen_turn: Dictionary = {}
-var _prior: Dictionary = {}
 ## Replay keys already played, so a re-sent frame or a reopen does not replay.
 var _replayed: Dictionary = {}
 ## The battle the harnesses' `battle_panel()` / `is_battle_open()` speak of: the last one presented or reopened.
@@ -119,11 +118,7 @@ func update_battles(list: Variant) -> void:
 ## One battle's frame: remember it and, when it carries NEW rounds, ask the player about it.
 func _take(id: int, battle: Dictionary) -> void:
 	var key := "%d:%d" % [id, int(battle.get(HudBattleVocab.BATTLE_ROUNDS_KEY, 0))]
-	var had := _battles.has(id)
 	var fresh: bool = String(_keys.get(id, "")) != key
-	if had and fresh:
-		var view := _view(_battles[id])
-		_prior[id] = HudCampStoryVocab.losses(_battles[id], bool(view["camp_mine"]), view["units"])
 	_battles[id] = battle
 	if not fresh:
 		if _stage.is_open(HudStageVocab.battle_surface(id)):
@@ -131,15 +126,14 @@ func _take(id: int, battle: Dictionary) -> void:
 		return
 	_keys[id] = key
 	_seen_turn[id] = _turn
-	var log: Array = battle.get(HudCampStoryVocab.BATTLE_ROUND_LOG_KEY, [])
-	# A new battle is always asked; a later frame only when something happened in it.
-	if not had or not log.is_empty() or _is_settled(battle):
-		_closed.erase(id)
-		# An onlooker's battle is held (its mark, its orb row, a click on its hex) but never asked: other peoples' fights
-		# in sight would otherwise take the stage every turn. A pack of wild animals at the viewer's camp is held the same
-		# way: reachable from its mark, its hex and its orb row, never asked (a people's attack still is).
-		if not bool(_view(battle)["onlooker"]) and not HudCampStoryVocab.is_pack_attack(battle):
-			_present(id)
+	# A new battle is always asked, and a later frame only when something happened in it: a frame whose rounds key did not
+	# change returned above, so reaching here means a new battle or new rounds.
+	_closed.erase(id)
+	# An onlooker's battle is held (its mark, its orb row, a click on its hex) but never asked: other peoples' fights
+	# in sight would otherwise take the stage every turn. A pack of wild animals at the viewer's camp is held the same
+	# way: reachable from its mark, its hex and its orb row, never asked (a people's attack still is).
+	if not bool(_view(battle)["onlooker"]) and not HudCampStoryVocab.is_pack_attack(battle):
+		_present(id)
 
 func _is_settled(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING)) \
@@ -195,7 +189,6 @@ func _render(id: int) -> void:
 		BattlePanel.PAYLOAD_CAMP_ID: camp,
 		BattlePanel.PAYLOAD_REPLAY: replay,
 		BattlePanel.PAYLOAD_REPLAY_KEY: key,
-		BattlePanel.PAYLOAD_PRIOR: _prior.get(id, {}),
 		BattlePanel.PAYLOAD_MORALE: morale,
 	})
 	battle_panel_layout_changed.emit()
@@ -425,7 +418,6 @@ func _forget(id: int) -> void:
 	_keys.erase(id)
 	_closed.erase(id)
 	_seen_turn.erase(id)
-	_prior.erase(id)
 	var was_focus := id == _focus_id
 	if was_focus:
 		_focus_id = NO_BATTLE
@@ -562,7 +554,6 @@ func reset_world_state() -> void:
 	_keys.clear()
 	_closed.clear()
 	_seen_turn.clear()
-	_prior.clear()
 	_replayed.clear()
 	_focus_id = NO_BATTLE
 	_emit_rows()

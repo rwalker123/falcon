@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 207
+const EXPECTED_CHECKPOINTS := 219
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -809,18 +809,20 @@ func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	await h._settle()
 	h._assert_hud("multi-turn: the same panel replays the new rounds", battles.panel_for(id) == live
 		and not live.is_replay_done())
-	var prior := HudCampStoryVocab.losses(going, true, {})
 	var dead := 0
 	for frame in live.replay_frames():
 		dead += int(frame["you_dead"])
-	h._assert_hud("multi-turn: the new rounds start from the earlier tally (%d + %d)" % [prior[HudCampStoryVocab.LOSS_YOURS_DEAD], dead],
-		prior[HudCampStoryVocab.LOSS_YOURS_DEAD] + dead
-		== HudCampStoryVocab.losses(next, true, {})[HudCampStoryVocab.LOSS_YOURS_DEAD])
+	h._assert_hud("multi-turn: the log is the whole fight (%d rounds), so its rounds sum to the whole cost (%d)" % [live.replay_frames().size(), dead],
+		live.replay_frames().size() == StoryFx.ROUND_COUNT
+		and dead == HudCampStoryVocab.losses(next, true, {})[HudCampStoryVocab.LOSS_YOURS_DEAD])
+	h._assert_hud("multi-turn: the new turn plays only its own rounds (clock %.2f at the latest turn's start %.2f)" % [live.replay_time(), live.latest_turn_start()],
+		is_equal_approx(live.replay_time(), HudCampStoryVocab.REPLAY_ROUND_SECONDS) and is_equal_approx(live.latest_turn_start(), HudCampStoryVocab.REPLAY_ROUND_SECONDS))
 	live.skip_replay()
 	battles.close_battle_panel(id)
 	battles.reset_world_state()
 	await h._settle()
 	await _large(band_id)
+	await _multi_turn(band_id)
 
 ## **THE TRANSPORT** (restart, play/pause, skip, a timeline marked by round, 1x 2x 4x Max) and the speed that is kept.
 func _speeds(panel: BattlePanel) -> void:
@@ -931,6 +933,109 @@ func _large(band_id: int) -> void:
 	battles.close_battle_panel(id)
 	battles.reset_world_state()
 	await h._settle()
+
+## **THE WHOLE FIGHT ON ONE TIMELINE** (#1047): the sim's log holds every round since the battle began, stamped with its turn.
+## A new turn replays only its own rounds; the timeline still reaches back to turn 1; a reopen sits at the end of it all.
+func _multi_turn(band_id: int) -> void:
+	var battles: BattleController = h._hud.battles()
+	var turns := 2
+	var per_turn := 3
+	var battle := StoryFx.multi_turn_battle(band_id, turns, per_turn)
+	var id := int(battle[HudBattleVocab.BATTLE_ID_KEY])
+	var earlier := StoryFx.multi_turn_battle(band_id, 1, per_turn)
+	h._hud.update_battles([earlier])
+	await h._settle()
+	var panel := battles.panel_for(id)
+	panel.skip_replay()
+	await h._settle()
+	h._assert_hud("two turns: turn 1 alone reads ROUND, never a turn caption (%s)" % _caption(panel),
+		_caption(panel) == HudCampStoryVocab.FIELD_ROUND_CAPTION and not panel.is_multi_turn())
+	h._hud.update_battles([battle])
+	await h._settle()
+	h._assert_hud("two turns: the same panel takes the whole log (%d rounds)" % panel.replay_frames().size(),
+		battles.panel_for(id) == panel and panel.replay_frames().size() == turns * per_turn)
+	var frames: Array = panel.replay_frames()
+	h._assert_hud("two turns: each frame knows its turn and its round in it",
+		int(frames[0]["turn"]) == 1 and int(frames[0]["turn_round"]) == 1 and int(frames[0]["turn_rounds"]) == per_turn
+		and int(frames[per_turn]["turn"]) == 2 and int(frames[per_turn]["turn_round"]) == 1
+		and int(frames[turns * per_turn - 1]["turn_round"]) == per_turn and int(frames[turns * per_turn - 1]["round"]) == turns * per_turn)
+	# (a) THE NEW TURN REPLAYING: the clock starts at turn 2's first round, not 0.
+	var latest_start := float(per_turn) * HudCampStoryVocab.REPLAY_ROUND_SECONDS
+	h._assert_hud("two turns: the replay clock starts at turn 2's first round (%.2f, not 0)" % panel.replay_time(),
+		is_equal_approx(panel.replay_time(), latest_start) and is_equal_approx(panel.latest_turn_start(), latest_start)
+		and panel.is_playing() and not panel.is_replay_done())
+	h._assert_hud("two turns: the slider still spans the whole fight (%.2f)" % panel.replay_total(),
+		is_equal_approx(panel.replay_total(), float(turns * per_turn) * HudCampStoryVocab.REPLAY_ROUND_SECONDS)
+		and is_equal_approx((panel.find_child("Timeline", true, false) as HSlider).max_value, panel.replay_total()))
+	panel.set_replay_time(latest_start + HudCampStoryVocab.REPLAY_ROUND_SECONDS * 0.6)
+	await h._settle()
+	h._assert_hud("two turns: turn 2's frame reads TURN 2 · ROUND, round 1 of %d (%s, %s, %s)" % [per_turn, _caption(panel), _middle(panel, "RoundNumber"), _middle(panel, "RoundOf")],
+		_caption(panel) == HudCampStoryVocab.FIELD_TURN_ROUND_CAPTION_FORMAT % 2 and _middle(panel, "RoundNumber") == "1"
+		and _middle(panel, "RoundOf") == HudCampStoryVocab.FIELD_ROUND_OF_FORMAT % per_turn)
+	await h._save("camp_turn2_replay")
+	# The one count at the turn boundary: every round of the whole log sums to the cost.
+	var sum := HudCampStoryVocab.zero_losses()
+	for frame in panel.replay_frames():
+		sum[HudCampStoryVocab.LOSS_YOURS_DEAD] += int(frame["you_dead"])
+		sum[HudCampStoryVocab.LOSS_YOURS_WOUNDED] += int(frame["you_wounded"])
+		sum[HudCampStoryVocab.LOSS_THEIRS_DEAD] += int(frame["them_dead"])
+		sum[HudCampStoryVocab.LOSS_THEIRS_WOUNDED] += int(frame["them_wounded"])
+	h._assert_hud("two turns: the rounds across the turn boundary sum to the cost (%s)" % [sum],
+		sum == HudCampStoryVocab.losses(battle, true, {}))
+	# (b) DRAGGED BACK to turn 1.
+	panel.set_replay_time(0.0)
+	await h._settle()
+	h._assert_hud("two turns: dragged back to 0 it shows turn 1 round 1 (%s, %s)" % [_caption(panel), _middle(panel, "RoundNumber")],
+		_caption(panel) == HudCampStoryVocab.FIELD_TURN_ROUND_CAPTION_FORMAT % 1 and _middle(panel, "RoundNumber") == "1"
+		and panel.replay_frame_index() == 0)
+	await h._save("camp_turn1_dragged_back")
+	# Restart goes back to the latest turn's start, not 0.
+	panel.restart_replay()
+	h._assert_hud("two turns: restart returns to the latest turn's start (%.2f)" % panel.replay_time(),
+		is_equal_approx(panel.replay_time(), latest_start))
+	# (c) A REOPEN: no replay, the end of the whole fight, every round marked.
+	battles.close_battle_panel(id)
+	battles.reopen(id)
+	await h._settle()
+	var marks := panel.find_child("RoundMarks", true, false)
+	var labelled_t2 := false
+	for mark in marks.rounds:
+		if int(mark["turn"]) == 2 and int(mark["turn_round"]) == 1:
+			labelled_t2 = true
+	h._assert_hud("two turns: a reopen sits at the end of the whole fight, not replaying (%.2f of %.2f), with all %d rounds marked"
+		% [panel.replay_time(), panel.replay_total(), marks.rounds.size()],
+		panel.is_replay_done() and not panel.is_playing() and is_equal_approx(panel.replay_time(), panel.replay_total())
+		and marks.rounds.size() == turns * per_turn and marks.multi_turn and labelled_t2
+		and HudCampStoryVocab.TURN_MARK_FORMAT % [2, 1] == "T2 · R1")
+	await h._save("camp_turn_reopen")
+	battles.close_battle_panel(id)
+	battles.reset_world_state()
+	await h._settle()
+	# A LONG FIGHT at real scale: 8 turns of 3 rounds is 24 marks.
+	var long_turns := 8
+	var long_battle := StoryFx.multi_turn_battle(band_id, long_turns, per_turn)
+	h._hud.update_battles([long_battle])
+	await h._settle()
+	var long_panel := battles.panel_for(id)
+	h._assert_hud("long fight: %d turns of %d is %d marks, the replay starting at turn %d (%.2f)" % [long_turns, per_turn, long_turns * per_turn, long_turns, long_panel.replay_time()],
+		long_panel.replay_frames().size() == long_turns * per_turn
+		and is_equal_approx(long_panel.replay_time(), float((long_turns - 1) * per_turn) * HudCampStoryVocab.REPLAY_ROUND_SECONDS))
+	long_panel.skip_replay()
+	await h._settle()
+	await h._save("camp_turns_long_end")
+	long_panel.set_replay_time(float(per_turn * 3) * HudCampStoryVocab.REPLAY_ROUND_SECONDS + HudCampStoryVocab.REPLAY_ROUND_SECONDS * 0.6)
+	await h._settle()
+	await h._save("camp_turns_long_mid")
+	battles.close_battle_panel(id)
+	battles.reset_world_state()
+	await h._settle()
+
+func _caption(panel: BattlePanel) -> String:
+	return _middle(panel, "RoundCaption")
+
+func _middle(panel: BattlePanel, node: String) -> String:
+	return (panel.find_child(node, true, false) as Label).text
+
 
 func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	var turn: int = h._hud._band_labor.current_turn()
