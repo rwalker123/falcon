@@ -4,6 +4,8 @@
 //! the command body the server calls, real turns walk it, and the claims that matter to a client
 //! are read off the decoded frame.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 use core_sim::army::march::{
     apply_unit_march, apply_unit_recall, apply_war_party, find_party, unit_supply,
@@ -2242,4 +2244,122 @@ fn an_assembling_unit_that_is_recalled_folds_straight_back() {
         unit_march(&rig.app, rig.unit).is_none(),
         "the unit reads home again"
     );
+}
+
+// --- The camp outcome rows carry what moved (`army/victory.rs` -> `push_camp_events`) -----------
+
+/// Fodder stocked on the camp for the raze test, and the share-rounded whole amount burned.
+const CAMP_FODDER: f32 = 40.0;
+
+/// The `key=value` tokens of the detail of the `kind` row filed against `faction`.
+fn row_tokens(app: &App, kind: CommandEventKind, faction: FactionId) -> BTreeMap<String, String> {
+    let log = app.world.resource::<CommandEventLog>();
+    let entry = log
+        .iter()
+        .find(|e| e.kind == kind && e.faction == faction)
+        .expect("the row was filed");
+    entry
+        .detail
+        .as_deref()
+        .unwrap_or_default()
+        .split(' ')
+        .filter_map(|token| token.split_once('='))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
+/// The sum of the `id:n` entries of a list token.
+fn list_sum(tokens: &BTreeMap<String, String>, key: &str) -> u32 {
+    tokens.get(key).map_or(0, |list| {
+        list.split(',')
+            .map(|part| {
+                part.split_once(':')
+                    .expect("id:n")
+                    .1
+                    .parse::<u32>()
+                    .unwrap()
+            })
+            .sum()
+    })
+}
+
+#[test]
+fn a_raid_row_carries_the_food_and_goods_it_took() {
+    let mut rig = taken_camp();
+    let camp_food = food(&rig.app, rig.rival);
+    order(&mut rig, PLAYER, "raid").expect("raid");
+    let taken = camp_food - food(&rig.app, rig.rival);
+    assert!(taken > 0.0, "liveness: something was taken");
+    for (who, side) in [(RIVAL, "lost"), (PLAYER, "gained")] {
+        let tokens = row_tokens(&rig.app, CommandEventKind::CampRaided, who);
+        assert_eq!(tokens["side"], side);
+        assert_eq!(tokens["food"], (taken.floor() as u32).to_string());
+        assert!(tokens.contains_key("captives"), "{tokens:?}");
+        assert!(!tokens.contains_key("burned_food"), "a raid burns nothing");
+    }
+}
+
+#[test]
+fn a_raze_row_carries_what_burned() {
+    let mut rig = taken_camp();
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.rival)
+        .unwrap()
+        .stores
+        .add(core_sim::FODDER, Scalar::from_f32(CAMP_FODDER));
+    let camp_food = food(&rig.app, rig.rival);
+    order(&mut rig, PLAYER, "raze").expect("raze");
+    let left = food(&rig.app, rig.rival);
+    let fodder_left = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.rival)
+        .unwrap()
+        .stores
+        .get(core_sim::FODDER)
+        .to_f32();
+    let tokens = row_tokens(&rig.app, CommandEventKind::CampRazed, RIVAL);
+    let taken_food: u32 = tokens["food"].parse().unwrap();
+    let burned_food: u32 = tokens["burned_food"].parse().unwrap();
+    // What left the camp's food store is what was carried off plus what burned (whole units each).
+    let gone = camp_food - left;
+    assert!(
+        ((taken_food + burned_food) as f32 - gone).abs() <= 2.0,
+        "food {taken_food} + burned {burned_food} vs {gone}"
+    );
+    assert!(burned_food > 0, "liveness: the burn took food");
+    let burned_fodder = list_sum(&tokens, "burned");
+    assert_eq!(
+        burned_fodder,
+        (CAMP_FODDER - fodder_left).floor() as u32,
+        "the burned list names the fodder"
+    );
+    assert!(tokens["burned"].starts_with("fodder:"), "{tokens:?}");
+    assert_eq!(
+        tokens,
+        row_tokens(&rig.app, CommandEventKind::CampRazed, PLAYER)
+            .into_iter()
+            .map(|(k, v)| if k == "side" {
+                (k, "lost".to_string())
+            } else {
+                (k, v)
+            })
+            .collect::<BTreeMap<_, _>>(),
+        "both rows carry the same goods"
+    );
+}
+
+#[test]
+fn a_withdraw_files_two_camp_withdrawn_rows_with_no_goods() {
+    let mut rig = taken_camp();
+    order(&mut rig, PLAYER, "withdraw").expect("withdraw");
+    assert_eq!(feed(&rig.app, CommandEventKind::CampWithdrawn), 2);
+    for who in [RIVAL, PLAYER] {
+        let tokens = row_tokens(&rig.app, CommandEventKind::CampWithdrawn, who);
+        assert_eq!(tokens["captives"], "0");
+        for key in ["food", "took", "burned", "burned_food"] {
+            assert!(!tokens.contains_key(key), "{key} on a withdraw");
+        }
+    }
 }

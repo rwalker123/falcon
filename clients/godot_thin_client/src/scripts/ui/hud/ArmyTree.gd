@@ -326,10 +326,10 @@ static func squad_word(units: Array, fallback: String) -> String:
 			return String((unit as Dictionary).get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))
 	return fallback
 
-## Whether `unit` can be sent at a sighted army (`unit_attack`): a Squad with soldiers that is at home or away but not in
+## Whether `unit` can be sent at a sighted army (`unit_attack`): a Squad with a fit soldier (not every one wounded) that is at home or away but not in
 ## a fight (marching, arrived or returning). A unit fighting or awaiting a victory order is refused by the sim.
 static func can_attack(_units: Array, unit: Dictionary) -> bool:
-	if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+	if SoldierFillBar.fit_of(unit) <= 0:
 		return false
 	if not holds_soldiers(unit) and kind_of(unit) != HudArmyVocab.KIND_WAR_PARTY:
 		return false

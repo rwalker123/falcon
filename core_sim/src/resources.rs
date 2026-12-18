@@ -1896,6 +1896,10 @@ pub enum CommandEventKind {
     /// twin of [`Self::PredatorSighted`], same detail, `band=` the camp it is closing on. Appended
     /// after [`Self::PredatorSighted`].
     PredatorClosing,
+    /// **A winning unit withdrew from a camp** (`army::victory`, the `Withdraw` order): the camp
+    /// outcome rows' shape with `captives=0` and no goods tokens. Appended after
+    /// [`Self::PredatorClosing`].
+    CampWithdrawn,
 }
 
 impl CommandEventKind {
@@ -1962,6 +1966,7 @@ impl CommandEventKind {
             CommandEventKind::CampRaided => "camp_raided",
             CommandEventKind::CampRazed => "camp_razed",
             CommandEventKind::CampConquered => "camp_conquered",
+            CommandEventKind::CampWithdrawn => "camp_withdrawn",
             CommandEventKind::ArmySighted => "army_sighted",
             CommandEventKind::ArmyClosing => "army_closing",
             CommandEventKind::ArmyAtGates => "army_at_gates",

@@ -710,6 +710,18 @@ fn step_party(
         }
         return None;
     }
+    // **Every soldier wounded**: a unit whose party has none fit to fight ends its march and goes
+    // home. A party with nobody left at all is `end_empty_parties`'.
+    if workers > 0
+        && party.phase != ExpeditionPhase::Returning
+        && march_phase.is_some_and(|phase| phase != MarchPhase::Returning && !phase.is_holding())
+        && world
+            .get::<PopulationCohort>(party.entity)
+            .is_some_and(|cohort| cohort.fight_pool() == 0)
+    {
+        send_home(world, party.unit);
+        return None;
+    }
     // **Assembling**: the unit stands in its own camp for its first turn, eating; then it sets out
     // and takes its first step this same turn.
     if let Some(MarchPhase::Assembling { since_turn }) = march_phase {
