@@ -895,6 +895,7 @@ pub fn resolve_battles(
             pack_speed: def.speed,
             hidden,
             seed: battle_seed(map_seed, tick, battle_id),
+            turn: tick,
             people_tire_rate: configs.creatures.get().person_tire_rate(),
             pack_tire_rate: def.tire_rate,
         };

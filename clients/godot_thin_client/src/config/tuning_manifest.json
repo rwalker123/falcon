@@ -636,6 +636,37 @@
           "hint": "Extra lethality for a detached party. Never applied to a resident band."
         },
         {
+          "pointer": "/battle/rounds_per_turn",
+          "label": "Rounds per turn",
+          "type": "int",
+          "min": 1,
+          "max": 10,
+          "step": 1,
+          "default": 3,
+          "unit": "rounds",
+          "hint": "Rounds a battle fights each turn. A battle neither side has broken after them carries over to the next turn. Low: fights last several turns."
+        },
+        {
+          "pointer": "/battle/break_point_defence",
+          "label": "Defender break point",
+          "type": "float",
+          "min": 0.05,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.35,
+          "hint": "Share of its starting headcount a group on defence loses before it breaks. High: defenders hold on longer."
+        },
+        {
+          "pointer": "/battle/break_point_attack",
+          "label": "Attacker break point",
+          "type": "float",
+          "min": 0.05,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.2,
+          "hint": "Share of its starting headcount a group on attack loses before it breaks. High: attackers press on longer."
+        },
+        {
           "pointer": "/battle/break_min_losses",
           "label": "Fewest losses to break",
           "type": "float",

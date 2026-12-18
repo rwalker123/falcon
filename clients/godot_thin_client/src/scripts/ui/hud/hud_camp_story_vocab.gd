@@ -24,6 +24,7 @@ const SIGHTED_HEXES_AWAY_KEY := "hexes_away"
 const SIGHTED_TURNS_TO_REACH_KEY := "turns_to_reach"
 const BATTLE_ROUND_LOG_KEY := "round_log"
 const ROUND_NUMBER_KEY := "round"
+const ROUND_TURN_KEY := "turn"
 const ROUND_GROUPS_KEY := "groups"
 ## The camp's non-combatants (the people who are not in any group) lost in the battle, whole numbers, cumulative: on the
 ## battle and, as of that round, on each `round_log` entry. They are the CAMP side's, and 0 in a battle in the open.
@@ -338,9 +339,16 @@ const TRANSPORT_SEPARATION := 8
 const TRANSPORT_BUTTON_SIZE := Vector2(40.0, 36.0)
 const TRANSPORT_GLYPH_SIZE := 16.0
 const TRANSPORT_GLYPH_WIDTH := 1.8
-const TRANSPORT_MARKS_HEIGHT := 16.0
+## The marks control is two bands: the ticks and dividers in the top `TRANSPORT_MARK_TICK_HEIGHT`, the labels in the rest, so
+## no line is ever drawn through label text.
+const TRANSPORT_MARKS_HEIGHT := 24.0
+const TRANSPORT_MARK_TICK_HEIGHT := 8.0
 const TRANSPORT_MARKS_FONT_SIZE := 11
 const TRANSPORT_MARK_PAD := 4.0
+## A turn boundary on the timeline: a stronger line than a round tick, full height.
+const TRANSPORT_TURN_DIVIDER_WIDTH := 2.0
+## The gap kept between a turn label and the next label drawn after it, so two labels never run together.
+const TRANSPORT_MARK_LABEL_GAP := 2.0
 const TRANSPORT_SLIDER_STEP := 0.01
 ## At most this many round marks carry a label ("R1 R2 ..."); the rest are a bare tick, so hundreds of rounds still fit.
 const TRANSPORT_MAX_LABELLED_MARKS := 10
@@ -349,6 +357,8 @@ const FIELD_STAND_FORMAT := "of %d standing"
 const FIELD_FLASH_FORMAT := "−%d"
 const FIELD_BROKE := "line broke"
 const FIELD_ROUND_CAPTION := "ROUND"
+## The caption once the fight spans more than one turn; the big number is then the round within that turn.
+const FIELD_TURN_ROUND_CAPTION_FORMAT := "TURN %d · ROUND"
 const FIELD_ROUND_OF_FORMAT := "of %d"
 const FIELD_BAR_TIP_FORMAT := "%d standing · %d dead, %d wounded"
 const FIELD_MIX_STRENGTH_FORMAT := "strength %s"
@@ -359,7 +369,9 @@ const FIELD_MIX_MILITIA := "militia"
 const FIELD_MIX_OTHER := "fighting"
 const FIELD_VERDICT_COST_SEPARATOR := " · "
 const ROUND_MARK_FORMAT := "R%d"
-const TRANSPORT_RESTART_TIP := "Replay from the start"
+## The first mark of a turn, on a fight of more than one turn.
+const TURN_MARK_FORMAT := "T%d · R%d"
+const TRANSPORT_RESTART_TIP := "Replay this turn"
 const TRANSPORT_PLAY_TIP := "Play"
 const TRANSPORT_PAUSE_TIP := "Pause"
 const TRANSPORT_SKIP_TIP := "Skip to the result"
@@ -865,26 +877,28 @@ static func onlooker_verdict(battle: Dictionary, camp_name: String, people_camp:
 		why += WHY_CONTINUES
 	return {"head": head, "color": ink, "why": why.strip_edges(), "outcome": outcome, "won": false}
 
-## The replay's frames, one per round of this turn's `round_log`, each `{round, you_standing, you_start, them_standing,
-## them_start, you_broke, them_broke, you_dead, you_wounded, them_dead, them_wounded}`. The round log's groups follow the
-## battle's `groups` order, so the side of each is read off the battle's groups. **The per-round losses are DELTAS of the
-## same cumulative ledgers `losses` reads** (group `killed` / `wounded` plus the round's hidden figures), never of what is
-## standing, so the rounds sum to the cost: `prior` is the tally before this turn's first round (a battle that began
-## in an earlier turn), zero otherwise. A battle with no log yet still plays ONE frame, built from the groups' totals.
-static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary, prior: Dictionary = {}) -> Array:
+## The replay's frames, one per round of the battle's WHOLE `round_log` (every round since it began, oldest first), each
+## `{round, turn, turn_round, turn_rounds, you_standing, you_before, them_before, you_start, them_standing, them_start,
+## you_broke, them_broke, you_dead, you_wounded, them_dead, them_wounded}`. `round` is the battle's cumulative round;
+## `turn` is the battle-relative turn it was fought in (1 for the turn the battle began, floored at 1), `turn_round` its
+## 1-based index within that turn and `turn_rounds` how many rounds share the turn. The round log's groups follow the
+## battle's `groups` order (a later row may carry more groups than an earlier one: reinforcements are only appended), so the
+## side of each is read off the battle's groups. **The per-round losses are DELTAS of the same cumulative ledgers `losses`
+## reads** (group `killed` / `wounded` plus the round's hidden figures), never of what is standing, and the log starts at the
+## battle's first round, so the baseline is zero and the rounds sum to the cost. The standing before a round is the
+## previous frame's end, except at the first frame of a turn after the first, where a reinforcement may have joined in
+## between: there it is the round's end plus its own losses, capped at the start. **Each frame's `*_start` counts only the
+## groups its row carries** (the first `row_groups.size()` of the battle's, split by side), so an early turn never counts a
+## later reinforcement. A battle with no log yet still plays ONE
+## frame (turn 1), built from the groups' totals.
+static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Array:
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var mine_flags: Array = []
-	var you_start := 0
-	var them_start := 0
+	var starts: Array = []
 	for group_variant in groups:
 		var group: Dictionary = group_variant
-		var mine := group_is_mine(group, camp_mine, my_units)
-		mine_flags.append(mine)
-		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
-		if mine:
-			you_start += start
-		else:
-			them_start += start
+		mine_flags.append(group_is_mine(group, camp_mine, my_units))
+		starts.append(roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))))
 	var rows: Array = []
 	var log: Array = battle.get(BATTLE_ROUND_LOG_KEY, [])
 	if log.is_empty():
@@ -896,12 +910,22 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				HudBattleVocab.GROUP_WOUNDED_KEY: float(group.get(HudBattleVocab.GROUP_WOUNDED_KEY, 0.0)),
 				"broken": bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))})
 		rows.append({ROUND_NUMBER_KEY: 1, ROUND_GROUPS_KEY: ledger,
+			ROUND_TURN_KEY: int(battle.get(HudBattleVocab.BATTLE_STARTED_TURN_KEY, 0)),
 			BATTLE_HIDDEN_KILLED_KEY: battle.get(BATTLE_HIDDEN_KILLED_KEY, 0.0),
 			BATTLE_HIDDEN_WOUNDED_KEY: battle.get(BATTLE_HIDDEN_WOUNDED_KEY, 0.0)})
 	else:
 		rows = log
 	var frames: Array = []
-	var before: Dictionary = prior if not prior.is_empty() else zero_losses()
+	var before: Dictionary = zero_losses()
+	var started_turn := int(battle.get(HudBattleVocab.BATTLE_STARTED_TURN_KEY, 0))
+	var turn_sizes: Dictionary = {}
+	var turns: Array = []
+	for entry_variant in rows:
+		var row_turn := maxi(int((entry_variant as Dictionary).get(ROUND_TURN_KEY, started_turn)) - started_turn + 1, 1)
+		turns.append(row_turn)
+		turn_sizes[row_turn] = int(turn_sizes.get(row_turn, 0)) + 1
+	var first_turn := int(turns[0]) if not turns.is_empty() else 1
+	var turn_seen: Dictionary = {}
 	for entry_variant in rows:
 		var entry: Dictionary = entry_variant
 		var you_now := 0
@@ -922,22 +946,36 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				them_now += stand
 				them_broke = them_broke or broke
 			index += 1
+		# A row's start counts only the groups the row carries: a reinforcement is not on the field before it joins.
+		var you_start := 0
+		var them_start := 0
+		for group_index in range(mini(round_groups.size(), starts.size())):
+			if bool(mine_flags[group_index]):
+				you_start += int(starts[group_index])
+			else:
+				them_start += int(starts[group_index])
 		var now := _tally(round_groups, mine_flags, entry, camp_mine)
 		var you_lost := maxi(int(now[LOSS_YOURS_DEAD]) - int(before[LOSS_YOURS_DEAD]), 0) \
 			+ maxi(int(now[LOSS_YOURS_WOUNDED]) - int(before[LOSS_YOURS_WOUNDED]), 0)
 		var them_lost := maxi(int(now[LOSS_THEIRS_DEAD]) - int(before[LOSS_THEIRS_DEAD]), 0) \
 			+ maxi(int(now[LOSS_THEIRS_WOUNDED]) - int(before[LOSS_THEIRS_WOUNDED]), 0)
-		# Standing before the round: the full start for a battle's first round, the previous frame's end after that, and for
-		# a battle already under way (`prior`) what this round's own losses add back to its end.
+		# Standing before the round: the full start for a battle's first round, the previous frame's end within a turn, and
+		# at the first round of a later turn what this round's own losses add back to its end (a reinforcement may have
+		# joined between turns).
+		var turn: int = int(turns[frames.size()])
+		var turn_round: int = int(turn_seen.get(turn, 0)) + 1
+		turn_seen[turn] = turn_round
 		var you_before := you_start
 		var them_before := them_start
 		if not frames.is_empty():
-			you_before = int((frames[frames.size() - 1] as Dictionary)["you_standing"])
-			them_before = int((frames[frames.size() - 1] as Dictionary)["them_standing"])
-		elif not prior.is_empty():
-			you_before = mini(you_start, you_now + you_lost)
-			them_before = mini(them_start, them_now + them_lost)
-		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "you_standing": you_now,
+			if turn_round == 1 and turn != first_turn:
+				you_before = mini(you_start, you_now + you_lost)
+				them_before = mini(them_start, them_now + them_lost)
+			else:
+				you_before = int((frames[frames.size() - 1] as Dictionary)["you_standing"])
+				them_before = int((frames[frames.size() - 1] as Dictionary)["them_standing"])
+		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "turn": turn,
+			"turn_round": turn_round, "turn_rounds": int(turn_sizes[turn]), "you_standing": you_now,
 			"you_before": you_before, "them_before": them_before,
 			"you_start": you_start, "them_standing": them_now, "them_start": them_start,
 			"you_broke": you_broke, "them_broke": them_broke,

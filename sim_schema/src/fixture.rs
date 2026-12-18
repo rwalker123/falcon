@@ -1128,7 +1128,9 @@ fn seed_snapshot() -> WorldSnapshot {
     s.battles = rows();
     for battle in &mut s.battles {
         battle.round_log = rows();
-        for round in &mut battle.round_log {
+        for (index, round) in battle.round_log.iter_mut().enumerate() {
+            // Rounds span two turns (two rounds a turn), so a nonzero `turn` rides the wire.
+            round.turn = 1 + index as u64 / 2;
             round.groups = rows();
         }
         battle.groups = rows();

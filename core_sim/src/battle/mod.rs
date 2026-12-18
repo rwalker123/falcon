@@ -376,8 +376,10 @@ pub struct Battle {
     pub outcome: Option<BattleOutcome>,
     /// Which sides were caught unready when the battle opened ([`is_surprised`]).
     pub surprise: Surprise,
-    /// **This turn's rounds, one entry each** (rewritten by every [`round::fight_turn`]): each
-    /// group's ledger after the round, for the client's replay.
+    /// **Every round of the battle, one entry each, oldest first** (appended by [`round::fight_turn`],
+    /// never cleared): each group's ledger after the round, stamped with the turn it was fought on.
+    /// Groups are only ever appended to a battle (reinforcements), so an earlier entry may hold
+    /// fewer groups than a later one.
     pub round_log: Vec<RoundLogEntry>,
     /// The fraction of a hidden person's death the strays' blows have dealt and not yet finished,
     /// carried to the next round (whole people only fall). Dropped when the battle ends.
@@ -403,11 +405,14 @@ pub struct RoundLogGroup {
     pub broken: bool,
 }
 
-/// One round of a turn: its number (`rounds_fought` after it) and every group's ledger, in
-/// [`Battle::groups`] order.
+/// One round of a battle: its number (`rounds_fought` after it, cumulative across turns), the turn
+/// it was fought on and every group's ledger, in [`Battle::groups`] order as they stood then (a
+/// group that joined later is absent from earlier entries).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RoundLogEntry {
     pub round: u32,
+    /// The tick the round was fought on, the clock [`Battle::started_turn`] uses.
+    pub turn: u64,
     pub groups: Vec<RoundLogGroup>,
     /// [`Battle::hidden_killed`] after the round.
     pub hidden_killed: f32,
