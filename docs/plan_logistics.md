@@ -233,6 +233,42 @@ reserve and a theatre's ammunition reserve are the same thing.
 - **In transit, goods age.** Food rots on the way by the existing `spoilage::rots_in_transit`
   rule, so fresh meat cannot cross a continent on foot and dried grain can.
 
+#### Movement is a prerequisite, not part of the network
+
+Today every mover steps in a straight line at 1 tile a turn and reads no terrain
+(`systems::step_toward`), so bands and parties cross ocean (#282) and road work wears in across a
+lake (#601, through `routes::trace_path`). `terrain.rs`'s `MovementProfile` (foot, pack,
+mechanized, naval) is authored and has no readers.
+
+**Decision: terrain movement is its own work, owned by the movement issues, and logistics is one
+of its consumers.** Every mover uses it: band moves, scouts, trade and work parties, armies, road
+wear-in and lanes. #601 already refuses to fix roads on their own so that the code has one answer
+to "can you cross this hex, and how long does it take"; logistics building its own pathing for
+lanes would be a third answer. The order, on the existing issues:
+
+1. **#660** (terrain-cost pathfinding, already a recommendation issue) is the design step.
+2. **#282** (movement through impassable terrain), then **#601** (road wear-in over water) on
+   the same predicate.
+3. **#599** (board distances in non-hex metrics): distances are hex distances everywhere, which
+   matters because local reach and lane lengths are measured with them.
+
+**What logistics needs from movement (the contract):**
+
+- **One traversability rule per mode** (foot, pack, wheeled, river, sea, later rail and air): can a
+  tile be crossed. Mountains start closed to foot and a later knowledge may open them.
+- **One step cost per tile, mode and route rung**, in travel time, from the tile's
+  `MovementProfile` and the rung under it. This is where a road first makes travel faster.
+- **One path search**, used by band moves, parties, road wear-in and lanes alike.
+- **Lanes cache their path** and replan only when a route rung changes or a tile is cut, so the
+  logistics pass stays flat in cost as the network grows.
+- **A people paths over the terrain it believes**, and replans when it reveals more (#660's open
+  question).
+
+**What waits on it.** L0 and L1 move goods only inside reach, the same turn, and need no path, so
+they start alongside the movement work. **L2 (lanes) depends on it**: a lane's travel time and its
+tiles come from the path, and without terrain cost a lane would cross water and charge a mountain
+the same as a plain, which defeats route speed and bottlenecks (§3.6).
+
 ### 3.7 Carriers (what moves the goods)
 
 **Decision: lift is a stock a holder has, like any other good.** A carrier type is a config row:
@@ -375,7 +411,9 @@ records system, historically right: writing began as the accounts of grain store
 - **What is on the books** widens from granaries and pooling links to every store holder on or
   above the books rung, every lane that moved goods this turn and every local delivery between
   holders. Every supply class is counted, not just food.
-- **The books are kept per level of the chain**, not per people. Each level keeps the books on what
+- **The books are kept per level of the chain**, not per people (agreed with Ray, 2026-12-17; this
+  changes the per-people books of `docs/plan_civilization_steps.md` → "Writing: the third ceiling
+  caps management", which reads the same on turn 1). Each level keeps the books on what
   it allocates: its own holders and its lanes. On turn 1 there is one level (the people), so the
   reading is exactly today's. A nation of 300 holders is not one overloaded ledger; it is a tribe
   keeping its bands' books, a city its wards', the nation its members'.
@@ -694,6 +732,8 @@ per-member ceiling, at a morale cost, and less than owed past the leader's reach
    (pipelines with a bucket per turn of travel).
 10. **Lift is a stock**; carriers are config rows (porter to aircraft) that eat on the way.
 11. **Route rungs get a capacity and a speed**, and paths read the terrain's `MovementProfile`.
+    **Terrain movement is a prerequisite owned by the movement issues** (#660, #282, #601, #599),
+    one traversability rule, step cost and path search for every mover; lanes (L2) wait on it.
 12. **Word travels at a medium's speed**; a supplier acts on its last report; leader reach makes
     allocation lossy, never refused.
 13. **Fixed stores become government-owned holders** for any class; depots can stand anywhere.
@@ -725,11 +765,11 @@ Each becomes a sub-issue of #955 when the design is settled.
 |---|---|---|---|
 | L0 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
 | L1 | **Holders, requests, offers and the priority pass**, local delivery only; replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
-| L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1 | L3, L4 |
+| L2 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
 | L3 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging | L1 (L2 for supply beyond reach) | L2, L3 |
 | L5 | **Production requests**: bench and build inputs ask the network | L1 | L2–L4 |
-| L6 | **Terrain-aware movement**: paths read `MovementProfile` and route rungs give speed, for every mover, not just lanes | — | L0, L1 |
+| L6 | **Terrain-aware movement** (a prerequisite owned outside #955: #660 design, then #282, #601, #599): one traversability rule and step cost per mode, one path search for every mover, roads give speed (§3.6, the contract) | — | L0, L1 |
 | L7 | **Word, reach and expertise**: request delay by medium, lossy allocation past leader reach, and the `logistics_expertise` seam (§3.9) with the people's knowledge feeding it. Leaders (#956), traits (#905) and officials (#856) then fill it | L1 | L2–L5 |
 | L8 | **People as a class**: levy and replacements on the network; #957, then #1055 | L1, L2 | L5 |
 | L9 | **Interfaces and agreements**: standing trade, transit treaties, interface capacity | L2 | L10 |
