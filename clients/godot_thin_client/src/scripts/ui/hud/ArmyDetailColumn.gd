@@ -294,7 +294,9 @@ func _build_soldiers_row() -> Control:
 	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	var wanted := int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, standing))
 	var count_text := str(standing)
-	if ArmyTree.holds_soldiers(_unit) and wanted != standing:
+	# Only a SHORT unit reads `N of M`. Over its want (the frame after a − press, before the extras go back to work)
+	# it reads the count alone: `5 of 4` says nothing the player can act on.
+	if ArmyTree.holds_soldiers(_unit) and wanted > standing:
 		count_text = HudArmyVocab.SOLDIERS_COUNT_OF_FORMAT % [standing, wanted]
 	var count := _label(count_text, HudStyle.INK, HudArmyVocab.SOLDIERS_COUNT_FONT_SIZE)
 	count.name = HudArmyVocab.SOLDIERS_COUNT_NAME
@@ -310,6 +312,12 @@ func _build_soldiers_row() -> Control:
 	HudWidgets.set_label_tooltip(strength, HudArmyVocab.STRENGTH_TOOLTIP)
 	row.add_child(strength)
 	if ArmyTree.holds_soldiers(_unit):
+		# The stepper sits at the row's right end, so a count or strength that changes width between frames never moves
+		# the − / + under the pointer (pressing − repeatedly used to chase a shifting button).
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
 		row.add_child(_build_stepper())
 	return row
 
