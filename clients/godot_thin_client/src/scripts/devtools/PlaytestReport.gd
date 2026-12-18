@@ -26,6 +26,8 @@ const PEN_WIDTH := 4.0
 ## A strong, unmistakable red. `HudStyle.DANGER` is a soft salmon that vanishes against terrain.
 const PEN_COLOR := Color(1.0, 0.1, 0.1, 1.0)
 const BAR_MARGIN := 12
+## The note bar under the frozen frame spans the window up to this width, centred (ultrawide screens).
+const BAR_MAX_WIDTH := 1100.0
 const BAR_GAP := 10
 const NOTE_MIN_HEIGHT := 84.0
 const BUTTON_MIN_WIDTH := 96.0
@@ -444,8 +446,11 @@ func _build_overlay() -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	bar.add_theme_stylebox_override("panel", HudStyle.card_stylebox())
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bar.offset_left = BAR_MARGIN
-	bar.offset_right = -BAR_MARGIN
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	var half_width := minf(_overlay.get_viewport_rect().size.x * 0.5 - BAR_MARGIN, BAR_MAX_WIDTH * 0.5)
+	bar.offset_left = -half_width
+	bar.offset_right = half_width
 	bar.offset_bottom = -BAR_MARGIN
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_overlay.add_child(bar)

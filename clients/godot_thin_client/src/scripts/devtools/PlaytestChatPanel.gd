@@ -7,8 +7,9 @@ extends PanelContainer
 ## text-only follow-ups. The game stays playable beneath it. Pure view: it reads message files and
 ## emits intent; `PlaytestReport` owns the thread and the polling.
 
-## Share of the window width the panel takes.
+## Share of the window width the panel takes, up to MAX_WIDTH (so an ultrawide does not stretch it).
 const WIDTH_FRACTION := 0.33
+const MAX_WIDTH := 560.0
 const MARGIN := 10
 const GAP := 8
 const NOTE_MIN_HEIGHT := 64.0
@@ -44,12 +45,20 @@ var _active_index := -1
 ## Plain text of the rendered Claude replies, in order - what a harness reads back.
 var rendered_claude_texts: Array[String] = []
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit_width)
+	_fit_width()
+
+## A third of the window, capped: anchored to the right edge with a fixed left offset.
+func _fit_width() -> void:
+	var window_width := get_viewport_rect().size.x
+	offset_left = -minf(window_width * WIDTH_FRACTION, MAX_WIDTH)
+
 func _init() -> void:
 	name = "PlaytestChatPanel"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	anchor_left = 1.0 - WIDTH_FRACTION
-	offset_left = 0.0
+	anchor_left = 1.0
 	add_theme_stylebox_override("panel", HudStyle.card_stylebox())
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
