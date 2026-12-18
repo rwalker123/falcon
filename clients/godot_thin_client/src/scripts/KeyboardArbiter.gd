@@ -130,6 +130,11 @@ const REGISTRY := [
 	# B for the order of Battle: free, and a mnemonic for the full-screen view it opens and closes (issue #981).
 	{"id": "toggle_order_of_battle", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
 		"keycode": KEY_B, "site": SITE_MAIN_PROCESS},
+	# F1 for the playtest report (issue #1102): freeze the frame, mark it up, send it to the Claude session.
+	# DEBUG BUILDS ONLY - `Main` polls it solely when `OS.is_debug_build()`, though the binding is registered
+	# with the rest of the class. It is the one panel-toggle row with no panel: the "panel" is the overlay.
+	{"id": "playtest_report", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
+		"keycode": KEY_F1, "site": SITE_MAIN_PROCESS},
 	{"id": "ui_cancel", "class": CLASS_ESCAPE, "kind": KIND_EVENT_ACTION,
 		"keycode": KEY_ESCAPE, "site": SITE_MAIN_UNHANDLED},
 	{"id": "targeting_cancel", "class": CLASS_ESCAPE, "kind": KIND_KEYCODE,
@@ -200,6 +205,31 @@ static func is_escape_key(event: InputEvent) -> bool:
 	if key == null:
 		return false
 	return key.pressed and not key.echo and key.keycode == KEY_ESCAPE
+
+## **THE SUBMIT CHORD** — Ctrl/Cmd+Enter, which the playtest report's note field sends with. Lives here
+## because this file is the one place keycodes may be compared. Echo repeats are dropped.
+static func is_submit_chord(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if key == null:
+		return false
+	if not key.pressed or key.echo:
+		return false
+	if key.keycode != KEY_ENTER and key.keycode != KEY_KP_ENTER:
+		return false
+	return key.ctrl_pressed or key.meta_pressed
+
+## A bare key event for the playtest step runner to feed `Input.parse_input_event` (issue #1102). Built here
+## because this file is the one place keycodes are touched; it carries no modifier flags, so it matches the
+## same exact-match reads a real bare keypress does.
+static func key_named(key_name: String) -> Key:
+	return OS.find_keycode_from_string(key_name)
+
+static func synth_key_event(key: Key, pressed: bool) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = pressed
+	return event
 
 # ---- BINDINGS -------------------------------------------------------------------------------------
 

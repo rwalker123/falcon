@@ -5862,10 +5862,15 @@ func _compute_bounds(radius: float) -> Rect2:
 	return Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x, max_y - min_y))
 
 func _point_to_offset(point: Vector2) -> Vector2i:
+	return _offset_at(point, last_hex_radius, last_origin)
+
+## `_point_to_offset` against an explicit layout, so the playtest report can resolve a stroke against the
+## layout captured when F1 was pressed rather than whatever the map has done since.
+func _offset_at(point: Vector2, hex_radius: float, origin: Vector2) -> Vector2i:
 	if grid_width <= 0 or grid_height <= 0:
 		return Vector2i(-1, -1)
-	var radius: float = max(last_hex_radius, 0.0001)
-	var relative: Vector2 = (point - last_origin) / radius
+	var radius: float = max(hex_radius, 0.0001)
+	var relative: Vector2 = (point - origin) / radius
 	var qf: float = (SQRT3 / 3.0) * relative.x - (1.0 / 3.0) * relative.y
 	var rf: float = (2.0 / 3.0) * relative.y
 	var axial: Vector2i = _cube_round(qf, rf)
@@ -6461,6 +6466,78 @@ func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 	info[HudHexCardVocab.INFO_HEX_RECT] = Rect2(center - half, half * 2.0)
 	if _work_bar != null:
 		info[HudHexCardVocab.INFO_AVOID_RECT] = _work_bar.placed_rect()
+
+const HEX_CORNER_COUNT := 6
+const HEX_CORNER_STEP_DEGREES := 60.0
+## Pointy-top hexes: the first corner is straight up.
+const HEX_FIRST_CORNER_DEGREES := -90.0
+
+# ---- Playtest report seam (dev tool, issue #1102) ------------------------------------------------------
+
+## The layout a viewport point is resolved against, frozen at the moment the report is opened.
+func report_view_state() -> Dictionary:
+	return {
+		"transform": get_global_transform_with_canvas(),
+		"radius": last_hex_radius,
+		"origin": last_origin,
+	}
+
+## The data hex under a VIEWPORT point (the space `canvas_to_local` takes) in a frozen `state`; `(-1, -1)`
+## off the grid.
+func report_hex_at(state: Dictionary, viewport_point: Vector2) -> Vector2i:
+	var xform: Transform2D = state["transform"]
+	var hex := _offset_at(xform.affine_inverse() * viewport_point, state["radius"], state["origin"])
+	if hex.x < 0 or hex.y < 0 or hex.x >= grid_width or hex.y >= grid_height:
+		return Vector2i(-1, -1)
+	return hex
+
+## A hex's centre in VIEWPORT coordinates under a frozen `state`.
+func report_hex_center(state: Dictionary, hex: Vector2i) -> Vector2:
+	var xform: Transform2D = state["transform"]
+	return xform * _hex_center_wrapped(hex.x, hex.y, state["radius"], state["origin"])
+
+## A hex's six corners in VIEWPORT coordinates under a frozen `state` - the highlight the playtest step
+## runner draws before it acts on a hex. Pointy-top, matching `_add_hex_card_payload`'s extents.
+func report_hex_ring(state: Dictionary, hex: Vector2i) -> PackedVector2Array:
+	var xform: Transform2D = state["transform"]
+	var center := report_hex_center(state, hex)
+	var screen_radius: float = float(state["radius"]) * xform.get_scale().x
+	var ring := PackedVector2Array()
+	for i in range(HEX_CORNER_COUNT):
+		var angle := deg_to_rad(HEX_FIRST_CORNER_DEGREES + HEX_CORNER_STEP_DEGREES * float(i))
+		ring.append(center + Vector2(cos(angle), sin(angle)) * screen_radius)
+	return ring
+
+## Zoom and centre, the centre as the hex under the middle of the viewport.
+func report_camera(state: Dictionary) -> Dictionary:
+	var middle := get_viewport_rect().size * 0.5
+	var centre := report_hex_at(state, middle)
+	return {"zoom": zoom_factor, "pan_offset": [pan_offset.x, pan_offset.y],
+		"centre_hex": "%d,%d" % [centre.x, centre.y]}
+
+## What the game shows for a hex, flattened to text: the terrain header, the tag pills and one line per row
+## of the hex card, built by the same `HexCardRows` the hover card uses, over the same fog-filtered payload.
+## A tile the player has never seen says so rather than describing it.
+func report_describe_hex(hex: Vector2i, band_labor: HudBandLaborState) -> Dictionary:
+	if _fow_enabled and _visibility_state_at(hex.x, hex.y) == "unexplored":
+		return {"terrain": "unexplored"}
+	var info := _apply_visibility_to_info(_tile_info_at(hex.x, hex.y), hex.x, hex.y)
+	_add_hex_card_payload(info, hex)
+	var model := HexCardRows.build(info, band_labor)
+	var tags: Array = []
+	for tag in model[HudHexCardVocab.MODEL_TAGS]:
+		tags.append(String(tag[HudHexCardVocab.TAG_TEXT]))
+	var lines: Array = []
+	for row in model[HudHexCardVocab.MODEL_ROWS]:
+		var parts: Array = []
+		for key in [HudHexCardVocab.ROW_NAME, HudHexCardVocab.ROW_STATE, HudHexCardVocab.ROW_FIGURE,
+				HudHexCardVocab.ROW_SUB_FULL]:
+			var text := String(row.get(key, "")).strip_edges()
+			if text != "":
+				parts.append(text)
+		lines.append(" | ".join(PackedStringArray(parts)))
+	return {"terrain": String(model[HudHexCardVocab.MODEL_HEADER]), "tags": tags, "contents": lines,
+		"visibility": String(info.get("visibility_state", ""))}
 
 ## The data tile under the pointer, `(-1, -1)` over none — the trails layer's "pointer is on that hex".
 func hovered_tile() -> Vector2i:

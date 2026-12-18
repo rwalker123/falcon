@@ -587,6 +587,7 @@ func _ready() -> void:
     # The five panel-toggle bindings come from the REGISTRY, not from five literals here — a second
     # copy of the key roster is how a hotkey ends up governed by a class it is not in.
     KeyboardArbiter.ensure_action_bindings(KeyboardArbiter.CLASS_PANEL_TOGGLE)
+    _setup_playtest_report()
     if inspector != null and inspector.has_signal("reserved_width_changed") and not inspector.is_connected("reserved_width_changed", Callable(self, "_on_inspector_reserved_width_changed")):
         inspector.connect("reserved_width_changed", Callable(self, "_on_inspector_reserved_width_changed"))
     if inspector != null and inspector.has_method("reserved_width"):
@@ -1131,6 +1132,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # is not expected to skip; the wins are the quiet sections — `intensification_knowledge`,
     # `discovered_sites`, `faction_inventory`, `food_modules`, `sedentarization`.
     _hud_invoke("update_overlay", [snapshot.get("turn", 0), metrics])
+    _last_turn = int(snapshot.get("turn", 0))
     if map_view != null and map_view.has_method("set_current_turn"):
         map_view.set_current_turn(int(snapshot.get("turn", 0)))
     if snapshot.has("server_build"):
@@ -4601,6 +4603,42 @@ func _on_save_op_finished(kind: String, slot: String, ok: bool, error: String, d
         return
     _pending_config_drift = drift
 
+## **PLAYTEST REPORT (issue #1102) - DEBUG BUILDS ONLY.** F1 freezes the frame for markup and writes a
+## report folder into the worktree; see `src/scripts/devtools/PlaytestReport.gd`. Built here, once, on a
+## layer above everything (the loading overlay is 150), and not at all in a release export.
+const PLAYTEST_REPORT_LAYER := 200
+var _playtest_report: PlaytestReport = null
+var _playtest_report_layer: CanvasLayer = null
+var _last_turn: int = -1
+
+func _setup_playtest_report() -> void:
+    if not OS.is_debug_build() or _playtest_report != null:
+        return
+    _playtest_report_layer = CanvasLayer.new()
+    _playtest_report_layer.name = "PlaytestReportLayer"
+    _playtest_report_layer.layer = PLAYTEST_REPORT_LAYER
+    add_child(_playtest_report_layer)
+    _playtest_report = PlaytestReport.new()
+    _playtest_report.ctx_provider = _playtest_context
+    _playtest_report.modal_blocked = func() -> bool: return pause_layer != null and pause_layer.visible
+    _playtest_report_layer.add_child(_playtest_report)
+
+func _open_playtest_report() -> void:
+    _playtest_report.open(_playtest_context())
+
+func _playtest_context() -> Dictionary:
+    return {
+        "map_view": map_view,
+        "hud": hud,
+        "scan_root": self,
+        "turn": _last_turn,
+        "ports": {
+            "command": _determine_command_port(),
+            "command_proto": _determine_command_proto_port(),
+            "stream": _stream_port,
+        },
+    }
+
 func _process(delta: float) -> void:
     _pump_forecast_queries()
     # **THE FIVE TOGGLE HOTKEYS ARE POLLED, so a focused text field does not starve them.**
@@ -4626,6 +4664,8 @@ func _process(delta: float) -> void:
             _toggle_workbench_visibility()
         if Input.is_action_just_pressed("toggle_order_of_battle", true):
             _hud_invoke("toggle_order_of_battle")
+        if _playtest_report != null and Input.is_action_just_pressed("playtest_report", true):
+            _open_playtest_report()
     if command_client != null:
         command_client.poll()
         command_client.ensure_connected()
