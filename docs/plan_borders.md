@@ -269,7 +269,7 @@ in this plan ("setting a stone", "boundary stones") are the design's, not the sc
 - **Control is shown only while making a claim** (below). It is never a standing overlay, because
   its job is to answer "where can the claim go?".
 
-**The city page** (the Band/City dock's city page, #865) gains a `CLAIM` column, the only place a
+**The city page** (the Band/City dock's city page, #865) gains a `CLAIMS` column, the only place a
 claim is made or managed, because only a city claims:
 - **Counts** of the city's heartland, held and frontier hexes as icons, and a ⚠ count of fading
   hexes, each with its words on hover.
