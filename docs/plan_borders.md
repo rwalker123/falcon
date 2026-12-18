@@ -70,7 +70,7 @@ Per hex, per people, recomputed each turn from systems that already exist:
   (`docs/plan_heritage_and_influence.md`). Both are thin today and grow as later systems feed them.
 - **Watchtowers** (later, #1068) raise control of the hexes around them, learned by stationing units
   out in the open, for instance escorts guarding a lane.
-- **Checkpoints** are the logistics network's **border-crossing** holder (`plan_logistics.md` §7):
+- **Checkpoints** are the logistics network's **border-crossing** holder (`plan_logistics.md` §7, #1082):
   logistics owns the building; borders reads it as control, and as the place where heartland
   permission, transit rights and tolls are asked and paid.
 
@@ -91,7 +91,7 @@ which diplomatic actions are open.
 A watchtower lifts a frontier hex to held: raising control is how a people opens stronger actions on
 a piece of land.
 
-**A lane is a foreign force**, as a standing presence along its tiles (`plan_logistics.md` §3.6,
+**A lane is a foreign force**, as a standing presence along its tiles (`plan_logistics.md` §3.6, #1076;
 §7). Paths stay claim-blind: a lane is routed exactly as it would be with no claim, and the claim
 decides only what diplomacy can say about it. Through heartland it needs permission, and a
 **standing** permission for a lane is a treaty term, **transit rights** (#1066). In held or frontier
@@ -135,7 +135,7 @@ promise.
 
 **Enforcement is the "or else" happening**: attacking the trespasser's forces inside the claim with
 the combat that exists, cutting the trespasser's lanes inside the claim (interdiction,
-`plan_logistics.md` §8, a cheaper "or else" than a battle: starve them out), or diplomatic pressure
+`plan_logistics.md` §8, #1083, a cheaper "or else" than a battle: starve them out), or diplomatic pressure
 (ending a treaty, stopping trade, refusing dealings). No new mechanism. A unit foraging inside
 another people's claim is taking without asking: an offence in heartland, grounds for a demand in
 held land.
@@ -173,7 +173,7 @@ for barley. It goes through the existing exchange design (a priced offer, a stan
 term for a recurring payment). It is an early-game answer, because #844's demand exists before any
 border; once borders exist the same answer covers a claim. It belongs to #844. Its recurring form
 on a lane is a **transit toll**: a standing payment the logistics network carries on the lane
-(`plan_logistics.md`, its interface slice).
+(`plan_logistics.md`, #1082).
 
 ### A people's word
 
