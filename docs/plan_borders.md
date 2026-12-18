@@ -294,11 +294,28 @@ carries its own AI half.
 - **Goodwill and treaties** — `diplomacy.md`. A treaty breach already costs goodwill
   (`goodwill.broken_treaty`); a people's word is new.
 
-## Open questions
 
-- **The new name for "Open Borders".** Something like *Takes in* or *Hosts*.
-- **How fast a claim fades** per unbacked demand, and how long a refused demand waits before it
-  counts as unbacked. Opening values for playtest.
-- **What sets a stone's reach**: how far behind a line of stones the claim extends, where control
-  thins out.
-- **How the player sees all this**: claim, state and contest per hex, drawn as hex outlines.
+## Proposed decisions, not yet agreed
+
+Each is recommended and filed as an issue that opens with the proposal; none is agreed until Ray
+says so. The slice that needs it is blocked by it where the answer changes what gets built.
+
+| Question | Proposal | Issue |
+|---|---|---|
+| What being judged an aggressor costs | the same as attacking another people (#954), in the judging people's eyes; defence costs nothing | #1086 |
+| A rival pulls up your stone | allowed; an offence you may answer, and left unanswered it fades the claim | #1087 |
+| A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
+| Alliances | designed on their own beside #1073's war state; borders supplies inputs only | #1089 |
+| Borders on screen | claims as hex outlines, the state as the outline's weight or dash, control as a map overlay, the four reasons as a split bar | #1090 |
+| The new name for "Open Borders" | *Hospitality* | #1061 |
+| How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
+| How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
+| How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
+| How fast an unbacked claim fades | a lever's share per unbacked event (opening 25%), after a lever's wait (opening 2 turns) | #1067 |
+| How Arbitration is learned | turns stationed with two peoples at once while holding a treaty with each | #1072 |
+
+## Waiting on other designs
+
+- **#844**: the hostile state after a refused demand.
+- **#1073**: the war state (the rule that agreements and border crossings stop in war is decided).
+- **#917**: AI peoples reaching a city, without which no rival is on the other side of a border.
