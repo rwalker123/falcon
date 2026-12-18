@@ -56,14 +56,23 @@ Per hex, per people, recomputed each turn from systems that already exist:
 - **The dead.** Land within a band's ancestors' reach (the violet outline, `belief.md` → "Kin relay
   the reach") is strongly held. That reach is an **input to control, never its boundary**: it is the
   migration walk test, and growing it would also move migration and morale.
-- **Use.** Hexes a people works or has built on.
-- **Force.** A unit stationed on or beside a hex.
+- **Use.** Hexes a people works or has built on, including the logistics network's fixed works on a
+  route: kept roads, depots, caches and relay posts (paying a road's upkeep is presence,
+  `plan_contact_and_logistics.md` Q5). Passing lane traffic does not count: it is transit, not
+  holding. A people's own kept road through another's claim gives it control there too; that becomes
+  a claim only on frontier, the one state two peoples can claim at once.
+- **Force.** A unit stationed on or beside a hex. **A unit that cannot be supplied cannot stay**, so
+  in practice the frontier a people can hold is as far as its depots and caches reach
+  (`docs/plan_logistics.md`, PR #1058).
 - **Watching.** Sight of the hex, **one hex** beyond where the people stands. Sight further out does
   not count.
 - **Heritage** strengthens control near home; **Influence** extends how far it reaches
   (`docs/plan_heritage_and_influence.md`). Both are thin today and grow as later systems feed them.
-- **Watchtowers and checkpoints** (later) raise control of the hexes around them, learned by
-  stationing units out in the open, for instance along trade routes.
+- **Watchtowers** (later, #1068) raise control of the hexes around them, learned by stationing units
+  out in the open, for instance escorts guarding a lane.
+- **Checkpoints** are the logistics network's **border-crossing** holder (`plan_logistics.md` §7):
+  logistics owns the building; borders reads it as control, and as the place where heartland
+  permission, transit rights and tolls are asked and paid.
 
 Control is never shown as ownership. It decides **where a stone can go** and **what you can say**
 on a hex.
@@ -81,6 +90,12 @@ which diplomatic actions are open.
 
 A watchtower lifts a frontier hex to held: raising control is how a people opens stronger actions on
 a piece of land.
+
+**A lane is a foreign force**, as a standing presence along its tiles (`plan_logistics.md` §3.6,
+§7). Paths stay claim-blind: a lane is routed exactly as it would be with no claim, and the claim
+decides only what diplomacy can say about it. Through heartland it needs permission, and a
+**standing** permission for a lane is a treaty term, **transit rights** (#1066). In held or frontier
+land it can be told to get out like anything else.
 
 ### The claim
 
@@ -119,8 +134,14 @@ promise.
 ### Enforcement
 
 **Enforcement is the "or else" happening**: attacking the trespasser's forces inside the claim with
-the combat that exists, or diplomatic pressure (ending a treaty, stopping trade, refusing dealings).
-No new mechanism.
+the combat that exists, cutting the trespasser's lanes inside the claim (interdiction,
+`plan_logistics.md` §8, a cheaper "or else" than a battle: starve them out), or diplomatic pressure
+(ending a treaty, stopping trade, refusing dealings). No new mechanism. A unit foraging inside
+another people's claim is taking without asking: an offence in heartland, grounds for a demand in
+held land.
+
+It runs both ways: a people's own lanes through a rival's claim, recognised or not, can be told to
+get out or cut. Routing a lane through an unrecognised claim is a risk taken knowingly.
 
 **What the claim changes is how other peoples judge it.** Each third people judges by its own
 recognition: one that recognised the claim sees enforcement as **defence**; one that did not sees
@@ -150,7 +171,9 @@ alliances form.
 A demand has a third answer besides leave and "or else": **pay to stay**, as Umma farmed Lagash land
 for barley. It goes through the existing exchange design (a priced offer, a standing agreed-trade
 term for a recurring payment). It is an early-game answer, because #844's demand exists before any
-border; once borders exist the same answer covers a claim. It belongs to #844.
+border; once borders exist the same answer covers a claim. It belongs to #844. Its recurring form
+on a lane is a **transit toll**: a standing payment the logistics network carries on the lane
+(`plan_logistics.md`, its interface slice).
 
 ### A people's word
 
@@ -216,7 +239,7 @@ lesson is (`intensification_ladder.json`):
 | **Watchkeeping** (new) | war | turns a unit stands stationed out in the open, e.g. along a trade route | unlocks **watchtowers**, which raise control around them and can lift frontier land to held (#1068) |
 | **Writing** (exists) | lore, records | keeping books | an **inscribed stone**: its claim fades more slowly when not backed, because a written claim is harder to deny (#1069) |
 | **Oaths** (new) | lore, rites, after Ritual | turns a treaty stands unbroken | recognition becomes a **sworn promise**: breaking it costs much more of the breaker's word, and kept oaths count for more (#1070) |
-| **Messengers** (exists) | lore, rites | keeping far kin in touch | news of a broken promise or a dodged question travels over connections, as goodwill news does; Messengers carry it further |
+| **Messengers** (exists) | lore, rites | keeping far kin in touch | news of an announcement, a broken promise or a dodged question travels at the speed of the information media (`plan_logistics.md` §3.8), the same rows logistics requests ride; Messengers and relay posts carry it further and faster |
 
 ## Diplomacy paths
 
@@ -260,7 +283,11 @@ carries its own AI half.
 - **"Open Borders"** (`FactionBorderPolicies`, `factions.md`) decides only whether a people takes in
   another people's leavers and hosts their stationed parties. It never gates movement. Its name
   collides with real borders and is to be replaced.
-- **#844** — the demand, complying and refusing, and the hostile state after.
+- **#844** — the demand, complying and refusing, and the hostile state after. Whether peoples have
+  a wider war state (peace, cold war, war, truce) is #1073's; borders defines none.
+- **Logistics** — `docs/plan_logistics.md` (#955, PR #1058): lanes, holders, interdiction and the
+  information media. Borders reads them; logistics owns them. A holder in contested land counts as
+  Use for whoever keeps it, so building one there presses a frontier claim.
 - **Goodwill and treaties** — `diplomacy.md`. A treaty breach already costs goodwill
   (`goodwill.broken_treaty`); a people's word is new.
 
