@@ -4127,8 +4127,9 @@ fn staffed_cuts_a_held_build(held: &LaborAllocation, staffed: &StaffedBand) -> b
     build_cut || party_cut
 }
 
-/// **THE KIT THE BAND'S WORK WANTS, PER BAND WITH AN OPEN OUTFITTING WINDOW** - derived each time the
-/// band restaffs (and at every recapture), never saved. A band whose window is closed has no entry.
+/// **THE KIT THE BAND'S WORK WANTS, PER BAND WITH AN OPEN OUTFITTING WINDOW, OR THAT IS THE PARENT OF
+/// AN OPEN TAKE WINDOW** - derived each time the band restaffs (and at every recapture), never saved.
+/// A band that is neither has no entry.
 #[derive(bevy::prelude::Resource, Debug, Clone, Default)]
 pub struct WorkKitWants {
     by_band: BTreeMap<BandId, Vec<KitWant>>,
@@ -4141,14 +4142,23 @@ impl WorkKitWants {
     }
 }
 
-/// Recompute one band's wants while its window is open; drop them otherwise.
+/// Whether `id`'s work-kit wants are published: its own window is open, or it is the PARENT of an
+/// open take window (the client's take bars draw what the parent's own work wants beside it).
+pub fn wants_are_needed(windows: &crate::starting_loadout::StartingLoadout, id: BandId) -> bool {
+    windows.is_open(id)
+        || windows
+            .iter()
+            .any(|(_, window)| window.open && window.supply.parent() == Some(id))
+}
+
+/// Recompute one band's wants while it needs them (`wants_are_needed`); drop them otherwise.
 pub fn refresh_band_work_kit_wants(world: &mut bevy::prelude::World, band: bevy::prelude::Entity) {
     let Some(id) = world.get::<BandId>(band).copied() else {
         return;
     };
     let open = world
         .get_resource::<crate::starting_loadout::StartingLoadout>()
-        .is_some_and(|windows| windows.is_open(id));
+        .is_some_and(|windows| wants_are_needed(windows, id));
     let wants = if open && !band_has_a_leader(world, band) {
         crate::leaderless_staffing::work_kit_wants(world, band)
     } else if open {
@@ -4209,7 +4219,7 @@ pub fn refresh_work_kit_wants(world: &mut bevy::prelude::World) {
     let windows = world.resource::<crate::starting_loadout::StartingLoadout>();
     let open: Vec<bevy::prelude::Entity> = bands
         .into_iter()
-        .filter(|(_, id)| windows.is_open(*id))
+        .filter(|(_, id)| wants_are_needed(windows, *id))
         .map(|(entity, _)| entity)
         .collect();
     let known: Vec<BandId> = world
@@ -4221,7 +4231,7 @@ pub fn refresh_work_kit_wants(world: &mut bevy::prelude::World) {
     for id in known {
         let still_open = world
             .get_resource::<crate::starting_loadout::StartingLoadout>()
-            .is_some_and(|windows| windows.is_open(id));
+            .is_some_and(|windows| wants_are_needed(windows, id));
         if !still_open {
             world.resource_mut::<WorkKitWants>().by_band.remove(&id);
         }

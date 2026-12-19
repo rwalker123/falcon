@@ -82,6 +82,10 @@ const PAYLOAD_BANDS := "bands"
 ## band: the picks move gear out of that band's ledger, each row also capped by what it can supply.
 ## Both read the same carry meter.
 const PAYLOAD_IS_TAKE := "is_take"
+## The home band's name on a take (`""` on a grant) — the subtitle's chip, and every take bar's words.
+const PAYLOAD_PARENT_NAME := "parent_name"
+## This card's own band's name, for the take legend's `<band> takes`.
+const PAYLOAD_SUBJECT_NAME := "subject_name"
 ## `[{id, display_name, jobs, uses, count, can_add}]` — the kit roster in the config's own order,
 ## `none` already excluded, each row carrying the count it currently stands at.
 ##
@@ -104,12 +108,12 @@ const PAYLOAD_CARRY := "carry"
 ## The line saying this band's last order was REFUSED, already composed — or `""`, which draws nothing.
 ## The controller owns when it shows and when it clears; the panel only puts it under the band's head.
 const PAYLOAD_REFUSAL := "refusal"
-## `{enabled, tooltip, short}` for the "Outfit for my work" button: whether it can act, why not when it
-## cannot, and whether the wants overrun the carry (the amber line under it).
+## `{enabled, tooltip, note}` for the "Outfit for my work" button: whether it can act, why not when it
+## cannot, and the amber note naming the cap that stopped a want (`""` for none).
 const PAYLOAD_OUTFIT := "outfit"
 const OUTFIT_ENABLED := "enabled"
 const OUTFIT_TOOLTIP := "tooltip"
-const OUTFIT_SHORT := "short"
+const OUTFIT_NOTE := "note"
 const BUDGET_SPENT := "spent"
 const BUDGET_TOTAL := "total"
 const CARRY_KIT_LOAD := "kit_load"
@@ -417,43 +421,54 @@ func _build_header() -> void:
 	title_row.add_child(dismiss)
 	_header.add_child(title_row)
 
-	_header.add_child(_caption(String(_payload.get(PAYLOAD_SUBTITLE,
-		HudLoadoutVocab.PANEL_SUBTITLE)), HudStyle.INK_DIM,
-		HudLoadoutVocab.SUBTITLE_FONT_SIZE, true))
+	_build_subtitle()
 	_build_band_tabs()
 	_header.add_child(_carry_meter(_payload.get(PAYLOAD_CARRY, {}),
-		_payload.get(PAYLOAD_MATERIALS, [])))
-	_build_food_lines(_payload.get(PAYLOAD_FOOD, {}))
+		_payload.get(PAYLOAD_MATERIALS, []), _payload.get(PAYLOAD_FOOD, {})))
 	_build_refusal_line()
 
-## The food's legend entry under the bar — its swatch and ONE quiet line. Nothing on a window carrying
-## no food. See `HudLoadoutVocab.FOOD_BROUGHT_FORMAT` for why nothing here is amber.
-func _build_food_lines(food: Dictionary) -> void:
-	if food.is_empty():
+## The line under the title. A grant says what the people carry; a take says *"What they take from"*
+## and follows it with the home band in a chip — the one fact that separates the two windows.
+func _build_subtitle() -> void:
+	var text := String(_payload.get(PAYLOAD_SUBTITLE, HudLoadoutVocab.PANEL_SUBTITLE))
+	var parent_name := _parent_name()
+	if not bool(_payload.get(PAYLOAD_IS_TAKE, false)) or parent_name.is_empty():
+		_header.add_child(_caption(text, HudStyle.INK_DIM, HudLoadoutVocab.SUBTITLE_FONT_SIZE, true))
 		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudLoadoutVocab.NOTE_SEPARATION)
+	row.add_child(_caption(text, HudStyle.INK_DIM, HudLoadoutVocab.SUBTITLE_FONT_SIZE))
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", HudStyle.chip_stylebox(HudStyle.INK_DIM))
+	chip.set_meta(HudLoadoutVocab.PARENT_CHIP_META, true)
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var name_label := _caption(parent_name, HudStyle.INK, HudLoadoutVocab.CHIP_FONT_SIZE)
+	chip.add_child(name_label)
+	row.add_child(chip)
+	_header.add_child(row)
+
+func _parent_name() -> String:
+	return String(_payload.get(PAYLOAD_PARENT_NAME, ""))
+
+## The food's legend text — `{text, short}`, `short` while a splinter brings less than its share (the
+## "fewer tools" line then follows under the bar). See `HudLoadoutVocab.FOOD_BROUGHT_FORMAT` for why
+## nothing here is amber.
+func _food_text(food: Dictionary) -> Dictionary:
 	var brought := float(food.get(FOOD_BROUGHT, 0.0))
 	var share := float(food.get(FOOD_SHARE, 0.0))
 	var text := HudLoadoutVocab.FOOD_FIXED_FORMAT % HudLoadoutVocab.whole_amount(brought)
+	var short := false
 	if not bool(food.get(FOOD_FIXED, false)):
 		# Whole numbers, and the clause follows the PRINTED pair: what is brought floors (it is short of
 		# the share by the room the goods took) and the share rounds, so the line never reads
-		# "26 of 26 · fewer tools leave room for more".
+		# "26 of 26" beside "fewer tools leave room for more".
 		var brought_text := HudLoadoutVocab.whole_free(brought)
 		var share_text := HudLoadoutVocab.whole_amount(share)
 		if brought >= share - HudLoadoutVocab.CARRY_EPSILON:
 			brought_text = share_text
 		text = HudLoadoutVocab.FOOD_BROUGHT_FORMAT % [brought_text, share_text]
-		if brought_text != share_text:
-			text += HudLoadoutVocab.FOOD_ROOM_CLAUSE
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudLoadoutVocab.SWATCH_SEPARATION)
-	var swatch := _swatch(HudLoadoutVocab.FOOD_SEGMENT_COLOR)
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(swatch)
-	var line := _caption(text, HudStyle.INK_DIM, HudLoadoutVocab.BUDGET_FONT_SIZE)
-	line.set_meta(HudLoadoutVocab.FOOD_LINE_META, true)
-	row.add_child(line)
-	_header.add_child(row)
+		short = brought_text != share_text
+	return {"text": text, "short": short}
 
 ## **THE SIM REFUSED THIS BAND'S LAST ORDER, AND THE CARD SAYS SO** — the last thing in the head, so it
 ## sits directly above the columns whose picks it has just reset. Drawn in warning ink.
@@ -523,24 +538,40 @@ func _build_columns(payload: Dictionary) -> void:
 ## that spread to the band's carry when it applied it, and a second clamp here would disagree with
 ## the first.
 func _build_kits_column(payload: Dictionary) -> Control:
-	var col := _column(HudLoadoutVocab.KITS_HEAD, HudLoadoutVocab.KITS_NOTE)
 	var rows: Array = payload.get(PAYLOAD_KITS, [])
+	var held := 0
+	for row_variant in rows:
+		if row_variant is Dictionary:
+			held += int((row_variant as Dictionary).get("count", 0))
+	var outfit: Dictionary = payload.get(PAYLOAD_OUTFIT, {})
+	var col := _column(HudLoadoutVocab.KITS_HEAD, HudLoadoutVocab.KITS_NOTE,
+		HudLoadoutVocab.KITS_COLUMN_WIDTH, _count_text(held, HudLoadoutVocab.KITS_TOTAL_ONE,
+			HudLoadoutVocab.KITS_TOTAL_MANY), _outfit_button(outfit) if not rows.is_empty() else null)
 	if rows.is_empty():
 		col.add_child(_caption(HudLoadoutVocab.EMPTY_NOTICE, HudStyle.INK_FAINT,
 			HudLoadoutVocab.ROW_NOTE_FONT_SIZE, true))
 		return col
-	_build_outfit_control(payload.get(PAYLOAD_OUTFIT, {}), col)
+	_build_outfit_note(String(outfit.get(OUTFIT_NOTE, "")), col)
+	var is_take := bool(payload.get(PAYLOAD_IS_TAKE, false)) and not _parent_name().is_empty()
+	if is_take:
+		col.add_child(_take_legend(String(payload.get(PAYLOAD_SUBJECT_NAME, ""))))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", HudLoadoutVocab.KIT_ROW_PADDING)
 	for row_variant in rows:
 		if row_variant is Dictionary:
-			col.add_child(_kit_row(row_variant as Dictionary))
+			list.add_child(_kit_row(row_variant as Dictionary, is_take))
+	col.add_child(list)
 	return col
 
-## The "Outfit for my work" button heading the kit rows, and the one amber line under it while the
-## wants overrun the carry. Disabled (the tooltip says why) rather than hidden, so the card keeps one
-## shape.
-func _build_outfit_control(outfit: Dictionary, col: VBoxContainer) -> void:
+## `1 kit` / `7 kits`, the count beside a column's head.
+func _count_text(count: int, one: String, many: String) -> String:
+	return one if count == 1 else many % count
+
+## The "Outfit for my work" button, right-aligned in the kits column's head row. Disabled (the tooltip
+## says why) rather than hidden, so the card keeps one shape.
+func _outfit_button(outfit: Dictionary) -> Control:
 	if outfit.is_empty():
-		return
+		return null
 	var button := Button.new()
 	button.text = HudLoadoutVocab.OUTFIT_LABEL
 	button.tooltip_text = String(outfit.get(OUTFIT_TOOLTIP, ""))
@@ -550,77 +581,203 @@ func _build_outfit_control(outfit: Dictionary, col: VBoxContainer) -> void:
 	button.add_theme_font_size_override("font_size", HudLoadoutVocab.ROW_NOTE_FONT_SIZE)
 	HudStyle.apply_button(button, "ghost")
 	button.pressed.connect(func() -> void: outfit_requested.emit())
-	col.add_child(button)
-	if bool(outfit.get(OUTFIT_SHORT, false)):
-		var line := _caption(HudLoadoutVocab.OUTFIT_SHORT_NOTE, HudStyle.WARN,
-			HudLoadoutVocab.ROW_NOTE_FONT_SIZE, true)
-		line.set_meta(HudLoadoutVocab.OUTFIT_SHORT_META, true)
-		col.add_child(line)
+	return button
+
+## ⛔ **THE AMBER NOTE — which cap stopped a want** — a triangle and one sentence at the top of the
+## kits column, drawn only when the controller handed one over.
+func _build_outfit_note(note: String, col: VBoxContainer) -> void:
+	if note.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudLoadoutVocab.NOTE_SEPARATION)
+	var icon := SymbolSprites.warn_rect(HudLoadoutVocab.NOTE_ICON_PX, HudStyle.WARN)
+	if icon != null:
+		row.add_child(icon)
+	var line := _caption(note, HudStyle.WARN, HudLoadoutVocab.NOTE_FONT_SIZE, true)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.set_meta(HudLoadoutVocab.OUTFIT_SHORT_META, true)
+	row.add_child(line)
+	col.add_child(row)
+
+## The key above a take's kit rows: light is what the splinter takes, dark what the home band keeps,
+## the notch what the home band's own work wants.
+func _take_legend(subject_name: String) -> Control:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", HudLoadoutVocab.TAKE_LEGEND_SEPARATION)
+	flow.set_meta(HudLoadoutVocab.TAKE_LEGEND_META, true)
+	var indent := Control.new()
+	indent.custom_minimum_size = Vector2(HudLoadoutVocab.KIT_BAR_INDENT, 0.0)
+	flow.add_child(indent)
+	flow.add_child(_legend_entry(HudStyle.INK_DIM, HudLoadoutVocab.TAKE_LEGEND_BAR_SIZE,
+		HudLoadoutVocab.TAKE_LEGEND_TAKES_FORMAT % subject_name))
+	flow.add_child(_legend_entry(HudStyle.LINE, HudLoadoutVocab.TAKE_LEGEND_BAR_SIZE,
+		HudLoadoutVocab.TAKE_LEGEND_KEEPS_FORMAT % _parent_name()))
+	flow.add_child(_legend_entry(HudStyle.VOICE_INK, HudLoadoutVocab.TAKE_LEGEND_NOTCH_SIZE,
+		HudLoadoutVocab.TAKE_LEGEND_WANTS))
+	return flow
+
+func _legend_entry(color: Color, size: Vector2, text: String) -> Control:
+	var entry := HBoxContainer.new()
+	entry.add_theme_constant_override("separation", HudLoadoutVocab.SWATCH_SEPARATION)
+	var swatch := ColorRect.new()
+	swatch.color = color
+	swatch.custom_minimum_size = size
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	entry.add_child(swatch)
+	entry.add_child(_caption(text, HudStyle.INK_FAINT, HudLoadoutVocab.TAKE_LEGEND_FONT_SIZE))
+	return entry
 
 ## **THE ROW CARRIES ITS OWN `can_add`** — see `PAYLOAD_KITS`. Reading it off the meter was right
 ## while every row shared one count budget; kits weigh what they expand to now, and a take caps them
-## per item.
-func _kit_row(row: Dictionary) -> Control:
+## per item. A take adds the home band's holding of the kit under the row (`_hold_bar`).
+func _kit_row(row: Dictionary, is_take: bool) -> Control:
 	var kit_id := String(row.get("id", ""))
 	var count := int(row.get("count", 0))
 	var can_add := bool(row.get("can_add", false))
 	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", 0)
+	block.add_theme_constant_override("separation", HudLoadoutVocab.ROW_BAR_SEPARATION)
 	block.set_meta(HudLoadoutVocab.KIT_ROW_META, kit_id)
+	var none_home := is_take and int(row.get("parent_total", 0)) <= 0
+	# A kit the home band holds none of is dimmed whole, never hidden: it is a fact about the parent.
+	if none_home:
+		block.modulate.a = HudLoadoutVocab.NONE_HOME_ALPHA
 
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudLoadoutVocab.ROW_SEPARATION)
+	# The mark is the job's art through the same table the compose sheet's kit picker reads, the generic
+	# basket for a job the table has never heard of — no art of this card's own.
+	var mark := HudSprites.for_mark(String(HudComposeVocab.KIT_JOB_MARKS.get(
+		String(row.get("job", "")), HudComposeVocab.KIT_JOB_MARK_FALLBACK)))
+	var icon := HudWidgets.build_marker_icon(mark, "", HudLoadoutVocab.KIT_ICON_SIZE,
+		HudLoadoutVocab.ROW_FONT_SIZE)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if count <= 0:
+		icon.modulate.a = HudLoadoutVocab.KIT_ICON_IDLE_ALPHA
+	line.add_child(icon)
+
+	var face := VBoxContainer.new()
+	face.add_theme_constant_override("separation", HudLoadoutVocab.KIT_FACE_SEPARATION)
+	face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var name_label := Label.new()
 	name_label.text = String(row.get("display_name", kit_id))
-	name_label.add_theme_font_size_override("font_size", HudLoadoutVocab.ROW_FONT_SIZE)
+	name_label.add_theme_font_size_override("font_size", HudLoadoutVocab.KIT_NAME_FONT_SIZE)
 	name_label.add_theme_color_override("font_color",
 		HudStyle.INK if count > 0 else HudStyle.INK_DIM)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(name_label)
+	face.add_child(name_label)
+	var sub_text := HudLoadoutVocab.KIT_JOBS_SEPARATOR.join(PackedStringArray([
+		String(row.get("jobs_text", "")), String(row.get("uses_text", ""))]))
+	var sub := _caption(sub_text, HudStyle.INK_FAINT, HudLoadoutVocab.KIT_SUB_FONT_SIZE)
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub.clip_text = true
+	HudWidgets.set_label_tooltip(sub, sub_text)
+	face.add_child(sub)
+	line.add_child(face)
+
 	# The work's want, beside the stepper and only for a kit it wants: amber while the pick is under it.
 	var want := int(row.get("want", 0))
 	if want > 0:
-		var want_line := _caption(HudLoadoutVocab.WORK_WANT_FORMAT % want,
-			HudStyle.WARN if count < want else HudStyle.INK_DIM,
+		var ink := HudStyle.WARN if count < want else HudStyle.INK_FAINT
+		var pill := PanelContainer.new()
+		pill.add_theme_stylebox_override("panel", HudStyle.chip_stylebox(ink))
+		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var want_line := _caption(HudLoadoutVocab.WORK_WANT_FORMAT % want, ink,
 			HudLoadoutVocab.ROW_NOTE_FONT_SIZE)
 		want_line.set_meta(HudLoadoutVocab.WORK_WANT_META, true)
-		line.add_child(want_line)
+		pill.add_child(want_line)
+		line.add_child(pill)
 	_add_stepper(line, count, can_add,
-		func(next: int) -> void: kit_count_changed.emit(kit_id, next))
+		func(next: int) -> void: kit_count_changed.emit(kit_id, next),
+		String(row.get("add_tip", "")))
 	block.add_child(line)
 
-	block.add_child(_caption(String(row.get("jobs_text", "")), HudStyle.INK_FAINT,
-		HudLoadoutVocab.ROW_NOTE_FONT_SIZE))
-	block.add_child(_caption(String(row.get("uses_text", "")), HudStyle.INK_FAINT,
-		HudLoadoutVocab.ROW_NOTE_FONT_SIZE))
+	if is_take:
+		if none_home:
+			var none := _caption(HudLoadoutVocab.HOLDS_NONE_FORMAT % _parent_name(),
+				HudStyle.INK_FAINT, HudLoadoutVocab.HOLD_KEEPS_FONT_SIZE)
+			none.set_meta(HudLoadoutVocab.NONE_HOME_META, kit_id)
+			block.add_child(_indented(none, HudLoadoutVocab.KIT_BAR_INDENT))
+		else:
+			var total := int(row.get("parent_total", 0))
+			var parent_want := int(row.get("parent_want", 0))
+			var notch := LoadoutHoldBar.NO_NOTCH
+			if parent_want > 0:
+				notch = clampf(float(total - parent_want) / float(total), 0.0, 1.0)
+			block.add_child(_hold_bar(kit_id, count, total, notch, HudStyle.INK_DIM,
+				String(row.get("bar_tip", "")),
+				HudLoadoutVocab.KEEPS_FORMAT % [_parent_name(), int(row.get("parent_keeps", 0))],
+				HudLoadoutVocab.HOLD_KEEPS_WIDTH, HudLoadoutVocab.KIT_BAR_INDENT))
 	return block
+
+## One take bar and its `keeps` text, indented under the row's name. `taken_color` is the light part.
+func _hold_bar(id: String, taken: int, total: int, notch: float, taken_color: Color, tip: String,
+		keeps_text: String, keeps_width: float, indent: int) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudLoadoutVocab.HOLD_BAR_SEPARATION)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(indent, 0.0)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	var bar := LoadoutHoldBar.new()
+	bar.configure(float(taken), float(total), notch, taken_color, HudStyle.LINE, HudStyle.VOICE_INK)
+	bar.tooltip_text = tip
+	bar.set_meta(HudLoadoutVocab.HOLD_BAR_META, id)
+	row.add_child(bar)
+	var keeps := _caption(keeps_text, HudStyle.INK_FAINT, HudLoadoutVocab.HOLD_KEEPS_FONT_SIZE)
+	keeps.custom_minimum_size = Vector2(keeps_width, 0.0)
+	keeps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	keeps.set_meta(HudLoadoutVocab.KEEPS_LINE_META, id)
+	row.add_child(keeps)
+	return row
+
+func _indented(content: Control, indent: int) -> Control:
+	var row := HBoxContainer.new()
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(indent, 0.0)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	row.add_child(content)
+	return row
 
 ## COLUMN 2 — the resources. **It opens on the pile the band already holds**, not on zero: the sim
 ## applied the profile's starting pile when it made the band, so a player who touches nothing still
 ## walks out with something to build from.
 func _build_materials_column(payload: Dictionary) -> Control:
-	var col := _column(HudLoadoutVocab.RESOURCES_HEAD, HudLoadoutVocab.RESOURCES_NOTE)
 	var rows: Array = payload.get(PAYLOAD_MATERIALS, [])
+	var held := 0
+	for row_variant in rows:
+		if row_variant is Dictionary:
+			held += int((row_variant as Dictionary).get("units", 0))
+	var col := _column(HudLoadoutVocab.RESOURCES_HEAD, HudLoadoutVocab.RESOURCES_NOTE,
+		HudLoadoutVocab.MATERIALS_COLUMN_WIDTH, _count_text(held,
+			HudLoadoutVocab.RESOURCES_TOTAL_ONE, HudLoadoutVocab.RESOURCES_TOTAL_MANY))
 	if rows.is_empty():
 		col.add_child(_caption(HudLoadoutVocab.EMPTY_NOTICE, HudStyle.INK_FAINT,
 			HudLoadoutVocab.ROW_NOTE_FONT_SIZE, true))
 		return col
+	var is_take := bool(payload.get(PAYLOAD_IS_TAKE, false)) and not _parent_name().is_empty()
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", HudLoadoutVocab.KIT_ROW_PADDING)
 	for row_variant in rows:
 		if row_variant is Dictionary:
-			col.add_child(_material_row(row_variant as Dictionary))
+			list.add_child(_material_row(row_variant as Dictionary, is_take))
+	col.add_child(list)
 	return col
 
-func _material_row(row: Dictionary) -> Control:
+func _material_row(row: Dictionary, is_take: bool) -> Control:
 	var material_id := String(row.get("id", ""))
 	var units := int(row.get("units", 0))
 	var can_add := bool(row.get("can_add", false))
+	var block := VBoxContainer.new()
+	block.add_theme_constant_override("separation", HudLoadoutVocab.ROW_BAR_SEPARATION)
+	block.set_meta(HudLoadoutVocab.MATERIAL_ROW_META, material_id)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudLoadoutVocab.SWATCH_SEPARATION)
-	line.set_meta(HudLoadoutVocab.MATERIAL_ROW_META, material_id)
 	line.add_child(_swatch(row.get("color", HudStyle.INK_FAINT)))
 	var name_label := Label.new()
 	name_label.text = String(row.get("label", material_id))
-	name_label.add_theme_font_size_override("font_size", HudLoadoutVocab.ROW_FONT_SIZE)
+	name_label.add_theme_font_size_override("font_size", HudLoadoutVocab.KIT_NAME_FONT_SIZE)
 	name_label.add_theme_color_override("font_color",
 		HudStyle.INK if units > 0 else HudStyle.INK_DIM)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -630,14 +787,23 @@ func _material_row(row: Dictionary) -> Control:
 	if not carry_text.is_empty():
 		line.add_child(_caption(carry_text, HudStyle.INK_FAINT, HudLoadoutVocab.ROW_NOTE_FONT_SIZE))
 	_add_stepper(line, units, can_add,
-		func(next: int) -> void: material_units_changed.emit(material_id, next))
-	return line
+		func(next: int) -> void: material_units_changed.emit(material_id, next),
+		String(row.get("add_tip", "")))
+	block.add_child(line)
+	if is_take:
+		var color: Color = row.get("color", HudStyle.INK_FAINT)
+		block.add_child(_hold_bar(material_id, units, int(row.get("parent_total", 0)),
+			LoadoutHoldBar.NO_NOTCH, color, String(row.get("bar_tip", "")),
+			HudLoadoutVocab.MATERIAL_KEEPS_FORMAT % int(row.get("parent_keeps", 0)),
+			HudLoadoutVocab.MATERIAL_KEEPS_WIDTH, HudLoadoutVocab.MATERIAL_BAR_INDENT))
+	return block
 
 ## COLUMN 3 — what the pile builds. The legend rides ABOVE the list because it is the key for the
 ## swatches on every row below it, and it names EVERY pickable material in the resources column's own
 ## order — including the ones nothing on the list is made of, which is itself a reading.
 func _build_recipes_column(payload: Dictionary) -> Control:
-	var col := _column(HudLoadoutVocab.BUILDS_HEAD, HudLoadoutVocab.BUILDS_NOTE)
+	var col := _column(HudLoadoutVocab.BUILDS_HEAD, HudLoadoutVocab.BUILDS_NOTE,
+		HudLoadoutVocab.BUILDS_COLUMN_MIN_WIDTH)
 	col.add_child(_legend(payload.get(PAYLOAD_MATERIALS, [])))
 	var rows: Array = payload.get(PAYLOAD_RECIPES, [])
 	if rows.is_empty():
@@ -647,6 +813,7 @@ func _build_recipes_column(payload: Dictionary) -> Control:
 	for row_variant in rows:
 		if row_variant is Dictionary:
 			col.add_child(_recipe_row(row_variant as Dictionary))
+			col.add_child(_rule(HudStyle.LINE_SOFT))
 	return col
 
 func _legend(materials: Array) -> Control:
@@ -693,7 +860,7 @@ func _recipe_row(row: Dictionary) -> Control:
 	count_label.text = (HudLoadoutVocab.RECIPE_COUNT_FORMAT % count) if reachable \
 		else HudLoadoutVocab.RECIPE_COUNT_NONE
 	count_label.set_meta(HudLoadoutVocab.RECIPE_COUNT_META, count)
-	count_label.add_theme_font_size_override("font_size", HudLoadoutVocab.ROW_FONT_SIZE)
+	count_label.add_theme_font_size_override("font_size", HudLoadoutVocab.RECIPE_COUNT_FONT_SIZE)
 	count_label.add_theme_color_override("font_color",
 		HudStyle.SIGNAL if reachable else HudStyle.INK_FAINT)
 	line.add_child(count_label)
@@ -748,37 +915,108 @@ func _build_footer() -> void:
 
 # ---- the carry meter -------------------------------------------------------
 
-## ⛔ **ONE METER FOR THE BAND** (#732) — the carry remainder and a stacked bar, and nothing else.
-## Printing "28 of 30 packed" beside "2 / 30 carry left" states one fact twice, and the bar already
-## draws the spent part. It sits in the header because it spans both columns that spend it.
+## ⛔ **ONE METER FOR THE BAND** (#732) — the free carry as a big number, a legend of what the pack
+## holds, and a stacked bar; nothing else. Printing "28 of 30 packed" beside "2 / 30 carry left" states
+## one fact twice, and the bar already draws the spent part. It sits in the header because it spans
+## both columns that spend it.
 ##
-## **A NEGATIVE REMAINDER IS DRAWN NEGATIVE, IN WARNING INK.** The sim cannot leave a band over its
-## carry by construction, but the adoption rule takes a published allocation whole, and a band that is
-## over must READ as over rather than be clamped into looking full.
-func _carry_meter(carry: Dictionary, materials: Array) -> Control:
+## ⛔ **THE METER NEVER WEARS WARNING INK.** A band that is not moving is never warned it is over its
+## carry, so an over-full band reads `0 / C carry left` in the calm ink and its bar draws full.
+func _carry_meter(carry: Dictionary, materials: Array, food: Dictionary) -> Control:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", HudLoadoutVocab.BUDGET_ROW_SEPARATION)
 	block.set_meta(HudLoadoutVocab.BUDGET_METER_META, HudLoadoutVocab.BUDGET_CARRY)
 	var total := float(carry.get(BUDGET_TOTAL, 0.0))
-	# What is actually FREE: the whole carry less the goods AND the food in it.
-	# Floored at ZERO: a band that is not moving is never told it is over its carry, so an over-full
-	# band reads `0 /` and its bar draws full (`HudLoadoutVocab.CARRY_REMAINING_FORMAT`).
+	# What is actually FREE: the whole carry less the goods AND the food in it. Floored at ZERO.
 	var remaining := maxf(float(carry.get(CARRY_FREE, 0.0)), 0.0)
-	var label := Label.new()
-	label.text = HudLoadoutVocab.CARRY_REMAINING_FORMAT % [
-		HudLoadoutVocab.whole_free(remaining), HudLoadoutVocab.whole_amount(total)]
-	label.add_theme_font_size_override("font_size", HudLoadoutVocab.BUDGET_FONT_SIZE)
-	# A full pack is not a problem — it is a finished decision — so it reads in the calm signal ink,
-	# and that includes a pack holding more than the carry. Nothing on this meter is a warning.
-	var ink := HudStyle.INK_DIM
-	if remaining <= HudLoadoutVocab.CARRY_EPSILON:
-		ink = HudStyle.SIGNAL
-	label.add_theme_color_override("font_color", ink)
-	block.add_child(label)
-	var bar := HudWidgets.build_composition_bar(_carry_bar_segments(carry, materials, remaining))
-	bar.custom_minimum_size = Vector2(0.0, HudLoadoutVocab.BUDGET_BAR_HEIGHT)
-	block.add_child(bar)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", HudLoadoutVocab.ROW_SEPARATION)
+	var free := _caption(HudLoadoutVocab.whole_free(remaining), HudStyle.INK,
+		HudLoadoutVocab.FREE_FONT_SIZE)
+	free.set_meta(HudLoadoutVocab.CARRY_FREE_META, true)
+	top.add_child(free)
+	var rest := _caption(HudLoadoutVocab.CARRY_REST_FORMAT % HudLoadoutVocab.whole_amount(total),
+		HudStyle.INK_DIM, HudLoadoutVocab.BUDGET_FONT_SIZE)
+	rest.size_flags_vertical = Control.SIZE_SHRINK_END
+	rest.set_meta(HudLoadoutVocab.CARRY_REST_META, true)
+	top.add_child(rest)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(spacer)
+	var food_info := _food_text(food) if not food.is_empty() else {}
+	top.add_child(_meter_legend(carry, materials, food_info))
+	block.add_child(top)
+
+	block.add_child(_rounded_bar(_carry_bar_segments(carry, materials, remaining)))
+	if bool(food_info.get("short", false)):
+		var clause := _caption(HudLoadoutVocab.FOOD_ROOM_CLAUSE, HudStyle.INK_FAINT,
+			HudLoadoutVocab.METER_LEGEND_FONT_SIZE)
+		clause.set_meta(HudLoadoutVocab.FOOD_CLAUSE_META, true)
+		block.add_child(clause)
 	return block
+
+## The legend over the bar: `Kits N · Resources N · Food X of Y`, each beside its segment's swatch.
+## The food entry is omitted on a window carrying none.
+func _meter_legend(carry: Dictionary, materials: Array, food_info: Dictionary) -> Control:
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", HudLoadoutVocab.METER_LEGEND_SEPARATION)
+	legend.size_flags_vertical = Control.SIZE_SHRINK_END
+	var resources := 0.0
+	var colors: Array = []
+	for row_variant in materials:
+		if row_variant is Dictionary:
+			resources += float((row_variant as Dictionary).get("load", 0.0))
+			if colors.size() < HudLoadoutVocab.METER_RESOURCES_SWATCHES:
+				colors.append((row_variant as Dictionary).get("color", HudStyle.INK_FAINT))
+	legend.add_child(_meter_legend_entry([HudLoadoutVocab.BUDGET_SPENT_COLOR],
+		HudLoadoutVocab.METER_KITS_FORMAT % HudLoadoutVocab.whole_amount(
+			float(carry.get(CARRY_KIT_LOAD, 0.0)))))
+	legend.add_child(_meter_legend_entry(colors if not colors.is_empty() else [HudStyle.INK_FAINT],
+		HudLoadoutVocab.METER_RESOURCES_FORMAT % HudLoadoutVocab.whole_amount(resources)))
+	if not food_info.is_empty():
+		var entry := _meter_legend_entry([HudLoadoutVocab.FOOD_SEGMENT_COLOR],
+			String(food_info.get("text", "")))
+		# The label alone carries the handle, so a harness reads the food line without the swatch.
+		for child in entry.get_children():
+			if child is Label:
+				child.set_meta(HudLoadoutVocab.FOOD_LINE_META, true)
+		legend.add_child(entry)
+	return legend
+
+func _meter_legend_entry(colors: Array, text: String) -> Control:
+	var entry := HBoxContainer.new()
+	entry.add_theme_constant_override("separation", HudLoadoutVocab.SWATCH_SEPARATION)
+	var swatches := HBoxContainer.new()
+	swatches.add_theme_constant_override("separation", 0)
+	swatches.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for color in colors:
+		var rect := ColorRect.new()
+		rect.color = color
+		rect.custom_minimum_size = Vector2(HudLoadoutVocab.SWATCH_SIZE.x / float(colors.size()),
+			HudLoadoutVocab.SWATCH_SIZE.y)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		swatches.add_child(rect)
+	entry.add_child(swatches)
+	entry.add_child(_caption(text, HudStyle.INK_DIM, HudLoadoutVocab.METER_LEGEND_FONT_SIZE))
+	return entry
+
+## The segments inside a pill-shaped track, clipped to its rounded ends, with a hairline gap between
+## them. The track's own ink is the remainder's.
+func _rounded_bar(segments: Array) -> Control:
+	var host := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = HudStyle.LINE
+	box.set_corner_radius_all(int(HudLoadoutVocab.BUDGET_BAR_HEIGHT * 0.5))
+	host.add_theme_stylebox_override("panel", box)
+	host.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	host.custom_minimum_size = Vector2(0.0, HudLoadoutVocab.BUDGET_BAR_HEIGHT)
+	var bar := HudWidgets.build_composition_bar(segments)
+	bar.add_theme_constant_override("separation", HudLoadoutVocab.METER_SEGMENT_GAP)
+	bar.custom_minimum_size = Vector2(0.0, HudLoadoutVocab.BUDGET_BAR_HEIGHT)
+	host.add_child(bar)
+	return host
 
 ## The bar: the KITS as one segment (kits are interchangeable hands with nothing to tell apart, so a
 ## stack by kit would be a second colour vocabulary beside the material legend), then each material
@@ -816,16 +1054,29 @@ func _carry_bar_segments(carry: Dictionary, materials: Array, remaining: float) 
 
 # ---- small builders ---------------------------------------------------------
 
-func _column(head_text: String, note_text: String) -> VBoxContainer:
+func _column(head_text: String, note_text: String, min_width: float, count_text: String = "",
+		trailing: Control = null) -> VBoxContainer:
 	var col := VBoxContainer.new()
-	col.custom_minimum_size = Vector2(HudLoadoutVocab.COLUMN_MIN_WIDTH, 0.0)
+	col.custom_minimum_size = Vector2(min_width, 0.0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", HudLoadoutVocab.COLUMN_ROW_SEPARATION)
+	var head_row := HBoxContainer.new()
+	head_row.add_theme_constant_override("separation", HudLoadoutVocab.COLUMN_HEAD_SEPARATION)
 	var head := Label.new()
 	head.text = head_text.to_upper()
 	head.add_theme_font_size_override("font_size", HudLoadoutVocab.COLUMN_HEAD_FONT_SIZE)
 	head.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	col.add_child(head)
+	head_row.add_child(head)
+	if not count_text.is_empty():
+		head_row.add_child(_caption(count_text, HudStyle.INK_FAINT,
+			HudLoadoutVocab.COLUMN_COUNT_FONT_SIZE))
+	if trailing != null:
+		var fill := Control.new()
+		fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head_row.add_child(fill)
+		head_row.add_child(trailing)
+	col.add_child(head_row)
 	# **AN EMPTY NOTE DRAWS NOTHING.** A caption node holding `""` still takes a row of layout, which
 	# is a blank line under one column's head and not under the other two — the ragged column the
 	# builds note's deletion exists to remove.
@@ -857,12 +1108,13 @@ func _swatch(color: Variant) -> ColorRect:
 
 ## The `− n +` control, in this panel's own compact metric. `HudWidgets.add_stepper_controls` is the
 ## one stepper primitive in the HUD; a hand-rolled pair of buttons here would be a second one.
-func _add_stepper(row: HBoxContainer, count: int, plus_enabled: bool, on_change: Callable) -> void:
+func _add_stepper(row: HBoxContainer, count: int, plus_enabled: bool, on_change: Callable,
+		plus_blocked_reason: String = "") -> void:
 	HudWidgets.add_stepper_controls(row, count, plus_enabled, on_change, true, {
 		HudWidgets.STEPPER_METRIC_BUTTON_WIDTH: HudLoadoutVocab.STEPPER_BUTTON_WIDTH,
 		HudWidgets.STEPPER_METRIC_VALUE_WIDTH: HudLoadoutVocab.STEPPER_VALUE_WIDTH,
 		HudWidgets.STEPPER_METRIC_PADDING_H: HudLoadoutVocab.STEPPER_PADDING_H,
-	})
+	}, plus_blocked_reason)
 
 func _caption(text: String, ink: Color, font_size: int, wrap: bool = false) -> Label:
 	var label := Label.new()
