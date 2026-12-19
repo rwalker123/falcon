@@ -1472,6 +1472,15 @@ forage: Flat vector interface mark of a small leafy sprig, a single short stem c
 # thinner than ~1/6 of the icon width survives 13px, so the bowstring is drawn thick.
 hunt: Flat vector interface mark of a simple hunting bow with a single nocked arrow, the bow a bold curved stave with a straight taut string and the arrow crossing it horizontally with a plain triangular head, no animal of any kind, no quiver, no hand, no target, no feather detail beyond one chunky flight, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm amber-ochre and a pale bone tone in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, thick sturdy strokes with nothing thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bow on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
+# trap.png — the outfitting card's TRAPPING kit row (`HudLoadoutVocab.KIT_MARKS`), #1133 playtest.
+# Both hunting kits share the job `hunt`, so by job alone Trapping drew `hunt.png`'s bow; this is
+# the kit's own face. A SNARE, not a cage or a pit: a stake and one fat noose loop is two shapes
+# that survive 13px, and it is neither the bow nor an animal (the same reason `hunt.png` is no deer).
+# STATUS: SHIPPED at `assets/icons/hud/trap.png`. Generated with GPT Image 2 (4 candidates, the 4th
+# kept: the biggest loop). Keyed `--size 256 --lo 55 --hi 170`: the pale ramp (`--lo 85 --hi 240`)
+# ate the amber stake to olive at 13px; coverage 18.9%.
+trap: Flat vector interface mark of a simple snare trap, one short thick wooden stake driven upright with a single bold round noose loop of thick cord tied to its top and hanging open beside it, the loop a fat closed ring, no animal of any kind, no bow, no arrow, no spear, no hand, no figure, no ground line beyond the stake's point, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm amber-ochre for the stake and a pale bone tone for the cord in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, thick sturdy strokes with nothing thinner than one sixth of the icon width, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the snare on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
 
 # scout.png — the roster activity glyph (🧭).
 # STATUS: SHIPPED on v2 at `assets/icons/hud/scout.png` (coverage 18.5%, fill luma 234).

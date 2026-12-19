@@ -645,10 +645,13 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudLoadoutVocab.ROW_SEPARATION)
-	# The mark is the job's art through the same table the compose sheet's kit picker reads, the generic
-	# basket for a job the table has never heard of — no art of this card's own.
-	var mark := HudSprites.for_mark(String(HudComposeVocab.KIT_JOB_MARKS.get(
-		String(row.get("job", "")), HudComposeVocab.KIT_JOB_MARK_FALLBACK)))
+	# The kit's own mark where it has one (`KIT_MARKS`; `for_mark_optional`, since `roadbuilding` and
+	# `travois` are knowledge art outside `for_mark`'s table), else its job's art through the table the
+	# compose sheet's kit picker reads, else the generic satchel.
+	var mark := HudSprites.for_mark_optional(String(HudLoadoutVocab.KIT_MARKS.get(kit_id, "")))
+	if mark == null:
+		mark = HudSprites.for_mark(String(HudComposeVocab.KIT_JOB_MARKS.get(
+			String(row.get("job", "")), HudComposeVocab.KIT_JOB_MARK_FALLBACK)))
 	var icon := HudWidgets.build_marker_icon(mark, "", HudLoadoutVocab.KIT_ICON_SIZE,
 		HudLoadoutVocab.ROW_FONT_SIZE)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER

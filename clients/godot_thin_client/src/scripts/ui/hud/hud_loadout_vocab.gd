@@ -475,6 +475,20 @@ const KIT_ICON_SIZE := 22.0
 const KIT_NAME_FONT_SIZE := 13
 const KIT_SUB_FONT_SIZE := 10
 const KIT_ROW_PADDING := 6
+## **A KIT'S MARK IS PICKED BY KIT FIRST, THEN BY JOB.** The job table (`HudComposeVocab.KIT_JOB_MARKS`)
+## gives every hunting kit the bow and every builder kit the generic satchel, so two rows of one
+## card wore one face (#1133 playtest: Trapping drew the bow). A kit listed here wears its own mark;
+## one absent from it falls back to its job's. Every value is a `HudSprites` mark id.
+const KIT_MARKS := {
+	"trapping": "trap",
+	"tillage": "cultivate",
+	"hurdling": "corral",
+	"roadbuilding": "roadbuilding",
+	"paving": "road",
+	"woodcutting": "fell",
+	"stonework": "quarry",
+	"sledding": "travois",
+}
 ## A kit row with nothing taken fades its mark.
 const KIT_ICON_IDLE_ALPHA := 0.55
 const KIT_FACE_SEPARATION := 1

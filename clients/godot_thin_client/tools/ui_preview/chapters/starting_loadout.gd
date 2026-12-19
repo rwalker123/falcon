@@ -500,6 +500,15 @@ func _assert_the_kits_the_band_holds() -> void:
 		Q.has_label_containing(stalking, KIT_CARRY_COST_NEEDLE))
 	h._assert_hud("loadout — …and the one-item %s row says nothing about carry" % KIT_GATHERING,
 		gathering != null and not Q.has_label_containing(gathering, CARRY_COST_WORD))
+	# ⛔ **A KIT WEARS ITS OWN MARK, NOT ITS JOB'S** (#1133 playtest): both hunting kits are job `hunt`,
+	# and by job alone Trapping drew Stalking's bow. The pair is the claim — Trapping wears `trap.png`
+	# AND Stalking still wears the bow, so a table that renamed every hunt kit's face fails one half.
+	var trap_mark := _row_mark_path(_row_node(HudLoadoutVocab.KIT_ROW_META, "trapping"))
+	var stalk_mark := _row_mark_path(stalking)
+	h._assert_hud("loadout — Trapping wears its own snare mark (got `%s`)" % trap_mark,
+		trap_mark.ends_with("/trap.png"))
+	h._assert_hud("loadout — …and Stalking still wears the bow (got `%s`)" % stalk_mark,
+		stalk_mark.ends_with("/hunt.png"))
 
 ## …and the resources column draws the pile the band holds rather than zero. A picker that opened
 ## both columns at zero would look identical in a screenshot.
@@ -1848,6 +1857,16 @@ func _color_distance(a: Color, b: Color) -> float:
 
 ## Every row carrying `meta`, as the VALUES it was stamped with — the ids, in draw order. Asked of
 ## the rendered controls rather than of the payload, so the assertion is about what is on screen.
+## The resource path of the first texture drawn in a kit row — its mark — or `""` when it has none.
+func _row_mark_path(row: Node) -> String:
+	if row == null:
+		return ""
+	for node in row.find_children("*", "TextureRect", true, false):
+		var tex := (node as TextureRect).texture
+		if tex != null:
+			return tex.resource_path
+	return ""
+
 func _rows(meta: StringName) -> Array:
 	var ids: Array = []
 	_collect(_panel(), meta, ids)

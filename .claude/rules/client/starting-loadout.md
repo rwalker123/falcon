@@ -415,9 +415,15 @@ wants, empty on a grant) is ingested beside `BAND_WORK_WANTS` as `BAND_PARENT_WO
   the kit rows' `supply_bound` / `can_add`; the panel only draws `OUTFIT_NOTE`.
 - The columns are `KITS_COLUMN_WIDTH` / `MATERIALS_COLUMN_WIDTH` / builds; the column heads carry a
   count (`4 kits`, `6 units`) and the kits head carries the "Outfit for my work" button right-aligned.
-  `KITS_NOTE` / `RESOURCES_NOTE` are empty. A kit row is the job's mark (`KIT_JOB_MARKS`, fallback
-  `kit_fallback`), name over a dim `jobs · items · N carry` line, a `work wants N` pill (WARN while under
-  the want, `INK_FAINT` once met) and the stepper.
+  `KITS_NOTE` / `RESOURCES_NOTE` are empty. A kit row is its mark, name over a dim
+  `jobs · items · N carry` line, a `work wants N` pill (WARN while under the want, `INK_FAINT` once met)
+  and the stepper.
+- **A kit's mark is the KIT's first, then its job's.** `HudLoadoutVocab.KIT_MARKS` (kit id → `hud/`
+  mark, read through `HudSprites.for_mark_optional`, since `roadbuilding` / `travois` are knowledge art
+  outside `for_mark`'s table), else `HudComposeVocab.KIT_JOB_MARKS`, else `kit_fallback`. By job alone
+  both hunting kits drew the bow and every builder kit the satchel (#1133 playtest), so a new kit
+  whose job its siblings share wants a row there. `trap.png` was drawn for Trapping; the harness
+  asserts it beside Stalking's bow.
 
 > ### ⛔ A TAKE'S KIT CAP CANNOT BE DRAWN PER KIT ROW
 >
