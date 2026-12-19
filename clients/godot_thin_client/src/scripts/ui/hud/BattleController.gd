@@ -193,11 +193,33 @@ func _render(id: int) -> void:
 		BattlePanel.PAYLOAD_PEOPLE_ATTACKER: String(sides["people_attacker"]),
 		BattlePanel.PAYLOAD_MILITIA: int(sides["militia"]),
 		BattlePanel.PAYLOAD_CAMP_ID: camp,
+		BattlePanel.PAYLOAD_OOB_UNIT: _oob_unit(battle, sides, camp),
 		BattlePanel.PAYLOAD_REPLAY: replay,
 		BattlePanel.PAYLOAD_REPLAY_KEY: key,
 		BattlePanel.PAYLOAD_MORALE: morale,
 	})
 	battle_panel_layout_changed.emit()
+
+## The unit the panel's link opens the order of battle on: the viewer's first unit group in the fight, else -- at his own camp,
+## with an army group that started with someone -- the first Squad standing at that camp (the soldiers the battle fielded),
+## else `NO_UNIT` (a militia-only fight, an onlooker's): no link.
+func _oob_unit(battle: Dictionary, sides: Dictionary, camp: int) -> int:
+	if bool(sides["onlooker"]):
+		return HudArmyVocab.NO_UNIT
+	var mine: Dictionary = sides["units"]
+	var fielded_army := false
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		if kind == HudBattleVocab.GROUP_UNIT and mine.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))):
+			return int(group[HudBattleVocab.GROUP_UNIT_ID_KEY])
+		if kind == HudBattleVocab.GROUP_ARMY and float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0:
+			fielded_army = true
+	if fielded_army and bool(sides["camp_mine"]):
+		var squads := ArmyTree.squads_of_band(_units, camp)
+		if not squads.is_empty():
+			return ArmyTree.id_of(squads[0])
+	return HudArmyVocab.NO_UNIT
 
 ## **THE VIEWER'S SIDE OF A BATTLE**: the camp's name (`""` in the open), whether the camp is the viewer's, the militia it has
 ## set, whether the viewer is an ONLOOKER (neither the camp, a unit group nor the attacker is the viewer's) and the unit ids

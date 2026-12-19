@@ -274,8 +274,8 @@ const ORDERS_BY_GROUP := {
 ## The battle panel holds no per-unit controls: one link opens the order of battle, where a unit's orders for the
 ## fight it is in sit under "In this battle" (`UnitDetailView`).
 const OOB_LINK_NAME := "OobLink"
-const OOB_LINK_TEXT := "Orders in the order of battle →"
-const OOB_LINK_TOOLTIP := "Open the order of battle,\nwhere each unit is ordered."
+const OOB_LINK_TEXT := "Order of battle →"
+const OOB_LINK_TOOLTIP := "Open your units in the order of battle."
 ## The order of battle's "In this battle" block: its section key, the orders' key and the marks on the order switch.
 const BATTLE_ORDERS_NAME := "BattleOrders"
 const BATTLE_ORDERS_SECTION := "In this battle"
@@ -328,11 +328,6 @@ const GROUP_STRENGTH_KEY := "strength"
 ## Retired as the row's label ("Holding", `HudCampStoryVocab.BATTLE_HOLDING`); kept for the tooltip-free callers.
 const BATTLE_WHERE_FRONT := "Holding"
 const BATTLE_WHERE_TOOLTIP := "Where this group stands. In the brawl everyone holds the front."
-const BATTLE_OUTCOME_LINES := {
-	OUTCOME_CAMP_HELD: "Camp held",
-	OUTCOME_CAMP_TAKEN: "Camp taken",
-	OUTCOME_SPARED: "Both sides broke — the camp was spared",
-}
 ## A battle in the open: titled by where it is, and settled in the viewer's own terms, never "camp taken".
 const BATTLE_FIELD_TITLE := "BATTLE IN THE OPEN"
 const BATTLE_FIELD_THEIR_FORCE := "Their force"

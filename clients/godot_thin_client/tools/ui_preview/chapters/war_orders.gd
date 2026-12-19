@@ -284,10 +284,9 @@ func _battle_panel_defending() -> void:
 	h._assert_hud("war: the field box names the attacking unit and its count",
 		_side_name(panel, "Them") == BattleFx.RIVAL_UNIT_NAME
 		and (panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label).text.begins_with("10 fighting · strength "))
-	h._assert_hud("war: orders on my army, NO row and no link for the attacking unit",
+	h._assert_hud("war: orders on my army, and NO row for the attacking unit",
 		panel.find_child("Order_army_hold", true, false) != null
-		and panel.find_child("Row_unit_900", true, false) == null
-		and panel.find_child(HudBattleVocab.OOB_LINK_NAME, true, false) == null)
+		and panel.find_child("Row_unit_900", true, false) == null)
 	await h._save("war_battle_defending")
 	_sent_battle.clear()
 	(panel.find_child("Order_army_regroup", true, false) as Button).pressed.emit()
@@ -295,6 +294,74 @@ func _battle_panel_defending() -> void:
 	h._assert_hud("war: my army's order still sends the camp form (got %s)" % line,
 		line == "battle_order 0 %d army regroup" % camp)
 	battles.close_battle_panel()
+	h._hud.update_battles([])
+	await h._settle()
+	await _oob_link_cases(camp)
+
+## The OobLink on a SETTLED battle too: the unit it opens, or none (militia-only, onlooker), and a fixed size.
+func _oob_link_cases(camp: int) -> void:
+	var battles = h._hud.battles()
+	var units := _war_units()
+	for unit in units:
+		unit["has_station"] = false
+		unit["station_band"] = 0
+		if int(unit["id"]) == ArmyFx.HOME or int(unit["id"]) == 4:
+			unit["has_station"] = true
+			unit["station_band"] = camp
+	h._hud.update_army(units)
+	var field := BattleFx.field_battle(true, HudBattleVocab.OUTCOME_CAMP_TAKEN)
+	h._hud.update_battles([field])
+	await h._settle()
+	var panel: BattlePanel = battles.panel_for(BattleFx.FIELD_BATTLE_ID)
+	var opened: Array = []
+	panel.order_of_battle_requested.connect(func(unit_id: int) -> void: opened.append(unit_id))
+	var link := panel.find_child(HudBattleVocab.OOB_LINK_NAME, true, false) as Button
+	h._assert_hud("link: a settled battle in the open with my unit carries the link (and no rows)",
+		link != null and link.text == "Order of battle →" and panel.find_children("Row_*", "", true, false).is_empty())
+	if link != null:
+		link.pressed.emit()
+	h._assert_hud("link: it opens my unit (got %s)" % [opened], opened == [FIGHTING_UNIT])
+	var settled := BattleFx.unit_attacked(camp)
+	settled[HudBattleVocab.BATTLE_OUTCOME_KEY] = HudBattleVocab.OUTCOME_CAMP_HELD
+	battles.close_battle_panel()
+	h._hud.update_battles([settled])
+	battles.reopen(int(settled[HudBattleVocab.BATTLE_ID_KEY]))
+	await h._settle()
+	panel = battles.panel_for(int(settled[HudBattleVocab.BATTLE_ID_KEY]))
+	opened.clear()
+	panel.order_of_battle_requested.connect(func(unit_id: int) -> void: opened.append(unit_id))
+	link = panel.find_child(HudBattleVocab.OOB_LINK_NAME, true, false) as Button
+	h._assert_hud("link: a settled camp battle with my army group carries it", link != null)
+	if link != null:
+		link.pressed.emit()
+	h._assert_hud("link: it opens the first Squad standing at the camp (got %s)" % [opened], opened == [ArmyFx.HOME])
+	var size_before := panel.size
+	var nodes_before := panel.find_children("*", "", true, false).size()
+	panel.restart_replay()
+	await h._settle()
+	panel.skip_replay()
+	await h._settle()
+	h._assert_hud("link: the panel's size and node count never change across a replay",
+		panel.size == size_before and panel.find_children("*", "", true, false).size() == nodes_before)
+	var militia_only := BattleFx.unit_attacked(camp)
+	militia_only[HudBattleVocab.BATTLE_OUTCOME_KEY] = HudBattleVocab.OUTCOME_CAMP_HELD
+	militia_only[HudBattleVocab.BATTLE_GROUPS_KEY][0][HudBattleVocab.GROUP_START_KEY] = 0.0
+	battles.close_battle_panel()
+	h._hud.update_battles([militia_only])
+	battles.reopen(int(militia_only[HudBattleVocab.BATTLE_ID_KEY]))
+	await h._settle()
+	panel = battles.panel_for(int(militia_only[HudBattleVocab.BATTLE_ID_KEY]))
+	h._assert_hud("link: a militia-only fight has no link",
+		panel != null and panel.find_child(HudBattleVocab.OOB_LINK_NAME, true, false) == null)
+	var watch := BattleFx.onlooker_field_battle(4, 4)
+	battles.close_battle_panel()
+	h._hud.update_battles([watch])
+	battles.reopen(int(watch[HudBattleVocab.BATTLE_ID_KEY]))
+	await h._settle()
+	panel = battles.panel_for(int(watch[HudBattleVocab.BATTLE_ID_KEY]))
+	h._assert_hud("link: an onlooker's battle has no link",
+		panel != null and panel.find_child(HudBattleVocab.OOB_LINK_NAME, true, false) == null)
+	battles.reset_world_state()
 	h._hud.update_battles([])
 	await h._settle()
 
@@ -361,6 +428,14 @@ func _battle_in_the_open() -> void:
 		await h._settle()
 		h._assert_hud("open: my unit attacked, outcome %s reads '%s'" % [outcome, outcomes[outcome]],
 			_text_of(panel, "OutcomeLine") == outcomes[outcome])
+		if outcome == HudBattleVocab.OUTCOME_SPARED:
+			var words := [_text_of(panel, "OutcomeLine"), _text_of(panel, "VerdictWhy"), _text_of(panel, "VerdictCost"),
+				panel._title_label.text]
+			h._assert_hud("open: a spared fight in the open never says camp (%s)" % [words],
+				String(" ".join(words)).to_lower().find("camp") == -1)
+			var onlook := HudCampStoryVocab.onlooker_verdict(BattleFx.field_battle(true, outcome), "", "Ashfolk", "Reedwalkers", {})
+			h._assert_hud("open: and neither does an onlooker's verdict of it",
+				(String(onlook["head"]) + " " + String(onlook["why"])).to_lower().find("camp") == -1)
 		if outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN:
 			await h._save("open_battle_won")
 	# From the other side: their unit has the lower id, so it is the attacker and `camp_taken` is MY loss.

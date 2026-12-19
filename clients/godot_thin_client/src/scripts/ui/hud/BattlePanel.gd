@@ -43,6 +43,8 @@ const PAYLOAD_MY_UNITS := "my_units"
 ## line and the empty militia row's link.
 const PAYLOAD_MILITIA := "militia"
 const PAYLOAD_CAMP_ID := "camp_id"
+## The unit the `OobLink` opens the order of battle on (`NO_UNIT` for none, which draws no link): resolved by the controller.
+const PAYLOAD_OOB_UNIT := "oob_unit"
 ## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`) and the camp's
 ## morale `{before, after}` when it moved.
 const PAYLOAD_REPLAY := "replay"
@@ -77,6 +79,7 @@ var _field := false
 var _camp_name := ""
 var _militia := 0
 var _camp_id := 0
+var _oob_unit := HudArmyVocab.NO_UNIT
 var _frames: Array = []
 ## The tally before the first round: always zero, since the sim's round log covers the whole battle.
 var _before: Dictionary = {}
@@ -172,6 +175,7 @@ func render(payload: Dictionary) -> void:
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
 	_militia = int(payload.get(PAYLOAD_MILITIA, 0))
 	_camp_id = int(payload.get(PAYLOAD_CAMP_ID, 0))
+	_oob_unit = int(payload.get(PAYLOAD_OOB_UNIT, HudArmyVocab.NO_UNIT))
 	_battle = battle
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
@@ -211,10 +215,10 @@ func render(payload: Dictionary) -> void:
 			rows.add_child(block)
 		if _camp_mine and not _onlooker and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
 			rows.add_child(_build_stayed_home_row())
-		var first_unit := _first_own_unit(groups)
-		if first_unit != HudArmyVocab.NO_UNIT and not _onlooker:
-			rows.add_child(_build_oob_link(first_unit))
 		body.add_child(rows)
+	# The link is NOT a live row: it is in the panel from the first frame, settled or not, so the size never changes.
+	if _oob_unit != HudArmyVocab.NO_UNIT and not _onlooker:
+		body.add_child(_build_oob_link(_oob_unit))
 	_verdict_alpha = 1.0 if is_replay_done() else 0.0
 	_overlay.modulate.a = _verdict_alpha
 	_apply_time()
@@ -679,18 +683,7 @@ func _draws_row(group: Dictionary) -> bool:
 		return false
 	return float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0
 
-## The viewer's first unit group in this fight (battle groups order), or `NO_UNIT`.
-func _first_own_unit(groups: Array) -> int:
-	for group_variant in groups:
-		var group: Dictionary = group_variant
-		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_UNIT:
-			continue
-		var unit_id := int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
-		if _my_units.has(unit_id):
-			return unit_id
-	return HudArmyVocab.NO_UNIT
-
-## The one link standing for every unit control the rows used to carry.
+## The one link to the order of battle, where a unit's orders are given and its troops inspected after the fight.
 func _build_oob_link(unit_id: int) -> Control:
 	var link := Button.new()
 	link.name = HudBattleVocab.OOB_LINK_NAME

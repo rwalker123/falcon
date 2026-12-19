@@ -16,6 +16,10 @@ const WOUNDED_ALL := 32
 const FOUGHT := 33
 const ENEMY := 900
 const WANT := 6
+## The sim tick a fixture battle resolved on, and the HUD turns around it: the result's snapshot is stamped tick + 1.
+const BATTLE_TICK := 40
+const TURN_OF_RESULT := BATTLE_TICK + 1
+const TURN_AFTER := BATTLE_TICK + 2
 
 func _ten(id: int, ordinal: String, warriors: int, wounded: int, want: int = WANT) -> Dictionary:
 	var unit: Dictionary = ArmyFx._unit(id, PLATOON, "squad", 0, "Squad", ordinal + " Squad", "", warriors, false, GUARD, [])
@@ -29,7 +33,7 @@ func _units() -> Array:
 	fought["strength_last_battle"] = 6
 	fought["strength"] = 6
 	fought["fallen_last_battle"] = 1
-	fought["last_battle_turn"] = 40
+	fought["last_battle_turn"] = BATTLE_TICK
 	var guard: Dictionary = ArmyFx._unit(GUARD, ArmyFx.ROOT, "guard", 2, "Hundred", "Rushford tribe Guard", "", 17, true, GUARD, [])
 	var platoon: Dictionary = ArmyFx._unit(PLATOON, GUARD, "unit", 1, "Platoon", "1st Platoon", "", 17, false, GUARD, [])
 	return [ArmyFx._root(17, []), guard, platoon, _ten(FULL, "1st", 6, 0), _ten(PART, "2nd", 3, 1),
@@ -48,6 +52,7 @@ func run(harness) -> void:
 	# attack_mode leaves a muster-point pick armed, which hides the view: drop it first.
 	h._hud.cancel_active_targeting()
 	oob.close()
+	h._hud.update_overlay(TURN_OF_RESULT, {})
 	h._hud.update_army(_units())
 	h._hud.update_sighted_armies([{"unit": ENEMY, "faction": 2, "unit_name": "Riverfolk Spears", "people_name": "Riverfolk",
 		"x": 14, "y": 9, "size_low": 9, "size_high": 15, "first_seen_turn": 40, "in_sight": true}])
@@ -86,7 +91,39 @@ func run(harness) -> void:
 		HudArmyVocab.SEND_ALL_WOUNDED_TIP == "All wounded" and ArmySendPick.refusal_of(_units(), WOUNDED_ALL,
 			{"mode": HudArmyVocab.MODE_ATTACK, "enemy": ENEMY, "attack_walks": [], "picks": {}, "muster": {}}) == "All wounded")
 	oob.close()
+	await _last_battle_bar(h, oob)
 	h._hud.update_attack_walks([])
 	h._hud.update_sighted_armies([])
 	h._hud.update_army([])
 	await h._settle()
+
+## **The last-battle troop bar is not forever.** In a battle, away after one, or through the turn the result lands on
+## (HUD turn = resolve tick + 1): shown. Home and a turn later: gone, and the chart is back to its plain box height.
+func _last_battle_bar(h, oob) -> void:
+	var cases := [
+		["home, the turn the battle result lands", HudArmyVocab.STATUS_HOME, 0, TURN_OF_RESULT, true],
+		["home, a turn after the result", HudArmyVocab.STATUS_HOME, 0, TURN_AFTER, false],
+		["returning home after an earlier battle", "returning", 0, TURN_AFTER + 5, true],
+		["marching after an earlier battle", "marching", 0, TURN_AFTER + 5, true],
+		["in a battle now (earlier last battle)", HudArmyVocab.STATUS_HOME, 9, TURN_AFTER + 5, true],
+	]
+	for entry in cases:
+		var units := _units()
+		var fought: Dictionary = units[6]
+		fought["status"] = entry[1]
+		fought["battle"] = entry[2]
+		h._hud.update_overlay(int(entry[3]), {})
+		h._hud.update_army(units)
+		oob.open_view(FOUGHT)
+		await h._settle()
+		var view: OrderOfBattleView = oob.view_node()
+		var shown := _box(view, FOUGHT).find_child("TroopBar", true, false) != null
+		h._assert_hud("troop bar: %s -> %s" % [entry[0], "shown" if entry[4] else "gone"], shown == entry[4])
+		if not entry[4]:
+			var layout := ArmyLayout.compute(units, {}, FOUGHT, {}, int(entry[3]))
+			h._assert_hud("troop bar: with none shown the box is back to its plain height",
+				is_equal_approx(float(layout["box_height"]), HudArmyVocab.BOX_HEIGHT))
+		if entry[0] == "home, a turn after the result":
+			await h._save("troop_bar_gone_at_home")
+		oob.close()
+	h._hud.update_overlay(TURN_OF_RESULT, {})

@@ -144,6 +144,8 @@ func _soldiers_want(oob) -> void:
 			unit["warriors"] = 8
 			unit["soldiers_want"] = 8
 	oob.close()
+	# The result of a battle on tick 1 lands on turn 2: the home box still wears its last-battle bar then.
+	h._hud.update_overlay(2, {})
 	h._hud.update_army(units)
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
