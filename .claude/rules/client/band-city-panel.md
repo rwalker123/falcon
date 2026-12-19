@@ -89,6 +89,13 @@ sizes itself to its box deletes blocks to fit; here the box is the page and the 
   (`harness-band-panel.md`).
 
 
+## The last render's zones are freed on exit
+
+On the wide shell a zone's blocks are moved into its `FlowColumns` and the zone Control itself is held
+detached in `_zones` until the next `set_zones` frees it (`_free_zones`). At quit there is no next render, so
+`BandCityPanel._exit_tree` frees any zone still parentless; one still parented goes with the panel. Without it
+the last render's band, trade and peoples zones were the bulk of the engine's exit leak report (#1138).
+
 ## Band/City dockable panel
 
 `ui/BandCityPanel.gd`/`.tscn` — a CanvasLayer that is the **persistent band/city
