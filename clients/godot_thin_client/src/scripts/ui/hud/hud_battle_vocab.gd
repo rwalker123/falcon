@@ -271,6 +271,16 @@ const ORDERS_BY_GROUP := {
 	GROUP_MILITIA: [ORDER_HOLD, ORDER_REGROUP],
 	GROUP_UNIT: [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT],
 }
+## The battle panel holds no per-unit controls: one link opens the order of battle, where a unit's orders for the
+## fight it is in sit under "In this battle" (`UnitDetailView`).
+const OOB_LINK_NAME := "OobLink"
+const OOB_LINK_TEXT := "Orders in the order of battle →"
+const OOB_LINK_TOOLTIP := "Open the order of battle,\nwhere each unit is ordered."
+## The order of battle's "In this battle" block: its section key, the orders' key and the marks on the order switch.
+const BATTLE_ORDERS_NAME := "BattleOrders"
+const BATTLE_ORDERS_SECTION := "In this battle"
+const BATTLE_ORDERS_KEY := "Order"
+const BATTLE_ORDER_MARKS := {ORDER_HOLD: "defend", ORDER_REGROUP: "station", ORDER_RETREAT: "recall"}
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close"
 

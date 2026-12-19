@@ -7,8 +7,8 @@ class_name BattlePanel
 ## TOP TO BOTTOM: the title row; the FIELD BOX (each side's name and mix, the standing count with this round's losses flashing
 ## beside it, one split bar -- standing, wounded, dead -- and the dead and wounded in words; ROUND in the middle; the verdict
 ## fading in as an overlay ON the box at the end); the round's log line; the TRANSPORT (restart, play/pause, skip, a timeline
-## marked by round, 1x 2x 4x Max); a reserved morale slot; and, only while the fight is unsettled, one row per group holding a
-## position with its order buttons.
+## marked by round, 1x 2x 4x Max); a reserved morale slot; and, only while the fight is unsettled, one row per army / militia / pack group that started with someone, with its
+## order buttons. A unit group has no row: one `OobLink` opens the order of battle, where its orders are.
 ##
 ## **THE COUNTS ARE `HudCampStoryVocab`'s, ONE SET.** The replay is a pure function of TIME (`HudCampStoryVocab.replay_at`): at
 ## every round boundary and at the end each side's dead and wounded are the prior tally plus the rounds' deltas
@@ -30,6 +30,8 @@ signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
 ## The empty militia row's link: open this camp's band, where the militia is set.
 signal militia_setting_requested(band_id: int)
+## The OobLink was pressed: open the order of battle on the viewer's first unit in this fight, where unit orders live.
+signal order_of_battle_requested(unit_id: int)
 
 const PAYLOAD_BATTLE := "battle"
 ## The viewer's side of the battle, resolved by the controller: the camp's name, whether the camp is the
@@ -199,6 +201,8 @@ func render(payload: Dictionary) -> void:
 		rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
 		for group_variant in groups:
 			var group: Dictionary = group_variant
+			if not _draws_row(group):
+				continue
 			var block := VBoxContainer.new()
 			block.name = "Group_" + HudBattleVocab.group_key(group)
 			block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
@@ -207,6 +211,9 @@ func render(payload: Dictionary) -> void:
 			rows.add_child(block)
 		if _camp_mine and not _onlooker and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
 			rows.add_child(_build_stayed_home_row())
+		var first_unit := _first_own_unit(groups)
+		if first_unit != HudArmyVocab.NO_UNIT and not _onlooker:
+			rows.add_child(_build_oob_link(first_unit))
 		body.add_child(rows)
 	_verdict_alpha = 1.0 if is_replay_done() else 0.0
 	_overlay.modulate.a = _verdict_alpha
@@ -664,6 +671,37 @@ func _side_format(yours: bool) -> String:
 ## Whether the viewer may order this group: an onlooker never can, whatever side the group is on.
 func _controls(group: Dictionary) -> bool:
 	return not _onlooker and _mine(group)
+
+## Whether a group draws a live row. A unit group never does (its orders are in the order of battle), and neither does a
+## group that started with nobody (#972: show only what the band has).
+func _draws_row(group: Dictionary) -> bool:
+	if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_UNIT:
+		return false
+	return float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0
+
+## The viewer's first unit group in this fight (battle groups order), or `NO_UNIT`.
+func _first_own_unit(groups: Array) -> int:
+	for group_variant in groups:
+		var group: Dictionary = group_variant
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_UNIT:
+			continue
+		var unit_id := int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
+		if _my_units.has(unit_id):
+			return unit_id
+	return HudArmyVocab.NO_UNIT
+
+## The one link standing for every unit control the rows used to carry.
+func _build_oob_link(unit_id: int) -> Control:
+	var link := Button.new()
+	link.name = HudBattleVocab.OOB_LINK_NAME
+	link.text = HudBattleVocab.OOB_LINK_TEXT
+	link.tooltip_text = HudBattleVocab.OOB_LINK_TOOLTIP
+	link.focus_mode = Control.FOCUS_NONE
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	HudStyle.apply_link_button(link, HudStyle.WARN)
+	link.pressed.connect(func() -> void: order_of_battle_requested.emit(unit_id))
+	return link
 
 func _has_group(groups: Array, kind: String) -> bool:
 	for group in groups:
