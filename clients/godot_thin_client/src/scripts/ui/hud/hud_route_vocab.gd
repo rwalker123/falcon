@@ -684,6 +684,16 @@ static func branch_root_name(catalog: Array, branch: String) -> String:
 			root = row
 	return catalog_name(root) if not root.is_empty() else TILE_BRANCH_UNKNOWN_RUNG
 
+## The bare `rung_key` of the branch's root rung (its lowest catalog `order`), `""` for a branch the catalog lacks.
+static func branch_root_key(catalog: Array, branch: String) -> String:
+	var root: Dictionary = {}
+	for row in catalog:
+		if not (row is Dictionary) or String((row as Dictionary).get("branch", "")) != branch:
+			continue
+		if root.is_empty() or catalog_order(row as Dictionary) < catalog_order(root):
+			root = row
+	return catalog_rung_key(root) if not root.is_empty() else ""
+
 ## One rung's player-facing name off the catalog by its `rung_key`, the humanised key where it has none.
 static func rung_name_in(catalog: Array, rung_key: String) -> String:
 	var row := _row_of_rung_key(catalog, rung_key)
