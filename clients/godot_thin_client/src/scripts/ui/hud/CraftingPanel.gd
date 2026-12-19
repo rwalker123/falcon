@@ -3280,11 +3280,15 @@ func _bench_source(suggestion: Dictionary) -> Dictionary:
 			return source_variant
 	return {}
 
-## `Saves about 36 bench turns on hide work (takes 24 to make)` - whole turns off the two published floats.
+## `Saves about 36 bench turns on tanning (takes 24 to make)` - whole turns off the two published floats.
+## The source's `material` is the bench's CRAFT id, named by the craft track's own `display_name`.
 func _bench_reason(suggestion: Dictionary, source: Dictionary) -> String:
 	var saved := roundi(float(suggestion.get(HudCraftingVocab.SUGGESTION_BENCH_TURNS_SAVED_KEY, 0.0)))
 	var build := roundi(float(suggestion.get(HudCraftingVocab.SUGGESTION_BENCH_BUILD_TURNS_KEY, 0.0)))
-	var material := String(source.get(HudCraftingVocab.SOURCE_MATERIAL_KEY, ""))
+	var craft := _craft_display_name(String(source.get(HudCraftingVocab.SOURCE_MATERIAL_KEY, "")), _payload).to_lower()
+	if craft == "":
+		craft = HudCraftingVocab.SUGGESTION_BENCH_CRAFT_FALLBACK
+	var material := craft
 	if saved == 1:
 		return HudCraftingVocab.SUGGESTION_BENCH_SAVED_ONE_FORMAT % [material, build]
 	if build == 1:

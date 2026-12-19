@@ -517,6 +517,7 @@ const KNOWLEDGE_MARKS := {
 	"weaving": "fibre",
 	"bone_working": "bone",
 	"knapping": "stone",
+	"woodworking": "wood",
 }
 ## Every unit size of the War area shares one mark.
 const UNIT_SIZE_MARK := "warrior"

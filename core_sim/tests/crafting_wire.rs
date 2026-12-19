@@ -438,6 +438,7 @@ struct PublishedOffer {
     display_name: String,
     group: String,
     output_item_id: String,
+    output_material_id: String,
     available: bool,
     reason: String,
     severity: String,
@@ -582,6 +583,7 @@ fn publish(app: &mut App, band: Entity) -> Published {
                     display_name: offer.displayName().unwrap_or_default().to_string(),
                     group: offer.group().unwrap_or_default().to_string(),
                     output_item_id: offer.outputItemId().unwrap_or_default().to_string(),
+                    output_material_id: offer.outputMaterialId().unwrap_or_default().to_string(),
                     available: offer.available(),
                     reason: offer.reason().unwrap_or_default().to_string(),
                     severity: offer.severity().unwrap_or_default().to_string(),
@@ -1057,7 +1059,7 @@ fn a_bench_tool_that_pays_for_itself_is_published_with_its_turns() {
         .expect("three sleds of hide work pay for the frame");
     assert!((saved - 36.0).abs() < 1e-3, "saved {saved}");
     assert!((cost - 24.0).abs() < 1e-3, "cost {cost}");
-    assert_eq!((kind.as_str(), material.as_str()), ("bench", "hide"));
+    assert_eq!((kind.as_str(), material.as_str()), ("bench", "tanning"));
 
     app.world
         .get_mut::<BandBench>(band)
@@ -1882,7 +1884,7 @@ fn the_per_world_catalogues_round_trip() {
     // `stone` is NOT on this list any more (issue #736): the paved road still eats it, and the bench
     // now knaps it, so it publishes `knapping`. Being an improvement's input was never what made a
     // material uncrafted.
-    assert_eq!(published.materials.len(), 9);
+    assert_eq!(published.materials.len(), 12);
     let uncrafted: Vec<&str> = published
         .materials
         .iter()
@@ -1969,9 +1971,9 @@ fn the_per_world_catalogues_round_trip() {
     // --- craft knowledge ---------------------------------------------------------------------
     assert_eq!(
         published.craft_knowledge.len(),
-        4,
-        "one row per craft the materials table declares - tanning, weaving, bone-working and \
-         knapping (wood is worked by weaving and mints none of its own)"
+        5,
+        "one row per craft the materials table declares - tanning, weaving, bone-working, \
+         knapping and woodworking"
     );
     assert!(
         published.craft_knowledge.iter().all(|(_, known, _)| !known),
@@ -2091,7 +2093,7 @@ fn a_first_tools_invitation_names_the_band_its_own_quality_ceiling_reaches() {
         tool.reason
     );
     assert_eq!(
-        tool.reason, "Unlocks good hide work",
+        tool.reason, "Unlocks good tanning",
         "a 0.70 ceiling falls in `good`, and that is the grade this frame will actually produce"
     );
     assert!(
@@ -2154,8 +2156,9 @@ fn an_offer_names_the_item_it_makes_so_the_ledger_can_join_the_two_halves() {
             .values()
             .filter(|offer| offer.output_item_id.is_empty())
             .count(),
-        1,
-        "exactly one shipped recipe (`hurdles`) makes a material and so names no item"
+        5,
+        "exactly the five material recipes (cordage, hurdles, hurdles_wattle, leather, timber) make \
+         a material and so name no item"
     );
     assert!(
         named.len() > 1,
@@ -2662,10 +2665,12 @@ fn exactly_one_offer_per_row_is_suggested() {
     let published = publish(&mut app, band);
     let mut per_row: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for (recipe, offer) in &published.offers {
-        let row = if offer.output_item_id.is_empty() {
-            recipe.clone()
-        } else {
+        let row = if !offer.output_item_id.is_empty() {
             offer.output_item_id.clone()
+        } else if !offer.output_material_id.is_empty() {
+            offer.output_material_id.clone()
+        } else {
+            recipe.clone()
         };
         let entry = per_row.entry(row).or_default();
         entry.0 += 1;

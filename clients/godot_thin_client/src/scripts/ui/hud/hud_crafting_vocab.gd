@@ -646,10 +646,11 @@ const SUGGESTION_SOURCE_MATERIAL_FORMAT := "%s · %s"
 const SUGGESTION_SOURCE_KEEPING_FORMAT := "%s (keeping)"
 const SUGGESTION_TOOLTIP_SEPARATOR := "\n"
 ## A bench tool's reason, on the row and as its hover: turns saved on the material's work against the
-## turns the tool takes to make, whole turns, singular at one.
-const SUGGESTION_BENCH_FORMAT := "Saves about %d bench turns on %s work (takes %d to make)"
-const SUGGESTION_BENCH_SAVED_ONE_FORMAT := "Saves about 1 bench turn on %s work (takes %d to make)"
-const SUGGESTION_BENCH_BUILD_ONE_FORMAT := "Saves about %d bench turns on %s work (takes 1 to make)"
+## turns the tool takes to make, whole turns, singular at one. `%s` is the bench's CRAFT name, lowercased.
+const SUGGESTION_BENCH_CRAFT_FALLBACK := "this craft"
+const SUGGESTION_BENCH_FORMAT := "Saves about %d bench turns on %s (takes %d to make)"
+const SUGGESTION_BENCH_SAVED_ONE_FORMAT := "Saves about 1 bench turn on %s (takes %d to make)"
+const SUGGESTION_BENCH_BUILD_ONE_FORMAT := "Saves about %d bench turns on %s (takes 1 to make)"
 ## An item with no offer on this band (the catalogues not yet ingested) still names itself.
 const SUGGESTION_ITEM_FALLBACK_FORMAT := "%s"
 ## How a suggestion row and its button are found by IDENTITY, valued the ITEM ID.
