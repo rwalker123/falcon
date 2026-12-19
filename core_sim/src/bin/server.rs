@@ -831,7 +831,11 @@ fn main() {
                 continue;
             }
             other => {
-                dispatch_connection_command(
+                // ⛔ **A REFUSED COMMAND PUBLISHES NOTHING.** It changed no world and no seat, so
+                // there is no turn to settle and no frame to send — and a frame sent anyway is what
+                // the sender reconciles against: the client re-sent a refused `set_fog` on every
+                // snapshot, and each refusal's republish was the next snapshot (#1137).
+                if !dispatch_connection_command(
                     &mut app,
                     connection,
                     other,
@@ -839,7 +843,9 @@ fn main() {
                     &mut command_log,
                     flat_server,
                     wire_line.as_deref(),
-                );
+                ) {
+                    continue;
+                }
             }
         }
 
@@ -899,6 +905,10 @@ fn wait_for_command(commands: &Receiver<CommandDelivery>, turn_gate: &SeatTurnGa
 ///
 /// Everything that carries a faction reaches this arm — the arms matched ahead of it in the loop are
 /// all world, save, query and seat verbs — so one gate here covers the whole faction-bearing surface.
+///
+/// Returns `false` when the seat gate refused the command, so the loop skips the settle and the
+/// re-capture: a refusal changed nothing, and republishing for it fed the client's fog reconcile a
+/// fresh snapshot to re-send against (#1137).
 fn dispatch_connection_command(
     app: &mut bevy::prelude::App,
     connection: ConnectionId,
@@ -907,9 +917,9 @@ fn dispatch_connection_command(
     command_log: &mut Option<CommandLog>,
     flat_server: &SnapshotServer,
     wire_line: Option<&str>,
-) {
+) -> bool {
     if !seat_authorizes(seats, connection, &command) {
-        return;
+        return false;
     }
     // Logged BEFORE it runs, and on the same uniform seam every command already passes through: a new
     // command variant is logged whether or not anyone remembers it exists. `Rollback` is excluded
@@ -936,6 +946,7 @@ fn dispatch_connection_command(
             }
         }
     }
+    true
 }
 
 /// **May this connection issue this command?** The seat gate — and the only reader of a *connection's*
@@ -31144,14 +31155,17 @@ mod tests {
 
         // One player: exactly as it shipped.
         for (sender, enabled) in [(HOME_CLIENT, false), (UNSEATED_CLIENT, true)] {
-            dispatch_connection_command(
-                &mut app,
-                sender,
-                Command::SetFogEnabled { enabled },
-                &seats,
-                &mut log,
-                &flat,
-                None,
+            assert!(
+                dispatch_connection_command(
+                    &mut app,
+                    sender,
+                    Command::SetFogEnabled { enabled },
+                    &seats,
+                    &mut log,
+                    &flat,
+                    None,
+                ),
+                "an applied command reports itself applied, so the loop republishes it"
             );
             assert_eq!(
                 fog_of(&app),
@@ -31177,14 +31191,19 @@ mod tests {
                 !seat_authorizes(&seats, sender, &Command::SetFogEnabled { enabled: false }),
                 "connection {sender} was allowed to turn fog off with another player seated"
             );
-            dispatch_connection_command(
-                &mut app,
-                sender,
-                Command::SetFogEnabled { enabled: false },
-                &seats,
-                &mut log,
-                &flat,
-                None,
+            assert!(
+                !dispatch_connection_command(
+                    &mut app,
+                    sender,
+                    Command::SetFogEnabled { enabled: false },
+                    &seats,
+                    &mut log,
+                    &flat,
+                    None,
+                ),
+                "the dispatcher must report connection {sender}'s refusal, or the loop republishes \
+                 a world for a command that changed nothing — and the client's fog reconcile \
+                 re-sends against every such frame (#1137)"
             );
             assert!(
                 fog_of(&app),

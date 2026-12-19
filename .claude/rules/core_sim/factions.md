@@ -570,6 +570,13 @@ the commands `commanding_faction` answers `None` for.
 > `commanding_faction` is still the only place a command's faction is read; the gate only asks the
 > registry about the answer.
 
+**A refused command publishes nothing.** `dispatch_connection_command` returns whether the seat gate
+let the command through, and the loop `continue`s past `settle_open_turn_and_publish` on a refusal:
+nothing about the world or the seats changed, so there is no turn to settle and no frame to send. The
+republish it used to do was half of a loop — the client reconciles its fog preference against every
+snapshot, so a refused `set_fog off` produced a frame that produced the next `set_fog off`, one per
+applied frame (#1137; the client half is `client/fog-of-war.md` → "A disagreement is SENT ONCE").
+
 **Host verbs go the other way.** `Rollback` and `Turn` move the world for *everyone* — the first
 rewinds it (a debug tool with one player, a grief vector with several, plan §4.4) and the second
 resolves it — so a **seated** connection may not send them. "Host" is defined as *holding no seat*:

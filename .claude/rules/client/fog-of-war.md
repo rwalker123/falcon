@@ -64,6 +64,17 @@ stops the `changed` handler and the per-snapshot reconcile from ping-ponging, **
 applies a persisted "fog off" to a freshly generated world — every snapshot re-checks, so after
 `new_game` the disagreement fires one `set_fog` and the next snapshot agrees.
 
+**A disagreement is SENT ONCE — `Main._fog_sent_state` is the second guard.** The first guard
+assumes the server will come to agree, and it does not always: with a second seat occupied the server
+refuses `set_fog off` (`core_sim/factions.md` → "Fog off is a solo verb"), and `set_fog` is
+fire-and-forget, so the refusal is a server log line the client never sees. Re-sending on every
+snapshot then ran one `set_fog` per applied frame for as long as the preference stood (#1137). So the
+reconcile records the value it last sent and does not send it again. It is cleared on the three
+events after which a send means something new: the server **agrees**, the player **changes the
+preference** (`ClientSettings.changed` — each toggle is a new request), and a **world boundary**
+(`_reset_per_world_state`, so a persisted "fog off" is still carried once into each new world). It is
+set only when `_send_runtime_command` reports the line left, so a send with no connection is retried.
+
 **`_fow_enabled` defaults to `true`, and that default is load-bearing.** It is not merely a cache:
 between startup and the first snapshot carrying `fog_enabled` there is nothing to render *from*, so
 the flag has to **fail closed** or the client draws a fully-revealed map in that window. `Main._ready`

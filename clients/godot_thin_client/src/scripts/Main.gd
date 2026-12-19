@@ -1434,6 +1434,8 @@ func _record_hud_calls(profile: TurnProfile) -> void:
 ## Main uses, so a surface without one simply skips (it merges nothing worth clearing).
 func _reset_per_world_state() -> void:
     _hud_invoke("reset_world_state")
+    # A new world is a new place to carry the fog preference into: send it once more (#1137).
+    _fog_sent_state = FOG_SERVER_STATE_UNKNOWN
     # The peoples' names belong to ONE world; the new world's full snapshot restates its own table.
     FactionNames.reset()
     LineageWorld.reset()
@@ -4330,34 +4332,52 @@ const FOG_SERVER_STATE_UNKNOWN := -1
 const FOG_SERVER_STATE_OFF := 0
 const FOG_SERVER_STATE_ON := 1
 var _fog_server_state: int = FOG_SERVER_STATE_UNKNOWN
+# The value the last `set_fog` asked for, or UNKNOWN when nothing is outstanding. The second guard: a
+# disagreement is SENT ONCE and not re-sent off every snapshot. The server refuses `set_fog off` while
+# another seat is occupied and says nothing back (a runtime command has no reply), so a disagreement
+# can be permanent — and re-sending on every frame was a loop with the server's republish (#1137).
+# Cleared when the server agrees, when the player changes the preference, and at a world boundary, so
+# a persisted "fog off" is still carried once into every new world.
+var _fog_sent_state: int = FOG_SERVER_STATE_UNKNOWN
 
 ## `F` — flip the PREFERENCE, nothing else. `_on_client_settings_changed` turns it into a command.
 func _toggle_fow_overlay() -> void:
     ClientSettings.set_fog_of_war_enabled(not ClientSettings.fog_of_war_enabled)
 
+## The player asked again, so an earlier send no longer stands for this request.
 func _on_client_settings_changed() -> void:
+    _fog_sent_state = FOG_SERVER_STATE_UNKNOWN
     _push_fog_preference()
 
-## Send `set_fog` iff the preference disagrees with the server's last reported state. Silent before
-## the first snapshot (nothing to disagree with) and silent with no connection — on the landing menu
-## the preference just persists, and the reconcile in `_sync_fog_of_war` sends it once a world loads.
+## Send `set_fog` iff the preference disagrees with the server's last reported state AND that value
+## has not already been asked for. Silent before the first snapshot (nothing to disagree with) and
+## silent with no connection — on the landing menu the preference just persists, and the reconcile in
+## `_sync_fog_of_war` sends it once a world loads.
 func _push_fog_preference() -> void:
     var desired: bool = ClientSettings.fog_of_war_enabled
     if _fog_server_state == FOG_SERVER_STATE_UNKNOWN:
         return
     if desired == (_fog_server_state == FOG_SERVER_STATE_ON):
+        _fog_sent_state = FOG_SERVER_STATE_UNKNOWN
         return
-    _send_runtime_command(
+    var desired_state: int = FOG_SERVER_STATE_ON if desired else FOG_SERVER_STATE_OFF
+    if _fog_sent_state == desired_state:
+        return
+    # Marked only once the line LEFT: a send that never reached the socket is retried next snapshot.
+    if _send_runtime_command(
         "set_fog %s" % ("on" if desired else "off"),
         "Fog of war %s." % ("enabled" if desired else "disabled")
-    )
+    ):
+        _fog_sent_state = desired_state
 
 ## Snapshot → render. The ONLY caller of `set_fow_enabled` in the live client (the offline
 ## `tools/map_preview` and `tools/blend_probe` harnesses still drive it directly, which is why it
 ## stays a public setter). A missing key means an older server: assume fog on.
 ## Then RECONCILE: if the server disagrees with the persisted preference, send `set_fog` once. That
 ## is what carries "I play with fog off" across `new_game` into a freshly generated world, and it is
-## idempotent — the next snapshot agrees and the guard above goes quiet.
+## idempotent — the next snapshot agrees and the guard above goes quiet. A send the server REFUSED
+## (fog off with a second seat occupied) leaves the disagreement standing, and `_fog_sent_state` is
+## what keeps that from becoming one `set_fog` per frame.
 ## The DELTA guard is defensive, not currently exercised: the native decoder resolves `fog_enabled`
 ## from its own cached `Option` and so always emits the key. It is here because the failure mode if
 ## that ever stops holding is nasty and silent — on a delta an absent key means "unchanged", not
