@@ -3239,10 +3239,10 @@ func left_column_content_reach() -> float:
 ## read as *the column reaches everywhere* — the wrong direction for a bound.
 const NOTHING_PAINTED := -INF
 
-## A CLIENT-SIDE note — a refusal, a nudge, a knowledge unlock. It used to land in the left-dock
+## A CLIENT-SIDE note — today only the turn orb's unanswered fork. It used to land in the left-dock
 ## command feed; it is a System-channel event on the event dock now, which is `Main`'s panel, so the
-## HUD EMITS rather than reaching for it. `_note_sink` is the Callable the three controllers that
-## post these were handed in place of the retired feed.
+## HUD EMITS rather than reaching for it. `_note_sink` is the Callable `TurnOrbController` was handed
+## in place of the retired feed.
 func note_system_event(label: String, detail: String) -> void:
     system_note_requested.emit(label, detail)
 func _refresh_victory_status() -> void:

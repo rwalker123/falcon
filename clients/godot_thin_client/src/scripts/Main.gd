@@ -4292,11 +4292,12 @@ func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_
 func _on_event_dock_band_work_tab_requested(band_id: int) -> void:
     _hud_invoke("show_band_work_tab", [band_id])
 
-## The HUD's own client-side notes — a quick-hunt refusal, a knowledge unlock, an unanswered fork.
-## Every one of them is a fault or a state change the player is owed, so this path states no kind and
-## takes the `system` default; the HUD has no acknowledgement path to distinguish.
+## The HUD's own client-side notes — today only `TurnOrbController`'s unanswered fork. A note on this
+## path is a fault or a state change the player is owed, so it states no kind (the `system` default)
+## and posts as an ALERT: a routine note sits under the dock's default detail floor and is never
+## seen, which is how the fog-off notice read as silent in playtest (#1137).
 func _on_system_note_requested(label: String, detail: String) -> void:
-    _note_system_event(label, detail, false)
+    _note_system_event(label, detail, true)
 
 func _on_inspector_system_event(label: String, detail: String, alert: bool, kind: String) -> void:
     _note_system_event(label, detail, alert, kind)

@@ -218,10 +218,11 @@ accepted-send log, which is the single place in the client where a command is kn
 `Main._send_runtime_command` and `Inspector.send_runtime_command` carry an `ack_kind` for the same
 reason in reverse: their default IS the echo, and the resync caller overrides it.
 
-**The HUD's own `system_note_requested` chain carries no kind.** Every note on it — the quarry
-refusals, the knowledge unlock, the unanswered fork — is a fault or a state
-change by construction; the HUD has no acknowledgement path, so `Main` states nothing and the
-`system` default stands.
+**The HUD's own `system_note_requested` chain carries no kind, and posts at the Alert rung.** Its one
+note today is the turn orb's unanswered fork, a fault or a state change by construction; the HUD has
+no acknowledgement path, so `Main` states nothing and the `system` default stands. It is an ALERT
+because a routine note sits under the dock's default detail floor, so the player never sees it — the
+fog-off notice (#1137) was silent in playtest for exactly that reason.
 
 `command_echo` has a `CHANNEL_BY_KIND` row even though the dock never reaches that lookup for it: the
 channel a kind belongs to is a fact about the kind, independent of one surface hiding it, and without
@@ -1145,9 +1146,9 @@ because a notification the player has to go and find is the thing this arc exist
   chatter* is not: it fills the Logs tab's buffer AND rides out to the dock's System channel. The
   Commands tab that used to mirror it has since been deleted, so the dock is the only surface a
   player sees it on.
-- **The three controllers that posted a client-side note take a `Callable` note sink** rather than a
-  `CommandFeedController` reference (`FactionReadouts`' knowledge unlock, `TurnOrbController`'s
-  unanswered fork, `TargetingController`'s two quarry refusals). It resolves to
+- **The controller that posts a client-side note takes a `Callable` note sink** rather than a
+  `CommandFeedController` reference — `TurnOrbController`, for the unanswered fork (the knowledge
+  unlock and the quarry refusals that once shared it are retired). It resolves to
   `HudLayer.note_system_event` → the `system_note_requested` signal → `Main` → the dock. The HUD
   emits rather than reaching for a panel it does not own — the coordinator mediates, as everywhere
   else.
