@@ -2422,6 +2422,13 @@ const BARS_STALKING_TOTAL := 5
 const BARS_STALKING_KEEPS := 3
 ## A kit no item of which the home band holds.
 const BARS_NONE_HOME_KIT := "tillage"
+## The bar-drag claims: the pointer sits mid-height, and counts are reached by share of the width.
+const BAR_DRAG_ROW_SHARE := 0.5
+const BAR_DRAG_MID_COUNT := 3
+## A hair under the count's own share, so the value rounds to it rather than sitting on a boundary.
+const BAR_DRAG_ROUNDING_GAP := 0.1
+const BAR_DRAG_PAST_END := 1.5
+const BAR_DRAG_CLICK_COUNT := 1.0
 
 func _bars_band(carry: float, baskets: int) -> Dictionary:
 	var parent := _band_id(HOME_BAND_ENTITY)
@@ -2511,6 +2518,7 @@ func _take_bars() -> void:
 	var expected_tip := "%s holds %d. %s takes %d, %s keeps %d. %s's work wants %d." % [
 		parent, BARS_STALKING_TOTAL, subject, BARS_STALKING, parent, BARS_STALKING_KEEPS, parent,
 		BARS_PARENT_WANT_BIG_GAME]
+	expected_tip += "\n" + HudLoadoutVocab.BAR_TIP_DRAG
 	h._assert_hud("loadout/bars — the bar's tooltip tells the whole story (`%s`)"
 			% (stalking_bar.tooltip_text if stalking_bar != null else ""),
 		stalking_bar != null and stalking_bar.tooltip_text == expected_tip)
@@ -2532,6 +2540,7 @@ func _take_bars() -> void:
 			and Q.has_label_containing(_panel(), "%s keeps" % parent))
 	await _assert_no_dead_space("bars")
 	await h._save("starting_loadout_take_bars")
+	await _take_bars_drag()
 
 	# The other cap: the supply is plentiful, the pack is spent.
 	await _show_bars_band(BARS_CARRY_FULL, BARS_BASKETS_PLENTY)
@@ -2557,6 +2566,100 @@ func _take_bars() -> void:
 			and Q.find_meta_node(_panel(), HudLoadoutVocab.PARENT_CHIP_META) == null
 			and not Q.has_label_containing(_panel(), "keeps"))
 	await h._save("starting_loadout_grant_no_bars")
+
+## **THE TAKE BAR DRAGS** — driven through the real bar's `_gui_input` with synthesized mouse events,
+## at local positions given as a share of the bar's width. Runs on the Stalking kit (took
+## `BARS_STALKING` of a `BARS_STALKING_TOTAL` bar whose `+` reaches the whole bar).
+func _bar_event(pressed: bool, share: float, bar: Control) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = Vector2(bar.size.x * share, bar.size.y * BAR_DRAG_ROW_SHARE)
+	return event
+
+func _bar_motion(share: float, bar: Control) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.position = Vector2(bar.size.x * share, bar.size.y * BAR_DRAG_ROW_SHARE)
+	return event
+
+func _stalking_bar() -> LoadoutHoldBar:
+	return Q.find_meta_node(_row_node(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING),
+		HudLoadoutVocab.HOLD_BAR_META) as LoadoutHoldBar
+
+func _take_bars_drag() -> void:
+	var total := float(BARS_STALKING_TOTAL)
+	var bar := _stalking_bar()
+	h._assert_hud("loadout/bar-drag — the bar is draggable and shows the pointing hand",
+		bar != null and bar.draggable()
+			and bar.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND
+			and bar.mouse_filter == Control.MOUSE_FILTER_PASS)
+	# (a) a drag to the middle: previewed live, nothing sent in motion, ONE order on release.
+	var before := _orders.size()
+	var mid := BAR_DRAG_MID_COUNT
+	bar._gui_input(_bar_event(true, float(BARS_STALKING) / total, bar))
+	bar._gui_input(_bar_motion((float(mid) - BAR_DRAG_ROUNDING_GAP) / total, bar))
+	h._assert_hud("loadout/bar-drag — mid-drag the stepper reads the preview (%d) and nothing is sent"
+			% mid,
+		_stepper_count(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING) == mid
+			and _orders.size() == before)
+	bar._gui_input(_bar_event(false, float(mid) / total, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — the release sent exactly ONE order for %d (%d, %s)"
+			% [mid, _orders.size() - before, str(_order_rows(_orders.back(), "kits", "count"))],
+		_orders.size() - before == 1
+			and int(_order_rows(_orders.back(), "kits", "count").get(KIT_STALKING, -1)) == mid)
+	# (b) a drag past the end stops at the furthest a `+` could go.
+	bar = _stalking_bar()
+	before = _orders.size()
+	bar._gui_input(_bar_event(true, float(mid) / total, bar))
+	bar._gui_input(_bar_motion(BAR_DRAG_PAST_END, bar))
+	bar._gui_input(_bar_event(false, BAR_DRAG_PAST_END, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — past the end stops at the cap %d (%s)"
+			% [BARS_STALKING_TOTAL, str(_order_rows(_orders.back(), "kits", "count"))],
+		_orders.size() - before == 1 and int(_order_rows(_orders.back(), "kits",
+			"count").get(KIT_STALKING, -1)) == BARS_STALKING_TOTAL)
+	# (c) a plain click jumps to that point.
+	bar = _stalking_bar()
+	before = _orders.size()
+	bar._gui_input(_bar_event(true, BAR_DRAG_CLICK_COUNT / total, bar))
+	bar._gui_input(_bar_event(false, BAR_DRAG_CLICK_COUNT / total, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — a click jumps to %d (%s)"
+			% [int(BAR_DRAG_CLICK_COUNT), str(_order_rows(_orders.back(), "kits", "count"))],
+		_orders.size() - before == 1 and int(_order_rows(_orders.back(), "kits",
+			"count").get(KIT_STALKING, -1)) == int(BAR_DRAG_CLICK_COUNT))
+	# (d) a drag that ends where it began sends nothing, and the row reads its count again.
+	bar = _stalking_bar()
+	before = _orders.size()
+	var start := _stepper_count(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
+	bar._gui_input(_bar_event(true, BAR_DRAG_PAST_END, bar))
+	bar._gui_input(_bar_motion(float(start) / total, bar))
+	bar._gui_input(_bar_event(false, float(start) / total, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — a drag back to its start sends nothing and reads %d" % start,
+		_orders.size() == before
+			and _stepper_count(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING) == start)
+	# (e) the wheel is not eaten, so the card still scrolls.
+	bar = _stalking_bar()
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.position = Vector2(bar.size.x * BAR_DRAG_PAST_END * 0.5, 0.0)
+	bar._gui_input(wheel)
+	h._assert_hud("loadout/bar-drag — a wheel turn is not accepted by the bar",
+		not bar.get_viewport().is_input_handled())
+	# A resource bar drags too.
+	var hide_bar := Q.find_meta_node(_row_node(HudLoadoutVocab.MATERIAL_ROW_META, "hide"),
+		HudLoadoutVocab.HOLD_BAR_META) as LoadoutHoldBar
+	before = _orders.size()
+	hide_bar._gui_input(_bar_event(true, 1.0, hide_bar))
+	hide_bar._gui_input(_bar_event(false, 1.0, hide_bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — a resource bar sends its own order (%s)"
+			% str(_order_rows(_orders.back(), "materials", "units")),
+		_orders.size() - before == 1 and int(_order_rows(_orders.back(), "materials",
+			"units").get("hide", -1)) > BARS_HIDE)
 
 func _outfit_for_my_work() -> void:
 	var wants: Array = [

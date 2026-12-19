@@ -690,7 +690,7 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 		want_line.set_meta(HudLoadoutVocab.WORK_WANT_META, true)
 		pill.add_child(want_line)
 		line.add_child(pill)
-	_add_stepper(line, count, can_add,
+	var count_label := _add_stepper(line, count, can_add,
 		func(next: int) -> void: kit_count_changed.emit(kit_id, next),
 		String(row.get("add_tip", "")))
 	block.add_child(line)
@@ -710,12 +710,16 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 			block.add_child(_hold_bar(kit_id, count, total, notch, HudStyle.INK_DIM,
 				String(row.get("bar_tip", "")),
 				HudLoadoutVocab.KEEPS_FORMAT % [_parent_name(), int(row.get("parent_keeps", 0))],
-				HudLoadoutVocab.HOLD_KEEPS_WIDTH, HudLoadoutVocab.KIT_BAR_INDENT))
+				HudLoadoutVocab.HOLD_KEEPS_WIDTH, HudLoadoutVocab.KIT_BAR_INDENT,
+				int(row.get("max_take", LoadoutHoldBar.NOT_DRAGGABLE)), count_label,
+				func(next: int) -> void: kit_count_changed.emit(kit_id, next)))
 	return block
 
 ## One take bar and its `keeps` text, indented under the row's name. `taken_color` is the light part.
 func _hold_bar(id: String, taken: int, total: int, notch: float, taken_color: Color, tip: String,
-		keeps_text: String, keeps_width: float, indent: int) -> Control:
+		keeps_text: String, keeps_width: float, indent: int,
+		max_take: int = LoadoutHoldBar.NOT_DRAGGABLE, count_label: Label = null,
+		on_commit: Callable = Callable()) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudLoadoutVocab.HOLD_BAR_SEPARATION)
 	var spacer := Control.new()
@@ -723,8 +727,16 @@ func _hold_bar(id: String, taken: int, total: int, notch: float, taken_color: Co
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 	var bar := LoadoutHoldBar.new()
-	bar.configure(float(taken), float(total), notch, taken_color, HudStyle.LINE, HudStyle.VOICE_INK)
+	bar.configure(float(taken), float(total), notch, taken_color, HudStyle.LINE, HudStyle.VOICE_INK,
+		max_take)
 	bar.tooltip_text = tip
+	if bar.draggable():
+		bar.tooltip_text = "%s\n%s" % [tip, HudLoadoutVocab.BAR_TIP_DRAG]
+		# The row's count follows the drag live; the order goes once, on release.
+		if count_label != null:
+			bar.take_previewed.connect(func(value: int) -> void: count_label.text = str(value))
+		if on_commit.is_valid():
+			bar.take_committed.connect(on_commit)
 	bar.set_meta(HudLoadoutVocab.HOLD_BAR_META, id)
 	row.add_child(bar)
 	var keeps := _caption(keeps_text, HudStyle.INK_FAINT, HudLoadoutVocab.HOLD_KEEPS_FONT_SIZE)
@@ -789,7 +801,7 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 	var carry_text := String(row.get("carry_text", ""))
 	if not carry_text.is_empty():
 		line.add_child(_caption(carry_text, HudStyle.INK_FAINT, HudLoadoutVocab.ROW_NOTE_FONT_SIZE))
-	_add_stepper(line, units, can_add,
+	var units_label := _add_stepper(line, units, can_add,
 		func(next: int) -> void: material_units_changed.emit(material_id, next),
 		String(row.get("add_tip", "")))
 	block.add_child(line)
@@ -798,7 +810,9 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 		block.add_child(_hold_bar(material_id, units, int(row.get("parent_total", 0)),
 			LoadoutHoldBar.NO_NOTCH, color, String(row.get("bar_tip", "")),
 			HudLoadoutVocab.MATERIAL_KEEPS_FORMAT % int(row.get("parent_keeps", 0)),
-			HudLoadoutVocab.MATERIAL_KEEPS_WIDTH, HudLoadoutVocab.MATERIAL_BAR_INDENT))
+			HudLoadoutVocab.MATERIAL_KEEPS_WIDTH, HudLoadoutVocab.MATERIAL_BAR_INDENT,
+			int(row.get("max_take", LoadoutHoldBar.NOT_DRAGGABLE)), units_label,
+			func(next: int) -> void: material_units_changed.emit(material_id, next)))
 	return block
 
 ## COLUMN 3 — what the pile builds. The legend rides ABOVE the list because it is the key for the
@@ -1112,8 +1126,8 @@ func _swatch(color: Variant) -> ColorRect:
 ## The `− n +` control, in this panel's own compact metric. `HudWidgets.add_stepper_controls` is the
 ## one stepper primitive in the HUD; a hand-rolled pair of buttons here would be a second one.
 func _add_stepper(row: HBoxContainer, count: int, plus_enabled: bool, on_change: Callable,
-		plus_blocked_reason: String = "") -> void:
-	HudWidgets.add_stepper_controls(row, count, plus_enabled, on_change, true, {
+		plus_blocked_reason: String = "") -> Label:
+	return HudWidgets.add_stepper_controls(row, count, plus_enabled, on_change, true, {
 		HudWidgets.STEPPER_METRIC_BUTTON_WIDTH: HudLoadoutVocab.STEPPER_BUTTON_WIDTH,
 		HudWidgets.STEPPER_METRIC_VALUE_WIDTH: HudLoadoutVocab.STEPPER_VALUE_WIDTH,
 		HudWidgets.STEPPER_METRIC_PADDING_H: HudLoadoutVocab.STEPPER_PADDING_H,

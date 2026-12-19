@@ -928,6 +928,7 @@ func _kit_rows(band: Dictionary) -> Array:
 			row["parent_keeps"] = keeps
 			row["parent_want"] = parent_want
 			row["bar_tip"] = _bar_tip(parent_name, subject_name, total, count, keeps, parent_want)
+			row["max_take"] = _kit_ceiling(band, kit_id)
 		rows.append(row)
 	return rows
 
@@ -1037,6 +1038,7 @@ func _material_rows(band: Dictionary) -> Array:
 			row["parent_total"] = units + keeps
 			row["parent_keeps"] = keeps
 			row["bar_tip"] = _bar_tip(parent_name, subject_name, units + keeps, units, keeps, 0)
+			row["max_take"] = _material_ceiling(band, material_id)
 			row["add_tip"] = _add_tip(can_add, supply_bound, parent_name, label)
 		else:
 			row["add_tip"] = _add_tip(can_add, false, "", label)

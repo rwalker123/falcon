@@ -253,6 +253,8 @@ const MATERIAL_KEEPS_FORMAT := "keeps %s"
 const HOLDS_NONE_FORMAT := "%s holds none"
 const BAR_TIP_FORMAT := "%s holds %s. %s takes %s, %s keeps %s."
 const BAR_TIP_WANT_FORMAT := " %s's work wants %s."
+## The line the take bar's tooltip ends on, where the bar can be dragged.
+const BAR_TIP_DRAG := "Drag to change how many they take."
 ## The little key above the kit rows of a take.
 const TAKE_LEGEND_TAKES_FORMAT := "%s takes"
 const TAKE_LEGEND_KEEPS_FORMAT := "%s keeps"

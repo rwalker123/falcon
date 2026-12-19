@@ -34,7 +34,7 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 
 ### Outfitting a new band
 
-When you split, the new band takes its kit and materials from the band it left. Its outfitting card names that home band at the top. Under each kit and resource, a bar shows what the home band holds: the light part is what the new band takes, the dark part is what stays home. A mark on the bar shows how many the home band's own work wants. When **+** is greyed out, hover it to see why: the home band has no more of that item, or there is no carry left.
+When you split, the new band takes its kit and materials from the band it left. Its outfitting card names that home band at the top. Under each kit and resource, a bar shows what the home band holds: the light part is what the new band takes, the dark part is what stays home. A mark on the bar shows how many the home band's own work wants. When **+** is greyed out, hover it to see why: the home band has no more of that item, or there is no carry left. You can also drag the bar to set how many the new band takes.
 
 The bar also opens **⚒ Materials & Crafting** and **▲ What your people know**.
 
