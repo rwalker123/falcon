@@ -104,6 +104,10 @@ Baseline after #1138 (`war_tribe_playtest`, 200 turns): static memory 620 MB at 
 ~80 on, objects ~10.9k, the tree flat at ~2,570 nodes, RSS ~1.8 GB. Before the fix the same run reached
 5.8 GB static, 1.03M objects and 436k orphan nodes.
 
+**The exit report is clean** since #1142 (`HudTeardown`): no leaked ObjectDB instances. Before it, every
+exit listed 37 (the 18 HUD controllers and models, their 18 scripts and one native class), so a NEW leaked
+instance line in this report is a real regression, not background.
+
 ## The exit status IS the verdict
 
 The six render harnesses — `ui_preview`, `band_panel_preview`, `workbench_preview`, `map_preview`,
