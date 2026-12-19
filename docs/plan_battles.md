@@ -202,8 +202,8 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
 - **Pursuit is a standing setting, not an order.** A break happens in the middle of a turn's rounds,
   when no one can give orders, so a group is set in advance to **pursue** a broken enemy or **let it
   go**, beside whatever its order is — a group can Flank *and* pursue. The Warrior card sets the
-  default (*If attackers break: Pursue / Let them go*); each group's row on the battle panel can
-  change it. Pursuit catches only an enemy slower than the pursuers — wolves outrun people.
+  default (*If attackers break: Pursue / Let them go*); the camp's army and militia rows on the
+  battle panel can change it, and a unit's battle orders in the order of battle can. Pursuit catches only an enemy slower than the pursuers — wolves outrun people.
 - **The first round is blind.** Each side's formation is set before the attack is seen — the
   defender's in advance, as with the militia. What a side knows of the other's formation is what its
   **scouts** saw: where the enemy's parties are on the map, and how the camp's sides are guarded. A
@@ -620,7 +620,10 @@ that, not a different model.
 - **The Warrior card's stance, front line and pursuit become the home unit's orders.** The card keeps
   the militia call and links to the order of battle.
 - **A unit can be moved under another leader** (a neighbour under the same higher leader).
-- **Each unit marching on a camp is its own group on the battle panel**, with its own orders.
+- **Each unit marching on a camp is its own group in the battle**, with its own orders. Those orders
+  live in the order of battle on the selected unit, not as rows on the battle panel: a battle
+  between peoples can hold dozens of units, so the panel shows the sides' totals, the camp's army
+  and militia, and a link into the order of battle (#1048).
 
 ### The panel
 

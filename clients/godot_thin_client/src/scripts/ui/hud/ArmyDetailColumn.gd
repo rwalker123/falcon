@@ -13,6 +13,7 @@ extends VBoxContainer
 
 signal tab_requested(tab: String)
 signal command_requested(payload: Dictionary)
+signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 signal menu_toggled
 signal rename_started
 signal rename_saved(unit_name: String)
@@ -70,7 +71,10 @@ func build(model: Dictionary) -> void:
 	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
-	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {})})
+	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
+		"battle": model.get("battle", {})})
+	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
+		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 	add_child(body)
 

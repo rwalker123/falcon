@@ -23,6 +23,10 @@ signal unit_order_requested(payload: Dictionary)
 ## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
 
+## A press in the unit detail's "In this battle" block: `(battle id, unit_<id> group key, {order|pursue|front})`. `HudLayer`
+## routes it to `BattleController.order_group`, which builds the `battle_order` payload the battle panel used to.
+signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
+
 ## The muster points' outline model, `{points, visible}`: `HudLayer` relays it so `Main` can hand it to the map.
 signal muster_map_changed(model: Dictionary)
 
@@ -63,6 +67,8 @@ var _targets: Array = []
 var _bands_provider: Callable = Callable()
 ## The HUD's current turn (`HudBandLaborState.current_turn`): a `Callable() -> int`, which a box's battle line is told against.
 var _turn_provider: Callable = Callable()
+## `Callable(unit_id) -> {id, group}` (or `{}`): the unit's live battle group (`BattleController.battle_group_of_unit`).
+var _battle_group_provider: Callable = Callable()
 ## `{unit id: {want, turn}}`: a Squad's want as the player just set it, shown until a snapshot carries the same want (or
 ## the turn moves on and the sim has had its say).
 var _pending_wants: Dictionary = {}
@@ -280,6 +286,14 @@ func refresh_pick_state() -> void:
 
 func _pick_is_armed() -> bool:
 	return _pick_armed.is_valid() and bool(_pick_armed.call(HudArmyVocab.PICK_MISSION_MARCH))
+
+func set_battle_group_provider(provider: Callable) -> void:
+	_battle_group_provider = provider
+
+## The battles moved: re-render the open view so the "In this battle" lit states follow the snapshot.
+func refresh_battles() -> void:
+	if is_open():
+		_render()
 
 func set_turn_provider(provider: Callable) -> void:
 	_turn_provider = provider
@@ -516,6 +530,8 @@ func _ensure_view() -> void:
 	_view.ghost_pressed.connect(_on_ghost_pressed)
 	_view.tab_requested.connect(select_tab)
 	_view.command_requested.connect(_on_detail_command)
+	_view.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
+		battle_order_requested.emit(id, key, fields))
 	_view.problem_step_requested.connect(step_problem)
 	_view.march_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_MARCH))
 	_view.recall_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_RECALL))
@@ -837,6 +853,12 @@ func _shown_units() -> Array:
 		out.append(unit)
 	return out
 
+## The selected unit's live battle group (`{id, group}`), `{}` when it is in none.
+func _battle_of_selected() -> Dictionary:
+	if not _battle_group_provider.is_valid() or _selected == HudArmyVocab.NO_UNIT:
+		return {}
+	return _battle_group_provider.call(_selected)
+
 func _model() -> Dictionary:
 	if _targets_provider.is_valid():
 		_targets = _targets_provider.call()
@@ -851,7 +873,7 @@ func _model() -> Dictionary:
 		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
 		"help": _help, "attack": _attack, "attack_walks": _attack_walks,
 		"attack_target": _sighted_army(int(_attack.get("enemy", 0))), "send_picks": _send_picks,
-		"muster": _muster.model(),
+		"muster": _muster.model(), "battle": _battle_of_selected(),
 	}
 
 ## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,

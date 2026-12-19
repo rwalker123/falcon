@@ -12,11 +12,16 @@ extends VBoxContainer
 ## the full view's top bar.
 
 signal command_requested(payload: Dictionary)
+## A press in the "In this battle" block: the battle id, the unit's `unit_<id>` group key and `{order}`, `{pursue}` or
+## `{front}`. `OrderOfBattleController` relays it; the battle controller builds the same payload the battle panel did.
+signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 
 var _units: Array = []
 var _by_id: Dictionary = {}
 var _unit: Dictionary = {}
 var _item_names: Dictionary = {}
+## `{id, group}` of this unit's live battle group, or `{}`.
+var _battle: Dictionary = {}
 
 ## `model`: `units`, `unit` (the selected one), `tab`, `item_names`.
 func build(model: Dictionary) -> void:
@@ -24,6 +29,7 @@ func build(model: Dictionary) -> void:
 	_by_id = ArmyTree.index(_units)
 	_unit = model.get("unit", {})
 	_item_names = model.get("item_names", {})
+	_battle = model.get("battle", {})
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	if String(model.get("tab", HudArmyVocab.TAB_ORDERS)) == HudArmyVocab.TAB_EQUIPMENT:
@@ -88,6 +94,9 @@ func _orders(fields: Dictionary) -> void:
 func _build_orders() -> void:
 	if _away():
 		_build_away_block()
+	# Every unit the order of battle lists is the player's own (the `army` section), so no faction test is needed.
+	if HudArmyVocab.in_battle(_unit) and not _battle.is_empty():
+		add_child(_build_battle_block())
 	var parent_id := int(_unit.get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
 	var own := bool(_unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY, false))
 	var source_line := HudArmyVocab.ORDERS_OWN_LINE
@@ -114,24 +123,76 @@ func _build_orders() -> void:
 
 	add_child(_build_stance())
 
+	# While the unit has a live battle group, the standing switches read the GROUP and a press also keeps the group in step
+	# (the group copies the unit's orders only when it joins the fight): both commands, as the panel's buttons sent.
+	var live := _live_group()
 	var front_now := String(_unit.get(HudArmyVocab.UNIT_FRONT_KEY, HudBattleVocab.FRONT_STRIKE_HARD))
+	if not live.is_empty():
+		front_now = String(live.get(HudBattleVocab.GROUP_FRONT_KEY, front_now))
 	var front_specs: Array = []
 	for choice in HudBattleVocab.FRONTS:
 		var picked: String = choice
 		front_specs.append({"name": "Front_" + picked, "text": String(HudBattleVocab.FRONT_LABELS[picked]), "mark": picked,
 			"lit": picked == front_now, "tip": String(HudBattleVocab.FRONT_TOOLTIPS[picked]),
-			"press": func() -> void: _orders({HudArmyVocab.PAYLOAD_FRONT: picked})})
+			"press": func() -> void:
+				_orders({HudArmyVocab.PAYLOAD_FRONT: picked})
+				_keep_group_in_step({BattleController.FIELD_FRONT: picked})})
 	add_child(_switch_block("FrontRow", HudArmyVocab.ORDERS_FRONT_KEY, front_specs))
 
 	var pursue_now := bool(_unit.get(HudArmyVocab.UNIT_PURSUE_KEY, false))
+	if not live.is_empty():
+		pursue_now = bool(live.get(HudBattleVocab.GROUP_PURSUE_KEY, pursue_now))
 	var pursue_specs: Array = []
 	for spec in [[true, HudArmyVocab.ORDERS_PURSUE_ON, HudArmyVocab.MARK_PURSUE],
 			[false, HudArmyVocab.ORDERS_PURSUE_OFF, HudArmyVocab.MARK_LET_GO]]:
 		var on: bool = spec[0]
 		pursue_specs.append({"name": "Pursue_" + ("on" if on else "off"), "text": String(spec[1]), "mark": String(spec[2]),
 			"lit": on == pursue_now, "tip": HudBattleVocab.PURSUE_TOOLTIP,
-			"press": func() -> void: _orders({HudArmyVocab.PAYLOAD_PURSUE: on})})
+			"press": func() -> void:
+				_orders({HudArmyVocab.PAYLOAD_PURSUE: on})
+				_keep_group_in_step({BattleController.FIELD_PURSUE: on})})
 	add_child(_switch_block("PursueRow", HudArmyVocab.ORDERS_PURSUE_KEY, pursue_specs))
+
+## The unit's live battle group, `{}` when it is in no fight (or is not shown one).
+func _live_group() -> Dictionary:
+	if HudArmyVocab.in_battle(_unit) and not _battle.is_empty():
+		return _battle["group"]
+	return {}
+
+## A standing front / pursue press while engaged also goes to the live group, unless it has broken or has nobody standing
+## (then only the standing order is sent).
+func _keep_group_in_step(fields: Dictionary) -> void:
+	var group := _live_group()
+	if group.is_empty() or _group_spent(group):
+		return
+	battle_order_requested.emit(int(_battle["id"]), HudBattleVocab.group_key(group), fields)
+
+func _group_spent(group: Dictionary) -> bool:
+	return bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false)) \
+		or float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)) <= 0.0
+
+## **IN THIS BATTLE**: the one control the battle panel's row carried that the standing orders do not -- Hold / Regroup / Retreat --
+## on the group's live state, disabled once it has broken or has nobody standing. Each press
+## goes out as `battle_order_requested`, a different command from the standing orders below (`unit_orders`).
+func _build_battle_block() -> Control:
+	var group: Dictionary = _battle["group"]
+	var battle_id := int(_battle["id"])
+	var group_key := HudBattleVocab.group_key(group)
+	var spent := _group_spent(group)
+	var block := VBoxContainer.new()
+	block.name = HudBattleVocab.BATTLE_ORDERS_NAME
+	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	block.add_child(_label(HudBattleVocab.BATTLE_ORDERS_SECTION, HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE))
+	var current_order := String(group.get(HudBattleVocab.GROUP_ORDER_KEY, HudBattleVocab.ORDER_HOLD))
+	var order_specs: Array = []
+	for order in HudBattleVocab.ORDERS_BY_GROUP[HudBattleVocab.GROUP_UNIT]:
+		var picked: String = order
+		order_specs.append({"name": "Order_" + picked, "text": String(HudBattleVocab.ORDER_LABELS[picked]),
+			"mark": String(HudBattleVocab.BATTLE_ORDER_MARKS[picked]), "lit": picked == current_order,
+			"tip": String(HudBattleVocab.ORDER_TOOLTIPS_UNIT[picked]), "disabled": spent,
+			"press": func() -> void: battle_order_requested.emit(battle_id, group_key, {BattleController.FIELD_ORDER: picked})})
+	block.add_child(_switch_block("BattleOrderRow", HudBattleVocab.BATTLE_ORDERS_KEY, order_specs))
+	return block
 
 ## `Stance` and its readout on one line; under it the slider at full width with `defend` at its left end and
 ## `strike_hard` at its right, drawn as a SPLIT BAR: the defence share left of the handle in the defence colour, the rest
@@ -206,6 +267,7 @@ func _switch_block(node_name: String, key_text: String, specs: Array) -> Control
 	for spec in specs:
 		var half := _button(String(spec["text"]), "primary" if bool(spec["lit"]) else "ghost", spec["press"], String(spec["tip"]))
 		half.name = String(spec["name"])
+		half.disabled = bool(spec.get("disabled", false))
 		half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if not bool(spec["lit"]):
 			for state in ["normal", "hover", "pressed", "disabled", "focus"]:
