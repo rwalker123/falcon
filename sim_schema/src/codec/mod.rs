@@ -509,6 +509,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         sentiment_raster: _,
         // `decode_vision_section`
         fog_enabled: _,
+        fog_off_allowed: _,
         military_raster: _,
         visibility_raster: _,
         // `decode_campaign_section`
@@ -631,6 +632,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         sentiment_raster: _,
         // `decode_vision_section_delta`
         fog_enabled: _,
+        fog_off_allowed: _,
         military_raster: _,
         visibility_raster: _,
         // `decode_campaign_section_delta`
@@ -1346,6 +1348,7 @@ mod round_trip_tests {
             military_raster: Some(world.military_raster.clone()),
             visibility_raster: Some(world.visibility_raster.clone()),
             fog_enabled: world.fog_enabled,
+            fog_off_allowed: world.fog_off_allowed,
             generations: world.generations.clone(),
             removed_generations: world.generations.iter().map(|g| g.id).collect(),
             corruption: Some(world.corruption.clone()),

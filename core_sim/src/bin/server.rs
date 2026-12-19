@@ -799,10 +799,17 @@ fn main() {
                 ai,
                 reply,
             } => {
-                let answer = answer_seat_claim(&app, &mut seats, connection, faction, ai);
                 // Before the reply, so the token the client is about to present is already bound to
                 // its seat by the time the client's stream socket can offer it.
-                sync_seat_delivery(&mut app, &seats, &snapshot_flat_server);
+                let answer = claim_seat_and_publish(
+                    &mut app,
+                    &mut seats,
+                    connection,
+                    faction,
+                    ai,
+                    &snapshot_flat_server,
+                    world_active,
+                );
                 if reply
                     .send(QueryReplyEnvelope {
                         request_id,
@@ -1201,6 +1208,31 @@ fn answer_seat_claim(
             SeatClaimReply::refused(faction.0, refusal.token())
         }
     }
+}
+
+/// **A claim, its delivery sync, and — when it was granted — a republish.**
+///
+/// The republish is a recapture, not a turn: a claim changes no world state, but it changes the
+/// occupied-seat list, and `VisionSection.fogOffAllowed` is derived from it. Without the frame the
+/// player already seated would learn a second seat sat down only at the next turn, and a fog toggle
+/// in that window would be sent and refused with nothing to explain it (#1137). The recapture also
+/// gives the new seat its first, full frame. A **refused** claim changed nothing, so it publishes
+/// nothing; a world not yet built has nothing to publish.
+fn claim_seat_and_publish(
+    app: &mut bevy::prelude::App,
+    seats: &mut SeatRegistry,
+    connection: ConnectionId,
+    faction: FactionId,
+    ai: bool,
+    flat_server: &SnapshotServer,
+    world_active: bool,
+) -> SeatClaimReply {
+    let answer = answer_seat_claim(app, seats, connection, faction, ai);
+    sync_seat_delivery(app, seats, flat_server);
+    if answer.ok && world_active {
+        recapture_and_broadcast(app);
+    }
+    answer
 }
 
 /// **Drop the seat claims a world rebuild left stranded, and announce the roster.** `new_game`,
@@ -31263,6 +31295,129 @@ mod tests {
         assert!(
             fog_of(&app),
             "with two players seated, fog turned back on must take"
+        );
+    }
+
+    /// `VisionSection.fogOffAllowed` as a client decodes it: recapture the world, then read the
+    /// section off the ENCODED delta the publisher put on the wire — not the in-process audience list.
+    fn published_fog_off_allowed(app: &mut bevy::prelude::App) -> bool {
+        recapture_snapshot_in_place(&mut app.world);
+        latest_published_fog_off_allowed(app)
+    }
+
+    /// The same read with NO recapture first: whatever the last publication put on the wire.
+    fn latest_published_fog_off_allowed(app: &bevy::prelude::App) -> bool {
+        use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+        let bytes = app
+            .world
+            .resource::<SnapshotHistory>()
+            .encoded_delta_flat()
+            .expect("the recapture broadcast a delta");
+        let envelope =
+            fb::root_as_envelope(bytes.as_ref()).expect("the delta encodes to a valid envelope");
+        envelope
+            .payload_as_delta()
+            .expect("the envelope carries a delta")
+            .vision()
+            .expect("every delta carries the vision section")
+            .fogOffAllowed()
+    }
+
+    /// **THE CLIENT CANNOT LEARN OF A REFUSAL, SO THE SNAPSHOT SAYS WHETHER FOG CAN GO OFF** (#1137).
+    /// `fogOffAllowed` is true with one seat occupied, false with two, and true again once one leaves
+    /// — asserted on the encoded frame, republished after `sync_seat_delivery` exactly as the loop's
+    /// release arm does.
+    #[test]
+    fn the_published_frame_says_whether_fog_can_go_off() {
+        let mut app = two_seat_world();
+        let flat = loopback_snapshot_server();
+        let mut seats = SeatRegistry::default();
+
+        seats
+            .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
+            .expect("the human sits down alone");
+        sync_seat_delivery(&mut app, &seats, &flat);
+        assert!(
+            published_fog_off_allowed(&mut app),
+            "one seat occupied: `set_fog off` is accepted, so the frame says so"
+        );
+
+        seats
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
+            .expect("the second player sits down");
+        sync_seat_delivery(&mut app, &seats, &flat);
+        assert!(
+            !published_fog_off_allowed(&mut app),
+            "two seats occupied: `set_fog off` is refused, so the frame says so"
+        );
+
+        assert_eq!(seats.release(RIVAL_CLIENT), Some(RIVAL));
+        sync_seat_delivery(&mut app, &seats, &flat);
+        assert!(
+            published_fog_off_allowed(&mut app),
+            "the second player left: the switch reopens and the frame says so"
+        );
+    }
+
+    /// **A GRANTED CLAIM REPUBLISHES, SO THE SEATED PLAYER IS TOLD AT ONCE** — through the loop's own
+    /// helper, with no recapture of the test's own. A refused claim changes nothing and sends nothing,
+    /// and the new seat is baselined on a full frame without a turn resolving.
+    #[test]
+    fn a_granted_claim_republishes_fog_off_allowed_and_a_refused_one_does_not() {
+        let mut app = two_seat_world();
+        let flat = loopback_snapshot_server();
+        let mut seats = SeatRegistry::default();
+        let tick = |app: &bevy::prelude::App| app.world.resource::<SimulationTick>().0;
+
+        let first =
+            claim_seat_and_publish(&mut app, &mut seats, HOME_CLIENT, HOME, false, &flat, true);
+        assert!(first.ok, "the human sits down alone");
+        assert!(
+            latest_published_fog_off_allowed(&app),
+            "one seat occupied: fog can go off"
+        );
+
+        let tick_before = tick(&app);
+        let second =
+            claim_seat_and_publish(&mut app, &mut seats, RIVAL_CLIENT, RIVAL, true, &flat, true);
+        assert!(second.ok, "the second player sits down");
+        assert!(
+            !latest_published_fog_off_allowed(&app),
+            "the claim itself published the two-seat frame, with no turn or later command needed"
+        );
+        assert_eq!(tick(&app), tick_before, "a claim resolves no turn");
+        assert!(
+            app.world
+                .resource::<SnapshotHistory>()
+                .latest_entry_for(RIVAL)
+                .is_some_and(|entry| entry.encoded_snapshot_flat.is_some()),
+            "the new seat's first publication is its full baseline frame"
+        );
+
+        let frame_before = app
+            .world
+            .resource::<SnapshotHistory>()
+            .encoded_delta_flat()
+            .expect("a delta was published");
+        let refused = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            UNSEATED_CLIENT,
+            RIVAL,
+            true,
+            &flat,
+            true,
+        );
+        assert!(!refused.ok, "the seat is already taken");
+        let frame_after = app
+            .world
+            .resource::<SnapshotHistory>()
+            .encoded_delta_flat()
+            .expect("a delta was published");
+        assert_eq!(
+            frame_before, frame_after,
+            "a refused claim changed nothing, so it publishes nothing"
         );
     }
 

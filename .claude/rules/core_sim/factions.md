@@ -577,6 +577,14 @@ republish it used to do was half of a loop — the client reconciles its fog pre
 snapshot, so a refused `set_fog off` produced a frame that produced the next `set_fog off`, one per
 applied frame (#1137; the client half is `client/fog-of-war.md` → "A disagreement is SENT ONCE").
 
+The client cannot learn of a refusal from the reply, so the snapshot says whether fog may go off:
+`VisionSection.fogOffAllowed` (carried on every frame, like `fogEnabled`) is `SnapshotAudiences::
+fog_off_allowed` — false while more than one seat is occupied, the same claims `SeatRegistry::is_shared`
+reads. The client uses it to tell the player why fog cannot be turned off and to re-ask once it
+reopens. Both edges publish: a **release** through `release_seat_and_settle`, and a **granted claim**
+through `claim_seat_and_publish` (a recapture, no turn — a claim changes no world state, so the
+seated player is told at once rather than at the next turn). A refused claim publishes nothing.
+
 **Host verbs go the other way.** `Rollback` and `Turn` move the world for *everyone* — the first
 rewinds it (a debug tool with one player, a grief vector with several, plan §4.4) and the second
 resolves it — so a **seated** connection may not send them. "Host" is defined as *holding no seat*:

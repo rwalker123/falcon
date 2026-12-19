@@ -224,6 +224,8 @@ const RESYNC_ABANDONED_DETAIL_FORMAT := "Asked for a fresh copy of the world for
 ## The System-channel line for the `resync` an attached run opens with (it asks for the running world's
 ## full frame in place of a world request).
 const ATTACH_RESYNC_MESSAGE := "attaching to the running world"
+## Shown when `F` is pressed to turn fog off while the server will not allow it.
+const FOG_OFF_REFUSED_MESSAGE := "Fog stays on while other peoples share the world."
 const RESYNC_RECOVERED_MESSAGE := "The world is arriving again — the server is streaming this seat."
 const LOADING_OVERLAY_FONT_SIZE = 28
 const COMMAND_HOST = "127.0.0.1"
@@ -1436,6 +1438,8 @@ func _reset_per_world_state() -> void:
     _hud_invoke("reset_world_state")
     # A new world is a new place to carry the fog preference into: send it once more (#1137).
     _fog_sent_state = FOG_SERVER_STATE_UNKNOWN
+    # ...and a new world is not known to be shared until its snapshot says so.
+    ClientSettings.set_fog_off_allowed(true)
     # The peoples' names belong to ONE world; the new world's full snapshot restates its own table.
     FactionNames.reset()
     LineageWorld.reset()
@@ -4341,7 +4345,12 @@ var _fog_server_state: int = FOG_SERVER_STATE_UNKNOWN
 var _fog_sent_state: int = FOG_SERVER_STATE_UNKNOWN
 
 ## `F` — flip the PREFERENCE, nothing else. `_on_client_settings_changed` turns it into a command.
+## The one exception: turning fog OFF while the server has said it will refuse leaves the preference
+## alone and tells the player why, so the key is never a silent no-op.
 func _toggle_fow_overlay() -> void:
+    if ClientSettings.fog_of_war_enabled and not ClientSettings.fog_off_allowed:
+        _note_system_event(FOG_OFF_REFUSED_MESSAGE, "", false, HudEventVocab.KIND_SYSTEM)
+        return
     ClientSettings.set_fog_of_war_enabled(not ClientSettings.fog_of_war_enabled)
 
 ## The player asked again, so an earlier send no longer stands for this request.
@@ -4359,6 +4368,9 @@ func _push_fog_preference() -> void:
         return
     if desired == (_fog_server_state == FOG_SERVER_STATE_ON):
         _fog_sent_state = FOG_SERVER_STATE_UNKNOWN
+        return
+    # A known refusal is not worth a send: the server would drop it without a word.
+    if not desired and not ClientSettings.fog_off_allowed:
         return
     var desired_state: int = FOG_SERVER_STATE_ON if desired else FOG_SERVER_STATE_OFF
     if _fog_sent_state == desired_state:
@@ -4382,7 +4394,15 @@ func _push_fog_preference() -> void:
 ## from its own cached `Option` and so always emits the key. It is here because the failure mode if
 ## that ever stops holding is nasty and silent — on a delta an absent key means "unchanged", not
 ## "fog on", and taking the default there would strobe the fog back on every turn.
+## `fog_off_allowed` is read first, with the same delta rule (absent = unchanged). When it turns true
+## again the send guard is cleared, so a fog-off preference refused while shared is asked once more
+## now that the player is alone.
 func _sync_fog_of_war(snapshot: Dictionary, is_delta: bool) -> void:
+    if not (is_delta and not snapshot.has("fog_off_allowed")):
+        var was_allowed: bool = ClientSettings.fog_off_allowed
+        ClientSettings.set_fog_off_allowed(bool(snapshot.get("fog_off_allowed", true)))
+        if ClientSettings.fog_off_allowed and not was_allowed:
+            _fog_sent_state = FOG_SERVER_STATE_UNKNOWN
     if is_delta and not snapshot.has("fog_enabled"):
         return
     var enabled: bool = bool(snapshot.get("fog_enabled", true))

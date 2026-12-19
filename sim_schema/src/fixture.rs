@@ -399,6 +399,7 @@ fn seed_snapshot() -> WorldSnapshot {
     // `true`, so state it explicitly rather than letting the fixture claim fog of war is off.
     let mut s = WorldSnapshot {
         fog_enabled: true,
+        fog_off_allowed: true,
         ..Default::default()
     };
 

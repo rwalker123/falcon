@@ -335,6 +335,8 @@ pub(crate) struct SeatPublishState {
     /// Last published `SimulationConfig::fog_enabled`, so the auxiliary (axis-bias / sentiment)
     /// deltas below echo the live setting instead of the `bool` derived default (`false`).
     fog_enabled: bool,
+    /// Last published `fog_off_allowed`, echoed by the auxiliary deltas for the same reason.
+    fog_off_allowed: bool,
     culture_raster: Whole<ScalarRasterState>,
     military_raster: Whole<ScalarRasterState>,
     moisture_raster: Whole<FloatRasterState>,
@@ -1068,6 +1070,7 @@ impl SeatPublishState {
             corruption_raster: Whole::default(),
             visibility_raster: Whole::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
             culture_raster: Whole::default(),
             military_raster: Whole::default(),
             moisture_raster: Whole::default(),
@@ -1316,6 +1319,7 @@ impl SeatPublishState {
             corruption,
             capability_flags,
             fog_enabled,
+            fog_off_allowed,
             ..
         } = &mut *self;
 
@@ -1479,6 +1483,7 @@ impl SeatPublishState {
         // tracks it for the auxiliary feed deltas.
         if write == Baseline::Advance {
             *fog_enabled = snapshot.fog_enabled;
+            *fog_off_allowed = snapshot.fog_off_allowed;
         }
 
         // The wire layout is the `.fbs` schema's; the order here is grouped by section so the
@@ -1582,6 +1587,7 @@ impl SeatPublishState {
             corruption: people_parts.corruption,
             capability_flags: people_parts.capability_flags,
             fog_enabled: snapshot.fog_enabled,
+            fog_off_allowed: snapshot.fog_off_allowed,
         };
 
         drop(diff_scope);
@@ -1725,6 +1731,7 @@ impl SeatPublishState {
         self.visibility_raster
             .reset(entry.snapshot.visibility_raster.clone());
         self.fog_enabled = entry.snapshot.fog_enabled;
+        self.fog_off_allowed = entry.snapshot.fog_off_allowed;
         self.culture_raster
             .reset(entry.snapshot.culture_raster.clone());
         self.military_raster
@@ -2058,6 +2065,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2224,6 +2232,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2374,6 +2383,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -5333,6 +5343,7 @@ pub fn capture_snapshot(
             military_raster: military_raster.clone(),
             visibility_raster: visibility_raster.clone(),
             fog_enabled: config.fog_enabled,
+            fog_off_allowed: audiences.fog_off_allowed(),
             moisture_raster: moisture_overlay_state.clone(),
             elevation_overlay: elevation_overlay_state.clone(),
             climate_bands: climate_bands_state,
@@ -5449,6 +5460,9 @@ pub fn capture_snapshot(
 /// construction (`build_headless_app`) rather than re-asserted every turn.
 pub(crate) const PUBLICATION_RING_DEPTH: usize = 1;
 
+/// The most occupied seats a world can have and still accept a solo-only verb such as `set_fog off`.
+const MOST_SEATS_FOR_FOG_OFF: usize = 1;
+
 /// **WHO THIS WORLD PUBLISHES TO — one seat per frame, one frame per seat.**
 ///
 /// The server rewrites it from [`crate::seats::SeatRegistry`] whenever a seat is claimed or
@@ -5468,6 +5482,15 @@ impl SnapshotAudiences {
 
     pub fn seats(&self) -> &[FactionId] {
         &self.seats
+    }
+
+    /// Whether the server would accept `set_fog off` right now, published as
+    /// `VisionSection.fogOffAllowed`. The verb is solo-only (`solo_only_verb` in `bin/server.rs`),
+    /// so it is refused once more than [`MOST_SEATS_FOR_FOG_OFF`] seat is occupied; the list is
+    /// built from the same claims as `SeatRegistry::is_shared`, so the two agree. World-wide: every
+    /// seat's frame carries the same value.
+    pub fn fog_off_allowed(&self) -> bool {
+        self.seats.len() <= MOST_SEATS_FOR_FOG_OFF
     }
 
     /// **The seats one capture builds a frame for.**

@@ -17,6 +17,7 @@ pub(crate) fn serialize_vision_section<'a>(
             visibilityRaster: Some(visibility_raster),
             militaryRaster: Some(military_raster),
             fogEnabled: snapshot.fog_enabled,
+            fogOffAllowed: snapshot.fog_off_allowed,
         },
     )
 }
@@ -39,6 +40,7 @@ pub(crate) fn serialize_vision_section_delta<'a>(
             visibilityRaster: visibility_raster,
             militaryRaster: military_raster,
             fogEnabled: delta.fog_enabled,
+            fogOffAllowed: delta.fog_off_allowed,
         },
     )
 }
@@ -57,6 +59,7 @@ pub(crate) fn decode_vision_section(section: fb::VisionSection<'_>, snapshot: &m
         .map(decode_scalar_raster)
         .unwrap_or_default();
     snapshot.fog_enabled = section.fogEnabled();
+    snapshot.fog_off_allowed = section.fogOffAllowed();
 }
 
 pub(crate) fn decode_vision_section_delta(section: fb::VisionSection<'_>, delta: &mut WorldDelta) {
@@ -64,4 +67,5 @@ pub(crate) fn decode_vision_section_delta(section: fb::VisionSection<'_>, delta:
     delta.military_raster = section.militaryRaster().map(decode_scalar_raster);
     // Carried on every delta, never diffed — see `WorldDelta::fog_enabled`.
     delta.fog_enabled = section.fogEnabled();
+    delta.fog_off_allowed = section.fogOffAllowed();
 }

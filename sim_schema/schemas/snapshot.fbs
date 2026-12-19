@@ -6237,6 +6237,11 @@ table VisionSection {
   // filtering herds out of the payload, which no client-side toggle could undo. Appended last
   // (append-only schema discipline). Defaults true: fog of war is on unless told otherwise.
   fogEnabled:bool = true;
+  // Whether the server would accept `set_fog off` right now — false while more than one seat is
+  // occupied (the solo-verb rule, `solo_only_verb` in server.rs, `.claude/rules/core_sim/factions.md`).
+  // The client uses it to tell the player why fog can't be turned off and to re-send a fog-off
+  // preference once it reopens (#1137). Appended after `fogEnabled`. Defaults true.
+  fogOffAllowed:bool = true;
 }
 
 // --- The Telling: the fork tier's wire contract (append-only) ---------------------------------
