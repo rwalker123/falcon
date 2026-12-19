@@ -164,6 +164,12 @@ person having a birthday is not, however consequential the bracket it moves them
 every transition below it. Either assertion alone passes on a table that has collapsed all five onto
 one rung, which is precisely the state both reports were complaining about.
 
+## A row's glyph is ONE node: the art, or the text Label, never both built
+
+`_make_event_row` asks `SymbolSprites.symbol_rect` first and builds the glyph `Label` only when there is no
+art. It used to build the Label up front and drop it when the art won; a dropped Label has no parent, so
+every symbol-family row (all the `⚔` battle and war kinds) leaked one per render (#1138).
+
 ## Battle rows ride the Battles channel and the dock does not change for them
 
 Five kinds ride the `battles` channel and replaced `predator_raid`: `battle_started`,

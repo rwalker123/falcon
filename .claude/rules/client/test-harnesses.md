@@ -73,6 +73,37 @@ stall. Verified by sabotage in both directions: a parse error in a file `ui_prev
 (i.e. the harness script itself dead) is killed at 181 s with `FAIL watchdog` and exit 1, and a
 clean run is untouched — 274/274 frames byte-identical
 
+## `tools/mem_probe.gd`: the long-run memory probe
+
+**Not a harness and not in any scene; it measures a REAL game.** An autoload loaded only through a
+hand-written `override.cfg` in the client folder (never `project.godot`), armed by `MEM_PROBE_OUT`. Once
+`Main` is up it switches the Inspector's autoplay on (`_on_autoplay_toggled`), writes one CSV row every
+`MEM_PROBE_EVERY` turns (static memory, objects, resources, nodes, orphan nodes, video/texture/buffer memory,
+the live tree's node count and its top classes), and at `MEM_PROBE_TURNS` prints `Node.print_orphan_nodes()`
+and quits, so the engine's exit leak report follows in the log. With `MEM_PROBE_LOG` (the stack's own log
+path) it also reads the printed orphan list back and describes each ROOT (class, name, script, child count,
+metas, text, tooltip), which is how a nameless node is traced to its builder. The override it needs:
+
+```
+[autoload]
+MemProbe="*res://tools/mem_probe.gd"
+[debug]
+settings/stdout/verbose_stdout=true
+[display]
+window/size/mode=0
+window/size/no_focus=true
+```
+
+Run from the repo root: `MEM_PROBE_OUT=<csv> MEM_PROBE_TURNS=200 scripts/run_stack.sh --scenario
+core_sim/scenarios/war_tribe_playtest.json --no-record > <log> 2>&1`. **Delete the `override.cfg`
+afterwards**: it is not the `preview.sh` one, so `run_stack.sh` will not clear it, and left in place it boots
+the game windowed and unfocusable and makes `preview.sh` refuse to run. The `texture_mb` column wraps to a
+garbage value after a few dozen turns (an engine monitor overflow); ignore it.
+
+Baseline after #1138 (`war_tribe_playtest`, 200 turns): static memory 620 MB at turn 1 and ~650 MB from turn
+~80 on, objects ~10.9k, the tree flat at ~2,570 nodes, RSS ~1.8 GB. Before the fix the same run reached
+5.8 GB static, 1.03M objects and 436k orphan nodes.
+
 ## The exit status IS the verdict
 
 The six render harnesses — `ui_preview`, `band_panel_preview`, `workbench_preview`, `map_preview`,
