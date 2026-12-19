@@ -694,6 +694,12 @@ func popover_layer() -> Control:
     move_child(_popover_layer, get_child_count() - 1)
     return _popover_layer
 
+## The controllers and models hold each other in reference loops, so they would outlive the HUD and
+## show as leaked at exit; this empties every reference they hold once nothing can call in (#1142).
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_PREDELETE:
+        HudTeardown.release_from(self)
+
 func _ready() -> void:
     # FIRST, before any controller is constructed: each is handed `self` as its host and reads
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
