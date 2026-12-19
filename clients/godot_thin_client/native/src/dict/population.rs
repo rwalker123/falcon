@@ -2619,8 +2619,25 @@ fn loadout_window_to_dict(window: fb::BandLoadoutWindowState<'_>) -> VarDictiona
     // THE KITS THE BAND'S WORK WANTS, measured against an unlimited shelf so the list does not move
     // as the player picks. `count` is whole kits (the unit `set_starting_loadout` orders in);
     // `priority` is the same word a labor row carries. Already ordered High to Low, then nearest.
+    let _ = dict.insert(
+        "work_kit_wants",
+        &work_kit_wants_to_array(window.workKitWants()),
+    );
+    // THE PARENT'S OWN WORK WANTS on a take window (same row shape), so the take bars can say what
+    // the parent's own work wants beside how many it keeps. Empty on a grant window.
+    let _ = dict.insert(
+        "parent_work_kit_wants",
+        &work_kit_wants_to_array(window.parentWorkKitWants()),
+    );
+    dict
+}
+
+/// `[{kit, count, priority}]` rows for a window's work-kit wants (own or the parent's).
+fn work_kit_wants_to_array(
+    rows: Option<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<fb::WorkKitWant<'_>>>>,
+) -> VarArray {
     let mut wants = VarArray::new();
-    if let Some(rows) = window.workKitWants() {
+    if let Some(rows) = rows {
         for row in rows {
             let mut want = VarDictionary::new();
             let _ = want.insert("kit", row.kit().unwrap_or(""));
@@ -2636,8 +2653,7 @@ fn loadout_window_to_dict(window: fb::BandLoadoutWindowState<'_>) -> VarDictiona
             wants.push(&want.to_variant());
         }
     }
-    let _ = dict.insert("work_kit_wants", &wants);
-    dict
+    wants
 }
 
 /// A take's cap rows — `id -> units`, an `equipment.json` item id on the item supply and a

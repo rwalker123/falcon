@@ -45,9 +45,10 @@ load = item_carry_weight × Σ EXPANDED item units + material_carry_weight × Σ
   kit weighs the items it expands to (`_kit_unit_load`): `big_game` (spears + sled) weighs 2 at the
   shipped weight of 1. The weights ride the campaign section (one per world); the capacity rides each
   band's window.
-- **The meter** is `CARRY_REMAINING_FORMAT` (`12 / 78 carry left`) over a stacked bar: the kits as
-  ONE segment, each material in its swatch ink, then the remainder. A full pack reads in
-  `HudStyle.SIGNAL` (a finished decision, not a problem).
+- **The meter** is a big free-carry number (`FREE_FONT_SIZE`, `INK`) then `CARRY_REST_FORMAT`
+  (`/ 78 carry left`, `INK_DIM`), a right-aligned legend `Kits N · Resources N · Food X of Y`, and a
+  10px rounded stacked bar: the kits as ONE segment, each material in its swatch ink, the food, then
+  the remainder in `LINE`. The number never changes ink (see the next block).
 - ⛔ **THE FREE ROOM FLOORS AT ZERO AND THE METER NEVER WEARS `WARN`.** A band that is not moving is
   never warned that it is over its carry: the cap bounds what walks away, not what a band owns, and
   the long-move targeting warning is the ONE place over-carry is stated
@@ -278,6 +279,7 @@ band actually holds** — never a suggestion and never an unspent budget.
 |--------|---------|
 | `ui/StartingLoadoutPanel.gd` | The free-floating card — a head carrying ONE carry meter (`_carry_meter`), the food legend row under the bar, quiet ink (`_build_food_lines`) and the refusal line (`_build_refusal_line`), in that order; three columns (kits / resources / what the resources can build); a **band switcher** drawn only while two or more windows are open, a footer control that CLOSES the card (it sends nothing: every stepper press already orders) and its own reopen pill. **`AutoSizingPanel`, not `PanelCard` + `DockScrollFit`** (`panel-framework.md`): it is measured against the ROOM. **ONE NODE CARRIES BOTH STATES** — the card and the pill are two children and exactly one is visible, so one fit and one placement serve the expanded and dismissed states; the fit measures whichever is showing and `_place` centres the card in the room and puts the pill at the top of it. It renders a payload and emits five intents (`dismissed` / `reopened` / `band_selected` / `kit_count_changed` / `material_units_changed`) and holds no allocation of its own — the footer control emits `dismissed` like the ✕, `commit_requested` having gone with the deferred order. **A row's `+` is enabled from the ROW's own `can_add`**, never re-derived from the meter — kits weigh what they expand to, so one more two-item kit can overfill a pack a one-item kit still fits, and on a take the supply cap is per ITEM, so one kit row can be exhausted while the next is free. `_fit_expanded_height` ends with `_card.queue_sort()` (see "THE FIT IS TWO FRAMES"). `_column` draws NO caption for an empty note, which is what keeps the builds column from carrying a blank row where the other two carry a line |
 | `ui/hud/StartingLoadoutController.gd` | The controller half, held by `HudLayer` as `_loadout`. **Holds ONE allocation PER BAND — what that band HOLDS, never a draft — every clamp, the carry remainder (`_order_load` / `_signed_carry`), a split's food (`food_brought_of`) and the "what this builds" arithmetic.** Ingests the campaign's half (`set_campaign_loadout` — the pick list, the craftable ids and the two carry weights; **the material pre-fill is read by nothing**), **the windows off the band roster** (`set_bands`, fed the player bands `HudLayer.update_band_alerts` has already filtered), the parsed equipment config (`set_equipment_config`) and the recipe book (`set_recipes`). `_write_pick` is the one press handler and the one sender; `_send_order` composes the line and queues it in `BAND_UNECHOED`; `revert_order` is the rollback `Main` reaches through `HudLayer.revert_starting_loadout`; `ingest_command_events` takes a server REFUSAL off the event stream and settles the oldest in-flight order, falling back to `BAND_HELD` when nothing else is out; `begin_snapshot` marks the snapshot boundary (see "A REFUSED ORDER IS AN EVENT ROW"). Relays `set_starting_loadout_requested` onto `HudLayer`'s and pushes its orb half through `attention_changed` |
+| `ui/hud/LoadoutHoldBar.gd` (`LoadoutHoldBar`) | The take bar: a `Control` drawing taken / kept / an optional notch from numbers it is handed, and — given a `max_take` — previewing (`take_previewed`) and committing (`take_committed`, once, on release) a dragged value; the controller still owns the ceiling |
 | `ui/hud/hud_loadout_vocab.gd` (`HudLoadoutVocab`) | The vocabulary leaf — the wire keys, the words, the measured geometry, and the **swatch ring** (`apply_palette`, registered in `HudPalette.apply`) |
 | `ui/hud/OpeningCardController.gd` | The OPENING HAND-OFF, held by `HudLayer` as `_opening` — see "THE OPENING CARD" below. Collects every tick-0 `narrative_beat` off `ingest_command_events` (de-duplicated by `tick\|label\|detail`, arrival order), takes `StartingLoadoutController.opening_grant_held`, and decides in ONE deferred `_resolve`. Owns the `OpeningCardPanel` node, parented into the HUD layer. `reset_world_state` re-arms it; `is_open` / `dismiss` back `HudLayer.is_opening_card_open` / `dismiss_opening_card`, which `Main.escape_claimant` probes BY NAME |
 | `tools/ui_preview/chapters/opening_card.gd` | The opening card's chapter, appended LAST in `CHAPTERS` because every block starts on a world boundary. Three frames (`opening_card`, `opening_card_handoff`, `opening_card_late`) and 32 checkpoints: the window-then-beats frame, the button / scrim click / ESC hand-offs, once per world, a later splinter untouched, no story, a story a snapshot late, and a story after the window shut |
@@ -382,10 +384,55 @@ should be:
   untransferable to its own splinter. The swatch ring is indexed by a material's position in *this
   window's* list, so two cards can paint one material differently; each card is internally
   consistent, which is the property a key needs.
-- **The copy says where the gear comes from.** `PANEL_SUBTITLE_TAKE_FORMAT` names the home band. The
+- **The copy says where the gear comes from.** `PANEL_SUBTITLE_TAKE` (*What they take from*) is
+  followed by the home band as a chip (`PARENT_CHIP_META`; no home icon art exists). The
   meter's `carry left` is the band's own pack room on either window, so it states no loss: **what a
   take leaves behind is not forfeited on the advance, it simply stays with the home band**, which is
   why the orb's take arms never say `unspent` (below).
+
+### The take bars — the home band's holding, drawn under each row
+
+`parent_work_kit_wants` (same `[{kit, count, priority}]` rows as `work_kit_wants`, the PARENT's own
+wants, empty on a grant) is ingested beside `BAND_WORK_WANTS` as `BAND_PARENT_WORK_WANTS`.
+
+- **A bar per kit row and per material row, TAKE windows only** (`LoadoutHoldBar`, 6px track):
+  total = the row's count + what the home band could still give (`_take_kit_ceiling − count`, supply
+  alone, ignoring carry; a material's is its `parent_material_supply`). Light = taken (`INK_DIM`, the
+  material's own swatch on a resource), dark = the home band keeps (`LINE`). A kit's bar carries a
+  notch (`VOICE_INK`, informational, never amber) at `(total − parent want) / total`, clamped.
+  Right-aligned `<Parent> keeps K` (`keeps N` on a material); the tooltip is
+  `<Parent> holds T. <Band> takes C, <Parent> keeps K.` plus ` <Parent>'s work wants H.` when there is a
+  want. A kit the home band holds none of is dimmed (`NONE_HOME_ALPHA`) and its bar is replaced by
+  `<Parent> holds none`. A key above the kit rows reads `<Band> takes` / `<Parent> keeps` / `its work wants`.
+  A grant draws none of it.
+- **The bar drags like a slider** (rows carry `max_take` = `_kit_ceiling` / `_material_ceiling`, take rows
+  only). A left press or drag sets `round(x / width * total)`, clamped to `[0, max(max_take, the count the
+  drag began at)]` (`_clamp_press`'s rule), so it snaps to whole units and stops where `+` greys. Motion
+  redraws the bar and rewrites the row's stepper count (`take_previewed`); nothing is sent until release,
+  when `take_committed` fires once if the value moved off the starting count, into the same
+  `kit_count_changed` / `material_units_changed` the stepper uses. A click is a press and release at one
+  point. Only left-button and motion events are accepted, so the wheel still scrolls the card; a re-render
+  that rebuilds the bar mid-drag ends the drag unsent. `max_take` of `NOT_DRAGGABLE` (-1) is today's
+  inert bar; the tooltip gains `BAR_TIP_DRAG` on a second line.
+- **A shut `+` names the cap that shut it.** The home band's supply binding → `<Parent> has no more
+  <item>.`, naming the kit's binding item (least supply left against the WHOLE order); the carry
+  binding → `No carry left.`
+- **The note is two sentences, in an amber row with a triangle at the head of the kits column,** shown
+  only when a wanted kit is under its want and cannot add: `<Parent> has no more to give.` (supply
+  binds; wins if both bind on different kits) or `The carry is full. High-priority work is outfitted
+  first.` A grant only ever gets the carry sentence. The controller computes it (`_outfit_note`) from
+  the kit rows' `supply_bound` / `can_add`; the panel only draws `OUTFIT_NOTE`.
+- The columns are `KITS_COLUMN_WIDTH` / `MATERIALS_COLUMN_WIDTH` / builds; the column heads carry a
+  count (`4 kits`, `6 units`) and the kits head carries the "Outfit for my work" button right-aligned.
+  `KITS_NOTE` / `RESOURCES_NOTE` are empty. A kit row is its mark, name over a dim
+  `jobs · items · N carry` line, a `work wants N` pill (WARN while under the want, `INK_FAINT` once met)
+  and the stepper.
+- **A kit's mark is the KIT's first, then its job's.** `HudLoadoutVocab.KIT_MARKS` (kit id → `hud/`
+  mark, read through `HudSprites.for_mark_optional`, since `roadbuilding` / `travois` are knowledge art
+  outside `for_mark`'s table), else `HudComposeVocab.KIT_JOB_MARKS`, else `kit_fallback`. By job alone
+  both hunting kits drew the bow and every builder kit the satchel (#1133 playtest), so a new kit
+  whose job its siblings share wants a row there. `trap.png` was drawn for Trapping; the harness
+  asserts it beside Stalking's bow.
 
 > ### ⛔ A TAKE'S KIT CAP CANNOT BE DRAWN PER KIT ROW
 >
@@ -451,11 +498,14 @@ short declarative, one fact each**, and none of them explains a model:
 | const | reads | the one fact |
 |---|---|---|
 | `PANEL_TITLE_FORMAT` | `Outfit <band>` | which band this card is for, there being more than one |
-| `PANEL_SUBTITLE_TAKE_FORMAT` | `What they take from <home band>.` | the gear comes out of the home band's ledger rather than being minted |
-| `CARRY_REMAINING_FORMAT` | `12 / 78 carry left` | the pack room left — the remainder alone; a `28 of 30 packed` clause beside it would be the same fact subtracted from itself |
+| `PANEL_SUBTITLE_TAKE` | `What they take from` + a home-band chip | the gear comes out of the home band's ledger rather than being minted |
+| `CARRY_REST_FORMAT` | `12` then `/ 78 carry left` | the pack room left — the remainder alone; a `28 of 30 packed` clause beside it would be the same fact subtracted from itself |
+| `NOTE_PARENT_OUT_FORMAT` / `NOTE_CARRY_FULL` | `<Parent> has no more to give.` / `The carry is full. High-priority work is outfitted first.` | which cap stopped a want (replaces the retired `OUTFIT_SHORT_NOTE`) |
+| `ADD_TIP_PARENT_OUT_FORMAT` / `ADD_TIP_CARRY_FULL` | `<Parent> has no more <item>.` / `No carry left.` | the shut `+`'s hover |
+| `KEEPS_FORMAT` / `MATERIAL_KEEPS_FORMAT` / `HOLDS_NONE_FORMAT` | `<Parent> keeps 3` / `keeps 2` / `<Parent> holds none` | the take bars' words |
 | `KIT_CARRY_COST_FORMAT` / `MATERIAL_CARRY_COST_FORMAT` | `<items> · 2 carry` / `2 carry each` | what one more of THIS row costs, said only where it is not 1 |
 | `FOOD_BROUGHT_FORMAT` | `Food 12 of 14` | the food a split walks out with, against its share |
-| `FOOD_FIXED_FORMAT` / `FOOD_BROUGHT_FORMAT` + `FOOD_ROOM_CLAUSE` | `Food 78` / `Food 12 of 14 · fewer tools leave room for more` | the food legend under the bar, quiet ink |
+| `FOOD_FIXED_FORMAT` / `FOOD_BROUGHT_FORMAT` + `FOOD_ROOM_CLAUSE` | `Food 78` / `Food 12 of 14` + `Fewer tools leave room for more food.` | the food legend entry (quiet ink) and its own line under the bar while under the share |
 
 The per-band arc's `SUPPLY_REMAINING_FORMAT` (*"18 / 18 left at home"*) went with the take's supply
 meters: a take reads the carry meter like a grant, and its supply caps live on the rows.
@@ -759,7 +809,7 @@ went 0.20 → 0.25 and 0.17 → 0.25 against their own `SIGNAL`).
 
 - **Each kit row** the work wants carries `work wants N` beside its stepper (`WORK_WANT_FORMAT`) — `HudStyle.WARN` while the row's pick is below N, `INK_DIM` once it matches or exceeds. A kit the work does not want has no line.
 - **The button** (`OUTFIT_LABEL`, ghost) heads the kits column. `StartingLoadoutController._outfit_plan` walks the wants in wire order and gives each `min(want, _kit_ceiling)`, pricing every kit against the ones already placed — the same ceiling a stepper press meets, so the ONE carry meter (and a take's per-item supply) is the only clamp and the kit that hits the cap gets a partial count, those after it 0. Every kit not wanted becomes 0; materials are untouched. The result goes out as ONE order through `_send_order`, like a press, with the pre-press allocation as the rollback handle.
-- **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`). One amber line (`OUTFIT_SHORT_NOTE`) sits under it while the plan leaves any want unmet. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
+- **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`). The amber note (`OUTFIT_NOTE`, see the take bars) now reports a shut `+` on a wanted kit, not the plan. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
 - Works on grant and take windows alike. Wants for a kit not in the roster are skipped.
 
 ## Wire and command

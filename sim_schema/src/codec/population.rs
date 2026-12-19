@@ -242,26 +242,29 @@ fn create_populations<'a>(
                 };
                 let parent_item_supply = supply_row(&window.parent_item_supply);
                 let parent_material_supply = supply_row(&window.parent_material_supply);
-                let work_kit_wants: Vec<_> = window
-                    .work_kit_wants
-                    .iter()
-                    .map(|want| {
-                        let kit = builder.shared_string(&want.kit);
-                        fb::WorkKitWant::create(
-                            builder,
-                            &fb::WorkKitWantArgs {
-                                kit: Some(kit),
-                                count: want.count,
-                                priority: match want.priority {
-                                    SourcePriorityState::Normal => fb::SourcePriority::Normal,
-                                    SourcePriorityState::High => fb::SourcePriority::High,
-                                    SourcePriorityState::Low => fb::SourcePriority::Low,
+                let mut encode_wants = |wants: &[WorkKitWantState]| {
+                    let rows: Vec<_> = wants
+                        .iter()
+                        .map(|want| {
+                            let kit = builder.shared_string(&want.kit);
+                            fb::WorkKitWant::create(
+                                builder,
+                                &fb::WorkKitWantArgs {
+                                    kit: Some(kit),
+                                    count: want.count,
+                                    priority: match want.priority {
+                                        SourcePriorityState::Normal => fb::SourcePriority::Normal,
+                                        SourcePriorityState::High => fb::SourcePriority::High,
+                                        SourcePriorityState::Low => fb::SourcePriority::Low,
+                                    },
                                 },
-                            },
-                        )
-                    })
-                    .collect();
-                let work_kit_wants = builder.create_vector(&work_kit_wants);
+                            )
+                        })
+                        .collect();
+                    builder.create_vector(&rows)
+                };
+                let work_kit_wants = encode_wants(&window.work_kit_wants);
+                let parent_work_kit_wants = encode_wants(&window.parent_work_kit_wants);
                 fb::BandLoadoutWindowState::create(
                     builder,
                     &fb::BandLoadoutWindowStateArgs {
@@ -276,6 +279,7 @@ fn create_populations<'a>(
                         foodCarried: window.food_carried,
                         foodFixed: window.food_fixed,
                         workKitWants: Some(work_kit_wants),
+                        parentWorkKitWants: Some(parent_work_kit_wants),
                     },
                 )
             });
@@ -1812,23 +1816,28 @@ fn decode_loadout_window(
         food_share: window.foodShare(),
         food_carried: window.foodCarried(),
         food_fixed: window.foodFixed(),
-        work_kit_wants: window
-            .workKitWants()
-            .map(|wants| {
-                wants
-                    .iter()
-                    .map(|want| {
-                        Ok(WorkKitWantState {
-                            kit: text(want.kit()),
-                            count: want.count(),
-                            priority: to_state_source_priority(want.priority())?,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, DecodeError>>()
-            })
-            .transpose()?
-            .unwrap_or_default(),
+        work_kit_wants: decode_work_kit_wants(window.workKitWants())?,
+        parent_work_kit_wants: decode_work_kit_wants(window.parentWorkKitWants())?,
     })
+}
+
+fn decode_work_kit_wants(
+    rows: Option<flatbuffers::Vector<'_, ForwardsUOffset<fb::WorkKitWant<'_>>>>,
+) -> Result<Vec<WorkKitWantState>, DecodeError> {
+    rows.map(|wants| {
+        wants
+            .iter()
+            .map(|want| {
+                Ok(WorkKitWantState {
+                    kit: text(want.kit()),
+                    count: want.count(),
+                    priority: to_state_source_priority(want.priority())?,
+                })
+            })
+            .collect::<Result<Vec<_>, DecodeError>>()
+    })
+    .transpose()
+    .map(Option::unwrap_or_default)
 }
 
 fn decode_drawn_inputs(

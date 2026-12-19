@@ -4266,6 +4266,34 @@ pub(crate) fn snapshot_demographics(
         .collect()
 }
 
+/// The wire rows for `band`'s work-kit wants (its own window's, or a take's parent's), read off the
+/// derived `WorkKitWants` store.
+fn work_kit_want_states(
+    work_wants: Option<&crate::staffing::WorkKitWants>,
+    band: BandId,
+) -> Vec<sim_schema::state::WorkKitWantState> {
+    work_wants
+        .map(|wants| wants.of(band))
+        .unwrap_or_default()
+        .iter()
+        .map(|want| sim_schema::state::WorkKitWantState {
+            kit: want.kit.clone(),
+            count: want.count,
+            priority: match want.priority {
+                crate::components::SourcePriority::High => {
+                    sim_schema::state::SourcePriorityState::High
+                }
+                crate::components::SourcePriority::Normal => {
+                    sim_schema::state::SourcePriorityState::Normal
+                }
+                crate::components::SourcePriority::Low => {
+                    sim_schema::state::SourcePriorityState::Low
+                }
+            },
+        })
+        .collect()
+}
+
 /// **Every open outfitting window, resolved once for the whole capture**, keyed by band id.
 ///
 /// It is resolved here rather than per band because **a take's cap is a fact about its PARENT's
@@ -4366,26 +4394,7 @@ pub(crate) fn band_loadout_windows<'a>(
                 food_share,
                 food_carried,
                 food_fixed: window.food_is_fixed(),
-                work_kit_wants: work_wants
-                    .map(|wants| wants.of(band))
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|want| sim_schema::state::WorkKitWantState {
-                        kit: want.kit.clone(),
-                        count: want.count,
-                        priority: match want.priority {
-                            crate::components::SourcePriority::High => {
-                                sim_schema::state::SourcePriorityState::High
-                            }
-                            crate::components::SourcePriority::Normal => {
-                                sim_schema::state::SourcePriorityState::Normal
-                            }
-                            crate::components::SourcePriority::Low => {
-                                sim_schema::state::SourcePriorityState::Low
-                            }
-                        },
-                    })
-                    .collect(),
+                work_kit_wants: work_kit_want_states(work_wants, band),
                 ..BandLoadoutWindowState::default()
             };
             match &window.supply {
@@ -4397,6 +4406,7 @@ pub(crate) fn band_loadout_windows<'a>(
                     ..
                 } => {
                     state.parent_band_id = parent.0;
+                    state.parent_work_kit_wants = work_kit_want_states(work_wants, *parent);
                     let (parent_equipment, parent_store) = held
                         .get(&parent.0)
                         .copied()
