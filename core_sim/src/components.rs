@@ -5068,6 +5068,20 @@ impl BandEquipment {
     /// replace the thing. It never touches an existing batch — *"the next ten are their own batch"*
     /// is what keeps a fresh craft from averaging into a half-spent pile.
     pub fn stock(&mut self, item: &str, count: u32, tier: &str, grade: Option<BatchGrade>) {
+        self.stock_worn(item, count, tier, grade, 0.0);
+    }
+
+    /// [`Self::stock`] with condition already spent on the unit in hand (the config's 0-100 scale,
+    /// kept below the tier's `starting_durability` by the caller): how a scenario opens a band
+    /// holding gear near the end of its life.
+    pub fn stock_worn(
+        &mut self,
+        item: &str,
+        count: u32,
+        tier: &str,
+        grade: Option<BatchGrade>,
+        wear: f32,
+    ) {
         if count == 0 {
             return;
         }
@@ -5078,7 +5092,7 @@ impl BandEquipment {
                 count,
                 tier: tier.to_string(),
                 grade,
-                wear: 0.0,
+                wear,
             });
     }
 
