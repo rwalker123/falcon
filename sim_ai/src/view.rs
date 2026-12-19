@@ -43,6 +43,13 @@ use crate::specialists::Memo;
 pub const VISIBILITY_DISCOVERED: i64 = FIXED_POINT_SCALE / 2;
 pub const VISIBILITY_ACTIVE: i64 = FIXED_POINT_SCALE;
 
+/// The fewest bands that make a linked group ([`SeatView::runway_of`]).
+const MIN_GROUP_BANDS: usize = 2;
+/// `StoreRowState::good` of the larder.
+const FOOD_GOOD: &str = "provisions";
+/// The runway the sim publishes for a band that is not food-limited.
+const NOT_FOOD_LIMITED_TURNS: f32 = 999.0;
+
 /// What this seat holds, and the last tick it acted on.
 pub struct SeatView {
     pub snapshot: WorldSnapshot,
@@ -63,6 +70,44 @@ impl SeatView {
             width: raster.width,
             height: raster.height,
             wrap_horizontal: self.snapshot.header.wrap_horizontal,
+        }
+    }
+
+    /// **A band's runway as the retired pooling read it**: a band linked to other own bands reads
+    /// the runway of the whole linked group — the food the group holds over what it falls short of
+    /// each turn — because the sim used to level those bands every turn and the seat's plans (move,
+    /// split, craft) were tuned to a runway that did not swing with where the food happened to sit.
+    /// A band with no link reads its own `turns_of_food`.
+    pub fn runway_of(&self, band: &PopulationCohortState) -> f32 {
+        let own: BTreeMap<u64, &PopulationCohortState> = self
+            .own_bands(band.faction)
+            .map(|cohort| (cohort.band_id, cohort))
+            .collect();
+        let mut group: BTreeSet<u64> = BTreeSet::from([band.band_id]);
+        let mut frontier = vec![band];
+        while let Some(next) = frontier.pop() {
+            for link in &next.pooling_links {
+                if let Some(other) = own.get(&link.band_id) {
+                    if group.insert(other.band_id) {
+                        frontier.push(other);
+                    }
+                }
+            }
+        }
+        if group.len() < MIN_GROUP_BANDS {
+            return band.turns_of_food;
+        }
+        let (stock, net) = group
+            .iter()
+            .filter_map(|id| own.get(id))
+            .filter_map(|cohort| cohort.store_rows.iter().find(|row| row.good == FOOD_GOOD))
+            .fold((0.0_f32, 0.0_f32), |(stock, net), row| {
+                (stock + row.stock, net + row.net)
+            });
+        if net >= 0.0 {
+            NOT_FOOD_LIMITED_TURNS
+        } else {
+            (stock / -net).min(NOT_FOOD_LIMITED_TURNS)
         }
     }
 
@@ -1029,7 +1074,7 @@ impl SeatMemory {
     pub fn remember_runways(&mut self, view: &SeatView, faction: u32) {
         self.previous_runway = view
             .own_bands(faction)
-            .map(|cohort| (cohort.band_id, cohort.turns_of_food))
+            .map(|cohort| (cohort.band_id, view.runway_of(cohort)))
             .collect();
     }
 
@@ -2334,5 +2379,46 @@ mod tests {
         // A rewind forgets the answers.
         memory.forget_after(5);
         assert_eq!(memory.crew_take(BAND, "herd_0"), None);
+    }
+
+    #[test]
+    fn a_linked_band_reads_the_runway_of_its_whole_group() {
+        use sim_runtime::{PoolingLinkState, StoreRowState};
+        let row = |stock: f32, net: f32| StoreRowState {
+            good: FOOD_GOOD.to_owned(),
+            stock,
+            net,
+            ..Default::default()
+        };
+        let band =
+            |id: u64, link: Option<u64>, runway: f32, stock: f32, net: f32| PopulationCohortState {
+                band_id: id,
+                faction: 1,
+                turns_of_food: runway,
+                store_rows: vec![row(stock, net)],
+                pooling_links: link
+                    .map(|band_id| PoolingLinkState {
+                        band_id,
+                        ..Default::default()
+                    })
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            };
+        let view = SeatView {
+            snapshot: WorldSnapshot {
+                populations: vec![
+                    band(1, Some(2), 4.0, 8.0, -2.0),
+                    band(2, Some(1), 50.0, 100.0, -2.0),
+                    band(3, None, 7.0, 7.0, -1.0),
+                ],
+                ..Default::default()
+            },
+            last_acted_tick: None,
+        };
+        let group = (8.0 + 100.0) / 4.0;
+        assert_eq!(view.runway_of(&view.snapshot.populations[0]), group);
+        assert_eq!(view.runway_of(&view.snapshot.populations[1]), group);
+        assert_eq!(view.runway_of(&view.snapshot.populations[2]), 7.0);
     }
 }

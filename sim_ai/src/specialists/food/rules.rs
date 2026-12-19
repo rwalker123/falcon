@@ -2948,7 +2948,7 @@ impl Food {
         if survives(&before) {
             // Restore: a drawn-down row that would clear at Best goes back to Best — once the
             // band's runway has reached the goal.
-            if band.turns_of_food < goals.runway_turns {
+            if view.runway_of(band) < goals.runway_turns {
                 return None;
             }
             return rows
@@ -7365,8 +7365,8 @@ mod tests {
 impl Food {
     /// **IS THE BAND SHORT OF FOOD?** The signal the `FoodShort` alarm already reads: the band's runway is
     /// below the profile's `food.runway_floor_turns`. A band short of food builds no storage.
-    fn short_of_food(&self, band: &PopulationCohortState) -> bool {
-        super::short_of_food(band, self.floors.runway_floor_turns)
+    fn short_of_food(&self, runway_turns: f32) -> bool {
+        super::short_of_food(runway_turns, self.floors.runway_floor_turns)
     }
 
     /// **ORDER THE STORAGE THAT SAVES THE FOOD THE BAND SPOILS** (`food:storage:<band>`). A band with no
@@ -7376,8 +7376,12 @@ impl Food {
     /// sends - `assign_labor ... band <branch>` for a band improvement, `... tile <branch> <x> <y>` on
     /// the band's own tile for a store. A band with a chief is offered the build as a proposal instead
     /// ([`Self::answer_proposal`]). **A band short of food builds none.**
-    pub fn build_storage(&self, band: &PopulationCohortState) -> Option<Proposal> {
-        if band.leader_kind != 0 || band.is_traveling || self.short_of_food(band) {
+    pub fn build_storage(
+        &self,
+        band: &PopulationCohortState,
+        runway_turns: f32,
+    ) -> Option<Proposal> {
+        if band.leader_kind != 0 || band.is_traveling || self.short_of_food(runway_turns) {
             return None;
         }
         let save = band
@@ -7427,7 +7431,11 @@ impl Food {
     /// A storage proposal is approved when the food it saves reaches the echoed lever (the judgement
     /// [`Self::build_storage`] makes); any other build is approved when it adds food, and put off when it
     /// does not.
-    pub fn answer_proposal(&self, band: &PopulationCohortState) -> Option<Proposal> {
+    pub fn answer_proposal(
+        &self,
+        band: &PopulationCohortState,
+        runway_turns: f32,
+    ) -> Option<Proposal> {
         let proposal = band.chief_proposals.first()?;
         let storage = band
             .storage_saves
@@ -7436,7 +7444,7 @@ impl Food {
         // A plant build costs hands, not food, so a short band still approves one that adds food;
         // every other build waits until the band is fed.
         let costs_only_work = proposal.build_key.starts_with(PLANT_BUILD_PREFIX);
-        let wanted = (costs_only_work || !self.short_of_food(band))
+        let wanted = (costs_only_work || !self.short_of_food(runway_turns))
             && match storage {
                 Some(save) => {
                     save.lesson_known
@@ -7480,3 +7488,15 @@ const PLANT_BUILD_PREFIX: &str = "plant:";
 
 /// A build whose food figure is at or below this adds no food.
 const NO_FOOD_ADDED: f32 = 0.0;
+
+#[cfg(test)]
+impl Food {
+    /// The tests' bands stand alone, so their own `turns_of_food` is their runway.
+    pub(crate) fn build_storage_own(&self, band: &PopulationCohortState) -> Option<Proposal> {
+        self.build_storage(band, band.turns_of_food)
+    }
+
+    pub(crate) fn answer_proposal_own(&self, band: &PopulationCohortState) -> Option<Proposal> {
+        self.answer_proposal(band, band.turns_of_food)
+    }
+}

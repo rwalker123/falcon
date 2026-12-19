@@ -65,3 +65,13 @@ urgent first. Chiefs' asks need no code (answer-for-me is on for AI factions).
 `supply_network_config.json`'s `throughput_per_turn`, `friction` and `min_transfer_fraction` fed the
 retired pooling and are removed; the file now holds the link reaches and the books. The rung field
 `friction_multiplier` (`intensification.rs`) is still parsed but nothing multiplies a friction by it.
+
+## What the AI reads now that pooling is gone
+
+`sim_ai::SeatView::runway_of` gives a band that is linked to other own bands the runway of its whole
+linked group (food held over the group's shortfall per turn), because pooling used to level those
+bands and the seat's move, split and craft plans were tuned to a runway that did not swing with where
+the food sat. The land specialist's "runway falling" test and the remembered runways read it; the
+sim's own `turnsOfFood` is unchanged. The `Supply` duty fills short leaderless bands (see the duty's
+module doc). A per-turn levelling duty (move surplus to linked bands as pooling did) was tried and
+never fired on the bench seeds: AI bands are rarely linked.
