@@ -34,6 +34,7 @@ func run(harness) -> void:
 	await _nobody_stood()
 	_orb_row()
 	await _oob_tree()
+	await _kept_on_the_wire()
 
 ## The viewer's own occupation row: its unit holds `FOREIGN_CAMP` and waits `WAIT_TURNS` turns for an order.
 func _occupation() -> Array:
@@ -188,3 +189,69 @@ func _oob_tree() -> void:
 	h._assert_hud("oob: with no unit but the root the empty-state line stays", chart._empty_label.visible)
 	oob.close()
 	h._hud.update_army([])
+
+## One frame as `Main` applies it: the turn first, then the battles, then the occupations.
+func _frame(turn: int, battles: Array, occupations: Array) -> void:
+	h._hud.update_overlay(turn, {})
+	h._hud.update_battles(battles)
+	h._hud.update_occupations(occupations)
+
+func _has_victory_block(battles: BattleController) -> bool:
+	var panel: BattlePanel = battles.battle_panel()
+	return panel != null and panel.find_child(HudCampStoryVocab.VICTORY_BLOCK_NAME, true, false) != null
+
+## **A SETTLED CAMP BATTLE STAYS ON THE WIRE WHILE ITS CAMP IS OCCUPIED**, byte-identical each frame: asked once, never
+## re-asked or re-badged, reachable every turn; a fresh client that first sees it late still gets it; it goes with the row.
+func _kept_on_the_wire() -> void:
+	var battles: BattleController = h._hud.battles()
+	var stage: StageController = h._hud.stage()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	battles.reset_world_state()
+	h._hud.update_army(_units())
+	var taken := BattleFx.unit_attacks(HudBattleVocab.OUTCOME_CAMP_TAKEN)
+	var id := int(taken[HudBattleVocab.BATTLE_ID_KEY])
+	var surface := HudStageVocab.battle_surface(id)
+	var first := TURN + 20
+	_frame(first, [taken], _occupation())
+	await h._settle()
+	h._assert_hud("kept: first sight asks the stage once, with the victory block",
+		stage.is_open(surface) and _has_victory_block(battles))
+	battles.close_battle_panel()
+	var marks_first := battles.battle_marks().size()
+	var every_turn_ok := true
+	var no_dupes := true
+	for step in range(1, WAIT_TURNS + 1):
+		_frame(first + step, [taken], _occupation())
+		await h._settle()
+		every_turn_ok = every_turn_ok and not stage.is_open(surface) and not stage.is_waiting(surface) and battles.holds(id) \
+			and battles.battle_ids().size() == 1 and battles.battle_marks().size() == marks_first
+		no_dupes = no_dupes and orb._battle_rows.is_empty()
+		every_turn_ok = every_turn_ok and battles.reopen(id) and _has_victory_block(battles)
+		battles.close_battle_panel()
+	h._assert_hud("kept: on three later frames it is neither re-asked nor parked, its marks do not multiply, and reopens with the victory block",
+		every_turn_ok)
+	h._assert_hud("kept: a later turn adds no battle row to the orb (the occupation's row is the way)", no_dupes)
+	_frame(first + WAIT_TURNS + 1, [], [])
+	await h._settle()
+	h._assert_hud("kept: occupation and battle gone leave no battle, mark or row",
+		battles.battle_ids().is_empty() and battles.battle_marks().is_empty() and orb._battle_rows.is_empty()
+		and not stage.is_open(surface))
+	# A fresh client (restart / save load): it never saw the settling frame.
+	battles.reset_world_state()
+	h._hud.update_army(_units())
+	_frame(first + 2, [taken], _occupation())
+	await h._settle()
+	h._assert_hud("fresh: a battle first seen late is held, asked once and carries the victory block",
+		battles.holds(id) and stage.is_open(surface) and _has_victory_block(battles))
+	battles.close_battle_panel()
+	_frame(first + 3, [taken], _occupation())
+	await h._settle()
+	h._assert_hud("fresh: the next frame does not ask again, and Open reaches the victory block",
+		not stage.is_open(surface) and battles.reopen(id) and _has_victory_block(battles)
+		and battles.camp_battle_place(BattleFx.FOREIGN_CAMP).get("id", -1) == id)
+	battles.close_battle_panel()
+	_frame(first + 4, [], [])
+	await h._settle()
+	h._assert_hud("fresh: the row and the battle leaving takes its rows and marks away",
+		battles.battle_ids().is_empty() and battles.battle_marks().is_empty() and orb._battle_rows.is_empty())
+	battles.reset_world_state()

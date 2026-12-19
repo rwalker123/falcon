@@ -14,8 +14,10 @@ extends RefCounted
 ## asked again whenever it has NEW rounds (a new `<id>:<rounds>` key), so a multi-turn fight replays each turn's rounds
 ## in the same panel.
 ##
-## **THE SERVER SENDS A SETTLED BATTLE FOR EXACTLY ONE FRAME**, so this controller keeps the last state of every battle
-## it has seen: a settled battle stays reachable (orb row, reopen) through the end of the turn it settled in and goes when
+## **A SETTLED CAMP BATTLE IS PUBLISHED FOR AS LONG AS ITS CAMP IS OCCUPIED**, byte-identical (same id, rounds, outcome), so a
+## client that restarts still gets the victory block; any other settled battle is sent for one frame. A re-sent battle has
+## the same `<id>:<rounds>` key, so it is asked once (`_asked`, which outlives `_forget`) and later frames only refresh it.
+## This controller keeps the last state of every battle it has seen: a settled battle stays reachable (orb row, reopen) through the end of the turn it settled in and goes when
 ## the next turn resolves (`set_turn`) -- unless the viewer's own unit still waits on its victory order at that camp (an `army.occupations` row), which holds it until the order is given; a battle still being fought stays every turn it fights. A battle that vanishes WITHOUT an outcome (a rollback, a new world) is dropped.
 ##
 ## **CLOSING IS THE PLAYER'S, AND IT IS REMEMBERED**: a closed battle is not reopened by the next snapshot of the SAME
@@ -62,6 +64,10 @@ var _seen_turn: Dictionary = {}
 var _prior: Dictionary = {}
 ## Replay keys already played, so a re-sent frame or a reopen does not replay.
 var _replayed: Dictionary = {}
+## Per battle id, the `{key, turn}` it was last ASKED at. Unlike `_keys` it survives `_forget`, so a battle dropped by
+## `set_turn` and re-sent the same frame (a settled camp battle the sim keeps publishing while its camp is occupied) is
+## held again as the battle already asked, never as a new one.
+var _asked: Dictionary = {}
 ## The battle the harnesses' `battle_panel()` / `is_battle_open()` speak of: the last one presented or reopened.
 var _focus_id: int = NO_BATTLE
 var _turn := 0
@@ -100,7 +106,7 @@ func set_turn(turn: int) -> void:
 	for id in _battles.keys():
 		var held: Dictionary = _battles[id]
 		if _is_settled(held) and _turn != int(_seen_turn.get(id, _turn)) and not _is_occupied(held):
-			_forget(int(id))
+			_forget(int(id), true)
 	_emit_rows()
 
 ## The snapshot's `army.occupations`. A row that went (the order was given) lets its battle drop by the normal rule and
@@ -179,12 +185,19 @@ func _take(id: int, battle: Dictionary) -> void:
 		var view := _view(_battles[id])
 		_prior[id] = HudCampStoryVocab.losses(_battles[id], bool(view["camp_mine"]), view["units"])
 	_battles[id] = battle
+	var asked: Dictionary = _asked.get(id, {})
+	if not had and fresh and String(asked.get("key", "")) == key:
+		# Dropped and re-sent unchanged: held again, not asked again, still dated to the turn it was first seen.
+		_keys[id] = key
+		_seen_turn[id] = int(asked.get("turn", _turn))
+		return
 	if not fresh:
 		if _stage.is_open(HudStageVocab.battle_surface(id)):
 			_render(id)
 		return
 	_keys[id] = key
 	_seen_turn[id] = _turn
+	_asked[id] = {"key": key, "turn": _turn}
 	var log: Array = battle.get(HudCampStoryVocab.BATTLE_ROUND_LOG_KEY, [])
 	# A new battle is always asked; a later frame only when something happened in it.
 	if not had or not log.is_empty() or _is_settled(battle):
@@ -473,7 +486,7 @@ func _ensure_panel(id: int) -> BattlePanel:
 	return panel
 
 ## A battle is gone (it vanished unsettled, or its mark has gone): its panel and every record of it.
-func _forget(id: int) -> void:
+func _forget(id: int, keep_asked: bool = false) -> void:
 	_stage.withdraw(HudStageVocab.battle_surface(id))
 	var panel: BattlePanel = _panels.get(id)
 	if panel != null and is_instance_valid(panel):
@@ -485,6 +498,9 @@ func _forget(id: int) -> void:
 	_closed.erase(id)
 	_seen_turn.erase(id)
 	_prior.erase(id)
+	# Only the turn change keeps the memory: it may drop a battle whose occupation row the frame re-sends.
+	if not keep_asked:
+		_asked.erase(id)
 	var was_focus := id == _focus_id
 	if was_focus:
 		_focus_id = NO_BATTLE
@@ -624,6 +640,7 @@ func reset_world_state() -> void:
 	_seen_turn.clear()
 	_prior.clear()
 	_replayed.clear()
+	_asked.clear()
 	_occupations = []
 	_focus_id = NO_BATTLE
 	_emit_rows()

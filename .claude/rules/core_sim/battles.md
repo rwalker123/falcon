@@ -172,7 +172,14 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - `BattlesSection { battles: [BattleState] }` rides `WorldSnapshot.battles` / `WorldDelta.battles` (`None` = unchanged,
   else the whole list). **Viewer-scoped**: the battles the viewer's people is in or can see (below), in id order. A settled
   battle is pruned at the start of the next `resolve_battles`, so it is on the wire for exactly one frame, `outcome`
-  non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
+  non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought). **The exception is a taken camp that is still
+  occupied**: a settled camp battle is kept, and published exactly as it settled (same rounds and outcome), for as long as
+  any unit is `AwaitingVictory` with that camp as its march target (the reading `occupation_states` uses), so the battle
+  panel's victory choice stays reachable after a restart or a load mid-wait. Once the occupation resolves (an order, the
+  default raid, or the unit leaving) the next pass prunes it. `Battle.carried` is set at the first pass after the settling
+  turn (after the learning credit) and marks a kept battle: it is never credited toward `register_battle`, never given a
+  witness line again, and never fought (`at_camp` / `of_unit` read unsettled battles only). It is saved (`Battles` is in the
+  checkpoint, format 115). Field battles have no camp and are always pruned the next turn.
 - **A battle reaches every people in it, and every people that can see it.** The camp's people, the attacking unit's
   people (`Attacker::Unit.faction`) and any people with a `Unit` group in it (read off `group.unit` through the order
   of battle) get it (`participates`). **An onlooker gets it too** (#988): a people with no part in it receives the

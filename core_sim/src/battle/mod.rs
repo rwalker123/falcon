@@ -393,6 +393,11 @@ pub struct Battle {
     pub hidden_killed: f32,
     /// Hidden people wounded over the battle's life (whole, cumulative).
     pub hidden_wounded: f32,
+    /// **Set once the battle has outlived its settling turn** (`system::battle_system` marks it at
+    /// the next turn's start, after crediting the peoples that fought it). Only a settled camp battle
+    /// whose camp is still occupied reaches that turn; a carried battle is published as it settled
+    /// and nothing credits, witnesses or fights it again.
+    pub carried: bool,
 }
 
 /// One group's ledger after a round (a [`Battle::round_log`] row).
@@ -517,6 +522,7 @@ impl Battles {
                 hidden_killed: 0.0,
                 hidden_wounded: 0.0,
                 hidden_lost_this_turn: 0.0,
+                carried: false,
             },
         );
         id

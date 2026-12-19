@@ -2517,3 +2517,107 @@ fn a_dark_onlooker_gets_no_witness_line() {
     assert!(witness_rows(&mut rig.app, WATCHER).is_empty());
     assert!(feed(&rig.app, CommandEventKind::BattleWitnessed) == 0);
 }
+
+// ---- A taken camp's battle stays on the wire while the camp is occupied -------------------------
+
+/// The player's frame battle that sits at the rival camp, if it is on the wire.
+fn rival_camp_battle(rig: &mut Rig) -> Option<sim_schema::BattleState> {
+    let camp = rig.rival_id.0;
+    frame_for(&mut rig.app, PLAYER)
+        .battles
+        .into_iter()
+        .find(|b| b.camp == camp)
+}
+
+#[test]
+fn a_taken_camps_battle_stays_on_the_wire_as_it_settled_while_the_camp_is_occupied() {
+    let mut rig = taken_camp();
+    let settled = rival_camp_battle(&mut rig).expect("the settling frame carries the battle");
+    assert_eq!(settled.outcome, "camp_taken");
+    let credited = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .battles_fought
+        .clone();
+    run_turn(&mut rig.app);
+    assert!(matches!(
+        phase(&rig, rig.unit),
+        MarchPhase::AwaitingVictory { .. }
+    ));
+    let kept = rival_camp_battle(&mut rig).expect("the occupied camp's battle is still published");
+    assert_eq!(kept, settled, "published as it settled: no new rounds");
+    run_turn(&mut rig.app);
+    if matches!(
+        phase_if_away(&rig),
+        Some(MarchPhase::AwaitingVictory { .. })
+    ) {
+        assert_eq!(
+            rival_camp_battle(&mut rig),
+            Some(settled),
+            "and on every turn of the wait"
+        );
+    }
+    let after = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .battles_fought
+        .clone();
+    let counted = |ledger: &BTreeMap<FactionId, u32>| ledger.get(&PLAYER).copied().unwrap_or(0);
+    assert!(
+        counted(&after) <= counted(&credited) + 1,
+        "the battle is credited once, not once per turn kept"
+    );
+}
+
+fn phase_if_away(rig: &Rig) -> Option<MarchPhase> {
+    unit_march(&rig.app, rig.unit).map(|m| m.phase)
+}
+
+#[test]
+fn a_victory_order_lets_the_next_pass_drop_the_kept_battle() {
+    let mut rig = taken_camp();
+    run_turn(&mut rig.app);
+    assert!(rival_camp_battle(&mut rig).is_some(), "kept while occupied");
+    order(&mut rig, PLAYER, "withdraw").expect("withdraw");
+    run_turn(&mut rig.app);
+    assert!(
+        rival_camp_battle(&mut rig).is_none(),
+        "the occupation resolved, so the battle is gone"
+    );
+}
+
+#[test]
+fn the_default_raid_resolving_the_occupation_drops_the_kept_battle() {
+    let mut rig = taken_camp();
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if feed(&rig.app, CommandEventKind::CampRaided) > 0 {
+            break;
+        }
+        assert!(
+            rival_camp_battle(&mut rig).is_some(),
+            "kept during the wait"
+        );
+    }
+    assert!(feed(&rig.app, CommandEventKind::CampRaided) > 0);
+    run_turn(&mut rig.app);
+    assert!(rival_camp_battle(&mut rig).is_none());
+}
+
+#[test]
+fn a_kept_battle_survives_a_checkpoint_mid_wait() {
+    let mut rig = taken_camp();
+    run_turn(&mut rig.app);
+    let before = rig.app.world.resource::<Battles>().clone();
+    assert!(before
+        .by_id
+        .values()
+        .any(|b| b.carried && b.outcome.is_some()));
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app.world.insert_resource(Battles::default());
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    assert_eq!(*rig.app.world.resource::<Battles>(), before);
+    assert!(rival_camp_battle(&mut rig).is_some());
+}

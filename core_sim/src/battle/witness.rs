@@ -37,7 +37,8 @@ pub(super) fn file_witness_lines(
     oob: &OrderOfBattle,
     event_log: &mut CommandEventLog,
 ) {
-    for battle in battles.by_id.values() {
+    // A carried battle was witnessed on its settling turn.
+    for battle in battles.by_id.values().filter(|b| !b.carried) {
         let (Some(outcome), Attacker::Unit { faction, .. }) = (battle.outcome, &battle.attacker)
         else {
             continue;

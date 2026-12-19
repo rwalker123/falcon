@@ -22,7 +22,7 @@ use super::surprise::{is_surprised, WorldView};
 use super::unit_battle::{resolve_unit_battles, PartyParts, UnitPass};
 use super::witness::{file_witness_lines, WitnessWorld};
 use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
-use crate::army::{OrderOfBattle, UnitOrders};
+use crate::army::{MarchPhase, OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
 use crate::combat_config::{CombatConfigHandle, WarConfig};
@@ -718,16 +718,32 @@ pub fn resolve_battles(
     let graze = graze.as_deref().unwrap_or(&empty_graze);
 
     // A battle that ended on an earlier turn has been published; credit the peoples that fought
-    // it toward the next size of unit they learn, then drop it.
+    // it toward the next size of unit they learn (once), then drop it. **A camp battle whose camp
+    // is still occupied stays** (and is published again as it settled), so the victory choice on
+    // the battle panel stays reachable for the whole wait.
     if let (Some(army), Some(army_config)) = (army.as_deref_mut(), army_config.as_deref()) {
         let config = army_config.get();
-        for battle in battles.by_id.values().filter(|b| b.outcome.is_some()) {
+        for battle in battles
+            .by_id
+            .values()
+            .filter(|b| b.outcome.is_some() && !b.carried)
+        {
             for faction in fighting_factions(battle, army, &bands) {
                 army.register_battle(faction, &config);
             }
         }
     }
-    battles.by_id.retain(|_, battle| battle.outcome.is_none());
+    let occupied: BTreeSet<BandId> = army.as_deref().map_or_else(BTreeSet::new, occupied_camps);
+    battles.by_id.retain(|_, battle| {
+        battle.outcome.is_none()
+            || battle
+                .site
+                .camp()
+                .is_some_and(|camp| occupied.contains(&camp))
+    });
+    for battle in battles.by_id.values_mut() {
+        battle.carried |= battle.outcome.is_some();
+    }
 
     // **Skill belongs to the band that raised the soldiers**: settled before any battle reads it.
     settle_raised_skill(&mut bands);
@@ -1116,6 +1132,20 @@ fn give_up_raids_that_opened_no_battle(
             herd.raid_target = None;
         }
     }
+}
+
+/// **The camps a unit holds** while it waits on its victory order: each `AwaitingVictory` unit's
+/// target band (the reading the snapshot's occupation rows use).
+fn occupied_camps(oob: &OrderOfBattle) -> BTreeSet<BandId> {
+    oob.units
+        .values()
+        .filter_map(|unit| {
+            let march = unit.march.as_ref()?;
+            matches!(march.phase, MarchPhase::AwaitingVictory { .. })
+                .then(|| march.target.band())
+                .flatten()
+        })
+        .collect()
 }
 
 /// Settle a battle and tell the camp's people. The success action of a pack that won
