@@ -40,6 +40,8 @@ mod config_load;
 pub mod config_override;
 pub mod connections;
 mod connections_config;
+pub mod control;
+mod control_config;
 pub mod craft_suggestions;
 pub mod crafting;
 mod creatures_config;
@@ -419,6 +421,11 @@ pub use band_improvement::{
     NO_HANDS_ON_THE_BAND_IMPROVEMENT,
 };
 pub use city::{City, CityId, CityRegistry, WardFocus};
+pub use control::{control_grid, ControlGrid, ControlMap, PeopleStanding, StandingBand};
+pub use control_config::{
+    control_config_builtin_json, load_control_config_from_env, ControlConfig, ControlConfigHandle,
+    ControlConfigMetadata,
+};
 pub use extraction::{
     advance_deposits, deposit_at_risk_rung, deposit_keeper_loads, deposit_keeping_basis,
     deposit_measure, deposit_meter_rot, deposit_rungs_in_climb_order, deposit_upkeep_demand,
@@ -885,6 +892,8 @@ pub fn build_headless_app() -> App {
     let leadership_handle = leadership_config::LeadershipConfigHandle::new(leadership_config);
     let (leader_names_catalog, leader_names_metadata) = leader_names::load_leader_names_from_env();
     let leader_names_handle = leader_names::LeaderNameCatalogHandle::new(leader_names_catalog);
+    let (control_config, control_metadata) = control_config::load_control_config_from_env();
+    let control_handle = control_config::ControlConfigHandle::new(control_config);
     let (mobility_config, mobility_metadata) = mobility_config::load_mobility_config_from_env();
     let mobility_handle = mobility_config::MobilityConfigHandle::new(mobility_config);
     let (settlement_stage_config, settlement_stage_metadata) =
@@ -1136,6 +1145,9 @@ pub fn build_headless_app() -> App {
         .insert_resource(leadership_metadata)
         .insert_resource(leader_names_handle)
         .insert_resource(leader_names_metadata)
+        .insert_resource(control_handle)
+        .insert_resource(control_metadata)
+        .insert_resource(control::ControlMap::default())
         .insert_resource(mobility_handle)
         .insert_resource(mobility_metadata)
         .insert_resource(mobility::MobilityScore::default())
@@ -1906,6 +1918,17 @@ pub fn build_headless_app() -> App {
                     .after(army::pack_sighting::advance_pack_sightings)
                     .before(treaties::credit_treaty_goodwill),
                 treaties::credit_treaty_goodwill.after(goodwill::credit_link_goodwill),
+                // **Control**, per hex per people (`borders.md`): reads the bands, their work, the
+                // roads and the army as this stage leaves them, so it follows the chain that settles
+                // sight and sites and the systems that write what it reads.
+                control::advance_control
+                    .after(visibility_systems::apply_visibility_decay)
+                    .after(sites::discover_sites)
+                    .after(army::sighting::advance_sightings)
+                    .after(army::pack_sighting::advance_pack_sightings)
+                    // The one writer of `Treaties` in the stage; control reads the walk's rights.
+                    .after(treaties::dissolve_extinct_peoples)
+                    .after(treaties::credit_treaty_goodwill),
             )
                 .in_set(TurnStage::Visibility)
                 .run_if(capability_enabled(CapabilityFlags::ALWAYS_ON)),
