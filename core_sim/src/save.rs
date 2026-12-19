@@ -209,8 +209,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 112 | One battle count and the last camp battle (#974, #975): a battle gained `hidden_killed` / `hidden_wounded` (the camp's hidden people lost over its life, whole) and each round-log row the same, cumulative; `PopulationCohort` gained `last_camp_battle` (`LastCampBattle`: the battle id, its latest turn, the camp side's dead and wounded, the militia's, the heal turn); a version-111 blob lacks them |
 /// | 113 | Emergent raids (#365): `Herd` gained `hunger` and `raid_target`, and `SimState` gained `sighted_packs` (`SightedPacks`); a version-112 blob lacks them |
 /// | 114 | Muster points (#987): `OrderOfBattle` gained `muster` (each people's `MusterBook`: its points and its default) and `UnitMarch` gained `muster` (the hex a unit gathers at) and `by_report` (heading for the army's last reported tile); a version-113 blob lacks them |
-/// | 115 | A camp's settled battle outlives its turn while the camp is occupied: `Battle` gained `carried` (set once it has outlived its settling turn, so nothing credits or witnesses it twice); a version-114 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 115;
+/// | 115 | Battle round log (#1047): `RoundLogEntry` gained `turn` (the tick the round was fought on), and `Battle::round_log` now holds every round of the battle instead of the latest turn's; a version-114 blob lacks the stamp |
+/// | 116 | A camp's settled battle outlives its turn while the camp is occupied: `Battle` gained `carried` (set once it has outlived its settling turn, so nothing credits or witnesses it twice); a version-115 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 116;
 
 /// gzip level for the payload document.
 ///

@@ -332,6 +332,7 @@ fn battle_state(
             .iter()
             .map(|round| BattleRoundState {
                 round: round.round,
+                turn: round.turn,
                 groups: round
                     .groups
                     .iter()

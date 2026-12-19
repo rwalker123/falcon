@@ -43,11 +43,10 @@ const PAYLOAD_MY_UNITS := "my_units"
 ## line and the empty militia row's link.
 const PAYLOAD_MILITIA := "militia"
 const PAYLOAD_CAMP_ID := "camp_id"
-## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`), the tally before
-## this turn's first round (a battle begun in an earlier turn) and the camp's morale `{before, after}` when it moved.
+## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`) and the camp's
+## morale `{before, after}` when it moved.
 const PAYLOAD_REPLAY := "replay"
 const PAYLOAD_REPLAY_KEY := "replay_key"
-const PAYLOAD_PRIOR := "prior"
 ## An ONLOOKER's battle (neither side the viewer's): the panel has no controls, and each side is named by its people.
 ## `PAYLOAD_CAMP_MINE` then says whether the battle is at a camp (the camp's side is the "you" slot of the one count) and
 ## `PAYLOAD_MY_UNITS` holds the unit ids of that slot's side.
@@ -83,8 +82,10 @@ var _camp_name := ""
 var _militia := 0
 var _camp_id := 0
 var _frames: Array = []
-## The tally before this turn's first round (a battle begun in an earlier turn), zero otherwise.
+## The tally before the first round: always zero, since the sim's round log covers the whole battle.
 var _before: Dictionary = {}
+## The middle column's caption, retitled by `_apply_time` once the fight spans more than one turn.
+var _round_caption: Label = null
 var _anim_key := ""
 ## The replay's clock: seconds into it, whether it is running, and how opaque the verdict overlay has faded in.
 var _t := 0.0
@@ -153,6 +154,21 @@ func replay_frame_index() -> int:
 func replay_frames() -> Array:
 	return _frames
 
+## Where the LATEST turn's first round begins on the clock (seconds): a new turn plays only its own rounds, and a restart
+## goes back here. The whole timeline still spans `0..replay_total()`.
+func latest_turn_start() -> float:
+	if _frames.is_empty():
+		return 0.0
+	var latest := int((_frames[_frames.size() - 1] as Dictionary)["turn"])
+	for index in range(_frames.size()):
+		if int((_frames[index] as Dictionary)["turn"]) == latest:
+			return float(index) * HudCampStoryVocab.REPLAY_ROUND_SECONDS
+	return 0.0
+
+## Whether the fight spans more than one turn (the middle column and the timeline then name turns).
+func is_multi_turn() -> bool:
+	return not _frames.is_empty() and int((_frames[_frames.size() - 1] as Dictionary)["turn"]) > 1
+
 func render(payload: Dictionary) -> void:
 	_payload = payload
 	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
@@ -174,8 +190,8 @@ func render(payload: Dictionary) -> void:
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
 	var live := outcome == HudBattleVocab.OUTCOME_ONGOING
-	_frames = HudCampStoryVocab.replay_frames(battle, _camp_mine, _my_units, payload.get(PAYLOAD_PRIOR, {}))
-	_before = payload.get(PAYLOAD_PRIOR, {})
+	_frames = HudCampStoryVocab.replay_frames(battle, _camp_mine, _my_units)
+	_before = HudCampStoryVocab.zero_losses()
 	_settle_replay_state(String(payload.get(PAYLOAD_REPLAY_KEY, "")), bool(payload.get(PAYLOAD_REPLAY, false)))
 	var body := fresh_body()
 	_speed_buttons.clear()
@@ -218,7 +234,7 @@ func _settle_replay_state(key: String, replay: bool) -> void:
 		return
 	_anim_key = key
 	var plays := replay and _frames.size() > 0
-	_t = 0.0 if plays else _total
+	_t = latest_turn_start() if plays else _total
 	_playing = plays
 
 ## Jump to the end and the verdict (a click on the field, the skip button).
@@ -231,9 +247,9 @@ func skip_replay() -> void:
 	if _overlay != null:
 		_overlay.modulate.a = _verdict_alpha
 
-## Back to the first moment, playing (the restart button, and play pressed on a finished replay).
+## Back to the start of the latest turn, playing (the restart button, and play pressed on a finished replay).
 func restart_replay() -> void:
-	_t = 0.0
+	_t = latest_turn_start()
 	_playing = true
 	_verdict_alpha = 0.0
 	if _overlay != null:
@@ -277,8 +293,10 @@ func _apply_time() -> void:
 	var frame: Dictionary = _frames[index]
 	var done := bool(at["done"])
 	var landed := float(at["landed"]) >= 1.0
-	_round_number.text = str(int(frame["round"]))
-	_round_of.text = HudCampStoryVocab.FIELD_ROUND_OF_FORMAT % int((_frames[_frames.size() - 1] as Dictionary)["round"])
+	_round_number.text = str(int(frame["turn_round"]))
+	_round_of.text = HudCampStoryVocab.FIELD_ROUND_OF_FORMAT % int(frame["turn_rounds"])
+	_round_caption.text = HudCampStoryVocab.FIELD_TURN_ROUND_CAPTION_FORMAT % int(frame["turn"]) if is_multi_turn() \
+		else HudCampStoryVocab.FIELD_ROUND_CAPTION
 	for side in [SIDE_YOU, SIDE_THEM]:
 		_apply_side(side, at[side], int(frame[side + "_start"]), landed and bool(frame[side + "_broke"]), done)
 	if done:
@@ -472,6 +490,7 @@ func _build_middle() -> Control:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	var caption := _label(HudCampStoryVocab.FIELD_ROUND_CAPTION, HudCampStoryVocab.FIELD_ROUND_CAPTION_FONT_SIZE,
 		HudStyle.INK_FAINT, "RoundCaption")
+	_round_caption = caption
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_round_number = _label("", HudCampStoryVocab.FIELD_ROUND_NUMBER_FONT_SIZE, HudStyle.WARN, "RoundNumber")
 	_round_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -589,7 +608,9 @@ func _build_transport() -> Control:
 	timeline.add_child(_slider)
 	_marks = RoundMarks.new()
 	_marks.name = "RoundMarks"
-	_marks.rounds = _frames.map(func(frame: Dictionary) -> int: return int(frame["round"]))
+	_marks.rounds = _frames.map(func(frame: Dictionary) -> Dictionary:
+		return {"turn": int(frame["turn"]), "turn_round": int(frame["turn_round"])})
+	_marks.multi_turn = is_multi_turn()
 	_marks.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.TRANSPORT_MARKS_HEIGHT)
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timeline.add_child(_marks)
@@ -1119,26 +1140,88 @@ class TransportGlyph extends Control:
 			out.append(origin + (point as Vector2) * edge)
 		return out
 
-## The timeline's marks: a tick at the start of every round, labelled "R1 R2 ..." (a bounded few when there are many rounds),
-## the round the clock is in lit.
+## The timeline's marks over the WHOLE fight: a tick (in the top band, above the labels) at the start of every round and, once the fight spans more than one turn,
+## a stronger divider at every turn boundary after the first (all always drawn). Labels are placed GREEDILY by priority --
+## the lit mark (always labelled, nudged in from the right edge if need be), then each turn's first mark "T<turn> · R1" left
+## to right, then the stride-thinned round labels "R1 R2 ..." -- and a label is skipped when its extent (measured text width
+## plus `TRANSPORT_MARK_LABEL_GAP`) would overlap one already placed or run past the control's edge, so a long fight of one
+## round a turn never piles its turn labels up.
 class RoundMarks extends Control:
+	## One `{turn, turn_round}` per frame.
 	var rounds: Array = []
+	var multi_turn := false
 	var current := 0
+	## What the last draw did, for the harness: the placed labels and the indices of the dividers drawn.
+	var placed_labels: Array = []
+	var drawn_dividers: Array = []
+	## Where the tick band ends and the label band begins (y), as last drawn.
+	var tick_bottom := 0.0
+	var label_top := 0.0
+
+	## The labels to draw, `[{index, x, width, text, lit, turn}]`, for marks over `width` pixels. Pure: a function of the marks
+	## and the font, so the harness can place labels without a render.
+	static func place_labels(marks: Array, multi_turn_fight: bool, lit_index: int, width: float, font: Font, font_size: int) -> Array:
+		var count := marks.size()
+		var stride := maxi(ceili(float(count) / float(HudCampStoryVocab.TRANSPORT_MAX_LABELLED_MARKS)), 1)
+		var span := width / float(maxi(count, 1))
+		var candidates: Array = []
+		for index in range(count):
+			var mark: Dictionary = marks[index]
+			var turn_start := multi_turn_fight and int(mark["turn_round"]) == 1
+			var lit := index == lit_index
+			if index % stride != 0 and not lit and not turn_start:
+				continue
+			var text := HudCampStoryVocab.TURN_MARK_FORMAT % [int(mark["turn"]), int(mark["turn_round"])] if turn_start \
+				else HudCampStoryVocab.ROUND_MARK_FORMAT % int(mark["turn_round"])
+			var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var priority := 0 if lit else (1 if turn_start else 2)
+			candidates.append({"index": index, "x": span * float(index) + HudCampStoryVocab.TRANSPORT_MARK_PAD,
+				"width": text_width, "text": text, "lit": lit, "turn": turn_start, "priority": priority})
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["priority"]) != int(b["priority"]):
+				return int(a["priority"]) < int(b["priority"])
+			return int(a["index"]) < int(b["index"]))
+		var placed: Array = []
+		for candidate in candidates:
+			var label: Dictionary = candidate
+			var left := float(label["x"])
+			if bool(label["lit"]):
+				left = clampf(left, 0.0, maxf(width - float(label["width"]), 0.0))
+				label["x"] = left
+			var right := left + float(label["width"]) + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
+			var fits := bool(label["lit"]) or left + float(label["width"]) <= width
+			for other_variant in placed:
+				var other: Dictionary = other_variant
+				var other_right := float(other["x"]) + float(other["width"]) + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
+				if left < other_right and float(other["x"]) < right:
+					fits = false
+					break
+			if fits:
+				placed.append(label)
+		return placed
 
 	func _draw() -> void:
 		var count := rounds.size()
+		placed_labels = []
+		drawn_dividers = []
 		if count == 0:
 			return
 		var font := get_theme_default_font()
 		var font_size := HudCampStoryVocab.TRANSPORT_MARKS_FONT_SIZE
-		var stride := maxi(ceili(float(count) / float(HudCampStoryVocab.TRANSPORT_MAX_LABELLED_MARKS)), 1)
 		var span := size.x / float(count)
+		tick_bottom = HudCampStoryVocab.TRANSPORT_MARK_TICK_HEIGHT
+		label_top = size.y - 1.0 - font.get_ascent(font_size)
 		for index in range(count):
+			var mark: Dictionary = rounds[index]
+			var turn_start := multi_turn and int(mark["turn_round"]) == 1
 			var x := span * float(index)
-			draw_line(Vector2(x, 0.0), Vector2(x, size.y), HudStyle.LINE, 1.0)
-			if index % stride != 0 and index != current:
-				continue
-			var lit := index == current
-			draw_string(font, Vector2(x + HudCampStoryVocab.TRANSPORT_MARK_PAD, size.y - 1.0),
-				HudCampStoryVocab.ROUND_MARK_FORMAT % int(rounds[index]), HORIZONTAL_ALIGNMENT_LEFT, span - HudCampStoryVocab.TRANSPORT_MARK_PAD,
-				font_size, HudStyle.WARN if lit else HudStyle.INK_FAINT)
+			if turn_start and index > 0:
+				draw_line(Vector2(x, 0.0), Vector2(x, tick_bottom), HudStyle.INK_DIM, HudCampStoryVocab.TRANSPORT_TURN_DIVIDER_WIDTH)
+				drawn_dividers.append(index)
+			else:
+				draw_line(Vector2(x, 0.0), Vector2(x, tick_bottom), HudStyle.LINE, 1.0)
+		placed_labels = place_labels(rounds, multi_turn, current, size.x, font, font_size)
+		for label_variant in placed_labels:
+			var label: Dictionary = label_variant
+			draw_string(font, Vector2(float(label["x"]), size.y - 1.0), String(label["text"]), HORIZONTAL_ALIGNMENT_LEFT,
+				-1.0, font_size, HudStyle.WARN if bool(label["lit"]) else HudStyle.INK_FAINT)

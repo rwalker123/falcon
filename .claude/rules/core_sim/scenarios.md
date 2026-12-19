@@ -343,7 +343,9 @@ server's `seat.claimed ... faction=0` line (`answer_seat_claim`), from a backgro
 the foreground, and fails loudly with the log path on a dead server or after `CLIENT_SEAT_TIMEOUT_SECONDS` (300). A
 rival started earlier would be the only occupied seat, a vacant seat is auto-submitted (`factions.md` -> "A vacant seat
 never holds the turn"), and every turn would resolve at once while the client builds and boots (a playtest once
-opened at turn 58). The packaged game cannot hit this: its client builds the world and is seated first. With
+opened at turn 58). **`sim_ai` is built before anything starts**, beside the server's foreground build
+(`start_server`, for a file whose `rivals` is not empty): built at the claim instead, the rival's seat stayed vacant
+while it compiled (about 50 s), and every turn the player ended in that window resolved without it. The packaged game cannot hit this: its client builds the world and is seated first. With
 `--server-only` there is no client to wait for, so the rivals start at once, the script says so, and the world runs
 ahead until a client claims seat 0. Measured with a stand-in client that booted for 20 s before claiming seat 0: the
 world stayed at its load tick for the whole wait and the rival started 0.4 s after the claim.

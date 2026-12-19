@@ -778,8 +778,11 @@ order carries the **hex**, never the point, so renaming or removing a point late
   `UnitState.targetUnit` publishes the key for a recon chase. The sim_ai War specialist needs no new rule: a sighted
   recon party is a `sighted_armies` row like any other (reach and odds apply, war appetite gates the bid).
 - **The round log.** `BattleState.roundLog: [BattleRoundState { round, groups: [BattleRoundGroupState { standing, killed,
-  wounded, broken }], hiddenKilled, hiddenWounded }]`, one entry per round fought, groups in `BattleState.groups` order
-  (`Battle.round_log`). Every figure is **cumulative after the round**: the group `killed` / `wounded` are the group's
+  wounded, broken }], hiddenKilled, hiddenWounded, turn }]`, one entry per round fought over the battle's whole life,
+  oldest first (`Battle.round_log`, never cleared; `SAVE_FORMAT_VERSION` 115). `round` is `rounds_fought` after the round
+  (cumulative across turns) and `turn` is the tick it was fought on (`RoundContext.turn`, the clock `startedTurn` uses),
+  so a client derives turn-within-battle and round-within-turn from the two. Groups are only ever appended to a battle
+  (reinforcements), so an early entry can hold fewer groups than a later one; groups are in `BattleState.groups` order. Every figure is **cumulative after the round**: the group `killed` / `wounded` are the group's
   whole-battle ledger, and the row's `hiddenKilled` / `hiddenWounded` are `Battle.hidden_killed` / `hidden_wounded` at
   that point. `BattleState.hiddenKilled` / `hiddenWounded` (appended last) carry the battle's total of the camp's hidden
   people (non-combatants a stray reached), whole, which no group's ledger holds; the true camp dead of a battle is the
