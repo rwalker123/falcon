@@ -2405,6 +2405,9 @@ const BARS_ENTITY := 6206
 ## first"* against that meter, which was false: the home band's supply was the cap and no row showed it.
 const BARS_CARRY := 35.0
 const BARS_CARRY_FULL := 12.0
+## Some carry left, but under one unit of any kit here (the lightest weighs 1).
+const BARS_CARRY_SHORT_ROOM := 0.5
+const BARS_CARRY_SHORT := BARS_CARRY_FULL + BARS_CARRY_SHORT_ROOM
 const BARS_FOOD_SHARE := 14.0
 const BARS_BASKETS_HELD := 2
 const BARS_BASKETS_PLENTY := 9
@@ -2553,6 +2556,19 @@ func _take_bars() -> void:
 		note != null and note.text == "The carry is full. High-priority work is outfitted first."
 			and not Q.has_label_containing(_panel(), "has no more to give"))
 	await h._save("starting_loadout_take_carry_full")
+
+	# Room left but under one unit: the `+` and the note say so, not "full".
+	await _show_bars_band(BARS_CARRY_SHORT, BARS_BASKETS_PLENTY)
+	plus = _plus_button(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
+	h._assert_hud("loadout/bars — room left but under one unit says `%s`, not the full wording (`%s`)"
+			% [HudLoadoutVocab.ADD_TIP_CARRY_SHORT, plus.tooltip_text if plus != null else ""],
+		plus != null and plus.disabled
+			and plus.tooltip_text == "Not enough carry for one more.")
+	note = _outfit_short_line()
+	h._assert_hud("loadout/bars — …and the note is the short-carry sentence",
+		note != null
+			and note.text == "Not enough carry for one more. High-priority work is outfitted first.")
+	await h._save("starting_loadout_take_carry_short")
 
 	# A grant draws none of it.
 	h._hud.update_band_alerts([_grant_band(), _bars_band(BARS_CARRY, BARS_BASKETS_HELD)])

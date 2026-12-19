@@ -243,9 +243,12 @@ const OUTFIT_TOOLTIP_MATCHED := "Your kits already match what your work wants."
 ## supply wins when both caps bind (on different kits); a grant window only ever has the carry.
 const NOTE_PARENT_OUT_FORMAT := "%s has no more to give."
 const NOTE_CARRY_FULL := "The carry is full. High-priority work is outfitted first."
+## …and when some carry is left but less than one more of the kit takes.
+const NOTE_CARRY_SHORT := "Not enough carry for one more. High-priority work is outfitted first."
 ## …and a shut `+` names the cap that shut it.
 const ADD_TIP_PARENT_OUT_FORMAT := "%s has no more %s."
 const ADD_TIP_CARRY_FULL := "No carry left."
+const ADD_TIP_CARRY_SHORT := "Not enough carry for one more."
 ## ⛔ **THE TAKE BARS** — the home band's holding of a kit (or a material), split into what the
 ## splinter takes and what the home band keeps, with a notch at the home band's own want.
 const KEEPS_FORMAT := "%s keeps %s"

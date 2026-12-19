@@ -916,9 +916,10 @@ func _kit_rows(band: Dictionary) -> Array:
 			"want": _kit_want(band, kit_id),
 			"can_add": can_add,
 			"supply_bound": supply_bound,
+			"carry_short": _carry_short(band),
 			# A shut `+` names the cap that shut it.
 			"add_tip": _add_tip(can_add, supply_bound, parent_name,
-				_binding_item_name(band, kit_id)),
+				_binding_item_name(band, kit_id), _carry_short(band)),
 		}
 		if take:
 			var keeps := maxi(_take_kit_ceiling(band, kit_id) - count, 0)
@@ -939,13 +940,22 @@ func _first_job(entry: Dictionary) -> String:
 		return String((jobs as Array)[0])
 	return ""
 
-## What a shut `+` says: the home band's supply when that is what binds, else the carry.
+## ⛔ **Whether the carry has room left but not a whole unit's worth** — `_carry_fits` shuts a `+` both
+## when nothing is left and when less than one unit is, and the two read differently. Room is taken
+## from the same inputs as `_carry_fits` (the goods allowance less the whole order's load).
+func _carry_short(band: Dictionary) -> bool:
+	return _goods_allowance(band) - _order_load(band) > HudLoadoutVocab.CARRY_EPSILON
+
+## What a shut `+` says: the home band's supply when that is what binds, else the carry — spent
+## outright, or `carry_short` (some room left, less than one unit of this row).
 func _add_tip(can_add: bool, supply_bound: bool, parent_name: String,
-		item_name: String) -> String:
+		item_name: String, carry_short: bool = false) -> String:
 	if can_add:
 		return ""
 	if supply_bound:
 		return HudLoadoutVocab.ADD_TIP_PARENT_OUT_FORMAT % [parent_name, item_name]
+	if carry_short:
+		return HudLoadoutVocab.ADD_TIP_CARRY_SHORT
 	return HudLoadoutVocab.ADD_TIP_CARRY_FULL
 
 ## ⛔ **THE KIT'S BINDING ITEM — the one the home band has least of left**, counted against the WHOLE
@@ -1039,9 +1049,9 @@ func _material_rows(band: Dictionary) -> Array:
 			row["parent_keeps"] = keeps
 			row["bar_tip"] = _bar_tip(parent_name, subject_name, units + keeps, units, keeps, 0)
 			row["max_take"] = _material_ceiling(band, material_id)
-			row["add_tip"] = _add_tip(can_add, supply_bound, parent_name, label)
+			row["add_tip"] = _add_tip(can_add, supply_bound, parent_name, label, _carry_short(band))
 		else:
-			row["add_tip"] = _add_tip(can_add, false, "", label)
+			row["add_tip"] = _add_tip(can_add, false, "", label, _carry_short(band))
 		rows.append(row)
 	return rows
 
@@ -1617,6 +1627,7 @@ func _outfit_payload(band: Dictionary, kit_rows: Array) -> Dictionary:
 ## caps bind on different kits; a grant window only ever has the carry.
 func _outfit_note(band: Dictionary, kit_rows: Array) -> String:
 	var carry_binds := false
+	var carry_short := false
 	for row_variant in kit_rows:
 		var row: Dictionary = row_variant
 		if int(row.get("want", 0)) <= int(row.get("count", 0)) or bool(row.get("can_add", false)):
@@ -1624,7 +1635,10 @@ func _outfit_note(band: Dictionary, kit_rows: Array) -> String:
 		if bool(row.get("supply_bound", false)):
 			return HudLoadoutVocab.NOTE_PARENT_OUT_FORMAT % String(band.get(BAND_PARENT_NAME, ""))
 		carry_binds = true
-	return HudLoadoutVocab.NOTE_CARRY_FULL if carry_binds else ""
+		carry_short = bool(row.get("carry_short", false))
+	if not carry_binds:
+		return ""
+	return HudLoadoutVocab.NOTE_CARRY_SHORT if carry_short else HudLoadoutVocab.NOTE_CARRY_FULL
 
 func _on_material_units_changed(material_id: String, units: int) -> void:
 	var band := _subject_state()
