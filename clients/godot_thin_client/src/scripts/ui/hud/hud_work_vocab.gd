@@ -553,7 +553,7 @@ const FOOD_CHART_COMPACT_HEIGHT := 42.0
 const PEOPLE_AWAY_FORMAT := " · %d away"
 ## The People head's cohesion clause: how many a band can hold together as one, amber when it holds more.
 const PEOPLE_HOLDS_FORMAT := "· holds %d"
-const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band.\nSacred ground underfoot lets more stay.\nPast that, people drift off to another band."
+const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band.\nSacred site underfoot lets more stay.\nPast that, people drift off to another band."
 
 ## **HANDS WALKING HOME FROM A STOOD-DOWN FAR PARTY** (#706). A far posting that ends hands nothing
 ## over at once: every porter finishes its walk and the hands at the source carry the load home. They

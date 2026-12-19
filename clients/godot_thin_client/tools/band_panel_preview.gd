@@ -538,7 +538,7 @@ const BELIEFS_COMPACT_DRIFT_SOURCE := 9100
 const BELIEFS_COMPACT_DRIFT_AXIS_LABEL := "Open \u2194 Closed"
 const BELIEFS_COMPACT_DRIFT_DELTA := -0.02
 const BELIEFS_COMPACT_VALUES := "Devout 0.4, traditional 0.3."
-const BELIEFS_COMPACT_PULL := "Its sacred ground draws it toward devout, traditional ways."
+const BELIEFS_COMPACT_PULL := "Its sacred site draws it toward devout, traditional ways."
 ## How many of that score's points the band standing on its dead supplies (the SETTLING block's
 ## `From the dead` row). Seeded non-zero so every faction frame measures the block with the mark in.
 const TOPBAR_SEDENTARIZATION_BELIEF_POINTS := 24.0

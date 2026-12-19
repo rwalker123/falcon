@@ -20,7 +20,7 @@
 | Orders | A chief's standing work for the band |
 | Pull to settle | How strongly your people are drawn to stay in one place |
 | Mobility | How well your people have learned the roaming life |
-| Sacred ground | Belief rooted in the land where your people's dead lie |
+| Sacred site | Belief rooted in the land where your people's dead lie |
 | Chief, Elders' council | A band's leader |
 | Tribe, City, Ward, Mayor | Bands joined together, and how they are run |
 | Drifting away | Bands out of touch and aggrieved, at risk of breaking away |
