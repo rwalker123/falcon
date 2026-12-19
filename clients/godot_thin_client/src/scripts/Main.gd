@@ -4349,7 +4349,9 @@ var _fog_sent_state: int = FOG_SERVER_STATE_UNKNOWN
 ## alone and tells the player why, so the key is never a silent no-op.
 func _toggle_fow_overlay() -> void:
     if ClientSettings.fog_of_war_enabled and not ClientSettings.fog_off_allowed:
-        _note_system_event(FOG_OFF_REFUSED_MESSAGE, "", false, HudEventVocab.KIND_SYSTEM)
+        # ALERT, not routine: a routine note sits under the dock's default floor, so the player who
+        # pressed F would see nothing at all — the very silence this notice exists to end.
+        _note_system_event(FOG_OFF_REFUSED_MESSAGE, "", true, HudEventVocab.KIND_SYSTEM)
         return
     ClientSettings.set_fog_of_war_enabled(not ClientSettings.fog_of_war_enabled)
 
