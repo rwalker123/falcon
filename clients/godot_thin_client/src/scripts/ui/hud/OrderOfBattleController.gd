@@ -35,8 +35,6 @@ signal muster_map_changed(model: Dictionary)
 var _muster: MusterController = MusterController.new()
 var _host: Node = null
 var _stage: StageController = null
-## The `CanvasLayer` the full view lives on: `HudLayer.ARMY_VIEW_LAYER_INDEX`.
-var _view_host: Node = null
 var _panel: OrderOfBattlePanel = null
 var _view: OrderOfBattleView = null
 var _units: Array = []
@@ -115,13 +113,12 @@ var _pick_arm: Callable = Callable()
 var _pick_armed: Callable = Callable()
 var _pick_disarm: Callable = Callable()
 
-func setup(host: Node, stage: StageController, view_host: Node = null) -> void:
+func setup(host: Node, stage: StageController) -> void:
 	_muster.changed.connect(_render)
 	_muster.command_requested.connect(_relay)
 	_muster.map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
 	_host = host
 	_stage = stage
-	_view_host = view_host if view_host != null else host
 
 func set_targets_provider(provider: Callable) -> void:
 	_targets_provider = provider
@@ -391,6 +388,9 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	var was_open := is_open()
 	_ensure_view()
 	_view_open = true
+	# A work screen on the stage: opened again it comes forward; the owner's refresh below is the re-render.
+	if not _stage.is_showing(HudStageVocab.ID_ARMY):
+		_stage.show_work(HudStageVocab.ID_ARMY, _view, HudStageVocab.TITLE_ARMY, close)
 	_muster.set_view_open(true)
 	if not was_open:
 		_folds = ArmyReport.default_folds(_units, ArmyReport.leaf_capacity(_chart_width()))
@@ -441,13 +441,21 @@ func open() -> void:
 
 ## The B key: opens the full view, or puts it away when it is already up.
 func toggle() -> void:
-	if is_open():
+	if is_open() and _stage.is_showing(HudStageVocab.ID_ARMY):
 		close()
+	elif is_open():
+		_stage.bring_forward(HudStageVocab.ID_ARMY)
 	else:
 		open_view()
 
-## Esc: puts away what is open INSIDE the view first (a rename in progress, the chooser), and closes the view only when
-## nothing is. `Main.escape_claimant` is the one place Esc is spelled; it reaches this through the HUD.
+## Whether something is open INSIDE the showing view that Esc puts away first (a rename in progress, the chooser, the muster
+## list, a send mode). With none, Esc is the stage's Back like every surface (`Main.escape_claimant`).
+func has_escape_step() -> bool:
+	if not is_open() or not _stage.is_showing(HudStageVocab.ID_ARMY):
+		return false
+	return _renaming or not _chooser.is_empty() or _muster.has_escape_step() or in_send_mode()
+
+## Esc: puts away what is open INSIDE the view (see `has_escape_step`). It never closes the view: that is the stage's Back.
 func escape() -> void:
 	if _renaming:
 		_cancel_rename()
@@ -457,10 +465,13 @@ func escape() -> void:
 		return
 	elif in_send_mode():
 		leave_send()
-	else:
-		close()
 
+## Put the view away. A held surface leaves through the stage, which runs this again as its closer once the history is
+## updated; the work below is the owner's half.
 func close() -> void:
+	if _stage != null and _stage.is_open(HudStageVocab.ID_ARMY):
+		_stage.close(HudStageVocab.ID_ARMY)
+		return
 	_view_open = false
 	_muster.set_view_open(false)
 	_help = {}
@@ -471,7 +482,10 @@ func close() -> void:
 	_reset_detail_state()
 	disarm_pick()
 	if _view != null and is_instance_valid(_view):
+		var slot := _view.get_parent()
 		_view.queue_free()
+		if slot != null and String(slot.name).begins_with(HudStageVocab.SLOT_PREFIX):
+			slot.queue_free()
 	_view = null
 
 ## True while the full view is up.
@@ -563,15 +577,15 @@ func _ensure_view() -> void:
 	_view.muster_new_requested.connect(_muster.begin_new)
 	_view.muster_add_saved.connect(_muster.save_add)
 	_view.muster_add_cancelled.connect(_muster.cancel_add)
-	_view_host.add_child(_view)
-	# The first child of its layer, so anything else added to the same layer stays above it.
-	_view_host.move_child(_view, 0)
+	# Not parented here: `StageController.show_work` adopts it into its slot (`open_view`).
 
 ## The width the chart has at 100% -- the viewport less the view's margins and the detail column -- so the folds a view
 ## opens with can be worked out before the first layout pass.
 func _chart_width() -> float:
 	var viewport := _host.get_viewport() if _host != null else null
 	var width := viewport.get_visible_rect().size.x if viewport != null else 0.0
+	if _stage != null and _stage.region() != null and _stage.region().size.x > 0.0:
+		width = _stage.region().size.x
 	return OrderOfBattleView.card_width_for(width) - HudArmyVocab.DETAIL_COLUMN_WIDTH
 
 # ---- view state, driven by the view's intents -------------------------------------------------------------
@@ -823,7 +837,6 @@ func _render() -> void:
 		_view.chart().request_centre(_centre_request)
 		_centre_request = HudArmyVocab.NO_UNIT
 	# The march's target is a click on the MAP, so the view steps aside while the pick is armed.
-	_view.visible = not (not _chooser.is_empty() and _pick_is_armed()) and not _muster.is_picking()
 	_view.focus_muster_field()
 
 func _turn_now() -> int:

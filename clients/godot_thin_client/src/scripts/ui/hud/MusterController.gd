@@ -250,6 +250,10 @@ func remove(id: int) -> void:
 func set_default(id: int) -> void:
 	command_requested.emit({HudArmyVocab.VERB_KEY: HudMusterVocab.VERB_DEFAULT, HudMusterVocab.PAYLOAD_POINT: id})
 
+## Whether `escape` would do something: a rename, a new name or the open list.
+func has_escape_step() -> bool:
+	return _editing != HudMusterVocab.NO_POINT or not _adding.is_empty() or _manager_open
+
 ## Esc: puts away a rename or a new name first, then the list. False when nothing of the cluster was open.
 func escape() -> bool:
 	if _editing != HudMusterVocab.NO_POINT or not _adding.is_empty():

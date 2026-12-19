@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main` builders: a payload can carry a
 ## perfectly good order and still be formatted into a line the server parses as something else.
 
-const EXPECTED_CHECKPOINTS := 65
+const EXPECTED_CHECKPOINTS := 67
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -321,6 +321,16 @@ func _oob_link_cases(camp: int) -> void:
 	if link != null:
 		link.pressed.emit()
 	h._assert_hud("link: it opens my unit (got %s)" % [opened], opened == [FIGHTING_UNIT])
+	await h._settle()
+	var stage: StageController = h._hud.stage()
+	var battle_surface := HudStageVocab.battle_surface(BattleFx.FIELD_BATTLE_ID)
+	h._assert_hud("link: the order of battle is showing and the battle stays a held tab",
+		stage.is_showing(HudStageVocab.ID_ARMY) and stage.is_open(battle_surface))
+	await h._save("war_oob_from_battle_link")
+	stage.back()
+	await h._settle()
+	h._assert_hud("link: Back returns to the battle", stage.is_showing(battle_surface))
+	h._hud.order_of_battle().close()
 	var settled := BattleFx.unit_attacked(camp)
 	settled[HudBattleVocab.BATTLE_OUTCOME_KEY] = HudBattleVocab.OUTCOME_CAMP_HELD
 	battles.close_battle_panel()
@@ -335,6 +345,7 @@ func _oob_link_cases(camp: int) -> void:
 	if link != null:
 		link.pressed.emit()
 	h._assert_hud("link: it opens the first Squad standing at the camp (got %s)" % [opened], opened == [ArmyFx.HOME])
+	h._hud.order_of_battle().close()
 	var size_before := panel.size
 	var nodes_before := panel.find_children("*", "", true, false).size()
 	panel.restart_replay()

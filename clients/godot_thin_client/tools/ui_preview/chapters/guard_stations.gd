@@ -440,9 +440,9 @@ func _help_mode(oob) -> void:
 	oob.escape()
 	await h._settle()
 	h._assert_hud("help mode: Esc leaves the mode first and the view stays open", oob.is_open() and oob.help().is_empty())
-	oob.escape()
+	h._assert_hud("help mode: with no inner step left Esc is the stage's Back, which closes the view",
+		not oob.has_escape_step() and h._hud.stage().back() and not oob.is_open())
 	await h._settle()
-	h._assert_hud("help mode: a second Esc closes the view", not oob.is_open())
 	oob.open_view(PLATOON_ONE)
 	await h._settle()
 	h._assert_hud("help mode: opened normally after Esc, no send node", _help_nodes(oob.view_node()) == 0)

@@ -575,8 +575,9 @@ const SUMMARY_SECTION_SEPARATION := 10
 
 const VIEW_NAME := "OrderOfBattleView"
 const VIEW_CARD_NAME := "ViewCard"
-const VIEW_SCRIM_ALPHA := 0.55
 const VIEW_MARGIN := 24
+## The gap between the order of battle's card and the edges of its stage room.
+const VIEW_STAGE_MARGIN := 8
 ## The widest the order of battle's card gets, in logical px (a playtest lever). Beyond it the card stays this wide and
 ## centred with the map either side; below it nothing changes. 1600 holds the widest chart a tribe's order of battle draws
 ## (about ten boxes) with room to spare, so it only trims windows wider than 1648 (a 1920 window shows 1600, a 2576 one is no

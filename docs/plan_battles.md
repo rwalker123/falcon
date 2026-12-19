@@ -603,8 +603,8 @@ that, not a different model.
   leader marches and fights, and shows "No leader". **A band's chief leads its band's top unit** once
   the band has a chief. Every other leader comes from fighting (#956, "Where leaders come from"
   below). Clicking the portrait opens the leader; statistics and command effectiveness are #956.
-- **The chart shows the whole tree, and any branch folds.** It lives in a full-screen view of its
-  own (#981), not a panel column: the tree only grows (a nation adds a host beside every guard, and
+- **The chart shows the whole tree, and any branch folds.** It lives in a view of its own (#981),
+  not a panel column: the tree only grows (a nation adds a host beside every guard, and
   the unit ladder runs on up), and a column has no room for it. The view pans and zooms; a folded
   box counts the units it hides. A large tree opens folded so its first look fits the screen.
 
@@ -634,7 +634,8 @@ Settled with Ray over the prototype canvas *Army view redesign (#981)*.
   and the battles to the next size), one row per army (never per Squad, so it grows with tribes and
   cities, not with units), one amber line per army with a problem ("2 Squads short of spears"), and
   the button that opens the full view. Every row and line opens the full view on what it names.
-- **The full view** (B, Esc closes): a top bar with the people, the same figures, a problem stepper
+- **The full view** (B, Esc closes; a work screen on the panel stage, so the map and the docks stay
+  usable around it, #1048): a top bar with the people, the same figures, a problem stepper
   (‹ ⚠ 1 of 5 Squads short ›: each step unfolds the branch, selects the Squad, centres it and opens
   its Equipment), March on… and Recall…; the chart on the left; a fixed detail column on the right,
   beside the tree rather than under it, so nothing the player does in the detail moves the tree.

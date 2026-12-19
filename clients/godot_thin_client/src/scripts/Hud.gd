@@ -599,14 +599,8 @@ var _right_column_bottom_clearance: float = 0.0
 ## it; a centred dialog drawn OVER it would take the clicks meant for that card and leave a modal sheet
 ## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
 ## dismissal — exactly the trade already accepted for the Band/City panel itself.
-## **THE ORDER OF BATTLE'S FULL VIEW** is a full-screen surface over the map and the docks (a modal with a dim
-## scrim), so it draws above the event bar.
-const ARMY_VIEW_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
-## The node the const names, created in `_ready` and handed to `OrderOfBattleController.setup`.
-const ARMY_VIEW_LAYER_NAME := &"ArmyViewLayer"
-var _army_view_layer: CanvasLayer = null
-
-const WORK_INSPECTOR_LAYER_INDEX := ARMY_VIEW_LAYER_INDEX + 1
+## (The order of battle has no layer of its own: it is a work screen on the panel stage.)
+const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
 const WORK_INSPECTOR_LAYER_NAME := &"WorkInspectorLayer"
 var _work_inspector_layer: CanvasLayer = null
@@ -699,10 +693,6 @@ func _ready() -> void:
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
     # re-parent a sheet onto the HUD — the exact bug these layers exist to close, and one that shows
     # only when a bar is docked.
-    _army_view_layer = CanvasLayer.new()
-    _army_view_layer.name = ARMY_VIEW_LAYER_NAME
-    _army_view_layer.layer = ARMY_VIEW_LAYER_INDEX
-    add_child(_army_view_layer)
     _work_inspector_layer = CanvasLayer.new()
     _work_inspector_layer.name = WORK_INSPECTOR_LAYER_NAME
     _work_inspector_layer.layer = WORK_INSPECTOR_LAYER_INDEX
@@ -971,7 +961,7 @@ func _ready() -> void:
         _aftermath_rows = rows
         _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
     _order_of_battle = OrderOfBattleController.new()
-    _order_of_battle.setup(self, _stage, _army_view_layer)
+    _order_of_battle.setup(self, _stage)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
     # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
@@ -1766,6 +1756,11 @@ func is_order_of_battle_open() -> bool:
 ## …and put it away. ESC's handler for `ESC_ORDER_OF_BATTLE`.
 func close_order_of_battle() -> void:
     _order_of_battle.escape()
+
+## Whether Esc has an inner step to take inside the showing order of battle (a rename, a chooser, the muster list, a send
+## mode); with none, Esc is the stage's Back.
+func order_of_battle_has_escape_step() -> bool:
+    return _order_of_battle != null and _order_of_battle.has_escape_step()
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:

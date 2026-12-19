@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 98
+const EXPECTED_CHECKPOINTS := 109
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -32,6 +32,7 @@ func run(harness) -> void:
 	await _nation(oob)
 	await _at_home_names_the_band(oob)
 	await _unit_header(oob)
+	await _on_the_stage(oob)
 	await _width_cap(oob)
 	_assert_command_lines()
 	oob.close()
@@ -484,8 +485,9 @@ func _assert_icon_layout(view: OrderOfBattleView) -> void:
 			return false
 		var a := first.get_global_rect()
 		var b := second.get_global_rect()
+		# Inside the column across; the stage room is shorter than the screen, so a half may sit below the scroll's fold.
 		return is_equal_approx(a.position.y, b.position.y) and a.size.y > 0.0 \
-			and columns.encloses(a) and columns.encloses(b)
+			and a.position.x >= columns.position.x and b.end.x <= columns.end.x
 	h._assert_hud("oob switch: Strike hard and Wear them down share one row, both inside the detail column",
 		pair_ok.call("Front_strike_hard", "Front_wear_down"))
 	h._assert_hud("oob switch: Pursue and Let them go share one row, both inside the detail column",
@@ -522,6 +524,70 @@ func _chip_texts(root: Node, kind: String) -> Array:
 		out.append(((chip as Node).find_child("Text", true, false) as Label).text)
 	return out
 
+## **THE ORDER OF BATTLE IS A STAGE WORK SCREEN**: a held entry with a strip tab, taking no click outside its card, toggled
+## by B, and Esc is its inner steps first and then the stage's Back.
+func _on_the_stage(oob) -> void:
+	var stage: StageController = h._hud.stage()
+	h._hud.update_army(ArmyFx.two_level())
+	oob.close()
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("stage: the order of battle is a held stage entry and the showing one",
+		stage.is_open(HudStageVocab.ID_ARMY) and stage.is_showing(HudStageVocab.ID_ARMY))
+	var tab := stage.strip().find_child("StageTab_%s" % HudStageVocab.ID_ARMY, true, false)
+	h._assert_hud("stage: the strip carries its tab", tab != null)
+	var card := view.card().get_global_rect()
+	var room: Rect2 = stage.region().get_global_rect()
+	h._assert_hud("stage: its card lies inside the stage region", room.grow(0.5).encloses(card))
+	var catchers: Array = []
+	for node in view.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP and control.is_visible_in_tree() \
+				and not card.grow(0.5).encloses(control.get_global_rect()):
+			catchers.append(control.name)
+	h._assert_hud("stage: no input-catching control lies outside the card, so the map, docks and orb stay live (%s)"
+		% [catchers], catchers.is_empty() and view.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and view.find_child("Scrim", true, false) == null)
+	var outside := room.position + Vector2(HudArmyVocab.VIEW_STAGE_MARGIN * 0.5, HudArmyVocab.VIEW_STAGE_MARGIN * 0.5)
+	var covered := false
+	for node in view.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP and control.get_global_rect().has_point(outside):
+			covered = true
+	h._assert_hud("stage: a point in the room's margin beside the card is covered by no control of it", not covered)
+	await h._save("oob_on_stage")
+	# B: open -> close; held but not showing -> brought forward.
+	oob.toggle()
+	await h._settle()
+	h._assert_hud("stage: B on a showing view closes it", not oob.is_open() and not stage.is_open(HudStageVocab.ID_ARMY))
+	oob.toggle()
+	await h._settle()
+	h._assert_hud("stage: B on a closed view opens it", oob.is_open() and stage.is_showing(HudStageVocab.ID_ARMY))
+	var probe := Control.new()
+	stage.show_work("probe", probe, "Probe", func() -> void: pass)
+	await h._settle()
+	var behind: bool = not stage.is_showing(HudStageVocab.ID_ARMY) and oob.is_open()
+	oob.toggle()
+	h._assert_hud("stage: B on a held view that is not showing brings it forward",
+		behind and stage.is_showing(HudStageVocab.ID_ARMY))
+	stage.close("probe")
+	probe.queue_free()
+	# Esc: an inner step first, then the stage's Back.
+	oob.open_view(ArmyFx.HOME)
+	oob._start_rename()
+	await h._settle()
+	h._assert_hud("stage: a rename in progress is Esc's first step",
+		oob.has_escape_step() and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true,
+			oob.has_escape_step()) == MAIN_SCRIPT.ESC_ORDER_OF_BATTLE)
+	oob.escape()
+	await h._settle()
+	h._assert_hud("stage: with the step done Esc is the stage's Back, and Back closes the view",
+		not oob.has_escape_step() and MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true,
+			oob.has_escape_step()) == MAIN_SCRIPT.ESC_STAGE_BACK and stage.back() and not oob.is_open())
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+
 ## The view's width cap (`HudArmyVocab.VIEW_MAX_WIDTH`): at a viewport wider than it the card is exactly the cap and
 ## centred; at a narrower one it fills as before. The viewport is imitated by sizing the full-rect view.
 func _width_cap(oob) -> void:
@@ -529,21 +595,21 @@ func _width_cap(oob) -> void:
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
 	var cap := HudArmyVocab.VIEW_MAX_WIDTH
-	var margin := float(HudArmyVocab.VIEW_MARGIN)
+	var margin := float(HudArmyVocab.VIEW_STAGE_MARGIN)
 	var narrow := cap - 4.0 * margin
 	var height := view.size.y
-	view.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var origin := view.global_position
 	view.size = Vector2(narrow, height)
 	await h._settle()
 	h._assert_hud("view width: at a viewport under the cap (%d) the card fills as before" % int(narrow),
-		is_equal_approx(view.card().size.x, narrow - 2.0 * margin) and is_equal_approx(view.card().global_position.x, margin))
+		is_equal_approx(view.card().size.x, narrow - 2.0 * margin) and is_equal_approx(view.card().global_position.x, origin.x + margin))
 	var wide := cap * 1.6
 	view.size = Vector2(wide, height)
 	await h._settle()
 	h._assert_hud("view width: wider than the cap the card is exactly the cap (%d)" % int(view.card().size.x),
 		is_equal_approx(view.card().size.x, cap))
 	h._assert_hud("view width: and centred, the map showing either side",
-		is_equal_approx(view.card().global_position.x, (wide - cap) * 0.5))
+		is_equal_approx(view.card().global_position.x, origin.x + (wide - cap) * 0.5))
 	var top := view.top_bar()
 	var detail := view.detail()
 	h._assert_hud("view width: the top bar, chart and detail column sit inside the card",
@@ -551,6 +617,6 @@ func _width_cap(oob) -> void:
 		and detail.get_global_rect().end.x <= view.card().get_global_rect().end.x + 1.0
 		and view.chart().get_global_rect().position.x >= view.card().get_global_rect().position.x - 1.0)
 	await h._save("oob_wide_viewport")
-	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h._hud.stage().refit_room()
 	await h._settle()
 	oob.close()
