@@ -1237,6 +1237,7 @@ mod tests {
             discovery_progress: Vec::new(),
             visibility_raster: ScalarRasterState::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
         }
     }
 
@@ -1339,6 +1340,7 @@ mod tests {
             discovery_progress: Vec::new(),
             visibility_raster: ScalarRasterState::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
         }
     }
 
@@ -1436,6 +1438,7 @@ mod tests {
             discovery_progress: Vec::new(),
             visibility_raster: ScalarRasterState::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
         }
     }
 

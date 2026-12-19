@@ -40,7 +40,7 @@ In the land's details, a row you can put people to work on (Foraging, Wood, Ston
 
 Every tile is **unexplored**, **discovered** (you remember what was there), or **visible** right now. Your bands, scouts, parties and the places you work let you see.
 
-Fog can be turned off with **F** or in **Options**, but only when you are alone in the world. With other peoples present, fog stays on.
+Fog can be turned off with **F** or in **Options**, but only when you are alone in the world. With other peoples present, fog stays on: pressing **F** says so, and the Options switch is locked on. If you turned fog off before they arrived, it goes off again once you are alone.
 
 ## Overlays
 

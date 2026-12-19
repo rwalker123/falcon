@@ -5019,6 +5019,7 @@
     }
   ],
   "fog_enabled": true,
+  "fog_off_allowed": false,
   "food_modules": [
     {
       "kind": "food_modules[0].kind",

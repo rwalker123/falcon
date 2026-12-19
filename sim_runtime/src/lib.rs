@@ -427,6 +427,7 @@ pub mod knowledge {
                 // The placeholder world the client shows before the first capture: fog ON, matching
                 // the schema default, so an empty world never reads as "fog disabled".
                 fog_enabled: true,
+                fog_off_allowed: true,
                 elevation_overlay: crate::ElevationOverlayState::default(),
                 climate_bands: crate::ClimateBandsState::default(),
                 temperature_survivability: crate::TemperatureSurvivabilityState::default(),
