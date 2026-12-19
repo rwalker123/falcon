@@ -73,7 +73,7 @@ The schema in `sim_schema/schemas/snapshot.fbs` is the authoritative contract be
 
 ## 7. Testing
 
-- Tests run via `cargo test --workspace --locked` (CI). Unit tests live in `#[cfg(test)]` modules beside source or under a crate's `tests/`; cross-crate flows live in `integration_tests`.
+- CI runs the tests with `cargo nextest run --workspace --locked --profile ci` plus `cargo test --workspace --locked --doc`; locally `cargo test --workspace --locked` runs the same tests. Unit tests live in `#[cfg(test)]` modules beside source or under a crate's `tests/`; cross-crate flows live in `integration_tests`.
 - Benchmarks live under `core_sim/benchmarks` (`cargo bench -p core_sim`). Don't regress a benchmarked hot path without noting it.
 - Behavior changes to simulation systems, worldgen, or snapshot shapes must come with test coverage or updated fixtures in the same PR. Flag simulation logic changes with no accompanying test.
 - Determinism/regression: worldgen and turn-resolution changes should be validated against seeded expectations.

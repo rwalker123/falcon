@@ -73,8 +73,19 @@ jobs:
       uses: dtolnay/rust-toolchain@stable
       with:
         components: rustfmt, clippy
+    # ⛔ THE SHARED KEY IS WHAT LETS A PR START WARM. A PR run may restore caches saved on
+    # `main`, but only under the same key — and rust-cache's default key is the job id. No run on
+    # `main` is a `pr-build`, so with the default every PR found "No cache found" and compiled all
+    # ~500 dependencies from scratch. `stable` is push-build's key: main saves it after every
+    # merge, and the PR reads it. A PR does not save (`save-if`): its cache would be readable only
+    # by itself and would count against the repo's cache quota, evicting main's.
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: stable
+        save-if: false
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@nextest
     - name: Generate FlatBuffers bindings
       run: cargo build --locked --package shadow_scale_flatbuffers
     - name: Format generated bindings
@@ -102,8 +113,15 @@ jobs:
       run: df -h
     - name: Build
       run: cargo build --workspace --all-targets --locked --verbose --jobs 2
+    # ⛔ TESTS RUN UNDER NEXTEST, NOT `cargo test`. `cargo test` runs the ~270 test binaries ONE
+    # AT A TIME, so a binary holding a single long scenario test (`city` takes over two minutes)
+    # leaves every other core idle while it runs; the step took 15-21 minutes. nextest runs tests
+    # from all binaries side by side, each in its own process. It does not run doc-tests, so they
+    # get their own step. The profile it runs is `.config/nextest.toml` → `ci`.
     - name: Run tests
-      run: cargo test --workspace --locked --verbose
+      run: cargo nextest run --workspace --locked --profile ci
+    - name: Run doc-tests
+      run: cargo test --workspace --locked --doc
 
   # The AI bench ratchet. `sim_ai/bench/baselines.json` is read by `--check` and by nothing else,
   # so until this job existed a PR that moved the bench merged without rewriting it and the next
@@ -186,6 +204,8 @@ jobs:
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: stable
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@nextest
     - name: Generate FlatBuffers bindings
       run: cargo build --locked --package shadow_scale_flatbuffers
     - name: Format generated bindings
@@ -209,5 +229,8 @@ jobs:
       run: df -h
     - name: Build
       run: cargo build --workspace --all-targets --locked --verbose
+    # Same as pr-build: nextest for the tests, a separate step for doc-tests.
     - name: Run tests
-      run: cargo test --workspace --locked --verbose
+      run: cargo nextest run --workspace --locked --profile ci
+    - name: Run doc-tests
+      run: cargo test --workspace --locked --doc

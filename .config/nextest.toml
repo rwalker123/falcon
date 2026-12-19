@@ -1,0 +1,10 @@
+# cargo-nextest profiles. CI runs `cargo nextest run --profile ci` (.github/workflows/rust.yml);
+# a bare `cargo nextest run` locally uses `default`.
+
+[profile.ci]
+# Run every test and report every failure, as `cargo test` did for the failures inside one
+# binary. Stopping at the first one would hide the rest until the next push.
+fail-fast = false
+# Print a failing test's output where it fails and again in the summary at the end, so the
+# failure is readable without scrolling back through ~3,000 passing lines.
+failure-output = "immediate-final"
