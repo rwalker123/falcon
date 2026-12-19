@@ -45,12 +45,12 @@ pub fn levy_plan(
     Some(LevyPlan {
         share: tribe.levy.share(config),
         factor: tribe_orders_carried_out_for_member(config, &reach, member_has_own_leader),
-        road_tiles: tribe_road_tiles(tribe, ladder),
+        builds: tribe_levied_builds(tribe, ladder),
     })
 }
 
 /// **THE TILES OF A TRIBE'S ROAD WORKS** (derived from `Tribe::works`, nothing extra saved). The one
-/// reading under both the staffing plan ([`LevyPlan::road_tiles`]) and the capture's craft
+/// reading under both the staffing plan ([`LevyPlan::builds`]) and the capture's craft
 /// suggestions ([`band_levied_road_tiles`]).
 pub fn tribe_road_tiles(tribe: &Tribe, ladder: &LadderConfig) -> Vec<UVec2> {
     tribe
@@ -75,10 +75,115 @@ pub fn band_levied_road_tiles(
         .unwrap_or_default()
 }
 
-/// **WHETHER A DECLARED BUILD IS THE TRIBE'S ROAD BUILD** - the one test [`LevyPlan::levies_road_build`]
-/// and the craft suggestions' `for_tribe` marking both ask.
+/// **WHETHER A DECLARED BUILD IS THE TRIBE'S ROAD BUILD** - the road half of [`build_is_levied`].
 pub fn road_build_is_levied(road_tiles: &[UVec2], source: &BuildSource) -> bool {
     matches!(source, BuildSource::Road(tile) if road_tiles.contains(tile))
+}
+
+/// **A TRIBE TILE WORK AS THE STAFFING READS IT**: its site and the rungs a `Climb` may name for the
+/// build to be the tribe's own - the work's `target_rung` and every rung below it on the branch. A
+/// work with no `target_rung` has none, so no build on its tile is the tribe's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeviedTileWork {
+    pub tile: UVec2,
+    pub branch: BranchId,
+    pub levied_rungs: Vec<RungId>,
+}
+
+/// **EVERY BUILD A BAND'S TRIBE LEVIES IT FOR**, precomputed once per band (derived from
+/// `Tribe::works`, nothing extra saved): the road tiles and the tile works' levied rungs. The one
+/// value the staffing plan ([`LevyPlan::builds`]) and the capture's craft suggestions share.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeviedBuilds {
+    pub road_tiles: Vec<UVec2>,
+    pub tile_works: Vec<LeviedTileWork>,
+}
+
+/// The non-road works of a tribe, each with the rungs its tribe levies a build for.
+pub fn tribe_levied_builds(tribe: &Tribe, ladder: &LadderConfig) -> LeviedBuilds {
+    let tile_works = tribe
+        .works
+        .iter()
+        .filter(|work| !is_road_branch(ladder, work.branch))
+        .map(|work| {
+            let levied_rungs = work
+                .target_rung
+                .into_iter()
+                .flat_map(|target| {
+                    ladder
+                        .rungs_of(work.branch)
+                        .into_iter()
+                        .map(|def| def.rung_id())
+                        .filter(move |&rung| ladder.at_or_above(target, rung))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            LeviedTileWork {
+                tile: work.tile,
+                branch: work.branch,
+                levied_rungs,
+            }
+        })
+        .collect();
+    LeviedBuilds {
+        road_tiles: tribe_road_tiles(tribe, ladder),
+        tile_works,
+    }
+}
+
+/// **THE BUILDS WHOSE BAND'S TRIBE LEVIES THEM**: empty for a band in no tribe.
+pub fn band_levied_builds(
+    registry: &TribeRegistry,
+    ladder: &LadderConfig,
+    band: BandId,
+) -> LeviedBuilds {
+    registry
+        .tribe_of(band)
+        .map(|tribe| tribe_levied_builds(tribe, ladder))
+        .unwrap_or_default()
+}
+
+/// **WHETHER A DECLARED TILE BUILD IS THE TRIBE'S** - the one test every reader of "is this build the
+/// tribe's levy build" asks. A build on a levy row's source (`for_tribe`) is the tribe's; a **tile**
+/// build must also be a `Climb` to a rung at or below its tribe work's `target_rung`; any other build on the tile (a
+/// climb above the target, any build on a work with no target) is the band's own, crewed from the
+/// band's own hands.
+pub fn tile_build_is_levied(
+    works: &[LeviedTileWork],
+    allocation: &LaborAllocation,
+    source: &BuildSource,
+) -> bool {
+    let on_levy_row = allocation
+        .assignments
+        .iter()
+        .any(|row| row.for_tribe.is_some() && source.names(&row.target));
+    // The tribe pass puts a levy row only on a tile work's tile; a build on any other kind of source
+    // a levy row names stays the levy's, as it was.
+    let BuildSource::Tile { tile, branch } = source else {
+        return on_levy_row;
+    };
+    on_levy_row
+        && allocation
+            .build_declaration(source)
+            .is_some_and(|entry| match entry.declared {
+                BuildJob::Climb(rung) => works.iter().any(|work| {
+                    work.tile == *tile
+                        && work.branch == *branch
+                        && work.levied_rungs.contains(&rung)
+                }),
+                _ => false,
+            })
+}
+
+/// **WHETHER A DECLARED BUILD IS THE TRIBE'S LEVY BUILD** - a levied road, or a tile build per
+/// [`tile_build_is_levied`]. Every site that deals, trims, ranks or counts builds as the tribe's asks this.
+pub fn build_is_levied(
+    builds: &LeviedBuilds,
+    allocation: &LaborAllocation,
+    source: &BuildSource,
+) -> bool {
+    road_build_is_levied(&builds.road_tiles, source)
+        || tile_build_is_levied(&builds.tile_works, allocation, source)
 }
 
 /// Whether a branch is a road branch: its works are one road tile each, built by the carrier band
@@ -199,7 +304,12 @@ fn levy_row_of(
 /// **can progress** (open to builders: no refusing gate, no materials stall) and holds fewer than
 /// its cap, **including at no builder at all** (a budget spent before it was dealt one); a build
 /// that cannot progress is never short, so a gated build does not chain the work across the tribe.
-fn shortfall_of(world: &World, member: Entity, work: &TribeWork) -> u32 {
+fn shortfall_of(
+    world: &World,
+    member: Entity,
+    work: &TribeWork,
+    levied_works: &[LeviedTileWork],
+) -> u32 {
     let Some(allocation) = world.get::<LaborAllocation>(member) else {
         return 0;
     };
@@ -211,15 +321,21 @@ fn shortfall_of(world: &World, member: Entity, work: &TribeWork) -> u32 {
         tile: work.tile,
         branch: work.branch,
     };
-    let build_short = allocation.build_crew(&source).map_or(0, |crew| {
-        let open = crew.total() < crew.cap
-            && crate::staffing::band_build_can_progress(world, member, &source);
-        if open {
-            crew.cap - crew.total()
-        } else {
-            0
-        }
-    });
+    // Only the tribe's own build can leave the row short: a band's own climb on the tile is crewed
+    // from the band's hands, and a levy row handed on for it would have nothing to build.
+    let build_short = if tile_build_is_levied(levied_works, allocation, &source) {
+        allocation.build_crew(&source).map_or(0, |crew| {
+            let open = crew.total() < crew.cap
+                && crate::staffing::band_build_can_progress(world, member, &source);
+            if open {
+                crew.cap - crew.total()
+            } else {
+                0
+            }
+        })
+    } else {
+        0
+    };
     row_short.max(build_short)
 }
 
@@ -242,6 +358,7 @@ pub fn apply_tribe_pass(world: &mut World, id: TribeId) {
     );
     let wrap_width = scene.grid.0;
     release_departed_keepers(world, &tribe, &scene.ladder);
+    let levied = tribe_levied_builds(&tribe, &scene.ladder);
     let mut road_carriers: Vec<(usize, BandId)> = Vec::new();
     // Which members carry which work, and with what Max.
     let mut desired: BTreeMap<BandId, Vec<(usize, Option<u32>)>> = BTreeMap::new();
@@ -294,7 +411,7 @@ pub fn apply_tribe_pass(world: &mut World, id: TribeId) {
             });
             desired.entry(member.band).or_default().push((w, max));
             // Is this carrier short of the work's want? Its shortfall is the next one's Max.
-            let short = shortfall_of(world, member.entity, work);
+            let short = shortfall_of(world, member.entity, work, &levied.tile_works);
             if short == 0 {
                 break;
             }
@@ -401,7 +518,7 @@ fn release_departed_keepers(world: &mut World, tribe: &crate::tribe::Tribe, ladd
 /// **THE TRIBE'S ROAD BUILDS**: each road work's carrier declares the build exactly as its own
 /// `grade` / `pave` would (the same gate, the keeper named with the remoteness quote), and every
 /// other member drops a declaration it holds on a tile of the tribe's road works. The builders are
-/// dealt in the levy step (`LevyPlan::road_tiles`); the keeping is the keeper's Roadwork pool.
+/// dealt in the levy step (`LevyPlan::builds`); the keeping is the keeper's Roadwork pool.
 fn apply_road_works(
     world: &mut World,
     scene: &PassScene,
@@ -561,9 +678,21 @@ fn apply_to_member(
             Some(rung) if !held_at_or_above => {
                 allocation.declare_build(source, BuildJob::Climb(rung));
             }
-            _ => {
-                allocation.stop_build(&source);
+            Some(rung) => {
+                // The work is done: stop only the tribe's own build. A member's climb above the
+                // work's target (a chief's granary over the tribe's pit) is the band's, and stays.
+                let tribes_own = allocation.build_declaration(&source).is_some_and(|entry| {
+                    match entry.declared {
+                        BuildJob::Climb(declared) => scene.ladder.at_or_above(rung, declared),
+                        _ => false,
+                    }
+                });
+                if tribes_own {
+                    allocation.stop_build(&source);
+                }
             }
+            // A work with no target declares nothing, so any build on its tile is the band's own.
+            None => {}
         }
     }
 }
@@ -836,6 +965,7 @@ pub fn refresh_levy_workers(world: &mut World, id: TribeId) {
     };
     let members = resident_members(world, &tribe.members);
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
+    let levied = tribe_levied_builds(&tribe, &ladder);
     let mut carriers = tribe.carriers.clone();
     for (w, chain) in carriers.iter_mut().enumerate() {
         let Some(work) = tribe.works.get(w) else {
@@ -853,17 +983,23 @@ pub fn refresh_levy_workers(world: &mut World, id: TribeId) {
                 (Some(source), Some(allocation)) => {
                     allocation.build_crew(source).map_or(0, |crew| crew.total())
                 }
-                // A tile work's heads are its levy row's plus the builders on the build the carrier
-                // declared for it (a work with no rung declares none).
+                // A tile work's heads are its levy row's plus the builders on the tribe's own build
+                // there (a band's own climb above the target is the band's crew, not the work's).
                 (None, Some(allocation)) => {
                     let row = levy_row_of(allocation, work.tile, work.branch)
                         .map_or(0, |row| row.workers);
-                    let builders = allocation
-                        .build_crew(&BuildSource::Tile {
-                            tile: work.tile,
-                            branch: work.branch,
-                        })
-                        .map_or(0, |crew| crew.total());
+                    let source = BuildSource::Tile {
+                        tile: work.tile,
+                        branch: work.branch,
+                    };
+                    let builders = if tile_build_is_levied(&levied.tile_works, allocation, &source)
+                    {
+                        allocation
+                            .build_crew(&source)
+                            .map_or(0, |crew| crew.total())
+                    } else {
+                        0
+                    };
                     row + builders
                 }
                 (_, None) => 0,

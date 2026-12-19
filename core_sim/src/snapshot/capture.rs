@@ -3739,15 +3739,11 @@ pub fn capture_snapshot(
                     } else {
                         (None, None)
                     };
-                    // The road tiles this band's tribe levies it for (the staffing plan's own reading).
-                    let levied_roads = band_id
+                    // The builds this band's tribe levies it for (the staffing plan's own reading).
+                    let levied = band_id
                         .zip(tribes.as_deref())
                         .map(|(band, registry)| {
-                            crate::tribe_levy::band_levied_road_tiles(
-                                registry,
-                                &ladder_config,
-                                *band,
-                            )
+                            crate::tribe_levy::band_levied_builds(registry, &ladder_config, *band)
                         })
                         .unwrap_or_default();
                     // Reach: only an own band row (a party carries its home band's id and
@@ -3889,7 +3885,7 @@ pub fn capture_snapshot(
                         tribe_membership,
                         city,
                         city_join,
-                        levied_roads,
+                        levied,
                         settlement_stage: band_id
                             .zip(settlement_stages.as_deref())
                             .and_then(|(band, stages)| stages.of_band(*band)),

@@ -512,7 +512,7 @@ fn need_row_assessment(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hunt_turn_lines(
     allocation: &LaborAllocation,
-    levied_roads: &[UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     idle: u32,
     is_local: &dyn Fn(&LaborTarget) -> bool,
     bench: Option<crate::components::MusterBench>,
@@ -545,7 +545,7 @@ pub(crate) fn hunt_turn_lines(
     });
     Some(crate::craft_suggestions::band_tool_shortfall_lines(
         &pass.allocation,
-        levied_roads,
+        levied,
         take_rows,
         equipment,
     ))
@@ -1593,9 +1593,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) city: Option<CityMembership>,
     /// The band's join clock toward a city; `None` with no clock.
     pub(crate) city_join: Option<CityJoinReading>,
-    /// **The road tiles whose builds are this band's tribe levy** (`tribe_levy::band_levied_road_tiles`),
+    /// **The builds this band's tribe levy** (`tribe_levy::band_levied_builds`),
     /// so a levy road build's tools read for the tribe in the craft suggestions.
-    pub(crate) levied_roads: Vec<UVec2>,
+    pub(crate) levied: crate::tribe_levy::LeviedBuilds,
     /// The band's own settlement stage as `advance_settlements` resolved it (an index into the
     /// stage config); `None` before any turn has resolved it, which publishes the stage its people
     /// alone reach.
@@ -2232,7 +2232,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         tribe_membership,
         city,
         city_join,
-        levied_roads,
+        levied,
         settlement_stage,
         settlement_progress,
         reach,
@@ -3254,7 +3254,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let hunt_turn_lines = match (expedition, allocation) {
         (None, Some(alloc)) => hunt_turn_lines(
             alloc,
-            &levied_roads,
+            &levied,
             idle_workers,
             &donor_is_local,
             donor_bench.clone(),
@@ -3277,7 +3277,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 });
             let mut suggestions = crate::craft_suggestions::band_suggestions(
                 alloc,
-                &levied_roads,
+                &levied,
                 take_rows,
                 hunt_turn_lines.as_deref(),
                 bench,
@@ -3364,7 +3364,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     });
                 let lines = crate::craft_suggestions::band_tool_shortfall_lines(
                     alloc,
-                    &levied_roads,
+                    &levied,
                     tribe_rows,
                     craft_inputs.equipment,
                 );
@@ -3413,7 +3413,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 });
             let lines = crate::craft_suggestions::band_tool_shortfall_lines(
                 alloc,
-                &levied_roads,
+                &levied,
                 take_rows,
                 craft_inputs.equipment,
             );
@@ -4673,7 +4673,7 @@ mod tests {
             tribe_membership: None,
             city: None,
             city_join: None,
-            levied_roads: Vec::new(),
+            levied: crate::tribe_levy::LeviedBuilds::default(),
             settlement_stage: None,
             settlement_progress: Default::default(),
             reach: ReachReadout::default(),

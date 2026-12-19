@@ -1571,7 +1571,7 @@ mod tests {
             tribe_membership: None,
             city: None,
             city_join: None,
-            levied_roads: Vec::new(),
+            levied: crate::tribe_levy::LeviedBuilds::default(),
             settlement_stage: None,
             settlement_progress: Default::default(),
             reach: Default::default(),
