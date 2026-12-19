@@ -913,7 +913,7 @@ func _deposit_words(working: Dictionary) -> String:
 
 ## **THE TILE-SOURCED BRANCHES' ROWS** (belief's monument, food stores' pit, ...). Nothing names a branch:
 ## each offered branch (`DrawerComposeController.tile_branch_models`) is stated by the row the catalog
-## says (`HudTileVocab.readout_row_key`) -- the `Sacred ground` row where the branch's site term is
+## says (`HudTileVocab.readout_row_key`) -- the `Sacred site` row where the branch's site term is
 ## belief, else a row keyed by the branch's display name and valued by the rung the tile stands at. The
 ## crew rides `Context.door_crews` and is drawn as the workers mark plus its count. The row is the door to the crew sheet where the branch can be worked
 ## here; where the site term refuses it stays a readout and the refusal is its hover.
@@ -1440,10 +1440,10 @@ func _tile_terrain_lines(tile_info: Dictionary,
     return _regroup_land_lines(lines, ctx, segs, food_door)
 
 ## ⛔ **THE LAND CARD'S ROW ORDER: THE DOORS FIRST, THEN THE LAND'S FACTS.** Every row that opens a sheet (a deposit,
-## a road, a tile branch such as the food store or a sacred ground the belief branch offers, Foraging with its plants
+## a road, a tile branch such as the food store or a sacred site the belief branch offers, Foraging with its plants
 ## and rungs) is one block, so the rows that carry a work pill are contiguous; Grazing sits directly under it (the two
 ## food webs stay adjacent); a thin dashed rule (`BREAKDOWN_DIVIDER_LINE`) closes the block; the facts follow (Height,
-## river sides, a sacred ground that is only a readout, the crop, the lesson, every other readout). A row that is not a
+## river sides, a sacred site that is only a readout, the crop, the lesson, every other readout). A row that is not a
 ## door this render is a fact, except that a Foraging row with no door keeps its place above Grazing.
 ##
 ## The producer emits in its own order and tags each run it knows is a door (`segs`); this is the last step of the

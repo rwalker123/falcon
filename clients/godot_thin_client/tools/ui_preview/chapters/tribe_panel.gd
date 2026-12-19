@@ -730,7 +730,7 @@ func run(harness) -> void:
 	tb.h = h
 	h._hud.update_ladder_rungs(tb._catalog())
 	h._hud.update_ladder_branches([
-		{"branch": TileBranches.BELIEF_BRANCH, "area": "lore", "source_kind": "tile", "label": "Belief"},
+		{"branch": TileBranches.BELIEF_BRANCH, "area": "lore", "source_kind": "tile", "label": "Sacred site"},
 		{"branch": TileBranches.STORES_BRANCH, "area": "food", "source_kind": "tile", "label": "Food stores"},
 		{"branch": "route", "area": "food", "source_kind": "road", "label": "Road"},
 	])

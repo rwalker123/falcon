@@ -5810,7 +5810,7 @@ priority list. A staffed row's `workers` is the SIM's answer, so the Work tab dr
 - **THE STORE ROWS (drying rack, storage pit) NAME WHAT IS BUILT AND SAY ITS STATE.** The title is the
   rung's catalog name (`Drying rack`; `Storage pit · in camp` on the band's own tile, else the tile row's
   place wording after the `·`) and the subline is one of `not built` / `building` / `building, N%` /
-  `<class> keeps N turns` / `built` (`HudStorageVocab.state_line`). **Which branches are stores is read off
+  `<class> keeps N turns` / `built` (`HudStorageVocab.state_line`). A TILE store row reads the tile's own improvement row (`HudStorageVocab.tile_store_row`): a running build names its `build_destination_rung` and is `building`; with none running, a held rung above the branch root (`HudRouteVocab.branch_root_key`) names itself and is `built`; else the band's next store rung, `not built`. A held pit with a granary still unheld therefore reads `Storage pit`, not `Granary`. **Which branches are stores is read off
   the wire, not a client map**: a branch is a store when the cohort's `storage_saves` (unheld rungs) or
   `held_stores` (held rungs, `{rung, keeping, shelf_life_turns}`) names a `<branch>:<key>` rung for it
   (`rung_id_of`). The rack's state: a `held_stores` row = held, a `storage_saves` entry = `declared` ?

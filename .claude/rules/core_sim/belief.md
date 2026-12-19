@@ -466,7 +466,7 @@ is in `campaign.md` §Sedentarization.
   `beliefFromGatherings` and `beliefFromMonument` (the three stocks; their sum is `belief`), and
   `beliefWeight` — `CultureConfig::sacred_weight(belief)`: the band's own saturating `anchor_weight`
   when the tile's belief reaches `culture.min_anchor_belief`, else `0`. It is the client's gate for
-  "is this sacred ground" and its strength-bar value, so the client restates neither the formula nor
+  "is this sacred site" and its strength-bar value, so the client restates neither the formula nor
   the adoption line. It is derived at capture from live config and is not checkpointed. All four are
   in `same_published_state` at hundredths and are not fog-gated.
 - **`SimState::belief`** carries the registry whole (per-source); a restore inserts it back. It is

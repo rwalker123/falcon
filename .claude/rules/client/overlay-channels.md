@@ -658,7 +658,7 @@ The registry owns the channel's three player-facing strings (`OverlayChannels.TE
 `_LABEL` / `_DESCRIPTION`) and `MapView` reads them back, so the picker's list and the channel the
 renderer stamps into its own table cannot become two names for one thing.
 
-### The sacred ground channel (#703)
+### The sacred site channel (#703)
 
 Client-derived exactly like temperature: one `OverlayChannels.CHANNELS` row (`SACRED_GROUND_KEY` /
 `_LABEL` / `_DESCRIPTION`), one `DEFERRED_OVERLAY_BUILDERS` entry (`_build_sacred_ground_channel`), gated on
@@ -1035,7 +1035,7 @@ the floor-alone reading asserted as the premise.
 
 ---
 
-## SACRED GROUND on the map — anchor marks and reach outline (issue #699)
+## SACRED SITE on the map — anchor marks and reach outline (issue #699)
 
 `BandOverlayRenderer._draw_band_ancestors`, called from `draw_band_work_highlights` right after the
 range borders, so it draws the reach outlines only for the SELECTED PLAYER band (`_selected_player_band`) and never for a
@@ -1075,7 +1075,7 @@ it. Frames `map_band_ancestors_always` / `_show` (`map_preview`).
 - **The anchor mark** (`_draw_ancestors_marker`, called by `draw_belief_places`) is the expedition marker's composite: a dark disc
   (`HudStyle.GROUND`, one secondary-icon size across) ringed in violet, with the `BeliefSprites.urn()` sprite
   centred on it through `MapView._draw_marker_sprite`, sized at `ANCESTORS_SPRITE_FACTOR` of the disc's
-  diameter. It is drawn in the hex's corner slot 0, not at the centre (`map-markers.md` → "Sacred ground"). When the sprite does not load, the
+  diameter. It is drawn in the hex's corner slot 0, not at the centre (`map-markers.md` → "Sacred site"). When the sprite does not load, the
   violet `ANCESTORS_GLYPH` ⚱ is drawn on the same disc.
 - **Both ride `HudStyle.BELIEF`**, a light violet authored in every theme (ember `#bf86f2`, loam
   `#b08cf5`, kiln `#c987ea`, console `#b679ff`) and read at the draw site so a theme swap re-tints

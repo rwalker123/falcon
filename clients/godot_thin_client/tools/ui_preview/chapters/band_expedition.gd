@@ -1279,16 +1279,16 @@ const ANCESTORS_KIN_FAR_HOPS := 3
 const ANCESTORS_KIN_PLURAL_HOPS := 2
 const ANCESTORS_KIN_LONGEST_HOPS := 254
 const ANCESTORS_KIN_UNREACHED := 255
-const ANCESTORS_KIN_NEAR_ROW := "+0.6%  close to its sacred ground through kin"
-const ANCESTORS_KIN_FAR_ROW := "−0.9%  far from its sacred ground, partly through kin"
+const ANCESTORS_KIN_NEAR_ROW := "+0.6%  close to its sacred site through kin"
+const ANCESTORS_KIN_FAR_ROW := "−0.9%  far from its sacred site, partly through kin"
 ## The row text, spelled as LITERALS — a needle composed through the format under test can only agree
 ## with itself.
-const ANCESTORS_NEAR_ROW := "+0.6%  close to its sacred ground"
-const ANCESTORS_FAR_ROW := "−0.9%  far from its sacred ground"
+const ANCESTORS_NEAR_ROW := "+0.6%  close to its sacred site"
+const ANCESTORS_FAR_ROW := "−0.9%  far from its sacred site"
 ## The far band's belief anchor — the row names it in the `Position` row's coordinate form.
 const ANCESTORS_ANCHOR_X := 12
 const ANCESTORS_ANCHOR_Y := 7
-const ANCESTORS_FAR_HEADLINE_CAUSE := "— far from its sacred ground"
+const ANCESTORS_FAR_HEADLINE_CAUSE := "— far from its sacred site"
 
 func _ancestors_states() -> void:
 	# NEAR: the healthy reference band, standing within reach of its dead.
@@ -1303,8 +1303,8 @@ func _ancestors_states() -> void:
 	await h._save("band_morale_ancestors_near")
 	var near_popover := _popover_text()
 	h._assert_hud("a band within reach of its belief place itemizes `%s`" % ANCESTORS_NEAR_ROW,
-		_kit_breakdown_line(near_popover, "close to its sacred ground").contains(ANCESTORS_NEAR_ROW)
-			and _kit_breakdown_line(near_popover, "close to its sacred ground").contains(
+		_kit_breakdown_line(near_popover, "close to its sacred site").contains(ANCESTORS_NEAR_ROW)
+			and _kit_breakdown_line(near_popover, "close to its sacred site").contains(
 				DetailFormat.MORALE_CONTRIB_POSITIVE_GLYPH))
 	_click_disclosure(BAND_DISCLOSURE_MORALE_ANCESTORS_NEAR)
 
@@ -1326,15 +1326,15 @@ func _ancestors_states() -> void:
 	_click_disclosure(BAND_DISCLOSURE_MORALE_ANCESTORS_FAR)
 	await h._settle()
 	await h._save("band_morale_ancestors_far")
-	h._assert_hud("...the card is titled `Far from its sacred ground` and offers Move",
-		_cards_text().contains("Far from its sacred ground") and _cards_text().contains(HudVitalsVocab.ACTION_MOVE_LABEL))
+	h._assert_hud("...the card is titled `Far from its sacred site` and offers Move",
+		_cards_text().contains("Far from its sacred site") and _cards_text().contains(HudVitalsVocab.ACTION_MOVE_LABEL))
 	var far_popover := _popover_text()
 	h._assert_hud("a band beyond reach of its belief place itemizes `%s`" % ANCESTORS_FAR_ROW,
-		_kit_breakdown_line(far_popover, "far from its sacred ground").contains(ANCESTORS_FAR_ROW)
-			and _kit_breakdown_line(far_popover, "far from its sacred ground").contains(
+		_kit_breakdown_line(far_popover, "far from its sacred site").contains(ANCESTORS_FAR_ROW)
+			and _kit_breakdown_line(far_popover, "far from its sacred site").contains(
 				DetailFormat.MORALE_CONTRIB_NEGATIVE_GLYPH))
 	h._assert_hud("…and never under the word `culture`, which the cohesion row owns",
-		not _kit_breakdown_line(far_popover, "far from its sacred ground").contains("culture"))
+		not _kit_breakdown_line(far_popover, "far from its sacred site").contains("culture"))
 	_click_disclosure(BAND_DISCLOSURE_MORALE_ANCESTORS_FAR)
 
 	# THE KIN RELAY — APPENDED. The same two bands tied to their belief place through kin.
@@ -1350,7 +1350,7 @@ func _ancestors_states() -> void:
 	await h._settle()
 	await h._save("band_morale_ancestors_kin_near")
 	h._assert_hud("a band near its dead through kin says so — `%s`" % ANCESTORS_KIN_NEAR_ROW,
-		_kit_breakdown_line(_popover_text(), "close to its sacred ground").contains(ANCESTORS_KIN_NEAR_ROW))
+		_kit_breakdown_line(_popover_text(), "close to its sacred site").contains(ANCESTORS_KIN_NEAR_ROW))
 	_click_disclosure(BAND_DISCLOSURE_MORALE_ANCESTORS_KIN_NEAR)
 
 	var kin_far := far.duplicate(true)
@@ -1361,7 +1361,7 @@ func _ancestors_states() -> void:
 	_click_disclosure(BAND_DISCLOSURE_MORALE_ANCESTORS_KIN_FAR)
 	await h._settle()
 	await h._save("band_morale_ancestors_kin_far")
-	var kin_far_line := _kit_breakdown_line(_popover_text(), "far from its sacred ground")
+	var kin_far_line := _kit_breakdown_line(_popover_text(), "far from its sacred site")
 	h._assert_hud("a relayed band whose blended term is negative reads `%s`, and no hop count"
 			% ANCESTORS_KIN_FAR_ROW,
 		kin_far_line.contains(ANCESTORS_KIN_FAR_ROW) and not kin_far_line.contains("hop"))
@@ -1373,11 +1373,11 @@ func _ancestors_states() -> void:
 		var probe := kin_near.duplicate(true)
 		probe["belief_relay_hops"] = hops
 		hop_rows[hops] = "\n".join(h._hud._banddetail._morale_breakdown_lines(probe, ""))
-	h._assert_hud("2 and 254 hops read `close to its sacred ground through kin` with no count, and 255 (unreached) the plain `close to its sacred ground`",
-		String(hop_rows[ANCESTORS_KIN_PLURAL_HOPS]).contains("close to its sacred ground through kin")
-		and String(hop_rows[ANCESTORS_KIN_LONGEST_HOPS]).contains("close to its sacred ground through kin")
+	h._assert_hud("2 and 254 hops read `close to its sacred site through kin` with no count, and 255 (unreached) the plain `close to its sacred site`",
+		String(hop_rows[ANCESTORS_KIN_PLURAL_HOPS]).contains("close to its sacred site through kin")
+		and String(hop_rows[ANCESTORS_KIN_LONGEST_HOPS]).contains("close to its sacred site through kin")
 		and not String(hop_rows[ANCESTORS_KIN_PLURAL_HOPS]).contains("hop")
-		and String(hop_rows[ANCESTORS_KIN_UNREACHED]).contains("close to its sacred ground")
+		and String(hop_rows[ANCESTORS_KIN_UNREACHED]).contains("close to its sacred site")
 		and not String(hop_rows[ANCESTORS_KIN_UNREACHED]).contains("kin"))
 
 ## ---- THE BELIEFS ROW (#701) — `Beliefs | devout · traditional`, beneath Morale. A TRIO,
@@ -1403,9 +1403,9 @@ const BELIEFS_FLIPPED_TRADITIONAL := 0.27
 ## (The parsed text runs a table row's key and value cells together, so the key abuts the value.)
 const BELIEFS_TIED_ROW := "Beliefs ▸devout · traditional"
 const BELIEFS_FLIPPED_ROW := "Beliefs ▸secular · revisionist"
-const BELIEFS_TIED_TOOLTIP := "Devout 0.4, traditional 0.3. Its sacred ground draws it toward devout, traditional ways."
-const BELIEFS_FLIPPED_TOOLTIP := "Secular 0.2, revisionist 0.3. Its sacred ground draws it toward secular, revisionist ways."
-const BELIEFS_UNTIED_TOOLTIP := "Devout 0.4, traditional 0.3. No sacred ground draws it yet."
+const BELIEFS_TIED_TOOLTIP := "Devout 0.4, traditional 0.3. Its sacred site draws it toward devout, traditional ways."
+const BELIEFS_FLIPPED_TOOLTIP := "Secular 0.2, revisionist 0.3. Its sacred site draws it toward secular, revisionist ways."
+const BELIEFS_UNTIED_TOOLTIP := "Devout 0.4, traditional 0.3. No sacred site draws it yet."
 const BELIEFS_ROW_KEY := "Beliefs"
 ## The baseline band's table rows (Food, Fodder, Morale, Growth, Position): one row's height is the
 ## baseline content height over this, and a wrapped Beliefs value would add two rows' worth.
@@ -1796,7 +1796,7 @@ func _belief_culture_states() -> void:
 	h._hud.show_unit_selection(BandFx.band_fixture())
 	await h._settle()
 
-## THE BELIEFS PULL-DOWN (Beliefs ▸): the band's sacred ground with its strength bar, how it holds the band, and the
+## THE BELIEFS PULL-DOWN (Beliefs ▸): the band's sacred site with its strength bar, how it holds the band, and the
 ## stronger places of the player's other bands (bar, hexes + compass, join wording, a clickable `show ▸`). Needles are LITERALS, not the format under test.
 const PLACE_HERE_ID := 61
 ## The disclosure key the Beliefs row registers: `beliefs:<entity>` (entity = 970 + band id in `_place_band`).
@@ -1814,17 +1814,17 @@ const PLACE_RELAY_UNREACHED := 255
 const PLACE_HERE_WEIGHT := 0.55
 const PLACE_FEN_WEIGHT := 0.9
 const PLACE_LOW_WEIGHT := 0.1
-const PLACE_NEEDLE_OWN := "Honours its sacred ground hallowed [show ▸]"
+const PLACE_NEEDLE_OWN := "Honours its sacred site hallowed [show ▸]"
 const PLACE_NEEDLE_NEAR := "Keeps the band devout and traditional, and lifts morale while it stays close."
 const PLACE_NEEDLE_KIN := "Close to it through kin camped between — keeps the band devout and traditional."
-const PLACE_NEEDLE_UNREACHED := "Far from its sacred ground — morale is slipping."
-const PLACE_NEEDLE_STRONGER := "Fenwatch tribe's sacred ground holy 3 hexes E [show ▸]"
+const PLACE_NEEDLE_UNREACHED := "Far from its sacred site — morale is slipping."
+const PLACE_NEEDLE_STRONGER := "Fenwatch tribe's sacred site holy 3 hexes E [show ▸]"
 const PLACE_NEEDLE_JOIN_TRIBE := "Camp beside it to join the Fenwatch tribe."
 const PLACE_NEEDLE_JOIN_WITH := "Camp beside it to form a tribe with Fenwatch and 1 other band."
-const PLACE_NEEDLE_NONE := "No sacred ground yet — it forms where the band buries its people."
+const PLACE_NEEDLE_NONE := "No sacred site yet — it forms where the band buries its people."
 const PLACE_NEEDLE_LOW := "Lowmarsh"
 const PLACE_BANNED_WORDS: Array[String] = ["dead", "walking reach", "near", "+0.", "ancestors", "urn", "anchor", "hops"]
-const PLACE_TOOLTIP := "Sacred ground grows stronger as a band buries its people there,\nholds gatherings there or raises a monument on it."
+const PLACE_TOOLTIP := "Sacred site grows stronger as a band buries its people there,\nholds gatherings there or raises a monument on it."
 const PLACE_MORE_PLACES := 5
 const PLACE_MORE_NEEDLE := "+2 more places"
 
@@ -1869,7 +1869,7 @@ func _beliefs_place_states() -> void:
 			banned_hit = word
 	h._assert_hud("Beliefs ▸ never says a raw count or a code word (hit: `%s`)" % banned_hit, banned_hit == "")
 	var popover_label := h._hud._disclosures._breakdown_popover_label as RichTextLabel
-	h._assert_hud("Beliefs ▸ popover hover explains what grows sacred ground", popover_label.tooltip_text == PLACE_TOOLTIP)
+	h._assert_hud("Beliefs ▸ popover hover explains what grows sacred site", popover_label.tooltip_text == PLACE_TOOLTIP)
 	# `[show ▸]` is clickable: it reaches the relay with the tile and the HOLDER band's entity.
 	var shown: Array = []
 	h._hud._disclosures.set_belief_show(func(x: int, y: int, holder: int) -> void: shown.append([x, y, holder]))
@@ -1888,7 +1888,7 @@ func _beliefs_place_states() -> void:
 	await h._settle()
 	var untribed_lines: Array[String] = h._hud._banddetail._stronger_place_lines(here, true, 14)
 	h._assert_hud("a place whose holders are not one formed tribe is named for its lowest-id band",
-		untribed_lines.size() == 2 and untribed_lines[0].contains("Fenwatch and 1 other band's sacred ground")
+		untribed_lines.size() == 2 and untribed_lines[0].contains("Fenwatch and 1 other band's sacred site")
 		and untribed_lines[1].contains(PLACE_NEEDLE_JOIN_WITH))
 
 	# More than three stronger places: three lines, then `+N more places`.
@@ -1904,7 +1904,7 @@ func _beliefs_place_states() -> void:
 	var crowd_lines: Array[String] = h._hud._banddetail._stronger_place_lines(here, true, 14)
 	h._assert_hud("five stronger places: three lines then `+2 more places`, strongest first",
 		crowd_lines.size() == 7 and crowd_lines[6].contains(PLACE_MORE_NEEDLE)
-		and crowd_lines[0].contains("Crowd4's sacred ground"))
+		and crowd_lines[0].contains("Crowd4's sacred site"))
 	h._hud.update_tile_beliefs({PLACE_HERE_TILE: PLACE_HERE_DEAD, PLACE_FEN_TILE: PLACE_FEN_DEAD,
 		PLACE_LOW_TILE: PLACE_LOW_DEAD})
 	h._hud.update_band_alerts(roster)
@@ -1932,7 +1932,7 @@ func _beliefs_place_states() -> void:
 	h._assert_hud("Beliefs ▸ through kin reads `%s`" % PLACE_NEEDLE_KIN, _flat(_popover_text()).contains(PLACE_NEEDLE_KIN))
 	_click_disclosure(PLACE_DISCLOSURE)
 
-	# (c) no sacred ground: the invitation, no own line.
+	# (c) no sacred site: the invitation, no own line.
 	var bare_place := here.duplicate(true)
 	bare_place["has_belief_anchor"] = false
 	h._hud.update_band_alerts([bare_place, fen, night])
@@ -1943,7 +1943,7 @@ func _beliefs_place_states() -> void:
 	await h._save("band_beliefs_place_none")
 	var none_text := _flat(_popover_text())
 	h._assert_hud("Beliefs ▸ with no place: the invitation, the stronger place, no pull line (%s)" % none_text,
-		none_text.contains(PLACE_NEEDLE_NONE) and none_text.contains("Fenwatch tribe's sacred ground")
+		none_text.contains(PLACE_NEEDLE_NONE) and none_text.contains("Fenwatch tribe's sacred site")
 		and not none_text.contains("Honours"))
 	_click_disclosure(PLACE_DISCLOSURE)
 	h._hud.update_tile_beliefs({})
@@ -2829,9 +2829,9 @@ func _hay_ledger_states() -> void:
 				and not tribe_text.contains("Ridgeway"))
 			h._assert_hud("tribe_pairs: the tooltip is the rule, what is missing, and every partner (%s)" % tribe_line.tooltip_text.replace("\n", " | "),
 				tribe_line.tooltip_text == "\n".join([HudFormat.TRIBE_TOOLTIP_RULE,
-				"Keep in touch and share the sacred ground 4 more turns",
-				"Raise a monument at the sacred ground",
-				"A stronger sacred ground", "", "With: Snowreach, Ridgeway, Dunmere"]))
+				"Keep in touch and share the sacred site 4 more turns",
+				"Raise a monument at the sacred site",
+				"A stronger sacred site", "", "With: Snowreach, Ridgeway, Dunmere"]))
 		else:
 			h._assert_hud("tribe_no_partner: one dim line and the reason on hover (%s)" % tribe_text,
 				tribe_text == HudFormat.TRIBE_NO_PLACE_LINE
@@ -2850,7 +2850,7 @@ func _hay_ledger_states() -> void:
 	var joiner_alone := joiner_base.duplicate(true)
 	joiner_alone["tribe_pairs"] = []
 	joiner_alone["has_belief_anchor"] = true
-	for joiner_case in [["tribe_joiner_partner_led", joiner_led, " · 4 turns", "Keep in touch and share the sacred ground 4 more turns"],
+	for joiner_case in [["tribe_joiner_partner_led", joiner_led, " · 4 turns", "Keep in touch and share the sacred site 4 more turns"],
 			["tribe_joiner_needs_chief", joiner_unled, " · needs a chief", HudFormat.TRIBE_TOOLTIP_NEEDS_CHIEF],
 			["tribe_joiner_no_partner", joiner_alone, "", HudFormat.TRIBE_TOOLTIP_RULE]]:
 		var joiner_band := BandFx.band_fixture()
@@ -2872,7 +2872,7 @@ func _hay_ledger_states() -> void:
 		if String(joiner_case[0]) == "tribe_joiner_needs_chief":
 			h._assert_hud("tribe_joiner_needs_chief: no turn count in the hover",
 				not joiner_line.tooltip_text.contains("more turn"))
-	# The no-partner REASONS (#870), read off the player's own bands: (a) no sacred ground of its own, (b) a
+	# The no-partner REASONS (#870), read off the player's own bands: (a) no sacred site of its own, (b) a
 	# other own band holds a different place (the live Fernhollow / Fenwatch case), (c) a band shares the
 	# place but the two do not hold a live tie both ways (out of touch; one-way and two-band variants), (d) no
 	# other band at all.
@@ -2902,13 +2902,13 @@ func _hay_ledger_states() -> void:
 			["tribe_reason_no_place", reason_no_place, [reason_fen], HudFormat.TRIBE_NO_PLACE_LINE, HudFormat.TRIBE_NO_PLACE_TOOLTIP],
 			["tribe_reason_different_place", reason_here, [reason_fen, reason_night],
 				HudFormat.TRIBE_DIFFERENT_PLACE_LINE,
-				"" + HudFormat.TRIBE_TOOLTIP_RULE + "\nFernhollow honours different sacred ground from your other bands — see Beliefs."],
+				"" + HudFormat.TRIBE_TOOLTIP_RULE + "\nFernhollow honours different sacred site from your other bands — see Beliefs."],
 			["tribe_reason_partner_no_place", reason_here, [reason_blank],
-				"Tribe: Blankmere has no sacred ground yet",
+				"Tribe: Blankmere has no sacred site yet",
 				HudFormat.TRIBE_TOOLTIP_RULE + "\n" + HudFormat.TRIBE_NO_PLACE_TOOLTIP],
 			["tribe_reason_partners_no_place", reason_here, [reason_blank, reason_blank_two],
-				"Tribe: 2 bands have no sacred ground yet",
-				HudFormat.TRIBE_TOOLTIP_RULE + "\n" + HudFormat.TRIBE_NO_PLACE_TOOLTIP + "\nWithout sacred ground: Blankmere, Blankfen"],
+				"Tribe: 2 bands have no sacred site yet",
+				HudFormat.TRIBE_TOOLTIP_RULE + "\n" + HudFormat.TRIBE_NO_PLACE_TOOLTIP + "\nWithout sacred site: Blankmere, Blankfen"],
 			["tribe_reason_different_beats_none", reason_here, [reason_blank, reason_fen],
 				HudFormat.TRIBE_DIFFERENT_PLACE_LINE, HudFormat.TRIBE_TOOLTIP_RULE],
 			["tribe_reason_out_of_touch", reason_here, [reason_far], "Tribe: out of touch with Farwatch",
