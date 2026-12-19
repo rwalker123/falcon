@@ -561,9 +561,21 @@ fn apply_to_member(
             Some(rung) if !held_at_or_above => {
                 allocation.declare_build(source, BuildJob::Climb(rung));
             }
-            _ => {
-                allocation.stop_build(&source);
+            Some(rung) => {
+                // The work is done: stop only the tribe's own build. A member's climb above the
+                // work's target (a chief's granary over the tribe's pit) is the band's, and stays.
+                let tribes_own = allocation.build_declaration(&source).is_some_and(|entry| {
+                    match entry.declared {
+                        BuildJob::Climb(declared) => scene.ladder.at_or_above(rung, declared),
+                        _ => false,
+                    }
+                });
+                if tribes_own {
+                    allocation.stop_build(&source);
+                }
             }
+            // A work with no target declares nothing, so any build on its tile is the band's own.
+            None => {}
         }
     }
 }

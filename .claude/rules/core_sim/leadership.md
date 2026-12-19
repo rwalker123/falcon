@@ -387,7 +387,10 @@ command re-runs it). For each work in Priority order (High to Low, then added or
 wrap-aware hex distance from their camp to the work's tile, ties lowest `BandId`. The nearest carries a
 `LaborTarget::Tile` row marked `LaborAssignment::for_tribe = Some(tribe)` with the work's Priority and, with
 a `target_rung`, the declared build (`BuildJob::Climb`, the improvement placed as the band's own `build`
-places it). **Overflow, one turn behind:** a carrier whose row finished the last staffing short of its want
+places it). **A work at its target stops only its own build** (#1136): once the tile holds the target
+rung the pass removes a `Climb` to that rung or below, and leaves a member's climb above it (a chief's
+granary over the tribe's pit) on the tribe's row; a work with no `target_rung` declares nothing and stops
+nothing. **Overflow, one turn behind:** a carrier whose row finished the last staffing short of its want
 (`workers < reach_crew`, or a build that **can progress** (open to builders: no refusing gate, no materials stall) and holds fewer than `BuildCrew::cap` builders, **including none at all** when the levy budget ran out before it was dealt one; a build that cannot progress is never "short", so a gated build cannot chain the work across the whole tribe) passes the shortfall
 to the next nearest member, whose row for the same work carries `max_workers = Some(shortfall)` (and caps its
 builders likewise); a carrier that is not short ends the chain, so the overflow rows behind it are dropped.
