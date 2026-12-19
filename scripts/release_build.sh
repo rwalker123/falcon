@@ -65,7 +65,20 @@ rustup target list --installed 2>/dev/null | grep -qx "$windows_target" \
 # `lld` formula is not needed.
 [[ -x /opt/homebrew/opt/llvm/bin/clang-cl || -x /usr/local/opt/llvm/bin/clang-cl ]] \
     || missing+=("LLVM (clang-cl, for the Windows build): brew install llvm")
-command -v "${GODOT_BIN:-godot}" >/dev/null || missing+=("Godot: set GODOT_BIN=/path/to/godot")
+godot_bin="${GODOT_BIN:-godot}"
+if ! command -v "$godot_bin" >/dev/null; then
+    missing+=("Godot: set GODOT_BIN=/path/to/godot")
+else
+    # The export templates must match the editor exactly; Godot names their folder after the first
+    # four fields of its version string ("4.7.2.stable.official.<hash>" -> "4.7.2.stable"). Both
+    # packages need theirs: macos.zip for the Mac export, the release .exe for the Windows one.
+    godot_version="$("$godot_bin" --version 2>/dev/null | head -n1 | cut -d. -f1-4)"
+    templates_dir="$HOME/Library/Application Support/Godot/export_templates/$godot_version"
+    for template in macos.zip windows_release_x86_64.exe; do
+        [[ -f "$templates_dir/$template" ]] \
+            || missing+=("Godot $godot_version export template $template (Editor > Manage Export Templates)")
+    done
+fi
 command -v zip >/dev/null || missing+=("zip")
 if [[ ${#missing[@]} -gt 0 ]]; then
     echo "Cannot build a release yet. Missing:" >&2

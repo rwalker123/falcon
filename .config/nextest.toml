@@ -8,3 +8,18 @@ fail-fast = false
 # Print a failing test's output where it fails and again in the summary at the end, so the
 # failure is readable without scrolling back through ~3,000 passing lines.
 failure-output = "immediate-final"
+
+# ⛔ THE PORT TESTS TAKE TURNS, AND NEXTEST CANNOT TELL THEM TO ANY OTHER WAY.
+# `core_sim`'s `port_alloc::tests` bind real sockets and keep out of each other's way with an
+# in-process lock and an in-process cursor that starts every test block at 45000. Under nextest each
+# test is its own process, so the lock guards one test and every cursor starts at 45000 again: one
+# test's probe-and-release of a block can hand it to another mid-use, and the result is an
+# AddrInUse failure on an unrelated PR. `save_load_over_the_socket` starts its server looking at the
+# same 45000 block, so it joins them. The other socket scenarios each own a distinct block and bump
+# past a busy one, so they stay parallel. Defined on `default`, so the `ci` profile inherits it.
+[test-groups]
+port-sockets = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "(package(core_sim) & kind(lib) & test(/^port_alloc::tests::/)) | binary(save_load_over_the_socket)"
+test-group = "port-sockets"
