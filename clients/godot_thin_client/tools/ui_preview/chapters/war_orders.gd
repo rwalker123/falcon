@@ -130,6 +130,12 @@ func _side_name(panel: BattlePanel, column: String) -> String:
 	var side := panel.find_child(column, true, false)
 	return (side.find_child("SideName", true, false) as Label).text if side != null else ""
 
+## Whether a switch half is the lit one: its label wears the primary variant's ink.
+func _lit(root: Node, half_name: String) -> bool:
+	var half := root.find_child(half_name, true, false)
+	var text := half.find_child("Text", true, false) as Label if half != null else null
+	return text != null and text.get_theme_color("font_color") == HudStyle.button_font_color("primary")
+
 func _group_text(panel: BattlePanel, key: String) -> String:
 	var row := panel.find_child("Row_" + key, true, false)
 	if row == null:
@@ -174,21 +180,30 @@ func _battle_panel_attacking() -> void:
 	await h._settle()
 	var block: Node = view.find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false)
 	h._assert_hud("war: my engaged unit's detail shows the In this battle block", block != null)
-	h._assert_hud("war: the block holds Hold / Regroup / Retreat, both fronts and pursue on / off",
+	h._assert_hud("war: the block holds ONLY Hold / Regroup / Retreat (no second front or pursue set)",
 		block != null and block.find_child("Order_hold", true, false) != null
 		and block.find_child("Order_regroup", true, false) != null and block.find_child("Order_retreat", true, false) != null
-		and block.find_child("BattleFront_wear_down", true, false) != null
-		and block.find_child("BattleFront_strike_hard", true, false) != null
-		and block.find_child("BattlePursue_on", true, false) != null and block.find_child("BattlePursue_off", true, false) != null)
-	h._assert_hud("war: the standing orders stay beside it (stance, Front line, If they break)",
-		view.find_child("StanceRow", true, false) != null and view.find_child("FrontRow", true, false) != null
-		and view.find_child("PursueRow", true, false) != null)
+		and block.find_children("Front*", "", true, false).is_empty()
+		and block.find_children("*Front*", "", true, false).is_empty()
+		and block.find_children("*Pursue*", "", true, false).is_empty())
+	h._assert_hud("war: the standing orders are the ONE set of Front line / If they break",
+		view.find_children("FrontRow", "", true, false).size() == 1 and view.find_children("PursueRow", "", true, false).size() == 1
+		and view.find_child("StanceRow", true, false) != null)
+	h._assert_hud("war: the standing switches read the GROUP while engaged (strike hard, pursue on)",
+		_lit(view, "Front_strike_hard") and not _lit(view, "Front_wear_down") and _lit(view, "Pursue_on"))
 	await h._save("war_oob_in_this_battle")
 	_sent_battle.clear()
+	_sent_units.clear()
 	(block.find_child("Order_regroup", true, false) as Button).pressed.emit()
-	(block.find_child("BattlePursue_off", true, false) as Button).pressed.emit()
-	(block.find_child("BattleFront_wear_down", true, false) as Button).pressed.emit()
-	h._assert_hud("war: three presses send three payloads", _sent_battle.size() == 3)
+	(view.find_child("Pursue_off", true, false) as Button).pressed.emit()
+	(view.find_child("Front_wear_down", true, false) as Button).pressed.emit()
+	h._assert_hud("war: an engaged front / pursue press sends the standing order AND the battle order",
+		_sent_battle.size() == 3 and _sent_units.size() == 2)
+	h._assert_hud("war: the standing payloads are today's unit_orders",
+		_sent_units.size() == 2 and _sent_units[0].get("verb") == HudArmyVocab.VERB_ORDERS
+		and _sent_units[0].get(HudArmyVocab.PAYLOAD_PURSUE) == false
+		and _sent_units[1].get(HudArmyVocab.PAYLOAD_FRONT) == "wear_down"
+		and int(_sent_units[1].get(HudArmyVocab.PAYLOAD_UNIT, 0)) == FIGHTING_UNIT)
 	var lines: Array = []
 	for payload in _sent_battle:
 		lines.append(String(MAIN_SCRIPT.format_battle_order(payload).get("line", "")))
@@ -198,6 +213,15 @@ func _battle_panel_attacking() -> void:
 		lines.size() == 3 and lines[1] == "battle_order 0 31 unit=5 hold pursue=off")
 	h._assert_hud("war: a front pick sends `... unit=5 hold front=wear_down`",
 		lines.size() == 3 and lines[2] == "battle_order 0 31 unit=5 hold front=wear_down")
+	# Not engaged: the same press sends the standing order only, and there is no block.
+	oob.select_unit(4)
+	await h._settle()
+	_sent_battle.clear()
+	_sent_units.clear()
+	(oob.view_node().find_child("Front_wear_down", true, false) as Button).pressed.emit()
+	h._assert_hud("war: a unit not in a battle sends unit_orders only, and shows no In this battle block",
+		_sent_units.size() == 1 and _sent_battle.is_empty()
+		and oob.view_node().find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false) == null)
 	oob.close()
 	await h._settle()
 	# A unit's group that broke: its controls are disabled.
@@ -209,7 +233,13 @@ func _battle_panel_attacking() -> void:
 	var spent_block: Node = oob.view_node().find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false)
 	h._assert_hud("war: a broken group's In this battle controls are disabled",
 		spent_block != null and (spent_block.find_child("Order_retreat", true, false) as Button).disabled
-		and (spent_block.find_child("BattlePursue_on", true, false) as Button).disabled)
+		and (spent_block.find_child("Order_hold", true, false) as Button).disabled
+		and not (oob.view_node().find_child("Front_wear_down", true, false) as Button).disabled)
+	_sent_battle.clear()
+	_sent_units.clear()
+	(oob.view_node().find_child("Front_wear_down", true, false) as Button).pressed.emit()
+	h._assert_hud("war: a broken group's front press sends the standing order only",
+		_sent_units.size() == 1 and _sent_battle.is_empty())
 	oob.close()
 	# Several of my unit groups in one battle, and a group that started with nobody.
 	var many := BattleFx.unit_attacks()

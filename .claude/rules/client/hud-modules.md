@@ -197,14 +197,17 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
 - **The order of battle's `BattleOrders` block.** When the selected unit is `HudArmyVocab.in_battle` and
   `BattleController.battle_group_of_unit(id)` (`{id, group}`, live battles only; reached through
   `OrderOfBattleController.set_battle_group_provider`) finds its `unit_<id>` group, `UnitDetailView` puts an
-  "In this battle" block first on the Orders tab: a Hold / Regroup / Retreat switch (`Order_<order>`), the front
-  pick (`BattleFront_<front>`) and pursue on / off (`BattlePursue_on|off`), in the OOB's own `_switch_block` style,
-  disabled once the group is broken or has nobody standing. Presses leave as `battle_order_requested(battle_id,
-  group_key, {order|pursue|front})` up through `ArmyDetailColumn` / `OrderOfBattleView` / the controller, and `Hud`
-  routes them to `BattleController.order_group`, which calls the panel's own `_on_order_requested` /
-  `_on_pursue_requested` / `_on_front_requested`, so the `battle_order` payload is the one the panel's buttons sent.
-  They are separate from the standing orders under them (stance, Front line, If they break), which send
-  `unit_orders`. `Hud.update_battles` re-renders the open view so the lit states follow the snapshot. Harness:
+  "In this battle" block first on the Orders tab: ONLY a Hold / Regroup / Retreat switch (`Order_<order>`), in the OOB's
+  own `_switch_block` style, disabled once the group is broken or has nobody standing. **There is one set of Front line
+  and If they break switches, the unit's standing ones.** While the unit has a live group their lit half reads the
+  GROUP's front / pursue, and a press sends BOTH `unit_orders` (as always) and the battle order
+  (`battle_order_requested(battle_id, group_key, {pursue|front})`): the battle group copies the unit's orders only when
+  it joins, so the standing order and the live group are both kept in step. A broken or downed group gets the standing
+  order only (the switch stays enabled); a unit in no fight sends `unit_orders` alone. Presses leave through
+  `ArmyDetailColumn` / `OrderOfBattleView` / the controller, and `Hud` routes them to `BattleController.order_group`,
+  which calls the panel's own `_on_order_requested` / `_on_pursue_requested` / `_on_front_requested`, so the
+  `battle_order` payload is the one the panel's buttons sent. The standing switches' `unit_orders` payloads are as before.
+  `Hud.update_battles` re-renders the open view so the lit states follow the snapshot. Harness:
   `chapters/war_orders.gd`.
 
 ## Sighted armies and `unit_attack` (#850, "Sighting is a decision")
