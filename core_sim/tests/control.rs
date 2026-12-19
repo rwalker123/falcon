@@ -14,9 +14,10 @@ use core_sim::army::{OrderOfBattle, Unit, UnitId, UnitKind};
 use core_sim::control::advance_control;
 use core_sim::grid_utils::hex_distance_wrapped;
 use core_sim::{
-    control_grid, run_turn, BandId, ControlConfig, ControlGrid, ControlMap, FactionId,
-    LaborAllocation, LaborTarget, LadderConfigHandle, PeopleStanding, PopulationCohort,
-    ResidentBand, RoadKeeper, RoadRegistry, StandingBand, Tile, TileRegistry,
+    control_grid, run_turn, BandId, ControlConfig, ControlGrid, ControlMap, FactionId, ForagePatch,
+    ForageRegistry, Herd, HerdRegistry, LaborAllocation, LaborTarget, LadderConfigHandle,
+    PeopleStanding, PopulationCohort, ResidentBand, RoadKeeper, RoadRegistry, SizeClass,
+    StandingBand, Tile, TileRegistry,
 };
 use faction_support::{one_faction_world, two_faction_world, HOME, RIVAL};
 
@@ -26,6 +27,12 @@ const GRID: ControlGrid = ControlGrid {
     wrap_horizontal: false,
 };
 const CAMP: UVec2 = UVec2::new(20, 15);
+/// Opening stock, regrowth and body mass of the fixture herd: any sane herd will do, none is read.
+const HERD_BIOMASS: f32 = 120.0;
+const HERD_REGROWTH: f32 = 0.15;
+const HERD_BODY_MASS: f32 = 30.0;
+/// Capacity of the fixture forage patches.
+const PATCH_CAPACITY: f32 = 100.0;
 /// A band of about a hundred and fifty people, past the radius a small camp has.
 const BIG_BAND: u32 = 150;
 /// How far past the presence radius the worked patch lies.
@@ -469,6 +476,98 @@ fn a_worked_forage_tile_reads_as_use() {
     let weights = ControlConfig::default().weights;
     let map = control(&mut app);
     assert_close(map.get(HOME, hex.x, hex.y), weights.use_, "a worked patch");
+}
+
+/// A herd at `tile`, wild until a test gives it an owner.
+fn herd_at(id: &str, tile: UVec2) -> Herd {
+    Herd::new(
+        id.to_string(),
+        "test".to_string(),
+        SizeClass::Small,
+        vec![tile],
+        HERD_BIOMASS,
+        HERD_BIOMASS,
+        0.0,
+        HERD_REGROWTH,
+        HERD_BODY_MASS,
+        core_sim::shipped::root_standing(core_sim::shipped::animal()),
+    )
+}
+
+#[test]
+fn a_row_cut_to_zero_workers_is_not_use() {
+    let mut app = one_faction_world();
+    clear_anchors(&mut app);
+    let hex = quiet_hex(&mut app);
+    let (band, _) = bands_of(&mut app, HOME)[0];
+    let target = LaborTarget::Forage {
+        tile: hex,
+        floor: 0.5,
+        species: None,
+        take_species: Default::default(),
+    };
+    let mut labor = app.world.get_mut::<LaborAllocation>(band).unwrap();
+    labor.set_assignment(target.clone(), 1, 1, None);
+    labor.set_assignment(target, 0, 1, None);
+    assert!(
+        labor.assignments.iter().any(|row| row.workers == 0),
+        "the cut row is kept at zero hands"
+    );
+    let map = control(&mut app);
+    assert_eq!(map.get(HOME, hex.x, hex.y), 0.0, "a held row is not work");
+}
+
+#[test]
+fn an_owned_patch_is_use_and_a_wild_one_is_not() {
+    let mut app = one_faction_world();
+    clear_anchors(&mut app);
+    let hex = quiet_hex(&mut app);
+    let wild_hex = UVec2::new(
+        hex.x,
+        (hex.y + 1) % app.world.resource::<TileRegistry>().height,
+    );
+    let weights = ControlConfig::default().weights;
+    {
+        let mut registry = app.world.resource_mut::<ForageRegistry>();
+        let mut tended = ForagePatch::new(
+            hex,
+            PATCH_CAPACITY,
+            core_sim::shipped::root_standing(core_sim::shipped::plant()),
+        );
+        tended.complete_cultivation(HOME, &core_sim::LadderConfig::builtin());
+        registry.patches.insert(hex, tended);
+        let wild = ForagePatch::new(
+            wild_hex,
+            PATCH_CAPACITY,
+            core_sim::shipped::root_standing(core_sim::shipped::plant()),
+        );
+        registry.patches.insert(wild_hex, wild);
+    }
+    let map = control(&mut app);
+    assert_close(map.get(HOME, hex.x, hex.y), weights.use_, "a tended patch");
+    assert_eq!(map.get(HOME, wild_hex.x, wild_hex.y), 0.0, "a wild patch");
+}
+
+#[test]
+fn an_owned_herd_is_use_and_a_wild_one_is_not() {
+    let mut app = one_faction_world();
+    clear_anchors(&mut app);
+    let hex = quiet_hex(&mut app);
+    let wild_hex = UVec2::new(
+        hex.x,
+        (hex.y + 1) % app.world.resource::<TileRegistry>().height,
+    );
+    let weights = ControlConfig::default().weights;
+    {
+        let mut registry = app.world.resource_mut::<HerdRegistry>();
+        let mut tamed = herd_at("tamed", hex);
+        tamed.owner = Some(HOME);
+        registry.herds.push(tamed);
+        registry.herds.push(herd_at("wild", wild_hex));
+    }
+    let map = control(&mut app);
+    assert_close(map.get(HOME, hex.x, hex.y), weights.use_, "a tamed herd");
+    assert_eq!(map.get(HOME, wild_hex.x, wild_hex.y), 0.0, "a wild herd");
 }
 
 #[test]

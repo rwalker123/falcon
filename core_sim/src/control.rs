@@ -26,6 +26,7 @@ use crate::{
     components::{BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, Tile},
     control_config::{ControlConfig, ControlConfigHandle},
     fauna::HerdRegistry,
+    forage::ForageRegistry,
     grid_utils::{hex_distance_wrapped, hex_neighbors_wrapped, hex_range_tiles},
     mobility::MobilityScore,
     orders::{FactionId, FactionRegistry},
@@ -234,6 +235,7 @@ pub struct ControlSources<'w, 's> {
     sedentarization: Res<'w, SedentarizationScore>,
     order_of_battle: Res<'w, OrderOfBattle>,
     herds: Res<'w, HerdRegistry>,
+    forage: Res<'w, ForageRegistry>,
     improvements: Res<'w, TileImprovementRegistry>,
     walk_inputs: WalkReachInputs<'w>,
     bands: Query<'w, 's, BandRow, With<ResidentBand>>,
@@ -252,6 +254,7 @@ pub fn advance_control(mut control: ResMut<ControlMap>, sources: ControlSources)
         sedentarization,
         order_of_battle,
         herds,
+        forage,
         improvements,
         walk_inputs,
         bands,
@@ -295,17 +298,21 @@ pub fn advance_control(mut control: ResMut<ControlMap>, sources: ControlSources)
                 .or_default()
                 .insert((anchor.y, anchor.x));
         }
+        // A row with no hands is a held source, not work: only a staffed row marks its tile. A
+        // party out is counted at its position below, whatever the row's headcount.
         for row in allocation.iter().flat_map(|a| &a.assignments) {
-            match &row.target {
-                LaborTarget::Forage { tile, .. }
-                | LaborTarget::Extract { tile, .. }
-                | LaborTarget::Tile { tile, .. } => people.used.push(*tile),
-                LaborTarget::Hunt { fauna_id, .. } => {
-                    if let Some(herd) = herds.find(fauna_id) {
-                        people.used.push(herd.current_pos);
+            if row.workers > 0 {
+                match &row.target {
+                    LaborTarget::Forage { tile, .. }
+                    | LaborTarget::Extract { tile, .. }
+                    | LaborTarget::Tile { tile, .. } => people.used.push(*tile),
+                    LaborTarget::Hunt { fauna_id, .. } => {
+                        if let Some(herd) = herds.find(fauna_id) {
+                            people.used.push(herd.current_pos);
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
             if let Some(party) = &row.party {
                 people.work_parties.push(party.position);
@@ -327,6 +334,16 @@ pub fn advance_control(mut control: ResMut<ControlMap>, sources: ControlSources)
         }
     }
 
+    for patch in forage.patches.values() {
+        if let Some(people) = patch.owner.and_then(|owner| standing.get_mut(&owner)) {
+            people.used.push(patch.tile);
+        }
+    }
+    for herd in herds.entries() {
+        if let Some(people) = herd.owner.and_then(|owner| standing.get_mut(&owner)) {
+            people.used.push(herd.current_pos);
+        }
+    }
     for improvement in improvements.iter() {
         if let Some(people) = standing.get_mut(&improvement.faction) {
             people.used.push(improvement.tile);
