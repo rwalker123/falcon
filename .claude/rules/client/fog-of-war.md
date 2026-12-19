@@ -86,7 +86,9 @@ push — a session fact on the shared autoload, because `MenuShell` has no handl
 
 - `_push_fog_preference` does not send a fog-OFF request at all, and leaves `_fog_sent_state` unset.
 - `F` with the preference ON does not change it; it posts "Fog stays on while other peoples share
-  the world." to the event dock's System channel (`_note_system_event`). With the preference OFF,
+  the world." to the event dock's System channel (`_note_system_event`) as an ALERT: a routine
+  note sits under the dock's default detail floor, so the press read as silent in playtest. With
+  the preference OFF,
   `F` turns it ON as usual.
 - The Options switch is disabled and displays ON (`set_pressed_no_signal`, so the persisted
   preference is untouched) with that sentence as its tooltip; it re-enables and shows the
