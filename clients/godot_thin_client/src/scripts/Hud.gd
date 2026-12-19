@@ -961,6 +961,11 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
+    _battles.victory_order_requested.connect(
+        func(payload: Dictionary) -> void:
+            var stamped := payload.duplicate()
+            stamped["faction"] = HudConst.PLAYER_FACTION_ID
+            unit_order_requested.emit(stamped))
     # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
     _battles.battle_rows_changed.connect(func(rows: Array) -> void:
         _battle_rows = rows
@@ -1033,6 +1038,8 @@ func _ready() -> void:
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
     _order_of_battle.set_turn_provider(func() -> int: return _band_labor.current_turn())
+    _order_of_battle.battle_requested.connect(func(unit_id: int) -> void:
+        _battles.reopen(_battles.battle_id_of_unit(unit_id)))
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1125,7 +1132,8 @@ func _ready() -> void:
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
     # the battle. The orb's Jump opens its panel through the same `reopen`.
     _attention.set_battle_hooks(func(id: int) -> bool: return _battles.holds(id),
-        func(id: int) -> bool: return _battles.reopen(id))
+        func(id: int) -> bool: return _battles.reopen(id),
+        func(band_id: int) -> Dictionary: return _battles.camp_battle_place(band_id))
     _bandpanel.set_battle_holds_provider(func(id: int) -> bool: return _battles.holds(id))
     _bandpanel.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     # The selection drawer's render dispatch. Constructed AFTER `_bandpanel` + `_drawercompose` (it
@@ -1675,6 +1683,8 @@ func update_battles(battles: Variant) -> void:
 func update_occupations(list: Variant) -> void:
     _camp_story.update_occupations(list)
     _bandpanel.set_occupations(list)
+    _battles.update_occupations(list)
+    _attention.set_occupations(list)
 
 ## The camp-under-attack story, for the harnesses' assertions.
 func camp_story() -> CampStoryController:

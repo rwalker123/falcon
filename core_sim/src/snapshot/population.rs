@@ -1553,6 +1553,9 @@ pub(crate) fn tribe_progress(
 pub(crate) type BandNameLookup = std::collections::HashMap<BandId, String>;
 
 pub(crate) struct PopulationStateInputs<'a> {
+    /// **The order of battle**, read only to decide the phase word a war party publishes
+    /// ([`published_expedition_phase`]). `None` (a fixture) publishes the party's own phase.
+    pub(crate) order_of_battle: Option<&'a crate::army::OrderOfBattle>,
     /// **The orders the band's camp musters its home Squads under** (`OrderOfBattle::camp_orders`):
     /// what the Warrior card's stance, front line and pursuit read. `None` (a party, a fixture) reads
     /// the opening levers.
@@ -2175,8 +2178,37 @@ pub(crate) fn apply_order_limits(
     }
 }
 
+/// **The phase word a party publishes as `expedition_phase`.** A war party (`Attack`) is parked at
+/// `AwaitingOrders` as a movement lock while it assembles, stands at a gate, waits to fight or
+/// fights; the client reads `"awaiting"` as "needs a command", so only the one real decision
+/// (`MarchPhase::AwaitingVictory`) publishes it and the rest publish `Outbound`'s word. A unit
+/// missing from the order of battle, and every other mission or phase, publishes the party's own.
+pub(crate) fn published_expedition_phase(
+    exp: &Expedition,
+    order_of_battle: Option<&crate::army::OrderOfBattle>,
+) -> &'static str {
+    let ExpeditionMission::Attack { unit, .. } = &exp.mission else {
+        return exp.phase.as_str();
+    };
+    if exp.phase != crate::ExpeditionPhase::AwaitingOrders {
+        return exp.phase.as_str();
+    }
+    let Some(march) = order_of_battle
+        .and_then(|oob| oob.get(*unit))
+        .and_then(|u| u.march.as_ref())
+    else {
+        return exp.phase.as_str();
+    };
+    if matches!(march.phase, crate::army::MarchPhase::AwaitingVictory { .. }) {
+        exp.phase.as_str()
+    } else {
+        crate::ExpeditionPhase::Outbound.as_str()
+    }
+}
+
 pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationCohortState {
     let PopulationStateInputs {
+        order_of_battle,
         camp_orders,
         garrison,
         levy_government,
@@ -3059,7 +3091,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         Some(exp) => (
             true,
             exp.mission.as_str().to_string(),
-            exp.phase.as_str().to_string(),
+            published_expedition_phase(exp, order_of_battle).to_string(),
             exp.mission.target_herd().to_string(),
             exp.mission.target_species().to_string(),
             exp.home_band.to_bits(),
@@ -4618,6 +4650,7 @@ mod tests {
         pooling_steady: f32,
     ) -> PopulationCohortState {
         population_state(PopulationStateInputs {
+            order_of_battle: None,
             camp_orders: None,
             garrison: None,
             levy_government: String::new(),

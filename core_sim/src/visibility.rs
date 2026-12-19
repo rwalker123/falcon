@@ -296,6 +296,17 @@ impl VisibilityLedger {
             .unwrap_or(false)
     }
 
+    /// **Whether `faction` can see a tile of another people's now**, the one test the snapshot's
+    /// foreign rows, the battle wire's onlookers and the feed's witness line share. With fog off
+    /// everything is seen; with it on, a tile is seen when it is `Active` on the faction's map
+    /// (no tile, or no map yet, reads as not seen).
+    pub fn is_in_sight(&self, fog_enabled: bool, faction: FactionId, tile: Option<UVec2>) -> bool {
+        if !fog_enabled {
+            return true;
+        }
+        tile.is_some_and(|pos| self.is_visible(faction, pos.x, pos.y))
+    }
+
     /// Check if a tile has been discovered by a faction.
     pub fn is_discovered(&self, faction: FactionId, x: u32, y: u32) -> bool {
         self.get_faction(faction)

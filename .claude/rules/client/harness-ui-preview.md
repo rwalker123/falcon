@@ -4030,6 +4030,18 @@ pursue=off`, `... unit=5 hold front=wear_down`, `battle_order 0 <camp> army regr
 equality through the real `Main.format_*` builders. It closes the order-of-battle card before the
 battle frames, since both sit at the top centre and the battle card would render beneath it.
 
+## `chapters/victory_choice.gd` -- the victory choice on the battle result panel
+
+Appended LAST in `CHAPTERS`; `EXPECTED_CHECKPOINTS` 3. Frames `victory_choice_panel`, `victory_nobody_stood`,
+`oob_war_party_only`. Asserts: an onlooker's settled battle leaves no orb row but keeps its mark and hex entry; the
+panel shows no victory block without an own occupation row (nor with another people's), the four buttons and
+`Raids by itself if you give no order · decides in 3 turns` with one; Raze sends `unit_victory 0 5 raze`; the battle is
+held a turn on while the row stands and dropped once it goes; the `YOU TOOK CINDERFORD` headline and the
+`Nobody stood to fight.` line (0 defenders); the orb's single `Cinderford: choose what to do` row for an attack-mission
+party (its detail counts down from the live turn, its Jump reopens the panel); the order-of-battle chart listing a war
+party under the root, and its empty-state line returning when only the root is left. `war_orders.gd` asserts the
+unit card's `Waiting on your choice` + `Open battle ▸` in place of the buttons.
+
 ## `chapters/war_orders.gd` -- the field battle and the leaderless unit
 
 `_battle_in_the_open` renders `open_battle_attacking`, `open_battle_won`, `open_battle_defending` and

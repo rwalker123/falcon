@@ -86,3 +86,32 @@ pub fn raise_squad(world: &mut World, faction: FactionId, soldiers: u32) -> Unit
     set_soldiers(world, band, soldiers);
     squad
 }
+
+/// Working hands of a watcher's camp: it only has to stand somewhere and see.
+const WATCHER_WORKERS: u32 = 5;
+
+/// **A camp of another people set down at `at`** (split off `parent`), so that people's sight is a
+/// real vision source the turn's sweep keeps lit - a mark written into the ledger by hand is cleared
+/// by the next turn's sweep before a battle can read it.
+pub fn plant_camp_of(app: &mut App, parent: Entity, people: FactionId, at: UVec2) {
+    let settle = SettleConfig {
+        min_founding_workers: 1,
+        parent_min_workers: 0,
+    };
+    let split = split_band_from_parent(&mut app.world, parent, WATCHER_WORKERS, &settle)
+        .expect("the parent band can split");
+    let tile = app
+        .world
+        .resource::<core_sim::TileRegistry>()
+        .index(at.x, at.y)
+        .expect("a tile on the map");
+    let mut query = app.world.query::<(&BandId, &mut PopulationCohort)>();
+    let (_, mut cohort) = query
+        .iter_mut(&mut app.world)
+        .find(|(id, _)| **id == split.band)
+        .expect("the new camp");
+    cohort.faction = people;
+    cohort.current_tile = tile;
+    cohort.home = tile;
+    sync_order_of_battle_world(&mut app.world);
+}

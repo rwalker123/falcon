@@ -12,6 +12,8 @@ extends VBoxContainer
 ## the full view's top bar.
 
 signal command_requested(payload: Dictionary)
+## "Open battle": the unit took a camp and waits on its victory order, which is chosen on that battle's panel.
+signal battle_requested(unit_id: int)
 
 var _units: Array = []
 var _by_id: Dictionary = {}
@@ -317,25 +319,16 @@ func _build_away_block() -> void:
 		_build_victory_block(box)
 	add_child(box)
 
-## A unit holding the field after a win waits on the player: Raid / Raze / Conquer / Withdraw, and the line
-## saying what happens if no order comes. Each button sends `unit_victory <f> <unit> <order>`.
+## A unit holding the field after a win waits on the player, and the choice (Raid / Raze / Conquer / Withdraw) is made on the
+## battle result panel: the card says it waits and links there.
 func _build_victory_block(parent: VBoxContainer) -> void:
-	var block := VBoxContainer.new()
+	var block := _row()
 	block.name = "VictoryBlock"
-	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	var row := _row()
-	row.name = "VictoryOrders"
-	for order in HudArmyVocab.VICTORY_ORDERS:
-		var chosen: String = order
-		var button := _button(String(HudArmyVocab.VICTORY_LABELS[chosen]),
-			"ghost" if chosen == HudArmyVocab.VICTORY_WITHDRAW else "primary",
-			func() -> void: _send(HudArmyVocab.VERB_VICTORY,
-				{HudArmyVocab.PAYLOAD_UNIT: _id(), HudArmyVocab.PAYLOAD_VICTORY: chosen}),
-			String(HudArmyVocab.VICTORY_TOOLTIPS[chosen]))
-		button.name = "Victory_" + chosen
-		row.add_child(button)
-	block.add_child(row)
-	var default_line := _hint(HudArmyVocab.VICTORY_DEFAULT_LINE)
-	default_line.name = "VictoryDefault"
-	block.add_child(default_line)
+	var waiting := _label(HudArmyVocab.VICTORY_WAITING_TEXT, HudStyle.WARN, HudBattleVocab.CARD_ROW_FONT_SIZE)
+	waiting.name = "VictoryWaiting"
+	block.add_child(waiting)
+	var link := _button(HudArmyVocab.VICTORY_OPEN_BATTLE_TEXT, "ghost",
+		func() -> void: battle_requested.emit(_id()), HudArmyVocab.VICTORY_OPEN_BATTLE_TOOLTIP)
+	link.name = "VictoryOpenBattle"
+	block.add_child(link)
 	parent.add_child(block)
