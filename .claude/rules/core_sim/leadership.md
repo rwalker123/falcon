@@ -390,7 +390,11 @@ a `target_rung`, the declared build (`BuildJob::Climb`, the improvement placed a
 places it). **A work at its target stops only its own build** (#1136): once the tile holds the target
 rung the pass removes a `Climb` to that rung or below, and leaves a member's climb above it (a chief's
 granary over the tribe's pit) on the tribe's row; a work with no `target_rung` declares nothing and stops
-nothing. **Overflow, one turn behind:** a carrier whose row finished the last staffing short of its want
+nothing. **Whose build it is:** a build on a levy row's tile is the tribe's only when it is a `Climb` to
+the work's target or below (`tribe_levy::build_is_levied`, over the per-band `LeviedBuilds`); any other
+build there is the band's own, crewed from the band's hands even with the levy at `none`, and kept out
+of the work's published workers, the overflow shortfall and the tribe leader's `builds_are_full`. The
+row's other workers stay levy. **Overflow, one turn behind:** a carrier whose row finished the last staffing short of its want
 (`workers < reach_crew`, or a build that **can progress** (open to builders: no refusing gate, no materials stall) and holds fewer than `BuildCrew::cap` builders, **including none at all** when the levy budget ran out before it was dealt one; a build that cannot progress is never "short", so a gated build cannot chain the work across the whole tribe) passes the shortfall
 to the next nearest member, whose row for the same work carries `max_workers = Some(shortfall)` (and caps its
 builders likewise); a carrier that is not short ends the chain, so the overflow rows behind it are dropped.

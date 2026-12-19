@@ -223,7 +223,7 @@ const NOTHING_TO_MAKE: f32 = 0.0;
 /// **Call it only for a resident band.** A detached party is not a source — see the module docs.
 pub fn band_tool_shortfall_lines<'a>(
     allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     equipment: &EquipmentConfig,
 ) -> Vec<ToolShortfallLine> {
@@ -263,22 +263,8 @@ pub fn band_tool_shortfall_lines<'a>(
             })
         });
     let mut lines: Vec<ToolShortfallLine> = pools.chain(sites).chain(takes).collect();
-    lines.extend(build_lines(allocation, levied_roads));
+    lines.extend(build_lines(allocation, levied));
     lines
-}
-
-/// **WHETHER A DECLARED BUILD'S BUILDERS ARE A LEVY ROW** - a row of the band's own list that names
-/// the build's source and carries `for_tribe` (the test the chief's wait reads in `staffing`).
-fn build_is_levied(
-    allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
-    source: &BuildSource,
-) -> bool {
-    crate::tribe_levy::road_build_is_levied(levied_roads, source)
-        || allocation
-            .assignments
-            .iter()
-            .any(|row| row.for_tribe.is_some() && source.names(&row.target))
 }
 
 /// **THE KEEPING JOBS A SITE CREW KEEPS ITS SOURCE UNDER** — a site's tools are the keeping kits'
@@ -598,7 +584,7 @@ fn army_weapon_line(
 /// settlement gave the builders staffing armed. Nothing here re-derives the settlement.
 fn build_lines(
     allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
 ) -> Vec<ToolShortfallLine> {
     allocation
         .last_build_toe
@@ -610,7 +596,7 @@ fn build_lines(
             item: line.item.clone(),
             required: line.required,
             filled: line.filled,
-            for_tribe: build_is_levied(allocation, levied_roads, &line.source),
+            for_tribe: crate::tribe_levy::build_is_levied(levied, allocation, &line.source),
         })
         .collect()
 }
@@ -627,7 +613,7 @@ fn build_lines(
 #[allow(clippy::too_many_arguments)]
 pub fn band_suggestions<'a>(
     allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     hunt_turn: Option<&[ToolShortfallLine]>,
     bench: Option<&BandBench>,
@@ -636,7 +622,7 @@ pub fn band_suggestions<'a>(
     forecast: Option<ForecastInputs<'_>>,
 ) -> Vec<CraftSuggestion> {
     let SuggestionConfigs { recipes, equipment } = configs;
-    let lines = band_tool_shortfall_lines(allocation, levied_roads, take_rows, equipment);
+    let lines = band_tool_shortfall_lines(allocation, levied, take_rows, equipment);
     let passes: Vec<&[ToolShortfallLine]> =
         std::iter::once(lines.as_slice()).chain(hunt_turn).collect();
     let upcoming = forecast.map_or_else(BTreeMap::new, |inputs| {
@@ -1817,7 +1803,12 @@ mod tests {
         take_rows: Vec<(usize, &str, f32, f32)>,
     ) -> Vec<CraftSuggestion> {
         let (recipes, equipment) = configs();
-        let lines = band_tool_shortfall_lines(allocation, &[], take_rows, &equipment);
+        let lines = band_tool_shortfall_lines(
+            allocation,
+            &crate::tribe_levy::LeviedBuilds::default(),
+            take_rows,
+            &equipment,
+        );
         craft_suggestions(&lines, None, &recipes, &equipment)
     }
 
