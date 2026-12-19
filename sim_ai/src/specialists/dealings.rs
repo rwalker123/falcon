@@ -309,7 +309,7 @@ impl Dealings {
         let held = Bundle::held_by(band);
         let weights = Weights::of(band);
         let (reply, reason) = match dealing.kind.as_str() {
-            KIND_OFFER => self.answer_offer(dealing, band, view.runway_of(band), &held, &weights),
+            KIND_OFFER => self.answer_offer(dealing, band, &held, &weights),
             KIND_PROPOSAL | KIND_COUNTER => self.answer_terms(view, dealing, &held, &weights),
             KIND_TREATY_PROPOSAL => self.answer_treaty(view, dealing),
             _ => return None,
@@ -334,7 +334,6 @@ impl Dealings {
         &self,
         dealing: &DealingState,
         band: &PopulationCohortState,
-        runway: f32,
         held: &Bundle,
         weights: &Weights,
     ) -> (DealingReply, String) {
@@ -376,7 +375,7 @@ impl Dealings {
         }
         let target = self.levers.return_fairness * cargo_worth;
         let cap = dealing.party_workers as f32 * band.carry_per_worker;
-        let allow_food = runway >= self.levers.food_runway_floor_turns;
+        let allow_food = band.turns_of_food >= self.levers.food_runway_floor_turns;
         let returned = size_return(held, weights, target, cap, allow_food);
         let load: f32 = returned
             .iter()
@@ -400,7 +399,7 @@ impl Dealings {
             load,
             target,
             cap,
-            runway,
+            band.turns_of_food,
             if allow_food { ">=" } else { "<" },
             self.levers.food_runway_floor_turns,
             cargo_text(&returned),

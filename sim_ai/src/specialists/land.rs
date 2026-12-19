@@ -308,7 +308,7 @@ impl Land {
                     Self::move_all_reason(ground, target),
                 ),
                 None => {
-                    if !memory.runway_falling(band.band_id, view.runway_of(band)) {
+                    if !memory.runway_falling(band.band_id, band.turns_of_food) {
                         return None;
                     }
                     let (target, cluster) = self.better_cluster(view, memory, band, own)?;

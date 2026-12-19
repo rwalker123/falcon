@@ -130,20 +130,19 @@ impl Specialist for Craft {
         let tick = view.tick();
         let mut proposals = Vec::new();
         for band in view.own_bands(self.faction) {
-            let runway = view.runway_of(band);
-            let short = short_of_food(runway, self.runway_floor_turns);
+            let short = short_of_food(band, self.runway_floor_turns);
             let auto = band.bench.auto;
             if auto == short {
                 // auto on while short -> off; auto off while fed -> on.
                 let reason = if short {
                     format!(
                         "bench auto-craft off: {:.1} turns of food is under the floor of {:.1}",
-                        runway, self.runway_floor_turns
+                        band.turns_of_food, self.runway_floor_turns
                     )
                 } else {
                     format!(
                         "bench auto-craft on: {:.1} turns of food holds the floor of {:.1}",
-                        runway, self.runway_floor_turns
+                        band.turns_of_food, self.runway_floor_turns
                     )
                 };
                 proposals.push(self.proposal(

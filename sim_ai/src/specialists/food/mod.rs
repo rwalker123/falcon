@@ -70,8 +70,8 @@ use ledger::{Book, Reassignment, BEST_FLOOR};
 
 /// **Is the band short of food?** The reading the `FoodShort` alarm and the storage rule share,
 /// and `Craft` too: the band's runway is below the profile's `food.runway_floor_turns`.
-pub(crate) fn short_of_food(runway_turns: f32, runway_floor_turns: f32) -> bool {
-    runway_turns < runway_floor_turns
+pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f32) -> bool {
+    band.turns_of_food < runway_floor_turns
 }
 
 pub(crate) use sources::{
@@ -537,7 +537,7 @@ impl Food {
     pub fn alarm(&self, view: &SeatView) -> Option<Alarm> {
         let short = view
             .own_bands(self.faction)
-            .any(|band| view.runway_of(band) < self.floors.runway_floor_turns);
+            .any(|band| band.turns_of_food < self.floors.runway_floor_turns);
         short.then_some(Alarm {
             specialist: SPECIALIST_FOOD,
             kind: AlarmKind::FoodShort,
@@ -600,10 +600,8 @@ impl Specialist for Food {
             }
             out.proposals
                 .extend(self.draw_down_to_survive(view, plan, memory, band, &in_force));
-            out.proposals
-                .extend(self.build_storage(band, view.runway_of(band)));
-            out.proposals
-                .extend(self.answer_proposal(band, view.runway_of(band)));
+            out.proposals.extend(self.build_storage(band));
+            out.proposals.extend(self.answer_proposal(band));
         }
         out
     }
@@ -964,7 +962,7 @@ pub(crate) mod tests {
             band
         };
         let proposal = food()
-            .build_storage_own(&band(ready.clone(), false))
+            .build_storage(&band(ready.clone(), false))
             .expect("liveness: the ready save is ordered");
         assert!(matches!(
             &proposal.commands[0],
@@ -974,22 +972,20 @@ pub(crate) mod tests {
         let withheld = |change: fn(&mut StorageSaveState)| {
             let mut save = ready.clone();
             change(&mut save);
-            food().build_storage_own(&band(save, false)).is_none()
+            food().build_storage(&band(save, false)).is_none()
         };
         assert!(withheld(|s| s.lesson_known = false));
         assert!(withheld(|s| s.declared = true));
         assert!(withheld(|s| s.food_saved = THRESHOLD / 2.0));
         assert!(withheld(|s| s.material_on_hand = 0.0));
         assert!(
-            food()
-                .build_storage_own(&band(ready.clone(), true))
-                .is_none(),
+            food().build_storage(&band(ready.clone(), true)).is_none(),
             "a band with a chief is offered the build as a proposal, not declared for"
         );
         // A band short of food builds no storage.
         let mut short = band(ready, false);
         short.turns_of_food = 0.0;
-        assert!(food().build_storage_own(&short).is_none());
+        assert!(food().build_storage(&short).is_none());
     }
 
     /// **The seat answers a chief's proposal as a player would**: approve a storage build that saves
@@ -1021,7 +1017,7 @@ pub(crate) mod tests {
         };
         let answer = |band: &PopulationCohortState| {
             food()
-                .answer_proposal_own(band)
+                .answer_proposal(band)
                 .expect("a proposal is answered")
                 .commands
                 .remove(0)
@@ -1056,6 +1052,6 @@ pub(crate) mod tests {
         ));
         let mut none = band(THRESHOLD, 40.0);
         none.chief_proposals.clear();
-        assert!(food().answer_proposal_own(&none).is_none());
+        assert!(food().answer_proposal(&none).is_none());
     }
 }
