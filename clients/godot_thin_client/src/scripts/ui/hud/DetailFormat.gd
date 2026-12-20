@@ -2916,7 +2916,7 @@ static func build_blocked_lines(src: Dictionary, prefix: String, kind: String,
     return lines
 
 ## Which want a shelf is weighed against: a pen BUILD pile or a standing UPKEEP bill.
-enum StockAxis { BUILD, UPKEEP }
+enum StockAxis { BUILD, UPKEEP, RAW }
 
 ## **THE BAND'S SHELF AS `{material_id: amount}`, IN THE UNIT THE WANT IS QUOTED IN** — for a reader
 ## that weighs a pile or a bill against what is held. A good the sim counts in standard panels (hurdles)
@@ -2925,6 +2925,8 @@ enum StockAxis { BUILD, UPKEEP }
 ## itself, not this.** One term per good; never a total.
 static func band_material_stock(band: Dictionary, axis: StockAxis = StockAxis.BUILD) -> Dictionary:
     var stock := _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+    if axis == StockAxis.RAW:
+        return stock
     var panels_key := HudWorkVocab.BAND_STORE_PANELS_BUILD_KEY if axis == StockAxis.BUILD \
         else HudWorkVocab.BAND_STORE_PANELS_UPKEEP_KEY
     stock.merge(_material_amounts(band.get(panels_key, [])), true)
@@ -4080,6 +4082,19 @@ const BAND_MATERIAL_UPKEEP_NEED_KEY := "material_upkeep_need"
 const BAND_MATERIAL_UPKEEP_INCOME_KEY := "material_upkeep_income"
 const BAND_MATERIAL_STORE_KEY := "material_store"
 
+## The raw (`material_store`) count beside the bill row's panel-unit `store`.
+const MATERIAL_BILL_RAW_KEY := "raw"
+
+## **A HELD FIGURE, WITH ITS PANEL WORTH WHEN THAT READS DIFFERENTLY** - `10 hurdles (worth 15)`, else the
+## plain `10 hurdles`. Compared as the DISPLAYED strings so a difference below the decimals never draws
+## `10 hurdles (worth 10)`.
+static func material_held_text(material_id: String, raw: float, worth: float, decimals: int) -> String:
+    var raw_text := format_trimmed(raw, decimals)
+    var worth_text := format_trimmed(worth, decimals)
+    if raw_text == worth_text:
+        return "%s %s" % [raw_text, material_id]
+    return HudWorkVocab.MATERIAL_HELD_WORTH_FORMAT % [raw_text, material_id, worth_text]
+
 ## The keys one bill ROW carries, beside `SourceForecast.MATERIAL_PAYOFF_ID_KEY`. Named because the
 ## row is produced here and read by three surfaces (the band row, its popover, the faction rollup).
 const MATERIAL_BILL_NEED_KEY := "need"
@@ -4102,6 +4117,7 @@ const MATERIAL_BILL_RUNWAY_KEY := "turns"
 static func band_material_bill(band: Dictionary) -> Array[Dictionary]:
     var income := _material_amounts(band.get(BAND_MATERIAL_UPKEEP_INCOME_KEY, []))
     var store := band_material_stock(band, StockAxis.UPKEEP)
+    var raw_store := band_material_stock(band, StockAxis.RAW)
     var rows: Array[Dictionary] = []
     for row in SourceForecast.material_payoff_rows(band.get(BAND_MATERIAL_UPKEEP_NEED_KEY, [])):
         var id := String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))
@@ -4115,6 +4131,7 @@ static func band_material_bill(band: Dictionary) -> Array[Dictionary]:
             MATERIAL_BILL_NEED_KEY: need,
             MATERIAL_BILL_INCOME_KEY: arriving,
             MATERIAL_BILL_STORE_KEY: held,
+            MATERIAL_BILL_RAW_KEY: float(raw_store.get(id, 0.0)),
             MATERIAL_BILL_RUNWAY_KEY: material_runway(held, need, arriving),
         })
     return rows
@@ -4394,9 +4411,12 @@ static func material_bill_row(value: float, label: String) -> String:
 ## is what routes it to the neutral ink: a stock is neither good news nor bad, and the runway on the
 ## summary row above already said which. Deliberately not `_breakdown_row`, whose whole job is to pick
 ## a ▲/▼ — a stock has no direction to pick one from.
-static func material_bill_stock_row(value: float) -> String:
-    return "%s%s  %s" % [MORALE_BREAKDOWN_INDENT,
-        format_trimmed(value, MATERIAL_BILL_DECIMALS), MATERIAL_LABEL_STORE]
+static func material_bill_stock_row(value: float, raw: float = NAN) -> String:
+    var shown := format_trimmed(raw if not is_nan(raw) else value, MATERIAL_BILL_DECIMALS)
+    var worth := format_trimmed(value, MATERIAL_BILL_DECIMALS)
+    if shown != worth:
+        shown = HudWorkVocab.MATERIAL_STORE_WORTH_FORMAT % [shown, worth]
+    return "%s%s  %s" % [MORALE_BREAKDOWN_INDENT, shown, MATERIAL_LABEL_STORE]
 
 ## The three labels, in the order a player asks them: what the band's holdings want, what its sources
 ## and its bench bring in, and what is left on the shelf between the two.

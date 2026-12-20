@@ -2953,6 +2953,10 @@ const WORK_SECTION_BY_PRODUCTS := &"by_products"
 ## these per-band `{material_id, amount}` lists, not raw `material_store`. A row exists only for a
 ## material the sim counts in panels (hurdles today); any other falls back to `material_store`.
 ## `DetailFormat.band_material_stock` is the ONE lookup.
+## **BOTH COUNTS WHERE A FIGURE IS IN PANELS**: the raw count the materials list shows, then what it is
+## worth in panels - `10 hurdles (worth 15)` - and only when the two read differently.
+const MATERIAL_HELD_WORTH_FORMAT := "%s %s (worth %s)"
+const MATERIAL_STORE_WORTH_FORMAT := "%s (worth %s)"
 const BAND_STORE_PANELS_BUILD_KEY := "material_store_panels_build"
 const BAND_STORE_PANELS_UPKEEP_KEY := "material_store_panels_upkeep"
 const WORK_SECTION_YOURS := &"yours"

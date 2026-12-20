@@ -8180,3 +8180,8 @@ back to `material_store`. `DetailFormat.band_material_stock(band, StockAxis)` is
 `RungLadder._material_store` (build), the queue row's shortfall (build) and `band_material_bill`
 (upkeep). A surface showing plain stock ("you hold 10 hurdles", the by-product rows) reads raw
 `material_store` and must not use it.
+
+Where a held figure is in panels the player sees the raw count first (`DetailFormat.material_held_text`,
+`HudWorkVocab.MATERIAL_HELD_WORTH_FORMAT`): `10 hurdles (worth 15)`, plain when the two read alike. It shows in
+the rung stall clause and the upkeep popover's shelf line. The dock's Upkeep ROW and the faction roll-up row
+show the raw count only: `(worth N)` made the row wrap to two lines in the dock column.

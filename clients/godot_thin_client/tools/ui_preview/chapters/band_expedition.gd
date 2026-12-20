@@ -2237,6 +2237,11 @@ func _standing_bill_states() -> void:
 	h._assert_hud("pen stock: the bill's shelf is the upkeep-panel figure, not the raw count",
 		paneled_bill.size() == 1 and is_equal_approx(
 			float(paneled_bill[0][DetailFormat.MATERIAL_BILL_STORE_KEY]), PANELS_UPKEEP))
+	var stall_asides := RungLadder._build_price_asides(
+		[{"material_id": BILL_MATERIAL, "amount": PANELS_PILE}] as Array[Dictionary], build_stock, "", true,
+		DetailFormat.band_material_stock(paneled, DetailFormat.StockAxis.RAW))
+	h._assert_hud("pen stock: the stall clause reads raw then worth (%s)" % str(stall_asides),
+		str(stall_asides).contains("you have 2 hurdles (worth 1.2)"))
 	var shorts := DetailFormat.build_material_shortfalls(
 		[{"material_id": BILL_MATERIAL, "amount": PANELS_PILE}] as Array[Dictionary], build_stock, 0.0)
 	h._assert_hud("pen stock: a pile is short by panels held, not raw units (%s)" % str(shorts),
@@ -2261,6 +2266,24 @@ func _standing_bill_states() -> void:
 	h._assert_hud("…and it is tinted HEALTHY, not the WARN amber a debit takes",
 		DetailFormat.detail_bbcode(dry_lines).contains(
 			"[color=#%s]%s[/color]" % [HudStyle.HEALTHY_HEX, dry_want]))
+
+	# **BOTH COUNTS, WHERE THE FIGURE IS IN PANELS**: raw first, the panel worth beside it, only when they
+	# read differently. The plain-count band above is the other half of the pair.
+	var worth_band := _standing_bill_band_fixture()
+	worth_band["material_store_panels_upkeep"] = [{"material_id": BILL_MATERIAL, "amount": PANELS_UPKEEP}]
+	h._hud._band_labor._player_band = worth_band
+	h._hud.show_unit_selection(worth_band)
+	await h._settle()
+	var worth_parsed := String(h._hud.occupant_detail.get_parsed_text())
+	h._assert_hud("pen stock: the Upkeep ROW keeps the plain raw count (too narrow for `worth`)",
+		worth_parsed.contains("2 hurdles") and not worth_parsed.contains("worth"))
+	await h._save("band_standing_bill_worth")
+	_click_disclosure(BAND_DISCLOSURE_UPKEEP)
+	await h._settle()
+	await h._save("band_standing_bill_worth_expanded")
+	h._assert_hud("pen stock: the popover's shelf line reads raw then worth",
+		_popover_text().contains("2 (worth 1.5)"))
+	_click_disclosure(BAND_DISCLOSURE_UPKEEP)
 
 	# **THE NEGATIVE HALF — a band that owes no good draws NO row and registers NO caret.** Without it
 	# both frames above pass on a producer that emits unconditionally. It is the one place this readout
