@@ -60,9 +60,9 @@ pub struct SnapshotContext<'w> {
     pub starting_loadout: Option<Res<'w, crate::starting_loadout::StartingLoadout>>,
     /// The kit each open outfitting window's work wants. `Option` for the same reason.
     pub work_kit_wants: Option<Res<'w, crate::staffing::WorkKitWants>>,
-    /// Each people's Open Borders setting — published as the viewer's own row only. `Option` for the
+    /// Each people's Hospitality setting — published as the viewer's own row only. `Option` for the
     /// same reason as the two above.
-    pub border_policies: Option<Res<'w, crate::resources::FactionBorderPolicies>>,
+    pub hospitality: Option<Res<'w, crate::resources::FactionHospitality>>,
     /// The treaties in force — published filtered to the ones the viewer's people is party to, and
     /// read by every walk the capture draws (a road reads full for a treaty partner). `Option` for
     /// the reason the policies above are.
@@ -398,7 +398,7 @@ pub(crate) struct SeatPublishState {
     /// the loadout is applied and when the first turn shuts it — so it diffs out on every other
     /// frame exactly as the kit roster does.
     opening_loadout: Whole<OpeningLoadoutState>,
-    /// The viewer's own faction policies (Open Borders). Moves only on a `set_open_borders`, so it
+    /// The viewer's own faction policies (Hospitality). Moves only on a `set_hospitality`, so it
     /// diffs out on almost every frame.
     faction_policies: Whole<Vec<FactionPolicyState>>,
     /// Every faction's name. A per-world constant, so it diffs out after the first frame.
@@ -2911,7 +2911,7 @@ pub fn capture_snapshot(
         active_profile,
         starting_loadout,
         work_kit_wants,
-        border_policies,
+        hospitality,
         treaties,
         pending_dealings,
         trade_history,
@@ -5206,25 +5206,25 @@ pub fn capture_snapshot(
         let pending_forks_state = snapshot_pending_forks(&beat_ledger, viewer);
         let stance_axes_state = snapshot_stance_axes(&beat_ledger, viewer);
         let voice_medium_state = snapshot_voice_medium(&beat_ledger, viewer);
-        // The viewer's own Open Borders row — another people's borders are theirs to know.
+        // The viewer's own Hospitality row — another people's hospitality is theirs to know.
         let faction_policies_state: Vec<FactionPolicyState> = vec![FactionPolicyState {
             faction: viewer.0,
-            open_borders: border_policies
+            hospitality: hospitality
                 .as_deref()
                 .map(|policies| policies.default_open(viewer))
                 .unwrap_or(true),
-            accept_own_gifts: border_policies
+            accept_own_gifts: hospitality
                 .as_deref()
                 .map(|policies| policies.accepts_own_gifts(viewer))
                 .unwrap_or(true),
             // The viewer's per-people overrides of that default — its own settings only.
-            border_overrides: border_policies
+            hospitality_overrides: hospitality
                 .as_deref()
                 .map(|policies| {
                     policies
                         .overrides_of(viewer)
                         .into_iter()
-                        .map(|(other, open)| BorderOverrideState {
+                        .map(|(other, open)| HospitalityOverrideState {
                             other_faction: other.0,
                             open,
                         })

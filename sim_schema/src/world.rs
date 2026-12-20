@@ -174,7 +174,7 @@ pub struct WorldSnapshot {
     /// The turn-one outfitting window, as the picker draws it — see [`OpeningLoadoutState`].
     #[serde(default)]
     pub opening_loadout: OpeningLoadoutState,
-    /// The viewer's own faction policies (Open Borders) — see [`FactionPolicyState`].
+    /// The viewer's own faction policies (Hospitality) — see [`FactionPolicyState`].
     #[serde(default)]
     pub faction_policies: Vec<FactionPolicyState>,
     /// Every faction's name — world-visible, see [`FactionNameState`].

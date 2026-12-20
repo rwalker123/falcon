@@ -446,8 +446,8 @@ func _ready() -> void:
             hud.connect("tribe_scout_requested", Callable(self, "_on_hud_tribe_scout"))
         if hud.has_signal("tribe_command_requested") and not hud.is_connected("tribe_command_requested", Callable(self, "_on_hud_tribe_command")):
             hud.connect("tribe_command_requested", Callable(self, "_on_hud_tribe_command"))
-        if hud.has_signal("open_borders_requested") and not hud.is_connected("open_borders_requested", Callable(self, "_on_hud_open_borders")):
-            hud.connect("open_borders_requested", Callable(self, "_on_hud_open_borders"))
+        if hud.has_signal("hospitality_requested") and not hud.is_connected("hospitality_requested", Callable(self, "_on_hud_hospitality")):
+            hud.connect("hospitality_requested", Callable(self, "_on_hud_hospitality"))
         if hud.has_signal("warrior_settings_requested") and not hud.is_connected("warrior_settings_requested", Callable(self, "_on_hud_warrior_settings")):
             hud.connect("warrior_settings_requested", Callable(self, "_on_hud_warrior_settings"))
         if hud.has_signal("battle_order_requested") and not hud.is_connected("battle_order_requested", Callable(self, "_on_hud_battle_order")):
@@ -1143,8 +1143,8 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # `has` guard is what keeps the held value, since the ingest replaces wholesale when called.
     if snapshot.has("mobility") and SnapshotSections.changed(snapshot, "mobility"):
         _hud_invoke("update_mobility", [snapshot["mobility"]])
-    # The player faction's POLICY row (Open Borders, issue #512) — a campaign-section table that moves
-    # on a `set_open_borders` command rather than on a turn. Before `populations` below, like the
+    # The player faction's POLICY row (Hospitality, issue #512) — a campaign-section table that moves
+    # on a `set_hospitality` command rather than on a turn. Before `populations` below, like the
     # sedentarization it sits beside, so a frame carrying both renders the faction page once current.
     # Every faction's sim-minted NAME — world-visible, per world. Ingested into the one static store
     # the people-name resolver reads (`FactionNames` / `FactionMark.faction_name`), BEFORE the event
@@ -3008,21 +3008,21 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
         return {}
     return {"line": line, "message": HudArmyVocab.MESSAGE_ORDERS}
 
-## **`set_open_borders <faction> open|closed`** — the player people's Open Borders policy (issue #512,
+## **`set_hospitality <faction> open|closed`** — the player people's Hospitality policy (issue #512,
 ## `docs/plan_band_fission.md` §Defection): whether another people's leavers and defecting parties may
 ## join its bands. A faction-wide setting, so it names no band. The state is REQUIRED in the payload —
 ## a missing `open` declines rather than defaulting, for `format_upkeep_mode`'s reason: sending a
 ## guessed state would silently flip a policy the player set the other way.
-static func format_open_borders(payload: Dictionary) -> Dictionary:
+static func format_hospitality(payload: Dictionary) -> Dictionary:
     if not payload.has("open"):
         return {}
     var open := bool(payload["open"])
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
     return {
-        "line": "set_open_borders %d %s" % [faction,
-            HudWorkVocab.OPEN_BORDERS_TOKEN_OPEN if open else HudWorkVocab.OPEN_BORDERS_TOKEN_CLOSED],
-        "message": HudWorkVocab.FACTION_OPEN_BORDERS_COMMAND_MESSAGE_OPEN if open \
-            else HudWorkVocab.FACTION_OPEN_BORDERS_COMMAND_MESSAGE_CLOSED,
+        "line": "set_hospitality %d %s" % [faction,
+            HudWorkVocab.HOSPITALITY_TOKEN_OPEN if open else HudWorkVocab.HOSPITALITY_TOKEN_CLOSED],
+        "message": HudWorkVocab.FACTION_HOSPITALITY_COMMAND_MESSAGE_OPEN if open \
+            else HudWorkVocab.FACTION_HOSPITALITY_COMMAND_MESSAGE_CLOSED,
     }
 
 ## **THE DIPLOMACY COMMANDS** (early diplomacy, issue #233) -- one signal, one handler, one dispatch
@@ -3036,7 +3036,7 @@ const DIPLOMACY_ACCEPT_OWN_GIFTS := HudDealingsVocab.COMMAND_ACCEPT_OWN_GIFTS
 const DIPLOMACY_PROPOSE_TREATY := HudDealingsVocab.COMMAND_PROPOSE_TREATY
 const DIPLOMACY_SEND_ENVOY := HudDealingsVocab.COMMAND_SEND_ENVOY
 const DIPLOMACY_END_TREATY := HudDealingsVocab.COMMAND_END_TREATY
-const DIPLOMACY_SET_BORDERS := HudDealingsVocab.COMMAND_SET_BORDERS
+const DIPLOMACY_SET_HOSPITALITY := HudDealingsVocab.COMMAND_SET_HOSPITALITY
 
 static func format_diplomacy_command(payload: Dictionary) -> Dictionary:
     match String(payload.get("command", "")):
@@ -3052,12 +3052,12 @@ static func format_diplomacy_command(payload: Dictionary) -> Dictionary:
             return format_send_envoy(payload)
         DIPLOMACY_END_TREATY:
             return format_end_treaty(payload)
-        DIPLOMACY_SET_BORDERS:
-            return format_set_borders(payload)
+        DIPLOMACY_SET_HOSPITALITY:
+            return format_set_hospitality(payload)
     return {}
 
 ## `answer_dealing <faction> <dealing_id> accept [goods] | refuse | counter give [goods] ask [goods]`
-## (or `counter [road_rights] [open_borders] [bundle give … ask …]…` for a treaty proposal).
+## (or `counter [road_rights] [hospitality] [bundle give … ask …]…` for a treaty proposal).
 ##
 ## **A GOODS LIST IS THE SHIPMENT'S OWN SPELLING** (`cargo_manifest`) -- the same floor, the same three
 ## accounts -- so an accept's return cannot be rounded over what the band holds. `give` / `ask` are from
@@ -3097,14 +3097,14 @@ static func format_answer_dealing(payload: Dictionary) -> Dictionary:
             }
     return {}
 
-## A treaty's terms as the grammar's tail: ` road_rights open_borders bundle give … ask …`, each bundle
+## A treaty's terms as the grammar's tail: ` road_rights hospitality bundle give … ask …`, each bundle
 ## from the SHIPPING people's point of view, exactly as published.
 static func _treaty_terms_tail(terms: Dictionary) -> String:
     var tail := ""
     if bool(terms.get("road_rights", false)):
         tail += " road_rights"
-    if bool(terms.get("open_borders", false)):
-        tail += " open_borders"
+    if bool(terms.get("hospitality", false)):
+        tail += " hospitality"
     for bundle_variant in Array(terms.get("bundles", [])):
         if not (bundle_variant is Dictionary):
             continue
@@ -3139,7 +3139,7 @@ static func format_propose_trade(payload: Dictionary) -> Dictionary:
             String(ask["note"])],
     }
 
-## `propose_treaty <faction> <band> <destination_band> [road_rights] [open_borders] [bundle give … ask …]…`
+## `propose_treaty <faction> <band> <destination_band> [road_rights] [hospitality] [bundle give … ask …]…`
 ## -- the proposal along a published standing link. The terms are REQUIRED to name something: a treaty of
 ## nothing is refused by the sim, and the builder declines rather than send it.
 static func format_propose_treaty(payload: Dictionary) -> Dictionary:
@@ -3188,10 +3188,10 @@ static func format_end_treaty(payload: Dictionary) -> Dictionary:
         "message": HudDealingsVocab.TREATY_END_MESSAGE_FORMAT % String(payload.get("people_label", str(other))),
     }
 
-## `set_open_borders <faction> open|closed <other_faction>` -- the per-people form of the border verb: an
+## `set_hospitality <faction> open|closed <other_faction>` -- the per-people form of the hospitality verb: an
 ## override of the general setting toward one people. Both the state and the people are REQUIRED; the
-## general toggle keeps its own builder (`format_open_borders`).
-static func format_set_borders(payload: Dictionary) -> Dictionary:
+## general toggle keeps its own builder (`format_hospitality`).
+static func format_set_hospitality(payload: Dictionary) -> Dictionary:
     if not payload.has("open") or not payload.has("other_faction"):
         return {}
     var open := bool(payload["open"])
@@ -3199,19 +3199,19 @@ static func format_set_borders(payload: Dictionary) -> Dictionary:
     var other := int(payload["other_faction"])
     var people := String(payload.get("people_label", str(other)))
     return {
-        "line": "set_open_borders %d %s %d" % [faction,
-            HudWorkVocab.OPEN_BORDERS_TOKEN_OPEN if open else HudWorkVocab.OPEN_BORDERS_TOKEN_CLOSED, other],
-        "message": (HudDealingsVocab.BORDERS_MESSAGE_OPEN_FORMAT if open \
-            else HudDealingsVocab.BORDERS_MESSAGE_CLOSED_FORMAT) % people,
+        "line": "set_hospitality %d %s %d" % [faction,
+            HudWorkVocab.HOSPITALITY_TOKEN_OPEN if open else HudWorkVocab.HOSPITALITY_TOKEN_CLOSED, other],
+        "message": (HudDealingsVocab.HOSPITALITY_MESSAGE_OPEN_FORMAT if open \
+            else HudDealingsVocab.HOSPITALITY_MESSAGE_CLOSED_FORMAT) % people,
     }
 
-## Does a terms payload name nothing at all (no road rights, no open borders, no bundle)?
+## Does a terms payload name nothing at all (no road rights, no hospitality, no bundle)?
 static func _treaty_terms_are_empty(terms: Dictionary) -> bool:
-    return not bool(terms.get("road_rights", false)) and not bool(terms.get("open_borders", false)) \
+    return not bool(terms.get("road_rights", false)) and not bool(terms.get("hospitality", false)) \
         and Array(terms.get("bundles", [])).is_empty()
 
 ## `set_accept_own_gifts <faction> on|off`. The state is REQUIRED in the payload (a missing one
-## declines rather than defaulting), `format_open_borders`' reason: a guessed state would flip a policy
+## declines rather than defaulting), `format_hospitality`' reason: a guessed state would flip a policy
 ## the player set the other way.
 static func format_accept_own_gifts(payload: Dictionary) -> Dictionary:
     if not payload.has("accept"):
@@ -3354,10 +3354,10 @@ func _on_hud_tribe_command(payload: Dictionary) -> void:
 func _on_hud_band_order(payload: Dictionary) -> void:
     _send_formatted_command(format_band_order(payload))
 
-## Set the player people's Open Borders policy. No optimistic write: the faction page reads the state
+## Set the player people's Hospitality policy. No optimistic write: the faction page reads the state
 ## off `faction_policies`, which the server's recapture after this command carries back.
-func _on_hud_open_borders(payload: Dictionary) -> void:
-    _send_formatted_command(format_open_borders(payload))
+func _on_hud_hospitality(payload: Dictionary) -> void:
+    _send_formatted_command(format_hospitality(payload))
 
 ## Send one Warrior-card setting. No optimistic write: the settings ride the cohort the server
 ## recaptures after the command.

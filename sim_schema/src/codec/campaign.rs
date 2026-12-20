@@ -4,9 +4,9 @@ use crate::codec::{
     changed_scalar, decode_strings, map_rows, map_rows_if_present, text, FbBuilder,
 };
 use crate::state::campaign::{
-    BorderOverrideState, CampaignInventoryEntryState, CampaignLabel, CampaignProfileState,
-    CampaignStartingUnitState, CommandEventState, FactionNameState, FactionPolicyState,
-    ForkChoiceState, GlossEntryState, LineageConstantsState, OpeningLoadoutState,
+    CampaignInventoryEntryState, CampaignLabel, CampaignProfileState, CampaignStartingUnitState,
+    CommandEventState, FactionNameState, FactionPolicyState, ForkChoiceState, GlossEntryState,
+    HospitalityOverrideState, LineageConstantsState, OpeningLoadoutState,
     OpeningMaterialDefaultState, PendingForkState, PendingForksState, StanceAxisState, StanceState,
     VictoryModeSnapshotState, VictoryResultState, VictorySnapshotState, VoiceLineState,
     VoiceMediumState,
@@ -401,7 +401,7 @@ fn create_voice_medium<'a>(
     builder.create_vector(&entries)
 }
 
-/// The viewer's own faction policies (Open Borders).
+/// The viewer's own faction policies (Hospitality).
 fn create_faction_policies<'a>(
     builder: &mut FbBuilder<'a>,
     states: &[FactionPolicyState],
@@ -410,26 +410,26 @@ fn create_faction_policies<'a>(
         .iter()
         .map(|state| {
             let overrides: Vec<_> = state
-                .border_overrides
+                .hospitality_overrides
                 .iter()
                 .map(|row| {
-                    fb::BorderOverrideState::create(
+                    fb::HospitalityOverrideState::create(
                         builder,
-                        &fb::BorderOverrideStateArgs {
+                        &fb::HospitalityOverrideStateArgs {
                             otherFaction: row.other_faction,
                             open: row.open,
                         },
                     )
                 })
                 .collect();
-            let border_overrides = builder.create_vector(&overrides);
+            let hospitality_overrides = builder.create_vector(&overrides);
             fb::FactionPolicyState::create(
                 builder,
                 &fb::FactionPolicyStateArgs {
                     faction: state.faction,
-                    openBorders: state.open_borders,
+                    hospitality: state.hospitality,
                     acceptOwnGifts: state.accept_own_gifts,
-                    borderOverrides: Some(border_overrides),
+                    hospitalityOverrides: Some(hospitality_overrides),
                 },
             )
         })
@@ -712,11 +712,13 @@ fn decode_voice_medium(state: fb::VoiceMediumState<'_>) -> VoiceMediumState {
 fn decode_faction_policy(state: fb::FactionPolicyState<'_>) -> FactionPolicyState {
     FactionPolicyState {
         faction: state.faction(),
-        open_borders: state.openBorders(),
+        hospitality: state.hospitality(),
         accept_own_gifts: state.acceptOwnGifts(),
-        border_overrides: map_rows(state.borderOverrides(), |row| BorderOverrideState {
-            other_faction: row.otherFaction(),
-            open: row.open(),
+        hospitality_overrides: map_rows(state.hospitalityOverrides(), |row| {
+            HospitalityOverrideState {
+                other_faction: row.otherFaction(),
+                open: row.open(),
+            }
         }),
     }
 }

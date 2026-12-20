@@ -2665,7 +2665,7 @@ pub enum ExpeditionMission {
     ///
     /// Like [`Self::Trade`], **it names its host by [`BandId`]** and follows that id (fission keeps the
     /// id with one half), and **the only faction comparison on its path** is
-    /// [`crate::resources::FactionBorderPolicies::admits`].
+    /// [`crate::resources::FactionHospitality::admits`].
     Station {
         /// The host band's durable id — the key, never rendered.
         host_band: BandId,

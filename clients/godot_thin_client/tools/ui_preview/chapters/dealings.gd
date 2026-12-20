@@ -624,7 +624,7 @@ func _peoples_treaty_states(panel: BandCityPanel) -> void:
 	var treaty := _row(rows, TREATY_IN)
 	var treaty_text := _text_of(treaty)
 	h._assert_hud("treaty: it reads its terms in words (\"%s\")" % treaty_text.left(90),
-		treaty_text.contains("Road rights") and treaty_text.contains("Open borders")
+		treaty_text.contains("Road rights") and treaty_text.contains("Hospitality")
 			and treaty_text.contains("Agreed trade: 5.0 flint for 10.0 food"))
 	h._assert_hud("treaty: …says an envoy brought it on its hover",
 		treaty.tooltip_text.contains(HudDealingsVocab.TREATY_ENVOY_TOOLTIP))
@@ -802,7 +802,7 @@ func _answer_sheet_states(panel: BandCityPanel) -> void:
 	var treaty_text := _text_of(treaty_form)
 	h._assert_hud("treaty: the counter lists each proposed term to tick (\"%s\")" % treaty_text.left(80),
 		treaty_text.contains(HudDealingsVocab.SHEET_TREATY_ROAD)
-			and treaty_text.contains(HudDealingsVocab.SHEET_TREATY_BORDERS)
+			and treaty_text.contains(HudDealingsVocab.SHEET_TREATY_HOSPITALITY)
 			and treaty_text.contains("Keep: Agreed trade"))
 	var road := _check_named(treaty_form, HudDealingsVocab.SHEET_TREATY_ROAD)
 	if road != null:
@@ -818,7 +818,7 @@ func _answer_sheet_states(panel: BandCityPanel) -> void:
 		var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", ""))
 		var sent := MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(PROPOSAL_FLINT))
 		var returned := MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(PROPOSAL_FOOD))
-		var expected := "answer_dealing 0 %d counter open_borders bundle give material flint %s ask food %s" % [
+		var expected := "answer_dealing 0 %d counter hospitality bundle give material flint %s ask food %s" % [
 			TREATY_IN, sent, returned]
 		h._assert_hud("treaty: …`%s` (got `%s`)" % [expected, line], line == expected)
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
@@ -1019,15 +1019,15 @@ func _scout_sheet_states(panel: BandCityPanel) -> void:
 # ---- (e) THE FACTION PAGE ------------------------------------------------------------------------
 
 func _faction_page_states(panel: BandCityPanel) -> void:
-	h._hud.update_faction_policies([{"faction": 0, "open_borders": true, "accept_own_gifts": true,
-		"border_overrides": []}])
+	h._hud.update_faction_policies([{"faction": 0, "hospitality": true, "accept_own_gifts": true,
+		"hospitality_overrides": []}])
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud._bandpanel.render_faction()
 	await h._settle()
 	await h._save("dealings_faction_page")
 	h._assert_hud("faction: the gift setting is NOT on the faction page (it is a dealings setting)",
 		Q.find_meta_node(panel, HudDealingsVocab.GIFT_TOGGLE_META) == null
-			and Q.find_meta_node(panel, FactionRollup.OPEN_BORDERS_TOGGLE_META) != null)
+			and Q.find_meta_node(panel, FactionRollup.HOSPITALITY_TOGGLE_META) != null)
 	# ---- the setting, at the top of the Trade tab's waiting section --------------------------------
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
 	h._hud.show_unit_selection(_home_band())
@@ -1050,15 +1050,15 @@ func _faction_page_states(panel: BandCityPanel) -> void:
 			line == "set_accept_own_gifts 0 off")
 	h._assert_hud("gifts: a payload with no state builds no command",
 		MAIN_SCRIPT.format_diplomacy_command({"command": HudDealingsVocab.COMMAND_ACCEPT_OWN_GIFTS}).is_empty())
-	h._hud.update_faction_policies([{"faction": 0, "open_borders": true, "accept_own_gifts": false,
-		"border_overrides": []}])
+	h._hud.update_faction_policies([{"faction": 0, "hospitality": true, "accept_own_gifts": false,
+		"hospitality_overrides": []}])
 	await h._settle()
 	var off := Q.find_meta_node(panel, HudDealingsVocab.GIFT_TOGGLE_META) as CheckBox
 	h._assert_hud("gifts: the box follows the SNAPSHOT, refilled in place (off when the sim says off)",
 		off != null and not off.button_pressed and _rows(_block(panel)).size() == 6)
 	await h._save("dealings_gift_setting_off")
-	h._hud.update_faction_policies([{"faction": 0, "open_borders": true, "accept_own_gifts": true,
-		"border_overrides": []}])
+	h._hud.update_faction_policies([{"faction": 0, "hospitality": true, "accept_own_gifts": true,
+		"hospitality_overrides": []}])
 	await h._settle()
 
 
@@ -1131,7 +1131,7 @@ func _feed_states() -> void:
 	var reply_posted := "Your return of 5.00 flint is waiting on %s's party to take it" % sim_brack
 	var reply_declined := "%s's party walked home with its cargo" % sim_brack
 	var reply_withdrawn := "You took back your return of 5.00 flint"
-	var treaty_offered := "A treaty proposal from %s: road rights, open borders" % sim_brack
+	var treaty_offered := "A treaty proposal from %s: road rights, hospitality" % sim_brack
 	var treaty_formed := "%s accepted your treaty proposal" % sim_brack
 	var breach_against := "Faction %d ended its treaty with you" % BRACK_FACTION
 	var breach_by_us := "You ended your treaty with Faction %d" % BRACK_FACTION
@@ -1224,7 +1224,7 @@ func _command_states() -> void:
 		MAIN_SCRIPT.format_propose_trade({"band_id": 1, "party_workers": 2}).is_empty())
 	h._assert_hud("commands: an unknown diplomacy verb builds nothing",
 		MAIN_SCRIPT.format_diplomacy_command({"command": "declare_war"}).is_empty())
-	var terms := {"road_rights": true, "open_borders": false, "bundles": [{
+	var terms := {"road_rights": true, "hospitality": false, "bundles": [{
 		"sent": {"food": 0.0, "fodder": 0.0, "materials": [{"material_id": "flint", "amount": 5.0, "readings": []}]},
 		"returned": {"food": 10.0, "fodder": 0.0, "materials": []}}]}
 	var line := String(MAIN_SCRIPT.format_answer_dealing({"dealing_id": 9, "answer": "counter",
@@ -1540,7 +1540,7 @@ func _parties() -> Array:
 			"expedition_cargo_materials": [{"material_id": "hide", "amount": ROAD_CARGO_HIDE}]}),
 		_party(PARTY_ENVOY, "envoy", "awaiting", ASH_ENTITY, PARTY_ENVOY_SIZE, {
 			"expedition_destination_name": ENVOY_DESTINATION,
-			"envoy_terms": {"road_rights": true, "open_borders": false, "bundles": []}}),
+			"envoy_terms": {"road_rights": true, "hospitality": false, "bundles": []}}),
 		_party(PARTY_SCOUT, "scout", "awaiting", 0, PARTY_SCOUT_SIZE, {}),
 	]
 
@@ -1596,7 +1596,7 @@ func _goods(food: float = 0.0, fodder: float = 0.0, materials: Array = []) -> Di
 	return {"food": food, "fodder": fodder, "materials": materials}
 
 func _no_terms() -> Dictionary:
-	return {"road_rights": false, "open_borders": false, "bundles": []}
+	return {"road_rights": false, "hospitality": false, "bundles": []}
 
 func _dealing(id: int, kind: String, sender_faction: int, sender_entity: int, receiver_faction: int,
 		receiver_entity: int, sent: Dictionary, asked: Dictionary, party: int, shipper_entity: int,
@@ -1674,7 +1674,7 @@ func _dealings_unjoined() -> Array:
 		_dealing(OFFER_OUT, HudDealingsVocab.KIND_OFFER, 0, HOME_ENTITY, BRACK_FACTION, BRACK_ENTITY,
 			_goods(0.0, 6.0), _goods(), 2, 0),
 		_dealing(TREATY_IN, HudDealingsVocab.KIND_TREATY_PROPOSAL, THORN_FACTION, THORN_ENTITY, 0, HOME_ENTITY,
-			_goods(), _goods(), 0, 0, {"road_rights": true, "open_borders": true, "bundles": [{
+			_goods(), _goods(), 0, 0, {"road_rights": true, "hospitality": true, "bundles": [{
 				"sent": _goods(0.0, 0.0, [flint]), "returned": _goods(PROPOSAL_FOOD)}]},
 			HudDealingsVocab.CARRIER_ENVOY),
 		# We proposed (we are the shipper); they came back with a counter: eight food for two hides.

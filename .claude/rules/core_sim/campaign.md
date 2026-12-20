@@ -915,10 +915,11 @@ second computation; the head-count is live, summed over the group's members when
   founding lines**, exactly as migrants carry none.
 - **Where they may go** is migration's predicate, factored into `labor::walkable_destination` and
   shared by both: within `WalkReach` (a road widens it); the source's own people, or another people's
-  band only with a live band-to-band tie **and** open borders. Two more conditions: the destination is
-  **not in the source's own breeding group**, and **its group has headroom** (`ceiling − head-count >
-  0`; a latched people has none to run out of). Own people first, then the highest morale. No morale
-  pull is asked: these people leave because the group is too big, not because they are unhappy.
+  band only with a live band-to-band tie **and** that people's hospitality. Two more conditions: the
+  destination is **not in the source's own breeding group**, and **its group has headroom**
+  (`ceiling − head-count > 0`; a latched people has none to run out of). Own people first, then the
+  highest morale. No morale pull is asked: these people leave because the group is too big, not
+  because they are unhappy.
 - **Headroom is spent as the turn allocates.** A destination group takes no more than it has left and
   the shed spills to the next eligible band; whatever cannot be placed stays and is tried again next
   turn. A group is never pushed over its own ceiling by the leak.
@@ -959,7 +960,7 @@ second computation; the head-count is live, summed over the group's members when
   touch, it sheds that excess like any group, or stays and dwindles when it holds too few lines to
   carry it. The copy adds no line to the union of any population, so it is no exploit.
 - **The child is the next turn's destination.** It is another people (outside the parent's group),
-  fully tied and standing on the same tile, its borders open by default, and its group's ceiling
+  fully tied and standing on the same tile, its hospitality open by default, and its group's ceiling
   counts the parent's lines while in touch, so it has headroom. The parent's later excess (including
   the residue the split's worker rounding leaves) therefore leaks into it, and a second break-off
   waits until no band anywhere can take them.
@@ -974,7 +975,7 @@ second computation; the head-count is live, summed over the group's members when
 
 Pinned by `core_sim/tests/breeding_shed.rs`: the leak moves `shed_share × E` to a neighbour with room
 and moves no line; a destination takes no more than its headroom; nothing moves under the ceiling,
-for a free-breeding people, to a band of the same group, behind closed borders or out of reach; a
+for a free-breeding people, to a band of the same group, to a people that turns them away or out of reach; a
 stranded group founds exactly one new band in a new people with enough copied lines to hold its
 people, the parent at its
 ceiling and no second break-off the next turn; an excess too small to found a band stays put.
@@ -1846,7 +1847,7 @@ Extension seams are present and empty — future factors/consequences slot in wi
   grows; `last_emigrated`/`last_immigrated` recorded); none reachable → **stay** (grievance accrues
   faster via the trapped bonus). **Another people's band is a destination only when none of the
   source's own qualifies**, and only when it is tied to the source band by a live contact and its
-  people keep Open Borders — that is **defection**, and its rules (the knowledge share, the remnant
+  people offer hospitality — that is **defection**, and its rules (the knowledge share, the remnant
   that goes over, the party that goes whole) are `factions.md` → "Defection is the unhappy trickle
   with the same-people filter lifted". Population is conserved across the move; a people loses
   population to morale only by losing it to another people. Destinations are chosen from one

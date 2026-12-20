@@ -4,7 +4,7 @@
 //! One rule: the wellbeing trickle (`advance_population_migration`) with the same-people filter
 //! lifted. An UNHAPPY band sheds people toward a happier band within reach; its own people's band
 //! first, another people's only when that band is tied to it by a live contact AND its people keep
-//! Open Borders. A cross-people move carries a proportional share of the source's knowledge, and one
+//! Hospitality. A cross-people move carries a proportional share of the source's knowledge, and one
 //! that leaves the source below `settle.parent_min_workers` takes the remnant with it. A detached
 //! party goes whole (`advance_party_defection`).
 //!
@@ -22,7 +22,7 @@ use core_sim::{
     split_band_from_parent, trace_path, traffic_ceiling, BandId, BandIdAllocator, BandName,
     CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger, ConnectionsConfigHandle,
     DiscoveryProgressLedger, Expedition, ExpeditionConfigHandle, ExpeditionMission,
-    ExpeditionPhase, FactionBorderPolicies, FactionId, ForageRegistry, HerdRegistry,
+    ExpeditionPhase, FactionHospitality, FactionId, ForageRegistry, HerdRegistry,
     KnowledgeFragment, LaborAllocation, LaborAssignment, LaborTarget, LadderConfigHandle,
     LocalStore, PartySightings, PopulationCohort, ResidentBand, RoadKeeper, RoadRegistry, Scalar,
     SettleConfig, Sighting, SimulationConfig, SourcePriority, StartingUnit, TakeSelection, Tile,
@@ -257,7 +257,7 @@ fn grievance_gain(app: &mut App, band: Entity) -> Scalar {
 }
 
 #[test]
-fn a_closed_border_keeps_the_leavers_home_and_traps_them() {
+fn closed_hospitality_keeps_the_leavers_home_and_traps_them() {
     let mut open = two_faction_world();
     let s = stage(&mut open);
     tie(&mut open, s.home_id, s.rival_id);
@@ -268,7 +268,7 @@ fn a_closed_border_keeps_the_leavers_home_and_traps_them() {
     tie(&mut closed, s.home_id, s.rival_id);
     closed
         .world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_open(RIVAL, false);
     let before = cohort(&closed, s.home).total();
     let closed_gain = grievance_gain(&mut closed, s.home);
@@ -276,7 +276,7 @@ fn a_closed_border_keeps_the_leavers_home_and_traps_them() {
     assert_eq!(
         cohort(&closed, s.home).total(),
         before,
-        "nobody crosses a closed border"
+        "nobody crosses a closed hospitality"
     );
     let multiplier = closed
         .world
@@ -605,10 +605,10 @@ fn a_partys_pull_resets_when_the_band_is_out_of_sight() {
 }
 
 #[test]
-fn a_closed_border_turns_a_party_away() {
+fn a_closed_hospitality_turns_a_party_away() {
     let (mut app, s, party) = party_stage();
     app.world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_open(RIVAL, false);
     for _ in 0..MAX_PULL_TURNS {
         defect(&mut app, party, Some(s.rival_id));
@@ -650,10 +650,10 @@ fn a_two_faction_start_keeps_its_founding_camps() {
 }
 
 #[test]
-fn open_borders_and_a_partys_pull_survive_a_save() {
+fn hospitality_and_a_partys_pull_survive_a_save() {
     let (mut app, s, party) = party_stage();
     app.world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_open(RIVAL, false);
     let staged_pull = scalar_from_f32(0.2);
     app.world
@@ -665,9 +665,12 @@ fn open_borders_and_a_partys_pull_survive_a_save() {
     let blob = core_sim::save::encode_save(&app.world).expect("the world encodes");
     let (loaded, _) = core_sim::save::load_save(&blob).expect("the save loads");
 
-    let borders = loaded.world.resource::<FactionBorderPolicies>();
-    assert!(!borders.default_open(RIVAL), "a closed border stays closed");
-    assert!(borders.default_open(HOME), "and an open one open");
+    let hospitality = loaded.world.resource::<FactionHospitality>();
+    assert!(
+        !hospitality.default_open(RIVAL),
+        "a closed hospitality stays closed"
+    );
+    assert!(hospitality.default_open(HOME), "and an open one open");
     let mut loaded = loaded;
     let pulls: Vec<Scalar> = loaded
         .world

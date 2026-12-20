@@ -19,7 +19,7 @@ use core_sim::{
     advance_band_independence, publish_baseline_snapshot, run_turn, scalar_from_f32,
     split_band_from_parent, BandId, CommandEventKind, CommandEventLog, ConnectionKey,
     ConnectionLedger, ConnectionsConfigHandle, CounterIntelBudgets, DiscoveryProgressLedger,
-    EspionageRoster, FactionBorderPolicies, FactionId, FactionRegistry, FactionSecurityPolicies,
+    EspionageRoster, FactionHospitality, FactionId, FactionRegistry, FactionSecurityPolicies,
     HeartLedger, KnowledgeFragment, PopulationCohort, ResidentBand, Scalar, SettleConfig, Sighting,
     SimulationConfig, SnapshotHistory, Tile, TileRegistry, TurnQueue, ViewerFaction,
     VisibilityLedger, VisibilityState, WellbeingConfigHandle,
@@ -226,7 +226,7 @@ fn every_roster_derived_resource_has_a_row_for_the_new_people() {
     // Control: nothing has a row for an id the world never registered.
     assert!(!app
         .world
-        .resource::<FactionBorderPolicies>()
+        .resource::<FactionHospitality>()
         .contains(FIRST_NEW_PEOPLE));
 
     judge(&mut app);
@@ -250,13 +250,13 @@ fn every_roster_derived_resource_has_a_row_for_the_new_people() {
         .contains(FIRST_NEW_PEOPLE));
     assert!(app
         .world
-        .resource::<FactionBorderPolicies>()
+        .resource::<FactionHospitality>()
         .contains(FIRST_NEW_PEOPLE));
     assert!(
         app.world
-            .resource::<FactionBorderPolicies>()
+            .resource::<FactionHospitality>()
             .default_open(FIRST_NEW_PEOPLE),
-        "every people starts with its borders open"
+        "every people starts with its hospitality open"
     );
     let names = app.world.resource::<core_sim::FactionNames>();
     let new_name = names

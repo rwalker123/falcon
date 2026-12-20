@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Owns the PLAYER FACTION's per-faction snapshot readouts (docs/plan_hud_decomposition.md): its
 ## sedentarization, its discovered Wondrous Sites, its intensification-ladder knowledge and its
-## Open Borders policy. HudLayer holds one as `_topbar` and delegates the snapshot `update_*`
+## Hospitality policy. HudLayer holds one as `_topbar` and delegates the snapshot `update_*`
 ## handlers to it.
 ##
 ## **IT OWNS NO NODES — it is a pure MODEL, and it was `TopBarReadouts` until it stopped being one.**
@@ -168,8 +168,8 @@ var _sedentarization: Dictionary = {}
 ## persists across such deltas; a world change clears it.
 var _mobility: Dictionary = {}
 var _discovered_sites: Array = []
-## The player faction's own POLICY row (`{faction, open_borders}`) from the campaign section's
-## `faction_policies` (issue #512). Retained for the faction page's Open Borders toggle, which reads
+## The player faction's own POLICY row (`{faction, hospitality}`) from the campaign section's
+## `faction_policies` (issue #512). Retained for the faction page's Hospitality toggle, which reads
 ## its state here and NOWHERE else — no optimistic copy on the page, so what the checkbox shows is what
 ## the sim last said. The wire already carries only the viewer's row; the player filter is applied
 ## anyway, for the same one-place reason as the two caches above. `{}` until a snapshot carries one.
@@ -245,7 +245,7 @@ func update_mobility(mobility_variant: Variant) -> void:
 				_mobility = entry
 				break
 
-## INGEST the player faction's POLICY row (Open Borders, issue #512). **It renders nothing** — the
+## INGEST the player faction's POLICY row (Hospitality, issue #512). **It renders nothing** — the
 ## faction page's band zone draws the toggle off `faction_policy()`. Rebuilt wholesale like
 ## `update_sedentarization`: the campaign section whole-diffs this table, so its presence on a frame
 ## IS the current answer.
@@ -514,7 +514,7 @@ func faction_sedentarization() -> Dictionary:
 func faction_mobility() -> Dictionary:
 	return _mobility
 
-## The PLAYER faction's policy row (`{faction, open_borders}`) as the snapshot sent it, or `{}` when it
+## The PLAYER faction's policy row (`{faction, hospitality}`) as the snapshot sent it, or `{}` when it
 ## has sent none — in which case the faction page renders no toggle rather than guessing a default.
 ## Returned BY REFERENCE, this HUD's accessor convention; every reader is read-only.
 func faction_policy() -> Dictionary:

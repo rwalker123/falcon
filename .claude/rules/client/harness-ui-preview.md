@@ -3911,7 +3911,7 @@ throwaway test, and all parse).
   row prints a raw id.
 - **The answer sheet is driven through the row's own buttons and the picker's own `+`**, and ends in the
   composed command: `answer_dealing 0 11 accept food 3.000000`, a counter's `give … ask …` (give is the
-  shipper's leg whoever speaks), and a treaty counter's `counter open_borders bundle give … ask …`. A sheet
+  shipper's leg whoever speaks), and a treaty counter's `counter hospitality bundle give … ask …`. A sheet
   open on a dealing that has since lapsed closes itself.
 - **Trade and scout** states pin the mode row's order (Gift, Offer, Propose), that Propose is greyed with its
   reason until a destination with a PUBLISHED standing link is picked and falls back to a gift when the row
@@ -3932,14 +3932,14 @@ Frames and what only each can say:
 
 | frame | claim |
 |---|---|
-| `treaties_peoples` | three people blocks ascending; `They: friendly` / `They: wary` (amber) / no `They:` at all for the people nobody reported on; the treaty in words; `End treaty` only where a treaty stands; the border toggle in its three sources (treaty, override, default); every block two lines of copy |
+| `treaties_peoples` | three people blocks ascending; `They: friendly` / `They: wary` (amber) / no `They:` at all for the people nobody reported on; the treaty in words; `End treaty` only where a treaty stands; the hospitality toggle in its three sources (treaty, override, default); every block two lines of copy |
 | `treaties_peoples_hover` | a **real engine tooltip** over a `They:` word, with the reasons in words, strongest first. The harness freezes `Engine.time_scale` at 0, and the tooltip delay is a scaled timer, so the chapter thaws the clock for the hover on a timer that ignores the scale (a plain timer would hang the run) and freezes it again |
-| `treaties_end_confirm` / `_borders_breach_confirm` | the two confirms, each saying it is a breach that costs their goodwill; confirming sends `end_treaty 0 1` / `set_open_borders 0 closed 1`; cancelling sends nothing; a plain flip asks nothing |
+| `treaties_end_confirm` / `_hospitality_breach_confirm` | the two confirms, each saying it is a breach that costs their goodwill; confirming sends `end_treaty 0 1` / `set_hospitality 0 closed 1`; cancelling sends nothing; a plain flip asks nothing |
 | `treaties_sheet_road` / `_road_filled` | the treaty sheet over a published standing link: Propose greyed with no term (the reason in amber beside it), a bundle that carries nothing greys it too, then `propose_treaty 0 <band> <dest> road_rights bundle give … ask …` |
-| `treaties_sheet_envoy` / `_envoy_filled` | no road: the sheet names the band the envoy walks to, the party stepper, `send_envoy 0 <band> 2 <dest> road_rights open_borders` |
+| `treaties_sheet_envoy` / `_envoy_filled` | no road: the sheet names the band the envoy walks to, the party stepper, `send_envoy 0 <band> 2 <dest> road_rights hospitality` |
 | `treaties_sheet_no_target` | no band of theirs known (Moorfolk's tie is parked): the send is greyed with its reason in amber |
 | `treaties_sheet_remembered` | a people met only through a live remembered tie (`subject_faction`): a Peoples row, and the envoy goes to that band |
-| `treaties_counter` / `_counter_bundle` | a treaty counter keeps the published terms ticked and adds a bundle: `answer_dealing 0 14 counter road_rights open_borders bundle … bundle …` |
+| `treaties_counter` / `_counter_bundle` | a treaty counter keeps the published terms ticked and adds a bundle: `answer_dealing 0 14 counter road_rights hospitality bundle … bundle …` |
 | `treaties_envoy_party` | an envoy's Parties row (destination and terms), its hover, its `✉` mark, and **the six-tab bar fitting the strip** as the badges stand and with all five at two digits |
 
 **Every command is asserted by EQUALITY through the real `Main` builder**, and the builders' refusals (no

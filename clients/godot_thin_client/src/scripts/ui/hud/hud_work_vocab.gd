@@ -325,23 +325,23 @@ const FACTION_SETTLING_TOOLTIP_FORMAT := "Settling %d\nTamed/tended +%d · Surpl
 ## The `From the dead` row's hover, on both of its forms (the `+N` one and the dimmed zero one).
 const FACTION_SETTLING_BELIEF_TOOLTIP_FORMAT := "Camped by their dead: +%d"
 
-## **OPEN BORDERS — the faction page's one control** (issue #512, `docs/plan_band_fission.md`
+## **HOSPITALITY — the faction page's one control** (issue #512, `docs/plan_band_fission.md`
 ## §Defection). A faction-wide policy with no other home: whether another people's unhappy leavers,
 ## and their defecting parties, may join this people's bands. The checkbox's face is the policy's
 ## name; the dim value beside it states what the current setting DOES, so the row reads as an answer
 ## rather than as a switch whose meaning has to be looked up.
-const FACTION_OPEN_BORDERS_LABEL := "Open Borders"
-const FACTION_OPEN_BORDERS_OPEN_VALUE := "outsiders may join"
-const FACTION_OPEN_BORDERS_CLOSED_VALUE := "outsiders turned away"
+const FACTION_HOSPITALITY_LABEL := "Hospitality"
+const FACTION_HOSPITALITY_OPEN_VALUE := "outsiders welcome"
+const FACTION_HOSPITALITY_CLOSED_VALUE := "outsiders turned away"
 ## The hover says the consequence in both directions — what opening lets in, and what closing costs
 ## the people shut out — because the row itself has room for only one of them.
-const FACTION_OPEN_BORDERS_HINT := "Let other peoples' leavers join your bands. Closed, they stay home and grow angrier."
+const FACTION_HOSPITALITY_HINT := "Let other peoples' leavers join your bands and host the parties they station with you. Closed, they are turned away, and their leavers stay home and grow angrier."
 ## The command's receipt, keyed by the state it asks for.
-const FACTION_OPEN_BORDERS_COMMAND_MESSAGE_OPEN := "Borders opened — other peoples' leavers may join your bands."
-const FACTION_OPEN_BORDERS_COMMAND_MESSAGE_CLOSED := "Borders closed — other peoples' leavers will be turned away."
-## The `set_open_borders` grammar's two state tokens (`sim_runtime::command_text`).
-const OPEN_BORDERS_TOKEN_OPEN := "open"
-const OPEN_BORDERS_TOKEN_CLOSED := "closed"
+const FACTION_HOSPITALITY_COMMAND_MESSAGE_OPEN := "Hospitality offered — other peoples' leavers may join your bands."
+const FACTION_HOSPITALITY_COMMAND_MESSAGE_CLOSED := "Hospitality withdrawn — other peoples' leavers will be turned away."
+## The `set_hospitality` grammar's two state tokens (`sim_runtime::command_text`).
+const HOSPITALITY_TOKEN_OPEN := "open"
+const HOSPITALITY_TOKEN_CLOSED := "closed"
 
 ## **THE FACTION PAGE'S ROW SIZE — the `band` zone's vitals rows, which every other zone matches.**
 ## Those rows are a bare `RichTextLabel` carrying no size override, so this is Godot's stock default

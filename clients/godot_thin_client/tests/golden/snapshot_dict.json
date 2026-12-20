@@ -3068,7 +3068,7 @@
             }
           }
         ],
-        "open_borders": true,
+        "hospitality": true,
         "road_rights": false
       },
       "turns_left": 131
@@ -3496,7 +3496,7 @@
             }
           }
         ],
-        "open_borders": false,
+        "hospitality": false,
         "road_rights": true
       },
       "turns_left": 66
@@ -3924,7 +3924,7 @@
             }
           }
         ],
-        "open_borders": false,
+        "hospitality": false,
         "road_rights": true
       },
       "turns_left": 133
@@ -4352,7 +4352,7 @@
             }
           }
         ],
-        "open_borders": false,
+        "hospitality": false,
         "road_rights": true
       },
       "turns_left": 92
@@ -4927,95 +4927,95 @@
   "faction_policies": [
     {
       "accept_own_gifts": true,
-      "border_overrides": [
+      "faction": 15,
+      "hospitality": false,
+      "hospitality_overrides": [
         {
           "open": true,
-          "other_faction": 104
+          "other_faction": 172
         },
         {
           "open": false,
-          "other_faction": 155
+          "other_faction": 39
         },
         {
           "open": false,
-          "other_faction": 14
+          "other_faction": 26
         },
         {
           "open": false,
-          "other_faction": 129
+          "other_faction": 85
         }
-      ],
-      "faction": 15,
-      "open_borders": false
+      ]
     },
     {
       "accept_own_gifts": false,
-      "border_overrides": [
+      "faction": 120,
+      "hospitality": true,
+      "hospitality_overrides": [
         {
           "open": true,
+          "other_faction": 137
+        },
+        {
+          "open": false,
+          "other_faction": 198
+        },
+        {
+          "open": false,
           "other_faction": 19
         },
         {
           "open": false,
-          "other_faction": 8
-        },
-        {
-          "open": false,
-          "other_faction": 57
-        },
-        {
-          "open": false,
-          "other_faction": 102
+          "other_faction": 104
         }
-      ],
-      "faction": 120,
-      "open_borders": true
+      ]
     },
     {
       "accept_own_gifts": false,
-      "border_overrides": [
-        {
-          "open": true,
-          "other_faction": 94
-        },
-        {
-          "open": false,
-          "other_faction": 129
-        },
-        {
-          "open": false,
-          "other_faction": 64
-        },
-        {
-          "open": false,
-          "other_faction": 83
-        }
-      ],
       "faction": 49,
-      "open_borders": true
-    },
-    {
-      "accept_own_gifts": false,
-      "border_overrides": [
+      "hospitality": true,
+      "hospitality_overrides": [
         {
           "open": true,
-          "other_faction": 41
+          "other_faction": 190
         },
         {
           "open": false,
-          "other_faction": 102
+          "other_faction": 9
+        },
+        {
+          "open": false,
+          "other_faction": 96
         },
         {
           "open": false,
           "other_faction": 123
+        }
+      ]
+    },
+    {
+      "accept_own_gifts": false,
+      "faction": 130,
+      "hospitality": true,
+      "hospitality_overrides": [
+        {
+          "open": true,
+          "other_faction": 195
         },
         {
           "open": false,
-          "other_faction": 192
+          "other_faction": 72
+        },
+        {
+          "open": false,
+          "other_faction": 1
+        },
+        {
+          "open": false,
+          "other_faction": 38
         }
-      ],
-      "faction": 130,
-      "open_borders": true
+      ]
     }
   ],
   "fog_enabled": true,
@@ -16445,7 +16445,7 @@
             }
           }
         ],
-        "open_borders": true,
+        "hospitality": true,
         "road_rights": false
       },
       "equipment_batches": [
@@ -21201,7 +21201,7 @@
             }
           }
         ],
-        "open_borders": false,
+        "hospitality": false,
         "road_rights": true
       },
       "equipment_batches": [
@@ -25870,7 +25870,7 @@
             }
           }
         ],
-        "open_borders": false,
+        "hospitality": false,
         "road_rights": true
       },
       "equipment_batches": [
@@ -30626,7 +30626,7 @@
             }
           }
         ],
-        "open_borders": false,
+        "hospitality": false,
         "road_rights": true
       },
       "equipment_batches": [
@@ -36016,7 +36016,7 @@
               }
             }
           ],
-          "open_borders": true,
+          "hospitality": true,
           "road_rights": false
         }
       },
@@ -36354,7 +36354,7 @@
               }
             }
           ],
-          "open_borders": false,
+          "hospitality": false,
           "road_rights": true
         }
       },
@@ -36692,7 +36692,7 @@
               }
             }
           ],
-          "open_borders": false,
+          "hospitality": false,
           "road_rights": true
         }
       },
@@ -37030,7 +37030,7 @@
               }
             }
           ],
-          "open_borders": false,
+          "hospitality": false,
           "road_rights": true
         }
       }

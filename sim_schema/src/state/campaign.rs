@@ -178,27 +178,27 @@ pub struct VoiceMediumState {
 }
 
 /// A faction's **policy settings** on the client stream — one row per faction, and a frame carries
-/// the viewer's own row only. Today it holds **Open Borders** (`docs/plan_band_fission.md`
+/// the viewer's own row only. Today it holds **Hospitality** (`docs/plan_band_fission.md`
 /// §Defection): whether another people's leavers, and defecting parties, may join this faction's
 /// bands. Every faction starts open.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct FactionPolicyState {
     pub faction: u32,
-    pub open_borders: bool,
+    pub hospitality: bool,
     /// **The standing answer to a gift from this people's own people**
     /// (`docs/plan_early_diplomacy.md` §1): on (the default), such a shipment lands on arrival;
     /// off, it waits to be answered like any other dealing.
     pub accept_own_gifts: bool,
-    /// **The viewer's overrides toward single peoples** (`set_open_borders … <other_faction>`), in
-    /// the other people's id order. An override beats the default `open_borders` for that people; an
-    /// open-borders treaty term beats the override.
+    /// **The viewer's overrides toward single peoples** (`set_hospitality … <other_faction>`), in
+    /// the other people's id order. An override beats the default `hospitality` for that people; an
+    /// hospitality treaty term beats the override.
     #[serde(default)]
-    pub border_overrides: Vec<BorderOverrideState>,
+    pub hospitality_overrides: Vec<HospitalityOverrideState>,
 }
 
-/// One per-people Open Borders override.
+/// One per-people Hospitality override.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-pub struct BorderOverrideState {
+pub struct HospitalityOverrideState {
     pub other_faction: u32,
     pub open: bool,
 }

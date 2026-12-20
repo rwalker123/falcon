@@ -21,7 +21,7 @@ pub struct TreatyBundleState {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct TreatyTermsState {
     pub road_rights: bool,
-    pub open_borders: bool,
+    pub hospitality: bool,
     pub bundles: Vec<TreatyBundleState>,
 }
 

@@ -24,7 +24,7 @@
 //! - **A treaty proposal** (`docs/plan_early_diplomacy.md` §3, the terms asked for) is accepted
 //!   when this people's own goodwill toward the proposer is at least `dealings.treaty_goodwill`,
 //!   refused otherwise. The terms are not weighed: a people that likes you enough takes road
-//!   rights, open borders and agreed trade as written. No AI counters, proposes or ends a treaty.
+//!   rights, hospitality and agreed trade as written. No AI counters, proposes or ends a treaty.
 //!
 //! **A duty, not a bid.** An answer spends no worker and claims no row, band or move, so it is a
 //! standing proposal (`Proposal::standing`): paid first, before any bid is weighed, and never

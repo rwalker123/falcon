@@ -335,7 +335,7 @@ carries its own AI half.
 | The demand, with pay to stay | #844 | — |
 | A people's word | #1062 | — |
 | Control, computed with no view of its own | #1063 | — |
-| Rename "Open Borders" | #1061 | — |
+| Rename "Open Borders" to Hospitality (done) | #1061 | — |
 | Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city), #1088, #1090 |
 | Recognition | #1065 | #1064, #1062, #829 (the AI starts dealings) |
 | Permission and trespass | #1066 | #1065, #844, #1086 |
@@ -349,12 +349,12 @@ carries its own AI half.
 
 ## What exists today
 
-- **"Open Borders"** (`FactionBorderPolicies`, `factions.md` → "Open Borders") is consent, read
+- **Hospitality** (`FactionHospitality`, `factions.md` → "Hospitality") is consent, read
   through one function, `admits`: whether a people takes in another people's leavers (the unhappy
   trickle and defecting parties), hosts their stationed parties, and lets them into the breeding shed.
-  It is also a **treaty term** (open borders), and closing the border toward a treaty partner ends
-  the treaty. It never gates movement. Its name, the setting and the treaty term both, collides with
-  real borders and is to be replaced (#1061).
+  It is also a **treaty term** (hospitality), and withdrawing it from a treaty partner ends the
+  treaty. It never gates movement. It was called "Open Borders", a name that collided with real
+  borders; the setting and the treaty term were both renamed Hospitality (agreed, #1061, done).
 - **#844** — the demand, complying and refusing, and the hostile state after. Whether peoples have
   a wider war state (peace, cold war, war, truce) is #1073's; borders defines none. **While two
   peoples are at war, their standing agreements and border crossings (checkpoints) stop** (Ray,
@@ -377,7 +377,6 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | A rival pulls up your stone | allowed; an offence you may answer, and left unanswered it fades the claim | #1087 |
 | A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
 | Alliances | designed on their own beside #1073's war state; borders supplies inputs only | #1089 |
-| The new name for "Open Borders" | *Hospitality* | #1061 |
 | How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |

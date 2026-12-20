@@ -41,7 +41,7 @@ extends RefCounted
 ## pages, and the cycler is the way to reach a band from here. Nothing on this page emits a signal, so
 ## none is declared — which is also why the module can be `static` at all.
 ##
-## **ONE EXCEPTION: THE OPEN BORDERS TOGGLE** (issue #512). It is a FACTION-WIDE policy, so no band
+## **ONE EXCEPTION: THE HOSPITALITY TOGGLE** (issue #512). It is a FACTION-WIDE policy, so no band
 ## page can host it, and this page is the one surface scoped to the whole people. It stays inside the
 ## static rule: the toggle's press goes out through a Callable the controller threads in (the
 ## controller owns the signal), and its state is read off the snapshot every render — nothing here
@@ -114,13 +114,13 @@ const KNOWLEDGE_METER_CELLS := FactionReadouts.KNOWLEDGE_METER_CELLS
 ## hover, which stated a knowledge reading — and that row carries no hover now
 ## (`DetailFormat.fodder_dormant_row`), so nothing on this page reads a knowledge track.
 ##
-## **OPEN BORDERS SITS ABOVE DISCOVERIES**, the one thing on this page the player can DO, so it is the
+## **HOSPITALITY SITS ABOVE DISCOVERIES**, the one thing on this page the player can DO, so it is the
 ## last to scroll out of view. `policy` is the
-## player faction's `faction_policies` row (`FactionReadouts.faction_policy`); `on_open_borders` takes
+## player faction's `faction_policies` row (`FactionReadouts.faction_policy`); `on_hospitality` takes
 ## the requested state as a `bool`.
 static func build_band_zone(labor: HudBandLaborState, disclosures: DisclosureController,
         sedentarization: Dictionary, mobility: Dictionary, sites: Array, policy: Dictionary,
-        on_open_borders: Callable) -> VBoxContainer:
+        on_hospitality: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
     col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     var bands := labor.player_bands()
@@ -131,9 +131,9 @@ static func build_band_zone(labor: HudBandLaborState, disclosures: DisclosureCon
     var settling := _build_settling_block(sedentarization, mobility)
     if settling != null:
         col.add_child(settling)
-    var borders := _build_open_borders_row(policy, on_open_borders)
-    if borders != null:
-        col.add_child(borders)
+    var hospitality := _build_hospitality_row(policy, on_hospitality)
+    if hospitality != null:
+        col.add_child(hospitality)
     var discoveries := _build_discoveries_block(sites)
     if discoveries != null:
         HudWidgets.flatten_into(col, discoveries)
@@ -883,51 +883,51 @@ static func _build_settling_belief_row(belief_points: float) -> HBoxContainer:
     row.move_child(mark, row.get_child_count() - 2)
     return row
 
-## The Open Borders checkbox and, right-aligned beside it, what the current setting DOES. `null` when
+## The Hospitality checkbox and, right-aligned beside it, what the current setting DOES. `null` when
 ## the snapshot carried no policy row — a toggle guessing the sim's default would be a second answer to
 ## a question the wire owns.
 ##
 ## **THE STATE IS THE SNAPSHOT'S, EVERY RENDER.** A press flips the box locally (that is the widget)
 ## and emits; the server's recapture after the command re-renders this row from the wire, so a refused
 ## command puts the box back rather than leaving it disagreeing with the sim.
-static func _build_open_borders_row(policy: Dictionary, on_open_borders: Callable) -> HBoxContainer:
+static func _build_hospitality_row(policy: Dictionary, on_hospitality: Callable) -> HBoxContainer:
     if policy.is_empty():
         return null
-    var open := bool(policy.get("open_borders", true))
+    var open := bool(policy.get("hospitality", true))
     var row := HBoxContainer.new()
     row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_theme_constant_override("separation", STAT_ROW_SEPARATION)
-    row.set_meta(OPEN_BORDERS_ROW_META, true)
+    row.set_meta(HOSPITALITY_ROW_META, true)
     var box := CheckBox.new()
-    box.text = HudWorkVocab.FACTION_OPEN_BORDERS_LABEL
+    box.text = HudWorkVocab.FACTION_HOSPITALITY_LABEL
     box.focus_mode = Control.FOCUS_NONE
     box.button_pressed = open
-    box.tooltip_text = HudWorkVocab.FACTION_OPEN_BORDERS_HINT
+    box.tooltip_text = HudWorkVocab.FACTION_HOSPITALITY_HINT
     box.add_theme_font_size_override("font_size", STAT_ROW_FONT_SIZE)
     HudStyle.apply_checkbox(box)
-    box.set_meta(OPEN_BORDERS_TOGGLE_META, true)
-    if on_open_borders.is_valid():
-        box.toggled.connect(func(pressed: bool) -> void: on_open_borders.call(pressed))
+    box.set_meta(HOSPITALITY_TOGGLE_META, true)
+    if on_hospitality.is_valid():
+        box.toggled.connect(func(pressed: bool) -> void: on_hospitality.call(pressed))
     row.add_child(box)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
     row.add_child(spacer)
     var value := Label.new()
-    value.text = HudWorkVocab.FACTION_OPEN_BORDERS_OPEN_VALUE if open \
-        else HudWorkVocab.FACTION_OPEN_BORDERS_CLOSED_VALUE
+    value.text = HudWorkVocab.FACTION_HOSPITALITY_OPEN_VALUE if open \
+        else HudWorkVocab.FACTION_HOSPITALITY_CLOSED_VALUE
     value.add_theme_font_size_override("font_size", STAT_ROW_FONT_SIZE)
     # Dim in BOTH states: neither is a fault — it is a choice with a cost either way, and an amber
     # `closed` would read as something to fix.
     value.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    HudWidgets.set_label_tooltip(value, HudWorkVocab.FACTION_OPEN_BORDERS_HINT)
+    HudWidgets.set_label_tooltip(value, HudWorkVocab.FACTION_HOSPITALITY_HINT)
     row.add_child(value)
     return row
 
-## The Open Borders row and its checkbox as `Control` metas, so the harness finds the control by what
+## The Hospitality row and its checkbox as `Control` metas, so the harness finds the control by what
 ## the builder DECIDED rather than by re-spelling its label.
-const OPEN_BORDERS_ROW_META := "open_borders_row"
-const OPEN_BORDERS_TOGGLE_META := "open_borders_toggle"
+const HOSPITALITY_ROW_META := "hospitality_row"
+const HOSPITALITY_TOGGLE_META := "hospitality_toggle"
 
 ## THE WONDROUS SITES THE FACTION HAS FOUND — one row per site KIND with how many of it, under a head
 ## carrying the INSTANCE total.

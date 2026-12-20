@@ -1162,7 +1162,7 @@ same-people filter lifted (`advance_population_migration`, `.claude/rules/core_s
 "Defection is the unhappy trickle with the same-people filter lifted"): a band below
 `migration.morale_threshold` sheds people toward a happier band within `migration.base_reach`, a
 foreign one only when no band of its own people qualifies, it is tied to that band by a live contact
-and its people keep Open Borders — and a whole band goes over only when a cross-people move leaves it
+and its people offer hospitality — and a whole band goes over only when a cross-people move leaves it
 below `settle.parent_min_workers`. A well-fed band never loses anyone, so an AI seat that keeps its
 bands fed keeps them; one that lets morale collapse beside a thriving rival camp bleeds people to it.
 A detached party goes whole under the same test (`advance_party_defection`). *Better ground*
@@ -1327,7 +1327,7 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
 - **A treaty proposal** (`kind == "treaty_proposal"`, the full terms asked for) is **accepted iff the
   AI's own live goodwill toward the proposer (`snapshot.own_goodwill`, `0` where it holds none) is at
   least `dealings.treaty_goodwill`**, else refused. The terms are not weighed — a people that likes you
-  enough takes road rights, open borders and agreed trade as written. The AI never counters a treaty,
+  enough takes road rights, hospitality and agreed trade as written. The AI never counters a treaty,
   proposes one, sends an envoy or ends one. Unit-tested at both sides of the threshold
   (`a_treaty_proposal_is_accepted_at_the_goodwill_threshold_and_refused_below_it`).
 - **`reason` carries the numbers**, so `decisions.jsonl` shows what the AI judged: an offer's

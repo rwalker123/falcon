@@ -1,7 +1,7 @@
-//! **Treaties: road rights, open borders and agreed trade between two peoples** (issue #233,
+//! **Treaties: road rights, hospitality and agreed trade between two peoples** (issue #233,
 //! `docs/plan_early_diplomacy.md` §3).
 //!
-//! The command handlers (`propose_treaty`, `send_envoy`, `end_treaty`, `set_open_borders … <other>`)
+//! The command handlers (`propose_treaty`, `send_envoy`, `end_treaty`, `set_hospitality … <other>`)
 //! are in `core_sim/src/bin/server.rs`, where their launch half is tested; what is pinned here is
 //! what the world does with them. The library halves — [`propose_treaty`], [`answer_dealing`] and
 //! [`end_treaty`] — are called directly, and a party a handler would launch is spawned by hand the
@@ -226,10 +226,10 @@ fn hide_line(amount: f32) -> TradeCargoItem {
     }
 }
 
-fn request(road_rights: bool, open_borders: bool) -> TreatyTermsRequest {
+fn request(road_rights: bool, hospitality: bool) -> TreatyTermsRequest {
     TreatyTermsRequest {
         road_rights,
-        open_borders,
+        hospitality,
         bundles: Vec::new(),
     }
 }
@@ -326,8 +326,8 @@ fn band_hide(app: &App, band: Entity) -> f32 {
         .to_f32()
 }
 
-/// What the ENCODED frame a viewer is sent carries of the treaty section, plus the viewer's border
-/// overrides: `(other_faction, road_rights, open_borders, bundles, formed_turn)` per treaty and
+/// What the ENCODED frame a viewer is sent carries of the treaty section, plus the viewer's hospitality
+/// overrides: `(other_faction, road_rights, hospitality, bundles, formed_turn)` per treaty and
 /// `(viewer_band, other_band, other_faction)` per standing link.
 #[derive(Debug, Default)]
 struct PublishedTreaties {
@@ -365,7 +365,7 @@ fn treaties_seen_by(app: &mut App, viewer: FactionId) -> PublishedTreaties {
                         (
                             row.otherFaction(),
                             terms.roadRights(),
-                            terms.openBorders(),
+                            terms.hospitality(),
                             terms.bundles().map_or(0, |bundles| bundles.len()),
                             row.formedTurn(),
                         )
@@ -391,7 +391,7 @@ fn treaties_seen_by(app: &mut App, viewer: FactionId) -> PublishedTreaties {
                             row.kind().unwrap_or("").to_string(),
                             row.carrier().unwrap_or("").to_string(),
                             terms.roadRights(),
-                            terms.openBorders(),
+                            terms.hospitality(),
                             terms.bundles().map_or(0, |bundles| bundles.len()),
                         )
                     })
@@ -467,7 +467,7 @@ fn a_treaty_over_a_kept_road_is_in_force_for_both_the_turn_it_is_accepted() {
         (RECEIVER_PEOPLE, SENDER_PEOPLE),
     ] {
         assert!(in_force.road_rights(a, b), "road rights hold both ways");
-        assert!(in_force.open_borders(a, b), "open borders hold both ways");
+        assert!(in_force.hospitality(a, b), "hospitality hold both ways");
     }
     assert!(in_force.bundles(SENDER_PEOPLE, RECEIVER_PEOPLE).is_empty());
     assert_eq!(
@@ -537,7 +537,7 @@ fn a_counter_carries_terms_back_and_accepting_it_puts_those_terms_in_force() {
         "it goes the other way"
     );
     let proposal = counter.treaty.clone().expect("the counter's terms");
-    assert!(proposal.terms.road_rights && !proposal.terms.open_borders);
+    assert!(proposal.terms.road_rights && !proposal.terms.hospitality);
     assert!(treaties(&scene.app).is_empty(), "a counter forms nothing");
     assert_eq!(
         treaty_events(&scene.app, SENDER_PEOPLE, "countered").len(),
@@ -557,8 +557,8 @@ fn a_counter_carries_terms_back_and_accepting_it_puts_those_terms_in_force() {
     let in_force = treaties(&scene.app);
     assert!(in_force.road_rights(SENDER_PEOPLE, RECEIVER_PEOPLE));
     assert!(
-        !in_force.open_borders(SENDER_PEOPLE, RECEIVER_PEOPLE),
-        "the counter dropped open borders"
+        !in_force.hospitality(SENDER_PEOPLE, RECEIVER_PEOPLE),
+        "the counter dropped hospitality"
     );
 }
 
@@ -589,7 +589,7 @@ fn an_accepted_proposal_amends_a_standing_treaty_without_a_breach() {
     let in_force = treaties(&scene.app);
     assert!(
         !in_force.road_rights(SENDER_PEOPLE, RECEIVER_PEOPLE)
-            && !in_force.open_borders(SENDER_PEOPLE, RECEIVER_PEOPLE),
+            && !in_force.hospitality(SENDER_PEOPLE, RECEIVER_PEOPLE),
         "the terms are the amendment's alone"
     );
     assert_eq!(in_force.bundles(SENDER_PEOPLE, RECEIVER_PEOPLE).len(), 1);
@@ -771,7 +771,7 @@ fn a_people_ceasing_dissolves_its_treaties_without_a_breach() {
         SENDER_PEOPLE,
         RECEIVER_PEOPLE,
         TreatyTerms {
-            open_borders: true,
+            hospitality: true,
             ..Default::default()
         },
         1,
@@ -807,7 +807,7 @@ fn a_treaty_credits_both_peoples_per_term_each_turn_and_settles_toward_the_fade_
     let mut scene = scene(LINK_SPAN);
     let terms = TreatyTerms {
         road_rights: true,
-        open_borders: true,
+        hospitality: true,
         agreed_trade: vec![Bundle {
             sent: GoodsLines {
                 food: scalar_from_f32(BUNDLE_SENT_FOOD),
@@ -1003,7 +1003,7 @@ fn an_envoys_counter_is_posted_to_its_people_when_it_folds_home() {
         &mut scene,
         TreatyTerms {
             road_rights: true,
-            open_borders: true,
+            hospitality: true,
             ..Default::default()
         },
     );
@@ -1033,7 +1033,7 @@ fn an_envoys_counter_is_posted_to_its_people_when_it_folds_home() {
         (RECEIVER_PEOPLE, SENDER_PEOPLE)
     );
     let proposal = counter.treaty.clone().expect("terms");
-    assert!(!proposal.terms.road_rights && proposal.terms.open_borders);
+    assert!(!proposal.terms.road_rights && proposal.terms.hospitality);
     assert_eq!(proposal.carrier, TreatyCarrier::Envoy);
     assert_eq!(
         treaty_events(&scene.app, SENDER_PEOPLE, "countered").len(),
@@ -1049,7 +1049,7 @@ fn an_envoys_counter_is_posted_to_its_people_when_it_folds_home() {
         },
     )
     .expect("accepts the counter");
-    assert!(treaties(&scene.app).open_borders(SENDER_PEOPLE, RECEIVER_PEOPLE));
+    assert!(treaties(&scene.app).hospitality(SENDER_PEOPLE, RECEIVER_PEOPLE));
 }
 
 /// An envoy the receiver never answers lapses with silence, and the proposer is told it did when
@@ -1382,7 +1382,7 @@ fn counter_brought_home(scene: &mut Scene) -> core_sim::Dealing {
         scene,
         TreatyTerms {
             road_rights: true,
-            open_borders: true,
+            hospitality: true,
             ..Default::default()
         },
     );
@@ -1437,7 +1437,7 @@ fn a_further_counter_at_home_is_refused_without_a_standing_link() {
         },
     )
     .expect("accept at home needs no carrier");
-    assert!(treaties(&scene.app).open_borders(SENDER_PEOPLE, RECEIVER_PEOPLE));
+    assert!(treaties(&scene.app).hospitality(SENDER_PEOPLE, RECEIVER_PEOPLE));
 }
 
 /// **With a standing link the counter goes along the road**, as any road-carried proposal does.
@@ -1539,17 +1539,17 @@ fn a_bundles_payment_comes_home_as_exchange_in_and_unpaid_goods_as_shipment_retu
 // The wire
 // =============================================================================================
 
-/// **The viewer's per-people border overrides ride the frame beside the default**, and only the
+/// **The viewer's per-people hospitality overrides ride the frame beside the default**, and only the
 /// viewer's own.
 #[test]
-fn the_viewers_border_overrides_ride_beside_the_default_and_only_its_own() {
+fn the_viewers_hospitality_overrides_ride_beside_the_default_and_only_its_own() {
     use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
     let mut scene = scene(LINK_SPAN);
     {
         let mut policies = scene
             .app
             .world
-            .resource_mut::<core_sim::FactionBorderPolicies>();
+            .resource_mut::<core_sim::FactionHospitality>();
         policies.set_override(SENDER_PEOPLE, RECEIVER_PEOPLE, false);
         policies.set_override(RECEIVER_PEOPLE, SENDER_PEOPLE, true);
     }
@@ -1574,8 +1574,8 @@ fn the_viewers_border_overrides_ride_beside_the_default_and_only_its_own() {
             .expect("the policies are published")
             .get(0);
         (
-            row.openBorders(),
-            row.borderOverrides()
+            row.hospitality(),
+            row.hospitalityOverrides()
                 .map(|rows| {
                     rows.iter()
                         .map(|over| (over.otherFaction(), over.open()))
@@ -1643,7 +1643,7 @@ fn an_envoy_party_publishes_its_mission_and_its_errand() {
         .expect("the envoy's own row is published to its people");
     assert_eq!(row.expeditionMission().unwrap_or(""), "envoy");
     let errand = row.envoyTerms().expect("the errand rides the row");
-    assert!(errand.roadRights() && !errand.openBorders());
+    assert!(errand.roadRights() && !errand.hospitality());
     assert_eq!(errand.bundles().map_or(0, |bundles| bundles.len()), 1);
 }
 

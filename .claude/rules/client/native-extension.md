@@ -779,7 +779,7 @@ row carrying the six components, `total` and `reported_turn`) **`treaties`** (`{
 (`[{turn, own_band, other_faction, other_band, dealing_id, outcome, goods_out, goods_in}]`, the viewer's people's
 records oldest first, each `goods_*` the same goods dict a dealing carries; a delta carries it only when the
 list moved, and present-and-empty means no records now, so `insert_changed` with no gate).
-`faction_policies[]` gains `accept_own_gifts` and `border_overrides: [{other_faction, open}]`, and every
+`faction_policies[]` gains `accept_own_gifts` and `hospitality_overrides: [{other_faction, open}]`, and every
 cohort gains `envoy_terms` (the all-empty terms dict on every row but an envoy's). The delta path's
 `decoder.rs` carries the same four through `insert_changed` (`goodwill` and `treaties` merged part by part, below); **present-and-empty means "nothing pending /
 no treaty now"**, so no emptiness gate stands in front of `dealings`. The decode-guard golden gained exactly

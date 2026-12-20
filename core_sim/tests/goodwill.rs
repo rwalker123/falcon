@@ -18,11 +18,11 @@ use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     answer_dealing, build_test_app, cargo_worth, recapture_snapshot_in_place, run_turn,
     scalar_from_f32, scalar_zero, split_band_from_parent, BandId, BandTravel, DealingAnswer,
-    DiplomacyConfig, Expedition, ExpeditionMission, ExpeditionPhase, FactionBorderPolicies,
-    FactionId, Goodwill, GoodwillEntry, GoodwillNews, GoodwillSource, KnownGoodwill,
-    LaborAllocation, LocalStore, PendingDealings, PopulationCohort, ResidentBand, Scalar,
-    SettleConfig, ShipmentTerms, SimulationConfig, SnapshotHistory, StartingUnit, Tile,
-    TileRegistry, ViewerFaction,
+    DiplomacyConfig, Expedition, ExpeditionMission, ExpeditionPhase, FactionHospitality, FactionId,
+    Goodwill, GoodwillEntry, GoodwillNews, GoodwillSource, KnownGoodwill, LaborAllocation,
+    LocalStore, PendingDealings, PopulationCohort, ResidentBand, Scalar, SettleConfig,
+    ShipmentTerms, SimulationConfig, SnapshotHistory, StartingUnit, Tile, TileRegistry,
+    ViewerFaction,
 };
 use sim_runtime::{TradeCargoItem, FOOD_CARGO_KEY};
 
@@ -373,7 +373,7 @@ fn a_self_pair_is_never_stored() {
     scene
         .app
         .world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_accept_own_gifts(SENDER_PEOPLE, false);
     launch(&mut scene, ShipmentTerms::Gift, food_cargo(CARGO_FOOD));
     run_turn(&mut scene.app);
