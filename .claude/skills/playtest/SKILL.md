@@ -39,6 +39,9 @@ A thread belongs to the session whose watcher it is. If you did not start `wait`
 the threads in `.claude/playtest_reports/` are not yours: do not read, answer or mention them, and
 never ask Ray whether to. The inbox hook is silent in every session but the watcher's.
 
+The one exception is a **side-thread helper**: an agent the watching session started with the brief
+in "Side threads" owns the one thread its brief names, and answers it. It never runs `wait` itself.
+
 ## When the watcher wakes you
 
 The watcher prints `main <dir>` or `side <dir>`. A **side** thread goes to its helper; see "Side
@@ -65,10 +68,12 @@ investigation out of your context, so you never read it, its pictures, or the he
 
 When the watcher prints `side <dir>`:
 
-1. If a helper already owns that thread, send it the news with SendMessage ("Ray wrote again in
+1. `scripts/playtest_inbox.sh dispatch <dir>` **first**. It marks the thread's newest message as
+   handed over, so it must run before the helper reads the thread: a message Ray sends after it
+   wakes the watcher again, instead of being marked handed over unread.
+2. If a helper already owns that thread, send it the news with SendMessage ("Ray wrote again in
    <dir>"). Otherwise start one: the Agent tool, `general-purpose`, `run_in_background: true`, with
    the brief below. Keep a note of which helper owns which thread.
-2. `scripts/playtest_inbox.sh dispatch <dir>`, so the watcher does not wake you for the same message.
 3. Start the watcher again.
 
 When a helper reports back, pass its one line to Ray in the terminal only if it needs him (a
@@ -80,8 +85,9 @@ or tell Ray in its thread why not.
 
 > You handle one side thread of Ray's in-game playtest chat: `<dir>`, in the worktree
 > `<worktree root>`. Read `.claude/skills/playtest/SKILL.md` ("When the watcher wakes you", "What a
-> message authorizes", "Showing Ray how") and follow it for this thread only, except: never run
-> `wait`, never launch or stop the game, never touch another thread. Run `scripts/playtest_inbox.sh
+> message authorizes", "Showing Ray how") and follow it for this thread only. You are the
+> side-thread helper "Threads you do not own" names: this thread is yours. Never run `wait` (skip
+> "Start the watcher again"), never launch or stop the game, never touch another thread. Run `scripts/playtest_inbox.sh
 > show <dir>` and Read the new `NNN-marked.png` files. Reply in the thread before long work.
 > If Ray says "fix it": first run `git status --short`. Those files are the main session's work in
 > progress, apart from any you changed yourself for this thread. If your fix needs to change one

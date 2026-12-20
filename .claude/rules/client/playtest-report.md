@@ -104,4 +104,4 @@ real hex maths in `MapView`, which needs a live world.
 | `src/scripts/devtools/PlaytestControlLookup.gd` | Control catalogue + `find` for chains / paths (shared with stroke addresses) |
 | `tools/playtest_report_preview.gd` / `.tscn` | Windowed render of the markup overlay and chat panel |
 | `tools/playtest_report_probe.gd` / `.tscn` | The headless probe above |
-| `scripts/playtest_inbox.sh` (repo root) | The session side: `wait` / `list` / `show` / `reply` / `announce` |
+| `scripts/playtest_inbox.sh` (repo root) | The session side: `wait` / `list` / `show` / `dispatch` / `reply` / `announce` |
