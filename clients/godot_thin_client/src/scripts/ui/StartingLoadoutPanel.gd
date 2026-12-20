@@ -599,8 +599,7 @@ func _build_outfit_note(note: String, col: VBoxContainer) -> void:
 	row.add_child(line)
 	col.add_child(row)
 
-## The key above a take's kit rows: light is what the splinter takes, dark what the home band keeps,
-## the notch what the home band's own work wants.
+## The key above a take's kit rows: light is what the splinter takes, dark what the home band keeps.
 func _take_legend(subject_name: String) -> Control:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", HudLoadoutVocab.TAKE_LEGEND_SEPARATION)
@@ -612,8 +611,6 @@ func _take_legend(subject_name: String) -> Control:
 		HudLoadoutVocab.TAKE_LEGEND_TAKES_FORMAT % subject_name))
 	flow.add_child(_legend_entry(HudStyle.LINE, HudLoadoutVocab.TAKE_LEGEND_BAR_SIZE,
 		HudLoadoutVocab.TAKE_LEGEND_KEEPS_FORMAT % _parent_name()))
-	flow.add_child(_legend_entry(HudStyle.VOICE_INK, HudLoadoutVocab.TAKE_LEGEND_NOTCH_SIZE,
-		HudLoadoutVocab.TAKE_LEGEND_WANTS))
 	return flow
 
 func _legend_entry(color: Color, size: Vector2, text: String) -> Control:
@@ -703,20 +700,16 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 			block.add_child(_indented(none, HudLoadoutVocab.KIT_BAR_INDENT))
 		else:
 			var total := int(row.get("parent_total", 0))
-			var parent_want := int(row.get("parent_want", 0))
-			var notch := LoadoutHoldBar.NO_NOTCH
-			if parent_want > 0:
-				notch = clampf(float(total - parent_want) / float(total), 0.0, 1.0)
-			block.add_child(_hold_bar(kit_id, count, total, notch, HudStyle.INK_DIM,
+			block.add_child(_hold_bar(kit_id, count, total, HudStyle.INK_DIM,
 				String(row.get("bar_tip", "")),
-				HudLoadoutVocab.KEEPS_FORMAT % [_parent_name(), int(row.get("parent_keeps", 0))],
+				HudLoadoutVocab.KEEPS_FORMAT % int(row.get("parent_keeps", 0)),
 				HudLoadoutVocab.HOLD_KEEPS_WIDTH, HudLoadoutVocab.KIT_BAR_INDENT,
 				int(row.get("max_take", LoadoutHoldBar.NOT_DRAGGABLE)), count_label,
 				func(next: int) -> void: kit_count_changed.emit(kit_id, next)))
 	return block
 
 ## One take bar and its `keeps` text, indented under the row's name. `taken_color` is the light part.
-func _hold_bar(id: String, taken: int, total: int, notch: float, taken_color: Color, tip: String,
+func _hold_bar(id: String, taken: int, total: int, taken_color: Color, tip: String,
 		keeps_text: String, keeps_width: float, indent: int,
 		max_take: int = LoadoutHoldBar.NOT_DRAGGABLE, count_label: Label = null,
 		on_commit: Callable = Callable()) -> Control:
@@ -727,8 +720,7 @@ func _hold_bar(id: String, taken: int, total: int, notch: float, taken_color: Co
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 	var bar := LoadoutHoldBar.new()
-	bar.configure(float(taken), float(total), notch, taken_color, HudStyle.LINE, HudStyle.VOICE_INK,
-		max_take)
+	bar.configure(float(taken), float(total), taken_color, HudStyle.LINE, max_take)
 	bar.tooltip_text = tip
 	if bar.draggable():
 		bar.tooltip_text = "%s\n%s" % [tip, HudLoadoutVocab.BAR_TIP_DRAG]
@@ -808,8 +800,8 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 	if is_take:
 		var color: Color = row.get("color", HudStyle.INK_FAINT)
 		block.add_child(_hold_bar(material_id, units, int(row.get("parent_total", 0)),
-			LoadoutHoldBar.NO_NOTCH, color, String(row.get("bar_tip", "")),
-			HudLoadoutVocab.MATERIAL_KEEPS_FORMAT % int(row.get("parent_keeps", 0)),
+			color, String(row.get("bar_tip", "")),
+			HudLoadoutVocab.KEEPS_FORMAT % int(row.get("parent_keeps", 0)),
 			HudLoadoutVocab.MATERIAL_KEEPS_WIDTH, HudLoadoutVocab.MATERIAL_BAR_INDENT,
 			int(row.get("max_take", LoadoutHoldBar.NOT_DRAGGABLE)), units_label,
 			func(next: int) -> void: material_units_changed.emit(material_id, next)))

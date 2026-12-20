@@ -100,7 +100,7 @@ const WANT_KIT_KEY := "kit"
 const WANT_COUNT_KEY := "count"
 ## ⛔ **THE PARENT BAND'S OWN WORK WANTS** — the same `[{kit, count, priority}]` rows as
 ## `WORK_KIT_WANTS_KEY`, measured for the band a take draws from; empty on a grant window. It is what
-## the take bars' notch is drawn from: how many of a kit the parent itself would put to work.
+## the outfit note and the work-wants pill read: how many of a kit the parent itself would put to work.
 const PARENT_WORK_KIT_WANTS_KEY := "parent_work_kit_wants"
 const WINDOW_KITS_KEY := "kits"
 const WINDOW_MATERIALS_KEY := "materials"
@@ -250,9 +250,9 @@ const ADD_TIP_PARENT_OUT_FORMAT := "%s has no more %s."
 const ADD_TIP_CARRY_FULL := "No carry left."
 const ADD_TIP_CARRY_SHORT := "Not enough carry for one more."
 ## ⛔ **THE TAKE BARS** — the home band's holding of a kit (or a material), split into what the
-## splinter takes and what the home band keeps, with a notch at the home band's own want.
-const KEEPS_FORMAT := "%s keeps %s"
-const MATERIAL_KEEPS_FORMAT := "keeps %s"
+## splinter takes and what the home band keeps.
+## One format for a kit row and a resource row: the bar is already under the row's own name.
+const KEEPS_FORMAT := "keeps %s"
 const HOLDS_NONE_FORMAT := "%s holds none"
 const BAR_TIP_FORMAT := "%s holds %s. %s takes %s, %s keeps %s."
 const BAR_TIP_WANT_FORMAT := " %s's work wants %s."
@@ -261,7 +261,6 @@ const BAR_TIP_DRAG := "Drag to change how many they take."
 ## The little key above the kit rows of a take.
 const TAKE_LEGEND_TAKES_FORMAT := "%s takes"
 const TAKE_LEGEND_KEEPS_FORMAT := "%s keeps"
-const TAKE_LEGEND_WANTS := "its work wants"
 ## The count beside a column's head.
 const KITS_TOTAL_ONE := "1 kit"
 const KITS_TOTAL_MANY := "%d kits"
@@ -499,11 +498,15 @@ const KIT_ICON_IDLE_ALPHA := 0.55
 const KIT_FACE_SEPARATION := 1
 const ROW_BAR_SEPARATION := 5
 const NONE_HOME_ALPHA := 0.5
-## The take bar: a 6px track, a notch standing out of it, and the right-aligned `keeps` text.
+## The take bar: a 6px track and the right-aligned `keeps` text.
 const HOLD_BAR_HEIGHT := 6.0
-const HOLD_NOTCH_WIDTH := 2.0
-const HOLD_NOTCH_HEIGHT := 12.0
 const HOLD_BAR_RADIUS := 3
+## The drag handle on a draggable bar: a rounded knob at the end of the taken fill, a little taller
+## than the 6px track, with a thin outline.
+const HOLD_HANDLE_WIDTH := 10.0
+const HOLD_HANDLE_HEIGHT := 14.0
+const HOLD_HANDLE_RADIUS := 5
+const HOLD_HANDLE_OUTLINE := 1
 const HOLD_KEEPS_WIDTH := 92.0
 const MATERIAL_KEEPS_WIDTH := 56.0
 const HOLD_BAR_SEPARATION := 10
@@ -513,7 +516,6 @@ const KIT_BAR_INDENT := 32
 const MATERIAL_BAR_INDENT := 18
 ## The take legend's swatches.
 const TAKE_LEGEND_BAR_SIZE := Vector2(14.0, 5.0)
-const TAKE_LEGEND_NOTCH_SIZE := Vector2(2.0, 9.0)
 const TAKE_LEGEND_FONT_SIZE := 10
 const TAKE_LEGEND_SEPARATION := 12
 ## The amber note row.

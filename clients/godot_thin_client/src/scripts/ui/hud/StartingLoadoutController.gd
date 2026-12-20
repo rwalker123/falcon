@@ -192,7 +192,7 @@ const BAND_FOOD_CARRIED := "food_carried"
 const BAND_FOOD_FIXED := "food_fixed"
 ## `[{kit, count}]` the band's work wants, High to Low then nearest (`HudLoadoutVocab.WORK_KIT_WANTS_KEY`).
 const BAND_WORK_WANTS := "work_wants"
-## …and the PARENT band's own, same shape — the notch on a take's bars. Empty on a grant window.
+## …and the PARENT band's own, same shape — read by the outfit note and the pill. Empty on a grant window.
 const BAND_PARENT_WORK_WANTS := "parent_work_wants"
 ## `item_id -> units` / `material_id -> units`, a take's caps. Empty on a grant window.
 const BAND_ITEM_SUPPLY := "item_supply"

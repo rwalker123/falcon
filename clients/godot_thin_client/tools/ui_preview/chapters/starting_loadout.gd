@@ -220,7 +220,7 @@ const TAKE_FOOD_ECHOED_LINE := "Food 10 of 14"## ⛔ **THE DEFAULT TAKE THE SPLI
 ## Non-zero and unequal to the stepper's floor, so a card that opened at zero — or at one — fails on
 ## the count rather than on a coincidence.
 const TAKE_DEFAULT_BIG_GAME := 2
-## The home band's own wants on the default take fixture: stalking 3 (a notch inside its bar).
+## The home band's own wants on the default take fixture: stalking 3 (read by the outfit note and the work-wants pill).
 const TAKE_PARENT_WANT_BIG_GAME := 3
 const TAKE_PARENT_WANT_GATHERING := 2
 const TAKE_DEFAULT_HIDE := 2
@@ -2151,7 +2151,7 @@ func _splinter_band(food_carried: float = -1.0) -> Dictionary:
 			_supply(TAKE_MATERIALS[0], TAKE_HIDE), _supply(TAKE_MATERIALS[1], TAKE_FIBRE),
 			_supply(TAKE_MATERIALS[2], TAKE_CLAY),
 		],
-		# The home band's own wants — the notch on the take bars.
+		# The home band's own wants — what the outfit note and the pill read.
 		HudLoadoutVocab.PARENT_WORK_KIT_WANTS_KEY: [
 			_want(KIT_STALKING, TAKE_PARENT_WANT_BIG_GAME, "high"),
 			_want(KIT_GATHERING, TAKE_PARENT_WANT_GATHERING, "normal"),
@@ -2511,12 +2511,12 @@ func _take_bars() -> void:
 	var keeps := Q.find_meta_node(gathering, HudLoadoutVocab.KEEPS_LINE_META) as Label
 	h._assert_hud("loadout/bars — the Harvesting bar says the home band keeps none (`%s`)"
 			% (keeps.text if keeps != null else ""),
-		keeps != null and keeps.text == "%s keeps 0" % parent)
+		keeps != null and keeps.text == "keeps 0")
 	var stalking := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
 	var stalking_keeps := Q.find_meta_node(stalking, HudLoadoutVocab.KEEPS_LINE_META) as Label
 	h._assert_hud("loadout/bars — the Stalking bar says the home band keeps %d (`%s`)"
 			% [BARS_STALKING_KEEPS, stalking_keeps.text if stalking_keeps != null else ""],
-		stalking_keeps != null and stalking_keeps.text == "%s keeps %d" % [parent, BARS_STALKING_KEEPS])
+		stalking_keeps != null and stalking_keeps.text == "keeps %d" % BARS_STALKING_KEEPS)
 	var stalking_bar := Q.find_meta_node(stalking, HudLoadoutVocab.HOLD_BAR_META) as Control
 	var expected_tip := "%s holds %d. %s takes %d, %s keeps %d. %s's work wants %d." % [
 		parent, BARS_STALKING_TOTAL, subject, BARS_STALKING, parent, BARS_STALKING_KEEPS, parent,
@@ -2537,10 +2537,26 @@ func _take_bars() -> void:
 			% [TAKE_HIDE - BARS_HIDE, hide_keeps.text if hide_keeps != null else ""],
 		hide_keeps != null and hide_keeps.text == "keeps %d" % (TAKE_HIDE - BARS_HIDE)
 			and Q.find_meta_node(hide_row, HudLoadoutVocab.HOLD_BAR_META) != null)
+	var hide_bar := Q.find_meta_node(hide_row, HudLoadoutVocab.HOLD_BAR_META) as LoadoutHoldBar
+	var handle := stalking_bar as LoadoutHoldBar
+	h._assert_hud("loadout/bars — a draggable bar draws its handle, taller than the track, fully inside",
+		handle != null and handle.draggable() and handle.has_handle()
+			and handle.handle_rect().size.y > HudLoadoutVocab.HOLD_BAR_HEIGHT
+			and handle.handle_rect().position.x >= 0.0
+			and handle.handle_rect().end.x <= handle.size.x
+			and handle.custom_minimum_size.y >= HudLoadoutVocab.HOLD_HANDLE_HEIGHT)
+	var fixed_bar := LoadoutHoldBar.new()
+	fixed_bar.configure(2.0, 5.0, HudStyle.INK_DIM, HudStyle.LINE)
+	h._assert_hud("loadout/bars — a bar with no max_take draws no handle",
+		not fixed_bar.has_handle() and fixed_bar.handle_rect() == Rect2())
+	fixed_bar.free()
+	h._assert_hud("loadout/bars — a resource bar is draggable and so draws its handle",
+		hide_bar != null and hide_bar.has_handle())
 	h._assert_hud("loadout/bars — the key above the kit rows is up",
 		Q.find_meta_node(_panel(), HudLoadoutVocab.TAKE_LEGEND_META) != null
 			and Q.has_label_containing(_panel(), "%s takes" % subject)
-			and Q.has_label_containing(_panel(), "%s keeps" % parent))
+			and Q.has_label_containing(_panel(), "%s keeps" % parent)
+			and not Q.has_label_containing(_panel(), "its work wants"))
 	await _assert_no_dead_space("bars")
 	await h._save("starting_loadout_take_bars")
 	await _take_bars_drag()
