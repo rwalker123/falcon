@@ -110,6 +110,8 @@ fn round_log_to_array(
         }
         let mut dict = VarDictionary::new();
         let _ = dict.insert("round", i64::from(round.round()));
+        // The tick the round was fought (the clock `started_turn` is on).
+        let _ = dict.insert("turn", round.turn() as i64);
         // The camp's hidden dead and wounded, cumulative after this round (as each group's ledger is).
         let _ = dict.insert("hidden_killed", f64::from(round.hiddenKilled()));
         let _ = dict.insert("hidden_wounded", f64::from(round.hiddenWounded()));

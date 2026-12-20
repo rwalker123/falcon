@@ -17,9 +17,9 @@ rationale across four homes is how the invariants below got lost the first time.
 
 | Script | Its part in the fog flow |
 |--------|--------------------------|
-| `ClientSettings.gd` | Holds `fog_of_war_enabled` (default `true`, `[map]` section of `user://client_settings.cfg`) — the **preference**, i.e. what the player last asked for. Never the render state, and **never written from a snapshot** |
-| `ui/MenuShell.gd` | The Options pane's "Fog of war" row (`_make_toggle_row`, the boolean twin of `_make_speed_slider_row`; registered in `_option_toggles` with its default in meta so "Restore defaults" resets it). Writes `ClientSettings` **and stops** |
-| `Main.gd` | The **only** sender. Owns the `F` key, the `ClientSettings.changed` subscription, the `_fog_server_state` resend guard and `_sync_fog_of_war` (snapshot → render + reconcile) |
+| `ClientSettings.gd` | Holds `fog_of_war_enabled` (default `true`, `[map]` section of `user://client_settings.cfg`) — the **preference**, i.e. what the player last asked for. Never the render state, and **never written from a snapshot**. Also holds `fog_off_allowed` — a session fact (never persisted, not touched by `restore_defaults`) with its own `fog_off_allowed_changed` signal |
+| `ui/MenuShell.gd` | The Options pane's "Fog of war" row (`_make_toggle_row`, the boolean twin of `_make_speed_slider_row`; registered in `_option_toggles` with its default in meta so "Restore defaults" resets it). Writes `ClientSettings` **and stops**; locks the switch ON while `fog_off_allowed` is false |
+| `Main.gd` | The **only** sender. Owns the `F` key, the `ClientSettings.changed` subscription, the `_fog_server_state` / `_fog_sent_state` resend guards and `_sync_fog_of_war` (snapshot → render + reconcile) |
 | `MapView.gd` | Owns `_fow_enabled` — the render cache **and** the fail-closed initial state — plus `set_fow_enabled` and every downstream fog gate |
 
 ## Fog of war is SERVER-authoritative — the client renders what it is told
@@ -63,6 +63,36 @@ command goes out *only* when the preference disagrees with it. That one guard do
 stops the `changed` handler and the per-snapshot reconcile from ping-ponging, **and** it is what
 applies a persisted "fog off" to a freshly generated world — every snapshot re-checks, so after
 `new_game` the disagreement fires one `set_fog` and the next snapshot agrees.
+
+**A disagreement is SENT ONCE — `Main._fog_sent_state` is the second guard.** The first guard
+assumes the server will come to agree, and it does not always: with a second seat occupied the server
+refuses `set_fog off` (`core_sim/factions.md` → "Fog off is a solo verb"), and `set_fog` is
+fire-and-forget, so the refusal is a server log line the client never sees. Re-sending on every
+snapshot then ran one `set_fog` per applied frame for as long as the preference stood (#1137). So the
+reconcile records the value it last sent and does not send it again. It is cleared on the three
+events after which a send means something new: the server **agrees**, the player **changes the
+preference** (`ClientSettings.changed` — each toggle is a new request), a **world boundary**
+(`_reset_per_world_state`, so a persisted "fog off" is still carried once into each new world), and
+**fog-off becoming allowed again** (`fog_off_allowed` false → true, so a refusal while shared is
+asked once more now the player is alone). It is set only when `_send_runtime_command` reports the
+line left, so a send with no connection is retried.
+
+**`fog_off_allowed` tells the client the refusal is coming.** The snapshot carries a top-level bool
+next to `fog_enabled` (false while another seat shares the world; absent on a delta = unchanged, true
+when never sent). `_sync_fog_of_war` writes it to `ClientSettings.set_fog_off_allowed` before the
+push — a session fact on the shared autoload, because `MenuShell` has no handle to Main. It emits
+`fog_off_allowed_changed`, **not** `changed` (which would clear the send guard and re-push);
+`_reset_per_world_state` sets it back to `true`. While it is false:
+
+- `_push_fog_preference` does not send a fog-OFF request at all, and leaves `_fog_sent_state` unset.
+- `F` with the preference ON does not change it; it posts "Fog stays on while other peoples share
+  the world." to the event dock's System channel (`_note_system_event`) as an ALERT: a routine
+  note sits under the dock's default detail floor, so the press read as silent in playtest. With
+  the preference OFF,
+  `F` turns it ON as usual.
+- The Options switch is disabled and displays ON (`set_pressed_no_signal`, so the persisted
+  preference is untouched) with that sentence as its tooltip; it re-enables and shows the
+  preference again when the flag flips back. "Restore defaults" re-runs the same refresh.
 
 **`_fow_enabled` defaults to `true`, and that default is load-bearing.** It is not merely a cache:
 between startup and the first snapshot carrying `fog_enabled` there is nothing to render *from*, so

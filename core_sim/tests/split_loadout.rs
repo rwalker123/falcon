@@ -2417,3 +2417,168 @@ fn the_shipped_opening_default_fits_whole_and_an_untouched_split_gets_a_kit_per_
         );
     }
 }
+
+// -------------------------------------------------------------------------------------------
+// A take window publishes the PARENT's own work wants (#1133)
+// -------------------------------------------------------------------------------------------
+
+/// `(kit, count, priority word)` rows off the encoded wire, for a window's own wants and its
+/// parent's: `(workKitWants, parentWorkKitWants)`.
+type WantRows = Vec<(String, u32, fb::SourcePriority)>;
+
+fn published_wants(app: &mut App, band: BandId) -> (WantRows, WantRows) {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let row = envelope
+        .payload_as_snapshot()
+        .expect("the envelope carries a snapshot")
+        .population()
+        .and_then(|section| section.populations())
+        .expect("the population section is published")
+        .iter()
+        .find(|row| row.bandId() == band.0)
+        .unwrap_or_else(|| panic!("band {} publishes a row", band.0));
+    let window = row
+        .loadoutWindow()
+        .unwrap_or_else(|| panic!("band {} publishes a window", band.0));
+    // A macro rather than a closure: the two vectors share a row type the test crate cannot name
+    // without its own `flatbuffers` dependency.
+    macro_rules! read {
+        ($rows:expr) => {
+            $rows
+                .map(|rows| {
+                    rows.iter()
+                        .map(|row| {
+                            (
+                                row.kit().unwrap_or_default().to_string(),
+                                row.count(),
+                                row.priority(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
+    }
+    (
+        read!(window.workKitWants()),
+        read!(window.parentWorkKitWants()),
+    )
+}
+
+/// ⛔ **A TAKE WINDOW CARRIES THE PARENT'S OWN WORK WANTS** - the parent's window is closed after
+/// turn one, so before this its wants were never computed and a client could not draw what the
+/// parent's own work wants beside the kits it keeps after the take. Asserted on the ENCODED frame.
+#[test]
+fn a_take_window_publishes_the_parents_own_work_wants_and_a_grant_window_publishes_none() {
+    // A turn-one GRANT split first: the control, whose parent-wants must be empty.
+    let grant_app = {
+        let mut app = world_on_the_build_turn();
+        let (parent, _) = home_band(&mut app);
+        set_workers(&mut app, parent, CHAIN_WORKERS);
+        let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+            .expect("the split is admitted");
+        (app, split.band)
+    };
+    let (mut grant_app, grant_child) = grant_app;
+    let (_, grant_parent_wants) = published_wants(&mut grant_app, grant_child);
+    assert!(
+        grant_parent_wants.is_empty(),
+        "a grant window has no parent, so no parent wants: {grant_parent_wants:?}"
+    );
+
+    // The take: turn two, the parent's own window long closed, with staffed work that wants kit.
+    let mut app = world_on_the_build_turn();
+    run_turn(&mut app);
+    let (parent, parent_band) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    restock_the_fixture_band(&mut app, parent);
+    assert!(
+        !app.world.resource::<StartingLoadout>().is_open(parent_band),
+        "fixture: the parent's own window is closed after the first turn"
+    );
+    let camp = {
+        let cohort = app.world.get::<PopulationCohort>(parent).expect("cohort");
+        app.world
+            .get::<core_sim::Tile>(cohort.current_tile)
+            .expect("the band's tile")
+            .position
+    };
+    let mut patches: Vec<UVec2> = app
+        .world
+        .resource::<core_sim::ForageRegistry>()
+        .patches
+        .keys()
+        .copied()
+        .collect();
+    patches.sort_by_key(|pos| {
+        (
+            pos.x.abs_diff(camp.x) + pos.y.abs_diff(camp.y),
+            pos.x,
+            pos.y,
+        )
+    });
+    for pos in patches.iter().take(3) {
+        let mut registry = app.world.resource_mut::<core_sim::ForageRegistry>();
+        let patch = registry.patch_mut(*pos).expect("a seeded patch");
+        patch.biomass = patch.carrying_capacity;
+    }
+    {
+        let available = CHAIN_WORKERS as u32;
+        let mut allocation = app
+            .world
+            .get_mut::<core_sim::LaborAllocation>(parent)
+            .expect("the band's allocation");
+        allocation.set_assignment(
+            core_sim::LaborTarget::Forage {
+                tile: patches[0],
+                floor: core_sim::MSY_BIOMASS_FRACTION,
+                species: None,
+                take_species: core_sim::TakeSelection::EVERYTHING,
+            },
+            available,
+            available,
+            None,
+        );
+    }
+    core_sim::yield_seed::restaff_and_reseed(&mut app.world, parent);
+
+    let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the split is admitted");
+    let (own, parent_wants) = published_wants(&mut app, split.band);
+    let expected: Vec<(String, u32)> = app
+        .world
+        .resource::<core_sim::staffing::WorkKitWants>()
+        .of(parent_band)
+        .iter()
+        .map(|want| (want.kit.clone(), want.count))
+        .collect();
+    assert!(
+        !parent_wants.is_empty(),
+        "**LIVENESS**: the parent's staffed forage row wants a kit, and the take window must say so \
+         (own wants: {own:?})"
+    );
+    assert_eq!(
+        parent_wants
+            .iter()
+            .map(|(kit, count, _)| (kit.clone(), *count))
+            .collect::<Vec<_>>(),
+        expected,
+        "the child's published parent wants are the parent's own wants"
+    );
+    assert_eq!(
+        app.world
+            .resource::<StartingLoadout>()
+            .window(split.band)
+            .and_then(|window| window.supply.parent()),
+        Some(parent_band),
+        "fixture: the child's window is a take on the parent"
+    );
+}

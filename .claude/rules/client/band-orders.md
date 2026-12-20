@@ -122,6 +122,16 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   ordinary collapsible sections (`WORK_SECTION_BY_PRODUCTS`, `WORK_SECTION_YOURS`). Every other row stays
   in today's sections. A leaderless band skips all of it and draws today's tab.
 
+## A folded order's rows are freed by the group
+
+`_orders_items` builds every chief row before `BandOrdersView.build_group` knows which orders are open, and
+hands them over in `rows_by_kind`. A row under a folded order (or a reserve row behind a closed `+N sites in
+reserve`) is never placed, so it has no parent to free it with the panel. `build_group` therefore frees every
+row it left unplaced (`_free_unplaced_rows`). Every order starts folded and the Work tab is rebuilt on every
+snapshot, so without this each render leaked a full set of chief rows: on `war_tribe_playtest` (#1138) that was
+~2,000 orphan nodes a turn and 5.8 GB of static memory by turn 200. Guarded by `band_panel_orders`'
+`_assert_folded_rows_freed` (the orphan-node count across three folded re-renders; sabotage moves it 739 -> 1195).
+
 ## Nothing in the group may ask for more width than the zone
 
 The Work tab sits in a scroll with no horizontal scroll, so any child whose MINIMUM width exceeds the zone

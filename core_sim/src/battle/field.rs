@@ -529,6 +529,7 @@ fn fight_field(
         pack_speed: 0.0,
         hidden: 0.0,
         seed: battle_seed(pass.map_seed, tick, battle_id),
+        turn: tick,
         people_tire_rate: pass.configs.creatures.get().person_tire_rate(),
         pack_tire_rate: pass.configs.creatures.get().person_tire_rate(),
     };

@@ -192,6 +192,8 @@ const BAND_FOOD_CARRIED := "food_carried"
 const BAND_FOOD_FIXED := "food_fixed"
 ## `[{kit, count}]` the band's work wants, High to Low then nearest (`HudLoadoutVocab.WORK_KIT_WANTS_KEY`).
 const BAND_WORK_WANTS := "work_wants"
+## …and the PARENT band's own, same shape — read by the outfit note and the pill. Empty on a grant window.
+const BAND_PARENT_WORK_WANTS := "parent_work_wants"
 ## `item_id -> units` / `material_id -> units`, a take's caps. Empty on a grant window.
 const BAND_ITEM_SUPPLY := "item_supply"
 const BAND_MATERIAL_SUPPLY := "material_supply"
@@ -375,15 +377,9 @@ func _ingest_window(band_id: int, window: Dictionary, names: Dictionary) -> void
 	state[BAND_FOOD_SHARE] = float(window.get(HudLoadoutVocab.FOOD_SHARE_KEY, 0.0))
 	state[BAND_FOOD_CARRIED] = float(window.get(HudLoadoutVocab.FOOD_CARRIED_KEY, 0.0))
 	state[BAND_FOOD_FIXED] = bool(window.get(HudLoadoutVocab.FOOD_FIXED_KEY, false))
-	var wants: Array = []
-	for want_variant in window.get(HudLoadoutVocab.WORK_KIT_WANTS_KEY, []):
-		if want_variant is Dictionary:
-			var want: Dictionary = want_variant
-			wants.append({
-				HudLoadoutVocab.WANT_KIT_KEY: String(want.get(HudLoadoutVocab.WANT_KIT_KEY, "")),
-				HudLoadoutVocab.WANT_COUNT_KEY: int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0)),
-			})
-	state[BAND_WORK_WANTS] = wants
+	state[BAND_WORK_WANTS] = _want_rows(window.get(HudLoadoutVocab.WORK_KIT_WANTS_KEY, []))
+	state[BAND_PARENT_WORK_WANTS] = _want_rows(
+		window.get(HudLoadoutVocab.PARENT_WORK_KIT_WANTS_KEY, []))
 	var item_supply := _supply_map(window.get(HudLoadoutVocab.PARENT_ITEM_SUPPLY_KEY, []))
 	var material_supply := _supply_map(window.get(HudLoadoutVocab.PARENT_MATERIAL_SUPPLY_KEY, []))
 	state[BAND_ITEM_SUPPLY] = item_supply
@@ -426,6 +422,20 @@ func _ingest_window(band_id: int, window: Dictionary, names: Dictionary) -> void
 		state.erase(BAND_REFUSAL)
 		_published_this_snapshot[band_id] = true
 	_bands[band_id] = state
+
+## `[{kit, count, priority}]` off the wire → `[{kit, count}]`, in the wire's own order.
+func _want_rows(rows: Variant) -> Array:
+	var wants: Array = []
+	if not (rows is Array):
+		return wants
+	for want_variant in rows:
+		if want_variant is Dictionary:
+			var want: Dictionary = want_variant
+			wants.append({
+				HudLoadoutVocab.WANT_KIT_KEY: String(want.get(HudLoadoutVocab.WANT_KIT_KEY, "")),
+				HudLoadoutVocab.WANT_COUNT_KEY: int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0)),
+			})
+	return wants
 
 ## A new snapshot is being applied. Reached from `HudLayer.update_overlay`, which `Main` calls at the
 ## top of every snapshot, before populations and command_events — see `_published_this_snapshot`.
@@ -734,12 +744,15 @@ func render() -> void:
 	var band := _subject_state()
 	var take := _parent_of(band) != HudLoadoutVocab.GRANT_PARENT_BAND_ID
 	var materials := _material_rows(band)
+	var kit_rows := _kit_rows(band)
 	_panel.render({
 		StartingLoadoutPanel.PAYLOAD_TITLE: _title(band),
 		StartingLoadoutPanel.PAYLOAD_SUBTITLE: _subtitle(band, take),
 		StartingLoadoutPanel.PAYLOAD_BANDS: _band_tabs(),
 		StartingLoadoutPanel.PAYLOAD_IS_TAKE: take,
-		StartingLoadoutPanel.PAYLOAD_KITS: _kit_rows(band),
+		StartingLoadoutPanel.PAYLOAD_PARENT_NAME: String(band.get(BAND_PARENT_NAME, "")),
+		StartingLoadoutPanel.PAYLOAD_SUBJECT_NAME: String(band.get(BAND_NAME, "")),
+		StartingLoadoutPanel.PAYLOAD_KITS: kit_rows,
 		StartingLoadoutPanel.PAYLOAD_MATERIALS: materials,
 		StartingLoadoutPanel.PAYLOAD_RECIPES: _recipe_rows(band, materials),
 		StartingLoadoutPanel.PAYLOAD_CARRY: {
@@ -751,7 +764,7 @@ func render() -> void:
 		},
 		StartingLoadoutPanel.PAYLOAD_FOOD: _food_payload(band),
 		StartingLoadoutPanel.PAYLOAD_REFUSAL: _refusal_text(band),
-		StartingLoadoutPanel.PAYLOAD_OUTFIT: _outfit_payload(band),
+		StartingLoadoutPanel.PAYLOAD_OUTFIT: _outfit_payload(band, kit_rows),
 	})
 
 ## The band's food, for the bar's legend line — `{}` on a window carrying none, which draws no line.
@@ -828,12 +841,10 @@ func _title(band: Dictionary) -> String:
 ## windows. A grant mints, so it speaks of what the people carry; a take moves gear out of the home
 ## band's own ledger, so it names that band.
 func _subtitle(band: Dictionary, take: bool) -> String:
-	if not take:
+	if not take or String(band.get(BAND_PARENT_NAME, "")).is_empty():
 		return HudLoadoutVocab.PANEL_SUBTITLE
-	var parent_name := String(band.get(BAND_PARENT_NAME, ""))
-	if parent_name.is_empty():
-		return HudLoadoutVocab.PANEL_SUBTITLE
-	return HudLoadoutVocab.PANEL_SUBTITLE_TAKE_FORMAT % parent_name
+	# The home band follows as a chip the panel draws from `PAYLOAD_PARENT_NAME`.
+	return HudLoadoutVocab.PANEL_SUBTITLE_TAKE
 
 ## The switcher's rows, in the roster's own order. The panel draws nothing for a single row — the
 ## ordinary case is one window, and a control naming the only band there is teaches nothing.
@@ -868,6 +879,9 @@ func _kit_rows(band: Dictionary) -> Array:
 	if not (roster is Array):
 		return rows
 	var picks: Dictionary = band.get(BAND_KIT_PICKS, {})
+	var take := _parent_of(band) != HudLoadoutVocab.GRANT_PARENT_BAND_ID
+	var parent_name := String(band.get(BAND_PARENT_NAME, ""))
+	var subject_name := String(band.get(BAND_NAME, ""))
 	for entry_variant in roster:
 		if not (entry_variant is Dictionary):
 			continue
@@ -886,9 +900,13 @@ func _kit_rows(band: Dictionary) -> Array:
 		if not _carry_cost_is_obvious(unit_load):
 			uses_text = HudLoadoutVocab.KIT_CARRY_COST_FORMAT \
 				% [uses_text, HudLoadoutVocab.whole_cost(unit_load)]
-		rows.append({
+		var can_add := _kit_ceiling(band, kit_id) > count
+		var supply_bound := take and _take_kit_ceiling(band, kit_id) <= count
+		var row := {
 			"id": kit_id,
 			"display_name": String(entry.get(HudLoadoutVocab.KIT_DISPLAY_NAME_KEY, kit_id)),
+			# The first job names the mark; a kit spanning none of the marked jobs gets the generic one.
+			"job": _first_job(entry),
 			# The config publishes a job as its raw id and no display name for it — every surface in
 			# this client capitalizes such an id, and so does this one.
 			"jobs_text": _joined_labels(entry.get(HudLoadoutVocab.KIT_JOBS_KEY, []),
@@ -896,9 +914,89 @@ func _kit_rows(band: Dictionary) -> Array:
 			"uses_text": uses_text,
 			"count": count,
 			"want": _kit_want(band, kit_id),
-			"can_add": _kit_ceiling(band, kit_id) > count,
-		})
+			"can_add": can_add,
+			"supply_bound": supply_bound,
+			"carry_short": _carry_short(band),
+			# A shut `+` names the cap that shut it.
+			"add_tip": _add_tip(can_add, supply_bound, parent_name,
+				_binding_item_name(band, kit_id), _carry_short(band)),
+		}
+		if take:
+			var keeps := maxi(_take_kit_ceiling(band, kit_id) - count, 0)
+			var total := count + keeps
+			var parent_want := _want_of(band.get(BAND_PARENT_WORK_WANTS, []), kit_id)
+			row["parent_total"] = total
+			row["parent_keeps"] = keeps
+			row["parent_want"] = parent_want
+			row["bar_tip"] = _bar_tip(parent_name, subject_name, total, count, keeps, parent_want)
+			row["max_take"] = _kit_ceiling(band, kit_id)
+		rows.append(row)
 	return rows
+
+## The id of the first job a kit may be sent on, `""` for a kit naming none.
+func _first_job(entry: Dictionary) -> String:
+	var jobs: Variant = entry.get(HudLoadoutVocab.KIT_JOBS_KEY, [])
+	if jobs is Array and not (jobs as Array).is_empty():
+		return String((jobs as Array)[0])
+	return ""
+
+## ⛔ **Whether the carry has room left but not a whole unit's worth** — `_carry_fits` shuts a `+` both
+## when nothing is left and when less than one unit is, and the two read differently. Room is taken
+## from the same inputs as `_carry_fits` (the goods allowance less the whole order's load).
+func _carry_short(band: Dictionary) -> bool:
+	return _goods_allowance(band) - _order_load(band) > HudLoadoutVocab.CARRY_EPSILON
+
+## What a shut `+` says: the home band's supply when that is what binds, else the carry — spent
+## outright, or `carry_short` (some room left, less than one unit of this row).
+func _add_tip(can_add: bool, supply_bound: bool, parent_name: String,
+		item_name: String, carry_short: bool = false) -> String:
+	if can_add:
+		return ""
+	if supply_bound:
+		return HudLoadoutVocab.ADD_TIP_PARENT_OUT_FORMAT % [parent_name, item_name]
+	if carry_short:
+		return HudLoadoutVocab.ADD_TIP_CARRY_SHORT
+	return HudLoadoutVocab.ADD_TIP_CARRY_FULL
+
+## ⛔ **THE KIT'S BINDING ITEM — the one the home band has least of left**, counted against the WHOLE
+## order (a sled is shared by two kits) and per unit one kit puts in hands. Named by the roster's own
+## display name, falling back to the id as every other surface of this card reads it.
+func _binding_item_name(band: Dictionary, kit_id: String) -> String:
+	var per_kit := _kit_uses(kit_id)
+	var supply: Dictionary = band.get(BAND_ITEM_SUPPLY, {})
+	var held := _expanded_items(band, "")
+	var binding := ""
+	var fewest := CARRY_UNBOUNDED
+	for item_variant in per_kit.keys():
+		var item_id := String(item_variant)
+		var fits := int(floorf(float(int(supply.get(item_id, 0)) - int(held.get(item_id, 0)))
+			/ float(int(per_kit[item_variant]))))
+		if binding.is_empty() or fits < fewest:
+			binding = item_id
+			fewest = fits
+	var display := String(item_display_names().get(binding, ""))
+	return display if not display.is_empty() else DetailFormat.kit_item_label(binding).capitalize()
+
+## "<Parent> holds T. <Band> takes C, <Parent> keeps K. <Parent>'s work wants H." — the last sentence
+## dropped when the home band has no want of it.
+func _bar_tip(parent_name: String, subject_name: String, total: int, taken: int, keeps: int,
+		parent_want: int) -> String:
+	var tip := HudLoadoutVocab.BAR_TIP_FORMAT % [parent_name, total, subject_name, taken,
+		parent_name, keeps]
+	if parent_want > 0:
+		tip += HudLoadoutVocab.BAR_TIP_WANT_FORMAT % [parent_name, parent_want]
+	return tip
+
+## What a want list asks of one kit, `0` for a kit it does not name.
+func _want_of(wants: Variant, kit_id: String) -> int:
+	var total := 0
+	if not (wants is Array):
+		return total
+	for want_variant in wants:
+		var want: Dictionary = want_variant
+		if String(want.get(HudLoadoutVocab.WANT_KIT_KEY, "")) == kit_id:
+			total += int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0))
+	return total
 
 func _joined_labels(ids: Variant, separator: String, as_items: bool) -> String:
 	if not (ids is Array):
@@ -920,14 +1018,19 @@ func _material_rows(band: Dictionary) -> Array:
 	var rows: Array = []
 	var picks: Dictionary = band.get(BAND_MATERIAL_PICKS, {})
 	var offered: Array = band.get(BAND_MATERIAL_ORDER, [])
+	var take := _parent_of(band) != HudLoadoutVocab.GRANT_PARENT_BAND_ID
+	var parent_name := String(band.get(BAND_PARENT_NAME, ""))
+	var subject_name := String(band.get(BAND_NAME, ""))
 	for index in range(offered.size()):
 		var material_id := String(offered[index])
 		if material_id.is_empty():
 			continue
 		var units := int(picks.get(material_id, 0))
-		rows.append({
+		var can_add := _material_ceiling(band, material_id) > units
+		var label := HudLoadoutVocab.material_label(material_id)
+		var row := {
 			"id": material_id,
-			"label": HudLoadoutVocab.material_label(material_id),
+			"label": label,
 			"color": HudLoadoutVocab.swatch_color(index),
 			"units": units,
 			# This row's share of the carry bar, and what one more unit costs — said only where that
@@ -936,8 +1039,20 @@ func _material_rows(band: Dictionary) -> Array:
 			"carry_text": "" if _carry_cost_is_obvious(_material_carry_weight) \
 				else HudLoadoutVocab.MATERIAL_CARRY_COST_FORMAT \
 					% HudLoadoutVocab.whole_cost(_material_carry_weight),
-			"can_add": _material_ceiling(band, material_id) > units,
-		})
+			"can_add": can_add,
+		}
+		if take:
+			var held := int((band.get(BAND_MATERIAL_SUPPLY, {}) as Dictionary).get(material_id, 0))
+			var keeps := maxi(held - units, 0)
+			var supply_bound := held <= units
+			row["parent_total"] = units + keeps
+			row["parent_keeps"] = keeps
+			row["bar_tip"] = _bar_tip(parent_name, subject_name, units + keeps, units, keeps, 0)
+			row["max_take"] = _material_ceiling(band, material_id)
+			row["add_tip"] = _add_tip(can_add, supply_bound, parent_name, label, _carry_short(band))
+		else:
+			row["add_tip"] = _add_tip(can_add, false, "", label, _carry_short(band))
+		rows.append(row)
 	return rows
 
 ## COLUMN 3's rows — **only the recipes the sim published as craftable**, priced against the pile.
@@ -1466,12 +1581,7 @@ func _on_outfit_requested() -> void:
 
 ## What the work wants of one kit, `0` for a kit it does not want.
 func _kit_want(band: Dictionary, kit_id: String) -> int:
-	var total := 0
-	for want_variant in band.get(BAND_WORK_WANTS, []):
-		var want: Dictionary = want_variant
-		if String(want.get(HudLoadoutVocab.WANT_KIT_KEY, "")) == kit_id:
-			total += int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0))
-	return total
+	return _want_of(band.get(BAND_WORK_WANTS, []), kit_id)
 
 ## `{picks, short}`: the kit allocation the button would place and whether any want goes unmet in
 ## full. Computed by writing into the band's pick map and restoring it, so `_kit_ceiling` prices each
@@ -1496,7 +1606,7 @@ func _outfit_plan(band: Dictionary) -> Dictionary:
 	return {"picks": placed, "short": short}
 
 ## The button's state for the panel: `{enabled, tooltip, short}`.
-func _outfit_payload(band: Dictionary) -> Dictionary:
+func _outfit_payload(band: Dictionary, kit_rows: Array) -> Dictionary:
 	var plan := _outfit_plan(band)
 	var enabled := true
 	var tooltip := HudLoadoutVocab.OUTFIT_TOOLTIP
@@ -1509,8 +1619,26 @@ func _outfit_payload(band: Dictionary) -> Dictionary:
 	return {
 		StartingLoadoutPanel.OUTFIT_ENABLED: enabled,
 		StartingLoadoutPanel.OUTFIT_TOOLTIP: tooltip,
-		StartingLoadoutPanel.OUTFIT_SHORT: bool(plan["short"]),
+		StartingLoadoutPanel.OUTFIT_NOTE: _outfit_note(band, kit_rows),
 	}
+
+## ⛔ **WHICH CAP STOPPED A WANT, as one sentence — or `""` when none did.** Only a kit the work wants
+## whose count is under its want and whose `+` is shut counts. The home band's supply wins when both
+## caps bind on different kits; a grant window only ever has the carry.
+func _outfit_note(band: Dictionary, kit_rows: Array) -> String:
+	var carry_binds := false
+	var carry_short := false
+	for row_variant in kit_rows:
+		var row: Dictionary = row_variant
+		if int(row.get("want", 0)) <= int(row.get("count", 0)) or bool(row.get("can_add", false)):
+			continue
+		if bool(row.get("supply_bound", false)):
+			return HudLoadoutVocab.NOTE_PARENT_OUT_FORMAT % String(band.get(BAND_PARENT_NAME, ""))
+		carry_binds = true
+		carry_short = bool(row.get("carry_short", false))
+	if not carry_binds:
+		return ""
+	return HudLoadoutVocab.NOTE_CARRY_SHORT if carry_short else HudLoadoutVocab.NOTE_CARRY_FULL
 
 func _on_material_units_changed(material_id: String, units: int) -> void:
 	var band := _subject_state()

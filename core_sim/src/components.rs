@@ -4952,6 +4952,31 @@ impl BandEquipment {
         stocked
     }
 
+    /// **This ledger, plus one fresh unit of every item of `kit` it holds no live unit of.**
+    ///
+    /// What a row's kit ASK is priced on: the ask states the kit a crew would need, and pricing it
+    /// on the band's own empty shelf made it zero precisely when the kit was missing (bare hands
+    /// are no use against a quarry they cannot wound, so no hand was "useful", so the row named
+    /// nothing). An item the band does hold live keeps its own batches and tiers, so a row the band
+    /// can arm asks exactly what it did. The unit is the default tier, ungraded, as
+    /// [`Self::start_stocked`] stocks it.
+    pub fn with_kit_stocked(
+        &self,
+        config: &crate::equipment_config::EquipmentConfig,
+        kit: &crate::equipment_config::KitChoice,
+    ) -> Self {
+        let mut stocked = self.clone();
+        for id in kit.uses() {
+            if stocked.live_units(id, config) > NO_LIVE_UNITS {
+                continue;
+            }
+            if let Some(item) = config.item(id) {
+                stocked.stock(id, ONE_UNIT, &item.default_tier().id, None);
+            }
+        }
+        stocked
+    }
+
     /// **What an ABSENT COMPONENT reads as** — [`Self::start_stocked`] sized to a party of
     /// `workers`, ungraded.
     ///
@@ -5630,6 +5655,9 @@ struct ConsumedCondition {
 /// `starting_durability`, which is the life the shipped game has always had — so the opening is
 /// preserved exactly and a count above `1` is something crafting bought.
 const ONE_UNIT: u32 = 1;
+
+/// No live unit of an item held.
+const NO_LIVE_UNITS: u32 = 0;
 
 /// The uses a wear charge may actually bill for: non-finite or negative input reads as **no use**.
 /// One helper for every item and every quantum, so none can grow its own flooring rule — a negative

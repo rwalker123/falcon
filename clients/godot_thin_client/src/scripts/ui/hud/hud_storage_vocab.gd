@@ -117,6 +117,8 @@ const STORE_KEEPS_JOIN := ", "
 const SAVES_CLASS_FORMAT := "%s %s"
 const SAVES_CLASS_JOIN := ", "
 ## A build fraction the caller has no meter for (the subline then says `building` alone).
+## The tile-improvement row key naming the rung a running build raises.
+const BUILD_DESTINATION_KEY := "build_destination_rung"
 const NO_BUILD_FRACTION := -1.0
 const PERCENT_SCALE := 100.0
 ## The pit's place word when it stands on the band's own tile (`Storage pit · in camp`).
@@ -260,6 +262,23 @@ static func tile_store_state(tile_row: Dictionary, rung_key: String) -> int:
 	if held.split(RUNG_ID_SEPARATOR)[-1] == rung_key:
 		return StoreState.BUILT
 	return StoreState.BUILDING if bool(tile_row.get("is_queued", false)) else StoreState.NOT_BUILT
+
+## **WHAT A TILE STORE ROW NAMES AND HOW IT STATES IT** -- `{rung_key, state}` off the tile's own published
+## improvement row, so a held pit is not renamed for the rung above it. `next_key` is the bare key of the band's
+## next store rung (`store_rung_key`) and `root_key` the branch's root rung (nothing raised there). A build
+## running on the tile names its destination rung, BUILDING; with none running, a held rung above the root names
+## itself, BUILT; otherwise the row is the band's next rung with `tile_store_state`.
+static func tile_store_row(tile_row: Dictionary, next_key: String, root_key: String) -> Dictionary:
+	var destination := _bare_rung(String(tile_row.get(BUILD_DESTINATION_KEY, "")))
+	if bool(tile_row.get("is_queued", false)) and destination != "":
+		return {"rung_key": destination, "state": StoreState.BUILDING}
+	var held := _bare_rung(String(tile_row.get("current_rung", "")))
+	if held != "" and held != root_key:
+		return {"rung_key": held, "state": StoreState.BUILT}
+	return {"rung_key": next_key, "state": tile_store_state(tile_row, next_key)}
+
+static func _bare_rung(rung_id: String) -> String:
+	return rung_id.split(RUNG_ID_SEPARATOR)[-1]
 
 ## `meat keeps 20 turns` / `meat keeps 20 turns, greens 30`: every held class of the rung, in the panel's
 ## food words with its shelf life, one line.

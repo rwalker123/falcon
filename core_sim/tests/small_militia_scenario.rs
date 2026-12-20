@@ -103,7 +103,9 @@ fn a_militia_of_two_meets_the_pack_and_does_not_break_on_its_first_wound() {
             "a militia no bigger than the floor breaks only when all of it is down: {}",
             militia.break_point
         );
-        for round in &battle.round_log {
+        // The log holds the whole battle; this turn's rounds are the ones stamped with the latest turn.
+        let this_turn = battle.round_log.last().map_or(0, |round| round.turn);
+        for round in battle.round_log.iter().filter(|r| r.turn == this_turn) {
             let group = &round.groups[militia_index];
             let down = group.killed + group.wounded;
             if group.broken {

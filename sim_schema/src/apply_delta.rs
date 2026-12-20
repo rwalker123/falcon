@@ -8,7 +8,7 @@
 //! | Shape | Producer | Rule |
 //! |---|---|---|
 //! | header | cloned wholesale | `self.header = delta.header` |
-//! | `fog_enabled` | carried every frame, never diffed | always copied |
+//! | `fog_enabled`, `fog_off_allowed` | carried every frame, never diffed | always copied |
 //! | keyed (`Vec<T>` + `removed_*`) | `diff_indexed`: changed rows, then vanished keys; empty = unchanged | upsert by key in place, append new keys in delta order, then delete the removed keys |
 //! | keyed, no removal list | `diff_indexed` whose removal side is never read | upsert only, never shrinks |
 //! | whole (`Option<T>`) | `diff_whole`: `Some` when changed or restated, `None` otherwise | `Some(v)` replaces wholesale — `Some(vec![])` CLEARS — `None` leaves alone |
@@ -130,6 +130,7 @@ impl WorldSnapshot {
             military_raster,
             visibility_raster,
             fog_enabled,
+            fog_off_allowed,
             generations,
             removed_generations,
             corruption,
@@ -165,6 +166,7 @@ impl WorldSnapshot {
         // --- header, and the one scalar carried on every frame -----------------------------------
         self.header = header.clone();
         self.fog_enabled = *fog_enabled;
+        self.fog_off_allowed = *fog_off_allowed;
 
         // --- keyed sections with a removal list --------------------------------------------------
         upsert_keyed(&mut self.tiles, tiles, |tile| tile.entity);

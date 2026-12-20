@@ -1900,6 +1900,10 @@ pub enum CommandEventKind {
     /// outcome rows' shape with `captives=0` and no goods tokens. Appended after
     /// [`Self::PredatorClosing`].
     CampWithdrawn,
+    /// **A battle between two other peoples that this people watched** (`battle::witness`): one
+    /// informational line per onlooker the turn the battle settles, no band on it. Appended after
+    /// [`Self::CampWithdrawn`].
+    BattleWitnessed,
 }
 
 impl CommandEventKind {
@@ -1973,6 +1977,7 @@ impl CommandEventKind {
             CommandEventKind::ScoutsSighted => "scouts_sighted",
             CommandEventKind::PredatorSighted => "predator_sighted",
             CommandEventKind::PredatorClosing => "predator_closing",
+            CommandEventKind::BattleWitnessed => "battle_witnessed",
         }
     }
 }

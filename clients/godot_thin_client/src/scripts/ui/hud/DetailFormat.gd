@@ -88,7 +88,7 @@ const MORALE_CAUSE_LABEL_COLD := "harsh climate"
 const MORALE_CAUSE_LABEL_UNREST := "unrest"
 
 # Deliberately not "culture": the positive-unrest breakdown row already reads "culture" (cohesion).
-const MORALE_CAUSE_LABEL_CULTURE := "far from its sacred ground"
+const MORALE_CAUSE_LABEL_CULTURE := "far from its sacred site"
 
 const MORALE_CAUSE_LABEL_COHESION := "too many to hold together"
 
@@ -948,7 +948,7 @@ const RECOVERY_GUIDANCE_PREFIX := RECOVERY_GUIDANCE_GLYPH + " Recover: "
 const RECOVERY_GUIDANCE_TAIL := "Scout · Hunt"
 const RECOVERY_GUIDANCE_MOVE := "move to Hospitable ground"
 const RECOVERY_GUIDANCE_SPLIT := "split the band"
-const RECOVERY_GUIDANCE_ANCESTORS := "return to your sacred ground"
+const RECOVERY_GUIDANCE_ANCESTORS := "return to your sacred site"
 const RECOVERY_GUIDANCE_ORDERS := "meet the band's orders: feed the band first"
 
 ## The recovery line for the band's DOMINANT cause (`morale_cause`): the lever that REMOVES that cause,
@@ -3378,13 +3378,13 @@ static func party_mission_label(party: Dictionary, followed_name: String = "") -
         return HudExpeditionVocab.PARTY_RECON_FOLLOWING_FORMAT % followed_name
     return expedition_mission_label(mission)
 
-# The tile card's SACRED GROUND row (#870, widened by #703): shown on ANY tile the sim calls sacred ground
+# The tile card's SACRED SITE row (#870, widened by #703): shown on ANY tile the sim calls sacred site
 # (`belief_weight` > 0 -- the sim zeroes it below its adoption line, so the client states no line of its
 # own) -- the same strength bar and word the Beliefs pull-down draws, off the tile's own `belief_weight`
 # (equal to the holder's `belief_anchor_weight` where one of the player's bands holds it). The hover names
 # who honours it, or says none of the player's bands does. The bar's FILLED blocks are coloured by source
 # (the dead / gatherings / monument stocks, three violet shades) and the hover's last line states them.
-const SACRED_GROUND_ROW := "Sacred ground"
+const SACRED_GROUND_ROW := "Sacred site"
 const SACRED_GROUND_UNHELD_HOVER := "None of your bands honours it."
 ## The three sources' pip shades, off `HudStyle.BELIEF` (the middle one IS the violet): the dead darker, the
 ## monument lighter, so the three read apart without leaving the family.
@@ -3420,7 +3420,7 @@ static func sacred_ground_bar(weight: float, font: Font = null, font_size: int =
     return HudDisclosureVocab.BELIEFS_BAR_FORMAT % [
         MeterBarArt.bbcode([[HudStyle.BELIEF, fill]], font, font_size), sacred_ground_word(weight)]
 
-## The player's bands (non-expedition) whose sacred ground is the tile `(x, y)`.
+## The player's bands (non-expedition) whose sacred site is the tile `(x, y)`.
 static func sacred_ground_holders(bands: Array, x: int, y: int) -> Array:
     var holders: Array = []
     for band in bands:
@@ -3432,7 +3432,7 @@ static func sacred_ground_holders(bands: Array, x: int, y: int) -> Array:
             holders.append(band)
     return holders
 
-## The tile card's `Sacred ground: hallowed` row (its bar is the value run, `sacred_ground_run`), or `""` where the tile is not sacred ground
+## The tile card's `Sacred site: hallowed` row (its bar is the value run, `sacred_ground_run`), or `""` where the tile is not a sacred site
 ## (`belief_weight` 0). `bands` is unused by the line itself -- the tile's weight IS the holder's anchor
 ## weight on a held tile -- and stays so the producer's call shape is one for line and hover.
 static func sacred_ground_line(tile_info: Dictionary, _bands: Array) -> String:
@@ -3511,9 +3511,9 @@ static func sacred_source_color(index: int) -> Color:
         _:
             return HudStyle.BELIEF
 
-## The Sacred ground row's value as BBCode: the drawn bar (its fill split into the dead / gatherings / monument shades by
+## The Sacred site row's value as BBCode: the drawn bar (its fill split into the dead / gatherings / monument shades by
 ## stock, each stocked source keeping `SACRED_SOURCE_MIN_PX` at least) then the step's word in the row's value ink. Where the
-## tile holds no per-source stock the fill is the plain `BELIEF` shade. `""` where the tile is not sacred ground.
+## tile holds no per-source stock the fill is the plain `BELIEF` shade. `""` where the tile is not a sacred site.
 static func sacred_ground_run(tile_info: Dictionary, font: Font = null, font_size: int = 0) -> String:
     var weight := float(tile_info.get("belief_weight", 0.0))
     if weight <= 0.0:

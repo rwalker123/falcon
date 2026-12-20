@@ -538,7 +538,7 @@ const BELIEFS_COMPACT_DRIFT_SOURCE := 9100
 const BELIEFS_COMPACT_DRIFT_AXIS_LABEL := "Open \u2194 Closed"
 const BELIEFS_COMPACT_DRIFT_DELTA := -0.02
 const BELIEFS_COMPACT_VALUES := "Devout 0.4, traditional 0.3."
-const BELIEFS_COMPACT_PULL := "Its sacred ground draws it toward devout, traditional ways."
+const BELIEFS_COMPACT_PULL := "Its sacred site draws it toward devout, traditional ways."
 ## How many of that score's points the band standing on its dead supplies (the SETTLING block's
 ## `From the dead` row). Seeded non-zero so every faction frame measures the block with the mark in.
 const TOPBAR_SEDENTARIZATION_BELIEF_POINTS := 24.0
@@ -19718,6 +19718,9 @@ const STORE_FX_PIT_SHELF_LIFE := 120.0
 const STORE_FX_RACK_BUILD_FRACTION := 0.4
 const STORE_FX_RACK_LABEL := "Drying rack"
 const STORE_FX_PIT_LABEL := "Storage pit"
+const STORE_FX_GRANARY_LABEL := "Granary"
+const STORE_FX_GRANARY_RUNG := "food_stores:granary"
+const STORE_FX_GRANARY_BUILD_FRACTION := 0.03
 const STORE_FX_PIT_BUILD_FRACTION := 0.4
 const STORE_FX_RACK_CREW := 2
 const STORE_FX_PIT_CREW := 1
@@ -19734,10 +19737,13 @@ func _store_fx_catalog() -> Array:
 			"label": "Open ground", "source_kind": "tile"},
 		{"rung_key": "storage_pit", "branch": STORE_FX_PIT_BRANCH, "order": 2, "verb": "dig",
 			"label": STORE_FX_PIT_LABEL, "source_kind": "tile"},
+		{"rung_key": "granary", "branch": STORE_FX_PIT_BRANCH, "order": 3, "verb": "build",
+			"label": STORE_FX_GRANARY_LABEL, "source_kind": "tile"},
 	]
 
-func _store_fx_pit_row(tile: Vector2i, rung: String, queued: bool) -> Dictionary:
+func _store_fx_pit_row(tile: Vector2i, rung: String, queued: bool, destination: String = "") -> Dictionary:
 	return {
+		"build_destination_rung": destination,
 		"tile_x": tile.x, "tile_y": tile.y, "branch": STORE_FX_PIT_BRANCH,
 		"current_rung": rung, "upkeep_demand": 0.0, "upkeep_supplied": 0.0,
 		"upkeep_workers_needed": 0, "upkeep_hands": 0.0, "upkeep_tools_short": false,
@@ -19754,12 +19760,13 @@ func _store_fx_save(rung: String, declared: bool, tile_kept: bool) -> Dictionary
 ## One state's frame. `rack_save` empty means the rack is held; `rack_crew` 0 means no crew row.
 func _stage_store_state(state: String, rack_save: Dictionary, rack_crew: int,
 		pit_rung: String, pit_queued: bool, rack_meter: float = -1.0,
-		rack_improvement: Dictionary = {}, rack_row_unstaffed: bool = false) -> void:
+		rack_improvement: Dictionary = {}, rack_row_unstaffed: bool = false,
+		pit_destination: String = "", granary_unheld: bool = false) -> void:
 	var band := _sections_band_fixture()
 	var camp := SourceForecast.band_tile(band)
 	_hud.update_tile_improvements([
-		_store_fx_pit_row(camp, pit_rung, pit_queued),
-		_store_fx_pit_row(ROSTER_NEAR_TILE, pit_rung, pit_queued)])
+		_store_fx_pit_row(camp, pit_rung, pit_queued, pit_destination),
+		_store_fx_pit_row(ROSTER_NEAR_TILE, pit_rung, pit_queued, pit_destination)])
 	var saves: Array = []
 	if not rack_save.is_empty():
 		saves.append(rack_save)
@@ -19774,6 +19781,9 @@ func _stage_store_state(state: String, rack_save: Dictionary, rack_crew: int,
 	else:
 		held.append({"rung": STORE_FX_PIT_RUNG, "keeping": "dry",
 			"shelf_life_turns": STORE_FX_PIT_SHELF_LIFE})
+	# A people that holds the pit and has not raised the granary still publishes the granary as an unheld rung.
+	if granary_unheld:
+		saves.append(_store_fx_save(STORE_FX_GRANARY_RUNG, pit_queued, true))
 	band["held_stores"] = held
 	band["band_improvements"] = [] if rack_meter < 0.0 else [
 		{"branch": STORE_FX_RACK_BRANCH, "build_fraction": rack_meter}]
@@ -19905,6 +19915,31 @@ func _render_storage_row_states() -> void:
 	_assert_band_panel("store rows — a pit off the kept tile reads plain `built` (got %s)" % str(far_pit),
 		far_pit.has("built") and not far_pit.has("grain keeps 120 turns"))
 	await _save("band_panel_storage_rows_built")
+
+	# A HELD PIT NAMES THE PIT, NOT THE RUNG ABOVE IT: the granary is still an unheld `storage_saves` rung.
+	var pit_meta := "%d,%d:%s" % [camp.x, camp.y, STORE_FX_PIT_BRANCH]
+	await _stage_store_state("held_pit", {}, STORE_FX_RACK_CREW, STORE_FX_PIT_RUNG, false, -1.0, {}, false,
+		"", true)
+	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, pit_meta)
+	_assert_band_panel("store rows — a held pit with no build reads `Storage pit · in camp`, built (got %s)"
+			% str(pit),
+		pit.has("%s · in camp" % STORE_FX_PIT_LABEL) and not pit.has("%s · in camp" % STORE_FX_GRANARY_LABEL)
+		and not pit.has("not built") and pit.has("grain keeps 120 turns"))
+	await _save("band_panel_storage_rows_held_pit")
+	# A GRANARY QUEUED OVER THE HELD PIT names the destination and says building.
+	await _stage_store_state("granary_queued", {}, STORE_FX_RACK_CREW, STORE_FX_PIT_RUNG, true, -1.0, {}, false,
+		STORE_FX_GRANARY_RUNG, true)
+	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, pit_meta)
+	_assert_band_panel("store rows — a granary queued over the pit reads `Granary · in camp`, `building, 40%%` (got %s)"
+			% str(pit),
+		pit.has("%s · in camp" % STORE_FX_GRANARY_LABEL) and pit.has("building, 40%")
+		and not pit.has("%s · in camp" % STORE_FX_PIT_LABEL))
+	# NO IMPROVEMENT: the band's next store rung, not built (the pit is the unheld rung).
+	await _stage_store_state("no_improvement", {}, STORE_FX_RACK_CREW, "", false)
+	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, pit_meta)
+	_assert_band_panel("store rows — a tile with no improvement reads the next rung `Storage pit · in camp` / `not built` (got %s)"
+			% str(pit),
+		pit.has("%s · in camp" % STORE_FX_PIT_LABEL) and pit.has("not built"))
 	_hud.update_ladder_rungs([])
 	_hud.update_ladder_branches([])
 	_hud.update_tile_improvements([])

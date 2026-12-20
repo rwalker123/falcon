@@ -139,6 +139,7 @@ fn create_round_log<'a>(
                     groups: Some(groups),
                     hiddenKilled: round.hidden_killed,
                     hiddenWounded: round.hidden_wounded,
+                    turn: round.turn,
                 },
             )
         })
@@ -159,6 +160,7 @@ fn decode_round(round: fb::BattleRoundState<'_>) -> BattleRoundState {
         }),
         hidden_killed: round.hiddenKilled(),
         hidden_wounded: round.hiddenWounded(),
+        turn: round.turn(),
     }
 }
 

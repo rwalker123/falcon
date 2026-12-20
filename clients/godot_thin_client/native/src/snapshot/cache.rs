@@ -57,6 +57,7 @@ pub(crate) struct RasterCache {
     pub(crate) moisture: Vec<f32>,
     pub(crate) visibility: Vec<f32>,
     pub(crate) fog_enabled: bool,
+    pub(crate) fog_off_allowed: bool,
     /// Tile-derived; see the module docs — patched per changed tile, never rebuilt from a delta.
     pub(crate) pasture_capacity: Vec<f32>,
     /// Tile-derived; see the module docs.

@@ -1,10 +1,11 @@
 name: Desktop Playtest Release
 
-# Builds the Windows + macOS playtest packages ON DEMAND and refreshes a single
-# rolling "latest" pre-release with both zips attached. Start it from the Actions
-# tab (Run workflow) or `gh workflow run release.yml`. It does not run on merge:
-# a ~27-minute macOS run per merge paid for builds nobody played, so a build now
-# costs runner time only when someone wants one.
+# THE FALLBACK, NOT THE USUAL WAY TO RELEASE. `scripts/release_build.sh` builds the
+# same two packages on a developer's Mac and publishes them the same way, at no runner
+# cost — a macOS runner bills at ten times the Linux rate and this run takes ~40 minutes.
+# Start this only when no Mac is to hand: from the Actions tab (Run workflow) or
+# `gh workflow run release.yml`. It never runs on merge. Like the script, it refreshes
+# a single rolling "latest" pre-release with both zips attached.
 #
 # Both packages are produced on ONE macOS runner: Windows via the cross-compile
 # scripts/build_windows.sh (cargo-xwin, MSVC ABI) and macOS via
@@ -101,17 +102,19 @@ jobs:
         run: |
           echo "GODOT_BIN=$HOME/godot-bin/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
 
+      # macOS FIRST: it builds the macOS GDExtension the editor loads for BOTH exports. Run
+      # Windows first and that export runs with the extension missing (see release_build.sh).
+      - name: Build macOS package (native)
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ./scripts/build_macos.sh
+
       - name: Build Windows package (cross-compile)
         env:
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           export PATH="/opt/homebrew/opt/llvm/bin:$HOME/.cargo/bin:$PATH"
           ./scripts/build_windows.sh
-
-      - name: Build macOS package (native)
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
-        run: ./scripts/build_macos.sh
 
       - name: Collect release assets
         run: |

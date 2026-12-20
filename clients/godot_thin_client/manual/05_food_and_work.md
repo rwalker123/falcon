@@ -40,7 +40,7 @@ Other improvements follow the same pattern:
 - **Roads**: a trail, graded to a dirt road, then paved
 - **Workings**: felling and coppicing wood, quarrying stone
 - **Storage**: a drying rack, a dug storage pit, then a granary
-- **Monuments**: raised on sacred ground
+- **Monuments**: raised on a sacred site
 
 ## Roles
 
