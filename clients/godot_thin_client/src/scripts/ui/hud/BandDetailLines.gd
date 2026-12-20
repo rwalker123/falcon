@@ -141,9 +141,9 @@ const BELIEFS_TERM_SEPARATOR := " · "
 const BELIEFS_ANCESTORS_MARK_FORMAT := " [color=#%s]%s[/color]"
 ## A pull below this magnitude is no pull (float noise on an untied band's zero vector).
 const BELIEFS_PULL_EPSILON := 0.0005
-const BELIEFS_PULL_TOOLTIP_FORMAT := "Its sacred ground draws it toward %s, %s ways."
+const BELIEFS_PULL_TOOLTIP_FORMAT := "Its sacred site draws it toward %s, %s ways."
 ## A pull is stated as the word its sign names; no figure.
-const BELIEFS_UNTIED_TOOLTIP := "No sacred ground draws it yet."
+const BELIEFS_UNTIED_TOOLTIP := "No sacred site draws it yet."
 
 # **THE BAND'S TRADE ROW IS RETIRED** (`Trade: 12.0 · +0.04 /turn`, arc #527). It read the
 # `trade_goods` store key and the `trade_yield` rates, both of which the sim has stopped writing, so
@@ -245,11 +245,11 @@ const MORALE_LEADER_POSSESSIVE_SUFFIX := "'s"
 const MORALE_LEADER_FALLBACK_NAME := "the leader's"
 const MORALE_CONTRIB_COHESION_FORMAT := "%s (%d in the band, holds %d)"
 # A positive `morale_culture` (within walking reach of the remembered belief place) reads as "close to
-# its sacred ground"; a negative one reads `DetailFormat.MORALE_CAUSE_LABEL_CULTURE` ("far from its
-# sacred ground"). No coordinates and no hop counts on screen: the Beliefs panel's [show ▸] finds the place.
-const MORALE_CONTRIB_LABEL_ANCESTORS_NEAR := "close to its sacred ground"
+# its sacred site"; a negative one reads `DetailFormat.MORALE_CAUSE_LABEL_CULTURE` ("far from its
+# sacred site"). No coordinates and no hop counts on screen: the Beliefs panel's [show ▸] finds the place.
+const MORALE_CONTRIB_LABEL_ANCESTORS_NEAR := "close to its sacred site"
 # THE KIN RELAY (`belief_relay_hops`): a band tied to its belief place through kin says so on the
-# culture row -- `close to its sacred ground through kin`, `far from its sacred ground, partly through
+# culture row -- `close to its sacred site through kin`, `far from its sacred site, partly through
 # kin`. 0 is direct (and also what a band with no anchor sends), 255 unreached: both keep the plain wording.
 const BELIEF_RELAY_DIRECT := 0
 const BELIEF_RELAY_UNREACHED := 255     # mirrors `sim_schema::BELIEF_RELAY_UNREACHED`
@@ -897,7 +897,7 @@ func _band_beliefs_line(unit_data: Dictionary, ctx: DetailFormat.Context) -> Str
     ctx.row_tooltips[HudDisclosureVocab.DETAIL_ROW_BELIEFS] = _beliefs_hover(reading)
     return HudDisclosureVocab.DETAIL_ROW_BELIEFS + DetailFormat.DETAIL_KV_SEPARATOR + value
 
-## The Beliefs pull-down: the band's SACRED GROUND with its strength bar, one line on how it holds the band,
+## The Beliefs pull-down: the band's SACRED SITE with its strength bar, one line on how it holds the band,
 ## then the stronger places of the player's other bands (who, bar, where, what to do). Facts the sim
 ## published only: walking reach is never computed here; the distance and bearing are plain geometry.
 func _beliefs_place_lines(unit_data: Dictionary) -> Array[String]:
@@ -935,7 +935,7 @@ static func _place_tile(band: Dictionary) -> Vector2i:
     return Vector2i(int(band.get(HudDisclosureVocab.BELIEFS_PLACE_X_KEY, 0)),
         int(band.get(HudDisclosureVocab.BELIEFS_PLACE_Y_KEY, 0)))
 
-## The published belief on a band's sacred ground tile, rounded — only ever COMPARED (which places are
+## The published belief on a band's sacred site tile, rounded — only ever COMPARED (which places are
 ## stronger than this band's own), never shown.
 func _place_dead(band: Dictionary) -> int:
     var tile := _place_tile(band)
@@ -1125,7 +1125,7 @@ func _fertility_breakdown_lines(unit_data: Dictionary) -> Array[String]:
         lines.append(DetailFormat.fertility_breakdown_row(factor, entry[1]))
     return lines
 
-## The negative culture row's label: `far from its sacred ground`, plus `, partly through kin` when the
+## The negative culture row's label: `far from its sacred site`, plus `, partly through kin` when the
 ## band is tied in through kin.
 func _ancestors_far_label(unit_data: Dictionary) -> String:
     var label := DetailFormat.MORALE_CAUSE_LABEL_CULTURE
@@ -1133,7 +1133,7 @@ func _ancestors_far_label(unit_data: Dictionary) -> String:
         label += MORALE_CONTRIB_FAR_THROUGH_KIN
     return label
 
-## The positive culture row's label: `close to its sacred ground`, plus ` through kin` when the band is
+## The positive culture row's label: `close to its sacred site`, plus ` through kin` when the band is
 ## tied in through kin.
 func _ancestors_near_label(unit_data: Dictionary) -> String:
     var label := MORALE_CONTRIB_LABEL_ANCESTORS_NEAR

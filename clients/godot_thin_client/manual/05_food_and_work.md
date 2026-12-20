@@ -40,7 +40,7 @@ Other improvements follow the same pattern:
 - **Roads**: a trail, graded to a dirt road, then paved
 - **Workings**: felling and coppicing wood, quarrying stone
 - **Storage**: a drying rack, a dug storage pit, then a granary
-- **Monuments**: raised on sacred ground
+- **Monuments**: raised on a sacred site
 
 ## Roles
 
@@ -85,3 +85,4 @@ Kits wear out with use, so keep making them. Soldiers and the militia carry weap
 - **Better ways to keep food.** Root pits, fermenting, pickling and salting, then silos, storehouses and warehouses. *Not built:* storage stops at the granary. (#952, #709)
 - **Prepared ground.** Improvements that go faster on ground suited to them. *Not built.* (#555)
 - **Sea fishing.** *Not built:* only river fish exist. (#280)
+- **Made materials.** Tan hide into leather, twist fibre into cord, cut wood into timber and burn it into charcoal, then make better gear from them. *Not built:* every recipe but hurdles turns raw materials straight into gear. (#1115)

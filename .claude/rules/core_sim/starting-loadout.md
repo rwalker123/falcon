@@ -435,6 +435,14 @@ The window is **per band**, so it rides the cohort beside the two things a picke
   An accepted `set_starting_loadout` restaffs the outfitted band (and, on a take, the parent whose
   gear moved) at once through `restaff_and_reseed`.
 
+- **`loadoutWindow.parentWorkKitWants`** (`[WorkKitWant]`, appended last, same row shape) - on a TAKE
+  window (`parentBandId != 0`), the **parent's own** `workKitWants`, so the client's take bars can draw
+  what the parent's own work wants beside how many kits it keeps after the take. A split after turn
+  one finds the parent's own window closed, so its wants would never exist; `staffing::WorkKitWants`
+  therefore holds an entry for a band while `staffing::wants_are_needed` holds - its own window is
+  open **or** it is the parent of any open window - and the same recapture refresh that computes the
+  child's wants computes the parent's. Empty on a grant window. Still derived, never saved.
+
 **`loadoutWindow.open` is NOT the client's success signal** — it reads `true` after a refusal and after
 a success alike, because a commit never closes a window. A success is read off the band's own
 published state on the recapture the command triggers, which is exactly the allocation it sent. A

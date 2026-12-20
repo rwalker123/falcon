@@ -45,6 +45,10 @@ var _bandpanel: BandPanelController = null
 ## The battle controller's seams, handed in by `HudLayer` (`set_battle_hooks`): `holds(id) -> bool` and `reopen(id) -> bool`. Unset = no fight is held.
 var _battle_holds := Callable()
 var _battle_reopen := Callable()
+## `Callable(camp band id) -> {id, x, y}` (or `{}`): the held battle at a camp and its hex, for the victory-order row.
+var _battle_of_camp := Callable()
+## The snapshot's `army.occupations`: the viewer's own rows are the war parties waiting on their victory order.
+var _occupations: Array = []
 
 # --- The one retained HudLayer helper, injected as a Callable (see the class header) ---
 var _herd_label_for_id_fn: Callable
@@ -663,9 +667,14 @@ static func _is_idle_or_falling_row(row: Dictionary) -> bool:
         or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD \
         or kind == HudAttentionVocab.ATTENTION_KIND_SPOILING
 
-func set_battle_hooks(holds: Callable, reopen: Callable) -> void:
+func set_battle_hooks(holds: Callable, reopen: Callable, battle_of_camp: Callable = Callable()) -> void:
     _battle_holds = holds
     _battle_reopen = reopen
+    _battle_of_camp = battle_of_camp
+
+func set_occupations(list: Variant) -> void:
+    if list is Array:
+        _occupations = list
 
 ## The id of the band's last camp battle when `BattleController` still holds it, else `0`.
 func _held_battle_of(entry: Dictionary) -> int:
@@ -755,6 +764,7 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
     # until the player acts (amber/warn, same class as idle labor). Runs over the EXPEDITIONS split
     # out above, not the bands — a party is never a labor actor, so it never enters the band loop.
     attention.append_array(_awaiting_orders_attention(player_expeditions))
+    attention.append_array(_victory_order_attention())
     # Producer 6 — a BUILT plant rung whose keeping the Agriculture pool did not cover. Runs over the
     # PATCHES, outside the band loop, and that is structural rather than stylistic: the whole point is
     # that there may be no assignment to hang it on, so there is no band whose roster it could be found
@@ -850,6 +860,10 @@ func on_turn_orb_focus(x: int, y: int, kind: String = "", subject: int = TurnOrb
     if kind == HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION and subject != TurnOrb.PANEL_SUBJECT_NONE \
             and _battle_reopen.is_valid() and bool(_battle_reopen.call(subject)):
         return
+    # A war party's victory-order row carries its battle: the choice is made on that panel.
+    if kind == HudAttentionVocab.ATTENTION_KIND_AWAITING_ORDERS and subject != TurnOrb.PANEL_SUBJECT_NONE \
+            and _battle_reopen.is_valid() and bool(_battle_reopen.call(subject)):
+        return
     var exp := _awaiting_expedition_at(x, y)
     if not exp.is_empty():
         _bandpanel.select_expedition(int(exp.get("entity", -1)), x, y)
@@ -888,6 +902,10 @@ func _awaiting_orders_attention(expeditions: Array) -> Array:
         var exp: Dictionary = exp_variant
         # A shipment or envoy parked in a camp waits on someone else's answer: nothing for the player
         # to do, so it is no row (a reply addressed to us is already a row, through the dealing).
+        # A war party holding a taken camp waits on its victory order, which is answered on the battle panel: its row is
+        # `_victory_order_attention`'s, one per occupation, never this generic one.
+        if String(exp.get("expedition_mission", "")) == HudExpeditionVocab.EXPEDITION_MISSION_ATTACK:
+            continue
         if HudFormat.awaits_orders(exp):
             awaiting.append(exp)
     var items: Array = []
@@ -918,6 +936,33 @@ func _awaiting_orders_attention(expeditions: Array) -> Array:
                 _expedition_objective(exp)],
             "x": x, "y": y,
         })
+    return items
+
+## One row per OWN occupation (a war party of the viewer's holding a taken camp, awaiting its victory order): "<camp>: choose
+## what to do", with the four orders and the countdown as its detail. Its Jump reopens that camp's battle panel, where the
+## choice is made, and carries the battle as its panel subject; the row sits at the battle's hex so the map goes there too.
+func _victory_order_attention() -> Array:
+    var items: Array = []
+    var turn := _band_labor.current_turn()
+    for variant in HudCampStoryVocab.own_occupations(_occupations):
+        var row: Dictionary = variant
+        var camp := int(row.get(HudCampStoryVocab.OCCUPATION_BAND_KEY, HudConst.NO_BAND_ID))
+        var item := {
+            "kind": HudAttentionVocab.ATTENTION_KIND_AWAITING_ORDERS,
+            "owner": OWNER_NONE,
+            "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+            "label": HudAttentionVocab.ATTENTION_VICTORY_LABEL_FORMAT
+                % String(row.get(HudCampStoryVocab.OCCUPATION_BAND_NAME_KEY, "")),
+            "detail": HudAttentionVocab.ATTENTION_VICTORY_DETAIL_FORMAT % HudCampStoryVocab.decides_text(
+                int(row.get(HudCampStoryVocab.OCCUPATION_DECIDE_BY_KEY, turn)), turn),
+            "x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
+        }
+        var place: Dictionary = _battle_of_camp.call(camp) if _battle_of_camp.is_valid() else {}
+        if not place.is_empty():
+            item["x"] = int(place["x"])
+            item["y"] = int(place["y"])
+            item[HudAttentionVocab.ATTENTION_PANEL_SUBJECT] = int(place["id"])
+        items.append(item)
     return items
 
 ## Turn-orb attention items for the STARVING PENS one band keeps (Producer 5). One row per pen — a

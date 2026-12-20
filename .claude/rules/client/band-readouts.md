@@ -486,7 +486,7 @@ to the plain word, losing the caret and the click with it.
   `MapView.tile_habitability` via `Hud.update_tile_habitability`); `BandDetailLines.unit_summary_lines`
   takes it as a trailing parameter from both hosts, `FactionRollup` and `AttentionController._decline_reason`
   resolve it per band. Wording below ("harsh terrain") is the Harsh/Hostile form (the server penalty fires on hot **or** cold deviation, so not literally "cold"),
-  `Unrest`→"unrest", `Cohesion`→"too many to hold together" (`DetailFormat.MORALE_CAUSE_COHESION` / `MORALE_CAUSE_LABEL_COHESION`: the band's head-count exceeds its cohesion ceiling), `Culture`→"far from its sacred ground" (`DetailFormat.MORALE_CAUSE_CULTURE` /
+  `Unrest`→"unrest", `Cohesion`→"too many to hold together" (`DetailFormat.MORALE_CAUSE_COHESION` / `MORALE_CAUSE_LABEL_COHESION`: the band's head-count exceeds its cohesion ceiling), `Culture`→"far from its sacred site" (`DetailFormat.MORALE_CAUSE_CULTURE` /
   `MORALE_CAUSE_LABEL_CULTURE`: the band stands beyond walking reach of the belief place it remembers).
   Every surface that names a cause — the Morale issue card, the faction morale rollup, the turn orb's
   `AttentionController._decline_reason` — reads it through the one `DetailFormat.morale_cause_label`.
@@ -527,13 +527,13 @@ to the plain word, losing the caret and the click with it.
     (`moraleFreshWater`; the band's tile on or beside fresh water) lists as `fresh water`
     (`BandDetailLines.MORALE_CONTRIB_LABEL_FRESH_WATER`), never negative and never a morale cause. Labels: `settling`, `terrain (<terrain_label>)` / `climate`, each prefixed `harsh` on Harsh/Hostile ground (matches the issue card's cause
     treatment), `unrest`/`culture` by sign, and the culture term `morale_culture` as
-    `close to its sacred ground` (positive, `BandDetailLines.MORALE_CONTRIB_LABEL_ANCESTORS_NEAR`) / `far
-    from its sacred ground` (negative, `DetailFormat.MORALE_CAUSE_LABEL_CULTURE`). No coordinates and no hop
+    `close to its sacred site` (positive, `BandDetailLines.MORALE_CONTRIB_LABEL_ANCESTORS_NEAR`) / `far
+    from its sacred site` (negative, `DetailFormat.MORALE_CAUSE_LABEL_CULTURE`). No coordinates and no hop
     counts are on screen (the Beliefs panel's [show ▸] finds the place); the Morale issue card's cause is the
-    same `far from its sacred ground`.
+    same `far from its sacred site`.
     **The kin relay** (`belief_relay_hops`, off `PopulationCohortState.beliefRelayHops`): a band with
     an anchor and `1 ≤ hops ≤ 254` is tied to its belief place through kin, and the row says so —
-    `close to its sacred ground through kin` / `far from its sacred ground, partly through kin` at any hop
+    `close to its sacred site through kin` / `far from its sacred site, partly through kin` at any hop
     count. The relayed term is a blend, so it is often negative but softer; the SIGN still picks near vs
     far. `0` (direct — also what a band with no anchor sends, so `has_belief_anchor` tells them apart) and
     `255` (`BELIEF_RELAY_UNREACHED`: holds an anchor, no chain of kin reaches it) keep the plain
@@ -568,7 +568,7 @@ to the plain word, losing the caret and the click with it.
     beginning with `RECOVERY_GUIDANCE_GLYPH` (`↑`), appended under the breakdown **only when morale is
     concerning**. It names the lever that REMOVES the dominant `morale_cause`, and only it: Cohesion →
     `↑ Recover: split the band`; Terrain/Cold → `↑ Recover: move to Hospitable ground` (Fair ground keeps
-    it); Culture → `↑ Recover: return to your sacred ground`. Scout and Hunt lift morale for a while but fix no
+    it); Culture → `↑ Recover: return to your sacred site`. Scout and Hunt lift morale for a while but fix no
     cause — they shed no people and move no band — so `↑ Recover: Scout · Hunt` is the line only where no
     cause-specific lever exists: Unrest/None, or Terrain/Cold on ground already rated Hospitable. Built from
     `RECOVERY_GUIDANCE_PREFIX` + (lever or `_TAIL`) consts so
@@ -635,8 +635,8 @@ to the plain word, losing the caret and the click with it.
   mid-latitudes read "Hospitable", the equator "Hospitable/Fair", and poles/high-alt/caverns
   "Harsh/Hostile" — the config buckets (`0.02`/`0.05`/`0.09`) spread cleanly across that range,
   so no re-tune was needed.
-- **Tile-card Sacred ground** (#870, widened by #703): `SubjectDrawerController._append_tile_branch_rows`
-  adds `Sacred ground: hallowed` with a drawn bar before the word (`DetailFormat.sacred_ground_line`, `sacred_ground_run`) on ANY tile whose
+- **Tile-card Sacred site** (#870, widened by #703): `SubjectDrawerController._append_tile_branch_rows`
+  adds `Sacred site: hallowed` with a drawn bar before the word (`DetailFormat.sacred_ground_line`, `sacred_ground_run`) on ANY tile whose
   `belief_weight` (`TileState.beliefWeight`, native `belief_weight`, cached in `MapView.tile_belief_weight`)
   is above 0. The sim zeroes the weight below its adoption line, so the client states neither the formula
   nor the line: the weight is both the gate and the bar's value (equal to the holder's
@@ -656,9 +656,9 @@ to the plain word, losing the caret and the click with it.
   `From the dead 12 · from gatherings 3 · from the monument 2` (whole numbers, zero sources omitted). The
   Beliefs pull-down's bar (`sacred_ground_bar`) is unchanged.
   **Row order on the land card** (`SubjectDrawerController._regroup_land_lines`, the producer's last step): the
-  door block first (deposits, roads, tile branches including Sacred ground WHEN it is a door, Foraging with its
+  door block first (deposits, roads, tile branches including Sacred site WHEN it is a door, Foraging with its
   plant lines and rung rows), Grazing directly under it, a dashed rule (`BREAKDOWN_DIVIDER_LINE`), then the facts
-  (Height, river sides, Sacred ground as a readout, the crop, other readouts). A Foraging row that is not a door
+  (Height, river sides, Sacred site as a readout, the crop, other readouts). A Foraging row that is not a door
   keeps its place above Grazing. The line-index keyed `door_metas` / `door_crews` / `value_runs` move with the lines.
 - **People head cohesion clause** (#703): `HudWidgets.zone_head` takes an optional second run
   (`clause`, `clause_color`, `clause_tooltip`) drawn as a third label after the readout;
@@ -1670,8 +1670,8 @@ band publishes an empty `culture_traits` (no culture layer, never a row of zeros
 - **The ancestors mark** is `BandOverlayRenderer.ANCESTORS_GLYPH` in `HudStyle.BELIEF`, drawn only while
   the pull is non-zero on either axis (`BELIEFS_PULL_EPSILON`). The row's hover is registered on
   `ctx.row_tooltips` under `HudDisclosureVocab.DETAIL_ROW_BELIEFS`: with a pull,
-  `Its sacred ground draws it toward devout, traditional ways.` (words by the pull's own sign, no numbers);
-  without one, `No sacred ground draws it yet.`
+  `Its sacred site draws it toward devout, traditional ways.` (words by the pull's own sign, no numbers);
+  without one, `No sacred site draws it yet.`
 - **The row states the words only; the figures are in the hover.** `devout 0.4 · traditional` filled the
   narrow drawer's value column and the last figure wrapped, so the row is `devout · traditional` (plus
   the mark), one line. The hover leads with the values, `Devout 0.4, traditional 0.3.` (one decimal,
@@ -1694,12 +1694,12 @@ band publishes an empty `culture_traits` (no culture layer, never a row of zeros
   `culture_pull` event is Notable (`event-dock.md`).
 - **Beliefs ▸ — the sacred-ground pull-down**. The row is a disclosure like Morale and Growth: `BandDetailLines._beliefs_place_lines`
   registers `BREAKDOWN_KIND_BELIEFS` under `DETAIL_ROW_BELIEFS`, and the row keeps its hover. **The player's
-  word is "sacred ground"; the panel never says dead, urn, anchor, hops, walking reach or near, and shows
+  word is "sacred site"; the panel never says dead, urn, anchor, hops, walking reach or near, and shows
   no raw count.** With a place (`has_belief_anchor`) the popover holds: line A
-  `Honours its sacred ground  <drawn bar> sacred  [show ▸]`, then line B by `belief_relay_hops` — 0
+  `Honours its sacred site  <drawn bar> sacred  [show ▸]`, then line B by `belief_relay_hops` — 0
   `Keeps the band devout and traditional, and lifts morale while it stays close.`, 1–254 `Close to it
   through kin camped between — keeps the band devout and traditional.`, 255 the same slot in the warning
-  ink `Far from its sacred ground — morale is slipping.`; with no place the one line `No sacred ground
+  ink `Far from its sacred site — morale is slipping.`; with no place the one line `No sacred site
   yet — it forms where the band buries its people.` **THE STRENGTH BAR** steps off the published
   `belief_anchor_weight` `w` (`PopulationCohortState.beliefAnchorWeight`, [0, 1), 0 with no anchor or on a
   foreign row): the bar fills `w` continuously (plain `BELIEF` shade) and the step `clamp(ceil(w × 5), 1, 5)` names the place — a grave /
@@ -1708,7 +1708,7 @@ band publishes an empty `culture_traits` (no culture layer, never a row of zeros
   the player's OTHER own, non-expedition bands' distinct places that differ from this band's and whose
   published tile belief (`HudBandLaborState.tile_belief_at`, rounded, compared only) is strictly more than
   this band's own (no place counts as 0), strongest first, at most three, then `+N more places`; each is two
-  lines: `<who>'s sacred ground  <drawn bar> holy  6 hexes NE  [show ▸]` then `Camp beside it to join the <tribe>.`
+  lines: `<who>'s sacred site  <drawn bar> holy  6 hexes NE  [show ▸]` then `Camp beside it to join the <tribe>.`
   (holder is a formed tribe) or `Camp beside it to form a tribe with <who>.`. `<who>` is the formed tribe's
   name when every holder is in that one tribe, else the lowest-id holder's band name plus ` and N other
   band(s)`. Distance and bearing are plain geometry from the band's current tile: `SourceForecast.
@@ -1720,7 +1720,7 @@ band publishes an empty `culture_traits` (no culture layer, never a row of zeros
   change) and has `BandOverlayRenderer` outline the HOLDER band's published `belief_reach_x/y` (an own band
   publishes it; reach is never computed on the client). The popover stays open after a click. **The
   popover hover** (a `RichTextLabel` has no per-line tooltips, so it is on the whole card; set in
-  `DisclosureController._refresh_popover_text` for the Beliefs key only): `Sacred ground grows stronger as
+  `DisclosureController._refresh_popover_text` for the Beliefs key only): `Sacred site grows stronger as
   a band buries its people there, holds gatherings there or raises a monument on it.` Frames
   `band_beliefs_place_direct` / `_unreached` / `_none` (`band_expedition`).
 - **EVERY ROW'S HOVER SHOWS OVER THAT ROW ONLY.** `ctx.row_tooltips` (keyed by row) is still the one
@@ -1813,17 +1813,17 @@ paramount chief, 2 council of chiefs), and, for a band not yet in a tribe,
   the client works out the reason from the cohort fields (`has_belief_anchor`, `belief_anchor_x/y`,
   `band_id`) and the `connections` rows (`observer_band_id`, `subject_band_id`, `strength`). The supply
   network plays no part: tribe locality is one people, one belief anchor and a live tie in both
-  directions. Tested in order, one line each: (a) `has_belief_anchor` false: `Tribe: no sacred ground
+  directions. Tested in order, one line each: (a) `has_belief_anchor` false: `Tribe: no sacred site
   yet`; (c) below is tested BEFORE (b) and (b2): a same-ground band out of touch is what blocks the
-  pairing, so it wins even when the people spans several grounds; (b) another own band with a DIFFERENT sacred ground
-  (`belief_anchor_x/y`): `Tribe: different sacred ground`, a fixed phrase so
+  pairing, so it wins even when the people spans several grounds; (b) another own band with a DIFFERENT sacred site
+  (`belief_anchor_x/y`): `Tribe: different sacred site`, a fixed phrase so
   no name can overflow it; the hover is exactly two lines and names no partner and no coordinates: the
-  rule, then `<band> honours different sacred ground from your other bands — see Beliefs.`;
-  (b2) when every blocking band has NO sacred ground: `Tribe: <name> has no sacred ground yet`
-  (several: `Tribe: N bands have no sacred ground yet` — the docked strip clips a longer line — with a
-  third hover line `Without sacred ground: A, B`), the hover the rule then `Sacred ground forms where a
+  rule, then `<band> honours different sacred site from your other bands — see Beliefs.`;
+  (b2) when every blocking band has NO sacred site: `Tribe: <name> has no sacred site yet`
+  (several: `Tribe: N bands have no sacred site yet` — the docked strip clips a longer line — with a
+  third hover line `Without sacred site: A, B`), the hover the rule then `Sacred site forms where a
   band buries its people.`; a band with a different ground wins over (b2);
-  (c) another band shares this band's sacred ground but a live tie (`strength` above zero) does not run
+  (c) another band shares this band's sacred site but a live tie (`strength` above zero) does not run
   from each band to the other: `Tribe: out of touch with <band>` (several: `Tribe: out of touch with N
   bands`, the hover adding `Out of touch with: A, B`), the hover the rule then `Bands stay one tribe only
   while they keep in touch both ways. Meet them, or send an expedition, to renew the tie.`; (d) no other band:
@@ -1833,8 +1833,8 @@ paramount chief, 2 council of chiefs), and, for a band not yet in a tribe,
 
 The hover of the progress line is the rule (`Bands living together earn points toward a tribe each turn
 once one has a chief. What they share sets how fast.`), then only what is still missing as actions, one per line
-(`Keep in touch and share the sacred ground 4 more turns`, `Raise a monument at the sacred
-ground`, `A stronger sacred ground`, `A stronger tie with <name>`; `Forms next turn` when close), then a blank line and `With: A, B` naming
+(`Keep in touch and share the sacred site 4 more turns`, `Raise a monument at the sacred
+ground`, `A stronger sacred site`, `A stronger tie with <name>`; `Forms next turn` when close), then a blank line and `With: A, B` naming
 EVERY local partner, which is where the names the line dropped are kept. Shared origin and culture are
 never listed: the player cannot change them. With no partner the line after the rule is the
 reason's hover from the list above (none for case (d)). 

@@ -601,12 +601,16 @@ pub fn row_claims_with_idle(
         let hands_present = allocation.hands_present_on(assignment);
         let ask_crew = wanted_ask_crew(assignment, hands_present, is_chief_row, dealt[index]);
         if let Some(crew) = ask_crew {
+            // **PRICED AS IF THE BAND HELD THE ROW'S KIT**: an item it has no live unit of counts
+            // at one fresh unit, so a row whose kit the band lacks still states it.
+            let kit = assignment.kit_choice(sources.equipment);
+            let asked_on = band_kit.with_kit_stocked(sources.equipment, &kit);
             planned_claim = take_kit_claim(
                 sources,
-                band_kit,
+                &asked_on,
                 declared_on(allocation, &assignment.target),
                 &assignment.target,
-                &assignment.kit_choice(sources.equipment),
+                &kit,
                 crew,
             )
             .claim;

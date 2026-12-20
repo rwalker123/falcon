@@ -1788,7 +1788,7 @@ with a **fixed 18 larder** inside it (`food_fixed`), so its goods allowance is 6
 (4/4/4 kits = 20 items, bone 3 / fibre 17 / hide 8 = 28 units) weighs **48**, so the card opens on
 `12 / 78 carry left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 carry left`,
 `0 / 18 carry left`, `0 / 24 carry left`, `0 / 125 carry left`), never composed through
-`CARRY_REMAINING_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
+`CARRY_REST_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
 moving is never warned that it is over its carry (`starting-loadout.md` → "THE FREE ROOM FLOORS AT
 ZERO").
 
@@ -2095,14 +2095,14 @@ label or glyph fails.
   term zeroed is re-opened and the popover's extra wrapped lines must differ by at most one.
 - **ABSENT** — a band at zero cohesion term draws no `too many to hold together` row.
 
-## `chapters/land_readouts.gd` — the tile card's Sacred ground row (#870, #703)
+## `chapters/land_readouts.gd` — the tile card's Sacred site row (#870, #703)
 
 `EXPECTED_CHECKPOINTS` **130**: appended after the road-kit roster claim and before the roster restore.
 The food tile carries `belief_weight` 0.6 and three source stocks (12.2 / 2.9 / 1.8) and is staged as a
-player band's sacred ground — frame **`tile_sacred_ground`**, `Sacred ground: ▰▰▰▱▱ hallowed` over the
+player band's sacred site — frame **`tile_sacred_ground`**, `Sacred site: ▰▰▰▱▱ hallowed` over the
 12-pip `From` split bar, with claims on the sources sentence, the pip total and the held hover. The
 holder's anchor moved one hex over — **`tile_sacred_ground_unheld`**: the row stays, its hover reads
-`None of your bands honours it.` Then weight 0 — **`tile_sacred_ground_none`**: no Sacred ground and no
+`None of your bands honours it.` Then weight 0 — **`tile_sacred_ground_none`**: no Sacred site and no
 `From` row. `tile_branches.gd`'s `_tile` gives a tile with belief `belief_weight` 0.4 (the row's gate).
 
 `map_preview` carries **`map_sacred_ground`** (+ `_legend`): not offered on a world with no weights,
@@ -3972,7 +3972,7 @@ repeated key such as two `Road` rows), `press` emits the label's own `meta_click
 the doors wearing a given `[cell bg=` wash, and `all_metas` counts the doors on the card. **A claim made
 through it is about what is drawn and what a click does, never about the producer's own registry.**
 
-- `chapters/tile_branches.gd`: the Sacred ground / `Food stores` doors (no door before the lesson, a readout
+- `chapters/tile_branches.gd`: the Sacred site / `Food stores` doors (no door before the lesson, a readout
   with the refusal on its hover, the exact crew line emitted after opening the sheet through the row),
   the hover wash, the ended -> started churn guard (zero markup writes), the selected wash and its removal
   on close, and the absence of the retired foot containers.
@@ -4031,6 +4031,18 @@ pursue=off`, `... unit=5 hold front=wear_down`, `battle_order 0 <camp> army regr
 equality through the real `Main.format_*` builders. It closes the order-of-battle card before the
 battle frames, since both sit at the top centre and the battle card would render beneath it.
 
+## `chapters/victory_choice.gd` -- the victory choice on the battle result panel
+
+Appended LAST in `CHAPTERS`; `EXPECTED_CHECKPOINTS` 3. Frames `victory_choice_panel`, `victory_nobody_stood`,
+`oob_war_party_only`. Asserts: an onlooker's settled battle leaves no orb row but keeps its mark and hex entry; the
+panel shows no victory block without an own occupation row (nor with another people's), the four buttons and
+`Raids by itself if you give no order · decides in 3 turns` with one; Raze sends `unit_victory 0 5 raze`; the battle is
+held a turn on while the row stands and dropped once it goes; the `YOU TOOK CINDERFORD` headline and the
+`Nobody stood to fight.` line (0 defenders); the orb's single `Cinderford: choose what to do` row for an attack-mission
+party (its detail counts down from the live turn, its Jump reopens the panel); the order-of-battle chart listing a war
+party under the root, and its empty-state line returning when only the root is left. `war_orders.gd` asserts the
+unit card's `Waiting on your choice` + `Open battle ▸` in place of the buttons.
+
 ## `chapters/war_orders.gd` -- the field battle and the leaderless unit
 
 `_battle_in_the_open` renders `open_battle_attacking`, `open_battle_won`, `open_battle_defending` and
@@ -4044,7 +4056,7 @@ the Leader tab's sentence.
 
 ## `chapters/camp_story.gd` — the camp-under-attack screens (#850)
 
-Fixtures are `chapters/camp_story_fixtures.gd` (a camp at (40, 12), a 14-strong army, a three-round and a one-round battle with a `round_log`, an occupation). Frames: `camp_warning`, `camp_gates`, `camp_gates_sally`, `camp_replay_round2`, `camp_battle_verdict`, `camp_replay_one_round`, `camp_battle_unsettled`, `camp_troop_status`, `camp_occupied_band`, `band_wounded`. The fork-held claims run with the warning card up (no fork panel under it). The battle claims assert one count (replay sum == cost lines == feed phrase, both sides), one surface, no controls on a settled battle, the controls on an unsettled one, no decimal or `strength` in any Label, and the way back from the orb row and the battlefield mark without a replay. Wounded claims: the OOB bar carries an amber segment and its tooltip names the wounded; the band panel shows the one amber wounded line and hides it at 0/0/0. Recon claims: a following party reads "Recon (following <army>)", a sighted scouts entry (`StoryFx.scouts()`, synthetic key) is targetable and raises no warning, and `scouts_sighted` is Notable. `battles.gd` and `war_orders.gd` feed settled battles to `hud.battles().update_battles` directly, so the camp story's own battle path does not replace the panel they assert on. Claims asserted beside them: the three warning buttons send `militia=all`, a `follow_unit` expedition and a session ignore; the gates answers send `militia=all`, `unit_attack` and move targeting; the end-turn caption names the camp and clears; a skipped replay finishes, and a one-round battle still plays; the order of battle shows a bar per unit and a cross on a broken one; the band panel opens on the OCCUPIED banner; the follow button reads recon and a following party is named Recon.
+Fixtures are `chapters/camp_story_fixtures.gd` (a camp at (40, 12), a 14-strong army, a three-round and a one-round battle with a `round_log`, an occupation). Every round row is stamped with its `turn` and each battle with `started_turn` (`StoryFx.STARTED_TURN`); `later_turn` keeps the WHOLE log and restamps the later rounds one turn on (the sim's shape, never a sliced log), and `multi_turn_battle(camp, turns, per_turn)` builds an N-turn fight. `_multi_turn` renders a 2x3 fight as the new turn replaying (`camp_turn2_replay`, the clock asserted at turn 2's first round), the timeline dragged back to turn 1 (`camp_turn1_dragged_back`, caption `TURN 1 · ROUND`) and a reopen at the end of the whole fight with all six rounds marked (`camp_turn_reopen`), asserts the rounds sum to the cost across the turn boundary, and judges the marks at real scale on an 8x3 fight (`camp_turns_long_end`, `camp_turns_long_mid`). `_reinforced_and_crowded` (`EXPECTED_CHECKPOINTS` 219 -> 227) asserts a turn-2 joiner (`StoryFx.reinforced_battle`) is absent from turn 1's "of N", bar whole and drops (`camp_reinforced_turn1`), and that a 20x1 fight's `RoundMarks.placed_labels` never overlap, label the lit mark, draw all 19 dividers and draw no tick or divider through a label (the tick band ends above the label band) (`camp_turns_crowded`, `camp_turns_crowded_mid`). Frames: `camp_warning`, `camp_gates`, `camp_gates_sally`, `camp_replay_round2`, `camp_battle_verdict`, `camp_replay_one_round`, `camp_battle_unsettled`, `camp_troop_status`, `camp_occupied_band`, `band_wounded`. The fork-held claims run with the warning card up (no fork panel under it). The battle claims assert one count (replay sum == cost lines == feed phrase, both sides), one surface, no controls on a settled battle, the controls on an unsettled one, no decimal or `strength` in any Label, and the way back from the orb row and the battlefield mark without a replay. Wounded claims: the OOB bar carries an amber segment and its tooltip names the wounded; the band panel shows the one amber wounded line and hides it at 0/0/0. Recon claims: a following party reads "Recon (following <army>)", a sighted scouts entry (`StoryFx.scouts()`, synthetic key) is targetable and raises no warning, and `scouts_sighted` is Notable. `battles.gd` and `war_orders.gd` feed settled battles to `hud.battles().update_battles` directly, so the camp story's own battle path does not replace the panel they assert on. Claims asserted beside them: the three warning buttons send `militia=all`, a `follow_unit` expedition and a session ignore; the gates answers send `militia=all`, `unit_attack` and move targeting; the end-turn caption names the camp and clears; a skipped replay finishes, and a one-round battle still plays; the order of battle shows a bar per unit and a cross on a broken one; the band panel opens on the OCCUPIED banner; the follow button reads recon and a following party is named Recon.
 
 ## `chapters/enemy_army_card.gd` — Strength, Readiness and the force card (#1003)
 

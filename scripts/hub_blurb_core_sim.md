@@ -64,6 +64,7 @@ environment overrides. A new config's row goes in its arc's rule, not here.
 | `snapshot-socket.md` | Staying alive when a client stops reading: accept split from broadcast, the write timeout and why a timed-out client must be dropped, the bounded frame queue | `network.rs`, `tests/snapshot_socket.rs` |
 | `event-feed.md` | The `CommandEventLog` turn window, the event sequence, the append-only `diff_appended` delta, the demographic flow accumulator | `resources.rs`, `systems/population.rs`, `snapshot/mod.rs`, `decode_fixture.rs` |
 | `config-loading.md` | The strict boot-loader rule (absent default = builtin, present-but-broken = panic), the `config_load.rs` seam, why hot reload is the opposite | `config_load.rs`, `*_config.rs`, `resources.rs`, `server.rs` |
+| `borders.md` | Control, how firmly a people holds each hex — the five-term formula (presence, reach, use, force, watch; each a max over its sources), where each input is read, why the map is derived and unsaved, the `control` config levers | `control.rs`, `control_config.rs`, `data/control_config.json`, `tests/control.rs` |
 
 **Cross-reference convention.** A quoted phrase like `see "The knowledge pattern"`
 names a *section heading*, not a file. Resolve it with

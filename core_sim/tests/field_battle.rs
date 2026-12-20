@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use core_sim::army::march::apply_war_party;
 use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId};
 use core_sim::battle::{Battle, BattleSite, Battles, GroupKind};
+mod common;
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandId,
@@ -528,5 +529,41 @@ fn a_returning_party_and_a_marching_one_crossing_in_one_turn_meet() {
         field_battles(&rig.app).len(),
         1,
         "they meet instead of passing"
+    );
+}
+
+/// **A people that could see a battle in the open gets one witness line when it settles; the two
+/// peoples fighting it get none.**
+#[test]
+fn a_field_battle_onlooker_gets_one_witness_line() {
+    let mut rig = rig(GAP_ADJACENT);
+    rig.app
+        .insert_resource(core_sim::FactionRegistry::with_ai_factions(RIVAL.0));
+    send_both(&mut rig);
+    let home = tile_of(&rig.app, rig.home);
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    let between = UVec2::new((home.x + GAP_ADJACENT / 2) % width, home.y);
+    common::army_rig::plant_camp_of(&mut rig.app, rig.home, THIRD, between);
+    let mut witnessed = Vec::new();
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let events = frame_for(&mut rig.app, THIRD).command_events;
+        witnessed = events
+            .into_iter()
+            .filter(|e| e.kind == "battle_witnessed")
+            .collect();
+        if !witnessed.is_empty() {
+            break;
+        }
+    }
+    let to = |faction: FactionId| witnessed.iter().filter(|e| e.faction == faction.0).count();
+    assert_eq!(to(THIRD), 1, "the watcher gets one line: {witnessed:?}");
+    let row = witnessed.iter().find(|e| e.faction == THIRD.0).unwrap();
+    assert!(row.label.contains(" fought at ("), "{}", row.label);
+    let detail = row.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("field="), "{detail}");
+    assert!(
+        detail.contains(&format!("factions={},{}", PLAYER.0, RIVAL.0)),
+        "{detail}"
     );
 }

@@ -2,10 +2,11 @@
 
 Playtest packages for Windows and macOS are produced two ways:
 
-- **On demand in CI** — a manual run refreshes a rolling **`latest`** pre-release on
-  GitHub with both zips attached (see *CI releases* below).
-- **Locally**, with `scripts/build_windows.sh` / `scripts/build_macos.sh` — the same
-  scripts CI uses, so a developer build and a CI build are identical.
+- **A release** — `scripts/release_build.sh` builds both on this Mac and refreshes a
+  rolling **`latest`** pre-release on GitHub with both zips attached (see *Releases*
+  below).
+- **Locally, by hand**, with `scripts/build_windows.sh` / `scripts/build_macos.sh` — the
+  same scripts a release runs, so a developer build and a release build are identical.
 
 ## What a package is
 
@@ -67,22 +68,37 @@ launcher execs the inner binary directly rather than via `open`, so it keeps the
 child PID. It never touches the window server, so the only Dock tile is the
 client's.
 
-## CI releases
+## Releases
 
-`.github/workflows/release.yml` runs **only when started by hand** — it does not run
-on merge, because a ~27-minute macOS run per merge cost runner time for builds nobody
-played. Start it from a terminal with `scripts/release_build.sh` (add `--ref <branch>` to
-build a branch other than `main`): it starts the run, waits for it, and prints the release
-link and zip names, or the failed step's log, exiting non-zero on failure. It refuses a
-branch that is not pushed or has local commits GitHub lacks, since the runner builds what
-is on GitHub. **Actions ▸ Desktop Playtest Release ▸ Run workflow** starts the same run
-from the browser. Starting a build cancels one already running. It builds **both** packages on a single `macos-latest` runner —
-Windows via the cross-compile `build_windows.sh`, macOS via the native
-`build_macos.sh` (Godot's macOS editor exports both clients from one templates
-install) — then **deletes and recreates** a single pre-release tagged `latest` with
-the two zips attached. Only the newest build is kept; the build number
-(`github.run_number`) is in the release title and the asset names
-(`ShadowScale-windows-b<N>.zip`, `ShadowScale-macos-b<N>.zip`).
+**`scripts/release_build.sh` builds a release on your Mac and publishes it** — no GitHub
+runner is involved. A macOS runner bills at ten times the Linux rate (a ~40-minute build
+was the single biggest Actions cost), and the build is the same two scripts either way.
+
+- **It builds what is on GitHub, not your working tree.** `--ref <branch>` picks the branch
+  (default `main`); a branch that is not pushed, or has local commits GitHub lacks, is
+  refused. The branch is checked out, detached at `origin/<branch>`, in a build checkout of
+  its own — a git worktree at `~/Library/Caches/falcon-release` (`FALCON_RELEASE_DIR`
+  overrides it).
+- **Only the first build is slow.** The build checkout keeps its `target/` and Godot import
+  cache between builds, so later ones rebuild only what changed.
+- **`--no-publish` builds without releasing.** The zips stay in the build checkout's
+  `dist/` and the `latest` release is untouched — for checking a build before playtesters
+  get it.
+- **It checks the setup first.** Every missing piece of *Building locally* below is named
+  before anything compiles. Only one build runs at a time.
+- **Publishing replaces the one release.** It **deletes and recreates** a single pre-release
+  tagged `latest` with the two zips attached, so only the newest build is kept. The build
+  number continues from the release it replaces (`(b<N>)` in the title) and is in the asset
+  names (`ShadowScale-windows-b<N>.zip`, `ShadowScale-macos-b<N>.zip`). Building a branch
+  replaces the main build for everyone who downloads it.
+
+**`.github/workflows/release.yml` is the fallback** for when no Mac is to hand: **Actions ▸
+Desktop Playtest Release ▸ Run workflow** builds the same two packages on one `macos-latest`
+runner — Windows via the cross-compile `build_windows.sh`, macOS via the native
+`build_macos.sh` (Godot's macOS editor exports both clients from one templates install) — and
+publishes the same way, numbering the build by `github.run_number`. It runs only when started
+by hand. Its numbers and the local script's are separate counters, so a CI build after a local
+one can carry a lower number.
 
 The repo is public, so anyone can download from the **Releases** page. Neither build
 is signed by a paid developer account — Windows SmartScreen and macOS Gatekeeper
@@ -147,9 +163,9 @@ unzip -o -j Godot_v4.7.2-stable_export_templates.tpz \
   issues, so the whole chain stays MSVC.
 - **`cargo-xwin` over a Windows VM:** it downloads just the CRT/SDK and links with
   `lld-link`, so the cross-build is a normal `cargo` invocation.
-- **CI builds both on one macOS runner:** reuses the exact local build scripts (so
-  CI ≡ local) and one Godot install exports both targets — the mac editor can
-  export a Windows client.
+- **Both packages build on one Mac:** the release reuses the exact local build
+  scripts (so release ≡ local) and one Godot install exports both targets — the mac
+  editor can export a Windows client.
 - **The scripting sandbox uses `rquickjs` (bundled quickjs-ng):** the previous
   `quick-js`/`libquickjs-sys` C source used POSIX-only headers and would not
   cross-compile to Windows/MSVC.

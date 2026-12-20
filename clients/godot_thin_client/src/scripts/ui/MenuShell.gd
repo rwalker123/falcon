@@ -347,6 +347,8 @@ const SPEED_READOUT_META := "speed_readout"
 ## the row shows while dragging.
 const SPEED_FORMATTER_META := "speed_formatter"
 ## Same default-in-meta pattern for the Options-pane boolean rows.
+## Why the fog switch is locked ON; the same sentence the `F` key shows.
+const FOG_LOCKED_TOOLTIP := "Fog stays on while other peoples share the world."
 const TOGGLE_DEFAULT_META := "toggle_default"
 
 ## The Theme row's caption, in its two states. It is a CAPTION, always on screen, not a tooltip: the
@@ -409,6 +411,9 @@ var _nav_rows := {}   # id -> {row, item, hover}
 var _speed_sliders: Array = []
 ## The Options-pane boolean rows, same lifetime and same reset contract as `_speed_sliders`.
 var _option_toggles: Array = []
+## The Fog of war switch inside `_option_toggles`, held so a server report (`fog_off_allowed`) can lock
+## and unlock it while the pane is open. Freed with the pane, so every use checks validity.
+var _fog_toggle: CheckButton = null
 ## The Theme row's three parts, rebuilt with the pane. Held because "Restore defaults" has to move the
 ## picker AND re-word the caption, and because caption + button are re-derived together on every pick.
 var _theme_picker: OptionButton = null
@@ -516,6 +521,7 @@ func _ready() -> void:
 	_build()
 	_built = true
 	resized.connect(_on_resized)
+	ClientSettings.fog_off_allowed_changed.connect(_refresh_fog_toggle)
 	_apply_mode()
 
 
@@ -1205,6 +1211,8 @@ func _build_options_pane() -> void:
 		ClientSettings.fog_of_war_enabled,
 		ClientSettings.FOG_OF_WAR_DEFAULT,
 		ClientSettings.set_fog_of_war_enabled))
+	_fog_toggle = _option_toggles.back()
+	_refresh_fog_toggle()
 	_pane_body.add_child(_make_speed_slider_row(
 		"Map pan speed",
 		ClientSettings.pan_speed_multiplier,
@@ -1473,6 +1481,18 @@ func _make_toggle_row(title: String, value: bool, default_value: bool, on_change
 	return row
 
 
+## While the server will not turn fog off (another seat shares the world) the switch shows REALITY —
+## on, disabled, with the reason — without touching the persisted preference. Once allowed again it
+## shows the preference. Safe to call with no pane open.
+func _refresh_fog_toggle() -> void:
+	if _fog_toggle == null or not is_instance_valid(_fog_toggle):
+		return
+	var locked: bool = not ClientSettings.fog_off_allowed
+	_fog_toggle.disabled = locked
+	_fog_toggle.tooltip_text = FOG_LOCKED_TOOLTIP if locked else ""
+	_fog_toggle.set_pressed_no_signal(true if locked else ClientSettings.fog_of_war_enabled)
+
+
 func _on_restore_defaults_pressed() -> void:
 	ClientSettings.restore_defaults()
 	if _max_fps_picker != null:
@@ -1482,6 +1502,7 @@ func _on_restore_defaults_pressed() -> void:
 		_refresh_theme_row(HudPalette.DEFAULT_THEME)
 	for toggle in _option_toggles:
 		toggle.set_pressed_no_signal(bool(toggle.get_meta(TOGGLE_DEFAULT_META)))
+	_refresh_fog_toggle()
 	for slider in _speed_sliders:
 		var default_value: float = slider.get_meta(SPEED_DEFAULT_META)
 		slider.set_value_no_signal(default_value)

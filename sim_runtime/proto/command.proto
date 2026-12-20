@@ -871,6 +871,9 @@ enum ConfigOverrideKind {
   // The settlement stage ladder (docs/plan_city_from_tribe.md) - the town and city thresholds a
   // scenario's `config` section lowers. Append-only.
   CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16;
+  // Control, how firmly a people holds each hex (docs/plan_borders.md) - the five term weights and
+  // the presence, heritage, influence and force levers. Append-only.
+  CONFIG_OVERRIDE_KIND_CONTROL = 17;
 }
 
 // Stage a config-tuning override that takes effect at the NEXT new_game — `build_headless_app`

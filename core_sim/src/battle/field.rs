@@ -107,7 +107,7 @@ fn roamers(
         let Ok((_, _, cohort, _)) = parties.get_mut(*party) else {
             continue;
         };
-        if cohort.work_pool() == 0 {
+        if cohort.fight_pool() == 0 {
             continue;
         }
         let Ok(tile) = tiles.get(cohort.current_tile) else {
@@ -398,6 +398,9 @@ fn unit_group(
     let person = pass.configs.creatures.get().person();
     let equipment = pass.configs.equipment.get();
     let (_, _, cohort, gear) = parties.get_mut(*party_of.get(&unit)?).ok()?;
+    if cohort.fight_pool() == 0 {
+        return None;
+    }
     let weapons = gear
         .as_deref()
         .map(|wear| weapons_on_hand(&equipment, wear, &BTreeMap::new()))
@@ -526,6 +529,7 @@ fn fight_field(
         pack_speed: 0.0,
         hidden: 0.0,
         seed: battle_seed(pass.map_seed, tick, battle_id),
+        turn: tick,
         people_tire_rate: pass.configs.creatures.get().person_tire_rate(),
         pack_tire_rate: pass.configs.creatures.get().person_tire_rate(),
     };

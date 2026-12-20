@@ -375,14 +375,20 @@ to send anyone home — and an empty queue leaves the crew standing at an idle b
   numbers, and the row reads one muted line (`Short 2.0 bone`) whatever its status. The colour is on
   the status word — WAITING (skipped) red, PAUSED amber, QUEUED plain. The bench also posts one Notable event-dock line per material on the
   crossing (*"Wood will run short at the bench"*), linking to the Work tab where the crew is sent.
-- **One bench, one queue.** Crafting in parallel comes from **more benches** — a bench growing toward
-  a workshop and a factory, each with its own queue — never from splitting one bench into per-recipe
-  crews (#595, closed for that reason).
+- **One bench, one queue.** The bench works every workable order at once (#873), each capped per
+  item, and never splits into per-recipe crews (#595, closed for that reason). Growing past one
+  bench, into workshops, powered works and factories, is `docs/plan_production_ladder.md` (#1108).
 
 ### Suggestions — what to make next, ranked by who is going without
 
 The panel opens with a short ranked list of what to make. It is computed **in `core_sim`**, so the
 AI's Craft specialist (#668) and auto-craft (#779) read the same list rather than each deriving one.
+
+**On the logistics network this list becomes the requests that reached the bench**
+(`docs/plan_logistics.md` §6.2, #1079): a band's own shortfall lines are one source among every
+holder's equipment requests, ordered by the network's priority ladder (§3.5), where *workers going
+without* widens to *people going without* and a footing can put army gear first. The rules below
+are its turn-1, one-band case.
 
 - **The score is workers going without the tool their job needs.** A missing hoe costs a gardener
   work; a missing spear costs a hunter attack and carry, which is food, not work — so no single unit

@@ -1136,6 +1136,7 @@ pub fn finish_scenario(
     if refusals.is_empty() {
         bands::apply_army_learning(world, &setup);
         bands::apply_soldiers(world, &setup, &mut refusals);
+        bands::apply_wounded_soldiers(world, &setup, &mut refusals);
     }
     let labor_replay: Result<(), ()> = 'labor: {
         // **Labor after every faction's outfit** (plan section 2.8 step 6): the outfit is an ordinary

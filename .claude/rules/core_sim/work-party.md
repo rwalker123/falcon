@@ -373,6 +373,12 @@ bare hands cannot wound) asks at `max(hands present, hold_crew)`, the crew that 
 its floor, so the shortage of the kit that crew needs is stated even though no bare
 heads are added; any other row asks at the hands present (a no-Max `useful_crew` is the take curve's ceiling,
 never a crew the band would field).
+**The ask is priced as if the band held the row's kit** (`BandEquipment::with_kit_stocked`): an item of the
+row's kit the band has no live unit of counts at one fresh unit (default tier, ungraded), so a row whose kit
+the band holds none of (its spears all out with a war party) still states it and the craft suggestions list
+it. An item the band does hold keeps its own batches and tiers, and the grant (`claims`, `keep_hands`) is
+always struck on the band's real ledger. Pinned by
+`hunt_by_need::a_hunt_row_the_band_holds_no_spears_for_still_asks_for_them`.
 **A chief's row (one `order_rows` lists, `row_order` non-empty) asks only for the hands it has, plus
 the hands he would have sent had the kit been there**: staffed, it asks at the hands present; staffed
 to nobody, it asks one head only while the band has idle hands the staffing left unused (the published

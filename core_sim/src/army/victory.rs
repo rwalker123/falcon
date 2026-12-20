@@ -4,7 +4,7 @@
 //! A unit that took a camp waits at it ([`MarchPhase::AwaitingVictory`]) for an order; one left
 //! waiting `war.victory_order_wait_turns` Raids by default (`war::advance_war`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemState;
 use bevy::prelude::*;
@@ -88,10 +88,72 @@ pub fn apply_unit_victory(
 }
 
 /// What a raid took, for the report and the feed.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone)]
 struct Take {
     captives: u32,
     goods: f32,
+    /// Food carried off.
+    food: Scalar,
+    /// Every kit item (whole units) and material batch carried off, summed per id.
+    took: BTreeMap<String, Scalar>,
+}
+
+/// What a raze destroyed: the food, and the fodder and each material burned, summed per id.
+struct Burn {
+    food: Scalar,
+    burned: BTreeMap<String, Scalar>,
+}
+
+/// The id a burned fodder store is named by in the `burned=` token.
+const FODDER_ID: &str = "fodder";
+
+/// What a camp outcome's two feed rows say moved, whole numbers only (`push_camp_events`).
+#[derive(Default)]
+struct Spoils {
+    captives: u32,
+    food: Scalar,
+    took: BTreeMap<String, Scalar>,
+    /// `Some` on a raze only.
+    burn: Option<Burn>,
+}
+
+/// `id:n,id:n` of the whole amounts (rounded down), ids in order, none that round to zero; `None`
+/// when nothing is left to name.
+fn whole_list(amounts: &BTreeMap<String, Scalar>) -> Option<String> {
+    let parts: Vec<String> = amounts
+        .iter()
+        .map(|(id, amount)| (id, amount.to_f32().floor() as u32))
+        .filter(|(_, whole)| *whole > 0)
+        .map(|(id, whole)| format!("{id}:{whole}"))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(","))
+}
+
+impl Spoils {
+    /// The detail tokens after `captives=`: `food=`, `took=` and, on a raze, `burned_food=` and
+    /// `burned=`; each list token is left out when empty.
+    fn tokens(&self, outcome: CommandEventKind) -> String {
+        if matches!(
+            outcome,
+            CommandEventKind::CampWithdrawn | CommandEventKind::CampConquered
+        ) {
+            return String::new();
+        }
+        let mut out = format!(" food={}", self.food.to_f32().floor() as u32);
+        if let Some(took) = whole_list(&self.took) {
+            out.push_str(&format!(" took={took}"));
+        }
+        if let Some(burn) = &self.burn {
+            out.push_str(&format!(
+                " burned_food={}",
+                burn.food.to_f32().floor() as u32
+            ));
+            if let Some(burned) = whole_list(&burn.burned) {
+                out.push_str(&format!(" burned={burned}"));
+            }
+        }
+        out
+    }
 }
 
 /// **Carry out `order` for an `AwaitingVictory` unit**, then send it home; every other unit of its
@@ -121,25 +183,34 @@ pub fn resolve_victory(
     let home_id = world.get::<BandId>(home).copied();
 
     let line = match order {
-        VictoryOrder::Withdraw => "withdraws from the camp".to_string(),
+        VictoryOrder::Withdraw => {
+            push_camp_events(
+                world,
+                tick,
+                CommandEventKind::CampWithdrawn,
+                target,
+                camp_faction,
+                faction,
+                &Spoils::default(),
+            );
+            "withdraws from the camp".to_string()
+        }
         VictoryOrder::Raid | VictoryOrder::Raze => {
             let take = raid(world, party, camp, home_id, faction, &war);
             let mut event = CommandEventKind::CampRaided;
             let mut word = "raids";
+            let mut spoils = Spoils {
+                captives: take.captives,
+                food: take.food,
+                took: take.took.clone(),
+                burn: None,
+            };
             if order == VictoryOrder::Raze {
-                raze(world, camp, camp_faction, &war);
+                spoils.burn = Some(raze(world, camp, camp_faction, &war));
                 event = CommandEventKind::CampRazed;
                 word = "razes";
             }
-            push_camp_events(
-                world,
-                tick,
-                event,
-                target,
-                camp_faction,
-                faction,
-                take.captives,
-            );
+            push_camp_events(world, tick, event, target, camp_faction, faction, &spoils);
             format!(
                 "{word} the camp, carrying off {:.0} load of goods and {} captives",
                 take.goods, take.captives
@@ -154,7 +225,7 @@ pub fn resolve_victory(
                 target,
                 camp_faction,
                 faction,
-                0,
+                &Spoils::default(),
             );
             "conquers the camp".to_string()
         }
@@ -211,6 +282,8 @@ fn raid(
     let counterparty = home_id.map(|band| TransferCounterparty { band, faction });
     let party_band = world.get::<BandId>(party).copied();
     let mut taken_load = Scalar::zero();
+    let mut took: BTreeMap<String, Scalar> = BTreeMap::new();
+    let mut food_taken = Scalar::zero();
 
     // Kits first: whole item units, freshest first.
     let items: Vec<String> = world
@@ -227,6 +300,10 @@ fn raid(
             for item in &items {
                 let room = (free.to_f32() / item_weight).floor().max(0.0) as u32;
                 let moved = from.issue_item_to(item, room.min(from.count_of(item)), to);
+                if moved > 0 {
+                    *took.entry(item.clone()).or_insert_with(Scalar::zero) +=
+                        Scalar::from_u32(moved);
+                }
                 let load = Scalar::from_f32(moved as f32 * item_weight);
                 free = (free - load).max(Scalar::zero());
                 taken_load += load;
@@ -250,6 +327,7 @@ fn raid(
         to.stores.add_food_mix(&food);
         free = (free - food.total()).max(Scalar::zero());
         taken_load += food.total();
+        food_taken = food.total();
         let mut drawn = Vec::new();
         let materials: Vec<String> = from
             .stores
@@ -272,6 +350,7 @@ fn raid(
                 let load = Scalar::from_f32(draw.amount.to_f32() * material_weight);
                 free = (free - load).max(Scalar::zero());
                 taken_load += load;
+                *took.entry(material.clone()).or_insert_with(Scalar::zero) += draw.amount;
                 drawn.push((material.clone(), draw));
             }
         }
@@ -317,6 +396,8 @@ fn raid(
     Take {
         captives,
         goods: taken_load.to_f32(),
+        food: food_taken,
+        took,
     }
 }
 
@@ -324,14 +405,16 @@ fn raid(
 /// booked as `last_food_left_behind`, the identity's loss term), and the band's own improvements
 /// are wrecked: each patch it alone works drops to unstarted (ownership lapses with it), each herd
 /// it alone works is released from its owner.
-fn raze(world: &mut World, camp: Entity, camp_faction: FactionId, war: &WarConfig) {
+fn raze(world: &mut World, camp: Entity, camp_faction: FactionId, war: &WarConfig) -> Burn {
     let share = Scalar::from_f32(war.raze_burn_share);
     let mut burned_food = Scalar::zero();
+    let mut burned: BTreeMap<String, Scalar> = BTreeMap::new();
     if let Some(mut cohort) = world.get_mut::<PopulationCohort>(camp) {
         let food = cohort.stores.get(FOOD);
         burned_food = cohort.stores.take_food_mix(food * share).total();
         let fodder = cohort.stores.get(FODDER);
-        cohort.stores.take(FODDER, fodder * share);
+        let burned_fodder = cohort.stores.take(FODDER, fodder * share);
+        burned.insert(FODDER_ID.to_string(), burned_fodder);
         let materials: Vec<String> = cohort
             .stores
             .materials()
@@ -339,9 +422,12 @@ fn raze(world: &mut World, camp: Entity, camp_faction: FactionId, war: &WarConfi
             .collect();
         for material in materials {
             let total = cohort.stores.material_total(&material);
-            cohort
+            let gone: Scalar = cohort
                 .stores
-                .take_material_batches(&material, total * share);
+                .take_material_batches(&material, total * share)
+                .iter()
+                .fold(Scalar::zero(), |sum, draw| sum + draw.amount);
+            burned.insert(material, gone);
         }
         cohort.sync_size();
     }
@@ -349,6 +435,10 @@ fn raze(world: &mut World, camp: Entity, camp_faction: FactionId, war: &WarConfi
         alloc.last_food_left_behind += burned_food.to_f32();
     }
 
+    let burn = Burn {
+        food: burned_food,
+        burned,
+    };
     let mine: BTreeSet<OwnableSource> = world
         .get::<LaborAllocation>(camp)
         .map(ownable_sources)
@@ -388,6 +478,7 @@ fn raze(world: &mut World, camp: Entity, camp_faction: FactionId, war: &WarConfi
             }
         }
     }
+    burn
 }
 
 type FlipParams<'w, 's> = (
@@ -445,7 +536,7 @@ fn push_camp_events(
     band: BandId,
     from: FactionId,
     to: FactionId,
-    captives: u32,
+    spoils: &Spoils,
 ) {
     let past = match event {
         CommandEventKind::CampRazed => "razed",
@@ -455,23 +546,38 @@ fn push_camp_events(
     let name = band_label(band);
     let detail = |side: &str| {
         Some(format!(
-            "band={} from={} to={} side={side} captives={captives}",
-            band.0, from.0, to.0
+            "band={} from={} to={} side={side} captives={}{}",
+            band.0,
+            from.0,
+            to.0,
+            spoils.captives,
+            spoils.tokens(event)
         ))
+    };
+    let (lost_label, gained_label) = if event == CommandEventKind::CampWithdrawn {
+        (
+            format!("{} withdraws from {name}", faction_label(to)),
+            format!("We withdraw from {name} of {}", faction_label(from)),
+        )
+    } else {
+        (
+            format!("{name} was {past} by {}", faction_label(to)),
+            format!("{name} of {} {past} by us", faction_label(from)),
+        )
     };
     let mut log = world.resource_mut::<CommandEventLog>();
     log.push(CommandEventEntry::new(
         tick,
         event,
         from,
-        format!("{name} was {past} by {}", faction_label(to)),
+        lost_label,
         detail("lost"),
     ));
     log.push(CommandEventEntry::new(
         tick,
         event,
         to,
-        format!("{name} of {} {past} by us", faction_label(from)),
+        gained_label,
         detail("gained"),
     ));
 }

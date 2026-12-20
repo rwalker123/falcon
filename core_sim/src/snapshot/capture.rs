@@ -335,6 +335,8 @@ pub(crate) struct SeatPublishState {
     /// Last published `SimulationConfig::fog_enabled`, so the auxiliary (axis-bias / sentiment)
     /// deltas below echo the live setting instead of the `bool` derived default (`false`).
     fog_enabled: bool,
+    /// Last published `fog_off_allowed`, echoed by the auxiliary deltas for the same reason.
+    fog_off_allowed: bool,
     culture_raster: Whole<ScalarRasterState>,
     military_raster: Whole<ScalarRasterState>,
     moisture_raster: Whole<FloatRasterState>,
@@ -1068,6 +1070,7 @@ impl SeatPublishState {
             corruption_raster: Whole::default(),
             visibility_raster: Whole::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
             culture_raster: Whole::default(),
             military_raster: Whole::default(),
             moisture_raster: Whole::default(),
@@ -1316,6 +1319,7 @@ impl SeatPublishState {
             corruption,
             capability_flags,
             fog_enabled,
+            fog_off_allowed,
             ..
         } = &mut *self;
 
@@ -1479,6 +1483,7 @@ impl SeatPublishState {
         // tracks it for the auxiliary feed deltas.
         if write == Baseline::Advance {
             *fog_enabled = snapshot.fog_enabled;
+            *fog_off_allowed = snapshot.fog_off_allowed;
         }
 
         // The wire layout is the `.fbs` schema's; the order here is grouped by section so the
@@ -1582,6 +1587,7 @@ impl SeatPublishState {
             corruption: people_parts.corruption,
             capability_flags: people_parts.capability_flags,
             fog_enabled: snapshot.fog_enabled,
+            fog_off_allowed: snapshot.fog_off_allowed,
         };
 
         drop(diff_scope);
@@ -1725,6 +1731,7 @@ impl SeatPublishState {
         self.visibility_raster
             .reset(entry.snapshot.visibility_raster.clone());
         self.fog_enabled = entry.snapshot.fog_enabled;
+        self.fog_off_allowed = entry.snapshot.fog_off_allowed;
         self.culture_raster
             .reset(entry.snapshot.culture_raster.clone());
         self.military_raster
@@ -2058,6 +2065,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2224,6 +2232,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2374,6 +2383,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -3490,10 +3500,7 @@ pub fn capture_snapshot(
         // both read as not-visible — matching `visibility_raster_from_ledger`, which emits an
         // all-unexplored raster in the same state.
         let foreign_band_is_visible = |position: Option<UVec2>| -> bool {
-            if !config.fog_enabled {
-                return true;
-            }
-            position.is_some_and(|pos| visibility_ledger.is_visible(viewer, pos.x, pos.y))
+            visibility_ledger.is_in_sight(config.fog_enabled, viewer, position)
         };
         // **Every live band's name, by id** — a crossing names its counterparty off this, and a
         // shipment's counterparty may be a band the viewer holds no row for.
@@ -3652,11 +3659,7 @@ pub fn capture_snapshot(
                     let belief_reach: Vec<UVec2> = cohort
                         .belief_anchor
                         .map(|anchor| {
-                            walk.region_around(
-                                &roads,
-                                crate::routes::Walker::new(cohort.faction, treaties_in_force),
-                                anchor,
-                            )
+                            walk.belief_region(&roads, cohort.faction, treaties_in_force, anchor)
                         })
                         .unwrap_or_default();
                     // The relayed REGION is "where could this band walk NOW and be tied in", so it
@@ -3738,15 +3741,11 @@ pub fn capture_snapshot(
                     } else {
                         (None, None)
                     };
-                    // The road tiles this band's tribe levies it for (the staffing plan's own reading).
-                    let levied_roads = band_id
+                    // The builds this band's tribe levies it for (the staffing plan's own reading).
+                    let levied = band_id
                         .zip(tribes.as_deref())
                         .map(|(band, registry)| {
-                            crate::tribe_levy::band_levied_road_tiles(
-                                registry,
-                                &ladder_config,
-                                *band,
-                            )
+                            crate::tribe_levy::band_levied_builds(registry, &ladder_config, *band)
                         })
                         .unwrap_or_default();
                     // Reach: only an own band row (a party carries its home band's id and
@@ -3836,6 +3835,7 @@ pub fn capture_snapshot(
                         _ => None,
                     };
                     Some(population_state(PopulationStateInputs {
+                        order_of_battle: order_of_battle.as_deref(),
                         camp_orders,
                         garrison,
                         levy_government,
@@ -3887,7 +3887,7 @@ pub fn capture_snapshot(
                         tribe_membership,
                         city,
                         city_join,
-                        levied_roads,
+                        levied,
                         settlement_stage: band_id
                             .zip(settlement_stages.as_deref())
                             .and_then(|(band, stages)| stages.of_band(*band)),
@@ -4711,6 +4711,7 @@ pub fn capture_snapshot(
                 );
                 crate::snapshot::army::occupation_states(
                     oob,
+                    viewer,
                     &own_bands,
                     &band_names,
                     &names,
@@ -5328,6 +5329,7 @@ pub fn capture_snapshot(
             military_raster: military_raster.clone(),
             visibility_raster: visibility_raster.clone(),
             fog_enabled: config.fog_enabled,
+            fog_off_allowed: audiences.fog_off_allowed(),
             moisture_raster: moisture_overlay_state.clone(),
             elevation_overlay: elevation_overlay_state.clone(),
             climate_bands: climate_bands_state,
@@ -5444,6 +5446,9 @@ pub fn capture_snapshot(
 /// construction (`build_headless_app`) rather than re-asserted every turn.
 pub(crate) const PUBLICATION_RING_DEPTH: usize = 1;
 
+/// The most occupied seats a world can have and still accept a solo-only verb such as `set_fog off`.
+const MOST_SEATS_FOR_FOG_OFF: usize = 1;
+
 /// **WHO THIS WORLD PUBLISHES TO — one seat per frame, one frame per seat.**
 ///
 /// The server rewrites it from [`crate::seats::SeatRegistry`] whenever a seat is claimed or
@@ -5463,6 +5468,15 @@ impl SnapshotAudiences {
 
     pub fn seats(&self) -> &[FactionId] {
         &self.seats
+    }
+
+    /// Whether the server would accept `set_fog off` right now, published as
+    /// `VisionSection.fogOffAllowed`. The verb is solo-only (`solo_only_verb` in `bin/server.rs`),
+    /// so it is refused once more than [`MOST_SEATS_FOR_FOG_OFF`] seat is occupied; the list is
+    /// built from the same claims as `SeatRegistry::is_shared`, so the two agree. World-wide: every
+    /// seat's frame carries the same value.
+    pub fn fog_off_allowed(&self) -> bool {
+        self.seats.len() <= MOST_SEATS_FOR_FOG_OFF
     }
 
     /// **The seats one capture builds a frame for.**

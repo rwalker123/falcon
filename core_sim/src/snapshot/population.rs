@@ -512,7 +512,7 @@ fn need_row_assessment(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hunt_turn_lines(
     allocation: &LaborAllocation,
-    levied_roads: &[UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     idle: u32,
     is_local: &dyn Fn(&LaborTarget) -> bool,
     bench: Option<crate::components::MusterBench>,
@@ -545,7 +545,7 @@ pub(crate) fn hunt_turn_lines(
     });
     Some(crate::craft_suggestions::band_tool_shortfall_lines(
         &pass.allocation,
-        levied_roads,
+        levied,
         take_rows,
         equipment,
     ))
@@ -1542,6 +1542,9 @@ pub(crate) fn tribe_progress(
 pub(crate) type BandNameLookup = std::collections::HashMap<BandId, String>;
 
 pub(crate) struct PopulationStateInputs<'a> {
+    /// **The order of battle**, read only to decide the phase word a war party publishes
+    /// ([`published_expedition_phase`]). `None` (a fixture) publishes the party's own phase.
+    pub(crate) order_of_battle: Option<&'a crate::army::OrderOfBattle>,
     /// **The orders the band's camp musters its home Squads under** (`OrderOfBattle::camp_orders`):
     /// what the Warrior card's stance, front line and pursuit read. `None` (a party, a fixture) reads
     /// the opening levers.
@@ -1579,9 +1582,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) city: Option<CityMembership>,
     /// The band's join clock toward a city; `None` with no clock.
     pub(crate) city_join: Option<CityJoinReading>,
-    /// **The road tiles whose builds are this band's tribe levy** (`tribe_levy::band_levied_road_tiles`),
+    /// **The builds this band's tribe levy** (`tribe_levy::band_levied_builds`),
     /// so a levy road build's tools read for the tribe in the craft suggestions.
-    pub(crate) levied_roads: Vec<UVec2>,
+    pub(crate) levied: crate::tribe_levy::LeviedBuilds,
     /// The band's own settlement stage as `advance_settlements` resolved it (an index into the
     /// stage config); `None` before any turn has resolved it, which publishes the stage its people
     /// alone reach.
@@ -2160,8 +2163,37 @@ pub(crate) fn apply_order_limits(
     }
 }
 
+/// **The phase word a party publishes as `expedition_phase`.** A war party (`Attack`) is parked at
+/// `AwaitingOrders` as a movement lock while it assembles, stands at a gate, waits to fight or
+/// fights; the client reads `"awaiting"` as "needs a command", so only the one real decision
+/// (`MarchPhase::AwaitingVictory`) publishes it and the rest publish `Outbound`'s word. A unit
+/// missing from the order of battle, and every other mission or phase, publishes the party's own.
+pub(crate) fn published_expedition_phase(
+    exp: &Expedition,
+    order_of_battle: Option<&crate::army::OrderOfBattle>,
+) -> &'static str {
+    let ExpeditionMission::Attack { unit, .. } = &exp.mission else {
+        return exp.phase.as_str();
+    };
+    if exp.phase != crate::ExpeditionPhase::AwaitingOrders {
+        return exp.phase.as_str();
+    }
+    let Some(march) = order_of_battle
+        .and_then(|oob| oob.get(*unit))
+        .and_then(|u| u.march.as_ref())
+    else {
+        return exp.phase.as_str();
+    };
+    if matches!(march.phase, crate::army::MarchPhase::AwaitingVictory { .. }) {
+        exp.phase.as_str()
+    } else {
+        crate::ExpeditionPhase::Outbound.as_str()
+    }
+}
+
 pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationCohortState {
     let PopulationStateInputs {
+        order_of_battle,
         camp_orders,
         garrison,
         levy_government,
@@ -2185,7 +2217,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         tribe_membership,
         city,
         city_join,
-        levied_roads,
+        levied,
         settlement_stage,
         settlement_progress,
         reach,
@@ -3045,7 +3077,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         Some(exp) => (
             true,
             exp.mission.as_str().to_string(),
-            exp.phase.as_str().to_string(),
+            published_expedition_phase(exp, order_of_battle).to_string(),
             exp.mission.target_herd().to_string(),
             exp.mission.target_species().to_string(),
             exp.home_band.to_bits(),
@@ -3202,7 +3234,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let hunt_turn_lines = match (expedition, allocation) {
         (None, Some(alloc)) => hunt_turn_lines(
             alloc,
-            &levied_roads,
+            &levied,
             idle_workers,
             &donor_is_local,
             donor_bench.clone(),
@@ -3225,7 +3257,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 });
             let mut suggestions = crate::craft_suggestions::band_suggestions(
                 alloc,
-                &levied_roads,
+                &levied,
                 take_rows,
                 hunt_turn_lines.as_deref(),
                 bench,
@@ -3312,7 +3344,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     });
                 let lines = crate::craft_suggestions::band_tool_shortfall_lines(
                     alloc,
-                    &levied_roads,
+                    &levied,
                     tribe_rows,
                     craft_inputs.equipment,
                 );
@@ -3361,7 +3393,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 });
             let lines = crate::craft_suggestions::band_tool_shortfall_lines(
                 alloc,
-                &levied_roads,
+                &levied,
                 take_rows,
                 craft_inputs.equipment,
             );
@@ -4213,6 +4245,34 @@ pub(crate) fn snapshot_demographics(
         .collect()
 }
 
+/// The wire rows for `band`'s work-kit wants (its own window's, or a take's parent's), read off the
+/// derived `WorkKitWants` store.
+fn work_kit_want_states(
+    work_wants: Option<&crate::staffing::WorkKitWants>,
+    band: BandId,
+) -> Vec<sim_schema::state::WorkKitWantState> {
+    work_wants
+        .map(|wants| wants.of(band))
+        .unwrap_or_default()
+        .iter()
+        .map(|want| sim_schema::state::WorkKitWantState {
+            kit: want.kit.clone(),
+            count: want.count,
+            priority: match want.priority {
+                crate::components::SourcePriority::High => {
+                    sim_schema::state::SourcePriorityState::High
+                }
+                crate::components::SourcePriority::Normal => {
+                    sim_schema::state::SourcePriorityState::Normal
+                }
+                crate::components::SourcePriority::Low => {
+                    sim_schema::state::SourcePriorityState::Low
+                }
+            },
+        })
+        .collect()
+}
+
 /// **Every open outfitting window, resolved once for the whole capture**, keyed by band id.
 ///
 /// It is resolved here rather than per band because **a take's cap is a fact about its PARENT's
@@ -4313,26 +4373,7 @@ pub(crate) fn band_loadout_windows<'a>(
                 food_share,
                 food_carried,
                 food_fixed: window.food_is_fixed(),
-                work_kit_wants: work_wants
-                    .map(|wants| wants.of(band))
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|want| sim_schema::state::WorkKitWantState {
-                        kit: want.kit.clone(),
-                        count: want.count,
-                        priority: match want.priority {
-                            crate::components::SourcePriority::High => {
-                                sim_schema::state::SourcePriorityState::High
-                            }
-                            crate::components::SourcePriority::Normal => {
-                                sim_schema::state::SourcePriorityState::Normal
-                            }
-                            crate::components::SourcePriority::Low => {
-                                sim_schema::state::SourcePriorityState::Low
-                            }
-                        },
-                    })
-                    .collect(),
+                work_kit_wants: work_kit_want_states(work_wants, band),
                 ..BandLoadoutWindowState::default()
             };
             match &window.supply {
@@ -4344,6 +4385,7 @@ pub(crate) fn band_loadout_windows<'a>(
                     ..
                 } => {
                     state.parent_band_id = parent.0;
+                    state.parent_work_kit_wants = work_kit_want_states(work_wants, *parent);
                     let (parent_equipment, parent_store) = held
                         .get(&parent.0)
                         .copied()
@@ -4597,6 +4639,7 @@ mod tests {
         pooling_steady: f32,
     ) -> PopulationCohortState {
         population_state(PopulationStateInputs {
+            order_of_battle: None,
             camp_orders: None,
             garrison: None,
             levy_government: String::new(),
@@ -4619,7 +4662,7 @@ mod tests {
             tribe_membership: None,
             city: None,
             city_join: None,
-            levied_roads: Vec::new(),
+            levied: crate::tribe_levy::LeviedBuilds::default(),
             settlement_stage: None,
             settlement_progress: Default::default(),
             reach: ReachReadout::default(),

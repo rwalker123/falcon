@@ -3292,3 +3292,47 @@ fn a_hunt_is_a_camp_kill_exactly_within_the_apron() {
         "a role row is never a camp-kill hunt"
     );
 }
+
+/// ⛔ **A TAKE ROW ASKS FOR KIT THE BAND HOLDS NONE OF.** Marsh Grazers have defense 3, so bare
+/// hands cannot wound one. The band's war party took every spear: its player hunt row (no Max) has
+/// no kit to be armed with and the band has idle hands. The ask is priced as if the band held the
+/// row's kit, so the row's published `kitToe` still names the spears (required above nothing,
+/// filled nothing) and the craft suggestions list them. Before, the ask was priced on the empty
+/// shelf, read zero useful take hands, and the row named nothing.
+#[test]
+fn a_hunt_row_the_band_holds_no_spears_for_still_asks_for_them() {
+    let (mut app, band) = world_hunting(IDLE_HANDS_ARE_FEW, MARSH_HERD);
+    {
+        let mut kit = BandEquipment::default();
+        kit.stock("baskets", ENOUGH_UNITS, "plain", None);
+        *app.world
+            .get_mut::<BandEquipment>(band)
+            .expect("the band keeps its ledger") = kit;
+        let mut allocation = app
+            .world
+            .get_mut::<LaborAllocation>(band)
+            .expect("the band keeps its allocation");
+        let mut player_row = hunt_row(NEED_HERD, 0, SourcePriority::Normal, false);
+        player_row.max_workers = None;
+        allocation.assignments = vec![player_row];
+    }
+    set_meat(&mut app, band, LEAN_LARDER);
+    turn(&mut app);
+
+    let wire = published(&app);
+    assert!(
+        wire.idle_workers > 0,
+        "premise: the band has idle hands the row could not use bare"
+    );
+    let lines = published_kit_toe(&app);
+    let spears = lines
+        .iter()
+        .find(|(herd, item, ..)| herd == NEED_HERD && item == "spears")
+        .unwrap_or_else(|| panic!("the row names the spears it lacks, got {lines:?}"));
+    assert!(spears.2 > 0.0, "the ask is above nothing: {spears:?}");
+    assert_eq!(spears.3, 0.0, "the band holds none to fill it: {spears:?}");
+    assert!(
+        suggested(&app, "spears").is_some(),
+        "the craft suggestions list the spears"
+    );
+}

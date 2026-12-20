@@ -13,6 +13,8 @@ extends VBoxContainer
 
 signal tab_requested(tab: String)
 signal command_requested(payload: Dictionary)
+## The unit card's "Open battle" link: reopen the battle panel of the camp this unit took.
+signal battle_requested(unit_id: int)
 signal menu_toggled
 signal rename_started
 signal rename_saved(unit_name: String)
@@ -72,6 +74,7 @@ func build(model: Dictionary) -> void:
 	var body := UnitDetailView.new()
 	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {})})
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
+	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	add_child(body)
 
 func _id() -> int:
@@ -129,6 +132,11 @@ func _build_header() -> Control:
 	var sub := _label(subline(), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	sub.name = HudArmyVocab.DETAIL_SUB_NAME
 	column.add_child(sub)
+	# An empty unit shows its fill bar under the name (the readiness gauge below is dropped while nobody stands).
+	if SoldierFillBar.is_empty_unit(_unit):
+		var fill := SoldierFillBar.build(_unit)
+		if fill != null:
+			column.add_child(fill)
 	var readout := UnitBattleReadout.build(_unit)
 	if readout != null:
 		column.add_child(readout)
@@ -233,7 +241,8 @@ func _build_soldiers_block() -> Control:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 0)
 	block.add_child(_build_soldiers_row())
-	block.add_child(_build_readiness())
+	if not SoldierFillBar.is_empty_unit(_unit):
+		block.add_child(_build_readiness())
 	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	if ArmyTree.holds_soldiers(_unit) and standing < int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) \
 			and not HudArmyVocab.is_away(_unit):
@@ -288,7 +297,9 @@ func _build_soldiers_row() -> Control:
 	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 	var wanted := int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, standing))
 	var count_text := str(standing)
-	if ArmyTree.holds_soldiers(_unit) and wanted != standing:
+	# Only a SHORT unit reads `N of M`. Over its want (the frame after a − press, before the extras go back to work)
+	# it reads the count alone: `5 of 4` says nothing the player can act on.
+	if ArmyTree.holds_soldiers(_unit) and wanted > standing:
 		count_text = HudArmyVocab.SOLDIERS_COUNT_OF_FORMAT % [standing, wanted]
 	var count := _label(count_text, HudStyle.INK, HudArmyVocab.SOLDIERS_COUNT_FONT_SIZE)
 	count.name = HudArmyVocab.SOLDIERS_COUNT_NAME
@@ -304,6 +315,12 @@ func _build_soldiers_row() -> Control:
 	HudWidgets.set_label_tooltip(strength, HudArmyVocab.STRENGTH_TOOLTIP)
 	row.add_child(strength)
 	if ArmyTree.holds_soldiers(_unit):
+		# The stepper sits at the row's right end, so a count or strength that changes width between frames never moves
+		# the − / + under the pointer (pressing − repeatedly used to chase a shifting button).
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
 		row.add_child(_build_stepper())
 	return row
 

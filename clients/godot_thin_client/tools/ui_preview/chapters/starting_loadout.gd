@@ -160,7 +160,7 @@ const OVER_CARRY_CAPACITY := 24.0
 const OVER_KITS_HELD := 7
 const OVER_UNITS_HELD := 16
 ## What the card's own meter must read — the free room FLOORED AT ZERO, spelled as a LITERAL rather
-## than composed through `CARRY_REMAINING_FORMAT`, since an expectation built from the format under
+## than composed through `CARRY_REST_FORMAT`, since an expectation built from the format under
 ## test can only agree with itself.
 const OVER_METER_NEEDLE := "0 / 24 carry left"
 ## …and the row's whole detail, by equality: the band leads, then the READY arm's own words.
@@ -224,6 +224,9 @@ const TAKE_FOOD_ECHOED_LINE := "Food 10 of 14"## ⛔ **THE DEFAULT TAKE THE SPLI
 ## Non-zero and unequal to the stepper's floor, so a card that opened at zero — or at one — fails on
 ## the count rather than on a coincidence.
 const TAKE_DEFAULT_BIG_GAME := 2
+## The home band's own wants on the default take fixture: stalking 3 (read by the outfit note and the work-wants pill).
+const TAKE_PARENT_WANT_BIG_GAME := 3
+const TAKE_PARENT_WANT_GATHERING := 2
 const TAKE_DEFAULT_HIDE := 2
 
 ## `big_game` is sled-bound, not spear-bound — the whole point of the fixture.
@@ -433,6 +436,7 @@ func run(harness) -> void:
 	await _a_splinters_food_is_not_unspent_room()
 	await _kits_short_for_assigned_work()
 	await _outfit_for_my_work()
+	await _take_bars()
 	_assert_window_shuts()
 	h._hud.set_starting_loadout_requested.disconnect(_on_order)
 
@@ -486,7 +490,7 @@ func _assert_the_kits_the_band_holds() -> void:
 	# itself on its legend line. A meter of `30 /` (goods only) passes the claim above and fails this.
 	h._assert_hud("loadout — the meter reads what is free with the larder in it (`%s`)"
 			% GRANT_METER_OPENING,
-		Q.has_label_containing(_panel(), GRANT_METER_OPENING))
+		_meter_label_text() == GRANT_METER_OPENING)
 	h._assert_hud("loadout — the opening band's larder is the bar's food segment, `%s` (got `%s`)"
 			% [GRANT_FOOD_LINE, Q.label_containing(_panel(), FOOD_LINE_NEEDLE)],
 		_food_line_text() == GRANT_FOOD_LINE)
@@ -500,6 +504,15 @@ func _assert_the_kits_the_band_holds() -> void:
 		Q.has_label_containing(stalking, KIT_CARRY_COST_NEEDLE))
 	h._assert_hud("loadout — …and the one-item %s row says nothing about carry" % KIT_GATHERING,
 		gathering != null and not Q.has_label_containing(gathering, CARRY_COST_WORD))
+	# ⛔ **A KIT WEARS ITS OWN MARK, NOT ITS JOB'S** (#1133 playtest): both hunting kits are job `hunt`,
+	# and by job alone Trapping drew Stalking's bow. The pair is the claim — Trapping wears `trap.png`
+	# AND Stalking still wears the bow, so a table that renamed every hunt kit's face fails one half.
+	var trap_mark := _row_mark_path(_row_node(HudLoadoutVocab.KIT_ROW_META, "trapping"))
+	var stalk_mark := _row_mark_path(stalking)
+	h._assert_hud("loadout — Trapping wears its own snare mark (got `%s`)" % trap_mark,
+		trap_mark.ends_with("/trap.png"))
+	h._assert_hud("loadout — …and Stalking still wears the bow (got `%s`)" % stalk_mark,
+		stalk_mark.ends_with("/hunt.png"))
 
 ## …and the resources column draws the pile the band holds rather than zero. A picker that opened
 ## both columns at zero would look identical in a screenshot.
@@ -1342,7 +1355,7 @@ func _take_window_opens_on_the_splinter() -> void:
 	# **ONE CARRY METER, THE SPLINTER'S OWN.** Its denominator is the take's carry, never the grant's.
 	h._assert_hud("loadout/take — the meter reads the splinter's carry (`%s`), not the grant's"
 			% TAKE_METER_OPENING,
-		Q.has_label_containing(_panel(), TAKE_METER_OPENING)
+		_meter_label_text() == TAKE_METER_OPENING
 			and not Q.has_label_containing(_panel(), GRANT_METER_NEEDLE))
 	# **THE PICK LIST DOES NOT BIND A TAKE.** The rows are what the home band holds — `clay` included,
 	# which the profile never offered — so a card drawing `PICKABLE` here fails on the row list alone.
@@ -1376,8 +1389,9 @@ func _take_window_opens_on_the_splinter() -> void:
 	# ⛔ **THE FOOD A SPLIT BRINGS IS THE ROOM THE GOODS LEAVE** — 18 − 6 = 12 of a 14 share, and the
 	# choice that would bring more, on ONE line.
 	h._assert_hud("loadout/take — the food line reads `%s`, with the choice beside it (`%s`)"
-			% [TAKE_FOOD_OPENING + HudLoadoutVocab.FOOD_ROOM_CLAUSE, _food_line_text()],
-		_food_line_text() == TAKE_FOOD_OPENING + HudLoadoutVocab.FOOD_ROOM_CLAUSE)
+			% [TAKE_FOOD_OPENING, _food_line_text()],
+		_food_line_text() == TAKE_FOOD_OPENING
+			and Q.has_label_containing(_panel(), HudLoadoutVocab.FOOD_ROOM_CLAUSE))
 	# ⛔ **AND IT IS A CHOICE, NOT A FAULT: QUIET INK, NEVER AMBER.** It was a separate amber line; the
 	# maintainer read a warning into a trade-off.
 	h._assert_hud("loadout/take — …in the quiet ink, never the warning one",
@@ -1847,6 +1861,16 @@ func _color_distance(a: Color, b: Color) -> float:
 
 ## Every row carrying `meta`, as the VALUES it was stamped with — the ids, in draw order. Asked of
 ## the rendered controls rather than of the payload, so the assertion is about what is on screen.
+## The resource path of the first texture drawn in a kit row — its mark — or `""` when it has none.
+func _row_mark_path(row: Node) -> String:
+	if row == null:
+		return ""
+	for node in row.find_children("*", "TextureRect", true, false):
+		var tex := (node as TextureRect).texture
+		if tex != null:
+			return tex.resource_path
+	return ""
+
 func _rows(meta: StringName) -> Array:
 	var ids: Array = []
 	_collect(_panel(), meta, ids)
@@ -1937,17 +1961,17 @@ func _minus_enabled(meta: StringName, id: String) -> bool:
 	var minus := Q.find_button_by_text(row, STEPPER_MINUS_FACE)
 	return minus != null and not minus.disabled
 
+## The meter as the player reads it: the big free number, then `/ N carry left`.
 func _meter_label_text() -> String:
-	var meter := _row_node(HudLoadoutVocab.BUDGET_METER_META, HudLoadoutVocab.BUDGET_CARRY)
-	if meter == null or meter.get_child_count() == 0 or not (meter.get_child(0) is Label):
+	var free := Q.find_meta_node(_panel(), HudLoadoutVocab.CARRY_FREE_META) as Label
+	var rest := Q.find_meta_node(_panel(), HudLoadoutVocab.CARRY_REST_META) as Label
+	if free == null or rest == null:
 		return ""
-	return (meter.get_child(0) as Label).text
+	return free.text + " " + rest.text
 
 func _meter_label_color() -> Color:
-	var meter := _row_node(HudLoadoutVocab.BUDGET_METER_META, HudLoadoutVocab.BUDGET_CARRY)
-	if meter == null or meter.get_child_count() == 0 or not (meter.get_child(0) is Label):
-		return Color()
-	return (meter.get_child(0) as Label).get_theme_color("font_color")
+	var free := Q.find_meta_node(_panel(), HudLoadoutVocab.CARRY_FREE_META) as Label
+	return free.get_theme_color("font_color") if free != null else Color()
 
 ## The footer control's rendered FACE. Read off the button rather than off a producer, because the
 ## claim is about what the player is looking at.
@@ -2135,6 +2159,11 @@ func _splinter_band(food_carried: float = -1.0) -> Dictionary:
 			_supply(TAKE_MATERIALS[0], TAKE_HIDE), _supply(TAKE_MATERIALS[1], TAKE_FIBRE),
 			_supply(TAKE_MATERIALS[2], TAKE_CLAY),
 		],
+		# The home band's own wants — what the outfit note and the pill read.
+		HudLoadoutVocab.PARENT_WORK_KIT_WANTS_KEY: [
+			_want(KIT_STALKING, TAKE_PARENT_WANT_BIG_GAME, "high"),
+			_want(KIT_GATHERING, TAKE_PARENT_WANT_GATHERING, "normal"),
+		],
 	})
 
 ## **A BAND WHOSE PUBLISHED ALLOCATION IS OVER ITS CARRY** — the reported screen, staged the one way
@@ -2192,6 +2221,7 @@ func _equipment_config() -> Dictionary:
 		HudLoadoutVocab.CONFIG_ITEMS_KEY: {
 			"spears": {HudLoadoutVocab.KIT_DISPLAY_NAME_KEY: "Spears"},
 			"sled": {HudLoadoutVocab.KIT_DISPLAY_NAME_KEY: "Sleds"},
+			"baskets": {HudLoadoutVocab.KIT_DISPLAY_NAME_KEY: "Baskets"},
 		},
 		HudLoadoutVocab.CONFIG_KITS_KEY: [
 		_kit(KIT_STALKING, "Stalking kit", ["hunt"], ["spears", "sled"]),
@@ -2374,6 +2404,303 @@ func _show_wants(wants: Array) -> void:
 	await h._settle()
 	await h._settle()
 
+# ---- the take bars: what the home band holds, and which cap stopped a want ------------------------
+
+const BARS_ENTITY := 6206
+## ⛔ **THE PLAYTEST, REPRODUCED.** A splinter at turn sixteen: carry 35, the Harvesting kit's work
+## wants 5, and the home band holds exactly 2 baskets — so the `+` is shut by the home band's supply
+## while the meter still reads 9 of 35 free. The card used to say *"high-priority work is outfitted
+## first"* against that meter, which was false: the home band's supply was the cap and no row showed it.
+const BARS_CARRY := 35.0
+const BARS_CARRY_FULL := 12.0
+## Some carry left, but under one unit of any kit here (the lightest weighs 1).
+const BARS_CARRY_SHORT_ROOM := 0.5
+const BARS_CARRY_SHORT := BARS_CARRY_FULL + BARS_CARRY_SHORT_ROOM
+const BARS_FOOD_SHARE := 14.0
+const BARS_BASKETS_HELD := 2
+const BARS_BASKETS_PLENTY := 9
+const BARS_WANT_GATHERING := 5
+const BARS_STALKING := 2
+const BARS_GATHERING := 2
+const BARS_HIDE := 2
+const BARS_FIBRE := 4
+const BARS_PARENT_WANT_BIG_GAME := 1
+const BARS_PARENT_WANT_GATHERING := 4
+## What the meter reads on the repro: 35 − (2 stalking × 2 items + 2 baskets + 2 hide + 4 fibre) − 14 food.
+const BARS_METER := "9 / 35 carry left"
+## Stalking: 5 sleds at home bound it, the take holds 2, so the home band holds 5 and keeps 3.
+const BARS_STALKING_TOTAL := 5
+const BARS_STALKING_KEEPS := 3
+## A kit no item of which the home band holds.
+const BARS_NONE_HOME_KIT := "tillage"
+## The bar-drag claims: the pointer sits mid-height, and counts are reached by share of the width.
+const BAR_DRAG_ROW_SHARE := 0.5
+const BAR_DRAG_MID_COUNT := 3
+## A hair under the count's own share, so the value rounds to it rather than sitting on a boundary.
+const BAR_DRAG_ROUNDING_GAP := 0.1
+const BAR_DRAG_PAST_END := 1.5
+const BAR_DRAG_CLICK_COUNT := 1.0
+
+func _bars_band(carry: float, baskets: int) -> Dictionary:
+	var parent := _band_id(HOME_BAND_ENTITY)
+	return _band(BARS_ENTITY, {
+		HudLoadoutVocab.OPEN_KEY: true,
+		HudLoadoutVocab.CARRY_CAPACITY_KEY: carry,
+		HudLoadoutVocab.FOOD_SHARE_KEY: BARS_FOOD_SHARE,
+		HudLoadoutVocab.FOOD_CARRIED_KEY: clampf(carry - float(BARS_STALKING * KIT_STALKING_ITEMS
+			+ BARS_GATHERING + BARS_HIDE + BARS_FIBRE), 0.0, BARS_FOOD_SHARE),
+		HudLoadoutVocab.FOOD_FIXED_KEY: false,
+		HudLoadoutVocab.PARENT_BAND_ID_KEY: parent,
+		HudLoadoutVocab.WINDOW_KITS_KEY: [
+			{HudLoadoutVocab.KIT_DEFAULT_ID_KEY: KIT_STALKING,
+				HudLoadoutVocab.KIT_DEFAULT_COUNT_KEY: BARS_STALKING},
+			{HudLoadoutVocab.KIT_DEFAULT_ID_KEY: KIT_GATHERING,
+				HudLoadoutVocab.KIT_DEFAULT_COUNT_KEY: BARS_GATHERING},
+		],
+		HudLoadoutVocab.WINDOW_MATERIALS_KEY: [
+			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: "hide",
+				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: BARS_HIDE},
+			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: "fibre",
+				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: BARS_FIBRE},
+		],
+		HudLoadoutVocab.PARENT_ITEM_SUPPLY_KEY: [
+			_supply("spears", TAKE_SPEARS), _supply("sled", TAKE_SLED),
+			_supply("traps", TAKE_TRAPS), _supply("baskets", baskets),
+		],
+		HudLoadoutVocab.PARENT_MATERIAL_SUPPLY_KEY: [
+			_supply("bone", 3), _supply("fibre", TAKE_FIBRE), _supply("hide", TAKE_HIDE),
+		],
+		HudLoadoutVocab.WORK_KIT_WANTS_KEY: [
+			_want(KIT_GATHERING, BARS_WANT_GATHERING, "high"),
+			_want(KIT_STALKING, BARS_STALKING, "normal"),
+		],
+		HudLoadoutVocab.PARENT_WORK_KIT_WANTS_KEY: [
+			_want(KIT_STALKING, BARS_PARENT_WANT_BIG_GAME, "high"),
+			_want(KIT_GATHERING, BARS_PARENT_WANT_GATHERING, "normal"),
+		],
+	})
+
+func _show_bars_band(carry: float, baskets: int) -> void:
+	h._hud.update_band_alerts([_grant_band(), _bars_band(carry, baskets)])
+	_controller().open_band(_band_id(BARS_ENTITY))
+	await h._settle()
+	await h._settle()
+
+func _take_bars() -> void:
+	var parent := _band_name(HOME_BAND_ENTITY)
+	var subject := _band_name(BARS_ENTITY)
+	await _show_bars_band(BARS_CARRY, BARS_BASKETS_HELD)
+	h._assert_hud("loadout/bars — the card is a take on the home band", _controller().is_take())
+	var chip := Q.find_meta_node(_panel(), HudLoadoutVocab.PARENT_CHIP_META)
+	h._assert_hud("loadout/bars — the subtitle carries the home band as a chip (`%s`)" % parent,
+		chip != null and Q.has_label_containing(chip, parent))
+
+	# The repro: the supply binds, the carry does not.
+	h._assert_hud("loadout/bars — the carry is NOT full (`%s`, want `%s`)"
+			% [_meter_label_text(), BARS_METER],
+		_meter_label_text() == BARS_METER)
+	var plus := _plus_button(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
+	h._assert_hud("loadout/bars — the Harvesting `+` is shut", plus != null and plus.disabled)
+	h._assert_hud("loadout/bars — …and its tooltip names the home band's supply (`%s`)"
+			% (plus.tooltip_text if plus != null else ""),
+		plus != null and plus.tooltip_text == "%s has no more Baskets." % parent)
+	var note := _outfit_short_line()
+	h._assert_hud("loadout/bars — the note says the home band has no more to give (`%s`)"
+			% (note.text if note != null else ""),
+		note != null and note.text == "%s has no more to give." % parent)
+	h._assert_hud("loadout/bars — …and never the carry sentence beside a half-empty pack",
+		not Q.has_label_containing(_panel(), "The carry is full"))
+	h._assert_hud("loadout/bars — the `work wants 5` pill reads in warning ink",
+		_want_line(KIT_GATHERING) != null
+			and _want_line(KIT_GATHERING).text == "work wants %d" % BARS_WANT_GATHERING
+			and _want_line(KIT_GATHERING).get_theme_color("font_color") == HudStyle.WARN)
+	# The bars.
+	var gathering := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
+	var keeps := Q.find_meta_node(gathering, HudLoadoutVocab.KEEPS_LINE_META) as Label
+	h._assert_hud("loadout/bars — the Harvesting bar says the home band keeps none (`%s`)"
+			% (keeps.text if keeps != null else ""),
+		keeps != null and keeps.text == "keeps 0")
+	var stalking := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
+	var stalking_keeps := Q.find_meta_node(stalking, HudLoadoutVocab.KEEPS_LINE_META) as Label
+	h._assert_hud("loadout/bars — the Stalking bar says the home band keeps %d (`%s`)"
+			% [BARS_STALKING_KEEPS, stalking_keeps.text if stalking_keeps != null else ""],
+		stalking_keeps != null and stalking_keeps.text == "keeps %d" % BARS_STALKING_KEEPS)
+	var stalking_bar := Q.find_meta_node(stalking, HudLoadoutVocab.HOLD_BAR_META) as Control
+	var expected_tip := "%s holds %d. %s takes %d, %s keeps %d. %s's work wants %d." % [
+		parent, BARS_STALKING_TOTAL, subject, BARS_STALKING, parent, BARS_STALKING_KEEPS, parent,
+		BARS_PARENT_WANT_BIG_GAME]
+	expected_tip += "\n" + HudLoadoutVocab.BAR_TIP_DRAG
+	h._assert_hud("loadout/bars — the bar's tooltip tells the whole story (`%s`)"
+			% (stalking_bar.tooltip_text if stalking_bar != null else ""),
+		stalking_bar != null and stalking_bar.tooltip_text == expected_tip)
+	var none_row := _row_node(HudLoadoutVocab.KIT_ROW_META, BARS_NONE_HOME_KIT)
+	var none_line := Q.find_meta_node(none_row, HudLoadoutVocab.NONE_HOME_META) as Label
+	h._assert_hud("loadout/bars — a kit the home band holds none of is dimmed and says so",
+		none_row != null and none_line != null and none_line.text == "%s holds none" % parent
+			and is_equal_approx(none_row.modulate.a, HudLoadoutVocab.NONE_HOME_ALPHA)
+			and Q.find_meta_node(none_row, HudLoadoutVocab.HOLD_BAR_META) == null)
+	var hide_row := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "hide")
+	var hide_keeps := Q.find_meta_node(hide_row, HudLoadoutVocab.KEEPS_LINE_META) as Label
+	h._assert_hud("loadout/bars — a resource carries its own bar and `keeps %d` (`%s`)"
+			% [TAKE_HIDE - BARS_HIDE, hide_keeps.text if hide_keeps != null else ""],
+		hide_keeps != null and hide_keeps.text == "keeps %d" % (TAKE_HIDE - BARS_HIDE)
+			and Q.find_meta_node(hide_row, HudLoadoutVocab.HOLD_BAR_META) != null)
+	var hide_bar := Q.find_meta_node(hide_row, HudLoadoutVocab.HOLD_BAR_META) as LoadoutHoldBar
+	var handle := stalking_bar as LoadoutHoldBar
+	h._assert_hud("loadout/bars — a draggable bar draws its handle, taller than the track, fully inside",
+		handle != null and handle.draggable() and handle.has_handle()
+			and handle.handle_rect().size.y > HudLoadoutVocab.HOLD_BAR_HEIGHT
+			and handle.handle_rect().position.x >= 0.0
+			and handle.handle_rect().end.x <= handle.size.x
+			and handle.custom_minimum_size.y >= HudLoadoutVocab.HOLD_HANDLE_HEIGHT)
+	var fixed_bar := LoadoutHoldBar.new()
+	fixed_bar.configure(2.0, 5.0, HudStyle.INK_DIM, HudStyle.LINE)
+	h._assert_hud("loadout/bars — a bar with no max_take draws no handle",
+		not fixed_bar.has_handle() and fixed_bar.handle_rect() == Rect2())
+	fixed_bar.free()
+	h._assert_hud("loadout/bars — a resource bar is draggable and so draws its handle",
+		hide_bar != null and hide_bar.has_handle())
+	h._assert_hud("loadout/bars — the key above the kit rows is up",
+		Q.find_meta_node(_panel(), HudLoadoutVocab.TAKE_LEGEND_META) != null
+			and Q.has_label_containing(_panel(), "%s takes" % subject)
+			and Q.has_label_containing(_panel(), "%s keeps" % parent)
+			and not Q.has_label_containing(_panel(), "its work wants"))
+	await _assert_no_dead_space("bars")
+	await h._save("starting_loadout_take_bars")
+	await _take_bars_drag()
+
+	# The other cap: the supply is plentiful, the pack is spent.
+	await _show_bars_band(BARS_CARRY_FULL, BARS_BASKETS_PLENTY)
+	plus = _plus_button(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
+	h._assert_hud("loadout/bars — a spent pack shuts the `+` and says `%s` (`%s`)"
+			% [HudLoadoutVocab.ADD_TIP_CARRY_FULL, plus.tooltip_text if plus != null else ""],
+		plus != null and plus.disabled and plus.tooltip_text == "No carry left.")
+	note = _outfit_short_line()
+	h._assert_hud("loadout/bars — …and the note is the carry sentence, not the home band's",
+		note != null and note.text == "The carry is full. High-priority work is outfitted first."
+			and not Q.has_label_containing(_panel(), "has no more to give"))
+	await h._save("starting_loadout_take_carry_full")
+
+	# Room left but under one unit: the `+` and the note say so, not "full".
+	await _show_bars_band(BARS_CARRY_SHORT, BARS_BASKETS_PLENTY)
+	plus = _plus_button(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
+	h._assert_hud("loadout/bars — room left but under one unit says `%s`, not the full wording (`%s`)"
+			% [HudLoadoutVocab.ADD_TIP_CARRY_SHORT, plus.tooltip_text if plus != null else ""],
+		plus != null and plus.disabled
+			and plus.tooltip_text == "Not enough carry for one more.")
+	note = _outfit_short_line()
+	h._assert_hud("loadout/bars — …and the note is the short-carry sentence",
+		note != null
+			and note.text == "Not enough carry for one more. High-priority work is outfitted first.")
+	await h._save("starting_loadout_take_carry_short")
+
+	# A grant draws none of it.
+	h._hud.update_band_alerts([_grant_band(), _bars_band(BARS_CARRY, BARS_BASKETS_HELD)])
+	_controller().open_band(_band_id(HOME_BAND_ENTITY))
+	await h._settle()
+	await h._settle()
+	h._assert_hud("loadout/bars — a grant draws no take bars, no key, no chip",
+		not _controller().is_take()
+			and _rows(HudLoadoutVocab.HOLD_BAR_META).is_empty()
+			and Q.find_meta_node(_panel(), HudLoadoutVocab.TAKE_LEGEND_META) == null
+			and Q.find_meta_node(_panel(), HudLoadoutVocab.PARENT_CHIP_META) == null
+			and not Q.has_label_containing(_panel(), "keeps"))
+	await h._save("starting_loadout_grant_no_bars")
+
+## **THE TAKE BAR DRAGS** — driven through the real bar's `_gui_input` with synthesized mouse events,
+## at local positions given as a share of the bar's width. Runs on the Stalking kit (took
+## `BARS_STALKING` of a `BARS_STALKING_TOTAL` bar whose `+` reaches the whole bar).
+func _bar_event(pressed: bool, share: float, bar: Control) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = Vector2(bar.size.x * share, bar.size.y * BAR_DRAG_ROW_SHARE)
+	return event
+
+func _bar_motion(share: float, bar: Control) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.position = Vector2(bar.size.x * share, bar.size.y * BAR_DRAG_ROW_SHARE)
+	return event
+
+func _stalking_bar() -> LoadoutHoldBar:
+	return Q.find_meta_node(_row_node(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING),
+		HudLoadoutVocab.HOLD_BAR_META) as LoadoutHoldBar
+
+func _take_bars_drag() -> void:
+	var total := float(BARS_STALKING_TOTAL)
+	var bar := _stalking_bar()
+	h._assert_hud("loadout/bar-drag — the bar is draggable and shows the pointing hand",
+		bar != null and bar.draggable()
+			and bar.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND
+			and bar.mouse_filter == Control.MOUSE_FILTER_PASS)
+	# (a) a drag to the middle: previewed live, nothing sent in motion, ONE order on release.
+	var before := _orders.size()
+	var mid := BAR_DRAG_MID_COUNT
+	bar._gui_input(_bar_event(true, float(BARS_STALKING) / total, bar))
+	bar._gui_input(_bar_motion((float(mid) - BAR_DRAG_ROUNDING_GAP) / total, bar))
+	h._assert_hud("loadout/bar-drag — mid-drag the stepper reads the preview (%d) and nothing is sent"
+			% mid,
+		_stepper_count(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING) == mid
+			and _orders.size() == before)
+	bar._gui_input(_bar_event(false, float(mid) / total, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — the release sent exactly ONE order for %d (%d, %s)"
+			% [mid, _orders.size() - before, str(_order_rows(_orders.back(), "kits", "count"))],
+		_orders.size() - before == 1
+			and int(_order_rows(_orders.back(), "kits", "count").get(KIT_STALKING, -1)) == mid)
+	# (b) a drag past the end stops at the furthest a `+` could go.
+	bar = _stalking_bar()
+	before = _orders.size()
+	bar._gui_input(_bar_event(true, float(mid) / total, bar))
+	bar._gui_input(_bar_motion(BAR_DRAG_PAST_END, bar))
+	bar._gui_input(_bar_event(false, BAR_DRAG_PAST_END, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — past the end stops at the cap %d (%s)"
+			% [BARS_STALKING_TOTAL, str(_order_rows(_orders.back(), "kits", "count"))],
+		_orders.size() - before == 1 and int(_order_rows(_orders.back(), "kits",
+			"count").get(KIT_STALKING, -1)) == BARS_STALKING_TOTAL)
+	# (c) a plain click jumps to that point.
+	bar = _stalking_bar()
+	before = _orders.size()
+	bar._gui_input(_bar_event(true, BAR_DRAG_CLICK_COUNT / total, bar))
+	bar._gui_input(_bar_event(false, BAR_DRAG_CLICK_COUNT / total, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — a click jumps to %d (%s)"
+			% [int(BAR_DRAG_CLICK_COUNT), str(_order_rows(_orders.back(), "kits", "count"))],
+		_orders.size() - before == 1 and int(_order_rows(_orders.back(), "kits",
+			"count").get(KIT_STALKING, -1)) == int(BAR_DRAG_CLICK_COUNT))
+	# (d) a drag that ends where it began sends nothing, and the row reads its count again.
+	bar = _stalking_bar()
+	before = _orders.size()
+	var start := _stepper_count(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
+	bar._gui_input(_bar_event(true, BAR_DRAG_PAST_END, bar))
+	bar._gui_input(_bar_motion(float(start) / total, bar))
+	bar._gui_input(_bar_event(false, float(start) / total, bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — a drag back to its start sends nothing and reads %d" % start,
+		_orders.size() == before
+			and _stepper_count(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING) == start)
+	# (e) the wheel is not eaten, so the card still scrolls.
+	bar = _stalking_bar()
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.position = Vector2(bar.size.x * BAR_DRAG_PAST_END * 0.5, 0.0)
+	bar._gui_input(wheel)
+	h._assert_hud("loadout/bar-drag — a wheel turn is not accepted by the bar",
+		not bar.get_viewport().is_input_handled())
+	# A resource bar drags too.
+	var hide_bar := Q.find_meta_node(_row_node(HudLoadoutVocab.MATERIAL_ROW_META, "hide"),
+		HudLoadoutVocab.HOLD_BAR_META) as LoadoutHoldBar
+	before = _orders.size()
+	hide_bar._gui_input(_bar_event(true, 1.0, hide_bar))
+	hide_bar._gui_input(_bar_event(false, 1.0, hide_bar))
+	await h._settle()
+	h._assert_hud("loadout/bar-drag — a resource bar sends its own order (%s)"
+			% str(_order_rows(_orders.back(), "materials", "units")),
+		_orders.size() - before == 1 and int(_order_rows(_orders.back(), "materials",
+			"units").get("hide", -1)) > BARS_HIDE)
+
 func _outfit_for_my_work() -> void:
 	var wants: Array = [
 		_want(KIT_STALKING, WANT_BIG_GAME, "high"), _want(KIT_GATHERING, WANT_GATHERING, "normal"),
@@ -2427,12 +2754,16 @@ func _outfit_for_my_work() -> void:
 		_want("trapping", WANT_OVER_TRAPPING, "low"),
 	]
 	await _show_wants(over)
-	h._assert_hud("loadout/wants — wants over the carry raise the amber line",
-		_outfit_short_line() != null
-			and _outfit_short_line().text == HudLoadoutVocab.OUTFIT_SHORT_NOTE
-			and _outfit_short_line().get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("loadout/wants — no note while every wanted kit can still add",
+		_outfit_short_line() == null)
 	_outfit_button().pressed.emit()
 	await h._settle()
+	# ⛔ **THE NOTE IS ABOUT A SHUT `+`, NOT A PLAN** — it appears once a wanted kit is under its want
+	# and cannot add, and on a grant that can only be the carry.
+	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises the carry note, in amber",
+		_outfit_short_line() != null
+			and _outfit_short_line().text == HudLoadoutVocab.NOTE_CARRY_FULL
+			and _outfit_short_line().get_theme_color("font_color") == HudStyle.WARN)
 	order = _orders.back()
 	h._assert_hud("loadout/wants — the fill runs in priority order and the last kit gets what fits (%s)"
 			% str(_order_rows(order, "kits", "count")),
@@ -2458,13 +2789,16 @@ func _outfit_for_my_work() -> void:
 	var splinter := _splinter_band()
 	(splinter[HudLoadoutVocab.WINDOW_KEY] as Dictionary)[HudLoadoutVocab.WORK_KIT_WANTS_KEY] = [
 		_want(KIT_STALKING, WANT_UNREACHABLE, "high")]
-	h._hud.update_band_alerts([splinter])
+	h._hud.update_band_alerts([_grant_band(), splinter])
 	_controller().open_band(_band_id(SPLINTER_BAND_ENTITY))
 	await h._settle()
-	h._assert_hud("loadout/wants — on a take the card is the take",
-		_controller().is_take() and _outfit_short_line() != null)
+	h._assert_hud("loadout/wants — on a take the card is the take", _controller().is_take())
 	_outfit_button().pressed.emit()
 	await h._settle()
+	h._assert_hud("loadout/wants — a take's fill stops on the home band's supply, and says so (`%s`)"
+			% (_outfit_short_line().text if _outfit_short_line() != null else ""),
+		_outfit_short_line() != null and _outfit_short_line().text
+			== HudLoadoutVocab.NOTE_PARENT_OUT_FORMAT % _band_name(HOME_BAND_ENTITY))
 	var take_count := int(_order_rows(_orders.back(), "kits", "count").get(KIT_STALKING, 0))
 	h._assert_hud("loadout/wants — a take's fill is held to the supply (%d, spears %d, sleds %d)"
 			% [take_count, TAKE_SPEARS, TAKE_SLED],

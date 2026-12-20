@@ -119,7 +119,8 @@ pub struct BattleState {
     pub field_x: u32,
     #[serde(default)]
     pub field_y: u32,
-    /// This turn's rounds, one row per round fought, for the replay. Appended last.
+    /// Every round of the battle, oldest first, each stamped with its turn, for the replay. An
+    /// earlier row may hold fewer groups than a later one (groups are only appended). Appended last.
     #[serde(default)]
     pub round_log: Vec<BattleRoundState>,
     /// The camp's hidden people killed over the battle's life (whole, cumulative; `0` on a field battle).
@@ -149,7 +150,7 @@ pub struct BattleState {
     pub attacker_animals: String,
 }
 
-/// **One round of a turn**: its number and every group's ledger after it, in `groups` order.
+/// **One round of a battle**: its number (cumulative across turns) and every group's ledger after it, in `groups` order.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct BattleRoundState {
     pub round: u32,
@@ -158,6 +159,9 @@ pub struct BattleRoundState {
     pub hidden_killed: f32,
     /// The battle's hidden wounded, cumulative after this round.
     pub hidden_wounded: f32,
+    /// The turn the round was fought on, the clock `started_turn` uses.
+    #[serde(default)]
+    pub turn: u64,
 }
 
 /// One group's ledger after a round.

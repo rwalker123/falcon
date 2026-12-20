@@ -202,7 +202,7 @@ const SPECIAL_PAINT_OVERLAY_KEYS: Array[String] = [
 	TEMPERATURE_OVERLAY_KEY,
 	SACRED_GROUND_OVERLAY_KEY,
 ]
-# --- SACRED GROUND overlay (issue #703) --------------------------------------------------------
+# --- SACRED SITE overlay (issue #703) --------------------------------------------------------
 # Where the player's dead and gatherings have made the ground hold belief, painted by the sim's own
 # sacred-ground strength (`tile_belief_weight`, [0,1), 0 below its adoption line -- the client restates
 # neither the formula nor the line). CLIENT-DERIVED like `temperature`: a reshape of `tile_belief_weight`,
@@ -218,7 +218,7 @@ const SACRED_GROUND_STRONG_BLEND := 0.95
 ## The legend's sample strengths (a fraction of the ramp), low -> high, and their words.
 const SACRED_GROUND_LEGEND_SAMPLES: Array[float] = [0.1, 0.5, 1.0]
 const SACRED_GROUND_LEGEND_LABELS: Array[String] = ["Faint", "Hallowed", "Strong"]
-const SACRED_GROUND_NONE_LABEL := "Not sacred ground"
+const SACRED_GROUND_NONE_LABEL := "Not a sacred site"
 # --- DANGER overlays (Predators Phase 0) -------------------------------------------------------
 # TWO derived-danger channels, both per-ENTITY properties the native decoder projects onto tiles
 # (max over the herds standing on each hex). Neither is a per-tile field or a two-tone ramp: both
@@ -1081,7 +1081,7 @@ var tile_temperature: Dictionary = {}
 var tile_belief: Dictionary = {}
 # Per-tile SACRED-GROUND strength (`TileState.beliefWeight`, [0,1)), keyed by Vector2i(x, y) and held only
 # where it is above zero -- the sim already zeroes it below its adoption line, so a key here IS "this is
-# sacred ground". Read by `_tile_info_at` for the Tile-card Sacred ground row and by the `sacred_ground`
+# sacred site". Read by `_tile_info_at` for the Tile-card Sacred site row and by the `sacred_ground`
 # overlay channel.
 var tile_belief_weight: Dictionary = {}
 # Per-tile belief split by source, `Vector3(deaths, gatherings, monument)` (dead-equivalents; they sum to
@@ -4772,7 +4772,7 @@ func has_terrain_tag_data() -> bool:
 func has_temperature_data() -> bool:
 	return not tile_temperature.is_empty()
 
-## Does this world hold any sacred ground? The channel is synthesized from `tile_belief_weight`, so it
+## Does this world hold any sacred site? The channel is synthesized from `tile_belief_weight`, so it
 ## is offered only once some tile carries one (gated on the tiles, never the lazily built raster).
 func has_sacred_ground_data() -> bool:
 	return not tile_belief_weight.is_empty()
@@ -5514,8 +5514,8 @@ func _build_temperature_channel() -> void:
 	_add_overlay_channel(TEMPERATURE_OVERLAY_KEY, normalized, raw,
 		TEMPERATURE_OVERLAY_LABEL, TEMPERATURE_OVERLAY_DESCRIPTION)
 
-## Synthesize the SACRED GROUND channel from `tile_belief_weight`: the raster is the sim's own strength
-## per tile (already in [0,1) and 0 off sacred ground), so normalized and raw are the same plane.
+## Synthesize the SACRED SITE channel from `tile_belief_weight`: the raster is the sim's own strength
+## per tile (already in [0,1) and 0 off sacred site), so normalized and raw are the same plane.
 func _build_sacred_ground_channel() -> void:
 	if grid_width <= 0 or grid_height <= 0:
 		return
@@ -5530,7 +5530,7 @@ func _build_sacred_ground_channel() -> void:
 	_add_overlay_channel(SACRED_GROUND_OVERLAY_KEY, plane, plane,
 		SACRED_GROUND_OVERLAY_LABEL, SACRED_GROUND_OVERLAY_DESCRIPTION)
 
-## Legend for the SACRED GROUND channel: ramp samples, each painted through `_sacred_ground_color`, plus
+## Legend for the SACRED SITE channel: ramp samples, each painted through `_sacred_ground_color`, plus
 ## the neutral "no tint" row. No min/avg/max -- the channel's zero is categorical, not "low".
 func _build_sacred_ground_legend() -> Dictionary:
 	var rows: Array = []

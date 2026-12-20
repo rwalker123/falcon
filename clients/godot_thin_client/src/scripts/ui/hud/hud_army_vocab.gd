@@ -141,6 +141,10 @@ const VICTORY_TOOLTIPS := {
 	VICTORY_WITHDRAW: "Come home with nothing.",
 }
 const VICTORY_DEFAULT_LINE := "Raids by itself if you give no order."
+## The unit card's stand-in for the four buttons: the choice lives on the battle result panel.
+const VICTORY_WAITING_TEXT := "Waiting on your choice"
+const VICTORY_OPEN_BATTLE_TEXT := "Open battle ▸"
+const VICTORY_OPEN_BATTLE_TOOLTIP := "Choose Raid, Raze, Conquer or Withdraw on the battle's result."
 
 const PAYLOAD_UNIT := "unit"
 const PAYLOAD_BAND := "band_id"
@@ -459,6 +463,8 @@ const SEND_ARRIVE_RANGE_FORMAT := "Arrive over %d–%d turns"
 const SEND_ARRIVE_WARN_MARK := "⚠"
 const SEND_ARRIVE_STAGGER_TOOLTIP_FORMAT := "%s arrives first and fights alone until the rest join."
 const SEND_CANNOT_ATTACK_TIP := "Cannot attack right now."
+## An attack-mode box whose soldiers are all wounded: it holds some, none can fight.
+const SEND_ALL_WOUNDED_TIP := "All wounded"
 const SEND_CANNOT_HELP_TIP := "Cannot reach this camp."
 const SEND_STANDS_TIP := "Already answered."
 const SEND_BAR_PADDING_H := 14
@@ -719,6 +725,16 @@ const SOLDIERS_COUNT_FONT_SIZE := 18
 const SOLDIERS_CAPTION := "soldiers"
 ## `10 of 28 soldiers`: standing of the want, where a Squad asks for more (or fewer) than stand.
 const SOLDIERS_OF_FORMAT := "%d of %d soldiers"
+## The fill bar's tooltip: the roll of the want. `SOLDIERS_LEVY_NOTE` follows it while places are open.
+const FILL_BAR_TIP_FORMAT := "%d of %d soldiers."
+const FILL_BAR_NAME := "SoldierFillBar"
+const FILL_BAR_HEIGHT := 6.0
+const FILL_BAR_MIN_WIDTH := 24.0
+const FILL_BAR_OUTLINE := 1.0
+## The unit symbol's alpha on an empty unit's box.
+const EMPTY_SYMBOL_ALPHA := 0.4
+## The warning border of an empty unit's box.
+const BOX_BORDER_EMPTY := 2
 const SOLDIERS_COUNT_OF_FORMAT := "%d of %d"
 const SOLDIERS_LEVY_NOTE := "More come from the bands each turn, as the levy allows."
 const SOLDIERS_LEVY_NOTE_NAME := "LevyNote"

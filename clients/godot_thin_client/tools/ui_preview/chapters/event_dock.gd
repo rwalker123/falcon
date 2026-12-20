@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 238
+const EXPECTED_CHECKPOINTS := 233
 
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
@@ -360,11 +360,9 @@ const BATTLE_FOCUS_WORLD_LABEL := "A child was born in Ashfoot"
 const BATTLE_FOCUS_START_LABEL := "Grey wolves attack the camp"
 const BATTLE_FOCUS_ROUND_LABEL := "Round 1 — the camp holds"
 
-## A battle opening takes the dock onto the Battles channel alone, and closing it gives the player's
-## own settings back — expanded state, floor and channel toggles — without ever having written the
-## focus's view to the persisted prefs.
+## A battle starting changes NOTHING about the dock: the rows are recorded (Alert for the start, Notable for a round) and the
+## dock stays collapsed on the player's own floor and channels.
 func _battle_focus_states(event_dock: EventDockPanel) -> void:
-	event_dock.end_battle_focus()
 	event_dock.set_expanded(false)
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel_variant in HudEventVocab.CHANNEL_ORDER:
@@ -373,33 +371,18 @@ func _battle_focus_states(event_dock: EventDockPanel) -> void:
 	event_dock.ingest_events([
 		{"tick": 80, "kind": "born", "faction": 0, "label": BATTLE_FOCUS_WORLD_LABEL, "detail": "", "seq": 9001},
 	])
-	h._assert_hud("battle focus: the world row is visible before any battle",
-		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
 	event_dock.ingest_events([
 		{"tick": 80, "kind": HudEventVocab.KIND_BATTLE_STARTED, "faction": 0, "label": BATTLE_FOCUS_START_LABEL, "detail": "", "seq": 9002},
 		{"tick": 80, "kind": HudEventVocab.KIND_BATTLE_ROUND, "faction": 0, "label": BATTLE_FOCUS_ROUND_LABEL, "detail": "", "seq": 9003},
 	])
 	await h._settle()
 	await h._save("event_dock_battle_focus")
-	h._assert_hud("battle focus: a battle starting opens the dock onto the Battles channel",
-		event_dock.is_battle_focus_active() and event_dock.is_expanded())
-	h._assert_hud("battle focus: the battle's rows are visible",
-		_preview_visible_label_count(event_dock, BATTLE_FOCUS_START_LABEL) == 1
-			and _preview_visible_label_count(event_dock, BATTLE_FOCUS_ROUND_LABEL) == 1)
-	h._assert_hud("battle focus: the world row is hidden while the battle holds the dock",
-		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 0)
-	h._assert_hud("battle focus: started is Alert, a round is Notable",
+	h._assert_hud("battle rows: a battle starting does not expand the dock", not event_dock.is_expanded())
+	h._assert_hud("battle rows: the world row stays visible beside the battle's rows",
+		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
+	h._assert_hud("battle rows: started is Alert, a round is Notable",
 		_preview_event_rung(event_dock, BATTLE_FOCUS_START_LABEL) == HudEventVocab.RUNG_ALERT
 			and _preview_event_rung(event_dock, BATTLE_FOCUS_ROUND_LABEL) == HudEventVocab.RUNG_NOTABLE)
-	event_dock.end_battle_focus()
-	await h._settle()
-	await h._save("event_dock_battle_focus_closed")
-	h._assert_hud("battle focus: closing restores the player's collapsed dock",
-		not event_dock.is_battle_focus_active() and not event_dock.is_expanded())
-	h._assert_hud("battle focus: closing restores the world row and its channel",
-		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
-	h._assert_hud("battle focus: the battle rows are still on the Battles channel afterwards",
-		_preview_visible_label_count(event_dock, BATTLE_FOCUS_START_LABEL) == 1)
 
 func _rung_slip_states(event_dock: EventDockPanel) -> void:
 	var prior_detail: String = event_dock._detail_level

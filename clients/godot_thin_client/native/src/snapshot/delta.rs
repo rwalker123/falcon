@@ -13,7 +13,9 @@ use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
 use crate::dict::fixed64_to_f32;
 use crate::snapshot::cache::RasterCache;
-use crate::snapshot::raster::{GridSize, OverlaySlices, TerrainSlices, FOG_ENABLED_WHEN_ABSENT};
+use crate::snapshot::raster::{
+    GridSize, OverlaySlices, TerrainSlices, FOG_ENABLED_WHEN_ABSENT, FOG_OFF_ALLOWED_WHEN_ABSENT,
+};
 use crate::snapshot::snapshot_dict;
 
 #[derive(Clone, Default)]
@@ -35,6 +37,9 @@ pub(crate) struct DeltaAggregator {
     /// `Option` (like `climate_bands`) so "never seen one" stays distinct from "seen, and it is
     /// false" — an absent section falls back to `FOG_ENABLED_WHEN_ABSENT`, not to `bool::default()`.
     fog_enabled: Option<bool>,
+    /// `VisionSection.fogOffAllowed`, tracked like `fog_enabled` (falls back to
+    /// `FOG_OFF_ALLOWED_WHEN_ABSENT`).
+    fog_off_allowed: Option<bool>,
     terrain_width: u32,
     terrain_height: u32,
     terrain_types: Vec<u16>,
@@ -93,6 +98,7 @@ impl DeltaAggregator {
             height: cache.height,
             wrap_horizontal: cache.wrap_horizontal,
             fog_enabled: Some(cache.fog_enabled),
+            fog_off_allowed: Some(cache.fog_off_allowed),
             terrain_width: cache.width,
             terrain_height: cache.height,
             terrain_types: cache.terrain.clone(),
@@ -324,6 +330,10 @@ impl DeltaAggregator {
         self.fog_enabled = Some(enabled);
     }
 
+    pub(crate) fn apply_fog_off_allowed(&mut self, allowed: bool) {
+        self.fog_off_allowed = Some(allowed);
+    }
+
     pub(crate) fn apply_climate_bands(&mut self, bands: fb::ClimateBands<'_>) {
         self.climate_bands = Some([
             bands.polarMaxTemp(),
@@ -385,6 +395,7 @@ impl DeltaAggregator {
             moisture: self.moisture_samples.clone(),
             visibility: self.visibility_samples.clone(),
             fog_enabled: self.fog_enabled.unwrap_or(FOG_ENABLED_WHEN_ABSENT),
+            fog_off_allowed: self.fog_off_allowed.unwrap_or(FOG_OFF_ALLOWED_WHEN_ABSENT),
             pasture_capacity: self.pasture_capacity.clone(),
             forage_capacity: self.forage_capacity.clone(),
             terrain: self.terrain_types.clone(),
@@ -414,6 +425,7 @@ impl DeltaAggregator {
             visibility_height,
             visibility_samples,
             fog_enabled,
+            fog_off_allowed,
             culture_width,
             culture_height,
             culture_samples,
@@ -630,6 +642,7 @@ impl DeltaAggregator {
                 climate_bands,
                 temperature_survivability,
                 fog_enabled: fog_enabled.unwrap_or(FOG_ENABLED_WHEN_ABSENT),
+                fog_off_allowed: fog_off_allowed.unwrap_or(FOG_OFF_ALLOWED_WHEN_ABSENT),
                 moisture: &moisture,
                 visibility: &visibility,
                 // Both ride the previous frame's field, patched at the tiles this delta carried
