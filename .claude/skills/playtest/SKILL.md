@@ -28,13 +28,21 @@ This skill is how a session takes part.
    stops the stack with a non-zero status and prints every refusal: report those to Ray and stop.
    A later exit means the game was closed: tell Ray in one line and stop the watcher.
 4. **Start the watcher**: `scripts/playtest_inbox.sh wait`, also with `run_in_background`. Its exit
-   is what wakes you.
+   is what wakes you. Running it claims the inbox for this session: from then on the inbox hook
+   speaks only to you.
 5. Tell Ray in one line: which world is starting (the scenario's file name, or a new game), and that
    F1 reaches you.
 
+## Threads you do not own
+
+A thread belongs to the session whose watcher it is. If you did not start `wait` in this session,
+the threads in `.claude/playtest_reports/` are not yours: do not read, answer or mention them, and
+never ask Ray whether to. The inbox hook is silent in every session but the watcher's.
+
 ## When the watcher wakes you
 
-The watcher prints the thread folder. Then:
+The watcher prints `main <dir>` or `side <dir>`. A **side** thread goes to its helper; see "Side
+threads" below, and do not read it yourself. For a **main** thread:
 
 1. `scripts/playtest_inbox.sh show <dir>`, and Read every `NNN-marked.png` you haven't seen yet.
    `NNN-facts.json` says what each stroke points at: a UI control's path and text, or hexes with
@@ -48,6 +56,39 @@ The watcher prints the thread folder. Then:
 
 Replies show in a narrow panel. Keep them short and plain: a few lines, numbered steps where there
 are steps. The player-copy and plain-English rules apply.
+
+## Side threads
+
+Ray starts a side thread with the panel's **Side issue** button when he reports something unrelated
+to the work on this branch. Its folder holds an empty `side` file. The point is to keep its
+investigation out of your context, so you never read it, its pictures, or the helper's digging.
+
+When the watcher prints `side <dir>`:
+
+1. If a helper already owns that thread, send it the news with SendMessage ("Ray wrote again in
+   <dir>"). Otherwise start one: the Agent tool, `general-purpose`, `run_in_background: true`, with
+   the brief below. Keep a note of which helper owns which thread.
+2. `scripts/playtest_inbox.sh dispatch <dir>`, so the watcher does not wake you for the same message.
+3. Start the watcher again.
+
+When a helper reports back, pass its one line to Ray in the terminal only if it needs him (a
+decision, an issue filed). If it changed files, commit them when you next commit, by name, in their
+own commit. If it stopped because its fix touches a file you are changing, the fix is yours: do it,
+or tell Ray in its thread why not.
+
+**The helper's brief** (fill in the folder):
+
+> You handle one side thread of Ray's in-game playtest chat: `<dir>`, in the worktree
+> `<worktree root>`. Read `.claude/skills/playtest/SKILL.md` ("When the watcher wakes you", "What a
+> message authorizes", "Showing Ray how") and follow it for this thread only, except: never run
+> `wait`, never launch or stop the game, never touch another thread. Run `scripts/playtest_inbox.sh
+> show <dir>` and Read the new `NNN-marked.png` files. Reply in the thread before long work.
+> If Ray says "fix it": first run `git status --short`. Those files are the main session's work in
+> progress, apart from any you changed yourself for this thread. If your fix needs to change one
+> of theirs, do not edit; reply in the thread that the main session will pick it up, and stop. Otherwise make the fix and verify it, but never stage or
+> commit. If Ray says "file it", use `/task-add`. When you are done with a message, finish with one
+> line for the main session: what you found or did, and the files you changed, if any. Ray may
+> write again; you will get his next message by SendMessage.
 
 ## What a message authorizes
 
