@@ -6563,7 +6563,7 @@ static func _plain_text(bbcode: String) -> String:
 ## **THE MASS METER IS A COURTESY, NOT THE AUTHORITY.** `send_trade_expedition` refuses an over-cap
 ## manifest and its refusal names both numbers; this meter exists so the player never meets it. Both
 ## terms come off the wire (`carry_per_worker`,
-## `carry_fodder_weight`, `carry_material_weight`) — a lever typed
+## `carry_fodder_weight`, and each material's catalogue `carry_weight`) — a lever typed
 ## here would be one config edit from a meter that disagrees with the refusal it exists to prevent.
 ##
 ## **THE CARRY NUMBER ARRIVES RESOLVED, AND THAT IS WHY THIS SHEET MAY HOLD THE EXPRESSION AT ALL**
@@ -8291,7 +8291,7 @@ func _trade_other_rows_mass(band: Dictionary, rows: Array, key: String) -> float
 ## answers *batch or larder*, and there are two larders.
 func _trade_row_carry_weight(band: Dictionary, row: Dictionary) -> float:
     if bool(row.get("is_material", false)):
-        return float(band.get("carry_material_weight", 0.0))
+        return MaterialCarry.weight_of(String(row.get("id", "")))
     if String(row.get("key", "")) == TRADE_FODDER_ROW_KEY:
         return float(band.get("carry_fodder_weight", 0.0))
     return HudComposeVocab.COMPOSE_CARGO_FOOD_CARRY_WEIGHT
@@ -8401,19 +8401,19 @@ func _fit_manifest_to_pack(band: Dictionary) -> void:
 func _trade_manifest_mass(band: Dictionary, rows: Array) -> float:
     var food := 0.0
     var fodder := 0.0
-    var material_total := 0.0
+    var material_load := 0.0
     for row_variant in rows:
         var row: Dictionary = row_variant as Dictionary
         var amount := float(row.get("amount", 0.0))
         if bool(row.get("is_material", false)):
-            material_total += amount
+            material_load += amount * MaterialCarry.weight_of(String(row.get("id", "")))
         elif String(row.get("key", "")) == TRADE_FODDER_ROW_KEY:
             fodder += amount
         else:
             food += amount
     return DetailFormat.shipment_mass(food,
         fodder, float(band.get("carry_fodder_weight", 0.0)),
-        material_total, float(band.get("carry_material_weight", 0.0)))
+        material_load)
 
 ## `party_workers × carry_per_worker` — the SHIPMENT pack, never the hunt one. The
 ## wire number is the sim's RESOLVED per-worker carry (issue #626), so this product is the whole of the

@@ -1087,7 +1087,7 @@ pub struct PopulationCohortState {
     pub food_consumption: f32,
     /// Hunt lever — global config echoed per-cohort, populated for **every** cohort, since the hunt
     /// UI lives on the resident-band panel. One hunter's per-turn provisions throughput
-    /// (`labor_config.hunt.per_worker_biomass_capacity × fauna_config.hunt.provisions_per_biomass`).
+    /// (the bare carrier lift `× fauna_config.hunt.provisions_per_biomass`).
     ///
     /// **SPECIES-BLIND — never use it for a per-herd preview** (#337). It is a per-cohort echo of the
     /// GLOBAL `hunt.provisions_per_biomass`; the cohort has no herd, so there is no species to resolve
@@ -1175,11 +1175,9 @@ pub struct PopulationCohortState {
     #[serde(default)]
     pub hunter_attack: f32,
     /// **This band's per-worker HUNT haul rate** (biomass/turn), sled resolved in — the term every
-    /// hunt take, crew-size figure and hunt forecast is capped by. Equipped it is the sled's own
-    /// `plain` tier in `equipment.json` (`hunt_carry` 40, and the sled ships only that one tier);
-    /// sledless it is `labor_config.json`'s
-    /// `hunt.per_worker_biomass_capacity` (12), which is the **no-equipment baseline** since the
-    /// carries moved onto their tiers.
+    /// hunt take, crew-size figure and hunt forecast is capped by. Equipped it is the sled's
+    /// carrier row in `expedition_config.json` (`carry.carriers`, 40); sledless it is the porter
+    /// row (12), the **no-equipment baseline**.
     ///
     /// **A PEN IS COLLECTED ON THIS FIELD TOO** (issue #543). A `pen_carry_per_worker_biomass` rode
     /// beside it saying *"not a second reading of this — a sled drags a carcass in off the range and
@@ -1398,29 +1396,6 @@ pub struct PopulationCohortState {
     /// `0` would let a client render a zero cap and refuse every manifest.
     #[serde(default)]
     pub carry_per_worker: f32,
-    /// **What one unit of a material costs in shipment pack space, relative to one unit of food** —
-    /// `expedition_config.carry.material_carry_weight`, the other half of a shipment's mass, echoed
-    /// onto every cohort exactly like [`Self::carry_per_worker`] — though this one
-    /// really is a lever echo, because a material's bulk is a property of the **goods** rather than
-    /// of the carrier, so nothing resolves it.
-    ///
-    /// Together they give a client the sim's own expression:
-    ///
-    /// ```text
-    /// mass = expedition_cargo_food
-    ///        + expedition_trade_fodder_carry_weight × expedition_cargo_fodder
-    ///        + this × Σ material amounts
-    /// cap  = party_workers × carry_per_worker
-    /// ```
-    ///
-    /// **It ships because the sim otherwise refuses a manifest on a rule the client cannot
-    /// evaluate.** The launch refusal is unchanged and remains the authority; without this lever the
-    /// cargo picker is a guessing game the player only loses on submit.
-    ///
-    /// **Finite and `>= 0`, not positive** — `0` is a legitimate setting ("materials are
-    /// weightless"), unlike the pack lever beside it.
-    #[serde(default)]
-    pub expedition_trade_material_carry_weight: f32,
     /// **Food this band received from another band ON THIS TURN** — the per-turn twin of
     /// [`Self::transfer_received`], and **the reading a panel renders**.
     ///
@@ -1596,7 +1571,7 @@ pub struct PopulationCohortState {
     pub expedition_cargo_fodder: f32,
     /// **What one unit of HAY costs in shipment pack space, relative to one unit of food** —
     /// `expedition_config.carry.fodder_carry_weight`, the third term of a shipment's mass and the
-    /// same every-cohort lever echo as [`Self::expedition_trade_material_carry_weight`].
+    /// same every-cohort lever echo as `carry_per_worker`.
     ///
     /// **It ships for the identical reason**: without it a cargo picker cannot evaluate the cap rule
     /// the sim refuses on, and a client that leaves the hay term out under-prices every manifest
@@ -3250,7 +3225,7 @@ pub struct GenerationState {
 ///   [`Self::carry_capacity`].
 ///
 /// **One carry rule on both arms**: an order's load is `item_carry_weight × Σ expanded items +
-/// material_carry_weight × Σ material units` (the weights ride
+/// Σ (units × the material's `MaterialDefState::carry_weight`)` (the weights ride
 /// [`super::OpeningLoadoutState`]), and it must not exceed [`Self::carry_capacity`].
 ///
 /// **A kit row cannot be capped on its own.** The roster maps kits to items almost one-to-one, but

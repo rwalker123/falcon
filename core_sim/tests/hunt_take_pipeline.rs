@@ -25,12 +25,9 @@ use core_sim::{
 /// `labor_config`'s `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since quality
 /// tiers landed, so a fixture that wants "an ordinary band" asks the item table.
 fn equipped_haul_rate() -> f32 {
-    core_sim::EquipmentConfig::builtin().equipped_reference(
-        core_sim::EquipmentStat::HuntCarry,
-        core_sim::LaborConfig::builtin()
-            .hunt
-            .per_worker_biomass_capacity,
-    )
+    core_sim::ExpeditionConfig::builtin()
+        .carry
+        .equipped_reference_lift(&core_sim::EquipmentConfig::builtin())
 }
 
 /// The shipped quarry the defect was reported from: `engage_rate 1.0` (it was `0.33` when the

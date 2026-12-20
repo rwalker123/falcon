@@ -1329,7 +1329,7 @@ fn published_material_yield_of(app: &App, material: &str) -> f32 {
         .sum()
 }
 
-/// The pack a party of this row carries, struck through the caravan's own pricing — the haul carry
+/// The pack a party of this row carries, struck through the caravan's own pricing — the porter's pack
 /// over the material's weight.
 fn priced_pack(app: &App, band: Entity, kit: &KitChoice) -> f32 {
     let equipment = EquipmentConfig::builtin();
@@ -1349,6 +1349,7 @@ fn priced_pack(app: &App, band: Entity, kit: &KitChoice) -> f32 {
         &wear,
         &[],
         &labor,
+        &core_sim::ExpeditionConfig::builtin().carry,
     );
     let weight = app
         .world
@@ -1357,7 +1358,7 @@ fn priced_pack(app: &App, band: Entity, kit: &KitChoice) -> f32 {
         .material(WOOD)
         .expect("wood is a material")
         .weight;
-    core_sim::work_party::material_pack(pricing.haul_carry, weight)
+    core_sim::work_party::material_pack(pricing.pack, weight)
 }
 
 /// ⛔ **A DEPOSIT EIGHT HEXES OUT WALKS SIX EACH WAY, ON THE WIRE** — the Forage arm's posting, with
@@ -1417,7 +1418,10 @@ fn a_local_working_takes_no_party_and_its_numbers_are_unchanged() {
         .expect("fixture: the ground holds wood");
         // **The bare crew's own lift**: no tools, and the bare haul over the weight as its carry.
         let carry = core_sim::extraction::DepositCarry::of(
-            &app.world.resource::<core_sim::LaborConfigHandle>().get(),
+            &app.world
+                .resource::<core_sim::ExpeditionConfigHandle>()
+                .get()
+                .carry,
             &app.world
                 .resource::<core_sim::MaterialsConfigHandle>()
                 .get(),
@@ -1429,7 +1433,8 @@ fn a_local_working_takes_no_party_and_its_numbers_are_unchanged() {
             CREW as f32,
             core_sim::extraction::CrewLift {
                 tools: core_sim::extraction::NO_DEPOSIT_GEAR,
-                carry: carry.crew_carry(carry.haul_baseline, CREW as f32),
+                carry: carry
+                    .crew_carry(core_sim::carry::per_worker_carry(&carry.carry), CREW as f32),
             },
             FLOOR,
             &ground,
@@ -1612,9 +1617,18 @@ fn unassigning_a_deposit_caravan_mid_walk_walks_every_pack_home_as_material() {
     );
 }
 
-/// The bare-handed pack of wood: `labor_config`'s sledless haul over wood's weight.
+/// The bare-handed haul: the porter's lift (no faction here knows travois).
+fn bare_haul(app: &App) -> f32 {
+    core_sim::carry::per_worker_carry(
+        &app.world
+            .resource::<core_sim::ExpeditionConfigHandle>()
+            .get()
+            .carry,
+    )
+}
+
+/// The bare-handed pack of wood: the porter's lift over wood's weight.
 fn bare_wood_pack(app: &App) -> f32 {
-    let labor = app.world.resource::<core_sim::LaborConfigHandle>().get();
     let weight = app
         .world
         .resource::<core_sim::MaterialsConfigHandle>()
@@ -1622,7 +1636,7 @@ fn bare_wood_pack(app: &App) -> f32 {
         .material(WOOD)
         .expect("wood is a material")
         .weight;
-    core_sim::work_party::material_pack(labor.hunt.per_worker_biomass_capacity, weight)
+    core_sim::work_party::material_pack(bare_haul(app), weight)
 }
 
 /// ⛔ **A WOODCUTTING CREW HAULS ON ITS SLEDS** — the kit is claimed whole, so its porters carry the
@@ -1697,12 +1711,7 @@ fn a_local_extract_take_is_capped_by_carry_over_weight() {
     weigh_wood_at(&mut bare_app, A_LOAD_TOO_HEAVY_TO_CUT_FREELY);
     resolve_a_turn(&mut bare_app);
     let bare = wood_held(&bare_app, bare_band);
-    let labor = bare_app
-        .world
-        .resource::<core_sim::LaborConfigHandle>()
-        .get();
-    let bare_cap = CREW as f32 * labor.hunt.per_worker_biomass_capacity
-        / A_LOAD_TOO_HEAVY_TO_CUT_FREELY as f32;
+    let bare_cap = CREW as f32 * bare_haul(&bare_app) / A_LOAD_TOO_HEAVY_TO_CUT_FREELY as f32;
     assert!(bare > 0.0, "liveness: the crew cuts something");
     assert!(
         (bare - bare_cap).abs() < 1e-3,
@@ -3151,6 +3160,7 @@ fn a_slow_stone_dig_is_conserved_and_lands_only_when_a_pack_fills() {
             &BandEquipment::start_stocked_for(&EquipmentConfig::for_a_stocked_fixture(), 1.0),
             &[],
             &labor,
+            &core_sim::ExpeditionConfig::builtin().carry,
         );
         let weight = app
             .world
@@ -3159,7 +3169,7 @@ fn a_slow_stone_dig_is_conserved_and_lands_only_when_a_pack_fills() {
             .material(STONE)
             .expect("stone is a material")
             .weight;
-        core_sim::work_party::material_pack(pricing.haul_carry, weight)
+        core_sim::work_party::material_pack(pricing.pack, weight)
     };
     let band = spawn_camp_band(
         &mut app,

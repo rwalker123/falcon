@@ -60,7 +60,7 @@ Parent { parent, items, materials, carry_budget }   → the picks MOVE
 
 **Both arms cap on ONE currency: load** (`.claude/rules/core_sim/band-carry.md` owns the carry model
 and the load formula). An order's load is its expanded items × `item_carry_weight` plus its material
-units × `material_carry_weight`, and `OverCarry { load, capacity }` refuses an order whose load
+units × each material's `materials.json` `weight`, and `OverCarry { load, capacity }` refuses an order whose load
 exceeds the window's `carry_budget`. It is still an enum because the arms differ in what ELSE caps
 them: a grant mints, so nothing else does; a take moves, so it is also bounded by what another band is
 standing on right now, per item and per material.
@@ -70,7 +70,7 @@ standing on right now, per item and per material.
 value), so its card and its band panel state one number. Its spawned larder is **fixed**
 (`LoadoutWindow::food_is_fixed`, published `foodFixed`): it counts against the carry and does not
 yield to goods, so the goods it may mint are `carry − larder mass` (`goods_allowance`). Shipped:
-≈ 125 − 77.7 ≈ 47, the old system's opening total (17 kit slots + 30 points).
+≈ 17.8 × 12 − 77.7 ≈ 136 since #1074 lifted the porter from 7.0 to 12.0 (it was ≈ 47 at 7.0, the old system's opening total of 17 kit slots + 30 points; Ray accepted the larger room).
 
 > **The larder was once free, and that was wrong.** With the starting larder outside the budget, the
 > opening band minted 136 of goods and then stood **over its own carry** on turn one (playtest: a
@@ -407,8 +407,8 @@ The window is **per band**, so it rides the cohort beside the two things a picke
   blank against a live budget. `parentItemSupply` lists only items some kit carries, so a bench tool
   never appears as a claimable cap.
 - **`CampaignSection.openingLoadout`** keeps only the campaign-wide facts: `pickableMaterials`,
-  `materialDefaults`, `craftableRecipeIds`, and the two weights a client prices an order with,
-  `itemCarryWeight` / `materialCarryWeight` — so it computes an order's load exactly the way
+  `materialDefaults`, `craftableRecipeIds`, and the weight a client prices an order's items with,
+  `itemCarryWeight` (a material unit weighs its `MaterialDefState.carryWeight`) — so it computes an order's load exactly the way
   `OverCarry` refuses on. Whether a window is open, its carry and its kit rows are all per-band, on
   `loadoutWindow`.
 
@@ -459,5 +459,5 @@ A `SimState` shape change has no migration path by design: `SAVE_FORMAT_VERSION`
 | File | Key | Purpose |
 |---|---|---|
 | `src/data/start_profiles.json` | `archetypes[*].opening_loadout.pickable_materials` | The grant's pick list, in the order it is drawn. Binds a grant window only. **Each faction's opening window is stocked from ITS archetype's loadout** (`outfit_band_with_defaults` reads the faction's archetype off the transient `start_archetype_assignment`, on the world-build pass); the post-build pick-list check reads the human seat's archetype |
-| | `opening_loadout.material_defaults` / `kit_defaults` | The **opening band's** default outfit, applied after the world-build meal so it fits the allowance the card shows. Shipped: kits `big_game 5 / trapping 5 / gathering 7` (one per hand on the 30-person band, so an untouched proportional split hands a kit per splinter worker) and `bone 2 / fibre 12 / hide 6` — load 47 against ≈ 47.2, fitting whole. A splinter's default is `split_default_outfit`, not these |
-| `src/data/expedition_config.json` | `carry.per_worker_carry` and the carry weights | The grant's size and every order's load — see `band-carry.md` → Config files. There is deliberately no loadout-specific dial: the budget is the band's own workers × one pack |
+| | `opening_loadout.material_defaults` / `kit_defaults` | The **opening band's** default outfit, applied after the world-build meal so it fits the allowance the card shows. Shipped: kits `big_game 5 / trapping 5 / gathering 7` (one per hand on the 30-person band, so an untouched proportional split hands a kit per splinter worker) and `bone 2 / fibre 12 / hide 6` — load ≈ 40.8 (materials at their `materials.json` weights) against ≈ 47.2, fitting whole. A splinter's default is `split_default_outfit`, not these |
+| `src/data/expedition_config.json` | `carry.carriers` (the porter's lift) and the carry weights | The grant's size and every order's load — see `band-carry.md` → Config files. There is deliberately no loadout-specific dial: the budget is the band's own workers × one pack |

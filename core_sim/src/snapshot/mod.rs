@@ -997,7 +997,7 @@ mod tests {
         telemetry: &HerdTelemetry,
         registry: &HerdRegistry,
         fauna: &FaunaConfig,
-        labor: &LaborConfig,
+        _labor: &LaborConfig,
         visibility: &crate::visibility::VisibilityLedger,
         fog_enabled: bool,
     ) -> Vec<HerdTelemetryState> {
@@ -1018,11 +1018,8 @@ mod tests {
             registry,
             fauna,
             ladder: &LadderConfig::builtin(),
-            equipped_haul_rate: crate::equipment_config::EquipmentConfig::builtin()
-                .equipped_reference(
-                    crate::equipment_config::EquipmentStat::HuntCarry,
-                    labor.hunt.per_worker_biomass_capacity,
-                ),
+            equipped_haul_rate: crate::carry::builtin_carry()
+                .equipped_reference_lift(&crate::equipment_config::EquipmentConfig::builtin()),
             grid_size: UVec2::new(64, 64),
             wrap_horizontal: false,
             graze: &graze,
@@ -1514,9 +1511,7 @@ mod tests {
             tuning: combat_config.tuning(),
             config: &equipment_config,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
-            baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
-                .hunt
-                .per_worker_biomass_capacity,
+            carry: crate::carry::builtin_carry(),
             baseline_gather_rate: crate::labor_config::LaborConfig::builtin()
                 .forage
                 .per_worker_biomass_capacity,
@@ -1531,13 +1526,13 @@ mod tests {
             battle: &combat_config.battle,
         };
         let expedition_config = crate::expedition_config::ExpeditionConfig::builtin();
+        let materials_config = crate::materials_config::MaterialsConfig::builtin();
         let levers = ExpeditionLevers {
-            hunt_per_worker_carry: 0.0,
             // The shipment-carry rules are resolved off the config rather than quoted, so this
             // fixture borrows the builtin exactly as `kit_levers` above borrows its own. Nothing
             // here asserts on a shipment; the zeros beside it say the rest is irrelevant.
             carry: &expedition_config.carry,
-            carry_material_weight: 0.0,
+            materials: &materials_config,
             carry_fodder_weight: 0.0,
             hunt_per_worker_provisions: 0.0,
             hunt_forecast_horizon_turns: 0,

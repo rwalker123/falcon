@@ -231,6 +231,8 @@ struct Shipped {
     combat: Arc<CombatConfig>,
     equipment: Arc<EquipmentConfig>,
     creatures: Arc<CreaturesConfig>,
+    /// The shipped carrier table: the porter's lift is the bare haul, a held sled's row the sled's.
+    carry: core_sim::carry::CarryConfig,
 }
 
 impl Shipped {
@@ -243,6 +245,7 @@ impl Shipped {
             combat: CombatConfig::builtin(),
             equipment: EquipmentConfig::builtin(),
             creatures: CreaturesConfig::builtin(),
+            carry: core_sim::ExpeditionConfig::builtin().carry.clone(),
         }
     }
 }
@@ -297,6 +300,7 @@ fn hunt_outfit(def: &SpeciesDef, corralled: bool, workers: u32, shipped: &Shippe
             shipped.creatures.person(),
             def,
             corralled,
+            &shipped.carry,
         ),
         workers,
         shipped,
@@ -318,11 +322,9 @@ fn forage_carry(outfit: &Outfit, shipped: &Shipped) -> f32 {
 /// The hunt twin of [`forage_carry`].
 fn hunt_carry(outfit: &Outfit, shipped: &Shipped) -> f32 {
     outfit.coverage.weighted_rate(|kit| {
-        shipped.equipment.hunt_per_worker_biomass_capacity(
-            shipped.labor.hunt.per_worker_biomass_capacity,
-            kit,
-            &outfit.wear,
-        )
+        shipped
+            .equipment
+            .hunt_per_worker_biomass_capacity(&shipped.carry, kit, &outfit.wear)
     })
 }
 
@@ -1107,7 +1109,7 @@ fn fauna_rows(shipped: &Shipped) -> Vec<(Row, FaunaExtras)> {
                         &herd,
                         &party_at_reference,
                         REFERENCE_CREW,
-                        shipped.labor.hunt.per_worker_biomass_capacity,
+                        core_sim::carry::per_worker_carry(&shipped.carry),
                         shipped,
                     ),
                     carry_utilisation: utilisation(
@@ -1247,7 +1249,7 @@ fn print_inputs(shipped: &Shipped) {
     println!(
         "\n  BARE-CARRY control           every row re-priced at labor_config's PRE-GEAR carry only — forage {:.3}, hunt {:.3} — with the same",
         shipped.labor.forage.per_worker_biomass_capacity,
-        shipped.labor.hunt.per_worker_biomass_capacity,
+        core_sim::carry::per_worker_carry(&shipped.carry),
     );
     println!("                               kit and the same party otherwise. ONE variable moves, so the gap is exactly what the basket/sled bought,");
     println!("                               and a row that does not move is a row carry was never binding on. It is a CONTROL, not a play state.");

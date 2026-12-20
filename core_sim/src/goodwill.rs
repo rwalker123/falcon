@@ -25,6 +25,7 @@ use crate::{
     components::{BandId, Expedition, ExpeditionPhase, PopulationCohort, ResidentBand, Tile},
     diplomacy_config::DiplomacyConfigHandle,
     intensification::{LadderConfig, LadderConfigHandle},
+    materials_config::MaterialsConfig,
     orders::FactionId,
     resources::{SimulationConfig, SimulationTick, TileRegistry},
     routes::RoadRegistry,
@@ -224,12 +225,11 @@ impl KnownGoodwill {
 // `GoodAmount`, `good_worth` and `worth` are `sim_runtime::worth`: one formula, shared with the AI.
 pub use sim_runtime::{good_worth, worth, GoodAmount};
 
-fn unit_load(carry: &CarryConfig, food: i64, fodder: i64, materials: i64) -> f32 {
+fn unit_load(carry: &CarryConfig, food: i64, fodder: i64) -> f32 {
     CarryLoad {
         food: Scalar::from_i64(food),
         fodder: Scalar::from_i64(fodder),
-        items: 0,
-        materials: Scalar::from_i64(materials),
+        ..CarryLoad::default()
     }
     .load(carry)
     .to_f32()
@@ -238,23 +238,28 @@ fn unit_load(carry: &CarryConfig, food: i64, fodder: i64, materials: i64) -> f32
 /// **A cargo's worth against what the receiving band holds**: food, fodder and each material id are
 /// separate goods (a material's quality batches sum by amount within that material only), each
 /// weighted by the load of its amount in the one carry currency.
-pub fn cargo_worth(cargo: &LocalStore, held: &LocalStore, carry: &CarryConfig) -> f32 {
+pub fn cargo_worth(
+    cargo: &LocalStore,
+    held: &LocalStore,
+    carry: &CarryConfig,
+    materials: &MaterialsConfig,
+) -> f32 {
     let mut goods = vec![
         GoodAmount {
-            load: unit_load(carry, 1, 0, 0) * cargo.get(FOOD).to_f32(),
+            load: unit_load(carry, 1, 0) * cargo.get(FOOD).to_f32(),
             amount: cargo.get(FOOD).to_f32(),
             held: held.get(FOOD).to_f32(),
         },
         GoodAmount {
-            load: unit_load(carry, 0, 1, 0) * cargo.get(FODDER).to_f32(),
+            load: unit_load(carry, 0, 1) * cargo.get(FODDER).to_f32(),
             amount: cargo.get(FODDER).to_f32(),
             held: held.get(FODDER).to_f32(),
         },
     ];
-    let material_load = unit_load(carry, 0, 0, 1);
     for (material, _) in cargo.materials() {
         goods.push(GoodAmount {
-            load: material_load * cargo.material_total(material).to_f32(),
+            load: crate::carry::material_weight(materials, material).to_f32()
+                * cargo.material_total(material).to_f32(),
             amount: cargo.material_total(material).to_f32(),
             held: held.material_total(material).to_f32(),
         });
@@ -457,14 +462,23 @@ mod tests {
         cargo.add_food("dry", Scalar::from_i64(4));
         cargo.add(FODDER, Scalar::from_i64(4));
         let empty = LocalStore::new();
-        let expected = 4.0 * unit_load(&carry, 1, 0, 0) + 4.0 * unit_load(&carry, 0, 1, 0);
-        assert!((cargo_worth(&cargo, &empty, &carry) - expected).abs() < 1e-3);
+        let expected = 4.0 * unit_load(&carry, 1, 0) + 4.0 * unit_load(&carry, 0, 1);
+        assert!(
+            (cargo_worth(&cargo, &empty, &carry, &MaterialsConfig::builtin()) - expected).abs()
+                < 1e-3
+        );
         // Food already in the larder discounts the food only; the hay is judged by its own hayloft.
         let mut fed = LocalStore::new();
         fed.add_food("dry", Scalar::from_i64(40));
-        let discounted = 4.0 * unit_load(&carry, 1, 0, 0) / 11.0 + 4.0 * unit_load(&carry, 0, 1, 0);
-        assert!((cargo_worth(&cargo, &fed, &carry) - discounted).abs() < 1e-3);
-        assert_eq!(cargo_worth(&empty, &fed, &carry), 0.0);
+        let discounted = 4.0 * unit_load(&carry, 1, 0) / 11.0 + 4.0 * unit_load(&carry, 0, 1);
+        assert!(
+            (cargo_worth(&cargo, &fed, &carry, &MaterialsConfig::builtin()) - discounted).abs()
+                < 1e-3
+        );
+        assert_eq!(
+            cargo_worth(&empty, &fed, &carry, &MaterialsConfig::builtin()),
+            0.0
+        );
     }
 
     #[test]

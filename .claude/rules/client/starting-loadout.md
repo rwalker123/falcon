@@ -37,7 +37,7 @@ model). There is no kit-slot budget and no material-point budget any more; both 
 meter.
 
 ```text
-load = item_carry_weight × Σ EXPANDED item units + material_carry_weight × Σ material units
+load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that material's catalogue carry_weight)
 ```
 
 - **`_order_load` is the ONE place the two weights are applied**, so the meter, every row's
@@ -350,7 +350,7 @@ should be:
   from the campaign section as well would draw — and then ORDER — twice the gear the band holds. What
   the client still reads out of that section is the **pick list** (a grant's offered materials, in the
   profile's own order), the **craftable recipe ids** and the **two carry weights**
-  (`item_carry_weight` / `material_carry_weight`). ⛔ **The window's counts arrive ALREADY FITTED to
+  (`item_carry_weight`, and each material's own catalogue `carry_weight` via `MaterialCarry`). ⛔ **The window's counts arrive ALREADY FITTED to
   the band's `carry_capacity`** — the sim's `fit_to_carry` scales the kit and material defaults
   together, proportionally and floored, when it applies them. **Draw them as-is**; a second clamp here
   would disagree with the first, and with a spread comfortably inside the carry that disagreement
@@ -766,6 +766,6 @@ went 0.20 → 0.25 and 0.17 → 0.25 against their own `SIGNAL`).
 
 | direction | contract |
 |---|---|
-| in, per world | `CampaignSection.openingLoadout` → `opening_loadout` on the snapshot dict (`native/src/dict/campaign.rs`) — the pick list, the material pre-fill (for the AI seat, never read here), the craftable recipe ids, and the two weights an order is priced in, `itemCarryWeight` / `materialCarryWeight` → `item_carry_weight` / `material_carry_weight`. ⛔ **No `open`, no carry capacity and no kit pre-fill**: a window is a fact about one band |
+| in, per world | `CampaignSection.openingLoadout` → `opening_loadout` on the snapshot dict (`native/src/dict/campaign.rs`) — the pick list, the material pre-fill (for the AI seat, never read here), the craftable recipe ids, and the item weight an order is priced in, `itemCarryWeight` → `item_carry_weight` (a material's weight is NOT here: it rides the crafting catalogue as `carry_weight`, #1074, read through `MaterialCarry`). ⛔ **No `open`, no carry capacity and no kit pre-fill**: a window is a fact about one band |
 | in, per band | `PopulationCohortState.loadoutWindow` → `loadout_window` on each cohort dict (`native/src/dict/population.rs`): `open`, `carryCapacity` → `carry_capacity` (the band's TOTAL carry, which the goods load is weighed against — not net of food), `foodShare` / `foodCarried` → `food_share` / `food_carried` (a splinter's full larder share and what the sim says has crossed; both 0 on the opening band), `parentBandId`, the two supplies and the rows. **`kits` / `materials` are what the band HOLDS — the sim applies a band's default outfit at its creation, so they are NON-EMPTY on a fresh band of either kind** — they carry the split's kit-denominated default take, which is what the card opens on; `parentItemSupply` lists only items some kit carries, so a bench tool is never offered as claimable. Decoded inside `population_to_dict`, so the full and delta paths get it from one place — the sim whole-diffs these tables and the change that matters is `open` going false on the turn advance. It reaches the picker through `HudLayer.update_band_alerts` → `set_bands`, off the roster that method already filters to the player's own bands (parties excluded: a detached party is those same people walking somewhere, not a band to outfit) |
 | out | `set_starting_loadout <faction> <band> [kit <id> <n>]... [material <id> <n>]...`, built by `Main.format_set_starting_loadout` and emitted on **every stepper press**. **The band is positional and required**, and it is the durable `band_id` rather than the ECS `entity` — asserted by `cargo xtask command-guard`, which drives the card's real commit control. **The whole allocation every time, never a diff** — the verb fails closed and whole. An EMPTY tail is a real order (*spend nothing*), which is the one place that formatter departs from its neighbours and returns a line rather than `{}` |

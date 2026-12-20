@@ -4795,7 +4795,7 @@ one), so abandoning a half-typed amount does not also open the pause menu.
 row_max = min(what the band HOLDS,
               (carry_cap − the mass of every OTHER row) ÷ this row's carry weight)
 carry_cap    = party_workers × carryPerWorker
-carry weight = 1.0 food · carryFodderWeight hay · carryMaterialWeight material
+carry weight = 1.0 food · carryFodderWeight hay · the material's catalogue carryWeight
 ```
 
 ⛔ **OTHER rows, never all of them.** A row's own current amount counted against its own headroom
@@ -4950,7 +4950,7 @@ statement about the step.
 ```text
 mass = Σ food rows
      + carryFodderWeight   × Σ fodder rows
-     + carryMaterialWeight × Σ material row amounts
+     + Σ (material row amount × that material's catalogue carryWeight)
 cap  = party_workers × carryPerWorker
 ```
 

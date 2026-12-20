@@ -996,7 +996,10 @@ fn over_carry(
         return false;
     };
     let capacity = window.goods_allowance(&people, &carry_cfg);
-    allocation_load(&equipment, &carry_cfg, kits, materials) > capacity
+    let materials_cfg = world
+        .resource::<crate::materials_config::MaterialsConfigHandle>()
+        .get();
+    allocation_load(&equipment, &carry_cfg, &materials_cfg, kits, materials) > capacity
 }
 
 /// One band's entry: its position, size, ages, larder, outfit, and `leader: true` / `auto_craft: true` where it has them. Every band carries its own outfit.

@@ -1093,9 +1093,6 @@ fn create_populations<'a>(
                     // One person's shipment pack — appended last. Always written: it is a global
                     // lever, so every cohort carries the same positive number.
                     carryPerWorker: cohort.carry_per_worker,
-                    // The other half of a shipment's mass — appended last, always written, and
-                    // legitimately `0` (weightless materials) unlike the pack lever above it.
-                    carryMaterialWeight: cohort.expedition_trade_material_carry_weight,
                     // The transfer pair a client renders — appended last, always written. Per-turn
                     // state, so unlike the accumulating pair above it survives the sim's
                     // after-every-command recapture; on a turn frame the two read the same number.
@@ -2155,7 +2152,6 @@ fn decode_population(
         transfer_received: cohort.transferReceived(),
         transfer_sent: cohort.transferSent(),
         carry_per_worker: cohort.carryPerWorker(),
-        expedition_trade_material_carry_weight: cohort.carryMaterialWeight(),
         transfer_received_turn: cohort.transferReceivedTurn(),
         transfer_sent_turn: cohort.transferSentTurn(),
         upkeep_fund_mode: text(cohort.upkeepFundMode()),

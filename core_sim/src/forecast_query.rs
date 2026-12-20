@@ -397,20 +397,14 @@ fn query_hunting_party(
 /// halves have to move together: a bare-handed fight beside a kitted haul would promise a party that
 /// kills nothing and drags it home fast.
 fn query_per_worker_haul(
-    world: &World,
     equipment: &EquipmentConfig,
     coverage: &crate::equipment_config::KitCoverage,
     wear: &BandEquipment,
+    carry: &crate::carry::CarryConfig,
 ) -> f32 {
-    let equipped_rate = world
-        .resource::<LaborConfigHandle>()
-        .get()
-        .hunt
-        .per_worker_biomass_capacity;
     // **Weighted across the crews** — a party short of sleds hauls at the mean of what its people
     // are actually dragging, not at the tier the best-equipped of them has.
-    coverage
-        .weighted_rate(|kit| equipment.hunt_per_worker_biomass_capacity(equipped_rate, kit, wear))
+    coverage.weighted_rate(|kit| equipment.hunt_per_worker_biomass_capacity(carry, kit, wear))
 }
 
 /// **A raiding party as it would leave this band** — the fight it puts up and the haul it drags,
@@ -444,7 +438,12 @@ pub fn issued_raid_party(
                 crate::roaming_skills::DRIVES_DISCOVERY_ID,
             ),
         ),
-        query_per_worker_haul(world, &equipment, &coverage, &issued),
+        query_per_worker_haul(
+            &equipment,
+            &coverage,
+            &issued,
+            &crate::carry::faction_carry(world, faction),
+        ),
     )
 }
 
@@ -478,12 +477,14 @@ fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery)
         .get()
         .forecast_range_sigmas;
 
+    let carry = crate::carry::faction_carry(world, FactionId(ask.faction_id));
     let forecast = denial_forecast(
         ask.party_workers,
         &resolved.herd,
         &fauna,
         resolved.per_worker_haul,
         &expedition,
+        &carry,
         &resolved.party,
         range_sigmas,
     );
@@ -491,6 +492,7 @@ fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery)
         &resolved.herd,
         &fauna,
         &expedition,
+        &carry,
         &resolved.party,
         resolved.per_worker_haul,
         range_sigmas,
@@ -699,6 +701,7 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
         ))
     });
     let equipment = world.resource::<EquipmentConfigHandle>().get();
+    let carry = crate::carry::faction_carry(world, FactionId(ask.faction_id));
     // **A HYPOTHETICAL KIT**: the band is priced as if it held `max_workers` fresh units of every
     // item the kit carries and no other row competed for them - the question an outfitting window
     // asks before any kit is held. The live wear and the competing rows are replaced, not blended.
@@ -736,11 +739,7 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
         floor: ask.floor,
         // A **corralled** quarry is collected rather than stalked, and its curve's crew term is the
         // keepers' own throughput off this baseline. A stalked one never reads it.
-        baseline_haul_rate: world
-            .resource::<crate::labor_config::LaborConfigHandle>()
-            .get()
-            .hunt
-            .per_worker_biomass_capacity,
+        carry: &carry,
         max_workers,
         camp_kill: crate::hunt_by_need::camp_kill_hunt(&herd_row, herds, band_tile, &labor, grid),
         drives_known: crate::roaming_skills::world_faction_knows(
@@ -1043,7 +1042,7 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
     // **What the crew can carry off, per unit of haul** — the hunt's carry over the material's
     // weight, a cap on every row's cut ([`crate::extraction::CrewLift`]).
     let Some(carry) = crate::extraction::DepositCarry::of(
-        &labor,
+        &crate::carry::faction_carry(world, FactionId(ask.faction_id)),
         &world
             .resource::<crate::materials_config::MaterialsConfigHandle>()
             .get(),
@@ -1542,6 +1541,7 @@ fn work_party_forecast(
         &wear,
         &allocation.rows_excluding_source(&equipment, &target, &claims),
         &labor,
+        &crate::carry::faction_carry(world, FactionId(ask.faction_id)),
     );
     let source_pos = match &asked {
         Asked::Hunt(herd) => herd.position(),
@@ -1669,7 +1669,7 @@ fn work_party_forecast(
                 crate::fauna::project_realized_hunt(
                     herd,
                     &fauna,
-                    crate::fauna::kill_carry_rate(camp_kill, pricing.haul_carry),
+                    crate::fauna::kill_carry_rate(camp_kill, pricing.haul_rate),
                     &hunters,
                     output_multiplier,
                     take_hands,
@@ -1709,7 +1709,7 @@ fn work_party_forecast(
                 take_hands,
                 crate::extraction::CrewLift {
                     tools: deposit_gear_per_worker(working) * take_hands,
-                    carry: crate::work_party::material_pack(pricing.haul_carry, *weight)
+                    carry: crate::work_party::material_pack(pricing.haul_rate, *weight)
                         * take_hands,
                 },
                 ask.floor,
@@ -1806,7 +1806,8 @@ fn work_party_forecast(
                 &party,
                 herd,
                 &fauna,
-                pricing.haul_carry,
+                pricing.haul_rate,
+                pricing.pack,
                 &hunters,
                 output_multiplier,
                 ask.floor,
@@ -1855,7 +1856,8 @@ fn work_party_forecast(
             ground,
             &extraction,
             &ladder,
-            crate::work_party::material_pack(pricing.haul_carry, *weight),
+            crate::work_party::material_pack(pricing.pack, *weight),
+            crate::work_party::material_pack(pricing.haul_rate, *weight),
             deposit_gear_per_worker(working),
             ask.floor,
             keep_hands,
@@ -1978,10 +1980,13 @@ fn query_failure(reason: &str) -> QueryReply {
 /// **The walk is short in the case that matters and long only where it must be.** It stops at the
 /// first success, so a deniable herd costs a handful of projections; a herd nothing can deny costs
 /// the whole range, which is exactly the answer that has to be earned.
+#[allow(clippy::too_many_arguments)] // one parameter per config the forecast reads
 fn seeded_denial_party_for(
     herd: &Herd,
     fauna: &FaunaConfig,
     expedition: &ExpeditionConfig,
+    // The pack the asking band's people carries.
+    carry: &crate::carry::CarryConfig,
     // **The ASKING BAND's party**, at its own kit and its own wear — the whole difference between
     // this and the table it replaced, which quoted one default-kit party to every band on the map.
     party: &HuntingParty,
@@ -2000,6 +2005,7 @@ fn seeded_denial_party_for(
                 fauna,
                 per_worker_haul,
                 expedition,
+                carry,
                 party,
                 range_sigmas,
             )
@@ -3947,10 +3953,10 @@ mod tests {
             false,
         );
         let per_worker_haul = query_per_worker_haul(
-            &world,
             &equipment,
             &fully_armed(&equipment, &kit, &fresh),
             &fresh,
+            &crate::expedition_config::ExpeditionConfig::builtin().carry,
         );
         let range_sigmas = combat.forecast_range_sigmas;
 
@@ -3961,6 +3967,7 @@ mod tests {
                 &fauna,
                 per_worker_haul,
                 &expedition,
+                &expedition.carry,
                 &party,
                 range_sigmas,
             )
@@ -3972,6 +3979,7 @@ mod tests {
             &herd,
             &fauna,
             &expedition,
+            &expedition.carry,
             &party,
             per_worker_haul,
             range_sigmas,
@@ -4022,10 +4030,10 @@ mod tests {
             false,
         );
         let per_worker_haul = query_per_worker_haul(
-            &world,
             &equipment,
             &fully_armed(&equipment, &kit, &fresh),
             &fresh,
+            &crate::expedition_config::ExpeditionConfig::builtin().carry,
         );
 
         let seed_at = |max_party_workers: u32| {
@@ -4033,6 +4041,7 @@ mod tests {
                 &herd,
                 &fauna,
                 &expedition,
+                &expedition.carry,
                 &party,
                 per_worker_haul,
                 combat.forecast_range_sigmas,

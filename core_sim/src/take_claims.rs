@@ -69,6 +69,9 @@ pub struct ClaimSources<'a> {
     pub ladder: &'a LadderConfig,
     pub materials: &'a MaterialsConfig,
     pub combat: &'a CombatConfig,
+    /// **The band's faction's carrier table** ([`crate::carry::faction_carry`]) - the porter a bare
+    /// worker is and the carriers a held kit makes of a worker.
+    pub carry: &'a crate::carry::CarryConfig,
     /// The `person` roster row — what a hunter is before any gear.
     pub person: CombatStats,
     /// **Whether the band's people know `drives`** (#799) — the hunt arm resolves its party with it,
@@ -228,6 +231,7 @@ pub fn with_world_sources<R>(
         ladder: &ladder,
         materials: &materials,
         combat: &combat,
+        carry: &crate::carry::faction_carry(world, faction),
         person,
         drives_known: crate::roaming_skills::world_faction_knows(
             world,
@@ -301,11 +305,7 @@ pub fn useful_take_hands(
                 sources.fauna,
                 *floor,
                 hand.weighted_rate(|crew| {
-                    equipment.hunt_per_worker_biomass_capacity(
-                        sources.labor.hunt.per_worker_biomass_capacity,
-                        crew,
-                        band_kit,
-                    )
+                    equipment.hunt_per_worker_biomass_capacity(sources.carry, crew, band_kit)
                 }),
                 &crate::fauna::PartyResolution {
                     equipment,
@@ -335,7 +335,7 @@ pub fn useful_take_hands(
                 &ground,
                 sources.extraction,
                 sources.ladder,
-                crate::extraction::DepositCarry::of(sources.labor, sources.materials, material)
+                crate::extraction::DepositCarry::of(sources.carry, sources.materials, material)
                     .as_ref(),
                 *floor,
             )

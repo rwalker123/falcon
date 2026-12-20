@@ -4972,6 +4972,7 @@ fn handle_send_denial_raid(
                 &fauna,
                 per_worker_haul,
                 &cfg,
+                &core_sim::carry::faction_carry(&app.world, faction),
                 &party,
                 range_sigmas,
             )
@@ -11959,15 +11960,11 @@ mod tests {
         );
     }
 
-    /// **The shipped EQUIPPED haul rate** — off the sled's own tier. `labor_config`'s
-    /// `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since quality tiers landed.
+    /// **The shipped EQUIPPED haul rate** — off the sled's own carrier row. The porter row is the *bare-handed* baseline.
     fn equipped_haul_reference() -> f32 {
-        core_sim::EquipmentConfig::builtin().equipped_reference(
-            core_sim::EquipmentStat::HuntCarry,
-            core_sim::LaborConfig::builtin()
-                .hunt
-                .per_worker_biomass_capacity,
-        )
+        core_sim::ExpeditionConfig::builtin()
+            .carry
+            .equipped_reference_lift(&core_sim::EquipmentConfig::builtin())
     }
 
     /// The gather twin of [`equipped_haul_reference`] — the baskets' own tier.
@@ -23670,6 +23667,7 @@ mod tests {
             &app.world.resource::<FaunaConfigHandle>().get(),
             per_worker_haul,
             &app.world.resource::<ExpeditionConfigHandle>().get(),
+            &core_sim::carry::faction_carry(&app.world, FactionId(0)),
             &party,
             app.world
                 .resource::<CombatConfigHandle>()
@@ -24622,8 +24620,8 @@ mod tests {
     /// Working-age people the fixture band is stocked with, so a split leaves two real bands and
     /// there is a comfortable party to draw off either.
     const TRADE_FIXTURE_WORKERS: f32 = 20.0;
-    /// Workers the shipment party is sent with. At the shipped resolved carry of 7.0 per worker
-    /// (`core_sim::per_worker_carry`) this is a 14-unit pack — big enough to hold
+    /// Workers the shipment party is sent with. At the shipped resolved carry of 12.0 per worker
+    /// (`core_sim::per_worker_carry`) this is a 24-unit pack — big enough to hold
     /// `TRADE_CARGO_FOOD` and small enough that `OVER_CAP_FOOD` genuinely does not fit.
     const TRADE_PARTY: u32 = 2;
     /// Workers the fixture hands the second band. Over `min_founding_workers` on any seed.
@@ -25749,7 +25747,7 @@ mod tests {
     /// **A SHIPMENT'S MASS IS `food + 0.5 × fodder + 1.0 × materials`, and the refusal reports it.**
     ///
     /// The three accounts are priced apart — food is the numéraire at `1.0`, hay is the shipped
-    /// `carry.fodder_carry_weight`, a material is `carry.material_carry_weight` — so a manifest that
+    /// `carry.fodder_carry_weight`, a material is its `materials.json` `weight` — so a manifest that
     /// fits by food alone can still be over the pack once the bales and hides are weighed. Pinned
     /// against the config's own levers rather than the literals, because they are playtest dials.
     ///
@@ -25767,7 +25765,8 @@ mod tests {
                 core_sim::carry_capacity(TRADE_PARTY, &cfg.carry).to_f32(),
                 1.0_f32,
                 cfg.carry.fodder_carry_weight,
-                cfg.carry.material_carry_weight,
+                core_sim::carry::material_weight(&core_sim::MaterialsConfig::builtin(), "bone")
+                    .to_f32(),
             )
         };
         // The levers have to differ, or "weighed at its own lever" is unfalsifiable.
@@ -32640,12 +32639,12 @@ mod long_move_tests {
     /// A larder well inside the band's packs, so the goods half is what sheds.
     const MODEST_LARDER: u32 = 30;
     /// Spears stocked fresh and worn — together far more than a band can carry beside its food.
-    const FRESH_SPEARS: u32 = 80;
-    const WORN_SPEARS: u32 = 80;
+    const FRESH_SPEARS: u32 = 140;
+    const WORN_SPEARS: u32 = 140;
     /// A mid-life wear on the worn batch, on the config's 0–100 scale.
     const WORN_CONDITION: f32 = 60.0;
     /// Hide banked beside the spears, so the material half sheds too.
-    const BANKED_HIDE: u32 = 40;
+    const BANKED_HIDE: u32 = 70;
     /// How far past the ferry reach a long move is sent.
     const LONG_MOVE_EXTRA_TILES: u32 = 2;
     /// Food values cross the wire as `f32`; this is the slack on a comparison of two of them.
@@ -32815,9 +32814,13 @@ mod long_move_tests {
             .expect("the band is alive");
         (
             core_sim::carry::band_carry_capacity(&cohort, &carry).to_f32(),
-            core_sim::carry::held_load(&cohort.stores, equipment.as_ref())
-                .load(&carry)
-                .to_f32(),
+            core_sim::carry::held_load(
+                &cohort.stores,
+                equipment.as_ref(),
+                &core_sim::MaterialsConfig::builtin(),
+            )
+            .load(&carry)
+            .to_f32(),
         )
     }
 

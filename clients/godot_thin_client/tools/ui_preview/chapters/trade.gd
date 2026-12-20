@@ -55,13 +55,18 @@ const PARKED_ENTITY := 983
 const TRADE_PARTY_ENTITY := 7181
 
 ## **THE TWO SHIPMENT-MASS TERMS, AS THE SIM PUBLISHES THEM.** The cap is `party × per_worker_carry`
-## and a material unit costs `material_carry_weight` of pack space, so a 4-worker party carries 40 and
-## one hide costs 2. The carry is the sim's RESOLVED per-worker number rather than a config lever
+## and a material unit costs ITS OWN catalogue `carry_weight` of pack space (`materials.json`, #1074), so
+## a 4-worker party carries 40 and one hide costs 1, one bone 1.5, one wood 2.4. The carry is the sim's RESOLVED per-worker number rather than a config lever
 ## (issue #626) — a fixture states it for the same reason the sheet multiplies it and asks nothing else
 ## about it. Stated here rather than borrowed from the hunt lever, which is a DIFFERENT pack: a
 ## fixture that reused it would render a cap `send_trade_expedition` refuses.
 const TRADE_PER_WORKER_CARRY := 10.0
-const TRADE_MATERIAL_CARRY_WEIGHT := 2.0
+## The shipped per-material weights this chapter's fixtures publish as the catalogue's `carry_weight`.
+const HIDE_CARRY_WEIGHT := 1.0
+const BONE_CARRY_WEIGHT := 1.5
+const FIBRE_CARRY_WEIGHT := 0.4
+const WOOD_CARRY_WEIGHT := 2.4
+const STONE_CARRY_WEIGHT := 3.0
 
 ## **THE THIRD MASS LEVER** (issue #590) - what one unit of HAY costs in pack space. Deliberately not
 ## 1.0 and not the material weight either: a bale priced at either would make the three-term mass
@@ -135,7 +140,7 @@ const TYPED_UNPARSEABLE := "eleventy"
 ## so only the pile can be what clamps it.
 const TYPED_OVER_HELD := 9.0
 
-## …and one above the PACK's remaining room for the fair-hide pile while that pile (14.2) still has
+## …and one above the PACK's remaining room for the fair-hide pile while that pile (24.2) still has
 ## plenty in it, so only the pack can be what clamps that one. **The two cases are deliberately
 ## opposite** — a single wrong clamp cannot satisfy both.
 const TYPED_OVER_CAP := 100.0
@@ -242,7 +247,7 @@ func run(harness) -> void:
 	# + material_carry_weight × Σ materials — against party × the pack lever, composed here from the
 	# fixture's side so the two arrive at one number from opposite ends. THIS manifest carries no
 	# hay yet, so its middle term is zero; the `trade_cargo_hay` state below is what prices one.
-	var expected_mass := LOADED_FOOD + TRADE_MATERIAL_CARRY_WEIGHT * LOADED_HIDE
+	var expected_mass := LOADED_FOOD + HIDE_CARRY_WEIGHT * LOADED_HIDE
 	var expected_cap := float(TRADE_PARTY_WORKERS) * TRADE_PER_WORKER_CARRY
 	var meter := Q.find_meta_node(_parties_zone(), BandPanelController.TRADE_MASS_METER_META)
 	h._assert_hud("the mass meter exists", meter is Label)
@@ -490,7 +495,7 @@ func run(harness) -> void:
 	# weighs `food + fodder_weight × hay + material_weight × Σ materials` and refuses what will not
 	# fit, so a meter short of a term clears a load the server then rejects.
 	var hay_mass := LOADED_FOOD + TRADE_FODDER_CARRY_WEIGHT * LOADED_FODDER \
-		+ TRADE_MATERIAL_CARRY_WEIGHT * LOADED_HIDE
+		+ HIDE_CARRY_WEIGHT * LOADED_HIDE
 	var hay_meter := Q.find_meta_node(_parties_zone(), BandPanelController.TRADE_MASS_METER_META)
 	h._assert_hud("the mass meter prices the hay into the pack",
 		hay_meter is Label
@@ -700,7 +705,7 @@ func run(harness) -> void:
 	# on this row still passed.
 	var expected_party_mass := PARTY_CARGO_FOOD \
 		+ TRADE_FODDER_CARRY_WEIGHT * PARTY_CARGO_FODDER \
-		+ TRADE_MATERIAL_CARRY_WEIGHT * (PARTY_CARGO_HIDE + PARTY_CARGO_BONE)
+		+ HIDE_CARRY_WEIGHT * PARTY_CARGO_HIDE + BONE_CARRY_WEIGHT * PARTY_CARGO_BONE
 	h._assert_hud("the shipment is weighed as a whole pack, against the pack's own cap",
 		cargo_row.contains("%s / %s" % [
 			HudCraftingVocab.BATCH_AMOUNT_FORMAT % expected_party_mass,
@@ -747,7 +752,7 @@ func _run_typed_cargo_states() -> void:
 	_type_cargo(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, _typed(TYPED_FOOD))
 	await h._settle()
 	await h._save("trade_cargo_typed")
-	var typed_mass := _fixture_mass(TYPED_FOOD, LOADED_FODDER, LOADED_HIDE)
+	var typed_mass := _fixture_mass(TYPED_FOOD, LOADED_FODDER, _hide_load(LOADED_HIDE))
 	h._assert_hud("a typed amount inside both caps is taken as given",
 		_cargo_field_text(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL) == _typed(TYPED_FOOD))
 	h._assert_hud("…and the mass meter re-prices the manifest around it",
@@ -784,8 +789,8 @@ func _run_typed_cargo_states() -> void:
 
 	# **STATE — CLAMPED BY WHAT THE BAND HOLDS.** 9 of a 3.1 pile, with 10.4 units of pack headroom
 	# still under it: only the PILE can be what stops this.
-	var bone_headroom := _fixture_headroom(TRADE_MATERIAL_CARRY_WEIGHT,
-		_fixture_mass(TYPED_FOOD, LOADED_FODDER, LOADED_HIDE))
+	var bone_headroom := _fixture_headroom(BONE_CARRY_WEIGHT,
+		_fixture_mass(TYPED_FOOD, LOADED_FODDER, _hide_load(LOADED_HIDE)))
 	_type_cargo(BONE_ROW, _typed(TYPED_OVER_HELD))
 	await h._settle()
 	await h._save("trade_cargo_typed_held")
@@ -800,17 +805,17 @@ func _run_typed_cargo_states() -> void:
 	h._assert_hud("…and All on a row holding all the band has is disabled, saying that is why",
 		_cargo_max_is_disabled_with(BONE_ROW, HudComposeVocab.TRADE_CARGO_ALL_LOADED_REASON))
 	var held_clamped_mass := _fixture_mass(TYPED_FOOD, LOADED_FODDER,
-		LOADED_HIDE + SHIPPER_BONE_HELD)
+		_hide_load(LOADED_HIDE) + BONE_CARRY_WEIGHT * SHIPPER_BONE_HELD)
 	h._assert_hud("…and the meter prices the clamped row, not the typed one",
 		_meter_text().contains(HudCraftingVocab.BATCH_AMOUNT_FORMAT % held_clamped_mass))
 
-	# **STATE — CLAMPED BY THE PACK, ON A CEILING THE TENTH DOES NOT DIVIDE.** 100 of a 14.2 pile with
+	# **STATE — CLAMPED BY THE PACK, ON A CEILING THE TENTH DOES NOT DIVIDE.** 100 of a 24.2 pile with
 	# only 7.35 units' worth of pack space left: the caps are the other way round from the state above,
 	# so only the PACK can stop this one — **and 7.35 is what makes floor-versus-round visible.** A
 	# client that rounded would load 7.4, which is over the cap by a tenth of a unit of hide: the
 	# server refuses it and the player never touched anything but this field.
-	var hide_headroom := _fixture_headroom(TRADE_MATERIAL_CARRY_WEIGHT, held_clamped_mass)
-	var hide_room := _fixture_row_max(SHIPPER_FAIR_HIDE_HELD, TRADE_MATERIAL_CARRY_WEIGHT,
+	var hide_headroom := _fixture_headroom(HIDE_CARRY_WEIGHT, held_clamped_mass)
+	var hide_room := _fixture_row_max(SHIPPER_FAIR_HIDE_HELD, HIDE_CARRY_WEIGHT,
 		held_clamped_mass)
 	_type_cargo(FAIR_HIDE_ROW, _typed(TYPED_OVER_CAP))
 	await h._settle()
@@ -825,7 +830,7 @@ func _run_typed_cargo_states() -> void:
 		_cargo_control_reason(FAIR_HIDE_ROW, HudWidgets.CARGO_CONTROL_PLUS)
 			== HudComposeVocab.TRADE_PACK_FULL_REASON)
 	var cap_clamped_mass := _fixture_mass(TYPED_FOOD, LOADED_FODDER,
-		LOADED_HIDE + SHIPPER_BONE_HELD + hide_room)
+		_hide_load(LOADED_HIDE + hide_room) + BONE_CARRY_WEIGHT * SHIPPER_BONE_HELD)
 	h._assert_hud("…and the meter prices the clamped row against the pack it nearly fills",
 		_meter_text().contains(HudCraftingVocab.BATCH_AMOUNT_FORMAT % cap_clamped_mass))
 
@@ -839,7 +844,7 @@ func _run_typed_cargo_states() -> void:
 	# measured over the OTHER rows — the whole point of the state below, and a mistake this harness
 	# made first, which is what makes the absent-value assertion worth having.
 	var others_mass := _fixture_mass(0.0, TYPED_ZERO,
-		LOADED_HIDE + SHIPPER_BONE_HELD + hide_room)
+		_hide_load(LOADED_HIDE + hide_room) + BONE_CARRY_WEIGHT * SHIPPER_BONE_HELD)
 	var food_room := _fixture_row_max(SHIPPER_PROVISIONS,
 		HudComposeVocab.COMPOSE_CARGO_FOOD_CARRY_WEIGHT, others_mass)
 	_press_cargo_max(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
@@ -909,7 +914,8 @@ func _run_typed_cargo_states() -> void:
 	# live here and a press carries the manifest over the cap the meter above just cleared.
 	var pack_room := _fixture_row_max(SHIPPER_PROVISIONS,
 		HudComposeVocab.COMPOSE_CARGO_FOOD_CARRY_WEIGHT,
-		_fixture_mass(0.0, TYPED_ZERO, LOADED_HIDE + SHIPPER_BONE_HELD))
+		_fixture_mass(0.0, TYPED_ZERO,
+			_hide_load(LOADED_HIDE) + BONE_CARRY_WEIGHT * SHIPPER_BONE_HELD))
 	var overshoot := HudComposeVocab.COMPOSE_CARGO_STEP * STEP_PARTIAL_FRACTION
 	_type_cargo(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, _typed(pack_room - overshoot))
 	await h._settle()
@@ -1027,8 +1033,21 @@ func _trade_cargo_cap() -> float:
 ## The sim's mass expression over this chapter's own levers, composed from the fixture's side so the
 ## sheet's meter and this chapter meet at one number from opposite ends. Materials arrive as ONE
 ## pack-space total and are never a readout — the `Carrying:` rule, one screen over.
-func _fixture_mass(food: float, fodder: float, materials: float) -> float:
-	return food + fodder * TRADE_FODDER_CARRY_WEIGHT + materials * TRADE_MATERIAL_CARRY_WEIGHT
+func _fixture_mass(food: float, fodder: float, material_load: float) -> float:
+	return food + fodder * TRADE_FODDER_CARRY_WEIGHT + material_load
+
+## The pack space of `amount` hide — the one material most states load.
+func _hide_load(amount: float) -> float:
+	return amount * HIDE_CARRY_WEIGHT
+
+## The catalogue every fixture band here is weighed against, at the shipped `materials.json` weights.
+func _publish_catalogue() -> void:
+	MaterialCarry.set_catalogue([
+		{"id": "hide", "carry_weight": HIDE_CARRY_WEIGHT},
+		{"id": "bone", "carry_weight": BONE_CARRY_WEIGHT},
+		{"id": "fibre", "carry_weight": FIBRE_CARRY_WEIGHT},
+		{"id": "wood", "carry_weight": WOOD_CARRY_WEIGHT},
+		{"id": "stone", "carry_weight": STONE_CARRY_WEIGHT}])
 
 ## How much of one row the PACK alone would still take — the second cap on its own, and therefore
 ## the answer a client that implemented only that one gives. **RAW, on neither grid**: each caller
@@ -1476,7 +1495,7 @@ func _good_names() -> Array[String]:
 				names.append(((child as VBoxContainer).get_child(0) as Label).text)
 	return names
 
-## A good's second line (`20.2 held · 2 grades · weighs 2.0 each`).
+## A good's second line (`30.2 held · 2 grades`, plus `weighs 1.5 each` off the unit).
 func _good_subline(good_needle: String) -> String:
 	for line in _good_lines(_parties_zone(), []):
 		if not _line_names(line, good_needle):
@@ -1511,9 +1530,13 @@ func _assert_opening_sheet() -> void:
 			% _good_subline(HIDE_GOOD),
 		_good_subline(HIDE_GOOD) == HudComposeVocab.TRADE_CARGO_SUB_SEPARATOR.join(PackedStringArray([
 			HudComposeVocab.TRADE_CARGO_HELD_FORMAT % (HudCraftingVocab.BATCH_AMOUNT_FORMAT % hide_held),
-			HudComposeVocab.TRADE_CARGO_GRADES_FORMAT % 2,
-			HudComposeVocab.TRADE_CARGO_WEIGHT_FORMAT
-				% (HudCraftingVocab.BATCH_AMOUNT_FORMAT % TRADE_MATERIAL_CARRY_WEIGHT)])))
+			HudComposeVocab.TRADE_CARGO_GRADES_FORMAT % 2])))
+	h._assert_hud("…a weight of exactly 1 is not stated, hide being one unit of pack per unit (%s)"
+			% _good_subline(HIDE_GOOD),
+		not _good_subline(HIDE_GOOD).contains("weighs"))
+	h._assert_hud("…and the bone, at its own 1.5, states it (%s)" % _good_subline("Bone"),
+		_good_subline("Bone").contains(HudComposeVocab.TRADE_CARGO_WEIGHT_FORMAT
+			% (HudCraftingVocab.BATCH_AMOUNT_FORMAT % BONE_CARRY_WEIGHT)))
 	h._assert_hud("…the food states no weight, one unit being one unit of pack (%s)"
 			% _good_subline(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL),
 		_good_subline(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL) == HudComposeVocab.TRADE_CARGO_HELD_FORMAT
@@ -1891,9 +1914,8 @@ const PROTOTYPE_BAND_TILE := Vector2i(40, 20)
 const PROTOTYPE_DEST_TILE := Vector2i(42, 18)
 ## What the To row must say of that tile from that band — the prototype's `3 tiles NE`.
 const PROTOTYPE_DEST_WHERE := "3 tiles NE"
-## The shipped `carry.per_worker_carry`, 7.0 — the pack one porter carries.
+## The shipped porter row `carry.carriers[porter].lift_per_worker`, 7.0 — the pack one porter carries.
 const PROTOTYPE_PER_PORTER := 7.0
-const PROTOTYPE_MATERIAL_WEIGHT := 1.0
 const PROTOTYPE_IDLE := 2
 
 func _prototype_band() -> Dictionary:
@@ -1911,7 +1933,7 @@ func _prototype_band() -> Dictionary:
 	band["working_age"] = PROTOTYPE_IDLE
 	band["labor_assignments"] = []
 	band["carry_per_worker"] = PROTOTYPE_PER_PORTER
-	band["carry_material_weight"] = PROTOTYPE_MATERIAL_WEIGHT
+	_publish_catalogue()
 	band["carry_fodder_weight"] = TRADE_FODDER_CARRY_WEIGHT
 	band["material_batches"] = [
 		_batch("bone", 2.9, [["dense", 0.9, "excellent"]]),
@@ -1947,7 +1969,7 @@ func _shipper_band() -> Dictionary:
 	band["labor_assignments"] = []
 	band["band_move_tiles_per_turn"] = BAND_MOVE_TILES_PER_TURN
 	band["carry_per_worker"] = TRADE_PER_WORKER_CARRY
-	band["carry_material_weight"] = TRADE_MATERIAL_CARRY_WEIGHT
+	_publish_catalogue()
 	band["carry_fodder_weight"] = TRADE_FODDER_CARRY_WEIGHT
 	band["material_batches"] = _shipper_batches()
 	return band
@@ -1986,7 +2008,7 @@ const SHIPPER_BONE_HELD := 3.1
 
 ## …and the FAIR-hide pile, which is the case the other way round: large enough that the PACK is what
 ## clamps a large typed amount into it, on a ceiling that is not a whole tenth.
-const SHIPPER_FAIR_HIDE_HELD := 14.2
+const SHIPPER_FAIR_HIDE_HELD := 24.2
 
 ## …the EXCELLENT-hide pile, the best grade the reference manifest's hide is loaded from.
 const SHIPPER_EXCELLENT_HIDE_HELD := 6.0
@@ -2050,11 +2072,9 @@ func _trade_party() -> Dictionary:
 			{"material_id": "bone", "amount": PARTY_CARGO_BONE},
 		],
 		"expedition_carry_cap": PARTY_CARGO_CAP,
-		# **BOTH CARRY-WEIGHT LEVERS RIDE EVERY COHORT**, party included (the native decoder echoes
-		# them onto each one), and the `Carrying:` row needs both: what the cap is checked against is
-		# `food + fodder_weight × hay + material_weight × Σ materials`, so a fixture missing either
-		# would price this pack under what the sim weighs it at.
-		"carry_material_weight": TRADE_MATERIAL_CARRY_WEIGHT,
+		# **THE HAY LEVER RIDES EVERY COHORT**, party included, and the `Carrying:` row needs it plus the
+		# catalogue's material weights: what the cap is checked against is
+		# `food + fodder_weight × hay + Σ (material × its carry_weight)`.
 		"carry_fodder_weight": TRADE_FODDER_CARRY_WEIGHT,
 		"tile_info": {
 			"x": 67, "y": 20,

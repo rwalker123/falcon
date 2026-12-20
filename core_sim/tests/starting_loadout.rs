@@ -100,6 +100,20 @@ fn grant(app: &App, band: BandId) -> Scalar {
 }
 
 /// The live carry tuning an order is weighed with.
+/// The shipped materials table — the one weight table every load is priced through.
+fn materials_cfg() -> std::sync::Arc<core_sim::MaterialsConfig> {
+    core_sim::MaterialsConfig::builtin()
+}
+
+/// The shipped table with every material at one load a unit, for cases written in unit counts.
+fn unit_materials() -> core_sim::MaterialsConfig {
+    let mut config = (*materials_cfg()).clone();
+    for def in config.materials.values_mut() {
+        def.weight = 1.0;
+    }
+    config
+}
+
 fn carry_cfg(app: &App) -> CarryConfig {
     app.world
         .resource::<core_sim::ExpeditionConfigHandle>()
@@ -303,13 +317,13 @@ fn allocated_materials_land_at_their_units_and_the_opening_reading() {
         PLAYER,
         band_id,
         &[],
-        &materials(&[(BONE, 3), (HIDE, 8), (WOOD, 19)]),
+        &materials(&[(BONE, 3), (HIDE, 8), (WOOD, 8)]),
     )
-    .expect("thirty units is exactly the shipped profile's budget");
+    .expect("nineteen units weigh about 32 against the opening window's carry");
 
     assert_eq!(held(&app, band, BONE), 3.0);
     assert_eq!(held(&app, band, HIDE), 8.0);
-    assert_eq!(held(&app, band, WOOD), 19.0);
+    assert_eq!(held(&app, band, WOOD), 8.0);
 
     let materials_table = app.world.resource::<MaterialsConfigHandle>().get();
     let cohort = app
@@ -573,23 +587,34 @@ fn a_loadout_over_the_carry_is_refused_on_the_whole_order() {
     let budget = goods_allowance(&app, band, band_id);
     let per_kit = order_load(
         &carry_cfg(&app),
+        &materials_cfg(),
         &[(SPEARS.to_string(), 1), (SLED.to_string(), 1)]
             .into_iter()
             .collect(),
-        0,
+        &Default::default(),
     );
     let kits_that_fit = (budget.raw() / per_kit.raw()) as u32;
     let kit_load = order_load(
         &carry_cfg(&app),
+        &materials_cfg(),
         &[
             (SPEARS.to_string(), kits_that_fit),
             (SLED.to_string(), kits_that_fit),
         ]
         .into_iter()
         .collect(),
-        0,
+        &Default::default(),
     );
-    let material_unit = order_load(&carry_cfg(&app), &Default::default(), 1);
+    let one_bone = materials(&[(BONE, 1)]);
+    let material_unit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &Default::default(),
+        &one_bone
+            .iter()
+            .map(|row| (row.material_id.clone(), row.units))
+            .collect(),
+    );
     let units_that_fit = ((budget - kit_load).raw() / material_unit.raw()) as u32;
     // The kits alone fit, and the material alone fits; together they are one unit over.
     let order = (
@@ -602,13 +627,16 @@ fn a_loadout_over_the_carry_is_refused_on_the_whole_order() {
         LoadoutRejection::OverCarry {
             load: order_load(
                 &carry_cfg(&app),
+                &materials_cfg(),
                 &[
                     (SPEARS.to_string(), kits_that_fit),
                     (SLED.to_string(), kits_that_fit),
                 ]
                 .into_iter()
                 .collect(),
-                units_that_fit + 1,
+                &[(BONE.to_string(), units_that_fit + 1)]
+                    .into_iter()
+                    .collect(),
             ),
             capacity: budget,
         },
@@ -701,14 +729,10 @@ fn the_opening_loadout_reaches_the_client() {
         budget.to_f32(),
         "the published cap is the one the server refuses on"
     );
-    // **And the two weights an order is measured in**, so a client weighs an order the server's way.
+    // **And the item weight an order is measured in (a material's weight rides its catalog row)**, so a client weighs an order the server's way.
     assert_eq!(
         published.itemCarryWeight(),
         carry_cfg(&app).item_carry_weight
-    );
-    assert_eq!(
-        published.materialCarryWeight(),
-        carry_cfg(&app).material_carry_weight
     );
     assert_eq!(
         cohort_window.parentBandId(),
@@ -935,7 +959,6 @@ fn an_over_allocating_pre_fill_cuts_materials_before_tools() {
     let equipment = app.world.resource::<EquipmentConfigHandle>().get();
     let mut carry_cfg = carry_cfg(&app);
     carry_cfg.item_carry_weight = 1.0;
-    carry_cfg.material_carry_weight = 1.0;
     let declared_kits: std::collections::BTreeMap<String, u32> =
         [(BIG_GAME, 6u32), (TRAPPING, 3), (GATHERING, 2)]
             .into_iter()
@@ -952,6 +975,7 @@ fn an_over_allocating_pre_fill_cuts_materials_before_tools() {
         Scalar::from_u32(24),
         &equipment,
         &carry_cfg,
+        &unit_materials(),
     );
     assert!(!fitted.clamped);
     assert_eq!(
@@ -972,6 +996,7 @@ fn an_over_allocating_pre_fill_cuts_materials_before_tools() {
         Scalar::from_u32(22),
         &equipment,
         &carry_cfg,
+        &unit_materials(),
     );
     assert!(fitted.clamped, "the fit must report that it bound");
     assert_eq!(
@@ -995,6 +1020,7 @@ fn an_over_allocating_pre_fill_cuts_materials_before_tools() {
         Scalar::from_u32(12),
         &equipment,
         &carry_cfg,
+        &unit_materials(),
     );
     assert!(fitted.clamped, "the fit must report that it bound");
     assert_eq!(
@@ -1018,6 +1044,7 @@ fn an_over_allocating_pre_fill_cuts_materials_before_tools() {
         Scalar::zero(),
         &equipment,
         &carry_cfg,
+        &unit_materials(),
     );
     assert!(fitted.clamped);
     assert!(fitted.kits.is_empty() && fitted.materials.is_empty());

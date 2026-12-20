@@ -128,11 +128,10 @@ var _panel: StartingLoadoutPanel = null
 ## materials, in the profile's own order) and the craftable ids (the third column's filter).
 var _pickable: Array = []
 var _craftable_recipe_ids: Array = []
-## ⛔ **THE TWO WEIGHTS AN ORDER IS MEASURED IN** — `item_carry_weight` / `material_carry_weight`, one
-## per world. `_order_load` is the ONE place they are applied, so the meter, every `can_add` and every
+## ⛔ **THE WEIGHTS AN ORDER IS MEASURED IN** — `item_carry_weight` (one per world) and each
+## material's own catalogue `carry_weight` (`MaterialCarry`). `_order_load` is the ONE place they are applied, so the meter, every `can_add` and every
 ## clamp weigh an order exactly the way the server's `OverCarry` refusal does.
 var _item_carry_weight: float = 0.0
-var _material_carry_weight: float = 0.0
 
 # --- The catalogues the picker JOINS onto, both already published for other consumers ---
 ## The parsed `equipment_config_json` — the kit roster's one home.
@@ -281,7 +280,6 @@ func set_campaign_loadout(state: Variant) -> void:
 	_pickable = campaign.get(HudLoadoutVocab.PICKABLE_MATERIALS_KEY, [])
 	_craftable_recipe_ids = campaign.get(HudLoadoutVocab.CRAFTABLE_RECIPE_IDS_KEY, [])
 	_item_carry_weight = float(campaign.get(HudLoadoutVocab.ITEM_CARRY_WEIGHT_KEY, 0.0))
-	_material_carry_weight = float(campaign.get(HudLoadoutVocab.MATERIAL_CARRY_WEIGHT_KEY, 0.0))
 	if is_expanded():
 		render()
 
@@ -709,7 +707,6 @@ func reset_world_state() -> void:
 	_pickable = []
 	_craftable_recipe_ids = []
 	_item_carry_weight = 0.0
-	_material_carry_weight = 0.0
 	close()
 	_push_attention()
 
@@ -932,10 +929,10 @@ func _material_rows(band: Dictionary) -> Array:
 			"units": units,
 			# This row's share of the carry bar, and what one more unit costs — said only where that
 			# is not obvious (`""` at the meter's own unit).
-			"load": float(units) * _material_carry_weight,
-			"carry_text": "" if _carry_cost_is_obvious(_material_carry_weight) \
+			"load": float(units) * MaterialCarry.weight_of(material_id),
+			"carry_text": "" if _carry_cost_is_obvious(MaterialCarry.weight_of(material_id)) \
 				else HudLoadoutVocab.MATERIAL_CARRY_COST_FORMAT \
-					% HudLoadoutVocab.whole_cost(_material_carry_weight),
+					% HudLoadoutVocab.weight_text(MaterialCarry.weight_of(material_id)),
 			"can_add": _material_ceiling(band, material_id) > units,
 		})
 	return rows
@@ -1056,12 +1053,7 @@ func _kit_load(band: Dictionary, skip_kit: String = "") -> float:
 	return float(items) * _item_carry_weight
 
 func _material_load(band: Dictionary, skip_material: String = "") -> float:
-	var units := 0
-	var picks: Dictionary = band.get(BAND_MATERIAL_PICKS, {})
-	for material_variant in picks.keys():
-		if String(material_variant) != skip_material:
-			units += int(picks[material_variant])
-	return float(units) * _material_carry_weight
+	return MaterialCarry.load_of(band.get(BAND_MATERIAL_PICKS, {}), skip_material)
 
 ## What ONE more of a kit weighs: the items it expands to × the item weight. `big_game` (spears +
 ## sled) weighs 2 at the shipped weight of 1.
@@ -1153,7 +1145,8 @@ func _kit_ceiling(band: Dictionary, kit_id: String) -> int:
 ## order, and on a take also what the home band can supply — which already includes the units this
 ## take is standing on.
 func _material_ceiling(band: Dictionary, material_id: String) -> int:
-	var ceiling := _carry_fits(band, _order_load(band, "", material_id), _material_carry_weight)
+	var ceiling := _carry_fits(band, _order_load(band, "", material_id),
+		MaterialCarry.weight_of(material_id))
 	if _parent_of(band) != HudLoadoutVocab.GRANT_PARENT_BAND_ID:
 		ceiling = mini(ceiling,
 			int(band.get(BAND_MATERIAL_SUPPLY, {}).get(material_id, 0)))
@@ -1309,9 +1302,9 @@ func _free_room(band: Dictionary) -> float:
 ## room, and the tolerance is the floor.
 func _cheapest_unit_load() -> float:
 	var cheapest := INF
-	for weight in [_item_carry_weight, _material_carry_weight]:
-		if float(weight) > 0.0:
-			cheapest = minf(cheapest, float(weight))
+	if _item_carry_weight > 0.0:
+		cheapest = _item_carry_weight
+	cheapest = minf(cheapest, MaterialCarry.lightest_positive())
 	return HudLoadoutVocab.CARRY_EPSILON if is_inf(cheapest) else cheapest
 
 ## A take has an order standing once it names anything at all.

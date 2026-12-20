@@ -51,6 +51,8 @@ Needs you and Building now can each be folded away.
 
 Everything a band moves is limited by its carry: the number of workers times what each can carry. If a band moves farther than it can carry its goods, what it cannot carry is left behind.
 
+Carry works the same for everyone who moves goods: a band moving or splitting, a trade party, a raiding party and a work party walking food home. Materials weigh different amounts: stone is heaviest, then wood, while fibre and tea are light. A people that learns the travois loads more onto its sleds and baskets.
+
 ## Following the herds
 
 When you assign hunters to a herd that migrates, you can tick **Move camp with the herd**. The camp then travels with the herd and hunts when it needs meat. The **Mobility** score on the Faction page tracks how well your people have learned this roaming life.

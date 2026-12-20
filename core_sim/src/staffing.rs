@@ -1436,7 +1436,7 @@ impl<'a> HuntHands<'a> {
                 hunt_injury_damage_per_animal: sources.combat.hunt_injury_damage_per_animal,
                 range_sigmas: sources.combat.forecast_range_sigmas,
                 floor,
-                baseline_haul_rate: sources.labor.hunt.per_worker_biomass_capacity,
+                carry: sources.carry,
                 drives_known: sources.drives_known,
                 max_workers: self.workers,
                 keeping: None,
@@ -2835,7 +2835,7 @@ fn extract_input<'a>(
     let room =
         crate::extraction::deposit_reachable(working.stock, capacity, ground_rate, &payoff, floor);
     let held = working.standing().held;
-    let carry = crate::extraction::DepositCarry::of(sources.labor, sources.materials, material);
+    let carry = crate::extraction::DepositCarry::of(sources.carry, sources.materials, material);
     let items = input.kit_items.clone();
     let coverage = coverage_with(equipment, kit.clone(), band_kit, items, crew);
     input.bare_can_work = payoff.yield_per_worker_turn > 0.0;
@@ -3636,6 +3636,7 @@ pub(crate) fn with_dig_site_inputs<R>(
         .cloned()
         .unwrap_or_else(|| BandEquipment::start_stocked_for(&equipment, available as f32));
     let registry = world.get_resource::<crate::resources::TileRegistry>()?;
+    let carry = crate::carry::faction_carry(world, faction);
     Some(crate::take_claims::with_world_sources(
         world,
         faction,
@@ -3674,6 +3675,7 @@ pub(crate) fn with_dig_site_inputs<R>(
                 camp: camp.as_ref(),
                 walk_to: &walk_to,
                 hands: available,
+                carry: &carry,
                 fence_tiles,
             };
             read(&inputs)

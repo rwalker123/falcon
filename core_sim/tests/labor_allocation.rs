@@ -5,18 +5,24 @@
 /// `labor_config`'s `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since quality
 /// tiers landed, so a fixture that wants "an ordinary band" asks the item table.
 fn equipped_haul_rate() -> f32 {
-    core_sim::EquipmentConfig::builtin().equipped_reference(
-        core_sim::EquipmentStat::HuntCarry,
-        core_sim::LaborConfig::builtin()
-            .hunt
-            .per_worker_biomass_capacity,
-    )
+    core_sim::ExpeditionConfig::builtin()
+        .carry
+        .equipped_reference_lift(&core_sim::EquipmentConfig::builtin())
 }
 
 /// **A per-worker haul so small a whole crew cannot out-take a herd's regrowth** — the fixture value
 /// for "the worker cap binds below the ecology", named because it has to be installed in *two*
 /// places at once (the baseline and the sled's tier) and a bare literal in each is how they drift.
 const TINY_PER_WORKER_HAUL: f32 = 0.05;
+
+/// The shipped carrier table with the porter's lift set to `rate`. The sled's lift is its own
+/// `hunt_carry`, retuned by [`equipment_with_hunt_carry`]; both move together so a fixture cannot
+/// lower one and silently hunt at the other.
+fn expedition_with_hunt_carry(rate: f32) -> core_sim::ExpeditionConfigHandle {
+    let mut config = (*core_sim::ExpeditionConfig::builtin()).clone();
+    config.carry.set_porter_lift(rate);
+    core_sim::ExpeditionConfigHandle::new(Arc::new(config))
+}
 
 /// The shipped item table with the sled's tier re-tuned to `rate`. Round-tripped through JSON
 /// because `EquipmentConfig` is `Serialize` + `Deserialize`, so this cannot fall out of step with
@@ -98,6 +104,8 @@ fn spawn_world() -> App {
         .hold_wariness_at_zero();
     app.world
         .insert_resource(core_sim::LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::ExpeditionConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
@@ -445,20 +453,17 @@ fn sustain_hunt_below_regrowth_lets_herd_grow() {
     let mut app = spawn_world();
     // Tiny per-worker biomass cap so `worker_cap < net regrowth` at any sane worker count.
     //
-    // **Both homes of the haul rate have to move, not just `labor_config`'s.** Since quality tiers
-    // landed, `hunt.per_worker_biomass_capacity` is only the *bare-handed* baseline: a band that
-    // owns a sled hauls at the sled tier's own `hunt_carry`, so lowering the config key alone would
-    // leave this fixture hunting at the shipped 40 and the test asserting nothing.
+    // **Both homes of the lift have to move**: a band that owns a sled hauls at the sled tier's own `hunt_carry`
+    // and a bare one at the porter's, so lowering one alone would leave this fixture hunting at the
+    // other and the test asserting nothing.
     app.world
-        .insert_resource(LaborConfigHandle::new(tuned_labor_config(|config| {
-            config.hunt.per_worker_biomass_capacity = TINY_PER_WORKER_HAUL;
-        })));
-    app.world
-        .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+        .insert_resource(expedition_with_hunt_carry(TINY_PER_WORKER_HAUL));
     app.world
         .insert_resource(core_sim::EquipmentConfigHandle::new(
             equipment_with_hunt_carry(TINY_PER_WORKER_HAUL),
         ));
+    app.world
+        .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
 
     // A stationary herd at half its cap → clear positive regrowth.
     let (id, start) = {
@@ -1423,7 +1428,7 @@ const TINY_PER_WORKER_GATHER: f32 = 0.05;
 const SETTLING_TURNS: u32 = 12;
 
 /// The shipped item table with the baskets' tier re-tuned to `rate` — the plant twin of
-/// [`equipment_with_hunt_carry`], round-tripped through JSON for the same reason.
+/// [`expedition_with_hunt_carry`], round-tripped through JSON for the same reason.
 fn equipment_with_forage_carry(rate: f32) -> Arc<core_sim::EquipmentConfig> {
     let mut json = serde_json::to_value(&*core_sim::EquipmentConfig::builtin())
         .expect("the shipped item table serializes");
@@ -1434,19 +1439,16 @@ fn equipment_with_forage_carry(rate: f32) -> Arc<core_sim::EquipmentConfig> {
     )
 }
 
-/// Install `rate` as the band's per-worker hunt haul in **both** of its homes — the bare-handed
-/// baseline and the sled's tier — so a fixture cannot lower one and silently hunt at the other.
+/// Install `rate` as the band's per-worker hunt haul at **both** homes - the porter's lift and the
+/// sled's tier - so a fixture cannot lower one and silently hunt at the other.
 fn set_hunt_haul_rate(app: &mut App, rate: f32) {
-    app.world
-        .insert_resource(LaborConfigHandle::new(tuned_labor_config(|config| {
-            config.hunt.per_worker_biomass_capacity = rate;
-        })));
-    app.world
-        .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world.insert_resource(expedition_with_hunt_carry(rate));
     app.world
         .insert_resource(core_sim::EquipmentConfigHandle::new(
             equipment_with_hunt_carry(rate),
         ));
+    app.world
+        .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
 }
 
 /// The plant twin of [`set_hunt_haul_rate`] — the gather baseline and the baskets' tier together.

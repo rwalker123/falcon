@@ -1614,6 +1614,7 @@ pub(crate) fn material_catalogue(
             hand_workable: def.is_hand_workable(),
             hand_working_rate: def.hand_working_rate(),
             hand_working_quality_ceiling: def.hand_working.map_or(0.0, |hand| hand.quality_ceiling),
+            carry_weight: def.weight,
             tool_item_id: equipment
                 .bench_tool_for(id)
                 .map(|(tool, _)| tool.to_string())

@@ -442,6 +442,10 @@ fn assign(app: &mut bevy::app::App, band: Entity, key: &SourceKey, workers: u32)
                 app.world.resource::<CreaturesConfigHandle>().get().person(),
                 species,
                 corralled,
+                &app.world
+                    .resource::<core_sim::ExpeditionConfigHandle>()
+                    .get()
+                    .carry,
             )
         }
     };

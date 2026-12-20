@@ -43,12 +43,11 @@ const KIT_DEFAULT_COUNT_KEY := "count"
 ## by sniffing a craft offer's refusal SENTENCE — that would make a player-facing string into a
 ## machine contract.
 const CRAFTABLE_RECIPE_IDS_KEY := "craftable_recipe_ids"
-## ⛔ **THE TWO WEIGHTS AN ORDER IS MEASURED IN** (#732) — echoes of `expedition_config.json`
-## `carry.item_carry_weight` / `carry.material_carry_weight`. An order's load is
-## `item weight × Σ EXPANDED item units + material weight × Σ material units`, which is the exact
+## ⛔ **THE WEIGHTS AN ORDER IS MEASURED IN** (#732, #1074) — `carry.item_carry_weight` (one per world)
+## and each material's own catalogue `carry_weight` (`MaterialCarry`). An order's load is
+## `item weight × Σ EXPANDED item units + Σ (material units × that material's weight)`, which is the exact
 ## comparison the server refuses on (`OverCarry`); a kit weighs the items it expands to.
 const ITEM_CARRY_WEIGHT_KEY := "item_carry_weight"
-const MATERIAL_CARRY_WEIGHT_KEY := "material_carry_weight"
 
 # ---- the wire's own keys: ONE BAND'S WINDOW ------------------------------------------------------
 # `PopulationCohortState.loadoutWindow`, decoded onto each cohort dict as `loadout_window`
@@ -531,6 +530,10 @@ static func material_label(material_id: String) -> String:
 ## The tolerance keeps float noise (`11.99999`) on the integer it means.
 static func whole_free(amount: float) -> String:
 	return "%d" % int(floorf(amount + CARRY_EPSILON))
+
+## A material's per-unit weight as it reads under a row: one decimal at most, no trailing `.0`.
+static func weight_text(weight: float) -> String:
+	return ("%.1f" % weight).trim_suffix(".0")
 
 static func whole_cost(amount: float) -> String:
 	return "%d" % int(ceilf(amount - CARRY_EPSILON))

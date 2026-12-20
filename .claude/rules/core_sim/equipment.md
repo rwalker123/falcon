@@ -34,8 +34,8 @@ cost a whole design conversation to unpick. **"Kit" now means only the roster en
 | item | declares | its use quantum |
 |---|---|---|
 | **`spears`** | `attack` **20** (equipped) | per **landed blow** |
-| **`sled`** — travois, drag harness | `hunt_carry` **40** (equipped, on its **tier**); the sledless **12** is `labor_config`'s baseline. **A PEN IS COLLECTED ON THIS SAME STAT** — see "Carry is carry" | per **biomass hauled home from a hunt**, **and** per **biomass BUTCHERED off a pen** — the one item on two quanta |
-| **`baskets`** | `forage_carry` **8** (equipped, on its **tier**), `forage_hold` **40** (equipped, on its **tier**) | per **biomass gathered** |
+| **`sled`** — travois, drag harness | **`hunt_carry`** on the `plain` tier (**40**), graded by the recipe (poor 30 / fair 34 / good 40 / excellent 46): a worker holding an intact sled lifts that number, named by the `sled` **carrier row** (`expedition_config.json` `carry.carriers`, `needs_item: "sled"`); the sledless **12** is the `porter` row. **A PEN IS COLLECTED ON THIS SAME LIFT** — see "Carry is carry"; its tier declares only the `deposit_take` effects | per **biomass hauled home from a hunt**, **and** per **biomass BUTCHERED off a pen** — the one item on two quanta |
+| **`baskets`** | `forage_carry` **8** and `forage_hold` **40** (both equipped, on its **tier**; `forage_hold` is the `baskets` carrier row's lift, and a gatherer with no basket walks home with the porter's **12**) | per **biomass gathered** |
 | **`traps`** — the passive device (snares, nets, weirs) | `attack` **20** bounded to `max_body_mass` **1.0**, `dispersion` **0**, `exposure` **0** | per **landed blow** |
 | **`crook`** — a long bone staff, plus the halters and butchering stone a keeper works a beast with | `build_work` **+0.5 per worker per turn** on branch **`animal`** (equipped, on its **tier**), and `upkeep_work` beside it | per **unit of build progress accrued**, **and** per **unit of keeping work supplied** |
 | **`hoes`** — a bone blade hafted with fibre | `build_work` **+0.5 per worker per turn** on branch **`plant`** (equipped, on its **tier**) | per **unit of build progress accrued**, and nothing else — the first item whose **headline** quantum is the build |
@@ -181,20 +181,23 @@ is what keeps a hunt from blunting the camp's clubs; that test asserts it direct
   charged both over `take.carried` on the strength of that reason alone — which is exactly how a
   physical claim goes unexamined behind a correct-but-different one.
 
-### `forage_hold` — what the basket holds is not how fast a hand picks
+### Carriers and the hold — what a far party's porter walks home
 
-`EquipmentStat::ForageHold` is the gather pack of a far forage party: what one gatherer's container
-holds, in biomass. It is **separate from `forage_carry`**, the per-turn picking rate, because a
-container's capacity is a fact about the container: a faster hand (or a future picking tool) fills the
-basket sooner and does not make it bigger. It is a two-sided stat like `forage_carry` — the basket's
-`plain` tier declares the equipped **40.0**, and `labor_config.json` `forage.hold_per_worker_biomass_capacity`
-(**12.0**, the bare haul figure) is the no-equipment baseline — and resolves through
-`EquipmentConfig::forage_hold_per_worker_biomass`, coverage-weighted exactly as the picking rate is
-(`CaravanPricing::forage_hold`). Both values are PROVISIONAL playtest numbers, set equal to the sled's
-`hunt_carry` 40 and the bare haul 12. It is in `EquipmentStat::TWO_TIER`, so at most one item declares
-it. A recipe grade does not declare it, so a basket's craftsmanship moves its picking rate and not its
-hold. The stat has no wire echo (`work-party.md` owns the pack); the equipped value is an item stat,
-not a Workbench row.
+**There is no `pack_lift` stat** (retired in #1074); `hunt_carry` stays, and stays graded (poor 30 / fair 34 /
+good 40 / excellent 46 on `sled` and `sled_framed`). What a worker lifts is a **carrier row**
+(`expedition_config.json` `carry.carriers`, `band-carry.md`): the `porter` (**12.0**, a person's back) or the
+`sled` row, which carries no number of its own - its lift is the held sled's `hunt_carry` at the batch's grade
+(`needs_item: "sled"`). A worker with a sled lifts that whole figure, never 12 plus it. `carry::worker_lift(carry, equipment, kit, wear)` is the one
+function: the best row whose item the worker holds **intact** (the same coverage and wear machinery as any kit item),
+else the porter. `EquipmentConfig::hunt_per_worker_biomass_capacity(carry, kit, wear)` is that lift
+coverage-weighted. It is both a hunter's haul rate and the far pack, on the hunt and the deposit webs.
+
+**The gather pack is a carrier row too** (`baskets`, `needs_item: "baskets"`, `lift_stat: forage_hold`): a worker
+holding an intact basket lifts its `forage_hold` (**40**, ungraded), a gatherer with none walks home with the
+porter's **12** (`labor_config` `forage.hold_per_worker_biomass_capacity` was deleted). `worker_lift` is the same
+function for the hunt, deposit and gather packs. The picking rate (`forage_carry`, **8** equipped, **1.6** bare) is a
+separate stat that fills the pack: a faster hand fills it sooner without making it bigger. **Knowing travois lifts
+the held sled and basket x1.5 and never the porter** (`band-carry.md`).
 
 ### Carry is carry — a pen and a range are collected on ONE rate
 

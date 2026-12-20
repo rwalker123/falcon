@@ -3871,8 +3871,8 @@ static func sum_realized_yield(band: Dictionary, kind: String) -> float:
 # =====================================================================================
 
 ## **THE SIM'S OWN MASS EXPRESSION, HELD VERBATIM** — food counts as itself, every unit of hay costs
-## `carry_fodder_weight` of pack space, and every unit of every material costs
-## `carry_material_weight`. Both levers are per-cohort echoes of the sim's config, so
+## `carry_fodder_weight` of pack space, and every unit of a material costs that material's own
+## catalogue `carry_weight` (`MaterialCarry`). The hay lever is a per-cohort echo of the sim's config, so
 ## a tuning change moves both surfaces and the server's refusal together.
 ##
 ## **THREE TERMS, ONE PER ACCOUNT** (issue #590). The accounts do not convert — a shipment's hay and
@@ -3884,30 +3884,31 @@ static func sum_realized_yield(band: Dictionary, kind: String) -> float:
 ## a full pack as one-sixth full. Dropping the HAY term is the same defect with the opposite sign — it
 ## under-prices the manifest, so this client's own meter says a load fits that the server refuses.
 static func shipment_mass(food: float, fodder: float, fodder_carry_weight: float,
-        material_total: float, material_carry_weight: float) -> float:
-    return food + fodder * fodder_carry_weight + material_total * material_carry_weight
+        material_load: float) -> float:
+    return food + fodder * fodder_carry_weight + material_load
 
-## Σ of an IN-FLIGHT party's per-material cargo amounts (`expedition_cargo_materials`, the wire's
-## per-material total across the batches it holds). **A pack-space input, never a readout** — the
-## materials are rendered one term per material and are never summed on screen, a total of hide and
-## bone being the retired trade axis under a new name.
-static func shipment_cargo_material_total(unit_data: Dictionary) -> float:
+## The PACK SPACE of an IN-FLIGHT party's per-material cargo (`expedition_cargo_materials`, the wire's
+## per-material total across the batches it holds): Σ amount × that material's catalogue weight.
+## **A pack-space input, never a readout** — the materials are rendered one term per material and are
+## never summed on screen, a total of hide and bone being the retired trade axis under a new name.
+static func shipment_cargo_material_load(unit_data: Dictionary) -> float:
     var total := 0.0
     for row_variant in unit_data.get("expedition_cargo_materials", []):
         if row_variant is Dictionary:
-            total += float((row_variant as Dictionary).get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0))
+            var row: Dictionary = row_variant
+            total += float(row.get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0)) \
+                * MaterialCarry.weight_of(String(row.get(HudCraftingVocab.BATCH_MATERIAL_ID_KEY, "")))
     return total
 
 ## The mass an in-flight party's cargo store weighs — `shipment_mass` over the THREE wire accounts and
-## the cohort's own two carry-weight levers, so the `Carrying:` row's numerator is the number the
+## the cohort's hay lever and the catalogue's material weights, so the `Carrying:` row's numerator is the number the
 ## compose sheet's meter showed for the same manifest.
 static func shipment_cargo_mass(unit_data: Dictionary) -> float:
     return shipment_mass(
         float(unit_data.get("expedition_cargo_food", 0.0)),
         shipment_cargo_fodder(unit_data),
         float(unit_data.get("carry_fodder_weight", 0.0)),
-        shipment_cargo_material_total(unit_data),
-        float(unit_data.get("carry_material_weight", 0.0)))
+        shipment_cargo_material_load(unit_data))
 
 ## The HAY an in-flight party is carrying (`expedition_cargo_fodder`, issue #590) — the third cargo
 ## account, in FODDER units against the destination's fodder larder. **Never added to

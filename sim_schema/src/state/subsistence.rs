@@ -481,10 +481,9 @@ pub struct HerdTelemetryState {
     pub fodder_per_biomass: f32,
     // **RETIRED: `trade_per_biomass`** (arc #527), and off the wire.
     /// **What ONE hunter moves this turn, in BIOMASS** — the **EQUIPPED REFERENCE** haul rate
-    /// (`EquipmentConfig::equipped_reference(HuntCarry)`, the sled's own tier, `40`), the term
+    /// (`CarryConfig::equipped_reference_lift`, the sled's carrier row, `40`), the term
     /// `systems::hunt_take`'s collection multiplies by the head-count. **NOT**
-    /// `labor_config.hunt.per_worker_biomass_capacity`, which is the *sledless* baseline (`12`)
-    /// since the carries moved onto their tiers: a herd row is a fact about the herd and a herd has
+    /// the porter row, which is the *sledless* baseline (`12`): a herd row is a fact about the herd and a herd has
     /// no band to resolve a kit against, so it quotes what a kitted party hauls. No seasonal factor
     /// (the animal web has none), so it is never `0` for a live source.
     ///
@@ -2696,6 +2695,10 @@ pub struct MaterialDefState {
     /// The equipment item that **bounds** this material at the bench, or `""` when the roster has
     /// none. It is what the *"No loom"* refusal names.
     pub tool_item_id: String,
+    /// What one unit weighs on a carrier's back, in food (biomass) units — `materials.json`
+    /// `weight`, the one weight table every mover reads. Appended last.
+    #[serde(default)]
+    pub carry_weight: f32,
 }
 
 /// One input row of a published recipe.

@@ -18,7 +18,7 @@ paths:
 | File | Purpose |
 |------|---------|
 | `src/data/sites_config.json` | Wondrous Sites catalog (`catalog`: per-`site_id` `category`/`display_name`/`glyph`/`placement_rule`/`discovery_reward.morale_bonus`) + `placement` rules (per-rule `max_sites`, `min_spacing`, and the union of rule inputs: `min_relief`, `max_habitability_pressure`, `min_food_weight`). Loader `sites_config.rs`, env override `SITES_CONFIG_PATH`. Not wired into the `reload_config` hot-reload path (mirrors `fauna_config.json`) |
-| `src/data/expedition_config.json` | Expedition tuning. Scout: `comm_range_tiles` (discovery-report range), `comm_range_tech_factor` (stubbed 1.0 tech hook), `observe_sight_range` (**9** — the per-turn LOS radius a party maps at, and it is the **EQUIPPED** tier: the party resolves it through `EquipmentStat::ExpeditionSightRange` off the kit it launched with, and the `wayfinding` item declares the **bare** `6.0` that this key used to be flatly. **PLAYTEST DIAL**; see "A party's reach is its KIT's" below), `provision_draw_per_worker_per_tile` (launch larder draw = party × distance × this), `provision_upkeep_per_worker` (per-turn drain = party × this, scouts only). The `hunt` block is the **raiding party's** (the hunt *job's* party, whichever mission sends it — today the denial raid): `per_worker_carry` (carry cap = party × this — a carry bound on what a raid hauls home, never a stop), `reach_tiles` (how close to the herd to take), `forecast_horizon_turns` (**60** — how far `denial_forecast` simulates a raid before reporting `horizon`/`repelled`; each projection costs `3 ×` this turn-steps; **echoed onto every cohort as `expeditionForecastHorizonTurns`**, and it bounds the raiding only, never the trip). A far **hunt** is not an expedition: it is a work party (`work-party.md`), tuned in `labor_config.json`. Scout replenish `replenish` block: `low_turns` (top up below party × upkeep × this), `reach_tiles`. Band-fission `settle` block: `min_founding_workers` (**4**) and `parent_min_workers` (**6**) — the two worker floors a `split_band` must clear, one on each half; the arc lives in `.claude/rules/core_sim/fission.md` and is nothing to do with an expedition (`parent_min_workers` is also the floor below which a band that lost people to another people goes over with them — `factions.md`). Party-defection `defection` block: `party_pull_threshold` (**0.3**) — its row is in `factions.md`'s config table. **Retired: `estimate_party_sizes` and the whole `deny` block (`requirement_rows`)** — both were sampling axes for the pre-computed estimate tables, and the forecast query answers exactly instead; see "The forecast is ASKED FOR". Loader `expedition_config.rs`, env override `EXPEDITION_CONFIG_PATH`. Not on the `reload_config` hot-reload path (mirrors `sites_config.json`). **Validated** — `ExpeditionConfig::validate()` runs inside `from_json_str`, so *every* load path is covered; a broken invariant is logged at **error** level (`expedition_config.invalid_rejected`) and the config refused, falling back to the builtin rather than silently disabling a feature. Enforced: `comm_range_tech_factor` finite & `> 0`, `observe_sight_range ≥ 1`, `provision_draw_per_worker_per_tile`/`provision_upkeep_per_worker` finite & `≥ 0`, `hunt.per_worker_carry` finite & `> 0`, `hunt.reach_tiles ≥ 1`, **`hunt.forecast_horizon_turns ≥ 1`** (at `0` the forecast's `1..=horizon` loop runs zero turns and every raid reports a verdict it never ran), `replenish.low_turns ≥ 1`, `replenish.reach_tiles ≥ 1`, `settle.min_founding_workers ≥ 1` (at `0` the gate cannot refuse anything — a silently disabled feature rather than a tuning; the "off for a playtest" value is `1`, which is a real band). **`settle.parent_min_workers` is deliberately NOT bounded below** — `0` there is a real policy ("the parent may give everything"), unlike its sibling, for which a band of nobody is not a band. Deliberately **left free**: `comm_range_tiles` (`0` = "walk back into camp to report") and the upper end of `forecast_horizon_turns` (it costs query time, on demand — an operator's call, not an invariant) |
+| `src/data/expedition_config.json` | Expedition tuning. Scout: `comm_range_tiles` (discovery-report range), `comm_range_tech_factor` (stubbed 1.0 tech hook), `observe_sight_range` (**9** — the per-turn LOS radius a party maps at, and it is the **EQUIPPED** tier: the party resolves it through `EquipmentStat::ExpeditionSightRange` off the kit it launched with, and the `wayfinding` item declares the **bare** `6.0` that this key used to be flatly. **PLAYTEST DIAL**; see "A party's reach is its KIT's" below), `provision_draw_per_worker_per_tile` (launch larder draw = party × distance × this), `provision_upkeep_per_worker` (per-turn drain = party × this, scouts only). The `hunt` block is the **raiding party's** (the hunt *job's* party, whichever mission sends it — today the denial raid): `reach_tiles` (how close to the herd to take), `forecast_horizon_turns` (**60** — how far `denial_forecast` simulates a raid before reporting `horizon`/`repelled`; each projection costs `3 ×` this turn-steps; **echoed onto every cohort as `expeditionForecastHorizonTurns`**, and it bounds the raiding only, never the trip). A far **hunt** is not an expedition: it is a work party (`work-party.md`), tuned in `labor_config.json`. Scout replenish `replenish` block: `low_turns` (top up below party × upkeep × this), `reach_tiles`. Band-fission `settle` block: `min_founding_workers` (**4**) and `parent_min_workers` (**6**) — the two worker floors a `split_band` must clear, one on each half; the arc lives in `.claude/rules/core_sim/fission.md` and is nothing to do with an expedition (`parent_min_workers` is also the floor below which a band that lost people to another people goes over with them — `factions.md`). Party-defection `defection` block: `party_pull_threshold` (**0.3**) — its row is in `factions.md`'s config table. **Retired: `estimate_party_sizes` and the whole `deny` block (`requirement_rows`)** — both were sampling axes for the pre-computed estimate tables, and the forecast query answers exactly instead; see "The forecast is ASKED FOR". Loader `expedition_config.rs`, env override `EXPEDITION_CONFIG_PATH`. Not on the `reload_config` hot-reload path (mirrors `sites_config.json`). **Validated** — `ExpeditionConfig::validate()` runs inside `from_json_str`, so *every* load path is covered; a broken invariant is logged at **error** level (`expedition_config.invalid_rejected`) and the config refused, falling back to the builtin rather than silently disabling a feature. Enforced: `comm_range_tech_factor` finite & `> 0`, `observe_sight_range ≥ 1`, `provision_draw_per_worker_per_tile`/`provision_upkeep_per_worker` finite & `≥ 0`, `hunt.reach_tiles ≥ 1`, **`hunt.forecast_horizon_turns ≥ 1`** (at `0` the forecast's `1..=horizon` loop runs zero turns and every raid reports a verdict it never ran), `replenish.low_turns ≥ 1`, `replenish.reach_tiles ≥ 1`, `settle.min_founding_workers ≥ 1` (at `0` the gate cannot refuse anything — a silently disabled feature rather than a tuning; the "off for a playtest" value is `1`, which is a real band). **`settle.parent_min_workers` is deliberately NOT bounded below** — `0` there is a real policy ("the parent may give everything"), unlike its sibling, for which a band of nobody is not a band. Deliberately **left free**: `comm_range_tiles` (`0` = "walk back into camp to report") and the upper end of `forecast_horizon_turns` (it costs query time, on demand — an operator's call, not an invariant) |
 ## Wondrous Sites
 
 Data-driven catalog of notable map features tiles can hold, hidden under fog until a faction's
@@ -251,7 +251,7 @@ bounded by the BAND".
   is never hunt-drawn at all — the Hunt arm takes the tend branch — and `fauna::hunt_forecast` is the
   one place that phase split lives (`herd.is_corralled()` → `SourceYieldForecast::tended`).
 - `PopulationCohortState.huntPerWorkerProvisions:float` (one hunter's provisions/turn throughput =
-  `labor_config.hunt.per_worker_biomass_capacity × fauna_config.hunt.provisions_per_biomass`) — a
+  the bare carrier lift (`carry::per_worker_carry`, the porter row) `× fauna_config.hunt.provisions_per_biomass`) — a
   global lever echoed onto **every** cohort (the `workRange` idiom). **Species-blind**: never clamp a
   per-herd preview with it; the per-herd rates are `HerdTelemetryState.perWorkerYield` /
   `perWorkerTrade`.
@@ -887,10 +887,10 @@ from the only comparison that means anything, *how long one trader's load feeds 
 
 | | units per trader | one unit feeds | **one load feeds** |
 |---|---|---|---|
-| food | `7.0 / 1.0` = **7** | one person for `1 / 0.16` = 6.25 turns | **one person for 43.75 turns** |
-| fodder | `7.0 / 0.5` = **14** | one goat for `1 / 0.29` = 3.4 turns | **one goat for 48 turns** |
+| food | `12.0 / 1.0` = **12** | one person for `1 / 0.16` = 6.25 turns | **one person for 75 turns** |
+| fodder | `12.0 / 0.5` = **24** | one goat for `1 / 0.29` = 3.4 turns | **one goat for about 80 turns** |
 
-- The food column is `carry.per_worker_carry` (7.0) against
+- The food column is the porter's `lift_per_worker` (7.0) against
   `demographics_config.consumption.per_capita_draw` (0.16).
 - The fodder column is anchored on a **mid-sized pennable animal**, because one animal's feed is
   `fodder_per_biomass × body_mass` and the roster spans 500× — crag_goat (`0.05 × 6` = 0.30) and
@@ -952,9 +952,9 @@ unchanged.
 with nothing to notice.
 
 - **Carry cap** = `carry::carry_capacity` (the one capacity function every carrier uses — `band-carry.md`) — `party_workers ×` the **resolved**
-  per-worker carry (`per_worker_carry`, today `carry.per_worker_carry` and nothing else) —
+  per-worker carry (`per_worker_carry`, the porter row of `carry.carriers`; travois no longer lifts it) —
   where a shipment's mass is
-  `carry::CarryLoad` — `food + carry.fodder_carry_weight × fodder + carry.material_carry_weight × Σ material amounts` (items 0).
+  `carry::CarryLoad` — `food + carry.fodder_carry_weight × fodder + Σ (material amount × its `materials.json` `weight`)` (items 0).
   The two weights are config levers, the carry is resolved rather than read, and none of the three is
   a literal. See "Cargo is food, FODDER and materials" below
   for where the fodder weight's number comes from.
@@ -1126,7 +1126,6 @@ terms.**
 |---|---|---|
 | `carryPerWorker` | *"how big a shipment can I send?"* — **before** there is a party | `carry::per_worker_carry` — the **resolved** per-worker carry, never the raw lever — published onto **every** cohort |
 | `carryFodderWeight` | *"what does a unit of hay cost me in pack space?"* | `expedition_config.carry.fodder_carry_weight`, same every-cohort echo |
-| `carryMaterialWeight` | *"what does a unit of hide cost me in pack space?"* | `expedition_config.carry.material_carry_weight`, same every-cohort echo |
 | `expeditionCarryCap` | *"how full is this party?"* — a party already on the map | `party_workers ×` the per-worker carry of the pack **its mission** fills |
 
 The three published terms are the sim's own mass expression, and the client holds it verbatim:
@@ -1134,7 +1133,7 @@ The three published terms are the sim's own mass expression, and the client hold
 ```text
 mass = expeditionCargoFood
      + carryFodderWeight   × expeditionCargoFodder
-     + carryMaterialWeight × Σ material amounts
+     + Σ (material amount × MaterialDefState.carryWeight)
 cap  = party_workers × carryPerWorker
 ```
 
@@ -1144,9 +1143,7 @@ that does not exist yet, and `party_workers` is the number the stepper is *choos
 
 > **THE MASS LEVER SHIPS BECAUSE THE SIM MUST NOT REFUSE ON A RULE THE CLIENT CANNOT EVALUATE.**
 >
-> It was first withheld on the reasoning that `material_carry_weight` is a v1 simplification — every
-> material weighs the same per unit until the materials arc gives mass a density axis — so a client
-> encoding it would encode an assumption rather than a rule. **That is true and it does not decide
+> It was first withheld on the reasoning that a flat material weight was a v1 simplification, retired: every material now weighs what `materials.json` says (`MaterialDefState.carryWeight`). **That is true and it does not decide
 > the question**: `per_worker_carry` is no less provisional, and every lever this subsystem echoes is
 > a tuning that can move.
 >
@@ -1213,13 +1210,12 @@ that does not exist yet, and `party_workers` is the number the stepper is *choos
 **The three carry different wire bounds, deliberately.** The published carry is asserted
 **positive** for the horizon's reason — a `0` lets a client render a zero cap and refuse every
 manifest a player could build, so the resolver must preserve the lever's validated positivity
-whatever it later multiplies it by. `material_carry_weight` **and `fodder_carry_weight`** are asserted
+whatever it later multiplies it by. `fodder_carry_weight` is asserted
 only **finite and `>= 0`**, because `0` is a legitimate setting on a *goods* weight (*"materials are
 weightless"*) and asserting positivity would pin a tuning as if it were a rule.
 
 **`expeditionCarryCap` resolves per mission**, and that is what stops a client reaching for the hunt
-lever: a raid's pack is the provisions ceiling of what it hauls home, and it is filled by the raw
-`hunt.per_worker_carry`; a shipment's is what its people can carry out, and it is
+lever: a raid's pack is the provisions ceiling of what it hauls home, and a shipment's is what its people can carry out; both are
 `carry::carry_capacity` — the **resolved** carry times the party, per the callout above. Two packs,
 arrived at two different ways, and the asymmetry is deliberate: the carrier side is the half expected
 to grow a model, the raid's provisions ceiling is not. `0` stays a scout's and a resident band's

@@ -2663,7 +2663,7 @@ fn kit_roster_states(
             // `population_state`'s `kit_tiers` over the band's live ledger. One arithmetic.
             let tiers = equipment.resolve_kit_tiers(
                 kit_levers.person_intrinsic,
-                labor.hunt.per_worker_biomass_capacity,
+                kit_levers.carry,
                 labor.forage.per_worker_biomass_capacity,
                 labor.scout.vantage_range as f32,
                 kit_levers.equipped_expedition_sight_range,
@@ -3368,12 +3368,24 @@ pub fn capture_snapshot(
         // *equipped* tiers that live outside `equipment.json` (one home per fact) — the bare-handed
         // `person` profile and `labor_config`'s kitted haul rate. What varies per band is only its
         // `BandEquipment` wear, which `population_state` resolves against these.
+        // **The pack as the VIEWER's people carry it** (#799, travois). Only the viewer's own bands
+        // get full rows (a foreign band's row is redacted above this), so one faction's resolved
+        // config serves every row builder — capacity, the long-move forecast, the shipment cap and
+        // the `carryPerWorker` echo all read the same number the turn's shed does.
+        let viewer_carry = expedition_cfg
+            .carry
+            .for_faction(crate::intensification::knows(
+                &discovery_progress,
+                viewer,
+                crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
+                ladder_config.knowledge.completion_threshold,
+            ));
         let equipment_config = equipment.get();
         let combat_config = combat.get();
         let kit_levers = crate::snapshot::population::BandKitLevers {
             config: &equipment_config,
             person_intrinsic: creatures.get().person(),
-            baseline_haul_rate: labor_config.hunt.per_worker_biomass_capacity,
+            carry: &viewer_carry,
             baseline_gather_rate: labor_config.forage.per_worker_biomass_capacity,
             equipped_vantage_range: labor_config.scout.vantage_range as f32,
             scouting_range_max: labor_config.scout.range_past_local_max,
@@ -3419,35 +3431,19 @@ pub fn capture_snapshot(
         // than a per-band allocation because the fallback is taken on the first turn of every game.
         static NO_CRAFTS_KNOWN: std::sync::LazyLock<std::collections::BTreeMap<String, bool>> =
             std::sync::LazyLock::new(std::collections::BTreeMap::new);
-        // **The pack as the VIEWER's people carry it** (#799, travois). Only the viewer's own bands
-        // get full rows (a foreign band's row is redacted above this), so one faction's resolved
-        // config serves every row builder — capacity, the long-move forecast, the shipment cap and
-        // the `carryPerWorker` echo all read the same number the turn's shed does.
-        let viewer_carry = expedition_cfg
-            .carry
-            .for_faction(crate::intensification::knows(
-                &discovery_progress,
-                viewer,
-                crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
-                knowledge_threshold,
-            ));
         let expedition_levers = ExpeditionLevers {
-            hunt_per_worker_carry: expedition_cfg.hunt.per_worker_carry,
             // **The config, not a resolved number.** Shipment carry has two rules resolved off it —
             // the per-worker echo the outfit UI multiplies, and a live party's own cap — and the row
             // builder runs both, so a term that scales with the party rather than with a worker cannot
             // slip past one of them.
             carry: &viewer_carry,
-            carry_material_weight: expedition_cfg.carry.material_carry_weight,
+            materials: &materials_config,
             carry_fodder_weight: expedition_cfg.carry.fodder_carry_weight,
             // **The EQUIPPED reference rate, resolved through the item table's default tier** — an
             // outfitting lever is quoted for a party that leaves kitted, and `labor_config`'s key is the
             // sledless baseline now.
             hunt_per_worker_provisions: hunt_per_worker_provisions(
-                equipment_config.equipped_reference(
-                    crate::equipment_config::EquipmentStat::HuntCarry,
-                    labor_config.hunt.per_worker_biomass_capacity,
-                ),
+                viewer_carry.equipped_reference_lift(&equipment_config),
                 &fauna_config,
             ),
             hunt_forecast_horizon_turns: expedition_cfg.hunt.forecast_horizon_turns,
@@ -3946,7 +3942,7 @@ pub fn capture_snapshot(
                             combat: &combat_config,
                             // The bare carry rate a **corralled** row's collection curve is resolved
                             // against; a stalked row's kill curve never reads it.
-                            baseline_haul_rate: labor_config.hunt.per_worker_biomass_capacity,
+                            carry: &viewer_carry,
                             ladder: &ladder_config,
                             drives_known: crate::intensification::knows(
                                 &discovery_progress,
@@ -4374,6 +4370,7 @@ pub fn capture_snapshot(
                 kit_levers.person_intrinsic,
                 species,
                 corralled,
+                kit_levers.carry,
             );
             (
                 species.display_name.clone(),
@@ -4487,10 +4484,7 @@ pub fn capture_snapshot(
             // **The EQUIPPED reference haul rate, off the item table's default tier** — a herd row has
             // no band to resolve a sled tier against, and `labor_config`'s key is the sledless baseline
             // since the carries moved onto their tiers.
-            equipped_haul_rate: equipment_config.equipped_reference(
-                crate::equipment_config::EquipmentStat::HuntCarry,
-                labor_config.hunt.per_worker_biomass_capacity,
-            ),
+            equipped_haul_rate: viewer_carry.equipped_reference_lift(&equipment_config),
             grid_size: config.grid_size,
             wrap_horizontal: config.map_topology.wrap_horizontal,
             // **The graze layer the destination-capacity quote is struck over** — the same registry the

@@ -1345,11 +1345,12 @@ client's fallback font renders as an INVISIBLE GAP — no tofu box, nothing an a
 that is exactly what 🤝 did on the Food breakdown's transfer rows before it was replaced. The frame
 is the only thing that catches it.
 
-**The party fixture carries BOTH carry-weight levers** (`carry_material_weight` and
-`carry_fodder_weight`), which the native decoder echoes onto every cohort. The shipper and prototype
-bands state the whole pack echo under its #732 names — `carry_per_worker` / `carry_material_weight` /
-`carry_fodder_weight` (wire `carryPerWorker` / `carryMaterialWeight` / `carryFodderWeight`, renamed
-from `expeditionTrade*`) — and the prototype band's pack is the shipped **7.0**. Without the weights
+**The party fixture carries the hay lever** (`carry_fodder_weight`), which the native decoder echoes
+onto every cohort, and the chapter publishes the per-material weights as the crafting catalogue
+(`_publish_catalogue` → `MaterialCarry.set_catalogue`, the shipped hide 1.0 / bone 1.5 / fibre 0.4 /
+wood 2.4 / stone 3.0; wire `MaterialDefState.carryWeight`). The shipper and prototype bands state the
+pack echo under its #732 names — `carry_per_worker` / `carry_fodder_weight` (wire `carryPerWorker` /
+`carryFodderWeight`, renamed from `expeditionTrade*`; the flat `carryMaterialWeight` is retired) — and the prototype band's pack is the shipped **7.0**. Without the weights
 the `Carrying:` row prices the pack at its food and the mass claim above goes green on the defect it
 exists for. **The fodder weight is deliberately 0.5** — neither 1.0 nor the material
 weight — because at either of those a three-term mass is indistinguishable from a two-term one that
@@ -1781,8 +1782,8 @@ publishing SHUT windows, so the surface it stands up is gone before anything app
 inherit it.
 
 ⛔ **ONE CARRY METER (#732).** Every window is capped by its `carry_capacity` in load — expanded item
-units × `item_carry_weight` + material units × `material_carry_weight`, both 1.0 in the fixture as
-shipped, so `big_game` (spears + sled) weighs 2 and `gathering` 1. The grant's WHOLE carry is **78**
+units × `item_carry_weight` + Σ material units × that material's catalogue `carry_weight`, all 1.0 in this
+chapter's fixture catalogue (a deliberate unit-weight one; `opening_card.gd` walks the shipped hide 1.0 / bone 1.5), so `big_game` (spears + sled) weighs 2 and `gathering` 1. The grant's WHOLE carry is **78**
 with a **fixed 18 larder** inside it (`food_fixed`), so its goods allowance is 60; its held default
 (4/4/4 kits = 20 items, bone 3 / fibre 17 / hide 8 = 28 units) weighs **48**, so the card opens on
 `12 / 78 carry left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 carry left`,

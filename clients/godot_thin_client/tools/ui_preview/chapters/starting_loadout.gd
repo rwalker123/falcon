@@ -81,8 +81,12 @@ const CARRY_CAPACITY := 60.0
 const GRANT_FOOD := 18.0
 const GRANT_WHOLE_CARRY := CARRY_CAPACITY + GRANT_FOOD
 const GRANT_FOOD_LINE := "Food 18"
-## The shipped `carry.item_carry_weight` / `carry.material_carry_weight`.
+## The shipped `carry.item_carry_weight`.
 const ITEM_CARRY_WEIGHT := 1.0
+## ⛔ **THIS CHAPTER'S CATALOGUE IS A UNIT-WEIGHT ONE, ON PURPOSE.** The sim now prices each material by its
+## own `materials.json` weight (bone 1.5, stone 3.0, …), but this chapter's arithmetic (fill the carry
+## exactly, one unit left over, refit counts) is stated in whole units, so every material here weighs 1.0.
+## The per-material weighing itself is walked by `opening_card.gd` (shipped bone and hide weights).
 const MATERIAL_CARRY_WEIGHT := 1.0
 ## The shipped pick list, in the profile's own order — which is also the draw order of the resources
 ## column and of the legend above the recipe list.
@@ -2040,6 +2044,11 @@ func _window_rows(rows: Variant, order_amount_key: String, id_key: String,
 ## `open` and the carry capacity are not here either — they are facts about one band and ride the
 ## cohort. The two carry WEIGHTS are, being one per world.
 func _campaign() -> Dictionary:
+	var catalogue: Array = []
+	for material_id in PICKABLE + TAKE_MATERIALS:
+		if not catalogue.any(func(row): return row["id"] == material_id):
+			catalogue.append({"id": material_id, "carry_weight": MATERIAL_CARRY_WEIGHT})
+	MaterialCarry.set_catalogue(catalogue)
 	return {
 		HudLoadoutVocab.PICKABLE_MATERIALS_KEY: PICKABLE.duplicate(),
 		HudLoadoutVocab.CRAFTABLE_RECIPE_IDS_KEY: [
@@ -2047,7 +2056,6 @@ func _campaign() -> Dictionary:
 			RECIPE_EARTHMOVING,
 		],
 		HudLoadoutVocab.ITEM_CARRY_WEIGHT_KEY: ITEM_CARRY_WEIGHT,
-		HudLoadoutVocab.MATERIAL_CARRY_WEIGHT_KEY: MATERIAL_CARRY_WEIGHT,
 	}
 
 ## The spawned band, carrying its own GRANT window. Stamped through `BandFx.with_band_id` like every

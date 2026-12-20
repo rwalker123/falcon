@@ -343,7 +343,7 @@ rather than being two shapes. Pinned by
 - **`perWorkerBiomass` = the same throughput in BIOMASS**, before any account conversion:
   `per_worker_biomass_capacity × seasonal_weight` on a patch (`forage::forage_per_worker_biomass` at
   the *equipped reference* rate — a band's own basket tier rides its cohort row instead, see
-  `equipment.md`; `0` in a dead season) and `labor_config.hunt.per_worker_biomass_capacity` on a herd (no seasonal
+  `equipment.md`; `0` in a dead season) and the bare carrier lift (`carry::per_worker_carry`, the porter row) on a herd (no seasonal
   factor). It is the term the **crew** half of the panel divides by — *"clear it now"* is
   `(B − floor·K) ÷ carry` and *"hold it after"* is the regrowth at that floor over the same
   carry, both arithmetic in biomass.
@@ -677,7 +677,7 @@ client's compose-time "Expected yield" row promises. Shape:
   matches the client's max-useful cap), and `wasted` = the understaffing mirror. No new formula, no new
   config lever.
 - **BOTH seed arms resolve the ASSIGNMENT's own kit tier.** The Hunt seed reads carry through
-  `EquipmentConfig::hunt_per_worker_biomass_capacity` (the **sled**) and **attack** through
+  `EquipmentConfig::hunt_per_worker_biomass_capacity` (a held **sled**'s graded `hunt_carry`) and **attack** through
   `EquipmentConfig::hunter_profile`; the Forage seed reads
   `EquipmentConfig::forage_per_worker_biomass_capacity` (the **baskets**). Those are the same seams
   `advance_labor_allocation` reads (see `equipment.md`). It has to: a band-agnostic equipped rate
@@ -833,7 +833,7 @@ and hold there for ever — which is the case the client's own gate got wrong be
 |---|---|---|---|
 | plant | `forage::forage_take_overdraws` | `workers × forage_per_worker_biomass` (no engagement stage) | `fauna::reseeding_logistic_regrowth` at the patch's own `patch_ecology` |
 | animal | `fauna::hunt_take_overdraws` | `min(carry, animals_engaged × stay_fraction × body_mass)` | `fauna::regrowth_delta_at` at the herd's own `herd_ecology` — **the seam that picks the curve**, logistic for a domesticated herd and `net_biomass_delta` otherwise, so the ⚠ samples what `regrow_biomass` will actually pay. Sampling the wild curve under a managed herd standing below its collapse fraction reads a *negative* regrowth where the real one is positive, and the ability conjunct then passes on a crew that cannot draw the herd down |
-| deposit | `extraction::deposit_take_overdraws` | `extraction::deposit_crew_throughput` = `min(workers × yield_per_worker_turn + tools, carry)` at the standing rung — `tools` is the kit's `deposit_take` on that rung, `carry` the crew's haul carry ÷ the material's `weight` (no engagement stage) | `extraction::deposit_regrowth` at the ground's rate **scaled by the rung's `regrowth_multiplier`** — `renew_deposit`'s own terms, so the ⚠ is answered against the growth the next Logistics pass will apply |
+| deposit | `extraction::deposit_take_overdraws` | `extraction::deposit_crew_throughput` = `min(workers × yield_per_worker_turn + tools, carry)` at the standing rung — `tools` is the kit's `deposit_take` on that rung, `carry` the crew's pack ÷ the material's `weight` (no engagement stage) | `extraction::deposit_regrowth` at the ground's rate **scaled by the rung's `regrowth_multiplier`** — `renew_deposit`'s own terms, so the ⚠ is answered against the growth the next Logistics pass will apply |
 
 **The deposit web's floor is the COMPOSED one, and a finite working never lights the ⚠.** The intent
 conjunct reads `deposit_effective_floor ÷ capacity` rather than the row's raw dial: a crew stops at

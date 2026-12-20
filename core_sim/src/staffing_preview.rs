@@ -134,6 +134,12 @@ pub fn default_kit_for_target(
             .person(),
         species,
         corralled,
+        // Which kit carries a pen's keepers is a fact of the roster (which row names which item),
+        // not of a faction's travois, so the bare table answers.
+        &world
+            .resource::<crate::expedition_config::ExpeditionConfigHandle>()
+            .get()
+            .carry,
     )
 }
 

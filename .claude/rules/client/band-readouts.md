@@ -1356,7 +1356,7 @@ the parties strip's seven-line worst case, which is a HUNT party's.
 - **`Carrying` weighs the WHOLE PACK against `expeditionCarryCap`, whose lever is the MISSION's.** A
   raid's cap is its provisions ceiling; a shipment's is what its people can
   carry out, and what the sim checks it against is `food + carryFodderWeight × fodder
-  + carryMaterialWeight × Σ materials`. So the numerator is that mass —
+  + Σ (material × its catalogue carry_weight)`. So the numerator is that mass —
   `DetailFormat.shipment_cargo_mass` — and the hay and materials
   trailing the row are its SPELLING, not a second cargo beside it. Reading `expeditionCargoFood` alone
   over that cap rendered a party carrying 2 food and 10 hide against a cap of 12 as `2.0 / 12.0`: a

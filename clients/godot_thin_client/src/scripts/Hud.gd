@@ -1624,6 +1624,8 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     _crafting.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
+    # …and every load computation weighs a material by the catalogue's own `carry_weight`.
+    MaterialCarry.set_catalogue(materials)
     # The knowledge screen reads TWO of the four: the recipe book, for its "is anything made of this
     # craft" join, and the craft tracks, which are its whole CRAFT column. Two readers of one wire
     # field rather than a copy — re-deriving either would be a second answer to a question the
