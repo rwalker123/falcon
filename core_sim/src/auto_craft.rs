@@ -470,6 +470,7 @@ fn band_suggestions_and_offers(
         })
         .unwrap_or_default();
     let inputs = BandCraftInputs {
+        ladder: &ladder,
         materials: &configs.materials,
         equipment: &configs.equipment,
         plans: &plans,

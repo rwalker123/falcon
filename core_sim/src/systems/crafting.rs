@@ -388,6 +388,7 @@ pub fn order_rate(
 /// working it (or no workable item) banks nothing: the staffing gave a crew only to orders that can
 /// start or continue an item, so `crew > 0` is the "would actually bank" gate. `lent` is the hands
 /// each order lends to a hunt this turn (index-aligned with the queue).
+#[allow(clippy::too_many_arguments)] // the bench, its store, three configs, the ladder and the wear
 pub fn bench_material_rate(
     bench: Option<&BandBench>,
     lent: &[u32],
@@ -395,6 +396,7 @@ pub fn bench_material_rate(
     recipes: &crate::recipes_config::RecipesConfig,
     materials: &MaterialsConfig,
     equipment: &crate::equipment_config::EquipmentConfig,
+    ladder: &crate::intensification::LadderConfig,
     wear: &BandEquipment,
 ) -> std::collections::BTreeMap<String, f32> {
     let mut rates = std::collections::BTreeMap::new();
@@ -430,7 +432,28 @@ pub fn bench_material_rate(
         let passes = rate / recipe.work;
         for output in &recipe.outputs {
             if let Some(material) = output.material_id() {
-                *rates.entry(material.to_string()).or_insert(0.0) += output.amount * passes;
+                // **A COUNTED MATERIAL IS INCOME IN THE PANELS ITS BILL IS STATED IN** — a unit
+                // the bench banks covers `max(reading, floor) / standard` panels of the upkeep
+                // axis, so a bill and the rate that meets it share a currency.
+                let per_unit = ladder.upkeep_count_axis_of(material).map_or(1.0, |axis| {
+                    let reading = match output.characteristics.get(axis) {
+                        Some(crate::recipes_config::OutputReading::Fixed(value)) => Some(*value),
+                        // A copied axis reads what the input pile holds, capped at the ceiling
+                        // this bench works the input at; no pile yet reads the standard.
+                        Some(crate::recipes_config::OutputReading::Copied {
+                            material: input,
+                            axis: from,
+                        }) => store.material_average_reading(input, from).map(|held| {
+                            held.min(bench_tiers(input, materials, equipment, wear).quality_ceiling)
+                        }),
+                        None => None,
+                    };
+                    reading.map_or(1.0, |reading| {
+                        ladder.material_counting.panels_per_unit(reading)
+                    })
+                });
+                *rates.entry(material.to_string()).or_insert(0.0) +=
+                    output.amount * passes * per_unit;
             }
         }
     }

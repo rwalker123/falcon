@@ -4008,6 +4008,7 @@ pub fn capture_snapshot(
                         // per faction and resolved lazily — one entry per faction that owns a band,
                         // not one per band.
                         craft_inputs: &crate::snapshot::crafting::BandCraftInputs {
+                            ladder: &ladder_config,
                             materials: &materials_config,
                             equipment: &equipment_config,
                             plans: &craft_offer_plans,

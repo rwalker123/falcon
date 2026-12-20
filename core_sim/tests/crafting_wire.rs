@@ -431,6 +431,8 @@ struct Published {
     material_upkeep_need: Vec<(String, f32)>,
     material_upkeep_income: Vec<(String, f32)>,
     material_store: Vec<(String, f32)>,
+    material_store_panels_build: Vec<(String, f32)>,
+    material_store_panels_upkeep: Vec<(String, f32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -735,6 +737,32 @@ fn publish(app: &mut App, band: Entity) -> Published {
             .unwrap_or_default(),
         material_upkeep_income: cohort
             .materialUpkeepIncome()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            row.materialId().unwrap_or_default().to_string(),
+                            row.amount(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        material_store_panels_build: cohort
+            .materialStorePanelsBuild()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            row.materialId().unwrap_or_default().to_string(),
+                            row.amount(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        material_store_panels_upkeep: cohort
+            .materialStorePanelsUpkeep()
             .map(|rows| {
                 rows.iter()
                     .map(|row| {
@@ -2882,4 +2910,45 @@ fn items_to_learn_counts_the_bench_completions_that_finish_the_craft() {
     );
     let (known, left, _) = craft_row_on_the_wire(&mut app, &craft);
     assert!(known && left == 0, "known reads 0 items to learn");
+}
+
+/// **A COUNTED MATERIAL PUBLISHES ITS SHELF IN PANELS, ON BOTH AXES** - ten hurdles reading stoutness
+/// 0.9 and span 0.3 are 15 upkeep panels and 5 build panels beside the raw ten, and a material no
+/// rung counts (wood) gets no panels row.
+#[test]
+fn a_counted_material_publishes_its_shelf_in_panels_on_both_axes() {
+    let (mut app, band) = world();
+    deposit(
+        &mut app,
+        band,
+        "hurdles",
+        10.0,
+        &[("stoutness", 0.9), ("span", 0.3)],
+    );
+    deposit(
+        &mut app,
+        band,
+        WOOD,
+        24.0,
+        &[
+            ("hardness", core_sim::OPENING_MATERIAL_READING),
+            ("pliancy", core_sim::OPENING_MATERIAL_READING),
+        ],
+    );
+    let published = publish(&mut app, band);
+    let row = |rows: &[(String, f32)], id: &str| {
+        rows.iter()
+            .find(|(m, _)| m == id)
+            .map(|(_, amount)| *amount)
+    };
+    assert_eq!(row(&published.material_store, "hurdles"), Some(10.0));
+    let upkeep = row(&published.material_store_panels_upkeep, "hurdles").expect("an upkeep row");
+    let build = row(&published.material_store_panels_build, "hurdles").expect("a build row");
+    assert!(
+        (upkeep - 15.0).abs() < 0.01,
+        "stoutness 0.9 / 0.6 x 10: {upkeep}"
+    );
+    assert!((build - 5.0).abs() < 0.01, "span 0.3 / 0.6 x 10: {build}");
+    assert!(row(&published.material_store_panels_upkeep, WOOD).is_none());
+    assert!(row(&published.material_store_panels_build, WOOD).is_none());
 }

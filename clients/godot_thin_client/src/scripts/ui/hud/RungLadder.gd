@@ -1195,15 +1195,11 @@ static func _price_terms(work: float, goods: Array[Dictionary]) -> Array[String]
 ## path has nothing to read even if it were reached. The route branch is the one such caller.
 const NO_MATERIAL_STORE := {}
 
-## The band's shelf as `{material_id: amount}` — the ONE place `material_store` is turned into a
-## lookup, so the stall test reads a good's own stock and never a total across goods.
+## The band's shelf as `{material_id: amount}` — the ONE place the shelf is turned into a
+## lookup (via `DetailFormat.band_material_stock`), so the stall test reads a good's own stock and never a total across goods.
 static func _material_store(band: Dictionary) -> Dictionary:
-    var held := {}
-    for row in SourceForecast.material_payoff_rows(band.get(
-            DetailFormat.BAND_MATERIAL_STORE_KEY, [])):
-        held[String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))] = float(
-            row.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))
-    return held
+    # Every caller weighs a BUILD pile, so the stock is in the build pile's unit (panels for hurdles).
+    return DetailFormat.band_material_stock(band, DetailFormat.StockAxis.BUILD)
 
 ## A per-good list joined for one clause — `6 hurdles · 2 rope`. **Never a sum**: one term per good is
 ## the whole contract, and a total is the retired trade axis under a new name.

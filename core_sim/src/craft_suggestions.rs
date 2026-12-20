@@ -998,6 +998,10 @@ pub struct BuildPileView<'a> {
     pub remaining: &'a dyn Fn(&crate::components::BuildDeclaration) -> BTreeMap<String, f32>,
     /// The job in words, `Corral Wild Boar` - the suggestion's reason reads `for {label}`.
     pub label: &'a dyn Fn(&crate::components::BuildDeclaration) -> String,
+    /// What the store holds of a material **in the currency the pile is stated in** — standard panels
+    /// for a counted material ([`crate::intensification::LadderConfig::on_hand_for_want`]), so stout
+    /// hurdles are not suggested for a pile they already cover.
+    pub held: &'a dyn Fn(&crate::components::LocalStore, &str) -> f32,
 }
 
 /// **THE STOCK MATERIAL A DECLARED BUILD DRAWS, SUGGESTED AS WHAT TO MAKE NEXT.** A declared build eats
@@ -1028,7 +1032,7 @@ pub fn build_material_suggestions(
         for (material, pile) in (view.remaining)(entry) {
             let running = need.entry(material.clone()).or_insert(NOTHING_MISSING);
             *running += pile;
-            let held = store.material_total(&material).to_f32();
+            let held = (view.held)(store, &material);
             let held = if held < MATERIAL_DUST_UNITS {
                 NOTHING_MISSING
             } else {
@@ -1117,6 +1121,7 @@ pub fn build_material_suggestions_in_world(
         recipes,
         bench,
         &BuildPileView {
+            held: &|store, material| sources.ladder.on_hand_for_want(store, material, true),
             remaining: &|entry| {
                 crate::systems::remaining_build_materials(
                     entry,

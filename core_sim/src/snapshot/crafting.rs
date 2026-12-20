@@ -247,6 +247,8 @@ fn group_of(recipe: &RecipeDef, equipment: &EquipmentConfig) -> &'static str {
 /// **The per-band inputs the whole crafting readout is resolved against**, bundled so the resolution
 /// happens in one place rather than at the capture site — the same shape `BandKitLevers` has.
 pub(crate) struct BandCraftInputs<'a> {
+    /// The ladder, read for the panels a counted material's bench income is stated in.
+    pub(crate) ladder: &'a crate::intensification::LadderConfig,
     pub(crate) materials: &'a MaterialsConfig,
     pub(crate) equipment: &'a EquipmentConfig,
     pub(crate) plans: &'a [CraftOfferPlan<'a>],
@@ -411,6 +413,7 @@ pub(crate) fn band_craft_state(
         inputs.recipes,
         inputs.materials,
         inputs.equipment,
+        inputs.ladder,
         wear,
     );
     BandCraftState {
@@ -1770,15 +1773,16 @@ pub(crate) fn builtin_craft_inputs() -> &'static BandCraftInputs<'static> {
         let materials: &'static MaterialsConfig = MATERIALS.get_or_init(MaterialsConfig::builtin);
         let recipes: &'static RecipesConfig = RECIPES.get_or_init(RecipesConfig::builtin);
         let equipment: &'static EquipmentConfig = EQUIPMENT.get_or_init(EquipmentConfig::builtin);
+        let ladder: &'static crate::intensification::LadderConfig =
+            LADDER.get_or_init(crate::intensification::LadderConfig::builtin);
         BandCraftInputs {
+            ladder,
             materials,
             equipment,
             plans: PLANS.get_or_init(|| plan_craft_offers(recipes, equipment, materials)),
             known_crafts: KNOWN.get_or_init(BTreeMap::new),
             recipes,
-            reference_build_cost: LADDER
-                .get_or_init(crate::intensification::LadderConfig::builtin)
-                .reference_build_cost(),
+            reference_build_cost: ladder.reference_build_cost(),
             equipped_elsewhere: builtin_equipped_elsewhere(),
         }
     })

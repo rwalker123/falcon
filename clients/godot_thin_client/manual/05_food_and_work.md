@@ -67,6 +67,8 @@ Open **⚒ Materials & Crafting** from the band's action bar.
 
 From them you can make a **leather sled** and **corded traps**, which last longer than the plain ones, and **wattle hurdles** from timber and cord, which need no hide.
 
+Pens are built and mended with hurdles, and better hurdles go further. Hide hurdles are always good. Wattle hurdles are as good as the timber they are made from: stouter hurdles wear out more slowly, and wider ones build a pen with fewer of them.
+
 **Tools serve a craft.** One tool covers a whole craft, including the materials made from it. The tanning frame works hide and leather, the loom works fibre and cord, and the new **carpenter's bench** works wood and timber. Wood is now its own craft, **woodworking**. A recipe that uses several materials is made with the tool for the one whose quality it reads.
 
 Kits wear out with use, so keep making them. Soldiers and the militia carry weapons (clubs and spears), not kits. The kits are:

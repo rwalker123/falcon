@@ -1860,6 +1860,14 @@ table PopulationCohortState {
   // A sighted pack has set off for THIS camp (its `closing_band` is this band). Own resident bands
   // only. Appended last.
   packClosing:bool = false;
+  // materialStorePanelsBuild / materialStorePanelsUpkeep = what the band holds of each material some
+  // ladder rung COUNTS BY QUALITY (`counts_by`: the pen's hurdles), in STANDARD PANELS - the currency
+  // that material's wants are stated in - counted by the axis a build counts it on (`span`) and the
+  // axis its upkeep counts it on (`stoutness`). `materialStore` stays the raw unit total. Rows exist
+  // only for counted materials, so a client reads a want against the panels row when one exists for
+  // the material and `materialStore` otherwise. Appended last.
+  materialStorePanelsBuild:[MaterialPayoff];
+  materialStorePanelsUpkeep:[MaterialPayoff];
 }
 
 

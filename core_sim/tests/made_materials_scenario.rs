@@ -351,6 +351,59 @@ fn timber_is_capped_at_good_until_a_carpenters_bench_is_made() {
     );
 }
 
+/// Every `(axis, reading)` of every batch of `hurdles` a wattle order leaves, with the stock edited.
+fn wattle_readings(edit: impl FnOnce(&mut Value)) -> Vec<(String, f32)> {
+    let mut text = file();
+    edit(stock_of(&mut text));
+    text["factions"][0]["bench"] = json!([
+        { "bench_enqueue": { "band": "home", "recipe_id": "hurdles_wattle", "count": 1 } }
+    ]);
+    let mut app = load(&text.to_string());
+    for _ in 0..CRAFT_TURNS {
+        run_turn(&mut app);
+    }
+    let entity = band(&mut app);
+    batches(&app, entity, "hurdles")
+        .into_iter()
+        .flat_map(|(_, axes)| axes)
+        .map(|(axis, reading)| (axis.to_string(), reading))
+        .collect()
+}
+
+/// **WATTLE COPIES ITS TIMBER'S QUALITY, CAPPED AT WHAT THE BENCH CAN WORK.** Good timber on a bare
+/// hand reads the hand's ceiling; excellent timber on a carpenter's bench keeps its own reading
+/// (stoutness from hardness, span from pliancy) under the bench ceiling.
+#[test]
+fn wattle_copies_its_timbers_readings_capped_by_the_bench() {
+    let timber = |stock: &mut Value| {
+        stock["materials"]["timber"] =
+            only("timber", HIDE_LOT, 0.85, ["hardness", "pliancy"])["timber"].clone();
+        stock["materials"]["cordage"] =
+            only("cordage", HIDE_LOT, 0.85, ["fineness", "strength"])["cordage"].clone();
+    };
+    let by_hand = wattle_readings(timber);
+    assert!(
+        by_hand.iter().any(|(axis, _)| axis == "stoutness"),
+        "LIVENESS: the order made wattle {by_hand:?}"
+    );
+    assert!(
+        by_hand
+            .iter()
+            .all(|(_, reading)| (reading - HAND_CEILING).abs() < DRIFT),
+        "a bare hand caps excellent timber's copy at its ceiling: {by_hand:?}"
+    );
+    let benched = wattle_readings(|stock| {
+        timber(stock);
+        stock["items"]["carpenters_bench"] = json!(1);
+    });
+    assert!(
+        benched
+            .iter()
+            .all(|(_, reading)| (reading - 0.85).abs() < DRIFT),
+        "a carpenter's bench lets the timber's own 0.85 through on both axes: {benched:?}"
+    );
+}
+
 #[test]
 fn the_carpenters_bench_is_makeable_from_the_file() {
     let text = file();

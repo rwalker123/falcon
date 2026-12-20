@@ -5305,6 +5305,73 @@ impl BuildMaterialDraw {
     }
 }
 
+/// **SPEND `panels` OF `id` FROM THE STORE** — a plain-count material takes that many units in key
+/// order (what it always did); a counted one takes standard panels worst-first on its axis
+/// ([`LocalStore::take_material_cover`]), so a poor pile is spent before a good one.
+fn spend_counted(
+    stores: &mut LocalStore,
+    ladder: &LadderConfig,
+    id: &str,
+    axis: Option<&str>,
+    panels: f32,
+) {
+    let amount = crate::scalar::scalar_from_f32(panels);
+    match axis {
+        None => {
+            stores.take_material_batches(id, amount);
+        }
+        Some(axis) => {
+            let counting = &ladder.material_counting;
+            stores.take_material_cover(
+                id,
+                axis,
+                amount,
+                counting.standard_reading,
+                counting.floor_reading,
+            );
+        }
+    }
+}
+
+/// **HOW FAR A SIMULATED DRAW MAY FALL SHORT OF A CLAIM AND STILL COUNT AS SERVING IT** — the
+/// fixed-point rounding of converting panels to units and back, far below anything a player owes.
+const MATERIAL_SETTLE_TOLERANCE: f32 = 0.0001;
+
+/// **STANDARD PANELS ONE HELD UNIT OF `id` COVERS ON AVERAGE** when counted by `axis` — the store's
+/// whole cover over its whole count. `None` (a plain count) and an empty store are exactly `1.0`,
+/// and so is a store whose units all read the standard (cover and count are the same fixed-point
+/// number, so the ratio is exact).
+fn counted_average(
+    stores: &LocalStore,
+    ladder: &LadderConfig,
+    id: &str,
+    axis: Option<&str>,
+) -> f32 {
+    let Some(axis) = axis else {
+        return FULLY_SERVED;
+    };
+    let total = stores.material_total(id);
+    if total <= crate::scalar::scalar_zero() {
+        return FULLY_SERVED;
+    }
+    let counting = &ladder.material_counting;
+    stores
+        .material_cover(id, axis, counting.standard_reading, counting.floor_reading)
+        .to_f32()
+        / total.to_f32()
+}
+
+/// **A SETTLED CLAIM, BACK IN STANDARD PANELS** — a claim served in full is paid exactly what it
+/// asked (so converting out and back never leaves a fully served pen a rounding short), otherwise
+/// the units settled times what each covers.
+fn panels_of(settled_units: f32, claimed_units: f32, claimed_panels: f32, average: f32) -> f32 {
+    if settled_units >= claimed_units {
+        claimed_panels
+    } else {
+        settled_units * average
+    }
+}
+
 /// **THE MATERIAL SETTLEMENT, STRUCK ONCE FOR THE WHOLE BAND** — the material twin of
 /// [`settle_pen_hay`], served by [`settle_scarce_store`] for the same reason: within one priority
 /// tier a short store splits **in proportion to demand**, so no source's place in `assignments`
@@ -5373,6 +5440,13 @@ fn settle_material_upkeep(
     // is the identity a build declaring nothing keeps.
     let mut coverages = vec![FULLY_SERVED; builds.len()];
     for id in &ids {
+        // **A COUNTED MATERIAL IS CLAIMED IN STANDARD PANELS AND SETTLED IN UNITS.** The store holds
+        // units, and upkeep (stoutness) and build (span) count the same pile on different axes, so
+        // each claim is converted by the store's average cover on its own axis, struck against the
+        // units held, and converted back. A plain-count material averages exactly one, which leaves
+        // every number below untouched.
+        let upkeep_avg = counted_average(stores, ladder, id, ladder.upkeep_count_axis_of(id));
+        let build_avg = counted_average(stores, ladder, id, ladder.build_count_axis_of(id));
         // The claim vector: every source's upkeep in assignment order, then the build's, so the
         // settled vector splits back on the same index.
         let mut claims: Vec<(SourcePriority, f32)> = assignments
@@ -5385,7 +5459,8 @@ fn settle_material_upkeep(
                         .demanded
                         .get(id.as_str())
                         .copied()
-                        .unwrap_or(NOTHING_DEMANDED),
+                        .unwrap_or(NOTHING_DEMANDED)
+                        / upkeep_avg,
                 )
             })
             .collect();
@@ -5399,19 +5474,93 @@ fn settle_material_upkeep(
             })
             .collect();
         for ((_, priority), wanted) in builds.iter().zip(&wanted_by_build) {
-            claims.push((*priority, *wanted));
+            claims.push((*priority, *wanted / build_avg));
         }
         let settled =
             settle_scarce_material_store(&claims, stores.material_total(id.as_str()).to_f32());
+        // The panels each claim is paid, in claim order.
+        let mut paid: Vec<f32> = claims
+            .iter()
+            .enumerate()
+            .map(|(at, (_, claimed_units))| {
+                let panels = if at < assignments.len() {
+                    upkeep[at]
+                        .demanded
+                        .get(id.as_str())
+                        .copied()
+                        .unwrap_or(NOTHING_DEMANDED)
+                } else {
+                    wanted_by_build[at - assignments.len()]
+                };
+                let average = if at < assignments.len() {
+                    upkeep_avg
+                } else {
+                    build_avg
+                };
+                panels_of(settled[at], *claimed_units, panels, average)
+            })
+            .collect();
+        // **SETTLE AND DRAW ARE ONE COMPUTATION.** A pile of mixed quality is spent worst-first, so the
+        // average cover above only SPLITS the store; what each claim is finally paid is what a draw
+        // in the turn's own order (every build first, then each source's keeping in assignment order)
+        // actually takes off a copy of the store. A plain pile skips this and keeps the split as is.
+        let counting = &ladder.material_counting;
+        let upkeep_axis = ladder.upkeep_count_axis_of(id);
+        let build_axis = ladder.build_count_axis_of(id);
+        let counted = |axis: Option<&str>| {
+            axis.is_some_and(|axis| {
+                stores.material_cover(id, axis, counting.standard_reading, counting.floor_reading)
+                    != stores.material_total(id)
+            })
+        };
+        if counted(upkeep_axis) || counted(build_axis) {
+            let mut scratch = stores.clone();
+            let order = (assignments.len()..claims.len()).chain(0..assignments.len());
+            for at in order {
+                let (axis, requested) = if at < assignments.len() {
+                    (upkeep_axis, paid[at])
+                } else {
+                    (build_axis, paid[at])
+                };
+                if requested <= NOTHING_DEMANDED {
+                    continue;
+                }
+                let drawn = match axis {
+                    Some(axis) => scratch
+                        .take_material_cover(
+                            id,
+                            axis,
+                            crate::scalar::scalar_from_f32(requested),
+                            counting.standard_reading,
+                            counting.floor_reading,
+                        )
+                        .iter()
+                        .map(|draw| {
+                            draw.cover(axis, counting.standard_reading, counting.floor_reading)
+                        })
+                        .fold(crate::scalar::scalar_zero(), |sum, cover| sum + cover)
+                        .to_f32(),
+                    None => scratch
+                        .take_material_batches(id, crate::scalar::scalar_from_f32(requested))
+                        .iter()
+                        .fold(crate::scalar::scalar_zero(), |sum, draw| sum + draw.amount)
+                        .to_f32(),
+                };
+                // A claim the draw served in full is paid exactly what it asked.
+                if drawn < requested - MATERIAL_SETTLE_TOLERANCE {
+                    paid[at] = drawn;
+                }
+            }
+        }
         for (index, share) in upkeep.iter_mut().enumerate() {
-            if settled[index] > NOTHING_DEMANDED {
-                share.settled.insert(id.clone(), settled[index]);
+            if paid[index] > NOTHING_DEMANDED {
+                share.settled.insert(id.clone(), paid[index]);
             }
         }
         for (position, wanted) in wanted_by_build.iter().enumerate() {
             if *wanted > NOTHING_DEMANDED {
-                let paid = settled[assignments.len() + position];
-                coverages[position] = coverages[position].min(paid / wanted);
+                coverages[position] =
+                    coverages[position].min(paid[assignments.len() + position] / wanted);
             }
         }
     }
@@ -5455,6 +5604,7 @@ fn settle_material_upkeep(
 /// bleeding a store for ever.
 fn apply_material_keeping(
     stores: &mut LocalStore,
+    ladder: &LadderConfig,
     share: &MaterialUpkeepShare,
     demanded: &mut BTreeMap<String, f32>,
     supplied: &mut BTreeMap<String, f32>,
@@ -5469,7 +5619,7 @@ fn apply_material_keeping(
         if *paid <= NOTHING_DEMANDED {
             continue;
         }
-        stores.take_material_batches(id, crate::scalar::scalar_from_f32(*paid));
+        spend_counted(stores, ladder, id, ladder.upkeep_count_axis_of(id), *paid);
         *supplied.entry(id.clone()).or_insert(NOTHING_DEMANDED) += *paid;
     }
 }
@@ -7399,9 +7549,13 @@ pub fn advance_labor_allocation(
             for (id, wanted) in &draw.wanted {
                 let drawn = wanted * draw.coverage;
                 if drawn > NOTHING_DEMANDED {
-                    cohort
-                        .stores
-                        .take_material_batches(id, crate::scalar::scalar_from_f32(drawn));
+                    spend_counted(
+                        &mut cohort.stores,
+                        &ladder,
+                        id,
+                        ladder.build_count_axis_of(id),
+                        drawn,
+                    );
                 }
             }
         }
@@ -8229,6 +8383,7 @@ pub fn advance_labor_allocation(
                     // *worst* of the two shortfall fractions rather than a summed one.
                     apply_material_keeping(
                         &mut cohort.stores,
+                        &ladder,
                         &material_settlement.upkeep[idx],
                         &mut patch.upkeep_materials_demanded,
                         &mut patch.upkeep_materials_supplied,
@@ -9066,6 +9221,7 @@ pub fn advance_labor_allocation(
                     // `apply_material_keeping` is first-write-wins for the same reason.
                     apply_material_keeping(
                         &mut cohort.stores,
+                        &ladder,
                         &material_settlement.upkeep[idx],
                         &mut herd.upkeep_materials_demanded,
                         &mut herd.upkeep_materials_supplied,
@@ -11692,6 +11848,7 @@ pub fn advance_labor_allocation(
                 &recipes_cfg,
                 &materials_cfg,
                 &equipment_cfg,
+                &ladder,
                 band_equipment.as_deref().unwrap_or(&no_kit_at_all),
             ));
         announce_material_shortfall(
@@ -11701,6 +11858,7 @@ pub fn advance_labor_allocation(
             band_id,
             &mut allocation,
             &cohort.stores,
+            &ladder,
             &band_material_income,
         );
         if !kept_herds.is_empty() {
@@ -13567,6 +13725,7 @@ fn announce_kit_life(
 /// [`LaborAllocation::material_shortfall_warned`] so a standing famine does not repeat every turn. It
 /// is deliberately **not** checkpointed: a rollback may re-announce once, which is the same
 /// concession `Herd::pen_starving` makes and is cheaper than a second persisted flag.
+#[allow(clippy::too_many_arguments)] // the log, the band's identity, its allocation, store, ladder and inflow
 fn announce_material_shortfall(
     event_log: &mut CommandEventLog,
     tick: u64,
@@ -13574,6 +13733,7 @@ fn announce_material_shortfall(
     band: Option<BandId>,
     allocation: &mut LaborAllocation,
     stores: &LocalStore,
+    ladder: &LadderConfig,
     // **THE WHOLE PER-TURN INFLOW** — [`LaborAllocation::material_income`], which is the same figure
     // `PopulationCohortState::material_upkeep_income` publishes. ⛔ Never
     // [`LaborAllocation::last_material_income`] on its own: that is the *credited take*, and a bench
@@ -13592,7 +13752,7 @@ fn announce_material_shortfall(
         if gap <= NOTHING_DEMANDED {
             continue;
         }
-        if stores.material_total(id).to_f32() > gap * SHELF_TURNS_WORTH_WARNING {
+        if ladder.on_hand_for_want(stores, id, false) > gap * SHELF_TURNS_WORTH_WARNING {
             continue;
         }
         short.push((id.clone(), gap));
@@ -13614,7 +13774,7 @@ fn announce_material_shortfall(
             Some(band_detail_token(
                 format!(
                     "status=outrunning material={id} short={gap:.2} held={:.2} action=craft",
-                    stores.material_total(id).to_f32()
+                    ladder.on_hand_for_want(stores, id, false)
                 ),
                 band,
             )),

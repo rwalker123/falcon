@@ -750,12 +750,17 @@ from `equipment` to `material` — the **only** shipped recipe that makes a mate
   (`crook_wood`, `baskets_withy`, `wayfinding_wood`, `earthmoving`, `stone_dressing`) teach it;
   `traps_wood` reads fibre and stays `weaving`. Its axes are the roster's own opposed pair: a **hard** wood resists and will
   not bend, a **pliant** one weaves into withies and splits into long lengths.
-- ⛔ **HURDLES' PAIR IS NOW THE ONLY ONE WITH NO READER.** `stoutness` / `span` exist because
-  `RecipeOutput::material` and `MaterialDef` **require** a material to be rated, and a quality axis a
-  pen *read* would invite *"a better fence contains better"* — the containment-scaling §4.9 item 12
-  defers. **Wood's `hardness` / `pliancy` ARE read**, by the two road tools, and stone's
-  `hardness` / `workability` by the three knapped kit rows; this bullet covered all four until issue
-  #736 and now covers two.
+- ⛔ **HURDLES' PAIR HAS A READER: THE PEN COUNTS HURDLES BY IT.** `stoutness` / `span` are read by
+  the `animal:pen` rung, which owes and draws hurdles in **standard panels** — upkeep by
+  `stoutness`, a build by `span` (`intensification.md` -> "Counting a material by its quality";
+  `husbandry.md` -> "THE PEN COSTS HURDLES TOO"). A better hurdle therefore **covers more of the
+  pen's bill per unit**; it does not make the pen contain better, and the pen's published bill stays
+  in panels. The wood-and-hide `hurdles` recipe still stamps a fixed `0.6` / `0.6` (the reference
+  reading the pen is priced at), so its pens cost what they always did. **`hurdles_wattle` COPIES its
+  timber** (`stoutness` from `timber.hardness`, `span` from `timber.pliancy`, capped at the bench's
+  ceiling: 0.6 by hand, 0.88 on a carpenter's bench), so good timber on a bench makes hurdles that
+  mend and build a pen with fewer panels. Wood's `hardness` / `pliancy` are read by the two road
+  tools, stone's `hardness` / `workability` by the three knapped kit rows.
 
 ### THE HURDLES RECIPE KEEPS ITS HIDE, AND THE `craft` FOLLOWS THE `reads`
 

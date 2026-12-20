@@ -2915,10 +2915,20 @@ static func build_blocked_lines(src: Dictionary, prefix: String, kind: String,
         predator_display_name(src, prefix, world_herds))])
     return lines
 
-## **THE BAND'S SHELF AS `{material_id: amount}`** — public twin of the private lookup, for a reader
-## that weighs a pile against what is held. One term per good; never a total.
-static func band_material_stock(band: Dictionary) -> Dictionary:
-    return _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+## Which want a shelf is weighed against: a pen BUILD pile or a standing UPKEEP bill.
+enum StockAxis { BUILD, UPKEEP }
+
+## **THE BAND'S SHELF AS `{material_id: amount}`, IN THE UNIT THE WANT IS QUOTED IN** — for a reader
+## that weighs a pile or a bill against what is held. A good the sim counts in standard panels (hurdles)
+## reads its `material_store_panels_<axis>` row; every other good falls back to raw `material_store`.
+## **A caller showing the player's plain stock ("you hold 10 hurdles") must read `material_store`
+## itself, not this.** One term per good; never a total.
+static func band_material_stock(band: Dictionary, axis: StockAxis = StockAxis.BUILD) -> Dictionary:
+    var stock := _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+    var panels_key := HudWorkVocab.BAND_STORE_PANELS_BUILD_KEY if axis == StockAxis.BUILD \
+        else HudWorkVocab.BAND_STORE_PANELS_UPKEEP_KEY
+    stock.merge(_material_amounts(band.get(panels_key, [])), true)
+    return stock
 
 ## The keys `build_material_shortfall` answers with.
 const MATERIAL_SHORT_ID_KEY := "material_id"
@@ -4091,7 +4101,7 @@ const MATERIAL_BILL_RUNWAY_KEY := "turns"
 ## eaten — the same `∞` the two larders spell, so a player learns the mark once.
 static func band_material_bill(band: Dictionary) -> Array[Dictionary]:
     var income := _material_amounts(band.get(BAND_MATERIAL_UPKEEP_INCOME_KEY, []))
-    var store := _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+    var store := band_material_stock(band, StockAxis.UPKEEP)
     var rows: Array[Dictionary] = []
     for row in SourceForecast.material_payoff_rows(band.get(BAND_MATERIAL_UPKEEP_NEED_KEY, [])):
         var id := String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))

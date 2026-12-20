@@ -105,7 +105,7 @@ extra work buys life.
 |---|---|---|
 | leather + cordage | sled, `leather` tier | the hide sled and the framed sled |
 | cordage + wood | traps, `corded` tier | the bone and wood traps |
-| timber + cordage | hurdles (wattle) | the wood-and-hide hurdles: needs no hide (#841) |
+| timber + cordage | hurdles (wattle) | the wood-and-hide hurdles: needs no hide (#841); copies its timber's quality (stoutness from hardness, span from pliancy, capped by the bench) and the pen counts hurdles by it, so good wattle covers more panels per unit |
 
 ### 3.2 What a made material's quality is
 
@@ -130,15 +130,17 @@ output's:
   leather; a hare pelt still makes soft, weak leather. There is still no best leather.
 - **The made batch is an ordinary batch.** It merges by band, pools by rating and is spent worst
   first, with no new store code.
-- **Today a material output states a fixed reading.** `hurdles` writes its axes as literals
-  (`stoutness 0.6`, `span 0.6`); it has no *grade* (`crafting.md`: "A MATERIAL OUTPUT CARRIES NO
+- **A material output states a fixed reading or copies one.** The hide `hurdles` writes its axes as
+  literals (`stoutness 0.6`, `span 0.6`); `hurdles_wattle` copies them from its timber. Neither has a *grade* (`crafting.md`: "A MATERIAL OUTPUT CARRIES NO
   GRADE"), but it does have a reading. D1 adds the second form, a reading **copied from an input
   axis**, and keeps the first.
 - **Every output axis is either copied or fixed.** A recipe names, per output axis, an input axis
   to copy from (`"hide.toughness"`) or a literal number. An axis with neither is refused at load,
   never defaulted: a defaulted axis is a silently wrong reading, the same reason a source must name
-  exactly the axes its material declares. Hurdles keep their fixed readings, and nothing reads them
-  yet.
+  exactly the axes its material declares. The hide hurdles keep their fixed readings; the wattle copies
+  `stoutness` from `timber.hardness` and `span` from `timber.pliancy`, and the pen reads both
+  (`intensification.md` -> "Counting a material by its quality"), so hurdle quality changes how many
+  panels a unit covers.
 - **Nothing in the chain improves a material.** A better tool or workshop only raises the cap;
   poor hide makes poor leather at the finest tannery. Garbage in, garbage out.
 

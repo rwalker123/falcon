@@ -1136,6 +1136,11 @@ const BILL_MATERIAL := "hurdles"
 const BILL_NEED := 0.05
 const BILL_INCOME := 0.02
 const BILL_STORE := 2.0
+## Hurdles held as standard panels - fewer than the raw count of poor hurdles, and different per axis.
+const PANELS_BUILD := 1.2
+const PANELS_UPKEEP := 1.5
+const PANELS_PILE := 4.0
+const PANELS_STONE := 7.0
 ## …and the SHIPPED DEFAULT'S own income, which is none at all. Material income is empty on every
 ## band the sim produces today, so `0.0` is not an edge of this readout — it is its ordinary state,
 ## and `BILL_INCOME` above is the one that cannot happen yet. On the strict `> 0` boundary the row it
@@ -2214,6 +2219,30 @@ func _standing_bill_states() -> void:
 	# probe, five failures deep, reproducibly. The claims here are about a PRODUCER and a FORMATTER, so
 	# nothing about them needs a selection at all; asking the two directly makes the state cost the walk
 	# no HUD state and no frames.
+	# **A PEN'S STOCK IS WEIGHED IN PANELS** - poor hurdles hold fewer standard panels than their raw
+	# count, so the build shelf and the upkeep bill read the band's `material_store_panels_*` rows and a
+	# good with no such row stays raw. PNG-less: the claims are about one producer.
+	var paneled := _standing_bill_band_fixture()
+	paneled["material_store_panels_build"] = [{"material_id": BILL_MATERIAL, "amount": PANELS_BUILD}]
+	paneled["material_store_panels_upkeep"] = [{"material_id": BILL_MATERIAL, "amount": PANELS_UPKEEP}]
+	paneled["material_store"] = [{"material_id": BILL_MATERIAL, "amount": BILL_STORE},
+		{"material_id": "stone", "amount": PANELS_STONE}]
+	var build_stock := DetailFormat.band_material_stock(paneled, DetailFormat.StockAxis.BUILD)
+	var upkeep_stock := DetailFormat.band_material_stock(paneled, DetailFormat.StockAxis.UPKEEP)
+	h._assert_hud("pen stock: a build pile reads hurdles in build panels, a bill in upkeep panels, stone raw",
+		is_equal_approx(float(build_stock[BILL_MATERIAL]), PANELS_BUILD)
+		and is_equal_approx(float(upkeep_stock[BILL_MATERIAL]), PANELS_UPKEEP)
+		and is_equal_approx(float(build_stock["stone"]), PANELS_STONE))
+	var paneled_bill := DetailFormat.band_material_bill(paneled)
+	h._assert_hud("pen stock: the bill's shelf is the upkeep-panel figure, not the raw count",
+		paneled_bill.size() == 1 and is_equal_approx(
+			float(paneled_bill[0][DetailFormat.MATERIAL_BILL_STORE_KEY]), PANELS_UPKEEP))
+	var shorts := DetailFormat.build_material_shortfalls(
+		[{"material_id": BILL_MATERIAL, "amount": PANELS_PILE}] as Array[Dictionary], build_stock, 0.0)
+	h._assert_hud("pen stock: a pile is short by panels held, not raw units (%s)" % str(shorts),
+		shorts.size() == 1 and is_equal_approx(float(shorts[0][DetailFormat.MATERIAL_SHORT_HELD_KEY]),
+			PANELS_BUILD))
+
 	var dry := _standing_bill_band_fixture()
 	dry["material_upkeep_income"] = [{"material_id": BILL_MATERIAL, "amount": BILL_INCOME_NONE}]
 	var dry_want := "%s%s %s%s  %s" % [DetailFormat.MORALE_BREAKDOWN_INDENT,
