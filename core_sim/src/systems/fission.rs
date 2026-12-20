@@ -1035,12 +1035,15 @@ fn outfit_grant_splinter(
         .get_resource::<crate::materials_config::MaterialsConfigHandle>()
         .map(|handle| handle.get())
         .unwrap_or_else(crate::materials_config::MaterialsConfig::builtin);
-    let fitted = crate::starting_loadout::split_default_outfit(
+    // The splinter's goods are its opening allowance, not its carry: game start is not a carry.
+    let goods_cap = crate::starting_loadout::opening_goods_allowance(carry, &pack);
+    let fitted = crate::starting_loadout::split_default_outfit_within(
         &source_kits,
         &source_materials,
         splinter_kit_target(&source_kits, hands.asked, hands.parent_hands_before),
         food,
         carry,
+        goods_cap,
         &equipment,
         &pack,
         &materials_cfg,

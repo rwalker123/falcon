@@ -156,7 +156,7 @@ const PANEL_TITLE_FORMAT := "Outfit %s"
 ## *"…and anything unspent is lost when the turn advances"*; the unspent warning lives on the TURN
 ## ORB, which is the surface that already counts down to the thing that causes it, and a second copy
 ## on the card was both a duplicate and the longest sentence on the screen.
-const PANEL_SUBTITLE := "What your people carry when they set out."
+const PANEL_SUBTITLE := "What your people start with."
 ## **THE TAKE'S SUBTITLE, and the one fact that separates it from a grant**: this gear is not minted,
 ## it walks out of the home band's own ledger. The home band follows as a CHIP (`PARENT_CHIP_META`),
 ## so the sentence answers *whose* without a second clause.
@@ -187,6 +187,9 @@ const BUILDS_NOTE := ""
 ## its `+` stays shut and its `−` stays open.
 ## The number is its own big label and the rest follows it: `12` then `/ 78 carry left`.
 const CARRY_REST_FORMAT := "/ %s carry left"
+## The same remainder on a START window (a grant): game start is an allowance, not a carry (#1074),
+## so the start card never calls its room "carry". The subtitle already says it is the start.
+const START_REST_FORMAT := "/ %s left"
 ## The meter's legend, right-aligned over the bar: what each segment of it weighs.
 const METER_KITS_FORMAT := "Kits %s"
 const METER_RESOURCES_FORMAT := "Resources %s"
@@ -244,10 +247,15 @@ const NOTE_PARENT_OUT_FORMAT := "%s has no more to give."
 const NOTE_CARRY_FULL := "The carry is full. High-priority work is outfitted first."
 ## …and when some carry is left but less than one more of the kit takes.
 const NOTE_CARRY_SHORT := "Not enough carry for one more. High-priority work is outfitted first."
+## The start window's pair: its room is an allowance, not a carry (#1074).
+const NOTE_START_FULL := "Nothing more fits. High-priority work is outfitted first."
+const NOTE_START_SHORT := "Not enough room for one more. High-priority work is outfitted first."
 ## …and a shut `+` names the cap that shut it.
 const ADD_TIP_PARENT_OUT_FORMAT := "%s has no more %s."
 const ADD_TIP_CARRY_FULL := "No carry left."
 const ADD_TIP_CARRY_SHORT := "Not enough carry for one more."
+const ADD_TIP_START_FULL := "Nothing more fits."
+const ADD_TIP_START_SHORT := "Not enough room for one more."
 ## ⛔ **THE TAKE BARS** — the home band's holding of a kit (or a material), split into what the
 ## splinter takes and what the home band keeps.
 ## One format for a kit row and a resource row: the bar is already under the row's own name.
@@ -388,9 +396,10 @@ const ATTENTION_LABEL_READY := "Band outfitted"
 const ATTENTION_LABEL_OVER_SUPPLY := "Band takes more than home holds"
 ## The parts of one detail line. A part with nothing to say is dropped rather than printed as a zero.
 const ATTENTION_DETAIL_SEPARATOR := ", "
-## **`carry`, the meter's own word** — the remainder is named whatever the control that spends it is
-## named, which is why this row stopped saying `units` beside a column headed `RESOURCES`.
-const ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT := "%s carry unspent"
+## **No noun on a start window** (#1074): its room is an allowance, not a carry, so the remainder is
+## `unspent` bare. It is named whatever the control that spends it is named, which is why this row
+## stopped saying `units` beside a column headed `RESOURCES`.
+const ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT := "%s unspent"
 ## The supply arm's detail — the take's overdraw in the bare kit/resource counts below: `2 kits over`.
 const ATTENTION_DETAIL_OVER_FORMAT := "%s over"
 ## Nothing more fits. It reads as a statement of fact rather than as an instruction, because at this

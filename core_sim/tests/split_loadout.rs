@@ -25,10 +25,9 @@ use bevy::prelude::*;
 
 use core_sim::{
     allocation_load, apply_starting_loadout, build_test_app, carry_capacity, order_load,
-    recapture_snapshot_in_place, run_turn, split_band_from_parent, split_default_outfit,
-    BandEquipment, BandId, CarryConfig, CarryLoad, KitAllocation, LoadoutRejection, LoadoutSupply,
-    MaterialAllocation, PopulationCohort, ResidentBand, Scalar, SettleConfig, SnapshotHistory,
-    StartingLoadout,
+    recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment, BandId,
+    CarryConfig, CarryLoad, KitAllocation, LoadoutRejection, LoadoutSupply, MaterialAllocation,
+    PopulationCohort, ResidentBand, Scalar, SettleConfig, SnapshotHistory, StartingLoadout,
 };
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
@@ -512,10 +511,11 @@ fn a_revision_that_would_strand_an_onward_take_is_refused() {
 /// carry before the split: no load unit is minted twice or lost. The parent's larder is fixed and
 /// counts against its carry; the splinter's goods load first and its food fills what they leave.
 #[test]
-fn a_turn_one_splits_two_carries_add_up_to_the_parents_before_it() {
+fn a_turn_one_splits_two_allowances_add_up_to_the_parents_before_it() {
     let mut app = world_on_the_build_turn();
     let (parent, parent_band) = home_band(&mut app);
     set_workers(&mut app, parent, CHAIN_WORKERS);
+    let allowance_before = grant_of(&app, parent_band);
 
     let parent_before = carry_of(&app, parent_band);
     assert!(
@@ -547,17 +547,22 @@ fn a_turn_one_splits_two_carries_add_up_to_the_parents_before_it() {
         "the two carries add up to the parent's before the split - no load unit is minted twice \
          or lost"
     );
-    // Σ(goods allowance + food mass): the parent's goods get its carry less its fixed larder, and the
-    // splinter's goods and food share its whole carry.
-    let parent_larder = food_mass_of(&app, parent);
-    assert_eq!(
-        grant_of(&app, parent_band) + parent_larder + child_carry,
-        parent_before,
-        "goods allowance plus larder on the parent, plus the splinter's carry, is the carry before"
+    // **The opening ALLOWANCE is linear in workers too**: the parent's recomputed one plus the
+    // splinter's own is the parent's before the split (to the fixed-point rounding of one ratio).
+    let allowance_after = grant_of(&app, parent_band) + grant_of(&app, split.band);
+    assert!(
+        allowance_before > Scalar::zero(),
+        "**LIVENESS**: the opening band must hold a real allowance"
     );
     assert!(
-        allocated(&app, split.band) + child_food <= child_carry,
-        "and the splinter's goods and food together fit its carry"
+        (allowance_after.raw() - allowance_before.raw()).abs() <= 2,
+        "the two allowances add up to the parent's before the split: {allowance_after} against \
+         {allowance_before}"
+    );
+    assert!(
+        allocated(&app, split.band) + child_food <= child_carry
+            && allocated(&app, split.band) <= grant_of(&app, split.band),
+        "and the splinter's goods fit its allowance, with its food its carry"
     );
     let child_budget = grant_of(&app, split.band);
 
@@ -1223,8 +1228,12 @@ fn a_grant_split_conserves_the_grant() {
          {parent_budget}"
     );
     assert!(
-        child_held + food_mass_of(&app, child) <= child_budget,
-        "and the splinter's goods and food together fit its carry"
+        child_held <= child_budget,
+        "and the splinter's goods fit its opening allowance"
+    );
+    assert!(
+        child_held + food_mass_of(&app, child) <= carry_of(&app, split.band),
+        "with its food, within its carry"
     );
 
     // ⛔ **AND IT SURVIVES THE PARENT'S NEXT REVISION**, which is where the duplication actually
@@ -1508,12 +1517,14 @@ fn a_turn_one_splinter_is_created_already_holding_its_own_default() {
         .get();
     let parent_kit_total: u32 = parent_kits.values().sum();
     let share = parent_kit_total * ASKED / CHAIN_WORKERS as u32;
-    let fitted = split_default_outfit(
+    let splinter_carry = carry_of(&app, split.band);
+    let fitted = core_sim::starting_loadout::split_default_outfit_within(
         &parent_kits,
         &parent_materials,
         share,
         Scalar::zero(),
-        carry_of(&app, split.band),
+        splinter_carry,
+        core_sim::starting_loadout::opening_goods_allowance(splinter_carry, &carry_cfg(&app)),
         &equipment,
         &carry_cfg(&app),
         &materials_cfg(),
@@ -1866,8 +1877,9 @@ fn an_untouched_turn_one_splinter_holds_a_kit_and_some_food() {
         "never more than its share"
     );
     assert!(
-        window.load(&app) + food_mass_of(&app, child) <= grant_of(&app, split.band),
-        "and the two together fit the slice"
+        window.load(&app) <= grant_of(&app, split.band)
+            && window.load(&app) + food_mass_of(&app, child) <= carry_of(&app, split.band),
+        "the goods fit the opening allowance and, with the food, the carry"
     );
 }
 
@@ -2215,9 +2227,15 @@ fn the_opening_bands_window_publishes_a_fixed_larder_inside_its_carry() {
     let larder = food_mass_of(&app, parent).to_f32();
     assert!(larder > 0.0, "**LIVENESS**: the band holds a larder");
     assert_eq!((food_share, food_carried), (larder, larder));
-    assert_eq!(
-        window_carry, band_carry,
-        "the card's carry is the band panel's carry"
+    // A GRANT publishes `goods allowance + food held` (game start is not a carry), so the goods
+    // room a client draws is the allowance and never above the band panel's real carry.
+    assert!(
+        window_carry <= band_carry,
+        "the card never promises more than the band can carry"
+    );
+    assert!(
+        (window_carry - food_carried - grant_of(&app, parent_band).to_f32()).abs() < 1e-3,
+        "the published room is the opening allowance"
     );
     assert!(
         (window_carry - food_carried - grant_of(&app, parent_band).to_f32()).abs() < 1e-3,

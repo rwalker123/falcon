@@ -45,15 +45,17 @@ load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that 
   kit weighs the items it expands to (`_kit_unit_load`): `big_game` (spears + sled) weighs 2 at the
   shipped weight of 1. The weights ride the campaign section (one per world); the capacity rides each
   band's window.
-- **The meter** is a big free-carry number (`FREE_FONT_SIZE`, `INK`) then `CARRY_REST_FORMAT`
-  (`/ 78 carry left`, `INK_DIM`), a right-aligned legend `Kits N · Resources N · Food X of Y`, and a
+- **The meter** is a big free-room number (`FREE_FONT_SIZE`, `INK`) then the remainder in `INK_DIM`:
+  a take reads `CARRY_REST_FORMAT` (`/ 18 carry left`), a grant `START_REST_FORMAT` (`/ 78 left`) —
+  game start is an allowance, not a carry (#1074), so the start card never says `carry`. A
+  right-aligned legend `Kits N · Resources N · Food X of Y`, and a
   10px rounded stacked bar: the kits as ONE segment, each material in its swatch ink, the food, then
   the remainder in `LINE`. The number never changes ink (see the next block).
 - ⛔ **THE FREE ROOM FLOORS AT ZERO AND THE METER NEVER WEARS `WARN`.** A band that is not moving is
   never warned that it is over its carry: the cap bounds what walks away, not what a band owns, and
   the long-move targeting warning is the ONE place over-carry is stated
   (`.claude/rules/core_sim/band-carry.md` → "IT CAPS THE TRANSFER, NEVER THE STORAGE"). So an
-  over-full band reads `0 / C carry left` in the calm ink and its bar draws full — never a negative
+  over-full band reads `0 / C carry left` (a grant: `0 / C left`) in the calm ink and its bar draws full — never a negative
   number, never amber. Its `+` is shut (no room) and its `−` stays open: `_clamp_press` clamps to
   `max(ceiling, current)`, so a ceiling below what the row holds refuses a raise and never forces a
   drop. That matches the sim, whose `OverCarry` refuses an order only when its load is above the
@@ -70,9 +72,11 @@ load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that 
 
 `StartingLoadoutController._free_room(band)` = **carry − goods load − food carried** (signed), and it
 is the only remainder anything states: the meter prints it floored at 0 (`CARRY_FREE` in the payload,
-so the panel computes nothing of its own) and the orb's completeness arm and its `N carry unspent`
-read it. On a splinter the food term is `food_brought_of` (the press preview, then the wire's echo),
-so a splinter whose food fills its pack reads `0 / C carry left` **and** `Band outfitted`.
+so the panel computes nothing of its own) and the orb's completeness arm and its `N unspent` (`N carry unspent` is not a string
+any window shows now; see the next block) read it. On a splinter the food term is `food_brought_of` (the press preview, then the wire's echo),
+so a splinter whose food fills its pack reads `0 / C carry left` **and** `Band outfitted`. A grant
+(including a turn-one split's two bands) reads `0 / C left` and `N unspent`: the sim publishes its
+`carry_capacity` as the opening allowance plus the food held, so the same arithmetic holds.
 
 ⛔ **The orb once read the GOODS allowance instead** (`_signed_carry`), which on a splinter is the
 whole carry, so a pack food had filled read `22 carry unspent` beside a meter reading `0 / 35`
@@ -416,11 +420,13 @@ wants, empty on a grant) is ingested beside `BAND_WORK_WANTS` as `BAND_PARENT_WO
   inert bar; the tooltip gains `BAR_TIP_DRAG` on a second line.
 - **A shut `+` names the cap that shut it.** The home band's supply binding → `<Parent> has no more
   <item>.`, naming the kit's binding item (least supply left against the WHOLE order); the carry
-  binding → `No carry left.`
+  binding → `No carry left.` On a grant the same two shut states read `Nothing more fits.` /
+  `Not enough room for one more.` (`ADD_TIP_START_*`): the room is an allowance, not a carry (#1074).
 - **The note is two sentences, in an amber row with a triangle at the head of the kits column,** shown
   only when a wanted kit is under its want and cannot add: `<Parent> has no more to give.` (supply
   binds; wins if both bind on different kits) or `The carry is full. High-priority work is outfitted
-  first.` A grant only ever gets the carry sentence. The controller computes it (`_outfit_note`) from
+  first.` A grant only ever gets the allowance sentence (`NOTE_START_FULL` `Nothing more fits. …` /
+  `NOTE_START_SHORT` `Not enough room for one more. …`); a take gets the carry pair. The controller computes it (`_outfit_note`) from
   the kit rows' `supply_bound` / `can_add`; the panel only draws `OUTFIT_NOTE`.
 - The columns are `KITS_COLUMN_WIDTH` / `MATERIALS_COLUMN_WIDTH` / builds; the column heads carry a
   count (`4 kits`, `6 units`) and the kits head carries the "Outfit for my work" button right-aligned.
@@ -485,7 +491,7 @@ shorter explanation but none:
 | `RESOURCES_NOTE` "One point buys one unit. Everything arrives middling." | "Select crafting resources the band will start with" |
 | `BUILDS_HEAD` "What this builds" — it named no subject, beside two other columns | "What the resources can build" |
 | `BUILDS_NOTE` "If you spent the whole pile on one thing." | **deleted**, and `_column` draws no node for it |
-| `PANEL_SUBTITLE` "…Nothing is theirs until you commit, and anything unspent is lost when the turn advances." | "What your people carry when they set out." |
+| `PANEL_SUBTITLE` "…Nothing is theirs until you commit, and anything unspent is lost when the turn advances." | "What your people start with." — a grant's room is an allowance, not a carry (#1074) |
 | `COMMIT_TOOLTIP` "…The window shuts and whatever is left of either budget is gone." | `CLOSE_TOOLTIP` "You can change this until you end the turn." |
 | `COMMIT_CLEAR_LABEL` "Set out" — the face of the control that DEFERRED the order | `CLOSE_LABEL` "Done" |
 
@@ -500,7 +506,8 @@ short declarative, one fact each**, and none of them explains a model:
 | `PANEL_TITLE_FORMAT` | `Outfit <band>` | which band this card is for, there being more than one |
 | `PANEL_SUBTITLE_TAKE` | `What they take from` + a home-band chip | the gear comes out of the home band's ledger rather than being minted |
 | `CARRY_REST_FORMAT` | `12` then `/ 78 carry left` | the pack room left — the remainder alone; a `28 of 30 packed` clause beside it would be the same fact subtracted from itself |
-| `NOTE_CARRY_SHORT` / `ADD_TIP_CARRY_SHORT` | `Not enough carry for one more. High-priority work is outfitted first.` / `Not enough carry for one more.` | the carry wording when room is left but under one unit of the row (`_carry_short`); the `_FULL` pair is for no room at all |
+| `START_REST_FORMAT` | `12` then `/ 78 left` | the grant's remainder; a start window reads the start wording and a take the carry wording, because game start is an allowance, not a carry (#1074) |
+| `NOTE_CARRY_SHORT` / `ADD_TIP_CARRY_SHORT` | `Not enough carry for one more. High-priority work is outfitted first.` / `Not enough carry for one more.` | the carry wording when room is left but under one unit of the row (`_carry_short`); the `_FULL` pair is for no room at all. A grant's `NOTE_START_*` / `ADD_TIP_START_*` pair (`Nothing more fits.`, `Not enough room for one more.`) replaces them on a start window |
 | `NOTE_PARENT_OUT_FORMAT` / `NOTE_CARRY_FULL` | `<Parent> has no more to give.` / `The carry is full. High-priority work is outfitted first.` | which cap stopped a want (replaces the retired `OUTFIT_SHORT_NOTE`) |
 | `ADD_TIP_PARENT_OUT_FORMAT` / `ADD_TIP_CARRY_FULL` | `<Parent> has no more <item>.` / `No carry left.` | the shut `+`'s hover |
 | `KEEPS_FORMAT` / `HOLDS_NONE_FORMAT` | `keeps 3` (kits and materials alike) / `<Parent> holds none` | the take bars' words |
@@ -673,7 +680,7 @@ ending the turn. What moves is the SEVERITY and the WORDING:
 | window | state | severity | reads |
 |---|---|---|---|
 | TAKE | **standing on more than home holds** (`_over_allowance`): an item or a material above the home band's supply — an onward split shrank it under a standing take | `warn` → `HudStyle.WARN` | `Band takes more than home holds` (`ATTENTION_LABEL_OVER_SUPPLY`) / `<band> — 2 kits over`, the overdraw in the bare kit and resource counts |
-| GRANT | room left for at least the cheapest single unit | `warn` → `HudStyle.WARN` | `Band not fully outfitted` / `Brackwater — 1 carry unspent` |
+| GRANT | room left for at least the cheapest single unit | `warn` → `HudStyle.WARN` | `Band not fully outfitted` / `Brackwater — 1 unspent` |
 | GRANT | the remainder is below the cheapest single unit (`_grant_is_complete`) — **an over-full grant included** | `ready` → `HudStyle.READY` | `Band outfitted` / `Brackwater — everything is picked` |
 | TAKE | nothing ordered — reachable only by CLEARING the card, a fresh splinter drawing its default take | `warn` → `HudStyle.WARN` | `Band not fully outfitted` / `Thornhollow — nothing taken yet` |
 | TAKE | an order standing | `ready` → `HudStyle.READY` | `Band outfitted` / `Thornhollow — 3 kits, 4 resources` |
@@ -736,8 +743,9 @@ It is **NOT `blocking` in either state**: closing the window is the sim's busine
 `Advance ▸` footer stays live and this row only ever warns. It is NON-LOCATING and on
 `ATTENTION_KINDS_WITH_A_PANEL`.
 
-⛔ **THE REMAINDER IS NAMED WHATEVER THE CONTROL THAT SPENDS IT IS NAMED** — `carry`, the meter's own
-word (`1 carry unspent`). It once read `2 units unspent` beside a picker column headed
+⛔ **THE REMAINDER IS NAMED WHATEVER THE CONTROL THAT SPENDS IT IS NAMED** — the meter's own word, and
+a grant's meter has none (`/ 78 left`, #1074: an allowance, not a carry), so the orb reads `1 unspent`
+(`ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT` is grant-only). It once read `2 units unspent` beside a picker column headed
 `RESOURCES`, and a player asked what a unit was — the orb had invented a noun for a budget the card
 already named. The preview asserts the row's DETAIL as well as its label (and the noun `unit` absent),
 because both arms carry the same label whatever the remainder is worded as, so a label-only claim

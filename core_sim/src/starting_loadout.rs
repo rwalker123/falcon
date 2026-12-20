@@ -296,6 +296,18 @@ pub fn larder_mass(larder: &LocalStore, carry_cfg: &CarryConfig) -> Scalar {
     .food_mass(carry_cfg)
 }
 
+/// **What the world lets a band START with, in goods load** — `opening_goods_per_worker × workers`,
+/// for a band whose whole carry is `carry` (`workers × the porter's lift`). Game start is not a
+/// carry: this is "what we say you can start with" and it is deliberately smaller than what the
+/// same workers could haul once they are moving.
+pub fn opening_goods_allowance(carry: Scalar, carry_cfg: &CarryConfig) -> Scalar {
+    let lift = crate::carry::per_worker_carry(carry_cfg);
+    if lift <= 0.0 {
+        return scalar_zero();
+    }
+    carry.max(scalar_zero()) * Scalar::from_f32(carry_cfg.opening_goods_per_worker / lift)
+}
+
 impl LoadoutWindow {
     /// An open window with no order standing against it.
     pub fn opened(supply: LoadoutSupply) -> Self {
@@ -324,15 +336,25 @@ impl LoadoutWindow {
             .unwrap_or_else(|| crate::carry::carry_capacity_of(people.working, carry_cfg))
     }
 
-    /// **The goods load an order may weigh** — what `OverCarry` refuses above. The whole carry when
-    /// the food yields to goods; the carry less the fixed larder mass (saturating at zero) when the
-    /// larder is fixed — the band's and its detached parties' together ([`WindowPeople`]).
+    /// **The goods load an order may weigh** — what `OverCarry` refuses above.
+    ///
+    /// A **take** (a parent's, a later split): the whole carry when the food yields to goods, the
+    /// carry less the fixed larder mass when it is fixed. Game start is not a carry, so a **grant**
+    /// mints against the *opening allowance* instead — `opening_goods_per_worker × workers`, capped
+    /// by that same carry room (`carry − fixed larder`), whichever is smaller. The grant's workers
+    /// are `carry ÷ the porter's lift` (its carry is struck as `workers × lift`, live for the opening
+    /// band and a granting parent, struck at `asked` for a splinter), so the allowance is linear in
+    /// workers and the two halves of a turn-one split add up to the parent's before it.
     pub fn goods_allowance(&self, people: &WindowPeople, carry_cfg: &CarryConfig) -> Scalar {
         let carry = self.carry(people, carry_cfg);
-        if self.food_is_fixed() {
+        let room = if self.food_is_fixed() {
             (carry - people.larder_mass).max(scalar_zero())
         } else {
             carry
+        };
+        match self.supply {
+            LoadoutSupply::Grant { .. } => room.min(opening_goods_allowance(carry, carry_cfg)),
+            LoadoutSupply::Parent { .. } => room,
         }
     }
 
@@ -606,8 +628,9 @@ pub fn close_opening_window(
 /// [`crate::carry::band_carry_capacity`] — the band's actual working-age value, the same count the
 /// long move and the published `carryCapacity` read, so the card and the band panel agree. The
 /// spawned larder is **fixed** (there is nowhere to leave it), so it counts against that carry and
-/// the goods may mint what it leaves ([`LoadoutWindow::goods_allowance`]): about
-/// `17.8 × 12.0 − 78 ≈ 136` on the shipped profile.
+/// the goods may mint what it leaves, capped at the opening allowance
+/// ([`LoadoutWindow::goods_allowance`], [`opening_goods_allowance`]): about
+/// `2.6 × 17.8 ≈ 46` on the shipped profile — game start is not a carry.
 ///
 /// A faction with no starting band opens nothing: there is nobody to outfit.
 pub fn stamp_starting_loadout(
@@ -1036,19 +1059,50 @@ pub fn split_default_outfit(
     carry_cfg: &CarryConfig,
     materials_cfg: &crate::materials_config::MaterialsConfig,
 ) -> FittedLoadout {
+    split_default_outfit_within(
+        source_kits,
+        source_materials,
+        kit_target,
+        food,
+        carry,
+        carry,
+        equipment,
+        carry_cfg,
+        materials_cfg,
+    )
+}
+
+/// [`split_default_outfit`] with the goods held to `goods_cap` (`<= carry`): a GRANT splinter's
+/// goods are its opening allowance ([`opening_goods_allowance`]), while its food still fills the
+/// room of the whole `carry` the goods leave.
+#[allow(clippy::too_many_arguments)] // the split rule reads each config it prices against
+pub fn split_default_outfit_within(
+    source_kits: &BTreeMap<String, u32>,
+    source_materials: &BTreeMap<String, u32>,
+    kit_target: u32,
+    food: Scalar,
+    carry: Scalar,
+    goods_cap: Scalar,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    carry_cfg: &CarryConfig,
+    materials_cfg: &crate::materials_config::MaterialsConfig,
+) -> FittedLoadout {
+    let goods_cap = goods_cap.min(carry);
     let no_rows = BTreeMap::new();
     let source_kits = non_zero_rows(source_kits);
     let source_materials = non_zero_rows(source_materials);
     let mut kits = crate::carry::apportion_largest_remainder(&source_kits, kit_target);
     let mut kit_load = allocation_load(equipment, carry_cfg, materials_cfg, &kits, &no_rows);
-    if kit_load > carry {
-        kits = scale_rows_to_fit(&kits, carry, |rows| {
+    if kit_load > goods_cap {
+        kits = scale_rows_to_fit(&kits, goods_cap, |rows| {
             allocation_load(equipment, carry_cfg, materials_cfg, rows, &no_rows)
         });
         kit_load = allocation_load(equipment, carry_cfg, materials_cfg, &kits, &no_rows);
     }
     let food_carried = food.min((carry - kit_load).max(scalar_zero()));
-    let room = (carry - kit_load - food_carried).max(scalar_zero());
+    let room = (goods_cap - kit_load)
+        .min(carry - kit_load - food_carried)
+        .max(scalar_zero());
     let materials = scale_rows_to_fit(&source_materials, room, |rows| {
         allocation_load(equipment, carry_cfg, materials_cfg, &no_rows, rows)
     });

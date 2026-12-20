@@ -70,7 +70,22 @@ standing on right now, per item and per material.
 value), so its card and its band panel state one number. Its spawned larder is **fixed**
 (`LoadoutWindow::food_is_fixed`, published `foodFixed`): it counts against the carry and does not
 yield to goods, so the goods it may mint are `carry − larder mass` (`goods_allowance`). Shipped:
-≈ 17.8 × 12 − 77.7 ≈ 136 since #1074 lifted the porter from 7.0 to 12.0 (it was ≈ 47 at 7.0, the old system's opening total of 17 kit slots + 30 points; Ray accepted the larger room).
+min(2.6 × 17.8 workers, carry − larder) ≈ 46 (`carry.opening_goods_per_worker`, see below).
+
+> ### GAME START IS NOT A CARRY — A GRANT MINTS AN ALLOWANCE, A TAKE IS THE CARRY
+>
+> With the porter at 12 the old rule (`carry − fixed larder`) gave the opening band ≈ 136 of goods
+> against the ≈ 47 the game was balanced on. Ray: the opening outfit is *"what we say you can start
+> with"*, not a haul. So `goods_allowance` on a **`Grant`** is `min(opening_goods_per_worker × workers,
+> carry − fixed larder)` (`starting_loadout::opening_goods_allowance`; workers = `carry ÷ the porter's
+> lift`, which is `band_carry_workers` for a live carry and `asked` for a splinter's struck one). A
+> **take** (turn two on) is a real carry and is unchanged: the whole carry at 12 per worker. Both halves
+> of a turn-one split are linear in workers, so they still sum to the parent's allowance before it
+> (`split_loadout::a_turn_one_splits_two_allowances_add_up_to_the_parents_before_it`); the splinter's
+> default is fitted to its own allowance (`split_default_outfit_within`) while its food still fills the
+> whole carry the goods leave. The wire carries it with no new field: a grant window publishes
+> `carryCapacity = goods allowance + food held`, so `carryCapacity − foodCarried` (the meter, the AI's
+> pre-fill) is the allowance.
 
 > **The larder was once free, and that was wrong.** With the starting larder outside the budget, the
 > opening band minted 136 of goods and then stood **over its own carry** on turn one (playtest: a

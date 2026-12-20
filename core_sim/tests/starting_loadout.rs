@@ -239,10 +239,17 @@ fn the_carry_is_the_starting_bands_working_value_and_its_larder_counts() {
         larder > Scalar::zero(),
         "**LIVENESS**: the band holds a larder, or the subtraction below is not exercised"
     );
+    // Game start is not a carry: the goods are the opening allowance, held under what the fixed
+    // larder leaves.
+    let opening = core_sim::starting_loadout::opening_goods_allowance(carry, &carry_cfg(&app));
     assert_eq!(
         goods_allowance(&app, band, band_id),
-        carry - larder,
-        "the goods may mint what the fixed larder leaves"
+        opening.min(carry - larder),
+        "the goods may mint the opening allowance, or what the fixed larder leaves if less"
+    );
+    assert!(
+        opening < carry - larder,
+        "**LIVENESS**: on the shipped band the allowance is the binding term"
     );
 }
 
@@ -687,7 +694,7 @@ fn a_duplicate_material_line_is_refused() {
 fn the_opening_loadout_reaches_the_client() {
     use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
-    let (mut app, _, band_id) = open_window();
+    let (mut app, band, band_id) = open_window();
     core_sim::recapture_snapshot_in_place(&mut app.world);
     let snapshot = app
         .world
@@ -724,11 +731,17 @@ fn the_opening_loadout_reaches_the_client() {
         cohort_window.open(),
         "the window is open on the world-build turn"
     );
-    assert_eq!(
-        cohort_window.carryCapacity(),
-        budget.to_f32(),
-        "the published cap is the one the server refuses on"
+    // A grant publishes `goods allowance + food held`, so the goods room is the cap the server
+    // refuses on.
+    assert!(
+        (cohort_window.carryCapacity()
+            - cohort_window.foodCarried()
+            - goods_allowance(&app, band, band_id).to_f32())
+        .abs()
+            < 1e-3,
+        "the published goods room is the cap the server refuses on"
     );
+    assert!(budget.to_f32() >= cohort_window.carryCapacity());
     // **And the item weight an order is measured in (a material's weight rides its catalog row)**, so a client weighs an order the server's way.
     assert_eq!(
         published.itemCarryWeight(),

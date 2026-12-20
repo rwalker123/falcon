@@ -945,7 +945,9 @@ func _carry_meter(carry: Dictionary, materials: Array, food: Dictionary) -> Cont
 		HudLoadoutVocab.FREE_FONT_SIZE)
 	free.set_meta(HudLoadoutVocab.CARRY_FREE_META, true)
 	top.add_child(free)
-	var rest := _caption(HudLoadoutVocab.CARRY_REST_FORMAT % HudLoadoutVocab.whole_amount(total),
+	var rest_format := HudLoadoutVocab.CARRY_REST_FORMAT if bool(_payload.get(PAYLOAD_IS_TAKE, false)) \
+		else HudLoadoutVocab.START_REST_FORMAT
+	var rest := _caption(rest_format % HudLoadoutVocab.whole_amount(total),
 		HudStyle.INK_DIM, HudLoadoutVocab.BUDGET_FONT_SIZE)
 	rest.size_flags_vertical = Control.SIZE_SHRINK_END
 	rest.set_meta(HudLoadoutVocab.CARRY_REST_META, true)

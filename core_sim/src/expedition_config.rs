@@ -223,6 +223,10 @@ impl ExpeditionConfig {
         // material's weight is `materials.json`'s, validated positive there.)
         require_non_negative_finite("carry.fodder_carry_weight", self.carry.fodder_carry_weight)?;
         require_non_negative_finite("carry.item_carry_weight", self.carry.item_carry_weight)?;
+        require_non_negative_finite(
+            "carry.opening_goods_per_worker",
+            self.carry.opening_goods_per_worker,
+        )?;
         // TRAVOIS multiplies the pack. Below 1.0 learning it would SHRINK a back's load, and a
         // non-finite value would poison every capacity.
         if !self.carry.travois_carry_multiplier.is_finite()

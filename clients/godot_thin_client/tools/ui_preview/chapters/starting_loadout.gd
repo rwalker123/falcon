@@ -162,7 +162,7 @@ const OVER_UNITS_HELD := 16
 ## What the card's own meter must read — the free room FLOORED AT ZERO, spelled as a LITERAL rather
 ## than composed through `CARRY_REST_FORMAT`, since an expectation built from the format under
 ## test can only agree with itself.
-const OVER_METER_NEEDLE := "0 / 24 carry left"
+const OVER_METER_NEEDLE := "0 / 24 left"
 ## …and the row's whole detail, by equality: the band leads, then the READY arm's own words.
 const OVER_DETAIL := "Windmere — everything is picked"
 ## The retired over-carry wording, asserted ABSENT from the row: `6 carry over`.
@@ -260,9 +260,9 @@ const TAKE_METER_NEEDLE := "/ 18 carry left"
 const TAKE_SUBTITLE_NEEDLE := "take from"
 ## …and the GRANT's carry, asserted ABSENT from a take card and present on the grant again — one
 ## meter, two bands, two capacities, so the denominator is what tells the cards apart.
-const GRANT_METER_NEEDLE := "/ 78 carry left"
+const GRANT_METER_NEEDLE := "/ 78 left"
 ## …and the grant's opening meter, what is actually free: 78 − 48 goods − 18 food.
-const GRANT_METER_OPENING := "12 / 78 carry left"
+const GRANT_METER_OPENING := "12 / 78 left"
 ## The orb noun a take may never use, for the same reason. Supply left at home is lost by nobody.
 const TAKE_FORBIDDEN_NOUN := "unspent"
 
@@ -354,7 +354,7 @@ const ORB_OPEN_AFFORDANCE := "Open ▸"
 ## the const under test moves with it, so both sides of the comparison change together and the claim
 ## passes on the very rename it exists to catch; measured, sabotaging the const failed this claim not
 ## at all. These are literals for the same reason `_assert_horizon_floor_is_the_whole_trip`'s are.
-const ORB_DETAIL_ONE_CARRY := "Brackwater — 1 carry unspent"
+const ORB_DETAIL_ONE_CARRY := "Brackwater — 1 unspent"
 const ORB_DETAIL_EVERYTHING_PICKED := "Brackwater — everything is picked"
 ## …and the noun it must never go back to, asserted ABSENT so the rename cannot quietly revert.
 const ORB_DETAIL_RETIRED_NOUN := "unit"
@@ -1167,8 +1167,8 @@ func _refusal_line() -> Label:
 const WHOLE_CARRY := 124.9
 const WHOLE_FREE := 0.2
 const WHOLE_OVER_BY := 1.0
-const WHOLE_METER := "0 / 125 carry left"
-const WHOLE_METER_OVER := "0 / 125 carry left"
+const WHOLE_METER := "0 / 125 left"
+const WHOLE_METER_OVER := "0 / 125 left"
 const WHOLE_FOOD_LINE := "Food 115"
 ## The adopt band's re-fitted allocation, weighed as the server weighs it.
 const ADOPT_REFIT_LOAD := (ADOPT_REFIT_BIG_GAME * KIT_STALKING_ITEMS
@@ -1207,20 +1207,20 @@ func _fractional_adopt_band(larder: float) -> Dictionary:
 	return band
 
 ## ⛔ **A SPLINTER'S FOOD IS NOT UNSPENT ROOM** — reported from play: two splinters reading
-## `0 / 35 carry left` and `Food 22 of 22` while the orb said *"22 carry unspent"*. A GRANT window on a
+## `0 / 35 left` and `Food 22 of 22` while the orb said *"22 unspent"*. A GRANT window on a
 ## band whose food is NOT fixed (a splinter of a band whose grant was still open), staged twice on one
-## band: full (13 goods + 22 food = 35) must read OUTFITTED with no "carry unspent", and genuinely
-## roomy (5 goods + 22 food, 8 free) must still read *"8 carry unspent"* beside a meter reading 8 —
+## band: full (13 goods + 22 food = 35) must read OUTFITTED with no "unspent", and genuinely
+## roomy (5 goods + 22 food, 8 free) must still read *"8 unspent"* beside a meter reading 8 —
 ## the pair, since either half alone passes on an arm that always or never fires.
 const FOOD_SPLINTER_ENTITY := 6205
 const FOOD_SPLINTER_CARRY := 35.0
 const FOOD_SPLINTER_SHARE := 22.0
 const FOOD_SPLINTER_FULL_GOODS := 13
 const FOOD_SPLINTER_ROOMY_GOODS := 5
-const FOOD_SPLINTER_FULL_METER := "0 / 35 carry left"
-const FOOD_SPLINTER_ROOMY_METER := "8 / 35 carry left"
-const FOOD_SPLINTER_ROOMY_FACT := "8 carry unspent"
-const CARRY_UNSPENT_NEEDLE := "carry unspent"
+const FOOD_SPLINTER_FULL_METER := "0 / 35 left"
+const FOOD_SPLINTER_ROOMY_METER := "8 / 35 left"
+const FOOD_SPLINTER_ROOMY_FACT := "8 unspent"
+const CARRY_UNSPENT_NEEDLE := "unspent"
 
 func _a_splinters_food_is_not_unspent_room() -> void:
 	h._hud.update_band_alerts([_grant_band(), _food_splinter_band(FOOD_SPLINTER_FULL_GOODS)])
@@ -2759,11 +2759,17 @@ func _outfit_for_my_work() -> void:
 	_outfit_button().pressed.emit()
 	await h._settle()
 	# ⛔ **THE NOTE IS ABOUT A SHUT `+`, NOT A PLAN** — it appears once a wanted kit is under its want
-	# and cannot add, and on a grant that can only be the carry.
-	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises the carry note, in amber",
+	# and cannot add, and on a grant that can only be the allowance (worded as room, never as carry, #1074).
+	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises the start note, in amber",
 		_outfit_short_line() != null
-			and _outfit_short_line().text == HudLoadoutVocab.NOTE_CARRY_FULL
+			and _outfit_short_line().text == HudLoadoutVocab.NOTE_START_FULL
 			and _outfit_short_line().get_theme_color("font_color") == HudStyle.WARN)
+	# A literal, so the wording cannot move with the const it tests: a start window never says carry.
+	h._assert_hud("loadout/wants — …and it reads as room, never as carry (`%s`)"
+			% (_outfit_short_line().text if _outfit_short_line() != null else ""),
+		_outfit_short_line() != null
+			and _outfit_short_line().text == "Nothing more fits. High-priority work is outfitted first."
+			and not _outfit_short_line().text.contains("carry"))
 	order = _orders.back()
 	h._assert_hud("loadout/wants — the fill runs in priority order and the last kit gets what fits (%s)"
 			% str(_order_rows(order, "kits", "count")),

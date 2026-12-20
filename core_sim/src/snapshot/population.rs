@@ -4366,9 +4366,20 @@ pub(crate) fn band_loadout_windows<'a>(
                 materials,
                 // The band's whole carry, goods and food together — the live carry of its people
                 // (its detached parties included) when the window struck none.
+                //
+                // A GRANT is not a carry: it publishes `goods allowance + food held`, so the
+                // goods room every reader takes (`carryCapacity − foodCarried`, the meter and the
+                // AI's pre-fill alike) is the opening allowance (`goods_allowance`).
                 carry_capacity: window_people.map_or_else(
                     || window.supply.struck_carry().unwrap_or_default().to_f32(),
-                    |people| window.carry(people, carry).to_f32(),
+                    |people| match window.supply {
+                        crate::starting_loadout::LoadoutSupply::Grant { .. } => {
+                            window.goods_allowance(people, carry).to_f32() + food_carried
+                        }
+                        crate::starting_loadout::LoadoutSupply::Parent { .. } => {
+                            window.carry(people, carry).to_f32()
+                        }
+                    },
                 ),
                 food_share,
                 food_carried,

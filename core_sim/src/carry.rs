@@ -145,6 +145,12 @@ pub struct CarryConfig {
     /// penalty for learning), so the resolved carry stays positive. Applied through
     /// [`CarryConfig::for_faction`], which every faction-aware reader of the pack goes through.
     pub travois_carry_multiplier: f32,
+    /// **What a band may START with, in goods load, per worker** — game start is not a carry, it is
+    /// "what we say you can start with" (Ray, #1074). A `Grant` window mints at most
+    /// `opening_goods_per_worker × workers` of goods (kits and materials), further capped by the
+    /// carry room left after the fixed larder. A take (turn two on) is a real carry and ignores it.
+    /// `0` is legal ("start with no goods"); validated finite and `>= 0`.
+    pub opening_goods_per_worker: f32,
 }
 
 impl CarryConfig {
