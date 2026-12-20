@@ -481,6 +481,7 @@ fn decode_delta_against(
         // Deliberately NOT named: `fogEnabled` is carried on every delta rather than diffed (see
         // `WorldDelta::fog_enabled`), so it says nothing about what changed.
         agg.apply_fog_enabled(vision.fogEnabled());
+        agg.apply_fog_off_allowed(vision.fogOffAllowed());
     }
     if let Some(raster) = delta.culture().and_then(|s| s.cultureRaster()) {
         agg.apply_culture_raster(raster);

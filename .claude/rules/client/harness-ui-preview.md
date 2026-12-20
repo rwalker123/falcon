@@ -1787,7 +1787,7 @@ with a **fixed 18 larder** inside it (`food_fixed`), so its goods allowance is 6
 (4/4/4 kits = 20 items, bone 3 / fibre 17 / hide 8 = 28 units) weighs **48**, so the card opens on
 `12 / 78 carry left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 carry left`,
 `0 / 18 carry left`, `0 / 24 carry left`, `0 / 125 carry left`), never composed through
-`CARRY_REMAINING_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
+`CARRY_REST_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
 moving is never warned that it is over its carry (`starting-loadout.md` → "THE FREE ROOM FLOORS AT
 ZERO").
 
@@ -2094,14 +2094,14 @@ label or glyph fails.
   term zeroed is re-opened and the popover's extra wrapped lines must differ by at most one.
 - **ABSENT** — a band at zero cohesion term draws no `too many to hold together` row.
 
-## `chapters/land_readouts.gd` — the tile card's Sacred ground row (#870, #703)
+## `chapters/land_readouts.gd` — the tile card's Sacred site row (#870, #703)
 
 `EXPECTED_CHECKPOINTS` **130**: appended after the road-kit roster claim and before the roster restore.
 The food tile carries `belief_weight` 0.6 and three source stocks (12.2 / 2.9 / 1.8) and is staged as a
-player band's sacred ground — frame **`tile_sacred_ground`**, `Sacred ground: ▰▰▰▱▱ hallowed` over the
+player band's sacred site — frame **`tile_sacred_ground`**, `Sacred site: ▰▰▰▱▱ hallowed` over the
 12-pip `From` split bar, with claims on the sources sentence, the pip total and the held hover. The
 holder's anchor moved one hex over — **`tile_sacred_ground_unheld`**: the row stays, its hover reads
-`None of your bands honours it.` Then weight 0 — **`tile_sacred_ground_none`**: no Sacred ground and no
+`None of your bands honours it.` Then weight 0 — **`tile_sacred_ground_none`**: no Sacred site and no
 `From` row. `tile_branches.gd`'s `_tile` gives a tile with belief `belief_weight` 0.4 (the row's gate).
 
 `map_preview` carries **`map_sacred_ground`** (+ `_legend`): not offered on a world with no weights,
@@ -3971,7 +3971,7 @@ repeated key such as two `Road` rows), `press` emits the label's own `meta_click
 the doors wearing a given `[cell bg=` wash, and `all_metas` counts the doors on the card. **A claim made
 through it is about what is drawn and what a click does, never about the producer's own registry.**
 
-- `chapters/tile_branches.gd`: the Sacred ground / `Food stores` doors (no door before the lesson, a readout
+- `chapters/tile_branches.gd`: the Sacred site / `Food stores` doors (no door before the lesson, a readout
   with the refusal on its hover, the exact crew line emitted after opening the sheet through the row),
   the hover wash, the ended -> started churn guard (zero markup writes), the selected wash and its removal
   on close, and the absence of the retired foot containers.
@@ -4029,6 +4029,18 @@ The command lines (`unit_victory 0 6 raze`, `battle_order 0 31 unit=5 regroup`, 
 pursue=off`, `... unit=5 hold front=wear_down`, `battle_order 0 <camp> army regroup`) are asserted by
 equality through the real `Main.format_*` builders. It closes the order-of-battle card before the
 battle frames, since both sit at the top centre and the battle card would render beneath it.
+
+## `chapters/victory_choice.gd` -- the victory choice on the battle result panel
+
+Appended LAST in `CHAPTERS`; `EXPECTED_CHECKPOINTS` 3. Frames `victory_choice_panel`, `victory_nobody_stood`,
+`oob_war_party_only`. Asserts: an onlooker's settled battle leaves no orb row but keeps its mark and hex entry; the
+panel shows no victory block without an own occupation row (nor with another people's), the four buttons and
+`Raids by itself if you give no order · decides in 3 turns` with one; Raze sends `unit_victory 0 5 raze`; the battle is
+held a turn on while the row stands and dropped once it goes; the `YOU TOOK CINDERFORD` headline and the
+`Nobody stood to fight.` line (0 defenders); the orb's single `Cinderford: choose what to do` row for an attack-mission
+party (its detail counts down from the live turn, its Jump reopens the panel); the order-of-battle chart listing a war
+party under the root, and its empty-state line returning when only the root is left. `war_orders.gd` asserts the
+unit card's `Waiting on your choice` + `Open battle ▸` in place of the buttons.
 
 ## `chapters/war_orders.gd` -- the field battle and the leaderless unit
 

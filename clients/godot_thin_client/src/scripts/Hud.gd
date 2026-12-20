@@ -688,6 +688,12 @@ func popover_layer() -> Control:
     move_child(_popover_layer, get_child_count() - 1)
     return _popover_layer
 
+## The controllers and models hold each other in reference loops, so they would outlive the HUD and
+## show as leaked at exit; this empties every reference they hold once nothing can call in (#1142).
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_PREDELETE:
+        HudTeardown.release_from(self)
+
 func _ready() -> void:
     # FIRST, before any controller is constructed: each is handed `self` as its host and reads
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
@@ -951,6 +957,11 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
+    _battles.victory_order_requested.connect(
+        func(payload: Dictionary) -> void:
+            var stamped := payload.duplicate()
+            stamped["faction"] = HudConst.PLAYER_FACTION_ID
+            unit_order_requested.emit(stamped))
     # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
     _battles.battle_rows_changed.connect(func(rows: Array) -> void:
         _battle_rows = rows
@@ -1027,6 +1038,8 @@ func _ready() -> void:
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
     _order_of_battle.set_turn_provider(func() -> int: return _band_labor.current_turn())
+    _order_of_battle.battle_requested.connect(func(unit_id: int) -> void:
+        _battles.reopen(_battles.battle_id_of_unit(unit_id)))
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1119,7 +1132,8 @@ func _ready() -> void:
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
     # the battle. The orb's Jump opens its panel through the same `reopen`.
     _attention.set_battle_hooks(func(id: int) -> bool: return _battles.holds(id),
-        func(id: int) -> bool: return _battles.reopen(id))
+        func(id: int) -> bool: return _battles.reopen(id),
+        func(band_id: int) -> Dictionary: return _battles.camp_battle_place(band_id))
     _bandpanel.set_battle_holds_provider(func(id: int) -> bool: return _battles.holds(id))
     _bandpanel.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     # The selection drawer's render dispatch. Constructed AFTER `_bandpanel` + `_drawercompose` (it
@@ -1670,6 +1684,8 @@ func update_battles(battles: Variant) -> void:
 func update_occupations(list: Variant) -> void:
     _camp_story.update_occupations(list)
     _bandpanel.set_occupations(list)
+    _battles.update_occupations(list)
+    _attention.set_occupations(list)
 
 ## The camp-under-attack story, for the harnesses' assertions.
 func camp_story() -> CampStoryController:
@@ -3229,10 +3245,10 @@ func left_column_content_reach() -> float:
 ## read as *the column reaches everywhere* — the wrong direction for a bound.
 const NOTHING_PAINTED := -INF
 
-## A CLIENT-SIDE note — a refusal, a nudge, a knowledge unlock. It used to land in the left-dock
+## A CLIENT-SIDE note — today only the turn orb's unanswered fork. It used to land in the left-dock
 ## command feed; it is a System-channel event on the event dock now, which is `Main`'s panel, so the
-## HUD EMITS rather than reaching for it. `_note_sink` is the Callable the three controllers that
-## post these were handed in place of the retired feed.
+## HUD EMITS rather than reaching for it. `_note_sink` is the Callable `TurnOrbController` was handed
+## in place of the retired feed.
 func note_system_event(label: String, detail: String) -> void:
     system_note_requested.emit(label, detail)
 func _refresh_victory_status() -> void:

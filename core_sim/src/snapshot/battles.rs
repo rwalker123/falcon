@@ -107,15 +107,20 @@ fn reaches(battle: &Battle, viewer: &BattleViewer<'_>) -> bool {
         return true;
     }
     // An onlooker: a people with no part in the battle sees it when its site tile is in sight.
-    let site = match battle.site {
-        BattleSite::Camp(camp) => viewer.camps.get(&camp).and_then(|info| info.tile),
+    site_tile(battle, viewer.camps).is_some_and(|tile| (viewer.visible)(tile))
+}
+
+/// **The tile a battle is fought on**: a camp's own tile, or the field hex. The wire's onlooker test
+/// and the feed's witness line ([`crate::battle::witness`]) both ask it, so they cannot disagree.
+pub(crate) fn site_tile(battle: &Battle, camps: &BTreeMap<BandId, CampInfo>) -> Option<UVec2> {
+    match battle.site {
+        BattleSite::Camp(camp) => camps.get(&camp).and_then(|info| info.tile),
         BattleSite::Field { tile } => Some(tile),
-    };
-    site.is_some_and(|tile| (viewer.visible)(tile))
+    }
 }
 
 /// Whether the viewer's people has a part in the battle: its camp, its attacking unit or a unit group.
-fn participates(
+pub(crate) fn participates(
     battle: &Battle,
     viewer: FactionId,
     own_bands: &BTreeSet<BandId>,

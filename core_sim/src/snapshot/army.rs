@@ -247,10 +247,14 @@ fn unit_reading(
     merge_readings(&parts)
 }
 
-/// **The viewer's camps held by an enemy unit** awaiting its victory order, in unit-id order. A unit
-/// raids by itself `victory_order_wait_turns` after it took the camp (`since_turn`).
+/// **The occupations the viewer is party to** awaiting a victory order, in unit-id order: a camp
+/// of the viewer's own held by an enemy unit (the occupied people) AND a camp held by the viewer's
+/// own unit (the occupier, who is the one choosing Raid / Raze / Conquer). Each occupation is one
+/// row, however many ways the viewer is party to it. A unit raids by itself
+/// `victory_order_wait_turns` after it took the camp (`since_turn`).
 pub(crate) fn occupation_states(
     oob: &OrderOfBattle,
+    viewer: FactionId,
     own_bands: &std::collections::BTreeSet<BandId>,
     band_names: &BTreeMap<BandId, String>,
     names: &ArmyNames<'_>,
@@ -263,10 +267,10 @@ pub(crate) fn occupation_states(
             let MarchPhase::AwaitingVictory { since_turn } = march.phase else {
                 return None;
             };
-            let band = march
-                .target
-                .band()
-                .filter(|band| own_bands.contains(band))?;
+            let band = march.target.band()?;
+            if unit.faction != viewer && !own_bands.contains(&band) {
+                return None;
+            }
             Some(OccupationState {
                 band: band.0,
                 band_name: band_names.get(&band).cloned().unwrap_or_default(),

@@ -14,6 +14,8 @@ extends VBoxContainer
 signal tab_requested(tab: String)
 signal command_requested(payload: Dictionary)
 signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
+## The unit card's "Open battle" link: reopen the battle panel of the camp this unit took.
+signal battle_requested(unit_id: int)
 signal menu_toggled
 signal rename_started
 signal rename_saved(unit_name: String)
@@ -76,6 +78,7 @@ func build(model: Dictionary) -> void:
 	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
+	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	add_child(body)
 
 func _id() -> int:

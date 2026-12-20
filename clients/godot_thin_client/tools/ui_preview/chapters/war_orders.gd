@@ -29,6 +29,8 @@ const FIGHTING_MORALE_PERCENT := 55
 const FIGHTING_FATIGUE_PERCENT := 40
 
 var h
+const VICTORY_BUTTONS: Array[String] = ["raid", "raze", "conquer", "withdraw"]
+
 var _sent_units: Array = []
 var _sent_battle: Array = []
 
@@ -65,13 +67,13 @@ func _order_of_battle() -> void:
 	var panel: OrderOfBattleView = oob.view_node()
 	h._assert_hud("war: a unit holding the field reads 'Took <target> - your orders'",
 		_text_of(panel, "StatusLine") == "Took Cinderford — your orders")
-	for order in HudArmyVocab.VICTORY_ORDERS:
-		var button := panel.find_child("Victory_" + String(order), true, false) as Button
-		h._assert_hud("war: the %s button is offered with its one-line tooltip" % order,
-			button != null and button.text == HudArmyVocab.VICTORY_LABELS[order]
-			and button.tooltip_text == HudArmyVocab.VICTORY_TOOLTIPS[order])
-	h._assert_hud("war: the default order is stated beside the buttons",
-		_text_of(panel, "VictoryDefault") == "Raids by itself if you give no order.")
+	# The choice is made on the battle result panel: the unit card says it waits and links there (no buttons).
+	h._assert_hud("war: the unit card shows 'Waiting on your choice' and an 'Open battle' link, not the four buttons",
+		_text_of(panel, "VictoryWaiting") == "Waiting on your choice"
+		and (panel.find_child("VictoryOpenBattle", true, false) as Button) != null
+		and (panel.find_child("VictoryOpenBattle", true, false) as Button).text == "Open battle ▸"
+		and VICTORY_BUTTONS.all(func(order: String) -> bool: return panel.find_child("Victory_" + order, true, false) == null)
+		and panel.find_child("VictoryDefault", true, false) == null)
 	h._assert_hud("war: a unit awaiting orders has no Recall (Withdraw is its way home)",
 		panel.find_child("RecallButton", true, false) == null)
 	h._assert_hud("war: tooltips match the spec wording",
@@ -79,13 +81,10 @@ func _order_of_battle() -> void:
 		and HudArmyVocab.VICTORY_TOOLTIPS["conquer"] == "The band joins your people, restless for a while."
 		and HudArmyVocab.VICTORY_TOOLTIPS["withdraw"] == "Come home with nothing.")
 	await h._save("war_victory_orders")
-	_sent_units.clear()
-	(panel.find_child("Victory_raze", true, false) as Button).pressed.emit()
-	h._assert_hud("war: Raze emits the victory verb with the unit and the order",
-		_sent_units.size() == 1 and _sent_units[0].get("verb") == "victory"
-		and int(_sent_units[0].get("unit", 0)) == WINNING_UNIT and _sent_units[0].get("order") == "raze")
-	var line := String(MAIN_SCRIPT.format_unit_order(_sent_units[0]).get("line", ""))
-	h._assert_hud("war: that press becomes `unit_victory 0 6 raze` (got %s)" % line, line == "unit_victory 0 6 raze")
+	var opened: Array = []
+	oob.battle_requested.connect(func(unit_id: int) -> void: opened.append(unit_id))
+	(panel.find_child("VictoryOpenBattle", true, false) as Button).pressed.emit()
+	h._assert_hud("war: the link asks for the unit's battle (got %s)" % str(opened), opened == [WINNING_UNIT])
 
 	oob.select_unit(FIGHTING_UNIT)
 	await h._settle()

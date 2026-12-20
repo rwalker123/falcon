@@ -5019,6 +5019,7 @@
     }
   ],
   "fog_enabled": true,
+  "fog_off_allowed": false,
   "food_modules": [
     {
       "kind": "food_modules[0].kind",
@@ -18958,6 +18959,28 @@
             "units": 125
           }
         ],
+        "parent_work_kit_wants": [
+          {
+            "count": 67,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[0].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 52,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[1].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 197,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[2].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 54,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[3].kit",
+            "priority": "normal"
+          }
+        ],
         "work_kit_wants": [
           {
             "count": 198,
@@ -28359,6 +28382,28 @@
           {
             "id": "fibre",
             "units": 23
+          }
+        ],
+        "parent_work_kit_wants": [
+          {
+            "count": 113,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[0].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 66,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[1].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 199,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[2].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 24,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[3].kit",
+            "priority": "normal"
           }
         ],
         "work_kit_wants": [

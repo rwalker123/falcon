@@ -921,6 +921,16 @@ func _free_zones() -> void:
 			(flow as FlowColumns).remove_child(block)
 			block.queue_free()
 
+## **THE LAST RENDER'S ZONES ARE FREED WHEN THE PANEL LEAVES THE TREE.** On the wide shell a zone's blocks are moved
+## into its `FlowColumns` and the zone Control itself is held detached in `_zones` until the next render frees it; at
+## quit there is no next render, so it outlived the tree and Godot listed it as a leaked orphan (#1138). A zone still
+## parented under the panel goes with the panel and is left alone.
+func _exit_tree() -> void:
+	for zone_variant in _zones.values():
+		if zone_variant is Node and is_instance_valid(zone_variant) and (zone_variant as Node).get_parent() == null:
+			(zone_variant as Node).free()
+	_zones.clear()
+
 ## Dock the panel to an edge (a Godot SIDE_* const). Re-anchors, persists, and
 ## re-emits the reservation so the map + HUD reflow.
 func set_dock(edge: int) -> void:

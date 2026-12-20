@@ -1838,26 +1838,26 @@ func _ready() -> void:
 			MAP_VIEW.TEMPERATURE_CONTOUR_COLOR))
 	_map.set_overlay_channel("")   # back to plain terrain for the states after this one
 
-	# States "map_sacred_ground" (issue #703) -- THE SACRED GROUND CHANNEL. Client-derived from the per-tile
+	# States "map_sacred_ground" (issue #703) -- THE SACRED SITE CHANNEL. Client-derived from the per-tile
 	# `belief_weight` the sim publishes (0 below its adoption line): a tile at 0 is the neutral grid fill, a
 	# tile above it a violet wash that strengthens with the weight. Offered only where some tile carries one,
 	# asked FIRST on a snapshot with none so a row that is simply always present cannot pass.
 	_display_snapshot(_snapshot_temperature(PASTURE_GRID_W, PASTURE_GRID_H))
-	_assert_map("a world with no sacred ground does not offer the Sacred ground channel",
+	_assert_map("a world with no sacred site does not offer the Sacred site channel",
 		not _roster_has_key(OverlayChannels.SACRED_GROUND_KEY))
 	_display_snapshot(_snapshot_sacred_ground(PASTURE_GRID_W, PASTURE_GRID_H))
-	_assert_map("a world that carries sacred ground does offer it",
+	_assert_map("a world that carries sacred site does offer it",
 		_roster_has_key(OverlayChannels.SACRED_GROUND_KEY))
 	_map.set_overlay_channel(OverlayChannels.SACRED_GROUND_KEY)
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_sacred_ground")
 	await _save_overlay_legend("map_sacred_ground_legend")
-	_assert_map("a tile with no sacred ground paints the neutral grid fill",
+	_assert_map("a tile with no sacred site paints the neutral grid fill",
 		_map._tile_color(0, 0).is_equal_approx(MAP_VIEW.GRID_COLOR))
 	var faint_tile: Color = _map._tile_color(SACRED_FAINT_TILE.x, SACRED_FAINT_TILE.y)
 	var strong_tile: Color = _map._tile_color(SACRED_STRONG_TILE.x, SACRED_STRONG_TILE.y)
-	_assert_map("sacred ground is tinted, and a stronger weight is a stronger violet",
+	_assert_map("sacred site is tinted, and a stronger weight is a stronger violet",
 		not faint_tile.is_equal_approx(MAP_VIEW.GRID_COLOR)
 			and absf(strong_tile.r - HudStyle.BELIEF.r) + absf(strong_tile.g - HudStyle.BELIEF.g) + absf(strong_tile.b - HudStyle.BELIEF.b) < absf(faint_tile.r - HudStyle.BELIEF.r) + absf(faint_tile.g - HudStyle.BELIEF.g) + absf(faint_tile.b - HudStyle.BELIEF.b))
 	_map.set_overlay_channel("")
@@ -8318,7 +8318,7 @@ func _band_ancestors_states() -> void:
 	_assert_map("ancestors — the relayed region draws its own outline out to %s" % ANCESTORS_KIN_PROBE_TILE,
 		_count_changed_pixels(anchored, kin_frame,
 			_hex_probe_rect(kin_frame, ANCESTORS_KIN_PROBE_TILE, ANCESTORS_PROBE_RADII)) > 0)
-	# SACRED GROUND IS ALWAYS MARKED: with NOTHING selected the anchored band's tile still wears the mark,
+	# SACRED SITE IS ALWAYS MARKED: with NOTHING selected the anchored band's tile still wears the mark,
 	# and `show_belief_place` shades the holder's published reach (a changed pixel at the road's bend) until
 	# the selection changes.
 	_display_snapshot(_snapshot_band_ancestors(false))
@@ -8352,8 +8352,8 @@ func _band_ancestors_states() -> void:
 	_assert_map("ancestors — the shown region lets go when the selection changes",
 		_count_changed_pixels(shown_frame, await _capture(),
 			_hex_probe_rect(shown_frame, ANCESTORS_BEND_TILE, ANCESTORS_PROBE_RADII)) > 0)
-	# **A BAND STANDING ON ITS OWN SACRED GROUND** — the case the urn used to vanish in (it sat at the hex
-	# centre, under the band token). Sacred ground is the FIRST secondary category, so the urn's key holds
+	# **A BAND STANDING ON ITS OWN SACRED SITE** — the case the urn used to vanish in (it sat at the hex
+	# centre, under the band token). Sacred site is the FIRST secondary category, so the urn's key holds
 	# slot 0 and a food site and a herd on the same hex follow it into slots 1 and 2.
 	var on_ground := _snapshot_band_ancestors(true)
 	var on_band: Dictionary = (on_ground["populations"] as Array)[0]
@@ -8375,11 +8375,11 @@ func _band_ancestors_states() -> void:
 	var urn_slot: int = _map.secondary_slot_of(_map.secondary_belief_key(ANCESTORS_ANCHOR.x, ANCESTORS_ANCHOR.y))
 	var food_slot: int = _map.secondary_slot_of(_map.secondary_food_key(ANCESTORS_ANCHOR.x, ANCESTORS_ANCHOR.y))
 	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SACRED_SLOT_HERD_ID))
-	_assert_map("sacred ground — a band on its anchor tile: the urn holds slot 0 (got %d)" % urn_slot,
+	_assert_map("sacred site — a band on its anchor tile: the urn holds slot 0 (got %d)" % urn_slot,
 		urn_slot == 0)
-	_assert_map("sacred ground — a food site on that tile follows into slot 1 (got %d)" % food_slot,
+	_assert_map("sacred site — a food site on that tile follows into slot 1 (got %d)" % food_slot,
 		food_slot == 1)
-	_assert_map("sacred ground — a herd on that tile follows into slot 2 (got %d)" % herd_slot,
+	_assert_map("sacred site — a herd on that tile follows into slot 2 (got %d)" % herd_slot,
 		herd_slot == 2)
 
 
@@ -8641,7 +8641,7 @@ func _snapshot_shared_hex(w: int = GRID_W, h: int = GRID_H) -> Dictionary:
 	(band["labor_assignments"] as Array)[0]["target_x"] = worked.x
 	(band["labor_assignments"] as Array)[0]["target_y"] = worked.y
 	(band as Dictionary).merge(_with_stage(band, STAGE_VILLAGE), true)
-	# The band's sacred ground (the urn) is on its own hex too, so the busy hex holds an urn, a herd and a working.
+	# The band's sacred site (the urn) is on its own hex too, so the busy hex holds an urn, a herd and a working.
 	band["has_belief_anchor"] = true
 	band["belief_anchor_x"] = worked.x
 	band["belief_anchor_y"] = worked.y

@@ -143,6 +143,10 @@ const VICTORY_TOOLTIPS := {
 	VICTORY_WITHDRAW: "Come home with nothing.",
 }
 const VICTORY_DEFAULT_LINE := "Raids by itself if you give no order."
+## The unit card's stand-in for the four buttons: the choice lives on the battle result panel.
+const VICTORY_WAITING_TEXT := "Waiting on your choice"
+const VICTORY_OPEN_BATTLE_TEXT := "Open battle ▸"
+const VICTORY_OPEN_BATTLE_TOOLTIP := "Choose Raid, Raze, Conquer or Withdraw on the battle's result."
 
 const PAYLOAD_UNIT := "unit"
 const PAYLOAD_BAND := "band_id"

@@ -119,6 +119,10 @@ impl SnapshotHeader {
     }
 }
 
+fn default_fog_off_allowed() -> bool {
+    true
+}
+
 fn default_fog_enabled() -> bool {
     true
 }
@@ -301,6 +305,10 @@ pub struct WorldSnapshot {
     /// the xtask fixture).
     #[serde(default = "default_fog_enabled")]
     pub fog_enabled: bool,
+    /// Whether the server would accept `set_fog off` right now (false while more than one seat is
+    /// occupied). Same default and constructor caveat as `fog_enabled`.
+    #[serde(default = "default_fog_off_allowed")]
+    pub fog_off_allowed: bool,
     pub axis_bias: AxisBiasState,
     pub sentiment: SentimentTelemetryState,
     pub generations: Vec<GenerationState>,
@@ -531,6 +539,9 @@ pub struct WorldDelta {
     /// an omitted value would silently re-enable fog on the client one delta after it was turned off.
     #[serde(default = "default_fog_enabled")]
     pub fog_enabled: bool,
+    /// Carried on EVERY delta like `fog_enabled`; see `WorldSnapshot::fog_off_allowed`.
+    #[serde(default = "default_fog_off_allowed")]
+    pub fog_off_allowed: bool,
     pub generations: Vec<GenerationState>,
     pub removed_generations: Vec<u16>,
     pub corruption: Option<CorruptionLedger>,

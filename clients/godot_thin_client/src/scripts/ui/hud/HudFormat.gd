@@ -693,21 +693,21 @@ static func meter_bar(score: float, cells: int) -> String:
 ## `Tribe <bar> with Snowreach · 4 turns`: the word, the split bar, the partner and one short phrase.
 const TRIBE_ROW_LABEL := "Tribe"
 ## The no-partner reasons, read off the player's own bands (the cohort fields, not a wire verdict), in the
-## order they are tested: this band has no sacred ground; another own band holds a different place or
+## order they are tested: this band has no sacred site; another own band holds a different place or
 ## has none; another band shares its place but the two do not hold a live tie both ways (out of
 ## touch); there is no other band at all.
-const TRIBE_NO_PLACE_LINE := "Tribe: no sacred ground yet"
-const TRIBE_NO_PLACE_TOOLTIP := "Sacred ground forms where a band buries its people."
-const TRIBE_DIFFERENT_PLACE_LINE := "Tribe: different sacred ground"
+const TRIBE_NO_PLACE_LINE := "Tribe: no sacred site yet"
+const TRIBE_NO_PLACE_TOOLTIP := "Sacred site forms where a band buries its people."
+const TRIBE_DIFFERENT_PLACE_LINE := "Tribe: different sacred site"
 ## The hover on the different-place line: this band's own fact, no partner and no coordinates.
-const TRIBE_DIFFERENT_PLACE_TOOLTIP_FORMAT := "%s honours different sacred ground from your other bands — see Beliefs."
-## Another own band that has no sacred ground of its own blocks the tribe too; named when no band
+const TRIBE_DIFFERENT_PLACE_TOOLTIP_FORMAT := "%s honours different sacred site from your other bands — see Beliefs."
+## Another own band that has no sacred site of its own blocks the tribe too; named when no band
 ## with a DIFFERENT ground does (that reason wins).
-const TRIBE_PARTNER_NO_PLACE_LINE_FORMAT := "Tribe: %s has no sacred ground yet"
+const TRIBE_PARTNER_NO_PLACE_LINE_FORMAT := "Tribe: %s has no sacred site yet"
 ## Several such bands: the count on the line (the docked strip clips a longer one), the names on the hover.
-const TRIBE_PARTNERS_NO_PLACE_LINE_FORMAT := "Tribe: %d bands have no sacred ground yet"
-const TRIBE_PARTNERS_NO_PLACE_NAMES_FORMAT := "Without sacred ground: %s"
-## A band on the SAME sacred ground that this band does not hold a live tie with in both directions.
+const TRIBE_PARTNERS_NO_PLACE_LINE_FORMAT := "Tribe: %d bands have no sacred site yet"
+const TRIBE_PARTNERS_NO_PLACE_NAMES_FORMAT := "Without sacred site: %s"
+## A band on the SAME sacred site that this band does not hold a live tie with in both directions.
 ## One band is named on the line; several are counted (the docked strip clips a longer line) and
 ## named on the hover.
 const TRIBE_OUT_OF_TOUCH_LINE_FORMAT := "Tribe: out of touch with %s"
@@ -729,10 +729,10 @@ const TRIBE_SUFFIX_TIE := "needs a stronger tie"
 const TRIBE_TOOLTIP_RULE := "Bands living together earn points toward a tribe each turn once one has a chief. What they share sets how fast."
 const TRIBE_TOOLTIP_FORMING := "Forms next turn"
 const TRIBE_TOOLTIP_NEEDS_CHIEF := "Neither band has a chief: nothing builds until one of them has one."
-const TRIBE_TOOLTIP_TURNS_FORMAT := "Keep in touch and share the sacred ground %d more turns"
-const TRIBE_TOOLTIP_ONE_TURN := "Keep in touch and share the sacred ground 1 more turn"
-const TRIBE_TOOLTIP_MONUMENT := "Raise a monument at the sacred ground"
-const TRIBE_TOOLTIP_BELIEF := "A stronger sacred ground"
+const TRIBE_TOOLTIP_TURNS_FORMAT := "Keep in touch and share the sacred site %d more turns"
+const TRIBE_TOOLTIP_ONE_TURN := "Keep in touch and share the sacred site 1 more turn"
+const TRIBE_TOOLTIP_MONUMENT := "Raise a monument at the sacred site"
+const TRIBE_TOOLTIP_BELIEF := "A stronger sacred site"
 const TRIBE_TOOLTIP_TIE_FORMAT := "A stronger tie with %s"
 const TRIBE_TOOLTIP_WITH_FORMAT := "With: %s"
 ## A formed tribe: `Tribe: Sandreach tribe · 3 bands` (`tribe_name` already ends in "tribe"), its hover the member bands then who leads it.
@@ -917,7 +917,7 @@ static func band_tribe_progress(entry: Dictionary, other_bands: Array = [], ties
 
 ## The dim line and hover of a band with no partner, naming the real reason from the player's own
 ## bands (`other_bands`: the other own, non-expedition bands) and the published `ties` (directed
-## connection rows of the player's bands). Tested in order: this band has no sacred ground; a band on
+## connection rows of the player's bands). Tested in order: this band has no sacred site; a band on
 ## the SAME place that does not hold a live tie both ways with this one (out of touch: it is what blocks
 ## the pairing, so it outranks the rest even when the people spans several places); another band holds a
 ## different place; another band has none. No other band: the alone line. A band that shares the place

@@ -51,10 +51,10 @@ func compute_slots() -> void:
 	if _view.last_hex_radius < _view.ICON_MIN_DETAIL_RADIUS:
 		return
 	var per_tile: Dictionary = {}   # Vector2i -> Array[String] of entry keys, priority order
-	# SACRED GROUND IS THE FIRST CATEGORY, so its urn always holds slot 0 (`SECONDARY_SLOT_OFFSETS[0]`,
+	# SACRED SITE IS THE FIRST CATEGORY, so its urn always holds slot 0 (`SECONDARY_SLOT_OFFSETS[0]`,
 	# upper-left) and every other category shifts down a slot. It still counts toward
 	# `SECONDARY_VISIBLE_CAP`. Sorted so two sacred tiles' order never depends on band order; the key is
-	# per tile, so the order within a tile is moot. NO fog filter: the player's own sacred ground draws
+	# per tile, so the order within a tile is moot. NO fog filter: the player's own sacred site draws
 	# whatever the visibility.
 	for btile in _belief_places:
 		_append_secondary(per_tile, btile, belief_key(btile.x, btile.y))
@@ -155,11 +155,11 @@ func food_key(x: int, y: int) -> String:
 static func herd_key(herd_id: String) -> String:
 	return "herd:%s" % herd_id
 
-## …and the SACRED GROUND's: one per tile, however many bands hold it.
+## …and the SACRED SITE's: one per tile, however many bands hold it.
 func belief_key(x: int, y: int) -> String:
 	return "belief:%d,%d" % [x, y]
 
-## The tiles of the player's sacred ground this frame (`{Vector2i: true}`, from
+## The tiles of the player's sacred site this frame (`{Vector2i: true}`, from
 ## `BandOverlayRenderer.compute_belief_places`), pushed in ahead of `compute_slots` — the
 ## `set_worked_workings` hand-off, for the same reason: renderers do not hold each other.
 func set_belief_places(places: Dictionary) -> void:

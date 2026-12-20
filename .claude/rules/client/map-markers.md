@@ -83,7 +83,7 @@ request.
 
 **IT IS A FOURTH SECONDARY CATEGORY, APPENDED LAST, AND THE EXISTING THREE DO NOT MOVE.** Sequential
 fill is what stops icons jumping frame-to-frame, so a new category earns the END of `wonder → food →
-herd` rather than a place inside it (sacred ground is the one category placed FIRST — see "Sacred ground"
+herd` rather than a place inside it (sacred site is the one category placed FIRST — see "Sacred site"
 below); on the rare hex already carrying three secondaries the working
 falls into the `+N` chip, which reports it as `⚒` through the roll-up the chip already carries. A
 worked working is **not promoted** past a herd for the same reason a ready source is not — see
@@ -551,19 +551,19 @@ list's leader line ended at the bare hex centre.
 - **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked.
   Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
 
-## Sacred ground holds slot 0
+## Sacred site holds slot 0
 
 The player's sacred-ground urn is the FIRST secondary category (`sacred → wonder → food → herd →
 working`), so on its hex it always holds `SECONDARY_SLOT_OFFSETS[0]` (upper-left) and every other icon
 shifts down one slot. It counts toward `SECONDARY_VISIBLE_CAP`, so a hex with the urn shows at most two
 other icons before the `+N` chip. It used to be drawn at the hex centre, under the band tokens, and a
-band standing on its own sacred ground hid it.
+band standing on its own sacred site hid it.
 
 - **The tile set is one function.** `BandOverlayRenderer.compute_belief_places()` returns the distinct
   `belief_anchor_x/y` tiles of the player's bands with `has_belief_anchor`; `MapView._draw` threads it into
   `SecondaryMarkerRenderer.set_belief_places` ahead of `compute_slots` (the `set_worked_workings` hand-off)
   and `draw_belief_places` reads the same function, so the reserved slot and the drawn urn cannot disagree.
-  `belief_key(x, y)` is the slot key. There is no fog filter: the player's own sacred ground draws whatever
+  `belief_key(x, y)` is the slot key. There is no fog filter: the player's own sacred site draws whatever
   the visibility.
 - **FAR-ZOOM EXCEPTION.** `compute_slots` returns early below `ICON_MIN_DETAIL_RADIUS` and assigns nothing,
   but the urn has always drawn at every zoom, so `draw_belief_places` draws it at the slot-0 offset directly

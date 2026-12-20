@@ -41,6 +41,8 @@ const OCCUPATION_UNIT_NAME_KEY := "unit_name"
 const OCCUPATION_PEOPLE_NAME_KEY := "people_name"
 const OCCUPATION_DECIDE_BY_KEY := "decide_by_turn"
 const OCCUPATION_SINCE_KEY := "since_turn"
+const OCCUPATION_FACTION_KEY := "faction"
+const OCCUPATION_UNIT_KEY := "unit"
 const BAND_MORALE_KEY := "morale"
 const BAND_WORKING_AGE_KEY := "working_age"
 const BAND_MORALE_WAR_KEY := "morale_war"
@@ -281,8 +283,10 @@ const VERDICT_HELD := "%s HELD"
 const VERDICT_PACK_BROKE_LINE := "YOUR LINE BROKE"
 const WHY_PACK_TOOK_NOTHING_FORMAT := " The %s took nothing and left."
 const WHY_PACK_TOOK_NOTHING := " They took nothing and left."
-const VERDICT_TOOK := "YOU HOLD %s"
+const VERDICT_TOOK := "YOU TOOK %s"
 const WHY_YOU_HOLD := " Choose what to do with it."
+## The attacker's sub-line when the camp fielded nobody (0 faced): it replaces "Your N soldiers faced 0. They broke first."
+const WHY_NOBODY_STOOD := "Nobody stood to fight."
 const VERDICT_HELD_AGAINST := "%s HELD AGAINST YOU"
 const VERDICT_BEATEN := "BEATEN IN THE OPEN"
 const VERDICT_WON := "YOU WON THE FIELD"
@@ -438,6 +442,15 @@ const OCCUPIED_DECIDES_FORMAT := "decides in %d turns"
 const OCCUPIED_DECIDES_ONE := "decides next turn"
 const OCCUPIED_DECIDES_NOW := "decides now"
 const FLAG_MARK_TEXT := "occupied"
+
+# ---- the victory choice on the battle result panel -----------------------------------------------------------------
+## Under the verdict while the viewer's unit awaits its order at this camp: the four orders, and the default with its wait.
+const VICTORY_BLOCK_NAME := "VictoryBlock"
+const VICTORY_ORDERS_NAME := "VictoryOrders"
+const VICTORY_DEFAULT_NAME := "VictoryDefault"
+const VICTORY_BUTTON_PREFIX := "Victory_"
+## "Raids by itself if you give no order · decides in 2 turns" -- the default, then the countdown.
+const VICTORY_DEFAULT_FORMAT := "Raids by itself if you give no order · %s"
 
 # ---- the battle caption's chip -------------------------------------------------------------------------------------
 
@@ -717,6 +730,9 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 		why += they_broke if taken else WHY_YOU_BROKE
 		if taken:
 			why += WHY_YOU_HOLD
+			# Nobody faced the attacker: there was no fight to describe, so the count and the "broke first" go.
+			if theirs == 0:
+				why = WHY_NOBODY_STOOD
 	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY, false)) and camp_mine and not is_field \
 			and outcome != HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CAUGHT_UNREADY
@@ -1047,6 +1063,23 @@ static func decides_text(decide_by: int, turn: int) -> String:
 	if left == 1:
 		return OCCUPIED_DECIDES_ONE
 	return OCCUPIED_DECIDES_FORMAT % left
+
+## The viewer's OWN occupation row at camp `band_id` (the viewer's unit holds it, awaiting its victory order), `{}` when none.
+static func own_occupation_at(occupations: Array, band_id: int) -> Dictionary:
+	for variant in occupations:
+		var row: Dictionary = variant
+		if int(row.get(OCCUPATION_BAND_KEY, -1)) == band_id \
+				and int(row.get(OCCUPATION_FACTION_KEY, -1)) == HudConst.PLAYER_FACTION_ID:
+			return row
+	return {}
+
+## The viewer's own occupation rows, in the wire's order.
+static func own_occupations(occupations: Array) -> Array:
+	var out: Array = []
+	for variant in occupations:
+		if int((variant as Dictionary).get(OCCUPATION_FACTION_KEY, -1)) == HudConst.PLAYER_FACTION_ID:
+			out.append(variant)
+	return out
 
 ## The share of the occupation's wait already elapsed (0..1) for the countdown bar.
 static func decides_progress(since: int, decide_by: int, turn: int) -> float:

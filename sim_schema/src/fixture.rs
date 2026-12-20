@@ -399,6 +399,7 @@ fn seed_snapshot() -> WorldSnapshot {
     // `true`, so state it explicitly rather than letting the fixture claim fog of war is off.
     let mut s = WorldSnapshot {
         fog_enabled: true,
+        fog_off_allowed: true,
         ..Default::default()
     };
 
@@ -850,6 +851,9 @@ fn seed_snapshot() -> WorldSnapshot {
                 })
                 .collect(),
             work_kit_wants: rows(),
+            // The take window's parent-wants rows: saturation fills them, so the codec round trip
+            // and the native decode both see a non-empty list.
+            parent_work_kit_wants: rows(),
             ..Default::default()
         });
     }

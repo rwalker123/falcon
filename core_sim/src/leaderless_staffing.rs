@@ -588,9 +588,8 @@ pub struct LevyPlan {
     pub factor: f64,
     /// A budget already struck (the builds-last deal's second half spends what the first left).
     pub fixed_budget: Option<u32>,
-    /// The tiles of the tribe's road works: a declared build on `BuildSource::Road` of one of these
-    /// is the tribe's levy build (a road has no labor row to say so), dealt in the levy step.
-    pub road_tiles: Vec<UVec2>,
+    /// The builds the tribe levies the band for (see [`crate::staffing::LevyPlan::builds`]).
+    pub builds: crate::tribe_levy::LeviedBuilds,
 }
 
 impl From<crate::staffing::LevyPlan> for LevyPlan {
@@ -600,15 +599,15 @@ impl From<crate::staffing::LevyPlan> for LevyPlan {
             share: plan.share,
             factor: plan.factor,
             fixed_budget: None,
-            road_tiles: plan.road_tiles,
+            builds: plan.builds,
         }
     }
 }
 
 impl LevyPlan {
-    /// Whether a declared build is the tribe's road build.
-    pub fn levies_road_build(&self, source: &BuildSource) -> bool {
-        matches!(source, BuildSource::Road(tile) if self.road_tiles.contains(tile))
+    /// Whether a declared build is the tribe's levy build.
+    pub fn levies_build(&self, allocation: &LaborAllocation, source: &BuildSource) -> bool {
+        crate::tribe_levy::build_is_levied(&self.builds, allocation, source)
     }
 }
 
@@ -2316,10 +2315,8 @@ pub fn staff_rows_settled<'a>(
     lost_people: u32,
 ) -> StaffedBand {
     let mut staffed = staff_rows(world, allocation, band_kit, pool, available);
-    let levied_roads: &[UVec2] = world
-        .levy
-        .as_ref()
-        .map_or(&[], |plan| plan.road_tiles.as_slice());
+    let no_levy = crate::tribe_levy::LeviedBuilds::default();
+    let levied = world.levy.as_ref().map_or(&no_levy, |plan| &plan.builds);
     loop {
         let mut after = allocation.clone();
         staffed.clone().apply_to(&mut after, lost_people);
@@ -2333,7 +2330,7 @@ pub fn staff_rows_settled<'a>(
         if committed <= available {
             return staffed;
         }
-        if !trim_one_hand(allocation, levied_roads, &mut staffed) {
+        if !trim_one_hand(allocation, levied, &mut staffed) {
             return staffed;
         }
     }
@@ -2343,7 +2340,7 @@ pub fn staff_rows_settled<'a>(
 /// answer `false` when nothing can give one.
 fn trim_one_hand(
     allocation: &LaborAllocation,
-    levied_roads: &[UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     staffed: &mut StaffedBand,
 ) -> bool {
     let standing = |target: &LaborTarget| -> u32 {
@@ -2379,13 +2376,8 @@ fn trim_one_hand(
             .iter()
             .any(|row| row.for_tribe.is_some() && row.target.same_source(target))
     };
-    let levy_build = |source: &BuildSource| {
-        matches!(source, BuildSource::Road(tile) if levied_roads.contains(tile))
-            || allocation
-                .assignments
-                .iter()
-                .any(|row| row.for_tribe.is_some() && source.names(&row.target))
-    };
+    let levy_build =
+        |source: &BuildSource| crate::tribe_levy::build_is_levied(levied, allocation, source);
     let row_pick = staffed
         .rows
         .iter()
@@ -2938,16 +2930,16 @@ fn build_inputs<'a>(
         let priority = build_site_priority(allocation, source);
         // A build on a site the tribe levies is the tribe's: dealt in the levy step, and capped by
         // the carrying row's Max (the overflow shortfall) when it has one.
-        let levy_row = allocation
+        let levy_site = world
+            .levy
+            .as_ref()
+            .is_some_and(|plan| plan.levies_build(allocation, source));
+        let levy_cap = allocation
             .assignments
             .iter()
-            .find(|row| row.for_tribe.is_some() && source.names(&row.target));
-        let levy_site = levy_row.is_some()
-            || world
-                .levy
-                .as_ref()
-                .is_some_and(|plan| plan.levies_road_build(source));
-        let levy_cap = levy_row.and_then(|row| row.max_workers);
+            .find(|row| row.for_tribe.is_some() && source.names(&row.target))
+            .filter(|_| levy_site)
+            .and_then(|row| row.max_workers);
         let tile = build_site_tile(source, sources.herds);
         let distance = match (&world.camp, tile) {
             (Some(camp), Some(site)) => camp.distance_to(site),
@@ -3571,7 +3563,7 @@ fn levy_of_band(world: &bevy::prelude::World, band: bevy::prelude::Entity) -> Op
             share: plan.share,
             factor: plan.factor,
             fixed_budget: None,
-            road_tiles: plan.road_tiles,
+            builds: plan.builds,
         }
     })
 }
@@ -3612,11 +3604,7 @@ pub(crate) fn band_has_a_build_short_of_builders(
             let levied = staffing
                 .levy
                 .as_ref()
-                .is_some_and(|plan| plan.levies_road_build(&declaration.source))
-                || allocation
-                    .assignments
-                    .iter()
-                    .any(|row| row.for_tribe.is_some() && declaration.source.names(&row.target));
+                .is_some_and(|plan| plan.levies_build(allocation, &declaration.source));
             !levied
                 && allocation
                     .build_crews
@@ -4923,7 +4911,11 @@ mod tests {
             scout: ScoutCrew::default(),
             scout_offer: ScoutOffer::default(),
         };
-        assert!(trim_one_hand(&allocation, &[], &mut staffed));
+        assert!(trim_one_hand(
+            &allocation,
+            &crate::tribe_levy::LeviedBuilds::default(),
+            &mut staffed,
+        ));
         staffed
     }
 
@@ -5497,7 +5489,7 @@ mod tests {
                 share,
                 factor,
                 fixed_budget: None,
-                road_tiles: Vec::new(),
+                builds: crate::tribe_levy::LeviedBuilds::default(),
             }),
             ..scouts
         };
@@ -5675,7 +5667,11 @@ mod tests {
             rows: vec![(levy_target, crew), (own_target, crew)],
             ..StaffedBand::default()
         };
-        assert!(trim_one_hand(&allocation, &[], &mut staffed));
+        assert!(trim_one_hand(
+            &allocation,
+            &crate::tribe_levy::LeviedBuilds::default(),
+            &mut staffed,
+        ));
         assert_eq!(staffed.rows[0].1.total(), 0, "the levy head went");
         assert_eq!(staffed.rows[1].1.total(), 1, "the band's own head stayed");
     }
@@ -5726,7 +5722,24 @@ mod tests {
             )],
             ..StaffedBand::default()
         };
-        assert!(trim_one_hand(&allocation, &[], &mut staffed));
+        // The tribe's work on the site climbs to the pit, and the declared build is that climb.
+        let pit = crate::ladder_ids::RungId::new(branch, "storage_pit");
+        assert!(allocation.declare_build(
+            BuildSource::Tile {
+                tile: levy_site,
+                branch,
+            },
+            crate::components::BuildJob::Climb(pit),
+        ));
+        let levied = crate::tribe_levy::LeviedBuilds {
+            road_tiles: Vec::new(),
+            tile_works: vec![crate::tribe_levy::LeviedTileWork {
+                tile: levy_site,
+                branch,
+                levied_rungs: vec![pit],
+            }],
+        };
+        assert!(trim_one_hand(&allocation, &levied, &mut staffed));
         assert_eq!(staffed.builds[0].1.total(), 0, "the levy builder went");
         assert_eq!(staffed.rows[0].1.total(), 1, "the band's own hand stayed");
     }
