@@ -61,10 +61,12 @@ load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that 
   drop. That matches the sim, whose `OverCarry` refuses an order only when its load is above the
   allowance AND above what the band already holds — so an over-full band steps down one removal at a
   time.
-- **A row says what one more costs only where that is not obvious** — not at the meter's own unit
-  (`CARRY_OBVIOUS_UNIT_LOAD`, 1.0). A two-item kit's uses line ends `· 2 carry`
-  (`KIT_CARRY_COST_FORMAT`); a material row reads `N carry each` (`MATERIAL_CARRY_COST_FORMAT`) when
-  the material weight is not 1. A one-item kit says nothing about carry.
+- **Every row says what one more costs, weight 1 included, in one format under its name.** A kit's
+  second line ends `· 2 carry` (`KIT_CARRY_COST_FORMAT`, composed from `CARRY_COST_FORMAT`); a
+  material row has the same dim second line reading just `1.5 carry` (`CARRY_COST_FORMAT`, in the
+  kit line's `INK_FAINT` / `KIT_SUB_FONT_SIZE`). The number goes through `weight_text`. There is no
+  `each`, and no obviousness gate: a row that hid weight 1 left the player guessing which rows are
+  light (a playtest read hide as weightless).
 - **The ceiling is float arithmetic with a tolerance** (`_carry_fits`, `CARRY_EPSILON`), so `3 × 0.1`
   fits `0.3`; a weightless unit never binds (`CARRY_UNBOUNDED`).
 
@@ -512,7 +514,7 @@ short declarative, one fact each**, and none of them explains a model:
 | `ADD_TIP_PARENT_OUT_FORMAT` / `ADD_TIP_CARRY_FULL` | `<Parent> has no more <item>.` / `No carry left.` | the shut `+`'s hover |
 | `KEEPS_FORMAT` / `HOLDS_NONE_FORMAT` | `keeps 3` (kits and materials alike) / `<Parent> holds none` | the take bars' words |
 | `HOLD_HANDLE_WIDTH` / `_HEIGHT` / `_RADIUS` / `_OUTLINE` | 10 / 14 / 5 / 1 | the drag handle knob on a draggable bar |
-| `KIT_CARRY_COST_FORMAT` / `MATERIAL_CARRY_COST_FORMAT` | `<items> · 2 carry` / `2 carry each` | what one more of THIS row costs, said only where it is not 1 |
+| `CARRY_COST_FORMAT` / `KIT_CARRY_COST_FORMAT` | `1.5 carry` / `<items> · 2 carry` | what one more of THIS row costs, always, under the name on both columns |
 | `FOOD_BROUGHT_FORMAT` | `Food 12 of 14` | the food a split walks out with, against its share |
 | `FOOD_FIXED_FORMAT` / `FOOD_BROUGHT_FORMAT` + `FOOD_ROOM_CLAUSE` | `Food 78` / `Food 12 of 14` + `Fewer tools leave room for more food.` | the food legend entry (quiet ink) and its own line under the bar while under the share |
 

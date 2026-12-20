@@ -671,8 +671,17 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 	var sub := _caption(sub_text, HudStyle.INK_FAINT, HudLoadoutVocab.KIT_SUB_FONT_SIZE)
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sub.clip_text = true
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	HudWidgets.set_label_tooltip(sub, sub_text)
-	face.add_child(sub)
+	# The weight is a label of its own after the clipping text: it never shrinks and never trims.
+	var sub_line := HBoxContainer.new()
+	sub_line.add_theme_constant_override("separation", 0)
+	sub_line.add_child(sub)
+	var weight := _caption(String(row.get("carry_text", "")), HudStyle.INK_FAINT,
+		HudLoadoutVocab.KIT_SUB_FONT_SIZE)
+	weight.set_meta(HudLoadoutVocab.KIT_WEIGHT_META, kit_id)
+	sub_line.add_child(weight)
+	face.add_child(sub_line)
 	line.add_child(face)
 
 	# The work's want, beside the stepper and only for a kit it wants: amber while the pick is under it.
@@ -781,18 +790,24 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 	block.set_meta(HudLoadoutVocab.MATERIAL_ROW_META, material_id)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudLoadoutVocab.SWATCH_SEPARATION)
-	line.add_child(_swatch(row.get("color", HudStyle.INK_FAINT)))
+	var swatch := _swatch(row.get("color", HudStyle.INK_FAINT))
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(swatch)
+	# The name over its per-unit weight — the same two-line face a kit row has.
+	var face := VBoxContainer.new()
+	face.add_theme_constant_override("separation", HudLoadoutVocab.KIT_FACE_SEPARATION)
+	face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var name_label := Label.new()
 	name_label.text = String(row.get("label", material_id))
 	name_label.add_theme_font_size_override("font_size", HudLoadoutVocab.KIT_NAME_FONT_SIZE)
 	name_label.add_theme_color_override("font_color",
 		HudStyle.INK if units > 0 else HudStyle.INK_DIM)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(name_label)
-	# What one more unit costs in carry, only where the controller judged it not obvious.
-	var carry_text := String(row.get("carry_text", ""))
-	if not carry_text.is_empty():
-		line.add_child(_caption(carry_text, HudStyle.INK_FAINT, HudLoadoutVocab.ROW_NOTE_FONT_SIZE))
+	face.add_child(name_label)
+	# What one more unit costs in carry, always.
+	face.add_child(_caption(String(row.get("carry_text", "")), HudStyle.INK_FAINT,
+		HudLoadoutVocab.KIT_SUB_FONT_SIZE))
+	line.add_child(face)
 	var units_label := _add_stepper(line, units, can_add,
 		func(next: int) -> void: material_units_changed.emit(material_id, next),
 		String(row.get("add_tip", "")))

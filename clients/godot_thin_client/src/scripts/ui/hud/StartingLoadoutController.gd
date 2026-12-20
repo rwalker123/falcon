@@ -892,11 +892,8 @@ func _kit_rows(band: Dictionary) -> Array:
 		var count := int(picks.get(kit_id, 0))
 		var uses_text := _joined_labels(uses, HudLoadoutVocab.KIT_USES_SEPARATOR, true)
 		var unit_load := _kit_unit_load(kit_id)
-		# **WHAT ONE MORE COSTS, where that is not obvious** — rides the uses line, so the row stays
-		# at two lines of copy under its name.
-		if not _carry_cost_is_obvious(unit_load):
-			uses_text = HudLoadoutVocab.KIT_CARRY_COST_FORMAT \
-				% [uses_text, HudLoadoutVocab.whole_cost(unit_load)]
+		# **WHAT ONE MORE COSTS, always** — `carry_text` below, drawn as its own label at the end of the
+		# uses line so the row stays at two lines of copy and a long line cannot trim it.
 		var can_add := _kit_ceiling(band, kit_id) > count
 		var supply_bound := take and _take_kit_ceiling(band, kit_id) <= count
 		var row := {
@@ -909,6 +906,7 @@ func _kit_rows(band: Dictionary) -> Array:
 			"jobs_text": _joined_labels(entry.get(HudLoadoutVocab.KIT_JOBS_KEY, []),
 				HudLoadoutVocab.KIT_JOBS_SEPARATOR, false),
 			"uses_text": uses_text,
+			"carry_text": HudLoadoutVocab.KIT_CARRY_COST_FORMAT % HudLoadoutVocab.weight_text(unit_load),
 			"count": count,
 			"want": _kit_want(band, kit_id),
 			"can_add": can_add,
@@ -1031,12 +1029,10 @@ func _material_rows(band: Dictionary) -> Array:
 			"label": label,
 			"color": HudLoadoutVocab.swatch_color(index),
 			"units": units,
-			# This row's share of the carry bar, and what one more unit costs — said only where that
-			# is not obvious (`""` at the meter's own unit).
+			# This row's share of the carry bar, and what one more unit costs — always said.
 			"load": float(units) * MaterialCarry.weight_of(material_id),
-			"carry_text": "" if _carry_cost_is_obvious(MaterialCarry.weight_of(material_id)) \
-				else HudLoadoutVocab.MATERIAL_CARRY_COST_FORMAT \
-					% HudLoadoutVocab.weight_text(MaterialCarry.weight_of(material_id)),
+			"carry_text": HudLoadoutVocab.CARRY_COST_FORMAT \
+				% HudLoadoutVocab.weight_text(MaterialCarry.weight_of(material_id)),
 			"can_add": can_add,
 		}
 		if take:
@@ -1178,10 +1174,6 @@ func _kit_unit_load(kit_id: String) -> float:
 	for units in _kit_uses(kit_id).values():
 		items += int(units)
 	return float(items) * _item_carry_weight
-
-## Whether a row's per-unit cost goes without saying — it does at the meter's own unit.
-func _carry_cost_is_obvious(unit_load: float) -> bool:
-	return is_equal_approx(unit_load, HudLoadoutVocab.CARRY_OBVIOUS_UNIT_LOAD)
 
 ## ⛔ **HOW MANY UNITS FIT IN THE ROOM `rest_load` LEAVES**, each weighing `unit_load` — floored, with
 ## the float tolerance so `3 × 0.1` fits `0.3`. A weightless unit never binds (`CARRY_UNBOUNDED`).

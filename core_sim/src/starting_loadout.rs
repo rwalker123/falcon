@@ -340,7 +340,8 @@ impl LoadoutWindow {
     ///
     /// A **take** (a parent's, a later split): the whole carry when the food yields to goods, the
     /// carry less the fixed larder mass when it is fixed. Game start is not a carry, so a **grant**
-    /// mints against the *opening allowance* instead — `opening_goods_per_worker × workers`, capped
+    /// with a fixed larder mints against the *opening allowance* instead (a turn-one splinter,
+    /// whose food yields to goods, keeps the whole carry) — `opening_goods_per_worker × workers`, capped
     /// by that same carry room (`carry − fixed larder`), whichever is smaller. The grant's workers
     /// are `carry ÷ the porter's lift` (its carry is struck as `workers × lift`, live for the opening
     /// band and a granting parent, struck at `asked` for a splinter), so the allowance is linear in
@@ -353,8 +354,13 @@ impl LoadoutWindow {
             carry
         };
         match self.supply {
-            LoadoutSupply::Grant { .. } => room.min(opening_goods_allowance(carry, carry_cfg)),
-            LoadoutSupply::Parent { .. } => room,
+            // Only a FIXED-larder grant (the opening band, a granting parent) is capped by the
+            // allowance. A turn-one splinter's food yields to goods, so its goods may use the
+            // whole carry; its DEFAULT outfit is what is fitted to the allowance.
+            LoadoutSupply::Grant { .. } if self.food_is_fixed() => {
+                room.min(opening_goods_allowance(carry, carry_cfg))
+            }
+            LoadoutSupply::Grant { .. } | LoadoutSupply::Parent { .. } => room,
         }
     }
 

@@ -76,16 +76,27 @@ min(2.6 × 17.8 workers, carry − larder) ≈ 46 (`carry.opening_goods_per_work
 >
 > With the porter at 12 the old rule (`carry − fixed larder`) gave the opening band ≈ 136 of goods
 > against the ≈ 47 the game was balanced on. Ray: the opening outfit is *"what we say you can start
-> with"*, not a haul. So `goods_allowance` on a **`Grant`** is `min(opening_goods_per_worker × workers,
+> with"*, not a haul. So `goods_allowance` on a **fixed-larder `Grant`** (the opening band, and a
+> parent whose grant a turn-one split recomputes) is `min(opening_goods_per_worker × workers,
 > carry − fixed larder)` (`starting_loadout::opening_goods_allowance`; workers = `carry ÷ the porter's
-> lift`, which is `band_carry_workers` for a live carry and `asked` for a splinter's struck one). A
-> **take** (turn two on) is a real carry and is unchanged: the whole carry at 12 per worker. Both halves
-> of a turn-one split are linear in workers, so they still sum to the parent's allowance before it
-> (`split_loadout::a_turn_one_splits_two_allowances_add_up_to_the_parents_before_it`); the splinter's
-> default is fitted to its own allowance (`split_default_outfit_within`) while its food still fills the
-> whole carry the goods leave. The wire carries it with no new field: a grant window publishes
-> `carryCapacity = goods allowance + food held`, so `carryCapacity − foodCarried` (the meter, the AI's
-> pre-fill) is the allowance.
+> lift`, which is `band_carry_workers`). A **take** (turn two on) is a real carry and is unchanged: the
+> whole carry at 12 per worker.
+>
+> **A turn-one SPLINTER is not capped by the allowance.** Its food is not fixed (it yields to goods), so
+> its goods cap is its WHOLE carry, `carry_capacity(asked)`, exactly as before the allowance: the player
+> may add goods past the allowance and the food gives way, and it is refused `OverCarry` only above the
+> carry. Only its **default outfit** is fitted to its own allowance
+> (`split_default_outfit_within`), so a split does not hand out much by default; its food fills the
+> whole carry the goods leave. The parent's allowance plus the allowance the splinter's default is
+> fitted to still sum to the parent's before the split
+> (`split_loadout::a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents_before_it`;
+> `a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_carry`).
+>
+> **The wire carries it with no new field.** A fixed-larder grant publishes `carryCapacity = goods
+> allowance + food held`, so `carryCapacity − foodCarried` is the allowance. A splinter publishes its
+> TRUE carry, so the client's rule (the whole `carryCapacity` on a splinter, `carry − food` on a fixed
+> larder) equals what `OverCarry` refuses on. (A splinter that published allowance + food let the card
+> offer a `+` the sim refused: "13.1 against 13.0".)
 
 > **The larder was once free, and that was wrong.** With the starting larder outside the budget, the
 > opening band minted 136 of goods and then stood **over its own carry** on turn one (playtest: a

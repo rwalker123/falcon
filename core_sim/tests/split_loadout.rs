@@ -511,7 +511,7 @@ fn a_revision_that_would_strand_an_onward_take_is_refused() {
 /// carry before the split: no load unit is minted twice or lost. The parent's larder is fixed and
 /// counts against its carry; the splinter's goods load first and its food fills what they leave.
 #[test]
-fn a_turn_one_splits_two_allowances_add_up_to_the_parents_before_it() {
+fn a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents_before_it() {
     let mut app = world_on_the_build_turn();
     let (parent, parent_band) = home_band(&mut app);
     set_workers(&mut app, parent, CHAIN_WORKERS);
@@ -548,21 +548,28 @@ fn a_turn_one_splits_two_allowances_add_up_to_the_parents_before_it() {
          or lost"
     );
     // **The opening ALLOWANCE is linear in workers too**: the parent's recomputed one plus the
-    // splinter's own is the parent's before the split (to the fixed-point rounding of one ratio).
-    let allowance_after = grant_of(&app, parent_band) + grant_of(&app, split.band);
+    // allowance the splinter's DEFAULT outfit is fitted to is the parent's before the split (to
+    // the fixed-point rounding of one ratio). The splinter's own cap is its whole carry.
+    let splinter_default_allowance =
+        core_sim::starting_loadout::opening_goods_allowance(child_carry, &carry_cfg(&app));
+    let allowance_after = grant_of(&app, parent_band) + splinter_default_allowance;
     assert!(
         allowance_before > Scalar::zero(),
         "**LIVENESS**: the opening band must hold a real allowance"
     );
     assert!(
         (allowance_after.raw() - allowance_before.raw()).abs() <= 2,
-        "the two allowances add up to the parent's before the split: {allowance_after} against \
-         {allowance_before}"
+        "the parent's allowance and the splinter's default allowance add up to the parent's \
+         before the split: {allowance_after} against {allowance_before}"
+    );
+    assert_eq!(
+        grant_of(&app, split.band),
+        child_carry,
+        "a splinter's food yields to goods, so its goods cap is its WHOLE carry"
     );
     assert!(
-        allocated(&app, split.band) + child_food <= child_carry
-            && allocated(&app, split.band) <= grant_of(&app, split.band),
-        "and the splinter's goods fit its allowance, with its food its carry"
+        allocated(&app, split.band) + child_food <= child_carry,
+        "and the splinter's goods and food fit its carry"
     );
     let child_budget = grant_of(&app, split.band);
 
@@ -605,6 +612,82 @@ fn a_turn_one_splits_two_allowances_add_up_to_the_parents_before_it() {
             capacity: child_budget,
         }
     );
+}
+
+/// ⛔ **A TURN-ONE SPLINTER IS NOT CAPPED BY THE OPENING ALLOWANCE — ONLY BY ITS WHOLE CARRY.**
+///
+/// Its food yields to goods, so the player may spend past the allowance (its default outfit is
+/// fitted to it) at the cost of food, and is refused only above the carry. **And the card agrees
+/// with the sim**: the published `carryCapacity` is the true carry, so the client's rule
+/// (`carryCapacity` less nothing on a splinter) is exactly what `OverCarry` refuses on. This is the
+/// playtest case: the card let a `+` through and the sim refused "13.1 against 13.0".
+#[test]
+fn a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_carry() {
+    let mut app = world_on_the_build_turn();
+    let (parent, _) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the split is admitted");
+    let child = entity_for_band(&mut app, split.band);
+
+    let carry = carry_of(&app, split.band);
+    let allowance = core_sim::starting_loadout::opening_goods_allowance(carry, &carry_cfg(&app));
+    assert!(
+        allowance > Scalar::zero() && allowance < carry,
+        "**LIVENESS**: the allowance must bind below the carry, or this proves nothing: \
+         {allowance} against {carry}"
+    );
+
+    // The published numbers: the carry is the TRUE carry, and what the client may order is the
+    // whole of it - the sim's own goods cap.
+    let published = published_window(&mut app, split.band);
+    assert_eq!(
+        published.carry_capacity,
+        carry.to_f32(),
+        "a splinter publishes its true carry, no allowance folded in"
+    );
+    assert_eq!(
+        Scalar::from_f32(published.carry_capacity),
+        grant_of(&app, split.band),
+        "the card's goods room equals the sim's goods cap, so a client-accepted order is accepted"
+    );
+
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
+    let past_allowance = (allowance.raw() / per_kit.raw()) as u32 + 1;
+    let at_carry = (carry.raw() / per_kit.raw()) as u32;
+    assert!(
+        per_kit.raw() * i64::from(past_allowance) > allowance.raw() && past_allowance <= at_carry,
+        "**LIVENESS**: a whole-kit order must sit between the allowance and the carry"
+    );
+    let food_before = food_mass_of(&app, child);
+    apply_starting_loadout(
+        &mut app.world,
+        PLAYER,
+        split.band,
+        &kits(&[(BIG_GAME, past_allowance)]),
+        &[],
+    )
+    .expect("a splinter may take more goods than its allowance, at the cost of food");
+    assert_eq!(count_of(&app, child, SPEARS), past_allowance);
+    assert!(
+        food_mass_of(&app, child) <= food_before,
+        "more goods never bring more food"
+    );
+
+    let over = apply_starting_loadout(
+        &mut app.world,
+        PLAYER,
+        split.band,
+        &kits(&[(BIG_GAME, at_carry + 1)]),
+        &[],
+    )
+    .expect_err("above its whole carry it is refused");
+    assert!(matches!(over, LoadoutRejection::OverCarry { capacity, .. } if capacity == carry));
 }
 
 /// `big_game × count`, expanded — a spear and a sled per kit.
