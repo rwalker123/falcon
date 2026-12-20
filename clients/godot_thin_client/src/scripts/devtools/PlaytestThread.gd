@@ -11,6 +11,9 @@ extends RefCounted
 ## A message exists only once its `.md` does: attachments are written first, then the text is written as
 ## `NNN-ray.md.tmp` and renamed. Readers ignore `*.tmp`.
 
+## An empty file directly in the thread folder marking an unrelated side issue. Written right after the
+## folder is created, BEFORE any `NNN-ray.md`; it does not start with digits, so it is never a message.
+const SIDE_MARKER := "side"
 const AUTHOR_RAY := "ray"
 const AUTHOR_CLAUDE := "claude"
 const SEQ_DIGITS := 3
@@ -83,9 +86,16 @@ static func latest_thread(reports_dir: String) -> String:
 			newest = name
 	return reports_dir.path_join(newest) if newest != "" else ""
 
-static func new_thread(reports_dir: String, stamp: String) -> String:
+static func new_thread(reports_dir: String, stamp: String, side: bool = false) -> String:
 	var dir := reports_dir.path_join(stamp)
-	return dir if DirAccess.make_dir_recursive_absolute(dir) == OK else ""
+	if DirAccess.make_dir_recursive_absolute(dir) != OK:
+		return ""
+	if side and not _write_text(dir.path_join(SIDE_MARKER), ""):
+		return ""
+	return dir
+
+static func is_side(dir: String) -> bool:
+	return dir != "" and FileAccess.file_exists(dir.path_join(SIDE_MARKER))
 
 static func read_text(path: String) -> String:
 	return FileAccess.get_file_as_string(path)
