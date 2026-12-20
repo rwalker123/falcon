@@ -1787,7 +1787,7 @@ with a **fixed 18 larder** inside it (`food_fixed`), so its goods allowance is 6
 (4/4/4 kits = 20 items, bone 3 / fibre 17 / hide 8 = 28 units) weighs **48**, so the card opens on
 `12 / 78 carry left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 carry left`,
 `0 / 18 carry left`, `0 / 24 carry left`, `0 / 125 carry left`), never composed through
-`CARRY_REMAINING_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
+`CARRY_REST_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
 moving is never warned that it is over its carry (`starting-loadout.md` → "THE FREE ROOM FLOORS AT
 ZERO").
 

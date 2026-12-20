@@ -2132,6 +2132,11 @@ table BandLoadoutWindowState {
   // items). Ordered High to Low priority, then by the nearest wanting row's distance from camp,
   // then by kit id. Empty while no staffed row wants a kit, and on a closed window.
   workKitWants:[WorkKitWant];
+  // THE PARENT'S OWN WORK WANTS (appended last): on a TAKE window (`parentBandId != 0`), the
+  // `workKitWants` of the band the take is drawn from, so the client can draw on each kit row what
+  // the parent's own work wants beside how many it keeps after the take. Same row shape. Empty on a
+  // grant window and when the parent's work wants no kit.
+  parentWorkKitWants:[WorkKitWant];
 }
 
 // One cap row: how many units of `id` this take may claim. `id` is an `equipment.json` item id on
