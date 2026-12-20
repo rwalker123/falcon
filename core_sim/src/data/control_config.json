@@ -1,0 +1,23 @@
+{
+  "weights": {
+    "presence": 0.5,
+    "reach": 0.25,
+    "use": 0.25,
+    "force": 0.25,
+    "watch": 0.1
+  },
+  "presence": {
+    "base_radius": 2.0,
+    "radius_per_person": 0.04,
+    "max_radius": 10.0
+  },
+  "heritage": {
+    "near_home_gain": 0.5
+  },
+  "influence": {
+    "radius_bonus": 3.0
+  },
+  "force": {
+    "neighbor_share": 0.5
+  }
+}
