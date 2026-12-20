@@ -39,7 +39,7 @@ const BREAKDOWN_KIND_MORALE := "morale"
 # combine by product; see `DetailFormat.fertility_breakdown_row`.
 const BREAKDOWN_KIND_GROWTH := "growth"
 
-# The Beliefs row's pull-down: the band's sacred ground, what ties it there, and the stronger places
+# The Beliefs row's pull-down: the band's sacred site, what ties it there, and the stronger places
 # of its own people. Opens in the same popover; the caret tints WARN while the place is out of reach.
 const BREAKDOWN_KIND_BELIEFS := "beliefs"
 
@@ -140,7 +140,7 @@ const DOOR_FINE_PAD_FONT_SIZE := 3
 ## ⛔ **EVERY METER BAR IS ONE DRAWN BAR** (`MeterBarArt`): a rounded track `METER_BAR_LENGTH_PX` long with a continuous
 ## fill from the left, in place of rows of `▰▱` pips. Its height is `METER_BAR_HEIGHT_PER_CAP` of the row font's cap height
 ## (never under `METER_BAR_MIN_HEIGHT_PX`); the track is `INK_FAINT` at `METER_BAR_TRACK_ALPHA`. Height fills its value over
-## `HEIGHT_VALUE_MAX`; Sacred ground fills its weight, split into the source shades with each stocked source keeping at least
+## `HEIGHT_VALUE_MAX`; Sacred site fills its weight, split into the source shades with each stocked source keeping at least
 ## `SACRED_SOURCE_MIN_PX`.
 const METER_BAR_LENGTH_PX := 80
 const METER_BAR_HEIGHT_PER_CAP := 0.6
@@ -207,7 +207,7 @@ const BELIEFS_DRIFT_UNKNOWN_BAND := "another band"
 const BELIEFS_DRIFT_PEOPLE_FORMAT := " (%s)"
 const BELIEFS_DRIFT_SENTENCE_FORMAT := "Drifting toward %s%s — %s +%s/turn."
 
-# ---- THE BELIEFS PULL-DOWN (Beliefs ▸): the band's SACRED GROUND — the player's word for the tile its
+# ---- THE BELIEFS PULL-DOWN (Beliefs ▸): the band's SACRED SITE — the player's word for the tile its
 # people are buried on (never "dead", "urn", "anchor", "hops" or "walking reach" on screen). The relay key
 # is the decoded `PopulationCohortState.beliefRelayHops` (0 direct, n through n kin bands, 255 unreached);
 # the weight key is `beliefAnchorWeight`, the anchor's strength in [0, 1), which the STRENGTH BAR steps off.
@@ -225,17 +225,17 @@ const BELIEFS_BAR_WORDS: Array[String] = ["a grave", "burial ground", "hallowed"
 ## `%s` = the drawn bar, `%s` = the word.
 const BELIEFS_BAR_FORMAT := "%s %s"
 ## The popover's own-ground lines. Line A carries the bar and the clickable `show ▸`; line B is by relay hops.
-const BELIEFS_PLACE_OWN_FORMAT := "Honours its sacred ground  %s  %s"
+const BELIEFS_PLACE_OWN_FORMAT := "Honours its sacred site  %s  %s"
 const BELIEFS_PLACE_DIRECT_LINE := "Keeps the band devout and traditional, and lifts morale while it stays close."
 const BELIEFS_PLACE_KIN_LINE := "Close to it through kin camped between — keeps the band devout and traditional."
-const BELIEFS_PLACE_UNREACHED_LINE := "Far from its sacred ground — morale is slipping."
-const BELIEFS_PLACE_NONE := "No sacred ground yet — it forms where the band buries its people."
+const BELIEFS_PLACE_UNREACHED_LINE := "Far from its sacred site — morale is slipping."
+const BELIEFS_PLACE_NONE := "No sacred site yet — it forms where the band buries its people."
 ## What the whole popover says on hover (a `RichTextLabel` has no per-line tooltips).
 const BELIEFS_PLACE_TOOLTIP := \
-    "Sacred ground grows stronger as a band buries its people there,\nholds gatherings there or raises a monument on it."
+    "Sacred site grows stronger as a band buries its people there,\nholds gatherings there or raises a monument on it."
 ## A stronger place held by the player's other bands. Line 1: who, the bar, where; line 2: what to do about it.
 ## `%s` = who, `%s` = bar+word, `%s` = distance and bearing, `%s` = the `show ▸` link.
-const BELIEFS_STRONGER_FORMAT := "%s's sacred ground  %s  %s  %s"
+const BELIEFS_STRONGER_FORMAT := "%s's sacred site  %s  %s  %s"
 const BELIEFS_STRONGER_JOIN_TRIBE_FORMAT := "Camp beside it to join the %s."
 const BELIEFS_STRONGER_JOIN_WITH_FORMAT := "Camp beside it to form a tribe with %s."
 ## `6 hexes NE` / `1 hex E`; a place on the band's own tile reads `here`.

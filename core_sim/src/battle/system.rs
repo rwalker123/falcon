@@ -20,8 +20,9 @@ use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
 use super::surprise::{is_surprised, WorldView};
 use super::unit_battle::{resolve_unit_battles, PartyParts, UnitPass};
+use super::witness::{file_witness_lines, WitnessWorld};
 use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
-use crate::army::{OrderOfBattle, UnitOrders};
+use crate::army::{MarchPhase, OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
 use crate::combat_config::{CombatConfigHandle, WarConfig};
@@ -258,6 +259,17 @@ pub fn record_last_camp_battle(
         _ => tick,
     };
     cohort.last_camp_battle = Some(record);
+}
+
+/// What the witness pass reads beyond the battle system's own params, bundled to stay inside Bevy's
+/// argument budget.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct WitnessParams<'w, 's> {
+    /// What each people can see now: the unit pass's surprise test and the witness test both read it.
+    visibility: Option<Res<'w, crate::visibility::VisibilityLedger>>,
+    registry: Option<Res<'w, crate::orders::FactionRegistry>>,
+    names: Option<Res<'w, crate::faction_names::FactionNames>>,
+    band_name_rows: Query<'w, 's, (&'static BandId, &'static crate::components::BandName)>,
 }
 
 /// What the battle system reads and writes of one band.
@@ -682,10 +694,10 @@ pub fn resolve_battles(
     graze: Option<Res<GrazeRegistry>>,
     mut bands: Query<CampParts, With<ResidentBand>>,
     mut belief: ResMut<BeliefRegistry>,
-    visibility: Option<Res<crate::visibility::VisibilityLedger>>,
     mut parties: Query<PartyParts, Without<ResidentBand>>,
     party_ids: Query<PartyIds>,
     army_config: Option<Res<crate::army_config::ArmyConfigHandle>>,
+    witness: WitnessParams,
 ) {
     let recon_parties: BTreeMap<BandId, Entity> =
         party_ids.iter().map(|(entity, id)| (*id, entity)).collect();
@@ -706,16 +718,32 @@ pub fn resolve_battles(
     let graze = graze.as_deref().unwrap_or(&empty_graze);
 
     // A battle that ended on an earlier turn has been published; credit the peoples that fought
-    // it toward the next size of unit they learn, then drop it.
+    // it toward the next size of unit they learn (once), then drop it. **A camp battle whose camp
+    // is still occupied stays** (and is published again as it settled), so the victory choice on
+    // the battle panel stays reachable for the whole wait.
     if let (Some(army), Some(army_config)) = (army.as_deref_mut(), army_config.as_deref()) {
         let config = army_config.get();
-        for battle in battles.by_id.values().filter(|b| b.outcome.is_some()) {
+        for battle in battles
+            .by_id
+            .values()
+            .filter(|b| b.outcome.is_some() && !b.carried)
+        {
             for faction in fighting_factions(battle, army, &bands) {
                 army.register_battle(faction, &config);
             }
         }
     }
-    battles.by_id.retain(|_, battle| battle.outcome.is_none());
+    let occupied: BTreeSet<BandId> = army.as_deref().map_or_else(BTreeSet::new, occupied_camps);
+    battles.by_id.retain(|_, battle| {
+        battle.outcome.is_none()
+            || battle
+                .site
+                .camp()
+                .is_some_and(|camp| occupied.contains(&camp))
+    });
+    for battle in battles.by_id.values_mut() {
+        battle.carried |= battle.outcome.is_some();
+    }
 
     // **Skill belongs to the band that raised the soldiers**: settled before any battle reads it.
     settle_raised_skill(&mut bands);
@@ -729,7 +757,7 @@ pub fn resolve_battles(
                 grid,
                 map_seed,
                 tick,
-                visibility: visibility.as_deref(),
+                visibility: witness.visibility.as_deref(),
                 recon_parties: &recon_parties,
             },
             &mut battles,
@@ -738,6 +766,40 @@ pub fn resolve_battles(
             &mut parties,
             &tiles,
             &mut belief,
+            &mut event_log,
+        );
+        let band_names: BTreeMap<BandId, String> = witness
+            .band_name_rows
+            .iter()
+            .map(|(id, name)| (*id, name.0.clone()))
+            .collect();
+        let camps: BTreeMap<BandId, crate::snapshot::battles::CampInfo> = bands
+            .iter()
+            .map(|(_, band_id, cohort, ..)| {
+                (
+                    *band_id,
+                    crate::snapshot::battles::CampInfo {
+                        faction: cohort.faction,
+                        name: band_names.get(band_id).cloned().unwrap_or_default(),
+                        tile: tiles.get(cohort.current_tile).ok().map(|t| t.position),
+                    },
+                )
+            })
+            .collect();
+        file_witness_lines(
+            &WitnessWorld {
+                tick,
+                peoples: witness
+                    .registry
+                    .as_deref()
+                    .map_or(&[], |registry| registry.factions()),
+                names: witness.names.as_deref(),
+                camps: &camps,
+                fog_enabled: sim_config.fog_enabled,
+                visibility: witness.visibility.as_deref(),
+            },
+            &battles,
+            tree,
             &mut event_log,
         );
     }
@@ -807,7 +869,7 @@ pub fn resolve_battles(
             // at the end of the turn before were outside its faction's sight.
             let surprised = is_surprised(
                 &WorldView {
-                    visibility: visibility.as_deref(),
+                    visibility: witness.visibility.as_deref(),
                 },
                 faction,
                 &[herd.previous_pos],
@@ -895,6 +957,7 @@ pub fn resolve_battles(
             pack_speed: def.speed,
             hidden,
             seed: battle_seed(map_seed, tick, battle_id),
+            turn: tick,
             people_tire_rate: configs.creatures.get().person_tire_rate(),
             pack_tire_rate: def.tire_rate,
         };
@@ -1070,6 +1133,20 @@ fn give_up_raids_that_opened_no_battle(
             herd.raid_target = None;
         }
     }
+}
+
+/// **The camps a unit holds** while it waits on its victory order: each `AwaitingVictory` unit's
+/// target band (the reading the snapshot's occupation rows use).
+fn occupied_camps(oob: &OrderOfBattle) -> BTreeSet<BandId> {
+    oob.units
+        .values()
+        .filter_map(|unit| {
+            let march = unit.march.as_ref()?;
+            matches!(march.phase, MarchPhase::AwaitingVictory { .. })
+                .then(|| march.target.band())
+                .flatten()
+        })
+        .collect()
 }
 
 /// Settle a battle and tell the camp's people. The success action of a pack that won

@@ -2542,8 +2542,8 @@ func run(harness) -> void:
 	# would test the control's chrome instead of the answer.
 	_assert_the_roster_names_one_road_kit_per_rung()
 
-	# ---- SACRED GROUND ON THE TILE CARD (#870, widened by #703) — APPENDED. The card's `Sacred ground`
-	# row exists on ANY hex the sim calls sacred ground (`belief_weight` > 0), drawn with the Beliefs
+	# ---- SACRED SITE ON THE TILE CARD (#870, widened by #703) — APPENDED. The card's `Sacred site`
+	# row exists on ANY hex the sim calls sacred site (`belief_weight` > 0), drawn with the Beliefs
 	# pull-down's bar and word off the tile's own weight, with a thin split bar of its three sources
 	# beneath. Its hover names who honours it, or says none of the player's bands does. A hex holding
 	# belief the sim does not call sacred (weight 0) has no row at all.
@@ -2565,7 +2565,7 @@ func run(harness) -> void:
 	var ground_ctx := DetailFormat.Context.new()
 	var ground_lines: Array = h._hud._drawer._tile_terrain_lines(ground_tile, ground_ctx)
 	var ground_text := "\n".join(ground_lines)
-	h._assert_hud("the tile card states an own band's sacred ground — `%s`" % SACRED_TILE_ROW_TEXT,
+	h._assert_hud("the tile card states an own band's sacred site — `%s`" % SACRED_TILE_ROW_TEXT,
 		ground_text.contains(SACRED_TILE_ROW_TEXT))
 	h._assert_hud("…and no `From` row beneath it: the sources ride the bar", not _has_row(ground_lines, "From"))
 	h._assert_hud("…whose sentence omits no stocked source — `%s`" % SACRED_TILE_SOURCES_SENTENCE,
@@ -2609,7 +2609,7 @@ func run(harness) -> void:
 	h._show_tile(below_line)
 	await h._settle()
 	var below_text := "\n".join(h._hud._drawer._tile_terrain_lines(below_line))
-	h._assert_hud("a hex holding belief at weight 0 has no Sacred ground row and no sources row",
+	h._assert_hud("a hex holding belief at weight 0 has no Sacred site row and no sources row",
 		not below_text.contains(DetailFormat.SACRED_GROUND_ROW) and not below_text.contains("From" + DetailFormat.DETAIL_KV_SEPARATOR))
 	await h._save("tile_sacred_ground_none")
 
@@ -2622,7 +2622,7 @@ func run(harness) -> void:
 ## 5), which the row spells as the Beliefs bar's third word. Spelled as a LITERAL.
 const SACRED_TILE_BELIEF := 23.6
 const SACRED_TILE_WEIGHT := 0.6
-const SACRED_TILE_ROW_TEXT := "Sacred ground: hallowed"
+const SACRED_TILE_ROW_TEXT := "Sacred site: hallowed"
 ## The three source stocks (they sum to `SACRED_TILE_BELIEF`'s whole-number reading, 12 + 3 + 2 = 17 here is
 ## the dead-equivalent figure the sentence prints) and the sentence they state.
 const SACRED_TILE_FROM_DEATHS := 12.2

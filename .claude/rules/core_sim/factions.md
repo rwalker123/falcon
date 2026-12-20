@@ -570,6 +570,32 @@ the commands `commanding_faction` answers `None` for.
 > `commanding_faction` is still the only place a command's faction is read; the gate only asks the
 > registry about the answer.
 
+**A refused command publishes nothing.** `dispatch_connection_command` returns whether the seat gate
+let the command through, and the loop `continue`s past `settle_open_turn_and_publish` on a refusal:
+nothing about the world or the seats changed, so there is no turn to settle and no frame to send. The
+republish it used to do was half of a loop — the client reconciles its fog preference against every
+snapshot, so a refused `set_fog off` produced a frame that produced the next `set_fog off`, one per
+applied frame (#1137; the client half is `client/fog-of-war.md` → "A disagreement is SENT ONCE").
+
+The client cannot learn of a refusal from the reply, so the snapshot says whether fog may go off:
+`VisionSection.fogOffAllowed` (carried on every frame, like `fogEnabled`) is `SnapshotAudiences::
+fog_off_allowed` — false while more than one seat is occupied, the same claims `SeatRegistry::is_shared`
+reads. The client uses it to tell the player why fog cannot be turned off and to re-ask once it
+reopens. Both edges publish: a **release** through `release_seat_and_settle`, and a **granted claim**
+through `claim_seat_and_publish` (a recapture, no turn, so the seated player is told at once rather
+than at the next turn). **A claim recaptures only when it flips `fogOffAllowed`** — the second seat,
+never the first or the third. Every recapture builds one frame per occupied seat, so a claim that
+republished unconditionally made seating N rivals cost about N²/2 captures. A refused claim
+publishes nothing.
+
+**The claim that makes the world shared turns fog ON.** A player who turned fog off while alone
+would otherwise keep a clear map beside a rival while the client, reading `fogOffAllowed`, says fog
+stays on. `claim_seat_and_publish` sends `SetFogEnabled { enabled: true }` through
+`dispatch_connection_command` — the same path a client's `set_fog on` takes, so the herd list, the
+raster and the held-section restatement all follow — and logs `fog.forced_on reason=world_shared`.
+Nothing turns it back off when the player is alone again: the client re-sends its saved preference
+once `fogOffAllowed` returns to true.
+
 **Host verbs go the other way.** `Rollback` and `Turn` move the world for *everyone* — the first
 rewinds it (a debug tool with one player, a grief vector with several, plan §4.4) and the second
 resolves it — so a **seated** connection may not send them. "Host" is defined as *holding no seat*:

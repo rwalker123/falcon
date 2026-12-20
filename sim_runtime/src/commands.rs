@@ -2100,6 +2100,9 @@ pub enum ConfigOverrideKind {
     /// The settlement stage ladder (`settlement_stage_config.json`) - the camp, village, town and
     /// city thresholds; a scenario's `config` section lowers them for a playtest.
     SettlementStage,
+    /// Control (`control_config.json`) - the five term weights and the presence, heritage,
+    /// influence and force levers of how firmly a people holds each hex.
+    Control,
     /// The logistics pass (`logistics_config.json`) - look-ahead, safety buffers and goal defaults.
     Logistics,
 }
@@ -2124,6 +2127,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::Connections,
         ConfigOverrideKind::IntensificationLadder,
         ConfigOverrideKind::SettlementStage,
+        ConfigOverrideKind::Control,
         ConfigOverrideKind::Logistics,
     ];
 
@@ -2146,6 +2150,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::Connections => "connections",
             ConfigOverrideKind::IntensificationLadder => "intensification_ladder",
             ConfigOverrideKind::SettlementStage => "settlement_stage",
+            ConfigOverrideKind::Control => "control",
             ConfigOverrideKind::Logistics => "logistics",
         }
     }
@@ -4824,6 +4829,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::Connections => pb::ConfigOverrideKind::Connections,
         ConfigOverrideKind::IntensificationLadder => pb::ConfigOverrideKind::IntensificationLadder,
         ConfigOverrideKind::SettlementStage => pb::ConfigOverrideKind::SettlementStage,
+        ConfigOverrideKind::Control => pb::ConfigOverrideKind::Control,
         ConfigOverrideKind::Logistics => pb::ConfigOverrideKind::Logistics,
     }
 }
@@ -4848,6 +4854,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
             Ok(ConfigOverrideKind::IntensificationLadder)
         }
         Ok(pb::ConfigOverrideKind::SettlementStage) => Ok(ConfigOverrideKind::SettlementStage),
+        Ok(pb::ConfigOverrideKind::Control) => Ok(ConfigOverrideKind::Control),
         Ok(pb::ConfigOverrideKind::Logistics) => Ok(ConfigOverrideKind::Logistics),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",

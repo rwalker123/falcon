@@ -13,7 +13,7 @@
 | Interface scale | 75%–150% |
 | Theme | Ember (default), Loam, Kiln, Console. Applying a theme during a run ends the run |
 | Frame rate | 30, 60 (default), 120, Unlimited. The game slows down while in the background |
-| Fog of war | On or off (off only when you are alone) |
+| Fog of war | On or off. Off only when you are alone; with other peoples present the switch is locked on |
 | Map pan speed, Zoom speed | Camera feel |
 | Narration, Narration volume | The Telling's spoken narrator |
 

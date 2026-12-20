@@ -49,6 +49,11 @@ pub(crate) fn insert_overlay_channel(
 /// section can never be read as "the server disabled fog".
 pub(crate) const FOG_ENABLED_WHEN_ABSENT: bool = true;
 
+/// What `fog_off_allowed` reads as when a payload carries no `VisionSection`. Mirrors the schema
+/// default (`fogOffAllowed:bool = true`): the client never claims fog is locked on a server that
+/// said nothing.
+pub(crate) const FOG_OFF_ALLOWED_WHEN_ABSENT: bool = true;
+
 pub(crate) struct GridSize {
     pub(crate) width: u32,
     pub(crate) height: u32,
@@ -91,6 +96,11 @@ pub(crate) struct OverlaySlices<'a> {
     /// flag — with fog off the sim stops dropping unseen herds from the payload, which is something
     /// no client-side toggle could reproduce. Same reasoning as `elevation_sea_level` riding here.
     pub(crate) fog_enabled: bool,
+    /// Whether the server would accept `set_fog off` right now (`VisionSection.fogOffAllowed`),
+    /// surfaced as the top-level `fog_off_allowed` scalar: false while more than one seat is
+    /// occupied. The client uses it to explain a refused fog toggle and to re-send a fog-off
+    /// preference once it reopens (#1137).
+    pub(crate) fog_off_allowed: bool,
     /// The GRAZE (pasture) layer's per-tile CAPACITY — how much pasture this tile's biome can
     /// carry, in graze-biomass units (`0` = this biome carries no pasture at all). Unlike every
     /// other slice here it is not a wire raster: graze rides `TileState`, so this is assembled

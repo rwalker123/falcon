@@ -2967,10 +2967,11 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
     if HudStorageVocab.is_store_branch(band, branch):
         # A STORE ROW NAMES WHAT IS BUILT (`Storage pit · in camp`) and its subline says the build's state.
         var place := _roadwork_roster_locator(distance, camp, Vector2i(x, y))
-        var store_key := HudStorageVocab.store_rung_key(band, branch)
-        var state := HudStorageVocab.tile_store_state(row, store_key)
+        var store_row := HudStorageVocab.tile_store_row(row, HudStorageVocab.store_rung_key(band, branch),
+            HudRouteVocab.branch_root_key(catalog, branch))
+        var state: int = store_row["state"]
         model["name"] = HudWorkVocab.WORKINGS_ROSTER_NAME_FORMAT % [
-            HudRouteVocab.rung_name_in(catalog, store_key),
+            HudRouteVocab.rung_name_in(catalog, String(store_row["rung_key"])),
             HudStorageVocab.STORE_IN_CAMP if place == HudWorkVocab.ROADWORK_ROSTER_HERE else place]
         model["rung_name"] = HudStorageVocab.state_line(state,
             float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)),

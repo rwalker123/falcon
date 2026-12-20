@@ -2180,6 +2180,11 @@ table BandLoadoutWindowState {
   // items). Ordered High to Low priority, then by the nearest wanting row's distance from camp,
   // then by kit id. Empty while no staffed row wants a kit, and on a closed window.
   workKitWants:[WorkKitWant];
+  // THE PARENT'S OWN WORK WANTS (appended last): on a TAKE window (`parentBandId != 0`), the
+  // `workKitWants` of the band the take is drawn from, so the client can draw on each kit row what
+  // the parent's own work wants beside how many it keeps after the take. Same row shape. Empty on a
+  // grant window and when the parent's work wants no kit.
+  parentWorkKitWants:[WorkKitWant];
 }
 
 // One cap row: how many units of `id` this take may claim. `id` is an `equipment.json` item id on
@@ -6285,6 +6290,11 @@ table VisionSection {
   // filtering herds out of the payload, which no client-side toggle could undo. Appended last
   // (append-only schema discipline). Defaults true: fog of war is on unless told otherwise.
   fogEnabled:bool = true;
+  // Whether the server would accept `set_fog off` right now — false while more than one seat is
+  // occupied (the solo-verb rule, `solo_only_verb` in server.rs, `.claude/rules/core_sim/factions.md`).
+  // The client uses it to tell the player why fog can't be turned off and to re-send a fog-off
+  // preference once it reopens (#1137). Appended after `fogEnabled`. Defaults true.
+  fogOffAllowed:bool = true;
 }
 
 // --- The Telling: the fork tier's wire contract (append-only) ---------------------------------
@@ -7358,8 +7368,8 @@ table BattleState {
   siteKind:string;
   fieldX:uint = 0;
   fieldY:uint = 0;
-  // THIS TURN'S ROUNDS, one row per round fought this turn (empty on a battle that fought none), for
-  // the client's replay. Appended last.
+  // EVERY ROUND OF THE BATTLE, oldest first (empty on a battle that fought none), each stamped with the
+  // turn it was fought on, for the client's replay. Appended last.
   roundLog:[BattleRoundState];
   // THE CAMP'S HIDDEN PEOPLE (non-combatants a stray blow reached), whole, cumulative over the battle's
   // life: the dead and the wounded no group's ledger carries. 0 on a field battle. Appended last.
@@ -7381,13 +7391,15 @@ table BattleState {
   attackerAnimals:string;
 }
 
-// One round of the turn: its number and every group's ledger after it, in `groups` order.
+// One round of the battle: its number (cumulative across turns) and every group's ledger after it, in `groups` order.
 table BattleRoundState {
   round:uint = 0;
   groups:[BattleRoundGroupState];
   // The battle's hidden dead and wounded, cumulative after this round (as each group's ledger is). Appended last.
   hiddenKilled:float = 0;
   hiddenWounded:float = 0;
+  // The turn the round was fought on, the clock `startedTurn` uses. Appended last.
+  turn:ulong = 0;
 }
 
 table BattleRoundGroupState {

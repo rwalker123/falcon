@@ -54,7 +54,7 @@ use crate::snapshot::cache::RasterCache;
 use crate::snapshot::delta::CrisisAnnotationRecord;
 use crate::snapshot::raster::{
     insert_overlay_channel, normalize_overlay, packed_from_slice, GridSize, OverlayChannelParams,
-    OverlaySlices, TerrainSlices, FOG_ENABLED_WHEN_ABSENT,
+    OverlaySlices, TerrainSlices, FOG_ENABLED_WHEN_ABSENT, FOG_OFF_ALLOWED_WHEN_ABSENT,
 };
 
 /// The overlay channel the client is MEANT to open on when the player has not chosen one
@@ -93,6 +93,7 @@ fn snapshot_dict(
     let mut dict = VarDictionary::new();
     let _ = dict.insert("turn", tick as i64);
     let _ = dict.insert("fog_enabled", overlays.fog_enabled);
+    let _ = dict.insert("fog_off_allowed", overlays.fog_off_allowed);
 
     let mut grid_dict = VarDictionary::new();
     let _ = grid_dict.insert("width", grid_size.width as i64);
@@ -1332,6 +1333,10 @@ pub(crate) fn snapshot_to_dict(
                 .vision()
                 .map(|s| s.fogEnabled())
                 .unwrap_or(FOG_ENABLED_WHEN_ABSENT),
+            fog_off_allowed: snapshot
+                .vision()
+                .map(|s| s.fogOffAllowed())
+                .unwrap_or(FOG_OFF_ALLOWED_WHEN_ABSENT),
             visibility: &visibility_resized,
             pasture_capacity: &pasture_capacity_vec,
             forage_capacity: &forage_capacity_vec,
@@ -1741,6 +1746,10 @@ pub(crate) fn snapshot_to_dict(
             .vision()
             .map(|s| s.fogEnabled())
             .unwrap_or(FOG_ENABLED_WHEN_ABSENT),
+        fog_off_allowed: snapshot
+            .vision()
+            .map(|s| s.fogOffAllowed())
+            .unwrap_or(FOG_OFF_ALLOWED_WHEN_ABSENT),
         pasture_capacity: pasture_capacity_vec,
         forage_capacity: forage_capacity_vec,
         terrain: terrain_vec,

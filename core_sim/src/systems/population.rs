@@ -1447,7 +1447,7 @@ pub struct WalkReachInputs<'w> {
 
 impl WalkReachInputs<'_> {
     /// The walk test at `base_reach` (`migration.base_reach`) on this world's grid.
-    fn walk_reach(&self, base_reach: f32, wrap: bool) -> crate::supply::WalkReach {
+    pub(crate) fn walk_reach(&self, base_reach: f32, wrap: bool) -> crate::supply::WalkReach {
         crate::supply::WalkReach::for_people(
             base_reach,
             &self.supply.get(),

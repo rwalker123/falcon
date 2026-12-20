@@ -474,7 +474,16 @@ fn report(run: &Run) {
 fn runs() -> &'static [(&'static str, Run)] {
     static RUNS: std::sync::OnceLock<Vec<(&'static str, Run)>> = std::sync::OnceLock::new();
     RUNS.get_or_init(|| {
-        let runs = vec![("shipped", run_town(false)), ("no baskets", run_town(true))];
+        // The two runs are independent, so build them side by side: wall time is the longer, not the sum.
+        let (shipped, no_baskets) = std::thread::scope(|scope| {
+            let shipped = scope.spawn(|| run_town(false));
+            let no_baskets = scope.spawn(|| run_town(true));
+            (
+                shipped.join().expect("the shipped run built"),
+                no_baskets.join().expect("the no-baskets run built"),
+            )
+        });
+        let runs = vec![("shipped", shipped), ("no baskets", no_baskets)];
         for (name, run) in &runs {
             eprintln!("== {name}");
             report(run);
@@ -486,7 +495,6 @@ fn runs() -> &'static [(&'static str, Run)] {
 /// **A BUILD SITE'S CHIEF FOOD ROW HOLDS THE FULL CREW THE FOOD ORDER WANTS THERE** (`keep_build_sites`,
 /// capped at the crew the deal can seat): on every turn from the third where the band holds idle hands,
 /// no site's row holds fewer heads than the figure the proposal gate waits on.
-#[test]
 fn a_build_sites_food_row_holds_the_crew_the_chief_waits_for() {
     let mut sites_seen = 0;
     let mut short = Vec::new();
@@ -523,7 +531,6 @@ fn a_build_sites_food_row_holds_the_crew_the_chief_waits_for() {
 /// [`STUCK_TURNS`] consecutive turns with no offer standing while a build reads short of its builders or
 /// its site's harvest crew, nor while every gate is open (no build short, hands not spoken for) and an
 /// offer is made on some later turn (so candidates did exist). The offers are live after turn 2.
-#[test]
 fn idle_hands_never_wait_forever_behind_a_build_that_reads_short() {
     let mut stuck = Vec::new();
     let mut late_offers = 0;
@@ -573,7 +580,6 @@ const DELIVERY_SLACK_BASKETS: u32 = 4;
 /// The order's crew cap is stamped in the turn's labor pass and the rows' reach crews are re-stamped by the end-of-turn
 /// restaff, after the bench has made and delivered the baskets, so the bound reads the steady heads and the shelf as the
 /// PREVIOUS turn's close left them (the labor pass's own inputs) as well as this turn's, whichever is larger.
-#[test]
 fn the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made() {
     let mut sized = 0;
     let mut over = Vec::new();
@@ -623,7 +629,6 @@ fn the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made() {
 /// crafters on the band's hoe order(s) are at least the crafters for the hoes the builders of the builds
 /// that need hoes still lack (their builders less the hoes the band owns), at the recipe's crafters per
 /// hoe. A build is admitted only once the crafters for its own gear and every build's before it are seated.
-#[test]
 fn the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders() {
     let mut measured = 0;
     let mut short = Vec::new();
@@ -670,7 +675,6 @@ const WALKERS_SETTLED_TURN: usize = 6;
 
 /// **A POSTED PARTY IS NOT CUT FOR NO REASON**: once the band has settled, the hands walking home from a
 /// retired or cut far row stay under a small bound on every band-turn, in both runs.
-#[test]
 fn walkers_stay_under_a_small_bound_once_the_bands_have_settled() {
     let mut worst = 0;
     let mut over = Vec::new();
@@ -698,7 +702,6 @@ fn walkers_stay_under_a_small_bound_once_the_bands_have_settled() {
 /// builders only once the order holds the crafters for the cumulative lack of builds 1..k, so a crew held
 /// below the crew the kit step sized (`crew_kit_wanted`) beside builders on a hoe build means the builds were
 /// dealt builders the order could not back.
-#[test]
 fn a_hoe_order_is_never_under_its_sized_crew_while_its_builds_hold_builders() {
     let mut under = Vec::new();
     let mut measured = 0;
@@ -744,7 +747,6 @@ const MAX_IDLE_TURNS_RUNNING: u32 = 2;
 /// band holding more than [`MAX_IDLE_HANDS`] idle hands for more than [`MAX_IDLE_TURNS_RUNNING`] turns running holds
 /// no site short of the hands it could use (no source row under its useful crew, no build under its builder cap,
 /// no bench order under its crew cap).
-#[test]
 fn no_band_holds_a_crowd_of_idle_hands_for_long() {
     let mut stuck = Vec::new();
     let mut worst = 0;
@@ -785,4 +787,50 @@ fn no_band_holds_a_crowd_of_idle_hands_for_long() {
         "**LIVENESS**: some band held a crowd of idle hands"
     );
     assert!(stuck.is_empty(), "{stuck:#?}");
+}
+
+/// Every property above, held over the two runs, as ONE test: nextest runs each test in its own process and
+/// the two runs take ~40s to build, so separate tests would each rebuild them. Each property runs under
+/// `catch_unwind` so one failing does not hide the others; the cause of each prints as it panics.
+#[test]
+fn the_town_holds_every_dog_pile_property() {
+    runs();
+    let properties: [(&str, fn()); 7] = [
+        (
+            "a_build_sites_food_row_holds_the_crew_the_chief_waits_for",
+            a_build_sites_food_row_holds_the_crew_the_chief_waits_for,
+        ),
+        (
+            "idle_hands_never_wait_forever_behind_a_build_that_reads_short",
+            idle_hands_never_wait_forever_behind_a_build_that_reads_short,
+        ),
+        (
+            "the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made",
+            the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made,
+        ),
+        (
+            "the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders",
+            the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders,
+        ),
+        (
+            "walkers_stay_under_a_small_bound_once_the_bands_have_settled",
+            walkers_stay_under_a_small_bound_once_the_bands_have_settled,
+        ),
+        (
+            "a_hoe_order_is_never_under_its_sized_crew_while_its_builds_hold_builders",
+            a_hoe_order_is_never_under_its_sized_crew_while_its_builds_hold_builders,
+        ),
+        (
+            "no_band_holds_a_crowd_of_idle_hands_for_long",
+            no_band_holds_a_crowd_of_idle_hands_for_long,
+        ),
+    ];
+    let failed: Vec<&str> = properties
+        .iter()
+        .filter(|(_, property)| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(property)).is_err()
+        })
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(failed.is_empty(), "properties failed: {failed:#?}");
 }

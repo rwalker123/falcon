@@ -3344,6 +3344,11 @@ pub struct BandLoadoutWindowState {
     /// priority, then nearest wanting row first, then kit id. Appended last.
     #[serde(default)]
     pub work_kit_wants: Vec<WorkKitWantState>,
+    /// **The PARENT band's own work wants**, in kits, on a take window (`parent_band_id != 0`): what
+    /// the band the take is drawn from needs for its own work, so a client can draw it beside how many
+    /// kits the parent keeps after the take. Empty on a grant window. Appended last.
+    #[serde(default)]
+    pub parent_work_kit_wants: Vec<WorkKitWantState>,
 }
 
 /// One row of [`BandLoadoutWindowState::work_kit_wants`].

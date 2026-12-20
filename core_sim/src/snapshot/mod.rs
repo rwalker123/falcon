@@ -1237,6 +1237,7 @@ mod tests {
             discovery_progress: Vec::new(),
             visibility_raster: ScalarRasterState::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
         }
     }
 
@@ -1339,6 +1340,7 @@ mod tests {
             discovery_progress: Vec::new(),
             visibility_raster: ScalarRasterState::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
         }
     }
 
@@ -1436,6 +1438,7 @@ mod tests {
             discovery_progress: Vec::new(),
             visibility_raster: ScalarRasterState::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
         }
     }
 
@@ -1548,6 +1551,7 @@ mod tests {
             comm_range_tiles: 0,
         };
         population_state(PopulationStateInputs {
+            order_of_battle: None,
             camp_orders: None,
             garrison: None,
             levy_government: String::new(),
@@ -1570,7 +1574,7 @@ mod tests {
             tribe_membership: None,
             city: None,
             city_join: None,
-            levied_roads: Vec::new(),
+            levied: crate::tribe_levy::LeviedBuilds::default(),
             settlement_stage: None,
             settlement_progress: Default::default(),
             reach: Default::default(),

@@ -101,12 +101,12 @@ pub fn bench_output_per_turn(
 /// `(row, item, required, filled)`.
 pub fn kit_hands<'a>(
     allocation: &LaborAllocation,
-    levied_roads: &[UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     equipment: &EquipmentConfig,
 ) -> BTreeMap<String, f32> {
     let mut hands: BTreeMap<String, f32> = BTreeMap::new();
-    for line in band_tool_shortfall_lines(allocation, levied_roads, take_rows, equipment) {
+    for line in band_tool_shortfall_lines(allocation, levied, take_rows, equipment) {
         *hands.entry(line.item).or_default() += line.required;
     }
     hands
@@ -137,7 +137,7 @@ pub fn world_hands(
             .iter()
             .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
     });
-    let levied = crate::auto_craft::levied_roads_of(world, band);
+    let levied = crate::auto_craft::levied_builds_of(world, band);
     kit_hands(allocation, &levied, take_rows, equipment)
 }
 

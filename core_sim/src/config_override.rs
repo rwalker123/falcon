@@ -28,6 +28,7 @@ use crate::{
     combat_config::{CombatConfig, BUILTIN_COMBAT_CONFIG},
     config_load::{clear_override_paths, override_path_for, set_override_path},
     connections_config::{ConnectionsConfig, BUILTIN_CONNECTIONS_CONFIG},
+    control_config::{ControlConfig, BUILTIN_CONTROL_CONFIG},
     demographics_config::{DemographicsConfig, BUILTIN_DEMOGRAPHICS_CONFIG},
     expedition_config::{ExpeditionConfig, BUILTIN_EXPEDITION_CONFIG},
     fauna_config::{FaunaConfig, BUILTIN_FAUNA_CONFIG},
@@ -194,6 +195,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             default_rel_path: "src/data/settlement_stage_config.json",
             builtin_json: BUILTIN_SETTLEMENT_STAGE_CONFIG,
             validate: |json| erase(SettlementStageConfig::from_json_str(json)),
+        },
+        ConfigOverrideKind::Control => ConfigKindSpec {
+            kind,
+            env_var: "CONTROL_CONFIG_PATH",
+            default_rel_path: "src/data/control_config.json",
+            builtin_json: BUILTIN_CONTROL_CONFIG,
+            validate: |json| erase(ControlConfig::from_json_str(json)),
         },
     }
 }

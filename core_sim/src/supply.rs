@@ -413,6 +413,20 @@ impl WalkReach {
         }
     }
 
+    /// **The ancestors' reach region for one band of `faction`**: every tile it could stand on and
+    /// still count as near `anchor`, under the treaties in force — [`Self::region_around`] with the
+    /// band's own people as the walker. The one place the snapshot's `belief_reach` and control's
+    /// reach term both ask it, so the published outline and the control it feeds cannot drift.
+    pub fn belief_region(
+        &self,
+        roads: &crate::routes::RoadRegistry,
+        faction: FactionId,
+        treaties: &crate::treaties::Treaties,
+        anchor: UVec2,
+    ) -> Vec<UVec2> {
+        self.region_around(roads, crate::routes::Walker::new(faction, treaties), anchor)
+    }
+
     /// No road can shorten a walk by more than this many hex steps.
     fn max_road_bonus(&self) -> u32 {
         self.widest_route_reach.saturating_sub(self.free_reach)

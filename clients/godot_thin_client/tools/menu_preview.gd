@@ -261,6 +261,23 @@ func _ready() -> void:
 		_fail("theme row: the Apply now button is showing with no pending pick")
 	await _save("menu_options")
 
+	# The Fog of war switch while the server refuses fog off (another seat shares the world): it must
+	# read ON, disabled, with the reason as its tooltip, and the persisted preference must be untouched.
+	# Set through the setter on the autoload, which is a session fact and never writes the cfg file.
+	var fog_preference: bool = ClientSettings.fog_of_war_enabled
+	ClientSettings.set_fog_off_allowed(false)
+	await _settle()
+	var fog_toggle: CheckButton = _shell._fog_toggle
+	if not (fog_toggle.disabled and fog_toggle.button_pressed and fog_toggle.tooltip_text != ""):
+		_fail("fog row: locked state is not disabled + ON + explained")
+	if ClientSettings.fog_of_war_enabled != fog_preference:
+		_fail("fog row: locking the switch rewrote the persisted preference")
+	await _save("menu_options_fog_locked")
+	ClientSettings.set_fog_off_allowed(true)
+	await _settle()
+	if fog_toggle.disabled or fog_toggle.button_pressed != fog_preference:
+		_fail("fog row: unlocking did not restore the persisted preference")
+
 	# …AND THE THEME DROPDOWN OPEN. Its own frame because a dropdown is TWO surfaces: the popup is a
 	# `PopupMenu` on a separate embedded `Window`, which nothing set on the face reaches, so an
 	# unstyled one renders Godot's stock light-grey menu over the console and no closed-face frame can

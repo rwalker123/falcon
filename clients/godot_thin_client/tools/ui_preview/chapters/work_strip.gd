@@ -474,7 +474,7 @@ func _door_chip_widths() -> void:
 	h._hud.update_forage_patches([])
 	await h._settle()
 
-## THE REPORTED CARD (tile 38,16): a 12-cell Height meter, Stone / Wood doors, Sacred ground and the 12-pip `From` split
+## THE REPORTED CARD (tile 38,16): a 12-cell Height meter, Stone / Wood doors, Sacred site and the 12-pip `From` split
 ## bar (both readouts, no pill), a crewed Foraging door with its plants, and Grazing. The meters are the widest VALUES on
 ## the card and carry no mark, so they must not decide where the pills go: the column layout has to hold at the reported
 ## ~450px card and the 420 / 460 widths around it.
@@ -488,7 +488,7 @@ const USER_BELIEF_GATHERINGS := 3.0
 const USER_BELIEF_MONUMENT := 1.0
 
 ## The SECOND reported card (tile 44,25): the first card's doors plus a trail road (its loss sentence rides the row's hover),
-## a river's two sides, and a Height whose number and bar share one line beside a wide `Sacred ground` key.
+## a river's two sides, and a Height whose number and bar share one line beside a wide `Sacred site` key.
 ## The docks the road card is judged at: the four the card was reported at, then narrower ones where the Height bar has to shrink.
 const USER_ROAD_DOCKS: Array[float] = [500.0, 470.0, 460.0, 440.0, 400.0, 380.0, 360.0, 340.0, 320.0]
 const USER_ROAD_HOVER_DOCK := 440.0
@@ -650,7 +650,7 @@ func _table_groups(tables: Array[Dictionary]) -> Array:
 	return groups
 
 ## The reported card's ROW ORDER: every door row first and contiguous, Foraging the last door with its plant lines,
-## Grazing directly under those, then the dashed rule and the land facts (Height, Sacred ground), and no From row.
+## Grazing directly under those, then the dashed rule and the land facts (Height, Sacred site), and no From row.
 func _user_card_order_claims(tile: Dictionary) -> void:
 	var ctx := DetailFormat.Context.new()
 	var lines: Array = h._hud._drawer._tile_terrain_lines(tile, ctx)
@@ -671,7 +671,7 @@ func _user_card_order_claims(tile: Dictionary) -> void:
 		only_children = only_children and not ctx.door_metas.has(i) and line != DetailFormat.BREAKDOWN_DIVIDER_LINE \
 			and not line.begins_with(HudFloraVocab.FLORA_CROP_ROW + DetailFormat.DETAIL_KV_SEPARATOR)
 	h._assert_hud("reported card: Grazing sits under Foraging's plants and rungs, and the rule follows it (%s)" % str(lines), only_children)
-	h._assert_hud("reported card: Height and Sacred ground are the land facts under the rule, and there is no From row",
+	h._assert_hud("reported card: Height and Sacred site are the land facts under the rule, and there is no From row",
 		_row_at(lines, "Height") > rule and _row_at(lines, DetailFormat.SACRED_GROUND_ROW) > rule
 			and _row_at(lines, "From") < 0)
 
@@ -730,7 +730,7 @@ func _cap_height(font: Font, size: int) -> float:
 	server.font_render_glyph(rid, dims, glyph)
 	return server.font_get_glyph_uv_rect(rid, dims, glyph).size.y
 
-## Height and Sacred ground are ONE drawn bar each (no pip glyphs), text AFTER the bar, one length, one start x, tall enough
+## Height and Sacred site are ONE drawn bar each (no pip glyphs), text AFTER the bar, one length, one start x, tall enough
 ## against the cap height, and filled in proportion to their value.
 func _bar_claims(tag: String, markup: String, drawer) -> void:
 	var states: Array[Dictionary] = []
@@ -748,7 +748,7 @@ func _bar_claims(tag: String, markup: String, drawer) -> void:
 		text_after = text_after and at >= 0 and not plain.is_empty() and value.rfind("[/img]") < value.rfind(plain.substr(plain.length() - 1))
 		no_pips = no_pips and not value.contains("▰") and not value.contains("▱")
 		starts.append(drawer._measure_run(_key_column_of(markup, key)))
-	h._assert_hud("%s: Height and Sacred ground are drawn bars, with no pip glyphs and the text AFTER the bar" % tag,
+	h._assert_hud("%s: Height and Sacred site are drawn bars, with no pip glyphs and the text AFTER the bar" % tag,
 		text_after and no_pips and not states[0].is_empty() and not states[1].is_empty())
 	var font: Font = h._hud.tile_detail.get_theme_font("normal_font")
 	var size: int = h._hud.tile_detail.get_theme_font_size("normal_font_size")
@@ -842,7 +842,7 @@ func _door_hover_claims(tag: String, detail: RichTextLabel) -> void:
 			bands += 1
 		in_band = hand
 		y += CURSOR_PROBE_STEP
-	h._assert_hud("%s: the cursor over a door row is the pointing hand (%d bands, at least %d: every door row, and the engine gives ANY meta the hand, so a hover-sentence row such as Sacred ground has it too)" % [tag, bands, USER_ROAD_DOORS],
+	h._assert_hud("%s: the cursor over a door row is the pointing hand (%d bands, at least %d: every door row, and the engine gives ANY meta the hand, so a hover-sentence row such as Sacred site has it too)" % [tag, bands, USER_ROAD_DOORS],
 		bands >= USER_ROAD_DOORS)
 
 ## Height's fill follows its value: a second value (70) renders a proportionally longer fill than the 7 the card carries.

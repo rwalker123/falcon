@@ -172,7 +172,14 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - `BattlesSection { battles: [BattleState] }` rides `WorldSnapshot.battles` / `WorldDelta.battles` (`None` = unchanged,
   else the whole list). **Viewer-scoped**: the battles the viewer's people is in or can see (below), in id order. A settled
   battle is pruned at the start of the next `resolve_battles`, so it is on the wire for exactly one frame, `outcome`
-  non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
+  non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought). **The exception is a taken camp that is still
+  occupied**: a settled camp battle is kept, and published exactly as it settled (same rounds and outcome), for as long as
+  any unit is `AwaitingVictory` with that camp as its march target (the reading `occupation_states` uses), so the battle
+  panel's victory choice stays reachable after a restart or a load mid-wait. Once the occupation resolves (an order, the
+  default raid, or the unit leaving) the next pass prunes it. `Battle.carried` is set at the first pass after the settling
+  turn (after the learning credit) and marks a kept battle: it is never credited toward `register_battle`, never given a
+  witness line again, and never fought (`at_camp` / `of_unit` read unsettled battles only). It is saved (`Battles` is in the
+  checkpoint, format 115). Field battles have no camp and are always pruned the next turn.
 - **A battle reaches every people in it, and every people that can see it.** The camp's people, the attacking unit's
   people (`Attacker::Unit.faction`) and any people with a `Unit` group in it (read off `group.unit` through the order
   of battle) get it (`participates`). **An onlooker gets it too** (#988): a people with no part in it receives the
@@ -185,6 +192,13 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   attacking units' resolved names (`attacker_names`, built over every band's name, so a rival unit's name resolves).
   Pinned by `tests/battle_wire.rs` (a camp battle: lit tile receives, dark tile and other tile do not, participants
   unchanged) and `tests/field_battle.rs` (a field hex).
+- **An onlooker's feed line** (`battle/witness.rs`, `CommandEventKind::BattleWitnessed`, `battle_witnessed`): one line per
+  registered people that is not a participant (`participates`) and has the battle's site tile in sight
+  (`VisibilityLedger::is_in_sight` over `site_tile`, the same two seams the wire's onlooker test uses), filed the
+  turn a camp battle with a marching attacker or a field battle settles. No band rides on it. A pack's raid on a camp and a
+  recon skirmish give onlookers none. Label `<A> attacked <camp> of the <B>: the camp fell|the camp held|both sides broke`
+  or `<A> and <B> fought at (x, y): the <A> prevailed|the <B> held|both sides broke`; detail `battle= outcome= rounds=` plus
+  `band= attacker= camp_faction=` or `field=x,y factions=a,b`. Pinned in `tests/war.rs`, `battle_wire.rs`, `field_battle.rs`.
 - **Both sides are named.** `BattleState` appends `campFaction` + `hasCampFaction` (the camp band's people; false for
   a field battle, because faction 0 is a real people) and `campName` (the camp band's name, empty for a field battle),
   so an onlooker who does not know the band still has a title; `campX` / `campY` (appended last) are the camp band's
@@ -396,6 +410,11 @@ of another people as a detached party; the unit stays in the order of battle, ma
   `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved; `resume` is the `(Band target, name)` a unit was marching on when `unit_attack` turned it aside at an army or recon party, see "A chase" — `SAVE_FORMAT_VERSION` 108). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
   (the levy row is short those heads, so the Squad's home actual is 0 while it is out). An away unit is refused
   `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
+- **A war party's published `expedition_phase`** (`published_expedition_phase`, `snapshot/population.rs`): the party is
+  parked at `AwaitingOrders` as a movement lock while it assembles, stands at the gates, waits to fight or fights, but the
+  client reads `"awaiting"` as "needs a command". The wire says `"awaiting"` only while the unit's march is
+  `AwaitingVictory` (the Raid / Raze / Conquer / Withdraw decision) and `"outbound"` in every other march state. The sim's own
+  phase and lock are unchanged; a unit missing from the order of battle publishes the party's own phase.
 - **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
   the faction's, is not a Squad, is away already or stands no soldiers, when the target is not a band the people has
   met (`dealings::check_destination`, the shipment's gate) or is the people's own. Nothing is taken before every
@@ -759,8 +778,11 @@ order carries the **hex**, never the point, so renaming or removing a point late
   `UnitState.targetUnit` publishes the key for a recon chase. The sim_ai War specialist needs no new rule: a sighted
   recon party is a `sighted_armies` row like any other (reach and odds apply, war appetite gates the bid).
 - **The round log.** `BattleState.roundLog: [BattleRoundState { round, groups: [BattleRoundGroupState { standing, killed,
-  wounded, broken }], hiddenKilled, hiddenWounded }]`, one entry per round fought, groups in `BattleState.groups` order
-  (`Battle.round_log`). Every figure is **cumulative after the round**: the group `killed` / `wounded` are the group's
+  wounded, broken }], hiddenKilled, hiddenWounded, turn }]`, one entry per round fought over the battle's whole life,
+  oldest first (`Battle.round_log`, never cleared; `SAVE_FORMAT_VERSION` 115). `round` is `rounds_fought` after the round
+  (cumulative across turns) and `turn` is the tick it was fought on (`RoundContext.turn`, the clock `startedTurn` uses),
+  so a client derives turn-within-battle and round-within-turn from the two. Groups are only ever appended to a battle
+  (reinforcements), so an early entry can hold fewer groups than a later one; groups are in `BattleState.groups` order. Every figure is **cumulative after the round**: the group `killed` / `wounded` are the group's
   whole-battle ledger, and the row's `hiddenKilled` / `hiddenWounded` are `Battle.hidden_killed` / `hidden_wounded` at
   that point. `BattleState.hiddenKilled` / `hiddenWounded` (appended last) carry the battle's total of the camp's hidden
   people (non-combatants a stray reached), whole, which no group's ledger holds; the true camp dead of a battle is the
@@ -768,7 +790,7 @@ order carries the **hex**, never the point, so renaming or removing a point late
 
 - **Occupations.** `ArmySection.occupations: [OccupationState { band, bandName, faction, unit, unitName, peopleName,
   sinceTurn, decideByTurn }]`, one per unit `AwaitingVictory`, `decideByTurn = sinceTurn + war.victory_order_wait_turns`; shown
-  to the occupier's and the occupied people, absent once the order is given.
+  to the occupier's people (the unit's faction, who chooses Raid / Raze / Conquer) and the occupied band's people, once each, absent once the order is given.
 - **Morale shock.** Through the existing morale mechanism: `PopulationCohort.pending_war_shock` is consumed by
   `simulate_population` into a new `MoraleContributions.war` factor (`MoraleCause::War`, wire code 7, published as
   `moraleWar`). Taking the camp adds `war.camp_taken_morale_shock` (0.3); each warrior lost defending it adds

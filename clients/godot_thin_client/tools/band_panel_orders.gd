@@ -137,6 +137,24 @@ func _row_count() -> int:
 func _lines() -> Array:
 	return h._collect_meta_controls(h._panel, String(HudOrdersVocab.ORDER_LINE_META))
 
+## Re-renders this many times while every order is folded; one leaked row per render shows as growth.
+const LEAK_RENDERS := 3
+
+## **A FOLDED ORDER'S ROWS ARE FREED, NOT DROPPED** (#1138). The rows are built before the group knows which
+## orders are open, so a folded order's rows are never placed; left unfreed, each render leaked them and a long
+## game reached gigabytes. Every render rebuilds the whole tab, so the engine's orphan count must stand still
+## across renders once the first one has settled. PNG-less: a leak draws nothing.
+func _assert_folded_rows_freed() -> void:
+	h._hud._bandpanel.rerender()
+	await h._settle()
+	var before := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	for i in range(LEAK_RENDERS):
+		h._hud._bandpanel.rerender()
+		await h._settle()
+	var after := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	h._assert_band_panel("band orders: %d re-renders with every order folded leave no orphan nodes behind (%d -> %d)"
+		% [LEAK_RENDERS, before, after], after <= before)
+
 func run(harness) -> void:
 	h = harness
 	h._set_forage_patches([])
@@ -168,6 +186,7 @@ func run(harness) -> void:
 	h._assert_band_panel("…the by-products", _has("Hide · 14 on hand") and _has("+0.4 a turn from hunting"))
 	h._assert_band_panel("…and the player's row under Yours", h._collect_meta_controls(h._panel,
 		String(HudWorkVocab.WORK_SECTION_HEAD_META)).size() >= 2)
+	await _assert_folded_rows_freed()
 
 	# Open Food and Fodder: their rows and Also lines appear, the zero-hand rows fold into one reserve line.
 	var orders: BandOrdersController = h._hud._bandorders

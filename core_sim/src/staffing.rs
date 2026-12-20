@@ -533,15 +533,16 @@ pub struct ScoutPlan {
 pub struct LevyPlan {
     pub share: f64,
     pub factor: f64,
-    /// The tiles of the tribe's road works: a declared build on `BuildSource::Road` of one of these
-    /// is the tribe's levy build (a road has no labor row to say so), dealt in the levy step.
-    pub road_tiles: Vec<UVec2>,
+    /// The builds the tribe levies the band for: a road work's tile (a road has no labor row to say
+    /// so) and a tile work's levied rungs. A declared build that passes
+    /// [`crate::tribe_levy::build_is_levied`] is dealt in the levy step; any other is the band's own.
+    pub builds: crate::tribe_levy::LeviedBuilds,
 }
 
 impl LevyPlan {
-    /// Whether a declared build is the tribe's road build.
-    pub fn levies_road_build(&self, source: &BuildSource) -> bool {
-        crate::tribe_levy::road_build_is_levied(&self.road_tiles, source)
+    /// Whether a declared build is the tribe's levy build.
+    pub fn levies_build(&self, allocation: &LaborAllocation, source: &BuildSource) -> bool {
+        crate::tribe_levy::build_is_levied(&self.builds, allocation, source)
     }
 }
 
@@ -1844,18 +1845,16 @@ pub fn staff_rows_settled<'a>(
     available: u32,
     lost_people: u32,
 ) -> StaffedBand {
-    let levied_roads: &[UVec2] = world
-        .levy
-        .as_ref()
-        .map_or(&[], |plan| plan.road_tiles.as_slice());
+    let no_levy = crate::tribe_levy::LeviedBuilds::default();
+    let levied = world.levy.as_ref().map_or(&no_levy, |plan| &plan.builds);
     let staffed = staff_rows(world, allocation, band_kit, pool, available);
-    settle_trim(allocation, levied_roads, staffed, available, lost_people)
+    settle_trim(allocation, levied, staffed, available, lost_people)
 }
 
 /// The settle trim: while the hands committed exceed the people, one hand comes off the job that can lose it.
 fn settle_trim(
     allocation: &LaborAllocation,
-    levied_roads: &[UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     mut staffed: StaffedBand,
     available: u32,
     lost_people: u32,
@@ -1870,7 +1869,7 @@ fn settle_trim(
             .scout_offer
             .levy_left
             .min(available.saturating_sub(committed));
-        if committed <= available || !trim_one_hand(allocation, levied_roads, &mut staffed) {
+        if committed <= available || !trim_one_hand(allocation, levied, &mut staffed) {
             recall_for_short_sites(allocation, &mut staffed, lost_people);
             return staffed;
         }
@@ -1943,7 +1942,7 @@ fn recall_for_short_sites(
 /// then recalls the far hands the closer, short sites need.
 fn trim_one_hand(
     allocation: &LaborAllocation,
-    levied_roads: &[UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     staffed: &mut StaffedBand,
 ) -> bool {
     use std::cmp::Reverse;
@@ -1972,13 +1971,8 @@ fn trim_one_hand(
             .iter()
             .any(|row| row.for_tribe.is_some() && row.target.same_source(target))
     };
-    let levy_build = |source: &BuildSource| {
-        matches!(source, BuildSource::Road(tile) if levied_roads.contains(tile))
-            || allocation
-                .assignments
-                .iter()
-                .any(|row| row.for_tribe.is_some() && source.names(&row.target))
-    };
+    let levy_build =
+        |source: &BuildSource| crate::tribe_levy::build_is_levied(levied, allocation, source);
     // (priority, levy first, last tier first, farthest first, index): the least.
     type Key = (
         SourcePriority,
@@ -2552,16 +2546,16 @@ fn build_inputs<'a>(
         let priority = build_site_priority(allocation, source);
         // A build on a site the tribe levies is the tribe's: dealt in the levy step, and capped by
         // the carrying row's Max (the overflow shortfall) when it has one.
-        let levy_row = allocation
+        let levy_site = world
+            .levy
+            .as_ref()
+            .is_some_and(|plan| plan.levies_build(allocation, source));
+        let levy_cap = allocation
             .assignments
             .iter()
-            .find(|row| row.for_tribe.is_some() && source.names(&row.target));
-        let levy_site = levy_row.is_some()
-            || world
-                .levy
-                .as_ref()
-                .is_some_and(|plan| plan.levies_road_build(source));
-        let levy_cap = levy_row.and_then(|row| row.max_workers);
+            .find(|row| row.for_tribe.is_some() && source.names(&row.target))
+            .filter(|_| levy_site)
+            .and_then(|row| row.max_workers);
         let tile = build_site_tile(source, sources.herds);
         let distance = match (&world.camp, tile) {
             (Some(camp), Some(site)) => camp.distance_to(site),
@@ -3118,11 +3112,7 @@ pub fn band_has_a_build_short_of_builders(
             let levied = staffing
                 .levy
                 .as_ref()
-                .is_some_and(|plan| plan.levies_road_build(&declaration.source))
-                || allocation
-                    .assignments
-                    .iter()
-                    .any(|row| row.for_tribe.is_some() && declaration.source.names(&row.target));
+                .is_some_and(|plan| plan.levies_build(allocation, &declaration.source));
             // **A forageable site's harvest crew is part of "full"**: its chief row holds fewer heads
             // than the full harvest crew the food order asked for there (`keep_build_sites`).
             let harvest_short = match &declaration.source {
@@ -4127,8 +4117,9 @@ fn staffed_cuts_a_held_build(held: &LaborAllocation, staffed: &StaffedBand) -> b
     build_cut || party_cut
 }
 
-/// **THE KIT THE BAND'S WORK WANTS, PER BAND WITH AN OPEN OUTFITTING WINDOW** - derived each time the
-/// band restaffs (and at every recapture), never saved. A band whose window is closed has no entry.
+/// **THE KIT THE BAND'S WORK WANTS, PER BAND WITH AN OPEN OUTFITTING WINDOW, OR THAT IS THE PARENT OF
+/// AN OPEN TAKE WINDOW** - derived each time the band restaffs (and at every recapture), never saved.
+/// A band that is neither has no entry.
 #[derive(bevy::prelude::Resource, Debug, Clone, Default)]
 pub struct WorkKitWants {
     by_band: BTreeMap<BandId, Vec<KitWant>>,
@@ -4141,14 +4132,23 @@ impl WorkKitWants {
     }
 }
 
-/// Recompute one band's wants while its window is open; drop them otherwise.
+/// Whether `id`'s work-kit wants are published: its own window is open, or it is the PARENT of an
+/// open take window (the client's take bars draw what the parent's own work wants beside it).
+pub fn wants_are_needed(windows: &crate::starting_loadout::StartingLoadout, id: BandId) -> bool {
+    windows.is_open(id)
+        || windows
+            .iter()
+            .any(|(_, window)| window.open && window.supply.parent() == Some(id))
+}
+
+/// Recompute one band's wants while it needs them (`wants_are_needed`); drop them otherwise.
 pub fn refresh_band_work_kit_wants(world: &mut bevy::prelude::World, band: bevy::prelude::Entity) {
     let Some(id) = world.get::<BandId>(band).copied() else {
         return;
     };
     let open = world
         .get_resource::<crate::starting_loadout::StartingLoadout>()
-        .is_some_and(|windows| windows.is_open(id));
+        .is_some_and(|windows| wants_are_needed(windows, id));
     let wants = if open && !band_has_a_leader(world, band) {
         crate::leaderless_staffing::work_kit_wants(world, band)
     } else if open {
@@ -4209,7 +4209,7 @@ pub fn refresh_work_kit_wants(world: &mut bevy::prelude::World) {
     let windows = world.resource::<crate::starting_loadout::StartingLoadout>();
     let open: Vec<bevy::prelude::Entity> = bands
         .into_iter()
-        .filter(|(_, id)| windows.is_open(*id))
+        .filter(|(_, id)| wants_are_needed(windows, *id))
         .map(|(entity, _)| entity)
         .collect();
     let known: Vec<BandId> = world
@@ -4221,7 +4221,7 @@ pub fn refresh_work_kit_wants(world: &mut bevy::prelude::World) {
     for id in known {
         let still_open = world
             .get_resource::<crate::starting_loadout::StartingLoadout>()
-            .is_some_and(|windows| windows.is_open(id));
+            .is_some_and(|windows| wants_are_needed(windows, id));
         if !still_open {
             world.resource_mut::<WorkKitWants>().by_band.remove(&id);
         }
@@ -4856,7 +4856,11 @@ mod tests {
             rows: vec![(levy_target, crew), (own_target, crew)],
             ..StaffedBand::default()
         };
-        assert!(trim_one_hand(&allocation, &[], &mut staffed));
+        assert!(trim_one_hand(
+            &allocation,
+            &crate::tribe_levy::LeviedBuilds::default(),
+            &mut staffed,
+        ));
         assert_eq!(staffed.rows[0].1.total(), 0, "the levy head went");
         assert_eq!(staffed.rows[1].1.total(), 1, "the band's own head stayed");
     }

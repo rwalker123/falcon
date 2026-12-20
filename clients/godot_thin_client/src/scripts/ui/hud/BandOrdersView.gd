@@ -161,7 +161,20 @@ static func build_group(band: Dictionary, controller: BandOrdersController,
         column.add_child(text(String(summary["warning"]), HudOrdersVocab.LINE_FONT_SIZE,
             HudOrdersVocab.tone_color(summary["tone"]), true))
     column.add_child(_legend())
+    _free_unplaced_rows(rows_by_kind)
     return group
+
+## **A ROW UNDER A FOLDED ORDER IS NEVER PLACED, SO THE GROUP FREES IT.** The caller builds every chief row
+## before the group knows which orders are open, and ownership of the nodes passes here. A row left out of
+## the tree has no parent to free it with the rest of the panel, and every render builds a fresh set, so
+## each folded order leaked its rows on every snapshot (#1138: ~2,000 orphan nodes a turn on a tribe of
+## three led bands, 5.8 GB static memory by turn 200).
+static func _free_unplaced_rows(rows_by_kind: Dictionary) -> void:
+    for entries in rows_by_kind.values():
+        for entry in entries:
+            var node := (entry as Dictionary)[ROW_NODE] as Node
+            if node != null and node.get_parent() == null:
+                node.queue_free()
 
 ## A drawn disclosure triangle on a flat button, the Work sections' chevron idiom.
 static func _caret(is_open: bool, tip: String, on_press: Callable) -> Button:

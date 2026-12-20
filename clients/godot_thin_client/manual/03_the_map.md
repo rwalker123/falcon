@@ -34,13 +34,13 @@ The selected tile's card is titled with its coordinates. Across its top are cond
 
 Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
 
-In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred ground; the height and sacred ground bars are drawn the same length, the bar first, then its number or words). A sacred ground your people can work sits with the work rows. The Sacred ground row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
+In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred site; the height and sacred site bars are drawn the same length, the bar first, then its number or words). A sacred site your people can work sits with the work rows. The Sacred site row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
 
 ## Fog of war
 
 Every tile is **unexplored**, **discovered** (you remember what was there), or **visible** right now. Your bands, scouts, parties and the places you work let you see.
 
-Fog can be turned off with **F** or in **Options**, but only when you are alone in the world. With other peoples present, fog stays on.
+Fog can be turned off with **F** or in **Options**, but only when you are alone in the world. With other peoples present, fog stays on: pressing **F** says so, and the Options switch is locked on. If you turned fog off before they arrived, it goes off again once you are alone.
 
 ## Overlays
 
@@ -54,7 +54,7 @@ Choose an overlay from the **◐** menu on the minimap. The button beside it ope
 | Hunt danger | How dangerous hunting is |
 | Threat | Danger from predators |
 | Temperature | Heat and cold; a hatched band marks deadly temperatures |
-| Sacred ground | Where your people's belief is rooted |
+| Sacred site | Where your people's belief is rooted |
 | Ready for Improvement | Land and herds your people could improve right now |
 | Terrain Tags | The land's features |
 | Moisture & Rain Shadows | Wet and dry ground, and the dry lee of mountains |

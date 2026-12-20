@@ -89,6 +89,13 @@ sizes itself to its box deletes blocks to fit; here the box is the page and the 
   (`harness-band-panel.md`).
 
 
+## The last render's zones are freed on exit
+
+On the wide shell a zone's blocks are moved into its `FlowColumns` and the zone Control itself is held
+detached in `_zones` until the next `set_zones` frees it (`_free_zones`). At quit there is no next render, so
+`BandCityPanel._exit_tree` frees any zone still parentless; one still parented goes with the panel. Without it
+the last render's band, trade and peoples zones were the bulk of the engine's exit leak report (#1138).
+
 ## Band/City dockable panel
 
 `ui/BandCityPanel.gd`/`.tscn` — a CanvasLayer that is the **persistent band/city
@@ -5802,7 +5809,7 @@ priority list. A staffed row's `workers` is the SIM's answer, so the Work tab dr
 - **THE STORE ROWS (drying rack, storage pit) NAME WHAT IS BUILT AND SAY ITS STATE.** The title is the
   rung's catalog name (`Drying rack`; `Storage pit · in camp` on the band's own tile, else the tile row's
   place wording after the `·`) and the subline is one of `not built` / `building` / `building, N%` /
-  `<class> keeps N turns` / `built` (`HudStorageVocab.state_line`). **Which branches are stores is read off
+  `<class> keeps N turns` / `built` (`HudStorageVocab.state_line`). A TILE store row reads the tile's own improvement row (`HudStorageVocab.tile_store_row`): a running build names its `build_destination_rung` and is `building`; with none running, a held rung above the branch root (`HudRouteVocab.branch_root_key`) names itself and is `built`; else the band's next store rung, `not built`. A held pit with a granary still unheld therefore reads `Storage pit`, not `Granary`. **Which branches are stores is read off
   the wire, not a client map**: a branch is a store when the cohort's `storage_saves` (unheld rungs) or
   `held_stores` (held rungs, `{rung, keeping, shelf_life_turns}`) names a `<branch>:<key>` rung for it
   (`rung_id_of`). The rack's state: a `held_stores` row = held, a `storage_saves` entry = `declared` ?

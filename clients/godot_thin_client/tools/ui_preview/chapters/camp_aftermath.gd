@@ -185,7 +185,7 @@ func _verdict_wording() -> void:
 	h._assert_hud("verdict (my camp): the line says they hold it and will raid, burn or take it",
 		String(mine["why"]).contains("They hold the camp and will raid, burn or take it."))
 	var attacked := HudCampStoryVocab.verdict(taken, "Cinderford", false, 0, {})
-	h._assert_hud("verdict (their camp): head is '%s'" % attacked["head"], attacked["head"] == "YOU HOLD CINDERFORD")
+	h._assert_hud("verdict (their camp): head is '%s'" % attacked["head"], attacked["head"] == "YOU TOOK CINDERFORD")
 	h._assert_hud("verdict (their camp): the line says to choose", String(attacked["why"]).ends_with("Choose what to do with it."))
 	var onlooker := HudCampStoryVocab.onlooker_verdict(taken, "Saltmarch", "Reedfolk", "Riverfolk", {})
 	h._assert_hud("verdict (onlooker): head is '%s'" % onlooker["head"], onlooker["head"] == "SALTMARCH'S DEFENCE BROKE")

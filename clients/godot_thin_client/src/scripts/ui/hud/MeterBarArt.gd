@@ -1,11 +1,11 @@
 extends RefCounted
 class_name MeterBarArt
 
-## ⛔ **THE ONE METER BAR** -- Height on the land card, Sacred ground on the land card, and the Beliefs popover's sacred-ground
+## ⛔ **THE ONE METER BAR** -- Height on the land card, Sacred site on the land card, and the Beliefs popover's sacred-ground
 ## bar are all drawn by this: a rounded track of a fixed length with a continuous fill from the left, as ONE runtime image shown
 ## inline through `[img=WxH]`. It replaced rows of `▰▱` pips, whose segment count nobody reads and whose glyph size could not be
 ## made both tall and one length. The fill is a list of consecutive solid STRETCHES (a colour and a whole number of pixels), so
-## a single-ink bar (Height) and a per-source split (Sacred ground) are the same call.
+## a single-ink bar (Height) and a per-source split (Sacred site) are the same call.
 ##
 ## Textures are cached by (height, length, stretches) -- the fill is quantized to whole pixels, so the key is small -- and
 ## registered under a `res://` path with `take_over_path`, which is how a runtime texture is named from BBCode (see

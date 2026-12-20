@@ -448,6 +448,14 @@ cleanup() {
   fi
 }
 
+# The scenario file's `rivals` entries, one `faction profile difficulty` line each (none for a file
+# without rivals). `start_server` builds `sim_ai` when there are any; `start_rivals` starts them.
+scenario_rival_entries() {
+  python3 -I -c 'import json,sys
+for r in json.load(open(sys.argv[1])).get("rivals", []):
+    print(r["faction"], r["profile"], r["difficulty"])' "$SCENARIO_PATH"
+}
+
 # The server's environment: ports, and the record directory unless --no-record.
 start_server() {
   # Built in the FOREGROUND first, so `cargo run` below has nothing left to compile: a compile
@@ -455,6 +463,13 @@ start_server() {
   # then reports a server it cannot reach, and the readiness wait never has to outlast a build.
   echo "[run_stack] Building core simulation server..."
   cargo build $SERVER_PROFILE_FLAG -p core_sim --bin server
+  # The scenario's rivals are built here too, before anything starts, for the same reason: they
+  # start the moment the client claims its seat, and a build then would leave their seats vacant
+  # (auto-submitted) for every turn the player ends while it compiles.
+  if [[ -n "$SCENARIO_PATH" && -n "$(scenario_rival_entries)" ]]; then
+    echo "[run_stack] Building sim_ai for the scenario's rivals..."
+    cargo build $SERVER_PROFILE_FLAG -p sim_ai --bin sim_ai
+  fi
   # The readiness wait asks "is something listening on this block", so the block has to be EMPTY
   # before the server starts or a stranger's listener answers for it. An auto-derived base was
   # already bumped to a free block above; an explicit one is honoured exactly, and the server
@@ -558,12 +573,8 @@ wait_for_human_seat() {
 # arguments (an unknown profile) exits at once, which is reported and stops the stack.
 start_rivals() {
   local entries
-  entries="$(python3 -I -c 'import json,sys
-for r in json.load(open(sys.argv[1])).get("rivals", []):
-    print(r["faction"], r["profile"], r["difficulty"])' "$SCENARIO_PATH")"
+  entries="$(scenario_rival_entries)"
   [[ -z "$entries" ]] && return 0
-  echo "[run_stack] Building sim_ai for the scenario's rivals..."
-  cargo build $SERVER_PROFILE_FLAG -p sim_ai --bin sim_ai
   local rivals_dir="${RUN_DIR:-$RUNS_DIR/${RUN_ID_PREFIX}$(date +%s)-$$}"
   local faction profile difficulty pid
   while read -r faction profile difficulty; do
