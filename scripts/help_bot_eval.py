@@ -61,6 +61,12 @@ When the question is about the player's game, answer from the report above: name
 use the report's own figures, and use the manual for what the player can do about it. Never state
 a figure or a cause the report does not give.
 """
+# A city game's report runs to 20 bands (~8k tokens): too long to train on a 24 GB Mac and mostly
+# noise for a question about one band. The report keeps its faction block, then whole band blocks
+# in this order until the budget: bands the question names, bands with a "Needs you" line, the rest.
+REPORT_BUDGET_CHARS = 6000
+BAND_PREFIX = "BAND: "
+NEEDS_YOU = "Needs you:"
 DEFAULT_OUT = REPO / "target" / "help_bot_runs"
 WHATS_COMING = "13_whats_coming.md"
 COMING_LATER_HEADING = "## Coming later"
@@ -159,6 +165,34 @@ def strip_coming_later(text):
         if not skipping:
             out.append(line)
     return "\n".join(out).rstrip() + "\n"
+
+
+def report_blocks(report):
+    """(faction block, [(band name, band block), ...]) of a help-digest report."""
+    blocks = [b for b in report.strip().split("\n\n") if b.strip()]
+    head = [b for b in blocks if not b.startswith(BAND_PREFIX)]
+    bands = [(b[len(BAND_PREFIX):].split(" at ")[0], b) for b in blocks if b.startswith(BAND_PREFIX)]
+    return "\n\n".join(head), bands
+
+
+def trim_report(report, question, budget=REPORT_BUDGET_CHARS):
+    """The report cut to the budget for this question (unchanged when it already fits)."""
+    if len(report) <= budget:
+        return report
+    head, bands = report_blocks(report)
+    asked = question.lower()
+
+    def rank(item):
+        n, (name, block) = item
+        return (name.lower() not in asked, NEEDS_YOU not in block, n)
+
+    kept, used = set(), len(head)
+    for n, (name, block) in sorted(enumerate(bands), key=rank):
+        if used + len(block) + 2 > budget:
+            continue
+        kept.add(n)
+        used += len(block) + 2
+    return "\n\n".join([head] + [block for n, (_, block) in enumerate(bands) if n in kept]) + "\n"
 
 
 def load_manual(keep_coming):
@@ -342,7 +376,8 @@ def answer_phase(args, questions, contexts, out):
                 for n, q in enumerate(questions):
                     manual, files = contexts[mode](q["question"])
                     if q.get("state"):
-                        manual += STATE_HEADER + (STATES / q["state"]).read_text() + STATE_RULES
+                        report = trim_report((STATES / q["state"]).read_text(), q["question"])
+                        manual += STATE_HEADER + report + STATE_RULES
                     text, ttft, total, final = chat_stream(
                         args.host, model, SYSTEM_PROMPT + manual, q["question"], args
                     )
