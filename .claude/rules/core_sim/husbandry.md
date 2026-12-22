@@ -692,6 +692,25 @@ half — how a pile is drawn, how a short store stalls a build, and why the deca
 the two shortfall fractions — is `intensification.md` → "THE MATERIAL HALF"; what is animal-specific
 is here.
 
+- **HURDLES COUNT BY QUALITY: THE 6 AND THE 0.05 ARE STANDARD PANELS.** The pen's build declares
+  `counts_by: {hurdles: span}` and its upkeep `counts_by: {hurdles: stoutness}`; the ladder's
+  `material_counting` (`standard_reading` 0.6, `floor_reading` 0.05) says one unit reading `r`
+  covers `max(r, floor) / standard` panels. A hide hurdle (fixed 0.6 / 0.6) is one panel a unit, so
+  every pen costs what it did; excellent wattle (0.85) covers `0.85 / 0.6` panels, poor hurdles
+  (0.3) half a panel. The published `upkeepMaterialsDemanded` / `Supplied` and the quotes
+  (`buildMaterialCost`, `upkeepMaterialDemand`) stay **in panels** (what the player must stock at
+  the standard), and the store is debited in units, worst-first on the counting axis. Every server-side comparison of
+  a store against a panel want goes through `LadderConfig::on_hand_for_want`
+  (`LocalStore::material_on_hand`): the shelf-shortfall alert, Make next's build pile
+  (`BuildPileView::held`), a chief's keep-raise check and `StorageSaveState.material_on_hand`. The
+  published `material_store` stays the raw unit total; beside it `materialStorePanelsBuild` /
+  `materialStorePanelsUpkeep` (`PopulationCohortState`, appended last; dict keys
+  `material_store_panels_build` / `material_store_panels_upkeep`, `MaterialPayoff` rows) give each
+  COUNTED material's shelf in panels on the build (`span`) and upkeep (`stoutness`) axis, and a
+  client reads a panel want against those rows when one exists for the material. The bench's income
+  for a counted material is in panels too (`bench_material_rate`: a fixed output reading as stated,
+  a copied one as the input pile's average capped at the bench ceiling, no pile reading the
+  standard), so `materialUpkeepIncome` and the shelf alert share the bill's currency.
 - **THE RATE READS THE HERD, exactly as the work rate does** — `scaled_by: source_load`, so a pen
   holding twice the herd mends twice the fence. `fauna::herd_upkeep_material_demand` interpolates it
   on the work built through the same `interpolate_built` the work demand goes through.

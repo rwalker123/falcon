@@ -63,6 +63,14 @@ Open **⚒ Materials & Crafting** from the band's action bar.
 - **On hand** lists the band's materials: bone, fibre, hide, wood, stone and more.
 - **The bench** is where things are made. **Make next** suggests what to build, and you choose how many to make.
 
+**Made materials.** Some recipes make a material instead of gear. Tan hide into **leather**, twist fibre into **cord**, and cut wood into **timber**. A made material keeps the quality of what went in, so good hide makes good leather. Working by hand caps it at good; only a tool can make it excellent.
+
+From them you can make a **leather sled** and **corded traps**, which last longer than the plain ones, and **wattle hurdles** from timber and cord, which need no hide.
+
+Pens are built and mended with hurdles, and better hurdles go further. Hide hurdles are always good. Wattle hurdles are as good as the timber they are made from: stouter hurdles wear out more slowly, and wider ones build a pen with fewer of them.
+
+**Tools serve a craft.** One tool covers a whole craft, including the materials made from it. The tanning frame works hide and leather, the loom works fibre and cord, and the new **carpenter's bench** works wood and timber. Wood is now its own craft, **woodworking**. A recipe that uses several materials is made with the tool for the one whose quality it reads.
+
 Kits wear out with use, so keep making them. Soldiers and the militia carry weapons (clubs and spears), not kits. The kits are:
 
 | Kit | For |
@@ -85,4 +93,3 @@ Kits wear out with use, so keep making them. Soldiers and the militia carry weap
 - **Better ways to keep food.** Root pits, fermenting, pickling and salting, then silos, storehouses and warehouses. *Not built:* storage stops at the granary. (#952, #709)
 - **Prepared ground.** Improvements that go faster on ground suited to them. *Not built.* (#555)
 - **Sea fishing.** *Not built:* only river fish exist. (#280)
-- **Made materials.** Tan hide into leather, twist fibre into cord, cut wood into timber and burn it into charcoal, then make better gear from them. *Not built:* every recipe but hurdles turns raw materials straight into gear. (#1115)

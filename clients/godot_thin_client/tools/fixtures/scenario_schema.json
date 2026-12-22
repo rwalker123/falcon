@@ -977,7 +977,7 @@
       "type": "string"
     },
     "opening": {
-      "description": "Optional, default `true` (the game's own new-game opening). `false` = the scenario opens\nmid-game: no band holds an open outfitting window, and the Telling's game-opening beats (the\nones its catalog marks `opening`) never fire. A file that also states a band `outfit` is\nrefused, since an outfit is stated in that window.",
+      "description": "Optional, default `true` (the game's own new-game opening). `false` = the scenario opens\nmid-game: no band holds an open outfitting window, and the Telling's game-opening beats (the\nones its catalog marks `opening`) never fire. A band `outfit` stated alongside it is exactly what that\nband set out with (replayed while the build's window is still open, then closed with the rest).",
       "type": "boolean"
     },
     "rivals": {

@@ -725,8 +725,10 @@ forwards the blob to `CraftingPanelController.set_equipment_config`, which parse
 back to `Bench tool — fibre` (`ROLE_TOOL_FORMAT`).
 
 **A bench-tool suggestion** carries `bench_turns_saved` / `bench_build_turns` and one source of kind
-`bench` (`SOURCE_KIND_BENCH`) whose `material` is the one the tool bounds. Its reason line is
-`Saves about 36 bench turns on hide work (takes 24 to make)` (whole turns, singular at one), shown on the
+`bench` (`SOURCE_KIND_BENCH`) whose `material` field carries the CRAFT the tool bounds (`tanning`, not
+`hide`, since #1115). The reason names it by the `craft_knowledge` row's `display_name`, lowercased, and
+falls back to "this craft", never the raw id. Its reason line is
+`Saves about 36 bench turns on tanning (takes 24 to make)` (whole turns, singular at one), shown on the
 row in the quiet ink (nobody is short, so no amber) and as the row's hover. A bench source never reaches
 `N workers without` or the per-source `missing, without` tooltip line (`_bench_source`, checked first in
 `_suggestion_consequence` and `_suggestion_tooltip`).

@@ -961,6 +961,14 @@ fn create_populations<'a>(
             );
             let material_store =
                 crate::codec::subsistence::create_material_payoffs(builder, &cohort.material_store);
+            let material_store_panels_build = crate::codec::subsistence::create_material_payoffs(
+                builder,
+                &cohort.material_store_panels_build,
+            );
+            let material_store_panels_upkeep = crate::codec::subsistence::create_material_payoffs(
+                builder,
+                &cohort.material_store_panels_upkeep,
+            );
             let accessible_stockpile_fb = cohort.accessible_stockpile.as_ref().map(|stockpile| {
                 let entries = if stockpile.entries.is_empty() {
                     None
@@ -1314,6 +1322,8 @@ fn create_populations<'a>(
                     militiaCanAnswer: cohort.militia_can_answer,
                     packsInSight: cohort.packs_in_sight,
                     packClosing: cohort.pack_closing,
+                    materialStorePanelsBuild: Some(material_store_panels_build),
+                    materialStorePanelsUpkeep: Some(material_store_panels_upkeep),
                 },
             )
         })
@@ -2056,6 +2066,8 @@ fn decode_population(
         militia_can_answer: cohort.militiaCanAnswer(),
         packs_in_sight: cohort.packsInSight(),
         pack_closing: cohort.packClosing(),
+        material_store_panels_build: decode_material_payoffs(cohort.materialStorePanelsBuild()),
+        material_store_panels_upkeep: decode_material_payoffs(cohort.materialStorePanelsUpkeep()),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

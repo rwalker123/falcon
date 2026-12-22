@@ -946,6 +946,7 @@ fn a_bench_tool_does_not_walk_out_with_a_splinter() {
         vec![
             "billet".to_string(),
             "bone_awl".to_string(),
+            "carpenters_bench".to_string(),
             "loom".to_string(),
             "tanning_frame".to_string()
         ],

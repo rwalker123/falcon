@@ -102,6 +102,54 @@ pub struct RecipeInput {
     pub reads: Option<String>,
 }
 
+/// **ONE AXIS OF A MATERIAL OUTPUT: FIXED, OR COPIED FROM AN INPUT** (quality in is quality out).
+///
+/// In `recipes.json` a number is a fixed reading (the hurdles' form) and the string
+/// `"<input material>.<axis>"` copies that axis off the batches the item drew, capped at the
+/// ceiling the bench worked at (`systems::crafting::emit_outputs`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OutputReading {
+    /// A stated reading in `READING_MIN..=READING_MAX`.
+    Fixed(f32),
+    /// The amount-weighted reading of `axis` over the drawn batches of input `material`.
+    Copied { material: String, axis: String },
+}
+
+impl OutputReading {
+    /// The fixed number, `None` for a copied axis.
+    pub fn fixed(&self) -> Option<f32> {
+        match self {
+            Self::Fixed(value) => Some(*value),
+            Self::Copied { .. } => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for OutputReading {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Number(f32),
+            Reference(String),
+        }
+        match Raw::deserialize(deserializer)? {
+            Raw::Number(value) => Ok(Self::Fixed(value)),
+            Raw::Reference(text) => match text.split_once('.') {
+                Some((material, axis)) if !material.is_empty() && !axis.is_empty() => {
+                    Ok(Self::Copied {
+                        material: material.to_string(),
+                        axis: axis.to_string(),
+                    })
+                }
+                _ => Err(serde::de::Error::custom(format!(
+                    "an output reading is a number or \"<input material>.<axis>\", got '{text}'"
+                ))),
+            },
+        }
+    }
+}
+
 /// One row of a recipe's `outputs` — **exactly one** of a piece of equipment or a material.
 ///
 /// A single struct with two optional ids rather than an enum, because the JSON reads
@@ -124,7 +172,7 @@ pub struct RecipeOutput {
     /// hunted one does: there is nothing else for the store's merge key to be derived from, and a
     /// defaulted axis would be a silently wrong reading.
     #[serde(default)]
-    pub characteristics: BTreeMap<String, f32>,
+    pub characteristics: BTreeMap<String, OutputReading>,
     /// **THE TIER THIS RECIPE MAKES THE ITEM AT** — the mirror of [`Self::characteristics`],
     /// rejected on a material output and naming a tier the output item declares.
     ///
@@ -145,6 +193,14 @@ pub struct RecipeOutput {
 }
 
 impl RecipeOutput {
+    /// The fixed readings only (copied axes are resolved at the bench).
+    pub fn fixed_characteristics(&self) -> BTreeMap<String, f32> {
+        self.characteristics
+            .iter()
+            .filter_map(|(axis, reading)| reading.fixed().map(|value| (axis.clone(), value)))
+            .collect()
+    }
+
     /// The equipment id this row makes, or `None` for a material row.
     pub fn equipment_id(&self) -> Option<&str> {
         self.equipment.as_deref()
@@ -797,18 +853,22 @@ impl RecipesConfig {
                             item: item.to_string(),
                         });
                     }
-                    // **A TOOL IS NEVER MADE FROM THE MATERIAL IT BOUNDS.** Otherwise you would
-                    // need the scarce material to build the thing that stretches it, which is the
-                    // opposite of what a tool is for — and it is also half of what makes the
-                    // knowledge deadlock unrepresentable (see `requires_knowledge`).
-                    if let Some(bounded) =
-                        equipment.item(item).and_then(|def| def.bounds_material())
-                    {
-                        if recipe.inputs.iter().any(|input| input.material == bounded) {
+                    // **A TOOL IS NEVER MADE FROM A MATERIAL OF THE CRAFT IT BOUNDS.** Otherwise
+                    // you would need the scarce material to build the thing that stretches it,
+                    // which is the opposite of what a tool is for — and it is also half of what
+                    // makes the knowledge deadlock unrepresentable (see `requires_knowledge`).
+                    if let Some(bounded) = equipment.item(item).and_then(|def| def.bounds_craft()) {
+                        if let Some(input) = recipe
+                            .inputs
+                            .iter()
+                            .find(|input| materials.craft_of(&input.material) == Some(bounded))
+                        {
                             return Err(RecipesConfigError::InvalidBook {
                                 reason: format!(
-                                    "recipe '{id}' makes '{item}', which bounds '{bounded}', out of \
-                                     '{bounded}' - a tool must never cost the material it stretches"
+                                    "recipe '{id}' makes '{item}', which bounds the craft \
+                                     '{bounded}', out of '{}', a material of that craft - a tool \
+                                     must never cost what it stretches",
+                                    input.material
                                 ),
                             });
                         }
@@ -888,14 +948,41 @@ impl RecipesConfig {
                                 ),
                             });
                         }
-                        if !reading_in_range(*reading) {
-                            return Err(RecipesConfigError::Invalid {
-                                field: format!("recipes.{id}.outputs.{material}.{axis}"),
-                                constraint: format!(
-                                    "be finite and within {READING_MIN}..={READING_MAX}"
-                                ),
-                                value: reading.to_string(),
-                            });
+                        match reading {
+                            OutputReading::Fixed(value) => {
+                                if !reading_in_range(*value) {
+                                    return Err(RecipesConfigError::Invalid {
+                                        field: format!("recipes.{id}.outputs.{material}.{axis}"),
+                                        constraint: format!(
+                                            "be finite and within {READING_MIN}..={READING_MAX}"
+                                        ),
+                                        value: value.to_string(),
+                                    });
+                                }
+                            }
+                            OutputReading::Copied {
+                                material: from,
+                                axis: from_axis,
+                            } => {
+                                let declares = recipe.inputs.iter().any(|input| {
+                                    input.material == *from
+                                        && materials.material(from).is_some_and(|input_def| {
+                                            input_def
+                                                .characteristics
+                                                .iter()
+                                                .any(|known| known == from_axis)
+                                        })
+                                });
+                                if !declares {
+                                    return Err(RecipesConfigError::InvalidBook {
+                                        reason: format!(
+                                            "recipe '{id}' copies '{material}'.'{axis}' from \
+                                             '{from}.{from_axis}', which is not an axis of one of \
+                                             its own input materials"
+                                        ),
+                                    });
+                                }
+                            }
                         }
                     }
                 }
@@ -940,38 +1027,24 @@ impl RecipesConfig {
                 .outputs
                 .iter()
                 .filter_map(|output| output.equipment_id())
-                .find_map(|item| equipment.item(item).and_then(|def| def.bounds_material()));
-            if let Some(bounded) = bounded_by_output {
-                let Some(bounded_def) = materials.material(bounded) else {
-                    return Err(RecipesConfigError::UnknownMaterial {
-                        recipe: id.clone(),
-                        material: bounded.to_string(),
-                    });
-                };
-                if bounded_def.hand_working.is_none() {
+                .find_map(|item| equipment.item(item).and_then(|def| def.bounds_craft()));
+            if let Some(bounded_craft) = bounded_by_output {
+                if !materials.craft_has_hand_working_material(bounded_craft) {
                     return Err(RecipesConfigError::InvalidBook {
                         reason: format!(
-                            "recipe '{id}' makes a tool for '{bounded}', which declares no \
-                             hand_working - its craft could not be learned before the tool \
-                             exists, so the gate would deadlock"
+                            "recipe '{id}' makes a tool for the craft '{bounded_craft}', which has \
+                             no hand-workable material - the craft could not be learned before the \
+                             tool exists, so the gate would deadlock"
                         ),
                     });
                 }
-                let Some(bounded_craft) = bounded_def.craft.as_deref() else {
-                    return Err(RecipesConfigError::InvalidBook {
-                        reason: format!(
-                            "recipe '{id}' makes a tool for '{bounded}', which names no craft to \
-                             gate the tool on"
-                        ),
-                    });
-                };
                 if recipe.requires_knowledge.len() != 1
                     || recipe.requires_knowledge[0] != bounded_craft
                 {
                     return Err(RecipesConfigError::InvalidBook {
                         reason: format!(
-                            "recipe '{id}' makes a tool for '{bounded}' and must require exactly \
-                             [\"{bounded_craft}\"], the craft of what it works - got {:?}",
+                            "recipe '{id}' makes a tool for '{bounded_craft}' and must require exactly \
+                             [\"{bounded_craft}\"], the craft it serves - got {:?}",
                             recipe.requires_knowledge
                         ),
                     });
@@ -1349,8 +1422,8 @@ mod tests {
             .collect();
         assert_eq!(
             material_only,
-            vec!["hurdles"],
-            "the shipped book's ONE material-only recipe"
+            vec!["cordage", "hurdles", "hurdles_wattle", "leather", "timber"],
+            "the shipped book's material-only recipes"
         );
         assert!(
             recipes.recipes().count() > material_only.len(),
@@ -1717,12 +1790,10 @@ mod tests {
             // the only one still making `sled`, and a lone recipe may not carry a label — drop
             // both, so the book is still self-consistent and the check this arm is about (the
             // unknown item) is the one that fires.
-            for lone in ["sled", "sled_framed"] {
-                json["recipes"][lone]
-                    .as_object_mut()
-                    .expect("a recipe row")
-                    .remove("label");
-            }
+            json["recipes"]["sled"]
+                .as_object_mut()
+                .expect("a recipe row")
+                .remove("label");
         });
         assert!(
             matches!(unknown_item, RecipesConfigError::UnknownItem { .. }),
@@ -1736,6 +1807,137 @@ mod tests {
             matches!(&unknown_axis, RecipesConfigError::InvalidBook { reason } if reason.contains("not an axis")),
             "got {unknown_axis}"
         );
+    }
+
+    /// **A copied output axis is checked against the recipe's own inputs and the material's axes**,
+    /// and every axis the output material declares must be named. Each rejection is paired with the
+    /// shipped `leather` recipe validating, so a validator that refused everything would not pass.
+    #[test]
+    fn a_copied_output_axis_must_name_a_real_input_and_axis_and_every_axis_is_named() {
+        let materials = MaterialsConfig::builtin();
+        let equipment = EquipmentConfig::builtin();
+        builtin()
+            .validate_against(&materials, &equipment)
+            .expect("the shipped book, with its copied axes, reconciles");
+
+        let unnamed = reconciled(|json| {
+            json["recipes"]["leather"]["outputs"][0]["characteristics"]
+                .as_object_mut()
+                .expect("characteristics")
+                .remove("suppleness");
+        });
+        assert!(
+            format!("{unnamed}").contains("suppleness") || format!("{unnamed}").contains("axes"),
+            "an unnamed axis is rejected, got {unnamed}"
+        );
+        let unknown_input = reconciled(|json| {
+            json["recipes"]["leather"]["outputs"][0]["characteristics"]["toughness"] =
+                serde_json::json!("fibre.strength");
+        });
+        assert!(
+            format!("{unknown_input}").contains("own input"),
+            "a copy from a material the recipe does not take is rejected, got {unknown_input}"
+        );
+        let unknown_axis = reconciled(|json| {
+            json["recipes"]["leather"]["outputs"][0]["characteristics"]["toughness"] =
+                serde_json::json!("hide.sheen");
+        });
+        assert!(
+            format!("{unknown_axis}").contains("own input"),
+            "a copy of an axis the input does not declare is rejected, got {unknown_axis}"
+        );
+        let extra_axis = reconciled(|json| {
+            json["recipes"]["leather"]["outputs"][0]["characteristics"]["sheen"] =
+                serde_json::json!(0.5);
+        });
+        assert!(
+            format!("{extra_axis}").contains("sheen"),
+            "an axis the material does not declare is rejected, got {extra_axis}"
+        );
+    }
+
+    /// A malformed reference (neither a number nor `material.axis`) fails at parse.
+    #[test]
+    fn a_malformed_output_reading_is_a_parse_error() {
+        let mut json: serde_json::Value =
+            serde_json::from_str(BUILTIN_RECIPES_CONFIG).expect("builtin parses as json");
+        json["recipes"]["leather"]["outputs"][0]["characteristics"]["toughness"] =
+            serde_json::json!("hide");
+        assert!(RecipesConfig::from_json_str(&json.to_string()).is_err());
+    }
+
+    /// **A bench tool serves a craft line**: the tanning frame is the tool for hide AND leather.
+    #[test]
+    fn a_tanning_bench_serves_both_hide_and_leather() {
+        let materials = MaterialsConfig::builtin();
+        let equipment = EquipmentConfig::builtin();
+        let hide = equipment
+            .bench_tool_for(materials.craft_of("hide").expect("hide has a craft"))
+            .map(|(id, _)| id);
+        let leather = equipment
+            .bench_tool_for(materials.craft_of("leather").expect("leather has a craft"))
+            .map(|(id, _)| id);
+        assert_eq!(hide, Some("tanning_frame"));
+        assert_eq!(hide, leather);
+    }
+
+    /// **Every recipe that works wood is a woodworking recipe served by the carpenter's bench**, and
+    /// the bench itself is knapped, never made of wood or timber.
+    #[test]
+    fn wood_recipes_go_to_the_carpenters_bench() {
+        let materials = MaterialsConfig::builtin();
+        let equipment = EquipmentConfig::builtin();
+        let book = builtin();
+        let mut worked = 0;
+        for (id, recipe) in book.recipes() {
+            let Some(bench) = recipe.bench_material() else {
+                continue;
+            };
+            if bench == "wood" || bench == "timber" {
+                worked += 1;
+                assert_eq!(recipe.craft, "woodworking", "{id}");
+                let craft = materials.craft_of(bench).expect("wood has a craft");
+                assert_eq!(
+                    equipment.bench_tool_for(craft).map(|(tool, _)| tool),
+                    Some("carpenters_bench"),
+                    "{id}"
+                );
+            }
+        }
+        assert!(worked >= 6, "the shipped book has wood and timber recipes");
+        let bench = book
+            .recipe("carpenters_bench")
+            .expect("the bench has a recipe");
+        assert_eq!(bench.requires_knowledge, vec!["woodworking".to_string()]);
+        assert!(bench
+            .inputs
+            .iter()
+            .all(|input| input.material != "wood" && input.material != "timber"));
+    }
+
+    /// `hurdles_wattle` closes #841: a hurdle that needs no hide.
+    #[test]
+    fn wattle_hurdles_need_no_hide() {
+        let wattle = builtin();
+        let recipe = wattle.recipe("hurdles_wattle").expect("shipped");
+        assert!(recipe.inputs.iter().all(|input| input.material != "hide"));
+        assert_eq!(recipe.craft, "woodworking");
+    }
+
+    /// The made-material item tiers last longer than `plain`, and nothing else differs.
+    #[test]
+    fn the_leather_and_corded_tiers_carry_their_durability() {
+        let equipment = EquipmentConfig::builtin();
+        for (item, tier) in [("sled", "leather"), ("traps", "corded")] {
+            let def = equipment.item(item).expect("item");
+            let made = def.tier(tier).expect("the made-material tier is shipped");
+            assert_eq!(made.starting_durability, 140.0, "{item} {tier}");
+            assert_eq!(
+                def.tier("plain").expect("plain").starting_durability,
+                100.0,
+                "{item} keeps its plain life"
+            );
+        }
     }
 
     /// Validates the builtin book after `edit` rewrites its JSON.
@@ -1763,24 +1965,20 @@ mod tests {
             let Some(bounded) = recipe
                 .output_equipment_id()
                 .and_then(|item| equipment.item(item))
-                .and_then(|def| def.bounds_material())
+                .and_then(|def| def.bounds_craft())
             else {
                 continue;
             };
             tools_checked += 1;
-            let craft = materials
-                .material(bounded)
-                .and_then(|def| def.craft.clone())
-                .expect("a bounded material declares a craft");
             assert_eq!(
                 recipe.requires_knowledge,
-                vec![craft],
-                "tool recipe '{id}' must require exactly the craft of '{bounded}'"
+                vec![bounded.to_string()],
+                "tool recipe '{id}' must require exactly the craft '{bounded}' it serves"
             );
         }
         assert_eq!(
-            tools_checked, 4,
-            "LIVENESS: the four bench tools were swept"
+            tools_checked, 5,
+            "LIVENESS: the five bench tools were swept"
         );
     }
 
@@ -1823,17 +2021,21 @@ mod tests {
     fn validate_against_rejects_a_tool_bounding_a_material_with_no_hand_working() {
         let mut materials_json: serde_json::Value =
             serde_json::from_str(include_str!("data/materials.json")).expect("materials parse");
-        materials_json["materials"]["fibre"]
-            .as_object_mut()
-            .expect("fibre is an object")
-            .remove("hand_working");
+        // Weaving is worked by fibre AND cordage, so the loom's craft has no hand-workable material
+        // only once both lose their `hand_working`.
+        for material in ["fibre", "cordage"] {
+            materials_json["materials"][material]
+                .as_object_mut()
+                .expect("a material is an object")
+                .remove("hand_working");
+        }
         let materials = MaterialsConfig::from_json_str(&materials_json.to_string())
             .expect("a material without hand_working is legal");
         let err = builtin()
             .validate_against(&materials, &EquipmentConfig::builtin())
             .expect_err("the loom bounds a material that cannot be worked by hand");
         assert!(
-            matches!(&err, RecipesConfigError::InvalidBook { reason } if reason.contains("hand_working")),
+            matches!(&err, RecipesConfigError::InvalidBook { reason } if reason.contains("hand-workable")),
             "got {err}"
         );
     }
@@ -1877,12 +2079,16 @@ mod tests {
     #[test]
     fn a_single_tier_items_recipe_needs_no_tier() {
         let equipment = EquipmentConfig::builtin();
-        let sled = equipment.item("sled").expect("the sled is shipped");
-        assert_eq!(sled.tiers.len(), 1, "the premise: the sled has one tier");
+        let baskets = equipment.item("baskets").expect("the baskets are shipped");
+        assert_eq!(
+            baskets.tiers.len(),
+            1,
+            "the premise: the baskets have one tier"
+        );
         assert_eq!(
             builtin()
-                .recipe("sled")
-                .expect("the sled recipe is shipped")
+                .recipe("baskets")
+                .expect("the baskets recipe is shipped")
                 .output_tier_id(),
             None,
             "and its recipe names none"

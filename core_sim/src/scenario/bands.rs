@@ -28,7 +28,7 @@ use crate::intensification::{knows, LadderConfigHandle};
 use crate::leader_names::LeaderNameCatalogHandle;
 use crate::leadership::{emergence_entry, BandLeadership};
 use crate::leadership_config::LeadershipConfigHandle;
-use crate::materials_config::MaterialsConfigHandle;
+use crate::materials_config::{MaterialsConfigHandle, READING_MAX, READING_MIN};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::recipes_config::RecipesConfigHandle;
 use crate::resources::{
@@ -181,28 +181,76 @@ pub struct Stock {
     #[schemars(with = "BTreeMap<String, u32>")]
     pub kits: BTreeMap<String, u32>,
     /// Loose equipment items by id (`loom`, `tanning_frame`, `bone_awl`, ...): the gear no kit names.
+    /// A bare count mints fresh units at the item's default tier; `{ count, tier, wear }` names the
+    /// tier and the wear on the unit in hand.
     #[serde(deserialize_with = "unique_keys")]
-    #[schemars(with = "BTreeMap<String, u32>")]
-    pub items: BTreeMap<String, u32>,
-    /// Material units by id, any material the roster names.
+    #[schemars(with = "BTreeMap<String, ItemStock>")]
+    pub items: BTreeMap<String, ItemStock>,
+    /// Material by id, any material the roster names. A bare count deposits that many units at the
+    /// opening reading; a list of batches deposits each at the readings it states.
     #[serde(deserialize_with = "unique_keys")]
-    #[schemars(with = "BTreeMap<String, u32>")]
-    pub materials: BTreeMap<String, u32>,
+    #[schemars(with = "BTreeMap<String, MaterialStock>")]
+    pub materials: BTreeMap<String, MaterialStock>,
+}
+
+/// One stocked item: a bare count of fresh default-tier units, or a count at a stated tier and wear.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum ItemStock {
+    /// `n` fresh units at the item's default tier.
+    Count(u32),
+    /// `count` units of `tier`, the one in hand carrying `wear` (the config's 0-100 condition scale,
+    /// below the tier's `starting_durability`).
+    Worn(WornItems),
+}
+
+/// A stocked item at a stated tier and wear.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WornItems {
+    pub count: u32,
+    /// A tier id the item declares.
+    pub tier: String,
+    /// Condition already spent on the unit in hand: at least 0, below the tier's durability.
+    pub wear: f32,
+}
+
+/// One stocked material: a bare unit count at the opening reading, or batches at stated readings.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum MaterialStock {
+    /// `n` units at the opening reading on every axis.
+    Units(u32),
+    /// Each batch deposited on its own, so batches merge by band as a crafted one does.
+    Batches(Vec<MaterialBatchStock>),
+}
+
+/// A batch of a material at stated readings.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialBatchStock {
+    /// Whole units, above zero.
+    pub units: u32,
+    /// Reading per axis in `[0, 1]`; an axis left out keeps the opening reading.
+    #[serde(deserialize_with = "unique_keys")]
+    #[schemars(with = "BTreeMap<String, f32>")]
+    pub readings: BTreeMap<String, f32>,
 }
 
 /// **A JSON object into a map that REFUSES a repeated key.** serde_json's own map handling keeps the
 /// last of two equal keys without a word, so a scenario that names a kit twice would load the later
 /// count and drop the earlier one. The error carries serde_json's `line L, column C`.
-pub fn unique_keys<'de, D>(deserializer: D) -> Result<BTreeMap<String, u32>, D::Error>
+pub fn unique_keys<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
 {
-    struct UniqueKeys;
-    impl<'de> serde::de::Visitor<'de> for UniqueKeys {
-        type Value = BTreeMap<String, u32>;
+    struct UniqueKeys<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for UniqueKeys<T> {
+        type Value = BTreeMap<String, T>;
 
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("an object of name to count")
+            f.write_str("an object of name to value")
         }
 
         fn visit_map<A>(self, mut access: A) -> Result<Self::Value, A::Error>
@@ -210,7 +258,7 @@ where
             A: serde::de::MapAccess<'de>,
         {
             let mut map = BTreeMap::new();
-            while let Some((key, value)) = access.next_entry::<String, u32>()? {
+            while let Some((key, value)) = access.next_entry::<String, T>()? {
                 if map.contains_key(&key) {
                     return Err(serde::de::Error::custom(format!("'{key}' is listed twice")));
                 }
@@ -219,7 +267,7 @@ where
             Ok(map)
         }
     }
-    deserializer.deserialize_map(UniqueKeys)
+    deserializer.deserialize_map(UniqueKeys(std::marker::PhantomData))
 }
 
 /// Pass 1 for the factions section: names resolved against the loaded configs, every fault collected.
@@ -387,20 +435,66 @@ fn check_stock(
             Some(_) => {}
         }
     }
-    for item in stock.items.keys() {
-        if ctx.equipment.item(item).is_none() {
+    for (item, entry) in &stock.items {
+        let Some(definition) = ctx.equipment.item(item) else {
             refusals.push(ScenarioRefusal::new(
                 format!("{at}.items.{item}"),
                 format!("'{item}' is not an item on the equipment roster"),
             ));
+            continue;
+        };
+        let ItemStock::Worn(worn) = entry else {
+            continue;
+        };
+        let Some(tier) = definition.tier(&worn.tier) else {
+            refusals.push(ScenarioRefusal::new(
+                format!("{at}.items.{item}.tier"),
+                format!("'{}' is not a tier of '{item}'", worn.tier),
+            ));
+            continue;
+        };
+        if !(worn.wear >= 0.0 && worn.wear < tier.starting_durability) {
+            refusals.push(ScenarioRefusal::new(
+                format!("{at}.items.{item}.wear"),
+                format!(
+                    "wear {} must be at least 0 and below the '{}' tier's durability {}",
+                    worn.wear, worn.tier, tier.starting_durability
+                ),
+            ));
         }
     }
-    for material in stock.materials.keys() {
-        if ctx.materials.material(material).is_none() {
+    for (material, entry) in &stock.materials {
+        let Some(definition) = ctx.materials.material(material) else {
             refusals.push(ScenarioRefusal::new(
                 format!("{at}.materials.{material}"),
                 format!("'{material}' is not a material"),
             ));
+            continue;
+        };
+        let MaterialStock::Batches(batches) = entry else {
+            continue;
+        };
+        for (index, batch) in batches.iter().enumerate() {
+            let batch_at = format!("{at}.materials.{material}[{index}]");
+            if batch.units == 0 {
+                refusals.push(ScenarioRefusal::new(
+                    format!("{batch_at}.units"),
+                    "a batch holds at least one unit",
+                ));
+            }
+            for (axis, reading) in &batch.readings {
+                if !definition.characteristics.contains(axis) {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("{batch_at}.readings.{axis}"),
+                        format!("'{axis}' is not an axis of '{material}'"),
+                    ));
+                } else if !(READING_MIN..=READING_MAX).contains(reading) {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("{batch_at}.readings.{axis}"),
+                        format!("reading {reading} must lie in [{READING_MIN}, {READING_MAX}]"),
+                    ));
+                }
+            }
         }
     }
 }
@@ -432,10 +526,7 @@ pub(super) fn apply_stock(world: &mut World, setup: &ScenarioSetup) {
                     count: *count,
                 })
                 .collect();
-            let mut items = expand_kits(&equipment, &kits);
-            for (item, count) in &stock.items {
-                *items.entry(item.clone()).or_default() += count;
-            }
+            let items = expand_kits(&equipment, &kits);
             let mut ledger = world
                 .get::<BandEquipment>(entity)
                 .cloned()
@@ -451,28 +542,57 @@ pub(super) fn apply_stock(world: &mut World, setup: &ScenarioSetup) {
                     BandEquipment::anchor_grade(&recipes, &materials_table, &item_id),
                 );
             }
+            for (item_id, entry) in &stock.items {
+                let Some(item) = equipment.item(item_id) else {
+                    continue;
+                };
+                let (count, tier, wear) = match entry {
+                    ItemStock::Count(count) => (*count, item.default_tier().id.as_str(), 0.0),
+                    ItemStock::Worn(worn) => (worn.count, worn.tier.as_str(), worn.wear),
+                };
+                ledger.stock_worn(
+                    item_id,
+                    count,
+                    tier,
+                    BandEquipment::anchor_grade(&recipes, &materials_table, item_id),
+                    wear,
+                );
+            }
             world.entity_mut(entity).insert(ledger);
             let Some(mut cohort) = world.get_mut::<PopulationCohort>(entity) else {
                 continue;
             };
-            for (material_id, units) in &stock.materials {
+            for (material_id, entry) in &stock.materials {
                 let Some(def) = materials_table.material(material_id) else {
                     continue;
                 };
-                let readings: BTreeMap<String, f32> = def
+                let opening: BTreeMap<String, f32> = def
                     .characteristics
                     .iter()
                     .map(|axis| (axis.clone(), OPENING_MATERIAL_READING))
                     .collect();
-                let Some(key) = materials_table.band_key(material_id, &readings) else {
-                    continue;
+                let batches: Vec<(u32, BTreeMap<String, f32>)> = match entry {
+                    MaterialStock::Units(units) => vec![(*units, opening)],
+                    MaterialStock::Batches(batches) => batches
+                        .iter()
+                        .map(|batch| {
+                            let mut readings = opening.clone();
+                            readings.extend(batch.readings.clone());
+                            (batch.units, readings)
+                        })
+                        .collect(),
                 };
-                cohort.stores.deposit_material(
-                    material_id,
-                    key,
-                    scalar_from_f32(*units as f32),
-                    &readings,
-                );
+                for (units, readings) in batches {
+                    let Some(key) = materials_table.band_key(material_id, &readings) else {
+                        continue;
+                    };
+                    cohort.stores.deposit_material(
+                        material_id,
+                        key,
+                        scalar_from_f32(units as f32),
+                        &readings,
+                    );
+                }
             }
         }
     }
@@ -1117,8 +1237,14 @@ fn export_band(
         .partition(|(material, _)| pickable.contains(material));
     let stock = (!uncovered.is_empty() || !unpickable.is_empty()).then(|| Stock {
         kits: BTreeMap::new(),
-        items: uncovered.clone(),
-        materials: unpickable,
+        items: uncovered
+            .iter()
+            .map(|(item, count)| (item.clone(), ItemStock::Count(*count)))
+            .collect(),
+        materials: unpickable
+            .into_iter()
+            .map(|(material, units)| (material, MaterialStock::Units(units)))
+            .collect(),
     });
     if over_carry(world, faction, band.entity, &kits, &materials) {
         notes.push(format!(

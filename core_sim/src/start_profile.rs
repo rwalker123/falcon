@@ -1139,6 +1139,10 @@ mod tests {
                 crate::crafting::BONE_WORKING_CRAFT,
                 crate::crafting::BONE_WORKING_DISCOVERY_ID,
             ),
+            (
+                crate::crafting::WOODWORKING_CRAFT,
+                crate::crafting::WOODWORKING_DISCOVERY_ID,
+            ),
         ];
         let catalog = StartProfileKnowledgeTags::builtin();
         for (tag, id) in crafts {

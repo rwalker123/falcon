@@ -26,6 +26,7 @@ a 3-digit sequence **shared by both authors**:
 | `NNN-ray.md` | the developer's text — **the commit point** |
 | `NNN-marked.png`, `NNN-clean.png`, `NNN-facts.json` | only when the message came from an F1 capture |
 | `NNN-claude.md` | Claude's Markdown reply |
+| `side` | empty marker: a side thread, written before `001-ray.md`; see the /playtest skill |
 
 A message exists only once its `.md` does: attachments first, then `NNN-ray.md.tmp` renamed. Readers ignore
 `*.tmp`. Next sequence = 1 + the highest `NNN` of any file present. `PlaytestThread` owns all of this.
@@ -33,10 +34,17 @@ A message exists only once its `.md` does: attachments first, then `NNN-ray.md.t
 ## The session side
 
 `scripts/playtest_inbox.sh` is the session's only interface to the folder: `wait`, `list`,
-`show`, `reply <dir> <file|-> [<steps.json>]` and `announce`. **A thread is waiting when its newest
-message is Ray's**, and replying is what clears it, so there is no separate read mark. `announce`
-runs from two hooks in `.claude/settings.json`: `SessionStart`, and `UserPromptSubmit`, so a
-message sent while no session was watching surfaces the next time Ray types in the terminal.
+`show`, `reply <dir> <file|-> [<steps.json>]`, `dispatch <dir>` and `announce`. **A thread is
+waiting when its newest message is Ray's**, and replying is what clears it, so there is no separate
+read mark. A **side** thread (the `side` marker) also stops waiting once `dispatch` records its
+newest message in `.dispatched`: the watching session hands it to a background helper instead of
+reading it, and `wait` prints `main <dir>` or `side <dir>` so the session can tell which is which.
+
+**Threads belong to the watcher's session.** `wait` writes the session's id to
+`playtest_reports/.watcher-session`; `announce`, which runs from the `SessionStart` and
+`UserPromptSubmit` hooks in `.claude/settings.json`, reads the hook's `session_id` from stdin and
+speaks only when it matches. Before this, every session in the checkout was told to answer the
+waiting threads, and each one asked Ray whether it should; the answer is always no.
 
 How a session takes part (launching the stack, the watcher it must re-arm, replying, step scripts,
 what a message authorizes) is the `/playtest` skill, `.claude/skills/playtest/SKILL.md`. It loads
@@ -96,4 +104,4 @@ real hex maths in `MapView`, which needs a live world.
 | `src/scripts/devtools/PlaytestControlLookup.gd` | Control catalogue + `find` for chains / paths (shared with stroke addresses) |
 | `tools/playtest_report_preview.gd` / `.tscn` | Windowed render of the markup overlay and chat panel |
 | `tools/playtest_report_probe.gd` / `.tscn` | The headless probe above |
-| `scripts/playtest_inbox.sh` (repo root) | The session side: `wait` / `list` / `show` / `reply` / `announce` |
+| `scripts/playtest_inbox.sh` (repo root) | The session side: `wait` / `list` / `show` / `dispatch` / `reply` / `announce` |

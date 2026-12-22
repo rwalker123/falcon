@@ -259,7 +259,9 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
         let material_on_hand = if material_id.is_empty() {
             0.0
         } else {
-            scene.cohort.stores.material_total(&material_id).to_f32()
+            scene
+                .ladder
+                .on_hand_for_want(&scene.cohort.stores, &material_id, true)
         };
         storage_saves.push(sim_schema::StorageSaveState {
             rung: rung.wire_key(),

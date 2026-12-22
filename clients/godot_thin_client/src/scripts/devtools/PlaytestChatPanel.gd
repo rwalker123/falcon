@@ -25,6 +25,7 @@ const AUTHOR_CLAUDE_LABEL := "Claude"
 
 signal text_submitted(text: String)
 signal new_requested
+signal side_requested
 signal close_requested
 signal run_requested(steps_path: String)
 
@@ -76,6 +77,7 @@ func _init() -> void:
 	_title.add_theme_font_size_override("font_size", TITLE_FONT_SIZE)
 	header.add_child(_title)
 	header.add_child(_button("New", func() -> void: new_requested.emit()))
+	header.add_child(_button("Side issue", func() -> void: side_requested.emit()))
 	header.add_child(_button("×", func() -> void: close_requested.emit()))
 
 	_scroll = ScrollContainer.new()

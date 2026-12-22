@@ -88,8 +88,9 @@ pub fn bench_tiers_with(
         material_efficiency: HAND_WORKING_MATERIAL_EFFICIENCY,
         tooled: false,
     };
-    let Some(tool) = equipment
-        .live_bench_tool(material, wear)
+    let Some(tool) = materials
+        .craft_of(material)
+        .and_then(|craft| equipment.live_bench_tool(craft, wear))
         .filter(|_| with_tool)
     else {
         return bare;
@@ -387,6 +388,7 @@ pub fn order_rate(
 /// working it (or no workable item) banks nothing: the staffing gave a crew only to orders that can
 /// start or continue an item, so `crew > 0` is the "would actually bank" gate. `lent` is the hands
 /// each order lends to a hunt this turn (index-aligned with the queue).
+#[allow(clippy::too_many_arguments)] // the bench, its store, three configs, the ladder and the wear
 pub fn bench_material_rate(
     bench: Option<&BandBench>,
     lent: &[u32],
@@ -394,6 +396,7 @@ pub fn bench_material_rate(
     recipes: &crate::recipes_config::RecipesConfig,
     materials: &MaterialsConfig,
     equipment: &crate::equipment_config::EquipmentConfig,
+    ladder: &crate::intensification::LadderConfig,
     wear: &BandEquipment,
 ) -> std::collections::BTreeMap<String, f32> {
     let mut rates = std::collections::BTreeMap::new();
@@ -429,7 +432,28 @@ pub fn bench_material_rate(
         let passes = rate / recipe.work;
         for output in &recipe.outputs {
             if let Some(material) = output.material_id() {
-                *rates.entry(material.to_string()).or_insert(0.0) += output.amount * passes;
+                // **A COUNTED MATERIAL IS INCOME IN THE PANELS ITS BILL IS STATED IN** — a unit
+                // the bench banks covers `max(reading, floor) / standard` panels of the upkeep
+                // axis, so a bill and the rate that meets it share a currency.
+                let per_unit = ladder.upkeep_count_axis_of(material).map_or(1.0, |axis| {
+                    let reading = match output.characteristics.get(axis) {
+                        Some(crate::recipes_config::OutputReading::Fixed(value)) => Some(*value),
+                        // A copied axis reads what the input pile holds, capped at the ceiling
+                        // this bench works the input at; no pile yet reads the standard.
+                        Some(crate::recipes_config::OutputReading::Copied {
+                            material: input,
+                            axis: from,
+                        }) => store.material_average_reading(input, from).map(|held| {
+                            held.min(bench_tiers(input, materials, equipment, wear).quality_ceiling)
+                        }),
+                        None => None,
+                    };
+                    reading.map_or(1.0, |reading| {
+                        ladder.material_counting.panels_per_unit(reading)
+                    })
+                });
+                *rates.entry(material.to_string()).or_insert(0.0) +=
+                    output.amount * passes * per_unit;
             }
         }
     }
@@ -655,7 +679,9 @@ pub fn bench_plan(
         else {
             continue;
         };
-        let tool_live = equipment.live_bench_tool(material, wear).is_some();
+        let tool_live = materials
+            .craft_of(material)
+            .is_some_and(|craft| equipment.live_bench_tool(craft, wear).is_some());
         let bare = bench_tiers_with(material, materials, equipment, wear, false);
         let bare_can_work = bare.speed > 0.0;
         let can_be_worked = bare_can_work || tool_live;
@@ -679,14 +705,19 @@ pub fn bench_plan(
             .iter()
             .filter_map(|output| output.equipment_id().map(std::sync::Arc::from))
             .collect();
-        // A tool order serves every item made from the material its output tool bounds.
+        // A tool order serves every item made from any material of the craft its output tool bounds.
         let bounded: Vec<&str> = makes
             .iter()
-            .filter_map(|item| equipment.item(item)?.bounds_material())
+            .filter_map(|item| equipment.item(item)?.bounds_craft())
             .collect();
         let tool_serves: Vec<std::sync::Arc<str>> = recipes
             .recipes()
-            .filter(|(_, other)| other.bench_material().is_some_and(|m| bounded.contains(&m)))
+            .filter(|(_, other)| {
+                other
+                    .bench_material()
+                    .and_then(|m| materials.craft_of(m))
+                    .is_some_and(|craft| bounded.contains(&craft))
+            })
             .flat_map(|(_, other)| other.outputs.iter())
             .filter_map(|output| output.equipment_id().map(std::sync::Arc::from))
             .collect();
@@ -710,8 +741,9 @@ pub fn bench_plan(
             priority: order.priority,
             crew_cap: if can_be_worked { per_item * items } else { 0 },
             per_item,
-            tool_item: equipment
-                .bench_tool_for(material)
+            tool_item: materials
+                .craft_of(material)
+                .and_then(|craft| equipment.bench_tool_for(craft))
                 .map(|(id, _)| std::sync::Arc::from(id)),
             bare_can_work,
             kit: BenchKit {
@@ -836,14 +868,14 @@ pub fn advance_crafting(
                 }
             }
             // ## Complete, oldest first for the outputs, removed from the back.
-            let done: Vec<(Option<String>, bool)> = finished
+            let done: Vec<(Option<String>, bool, DrawnInputs)> = finished
                 .iter()
                 .map(|&item_index| {
                     let drawn = &order.items[item_index].drawn;
-                    (drawn.grade.clone(), drawn.at_tool)
+                    (drawn.grade.clone(), drawn.at_tool, drawn.clone())
                 })
                 .collect();
-            for (grade, at_tool) in done {
+            for (grade, at_tool, drawn) in done {
                 // **The faction's known crafts, for the single-tier fallback** - resolved off the
                 // same ledger and completion threshold `bench_enqueue` gates a recipe on.
                 let known = |craft: &str| {
@@ -852,7 +884,7 @@ pub fn advance_crafting(
                 };
                 emit_outputs(
                     recipe,
-                    grade.as_deref(),
+                    &drawn,
                     &mut cohort.stores,
                     &mut bench.finished,
                     &materials,
@@ -862,7 +894,10 @@ pub fn advance_crafting(
                 // **THE SAME QUANTUM, CHARGED ONCE, SIDE BY SIDE** - and only for an item set aside
                 // at the tool.
                 if at_tool {
-                    if let Some((tool_id, _)) = equipment.bench_tool_for(material) {
+                    if let Some((tool_id, _)) = materials
+                        .craft_of(material)
+                        .and_then(|craft| equipment.bench_tool_for(craft))
+                    {
                         let tool_id = tool_id.to_string();
                         wear.wear_item(
                             &equipment,
@@ -940,6 +975,7 @@ fn fix_grade(
         grade,
         withdrawn,
         at_tool,
+        quality_ceiling: ceiling,
     }
 }
 
@@ -963,7 +999,7 @@ fn fix_grade(
 /// count-bearing ledger has no excuse for.
 fn emit_outputs(
     recipe: &RecipeDef,
-    drawn_grade: Option<&str>,
+    drawn: &DrawnInputs,
     store: &mut LocalStore,
     finished: &mut Vec<FinishedBatch>,
     materials: &MaterialsConfig,
@@ -991,7 +1027,7 @@ fn emit_outputs(
             // **The batch is stamped with the BAND whether or not the recipe declares it** — the
             // grade is a real property of the object, and a recipe that declares nothing there
             // simply hands it an empty effect list (inherited from the highest rung at or below it).
-            let grade = drawn_grade.map(|id| BatchGrade {
+            let grade = drawn.grade.as_deref().map(|id| BatchGrade {
                 id: id.to_string(),
                 effects: recipe.grade_effects_for(id, materials).to_vec(),
             });
@@ -1003,17 +1039,44 @@ fn emit_outputs(
             });
         }
         if let Some(material) = output.material_id() {
-            let Some(band) = materials.band_key(material, &output.characteristics) else {
+            let readings = resolve_output_readings(output, drawn);
+            let Some(band) = materials.band_key(material, &readings) else {
                 continue;
             };
-            store.deposit_material(
-                material,
-                band,
-                scalar_from_f32(output.amount),
-                &output.characteristics,
-            );
+            store.deposit_material(material, band, scalar_from_f32(output.amount), &readings);
         }
     }
+}
+
+/// **THE READINGS A MATERIAL OUTPUT IS DEPOSITED AT** - quality in is quality out. A fixed axis is
+/// the number the recipe states. A copied axis is `min(amount-weighted reading of the batches the
+/// item drew of the named input, the ceiling the item was worked under)` - the same cap a graded
+/// item's reading takes, so a hand-worked leather cannot beat the bare hand's ceiling.
+fn resolve_output_readings(
+    output: &crate::recipes_config::RecipeOutput,
+    drawn: &DrawnInputs,
+) -> std::collections::BTreeMap<String, f32> {
+    use crate::recipes_config::OutputReading;
+    output
+        .characteristics
+        .iter()
+        .map(|(axis, reading)| {
+            let value = match reading {
+                OutputReading::Fixed(value) => *value,
+                OutputReading::Copied {
+                    material,
+                    axis: from,
+                } => drawn
+                    .withdrawn
+                    .iter()
+                    .find(|row| row.material == *material)
+                    .and_then(|row| weighted_reading(&row.batches, from))
+                    .unwrap_or_default()
+                    .min(drawn.quality_ceiling),
+            };
+            (axis.clone(), value)
+        })
+        .collect()
 }
 
 /// **How many whole units an equipment output row delivers.** `validate` rejects a non-whole
@@ -1187,6 +1250,7 @@ mod forecast_tests {
                 grade: None,
                 withdrawn: Vec::new(),
                 at_tool: false,
+                quality_ceiling: 0.0,
             },
         });
         let result = forecast(&fixture, &bench_of(vec![order]));
@@ -1234,5 +1298,91 @@ mod forecast_tests {
             result.left_of(&fixture.store, FIBRE),
             scalar_from_f32(FIBRE_FOR_ONE_PASS)
         );
+    }
+}
+
+#[cfg(test)]
+mod made_material_tests {
+    use super::*;
+    use crate::components::MaterialDraw;
+    use crate::recipes_config::RecipesConfig;
+
+    fn drawn(ceiling: f32, batches: &[(f32, f32)]) -> DrawnInputs {
+        let materials = MaterialsConfig::builtin();
+        let rows = batches
+            .iter()
+            .map(|&(amount, toughness)| {
+                let readings = std::collections::BTreeMap::from([
+                    ("toughness".to_string(), toughness),
+                    ("suppleness".to_string(), 0.3),
+                ]);
+                MaterialDraw {
+                    band: materials.band_key("hide", &readings).expect("band"),
+                    amount: scalar_from_f32(amount),
+                    characteristics: readings,
+                }
+            })
+            .collect::<Vec<MaterialDraw>>();
+        let total = rows.iter().fold(scalar_zero(), |sum, row| sum + row.amount);
+        DrawnInputs {
+            reading: None,
+            grade: None,
+            withdrawn: vec![DrawnMaterial {
+                material: "hide".to_string(),
+                amount: total,
+                batches: rows,
+            }],
+            at_tool: false,
+            quality_ceiling: ceiling,
+        }
+    }
+
+    fn leather_readings(drawn: &DrawnInputs) -> std::collections::BTreeMap<String, f32> {
+        let book = RecipesConfig::builtin();
+        let output = &book.recipe("leather").expect("leather").outputs[0];
+        resolve_output_readings(output, drawn)
+    }
+
+    /// Copied reading = min(amount-weighted drawn reading, ceiling): the bare hand caps it, a bench
+    /// tool's higher ceiling lets it through, and below either cap it passes unchanged.
+    #[test]
+    fn a_copied_reading_is_capped_by_the_ceiling_the_item_was_worked_at() {
+        let materials = MaterialsConfig::builtin();
+        let hand = materials
+            .material("hide")
+            .and_then(|def| def.hand_working.as_ref())
+            .expect("hide is hand-workable")
+            .quality_ceiling;
+        let equipment = crate::equipment_config::EquipmentConfig::builtin();
+        let (_, frame) = equipment
+            .bench_tool_for("tanning")
+            .expect("a tanning bench");
+        let bench = frame
+            .tier_craft_stat(
+                frame.default_tier(),
+                crate::equipment_config::EquipmentStat::CraftQualityCeiling,
+            )
+            .expect("the frame declares a ceiling");
+        assert!(
+            bench > hand,
+            "the premise: the bench out-reaches the bare hand"
+        );
+        let rich = 0.8;
+        assert!(rich > hand && rich < bench);
+
+        let by_hand = leather_readings(&drawn(hand, &[(2.0, rich)]));
+        assert!((by_hand["toughness"] - hand).abs() < 1e-5, "{by_hand:?}");
+        let at_bench = leather_readings(&drawn(bench, &[(2.0, rich)]));
+        assert!((at_bench["toughness"] - rich).abs() < 1e-3, "{at_bench:?}");
+        let poor = leather_readings(&drawn(hand, &[(2.0, 0.2)]));
+        assert!(
+            (poor["toughness"] - 0.2).abs() < 1e-3,
+            "below the cap it is copied"
+        );
+        // Amount-weighted over the batches the item drew: 1.0 at 0.8 and 3.0 at 0.4 -> 0.5.
+        let blended = leather_readings(&drawn(1.0, &[(1.0, 0.8), (3.0, 0.4)]));
+        assert!((blended["toughness"] - 0.5).abs() < 1e-3, "{blended:?}");
+        // Every declared axis is published, copied from its own input axis.
+        assert!((by_hand["suppleness"] - 0.3).abs() < 1e-3);
     }
 }

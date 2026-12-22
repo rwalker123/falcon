@@ -2378,6 +2378,15 @@ pub struct RungBuild {
     /// A `BTreeMap` so the draw order — and therefore any published bill — is stable.
     #[serde(default)]
     pub materials: BTreeMap<String, f32>,
+
+    /// **WHICH CHARACTERISTIC AXIS COUNTS A MATERIAL** — material id → axis name. A material named here
+    /// is owed and drawn in *standard panels*: one unit of reading `r` covers
+    /// `max(r, floor_reading) / standard_reading` panels of the amount in [`Self::materials`]
+    /// ([`MaterialCounting`]). **ABSENT ⇒ a plain count**, one unit per unit, so a rung that names
+    /// nothing here plays exactly as before. Validated against the materials table (the id must be
+    /// one this block's `materials` names and the axis one the material declares).
+    #[serde(default)]
+    pub counts_by: BTreeMap<String, String>,
 }
 
 // **RETIRED: `RungBuild::decay_fraction_per_turn`** — the fraction of a rung's own cost bled per turn
@@ -2524,6 +2533,15 @@ pub struct RungUpkeep {
     /// a rung that is *cheaper* half-raised than the finished rung under it.
     #[serde(default)]
     pub materials: BTreeMap<String, f32>,
+
+    /// **WHICH CHARACTERISTIC AXIS COUNTS A MATERIAL** — material id → axis name. A material named here
+    /// is owed and drawn in *standard panels*: one unit of reading `r` covers
+    /// `max(r, floor_reading) / standard_reading` panels of the amount in [`Self::materials`]
+    /// ([`MaterialCounting`]). **ABSENT ⇒ a plain count**, one unit per unit, so a rung that names
+    /// nothing here plays exactly as before. Validated against the materials table (the id must be
+    /// one this block's `materials` names and the axis one the material declares).
+    #[serde(default)]
+    pub counts_by: BTreeMap<String, String>,
 }
 
 /// **WHAT AN UNMET DEMAND COSTS A RUNG WHOSE PENALTY IS A METER BLEED** — the third and fourth
@@ -3391,6 +3409,24 @@ impl RungDef {
         })
     }
 
+    /// **The axis this rung's build counts `material` by**, `None` for a plain count
+    /// ([`RungBuild::counts_by`]).
+    pub fn build_count_axis(&self, material: &str) -> Option<&str> {
+        self.build
+            .as_ref()
+            .and_then(|build| build.counts_by.get(material))
+            .map(String::as_str)
+    }
+
+    /// **The axis this rung's standing upkeep counts `material` by**, `None` for a plain count
+    /// ([`RungUpkeep::counts_by`]).
+    pub fn upkeep_count_axis(&self, material: &str) -> Option<&str> {
+        self.upkeep
+            .as_ref()
+            .and_then(|upkeep| upkeep.counts_by.get(material))
+            .map(String::as_str)
+    }
+
     /// **Every material this rung's standing upkeep names**, with its per-turn rate *before*
     /// [`RungUpkeep::scaled_by`] scales it — the id list a caller walks to ask
     /// [`Self::upkeep_material_demand`] one material at a time. Empty for a rung with no upkeep.
@@ -3877,6 +3913,42 @@ pub struct RouteTraffic {
     pub disuse_loss_per_turn: f32,
 }
 
+/// **HOW A QUALITY-COUNTED MATERIAL IS MEASURED** — the two readings every `counts_by` rung shares
+/// (`.claude/rules/core_sim/intensification.md` -> "Counting a material by its quality").
+///
+/// A drawn unit reading `r` on the counted axis covers `max(r, floor_reading) / standard_reading`
+/// standard panels. The standard is the reading the declared amounts were priced at, so a store of
+/// units that all read it costs exactly the declared amount.
+#[derive(Debug, Clone, Deserialize)]
+pub struct MaterialCounting {
+    /// **THE REFERENCE READING** a declared amount is priced at. Validated finite and `> 0`.
+    pub standard_reading: f32,
+    /// **THE LOWEST READING A UNIT COUNTS AT** — a poor unit costs many to cover a panel, never
+    /// infinitely many. Validated finite, `> 0` and `<= standard_reading`.
+    pub floor_reading: f32,
+}
+
+impl MaterialCounting {
+    /// **STANDARD PANELS ONE UNIT READING `reading` COVERS** — `max(reading, floor) / standard`.
+    pub fn panels_per_unit(&self, reading: f32) -> f32 {
+        reading.max(self.floor_reading) / self.standard_reading
+    }
+}
+
+/// The shipped reference reading (a hide hurdle's fixed 0.6).
+const DEFAULT_STANDARD_READING: f32 = 0.6;
+/// The shipped floor: the bottom of the materials table's poor band.
+const DEFAULT_FLOOR_READING: f32 = 0.05;
+
+impl Default for MaterialCounting {
+    fn default() -> Self {
+        Self {
+            standard_reading: DEFAULT_STANDARD_READING,
+            floor_reading: DEFAULT_FLOOR_READING,
+        }
+    }
+}
+
 /// ⛔ **HOW FAR A BAND KEEPS A ROAD AT THE RUNG'S OWN PRICE** — the route branch's distance dial
 /// (`docs/plan_standing_upkeep.md` §4.13b).
 ///
@@ -4239,10 +4311,54 @@ pub struct LadderConfig {
     /// How far a band keeps a road at the rung's own price — see [`RouteRange`], and read it through
     /// `routes::road_keeping_range` rather than from here.
     pub route_range: RouteRange,
+    /// How a `counts_by` material is measured — see [`MaterialCounting`].
+    #[serde(default)]
+    pub material_counting: MaterialCounting,
     pub rungs: Vec<RungDef>,
 }
 
 impl LadderConfig {
+    /// **WHAT `store` HOLDS OF `material`, IN THE CURRENCY THE LADDER STATES ITS WANT IN** — standard
+    /// panels for a counted material (`build` true counts by the build axis, false by the upkeep
+    /// axis), plain units otherwise. Every comparison of a store against a rung's wanted amount goes
+    /// through here ([`crate::components::LocalStore::material_on_hand`]).
+    pub fn on_hand_for_want(
+        &self,
+        store: &crate::components::LocalStore,
+        material: &str,
+        build: bool,
+    ) -> f32 {
+        let axis = if build {
+            self.build_count_axis_of(material)
+        } else {
+            self.upkeep_count_axis_of(material)
+        };
+        store
+            .material_on_hand(
+                material,
+                axis,
+                self.material_counting.standard_reading,
+                self.material_counting.floor_reading,
+            )
+            .to_f32()
+    }
+
+    /// **The axis the ladder counts `material` by when it is HELD up**, read off the first rung whose
+    /// upkeep declares one. `None` is a plain count.
+    pub fn upkeep_count_axis_of(&self, material: &str) -> Option<&str> {
+        self.rungs
+            .iter()
+            .find_map(|rung| rung.upkeep_count_axis(material))
+    }
+
+    /// **The axis the ladder counts `material` by when it is BUILT with**, read off the first rung
+    /// whose build declares one. `None` is a plain count.
+    pub fn build_count_axis_of(&self, material: &str) -> Option<&str> {
+        self.rungs
+            .iter()
+            .find_map(|rung| rung.build_count_axis(material))
+    }
+
     /// **THIS LADDER WITH `rung`'s KEEPING RATE SCALED BY `factor`** — the one way to state a
     /// source's bill now that every quote prices the LIVE bill rather than a stamp: a fixture that
     /// wants a bill of `B` scales the rung its source holds by `B ÷ live`. A rung declaring no
@@ -4780,6 +4896,54 @@ impl LadderConfig {
                              leaving a mark on the ground, while the dial still reads live"
                         .to_string(),
                 value: self.route_traffic.work_per_herd_tile.to_string(),
+            });
+        }
+        let mut counted_by: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+        for rung in &self.rungs {
+            let sides = [
+                ("build", rung.build.as_ref().map(|b| &b.counts_by)),
+                ("upkeep", rung.upkeep.as_ref().map(|u| &u.counts_by)),
+            ];
+            for (side, counts_by) in sides {
+                for (id, axis) in counts_by.into_iter().flatten() {
+                    let first = *counted_by.entry((side, id.as_str())).or_insert(axis);
+                    if first != axis {
+                        return Err(LadderConfigError::Invalid {
+                            field: format!(
+                                "rungs[{}:{}].{side}.counts_by[{id}]",
+                                rung.branch.as_str(),
+                                rung.id
+                            ),
+                            constraint: format!(
+                                "agree with every other rung counting `{id}` on its {side} side \
+                                 (already counted by `{first}`): one material has one counting axis"
+                            ),
+                            value: axis.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        let counting = &self.material_counting;
+        if !counting.standard_reading.is_finite() || counting.standard_reading <= 0.0 {
+            return Err(LadderConfigError::Invalid {
+                field: "material_counting.standard_reading".to_string(),
+                constraint:
+                    "be finite and > 0 — it is the divisor every counted unit is read against"
+                        .to_string(),
+                value: counting.standard_reading.to_string(),
+            });
+        }
+        if !counting.floor_reading.is_finite()
+            || counting.floor_reading <= 0.0
+            || counting.floor_reading > counting.standard_reading
+        {
+            return Err(LadderConfigError::Invalid {
+                field: "material_counting.floor_reading".to_string(),
+                constraint: "be finite, > 0 and <= standard_reading — a zero floor would let a \
+                             worthless unit cost infinitely many"
+                    .to_string(),
+                value: counting.floor_reading.to_string(),
             });
         }
         if self.route_range.base_tiles == 0 {
@@ -5564,6 +5728,34 @@ impl LadderConfig {
                     rung.upkeep_materials()
                         .map(|(id, _)| ("upkeep.materials", id)),
                 );
+            let counted = rung
+                .build
+                .iter()
+                .flat_map(|build| build.counts_by.iter().map(|(id, axis)| ("build", id, axis)))
+                .chain(rung.upkeep.iter().flat_map(|upkeep| {
+                    upkeep
+                        .counts_by
+                        .iter()
+                        .map(|(id, axis)| ("upkeep", id, axis))
+                }));
+            for (block, id, axis) in counted {
+                let declared = match block {
+                    "build" => rung.build_materials().any(|(m, _)| m == id),
+                    _ => rung.upkeep_materials().any(|(m, _)| m == id),
+                };
+                let has_axis = materials
+                    .material(id)
+                    .is_some_and(|def| def.characteristics.iter().any(|a| a == axis));
+                if !declared || !has_axis {
+                    return Err(LadderConfigError::Invalid {
+                        field: format!("{where_}.{block}.counts_by[{id}]"),
+                        constraint: "name a material this block's `materials` declares, counted \
+                                     by an axis the materials table gives it"
+                            .to_string(),
+                        value: axis.clone(),
+                    });
+                }
+            }
             for (block, id) in named {
                 if materials.material(id).is_none() {
                     return Err(LadderConfigError::Invalid {
@@ -8709,6 +8901,123 @@ mod tests {
                 .expect_err("a non-finite herd traffic rate should be rejected");
             assert_rejects(err, "route_traffic.work_per_herd_tile");
         }
+    }
+
+    /// **THE COUNTING LEVERS ARE REFUSED WHEN THEY CANNOT DIVIDE**: a standard that is zero or a
+    /// floor that is zero or above the standard.
+    #[test]
+    fn rejects_a_malformed_material_counting() {
+        for (key, bad) in [
+            ("standard_reading", 0.0),
+            ("floor_reading", 0.0),
+            ("floor_reading", 0.9),
+        ] {
+            let err = reject(|json| {
+                json["material_counting"][key] = bad.into();
+            });
+            assert_rejects(err, &format!("material_counting.{key}"));
+        }
+        for bad in [f32::NAN, f32::INFINITY] {
+            let mut ladder = (*LadderConfig::builtin()).clone();
+            ladder.material_counting.standard_reading = bad;
+            assert_rejects(
+                ladder.validate().expect_err("non-finite standard"),
+                "material_counting.standard_reading",
+            );
+        }
+    }
+
+    /// **A `counts_by` must name an axis the material declares, and a material its block declares.**
+    #[test]
+    fn rejects_a_counts_by_naming_an_axis_the_material_lacks() {
+        let materials = crate::materials_config::MaterialsConfig::builtin();
+        LadderConfig::builtin()
+            .validate_against_materials(&materials)
+            .expect("the shipped counting validates");
+        let mut ladder = (*LadderConfig::builtin()).clone();
+        let pen = ladder
+            .rungs
+            .iter_mut()
+            .find(|rung| rung.build_count_axis("hurdles").is_some())
+            .expect("the pen counts its hurdles");
+        pen.build
+            .as_mut()
+            .expect("build")
+            .counts_by
+            .insert("hurdles".to_string(), "no_such_axis".to_string());
+        assert_rejects(
+            ladder
+                .validate_against_materials(&materials)
+                .expect_err("an unknown axis"),
+            "counts_by[hurdles]",
+        );
+    }
+
+    /// **A STORE IS JUDGED AGAINST A WANT IN THE WANT'S OWN CURRENCY** — the same raw count of stout
+    /// hurdles covers a bill poor ones fall short of, and a plain-count material is its raw count.
+    #[test]
+    fn on_hand_is_counted_in_panels_for_a_counted_material() {
+        use crate::components::LocalStore;
+        use crate::materials_config::BandKey;
+        use crate::scalar::scalar_from_f32;
+        let ladder = LadderConfig::builtin();
+        let stocked = |reading: f32| {
+            let mut store = LocalStore::new();
+            let readings = BTreeMap::from([
+                ("stoutness".to_string(), reading),
+                ("span".to_string(), reading),
+            ]);
+            store.deposit_material(
+                "hurdles",
+                BandKey(vec![0, 0]),
+                scalar_from_f32(10.0),
+                &readings,
+            );
+            store
+        };
+        let bill = 8.0;
+        let stout = ladder.on_hand_for_want(&stocked(0.9), "hurdles", false);
+        let poor = ladder.on_hand_for_want(&stocked(0.3), "hurdles", false);
+        let standard = ladder.on_hand_for_want(&stocked(0.6), "hurdles", false);
+        assert!(stout >= bill, "ten stout hurdles cover {stout} panels");
+        assert!(poor < bill, "ten poor hurdles cover {poor} panels");
+        assert!(
+            (standard - 10.0).abs() < 1e-4,
+            "the standard is a plain count"
+        );
+        assert!((ladder.on_hand_for_want(&stocked(0.9), "stone", false) - 0.0).abs() < 1e-6);
+    }
+
+    /// **ONE MATERIAL HAS ONE COUNTING AXIS** — a second rung counting hurdles on the other axis is
+    /// refused at load, since the accessor reads the first.
+    #[test]
+    fn rejects_two_rungs_counting_one_material_by_different_axes() {
+        let mut ladder = (*LadderConfig::builtin()).clone();
+        let other = ladder
+            .rungs
+            .iter_mut()
+            .find(|rung| rung.upkeep.is_some() && rung.upkeep_count_axis("hurdles").is_none())
+            .expect("a second rung with an upkeep");
+        other
+            .upkeep
+            .as_mut()
+            .expect("upkeep")
+            .counts_by
+            .insert("hurdles".to_string(), "span".to_string());
+        assert_rejects(
+            ladder.validate().expect_err("disagreeing axes"),
+            "counts_by[hurdles]",
+        );
+    }
+
+    /// The pen counts hurdles by span to build and stoutness to mend, at the 0.6 the hide hurdle reads.
+    #[test]
+    fn the_pen_counts_its_hurdles_by_quality() {
+        let ladder = LadderConfig::builtin();
+        assert_eq!(ladder.build_count_axis_of("hurdles"), Some("span"));
+        assert_eq!(ladder.upkeep_count_axis_of("hurdles"), Some("stoutness"));
+        assert_eq!(ladder.upkeep_count_axis_of("stone"), None);
+        assert_eq!(ladder.material_counting.standard_reading, 0.6);
     }
 
     /// **A herd trail may never be more fragile than a people trail** — a herd grace below the

@@ -895,17 +895,18 @@ pub struct ItemDefinition {
     /// it is the recipe's declared `tier` ([`crate::recipes_config::RecipeOutput::tier`]), which
     /// `validate_against` makes mandatory on any item with more than one tier.
     pub tiers: Vec<EquipmentTier>,
-    /// **The ONE material this item is a bench tool for.** Absent on everything a party carries.
+    /// **The ONE craft line this item is a bench tool for.** Absent on everything a party carries.
     ///
-    /// A tool bounds one material and grants nothing outside it — the shape `max_body_mass` already
-    /// runs on. It is what makes a loom useless on a hide with no *"this tool does not apply"*
-    /// branch: the bench asks for the tool bounding the material it is working, and a loom is not
-    /// that tool.
+    /// A tool bounds one craft and serves **every material whose `craft` is that one** (a tanning
+    /// bench works hide and leather alike) and grants nothing outside it — the shape
+    /// `max_body_mass` already runs on. It is what makes a loom useless on a hide with no *"this
+    /// tool does not apply"* branch: the bench asks for the tool bounding the craft of the material
+    /// it is working, and a loom is not that tool.
     ///
     /// **A tool serves the BENCH, not a party**: `validate` rejects a kit that names one, and its
     /// live predicate is ownership + condition rather than a kit mask.
     #[serde(default)]
-    pub bounds_material: Option<String>,
+    pub bounds_craft: Option<String>,
     /// **How many workers one unit of this item takes to use.** A spear is `1` — one worker holds
     /// one spear, so ten hunters need ten spears and a party holding five sends five of them out
     /// bare-handed.
@@ -1091,9 +1092,9 @@ impl ItemDefinition {
         }
     }
 
-    /// The material this item is a bench tool for, or `None` for ordinary party gear.
-    pub fn bounds_material(&self) -> Option<&str> {
-        self.bounds_material.as_deref()
+    /// The craft line this item is a bench tool for, or `None` for ordinary party gear.
+    pub fn bounds_craft(&self) -> Option<&str> {
+        self.bounds_craft.as_deref()
     }
 
     /// Every effect this item can declare anywhere — its shared list plus every tier's. For
@@ -3049,17 +3050,17 @@ impl EquipmentConfig {
             .unwrap_or(id)
     }
 
-    /// **The bench tool for a material, whether or not this band has one** — the item whose
-    /// `bounds_material` names it. Unique by `validate`, so there is one answer.
+    /// **The bench tool for a craft line, whether or not this band has one** — the item whose
+    /// `bounds_craft` names it. Unique by `validate`, so there is one answer.
     ///
     /// Used for the *refusal* readout (*"No loom"*) and for nothing that resolves a rate; a rate
     /// goes through [`Self::live_bench_tool`], which also asks whether the band owns it.
-    pub fn bench_tool_for(&self, material: &str) -> Option<(&str, &ItemDefinition)> {
+    pub fn bench_tool_for(&self, craft: &str) -> Option<(&str, &ItemDefinition)> {
         self.items()
-            .find(|(_, item)| item.bounds_material() == Some(material))
+            .find(|(_, item)| item.bounds_craft() == Some(craft))
     }
 
-    /// **The tool a band actually has at the bench for `material`** — owned *and* with condition
+    /// **The tool a band actually has at the bench for `craft`** — owned *and* with condition
     /// left. `None` is the ordinary opening state and it is not an error: the band works the
     /// material bare-handed, at the rate and ceiling the **material** declares.
     ///
@@ -3069,14 +3070,15 @@ impl EquipmentConfig {
     /// one reading — [`crate::components::BandEquipment::has_condition`] — and this joins it to the
     /// material lookup rather than to a second ownership test.
     ///
-    /// **Nothing resolves a stat by naming an item**: the caller passes the *material*, so a roster
-    /// that renames the loom moves the bench with it and the id is spelled only in config.
+    /// **Nothing resolves a stat by naming an item**: the caller passes the *craft* of the material
+    /// being worked ([`crate::materials_config::MaterialsConfig::craft_of`]), so a roster that
+    /// renames the loom moves the bench with it and the id is spelled only in config.
     pub fn live_bench_tool<'a>(
         &'a self,
-        material: &str,
+        craft: &str,
         wear: &'a crate::components::BandEquipment,
     ) -> Option<LiveItem<'a>> {
-        let (id, _) = self.bench_tool_for(material)?;
+        let (id, _) = self.bench_tool_for(craft)?;
         self.live_item(id, wear)
     }
 
@@ -4374,13 +4376,13 @@ impl EquipmentConfig {
     /// validates, and then either stretches nothing or is never worn — which is exactly
     /// `config-loading.md`'s "looks live but isn't".
     ///
-    /// - **A craft stat needs a `bounds_material`.** The three craft stats fall back to a property
-    ///   of the *material*, so a craft stat on an item that names no material has nothing to be the
+    /// - **A craft stat needs a `bounds_craft`.** The three craft stats fall back to a property
+    ///   of the *material*, so a craft stat on an item that names no craft has nothing to be the
     ///   equipped side *of*.
     /// - **A craft stat is EQUIPPED-only.** Its unequipped side is the material's `hand_working`,
     ///   and an `unequipped` here would be a second, wrong home for it — read by nothing, since the
     ///   bench falls back to the material rather than to the table.
-    /// - **One tool per material.** [`Self::bench_tool_for`] answers the first match, so two would
+    /// - **One tool per craft.** [`Self::bench_tool_for`] answers the first match, so two would
     ///   resolve by `BTreeMap` order, i.e. alphabetically.
     /// - **A tool wears on `item_crafted`, and only a tool does.** The bench is the only site that
     ///   charges that quantum, so a tool on any other quantum would be immortal and a spear on this
@@ -4389,7 +4391,7 @@ impl EquipmentConfig {
     ///   at a bench, and buys nothing.
     fn validate_bench_tools(&self) -> Result<(), EquipmentConfigError> {
         for (id, item) in &self.items {
-            let is_tool = item.bounds_material().is_some();
+            let is_tool = item.bounds_craft().is_some();
             for effect in item.every_effect() {
                 if !effect.stat.is_craft_stat() {
                     continue;
@@ -4397,7 +4399,7 @@ impl EquipmentConfig {
                 if !is_tool {
                     return Err(EquipmentConfigError::InvalidRoster {
                         reason: format!(
-                            "item '{id}' declares the craft stat {:?} but bounds no material - a \
+                            "item '{id}' declares the craft stat {:?} but bounds no craft - a \
                              craft stat's unequipped side is a property of the MATERIAL, so there \
                              is nothing for this to be the equipped side of",
                             effect.stat
@@ -4425,7 +4427,7 @@ impl EquipmentConfig {
             if is_tool != charges_bench_wear {
                 return Err(EquipmentConfigError::InvalidRoster {
                     reason: format!(
-                        "item '{id}' bounds a material: {is_tool}, but wears per {:?} - the bench \
+                        "item '{id}' bounds a craft: {is_tool}, but wears per {:?} - the bench \
                          is the only site that charges `item_crafted`, so a tool on another \
                          quantum is immortal and anything else on this one never wears at all",
                         item.wear.iter().map(|wear| wear.per).collect::<Vec<_>>()
@@ -4453,12 +4455,12 @@ impl EquipmentConfig {
                     ),
                 });
             }
-            if let Some(material) = item.bounds_material() {
+            if let Some(material) = item.bounds_craft() {
                 let others: Vec<&str> = self
                     .items
                     .iter()
                     .filter(|(other, def)| {
-                        other.as_str() != id.as_str() && def.bounds_material() == Some(material)
+                        other.as_str() != id.as_str() && def.bounds_craft() == Some(material)
                     })
                     .map(|(other, _)| other.as_str())
                     .collect();
@@ -4480,7 +4482,7 @@ impl EquipmentConfig {
             for item in &kit.uses {
                 if self
                     .item(item)
-                    .and_then(ItemDefinition::bounds_material)
+                    .and_then(ItemDefinition::bounds_craft)
                     .is_some()
                 {
                     return Err(EquipmentConfigError::InvalidRoster {
@@ -4559,10 +4561,11 @@ impl EquipmentConfig {
         Ok(())
     }
 
-    /// **Every `bounds_material` reconciled against the materials table** — the cross-config half,
+    /// **Every `bounds_craft` reconciled against the materials table** — the cross-config half,
     /// run at the composition seam in `build_headless_app` where both configs are in scope. Same
-    /// `UnknownItem` debt the two food webs' yield edges pay: a tool bounding `hyde` would parse,
-    /// validate, and then be the tool for nothing.
+    /// `UnknownItem` debt the two food webs' yield edges pay: a tool bounding `tannin` would parse,
+    /// validate, and then be the tool for nothing. **The craft must also have a hand-workable
+    /// material**, so it is learnable bare-handed before the bench exists (the gate cannot deadlock).
     pub fn validate_against_materials(
         &self,
         materials: &crate::materials_config::MaterialsConfig,
@@ -4588,14 +4591,23 @@ impl EquipmentConfig {
                     });
                 }
             }
-            let Some(material) = item.bounds_material() else {
+            let Some(craft) = item.bounds_craft() else {
                 continue;
             };
-            if materials.material(material).is_none() {
+            if !crafts.contains(&craft) {
                 return Err(EquipmentConfigError::InvalidRoster {
                     reason: format!(
-                        "item '{id}' bounds '{material}', which is not a material - it would be the \
-                         bench tool for nothing"
+                        "item '{id}' bounds the craft '{craft}', which no material declares - it \
+                         would be the bench tool for nothing"
+                    ),
+                });
+            }
+            if !materials.craft_has_hand_working_material(craft) {
+                return Err(EquipmentConfigError::InvalidRoster {
+                    reason: format!(
+                        "item '{id}' bounds the craft '{craft}', none of whose materials can be \
+                         worked by hand - the craft could not be learned before the bench exists, \
+                         so its knowledge gate would deadlock"
                     ),
                 });
             }
