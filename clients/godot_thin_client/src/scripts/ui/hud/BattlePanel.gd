@@ -222,7 +222,7 @@ func render(payload: Dictionary) -> void:
 			block.add_child(_build_row(group, live))
 			block.add_child(_build_detail_row(group, live))
 			rows.add_child(block)
-		if _camp_mine and not _onlooker and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
+		if _camp_mine and not _onlooker and not _field and not _has_drawn_group(groups, HudBattleVocab.GROUP_MILITIA):
 			rows.add_child(_build_stayed_home_row())
 		body.add_child(rows)
 	# The link is NOT a live row: it is in the panel from the first frame, settled or not, so the size never changes.
@@ -733,9 +733,12 @@ func _build_oob_link(unit_id: int) -> Control:
 	link.pressed.connect(func() -> void: order_of_battle_requested.emit(unit_id))
 	return link
 
-func _has_group(groups: Array, kind: String) -> bool:
+## True when a group of this kind gets a row. A militia group the sim sends with nobody in it draws none, so it must
+## not hide the stayed-home row that stands in for it.
+func _has_drawn_group(groups: Array, kind: String) -> bool:
 	for group in groups:
-		if String((group as Dictionary).get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind:
+		var entry: Dictionary = group
+		if String(entry.get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind and _draws_row(entry):
 			return true
 	return false
 

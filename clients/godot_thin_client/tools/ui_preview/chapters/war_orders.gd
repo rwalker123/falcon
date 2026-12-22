@@ -292,6 +292,19 @@ func _battle_panel_defending() -> void:
 	var line := String(MAIN_SCRIPT.format_battle_order(_sent_battle[0]).get("line", "")) if _sent_battle.size() == 1 else ""
 	h._assert_hud("war: my army's order still sends the camp form (got %s)" % line,
 		line == "battle_order 0 %d army regroup" % camp)
+	# The sim always sends a militia group in a camp battle; with nobody in it the group draws no row and the
+	# stayed-home row stands in for it.
+	var no_militia := BattleFx.unit_attacked(camp)
+	for group_variant in no_militia[HudBattleVocab.BATTLE_GROUPS_KEY]:
+		var group: Dictionary = group_variant
+		if String(group[HudBattleVocab.GROUP_KIND_KEY]) == HudBattleVocab.GROUP_MILITIA:
+			group[HudBattleVocab.GROUP_START_KEY] = 0.0
+	h._hud.update_battles([no_militia])
+	await h._settle()
+	panel = battles.battle_panel()
+	h._assert_hud("war: a camp battle whose militia group started with nobody shows the stayed-home row, not a militia row",
+		panel != null and panel.find_child("Row_militia_home", true, false) != null
+		and panel.find_child("Row_militia", true, false) == null)
 	battles.close_battle_panel()
 	h._hud.update_battles([])
 	await h._settle()
