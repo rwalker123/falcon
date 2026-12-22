@@ -9,7 +9,7 @@ BAND: Rushford at 13,11, Village.
   Idle workers: 13.
   Militia: 30.
   Food: 409.9 in store; income 30.9/turn, need 18.5/turn; net +12.4/turn; runway ∞ (not running down).
-  Shared with its supply network: -2.3/turn on a standing basis (feeding the other bands); the runway counts it.
+  Supply network: -2.3/turn sent to the other bands, not in the net above. With it, the store is not running down (runway ∞).
   Work: Stone at 13,12: crew 2 of 266.
   Work: Stone at 13,12: crew 5 of 239.
   Work: Foraging at 12,9: crew 9 of 15, brings in 6.7/turn.
@@ -22,7 +22,7 @@ BAND: Rushford at 13,11, Village.
   Work: Foraging at 12,13: crew 2 of 8, brings in 0.4/turn.
   Work: Hunting Wild Sheep: crew 4 of 8, brings in 0.7/turn.
   Work: Hunting Wild Boar: crew 6 of 12, brings in 2.1/turn.
-  Building Tended patch (Cultivate) at 12,10: 6% done.
+  Building Tended patch (Cultivate) at 12,10: 6% done, 3 builders.
   Herd near: Wild Sheep (67 animals, wild), 2 tiles away.
   Leader: council of elders, speaker Jessamy.
   Morale: 100%, rising.
@@ -36,7 +36,8 @@ BAND: Millstone at 18,12, Nomadic band.
   Idle workers: 3.
   Militia: 1.
   Food: 16.5 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway ∞ (not running down).
-  Shared with its supply network: +1.1/turn on a standing basis (fed by the other bands); the runway counts it.
+  Supply network: +1.1/turn from the other bands, not in the net above. With it, the store is not running down (runway ∞).
+  Food work: none (no one is foraging or hunting).
   Herd near: Wild Aurochs (9 animals, wild), 2 tiles away.
   Herd near: Wild Fowl (940 animals, wild), 2 tiles away.
   Herd near: Wild Fowl (914 animals, wild), 2 tiles away.
@@ -50,6 +51,7 @@ BAND: Duskmere at 10,15, Nomadic band.
   Idle workers: 3.
   Militia: 1.
   Food: 15.6 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway 19 turns.
+  Food work: none (no one is foraging or hunting).
   Leader: none yet; leadership practice 3.0 of 10.0.
   Morale: 100%, rising.
   Needs you:
@@ -60,7 +62,8 @@ BAND: Foxhollow at 16,14, Nomadic band, on the move.
   Idle workers: 3.
   Militia: 1.
   Food: 17.2 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway ∞ (not running down).
-  Shared with its supply network: +1.1/turn on a standing basis (fed by the other bands); the runway counts it.
+  Supply network: +1.1/turn from the other bands, not in the net above. With it, the store is not running down (runway ∞).
+  Food work: none (no one is foraging or hunting).
   Herd near: Rabbit Warren (840 animals, wild), 1 tile away.
   Leader: none yet; leadership practice 3.0 of 10.0.
   Morale: 100%, rising.

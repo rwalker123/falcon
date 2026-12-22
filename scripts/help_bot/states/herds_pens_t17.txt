@@ -20,10 +20,10 @@ BAND: Rushford at 11,12, Village, on the move.
   Work: Foraging at 12,14: crew 1 of 56, brings in 0.0/turn.
   Work: Stone at 13,12: crew 0 of 269.
   Work: Stone at 12,12: crew 0 of 159.
-  Building Tended patch (Cultivate) at 9,11: 50% done, 7 turns left.
-  Building Tended patch (Cultivate) at 12,13: 96% done, 1 turn left.
-  Building Tended patch (Cultivate) at 12,14: 54% done, 6 turns left.
-  Building Tended patch (Cultivate) at 10,15: 63% done, 5 turns left.
+  Building Tended patch (Cultivate) at 9,11: 50% done, 7 turns left, 3 builders.
+  Building Tended patch (Cultivate) at 12,13: 96% done, 1 turn left, 3 builders.
+  Building Tended patch (Cultivate) at 12,14: 54% done, 6 turns left, 3 builders.
+  Building Tended patch (Cultivate) at 10,15: 63% done, 5 turns left, 3 builders.
   Herd near: Wild Fowl (2347 animals, tamed), 1 tile away.
   Herd near: Wild Boar (83 animals, wild), 2 tiles away.
   Leader: council of elders, speaker Jessamy.
@@ -38,7 +38,7 @@ BAND: Millstone at 18,8, Nomadic band.
   Idle workers: 0.
   Militia: 1.
   Food: 14.6 in store; income 1.0/turn, need 0.9/turn; net +0.1/turn; runway 48 turns.
-  Shared with its supply network: -0.2/turn on a standing basis (feeding the other bands); the runway counts it.
+  Supply network: -0.2/turn sent to the other bands, not in the net above. With it, the runway is 48 turns.
   Work: Foraging at 18,8: crew 2 of 6, brings in 0.7/turn.
   Work: Hunting Wild Boar: crew 1 of 3, brings in 0.3/turn.
   Leader: none yet; leadership practice 3.0 of 10.0.
@@ -65,7 +65,7 @@ BAND: Foxhollow at 18,12, Nomadic band.
   Idle workers: 1.
   Militia: 1.
   Food: 13.0 in store; income 0.4/turn, need 0.9/turn; net -0.5/turn; runway 47 turns.
-  Shared with its supply network: +0.2/turn on a standing basis (fed by the other bands); the runway counts it.
+  Supply network: +0.2/turn from the other bands, not in the net above. With it, the runway is 47 turns.
   Work: Foraging at 18,14: crew 2 of 2, brings in 0.4/turn.
   Herd near: Wild Fowl (940 animals, wild), 2 tiles away.
   Leader: none yet; leadership practice 3.0 of 10.0.
@@ -78,6 +78,7 @@ BAND: Brookfell at 10,8, Nomadic band.
   Idle workers: 3.
   Militia: 1.
   Food: 7.9 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway 9 turns.
+  Food work: none (no one is foraging or hunting).
   Herd near: Wild Boar (83 animals, wild), 2 tiles away.
   Predator packs in sight: 2.
   Leader: none yet; leadership practice 3.0 of 10.0.

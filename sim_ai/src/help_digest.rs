@@ -95,6 +95,15 @@ fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// A Building line's crew: ", 3 builders" / ", 1 builder", or ", no builders this turn".
+fn builders_words(staffed: usize) -> String {
+    if staffed == 0 {
+        ", no builders this turn".to_owned()
+    } else {
+        format!(", {}", counted(staffed, "builder", "builders"))
+    }
+}
+
 /// The band's name as the player sees it: the published name, else the client's `Band #<id>`.
 fn band_name(band: &PopulationCohortState) -> String {
     if band.name.is_empty() {
@@ -404,16 +413,22 @@ fn band_lines(
     ));
     // The runway walks this standing pooling term (`pooling_steady_net`), which is not in the net
     // above: the client's FOOD OUTLOOK reads it, so a band fed or drained by its supply network
-    // reads a runway its own net does not explain.
+    // reads a runway its own net does not explain. The line states that term and what the runway
+    // is with it, so a negative net beside an unlimited runway is not read as a contradiction.
     if tidy(band.pooling_steady_net) != 0.0 {
+        let runway_clause = if band.turns_of_food >= NOT_FOOD_LIMITED_TURNS {
+            "the store is not running down (runway ∞)".to_owned()
+        } else {
+            format!("the runway is {}", runway_words(band.turns_of_food))
+        };
+        let flow = if band.pooling_steady_net > 0.0 {
+            "from the other bands"
+        } else {
+            "sent to the other bands"
+        };
         lines.push(format!(
-            "  Shared with its supply network: {}/turn on a standing basis ({}); the runway counts it.",
+            "  Supply network: {}/turn {flow}, not in the net above. With it, {runway_clause}.",
             signed1(tidy(band.pooling_steady_net)),
-            if band.pooling_steady_net > 0.0 {
-                "fed by the other bands"
-            } else {
-                "feeding the other bands"
-            }
         ));
     }
     if band.food_shortfall > 0.0 {
@@ -435,6 +450,13 @@ fn band_lines(
     for job in &band.labor_assignments {
         lines.push(work_line(view, band, job));
     }
+    if !band
+        .labor_assignments
+        .iter()
+        .any(|job| matches!(job.kind.as_str(), ROLE_FORAGE | ROLE_HUNT))
+    {
+        lines.push("  Food work: none (no one is foraging or hunting).".to_owned());
+    }
     for improvement in band
         .band_improvements
         .iter()
@@ -451,9 +473,7 @@ fn band_lines(
                 counted(improvement.build_turns_remaining as usize, "turn", "turns")
             ));
         }
-        if improvement.builders_staffed > 0 {
-            line.push_str(&format!(", {} builders", improvement.builders_staffed));
-        }
+        line.push_str(&builders_words(improvement.builders_staffed as usize));
         if !improvement.build_blocked_reason.is_empty() {
             line.push_str(&format!(" -- stuck: {}", improvement.build_blocked_reason));
         }
@@ -478,6 +498,7 @@ fn band_lines(
                 counted(patch.build_turns_remaining as usize, "turn", "turns")
             ));
         }
+        line.push_str(&builders_words(patch.builders_staffed as usize));
         if !patch.build_blocked_reason.is_empty() {
             line.push_str(&format!(" -- stuck: {}", patch.build_blocked_reason));
         }
@@ -985,5 +1006,71 @@ mod tests {
             ..Default::default()
         };
         assert!(needs_you(&calm, None).is_empty());
+    }
+
+    fn band_report(band: PopulationCohortState, snapshot: sim_runtime::WorldSnapshot) -> String {
+        let mut view = SeatView {
+            snapshot,
+            last_acted_tick: None,
+        };
+        view.snapshot
+            .populations
+            .push(PopulationCohortState { faction: 1, ..band });
+        report(&view, 1, &BTreeMap::new()).0
+    }
+
+    #[test]
+    fn supply_network_line_states_its_effect_on_the_runway() {
+        let fed = band_report(
+            PopulationCohortState {
+                pooling_steady_net: 1.14,
+                turns_of_food: NOT_FOOD_LIMITED_TURNS,
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(
+            fed.contains("  Supply network: +1.1/turn from the other bands, not in the net above. With it, the store is not running down (runway ∞)."),
+            "{fed}"
+        );
+        let draining = band_report(
+            PopulationCohortState {
+                pooling_steady_net: -2.3,
+                turns_of_food: 4.0,
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(
+            draining.contains("  Supply network: -2.3/turn sent to the other bands, not in the net above. With it, the runway is 4 turns."),
+            "{draining}"
+        );
+    }
+
+    #[test]
+    fn a_band_with_no_food_work_says_so() {
+        let idle = band_report(Default::default(), Default::default());
+        assert!(
+            idle.contains("  Food work: none (no one is foraging or hunting)."),
+            "{idle}"
+        );
+        let foraging = band_report(
+            PopulationCohortState {
+                labor_assignments: vec![LaborAssignmentState {
+                    kind: ROLE_FORAGE.to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(!foraging.contains("Food work: none"), "{foraging}");
+    }
+
+    #[test]
+    fn builders_words_state_the_crew_including_none() {
+        assert_eq!(builders_words(0), ", no builders this turn");
+        assert_eq!(builders_words(1), ", 1 builder");
+        assert_eq!(builders_words(3), ", 3 builders");
     }
 }
