@@ -1915,6 +1915,16 @@ worse), hunger deaths 3.4 → 2.5. On the 20-seed paired sweep (seeds 1–20) ag
 alive 41.65 → 41.45 (8 better, 9 worse), working 22.05 → 21.55, food stock 26.9 → 31.7 (10 better,
 7 worse), hunger deaths 2.60 → 4.70 (3 better, 7 worse).
 
+**One carry model and the opening goods allowance (#1074) moved it again.** Every material now
+weighs its `materials.json` weight and the opening grant is `carry.opening_goods_per_worker`, so
+the grant pre-fill puts about 4–5 more fibre and 2–3 more hide in the opening outfit. That moves
+when the bench starts and who hunts, and each seed then takes its own path. On the eight bench
+seeds food went 5 better / 3 worse (22, 20, 37 lower). On the 60-seed paired sweep (seeds 1–60)
+against the build before: food stock 45.6 → 50.2 (41 better, 19 worse; mean +4.6, 95% about
++0.9 to +8.4), working 22.9 → 23.2 (25 better, 24 worse), hunger deaths 2 → 1 in total. Taking
+only the demanded materials instead (no pre-fill) was measured and is worse on all eight seeds:
+the bench then never starts the basket order the forage crews rely on.
+
 ⛔ **The start kinds above are what the seeds read NOW, not what they were chosen for.** The
 eight were picked to span `stay` / `split_local` / `split_far` / `short`; the sim changes since
 (the work party, site crews, spoilage) moved the tick-2 ground reading, and the set now covers
