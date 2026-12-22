@@ -490,6 +490,7 @@ fn skippable_head_holding(app: &mut App, band: Entity, set_aside: f32) {
                     }],
                 }],
                 at_tool: false,
+                quality_ceiling: 0.0,
             },
         });
     }

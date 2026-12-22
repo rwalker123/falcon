@@ -1326,7 +1326,7 @@ const BQ_WORK_PER_TURN := 0.5
 
 func _bq_source(_position: int, builders: float = 2.0) -> Dictionary:
 	return {"kind": HudCraftingVocab.SOURCE_KIND_BUILD, "job": "hunt", "target_x": 12,
-		"target_y": 7, "fauna_id": "wild_boar", "material": "", "missing_units": 2.0,
+		"target_y": 7, "fauna_id": "", "material": "", "missing_units": 2.0,
 		"workers_without": builders, "work_per_turn": BQ_WORK_PER_TURN}
 
 ## A take-row suggestion first, then a Crook whose only shortage is a queued build, then a Sled that
@@ -1648,6 +1648,7 @@ const KIT_REASON := "Reed, no loom → fair"
 ## The bench tool's own second line, untouched by any of this — `materials[].tool_item_id` names the
 ## loom as fibre's tool, so the row states the material it stretches.
 const TOOL_ROLE_LINE := "Bench tool — fibre"
+const TOOL_ROLE_LINE_LINE := "Bench tool — fibre and cordage"
 
 ## **A MATERIAL-ONLY ROW STATES A SPEND ORDER; THE EQUIPMENT ROW BESIDE IT STILL STATES A GRADE.**
 ## Reported from play against the shipped `hurdles` row, which said `Hide, no tanning frame → poor`
@@ -2735,11 +2736,12 @@ const TOOL_HAND_CEILING := 0.60
 const TANNING_FRAME_ID := "tanning_frame"
 const BENCH_TOOL_TURNS_SAVED := 36.0
 const BENCH_TOOL_BUILD_TURNS := 24.0
-const TOOL_LINE_LOOM := "Fibre crafts 4× faster · 15% less fibre · up to excellent"
-const TOOL_LINE_FRAME := "Hide crafts 4× faster · 20% less hide · up to excellent"
-const TOOL_LINE_AWL := "Bone crafts 3.2× faster · 30% less bone · up to excellent"
-const TOOL_TIP_LOOM := "With a loom, fibre work goes 4× as fast as by hand, uses 15% less fibre, and can reach excellent quality (bare hands top out at good)."
-const BENCH_REASON := "Saves about 36 bench turns on hide work (takes 24 to make)"
+const TOOL_LINE_LOOM := "Weaving crafts 4× faster · 15% less fibre and cordage · up to excellent"
+const TOOL_LINE_FRAME := "Tanning crafts 4× faster · 20% less hide · up to excellent"
+const TOOL_LINE_AWL := "Bone-working crafts 3.2× faster · 30% less bone · up to excellent"
+const TOOL_TIP_LOOM := "With a loom, weaving work goes 4× as fast as by hand, uses 15% less fibre and cordage, and can reach excellent quality (bare hands top out at good)."
+const TOOL_LINE_CARPENTER := "Woodworking crafts 4× faster · 15% less wood and timber · up to excellent"
+const BENCH_REASON := "Saves about 36 bench turns on tanning (takes 24 to make)"
 
 func _tool_item(speed: float, ceiling: float, efficiency: float) -> Dictionary:
 	return {"tiers": [{"id": "plain", "effects": [
@@ -2752,6 +2754,7 @@ func _bench_tool_equipment_config() -> String:
 		"loom": _tool_item(2.0, 0.95, 0.85),
 		TANNING_FRAME_ID: _tool_item(2.0, 0.90, 0.80),
 		"bone_awl": _tool_item(1.6, 0.85, 0.70),
+		"carpenters_bench": _tool_item(2.0, 0.95, 0.85),
 	}})
 
 ## The reference materials with the bare-hand half published and the tanning frame bounding hide.
@@ -2759,11 +2762,20 @@ func _bench_tool_materials() -> Array:
 	var materials := _materials()
 	for material in materials:
 		var m: Dictionary = material
-		if ["fibre", "hide", "bone"].has(String(m["id"])):
+		if ["fibre", "hide", "bone", "cordage", "wood", "timber"].has(String(m["id"])):
 			m["hand_working_rate"] = TOOL_HAND_RATE
 			m["hand_working_quality_ceiling"] = TOOL_HAND_CEILING
 		if String(m["id"]) == "hide":
 			m["tool_item_id"] = TANNING_FRAME_ID
+		# A tool bounds a CRAFT LINE: the loom serves fibre AND cordage, the carpenter's bench wood AND timber.
+		if String(m["id"]) == "cordage":
+			m["tool_item_id"] = "loom"
+		if String(m["id"]) == "wood":
+			m["craft"] = "woodworking"
+			m["tool_item_id"] = "carpenters_bench"
+	materials.append({"id": "timber", "craft": "woodworking", "axes": ["hard", "pliant"],
+		"hand_workable": true, "tool_item_id": "carpenters_bench", "hand_working_rate": TOOL_HAND_RATE,
+		"hand_working_quality_ceiling": TOOL_HAND_CEILING})
 	return materials
 
 func _bench_tool_band() -> Dictionary:
@@ -2771,11 +2783,13 @@ func _bench_tool_band() -> Dictionary:
 	var offers: Array = band["craft_offers"]
 	offers.append(_offer(TANNING_FRAME_ID, "Tanning frame", HudCraftingVocab.GROUP_TOOL, TANNING_FRAME_ID,
 		true, "Unlocks excellent hide work", HudCraftingVocab.SEVERITY_GOOD))
+	offers.append(_offer("carpenters_bench", "Carpenter's bench", HudCraftingVocab.GROUP_TOOL,
+		"carpenters_bench", true, "Unlocks good band woodworking", HudCraftingVocab.SEVERITY_GOOD))
 	var batches: Array = band["equipment_batches"]
 	batches.append(_batch_row(TANNING_FRAME_ID, "", "", 0, 0.0, "Never made",
 		HudCraftingVocab.LIFE_SEVERITY_WARN))
 	var suggestion := _suggestion(TANNING_FRAME_ID, 1, 0.0, 0.0, [
-		_source(HudCraftingVocab.SOURCE_KIND_BENCH, "", 0, 0, "", "hide", 0.0, 0.0, 0.0)])
+		_source(HudCraftingVocab.SOURCE_KIND_BENCH, "", 0, 0, "", "tanning", 0.0, 0.0, 0.0)])
 	suggestion["bench_turns_saved"] = BENCH_TOOL_TURNS_SAVED
 	suggestion["bench_build_turns"] = BENCH_TOOL_BUILD_TURNS
 	band["craft_suggestions"] = [suggestion]
@@ -2789,8 +2803,12 @@ func _bench_tool_state() -> void:
 	var recipes := _recipes()
 	recipes.append(_tool_recipe(TANNING_FRAME_ID, "Tanning frame", "tanning",
 		[["fibre", 3.0, ""], ["wood", 2.0, ""]]))
-	h._hud.update_crafting_catalogues(_bench_tool_materials(), _characteristic_bands(), recipes,
-		_craft_knowledge())
+	recipes.append(_tool_recipe("carpenters_bench", "Carpenter's bench", "woodworking",
+		[["wood", 6.0, ""]]))
+	var knowledge := _craft_knowledge()
+	knowledge.append({"faction": 0, "craft_id": "woodworking", "display_name": "Woodworking",
+		"known": false, "progress": TANNING_PROGRESS, "completion_threshold": CRAFT_THRESHOLD})
+	h._hud.update_crafting_catalogues(_bench_tool_materials(), _characteristic_bands(), recipes, knowledge)
 	h._hud.update_equipment_config(_bench_tool_equipment_config())
 	var band := _bench_tool_band()
 	h._hud.update_band_alerts([band])
@@ -2805,6 +2823,8 @@ func _bench_tool_state() -> void:
 		texts.has(TOOL_LINE_LOOM))
 	h._assert_hud("crafting/bench tool - the tanning frame row states its three benefits",
 		texts.has(TOOL_LINE_FRAME))
+	h._assert_hud("crafting/bench tool - the carpenter's bench names the craft and both its materials",
+		texts.has(TOOL_LINE_CARPENTER))
 	h._assert_hud("crafting/bench tool - the awl row reads 3.2x and 30%", texts.has(TOOL_LINE_AWL))
 	h._assert_hud("crafting/bench tool - the hover compares to bare hands",
 		_tooltips_contain(panel, TOOL_TIP_LOOM))
@@ -2818,7 +2838,7 @@ func _bench_tool_state() -> void:
 	await h._settle()
 	panel = h._hud.crafting_panel().panel()
 	h._assert_hud("crafting/bench tool - without the config the loom row only names its material",
-		panel != null and _label_texts(panel).has(TOOL_ROLE_LINE)
+		panel != null and _label_texts(panel).has(TOOL_ROLE_LINE_LINE)
 			and not _label_texts(panel).has(TOOL_LINE_LOOM))
 
 	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
@@ -3125,6 +3145,8 @@ func _recipe_states() -> void:
 	await _assert_one_row_per_material_made()
 	await _material_suggestion_state()
 	await _bench_tool_state()
+	await _made_materials_state()
+	await _pen_build_suggestion_state()
 	h._hud.close_crafting_panel()
 	await h._settle()
 
@@ -3413,17 +3435,114 @@ func _material_suggestion_state() -> void:
 	h._hud.update_band_alerts([_crafting_band()])
 
 ## A material recipe: its output is `material_id`, which is what the ledger keys its row by.
-func _stock_recipe(id: String, label: String, inputs: Array) -> Dictionary:
+func _stock_recipe(id: String, label: String, inputs: Array, material_id: String = HURDLES_MATERIAL,
+		display_name: String = HURDLES_NAME) -> Dictionary:
 	var rows: Array = []
 	for input in inputs:
 		rows.append({"material_id": String(input[0]), "amount": float(input[1]),
 			"reads_axis": String(input[2])})
 	return {
-		"id": id, "display_name": HURDLES_NAME, "craft": "shaping",
+		"id": id, "display_name": display_name, "craft": "shaping",
 		"group": HudCraftingVocab.GROUP_STOCK, "work": 3.0, "requires_knowledge": [],
 		"inputs": rows, "label": label,
-		"outputs": [{"equipment_id": "", "material_id": HURDLES_MATERIAL, "amount": 1.0}],
+		"outputs": [{"equipment_id": "", "material_id": material_id, "amount": 1.0}],
 	}
+
+## **THE PRODUCTION LADDER'S P1 MATERIALS** (`docs/plan_production_ladder.md` §3) - leather, cordage and
+## timber are made materials, and `hurdles` now has two recipes labelled `Hide` and `Wattle`. All four
+## are stock rows drawn by the one stock path, and the carpenter's bench is a bench tool among the rest.
+func _made_materials_state() -> void:
+	var recipes := _recipes()
+	recipes.append(_stock_recipe("leather", "", [["hide", 2.0, ""]], "leather", "Leather"))
+	recipes.append(_stock_recipe("timber", "", [["wood", 3.0, ""]], "timber", "Timber"))
+	recipes.append(_stock_recipe(HURDLES_WOOD_RECIPE, "Hide", [["wood", 4.0, ""], ["hide", 0.5, ""]]))
+	recipes.append(_stock_recipe("hurdles_wattle", "Wattle", [["wood", 4.0, ""], ["fibre", 2.0, ""]]))
+	recipes.append(_tool_recipe("carpenters_bench", "Carpenter's bench", "woodworking",
+		[["wood", 6.0, ""]]))
+	var knowledge := _craft_knowledge()
+	knowledge.append({"faction": 0, "craft_id": "woodworking", "display_name": "Woodworking",
+		"known": false, "progress": TANNING_PROGRESS, "completion_threshold": CRAFT_THRESHOLD})
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), recipes, knowledge)
+	var band := _crafting_band()
+	var offers: Array = band["craft_offers"]
+	offers.append(_offer("leather", "Leather", HudCraftingVocab.GROUP_STOCK, "", true, "Hide",
+		HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"output_material_id": "leather"}))
+	offers.append(_offer("timber", "Timber", HudCraftingVocab.GROUP_STOCK, "", true, "Wood",
+		HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"output_material_id": "timber"}))
+	offers.append(_offer(HURDLES_WOOD_RECIPE, HURDLES_NAME, HudCraftingVocab.GROUP_STOCK, "", true,
+		"Hide", HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"recipe_label": "Hide"}))
+	offers.append(_offer("hurdles_wattle", HURDLES_NAME, HudCraftingVocab.GROUP_STOCK, "", true,
+		"Wattle", HudCraftingVocab.SEVERITY_NEUTRAL, [], false,
+		{"recipe_label": "Wattle", "suggested": false}))
+	offers.append(_offer("carpenters_bench", "Carpenter's bench", HudCraftingVocab.GROUP_TOOL,
+		"carpenters_bench", true, "Unlocks good band woodworking", HudCraftingVocab.SEVERITY_GOOD))
+	var suggestion := _suggestion("carpenters_bench", 1, 0.0, 0.0, [
+		_source(HudCraftingVocab.SOURCE_KIND_BENCH, "", 0, 0, "", "bone_working", 0.0, 0.0, 0.0)])
+	suggestion["bench_turns_saved"] = BENCH_TOOL_TURNS_SAVED
+	suggestion["bench_build_turns"] = BENCH_TOOL_BUILD_TURNS
+	band["craft_suggestions"] = [suggestion]
+	h._hud.update_band_alerts([band])
+	h._hud.open_crafting_panel(band)
+	await h._settle()
+	var panel: CraftingPanel = h._hud.crafting_panel().panel()
+	if panel == null:
+		h._assert_hud("crafting/made materials - the panel opens", false)
+		return
+	var texts: Array = _label_texts(panel)
+	for name in ["Leather", "Timber", "Hurdles", "Carpenter's bench"]:
+		h._assert_hud("crafting/made materials - a `%s` row is drawn" % name, texts.has(name))
+	h._assert_hud("crafting/made materials - the bench reason names the craft, never the raw id",
+		texts.has("Saves about 36 bench turns on bone-working (takes 24 to make)")
+			and not " | ".join(texts).contains("bone_working"))
+	await h._save("crafting_made_materials")
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
+	h._hud.update_band_alerts([_crafting_band()])
+
+## **A PEN'S BUILD SUGGESTION IS NAMED BY ITS HERD, NEVER BY (0, 0).** The sim publishes a herd build
+## source with a `fauna_id` and no tile, so the subject reads `the sheep pen`; a herd the client cannot
+## name reads `the pen`.
+const PEN_HERD_ID := "herd_11"
+const PEN_MISSING := 6.0
+const PEN_LINE := "6 more Hurdles, for the sheep pen"
+const PEN_LINE_UNNAMED := "6 more Hurdles, for the pen"
+
+func _pen_build_suggestion_state() -> void:
+	var recipes := _recipes()
+	recipes.append(_stock_recipe(HURDLES_WOOD_RECIPE, HURDLES_WOOD_LABEL, [["wood", 4.0, ""],
+		["hide", 0.5, ""]]))
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), recipes, _craft_knowledge())
+	var band := _crafting_band()
+	var offers: Array = band["craft_offers"]
+	offers.append(_offer(HURDLES_WOOD_RECIPE, HURDLES_NAME, HudCraftingVocab.GROUP_STOCK, "", true,
+		"Hide", HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"output_material_id": HURDLES_MATERIAL}))
+	var herd_source := _source(HudCraftingVocab.SOURCE_KIND_BUILD, "hunt", 0, 0, PEN_HERD_ID, "",
+		PEN_MISSING, 0.0, 0.0)
+	band["craft_suggestions"] = [_suggestion(HURDLES_MATERIAL, HURDLES_COUNT, 0.0, 0.0, [herd_source])]
+	h._hud.update_band_alerts([band])
+	h._hud.open_crafting_panel(band)
+	await h._settle()
+	var controller = h._hud.crafting_panel()
+	var panel: CraftingPanel = controller.panel()
+	if panel == null:
+		h._assert_hud("crafting/pen build - the panel opens", false)
+		return
+	panel.herd_label_for_id = func(id: String) -> String: return "Sheep" if id == PEN_HERD_ID else id
+	controller.render()
+	await h._settle()
+	var row := _auto_meta_value_node(controller.panel(), HudCraftingVocab.SUGGESTION_META, HURDLES_MATERIAL)
+	var said := " | ".join(_label_texts(row)) if row != null else ""
+	h._assert_hud("crafting/pen build - a herd build is named by its species, never (0, 0) (%s)" % said,
+		said.contains(PEN_LINE) and not said.contains("(0, 0)"))
+	await h._save("crafting_pen_build_suggestion")
+	controller.panel().herd_label_for_id = func(id: String) -> String: return id
+	controller.render()
+	await h._settle()
+	row = _auto_meta_value_node(controller.panel(), HudCraftingVocab.SUGGESTION_META, HURDLES_MATERIAL)
+	said = " | ".join(_label_texts(row)) if row != null else ""
+	h._assert_hud("crafting/pen build - an unnameable herd reads `the pen` (%s)" % said,
+		said.contains(PEN_LINE_UNNAMED))
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
+	h._hud.update_band_alerts([_crafting_band()])
 
 ## Every ledger row whose Item cell carries `item_name` — the rows, not the first match, since the
 ## claim is how MANY there are. A row is an `HBoxContainer` whose own direct children include the

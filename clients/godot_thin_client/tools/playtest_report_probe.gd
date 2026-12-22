@@ -48,6 +48,8 @@ class StubMap extends Node:
 	func report_describe_hex(hex: Vector2i, _labor) -> Dictionary:
 		return {"terrain": "Stub %d,%d" % [hex.x, hex.y]}
 
+const STAMP_GAP_SECONDS := 1.1
+
 func _ready() -> void:
 	# A content scale of 2 makes viewport units differ from window pixels, so a synthesized click only
 	# lands if the runner converts through the viewport's final transform like a real OS event.
@@ -157,6 +159,7 @@ func _ready() -> void:
 		for entry in ui:
 			chains.append(entry["chain"])
 	_expect(_any_ends_with(chains, "ProbeRoot > ProbeButton") and _any_ends_with(chains, "ProbeRoot > SecondButton"), "007-ui.json lists the buttons")
+	await _check_side_threads(report, panel)
 	_check_loop_shapes()
 	_finish()
 
@@ -234,6 +237,30 @@ func _arc(center: Vector2, radius: float, sweep: float) -> PackedVector2Array:
 		var angle := sweep * float(i) / float(LOOP_STEPS)
 		points.append(center + Vector2(cos(angle), sin(angle)) * radius)
 	return points
+
+## Side issue -> message: the folder has the `side` marker and 001-ray.md; New -> message: no marker.
+## Thread names are second-resolution stamps, so each new thread waits out the second.
+func _check_side_threads(report: PlaytestReport, panel: PlaytestChatPanel) -> void:
+	await get_tree().create_timer(STAMP_GAP_SECONDS).timeout
+	panel.side_requested.emit()
+	_expect(report._panel_title() == PlaytestReport.NEW_SIDE_TITLE, "pending side thread is titled as such")
+	panel.set_input_text("unrelated bug")
+	panel.submit()
+	var side_dir := report.thread_dir()
+	_expect(side_dir != "" and PlaytestThread.is_side(side_dir), "side thread has the side marker")
+	_expect(FileAccess.file_exists(side_dir.path_join(PlaytestThread.SIDE_MARKER)), "side file exists")
+	_expect(FileAccess.file_exists(side_dir.path_join("001-ray.md")), "side thread has 001-ray.md")
+	_expect(PlaytestThread.next_seq(side_dir) == 2 and PlaytestThread.messages(side_dir).size() == 1,
+		"the marker is not a message or sequence")
+	_expect(report._panel_title() == PlaytestReport.SIDE_TITLE_FORMAT % side_dir.get_file(), "side thread title")
+	await get_tree().create_timer(STAMP_GAP_SECONDS).timeout
+	panel.new_requested.emit()
+	_expect(report._panel_title() == PlaytestReport.NEW_THREAD_TITLE, "pending plain thread title")
+	panel.set_input_text("related")
+	panel.submit()
+	var plain_dir := report.thread_dir()
+	_expect(plain_dir != side_dir and not PlaytestThread.is_side(plain_dir), "New thread has no side marker")
+	_expect(FileAccess.file_exists(plain_dir.path_join("001-ray.md")), "plain thread has 001-ray.md")
 
 func _expect(ok: bool, what: String) -> void:
 	if not ok:

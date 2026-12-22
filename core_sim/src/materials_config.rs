@@ -227,6 +227,21 @@ impl MaterialsConfig {
         self.materials.get(id)
     }
 
+    /// **The craft of a material**, or `None` for an unknown or uncrafted one. The join from the
+    /// material a recipe works to the craft line whose bench serves it
+    /// ([`crate::equipment_config::EquipmentConfig::live_bench_tool`]).
+    pub fn craft_of(&self, id: &str) -> Option<&str> {
+        self.material(id).and_then(|def| def.craft.as_deref())
+    }
+
+    /// Whether some material of `craft` can be worked bare-handed — what lets the craft be learned
+    /// by hand before its bench exists.
+    pub fn craft_has_hand_working_material(&self, craft: &str) -> bool {
+        self.materials
+            .values()
+            .any(|def| def.craft.as_deref() == Some(craft) && def.hand_working.is_some())
+    }
+
     /// Every material, in id order — the stable iteration a catalogue rides.
     pub fn materials(&self) -> impl Iterator<Item = (&str, &MaterialDef)> {
         self.materials.iter().map(|(id, def)| (id.as_str(), def))
@@ -931,7 +946,10 @@ mod tests {
         let ids: Vec<&str> = config.materials().map(|(id, _)| id).collect();
         assert_eq!(
             ids,
-            vec![BONE, FIBRE, GRAPE, HIDE, HURDLES, STONE, TEA, TOBACCO, WOOD]
+            vec![
+                BONE, "cordage", FIBRE, GRAPE, HIDE, HURDLES, "leather", STONE, TEA, "timber",
+                TOBACCO, WOOD
+            ]
         );
         // Asserted against the shipped FILE rather than the parsed struct, because there is no
         // longer a field to read: `MaterialDef` is `deny_unknown_fields`, so a re-added key is a
@@ -951,11 +969,14 @@ mod tests {
              material is either produced or picked in the opening loadout; {stocked:?} declare one"
         );
         for (id, def) in config.materials() {
-            let crafted = [BONE, FIBRE, HIDE, STONE, WOOD].contains(&id);
+            let crafted = [
+                BONE, FIBRE, HIDE, STONE, WOOD, "leather", "cordage", "timber",
+            ]
+            .contains(&id);
             assert_eq!(
                 def.craft.is_some(),
                 crafted,
-                "{id}: only the three organics, wood and stone name a craft"
+                "{id}: only the organics, wood, stone and the three made materials name a craft"
             );
             assert_eq!(
                 def.is_hand_workable(),

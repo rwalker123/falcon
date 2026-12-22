@@ -581,7 +581,7 @@ fn stock_hurdles(app: &mut App, band: Entity, units: f32) {
                 .outputs
                 .iter()
                 .find(|output| output.material_id() == Some(PEN_MATERIAL))
-                .map(|output| output.characteristics.clone())
+                .map(|output| output.fixed_characteristics())
         })
         .expect("the shipped book makes the pen's material");
     let band_key = materials

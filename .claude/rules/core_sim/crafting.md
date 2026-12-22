@@ -167,7 +167,7 @@ nothing.
 **The materials table therefore loads FIRST of the three in `build_headless_app`.** The recipe book
 loads **last** of all, because it is the only config that names ids from *two* other tables:
 `RecipesConfig::validate_against(&materials, &equipment)` runs at that composition seam, and
-`EquipmentConfig::validate_against_materials(&materials)` runs beside it for `bounds_material`.
+`EquipmentConfig::validate_against_materials(&materials)` runs beside it for `bounds_craft`.
 
 ---
 
@@ -431,23 +431,25 @@ orders at once"). The staffing passes read it: an order takes crafters up to tha
 `requires_knowledge` is a **list** and is absent on every ordinary kit recipe. You can make a sled by
 hand on turn one; doing it is what teaches Tanning.
 
-**A bench tool is gated on the craft of the material it BOUNDS (works), and on nothing else.**
-`validate_against` requires a recipe whose output is a bench tool (an item with `bounds_material`)
-to carry `requires_knowledge` exactly `[craft(bounded material)]`: the tanning frame (bounds `hide`)
-requires `["tanning"]`, the loom (`fibre`) `["weaving"]`, the bone awl (`bone`) `["bone_working"]`,
-the billet (`stone`) `["knapping"]`. The crafts of the tool's *inputs* are not required, so the
+**A bench tool serves a CRAFT LINE, and is gated on that craft and on nothing else.** An item with
+`bounds_craft` is a bench tool and serves every material whose `craft` equals it (the tanning frame
+serves hide AND leather; one tool per craft, `validate_bench_tools`). `validate_against` requires its
+recipe to carry `requires_knowledge` exactly `[bounds_craft]`: the tanning frame requires
+`["tanning"]`, the loom `["weaving"]`, the bone awl `["bone_working"]`, the billet `["knapping"]`,
+the carpenter's bench `["woodworking"]`. The crafts of the tool's *inputs* are not required, so the
 player reads "Loom: Needs Weaving", the craft the loom serves. The list type stays for a
 non-tool recipe, which is validated as before (each entry must be the craft of one of its own input
 materials; none ships one).
 
 ```text
-tool bounds M  ⇒  M declares hand_working  ⇒  craft(M) is learnable by hand before the tool exists
+tool bounds craft C  ⇒  a material of C declares hand_working  ⇒  C is learnable by hand before the tool exists
 ```
 
 That is why the gate cannot deadlock, and it is enforced rather than assumed: `validate_against`
-rejects a tool whose bounded material declares no `hand_working` (`metal`, which a bare hand cannot
-work, could not carry a tool until that changes). Paired with the rule that a tool is never made from
-the material it bounds (also validated), a band works the material by hand, learns the craft by
+rejects a tool whose bounded craft has no hand-workable material
+(`MaterialsConfig::craft_has_hand_working_material`; `metal`, which a bare hand cannot work, could not
+carry a tool until that changes). Paired with the rule that a tool is never made from a material of the
+craft it bounds (also validated, through `MaterialsConfig::craft_of`), a band works the material by hand, learns the craft by
 making things from it, and then builds the tool. **Tools are earned, never a prerequisite**, and
 there is no opening move where everyone builds tools first.
 
@@ -462,9 +464,9 @@ validate_against_rejects_a_tool_bounding_a_material_with_no_hand_working}` and
 
 # The crafts are knowledge, on the ladder's own ledger
 
-`crafting.rs` holds four discovery ids beside the ladder's own —
-`TANNING_DISCOVERY_ID` (2008), `WEAVING_DISCOVERY_ID` (2009), `BONE_WORKING_DISCOVERY_ID` (2010) and
-`KNAPPING_DISCOVERY_ID` (**2017**) — registered in `start_profile_knowledge_tags.json` so they are
+`crafting.rs` holds five discovery ids beside the ladder's own —
+`TANNING_DISCOVERY_ID` (2008), `WEAVING_DISCOVERY_ID` (2009), `BONE_WORKING_DISCOVERY_ID` (2010),
+`KNAPPING_DISCOVERY_ID` (**2017**) and `WOODWORKING_DISCOVERY_ID` (**2028**, after the ladder's `writing` 2027) — registered in `start_profile_knowledge_tags.json` so they are
 *mappable*, and in `intensification::discovery_id_for` (which delegates to
 `crafting::craft_discovery_id` for anything it does not name itself) so the ladder's own validator
 can see them. **None ships known**, the same rule every ladder knowledge follows.
@@ -704,9 +706,9 @@ as a free loom on turn 1 would delete *"tools are earned, never a prerequisite"*
 
 The count slice made that the **universal** reading — an absent entry is NOT OWNED for every item
 (`equipment.md` → "The band carries BATCHES") — so `BandEquipment::owns` is gone and
-`EquipmentConfig::live_bench_tool(material, wear)` is now the material lookup joined to the one
+`EquipmentConfig::live_bench_tool(craft, wear)` is now the craft lookup joined to the one
 condition test, the way `KitChoice::item_live` joins the mask and condition for party gear. **The
-caller passes the MATERIAL, never an item id**, so a roster that renames the loom moves the bench
+caller passes the CRAFT (`MaterialsConfig::craft_of(material)`), never an item id**, so a roster that renames the loom moves the bench
 with it. `start_stocked` stocks only what a kit `uses`, and `validate` forbids a kit naming a tool,
 so *"tools are earned"* survives the flip by construction rather than by the old special case.
 
@@ -714,9 +716,9 @@ so *"tools are earned"* survives the flip by construction rather than by the old
 
 | File | Purpose |
 |---|---|
-| `src/data/materials.json` | **The materials table** (loader `materials_config.rs`, env override `MATERIALS_CONFIG_PATH`, validated inside `from_json_str` so every load path is covered). Two blocks. **`characteristic_bands`** — the shared rating vocabulary, `[{ name, from }]` ascending: `poor 0.0 · fair 0.30 · good 0.55 · excellent 0.80`. Retuning these re-partitions every batch on the map. **`materials`** — id → `{ craft, characteristics[], hand_working?, varieties?, weight }`. **`weight`** is required on every material — biomass-equivalent mass per unit, what one unit weighs on a porter's back — and is what a far deposit's work party divides the hunt's haul carry by (`work-party.md`); every shipped value is PROVISIONAL (`_comment_weight`: wood 2.4, stone 3.0, hurdles 10.1 derived from its 4 wood + 0.5 hide). Shipped: **`hide`** (tanning; `toughness`/`suppleness`), **`fibre`** (weaving; `fineness`/`strength`), **`bone`** (bone_working; `density`/`length`), **`stone`** (knapping; `hardness`/`workability`, `hand_working { 0.5, 0.60 }` — crafted since issue #736, see "A RECIPE NAMES THE TIER IT MAKES"), each `hand_working { rate 0.5, quality_ceiling 0.60 }` — plus the three **uncrafted** luxury crops **`tobacco`** / **`tea`** / **`grape`**, which name **no `craft`, no `hand_working` and no `varieties`** and carry the provisional axes `potency`/`keeping` (arc #527; see "A material with NO CRAFT is one nothing works"), and the two the material half of build-and-upkeep added (`docs/plan_standing_upkeep.md` §4.9 item 12): **`wood`** (weaving; `hardness`/`pliancy`, `hand_working { 0.5, 0.60 }`) and **`hurdles`** (**no `craft` and no `hand_working`**, axes `stoutness`/`span`), which is a woven fence panel a pen spends on its build pile and its upkeep rate. **Clay and metal still have no producer** until the minerals arc, and an unreachable material is dead content the catalogue publishes — but the roster holds **two** kinds of thing that are not that: the luxury crops are *uncrafted* (a producer, no bench) and `hurdles` are *crafted but never an input* (a bench, no recipe takes them). **`wood` and `stone` are ordinary crafted materials now** — the forestry and extraction branches produce them (`extraction.md`), a bench works both, and the opening loadout is a head start rather than the only way in. ⛔ **Nothing reads `hurdles`' axes**, which is deliberate: a quality axis on a fence panel invites *a better fence contains better*, the containment-scaling item 12 defers. **`hand_working` absent means the material cannot be worked bare-handed at all** (rate `0`, which is how metal will refuse itself with no branch), and the bare-handed ceiling belongs to the **material**, not to the absent tool. **`varieties` are parsed, validated, and none ships** — named presets over the material's own axes (`copper`, `bronze`), exercised by a test fixture for the same reason the bronze equipment tier is. **`validate` rejects**: an empty material table; a band list that is empty, does not open at `0.0`, does not strictly ascend, or carries a seam outside `0..=1`; a material stating a **blank** craft (omit the key to say nothing works it — an empty string would put an unnameable craft in `crafts_declared_by`) or no characteristics; a duplicate characteristic on one material; a non-finite or negative `hand_working.rate`; a `weight` that is not finite and positive; a `quality_ceiling` outside `0..=1`; a variety that omits an axis the material declares or names one it does not, or states a reading off the range. **No material declares a start stock and there is no key for one** — the block and its whole mechanism are deleted, so every material is produced or picked (see "NOTHING IS STOCKED AT SPAWN" below); `exact_axes_fault` survives as the recipe output's material arm. **The root is open (`_comment*` keys) and `MaterialDef` is CLOSED** — a mistyped `hand_workng` would silently make a material unworkable, while a stray key at the root can only be prose. |
+| `src/data/materials.json` | **The materials table** (loader `materials_config.rs`, env override `MATERIALS_CONFIG_PATH`, validated inside `from_json_str` so every load path is covered). Two blocks. **`characteristic_bands`** — the shared rating vocabulary, `[{ name, from }]` ascending: `poor 0.0 · fair 0.30 · good 0.55 · excellent 0.80`. Retuning these re-partitions every batch on the map. **`materials`** — id → `{ craft, characteristics[], hand_working?, varieties?, weight }`. **`weight`** is required on every material — biomass-equivalent mass per unit, what one unit weighs on a porter's back — and is what a far deposit's work party divides the hunt's haul carry by (`work-party.md`); every shipped value is PROVISIONAL (`_comment_weight`: wood 2.4, stone 3.0, hurdles 10.1 derived from its 4 wood + 0.5 hide). Shipped: **`hide`** (tanning; `toughness`/`suppleness`), **`fibre`** (weaving; `fineness`/`strength`), **`bone`** (bone_working; `density`/`length`), **`stone`** (knapping; `hardness`/`workability`, `hand_working { 0.5, 0.60 }` — crafted since issue #736, see "A RECIPE NAMES THE TIER IT MAKES"), each `hand_working { rate 0.5, quality_ceiling 0.60 }` — plus the three **uncrafted** luxury crops **`tobacco`** / **`tea`** / **`grape`**, which name **no `craft`, no `hand_working` and no `varieties`** and carry the provisional axes `potency`/`keeping` (arc #527; see "A material with NO CRAFT is one nothing works"), the three **made** materials **`leather`** (tanning; `toughness`/`suppleness`, weight 0.8), **`cordage`** (weaving; `fineness`/`strength`, 0.3) and **`timber`** (woodworking; `hardness`/`pliancy`, 2.0), each `hand_working { 0.5, 0.60 }` and with **no source** (only a recipe makes them), and the two the material half of build-and-upkeep added (`docs/plan_standing_upkeep.md` §4.9 item 12): **`wood`** (woodworking; `hardness`/`pliancy`, `hand_working { 0.5, 0.60 }`) and **`hurdles`** (**no `craft` and no `hand_working`**, axes `stoutness`/`span`), which is a woven fence panel a pen spends on its build pile and its upkeep rate. **Clay and metal still have no producer** until the minerals arc, and an unreachable material is dead content the catalogue publishes — but the roster holds **two** kinds of thing that are not that: the luxury crops are *uncrafted* (a producer, no bench) and `hurdles` are *crafted but never an input* (a bench, no recipe takes them). **`wood` and `stone` are ordinary crafted materials now** — the forestry and extraction branches produce them (`extraction.md`), a bench works both, and the opening loadout is a head start rather than the only way in. **`hurdles`' axes are read by the pen**, which counts a panel by `span` when building and by `stoutness` when mending (see "HURDLES' PAIR HAS A READER" below); they buy fewer panels, never a better-containing fence. **`hand_working` absent means the material cannot be worked bare-handed at all** (rate `0`, which is how metal will refuse itself with no branch), and the bare-handed ceiling belongs to the **material**, not to the absent tool. **`varieties` are parsed, validated, and none ships** — named presets over the material's own axes (`copper`, `bronze`), exercised by a test fixture for the same reason the bronze equipment tier is. **`validate` rejects**: an empty material table; a band list that is empty, does not open at `0.0`, does not strictly ascend, or carries a seam outside `0..=1`; a material stating a **blank** craft (omit the key to say nothing works it — an empty string would put an unnameable craft in `crafts_declared_by`) or no characteristics; a duplicate characteristic on one material; a non-finite or negative `hand_working.rate`; a `weight` that is not finite and positive; a `quality_ceiling` outside `0..=1`; a variety that omits an axis the material declares or names one it does not, or states a reading off the range. **No material declares a start stock and there is no key for one** — the block and its whole mechanism are deleted, so every material is produced or picked (see "NOTHING IS STOCKED AT SPAWN" below); `exact_axes_fault` survives as the recipe output's material arm. **The root is open (`_comment*` keys) and `MaterialDef` is CLOSED** — a mistyped `hand_workng` would silently make a material unworkable, while a stray key at the root can only be prose. |
 
-| `src/data/recipes.json` | **The recipe book** (loader `recipes_config.rs`, env override `RECIPES_CONFIG_PATH`, `validate` inside `from_json_str`, cross-config `validate_against(&materials, &equipment)` at the `build_headless_app` seam). Two blocks. **`crafting`** — `progress_per_worker_turn` (**2.0**). **`recipes`** — id → `{ label?, craft, work, crafters_per_item, requires_knowledge[]?, inputs[], outputs[], grades? }`, where `crafters_per_item` is the hands one item takes at once (1 or 2 on the shipped book; see "A recipe caps how many crafters work one item"), where `label` is the word that tells a recipe from its siblings (`Bone` / `Flint`, `Fibre` / `Withy`, `Hide` / `Framed`, `Bone` / `Wood`, `Bone` / `Stone` on the clubs) — **required** on a recipe whose output another recipe also makes and **rejected** on a sole one (see "AN ITEM OWNS ITS NAME"); the name itself is the item's (`equipment.json`). `grades` is keyed by `characteristic_bands` NAME and carries only `effects` (there is no `when`), an input is `{ material, amount, variety?, reads? }` and an output is exactly one of `{ equipment }` or `{ material, characteristics }`. Twenty-three ship: **twenty-two make EQUIPMENT and one makes a MATERIAL** — `hurdles` is the material (4 wood + 0.5 hide / work 3.5, reading hide's `suppleness`, so its bench is `tanning`; see "`hurdles` ARE A MATERIAL"). The **bone/hide/fibre kit** is (`sled` 2 hide + 2 fibre / work 8; `crook` 0.2 bone + 1 fibre / 5, the animal web's build tool, reading bone's `length`; `hoes` 0.2 bone + 1 fibre / 5, the plant web's build tool — the crook, the hoes and `hoes_flint` all grade `build_work` on the standard spread; `baskets` 2 fibre + 0.2 hide / 6; `traps` 3 fibre + 0.05 bone / 6; `spears` 0.1 bone + 1 fibre + 0.2 hide / 6; `clubs` 0.3 bone + 0.2 hide / 4; `wayfinding` 0.1 bone + 0.2 hide + 1 fibre / 4), the two **road tools** (`earthmoving` 1 wood + 1 stone / 8, reading wood's `hardness`; `stone_dressing` 1 wood + 1 stone / 8, reading wood's `pliancy`), and the four **bench tools** (`tanning_frame` 2 wood + 3 fibre + 0.1 bone / 12; `loom` 0.3 bone + 1 hide / 14; `bone_awl` 0.6 hide + 2 fibre / 10; `billet` 0.2 bone + 0.25 wood / 9 — an antler billet, stone's tool, and the one made of the material stone is supposed to be replacing). Issue #736 added **three KNAPPED rows** making the `flint` tier — `spears_flint` 0.1 stone + 0.5 wood + 1 fibre / 7 and `clubs_flint` 0.2 stone + 0.5 wood / 5 reading stone's `hardness`, `hoes_flint` 0.2 stone + 0.5 wood + 1 fibre / 6 reading its `workability` — and **five SUBSTITUTES** that make the same item at the same tier with the same grades off a different pile (`crook_wood` 0.5 wood + 1 fibre / 5; `traps_wood` 3 fibre + 0.25 wood / 6; `baskets_withy` 1 wood + 2 fibre / 6; `sled_framed` 1 hide + 1.5 wood + 2 fibre / 8; `wayfinding_wood` 0.25 wood + 0.2 hide + 1 fibre / 4). **Bone and hide amounts are sized to the object against what an animal yields, fibre against what a bare gatherer earns, and the bench runs at 2.0 because a spawn owns no kit** — see the file's `_comment_work_and_costs` for the measured income figures. **Bone is a byproduct you cannot scale and wood and stone are labour you can** (bone ~0.09/turn for the whole shipped band against ~0.4 stone and ~0.3 wood per *worker*-turn on a deposit), so nothing costs more than 0.3 bone while a knapped spear spends 0.1 stone and 0.5 wood without apology. **`validate` rejects**: a non-positive `progress_per_worker_turn`; an empty book; a non-positive `work` or `amount`; a `crafters_per_item` of 0; a recipe with no inputs or no outputs; the same material twice in one recipe's inputs; **more than one input carrying `reads`**; an output naming both or neither of `equipment`/`material`; an equipment output stating characteristics, or a material output stating none; a duplicate output; grades on a recipe that reads nothing or outputs only materials; a duplicate stat in one grade's effects; **a sibling recipe with no `label`, and a `label` on the only recipe making its output**. **`validate_against` additionally rejects**: an unknown material, item, variety or axis; a `craft` that is not the craft of the material the recipe reads; a non-tool `requires_knowledge` naming a craft no material declares or one that none of the recipe's own inputs is worked by; a tool recipe whose `requires_knowledge` is not exactly `[craft(bounded material)]`, whose bounded material declares no `hand_working`, or whose inputs include the material it bounds; **a fractional `amount` on an equipment output** (a batch's `count` cannot bank half a spear); **a grade key that is not a declared `characteristic_bands` name, and a lowest declared grade that is not the FIRST band**; **a grade effect that names a stat the recipe's OUTPUT TIER does not declare, drops that effect's mass bounds or changes its `branch`/`rung`, or — at the DERIVED anchor band — disagrees with that tier** (see "ONE QUALITY LADDER"); and, for the output tier itself, **a `tier` the output item does not declare, a `tier` on a material output, and an ABSENT `tier` on an item that declares more than one** (see "A RECIPE NAMES THE TIER IT MAKES"). |
+| `src/data/recipes.json` | **The recipe book** (loader `recipes_config.rs`, env override `RECIPES_CONFIG_PATH`, `validate` inside `from_json_str`, cross-config `validate_against(&materials, &equipment)` at the `build_headless_app` seam). Two blocks. **`crafting`** — `progress_per_worker_turn` (**2.0**). **`recipes`** — id → `{ label?, craft, work, crafters_per_item, requires_knowledge[]?, inputs[], outputs[], grades? }`, where `crafters_per_item` is the hands one item takes at once (1 or 2 on the shipped book; see "A recipe caps how many crafters work one item"), where `label` is the word that tells a recipe from its siblings (`Bone` / `Flint`, `Fibre` / `Withy`, `Hide` / `Framed`, `Bone` / `Wood`, `Bone` / `Stone` on the clubs) — **required** on a recipe whose output another recipe also makes and **rejected** on a sole one (see "AN ITEM OWNS ITS NAME"); the name itself is the item's (`equipment.json`). `grades` is keyed by `characteristic_bands` NAME and carries only `effects` (there is no `when`), an input is `{ material, amount, variety?, reads? }` and an output is exactly one of `{ equipment }` or `{ material, characteristics }`. Thirty-two ship: **twenty-seven make EQUIPMENT and five make a MATERIAL** — `hurdles` (4 wood + 0.5 hide / work 3.5, labelled `Hide`, reading hide's `suppleness`, so its bench is `tanning`; see "`hurdles` ARE A MATERIAL") and the four **made-material** recipes (see "MADE MATERIALS"): `leather` 2 hide / work 4 (reads `toughness`, copies both axes), `cordage` 2 fibre / 3 (reads `strength`), `timber` 2 wood / 3 (reads `hardness`), and `hurdles_wattle` (`Wattle`) 2 timber + 0.5 cordage / 3.5, reading timber's `pliancy`, which needs no hide and is the `woodworking` hurdle. The **bone/hide/fibre kit** is (`sled` 2 hide + 2 fibre / work 8; `crook` 0.2 bone + 1 fibre / 5, the animal web's build tool, reading bone's `length`; `hoes` 0.2 bone + 1 fibre / 5, the plant web's build tool — the crook, the hoes and `hoes_flint` all grade `build_work` on the standard spread; `baskets` 2 fibre + 0.2 hide / 6; `traps` 3 fibre + 0.05 bone / 6; `spears` 0.1 bone + 1 fibre + 0.2 hide / 6; `clubs` 0.3 bone + 0.2 hide / 4; `wayfinding` 0.1 bone + 0.2 hide + 1 fibre / 4), the two **road tools** (`earthmoving` 1 wood + 1 stone / 8, reading wood's `hardness`; `stone_dressing` 1 wood + 1 stone / 8, reading wood's `pliancy`), and the five **bench tools** (`carpenters_bench` 0.5 stone + 0.2 bone + 0.5 hide / 10, knapped, reading stone's `hardness`, bounds `woodworking`; `tanning_frame` 2 wood + 3 fibre + 0.1 bone / 12; `loom` 0.3 bone + 1 hide / 14; `bone_awl` 0.6 hide + 2 fibre / 10; `billet` 0.2 bone + 0.25 wood / 9 — an antler billet, stone's tool, and the one made of the material stone is supposed to be replacing). **Two recipes make the made-material tiers**: `sled_leather` (`Leather`) 1 leather + 1 cordage / 8, tier `leather`, and `traps_cord` (`Corded`) 1.5 cordage + 0.25 wood / 6, tier `corded`; the older sled and traps recipes name `tier: "plain"`. **Five recipes read wood and so teach `woodworking`** (they were `weaving`): `crook_wood`, `baskets_withy`, `wayfinding_wood`, `earthmoving`, `stone_dressing`; each goes to the bench of the material it reads. Issue #736 added **three KNAPPED rows** making the `flint` tier — `spears_flint` 0.1 stone + 0.5 wood + 1 fibre / 7 and `clubs_flint` 0.2 stone + 0.5 wood / 5 reading stone's `hardness`, `hoes_flint` 0.2 stone + 0.5 wood + 1 fibre / 6 reading its `workability` — and **five SUBSTITUTES** that make the same item at the same tier with the same grades off a different pile (`crook_wood` 0.5 wood + 1 fibre / 5; `traps_wood` 3 fibre + 0.25 wood / 6; `baskets_withy` 1 wood + 2 fibre / 6; `sled_framed` 1 hide + 1.5 wood + 2 fibre / 8; `wayfinding_wood` 0.25 wood + 0.2 hide + 1 fibre / 4). **Bone and hide amounts are sized to the object against what an animal yields, fibre against what a bare gatherer earns, and the bench runs at 2.0 because a spawn owns no kit** — see the file's `_comment_work_and_costs` for the measured income figures. **Bone is a byproduct you cannot scale and wood and stone are labour you can** (bone ~0.09/turn for the whole shipped band against ~0.4 stone and ~0.3 wood per *worker*-turn on a deposit), so nothing costs more than 0.3 bone while a knapped spear spends 0.1 stone and 0.5 wood without apology. **`validate` rejects**: a non-positive `progress_per_worker_turn`; an empty book; a non-positive `work` or `amount`; a `crafters_per_item` of 0; a recipe with no inputs or no outputs; the same material twice in one recipe's inputs; **more than one input carrying `reads`**; an output naming both or neither of `equipment`/`material`; an equipment output stating characteristics, or a material output stating none; a duplicate output; grades on a recipe that reads nothing or outputs only materials; a duplicate stat in one grade's effects; **a sibling recipe with no `label`, and a `label` on the only recipe making its output**. **`validate_against` additionally rejects**: an unknown material, item, variety or axis; a `craft` that is not the craft of the material the recipe reads; a non-tool `requires_knowledge` naming a craft no material declares or one that none of the recipe's own inputs is worked by; a tool recipe whose `requires_knowledge` is not exactly `[bounds_craft]`, whose bounded craft has no hand-workable material, or whose inputs include a material of that craft; **a copied output axis that names a material not among the recipe's inputs or an axis that material does not declare, and a material output that does not name every axis the material declares exactly once**; **a fractional `amount` on an equipment output** (a batch's `count` cannot bank half a spear); **a grade key that is not a declared `characteristic_bands` name, and a lowest declared grade that is not the FIRST band**; **a grade effect that names a stat the recipe's OUTPUT TIER does not declare, drops that effect's mass bounds or changes its `branch`/`rung`, or — at the DERIVED anchor band — disagrees with that tier** (see "ONE QUALITY LADDER"); and, for the output tier itself, **a `tier` the output item does not declare, a `tier` on a material output, and an ABSENT `tier` on an item that declares more than one** (see "A RECIPE NAMES THE TIER IT MAKES"). |
 
 The two **yield edges** are rows on the rosters that own them — `fauna_config.json`'s
 `hunt_yield.materials` (`fauna.md`) and `flora_config.json`'s `yield.materials` (`flora.md`) — and
@@ -743,16 +745,22 @@ from `equipment` to `material` — the **only** shipped recipe that makes a mate
   craft that works a material **as an input**, and nothing takes hurdles as an input: they are
   consumed by an *improvement*, not by a bench. They are **uncrafted, not unreachable**, and the
   distinction is the same one `tobacco` / `tea` / `grape` already rest on.
-- **`wood` is new, and it is `weaving`** — the hurdles recipe *is* a weave, and minting a
-  `wood_working` would have needed a discovery id, a `lesson_costs` entry and a bench tool, none of
-  which that slice was. Its axes are the roster's own opposed pair: a **hard** wood resists and will
+- **`wood` is `woodworking`** (it was `weaving` until benches became per-craft): its own craft with
+  discovery 2028, a `lesson_costs` entry and the carpenter's bench. The five recipes that read wood
+  (`crook_wood`, `baskets_withy`, `wayfinding_wood`, `earthmoving`, `stone_dressing`) teach it;
+  `traps_wood` reads fibre and stays `weaving`. Its axes are the roster's own opposed pair: a **hard** wood resists and will
   not bend, a **pliant** one weaves into withies and splits into long lengths.
-- ⛔ **HURDLES' PAIR IS NOW THE ONLY ONE WITH NO READER.** `stoutness` / `span` exist because
-  `RecipeOutput::material` and `MaterialDef` **require** a material to be rated, and a quality axis a
-  pen *read* would invite *"a better fence contains better"* — the containment-scaling §4.9 item 12
-  defers. **Wood's `hardness` / `pliancy` ARE read**, by the two road tools, and stone's
-  `hardness` / `workability` by the three knapped kit rows; this bullet covered all four until issue
-  #736 and now covers two.
+- ⛔ **HURDLES' PAIR HAS A READER: THE PEN COUNTS HURDLES BY IT.** `stoutness` / `span` are read by
+  the `animal:pen` rung, which owes and draws hurdles in **standard panels** — upkeep by
+  `stoutness`, a build by `span` (`intensification.md` -> "Counting a material by its quality";
+  `husbandry.md` -> "THE PEN COSTS HURDLES TOO"). A better hurdle therefore **covers more of the
+  pen's bill per unit**; it does not make the pen contain better, and the pen's published bill stays
+  in panels. The wood-and-hide `hurdles` recipe still stamps a fixed `0.6` / `0.6` (the reference
+  reading the pen is priced at), so its pens cost what they always did. **`hurdles_wattle` COPIES its
+  timber** (`stoutness` from `timber.hardness`, `span` from `timber.pliancy`, capped at the bench's
+  ceiling: 0.6 by hand, 0.88 on a carpenter's bench), so good timber on a bench makes hurdles that
+  mend and build a pen with fewer panels. Wood's `hardness` / `pliancy` are read by the two road
+  tools, stone's `hardness` / `workability` by the three knapped kit rows.
 
 ### THE HURDLES RECIPE KEEPS ITS HIDE, AND THE `craft` FOLLOWS THE `reads`
 
@@ -799,6 +807,27 @@ a dial no material declares reads as a tuning value and behaves as nothing, whic
 - `core_sim/tests/materials.rs` pins both directions: a spawned band holds nothing, and every material
   a ladder rung eats is either produced or on some profile's pick list — an unreachable pile is a
   build that stalls for ever with nothing reporting why.
+
+## MADE MATERIALS — leather, cordage, timber — and the copied reading (docs/plan_production_ladder.md 3.1-3.4)
+
+`leather` (tanning), `cordage` (weaving) and `timber` (woodworking) are materials with **no source**:
+only a recipe makes them (`leather`, `cordage`, `timber`: 2 raw for 1 made). Each takes its craft and the
+organics' `hand_working { 0.5, 0.60 }`, so the craft's bench tool serves raw and made alike.
+
+**A material output's axis is FIXED or COPIED** (`recipes_config::OutputReading`). In `recipes.json` a
+number is a fixed reading (the hurdles' form); the string `"<input material>.<axis>"` copies it.
+`systems::crafting::resolve_output_readings` resolves a copied axis as `min(amount-weighted reading of the
+item's drawn batches of that input on that axis, DrawnInputs::quality_ceiling)`, the ceiling being the bench
+tool's `quality_ceiling` at a live tool, else the bench material's `hand_working.quality_ceiling` - the cap
+a graded item's reading takes - so quality in is quality out and a hand-worked leather cannot beat the bare
+hand. `DrawnInputs::quality_ceiling` carries it beside `at_tool`. Load validation: every axis the output
+material declares is named exactly once; a string must name an input of the same recipe and an axis that
+input declares; only fixed numbers are range-checked.
+
+New item tiers: the sled's `leather` and the traps' `corded` (starting_durability 140, every other stat the
+`plain` tier's), made by `sled_leather` / `traps_cord`; the older sled and traps recipes now name `tier:
+"plain"`. `hurdles_wattle` (timber + cordage, no hide) is the second hurdles recipe (closes #841); the
+original is labelled `Hide`.
 
 ## The shipped roster is authored so "there is no best hide" is REAL
 
@@ -884,7 +913,7 @@ the contract. `reason` and `severity` are what a client renders — **not `avail
 | no tool and the material cannot be hand-worked | `No loom` (the bounding tool's display name, lowercased) | `danger` |
 | two reasons at once | joined with ` · ` | `danger` |
 | buildable | `Hide + tanning frame → excellent` / `Fibre, no loom → good`, with `· Hide costs −20%` appended when the tool saves material | `neutral` |
-| buildable and this is a **first tool** | `Unlocks excellent hide work` — the band **this tool's own `craft_quality_ceiling` falls in** (`snapshot::crafting::unlocked_band`), never the top of the ladder | `good` |
+| buildable and this is a **first tool** | `Unlocks excellent tanning` — the band **this tool's own `craft_quality_ceiling` falls in** (`snapshot::crafting::unlocked_band`), never the top of the ladder | `good` |
 | buildable but the item is untouched | **`Not needed yet`** | `neutral`, dimmed |
 
 > **"Not needed yet" reading differently from a shortage is the entire point of publishing the reason
@@ -994,7 +1023,7 @@ nothing may — it must not become a repair discount. The checkpoint carries it 
 `BandRecord::equipment` clones the whole component.
 
 **Nothing here is authored.** `group` (`kit`/`tool`/`stock`) is derived from whether the output item
-declares a `bounds_material`; a craft's display name is `crafting::title_from_id`
+declares a `bounds_craft`; a craft's display name is `crafting::title_from_id`
 (`clay_working` → *Clay-working*, underscores to hyphens, first letter up), which is why there is no
 `display_name` beside a craft in `materials.json`. **An item's player-facing name is the one thing
 here that IS authored, and it is the item's own**: `ItemDefinition::display_name` in
@@ -1257,7 +1286,7 @@ panel, the AI's Craft specialist (#668) and auto-craft (#779) read one list.
 | a site crew | `LaborAllocation::last_keeping_issued` — each `KeepingIssue` carries `required` beside the `units` issued | `site` / the row kind keeping it (`forage` / `hunt` / `extract`) + target keys |
 | a take row | the row's kit lines from `craft_suggestions::take_row_gear` — the very lines `kitToe` is copied from; a camp-kill hunt row's lines cover only its kill-bearing items and its spear ask is its hold crew when bare hands cannot wound (`work-party.md`) | `take` / the row kind (+ target keys; none on `scout` / `warrior`) |
 | a declared build | `LaborAllocation::last_build_toe` (`BuildToeLine { source, item, required, filled }`) — what the build's own builders claimed beside what the settlement gave them (`buildToe` on the wire) | `build` / the build's kind + target keys |
-| the bench's own lined-up work (a **bench tool**, see "A bench tool that pays for itself") | `craft_suggestions::bench_tool_suggestions` — the bench queue plus the suggestions above it | `bench` / no job; the line's `material` is the material the tool bounds |
+| the bench's own lined-up work (a **bench tool**, see "A bench tool that pays for itself") | `craft_suggestions::bench_tool_suggestions` — the bench queue plus the suggestions above it | `bench` / no job; the line's `material` is the CRAFT the tool bounds (`SupplySource::Bench { craft }`) |
 
 `KeepingIssue::required` exists for this: `keeping_issued` used to write only what was **paid**, so a
 claim the settlement reached with nothing had no line at all. It now writes one line per claimed item
@@ -1364,7 +1393,7 @@ No consumer is ever short of a bench tool (it is a multiplier on the bench, not 
 so the shortage lines never suggest one. `craft_suggestions::bench_tool_suggestions` adds it by a
 different rule, run after the kit and build-material suggestions are merged (the snapshot in
 `snapshot::population` and auto-craft in `auto_craft::band_suggestions_and_offers` both call it, so
-the panel and auto-craft read one list). For each tool `T` bounding a material `M`, **skipped when**
+the panel and auto-craft read one list). For each tool `T` bounding a craft `C`, **skipped when**
 the band holds a live `T` (`EquipmentConfig::live_bench_tool`) or has `T` queued or parked
 (`queued_units`):
 

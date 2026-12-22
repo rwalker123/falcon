@@ -19078,6 +19078,42 @@
           "material_id": "populations[0].material_store[3].material_id"
         }
       ],
+      "material_store_panels_build": [
+        {
+          "amount": 12.15,
+          "material_id": "populations[0].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 28.48,
+          "material_id": "populations[0].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 40.630001,
+          "material_id": "populations[0].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 63.369999,
+          "material_id": "populations[0].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 109.050003,
+          "material_id": "populations[0].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 47.0,
+          "material_id": "populations[0].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 25.92,
+          "material_id": "populations[0].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 48.830002,
+          "material_id": "populations[0].material_store_panels_upkeep[3].material_id"
+        }
+      ],
       "material_upkeep_income": [
         {
           "amount": 95.739998,
@@ -23724,6 +23760,42 @@
         {
           "amount": 1.09,
           "material_id": "populations[1].material_store[3].material_id"
+        }
+      ],
+      "material_store_panels_build": [
+        {
+          "amount": 88.290001,
+          "material_id": "populations[1].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 111.669998,
+          "material_id": "populations[1].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 109.82,
+          "material_id": "populations[1].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 27.450001,
+          "material_id": "populations[1].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 91.110001,
+          "material_id": "populations[1].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 29.01,
+          "material_id": "populations[1].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 27.16,
+          "material_id": "populations[1].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 57.290001,
+          "material_id": "populations[1].material_store_panels_upkeep[3].material_id"
         }
       ],
       "material_upkeep_income": [
@@ -28503,6 +28575,42 @@
           "material_id": "populations[2].material_store[3].material_id"
         }
       ],
+      "material_store_panels_build": [
+        {
+          "amount": 34.009998,
+          "material_id": "populations[2].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 29.85,
+          "material_id": "populations[2].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 80.169998,
+          "material_id": "populations[2].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 48.0,
+          "material_id": "populations[2].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 97.900002,
+          "material_id": "populations[2].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 111.949997,
+          "material_id": "populations[2].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 49.91,
+          "material_id": "populations[2].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 69.199997,
+          "material_id": "populations[2].material_store_panels_upkeep[3].material_id"
+        }
+      ],
       "material_upkeep_income": [
         {
           "amount": 71.099998,
@@ -33149,6 +33257,42 @@
         {
           "amount": 75.080002,
           "material_id": "populations[3].material_store[3].material_id"
+        }
+      ],
+      "material_store_panels_build": [
+        {
+          "amount": 81.839996,
+          "material_id": "populations[3].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 58.549999,
+          "material_id": "populations[3].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 15.01,
+          "material_id": "populations[3].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 24.82,
+          "material_id": "populations[3].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 46.779999,
+          "material_id": "populations[3].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 76.910004,
+          "material_id": "populations[3].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 25.25,
+          "material_id": "populations[3].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 48.630001,
+          "material_id": "populations[3].material_store_panels_upkeep[3].material_id"
         }
       ],
       "material_upkeep_income": [

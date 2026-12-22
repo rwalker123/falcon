@@ -3581,6 +3581,18 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .as_ref()
             .map_or(0, |_| pack_watch.packs_in_sight),
         pack_closing: warrior_card.as_ref().is_some_and(|_| pack_watch.closing),
+        // **WHAT THE SHELF COVERS, IN THE PANELS A WANT IS STATED IN** - one row per material a rung
+        // counts by quality, on the build axis and on the upkeep axis (`LadderConfig::on_hand_for_want`).
+        material_store_panels_build: counted_store_panels(
+            &cohort.stores,
+            craft_inputs.ladder,
+            true,
+        ),
+        material_store_panels_upkeep: counted_store_panels(
+            &cohort.stores,
+            craft_inputs.ladder,
+            false,
+        ),
         // The minimal TOE — the three kits' remaining condition and the three tiers they resolve to
         // (resolved above, off the band's own wear).
         kit_item_conditions,
@@ -4130,6 +4142,31 @@ fn transfer_crossing_state(
 /// **A PER-GOOD LEDGER AS THE WIRE CARRIES IT** — a `BTreeMap` in id order, dropped where it holds
 /// nothing, because **empty means "no row" and never "zero of something"** (the `MaterialPayoff`
 /// contract every such list on this wire follows).
+/// **THE STORE'S COUNTED MATERIALS IN PANELS** - a row for each material the ladder counts by quality
+/// on the given side, at what the store covers there ([`crate::intensification::LadderConfig::on_hand_for_want`]).
+/// A material nothing counts has no row, and a held-nothing one has none either.
+fn counted_store_panels(
+    store: &crate::components::LocalStore,
+    ladder: &crate::intensification::LadderConfig,
+    build: bool,
+) -> Vec<sim_runtime::MaterialPayoff> {
+    store
+        .materials()
+        .filter(|(material, _)| {
+            if build {
+                ladder.build_count_axis_of(material).is_some()
+            } else {
+                ladder.upkeep_count_axis_of(material).is_some()
+            }
+        })
+        .map(|(material, _)| sim_runtime::MaterialPayoff {
+            material_id: material.to_string(),
+            amount: ladder.on_hand_for_want(store, material, build),
+        })
+        .filter(|row| row.amount > 0.0)
+        .collect()
+}
+
 fn material_payoffs(ledger: &BTreeMap<String, f32>) -> Vec<sim_runtime::MaterialPayoff> {
     ledger
         .iter()

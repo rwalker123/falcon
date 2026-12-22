@@ -8170,3 +8170,18 @@ kit picker is kept (a kit pick re-states the current RANGE).
 
 The chief's orders group and its sheets are `band-orders.md`'s; the compose sheet it extends is this
 file's.
+
+## A pen's stock is weighed in standard panels
+
+Pen wants (build pile, upkeep bill, rung quotes) are quoted in standard panels, and a hurdle's worth in
+panels depends on its quality. The band publishes `material_store_panels_build` / `_upkeep`
+(`HudWorkVocab.BAND_STORE_PANELS_*_KEY`), a row only for a counted material (hurdles); any other falls
+back to `material_store`. `DetailFormat.band_material_stock(band, StockAxis)` is the ONE lookup, read by
+`RungLadder._material_store` (build), the queue row's shortfall (build) and `band_material_bill`
+(upkeep). A surface showing plain stock ("you hold 10 hurdles", the by-product rows) reads raw
+`material_store` and must not use it.
+
+Where a held figure is in panels the player sees the raw count first (`DetailFormat.material_held_text`,
+`HudWorkVocab.MATERIAL_HELD_WORTH_FORMAT`): `10 hurdles (worth 15)`, plain when the two read alike. It shows in
+the rung stall clause and the upkeep popover's shelf line. The dock's Upkeep ROW and the faction roll-up row
+show the raw count only: `(worth N)` made the row wrap to two lines in the dock column.
