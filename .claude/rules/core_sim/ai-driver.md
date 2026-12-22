@@ -40,7 +40,8 @@ link-backed and unasked answerers), `view.rs` (`SeatView`,
 compare · check · baselines), `viewer/` (`mod.rs` the join and the page writer, `page.html` the
 template), `import_record.rs` (a server run record → a seat log directory; `replay_record` is the
 frame-replay chain it and `llm-digest` share), `orchestrator/llm.rs` and `llm_digest.rs` (the LLM
-orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`).
+orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`),
+`help_digest.rs` (the help-bot experiment's game report, #1107).
 
 ## The wire sequence (`link.rs`)
 
@@ -125,9 +126,9 @@ one whole — missing or broken fails the process, never falls back); `--disable
 (repeatable, the ablations); `--orchestrator rules|llm` with `--llm-endpoint`,
 `--llm-model`, `--llm-replay <decisions.jsonl>` ("The live `LlmOrchestrator`"); `--seed <u64>`; `--turns <n>`; `--log-dir <path>` (opens the three
 instruments below; absent, the process plays unmeasured). A first word of `bench` selects the
-harness, `viewer` the run viewer, `import-record` the record importer, and `llm-digest` /
-`llm-check` the LLM probe's two tools; `play` is accepted and
-stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
+harness, `viewer` the run viewer, `import-record` the record importer, `llm-digest` /
+`llm-check` the LLM probe's two tools, and `help-digest` the help bot's game report; `play` is
+accepted and stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
 unchanged.
 
 **The brain's sink.** `Brain::decide(&mut self, view, rng, sink: &mut dyn DecisionSink)` — the

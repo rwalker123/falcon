@@ -44,13 +44,13 @@ const ZERO_FLOW: f32 = 0.05;
 const LEADER_NONE: u8 = 0;
 const LEADER_CHIEF: u8 = 1;
 const LEADER_COUNCIL: u8 = 2;
-/// The labor kind of a band-wide warrior crew (`LaborAssignmentState::kind`).
 /// `SightedArmyState::kind` of a recon party (the other kind is `"army"`).
 const SIGHTED_SCOUTS: &str = "scouts";
 /// The crew rows that keep a tile-kind / band-kind improvement (`core_sim` `TILE_ROLE_KEY` /
 /// `BAND_ROLE_KEY`).
 const ROLE_TILE: &str = "tile";
 const ROLE_BAND: &str = "band";
+/// The labor kind of a band-wide warrior crew (`LaborAssignmentState::kind`).
 const ROLE_WARRIOR: &str = "warrior";
 /// Morale and discontent are published fixed-point; the client shows them as whole percents.
 const PERCENT: f32 = 100.0;

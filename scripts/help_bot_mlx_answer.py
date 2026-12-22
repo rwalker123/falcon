@@ -61,7 +61,9 @@ def main():
                 row = {"model": args.label, "mode": mode, "id": q["id"], "kind": q["kind"],
                        "order": n, "question": q["question"], "answer": answer.strip(),
                        "context_files": files, "context_chars": len(manual),
-                       "total_s": time.time() - started}
+                       "total_s": time.time() - started,
+                       # help_bot_eval's summary reads these; MLX's generate() measures neither
+                       "ttft_s": None, "prompt_tokens": None}
                 sink.write(json.dumps(row) + "\n")
                 sink.flush()
                 print(f"{args.label} {mode} {q['id']:16} {row['total_s']:.1f}s", flush=True)
