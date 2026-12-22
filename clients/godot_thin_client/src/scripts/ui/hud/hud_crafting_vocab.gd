@@ -648,6 +648,10 @@ const SUGGESTION_TOOLTIP_SEPARATOR := "\n"
 ## A bench tool's reason, on the row and as its hover: turns saved on the material's work against the
 ## turns the tool takes to make, whole turns, singular at one. `%s` is the bench's CRAFT name, lowercased.
 const SUGGESTION_BENCH_CRAFT_FALLBACK := "this craft"
+## A pen build's subject: `6 more Hurdles, for the sheep pen`. The herd's species, lowercased; `the pen`
+## where the herd cannot be named.
+const SUGGESTION_BUILD_PEN_FORMAT := "the %s pen"
+const SUGGESTION_BUILD_PEN_UNNAMED := "the pen"
 const SUGGESTION_BENCH_FORMAT := "Saves about %d bench turns on %s (takes %d to make)"
 const SUGGESTION_BENCH_SAVED_ONE_FORMAT := "Saves about 1 bench turn on %s (takes %d to make)"
 const SUGGESTION_BENCH_BUILD_ONE_FORMAT := "Saves about %d bench turns on %s (takes 1 to make)"

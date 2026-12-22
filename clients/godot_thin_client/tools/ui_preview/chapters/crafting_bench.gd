@@ -1326,7 +1326,7 @@ const BQ_WORK_PER_TURN := 0.5
 
 func _bq_source(_position: int, builders: float = 2.0) -> Dictionary:
 	return {"kind": HudCraftingVocab.SOURCE_KIND_BUILD, "job": "hunt", "target_x": 12,
-		"target_y": 7, "fauna_id": "wild_boar", "material": "", "missing_units": 2.0,
+		"target_y": 7, "fauna_id": "", "material": "", "missing_units": 2.0,
 		"workers_without": builders, "work_per_turn": BQ_WORK_PER_TURN}
 
 ## A take-row suggestion first, then a Crook whose only shortage is a queued build, then a Sled that
@@ -3126,6 +3126,7 @@ func _recipe_states() -> void:
 	await _material_suggestion_state()
 	await _bench_tool_state()
 	await _made_materials_state()
+	await _pen_build_suggestion_state()
 	h._hud.close_crafting_panel()
 	await h._settle()
 
@@ -3474,6 +3475,52 @@ func _made_materials_state() -> void:
 		texts.has("Saves about 36 bench turns on bone-working (takes 24 to make)")
 			and not " | ".join(texts).contains("bone_working"))
 	await h._save("crafting_made_materials")
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
+	h._hud.update_band_alerts([_crafting_band()])
+
+## **A PEN'S BUILD SUGGESTION IS NAMED BY ITS HERD, NEVER BY (0, 0).** The sim publishes a herd build
+## source with a `fauna_id` and no tile, so the subject reads `the sheep pen`; a herd the client cannot
+## name reads `the pen`.
+const PEN_HERD_ID := "herd_11"
+const PEN_MISSING := 6.0
+const PEN_LINE := "6 more Hurdles, for the sheep pen"
+const PEN_LINE_UNNAMED := "6 more Hurdles, for the pen"
+
+func _pen_build_suggestion_state() -> void:
+	var recipes := _recipes()
+	recipes.append(_stock_recipe(HURDLES_WOOD_RECIPE, HURDLES_WOOD_LABEL, [["wood", 4.0, ""],
+		["hide", 0.5, ""]]))
+	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), recipes, _craft_knowledge())
+	var band := _crafting_band()
+	var offers: Array = band["craft_offers"]
+	offers.append(_offer(HURDLES_WOOD_RECIPE, HURDLES_NAME, HudCraftingVocab.GROUP_STOCK, "", true,
+		"Hide", HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"output_material_id": HURDLES_MATERIAL}))
+	var herd_source := _source(HudCraftingVocab.SOURCE_KIND_BUILD, "hunt", 0, 0, PEN_HERD_ID, "",
+		PEN_MISSING, 0.0, 0.0)
+	band["craft_suggestions"] = [_suggestion(HURDLES_MATERIAL, HURDLES_COUNT, 0.0, 0.0, [herd_source])]
+	h._hud.update_band_alerts([band])
+	h._hud.open_crafting_panel(band)
+	await h._settle()
+	var controller = h._hud.crafting_panel()
+	var panel: CraftingPanel = controller.panel()
+	if panel == null:
+		h._assert_hud("crafting/pen build - the panel opens", false)
+		return
+	panel.herd_label_for_id = func(id: String) -> String: return "Sheep" if id == PEN_HERD_ID else id
+	controller.render()
+	await h._settle()
+	var row := _auto_meta_value_node(controller.panel(), HudCraftingVocab.SUGGESTION_META, HURDLES_MATERIAL)
+	var said := " | ".join(_label_texts(row)) if row != null else ""
+	h._assert_hud("crafting/pen build - a herd build is named by its species, never (0, 0) (%s)" % said,
+		said.contains(PEN_LINE) and not said.contains("(0, 0)"))
+	await h._save("crafting_pen_build_suggestion")
+	controller.panel().herd_label_for_id = func(id: String) -> String: return id
+	controller.render()
+	await h._settle()
+	row = _auto_meta_value_node(controller.panel(), HudCraftingVocab.SUGGESTION_META, HURDLES_MATERIAL)
+	said = " | ".join(_label_texts(row)) if row != null else ""
+	h._assert_hud("crafting/pen build - an unnameable herd reads `the pen` (%s)" % said,
+		said.contains(PEN_LINE_UNNAMED))
 	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
 	h._hud.update_band_alerts([_crafting_band()])
 

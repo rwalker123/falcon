@@ -156,6 +156,9 @@ var _fit_pending: bool = false
 
 ## The last payload rendered, so a re-fit after a viewport change has something to measure.
 var _payload: Dictionary = {}
+## The HUD's one herd-naming rule (`HudLayer._herd_label_for_id`), injected by the controller: it answers a
+## herd id with its species name, or the id itself when the herd is unknown.
+var herd_label_for_id: Callable = Callable()
 
 ## "No scroll offset is waiting to be restored." A real offset is `>= 0`, so the sentinel has to sit
 ## outside that range rather than at the top of the ledger, which is a place a player can genuinely be.
@@ -3298,6 +3301,14 @@ func _bench_reason(suggestion: Dictionary, source: Dictionary) -> String:
 ## The build's own name - its job and target, with no position: a declared build is named by the site
 ## it is raised on (`Tame (12, 4)`), not by a place in a line.
 func _build_label(source: Dictionary) -> String:
+	# A herd build (a pen) carries its `fauna_id` and NO tile - the server leaves it at 0,0 - so it is
+	# named by the herd's species, never by a position.
+	var fauna := String(source.get(HudCraftingVocab.SOURCE_FAUNA_ID_KEY, ""))
+	if fauna != "" and String(source.get(HudCraftingVocab.SOURCE_JOB_KEY, "")) == SourceForecast.LABOR_KIND_HUNT:
+		var species := String(herd_label_for_id.call(fauna)) if herd_label_for_id.is_valid() else ""
+		if species == "" or species == fauna:
+			return HudCraftingVocab.SUGGESTION_BUILD_PEN_UNNAMED
+		return HudCraftingVocab.SUGGESTION_BUILD_PEN_FORMAT % species.to_lower()
 	return HudWorkVocab.build_site_subject(String(source.get(HudCraftingVocab.SOURCE_JOB_KEY, "")),
 		int(source.get(HudCraftingVocab.SOURCE_TARGET_X_KEY, -1)),
 		int(source.get(HudCraftingVocab.SOURCE_TARGET_Y_KEY, -1)), "")

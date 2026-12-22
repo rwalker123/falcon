@@ -365,6 +365,8 @@ manual updated where the player sees it.
 
 ## 13. Coverage: every part of this design has an issue
 
+Crafting is this system's early-game face, so the Crafting arc (#840) was merged into #1108 on 2026-12-21.
+
 | Section | Issue(s) |
 |---|---|
 | §1 the rule, the rate | #1108 |
@@ -376,6 +378,7 @@ manual updated where the player sees it.
 | §8 industry | #1120, #1114, #1084 |
 | §9 what production is for | #1121, #1112, #1082 |
 | §10 who does the work | #866, #668 |
+| The crafting panel, bench readouts and recipe choice (the old Crafting arc #840, merged here) | #993, #838, #839, #584, #932, #841 |
 
 ## See also
 
