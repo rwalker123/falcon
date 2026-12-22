@@ -2857,7 +2857,7 @@ the rate the sim published the source at (`snapshot/capture.rs` → `kit_roster_
 through the take path's own seam).
 
 - **In production the two coincide on the animal web and DIFFER on the plant one.** A herd publishes
-  `labor_config.hunt.per_worker_biomass_capacity` verbatim; a patch publishes
+  the bare carrier lift verbatim (the porter's `carry::per_worker_carry`; `labor_config.hunt.per_worker_biomass_capacity` until #1074); a patch publishes
   `forage.per_worker_biomass_capacity × seasonalWeight`, while a `KitOption`'s forage tier is stated
   **before** the tile's weight (`equipment.md` says so in as many words). Dividing by the patch's own
   number therefore divides the season back out and multiplies a season-free tier by it, so the crew's

@@ -862,9 +862,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // is self-correcting there — the bonus is multiplied by a zero crew and every worker
             // reads the bare rate.
             //
-            // ⛔ **THE BARE RATE IS NOT `labor_config`'s `per_worker_biomass_capacity`.** It equals
-            // it only while no item declares an unequipped side for the axis, which is a property of
-            // today's item table rather than of the model. Read the published field.
+            // ⛔ **THE BARE RATE IS NOT A `labor_config` LEVER'S VALUE** (forage's
+            // `per_worker_biomass_capacity`, hunt's porter lift). It equals it only while no item
+            // declares an unequipped side for the axis, which is a property of today's item table
+            // rather than of the model. Read the published field.
             let _ = entry.insert(
                 "hunt_carry_bare_per_worker_biomass",
                 row.huntCarryBarePerWorkerBiomass() as f64,

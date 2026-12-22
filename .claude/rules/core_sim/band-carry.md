@@ -46,8 +46,10 @@ work party's deposit pack.
 
 A kit weighs the items it expands to (`expand_kits`): `big_game` is a spear and a sled, so 2.
 `item_carry_weight` is the lever this arc added. Per-item weights are a strict refinement later,
-defaulting to this flat number until someone authors otherwise. **Gear raising carry is
-deliberately NOT modelled**: on turn one you would need the sled in hand to carry the sled.
+defaulting to this flat number until someone authors otherwise. **Gear raises a worker's lift only
+where the worker holds it** (`carry::worker_lift`, below): a work party's far pack. A band's carry,
+a split, a long move, a trade party and a raid are priced at the porter's bare lift, because the
+gear is part of the load: on turn one you would need the sled in hand to carry the sled.
 
 ## ⛔ IT CAPS THE TRANSFER, NEVER THE STORAGE
 
@@ -260,7 +262,7 @@ poor 30 .. excellent 46; `forage_hold` for the basket, **40**, ungraded). **A pe
 holding a sled lifts the sled's number, and a worker holding a basket lifts the basket's** - never 12 plus
 it. The picking rate (`forage_carry`) is a separate stat and unchanged.
 
-`carry::shed_share(stores, equipment, plan, carry)` is the practice quantum: the plan's shed load over
+`carry::shed_share(stores, equipment, plan, carry, materials)` is the practice quantum: the plan's shed load over
 the load held, both through `CarryLoad::load`. It is struck before the shed is applied and against the
 faction's own pack, which is the porter's 12 for every people (travois no longer lifts it), so travois does not change the share a move sheds; it is still learned from that share.
 
@@ -271,6 +273,6 @@ faction's own pack, which is the porter's 12 for every people (travois no longer
 | `src/data/expedition_config.json` | `carry.carriers` (three rows: `porter` — `lift_per_worker` **12.0**, `travois_lifts` `false`, no `needs_item`; `sled` — NO `lift_per_worker` (its lift is the sled's graded `hunt_carry`, 40 plain), `travois_lifts` `true`, `needs_item` `"sled"`, `lift_stat` `hunt_carry`; `baskets` — no `lift_per_worker`, `travois_lifts` `true`, `needs_item` `"baskets"`, `lift_stat` `forage_hold`; all `mode` `foot`, `eats` `food`) | The carrier table. Ids unique, exactly one `porter`, the porter's lift positive and finite (`validate_carriers`). `needs_item` and `lift_stat` are absent on the porter and present on every other row, which carries no `lift_per_worker`, and are checked at boot against the equipment roster (the item must exist and declare the `lift_stat`) (`CarryConfig::validate_against_equipment`). `carry::per_worker_carry(cfg)` is the porter's lift (band capacity, splits, shipments, raids); `carry::worker_lift` resolves a worker's row; a later carrier (cart, pack animal) is one more row; `CarryConfig::for_faction` lifts every `travois_lifts` row by `travois_carry_multiplier` (the sled and basket, not the porter). One worker's pack, in food units — THE pack for every carrier (was `trade.per_worker_carry` 6.0). History: 6.0 left a splinter its food *or* its tools; 8.0 gave the opening band ≈ 65 of goods room against the old ≈ 47, and with one currency all of it could become kits (playtest: 17 spare baskets on 17 workers); 7.0 put the opening room back at the old total; **12.0 since #1074** (the bare haul every hunt yield was balanced against; bands, splits, trade parties and raids carry more, while the turn-one outfit room stays about 47 by `carry.opening_goods_per_worker`) |
 | | `carry.opening_goods_per_worker` (**2.6**, finite and `>= 0`) | What a band may START with in goods load, per worker: a Grant window mints at most this x its workers (and never above carry less the fixed larder). 2.6 x ~17.8 = ~46, the opening room the game was balanced on. Not a carry: takes ignore it. PLAYTEST DIAL |
 | | `carry.item_carry_weight` (**1.0**) | Load of one item unit relative to one food unit |
-| | `carry.fodder_carry_weight` (0.5) | Load of a unit of hay. A material's load is its `materials.json` `weight` (bone 1.5, fibre 0.4, grape 1.0, hide 1.0, hurdles 10.1, stone 3.0, tea 0.3, tobacco 0.3, wood 2.4) |
+| | `carry.fodder_carry_weight` (0.5) | Load of a unit of hay. A material's load is its `materials.json` `weight` (bone 1.5, cordage 0.3, fibre 0.4, grape 1.0, hide 1.0, hurdles 10.1, leather 0.8, stone 3.0, tea 0.3, timber 2.0, tobacco 0.3, wood 2.4) |
 | | `carry.travois_carry_multiplier` (**1.5**) | The multiplier on every `travois_lifts` carrier row for a faction that knows `travois`; finite and `>= 1.0`. Playtest dial |
 | `src/data/supply_network_config.json` | `reach_tiles` (3) | The base of `move_ferry_reach_tiles` |

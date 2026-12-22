@@ -25737,7 +25737,7 @@ mod tests {
     /// to the command that refuses on it, and it takes the carry **off the wire** rather than out of
     /// config on purpose: a carry model that grew server-side but skipped
     /// `core_sim::per_worker_carry` would still satisfy an equality against
-    /// `carry.per_worker_carry` while silently mis-metering every client. The *published* number is
+    /// the porter's configured lift while silently mis-metering every client. The *published* number is
     /// therefore what both halves below are asserted against.
     ///
     /// **Both sides of the boundary, because one alone is unfalsifiable.** A manifest of exactly the

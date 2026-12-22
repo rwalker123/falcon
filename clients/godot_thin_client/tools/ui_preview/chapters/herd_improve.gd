@@ -49,7 +49,8 @@ const BARREN_DESTINATION_CAPACITY := 0.0
 const HERD_DIP_BODY_MASS := 120.0
 
 # `fauna_config` `hunt.provisions_per_biomass` and `labor_config`'s
-# `hunt.per_worker_biomass_capacity` — the two rates that turn biomass into this sheet's numbers.
+# the porter carrier's lift (a herd's per-worker haul) — the two rates that turn biomass into this
+# sheet's numbers.
 const HERD_DIP_PROVISIONS_PER_BIOMASS := 0.02
 
 const HERD_DIP_PER_WORKER_BIOMASS := 40.0

@@ -639,8 +639,8 @@ table PopulationCohortState {
   // FULL state.
   //
   // *** WHAT FILLS IT DEPENDS ON THE MISSION, and that is the whole reason this is one field. ***
-  // A denial party fills `expedition_config.hunt.per_worker_carry` — the provisions ceiling of what
-  // it hauls home. A TRADE party fills the RESOLVED per-worker shipment carry
+  // A denial party fills its carry (`core_sim::carry_capacity` at the porter lift) — the provisions
+  // ceiling of what it hauls home. A TRADE party fills the RESOLVED per-worker shipment carry
   // (`carryPerWorker` below) times the party — a different pack, measured in what its
   // people can carry out rather than in food they can haul home. A client that reached for the hunt
   // lever to price a shipment would be one config edit away from quoting a cap the launch command
@@ -1239,7 +1239,7 @@ table PopulationCohortState {
   // finds out on submit.
   //
   // The shipped 0.5 is priced in TURNS OF KEEP against a worker's load of food, which scales with
-  // the pack (`carry.per_worker_carry` / per-capita draw: 43.75 person-turns at the shipped 7.0) -
+  // the pack (the porter lift / per-capita draw: 75 person-turns at the shipped 12.0) -
   // see the lever's own comment in `core_sim/src/data/expedition_config.json` for the derivation.
   // It is a playtest dial, and a client must read it rather than hardcode it.
   //
@@ -1379,7 +1379,7 @@ table PopulationCohortState {
   homewardAllHomeIn:uint = 0;
   // --- THE LONG MOVE (appended last, #732) ---------------------------------------------------
   // A band carries what its WORKERS can carry: its working-age value as it stands (never floored to
-  // whole hands) x expedition_config carry.per_worker_carry. Dependants add nothing. The cohort
+  // whole hands) x expedition_config's porter carrier lift (carry.carriers). Dependants add nothing. The cohort
   // publishes no carry total: the long-move forecast below is the sim's own answer.
   // How far a band may move and still keep everything (it can ferry its goods), in hex steps - the
   // same radius within which same-faction bands pool. Echoed on every cohort (the

@@ -284,7 +284,7 @@ impl ExpeditionConfig {
                     value: row.id.clone(),
                 });
             }
-            // The porter carries its own lift; an item row's lift is the item's `hunt_carry`
+            // The porter carries its own lift; an item row's lift is the item's own `lift_stat` (`hunt_carry` or `forage_hold`)
             // (validated against equipment.json at boot), so a number on it would be a second home.
             match (row.lift_per_worker, row.needs_item.is_some()) {
                 (Some(lift), false) => {
@@ -295,7 +295,7 @@ impl ExpeditionConfig {
                     return Err(ExpeditionConfigError::Invalid {
                         field: "carry.carriers.lift_per_worker",
                         constraint:
-                            "be present on the porter and absent on an item carrier (its lift is the item's hunt_carry)"
+                            "be present on the porter and absent on an item carrier (its lift is the item's own lift stat, hunt_carry or forage_hold)"
                                 .to_string(),
                         value: row.id.clone(),
                     })

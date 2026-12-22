@@ -1163,7 +1163,7 @@ that does not exist yet, and `party_workers` is the number the stepper is *choos
 > #### ⛔ THE CARRY IS RESOLVED BY THE SIM; THE CLIENT OWNS ONLY THE MULTIPLICATION
 >
 > `carryPerWorker` publishes **what one worker on this shipment carries**, not
-> `carry.per_worker_carry`. Today they are the same number — a party carries what its people can
+> the porter row's raw `lift_per_worker`. Today they are the same number — a party carries what its people can
 > carry — and the field is still deliberately not documented as the second one (issue #626).
 >
 > **What the distinction buys is a bound on what the client's copy of the rule contains.** `cap =
@@ -1203,7 +1203,7 @@ that does not exist yet, and `party_workers` is the number the stepper is *choos
 > manifest of exactly `party × published` launches whole, one epsilon over is refused with the larder
 > untouched. It is asserted against the *published* number rather than against the config because a
 > carry model that grew server-side but skipped the resolver would satisfy an equality with
-> `carry.per_worker_carry` and still mis-meter every client. It lives with the launch command rather
+> the porter row's `lift_per_worker` and still mis-meter every client. It lives with the launch command rather
 > than in `tests/trade_expedition.rs` because that harness spawns its party by hand and never
 > consults the cap, so neither half of the boundary is observable from it.
 

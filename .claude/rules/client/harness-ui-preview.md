@@ -1350,7 +1350,7 @@ onto every cohort, and the chapter publishes the per-material weights as the cra
 (`_publish_catalogue` → `MaterialCarry.set_catalogue`, the shipped hide 1.0 / bone 1.5 / fibre 0.4 /
 wood 2.4 / stone 3.0; wire `MaterialDefState.carryWeight`). The shipper and prototype bands state the
 pack echo under its #732 names — `carry_per_worker` / `carry_fodder_weight` (wire `carryPerWorker` /
-`carryFodderWeight`, renamed from `expeditionTrade*`; the flat `carryMaterialWeight` is retired) — and the prototype band's pack is the shipped **7.0**. Without the weights
+`carryFodderWeight`, renamed from `expeditionTrade*`; the flat `carryMaterialWeight` is retired) — and the prototype band's pack is the shipped porter lift **12.0** (#1074; it was 7.0). Without the weights
 the `Carrying:` row prices the pack at its food and the mass claim above goes green on the defect it
 exists for. **The fodder weight is deliberately 0.5** — neither 1.0 nor the material
 weight — because at either of those a three-term mass is indistinguishable from a two-term one that

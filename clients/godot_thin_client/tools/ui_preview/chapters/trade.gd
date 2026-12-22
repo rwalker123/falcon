@@ -54,12 +54,14 @@ const PARKED_ENTITY := 983
 ## The trade party in flight — an expedition cohort, so it must not collide with a band entity.
 const TRADE_PARTY_ENTITY := 7181
 
-## **THE TWO SHIPMENT-MASS TERMS, AS THE SIM PUBLISHES THEM.** The cap is `party × per_worker_carry`
-## and a material unit costs ITS OWN catalogue `carry_weight` of pack space (`materials.json`, #1074), so
-## a 4-worker party carries 40 and one hide costs 1, one bone 1.5, one wood 2.4. The carry is the sim's RESOLVED per-worker number rather than a config lever
-## (issue #626) — a fixture states it for the same reason the sheet multiplies it and asks nothing else
-## about it. Stated here rather than borrowed from the hunt lever, which is a DIFFERENT pack: a
-## fixture that reused it would render a cap `send_trade_expedition` refuses.
+## **THE TWO SHIPMENT-MASS TERMS, AS THE SIM PUBLISHES THEM.** The cap is the party's `carryCapacity`,
+## resolved by the carrier model (the shipped porter lift is 12 per worker; this fixture states a round
+## 10), and a material unit costs ITS OWN catalogue `carry_weight` of pack space (`materials.json`,
+## #1074), so a 4-worker party carries 40 here and one hide costs 1, one bone 1.5, one wood 2.4. The
+## carry is the sim's RESOLVED per-worker number rather than a config lever (issue #626) — a fixture
+## states it for the same reason the sheet multiplies it and asks nothing else about it. Stated here
+## rather than borrowed from the hunt lever, which is a DIFFERENT pack: a fixture that reused it
+## would render a cap `send_trade_expedition` refuses.
 const TRADE_PER_WORKER_CARRY := 10.0
 ## The shipped per-material weights this chapter's fixtures publish as the catalogue's `carry_weight`.
 const HIDE_CARRY_WEIGHT := 1.0
@@ -244,9 +246,10 @@ func run(harness) -> void:
 	await _assert_best_grade_first()
 	await h._save("trade_cargo_loaded")
 	# The meter reads the sim's own expression — food + fodder_carry_weight × fodder
-	# + material_carry_weight × Σ materials — against party × the pack lever, composed here from the
-	# fixture's side so the two arrive at one number from opposite ends. THIS manifest carries no
-	# hay yet, so its middle term is zero; the `trade_cargo_hay` state below is what prices one.
+	# + Σ(units × each material's catalogue weight, `MaterialDefState.carryWeight`) — against the
+	# party's carry capacity (workers × the carrier's lift), composed here from the fixture's side so
+	# the two arrive at one number from opposite ends. THIS manifest carries no hay yet, so its middle
+	# term is zero; the `trade_cargo_hay` state below is what prices one.
 	var expected_mass := LOADED_FOOD + HIDE_CARRY_WEIGHT * LOADED_HIDE
 	var expected_cap := float(TRADE_PARTY_WORKERS) * TRADE_PER_WORKER_CARRY
 	var meter := Q.find_meta_node(_parties_zone(), BandPanelController.TRADE_MASS_METER_META)
@@ -938,7 +941,8 @@ func _run_typed_cargo_states() -> void:
 	h._assert_hud("…while `−` stays live, the row being nowhere near empty",
 		not _cargo_control_is_disabled(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL,
 			HudWidgets.CARGO_CONTROL_MINUS))
-## The pack this chapter's party carries — `party × per_worker_carry`, the sim's own product.
+## The pack this chapter's party carries — workers × the carrier model's lift, the sim's own product
+## (`carryCapacity`).
 ## **A REMEMBERED (GHOST) BAND WITH A LIVE TIE IS RINGED AND CLICKABLE, FOG OR NO FOG.** The subject is
 ## foreign, so it is in no roster and in no `populations` row: the map draws it as a ghost at the tile
 ## the tie last saw it, and that tile is by definition not one the viewer can currently see. The ring
@@ -1914,7 +1918,8 @@ const PROTOTYPE_BAND_TILE := Vector2i(40, 20)
 const PROTOTYPE_DEST_TILE := Vector2i(42, 18)
 ## What the To row must say of that tile from that band — the prototype's `3 tiles NE`.
 const PROTOTYPE_DEST_WHERE := "3 tiles NE"
-## The shipped porter row `carry.carriers[porter].lift_per_worker`, 7.0 — the pack one porter carries.
+## A fixture value — the pre-#1074 pack one porter carried (7.0), NOT the shipped porter lift
+## (`carry.carriers[porter].lift_per_worker`, 12.0). Nothing here checks it against the shipped row.
 const PROTOTYPE_PER_PORTER := 7.0
 const PROTOTYPE_IDLE := 2
 

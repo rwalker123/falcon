@@ -1010,7 +1010,7 @@ pub struct PopulationCohortState {
     // batches** in the party's own `stores`, which the checkpoint carries whole. There is nothing
     // left for a rollback to silently zero.
     /// This party's pack: `party_workers ×` the per-worker carry of the pack its mission fills (a
-    /// raid's `expedition_config.hunt.per_worker_carry`, a shipment's resolved trade carry).
+    /// raid's or a shipment's carry, resolved by `core_sim::carry_capacity` at the porter lift).
     /// Capture-only, `0` for scouts + normal bands. Lets the client render carried/cap + a FULL state.
     #[serde(default)]
     pub expedition_carry_cap: f32,
@@ -1388,11 +1388,12 @@ pub struct PopulationCohortState {
     /// on the map publishes its own pack as [`Self::expedition_carry_cap`] — the same resolved
     /// carry, already multiplied out.
     ///
-    /// **It is not a raid's pack**, which is the raw `hunt.per_worker_carry` lever (a launched raid
-    /// publishes its own as [`Self::expedition_carry_cap`]). Two packs arrived at two ways.
+    /// **It is the raid's pack too**: a denial raid, a split, a long move and a shipment all resolve
+    /// through the one carry model at the porter lift (a launched raid publishes its own total as
+    /// [`Self::expedition_carry_cap`]).
     ///
     /// **Always positive** — an invariant of the resolved value, not merely of the lever under it.
-    /// The lever is validated `> 0` at load and every future term has to preserve that, because a
+    /// The porter lift is validated `> 0` at load and every future term has to preserve that, because a
     /// `0` would let a client render a zero cap and refuse every manifest.
     #[serde(default)]
     pub carry_per_worker: f32,

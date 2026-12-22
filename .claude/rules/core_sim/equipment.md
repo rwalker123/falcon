@@ -233,7 +233,7 @@ invariant is broken on the one surface a player commits from.
 > **What the deletion actually moved: nothing.** For every shipped kit the two stats already answered
 > the same number — a crew with a sled read `40` on both (`pen_carry`'s `Unequipped` arm resolved the
 > equipped side off `hunt_carry`'s tier), a crew without one read `12` on both (the sled's item-level
-> `Unequipped(12)` against `labor_config.hunt.per_worker_biomass_capacity`, which is the same `12`) —
+> `Unequipped(12)` against `labor_config.hunt.per_worker_biomass_capacity`, which is the same `12`; that key is gone since #1074, the bare hand being the porter's lift `carry::per_worker_carry`) —
 > and both call sites passed the same `baseline_haul_rate`.
 >
 > ⛔ **ONE THING DID MOVE, AND IT IS AN IMPROVEMENT RATHER THAN A RETUNE.** `pen_carry` had no
@@ -1133,9 +1133,10 @@ tool's craft stats).
 
 ### THE EQUIPPED CARRY RATES CAME OUT OF `labor_config.json` — the number moved, the key did not
 
-`labor_config.json`'s `hunt.per_worker_biomass_capacity` and `forage.per_worker_biomass_capacity` are
-the **no-equipment baselines** now (`12.0` and `1.6`, the values the two items used to declare as
-their `unequipped` side); the sled's and the baskets' own `plain` tiers declare the equipped `40.0`
+`labor_config.json`'s `forage.per_worker_biomass_capacity` is the forage **no-equipment baseline**
+now (`1.6`, the value the baskets used to declare as their `unequipped` side); the hunt's (`12.0`)
+was `hunt.per_worker_biomass_capacity` until #1074 deleted it, and is now the porter carrier's lift
+(`carry::per_worker_carry`, `band-carry.md`); the sled's and the baskets' own `plain` tiers declare the equipped `40.0`
 and `8.0`. The keys' **role** changed and their names did not, deliberately: every caller hands them
 to `EquipmentConfig::{hunt,forage}_per_worker_biomass_capacity`, whose argument is the fallback
 either way, so a rename would churn ~40 call sites to say the same thing.
@@ -1466,7 +1467,8 @@ that silently granted nothing and wore nothing is exactly the failure §4.8 corr
 
 **Every number lives exactly once, and which file holds it follows from what it describes.** The
 bare hand's `attack 1` is `creatures.json`'s `person` row; the **no-equipment** carry baselines
-(`12` / `1.6`) are `labor_config.json`'s two `per_worker_biomass_capacity` keys; the *equipped* rates
+(`12` / `1.6`) are the porter carrier's lift (`expedition_config.json` `carry.carriers`, since #1074) and
+`labor_config.json`'s `forage.per_worker_biomass_capacity`; the *equipped* rates
 (`40` / `8`) and every `starting_durability` are on the item's own **tier**, because those are what
 the material bought. A pen's rate is not a third carry number at all — it **is** `hunt_carry`, read
 off the same tier by the same resolver ("Carry is carry").

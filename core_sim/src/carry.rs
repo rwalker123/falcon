@@ -126,12 +126,12 @@ pub struct CarryConfig {
     ///
     /// **The shipped `0.5` is a bale priced against a meal, in TURNS OF KEEP.** Food is the
     /// numéraire at `1.0`, and one worker's load of it is `per_worker_carry / demographics
-    /// consumption.per_capita_draw` = `7.0 / 0.16` = **43.75 person-turns**. One animal's feed per
+    /// consumption.per_capita_draw` = `12.0 / 0.16` = **75 person-turns**. One animal's feed per
     /// turn is `fodder_per_biomass × body_mass` (`fauna_config`), which for the mid-sized pennable
     /// animals hay is historically for — `crag_goat` (0.05 × 6 = 0.30) and `wild_sheep`
-    /// (0.05 × 5.6 = 0.28) — averages ~0.29. So `7.0 / (43.75 × 0.29)` = 0.55, and `0.5` is still the
+    /// (0.05 × 5.6 = 0.28) — averages ~0.29. So `12.0 / (75 × 0.29)` = 0.55, and `0.5` is still the
     /// clean dial beside it (the ratio is independent of the pack, which cancels): a one-worker load
-    /// is **47 goat-turns / 50 sheep-turns**, the same order as food's 43.75 person-turns by
+    /// is **80 goat-turns / 86 sheep-turns**, the same order as food's 75 person-turns by
     /// construction.
     ///
     /// **The spread across the roster is honest and intended** — the same one-worker load is about
