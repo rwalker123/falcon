@@ -1356,6 +1356,39 @@ and then be raised and held for free for ever.
 keeper-load on the rate. Both plant rungs and `animal:pastoral` name none, so every plant reading is
 byte-identical; the two `wild` rungs have no block to put one on.
 
+
+### Counting a material by its quality — `counts_by` and `material_counting`
+
+A rung's `build` / `upkeep` may carry `counts_by: { material: axis }` beside `materials`. A material
+named there is owed and drawn in **standard panels**: one unit reading `r` on the axis covers
+`max(r, floor_reading) / standard_reading` panels of the declared amount. **Absent means a plain
+count**, so only the pen's hurdles use it (build: `span`, upkeep: `stoutness`).
+
+- **Settlement:** claims are panels, the store is units. `settle_material_upkeep` splits the store
+  with the average cover on each claim's own axis (`counted_average`, `panels_of`), then **settles
+  on what a draw actually takes**: on a mixed-quality pile it replays the turn's own draw order
+  (every build, then each source's keeping in assignment order) against a copy of the store with
+  `take_material_cover` and pays each claim the panels that drew (a claim drawn in full is paid
+  exactly what it asked). The real spend repeats the same draw, so published paid equals what left
+  the store. A plain pile (cover equals count) skips the replay and is bit-identical.
+- **On hand:** `LadderConfig::on_hand_for_want(store, id, build)` is the one way to compare a store
+  to a want (panels for a counted id, units otherwise).
+- **Spend:** `LocalStore::take_material_cover` takes panels worst-first on the counting axis,
+  partial on the last batch, with `take_material`'s dust rule. A plain-count material still takes
+  `take_material_batches`.
+- **Bit-identical at the reference:** the cover is `scalar(reading) / scalar(standard)` in fixed
+  point, so a store reading the standard is exactly one panel a unit.
+- **Validation:** `standard_reading` finite `> 0`; `floor_reading` finite, `> 0` and `<= standard`
+  (a zero floor would make a worthless unit cost infinitely many); `validate_against_materials`
+  requires each `counts_by` id to be in the same block's `materials` and the axis to be one the
+  material declares. `validate` refuses two rungs counting one material by different axes on the same side.
+
+| Config | Default | Meaning |
+|---|---|---|
+| `material_counting.standard_reading` | 0.6 | the reading the declared amounts are priced at (a hide hurdle's fixed pair) |
+| `material_counting.floor_reading` | 0.05 | the lowest a unit counts at |
+| `rungs[].build.counts_by` / `upkeep.counts_by` | pen: `span` / `stoutness` | axis a material is counted by |
+
 ### The knowledge pattern — practise rung N, unlock rung N+1
 
 **The one rule** (`docs/plan_intensification_ladder.md` §4, slice 4): **working a source teaches the

@@ -761,10 +761,13 @@ func _band_material_upkeep_line(unit_data: Dictionary, ctx: DetailFormat.Context
         BandFoodStatus.UNLIMITED_TURNS))
     ctx.material_turns = turns
     return BAND_MATERIAL_UPKEEP_ROW_FORMAT % [
-        BAND_MATERIAL_TERM_FORMAT % [
-            DetailFormat.format_trimmed(float(worst.get(DetailFormat.MATERIAL_BILL_STORE_KEY, 0.0)),
-                HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS),
-            String(worst.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))],
+        # RAW count only: the dock column is too narrow for `(worth N)` beside the runway (it wrapped to
+        # two lines), so the panel worth lives in the popover's shelf line.
+        DetailFormat.material_held_text(
+            String(worst.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
+            float(worst.get(DetailFormat.MATERIAL_BILL_RAW_KEY, 0.0)),
+            float(worst.get(DetailFormat.MATERIAL_BILL_RAW_KEY, 0.0)),
+            HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS),
         DetailFormat.food_turns_text(turns)]
 
 ## Selection-panel band food row: "Food  <provisions>  (<turns>)" — provisions from

@@ -433,7 +433,8 @@ func material_upkeep_breakdown_lines(band: Dictionary) -> Array[String]:
             float(row[DetailFormat.MATERIAL_BILL_INCOME_KEY]),
             DetailFormat.MATERIAL_LABEL_ARRIVING))
         lines.append(DetailFormat.material_bill_stock_row(
-            float(row[DetailFormat.MATERIAL_BILL_STORE_KEY])))
+            float(row[DetailFormat.MATERIAL_BILL_STORE_KEY]),
+            float(row[DetailFormat.MATERIAL_BILL_RAW_KEY])))
     return lines
 
 ## **`trade_breakdown_lines` IS RETIRED** (arc #527) with the Trade row it opened. It itemized the

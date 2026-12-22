@@ -2181,6 +2181,13 @@ pub struct PopulationCohortState {
     /// A sighted pack has set off for this camp. Own resident bands only. Appended last.
     #[serde(default)]
     pub pack_closing: bool,
+    /// What the band holds of each material a rung counts by quality, in standard panels counted on
+    /// the axis a BUILD counts it by. Counted materials only; `material_store` is the raw total.
+    #[serde(default)]
+    pub material_store_panels_build: Vec<MaterialPayoff>,
+    /// The same, counted on the axis the standing UPKEEP counts the material by.
+    #[serde(default)]
+    pub material_store_panels_upkeep: Vec<MaterialPayoff>,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).
