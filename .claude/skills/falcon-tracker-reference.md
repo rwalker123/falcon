@@ -67,7 +67,7 @@ gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,s
 ### Move an item's field (find the item id first)
 ```bash
 # item id for a given issue number:
-ITEM=$(gh project item-list 2 --owner rwalker123 --format json -L 500 \
+ITEM=$(gh project item-list 2 --owner rwalker123 --format json -L 5000 \
   | jq -r '.items[] | select(.content.number==<NUM>) | .id')
 gh project item-edit --project-id PVT_kwHOADhqu84BeRZy --id "$ITEM" \
   --field-id <FIELD_ID> --single-select-option-id <OPTION_ID>
@@ -75,6 +75,6 @@ gh project item-edit --project-id PVT_kwHOADhqu84BeRZy --id "$ITEM" \
 
 ### Read the board (for reports)
 ```bash
-gh project item-list 2 --owner rwalker123 --format json -L 500
+gh project item-list 2 --owner rwalker123 --format json -L 5000
 # each item: .content.number/.title/.url, .status, .priority?, .subsystem?, labels, parent
 ```
