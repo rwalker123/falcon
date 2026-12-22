@@ -462,7 +462,7 @@ would fight a container that does not exist.
 
 ## The panel stage
 
-Every screen the player opens (Crafting, Knowledge, the outfitting card, the battle panel) and every question the game asks (the opening card, the narrative fork, the camp warning, At the gates) is a surface on ONE stage (`StageController`). Compose sheets, the replay, the work inspector, popovers and the order-of-battle zone are not.
+Every screen the player opens (Crafting, Knowledge, the order of battle, the outfitting card, the battle panel) and every question the game asks (the opening card, the narrative fork, the camp warning, At the gates) is a surface on ONE stage (`StageController`). Compose sheets, the replay, the work inspector, popovers and the faction page's army ZONE (the summary, not the order of battle view) are not.
 
 - **The stage supplies the room; surfaces do not position themselves.** Each surface node is reparented into a per-surface slot under the stage root, which sits at the canvas origin so coordinates are preserved. The stage sets `room_bounds` on the node to the region and calls `refit()` when the node has one (a node with none is centred at its minimum size). An `AutoSizingPanel` surface still centres itself against that region; the sizing helper is unchanged.
 - **The stage hides the SLOT, never `node.visible`**, so `node.visible` keeps meaning "open".

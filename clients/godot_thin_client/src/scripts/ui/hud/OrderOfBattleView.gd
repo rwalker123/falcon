@@ -1,10 +1,12 @@
 class_name OrderOfBattleView
 extends Control
 
-## **THE ORDER OF BATTLE, FULL SCREEN** (issue #981, `docs/plan_battles.md`, "The panel"): a card over a dimmed map
+## **THE ORDER OF BATTLE, A WORK SCREEN ON THE PANEL STAGE** (issue #981, `docs/plan_battles.md`, "The panel"): a card
 ## holding a top bar (the people, the three figures, the PROBLEM STEPPER, March on…, Recall…, Close), the org chart on
-## the left (`ArmyChart`, filling the space) and the fixed-width detail column on the right (`ArmyDetailColumn`). It
-## lives in its own `CanvasLayer` (`HudLayer.ARMY_VIEW_LAYER_INDEX`) so it covers the docks and the event bar.
+## the left (`ArmyChart`, filling the space) and the fixed-width detail column on the right (`ArmyDetailColumn`). The
+## stage reparents this node into a slot and hands it the room (`room_bounds`, `refit`); the node is the room's size, takes
+## NO clicks of its own (only the card does), so the map, docks and orb stay live around it. It is never wider than the
+## stage: the chart yields, the detail column keeps its width, and the top bar scrolls sideways when the room is too narrow.
 ##
 ## It renders the model `OrderOfBattleController` hands it and holds no game state: every control is an intent signal.
 ## **THE CHART OUTLIVES A RENDER** (pan and zoom are the chart's own), while the detail column is rebuilt each time.
@@ -16,6 +18,7 @@ signal fold_toggled(unit_id: int)
 signal ghost_pressed(parent_id: int)
 signal tab_requested(tab: String)
 signal command_requested(payload: Dictionary)
+signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 signal battle_requested(unit_id: int)
 signal problem_step_requested(delta: int)
 signal march_requested
@@ -57,6 +60,7 @@ var _detail_host: VBoxContainer = null
 var _detail: ArmyDetailColumn = null
 var _top_bar: HBoxContainer = null
 var _top_holder: Control = null
+var _top_scroll_box: ScrollContainer = null
 var _send_holder: VBoxContainer = null
 var _card_column: VBoxContainer = null
 var _margin: MarginContainer = null
@@ -64,16 +68,12 @@ var _card: PanelContainer = null
 ## The muster points list, a popover over the card under its top-bar button (absent while shut).
 var _muster_list: MusterManager = null
 
+## The stage's region, set by `StageController` when it adopts this node.
+var room_bounds: Control = null
+
 func _ready() -> void:
 	name = HudArmyVocab.VIEW_NAME
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	var scrim := ColorRect.new()
-	scrim.name = "Scrim"
-	scrim.color = Color(HudStyle.GROUND.r, HudStyle.GROUND.g, HudStyle.GROUND.b, HudArmyVocab.VIEW_SCRIM_ALPHA)
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(scrim)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var margin := MarginContainer.new()
 	_margin = margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -137,15 +137,24 @@ func _ready() -> void:
 
 ## The card's width at a viewport this wide: the whole width less the margins, never more than `VIEW_MAX_WIDTH`.
 static func card_width_for(viewport_width: float) -> float:
-	return minf(viewport_width - 2.0 * float(HudArmyVocab.VIEW_MARGIN), HudArmyVocab.VIEW_MAX_WIDTH)
+	return minf(viewport_width - 2.0 * float(HudArmyVocab.VIEW_STAGE_MARGIN), HudArmyVocab.VIEW_MAX_WIDTH)
+
+## The stage's fit: take the region's rect (the stage root sits at the canvas origin, so global is local).
+func refit() -> void:
+	if room_bounds == null:
+		return
+	var room := room_bounds.get_global_rect()
+	position = room.position
+	size = room.size
+	_fit_width()
 
 ## Sets the side margins so the card is `card_width_for` wide and centred. Top and bottom keep `VIEW_MARGIN`.
 func _fit_width() -> void:
-	var side := maxi(int((size.x - card_width_for(size.x)) * 0.5), HudArmyVocab.VIEW_MARGIN)
+	var side := maxi(int((size.x - card_width_for(size.x)) * 0.5), HudArmyVocab.VIEW_STAGE_MARGIN)
 	for edge in ["left", "right"]:
 		_margin.add_theme_constant_override("margin_" + edge, side)
 	for edge in ["top", "bottom"]:
-		_margin.add_theme_constant_override("margin_" + edge, HudArmyVocab.VIEW_MARGIN)
+		_margin.add_theme_constant_override("margin_" + edge, HudArmyVocab.VIEW_STAGE_MARGIN)
 
 func card() -> Control:
 	return _card
@@ -176,15 +185,27 @@ func render(model: Dictionary) -> void:
 
 # ---- the top bar -----------------------------------------------------------------------------------------------
 
+## The top bar sits in a sideways scroll, so a stage narrower than its buttons never widens the card: the bar scrolls.
+func _top_scroll() -> Control:
+	if _top_scroll_box == null:
+		_top_scroll_box = ScrollContainer.new()
+		_top_scroll_box.name = "TopBarScroll"
+		_top_scroll_box.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		_top_scroll_box.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	return _top_scroll_box
+
 func _render_top_bar(model: Dictionary) -> void:
 	if _top_bar != null:
-		_top_holder.remove_child(_top_bar)
+		_top_scroll_box.remove_child(_top_bar)
 		_top_bar.queue_free()
 	var units: Array = model.get("units", [])
 	var learning: Dictionary = model.get("learning", {})
 	_top_bar = HBoxContainer.new()
 	_top_bar.add_theme_constant_override("separation", HudArmyVocab.VIEW_TOPBAR_SEPARATION)
-	_top_holder.add_child(_top_bar)
+	_top_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _top_scroll().get_parent() == null:
+		_top_holder.add_child(_top_scroll())
+	_top_scroll_box.add_child(_top_bar)
 	var title := VBoxContainer.new()
 	title.add_theme_constant_override("separation", 0)
 	_top_bar.add_child(title)
@@ -454,6 +475,8 @@ func _render_detail(model: Dictionary) -> void:
 	_detail = ArmyDetailColumn.new()
 	_detail.tab_requested.connect(func(tab: String) -> void: tab_requested.emit(tab))
 	_detail.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
+	_detail.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
+		battle_order_requested.emit(id, key, fields))
 	_detail.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	_detail.menu_toggled.connect(func() -> void: menu_toggled.emit())
 	_detail.rename_started.connect(func() -> void: rename_started.emit())
@@ -506,7 +529,7 @@ func _place_muster_list() -> void:
 		return
 	var side := _margin.get_theme_constant("margin_left")
 	var left := size.x - float(side) - HudArmyVocab.VIEW_TOPBAR_PADDING_H - HudMusterVocab.MANAGER_WIDTH
-	var top := float(HudArmyVocab.VIEW_MARGIN) + _top_holder.get_combined_minimum_size().y + HudMusterVocab.MANAGER_GAP
+	var top := float(HudArmyVocab.VIEW_STAGE_MARGIN) + _top_holder.get_combined_minimum_size().y + HudMusterVocab.MANAGER_GAP
 	_muster_list.position = Vector2(left, top)
 
 ## The keyboard goes to the list's name field after a build (a rebuild loses it).

@@ -308,6 +308,8 @@ const VERDICT_PACK_DRIVEN_OFF_FORMAT := "%s DRIVEN OFF"
 const WHY_YOU_BROKE := " Your line broke."
 const WHY_CAUGHT_UNREADY := " Caught unready: the first round was theirs."
 const WHY_SPARED := " Both sides broke and the camp was spared."
+## In the open there is no camp to spare.
+const WHY_SPARED_FIELD := " Both sides broke."
 const WHY_CONTINUES := " The fight is not over."
 
 # ---- the one battle panel's field, transport and morale slot -------------------------------------------------------------
@@ -503,11 +505,14 @@ static func troop_tick(unit: Dictionary) -> float:
 static func troop_has_tick(unit: Dictionary) -> bool:
 	return float(unit.get(UNIT_BREAK_POINT_KEY, 0.0)) > 0.0
 
-## When a battle on `battle_turn` was, seen from `current_turn`: `this turn`, `last turn`, else `on turn N`.
+## When a battle was, seen from `current_turn`. `battle_turn` is the sim TICK it resolved on, and the snapshot carrying the
+## result is turn `tick + TROOP_RESULT_TURNS_AFTER`, so that is `this turn`; one turn later `last turn`; else `on turn N`
+## with the RAW tick (the event dock's turn stamp and `MilitiaCard` print the raw tick, so the three agree).
 static func when_phrase(battle_turn: int, current_turn: int) -> String:
-	if battle_turn == current_turn:
+	var landed := battle_turn + HudArmyVocab.TROOP_RESULT_TURNS_AFTER
+	if landed == current_turn:
 		return TROOP_WHEN_THIS_TURN
-	if battle_turn == current_turn - 1:
+	if landed == current_turn - 1:
 		return TROOP_WHEN_LAST_TURN
 	return TROOP_WHEN_ON_TURN_FORMAT % battle_turn
 
@@ -697,7 +702,7 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 		why += WHY_CONTINUES
 	elif outcome == HudBattleVocab.OUTCOME_SPARED:
 		head = VERDICT_SPARED
-		why += WHY_SPARED
+		why += WHY_SPARED_FIELD if is_field else WHY_SPARED
 	elif is_field:
 		won = _viewer_prevailed(battle, my_units, taken)
 		head = VERDICT_WON if won else VERDICT_BEATEN

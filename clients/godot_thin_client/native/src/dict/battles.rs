@@ -244,6 +244,7 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         // (`has_battle` says whether it has fought one -- turn 0 is a valid turn), and the loss share it breaks at.
         let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
         let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
+        let _ = dict.insert("left_home_turn", unit.leftHomeTurn() as i64);
         let _ = dict.insert("has_battle", unit.hasBattle());
         let _ = dict.insert("strength_last_battle", i64::from(unit.strengthLastBattle()));
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));

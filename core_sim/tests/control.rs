@@ -602,6 +602,7 @@ fn a_stationed_unit_raises_its_bands_camp_in_the_world() {
                 requested: Default::default(),
                 march: None,
                 last_battle: None,
+                left_home_turn: 0,
                 station: None,
                 station_walk: None,
             },

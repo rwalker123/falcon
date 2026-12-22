@@ -8,7 +8,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk; **the order is load-bearing** (`test-harnesses.md`).
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 40
+const EXPECTED_CHECKPOINTS := 43
 ## A scroll offset past the bench, so the ledger fills the view (the scroll clamps it to its end).
 const LEDGER_SCROLL_TARGET := 100000
 
@@ -49,6 +49,7 @@ func run(harness) -> void:
 	await _fork(stage)
 	await _camp_cards(stage)
 	await _battle_and_picker(stage)
+	await _army(stage)
 	await _opening_and_loadout(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
@@ -155,6 +156,23 @@ func _battle_and_picker(stage: StageController) -> void:
 	h._hud.battles().close_battle_panel()
 	h._hud.update_battles([])
 	await h._settle()
+	stage.reset()
+	await h._settle()
+
+## The order of battle in the narrow room: its card inside the stage on both edges (the chart yields, the detail column
+## keeps its width, the top bar scrolls sideways).
+func _army(stage: StageController) -> void:
+	h._hud.update_army(ArmyFx.marching())
+	h._hud.order_of_battle().open_view(ArmyFx.HOME)
+	await h._settle()
+	await h._settle()
+	var view: OrderOfBattleView = h._hud.order_of_battle().view_node()
+	_assert_inside("order of battle", view.card())
+	h._assert_hud("narrow/order of battle: the detail column keeps its fixed width",
+		is_equal_approx(view.find_child("DetailScroll", true, false).size.x, HudArmyVocab.DETAIL_COLUMN_WIDTH))
+	await h._save("stage_narrow_oob")
+	h._hud.order_of_battle().close()
+	h._hud.update_army([])
 	stage.reset()
 	await h._settle()
 

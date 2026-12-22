@@ -11,10 +11,10 @@ extends RefCounted
 ## `nodes`: `[{id, ghost, parent, depth, rect: Rect2, hidden, has_kids, spec}]` (`id` is the unit; a ghost's `id` is 0 and
 ## its `parent` is the unit it hangs under, and `spec` is `ArmyReport.ghost_for`'s answer). `lines`: `PackedVector2Array`
 ## of segment end pairs. `hidden` is how many units a folded box hides.
-static func compute(units: Array, folds: Dictionary, selected: int, ghost: Dictionary) -> Dictionary:
+static func compute(units: Array, folds: Dictionary, selected: int, ghost: Dictionary, current_turn: int = 0) -> Dictionary:
 	var box_height := HudArmyVocab.BOX_HEIGHT
 	for unit in units:
-		if HudArmyVocab.shows_troops(unit):
+		if HudArmyVocab.shows_troops(unit, current_turn):
 			box_height = HudArmyVocab.BOX_HEIGHT + HudArmyVocab.BOX_BATTLE_EXTRA_HEIGHT
 			break
 	var state := {"col": 0, "units": units, "folds": folds, "selected": selected, "ghost": ghost, "box_height": box_height}

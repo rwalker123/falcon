@@ -7450,6 +7450,8 @@ table UnitState {
   // the group's size. Both 0 with no muster.
   musterIn:uint = 0;
   musterOf:uint = 0;
+  // Appended: the tick the unit's current (or latest) trip away began (0 = never left); kept once home.
+  leftHomeTurn:ulong = 0;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after

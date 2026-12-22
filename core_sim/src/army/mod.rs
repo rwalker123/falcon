@@ -126,6 +126,10 @@ pub struct Unit {
     pub march: Option<UnitMarch>,
     /// The last battle this unit fought in (its own group's ledger), for the OOB readout.
     pub last_battle: Option<LastBattle>,
+    /// The tick the unit's current (or latest) trip away began: stamped when `march` is set, the
+    /// earliest non-home state (assembling or mustering included), and kept once it is home. `0` =
+    /// never left. A battle was fought on this trip when `last_battle.turn >= left_home_turn`.
+    pub left_home_turn: u64,
     /// **Where it stands** when that is not its home band: the band whose camp it defends. `None` =
     /// at home. Only a unit that holds soldiers carries one. While a walk is under way this is
     /// where the unit stood before it set out.
