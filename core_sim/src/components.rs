@@ -307,6 +307,16 @@ pub struct MaterialDraw {
     pub characteristics: BTreeMap<String, f32>,
 }
 
+impl MaterialDraw {
+    /// **THE STANDARD PANELS THIS DRAW COVERS** on `axis` — `amount x max(reading, floor) / standard`,
+    /// the same per-unit cover [`LocalStore::material_cover`] sums, so a draw and the store it came
+    /// from always agree on what was bought.
+    pub fn cover(&self, axis: &str, standard: f32, floor: f32) -> Scalar {
+        let reading = self.characteristics.get(axis).copied().unwrap_or(floor);
+        self.amount * (scalar_from_f32(reading.max(floor)) / scalar_from_f32(standard))
+    }
+}
+
 /// **One lot of one keeping class, and how long it has been keeping** — the unit food rots in.
 /// `age` counts the rot passes the lot has survived (plus any walk it was carried on), so it expires
 /// the turn its age reaches the class's shelf life; see [`FoodMix`].
@@ -1349,6 +1359,114 @@ impl LocalStore {
                 amount: taken,
                 characteristics: batch.characteristics.clone(),
             });
+        }
+        drawn
+    }
+
+    /// **HOW MANY STANDARD PANELS ONE UNIT OF A BATCH COVERS** — `max(reading, floor) / standard`, in
+    /// fixed point so a reading equal to the standard is exactly one. A batch that does not carry
+    /// `axis` counts at the floor (it cannot occur: a batch carries every axis its material
+    /// declares), the cheap end rather than a free pass.
+    fn cover_per_unit(batch: &MaterialBatch, axis: &str, standard: f32, floor: f32) -> Scalar {
+        let reading = batch.characteristics.get(axis).copied().unwrap_or(floor);
+        scalar_from_f32(reading.max(floor)) / scalar_from_f32(standard)
+    }
+
+    /// **WHAT THE STORE'S BATCHES OF `material` COVER, in standard panels**, counted by `axis`
+    /// (`intensification.md` -> "Counting a material by its quality"): the sum over batches of
+    /// `amount x max(reading, floor) / standard`. A store whose units all read `standard` covers
+    /// exactly [`Self::material_total`].
+    pub fn material_cover(&self, material: &str, axis: &str, standard: f32, floor: f32) -> Scalar {
+        self.materials
+            .get(material)
+            .map(|batches| {
+                batches
+                    .values()
+                    .map(|batch| batch.amount * Self::cover_per_unit(batch, axis, standard, floor))
+                    .fold(scalar_zero(), |sum, cover| sum + cover)
+            })
+            .unwrap_or_else(scalar_zero)
+    }
+
+    /// **THE AMOUNT-WEIGHTED READING OF `axis` over every batch of `material`**, `None` when the store
+    /// holds none — what a bench's copied output axis will read when its draw is the whole pile.
+    pub fn material_average_reading(&self, material: &str, axis: &str) -> Option<f32> {
+        let batches = self.materials.get(material)?;
+        let total = self.material_total(material);
+        if total <= scalar_zero() {
+            return None;
+        }
+        let weighted = batches
+            .values()
+            .map(|batch| {
+                batch.amount.to_f32() * batch.characteristics.get(axis).copied().unwrap_or(0.0)
+            })
+            .sum::<f32>();
+        Some(weighted / total.to_f32())
+    }
+
+    /// **WHAT THE STORE HOLDS OF `material` IN THE CURRENCY A WANT IS STATED IN** — standard panels
+    /// when the want counts by `axis` ([`Self::material_cover`]), the plain unit count when it does
+    /// not (`None`). The ONE rule every on-hand-against-a-want comparison goes through, so a stock of
+    /// stout hurdles is not judged short against a bill a poor stock would miss.
+    pub fn material_on_hand(
+        &self,
+        material: &str,
+        axis: Option<&str>,
+        standard: f32,
+        floor: f32,
+    ) -> Scalar {
+        match axis {
+            Some(axis) => self.material_cover(material, axis, standard, floor),
+            None => self.material_total(material),
+        }
+    }
+
+    /// **TAKE `panels` STANDARD PANELS OF `material`, worst-first on `axis`**, the axis that counts
+    /// them — the draw twin of [`Self::material_cover`] and of [`Self::take_material`], whose dust
+    /// rule it keeps (a batch left under the line is removed, an emptied material is pruned). A unit
+    /// reading `r` covers `max(r, floor) / standard` panels, so the batch that finishes the draw is
+    /// taken in part. A short store gives what it holds. Returns the batches drawn, per band key,
+    /// at the units each gave up.
+    pub fn take_material_cover(
+        &mut self,
+        material: &str,
+        axis: &str,
+        panels: Scalar,
+        standard: f32,
+        floor: f32,
+    ) -> Vec<MaterialDraw> {
+        let mut remaining = panels.max(scalar_zero());
+        let mut drawn = Vec::new();
+        if remaining <= scalar_zero() {
+            return drawn;
+        }
+        let Some(batches) = self.materials.get_mut(material) else {
+            return drawn;
+        };
+        for key in spend_order(batches, axis) {
+            if remaining <= scalar_zero() {
+                break;
+            }
+            let batch = batches.get_mut(&key).expect("key came from this map");
+            let per_unit = Self::cover_per_unit(batch, axis, standard, floor);
+            let units = min(remaining / per_unit, batch.amount);
+            if units <= scalar_zero() {
+                continue;
+            }
+            batch.amount -= units;
+            remaining -= units * per_unit;
+            drawn.push(MaterialDraw {
+                band: key.clone(),
+                amount: units,
+                characteristics: batch.characteristics.clone(),
+            });
+            if Self::is_dust(batch.amount) {
+                batches.remove(&key);
+            }
+        }
+        if batches.is_empty() {
+            self.materials.remove(material);
         }
         drawn
     }
@@ -5100,6 +5218,20 @@ impl BandEquipment {
     /// replace the thing. It never touches an existing batch — *"the next ten are their own batch"*
     /// is what keeps a fresh craft from averaging into a half-spent pile.
     pub fn stock(&mut self, item: &str, count: u32, tier: &str, grade: Option<BatchGrade>) {
+        self.stock_worn(item, count, tier, grade, 0.0);
+    }
+
+    /// [`Self::stock`] with condition already spent on the unit in hand (the config's 0-100 scale,
+    /// kept below the tier's `starting_durability` by the caller): how a scenario opens a band
+    /// holding gear near the end of its life.
+    pub fn stock_worn(
+        &mut self,
+        item: &str,
+        count: u32,
+        tier: &str,
+        grade: Option<BatchGrade>,
+        wear: f32,
+    ) {
         if count == 0 {
             return;
         }
@@ -5110,7 +5242,7 @@ impl BandEquipment {
                 count,
                 tier: tier.to_string(),
                 grade,
-                wear: 0.0,
+                wear,
             });
     }
 
@@ -5687,6 +5819,10 @@ pub struct DrawnInputs {
     /// **WHETHER THE ITEM WAS SET ASIDE WITH A BENCH TOOL IN HAND** - the tool's tier, quality ceiling
     /// and `craft_material_efficiency` applied. What the wear charge on completion is gated on.
     pub at_tool: bool,
+    /// **The quality ceiling the item was worked under** - the bench tool's `quality_ceiling` when
+    /// `at_tool`, else the bench material's bare-hand one. A copied output axis is capped by it,
+    /// exactly as the grade's reading is.
+    pub quality_ceiling: f32,
 }
 
 /// **One material's share of a draw** — a row of [`DrawnInputs::withdrawn`].
@@ -11146,6 +11282,57 @@ mod tests {
         );
     }
 
+    /// **A COUNTED DRAW COVERS PANELS, WORST-FIRST, AND A STANDARD READING IS ONE UNIT PER PANEL.**
+    #[test]
+    fn a_cover_draw_counts_units_by_their_reading_on_the_axis() {
+        const STANDARD: f32 = 0.6;
+        const FLOOR: f32 = 0.05;
+        let poor = crate::materials_config::BandKey(vec![0, 0]);
+        let good = crate::materials_config::BandKey(vec![1, 1]);
+        let mut store = LocalStore::new();
+        store.deposit_material(
+            HIDE,
+            poor.clone(),
+            Scalar::from_f32(10.0),
+            &readings(0.3, 0.3),
+        );
+        store.deposit_material(
+            HIDE,
+            good.clone(),
+            Scalar::from_f32(10.0),
+            &readings(0.9, 0.9),
+        );
+        // 10 x 0.5 + 10 x 1.5 panels.
+        let cover = store.material_cover(HIDE, AXIS_TOUGH, STANDARD, FLOOR);
+        assert!((cover.to_f32() - 20.0).abs() < 0.01, "{cover:?}");
+        // Seven panels: the poor batch goes first (10 units = 5 panels), then 2 panels of good = 4/3 unit.
+        let drawn =
+            store.take_material_cover(HIDE, AXIS_TOUGH, Scalar::from_f32(7.0), STANDARD, FLOOR);
+        assert_eq!(drawn.len(), 2);
+        assert_eq!(drawn[0].band, poor, "worst-first on the counted axis");
+        assert!((drawn[1].amount.to_f32() - 2.0 / 1.5).abs() < 0.01);
+        assert_eq!(
+            store.material_batches(HIDE).count(),
+            1,
+            "the poor batch is pruned"
+        );
+        // A standard-reading store is paid one unit per panel, exactly.
+        let mut plain = LocalStore::new();
+        plain.deposit_material(
+            HIDE,
+            good.clone(),
+            Scalar::from_f32(10.0),
+            &readings(0.6, 0.6),
+        );
+        plain.take_material_cover(HIDE, AXIS_TOUGH, Scalar::from_f32(4.0), STANDARD, FLOOR);
+        assert_eq!(plain.material_total(HIDE), Scalar::from_f32(6.0));
+        // A worthless batch counts at the floor, never infinitely little.
+        let mut dud = LocalStore::new();
+        dud.deposit_material(HIDE, poor, Scalar::from_f32(10.0), &readings(0.0, 0.0));
+        let cover = dud.material_cover(HIDE, AXIS_TOUGH, STANDARD, FLOOR);
+        assert!(cover.to_f32() > 0.0);
+    }
+
     /// A partial take leaves the batch's readings alone — an average does not move when a uniform
     /// part of it is removed — and reports what it actually took.
     #[test]
@@ -11751,6 +11938,7 @@ mod tests {
                 grade: None,
                 withdrawn: Vec::new(),
                 at_tool: false,
+                quality_ceiling: 0.0,
             },
         });
         bench.finish_item(index, 0);
@@ -11774,6 +11962,7 @@ mod tests {
                 grade: None,
                 withdrawn: Vec::new(),
                 at_tool: false,
+                quality_ceiling: 0.0,
             },
         });
         let removed = bench.remove_kit(1).expect("the kit order is on the queue");

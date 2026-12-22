@@ -379,6 +379,7 @@ static func _upkeep_line(bands: Array, disclosures: DisclosureController) -> Str
     # The roster's own worst good, folded per band: its shelf, its net rate and its runway. Keyed by
     # material id, because a total across goods is the currency this model does not have.
     var store := {}
+    var raw := {}
     var net := {}
     var need := {}
     for i in range(bands.size()):
@@ -389,6 +390,7 @@ static func _upkeep_line(bands: Array, disclosures: DisclosureController) -> Str
         for row in DetailFormat.band_material_bill(band):
             var id := String(row[SourceForecast.MATERIAL_PAYOFF_ID_KEY])
             store[id] = float(store.get(id, 0.0)) + float(row[DetailFormat.MATERIAL_BILL_STORE_KEY])
+            raw[id] = float(raw.get(id, 0.0)) + float(row[DetailFormat.MATERIAL_BILL_RAW_KEY])
             need[id] = float(need.get(id, 0.0)) + float(row[DetailFormat.MATERIAL_BILL_NEED_KEY])
             net[id] = float(net.get(id, 0.0)) \
                 + float(row[DetailFormat.MATERIAL_BILL_INCOME_KEY]) \
@@ -398,7 +400,8 @@ static func _upkeep_line(bands: Array, disclosures: DisclosureController) -> Str
             alarmed += 1
         rows.append(_band_row(band, "%s · %s" % [
             _material_face(String(worst[SourceForecast.MATERIAL_PAYOFF_ID_KEY]),
-                float(worst[DetailFormat.MATERIAL_BILL_STORE_KEY])),
+                float(worst[DetailFormat.MATERIAL_BILL_RAW_KEY]),
+                float(worst[DetailFormat.MATERIAL_BILL_RAW_KEY])),
             SourceForecast.format_signed(float(worst[DetailFormat.MATERIAL_BILL_INCOME_KEY])
                 - float(worst[DetailFormat.MATERIAL_BILL_NEED_KEY]))],
             DetailFormat.food_turns_text(turns)))
@@ -411,7 +414,8 @@ static func _upkeep_line(bands: Array, disclosures: DisclosureController) -> Str
     var rate := float(net.get(headline, 0.0))
     return "%s%s%s · [color=#%s]%s[/color]" % [
         HudDisclosureVocab.DETAIL_ROW_UPKEEP, DetailFormat.DETAIL_KV_SEPARATOR,
-        _material_face(headline, float(store.get(headline, 0.0))),
+        _material_face(headline, float(raw.get(headline, 0.0)),
+            float(raw.get(headline, 0.0))),
         HudStyle.HEALTHY_HEX if rate >= 0.0 else HudStyle.DANGER_HEX,
         SourceForecast.format_signed(rate)]
 
@@ -433,9 +437,8 @@ static func _faction_worst_material(store: Dictionary, need: Dictionary,
 
 ## ONE good's stock and its name — `6 hurdles`. **A material names itself**, the rule every material
 ## readout in this client follows, and the amount is trimmed so a shelf reads `6` rather than `6.00`.
-static func _material_face(material_id: String, amount: float) -> String:
-    return BandDetailLines.BAND_MATERIAL_TERM_FORMAT % [
-        DetailFormat.format_trimmed(amount, DetailFormat.MATERIAL_BILL_DECIMALS), material_id]
+static func _material_face(material_id: String, raw: float, worth: float) -> String:
+    return DetailFormat.material_held_text(material_id, raw, worth, DetailFormat.MATERIAL_BILL_DECIMALS)
 
 ## **THE `Kit: ⚠ 2 bands` ROW IS RETIRED** (`docs/plan_standing_upkeep.md` §4.9 item 12) with
 ## `_kit_face` and the `FACTION_KIT_*` notes it read. The durabilities never aggregated — three per

@@ -956,7 +956,7 @@ func _ready() -> void:
     # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
     # viewport describes.
     _crafting = CraftingPanelController.new()
-    _crafting.setup(self, _band_labor, _stage)
+    _crafting.setup(self, _band_labor, _stage, _herd_label_for_id)
     _crafting.bench_enqueue_requested.connect(
         func(payload: Dictionary) -> void: bench_enqueue_requested.emit(payload))
     _crafting.bench_order_count_requested.connect(

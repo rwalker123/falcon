@@ -457,7 +457,7 @@ fn band_suggestions_and_offers(
     let ladder = world.get_resource::<LadderConfigHandle>()?.get();
     let labor = world.get_resource::<crate::LaborConfigHandle>()?.get();
     let expedition = world.get_resource::<crate::ExpeditionConfigHandle>()?.get();
-    let plans = plan_craft_offers(&configs.recipes, &configs.equipment);
+    let plans = plan_craft_offers(&configs.recipes, &configs.equipment, &configs.materials);
     let known = world
         .get_resource::<DiscoveryProgressLedger>()
         .map(|ledger| {
@@ -470,6 +470,7 @@ fn band_suggestions_and_offers(
         })
         .unwrap_or_default();
     let inputs = BandCraftInputs {
+        ladder: &ladder,
         materials: &configs.materials,
         equipment: &configs.equipment,
         plans: &plans,

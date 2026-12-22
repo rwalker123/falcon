@@ -286,9 +286,49 @@ fn spawn_keeper(app: &mut App, assignments: Vec<LaborAssignment>, tile: UVec2) -
         .id()
 }
 
+thread_local! {
+    /// The `(stoutness, span)` the next [`stock_material`] stamps its batch with, in place of the
+    /// shipped hide recipe's fixed pair. Per test thread, so a test that sets it cannot leak.
+    static HURDLE_READINGS: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+    /// A second lot, stocked with the same units beside the first, so a pile can be of mixed quality.
+    static SECOND_LOT: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+}
+
 /// Stock the keeper with exactly `units` of the pen's material, at the reading the shipped recipe
 /// stamps its output with — so the batch is the one a bench would have made.
 fn stock_material(app: &mut App, keeper: Entity, units: f32) {
+    if let Some((stoutness, span)) = HURDLE_READINGS.with(|cell| cell.get()) {
+        let characteristics = std::collections::BTreeMap::from([
+            ("stoutness".to_string(), stoutness),
+            ("span".to_string(), span),
+        ]);
+        let band = MaterialsConfig::builtin()
+            .band_key(PEN_MATERIAL, &characteristics)
+            .expect("the shipped roster rates the pen's material");
+        let mut cohort = app.world.get_mut::<PopulationCohort>(keeper).unwrap();
+        cohort.stores.deposit_material(
+            PEN_MATERIAL,
+            band,
+            scalar_from_f32(units),
+            &characteristics,
+        );
+        if let Some((stoutness, span)) = SECOND_LOT.with(|cell| cell.get()) {
+            let characteristics = std::collections::BTreeMap::from([
+                ("stoutness".to_string(), stoutness),
+                ("span".to_string(), span),
+            ]);
+            let band = MaterialsConfig::builtin()
+                .band_key(PEN_MATERIAL, &characteristics)
+                .expect("the shipped roster rates the pen's material");
+            cohort.stores.deposit_material(
+                PEN_MATERIAL,
+                band,
+                scalar_from_f32(units),
+                &characteristics,
+            );
+        }
+        return;
+    }
     let materials = MaterialsConfig::builtin();
     let recipes = RecipesConfig::builtin();
     let characteristics = recipes
@@ -298,7 +338,7 @@ fn stock_material(app: &mut App, keeper: Entity, units: f32) {
                 .outputs
                 .iter()
                 .find(|output| output.material_id() == Some(PEN_MATERIAL))
-                .map(|output| output.characteristics.clone())
+                .map(|output| output.fixed_characteristics())
         })
         .expect("the shipped book makes the pen's material");
     let band = materials
@@ -1030,6 +1070,7 @@ fn band_material_income(app: &App, keeper: Entity) -> f32 {
         &recipes,
         &materials,
         &equipment,
+        &core_sim::LadderConfig::builtin(),
         wear,
     );
     app.world
@@ -1202,4 +1243,121 @@ fn run_one_pen_whose_herd_is_gone(units: f32) -> (App, Entity) {
         .retain(|herd| herd.id != "pen_small");
     app.world.run_system_once(advance_labor_allocation);
     (app, keeper)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// HURDLES COUNT BY QUALITY (`intensification_ladder.json` `material_counting`, `counts_by`)
+// ---------------------------------------------------------------------------------------------------
+
+/// The reading the shipped hide hurdle is fixed at, and the ladder's `standard_reading`.
+const STANDARD_READING: f32 = 0.6;
+/// A wattle hurdle off a carpenter's bench from 0.85 timber (the bench ceiling is 0.88).
+const EXCELLENT_READING: f32 = 0.85;
+/// A hurdle half as good as the standard.
+const POOR_READING: f32 = 0.3;
+
+/// Units one turn's mending takes off a store of hurdles reading `reading` on both axes, with the
+/// panels the pens were billed and paid.
+fn mending_units_and_panels(reading: f32) -> (f32, f32) {
+    HURDLE_READINGS.with(|cell| cell.set(Some((reading, reading))));
+    let (app, keeper) = run_two_pen_turn(
+        Arrangement::First,
+        SourcePriority::Normal,
+        SourcePriority::Normal,
+        AMPLE,
+    );
+    let panels = paid(&app, "pen_big") + paid(&app, "pen_small");
+    (AMPLE - store_holds(&app, keeper), panels)
+}
+
+/// **THE STANDARD READING MENDS EXACTLY AS BEFORE, A BETTER HURDLE COVERS MORE PANELS PER UNIT, AND A
+/// POORER ONE FEWER.** Panels (the published bill) never move; the units out of the store do.
+#[test]
+fn mending_counts_hurdles_by_stoutness() {
+    let (standard_units, standard_panels) = mending_units_and_panels(STANDARD_READING);
+    assert!(standard_panels > EPSILON, "LIVENESS: the pens owe hurdles");
+    assert!(
+        (standard_units - standard_panels).abs() < EPSILON,
+        "a store reading the standard pays one unit per panel: {standard_units} vs {standard_panels}"
+    );
+    let (excellent_units, excellent_panels) = mending_units_and_panels(EXCELLENT_READING);
+    let (poor_units, poor_panels) = mending_units_and_panels(POOR_READING);
+    assert!((excellent_panels - standard_panels).abs() < EPSILON);
+    assert!((poor_panels - standard_panels).abs() < EPSILON);
+    assert!(
+        (excellent_units - standard_units * STANDARD_READING / EXCELLENT_READING).abs() < EPSILON,
+        "excellent wattle mends with fewer units: {excellent_units} vs {standard_units}"
+    );
+    assert!(excellent_units < standard_units);
+    assert!(
+        (poor_units - standard_units * STANDARD_READING / POOR_READING).abs() < EPSILON,
+        "poor hurdles take more units: {poor_units} vs {standard_units}"
+    );
+}
+
+/// Units the ring's build pile took off a store reading `span` on the build axis (stoutness held at
+/// the standard, so only the axis that counts a build moves).
+fn ring_units_at_span(span: f32) -> f32 {
+    HURDLE_READINGS.with(|cell| cell.set(Some((STANDARD_READING, span))));
+    let (app, keeper) = run_ring_turn(
+        Arrangement::First,
+        SourcePriority::Normal,
+        SourcePriority::Normal,
+        AMPLE,
+    );
+    // Mending counts stoutness, which is held, so the pens' paid panels are units.
+    AMPLE - store_holds(&app, keeper) - paid(&app, "pen_big") - paid(&app, "pen_small")
+}
+
+/// **THE BUILD DRAW SCALES WITH SPAN** — one unit covers `span / standard` of the pile.
+#[test]
+fn building_counts_hurdles_by_span() {
+    let standard = ring_units_at_span(STANDARD_READING);
+    assert!(standard > EPSILON, "LIVENESS: the ring draws a pile");
+    let wide = ring_units_at_span(EXCELLENT_READING);
+    let narrow = ring_units_at_span(POOR_READING);
+    assert!((wide - standard * STANDARD_READING / EXCELLENT_READING).abs() < EPSILON);
+    assert!((narrow - standard * STANDARD_READING / POOR_READING).abs() < EPSILON);
+}
+
+/// **SETTLE AND DRAW ARE ONE COMPUTATION** on a short pile of mixed quality: what the pens are
+/// published as paid is exactly the standard panels the worst-first draw took off the store.
+#[test]
+fn a_short_mixed_pile_is_paid_what_the_worst_first_draw_took() {
+    const GOOD: f32 = 0.9;
+    const POOR: f32 = 0.3;
+    let (big, small) = full_bills();
+    // Two lots of this many units each: together they cover well under the two pens' bill.
+    let lot = (big + small) * 0.4;
+    HURDLE_READINGS.with(|cell| cell.set(Some((GOOD, GOOD))));
+    SECOND_LOT.with(|cell| cell.set(Some((POOR, POOR))));
+    let (app, keeper) = run_two_pen_turn(
+        Arrangement::First,
+        SourcePriority::Normal,
+        SourcePriority::Normal,
+        lot,
+    );
+    let published = paid(&app, "pen_big") + paid(&app, "pen_small");
+    let before = lot * (GOOD / STANDARD_READING) + lot * (POOR / STANDARD_READING);
+    let after = app
+        .world
+        .get::<PopulationCohort>(keeper)
+        .unwrap()
+        .stores
+        .material_cover(PEN_MATERIAL, "stoutness", STANDARD_READING, 0.05)
+        .to_f32();
+    assert!(
+        published > EPSILON,
+        "LIVENESS: the pens were paid something"
+    );
+    assert!(
+        published < big + small - EPSILON,
+        "fixture: the pile is short ({published} of {})",
+        big + small
+    );
+    assert!(
+        (before - after - published).abs() < EPSILON * 10.0,
+        "published {published} panels but the draw took {} off the store",
+        before - after
+    );
 }

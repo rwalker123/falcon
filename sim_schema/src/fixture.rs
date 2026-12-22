@@ -638,6 +638,8 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.material_upkeep_need = rows();
         cohort.material_upkeep_income = rows();
         cohort.material_store = rows();
+        cohort.material_store_panels_build = rows();
+        cohort.material_store_panels_upkeep = rows();
         // **THE STANDING POOLS' TABLES OF EQUIPMENT** (`docs/plan_pool_toe.md` §4) — spelled
         // out rather than `rows()`, on `kit_item_conditions`' rule: the list is keyed by
         // `(pool, item)` and a duplicate key is not something the server can emit.

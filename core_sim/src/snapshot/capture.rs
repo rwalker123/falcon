@@ -3410,8 +3410,11 @@ pub fn capture_snapshot(
         // product. Hoisting it is what keeps the per-band pass to the band's own three questions.
         let materials_config = materials.get();
         let recipes_config = recipes.get();
-        let craft_offer_plans =
-            crate::snapshot::crafting::plan_craft_offers(&recipes_config, &equipment_config);
+        let craft_offer_plans = crate::snapshot::crafting::plan_craft_offers(
+            &recipes_config,
+            &equipment_config,
+            &materials_config,
+        );
         let knowledge_threshold = ladder_config.knowledge.completion_threshold;
         // **Per FACTION, not per band** — every band of a faction knows the same crafts, so a per-band
         // resolution would be one discovery-ledger walk per band for one answer.
@@ -4021,6 +4024,7 @@ pub fn capture_snapshot(
                         // per faction and resolved lazily — one entry per faction that owns a band,
                         // not one per band.
                         craft_inputs: &crate::snapshot::crafting::BandCraftInputs {
+                            ladder: &ladder_config,
                             materials: &materials_config,
                             equipment: &equipment_config,
                             plans: &craft_offer_plans,

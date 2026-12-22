@@ -117,7 +117,12 @@ var _scale := Vector2.ONE
 var reports_dir_override := ""
 
 ## The open thread folder ("" = the next send starts a new one) and the panel / badge / timer around it.
+const NEW_THREAD_TITLE := "New thread"
+const NEW_SIDE_TITLE := "New side issue"
+const SIDE_TITLE_FORMAT := "Side issue · %s"
 var _thread_dir := ""
+## The next thread to be created is a side issue (set by the panel's "Side issue", cleared by "New").
+var _pending_side := false
 var _panel: PlaytestChatPanel = null
 var _badge: Button = null
 var _poll_timer: Timer = null
@@ -157,6 +162,7 @@ func _ready() -> void:
 	_panel.visible = false
 	_panel.text_submitted.connect(_on_text_submitted)
 	_panel.new_requested.connect(_on_new_requested)
+	_panel.side_requested.connect(_on_side_requested)
 	_panel.close_requested.connect(close_panel)
 	_panel.run_requested.connect(run_steps)
 	add_child(_panel)
@@ -223,7 +229,13 @@ func _refresh_panel(force: bool = false) -> void:
 	if not force and signature == _thread_signature:
 		return
 	_thread_signature = signature
-	_panel.show_messages(_thread_dir.get_file() if _thread_dir != "" else "New thread", rows)
+	_panel.show_messages(_panel_title(), rows)
+
+func _panel_title() -> String:
+	if _thread_dir == "":
+		return NEW_SIDE_TITLE if _pending_side else NEW_THREAD_TITLE
+	var name := _thread_dir.get_file()
+	return SIDE_TITLE_FORMAT % name if PlaytestThread.is_side(_thread_dir) else name
 
 ## One poll tick. Panel open: re-render when the thread changed. Closed: badge a Claude reply the developer
 ## has not been shown. A thread seen for the first time (a previous run's) is taken as already read.
@@ -301,6 +313,12 @@ func _finish_run(steps_path: String, total: int, result: Dictionary) -> void:
 	_append(message, null, null, {})
 
 func _on_new_requested() -> void:
+	_pending_side = false
+	_thread_dir = ""
+	_refresh_panel(true)
+
+func _on_side_requested() -> void:
+	_pending_side = true
 	_thread_dir = ""
 	_refresh_panel(true)
 
@@ -310,7 +328,8 @@ func _on_text_submitted(text: String) -> void:
 ## Append one developer message to the open thread (starting a new thread if none is open).
 func _append(text: String, clean: Image, marked: Image, facts: Dictionary) -> String:
 	if _thread_dir == "":
-		_thread_dir = PlaytestThread.new_thread(_reports_dir(), PlaytestReportWriter.timestamp())
+		_thread_dir = PlaytestThread.new_thread(_reports_dir(), PlaytestReportWriter.timestamp(), _pending_side)
+		_pending_side = false
 	if _thread_dir == "":
 		push_warning("[PlaytestReport] cannot create a thread folder under %s" % _reports_dir())
 		return ""

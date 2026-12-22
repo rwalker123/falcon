@@ -156,6 +156,9 @@ var _fit_pending: bool = false
 
 ## The last payload rendered, so a re-fit after a viewport change has something to measure.
 var _payload: Dictionary = {}
+## The HUD's one herd-naming rule (`HudLayer._herd_label_for_id`), injected by the controller: it answers a
+## herd id with its species name, or the id itself when the herd is unknown.
+var herd_label_for_id: Callable = Callable()
 
 ## "No scroll offset is waiting to be restored." A real offset is `>= 0`, so the sentinel has to sit
 ## outside that range rather than at the top of the ledger, which is a place a player can genuinely be.
@@ -1367,10 +1370,9 @@ func _role_line(offer: Dictionary, payload: Dictionary) -> String:
 		var benefit := _tool_benefit(offer, payload)
 		if not benefit.is_empty():
 			return String(benefit["line"])
-		var material := _tool_material(String(offer.get(HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY, "")), payload)
-		if not material.is_empty():
-			return HudCraftingVocab.ROLE_TOOL_FORMAT % String(material.get(
-				HudCraftingVocab.MATERIAL_ID_KEY, ""))
+		var served := _tool_material_names(String(offer.get(HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY, "")), payload)
+		if served != "":
+			return HudCraftingVocab.ROLE_TOOL_FORMAT % served
 	var craft_name := _craft_display_name(
 		String(recipe.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")), payload)
 	if group == HudCraftingVocab.GROUP_STOCK:
@@ -1391,15 +1393,32 @@ func _role_line(offer: Dictionary, payload: Dictionary) -> String:
 			return HudCraftingVocab.ROLE_STOCK_FORMAT % [craft_name, axis]
 	return craft_name
 
-## The material a bench tool bounds, `{}` when none names it.
-func _tool_material(item_id: String, payload: Dictionary) -> Dictionary:
+## **EVERY MATERIAL A BENCH TOOL SERVES** (a tool bounds a CRAFT LINE: the loom serves fibre AND cordage),
+## in catalogue order. `[]` when none names it.
+func _tool_materials(item_id: String, payload: Dictionary) -> Array[Dictionary]:
+	var served: Array[Dictionary] = []
 	if item_id == "":
-		return {}
+		return served
 	for material_variant in payload.get(PAYLOAD_MATERIALS, []):
 		if material_variant is Dictionary and String((material_variant as Dictionary).get(
 				HudCraftingVocab.MATERIAL_TOOL_ITEM_ID_KEY, "")) == item_id:
-			return material_variant
-	return {}
+			served.append(material_variant)
+	return served
+
+## The first material a tool serves: the line's hand-work figures are read off it. `{}` when none.
+func _tool_material(item_id: String, payload: Dictionary) -> Dictionary:
+	var served := _tool_materials(item_id, payload)
+	return served[0] if not served.is_empty() else {}
+
+## The served materials' ids joined for a clause: `fibre and cordage`, `hide, leather and bone`.
+func _tool_material_names(item_id: String, payload: Dictionary) -> String:
+	var ids: Array[String] = []
+	for material in _tool_materials(item_id, payload):
+		ids.append(String(material.get(HudCraftingVocab.MATERIAL_ID_KEY, "")))
+	if ids.size() <= 1:
+		return "".join(ids)
+	var last: String = ids.pop_back()
+	return HudCraftingVocab.ROLE_TOOL_LIST_FORMAT % [HudCraftingVocab.ROLE_TOOL_LIST_SEPARATOR.join(ids), last]
 
 ## A tool's declared craft stat off the parsed equipment config - the first tier's value, else the
 ## item's own; `NAN` when the config does not carry it (never a guessed number).
@@ -1457,15 +1476,20 @@ func _tool_benefit(offer: Dictionary, payload: Dictionary) -> Dictionary:
 	var band := _band_name_at(ceiling, payload)
 	if band == "":
 		return {}
-	var material_id := String(material.get(HudCraftingVocab.MATERIAL_ID_KEY, ""))
+	# **THE LINE NAMES THE CRAFT, THE SAVING NAMES EVERY MATERIAL OF IT**: a tool bounds a craft line, so
+	# `Weaving crafts 4x faster · 15% less fibre and cordage`, never one made material standing for all.
+	var craft_name := _craft_display_name(String(material.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")), payload)
+	var served_names := _tool_material_names(item_id, payload)
+	var line_subject := craft_name if craft_name != "" else served_names.capitalize()
+	var tooltip_subject := craft_name.to_lower() if craft_name != "" else served_names
 	var speed := _speed_text(tool_speed / hand_rate)
-	var parts: Array[String] = [HudCraftingVocab.ROLE_TOOL_SPEED_FORMAT % [material_id.capitalize(), speed]]
+	var parts: Array[String] = [HudCraftingVocab.ROLE_TOOL_SPEED_FORMAT % [line_subject, speed]]
 	var efficiency := _tool_stat(config, item_id, HudCraftingVocab.STAT_CRAFT_MATERIAL_EFFICIENCY)
 	var saved_percent := 0 if is_nan(efficiency) else int(roundf((1.0 - efficiency) * 100.0))
 	var saving_clause := ""
 	if saved_percent > 0:
-		parts.append(HudCraftingVocab.ROLE_TOOL_SAVING_FORMAT % [saved_percent, material_id])
-		saving_clause = HudCraftingVocab.ROLE_TOOL_TOOLTIP_SAVING_FORMAT % [saved_percent, material_id]
+		parts.append(HudCraftingVocab.ROLE_TOOL_SAVING_FORMAT % [saved_percent, served_names])
+		saving_clause = HudCraftingVocab.ROLE_TOOL_TOOLTIP_SAVING_FORMAT % [saved_percent, served_names]
 	parts.append(HudCraftingVocab.ROLE_TOOL_QUALITY_FORMAT % band)
 	var hand_clause := ""
 	if bool(material.get(HudCraftingVocab.MATERIAL_HAND_WORKABLE_KEY, false)):
@@ -1475,7 +1499,7 @@ func _tool_benefit(offer: Dictionary, payload: Dictionary) -> Dictionary:
 	var tool_name := String(offer.get(HudCraftingVocab.OFFER_DISPLAY_NAME_KEY, item_id)).to_lower()
 	return {
 		"line": HudCraftingVocab.ROLE_TOOL_SEPARATOR.join(parts),
-		"tooltip": HudCraftingVocab.ROLE_TOOL_TOOLTIP_FORMAT % [tool_name, material_id, speed,
+		"tooltip": HudCraftingVocab.ROLE_TOOL_TOOLTIP_FORMAT % [tool_name, tooltip_subject, speed,
 			saving_clause, band, hand_clause],
 	}
 
@@ -3280,11 +3304,15 @@ func _bench_source(suggestion: Dictionary) -> Dictionary:
 			return source_variant
 	return {}
 
-## `Saves about 36 bench turns on hide work (takes 24 to make)` - whole turns off the two published floats.
+## `Saves about 36 bench turns on tanning (takes 24 to make)` - whole turns off the two published floats.
+## The source's `material` is the bench's CRAFT id, named by the craft track's own `display_name`.
 func _bench_reason(suggestion: Dictionary, source: Dictionary) -> String:
 	var saved := roundi(float(suggestion.get(HudCraftingVocab.SUGGESTION_BENCH_TURNS_SAVED_KEY, 0.0)))
 	var build := roundi(float(suggestion.get(HudCraftingVocab.SUGGESTION_BENCH_BUILD_TURNS_KEY, 0.0)))
-	var material := String(source.get(HudCraftingVocab.SOURCE_MATERIAL_KEY, ""))
+	var craft := _craft_display_name(String(source.get(HudCraftingVocab.SOURCE_MATERIAL_KEY, "")), _payload).to_lower()
+	if craft == "":
+		craft = HudCraftingVocab.SUGGESTION_BENCH_CRAFT_FALLBACK
+	var material := craft
 	if saved == 1:
 		return HudCraftingVocab.SUGGESTION_BENCH_SAVED_ONE_FORMAT % [material, build]
 	if build == 1:
@@ -3294,6 +3322,14 @@ func _bench_reason(suggestion: Dictionary, source: Dictionary) -> String:
 ## The build's own name - its job and target, with no position: a declared build is named by the site
 ## it is raised on (`Tame (12, 4)`), not by a place in a line.
 func _build_label(source: Dictionary) -> String:
+	# A herd build (a pen) carries its `fauna_id` and NO tile - the server leaves it at 0,0 - so it is
+	# named by the herd's species, never by a position.
+	var fauna := String(source.get(HudCraftingVocab.SOURCE_FAUNA_ID_KEY, ""))
+	if fauna != "" and String(source.get(HudCraftingVocab.SOURCE_JOB_KEY, "")) == SourceForecast.LABOR_KIND_HUNT:
+		var species := String(herd_label_for_id.call(fauna)) if herd_label_for_id.is_valid() else ""
+		if species == "" or species == fauna:
+			return HudCraftingVocab.SUGGESTION_BUILD_PEN_UNNAMED
+		return HudCraftingVocab.SUGGESTION_BUILD_PEN_FORMAT % species.to_lower()
 	return HudWorkVocab.build_site_subject(String(source.get(HudCraftingVocab.SOURCE_JOB_KEY, "")),
 		int(source.get(HudCraftingVocab.SOURCE_TARGET_X_KEY, -1)),
 		int(source.get(HudCraftingVocab.SOURCE_TARGET_Y_KEY, -1)), "")

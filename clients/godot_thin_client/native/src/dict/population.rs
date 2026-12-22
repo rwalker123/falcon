@@ -578,6 +578,19 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "material_store",
         &crate::dict::subsistence::material_payoffs_to_array(cohort.materialStore()),
     );
+    // **`material_store_panels_build` / `material_store_panels_upkeep`** = what the band holds of each
+    // material a rung COUNTS BY QUALITY, in standard panels (the currency its wants are stated in),
+    // counted on the build axis and on the upkeep axis. Same row shape as `material_store`; rows only
+    // for counted materials (the pen's hurdles), so a want is read against the panels row when one
+    // exists for the material and `material_store` otherwise.
+    let _ = dict.insert(
+        "material_store_panels_build",
+        &crate::dict::subsistence::material_payoffs_to_array(cohort.materialStorePanelsBuild()),
+    );
+    let _ = dict.insert(
+        "material_store_panels_upkeep",
+        &crate::dict::subsistence::material_payoffs_to_array(cohort.materialStorePanelsUpkeep()),
+    );
     // **THE BAND'S KEEP-ON-HAND ORDERS, ONE PER MINED MATERIAL** (#874). A mined material (stone) is
     // not crewed by hand: the band holds a target stock and the sim picks the site and staffs the
     // dig to it. `{ material, target, priority, draw, has_site, site_x, site_y }` -- `target` `0` is

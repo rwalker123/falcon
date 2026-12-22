@@ -1856,6 +1856,14 @@ table PopulationCohortState {
   // A sighted pack has set off for THIS camp (its `closing_band` is this band). Own resident bands
   // only. Appended last.
   packClosing:bool = false;
+  // materialStorePanelsBuild / materialStorePanelsUpkeep = what the band holds of each material some
+  // ladder rung COUNTS BY QUALITY (`counts_by`: the pen's hurdles), in STANDARD PANELS - the currency
+  // that material's wants are stated in - counted by the axis a build counts it on (`span`) and the
+  // axis its upkeep counts it on (`stoutness`). `materialStore` stays the raw unit total. Rows exist
+  // only for counted materials, so a client reads a want against the panels row when one exists for
+  // the material and `materialStore` otherwise. Appended last.
+  materialStorePanelsBuild:[MaterialPayoff];
+  materialStorePanelsUpkeep:[MaterialPayoff];
   // --- LOGISTICS (L1, #1075, appended last) ---
   // One row per good the band holds or wants: food, fodder, every material, every equipment item. Own
   // bands only: a foreign (redacted) row carries the default (empty).
@@ -5725,8 +5733,8 @@ table CraftSuggestion {
 //                  material), the LaborAssignment spelling.
 //   kind "take"  — a take row's kitToe. Same `job` + target keys as a site; a band-wide role
 //                  ("scout" | "warrior") carries no target.
-//   kind "bench" — the bench's lined-up work on a material: why a bench tool is suggested. `material`
-//                  names the material the tool bounds; `job` and the target keys are empty.
+//   kind "bench" — the bench's lined-up work on a craft line: why a bench tool is suggested. `material`
+//                  carries the CRAFT id of the line the tool bounds (e.g. `tanning`), not a material id; `job` and the target keys are empty.
 //   kind "build" — a DECLARED BUILD whose builders are short of these tools (`buildToe` on the
 //                  source row). `job` + target keys name the build's source in the LaborAssignment
 //                  spelling ("forage" + targetX/Y | "hunt" + faunaId | "extract" + targetX/Y +

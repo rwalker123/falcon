@@ -238,7 +238,7 @@ static func track(kind: String, source: Dictionary, prefix: String, improvement:
         # refusal is a price nobody can plan against — which is exactly the state a player who has
         # never woven a hurdle is in when they look at a pen.
         if index == priced_index:
-            row[ROW_BUILD_ASIDES_KEY] = _build_price_asides(pile, store)
+            row[ROW_BUILD_ASIDES_KEY] = _build_price_asides(pile, store, "", true, _raw_material_store(band))
         row[ROW_HOLD_ASIDES_KEY] = _hold_price_asides(source, prefix, verb)
         if not reasons.is_empty():
             row[ROW_STATE_KEY] = STATE_LOCKED
@@ -730,7 +730,8 @@ static func ring_row(source: Dictionary, prefix: String, band: Dictionary) -> Di
         ROW_WORK_KEY: SourceForecast.build_work_cost(source, prefix, verb),
         ROW_TURNS_KEY: SourceForecast.BUILD_TURNS_NO_ESTIMATE,
         ROW_BUILD_ASIDES_KEY: _build_price_asides(
-            SourceForecast.corral_build_material_cost(source, prefix), _material_store(band)),
+            SourceForecast.corral_build_material_cost(source, prefix), _material_store(band),
+            "", true, _raw_material_store(band)),
         ROW_HOLD_ASIDES_KEY: _hold_price_asides(source, prefix, verb),
     }
 
@@ -1063,7 +1064,7 @@ static func build_aside(text: String, warn: bool = false) -> Label:
 ## build that is not happening, derived by the wrong authority from a stock the sim never consulted.
 static func _build_price_asides(pile: Array[Dictionary],
         store: Dictionary, stall_clause: String = "",
-        derive_stall: bool = true) -> Array[Dictionary]:
+        derive_stall: bool = true, raw_store: Dictionary = {}) -> Array[Dictionary]:
     var asides: Array[Dictionary] = []
     if pile.is_empty():
         return asides
@@ -1094,7 +1095,9 @@ static func _build_price_asides(pile: Array[Dictionary],
             worst = id
     if worst == "":
         return asides
-    var held := _material_term(worst, float(store.get(worst, 0.0)))
+    var held := DetailFormat.material_held_text(worst,
+        float(raw_store.get(worst, store.get(worst, 0.0))),
+        float(store.get(worst, 0.0)), HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS)
     var word := _stall_fraction_word(worst_share)
     # The barely arm is a whole clause of its own: "stall at about barely at all" is not a sentence.
     var stall := HudWorkVocab.RUNG_TRACK_STALL_BARELY_FORMAT % held \
@@ -1195,15 +1198,16 @@ static func _price_terms(work: float, goods: Array[Dictionary]) -> Array[String]
 ## path has nothing to read even if it were reached. The route branch is the one such caller.
 const NO_MATERIAL_STORE := {}
 
-## The band's shelf as `{material_id: amount}` — the ONE place `material_store` is turned into a
-## lookup, so the stall test reads a good's own stock and never a total across goods.
+## The band's shelf as `{material_id: amount}` — the ONE place the shelf is turned into a
+## lookup (via `DetailFormat.band_material_stock`), so the stall test reads a good's own stock and never a total across goods.
 static func _material_store(band: Dictionary) -> Dictionary:
-    var held := {}
-    for row in SourceForecast.material_payoff_rows(band.get(
-            DetailFormat.BAND_MATERIAL_STORE_KEY, [])):
-        held[String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))] = float(
-            row.get(SourceForecast.MATERIAL_PAYOFF_AMOUNT_KEY, 0.0))
-    return held
+    # Every caller weighs a BUILD pile, so the stock is in the build pile's unit (panels for hurdles).
+    return DetailFormat.band_material_stock(band, DetailFormat.StockAxis.BUILD)
+
+## The shelf's RAW counts (`material_store`), the figure the materials list shows - what a stall clause
+## states first, with the panel worth beside it where the two differ.
+static func _raw_material_store(band: Dictionary) -> Dictionary:
+    return DetailFormat.band_material_stock(band, DetailFormat.StockAxis.RAW)
 
 ## A per-good list joined for one clause — `6 hurdles · 2 rope`. **Never a sum**: one term per good is
 ## the whole contract, and a total is the retired trade axis under a new name.
@@ -1701,7 +1705,7 @@ static func deposit_track(deposit: Dictionary, ladder: Array[Dictionary], knowle
             # the plant and animal branches' path, not the route branch's: a deposit publishes no
             # per-turn material draw of its own, so the stall verdict is DERIVED here from the shelf
             # against the pile exactly as a pen's hurdles are.
-            var asides := _build_price_asides(_deposit_pile(entry), store)
+            var asides := _build_price_asides(_deposit_pile(entry), store, "", true, _raw_material_store(band))
             if is_building:
                 if builders <= SourceForecast.BUILD_CREW_NONE:
                     asides.append({
@@ -1835,7 +1839,7 @@ static func tile_track(site: Dictionary, ladder: Array[Dictionary], knowledge: D
             row[ROW_STATE_KEY] = STATE_OPEN
             row[ROW_SELECTABLE_KEY] = true
             row[ROW_FACE_KEY] = figure
-            var asides := _build_price_asides(_deposit_pile(entry), store)
+            var asides := _build_price_asides(_deposit_pile(entry), store, "", true, _raw_material_store(band))
             if is_building and builders <= SourceForecast.BUILD_CREW_NONE:
                 asides.append({
                     RUNG_ASIDE_TEXT_KEY: HudRouteVocab.ROAD_LADDER_NO_BUILDERS_ASIDE,

@@ -928,7 +928,7 @@ pub fn build_headless_app() -> App {
     let (creatures_config, creatures_metadata) = creatures_config::load_creatures_config_from_env();
     let creatures_handle = creatures_config::CreaturesConfigHandle::new(creatures_config);
     let (equipment_config, equipment_metadata) = equipment_config::load_equipment_config_from_env();
-    // **The item table's `bounds_material` is reconciled against the materials table**, the same
+    // **The item table's `bounds_craft` is reconciled against the materials table**, the same
     // `UnknownItem` debt the two food webs' yield edges pay: a tool bounding `hyde` would parse,
     // validate, and then be the bench tool for nothing.
     if let Err(err) = equipment_config.validate_against_materials(&materials_config) {
