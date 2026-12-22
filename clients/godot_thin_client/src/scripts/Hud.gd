@@ -1765,11 +1765,12 @@ func show_attack_mode(enemy_unit: int, near_unit: int, near_band: int) -> void:
 func toggle_order_of_battle() -> void:
     _order_of_battle.toggle()
 
-## Is the order of battle's full view up? `Main.escape_claimant` asks BY NAME (a `has_method` probe that fails silently).
+## Is the order of battle's full view up? (Main's Esc routing asks `order_of_battle_has_escape_step` instead.)
 func is_order_of_battle_open() -> bool:
     return _order_of_battle != null and _order_of_battle.is_open()
 
-## …and put it away. ESC's handler for `ESC_ORDER_OF_BATTLE`.
+## Esc's handler for `ESC_ORDER_OF_BATTLE`: takes the order of battle's inner step (`escape()`); it does not close the view,
+## which is a stage page left by the stage's Back.
 func close_order_of_battle() -> void:
     _order_of_battle.escape()
 

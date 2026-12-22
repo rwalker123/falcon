@@ -185,8 +185,10 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   are never `battle_rows_changed` rows. `ArmyTree.children_of` includes war parties, so a people with no guard still
   shows what it has out under the root (the tree's empty-state line is for a faction with no unit besides the root).
 - **The last-battle troop bar (`TroopStatusBar` and its status line) is not forever** (the sim never clears `last_battle`).
-  `HudArmyVocab.shows_troops(unit, current_turn)`: shown while the unit is in a battle, while it is away after one
-  (any status but home), and through the turn the result lands on; gone once the unit is home and that turn is past.
+  `HudArmyVocab.shows_troops(unit, current_turn)`: shown while the unit is in a battle, while it is away on the trip that
+  fought it (any status but home AND `last_battle_turn >= left_home_turn`; `left_home_turn` is the snapshot's turn the
+  current trip began, 0 if it never left, kept once home, so a later march has a newer value and does not bring the
+  bar back, and it holds after a reload), and through the turn the result lands on; gone once the unit is home and that turn is past.
   `last_battle_turn` is the sim TICK the battle resolved on and the snapshot carrying the result is turn `tick + 1`
   (`advance_tick` runs before the snapshot; `CampAftermathController` reads the same events as `tick = turn - 1`), so
   it shows while `current_turn <= last_battle_turn + TROOP_RESULT_TURNS_AFTER` (1). `ArmyLayout.compute` takes the turn

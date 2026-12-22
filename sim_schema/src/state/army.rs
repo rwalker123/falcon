@@ -92,6 +92,9 @@ pub struct UnitState {
     /// The turn of the unit's last battle (`0` before any; see `has_battle`).
     #[serde(default)]
     pub last_battle_turn: u64,
+    /// The tick the unit's current (or latest) trip away began (`0` = never left); kept once home.
+    #[serde(default)]
+    pub left_home_turn: u64,
     /// Whether the unit has fought a battle (`last_battle_turn` may be turn 0).
     #[serde(default)]
     pub has_battle: bool,

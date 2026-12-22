@@ -97,6 +97,7 @@ fn create_units<'a>(
                     musterY: unit.muster_y,
                     musterIn: unit.muster_in,
                     musterOf: unit.muster_of,
+                    leftHomeTurn: unit.left_home_turn,
                 },
             )
         })
@@ -275,6 +276,7 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         muster_y: unit.musterY(),
         muster_in: unit.musterIn(),
         muster_of: unit.musterOf(),
+        left_home_turn: unit.leftHomeTurn(),
     }
 }
 

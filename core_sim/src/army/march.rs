@@ -824,6 +824,7 @@ pub(crate) fn launch_party(
         .get_mut(&found.id)
     {
         unit.sent = heads;
+        unit.left_home_turn = tick;
         unit.march = Some(UnitMarch {
             target,
             target_name: target_name.clone(),

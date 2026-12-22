@@ -34,6 +34,8 @@ const UNIT_REQUESTED_KEY := "requested"
 const UNIT_STATUS_KEY := "status"
 ## The sim tick the unit's last battle resolved on (`UnitState.lastBattleTurn`).
 const UNIT_LAST_BATTLE_TURN_KEY := "last_battle_turn"
+## The turn the unit's current trip began (0 = never left; kept once home). A battle at or after it was fought on this trip.
+const UNIT_LEFT_HOME_TURN_KEY := "left_home_turn"
 const UNIT_TARGET_BAND_KEY := "target_band"
 ## The army a unit is chasing (0 for a band target; then `target_name` is the army's name).
 const UNIT_TARGET_UNIT_KEY := "target_unit"
@@ -831,7 +833,8 @@ static func in_battle(unit: Dictionary) -> bool:
 ## still tell the player something).
 ##
 ## **THE LAST-BATTLE BAR IS NOT FOREVER** (the sim never clears `last_battle`): it shows while the unit is in a battle, while
-## it is away after one (any status but home), and through the turn the battle ended; once the unit is home AND that turn is
+## it is away on the trip that fought it (any status but home AND `last_battle_turn >= left_home_turn`; a later march
+## has a newer `left_home_turn` and does not bring the old bar back), and through the turn the battle ended; once the unit is home AND that turn is
 ## past it is gone. `last_battle_turn` is the sim TICK the battle resolved on, and the snapshot that carries the result has
 ## `turn = tick + 1` (`advance_tick` runs before the snapshot; `CampAftermathController` reads the same events as
 ## `tick = turn - 1`), so "the turn it ended" is the frame where `current_turn <= last_battle_turn + 1`, and the next
@@ -841,7 +844,8 @@ static func shows_troops(unit: Dictionary, current_turn: int) -> bool:
 		return true
 	if not bool(unit.get(UNIT_HAS_BATTLE_KEY, false)):
 		return false
-	if String(unit.get(UNIT_STATUS_KEY, STATUS_HOME)) != STATUS_HOME:
+	if String(unit.get(UNIT_STATUS_KEY, STATUS_HOME)) != STATUS_HOME \
+			and int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) >= int(unit.get(UNIT_LEFT_HOME_TURN_KEY, 0)):
 		return true
 	return current_turn <= int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) + TROOP_RESULT_TURNS_AFTER
 

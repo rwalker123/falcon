@@ -277,8 +277,8 @@ func set_pick_hooks(arm: Callable, armed: Callable, disarm: Callable) -> void:
 	_pick_armed = armed
 	_pick_disarm = disarm
 
-## The pick was armed or taken down (a click, Esc, another verb): the view steps aside while it is armed, since the
-## target is a click on the MAP, and comes back with the chooser when it is not.
+## The pick was armed or taken down (a click, Esc, another verb): re-render so the chooser shows its armed state. (The
+## view stepping aside for a map click is the stage's `set_suspended`, not done here.)
 func refresh_pick_state() -> void:
 	if not _chooser.is_empty() or is_open():
 		_render()
@@ -839,7 +839,6 @@ func _render() -> void:
 	if _centre_request != HudArmyVocab.NO_UNIT:
 		_view.chart().request_centre(_centre_request)
 		_centre_request = HudArmyVocab.NO_UNIT
-	# The march's target is a click on the MAP, so the view steps aside while the pick is armed.
 	_view.focus_muster_field()
 
 func _turn_now() -> int:

@@ -806,6 +806,10 @@ order carries the **hex**, never the point, so renaming or removing a point late
   fielded, its `BattleGroup.start_count`, set by `record_last_battle` alone, so a refill or a want change never moves it;
   the client's troop bar is that battle, not today's standing) and `breakPoint`. `UnitState.wounded` counts the
   unit's wounded warriors (see "Wounds").
+- **`UnitState.leftHomeTurn`** is the tick the unit's current (or latest) trip away began: `Unit.left_home_turn`, stamped
+  once in `army::march::launch_party` when `march` is set (the earliest non-home state, so assembling or mustering at camp
+  counts), unchanged while away and kept once home; `0` = never left. A battle was fought on this trip when
+  `lastBattleTurn >= leftHomeTurn` (the client gates on status != home). Saved (`SAVE_FORMAT_VERSION` 117).
 - Pinned by `tests/war.rs` (standoff, round log, occupation, shock, unit row), `tests/sighting.rs` (closing, follow) and
   `sim_ai` `an_army_standing_at_the_gates_is_answered_by_the_home_guard`.
 

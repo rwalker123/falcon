@@ -106,12 +106,18 @@ func _last_battle_bar(h, oob) -> void:
 		["returning home after an earlier battle", "returning", 0, TURN_AFTER + 5, true],
 		["marching after an earlier battle", "marching", 0, TURN_AFTER + 5, true],
 		["in a battle now (earlier last battle)", HudArmyVocab.STATUS_HOME, 9, TURN_AFTER + 5, true],
+		# Sixth column: `left_home_turn`, the turn the current trip began. The battle was on trip A when it is <= the
+		# battle's tick; a later march (> the tick) is a new trip and the old battle's bar stays gone.
+		["still away on the trip that fought it", "marching", 0, TURN_AFTER + 5, true, BATTLE_TICK],
+		["came home, marched again on a later turn", "marching", 0, TURN_AFTER + 5, false, BATTLE_TICK + 3],
+		["came home, returning on a later trip", "returning", 0, TURN_AFTER + 5, false, BATTLE_TICK + 3],
 	]
 	for entry in cases:
 		var units := _units()
 		var fought: Dictionary = units[6]
 		fought["status"] = entry[1]
 		fought["battle"] = entry[2]
+		fought["left_home_turn"] = int(entry[5]) if entry.size() > 5 else 0
 		h._hud.update_overlay(int(entry[3]), {})
 		h._hud.update_army(units)
 		oob.open_view(FOUGHT)
