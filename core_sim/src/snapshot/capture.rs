@@ -335,6 +335,8 @@ pub(crate) struct SeatPublishState {
     /// Last published `SimulationConfig::fog_enabled`, so the auxiliary (axis-bias / sentiment)
     /// deltas below echo the live setting instead of the `bool` derived default (`false`).
     fog_enabled: bool,
+    /// Last published `fog_off_allowed`, echoed by the auxiliary deltas for the same reason.
+    fog_off_allowed: bool,
     culture_raster: Whole<ScalarRasterState>,
     military_raster: Whole<ScalarRasterState>,
     moisture_raster: Whole<FloatRasterState>,
@@ -1068,6 +1070,7 @@ impl SeatPublishState {
             corruption_raster: Whole::default(),
             visibility_raster: Whole::default(),
             fog_enabled: true,
+            fog_off_allowed: true,
             culture_raster: Whole::default(),
             military_raster: Whole::default(),
             moisture_raster: Whole::default(),
@@ -1316,6 +1319,7 @@ impl SeatPublishState {
             corruption,
             capability_flags,
             fog_enabled,
+            fog_off_allowed,
             ..
         } = &mut *self;
 
@@ -1479,6 +1483,7 @@ impl SeatPublishState {
         // tracks it for the auxiliary feed deltas.
         if write == Baseline::Advance {
             *fog_enabled = snapshot.fog_enabled;
+            *fog_off_allowed = snapshot.fog_off_allowed;
         }
 
         // The wire layout is the `.fbs` schema's; the order here is grouped by section so the
@@ -1582,6 +1587,7 @@ impl SeatPublishState {
             corruption: people_parts.corruption,
             capability_flags: people_parts.capability_flags,
             fog_enabled: snapshot.fog_enabled,
+            fog_off_allowed: snapshot.fog_off_allowed,
         };
 
         drop(diff_scope);
@@ -1725,6 +1731,7 @@ impl SeatPublishState {
         self.visibility_raster
             .reset(entry.snapshot.visibility_raster.clone());
         self.fog_enabled = entry.snapshot.fog_enabled;
+        self.fog_off_allowed = entry.snapshot.fog_off_allowed;
         self.culture_raster
             .reset(entry.snapshot.culture_raster.clone());
         self.military_raster
@@ -2058,6 +2065,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2224,6 +2232,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2374,6 +2383,7 @@ impl SeatPublishState {
             discovery_progress: Vec::new(),
             visibility_raster: None,
             fog_enabled: self.fog_enabled,
+            fog_off_allowed: self.fog_off_allowed,
         };
 
         // An on-demand feed frame is a PUBLICATION like any other, so it takes the next sequence
@@ -2663,7 +2673,7 @@ fn kit_roster_states(
             // `population_state`'s `kit_tiers` over the band's live ledger. One arithmetic.
             let tiers = equipment.resolve_kit_tiers(
                 kit_levers.person_intrinsic,
-                labor.hunt.per_worker_biomass_capacity,
+                kit_levers.carry,
                 labor.forage.per_worker_biomass_capacity,
                 labor.scout.vantage_range as f32,
                 kit_levers.equipped_expedition_sight_range,
@@ -3368,12 +3378,24 @@ pub fn capture_snapshot(
         // *equipped* tiers that live outside `equipment.json` (one home per fact) — the bare-handed
         // `person` profile and `labor_config`'s kitted haul rate. What varies per band is only its
         // `BandEquipment` wear, which `population_state` resolves against these.
+        // **The pack as the VIEWER's people carry it** (#799, travois). Only the viewer's own bands
+        // get full rows (a foreign band's row is redacted above this), so one faction's resolved
+        // config serves every row builder — capacity, the long-move forecast, the shipment cap and
+        // the `carryPerWorker` echo all read the same number the turn's shed does.
+        let viewer_carry = expedition_cfg
+            .carry
+            .for_faction(crate::intensification::knows(
+                &discovery_progress,
+                viewer,
+                crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
+                ladder_config.knowledge.completion_threshold,
+            ));
         let equipment_config = equipment.get();
         let combat_config = combat.get();
         let kit_levers = crate::snapshot::population::BandKitLevers {
             config: &equipment_config,
             person_intrinsic: creatures.get().person(),
-            baseline_haul_rate: labor_config.hunt.per_worker_biomass_capacity,
+            carry: &viewer_carry,
             baseline_gather_rate: labor_config.forage.per_worker_biomass_capacity,
             equipped_vantage_range: labor_config.scout.vantage_range as f32,
             scouting_range_max: labor_config.scout.range_past_local_max,
@@ -3389,8 +3411,11 @@ pub fn capture_snapshot(
         // product. Hoisting it is what keeps the per-band pass to the band's own three questions.
         let materials_config = materials.get();
         let recipes_config = recipes.get();
-        let craft_offer_plans =
-            crate::snapshot::crafting::plan_craft_offers(&recipes_config, &equipment_config);
+        let craft_offer_plans = crate::snapshot::crafting::plan_craft_offers(
+            &recipes_config,
+            &equipment_config,
+            &materials_config,
+        );
         let knowledge_threshold = ladder_config.knowledge.completion_threshold;
         // **Per FACTION, not per band** — every band of a faction knows the same crafts, so a per-band
         // resolution would be one discovery-ledger walk per band for one answer.
@@ -3419,35 +3444,19 @@ pub fn capture_snapshot(
         // than a per-band allocation because the fallback is taken on the first turn of every game.
         static NO_CRAFTS_KNOWN: std::sync::LazyLock<std::collections::BTreeMap<String, bool>> =
             std::sync::LazyLock::new(std::collections::BTreeMap::new);
-        // **The pack as the VIEWER's people carry it** (#799, travois). Only the viewer's own bands
-        // get full rows (a foreign band's row is redacted above this), so one faction's resolved
-        // config serves every row builder — capacity, the long-move forecast, the shipment cap and
-        // the `carryPerWorker` echo all read the same number the turn's shed does.
-        let viewer_carry = expedition_cfg
-            .carry
-            .for_faction(crate::intensification::knows(
-                &discovery_progress,
-                viewer,
-                crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
-                knowledge_threshold,
-            ));
         let expedition_levers = ExpeditionLevers {
-            hunt_per_worker_carry: expedition_cfg.hunt.per_worker_carry,
             // **The config, not a resolved number.** Shipment carry has two rules resolved off it —
             // the per-worker echo the outfit UI multiplies, and a live party's own cap — and the row
             // builder runs both, so a term that scales with the party rather than with a worker cannot
             // slip past one of them.
             carry: &viewer_carry,
-            carry_material_weight: expedition_cfg.carry.material_carry_weight,
+            materials: &materials_config,
             carry_fodder_weight: expedition_cfg.carry.fodder_carry_weight,
             // **The EQUIPPED reference rate, resolved through the item table's default tier** — an
             // outfitting lever is quoted for a party that leaves kitted, and `labor_config`'s key is the
             // sledless baseline now.
             hunt_per_worker_provisions: hunt_per_worker_provisions(
-                equipment_config.equipped_reference(
-                    crate::equipment_config::EquipmentStat::HuntCarry,
-                    labor_config.hunt.per_worker_biomass_capacity,
-                ),
+                viewer_carry.equipped_reference_lift(&equipment_config),
                 &fauna_config,
             ),
             hunt_forecast_horizon_turns: expedition_cfg.hunt.forecast_horizon_turns,
@@ -3494,10 +3503,7 @@ pub fn capture_snapshot(
         // both read as not-visible — matching `visibility_raster_from_ledger`, which emits an
         // all-unexplored raster in the same state.
         let foreign_band_is_visible = |position: Option<UVec2>| -> bool {
-            if !config.fog_enabled {
-                return true;
-            }
-            position.is_some_and(|pos| visibility_ledger.is_visible(viewer, pos.x, pos.y))
+            visibility_ledger.is_in_sight(config.fog_enabled, viewer, position)
         };
         // **Every live band's name, by id** — a crossing names its counterparty off this, and a
         // shipment's counterparty may be a band the viewer holds no row for.
@@ -3656,11 +3662,7 @@ pub fn capture_snapshot(
                     let belief_reach: Vec<UVec2> = cohort
                         .belief_anchor
                         .map(|anchor| {
-                            walk.region_around(
-                                &roads,
-                                crate::routes::Walker::new(cohort.faction, treaties_in_force),
-                                anchor,
-                            )
+                            walk.belief_region(&roads, cohort.faction, treaties_in_force, anchor)
                         })
                         .unwrap_or_default();
                     // The relayed REGION is "where could this band walk NOW and be tied in", so it
@@ -3742,15 +3744,11 @@ pub fn capture_snapshot(
                     } else {
                         (None, None)
                     };
-                    // The road tiles this band's tribe levies it for (the staffing plan's own reading).
-                    let levied_roads = band_id
+                    // The builds this band's tribe levies it for (the staffing plan's own reading).
+                    let levied = band_id
                         .zip(tribes.as_deref())
                         .map(|(band, registry)| {
-                            crate::tribe_levy::band_levied_road_tiles(
-                                registry,
-                                &ladder_config,
-                                *band,
-                            )
+                            crate::tribe_levy::band_levied_builds(registry, &ladder_config, *band)
                         })
                         .unwrap_or_default();
                     // Reach: only an own band row (a party carries its home band's id and
@@ -3840,6 +3838,7 @@ pub fn capture_snapshot(
                         _ => None,
                     };
                     Some(population_state(PopulationStateInputs {
+                        order_of_battle: order_of_battle.as_deref(),
                         camp_orders,
                         garrison,
                         levy_government,
@@ -3891,7 +3890,7 @@ pub fn capture_snapshot(
                         tribe_membership,
                         city,
                         city_join,
-                        levied_roads,
+                        levied,
                         settlement_stage: band_id
                             .zip(settlement_stages.as_deref())
                             .and_then(|(band, stages)| stages.of_band(*band)),
@@ -3946,7 +3945,7 @@ pub fn capture_snapshot(
                             combat: &combat_config,
                             // The bare carry rate a **corralled** row's collection curve is resolved
                             // against; a stalked row's kill curve never reads it.
-                            baseline_haul_rate: labor_config.hunt.per_worker_biomass_capacity,
+                            carry: &viewer_carry,
                             ladder: &ladder_config,
                             drives_known: crate::intensification::knows(
                                 &discovery_progress,
@@ -4001,6 +4000,7 @@ pub fn capture_snapshot(
                         // per faction and resolved lazily — one entry per faction that owns a band,
                         // not one per band.
                         craft_inputs: &crate::snapshot::crafting::BandCraftInputs {
+                            ladder: &ladder_config,
                             materials: &materials_config,
                             equipment: &equipment_config,
                             plans: &craft_offer_plans,
@@ -4374,6 +4374,7 @@ pub fn capture_snapshot(
                 kit_levers.person_intrinsic,
                 species,
                 corralled,
+                kit_levers.carry,
             );
             (
                 species.display_name.clone(),
@@ -4487,10 +4488,7 @@ pub fn capture_snapshot(
             // **The EQUIPPED reference haul rate, off the item table's default tier** — a herd row has
             // no band to resolve a sled tier against, and `labor_config`'s key is the sledless baseline
             // since the carries moved onto their tiers.
-            equipped_haul_rate: equipment_config.equipped_reference(
-                crate::equipment_config::EquipmentStat::HuntCarry,
-                labor_config.hunt.per_worker_biomass_capacity,
-            ),
+            equipped_haul_rate: viewer_carry.equipped_reference_lift(&equipment_config),
             grid_size: config.grid_size,
             wrap_horizontal: config.map_topology.wrap_horizontal,
             // **The graze layer the destination-capacity quote is struck over** — the same registry the
@@ -4717,6 +4715,7 @@ pub fn capture_snapshot(
                 );
                 crate::snapshot::army::occupation_states(
                     oob,
+                    viewer,
                     &own_bands,
                     &band_names,
                     &names,
@@ -5334,6 +5333,7 @@ pub fn capture_snapshot(
             military_raster: military_raster.clone(),
             visibility_raster: visibility_raster.clone(),
             fog_enabled: config.fog_enabled,
+            fog_off_allowed: audiences.fog_off_allowed(),
             moisture_raster: moisture_overlay_state.clone(),
             elevation_overlay: elevation_overlay_state.clone(),
             climate_bands: climate_bands_state,
@@ -5450,6 +5450,9 @@ pub fn capture_snapshot(
 /// construction (`build_headless_app`) rather than re-asserted every turn.
 pub(crate) const PUBLICATION_RING_DEPTH: usize = 1;
 
+/// The most occupied seats a world can have and still accept a solo-only verb such as `set_fog off`.
+const MOST_SEATS_FOR_FOG_OFF: usize = 1;
+
 /// **WHO THIS WORLD PUBLISHES TO — one seat per frame, one frame per seat.**
 ///
 /// The server rewrites it from [`crate::seats::SeatRegistry`] whenever a seat is claimed or
@@ -5469,6 +5472,15 @@ impl SnapshotAudiences {
 
     pub fn seats(&self) -> &[FactionId] {
         &self.seats
+    }
+
+    /// Whether the server would accept `set_fog off` right now, published as
+    /// `VisionSection.fogOffAllowed`. The verb is solo-only (`solo_only_verb` in `bin/server.rs`),
+    /// so it is refused once more than [`MOST_SEATS_FOR_FOG_OFF`] seat is occupied; the list is
+    /// built from the same claims as `SeatRegistry::is_shared`, so the two agree. World-wide: every
+    /// seat's frame carries the same value.
+    pub fn fog_off_allowed(&self) -> bool {
+        self.seats.len() <= MOST_SEATS_FOR_FOG_OFF
     }
 
     /// **The seats one capture builds a frame for.**

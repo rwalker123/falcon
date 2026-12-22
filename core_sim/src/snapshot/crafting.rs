@@ -152,13 +152,13 @@ pub(crate) struct CraftOfferPlan<'a> {
     output_item: Option<&'a str>,
     /// The material the bench works — whose tool is consulted and whose bare-handed rate applies.
     bench_material: Option<&'a str>,
-    /// `(item id, display name)` of the tool that bounds [`Self::bench_material`], when the roster
-    /// has one. It is what the *"No loom"* refusal names.
+    /// `(item id, display name)` of the tool that bounds the craft of [`Self::bench_material`],
+    /// when the roster has one. It is what the *"No loom"* refusal names.
     tool: Option<(&'a str, &'a str)>,
-    /// **The material this recipe's OUTPUT bounds**, when the output is a bench tool — what the
-    /// tool *stretches*, which is deliberately never what it is *made from*. It is what the unlock
-    /// sentence is about.
-    bounds_material: Option<&'a str>,
+    /// **The craft this recipe's OUTPUT bounds**, when the output is a bench tool — the craft line
+    /// the tool *stretches*, which is deliberately never the craft of what it is *made from*. It is
+    /// what the unlock sentence is about.
+    bounds_craft: Option<&'a str>,
     /// The material's own word, capitalized — *Hide*, *Fibre*, *Bone*.
     material_label: String,
     /// **The ledger row this recipe belongs to** ([`RecipeDef::row_key`]) — every recipe making the
@@ -184,6 +184,7 @@ const ONE_TIER: usize = 1;
 pub(crate) fn plan_craft_offers<'a>(
     recipes: &'a RecipesConfig,
     equipment: &'a EquipmentConfig,
+    materials: &'a MaterialsConfig,
 ) -> Vec<CraftOfferPlan<'a>> {
     // **Which tiers each item's recipes declare, across the whole book** — a recipe-only fact, so it
     // is struck here once rather than per band. A recipe naming no tier is on a single-tier item
@@ -208,14 +209,16 @@ pub(crate) fn plan_craft_offers<'a>(
                 bench_material,
                 // **The tool is named by its ITEM**, which owns its name — never by a recipe that
                 // happens to make it.
-                tool: bench_material.and_then(|material| {
-                    equipment
-                        .bench_tool_for(material)
-                        .map(|(tool_id, _)| (tool_id, equipment.item_display_name(tool_id)))
-                }),
-                bounds_material: output_item
+                tool: bench_material
+                    .and_then(|material| materials.craft_of(material))
+                    .and_then(|craft| {
+                        equipment
+                            .bench_tool_for(craft)
+                            .map(|(tool_id, _)| (tool_id, equipment.item_display_name(tool_id)))
+                    }),
+                bounds_craft: output_item
                     .and_then(|item| equipment.item(item))
-                    .and_then(|def| def.bounds_material()),
+                    .and_then(|def| def.bounds_craft()),
                 material_label: bench_material.map(title_from_id).unwrap_or_default(),
                 row_key: recipe.row_key(),
                 row_name: recipe.row_name(equipment),
@@ -229,11 +232,11 @@ pub(crate) fn plan_craft_offers<'a>(
 }
 
 /// **Which of the ledger's three groups a recipe belongs in.** Derived, never authored: a recipe
-/// that makes an item with a `bounds_material` *is* a tool row, and one that makes only a material
+/// that makes an item with a `bounds_craft` *is* a tool row, and one that makes only a material
 /// *is* a stock row. A `group` key in `recipes.json` would be a second statement of both.
 fn group_of(recipe: &RecipeDef, equipment: &EquipmentConfig) -> &'static str {
     match recipe.output_equipment_id() {
-        Some(item) => match equipment.item(item).and_then(|def| def.bounds_material()) {
+        Some(item) => match equipment.item(item).and_then(|def| def.bounds_craft()) {
             Some(_) => GROUP_TOOL,
             None => GROUP_KIT,
         },
@@ -244,6 +247,8 @@ fn group_of(recipe: &RecipeDef, equipment: &EquipmentConfig) -> &'static str {
 /// **The per-band inputs the whole crafting readout is resolved against**, bundled so the resolution
 /// happens in one place rather than at the capture site — the same shape `BandKitLevers` has.
 pub(crate) struct BandCraftInputs<'a> {
+    /// The ladder, read for the panels a counted material's bench income is stated in.
+    pub(crate) ladder: &'a crate::intensification::LadderConfig,
     pub(crate) materials: &'a MaterialsConfig,
     pub(crate) equipment: &'a EquipmentConfig,
     pub(crate) plans: &'a [CraftOfferPlan<'a>],
@@ -408,6 +413,7 @@ pub(crate) fn band_craft_state(
         inputs.recipes,
         inputs.materials,
         inputs.equipment,
+        inputs.ladder,
         wear,
     );
     BandCraftState {
@@ -642,7 +648,8 @@ fn bench_orders(
                     .unwrap_or_default(),
                 bench_tool: recipe_plan
                     .and_then(|plan| plan.bench_material)
-                    .and_then(|material| inputs.equipment.bench_tool_for(material))
+                    .and_then(|material| inputs.materials.craft_of(material))
+                    .and_then(|craft| inputs.equipment.bench_tool_for(craft))
                     .map(|(id, _)| id.to_string())
                     .unwrap_or_default(),
                 drawn_inputs,
@@ -910,8 +917,9 @@ const SUGGESTION_SOURCE_SITE: &str = "site";
 const SUGGESTION_SOURCE_TAKE: &str = "take";
 /// See [`SUGGESTION_SOURCE_POOL`]. A declared build's tools.
 const SUGGESTION_SOURCE_BUILD: &str = "build";
-/// See [`SUGGESTION_SOURCE_POOL`]. The bench's lined-up work on a material: the reason a bench tool
-/// is suggested (the line's `material` names the material the tool bounds).
+/// See [`SUGGESTION_SOURCE_POOL`]. The bench's lined-up work on a craft line: the reason a bench tool
+/// is suggested (the line's `material` carries the craft id of the line the tool bounds, e.g.
+/// `tanning`, not a material id).
 const SUGGESTION_SOURCE_BENCH: &str = "bench";
 
 /// **THE CRAFT SUGGESTIONS ON THE WIRE** — numbers and join keys only; the client owns the words, as
@@ -968,9 +976,9 @@ pub(crate) fn craft_suggestion_states(
                             state.job = source.kind().to_string();
                             Some(source)
                         }
-                        SupplySource::Bench { material } => {
+                        SupplySource::Bench { craft } => {
                             state.kind = SUGGESTION_SOURCE_BENCH.to_string();
-                            state.material = material.clone();
+                            state.material = craft.clone();
                             None
                         }
                     };
@@ -1342,7 +1350,7 @@ fn unlocked_band<'a>(
 
 /// **What a buildable row says.** Three rungs, most specific first:
 ///
-/// 1. **A first tool** — `Unlocks excellent fibre work`, `good`. The one row on the panel that is an
+/// 1. **A first tool** — `Unlocks excellent weaving`, `good`. The one row on the panel that is an
 ///    opportunity rather than a chore, and it is only true once: the band owns none of it yet. The
 ///    adjective is **the band THIS tool's own `craft_quality_ceiling` falls in** ([`unlocked_band`]),
 ///    resolved through the same lookup the draw uses to fix a grade — so the invitation and the
@@ -1364,9 +1372,12 @@ fn invitation(
         .map(|item| wear.count_of(item))
         .unwrap_or(0);
     if plan.group == GROUP_TOOL && owned == 0 {
-        let material = plan.bounds_material.unwrap_or_default();
+        let craft = plan
+            .bounds_craft
+            .map(|craft| craft.replace('_', " "))
+            .unwrap_or_default();
         let band = unlocked_band(plan, made_tier, inputs).unwrap_or_default();
-        return (format!("Unlocks {band} {material} work"), SEVERITY_GOOD);
+        return (format!("Unlocks {band} {craft}"), SEVERITY_GOOD);
     }
     // **A shrug, not a shortage.** The band holds units of the thing and has spent nothing on them,
     // so there is nothing to replace — a different string AND a different severity from a refusal,
@@ -1614,8 +1625,11 @@ pub(crate) fn material_catalogue(
             hand_workable: def.is_hand_workable(),
             hand_working_rate: def.hand_working_rate(),
             hand_working_quality_ceiling: def.hand_working.map_or(0.0, |hand| hand.quality_ceiling),
-            tool_item_id: equipment
-                .bench_tool_for(id)
+            carry_weight: def.weight,
+            tool_item_id: def
+                .craft
+                .as_deref()
+                .and_then(|craft| equipment.bench_tool_for(craft))
                 .map(|(tool, _)| tool.to_string())
                 .unwrap_or_default(),
         })
@@ -1761,15 +1775,16 @@ pub(crate) fn builtin_craft_inputs() -> &'static BandCraftInputs<'static> {
         let materials: &'static MaterialsConfig = MATERIALS.get_or_init(MaterialsConfig::builtin);
         let recipes: &'static RecipesConfig = RECIPES.get_or_init(RecipesConfig::builtin);
         let equipment: &'static EquipmentConfig = EQUIPMENT.get_or_init(EquipmentConfig::builtin);
+        let ladder: &'static crate::intensification::LadderConfig =
+            LADDER.get_or_init(crate::intensification::LadderConfig::builtin);
         BandCraftInputs {
+            ladder,
             materials,
             equipment,
-            plans: PLANS.get_or_init(|| plan_craft_offers(recipes, equipment)),
+            plans: PLANS.get_or_init(|| plan_craft_offers(recipes, equipment, materials)),
             known_crafts: KNOWN.get_or_init(BTreeMap::new),
             recipes,
-            reference_build_cost: LADDER
-                .get_or_init(crate::intensification::LadderConfig::builtin)
-                .reference_build_cost(),
+            reference_build_cost: ladder.reference_build_cost(),
             equipped_elsewhere: builtin_equipped_elsewhere(),
         }
     })

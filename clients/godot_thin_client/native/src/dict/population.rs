@@ -224,7 +224,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // draws a wrap-aware reticle + line to it for the selected traveling unit.
     let _ = dict.insert("travel_target_x", i64::from(cohort.travelTargetX()));
     let _ = dict.insert("travel_target_y", i64::from(cohort.travelTargetY()));
-    // The band's sacred ground — its belief anchor, the tile `morale_culture` is measured against
+    // The band's sacred site — its belief anchor, the tile `morale_culture` is measured against
     // (`hasBeliefAnchor` gates it; `0,0` with no anchor, the `isTraveling`/`travelTarget` idiom). Own
     // bands only: a foreign band's redacted row leaves all three at their defaults.
     let _ = dict.insert("has_belief_anchor", cohort.hasBeliefAnchor());
@@ -578,6 +578,19 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "material_store",
         &crate::dict::subsistence::material_payoffs_to_array(cohort.materialStore()),
     );
+    // **`material_store_panels_build` / `material_store_panels_upkeep`** = what the band holds of each
+    // material a rung COUNTS BY QUALITY, in standard panels (the currency its wants are stated in),
+    // counted on the build axis and on the upkeep axis. Same row shape as `material_store`; rows only
+    // for counted materials (the pen's hurdles), so a want is read against the panels row when one
+    // exists for the material and `material_store` otherwise.
+    let _ = dict.insert(
+        "material_store_panels_build",
+        &crate::dict::subsistence::material_payoffs_to_array(cohort.materialStorePanelsBuild()),
+    );
+    let _ = dict.insert(
+        "material_store_panels_upkeep",
+        &crate::dict::subsistence::material_payoffs_to_array(cohort.materialStorePanelsUpkeep()),
+    );
     // **THE BAND'S KEEP-ON-HAND ORDERS, ONE PER MINED MATERIAL** (#874). A mined material (stone) is
     // not crewed by hand: the band holds a target stock and the sim picks the site and staffs the
     // dig to it. `{ material, target, priority, draw, has_site, site_x, site_y }` -- `target` `0` is
@@ -849,9 +862,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // is self-correcting there — the bonus is multiplied by a zero crew and every worker
             // reads the bare rate.
             //
-            // ⛔ **THE BARE RATE IS NOT `labor_config`'s `per_worker_biomass_capacity`.** It equals
-            // it only while no item declares an unequipped side for the axis, which is a property of
-            // today's item table rather than of the model. Read the published field.
+            // ⛔ **THE BARE RATE IS NOT A `labor_config` LEVER'S VALUE** (forage's
+            // `per_worker_biomass_capacity`, hunt's porter lift). It equals it only while no item
+            // declares an unequipped side for the axis, which is a property of today's item table
+            // rather than of the model. Read the published field.
             let _ = entry.insert(
                 "hunt_carry_bare_per_worker_biomass",
                 row.huntCarryBarePerWorkerBiomass() as f64,
@@ -1595,7 +1609,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     //
     //   mass = Σ food rows
     //          + carry_fodder_weight × Σ fodder rows
-    //          + carry_material_weight × Σ material row amounts
+    //          + Σ (material row amount × that material's catalogue carry_weight)
     //   cap  = party_workers × carry_per_worker
     //
     // The hay term joined when shipments learned to carry fodder (issue #590); a client that omits
@@ -1613,10 +1627,6 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // the published number and no decode or readout here changes. The two cargo weights beside it
     // stay verbatim lever echoes, being properties of the GOODS rather than of the carrier.
     let _ = dict.insert("carry_per_worker", f64::from(cohort.carryPerWorker()));
-    let _ = dict.insert(
-        "carry_material_weight",
-        f64::from(cohort.carryMaterialWeight()),
-    );
     let _ = dict.insert("carry_fodder_weight", f64::from(cohort.carryFodderWeight()));
     // Global hunt lever echoed onto EVERY cohort — one hunter's throughput, a DISPLAY lever used
     // ONLY by the RESIDENT-BAND local-hunt preview, which genuinely IS arithmetic:
@@ -2566,7 +2576,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
 /// also capped by `parent_item_supply` / `parent_material_supply`.
 ///
 /// **ONE CARRY RULE ON BOTH ARMS** (#732): an order's load — `item_carry_weight` × expanded item
-/// units + `material_carry_weight` × material units (the weights ride `opening_loadout`) — must fit
+/// units + each material's catalogue `carry_weight` × its units (the weights ride `opening_loadout`) — must fit
 /// the GOODS ALLOWANCE. `carry_capacity` is the band's WHOLE carry (goods + food) on every window.
 /// Where `food_fixed` the larder counts against it and does not yield, so the allowance is
 /// `carry_capacity − food_carried`; on a splinter goods load first and food fills the room they
@@ -2619,8 +2629,25 @@ fn loadout_window_to_dict(window: fb::BandLoadoutWindowState<'_>) -> VarDictiona
     // THE KITS THE BAND'S WORK WANTS, measured against an unlimited shelf so the list does not move
     // as the player picks. `count` is whole kits (the unit `set_starting_loadout` orders in);
     // `priority` is the same word a labor row carries. Already ordered High to Low, then nearest.
+    let _ = dict.insert(
+        "work_kit_wants",
+        &work_kit_wants_to_array(window.workKitWants()),
+    );
+    // THE PARENT'S OWN WORK WANTS on a take window (same row shape), so the take bars can say what
+    // the parent's own work wants beside how many it keeps. Empty on a grant window.
+    let _ = dict.insert(
+        "parent_work_kit_wants",
+        &work_kit_wants_to_array(window.parentWorkKitWants()),
+    );
+    dict
+}
+
+/// `[{kit, count, priority}]` rows for a window's work-kit wants (own or the parent's).
+fn work_kit_wants_to_array(
+    rows: Option<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<fb::WorkKitWant<'_>>>>,
+) -> VarArray {
     let mut wants = VarArray::new();
-    if let Some(rows) = window.workKitWants() {
+    if let Some(rows) = rows {
         for row in rows {
             let mut want = VarDictionary::new();
             let _ = want.insert("kit", row.kit().unwrap_or(""));
@@ -2636,8 +2663,7 @@ fn loadout_window_to_dict(window: fb::BandLoadoutWindowState<'_>) -> VarDictiona
             wants.push(&want.to_variant());
         }
     }
-    let _ = dict.insert("work_kit_wants", &wants);
-    dict
+    wants
 }
 
 /// A take's cap rows — `id -> units`, an `equipment.json` item id on the item supply and a

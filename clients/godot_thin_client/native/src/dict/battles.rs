@@ -110,6 +110,8 @@ fn round_log_to_array(
         }
         let mut dict = VarDictionary::new();
         let _ = dict.insert("round", i64::from(round.round()));
+        // The tick the round was fought (the clock `started_turn` is on).
+        let _ = dict.insert("turn", round.turn() as i64);
         // The camp's hidden dead and wounded, cumulative after this round (as each group's ledger is).
         let _ = dict.insert("hidden_killed", f64::from(round.hiddenKilled()));
         let _ = dict.insert("hidden_wounded", f64::from(round.hiddenWounded()));
@@ -242,6 +244,7 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         // (`has_battle` says whether it has fought one -- turn 0 is a valid turn), and the loss share it breaks at.
         let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
         let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
+        let _ = dict.insert("left_home_turn", unit.leftHomeTurn() as i64);
         let _ = dict.insert("has_battle", unit.hasBattle());
         let _ = dict.insert("strength_last_battle", i64::from(unit.strengthLastBattle()));
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));

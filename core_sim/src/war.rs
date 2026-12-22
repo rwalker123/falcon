@@ -418,6 +418,8 @@ pub fn advance_war(world: &mut World) {
         }
     }
     stop_at_contact(world, &parties, &steps, &battle.war, grid);
+    let tick = world.resource::<crate::resources::SimulationTick>().0;
+    announce_at_gates(world, &parties, tick);
     settle_folded_units(world, &live);
 }
 
@@ -524,8 +526,8 @@ struct Step {
 /// **Armies do not pass through each other** (`docs/plan_battles.md` -> "Armies that meet on the
 /// way"). The turn's marches are replayed in lockstep, one hex at a time, both sides moving at
 /// once: at the first hex at which two units of different peoples are within `war.contact_radius`
-/// (or swap places) both stop there, and the battle opens from where they stand
-/// (`battle::field`). A unit stopped short of its target is `Marching` again, not `Arrived`.
+/// both stop there, or, when the step swaps their hexes, both stop where they stood before it; the
+/// battle opens from where they stand (`battle::field`). A unit stopped short of its target is `Marching` again, not `Arrived`.
 /// A returning party's walk is replayed from [`PartyMoves`]; a halted party stands where it is.
 fn stop_at_contact(
     world: &mut World,
@@ -601,12 +603,15 @@ fn stop_at_contact(
                 let near =
                     hex_distance_wrapped(pa, pb, grid.width, grid.wrap) <= war.contact_radius;
                 let swapped = pa == qb && pb == qa && pa != pb;
-                if near {
-                    meeting.push((a.unit, pa));
-                    meeting.push((b.unit, pb));
-                } else if swapped {
+                // **A swap is judged before contact**: two units that swap hexes are within any
+                // radius of 1 or more at the hexes they swap to, so halting there would leave them
+                // already past each other. They stop where they stood before the step.
+                if swapped {
                     meeting.push((a.unit, qa));
                     meeting.push((b.unit, qb));
+                } else if near {
+                    meeting.push((a.unit, pa));
+                    meeting.push((b.unit, pb));
                 }
             }
         }
@@ -708,6 +713,18 @@ fn step_party(
                 ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
             desert(world, party, deserters);
         }
+        return None;
+    }
+    // **Every soldier wounded**: a unit whose party has none fit to fight ends its march and goes
+    // home. A party with nobody left at all is `end_empty_parties`'.
+    if workers > 0
+        && party.phase != ExpeditionPhase::Returning
+        && march_phase.is_some_and(|phase| phase != MarchPhase::Returning && !phase.is_holding())
+        && world
+            .get::<PopulationCohort>(party.entity)
+            .is_some_and(|cohort| cohort.fight_pool() == 0)
+    {
+        send_home(world, party.unit);
         return None;
     }
     // **Assembling**: the unit stands in its own camp for its first turn, eating; then it sets out
@@ -909,8 +926,8 @@ fn step_party(
     step
 }
 
-/// **A unit halts at the camp's gates**: phase `AtGates`, the party waits (`AwaitingOrders`), and
-/// the camp's people and the unit's own are told once (`army_at_gates`, the Alert rung).
+/// **A unit halts at the camp's gates**: phase `AtGates`, the party waits (`AwaitingOrders`). The
+/// alert is filed by [`announce_at_gates`] once the turn's contact halts are known.
 fn halt_at_gates(world: &mut World, party: &Party, tick: u64) {
     set_phase(
         world,
@@ -918,6 +935,27 @@ fn halt_at_gates(world: &mut World, party: &Party, tick: u64) {
         ExpeditionPhase::AwaitingOrders,
         MarchPhase::AtGates { since_turn: tick },
     );
+}
+
+/// **The camp's people and the unit's own are told once** (`army_at_gates`, the Alert rung) that a
+/// unit stands at the gates. It runs after [`stop_at_contact`], for the units still `AtGates` since
+/// this tick: a unit that met an army on its last step was halted short of the gates and set
+/// `Marching` again, so it is not at them and no alert says it is.
+fn announce_at_gates(world: &mut World, parties: &[Party], tick: u64) {
+    for party in parties {
+        let at_gates_now = world
+            .resource::<OrderOfBattle>()
+            .units
+            .get(&party.unit)
+            .and_then(|u| u.march.as_ref())
+            .is_some_and(|m| m.phase == MarchPhase::AtGates { since_turn: tick });
+        if at_gates_now {
+            file_at_gates(world, party, tick);
+        }
+    }
+}
+
+fn file_at_gates(world: &mut World, party: &Party, tick: u64) {
     let Some(band) = party.target.band() else {
         return;
     };

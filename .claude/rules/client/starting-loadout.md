@@ -37,7 +37,7 @@ model). There is no kit-slot budget and no material-point budget any more; both 
 meter.
 
 ```text
-load = item_carry_weight × Σ EXPANDED item units + material_carry_weight × Σ material units
+load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that material's catalogue carry_weight)
 ```
 
 - **`_order_load` is the ONE place the two weights are applied**, so the meter, every row's
@@ -45,23 +45,28 @@ load = item_carry_weight × Σ EXPANDED item units + material_carry_weight × Σ
   kit weighs the items it expands to (`_kit_unit_load`): `big_game` (spears + sled) weighs 2 at the
   shipped weight of 1. The weights ride the campaign section (one per world); the capacity rides each
   band's window.
-- **The meter** is `CARRY_REMAINING_FORMAT` (`12 / 78 carry left`) over a stacked bar: the kits as
-  ONE segment, each material in its swatch ink, then the remainder. A full pack reads in
-  `HudStyle.SIGNAL` (a finished decision, not a problem).
+- **The meter** is a big free-room number (`FREE_FONT_SIZE`, `INK`) then the remainder in `INK_DIM`:
+  a take reads `CARRY_REST_FORMAT` (`/ 18 carry left`), a grant `START_REST_FORMAT` (`/ 78 left`) —
+  game start is an allowance, not a carry (#1074), so the start card never says `carry`. A
+  right-aligned legend `Kits N · Resources N · Food X of Y`, and a
+  10px rounded stacked bar: the kits as ONE segment, each material in its swatch ink, the food, then
+  the remainder in `LINE`. The number never changes ink (see the next block).
 - ⛔ **THE FREE ROOM FLOORS AT ZERO AND THE METER NEVER WEARS `WARN`.** A band that is not moving is
   never warned that it is over its carry: the cap bounds what walks away, not what a band owns, and
   the long-move targeting warning is the ONE place over-carry is stated
   (`.claude/rules/core_sim/band-carry.md` → "IT CAPS THE TRANSFER, NEVER THE STORAGE"). So an
-  over-full band reads `0 / C carry left` in the calm ink and its bar draws full — never a negative
+  over-full band reads `0 / C carry left` (a grant: `0 / C left`) in the calm ink and its bar draws full — never a negative
   number, never amber. Its `+` is shut (no room) and its `−` stays open: `_clamp_press` clamps to
   `max(ceiling, current)`, so a ceiling below what the row holds refuses a raise and never forces a
   drop. That matches the sim, whose `OverCarry` refuses an order only when its load is above the
   allowance AND above what the band already holds — so an over-full band steps down one removal at a
   time.
-- **A row says what one more costs only where that is not obvious** — not at the meter's own unit
-  (`CARRY_OBVIOUS_UNIT_LOAD`, 1.0). A two-item kit's uses line ends `· 2 carry`
-  (`KIT_CARRY_COST_FORMAT`); a material row reads `N carry each` (`MATERIAL_CARRY_COST_FORMAT`) when
-  the material weight is not 1. A one-item kit says nothing about carry.
+- **Every row says what one more costs, weight 1 included, in one format under its name.** A kit's
+  second line ends `· 2 carry` (`KIT_CARRY_COST_FORMAT`, composed from `CARRY_COST_FORMAT`); a
+  material row has the same dim second line reading just `1.5 carry` (`CARRY_COST_FORMAT`, in the
+  kit line's `INK_FAINT` / `KIT_SUB_FONT_SIZE`). The number goes through `weight_text`. There is no
+  `each`, and no obviousness gate: a row that hid weight 1 left the player guessing which rows are
+  light (a playtest read hide as weightless).
 - **The ceiling is float arithmetic with a tolerance** (`_carry_fits`, `CARRY_EPSILON`), so `3 × 0.1`
   fits `0.3`; a weightless unit never binds (`CARRY_UNBOUNDED`).
 
@@ -69,9 +74,11 @@ load = item_carry_weight × Σ EXPANDED item units + material_carry_weight × Σ
 
 `StartingLoadoutController._free_room(band)` = **carry − goods load − food carried** (signed), and it
 is the only remainder anything states: the meter prints it floored at 0 (`CARRY_FREE` in the payload,
-so the panel computes nothing of its own) and the orb's completeness arm and its `N carry unspent`
-read it. On a splinter the food term is `food_brought_of` (the press preview, then the wire's echo),
-so a splinter whose food fills its pack reads `0 / C carry left` **and** `Band outfitted`.
+so the panel computes nothing of its own) and the orb's completeness arm and its `N unspent` (`N carry unspent` is not a string
+any window shows now; see the next block) read it. On a splinter the food term is `food_brought_of` (the press preview, then the wire's echo),
+so a splinter whose food fills its pack reads `0 / C carry left` **and** `Band outfitted`. A grant
+(including a turn-one split's two bands) reads `0 / C left` and `N unspent`: the sim publishes its
+`carry_capacity` as the opening allowance plus the food held, so the same arithmetic holds.
 
 ⛔ **The orb once read the GOODS allowance instead** (`_signed_carry`), which on a splinter is the
 whole carry, so a pack food had filled read `22 carry unspent` beside a meter reading `0 / 35`
@@ -93,14 +100,15 @@ tools…`. Pinned by `_the_card_prints_whole_numbers` (frame `starting_loadout_w
 The bar's whole width is `carry_capacity`, the band's whole carry. It draws kits, then each material,
 then a **food segment** (`FOOD_SEGMENT_COLOR`, a pale wheat derived from the palette in
 `apply_palette` via `FOOD_SEGMENT_TINT`), then what is free — and the meter text states what is
-actually free, `carry − goods − food`. Under the bar, ONE legend row: a food swatch and one line in
-`INK_DIM`:
+actually free, `carry − goods − food`. The food is the last entry of the legend over the bar (`_meter_legend`,
+`Kits N · Resources N · Food …`, each beside its segment's swatch), its text from `_food_text`:
 
 - **a fixed larder** (`food_fixed` — the opening band, a parent whose grant is open): `Food 78`
   (`FOOD_FIXED_FORMAT`). It explains why the goods room is smaller than the carry; there is no choice
   to state.
-- **a splinter** (food yields to goods): `Food 12 of 14`, plus ` · fewer tools leave room for more`
-  (`FOOD_ROOM_CLAUSE`) while it is under its share.
+- **a splinter** (food yields to goods): `Food 12 of 14` (`FOOD_BROUGHT_FORMAT`). While the PRINTED
+  pair differs (it is under its share), `Fewer tools leave room for more food.` (`FOOD_ROOM_CLAUSE`)
+  sits on its own line under the bar, in `INK_FAINT`.
 
 ⛔ **NEVER WARN INK.** Leaving food with the home band is a CHOICE, not a fault. The amber
 *"Take fewer tools to bring more food."* this replaced read as an error (playtest), and a meter that
@@ -276,8 +284,9 @@ band actually holds** — never a suggestion and never an unspent budget.
 
 | Script | Purpose |
 |--------|---------|
-| `ui/StartingLoadoutPanel.gd` | The free-floating card — a head carrying ONE carry meter (`_carry_meter`), the food legend row under the bar, quiet ink (`_build_food_lines`) and the refusal line (`_build_refusal_line`), in that order; three columns (kits / resources / what the resources can build); a **band switcher** drawn only while two or more windows are open, a footer control that CLOSES the card (it sends nothing: every stepper press already orders) and its own reopen pill. **`AutoSizingPanel`, not `PanelCard` + `DockScrollFit`** (`panel-framework.md`): it is measured against the ROOM. **ONE NODE CARRIES BOTH STATES** — the card and the pill are two children and exactly one is visible, so one fit and one placement serve the expanded and dismissed states; the fit measures whichever is showing and `_place` centres the card in the room and puts the pill at the top of it. It renders a payload and emits five intents (`dismissed` / `reopened` / `band_selected` / `kit_count_changed` / `material_units_changed`) and holds no allocation of its own — the footer control emits `dismissed` like the ✕, `commit_requested` having gone with the deferred order. **A row's `+` is enabled from the ROW's own `can_add`**, never re-derived from the meter — kits weigh what they expand to, so one more two-item kit can overfill a pack a one-item kit still fits, and on a take the supply cap is per ITEM, so one kit row can be exhausted while the next is free. `_fit_expanded_height` ends with `_card.queue_sort()` (see "THE FIT IS TWO FRAMES"). `_column` draws NO caption for an empty note, which is what keeps the builds column from carrying a blank row where the other two carry a line |
+| `ui/StartingLoadoutPanel.gd` | The free-floating card — a head carrying ONE carry meter (`_carry_meter`: the legend over the bar with the food as its last entry, `_meter_legend`, and the "fewer tools" line under it while a splinter is short) and the refusal line (`_build_refusal_line`), in that order; three columns (kits / resources / what the resources can build); a **band switcher** drawn only while two or more windows are open, a footer control that CLOSES the card (it sends nothing: every stepper press already orders) and its own reopen pill. **`AutoSizingPanel`, not `PanelCard` + `DockScrollFit`** (`panel-framework.md`): it is measured against the ROOM. **ONE NODE CARRIES BOTH STATES** — the card and the pill are two children and exactly one is visible, so one fit and one placement serve the expanded and dismissed states; the fit measures whichever is showing and `_place` centres the card in the room and puts the pill at the top of it. It renders a payload and emits five intents (`dismissed` / `reopened` / `band_selected` / `kit_count_changed` / `material_units_changed`) and holds no allocation of its own — the footer control emits `dismissed` like the ✕, `commit_requested` having gone with the deferred order. **A row's `+` is enabled from the ROW's own `can_add`**, never re-derived from the meter — kits weigh what they expand to, so one more two-item kit can overfill a pack a one-item kit still fits, and on a take the supply cap is per ITEM, so one kit row can be exhausted while the next is free. `_fit_expanded_height` ends with `_card.queue_sort()` (see "THE FIT IS TWO FRAMES"). `_column` draws NO caption for an empty note, which is what keeps the builds column from carrying a blank row where the other two carry a line |
 | `ui/hud/StartingLoadoutController.gd` | The controller half, held by `HudLayer` as `_loadout`. **Holds ONE allocation PER BAND — what that band HOLDS, never a draft — every clamp, the carry remainder (`_order_load` / `_signed_carry`), a split's food (`food_brought_of`) and the "what this builds" arithmetic.** Ingests the campaign's half (`set_campaign_loadout` — the pick list, the craftable ids and the two carry weights; **the material pre-fill is read by nothing**), **the windows off the band roster** (`set_bands`, fed the player bands `HudLayer.update_band_alerts` has already filtered), the parsed equipment config (`set_equipment_config`) and the recipe book (`set_recipes`). `_write_pick` is the one press handler and the one sender; `_send_order` composes the line and queues it in `BAND_UNECHOED`; `revert_order` is the rollback `Main` reaches through `HudLayer.revert_starting_loadout`; `ingest_command_events` takes a server REFUSAL off the event stream and settles the oldest in-flight order, falling back to `BAND_HELD` when nothing else is out; `begin_snapshot` marks the snapshot boundary (see "A REFUSED ORDER IS AN EVENT ROW"). Relays `set_starting_loadout_requested` onto `HudLayer`'s and pushes its orb half through `attention_changed` |
+| `ui/hud/LoadoutHoldBar.gd` (`LoadoutHoldBar`) | The take bar: a `Control` drawing taken / kept from numbers it is handed, and — given a `max_take` — previewing (`take_previewed`) and committing (`take_committed`, once, on release) a dragged value; the controller still owns the ceiling. A draggable bar draws a rounded drag handle (`handle_rect()` / `has_handle()`) centred on the end of the taken fill, clamped inside the control; a non-draggable bar draws none |
 | `ui/hud/hud_loadout_vocab.gd` (`HudLoadoutVocab`) | The vocabulary leaf — the wire keys, the words, the measured geometry, and the **swatch ring** (`apply_palette`, registered in `HudPalette.apply`) |
 | `ui/hud/OpeningCardController.gd` | The OPENING HAND-OFF, held by `HudLayer` as `_opening` — see "THE OPENING CARD" below. Collects every tick-0 `narrative_beat` off `ingest_command_events` (de-duplicated by `tick\|label\|detail`, arrival order), takes `StartingLoadoutController.opening_grant_held`, and decides in ONE deferred `_resolve`. Owns the `OpeningCardPanel` node, parented into the HUD layer. `reset_world_state` re-arms it; `is_open` / `dismiss` back `HudLayer.is_opening_card_open` / `dismiss_opening_card`, which `Main.escape_claimant` probes BY NAME |
 | `tools/ui_preview/chapters/opening_card.gd` | The opening card's chapter, appended LAST in `CHAPTERS` because every block starts on a world boundary. Three frames (`opening_card`, `opening_card_handoff`, `opening_card_late`) and 32 checkpoints: the window-then-beats frame, the button / scrim click / ESC hand-offs, once per world, a later splinter untouched, no story, a story a snapshot late, and a story after the window shut |
@@ -350,7 +359,7 @@ should be:
   from the campaign section as well would draw — and then ORDER — twice the gear the band holds. What
   the client still reads out of that section is the **pick list** (a grant's offered materials, in the
   profile's own order), the **craftable recipe ids** and the **two carry weights**
-  (`item_carry_weight` / `material_carry_weight`). ⛔ **The window's counts arrive ALREADY FITTED to
+  (`item_carry_weight`, and each material's own catalogue `carry_weight` via `MaterialCarry`). ⛔ **The window's counts arrive ALREADY FITTED to
   the band's `carry_capacity`** — the sim's `fit_to_carry` scales the kit and material defaults
   together, proportionally and floored, when it applies them. **Draw them as-is**; a second clamp here
   would disagree with the first, and with a spread comfortably inside the carry that disagreement
@@ -382,10 +391,56 @@ should be:
   untransferable to its own splinter. The swatch ring is indexed by a material's position in *this
   window's* list, so two cards can paint one material differently; each card is internally
   consistent, which is the property a key needs.
-- **The copy says where the gear comes from.** `PANEL_SUBTITLE_TAKE_FORMAT` names the home band. The
+- **The copy says where the gear comes from.** `PANEL_SUBTITLE_TAKE` (*What they take from*) is
+  followed by the home band as a chip (`PARENT_CHIP_META`; no home icon art exists). The
   meter's `carry left` is the band's own pack room on either window, so it states no loss: **what a
   take leaves behind is not forfeited on the advance, it simply stays with the home band**, which is
   why the orb's take arms never say `unspent` (below).
+
+### The take bars — the home band's holding, drawn under each row
+
+`parent_work_kit_wants` (same `[{kit, count, priority}]` rows as `work_kit_wants`, the PARENT's own
+wants, empty on a grant) is ingested beside `BAND_WORK_WANTS` as `BAND_PARENT_WORK_WANTS`.
+
+- **A bar per kit row and per material row, TAKE windows only** (`LoadoutHoldBar`, 6px track):
+  total = the row's count + what the home band could still give (`_take_kit_ceiling − count`, supply
+  alone, ignoring carry; a material's is its `parent_material_supply`). Light = taken (`INK_DIM`, the
+  material's own swatch on a resource), dark = the home band keeps (`LINE`).
+  Right-aligned `keeps K` (one `KEEPS_FORMAT` for kits and materials); the tooltip is
+  `<Parent> holds T. <Band> takes C, <Parent> keeps K.` plus ` <Parent>'s work wants H.` when there is a
+  want. A kit the home band holds none of is dimmed (`NONE_HOME_ALPHA`) and its bar is replaced by
+  `<Parent> holds none`. A key above the kit rows reads `<Band> takes` / `<Parent> keeps`.
+  A grant draws none of it.
+- **The bar drags like a slider** (rows carry `max_take` = `_kit_ceiling` / `_material_ceiling`, take rows
+  only). A left press or drag sets `round(x / width * total)`, clamped to `[0, max(max_take, the count the
+  drag began at)]` (`_clamp_press`'s rule), so it snaps to whole units and stops where `+` greys. Motion
+  redraws the bar and rewrites the row's stepper count (`take_previewed`); nothing is sent until release,
+  when `take_committed` fires once if the value moved off the starting count, into the same
+  `kit_count_changed` / `material_units_changed` the stepper uses. A click is a press and release at one
+  point. Only left-button and motion events are accepted, so the wheel still scrolls the card; a re-render
+  that rebuilds the bar mid-drag ends the drag unsent. `max_take` of `NOT_DRAGGABLE` (-1) is today's
+  inert bar; the tooltip gains `BAR_TIP_DRAG` on a second line.
+- **A shut `+` names the cap that shut it.** The home band's supply binding → `<Parent> has no more
+  <item>.`, naming the kit's binding item (least supply left against the WHOLE order); the carry
+  binding → `No carry left.` On a grant the same two shut states read `Nothing more fits.` /
+  `Not enough room for one more.` (`ADD_TIP_START_*`): the room is an allowance, not a carry (#1074).
+- **The note is two sentences, in an amber row with a triangle at the head of the kits column,** shown
+  only when a wanted kit is under its want and cannot add: `<Parent> has no more to give.` (supply
+  binds; wins if both bind on different kits) or `The carry is full. High-priority work is outfitted
+  first.` A grant only ever gets the allowance sentence (`NOTE_START_FULL` `Nothing more fits. …` /
+  `NOTE_START_SHORT` `Not enough room for one more. …`); a take gets the carry pair. The controller computes it (`_outfit_note`) from
+  the kit rows' `supply_bound` / `can_add`; the panel only draws `OUTFIT_NOTE`.
+- The columns are `KITS_COLUMN_WIDTH` / `MATERIALS_COLUMN_WIDTH` / builds; the column heads carry a
+  count (`4 kits`, `6 units`) and the kits head carries the "Outfit for my work" button right-aligned.
+  `KITS_NOTE` / `RESOURCES_NOTE` are empty. A kit row is its mark, name over a dim
+  `jobs · items · N carry` line, a `work wants N` pill (WARN while under the want, `INK_FAINT` once met)
+  and the stepper.
+- **A kit's mark is the KIT's first, then its job's.** `HudLoadoutVocab.KIT_MARKS` (kit id → `hud/`
+  mark, read through `HudSprites.for_mark_optional`, since `roadbuilding` / `travois` are knowledge art
+  outside `for_mark`'s table), else `HudComposeVocab.KIT_JOB_MARKS`, else `kit_fallback`. By job alone
+  both hunting kits drew the bow and every builder kit the satchel (#1133 playtest), so a new kit
+  whose job its siblings share wants a row there. `trap.png` was drawn for Trapping; the harness
+  asserts it beside Stalking's bow.
 
 > ### ⛔ A TAKE'S KIT CAP CANNOT BE DRAWN PER KIT ROW
 >
@@ -438,7 +493,7 @@ shorter explanation but none:
 | `RESOURCES_NOTE` "One point buys one unit. Everything arrives middling." | "Select crafting resources the band will start with" |
 | `BUILDS_HEAD` "What this builds" — it named no subject, beside two other columns | "What the resources can build" |
 | `BUILDS_NOTE` "If you spent the whole pile on one thing." | **deleted**, and `_column` draws no node for it |
-| `PANEL_SUBTITLE` "…Nothing is theirs until you commit, and anything unspent is lost when the turn advances." | "What your people carry when they set out." |
+| `PANEL_SUBTITLE` "…Nothing is theirs until you commit, and anything unspent is lost when the turn advances." | "What your people start with." — a grant's room is an allowance, not a carry (#1074) |
 | `COMMIT_TOOLTIP` "…The window shuts and whatever is left of either budget is gone." | `CLOSE_TOOLTIP` "You can change this until you end the turn." |
 | `COMMIT_CLEAR_LABEL` "Set out" — the face of the control that DEFERRED the order | `CLOSE_LABEL` "Done" |
 
@@ -451,11 +506,17 @@ short declarative, one fact each**, and none of them explains a model:
 | const | reads | the one fact |
 |---|---|---|
 | `PANEL_TITLE_FORMAT` | `Outfit <band>` | which band this card is for, there being more than one |
-| `PANEL_SUBTITLE_TAKE_FORMAT` | `What they take from <home band>.` | the gear comes out of the home band's ledger rather than being minted |
-| `CARRY_REMAINING_FORMAT` | `12 / 78 carry left` | the pack room left — the remainder alone; a `28 of 30 packed` clause beside it would be the same fact subtracted from itself |
-| `KIT_CARRY_COST_FORMAT` / `MATERIAL_CARRY_COST_FORMAT` | `<items> · 2 carry` / `2 carry each` | what one more of THIS row costs, said only where it is not 1 |
+| `PANEL_SUBTITLE_TAKE` | `What they take from` + a home-band chip | the gear comes out of the home band's ledger rather than being minted |
+| `CARRY_REST_FORMAT` | `12` then `/ 78 carry left` | the pack room left — the remainder alone; a `28 of 30 packed` clause beside it would be the same fact subtracted from itself |
+| `START_REST_FORMAT` | `12` then `/ 78 left` | the grant's remainder; a start window reads the start wording and a take the carry wording, because game start is an allowance, not a carry (#1074) |
+| `NOTE_CARRY_SHORT` / `ADD_TIP_CARRY_SHORT` | `Not enough carry for one more. High-priority work is outfitted first.` / `Not enough carry for one more.` | the carry wording when room is left but under one unit of the row (`_carry_short`); the `_FULL` pair is for no room at all. A grant's `NOTE_START_*` / `ADD_TIP_START_*` pair (`Nothing more fits.`, `Not enough room for one more.`) replaces them on a start window |
+| `NOTE_PARENT_OUT_FORMAT` / `NOTE_CARRY_FULL` | `<Parent> has no more to give.` / `The carry is full. High-priority work is outfitted first.` | which cap stopped a want (replaces the retired `OUTFIT_SHORT_NOTE`) |
+| `ADD_TIP_PARENT_OUT_FORMAT` / `ADD_TIP_CARRY_FULL` | `<Parent> has no more <item>.` / `No carry left.` | the shut `+`'s hover |
+| `KEEPS_FORMAT` / `HOLDS_NONE_FORMAT` | `keeps 3` (kits and materials alike) / `<Parent> holds none` | the take bars' words |
+| `HOLD_HANDLE_WIDTH` / `_HEIGHT` / `_RADIUS` / `_OUTLINE` | 10 / 14 / 5 / 1 | the drag handle knob on a draggable bar |
+| `CARRY_COST_FORMAT` / `KIT_CARRY_COST_FORMAT` | `1.5 carry` / `<items> · 2 carry` | what one more of THIS row costs, always, under the name on both columns |
 | `FOOD_BROUGHT_FORMAT` | `Food 12 of 14` | the food a split walks out with, against its share |
-| `FOOD_FIXED_FORMAT` / `FOOD_BROUGHT_FORMAT` + `FOOD_ROOM_CLAUSE` | `Food 78` / `Food 12 of 14 · fewer tools leave room for more` | the food legend under the bar, quiet ink |
+| `FOOD_FIXED_FORMAT` / `FOOD_BROUGHT_FORMAT` + `FOOD_ROOM_CLAUSE` | `Food 78` / `Food 12 of 14` + `Fewer tools leave room for more food.` | the food legend entry (quiet ink) and its own line under the bar while under the share |
 
 The per-band arc's `SUPPLY_REMAINING_FORMAT` (*"18 / 18 left at home"*) went with the take's supply
 meters: a take reads the carry meter like a grant, and its supply caps live on the rows.
@@ -621,7 +682,7 @@ ending the turn. What moves is the SEVERITY and the WORDING:
 | window | state | severity | reads |
 |---|---|---|---|
 | TAKE | **standing on more than home holds** (`_over_allowance`): an item or a material above the home band's supply — an onward split shrank it under a standing take | `warn` → `HudStyle.WARN` | `Band takes more than home holds` (`ATTENTION_LABEL_OVER_SUPPLY`) / `<band> — 2 kits over`, the overdraw in the bare kit and resource counts |
-| GRANT | room left for at least the cheapest single unit | `warn` → `HudStyle.WARN` | `Band not fully outfitted` / `Brackwater — 1 carry unspent` |
+| GRANT | room left for at least the cheapest single unit | `warn` → `HudStyle.WARN` | `Band not fully outfitted` / `Brackwater — 1 unspent` |
 | GRANT | the remainder is below the cheapest single unit (`_grant_is_complete`) — **an over-full grant included** | `ready` → `HudStyle.READY` | `Band outfitted` / `Brackwater — everything is picked` |
 | TAKE | nothing ordered — reachable only by CLEARING the card, a fresh splinter drawing its default take | `warn` → `HudStyle.WARN` | `Band not fully outfitted` / `Thornhollow — nothing taken yet` |
 | TAKE | an order standing | `ready` → `HudStyle.READY` | `Band outfitted` / `Thornhollow — 3 kits, 4 resources` |
@@ -684,8 +745,9 @@ It is **NOT `blocking` in either state**: closing the window is the sim's busine
 `Advance ▸` footer stays live and this row only ever warns. It is NON-LOCATING and on
 `ATTENTION_KINDS_WITH_A_PANEL`.
 
-⛔ **THE REMAINDER IS NAMED WHATEVER THE CONTROL THAT SPENDS IT IS NAMED** — `carry`, the meter's own
-word (`1 carry unspent`). It once read `2 units unspent` beside a picker column headed
+⛔ **THE REMAINDER IS NAMED WHATEVER THE CONTROL THAT SPENDS IT IS NAMED** — the meter's own word, and
+a grant's meter has none (`/ 78 left`, #1074: an allowance, not a carry), so the orb reads `1 unspent`
+(`ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT` is grant-only). It once read `2 units unspent` beside a picker column headed
 `RESOURCES`, and a player asked what a unit was — the orb had invented a noun for a budget the card
 already named. The preview asserts the row's DETAIL as well as its label (and the noun `unit` absent),
 because both arms carry the same label whatever the remainder is worded as, so a label-only claim
@@ -759,13 +821,13 @@ went 0.20 → 0.25 and 0.17 → 0.25 against their own `SIGNAL`).
 
 - **Each kit row** the work wants carries `work wants N` beside its stepper (`WORK_WANT_FORMAT`) — `HudStyle.WARN` while the row's pick is below N, `INK_DIM` once it matches or exceeds. A kit the work does not want has no line.
 - **The button** (`OUTFIT_LABEL`, ghost) heads the kits column. `StartingLoadoutController._outfit_plan` walks the wants in wire order and gives each `min(want, _kit_ceiling)`, pricing every kit against the ones already placed — the same ceiling a stepper press meets, so the ONE carry meter (and a take's per-item supply) is the only clamp and the kit that hits the cap gets a partial count, those after it 0. Every kit not wanted becomes 0; materials are untouched. The result goes out as ONE order through `_send_order`, like a press, with the pre-press allocation as the rollback handle.
-- **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`). One amber line (`OUTFIT_SHORT_NOTE`) sits under it while the plan leaves any want unmet. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
+- **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`). The amber note (`OUTFIT_NOTE`, see the take bars) now reports a shut `+` on a wanted kit, not the plan. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
 - Works on grant and take windows alike. Wants for a kit not in the roster are skipped.
 
 ## Wire and command
 
 | direction | contract |
 |---|---|
-| in, per world | `CampaignSection.openingLoadout` → `opening_loadout` on the snapshot dict (`native/src/dict/campaign.rs`) — the pick list, the material pre-fill (for the AI seat, never read here), the craftable recipe ids, and the two weights an order is priced in, `itemCarryWeight` / `materialCarryWeight` → `item_carry_weight` / `material_carry_weight`. ⛔ **No `open`, no carry capacity and no kit pre-fill**: a window is a fact about one band |
+| in, per world | `CampaignSection.openingLoadout` → `opening_loadout` on the snapshot dict (`native/src/dict/campaign.rs`) — the pick list, the material pre-fill (for the AI seat, never read here), the craftable recipe ids, and the item weight an order is priced in, `itemCarryWeight` → `item_carry_weight` (a material's weight is NOT here: it rides the crafting catalogue as `carry_weight`, #1074, read through `MaterialCarry`). ⛔ **No `open`, no carry capacity and no kit pre-fill**: a window is a fact about one band |
 | in, per band | `PopulationCohortState.loadoutWindow` → `loadout_window` on each cohort dict (`native/src/dict/population.rs`): `open`, `carryCapacity` → `carry_capacity` (the band's TOTAL carry, which the goods load is weighed against — not net of food), `foodShare` / `foodCarried` → `food_share` / `food_carried` (a splinter's full larder share and what the sim says has crossed; both 0 on the opening band), `parentBandId`, the two supplies and the rows. **`kits` / `materials` are what the band HOLDS — the sim applies a band's default outfit at its creation, so they are NON-EMPTY on a fresh band of either kind** — they carry the split's kit-denominated default take, which is what the card opens on; `parentItemSupply` lists only items some kit carries, so a bench tool is never offered as claimable. Decoded inside `population_to_dict`, so the full and delta paths get it from one place — the sim whole-diffs these tables and the change that matters is `open` going false on the turn advance. It reaches the picker through `HudLayer.update_band_alerts` → `set_bands`, off the roster that method already filters to the player's own bands (parties excluded: a detached party is those same people walking somewhere, not a band to outfit) |
 | out | `set_starting_loadout <faction> <band> [kit <id> <n>]... [material <id> <n>]...`, built by `Main.format_set_starting_loadout` and emitted on **every stepper press**. **The band is positional and required**, and it is the durable `band_id` rather than the ECS `entity` — asserted by `cargo xtask command-guard`, which drives the card's real commit control. **The whole allocation every time, never a diff** — the verb fails closed and whole. An EMPTY tail is a real order (*spend nothing*), which is the one place that formatter departs from its neighbours and returns a line rather than `{}` |

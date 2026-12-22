@@ -10137,14 +10137,14 @@ pub fn quarry_default_hunt_kit(
 /// contribution at a pen is nil.
 ///
 /// So the pen's default is a **lookup** for the kit that supplies
-/// [`crate::equipment_config::EquipmentStat::HuntCarry`], which is the one axis it can still be
+/// a carrier item ([`crate::carry::CarrierRow::needs_item`]), which is the one axis it can still be
 /// scored on. **It is a SUGGESTION and not a rate** — the player may send any hunt kit at a pen, and
 /// whichever they send is resolved through the ordinary band-wide carry like everywhere else (issue
 /// #543); this only decides what the compose sheet opens on.
 ///
 /// It is the same source-axis rule the client's picker greys on and `KitRoster.priced_source`
 /// prices on, asked of the **roster** rather than answered with an id
-/// ([`crate::equipment_config::EquipmentConfig::kit_supplying`]).
+/// ([`crate::equipment_config::EquipmentConfig::kit_supplying_lift`]).
 ///
 /// **A roster with no carrying hunt kit falls through to the score**, which is the honest answer:
 /// nothing on it helps a pen, so the herd keeps whatever the range comparison chose rather than
@@ -10154,12 +10154,11 @@ pub fn herd_default_hunt_kit(
     person: CombatStats,
     species: &SpeciesDef,
     corralled: bool,
+    carry: &crate::carry::CarryConfig,
 ) -> crate::equipment_config::KitChoice {
     let job = crate::equipment_config::KitJob::Hunt;
     if corralled {
-        if let Some(kit) =
-            equipment.kit_supplying(job, crate::equipment_config::EquipmentStat::HuntCarry)
-        {
+        if let Some(kit) = equipment.kit_supplying_lift(job, carry) {
             return kit;
         }
     }
@@ -12125,16 +12124,16 @@ pub struct HuntCrewCurveInputs<'a> {
     /// The floor this crew stops at. **A curve answered at one floor cannot be reused at another**:
     /// the room clamps the engagement *before* the retreat, so it moves every row.
     pub floor: f32,
-    /// `labor_config.hunt.per_worker_biomass_capacity` — what a **bare-handed** worker carries, the
-    /// baseline both animal carry tiers are resolved against
-    /// ([`crate::equipment_config::EquipmentConfig::hunt_per_worker_biomass_capacity`]).
+    /// **The faction's carrier table** - the porter's lift is what a **bare-handed** worker carries,
+    /// and a held sled lifts at its own row ([`crate::carry::worker_lift`], through
+    /// [`crate::equipment_config::EquipmentConfig::hunt_per_worker_biomass_capacity`]).
     ///
     /// **The stalking rows do not read it** — they are a *kill* rate, and the haul is a separate
     /// bound the take applies afterwards. **The PEN rows do**, and since §4.9 item 12b that is the
     /// only thing left that distinguishes them: a pen runs the same engagement, retreat and fight
     /// the range does, and what stops a penned row rising past the kill rate is the keepers running
     /// out of hands to carry the meat home with.
-    pub baseline_haul_rate: f32,
+    pub carry: &'a crate::carry::CarryConfig,
     /// **Whether the band's faction knows `drives`** (#799) — set on every party the curve resolves,
     /// so the curve's reach is the live take's.
     pub drives_known: bool,
@@ -12259,11 +12258,9 @@ fn curve_useful_take_hands(inputs: &HuntCrewCurveInputs<'_>, quarry: &Herd) -> f
         inputs.fauna,
         inputs.floor,
         hand.weighted_rate(|crew| {
-            inputs.equipment.hunt_per_worker_biomass_capacity(
-                inputs.baseline_haul_rate,
-                crew,
-                inputs.wear,
-            )
+            inputs
+                .equipment
+                .hunt_per_worker_biomass_capacity(inputs.carry, crew, inputs.wear)
         }),
         &PartyResolution {
             equipment: inputs.equipment,
@@ -12424,8 +12421,13 @@ impl<'a> CurveRows<'a> {
         let quarry_fight = Some(herd_kill_stage(&quarry, inputs.fauna));
         let useful = curve_useful_take_hands(inputs, &quarry);
         let keepers_haul_it_home = quarry.is_corralled()
-            && !herd_collection(&quarry, inputs.fauna, ONE_WORKER, inputs.baseline_haul_rate)
-                .is_infinite();
+            && !herd_collection(
+                &quarry,
+                inputs.fauna,
+                ONE_WORKER,
+                crate::carry::per_worker_carry(inputs.carry),
+            )
+            .is_infinite();
         Self {
             inputs,
             quarry,
@@ -12481,11 +12483,9 @@ impl<'a> CurveRows<'a> {
         // `husbandry.pen_engage_gain`'s handling arm is.
         let carry = keepers_haul_it_home.then(|| {
             let per_worker = coverage.weighted_rate(|kit| {
-                inputs.equipment.hunt_per_worker_biomass_capacity(
-                    inputs.baseline_haul_rate,
-                    kit,
-                    inputs.wear,
-                )
+                inputs
+                    .equipment
+                    .hunt_per_worker_biomass_capacity(inputs.carry, kit, inputs.wear)
             });
             (workers * per_worker / quarry.body_mass)
                 // **The carry arm still cannot bind below one body**, exactly as
@@ -12981,7 +12981,7 @@ pub fn hunt_crew_turns_to_kill(
     let arrivals = project_arrivals_hunt(
         inputs.herd,
         inputs.fauna,
-        kill_carry_rate(true, inputs.baseline_haul_rate),
+        kill_carry_rate(true, crate::carry::per_worker_carry(inputs.carry)),
         &party,
         TIMING_ONLY_OUTPUT_MULTIPLIER,
         hands,
@@ -13036,7 +13036,7 @@ pub fn species_requires_denial(hunt_yield: HuntYield) -> bool {
 }
 
 /// Pre-commit yield forecast for hunting `herd` with `per_worker_biomass_capacity` biomass/hunter
-/// (`labor_config.json` `hunt.per_worker_biomass_capacity`). Mirrors `systems::hunt_take` exactly:
+/// (the worker's carrier lift, `carry::worker_lift`). Mirrors `systems::hunt_take` exactly:
 /// same resolved ecology/capacity ([`herd_ecology`] / [`herd_capacity`]), same per-policy ceilings,
 /// same biomass clamp, same biomass→provisions conversion. A **corralled** herd forecasts the take
 /// its tend branch resolves, which since §4.9 item 12b is the same three stages the range runs — the
@@ -14989,7 +14989,7 @@ mod tests {
     /// A light body against [`ROOMY_CEILING`] — many animals, little biomass, which is the regime
     /// where reach binds and carry does not.
     const LIGHT_BODY: f32 = 1.0;
-    /// The shipped `hunt.per_worker_biomass_capacity`.
+    /// The shipped sled carrier row's lift.
     const HUNTER_CARRY: f32 = 40.0;
     /// A quarry that never breaks off — the retreat's identity, so a case exercising only reach and
     /// dip reads exactly as it did before the retreat entered the crew.

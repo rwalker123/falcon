@@ -345,6 +345,7 @@ mod tests {
                 by_report: false,
             }),
             last_battle: None,
+            left_home_turn: 0,
             station: None,
             station_walk: None,
         }

@@ -84,8 +84,8 @@ pub enum SupplySource {
     /// **A declared build**, by its source: its builders' tool claim this turn.
     Build { source: BuildSource },
     /// **The bench's own lined-up work on a material** - the reason a bench tool is suggested: making
-    /// it pays for itself in bench time on the work queued or suggested against `material`.
-    Bench { material: String },
+    /// it pays for itself in bench time on the work queued or suggested against `craft`.
+    Bench { craft: String },
 }
 
 impl SupplySource {
@@ -223,7 +223,7 @@ const NOTHING_TO_MAKE: f32 = 0.0;
 /// **Call it only for a resident band.** A detached party is not a source — see the module docs.
 pub fn band_tool_shortfall_lines<'a>(
     allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     equipment: &EquipmentConfig,
 ) -> Vec<ToolShortfallLine> {
@@ -263,22 +263,8 @@ pub fn band_tool_shortfall_lines<'a>(
             })
         });
     let mut lines: Vec<ToolShortfallLine> = pools.chain(sites).chain(takes).collect();
-    lines.extend(build_lines(allocation, levied_roads));
+    lines.extend(build_lines(allocation, levied));
     lines
-}
-
-/// **WHETHER A DECLARED BUILD'S BUILDERS ARE A LEVY ROW** - a row of the band's own list that names
-/// the build's source and carries `for_tribe` (the test the chief's wait reads in `staffing`).
-fn build_is_levied(
-    allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
-    source: &BuildSource,
-) -> bool {
-    crate::tribe_levy::road_build_is_levied(levied_roads, source)
-        || allocation
-            .assignments
-            .iter()
-            .any(|row| row.for_tribe.is_some() && source.names(&row.target))
 }
 
 /// **THE KEEPING JOBS A SITE CREW KEEPS ITS SOURCE UNDER** — a site's tools are the keeping kits'
@@ -598,7 +584,7 @@ fn army_weapon_line(
 /// settlement gave the builders staffing armed. Nothing here re-derives the settlement.
 fn build_lines(
     allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
 ) -> Vec<ToolShortfallLine> {
     allocation
         .last_build_toe
@@ -610,7 +596,7 @@ fn build_lines(
             item: line.item.clone(),
             required: line.required,
             filled: line.filled,
-            for_tribe: build_is_levied(allocation, levied_roads, &line.source),
+            for_tribe: crate::tribe_levy::build_is_levied(levied, allocation, &line.source),
         })
         .collect()
 }
@@ -627,7 +613,7 @@ fn build_lines(
 #[allow(clippy::too_many_arguments)]
 pub fn band_suggestions<'a>(
     allocation: &LaborAllocation,
-    levied_roads: &[bevy::prelude::UVec2],
+    levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     hunt_turn: Option<&[ToolShortfallLine]>,
     bench: Option<&BandBench>,
@@ -636,7 +622,7 @@ pub fn band_suggestions<'a>(
     forecast: Option<ForecastInputs<'_>>,
 ) -> Vec<CraftSuggestion> {
     let SuggestionConfigs { recipes, equipment } = configs;
-    let lines = band_tool_shortfall_lines(allocation, levied_roads, take_rows, equipment);
+    let lines = band_tool_shortfall_lines(allocation, levied, take_rows, equipment);
     let passes: Vec<&[ToolShortfallLine]> =
         std::iter::once(lines.as_slice()).chain(hunt_turn).collect();
     let upcoming = forecast.map_or_else(BTreeMap::new, |inputs| {
@@ -1012,6 +998,10 @@ pub struct BuildPileView<'a> {
     pub remaining: &'a dyn Fn(&crate::components::BuildDeclaration) -> BTreeMap<String, f32>,
     /// The job in words, `Corral Wild Boar` - the suggestion's reason reads `for {label}`.
     pub label: &'a dyn Fn(&crate::components::BuildDeclaration) -> String,
+    /// What the store holds of a material **in the currency the pile is stated in** — standard panels
+    /// for a counted material ([`crate::intensification::LadderConfig::on_hand_for_want`]), so stout
+    /// hurdles are not suggested for a pile they already cover.
+    pub held: &'a dyn Fn(&crate::components::LocalStore, &str) -> f32,
 }
 
 /// **THE STOCK MATERIAL A DECLARED BUILD DRAWS, SUGGESTED AS WHAT TO MAKE NEXT.** A declared build eats
@@ -1042,7 +1032,7 @@ pub fn build_material_suggestions(
         for (material, pile) in (view.remaining)(entry) {
             let running = need.entry(material.clone()).or_insert(NOTHING_MISSING);
             *running += pile;
-            let held = store.material_total(&material).to_f32();
+            let held = (view.held)(store, &material);
             let held = if held < MATERIAL_DUST_UNITS {
                 NOTHING_MISSING
             } else {
@@ -1131,6 +1121,7 @@ pub fn build_material_suggestions_in_world(
         recipes,
         bench,
         &BuildPileView {
+            held: &|store, material| sources.ladder.on_hand_for_want(store, material, true),
             remaining: &|entry| {
                 crate::systems::remaining_build_materials(
                     entry,
@@ -1294,12 +1285,28 @@ pub fn bench_tool_suggestions(
             Some((material.to_string(), recipe.work * passes))
         })
         .collect();
+    // The queued orders' remaining work, by the material each reads.
+    let queued: Vec<(String, f32)> = bench.map_or_else(Vec::new, |bench| {
+        bench
+            .orders
+            .iter()
+            .filter_map(|order| {
+                let recipe = recipes.recipe(&order.recipe_id)?;
+                let material = recipe.bench_material()?;
+                Some((
+                    material.to_string(),
+                    (order.remaining() as f32 * recipe.work - order.progress_total().to_f32())
+                        .max(NOTHING_TO_MAKE),
+                ))
+            })
+            .collect()
+    });
     let tools: Vec<(&str, &ItemDefinition, &str)> = equipment
         .items()
-        .filter_map(|(id, def)| def.bounds_material().map(|material| (id, def, material)))
+        .filter_map(|(id, def)| def.bounds_craft().map(|craft| (id, def, craft)))
         .collect();
-    for (tool_id, tool_def, material) in tools {
-        if equipment.live_bench_tool(material, wear).is_some()
+    for (tool_id, tool_def, craft) in tools {
+        if equipment.live_bench_tool(craft, wear).is_some()
             || queued_units(bench, recipes, tool_id) > NOTHING_TO_MAKE
         {
             continue;
@@ -1307,22 +1314,11 @@ pub fn bench_tool_suggestions(
         let Some(tool_recipe) = suggested_recipe(tool_id, inputs) else {
             continue;
         };
-        let Some(bare) = materials
-            .material(material)
-            .and_then(|def| def.hand_working)
-            .map(|hand| hand.rate)
-            .filter(|rate| *rate > 0.0)
-        else {
-            continue;
-        };
         let tier = tool_recipe.output_tier_id().map_or_else(
             || tool_def.default_tier(),
             |id| tool_def.tier_or_default(id),
         );
-        let Some(with_tool) = tool_def
-            .tier_craft_stat(tier, EquipmentStat::CraftSpeed)
-            .filter(|speed| *speed > bare)
-        else {
+        let Some(with_tool) = tool_def.tier_craft_stat(tier, EquipmentStat::CraftSpeed) else {
             continue;
         };
         let Some(tool_material) = tool_recipe.bench_material() else {
@@ -1338,25 +1334,20 @@ pub fn bench_tool_suggestions(
         if tool_rate <= 0.0 || per_pass <= NOTHING_TO_MAKE {
             continue;
         }
-        let queued_work: f32 = bench.map_or(NOTHING_TO_MAKE, |bench| {
-            bench
-                .orders
-                .iter()
-                .filter_map(|order| {
-                    let recipe = recipes.recipe(&order.recipe_id)?;
-                    (recipe.bench_material() == Some(material)).then(|| {
-                        (order.remaining() as f32 * recipe.work - order.progress_total().to_f32())
-                            .max(NOTHING_TO_MAKE)
-                    })
-                })
-                .sum()
-        });
-        let suggested_work: f32 = lined_up
+        // Every material of this craft the tool serves, each at its own bare-hand rate.
+        let saved: f32 = queued
             .iter()
-            .filter(|(read, _)| read == material)
-            .map(|(_, work)| work)
+            .chain(lined_up.iter())
+            .filter(|(material, _)| materials.craft_of(material) == Some(craft))
+            .filter_map(|(material, work)| {
+                let bare = materials
+                    .material(material)
+                    .and_then(|def| def.hand_working)
+                    .map(|hand| hand.rate)
+                    .filter(|rate| *rate > 0.0 && with_tool > *rate)?;
+                Some(work * (1.0 / bare - 1.0 / with_tool))
+            })
             .sum();
-        let saved = (queued_work + suggested_work) * (1.0 / bare - 1.0 / with_tool);
         let cost = tool_recipe.work / per_pass / tool_rate;
         if saved - cost <= BENCH_TURNS_TOLERANCE {
             continue;
@@ -1366,8 +1357,10 @@ pub fn bench_tool_suggestions(
                 .sources
                 .iter()
                 .any(|line| matches!(line.source, SupplySource::Bench { .. }))
-                && suggested_recipe(&suggestion.item, inputs).and_then(RecipeDef::bench_material)
-                    == Some(material)
+                && suggested_recipe(&suggestion.item, inputs)
+                    .and_then(RecipeDef::bench_material)
+                    .and_then(|material| materials.craft_of(material))
+                    == Some(craft)
         });
         let suggestion = CraftSuggestion {
             item: tool_id.to_string(),
@@ -1376,7 +1369,7 @@ pub fn bench_tool_suggestions(
             work_per_turn: NO_WORK_RECOVERED,
             sources: vec![SuggestionSourceLine {
                 source: SupplySource::Bench {
-                    material: material.to_string(),
+                    craft: craft.to_string(),
                 },
                 missing_units: 1.0,
                 workers_without: NOTHING_MISSING,
@@ -1817,7 +1810,12 @@ mod tests {
         take_rows: Vec<(usize, &str, f32, f32)>,
     ) -> Vec<CraftSuggestion> {
         let (recipes, equipment) = configs();
-        let lines = band_tool_shortfall_lines(allocation, &[], take_rows, &equipment);
+        let lines = band_tool_shortfall_lines(
+            allocation,
+            &crate::tribe_levy::LeviedBuilds::default(),
+            take_rows,
+            &equipment,
+        );
         craft_suggestions(&lines, None, &recipes, &equipment)
     }
 
@@ -2135,7 +2133,7 @@ mod tests {
         assert!((frame.bench_build_turns - 24.0).abs() < 1e-3, "{frame:?}");
         assert!(matches!(
             &frame.sources[..],
-            [SuggestionSourceLine { source: SupplySource::Bench { material }, .. }] if material == "hide"
+            [SuggestionSourceLine { source: SupplySource::Bench { craft }, .. }] if craft == "tanning"
         ));
     }
 

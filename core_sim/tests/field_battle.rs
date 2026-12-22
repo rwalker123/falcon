@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use core_sim::army::march::apply_war_party;
 use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId};
 use core_sim::battle::{Battle, BattleSite, Battles, GroupKind};
+mod common;
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandId,
@@ -528,5 +529,122 @@ fn a_returning_party_and_a_marching_one_crossing_in_one_turn_meet() {
         field_battles(&rig.app).len(),
         1,
         "they meet instead of passing"
+    );
+}
+
+/// **Two marching armies that start a turn side by side and walk at each other do not swap hexes.**
+/// One stride each takes them past one another; a halt at the hexes they would end on is already past.
+/// They stop where they stood and fight there. (A recon skirmish can keep an army out of the contact
+/// pass for the turn it ends adjacent, so the next turn starts side by side: the war playtest of #1048.)
+#[test]
+fn two_marching_parties_starting_side_by_side_meet_instead_of_swapping() {
+    let mut rig = rig(FAR_GAP);
+    walk_and_recall(&mut rig, false, false);
+    let (big, small) = (rig.big, rig.small);
+    assert!(field_battles(&rig.app).is_empty());
+    // The player's unit marches east toward the rival camp; the rival's marches west toward the
+    // player's. Put them on neighbouring hexes, each on the side it is coming from.
+    party_tile_at(&mut rig, big, WEST_PARTY);
+    party_tile_at(&mut rig, small, WEST_PARTY + 1);
+    run_turn(&mut rig.app);
+    let battles = field_battles(&rig.app);
+    assert_eq!(battles.len(), 1, "they meet instead of passing");
+    let home_at = tile_of(&rig.app, rig.home);
+    let x_of = |rig: &mut Rig, unit: UnitId| {
+        let party = core_sim::army::march::find_party(&mut rig.app.world, unit).unwrap();
+        let tile = rig
+            .app
+            .world
+            .get::<PopulationCohort>(party)
+            .unwrap()
+            .current_tile;
+        rig.app
+            .world
+            .get::<core_sim::Tile>(tile)
+            .unwrap()
+            .position
+            .x
+            - home_at.x
+    };
+    assert_eq!(
+        (x_of(&mut rig, big), x_of(&mut rig, small)),
+        (WEST_PARTY, WEST_PARTY + 1),
+        "each stops where it stood, not past the other"
+    );
+}
+
+/// The hex east of the player's camp a march on it halts at (`war.standoff_radius` 1).
+const GATE_HEX: u32 = 1;
+
+/// **An army halted short of the gates by an army it meets on its last step is not at the gates,
+/// and no alert says it is.** The rival's step would end at the player's gate, but the player's
+/// unit is coming the other way from that gate hex: the swap halts both where they stood.
+#[test]
+fn an_army_halted_short_of_the_gates_files_no_gates_alert() {
+    use core_sim::{CommandEventKind, CommandEventLog};
+    let mut rig = rig(FAR_GAP);
+    walk_and_recall(&mut rig, false, false);
+    let (big, small) = (rig.big, rig.small);
+    party_tile_at(&mut rig, big, GATE_HEX);
+    party_tile_at(&mut rig, small, GATE_HEX + 1);
+    let gates_before = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind == CommandEventKind::ArmyAtGates)
+        .count();
+    run_turn(&mut rig.app);
+    assert_eq!(field_battles(&rig.app).len(), 1, "they meet in the open");
+    let gates_after = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind == CommandEventKind::ArmyAtGates)
+        .count();
+    assert_eq!(
+        gates_after, gates_before,
+        "no gates alert for a unit halted short of them"
+    );
+    assert!(
+        !matches!(phase(&rig.app, small), Some(MarchPhase::AtGates { .. })),
+        "the rival is in the field battle, not at the gates"
+    );
+}
+
+/// **A people that could see a battle in the open gets one witness line when it settles; the two
+/// peoples fighting it get none.**
+#[test]
+fn a_field_battle_onlooker_gets_one_witness_line() {
+    let mut rig = rig(GAP_ADJACENT);
+    rig.app
+        .insert_resource(core_sim::FactionRegistry::with_ai_factions(RIVAL.0));
+    send_both(&mut rig);
+    let home = tile_of(&rig.app, rig.home);
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    let between = UVec2::new((home.x + GAP_ADJACENT / 2) % width, home.y);
+    common::army_rig::plant_camp_of(&mut rig.app, rig.home, THIRD, between);
+    let mut witnessed = Vec::new();
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let events = frame_for(&mut rig.app, THIRD).command_events;
+        witnessed = events
+            .into_iter()
+            .filter(|e| e.kind == "battle_witnessed")
+            .collect();
+        if !witnessed.is_empty() {
+            break;
+        }
+    }
+    let to = |faction: FactionId| witnessed.iter().filter(|e| e.faction == faction.0).count();
+    assert_eq!(to(THIRD), 1, "the watcher gets one line: {witnessed:?}");
+    let row = witnessed.iter().find(|e| e.faction == THIRD.0).unwrap();
+    assert!(row.label.contains(" fought at ("), "{}", row.label);
+    let detail = row.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("field="), "{detail}");
+    assert!(
+        detail.contains(&format!("factions={},{}", PLAYER.0, RIVAL.0)),
+        "{detail}"
     );
 }

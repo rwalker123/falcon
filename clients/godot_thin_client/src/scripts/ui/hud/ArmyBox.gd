@@ -3,7 +3,7 @@ extends RefCounted
 
 ## **ONE UNIT'S BOX ON THE ORG CHART** (`docs/plan_battles.md`, "The panel"): all-`static`, a fixed size from the vocab.
 ## Line 1 is the unit's symbol with its level mark, its name (ellipsis) and a small leader disc (the portrait, or a
-## dashed ring with no leader); line 2 is `N soldiers`, a READY dot when anything in it is marching and an amber ⚠ when
+## dashed ring with no leader); line 2 is the soldier fill bar (`SoldierFillBar`), a READY dot when anything in it is marching and an amber ⚠ when
 ## anything in it has a problem. No place name is drawn: a unit NOT where its parent is gets one small mark right after its name
 ## (the station anchor, or an amber → while it walks; `ArmyStation.mark_of`), its tooltip saying where. A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
 ## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
@@ -34,6 +34,10 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	if ticked:
 		style.border_color = send.get("color", HudStyle.SIGNAL)
 		border = HudArmyVocab.SEND_PICKED_BORDER
+	# An empty unit (nobody standing) wears the warning border unless a pick or a tick already colours it.
+	if SoldierFillBar.is_empty_unit(unit) and not selected and not ticked:
+		style.border_color = HudStyle.WARN
+		border = HudArmyVocab.BOX_BORDER_EMPTY
 	style.set_border_width_all(border)
 	style.set_corner_radius_all(HudArmyVocab.BOX_CORNER_RADIUS)
 	style.content_margin_left = HudArmyVocab.BOX_PADDING_H
@@ -52,7 +56,10 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	head.add_child(ArmySymbol.make(unit))
+	var symbol := ArmySymbol.make(unit)
+	if SoldierFillBar.is_empty_unit(unit):
+		symbol.modulate = Color(1.0, 1.0, 1.0, HudArmyVocab.EMPTY_SYMBOL_ALPHA)
+	head.add_child(symbol)
 	var name_label := Label.new()
 	name_label.name = "UnitName"
 	name_label.text = String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
@@ -77,13 +84,14 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	var soldiers := Label.new()
-	soldiers.name = "Warriors"
-	soldiers.text = ArmyTree.soldiers_text(unit)
-	soldiers.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	soldiers.add_theme_font_size_override("font_size", HudArmyVocab.BOX_SOLDIERS_FONT_SIZE)
-	soldiers.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	line.add_child(soldiers)
+	var fill := SoldierFillBar.build(unit)
+	if fill != null:
+		line.add_child(fill)
+	else:
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(spacer)
 	if marching:
 		var dot := Dot.new()
 		dot.name = "MarchingDot"
@@ -114,7 +122,7 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 		gather.add_theme_color_override("font_color", HudStyle.WARN)
 		column.add_child(gather)
 
-	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit) else null
+	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit, current_turn) else null
 	if troops != null:
 		column.add_child(troops)
 	# The cross and the `Broken` line already say it broke, so the readout drops its own `Routed` word here.
@@ -190,7 +198,7 @@ static func _place_mark(model: Dictionary) -> Control:
 
 static func tooltip(unit: Dictionary, current_turn: int) -> String:
 	var line := _tooltip_head(unit)
-	if HudArmyVocab.shows_troops(unit):
+	if HudArmyVocab.shows_troops(unit, current_turn):
 		var troops := HudCampStoryVocab.troop_status(unit, current_turn)
 		if troops != "":
 			line += "\n" + troops

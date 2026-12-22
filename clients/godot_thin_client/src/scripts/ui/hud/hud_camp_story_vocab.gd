@@ -24,6 +24,7 @@ const SIGHTED_HEXES_AWAY_KEY := "hexes_away"
 const SIGHTED_TURNS_TO_REACH_KEY := "turns_to_reach"
 const BATTLE_ROUND_LOG_KEY := "round_log"
 const ROUND_NUMBER_KEY := "round"
+const ROUND_TURN_KEY := "turn"
 const ROUND_GROUPS_KEY := "groups"
 ## The camp's non-combatants (the people who are not in any group) lost in the battle, whole numbers, cumulative: on the
 ## battle and, as of that round, on each `round_log` entry. They are the CAMP side's, and 0 in a battle in the open.
@@ -40,6 +41,8 @@ const OCCUPATION_UNIT_NAME_KEY := "unit_name"
 const OCCUPATION_PEOPLE_NAME_KEY := "people_name"
 const OCCUPATION_DECIDE_BY_KEY := "decide_by_turn"
 const OCCUPATION_SINCE_KEY := "since_turn"
+const OCCUPATION_FACTION_KEY := "faction"
+const OCCUPATION_UNIT_KEY := "unit"
 const BAND_MORALE_KEY := "morale"
 const BAND_WORKING_AGE_KEY := "working_age"
 const BAND_MORALE_WAR_KEY := "morale_war"
@@ -272,13 +275,18 @@ const REPLAY_LOG_THEY_BREAK := "Theirs breaks."
 const REPLAY_LOG_PACK_FLEE_FORMAT := "The %s flee."
 const REPLAY_LOG_PACK_FLEES_FORMAT := "The %s flees."
 
-const VERDICT_FALLEN := "%s HAS FALLEN"
+## A camp battle's `camp_taken` is not the camp's end: the victor's order (raid, raze, conquer, withdraw) decides that a turn or two later.
+const VERDICT_FALLEN := "%s'S DEFENCE BROKE"
+const WHY_DEFENCE_BROKE := " They hold the camp and will raid, burn or take it."
 const VERDICT_HELD := "%s HELD"
 ## A pack that breaks the camp's line takes nothing (its one success action is `sniff_and_leave`): the line broke, the camp stands.
 const VERDICT_PACK_BROKE_LINE := "YOUR LINE BROKE"
 const WHY_PACK_TOOK_NOTHING_FORMAT := " The %s took nothing and left."
 const WHY_PACK_TOOK_NOTHING := " They took nothing and left."
 const VERDICT_TOOK := "YOU TOOK %s"
+const WHY_YOU_HOLD := " Choose what to do with it."
+## The attacker's sub-line when the camp fielded nobody (0 faced): it replaces "Your N soldiers faced 0. They broke first."
+const WHY_NOBODY_STOOD := "Nobody stood to fight."
 const VERDICT_HELD_AGAINST := "%s HELD AGAINST YOU"
 const VERDICT_BEATEN := "BEATEN IN THE OPEN"
 const VERDICT_WON := "YOU WON THE FIELD"
@@ -300,6 +308,8 @@ const VERDICT_PACK_DRIVEN_OFF_FORMAT := "%s DRIVEN OFF"
 const WHY_YOU_BROKE := " Your line broke."
 const WHY_CAUGHT_UNREADY := " Caught unready: the first round was theirs."
 const WHY_SPARED := " Both sides broke and the camp was spared."
+## In the open there is no camp to spare.
+const WHY_SPARED_FIELD := " Both sides broke."
 const WHY_CONTINUES := " The fight is not over."
 
 # ---- the one battle panel's field, transport and morale slot -------------------------------------------------------------
@@ -335,9 +345,16 @@ const TRANSPORT_SEPARATION := 8
 const TRANSPORT_BUTTON_SIZE := Vector2(40.0, 36.0)
 const TRANSPORT_GLYPH_SIZE := 16.0
 const TRANSPORT_GLYPH_WIDTH := 1.8
-const TRANSPORT_MARKS_HEIGHT := 16.0
+## The marks control is two bands: the ticks and dividers in the top `TRANSPORT_MARK_TICK_HEIGHT`, the labels in the rest, so
+## no line is ever drawn through label text.
+const TRANSPORT_MARKS_HEIGHT := 24.0
+const TRANSPORT_MARK_TICK_HEIGHT := 8.0
 const TRANSPORT_MARKS_FONT_SIZE := 11
 const TRANSPORT_MARK_PAD := 4.0
+## A turn boundary on the timeline: a stronger line than a round tick, full height.
+const TRANSPORT_TURN_DIVIDER_WIDTH := 2.0
+## The gap kept between a turn label and the next label drawn after it, so two labels never run together.
+const TRANSPORT_MARK_LABEL_GAP := 2.0
 const TRANSPORT_SLIDER_STEP := 0.01
 ## At most this many round marks carry a label ("R1 R2 ..."); the rest are a bare tick, so hundreds of rounds still fit.
 const TRANSPORT_MAX_LABELLED_MARKS := 10
@@ -346,6 +363,8 @@ const FIELD_STAND_FORMAT := "of %d standing"
 const FIELD_FLASH_FORMAT := "−%d"
 const FIELD_BROKE := "line broke"
 const FIELD_ROUND_CAPTION := "ROUND"
+## The caption once the fight spans more than one turn; the big number is then the round within that turn.
+const FIELD_TURN_ROUND_CAPTION_FORMAT := "TURN %d · ROUND"
 const FIELD_ROUND_OF_FORMAT := "of %d"
 const FIELD_BAR_TIP_FORMAT := "%d standing · %d dead, %d wounded"
 const FIELD_MIX_STRENGTH_FORMAT := "strength %s"
@@ -356,7 +375,9 @@ const FIELD_MIX_MILITIA := "militia"
 const FIELD_MIX_OTHER := "fighting"
 const FIELD_VERDICT_COST_SEPARATOR := " · "
 const ROUND_MARK_FORMAT := "R%d"
-const TRANSPORT_RESTART_TIP := "Replay from the start"
+## The first mark of a turn, on a fight of more than one turn.
+const TURN_MARK_FORMAT := "T%d · R%d"
+const TRANSPORT_RESTART_TIP := "Replay this turn"
 const TRANSPORT_PLAY_TIP := "Play"
 const TRANSPORT_PAUSE_TIP := "Pause"
 const TRANSPORT_SKIP_TIP := "Skip to the result"
@@ -404,7 +425,7 @@ const COST_PACK_FORMAT := "%s: %%s"
 const PEOPLE_SIDE_SUFFIX := ": %s"
 const ONLOOKER_TITLE_FORMAT := "Battle: %s and %s"
 const ONLOOKER_HELD := "%s HELD"
-const ONLOOKER_FELL := "%s HAS FALLEN"
+const ONLOOKER_FELL := "%s'S DEFENCE BROKE"
 ## A pack's `camp_taken` at someone else's camp: the line broke, nothing was taken.
 const ONLOOKER_PACK_BROKE_LINE := "%s'S LINE BROKE"
 const ONLOOKER_PREVAILED := "%s PREVAILED"
@@ -421,6 +442,15 @@ const OCCUPIED_DECIDES_FORMAT := "decides in %d turns"
 const OCCUPIED_DECIDES_ONE := "decides next turn"
 const OCCUPIED_DECIDES_NOW := "decides now"
 const FLAG_MARK_TEXT := "occupied"
+
+# ---- the victory choice on the battle result panel -----------------------------------------------------------------
+## Under the verdict while the viewer's unit awaits its order at this camp: the four orders, and the default with its wait.
+const VICTORY_BLOCK_NAME := "VictoryBlock"
+const VICTORY_ORDERS_NAME := "VictoryOrders"
+const VICTORY_DEFAULT_NAME := "VictoryDefault"
+const VICTORY_BUTTON_PREFIX := "Victory_"
+## "Raids by itself if you give no order · decides in 2 turns" -- the default, then the countdown.
+const VICTORY_DEFAULT_FORMAT := "Raids by itself if you give no order · %s"
 
 # ---- the battle caption's chip -------------------------------------------------------------------------------------
 
@@ -475,11 +505,14 @@ static func troop_tick(unit: Dictionary) -> float:
 static func troop_has_tick(unit: Dictionary) -> bool:
 	return float(unit.get(UNIT_BREAK_POINT_KEY, 0.0)) > 0.0
 
-## When a battle on `battle_turn` was, seen from `current_turn`: `this turn`, `last turn`, else `on turn N`.
+## When a battle was, seen from `current_turn`. `battle_turn` is the sim TICK it resolved on, and the snapshot carrying the
+## result is turn `tick + TROOP_RESULT_TURNS_AFTER`, so that is `this turn`; one turn later `last turn`; else `on turn N`
+## with the RAW tick (the event dock's turn stamp and `MilitiaCard` print the raw tick, so the three agree).
 static func when_phrase(battle_turn: int, current_turn: int) -> String:
-	if battle_turn == current_turn:
+	var landed := battle_turn + HudArmyVocab.TROOP_RESULT_TURNS_AFTER
+	if landed == current_turn:
 		return TROOP_WHEN_THIS_TURN
-	if battle_turn == current_turn - 1:
+	if landed == current_turn - 1:
 		return TROOP_WHEN_LAST_TURN
 	return TROOP_WHEN_ON_TURN_FORMAT % battle_turn
 
@@ -669,7 +702,7 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 		why += WHY_CONTINUES
 	elif outcome == HudBattleVocab.OUTCOME_SPARED:
 		head = VERDICT_SPARED
-		why += WHY_SPARED
+		why += WHY_SPARED_FIELD if is_field else WHY_SPARED
 	elif is_field:
 		won = _viewer_prevailed(battle, my_units, taken)
 		head = VERDICT_WON if won else VERDICT_BEATEN
@@ -686,6 +719,8 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 			head = VERDICT_PACK_BROKE_LINE
 			ink = HudStyle.WARN
 			why += (WHY_PACK_TOOK_NOTHING_FORMAT % animals) if animals != "" else WHY_PACK_TOOK_NOTHING
+		if taken and not pack:
+			why += WHY_DEFENCE_BROKE
 		if militia == 0 and not held:
 			why += WHY_MILITIA_HOME_FORMAT % militia_set
 	else:
@@ -693,6 +728,11 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 		head = (VERDICT_TOOK if taken else VERDICT_HELD_AGAINST) % camp_name.to_upper()
 		ink = HudStyle.HEALTHY if taken else HudStyle.DANGER
 		why += they_broke if taken else WHY_YOU_BROKE
+		if taken:
+			why += WHY_YOU_HOLD
+			# Nobody faced the attacker: there was no fight to describe, so the count and the "broke first" go.
+			if theirs == 0:
+				why = WHY_NOBODY_STOOD
 	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY, false)) and camp_mine and not is_field \
 			and outcome != HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CAUGHT_UNREADY
@@ -858,26 +898,28 @@ static func onlooker_verdict(battle: Dictionary, camp_name: String, people_camp:
 		why += WHY_CONTINUES
 	return {"head": head, "color": ink, "why": why.strip_edges(), "outcome": outcome, "won": false}
 
-## The replay's frames, one per round of this turn's `round_log`, each `{round, you_standing, you_start, them_standing,
-## them_start, you_broke, them_broke, you_dead, you_wounded, them_dead, them_wounded}`. The round log's groups follow the
-## battle's `groups` order, so the side of each is read off the battle's groups. **The per-round losses are DELTAS of the
-## same cumulative ledgers `losses` reads** (group `killed` / `wounded` plus the round's hidden figures), never of what is
-## standing, so the rounds sum to the cost: `prior` is the tally before this turn's first round (a battle that began
-## in an earlier turn), zero otherwise. A battle with no log yet still plays ONE frame, built from the groups' totals.
-static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary, prior: Dictionary = {}) -> Array:
+## The replay's frames, one per round of the battle's WHOLE `round_log` (every round since it began, oldest first), each
+## `{round, turn, turn_round, turn_rounds, you_standing, you_before, them_before, you_start, them_standing, them_start,
+## you_broke, them_broke, you_dead, you_wounded, them_dead, them_wounded}`. `round` is the battle's cumulative round;
+## `turn` is the battle-relative turn it was fought in (1 for the turn the battle began, floored at 1), `turn_round` its
+## 1-based index within that turn and `turn_rounds` how many rounds share the turn. The round log's groups follow the
+## battle's `groups` order (a later row may carry more groups than an earlier one: reinforcements are only appended), so the
+## side of each is read off the battle's groups. **The per-round losses are DELTAS of the same cumulative ledgers `losses`
+## reads** (group `killed` / `wounded` plus the round's hidden figures), never of what is standing, and the log starts at the
+## battle's first round, so the baseline is zero and the rounds sum to the cost. The standing before a round is the
+## previous frame's end, except at the first frame of a turn after the first, where a reinforcement may have joined in
+## between: there it is the round's end plus its own losses, capped at the start. **Each frame's `*_start` counts only the
+## groups its row carries** (the first `row_groups.size()` of the battle's, split by side), so an early turn never counts a
+## later reinforcement. A battle with no log yet still plays ONE
+## frame (turn 1), built from the groups' totals.
+static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Array:
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var mine_flags: Array = []
-	var you_start := 0
-	var them_start := 0
+	var starts: Array = []
 	for group_variant in groups:
 		var group: Dictionary = group_variant
-		var mine := group_is_mine(group, camp_mine, my_units)
-		mine_flags.append(mine)
-		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
-		if mine:
-			you_start += start
-		else:
-			them_start += start
+		mine_flags.append(group_is_mine(group, camp_mine, my_units))
+		starts.append(roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))))
 	var rows: Array = []
 	var log: Array = battle.get(BATTLE_ROUND_LOG_KEY, [])
 	if log.is_empty():
@@ -889,12 +931,22 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				HudBattleVocab.GROUP_WOUNDED_KEY: float(group.get(HudBattleVocab.GROUP_WOUNDED_KEY, 0.0)),
 				"broken": bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))})
 		rows.append({ROUND_NUMBER_KEY: 1, ROUND_GROUPS_KEY: ledger,
+			ROUND_TURN_KEY: int(battle.get(HudBattleVocab.BATTLE_STARTED_TURN_KEY, 0)),
 			BATTLE_HIDDEN_KILLED_KEY: battle.get(BATTLE_HIDDEN_KILLED_KEY, 0.0),
 			BATTLE_HIDDEN_WOUNDED_KEY: battle.get(BATTLE_HIDDEN_WOUNDED_KEY, 0.0)})
 	else:
 		rows = log
 	var frames: Array = []
-	var before: Dictionary = prior if not prior.is_empty() else zero_losses()
+	var before: Dictionary = zero_losses()
+	var started_turn := int(battle.get(HudBattleVocab.BATTLE_STARTED_TURN_KEY, 0))
+	var turn_sizes: Dictionary = {}
+	var turns: Array = []
+	for entry_variant in rows:
+		var row_turn := maxi(int((entry_variant as Dictionary).get(ROUND_TURN_KEY, started_turn)) - started_turn + 1, 1)
+		turns.append(row_turn)
+		turn_sizes[row_turn] = int(turn_sizes.get(row_turn, 0)) + 1
+	var first_turn := int(turns[0]) if not turns.is_empty() else 1
+	var turn_seen: Dictionary = {}
 	for entry_variant in rows:
 		var entry: Dictionary = entry_variant
 		var you_now := 0
@@ -915,22 +967,36 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				them_now += stand
 				them_broke = them_broke or broke
 			index += 1
+		# A row's start counts only the groups the row carries: a reinforcement is not on the field before it joins.
+		var you_start := 0
+		var them_start := 0
+		for group_index in range(mini(round_groups.size(), starts.size())):
+			if bool(mine_flags[group_index]):
+				you_start += int(starts[group_index])
+			else:
+				them_start += int(starts[group_index])
 		var now := _tally(round_groups, mine_flags, entry, camp_mine)
 		var you_lost := maxi(int(now[LOSS_YOURS_DEAD]) - int(before[LOSS_YOURS_DEAD]), 0) \
 			+ maxi(int(now[LOSS_YOURS_WOUNDED]) - int(before[LOSS_YOURS_WOUNDED]), 0)
 		var them_lost := maxi(int(now[LOSS_THEIRS_DEAD]) - int(before[LOSS_THEIRS_DEAD]), 0) \
 			+ maxi(int(now[LOSS_THEIRS_WOUNDED]) - int(before[LOSS_THEIRS_WOUNDED]), 0)
-		# Standing before the round: the full start for a battle's first round, the previous frame's end after that, and for
-		# a battle already under way (`prior`) what this round's own losses add back to its end.
+		# Standing before the round: the full start for a battle's first round, the previous frame's end within a turn, and
+		# at the first round of a later turn what this round's own losses add back to its end (a reinforcement may have
+		# joined between turns).
+		var turn: int = int(turns[frames.size()])
+		var turn_round: int = int(turn_seen.get(turn, 0)) + 1
+		turn_seen[turn] = turn_round
 		var you_before := you_start
 		var them_before := them_start
 		if not frames.is_empty():
-			you_before = int((frames[frames.size() - 1] as Dictionary)["you_standing"])
-			them_before = int((frames[frames.size() - 1] as Dictionary)["them_standing"])
-		elif not prior.is_empty():
-			you_before = mini(you_start, you_now + you_lost)
-			them_before = mini(them_start, them_now + them_lost)
-		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "you_standing": you_now,
+			if turn_round == 1 and turn != first_turn:
+				you_before = mini(you_start, you_now + you_lost)
+				them_before = mini(them_start, them_now + them_lost)
+			else:
+				you_before = int((frames[frames.size() - 1] as Dictionary)["you_standing"])
+				them_before = int((frames[frames.size() - 1] as Dictionary)["them_standing"])
+		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "turn": turn,
+			"turn_round": turn_round, "turn_rounds": int(turn_sizes[turn]), "you_standing": you_now,
 			"you_before": you_before, "them_before": them_before,
 			"you_start": you_start, "them_standing": them_now, "them_start": them_start,
 			"you_broke": you_broke, "them_broke": them_broke,
@@ -997,6 +1063,23 @@ static func decides_text(decide_by: int, turn: int) -> String:
 	if left == 1:
 		return OCCUPIED_DECIDES_ONE
 	return OCCUPIED_DECIDES_FORMAT % left
+
+## The viewer's OWN occupation row at camp `band_id` (the viewer's unit holds it, awaiting its victory order), `{}` when none.
+static func own_occupation_at(occupations: Array, band_id: int) -> Dictionary:
+	for variant in occupations:
+		var row: Dictionary = variant
+		if int(row.get(OCCUPATION_BAND_KEY, -1)) == band_id \
+				and int(row.get(OCCUPATION_FACTION_KEY, -1)) == HudConst.PLAYER_FACTION_ID:
+			return row
+	return {}
+
+## The viewer's own occupation rows, in the wire's order.
+static func own_occupations(occupations: Array) -> Array:
+	var out: Array = []
+	for variant in occupations:
+		if int((variant as Dictionary).get(OCCUPATION_FACTION_KEY, -1)) == HudConst.PLAYER_FACTION_ID:
+			out.append(variant)
+	return out
 
 ## The share of the occupation's wait already elapsed (0..1) for the countdown bar.
 static func decides_progress(since: int, decide_by: int, turn: int) -> float:

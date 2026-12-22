@@ -642,7 +642,8 @@
           ],
           "hidden_killed": 72.580002,
           "hidden_wounded": 26.35,
-          "round": 8
+          "round": 8,
+          "turn": 159
         },
         {
           "groups": [
@@ -673,7 +674,8 @@
           ],
           "hidden_killed": 73.209999,
           "hidden_wounded": 3.54,
-          "round": 19
+          "round": 19,
+          "turn": 162
         },
         {
           "groups": [
@@ -704,7 +706,8 @@
           ],
           "hidden_killed": 37.860001,
           "hidden_wounded": 26.17,
-          "round": 198
+          "round": 198,
+          "turn": 29
         },
         {
           "groups": [
@@ -735,7 +738,8 @@
           ],
           "hidden_killed": 73.730003,
           "hidden_wounded": 1.71,
-          "round": 161
+          "round": 161,
+          "turn": 192
         }
       ],
       "rounds_fought": 126,
@@ -1026,7 +1030,8 @@
           ],
           "hidden_killed": 18.67,
           "hidden_wounded": 68.860001,
-          "round": 81
+          "round": 81,
+          "turn": 24
         },
         {
           "groups": [
@@ -1057,7 +1062,8 @@
           ],
           "hidden_killed": 14.65,
           "hidden_wounded": 105.639999,
-          "round": 142
+          "round": 142,
+          "turn": 93
         },
         {
           "groups": [
@@ -1088,7 +1094,8 @@
           ],
           "hidden_killed": 108.019997,
           "hidden_wounded": 87.790001,
-          "round": 139
+          "round": 139,
+          "turn": 10
         },
         {
           "groups": [
@@ -1119,7 +1126,8 @@
           ],
           "hidden_killed": 104.150002,
           "hidden_wounded": 27.1,
-          "round": 24
+          "round": 24,
+          "turn": 47
         }
       ],
       "rounds_fought": 65,
@@ -1410,7 +1418,8 @@
           ],
           "hidden_killed": 98.559998,
           "hidden_wounded": 105.650002,
-          "round": 86
+          "round": 86,
+          "turn": 149
         },
         {
           "groups": [
@@ -1441,7 +1450,8 @@
           ],
           "hidden_killed": 72.540001,
           "hidden_wounded": 7.61,
-          "round": 137
+          "round": 137,
+          "turn": 184
         },
         {
           "groups": [
@@ -1472,7 +1482,8 @@
           ],
           "hidden_killed": 90.199997,
           "hidden_wounded": 61.150002,
-          "round": 200
+          "round": 200,
+          "turn": 191
         },
         {
           "groups": [
@@ -1503,7 +1514,8 @@
           ],
           "hidden_killed": 91.989998,
           "hidden_wounded": 66.32,
-          "round": 139
+          "round": 139,
+          "turn": 162
         }
       ],
       "rounds_fought": 100,
@@ -1794,7 +1806,8 @@
           ],
           "hidden_killed": 22.790001,
           "hidden_wounded": 71.169998,
-          "round": 15
+          "round": 15,
+          "turn": 198
         },
         {
           "groups": [
@@ -1825,7 +1838,8 @@
           ],
           "hidden_killed": 57.470001,
           "hidden_wounded": 74.339996,
-          "round": 156
+          "round": 156,
+          "turn": 115
         },
         {
           "groups": [
@@ -1856,7 +1870,8 @@
           ],
           "hidden_killed": 10.94,
           "hidden_wounded": 6.73,
-          "round": 189
+          "round": 189,
+          "turn": 4
         },
         {
           "groups": [
@@ -1887,7 +1902,8 @@
           ],
           "hidden_killed": 98.629997,
           "hidden_wounded": 91.080002,
-          "round": 2
+          "round": 2,
+          "turn": 185
         }
       ],
       "rounds_fought": 183,
@@ -5003,6 +5019,7 @@
     }
   ],
   "fog_enabled": true,
+  "fog_off_allowed": false,
   "food_modules": [
     {
       "kind": "food_modules[0].kind",
@@ -12321,6 +12338,7 @@
         "materials[0].axes[0]",
         "materials[0].axes[1]"
       ],
+      "carry_weight": 40.110001,
       "craft": "materials[0].craft",
       "hand_workable": true,
       "hand_working_quality_ceiling": 43.98,
@@ -12333,6 +12351,7 @@
         "materials[1].axes[0]",
         "materials[1].axes[1]"
       ],
+      "carry_weight": 49.799999,
       "craft": "materials[1].craft",
       "hand_workable": false,
       "hand_working_quality_ceiling": 62.57,
@@ -12345,6 +12364,7 @@
         "materials[2].axes[0]",
         "materials[2].axes[1]"
       ],
+      "carry_weight": 65.480003,
       "craft": "materials[2].craft",
       "hand_workable": false,
       "hand_working_quality_ceiling": 41.970001,
@@ -12481,7 +12501,6 @@
       "opening_loadout.craftable_recipe_ids[3]"
     ],
     "item_carry_weight": 9.22,
-    "material_carry_weight": 18.530001,
     "material_defaults": [
       {
         "material_id": "opening_loadout.material_defaults[0].material_id",
@@ -15555,7 +15574,6 @@
       "breeding_population": 186,
       "camp_strength": 23,
       "carry_fodder_weight": 50.959999,
-      "carry_material_weight": 39.889999,
       "carry_per_worker": 112.379997,
       "chief_proposals": [
         {
@@ -18942,6 +18960,28 @@
             "units": 125
           }
         ],
+        "parent_work_kit_wants": [
+          {
+            "count": 67,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[0].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 52,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[1].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 197,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[2].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 54,
+            "kit": "populations[0].loadout_window.parent_work_kit_wants[3].kit",
+            "priority": "normal"
+          }
+        ],
         "work_kit_wants": [
           {
             "count": 198,
@@ -19037,6 +19077,42 @@
         {
           "amount": 87.279999,
           "material_id": "populations[0].material_store[3].material_id"
+        }
+      ],
+      "material_store_panels_build": [
+        {
+          "amount": 12.15,
+          "material_id": "populations[0].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 28.48,
+          "material_id": "populations[0].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 40.630001,
+          "material_id": "populations[0].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 63.369999,
+          "material_id": "populations[0].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 109.050003,
+          "material_id": "populations[0].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 47.0,
+          "material_id": "populations[0].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 25.92,
+          "material_id": "populations[0].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 48.830002,
+          "material_id": "populations[0].material_store_panels_upkeep[3].material_id"
         }
       ],
       "material_upkeep_income": [
@@ -20289,7 +20365,6 @@
       "breeding_population": 161,
       "camp_strength": 132,
       "carry_fodder_weight": 12.16,
-      "carry_material_weight": 81.660004,
       "carry_per_worker": 74.93,
       "chief_proposals": [
         {
@@ -23687,6 +23762,42 @@
           "material_id": "populations[1].material_store[3].material_id"
         }
       ],
+      "material_store_panels_build": [
+        {
+          "amount": 88.290001,
+          "material_id": "populations[1].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 111.669998,
+          "material_id": "populations[1].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 109.82,
+          "material_id": "populations[1].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 27.450001,
+          "material_id": "populations[1].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 91.110001,
+          "material_id": "populations[1].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 29.01,
+          "material_id": "populations[1].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 27.16,
+          "material_id": "populations[1].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 57.290001,
+          "material_id": "populations[1].material_store_panels_upkeep[3].material_id"
+        }
+      ],
       "material_upkeep_income": [
         {
           "amount": 52.150002,
@@ -24958,7 +25069,6 @@
       "breeding_population": 160,
       "camp_strength": 29,
       "carry_fodder_weight": 77.010002,
-      "carry_material_weight": 33.52,
       "carry_per_worker": 84.809998,
       "chief_proposals": [
         {
@@ -28345,6 +28455,28 @@
             "units": 23
           }
         ],
+        "parent_work_kit_wants": [
+          {
+            "count": 113,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[0].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 66,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[1].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 199,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[2].kit",
+            "priority": "normal"
+          },
+          {
+            "count": 24,
+            "kit": "populations[2].loadout_window.parent_work_kit_wants[3].kit",
+            "priority": "normal"
+          }
+        ],
         "work_kit_wants": [
           {
             "count": 180,
@@ -28440,6 +28572,42 @@
         {
           "amount": 47.689999,
           "material_id": "populations[2].material_store[3].material_id"
+        }
+      ],
+      "material_store_panels_build": [
+        {
+          "amount": 34.009998,
+          "material_id": "populations[2].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 29.85,
+          "material_id": "populations[2].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 80.169998,
+          "material_id": "populations[2].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 48.0,
+          "material_id": "populations[2].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 97.900002,
+          "material_id": "populations[2].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 111.949997,
+          "material_id": "populations[2].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 49.91,
+          "material_id": "populations[2].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 69.199997,
+          "material_id": "populations[2].material_store_panels_upkeep[3].material_id"
         }
       ],
       "material_upkeep_income": [
@@ -29692,7 +29860,6 @@
       "breeding_population": 23,
       "camp_strength": 90,
       "carry_fodder_weight": 22.76,
-      "carry_material_weight": 95.029999,
       "carry_per_worker": 47.450001,
       "chief_proposals": [
         {
@@ -33088,6 +33255,42 @@
         {
           "amount": 75.080002,
           "material_id": "populations[3].material_store[3].material_id"
+        }
+      ],
+      "material_store_panels_build": [
+        {
+          "amount": 81.839996,
+          "material_id": "populations[3].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 58.549999,
+          "material_id": "populations[3].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 15.01,
+          "material_id": "populations[3].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 24.82,
+          "material_id": "populations[3].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 46.779999,
+          "material_id": "populations[3].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 76.910004,
+          "material_id": "populations[3].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 25.25,
+          "material_id": "populations[3].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 48.630001,
+          "material_id": "populations[3].material_store_panels_upkeep[3].material_id"
         }
       ],
       "material_upkeep_income": [

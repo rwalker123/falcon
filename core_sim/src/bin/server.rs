@@ -792,17 +792,27 @@ fn main() {
             // **A CLAIM IS ANSWERED, NOT APPLIED** — matched here ahead of the catch-all arm for the
             // two reasons a `Query` is: it belongs in no replay log (it mutates no world), and the
             // seat registry it writes is the loop's own session state rather than anything in the
-            // world. It also `continue`s past the re-capture: nothing about the world changed.
+            // world. It `continue`s past the loop's settle and re-capture, and publishes for itself
+            // (`claim_seat_and_publish`): a claim resolves no turn, and it re-captures only when the
+            // claim flips `fogOffAllowed`, forcing fog back on first if the world just became shared.
             Command::ClaimSeat {
                 request_id,
                 faction,
                 ai,
                 reply,
             } => {
-                let answer = answer_seat_claim(&app, &mut seats, connection, faction, ai);
                 // Before the reply, so the token the client is about to present is already bound to
                 // its seat by the time the client's stream socket can offer it.
-                sync_seat_delivery(&mut app, &seats, &snapshot_flat_server);
+                let answer = claim_seat_and_publish(
+                    &mut app,
+                    &mut seats,
+                    connection,
+                    faction,
+                    ai,
+                    &snapshot_flat_server,
+                    &mut command_log,
+                    world_active,
+                );
                 if reply
                     .send(QueryReplyEnvelope {
                         request_id,
@@ -831,7 +841,11 @@ fn main() {
                 continue;
             }
             other => {
-                dispatch_connection_command(
+                // ⛔ **A REFUSED COMMAND PUBLISHES NOTHING.** It changed no world and no seat, so
+                // there is no turn to settle and no frame to send — and a frame sent anyway is what
+                // the sender reconciles against: the client re-sent a refused `set_fog` on every
+                // snapshot, and each refusal's republish was the next snapshot (#1137).
+                if !dispatch_connection_command(
                     &mut app,
                     connection,
                     other,
@@ -839,7 +853,9 @@ fn main() {
                     &mut command_log,
                     flat_server,
                     wire_line.as_deref(),
-                );
+                ) {
+                    continue;
+                }
             }
         }
 
@@ -899,6 +915,10 @@ fn wait_for_command(commands: &Receiver<CommandDelivery>, turn_gate: &SeatTurnGa
 ///
 /// Everything that carries a faction reaches this arm — the arms matched ahead of it in the loop are
 /// all world, save, query and seat verbs — so one gate here covers the whole faction-bearing surface.
+///
+/// Returns `false` when the seat gate refused the command, so the loop skips the settle and the
+/// re-capture: a refusal changed nothing, and republishing for it fed the client's fog reconcile a
+/// fresh snapshot to re-send against (#1137).
 fn dispatch_connection_command(
     app: &mut bevy::prelude::App,
     connection: ConnectionId,
@@ -907,9 +927,9 @@ fn dispatch_connection_command(
     command_log: &mut Option<CommandLog>,
     flat_server: &SnapshotServer,
     wire_line: Option<&str>,
-) {
+) -> bool {
     if !seat_authorizes(seats, connection, &command) {
-        return;
+        return false;
     }
     // Logged BEFORE it runs, and on the same uniform seam every command already passes through: a new
     // command variant is logged whether or not anyone remembers it exists. `Rollback` is excluded
@@ -936,6 +956,7 @@ fn dispatch_connection_command(
             }
         }
     }
+    true
 }
 
 /// **May this connection issue this command?** The seat gate — and the only reader of a *connection's*
@@ -1190,6 +1211,60 @@ fn answer_seat_claim(
             SeatClaimReply::refused(faction.0, refusal.token())
         }
     }
+}
+
+/// **A claim, its delivery sync, and — when it flipped `fogOffAllowed` — a republish.**
+///
+/// `VisionSection.fogOffAllowed` is derived from the occupied-seat list, so a claim changes what the
+/// frame says only when it moves the world across [`SeatRegistry::is_shared`]. The republish is a
+/// recapture, not a turn, and it happens **only on that flip**: a recapture per granted claim is one
+/// frame per occupied seat each time, about N²/2 captures as a launcher seats N rivals, and a claim
+/// that leaves the flag alone has nothing new to say. Without the frame on a flip the player already
+/// seated would learn a second seat sat down only at the next turn, and a fog toggle in that window
+/// would be sent and refused with nothing to explain it (#1137). A **refused** claim changed nothing,
+/// so it publishes nothing; a world not yet built has nothing to publish.
+///
+/// ⛔ **A world that just became shared with fog OFF is forced back ON**, through
+/// [`dispatch_connection_command`] with the very `set_fog on` a client sends — so the command log,
+/// the command record, the herd display list, the visibility raster and the held-section restatement
+/// (`Whole<T>`, `turn-profiling.md`) all match a player's own toggle. Otherwise the player who turned
+/// fog off while alone keeps a clear map after a rival sits down while the frame says fog cannot go
+/// off. Nothing turns it off again when the world is solo once more: the client re-sends its saved
+/// preference then.
+#[allow(clippy::too_many_arguments)]
+fn claim_seat_and_publish(
+    app: &mut bevy::prelude::App,
+    seats: &mut SeatRegistry,
+    connection: ConnectionId,
+    faction: FactionId,
+    ai: bool,
+    flat_server: &SnapshotServer,
+    command_log: &mut Option<CommandLog>,
+    world_active: bool,
+) -> SeatClaimReply {
+    let was_shared = seats.is_shared();
+    let answer = answer_seat_claim(app, seats, connection, faction, ai);
+    sync_seat_delivery(app, seats, flat_server);
+    if answer.ok && world_active && was_shared != seats.is_shared() {
+        if !app.world.resource::<SimulationConfig>().fog_enabled {
+            info!(
+                target: "shadow_scale::server",
+                %connection,
+                "fog.forced_on reason=world_shared"
+            );
+            dispatch_connection_command(
+                app,
+                connection,
+                Command::SetFogEnabled { enabled: true },
+                seats,
+                command_log,
+                flat_server,
+                None,
+            );
+        }
+        recapture_and_broadcast(app);
+    }
+    answer
 }
 
 /// **Drop the seat claims a world rebuild left stranded, and announce the roster.** `new_game`,
@@ -4972,6 +5047,7 @@ fn handle_send_denial_raid(
                 &fauna,
                 per_worker_haul,
                 &cfg,
+                &core_sim::carry::faction_carry(&app.world, faction),
                 &party,
                 range_sigmas,
             )
@@ -9874,12 +9950,14 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::CampRaided => "Camp raided",
         CommandEventKind::CampRazed => "Camp razed",
         CommandEventKind::CampConquered => "Camp conquered",
+        CommandEventKind::CampWithdrawn => "Camp withdrawn",
         CommandEventKind::ArmySighted => "Army sighted",
         CommandEventKind::ArmyClosing => "Army closing",
         CommandEventKind::ArmyAtGates => "Army at the gates",
         CommandEventKind::ScoutsSighted => "Recon sighted",
         CommandEventKind::PredatorSighted => "Predator sighted",
         CommandEventKind::PredatorClosing => "Predator closing",
+        CommandEventKind::BattleWitnessed => "Battle witnessed",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -11959,15 +12037,11 @@ mod tests {
         );
     }
 
-    /// **The shipped EQUIPPED haul rate** — off the sled's own tier. `labor_config`'s
-    /// `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since quality tiers landed.
+    /// **The shipped EQUIPPED haul rate** — off the sled's own carrier row. The porter row is the *bare-handed* baseline.
     fn equipped_haul_reference() -> f32 {
-        core_sim::EquipmentConfig::builtin().equipped_reference(
-            core_sim::EquipmentStat::HuntCarry,
-            core_sim::LaborConfig::builtin()
-                .hunt
-                .per_worker_biomass_capacity,
-        )
+        core_sim::ExpeditionConfig::builtin()
+            .carry
+            .equipped_reference_lift(&core_sim::EquipmentConfig::builtin())
     }
 
     /// The gather twin of [`equipped_haul_reference`] — the baskets' own tier.
@@ -23670,6 +23744,7 @@ mod tests {
             &app.world.resource::<FaunaConfigHandle>().get(),
             per_worker_haul,
             &app.world.resource::<ExpeditionConfigHandle>().get(),
+            &core_sim::carry::faction_carry(&app.world, FactionId(0)),
             &party,
             app.world
                 .resource::<CombatConfigHandle>()
@@ -24622,8 +24697,8 @@ mod tests {
     /// Working-age people the fixture band is stocked with, so a split leaves two real bands and
     /// there is a comfortable party to draw off either.
     const TRADE_FIXTURE_WORKERS: f32 = 20.0;
-    /// Workers the shipment party is sent with. At the shipped resolved carry of 7.0 per worker
-    /// (`core_sim::per_worker_carry`) this is a 14-unit pack — big enough to hold
+    /// Workers the shipment party is sent with. At the shipped resolved carry of 12.0 per worker
+    /// (`core_sim::per_worker_carry`) this is a 24-unit pack — big enough to hold
     /// `TRADE_CARGO_FOOD` and small enough that `OVER_CAP_FOOD` genuinely does not fit.
     const TRADE_PARTY: u32 = 2;
     /// Workers the fixture hands the second band. Over `min_founding_workers` on any seed.
@@ -25662,7 +25737,7 @@ mod tests {
     /// to the command that refuses on it, and it takes the carry **off the wire** rather than out of
     /// config on purpose: a carry model that grew server-side but skipped
     /// `core_sim::per_worker_carry` would still satisfy an equality against
-    /// `carry.per_worker_carry` while silently mis-metering every client. The *published* number is
+    /// the porter's configured lift while silently mis-metering every client. The *published* number is
     /// therefore what both halves below are asserted against.
     ///
     /// **Both sides of the boundary, because one alone is unfalsifiable.** A manifest of exactly the
@@ -25749,7 +25824,7 @@ mod tests {
     /// **A SHIPMENT'S MASS IS `food + 0.5 × fodder + 1.0 × materials`, and the refusal reports it.**
     ///
     /// The three accounts are priced apart — food is the numéraire at `1.0`, hay is the shipped
-    /// `carry.fodder_carry_weight`, a material is `carry.material_carry_weight` — so a manifest that
+    /// `carry.fodder_carry_weight`, a material is its `materials.json` `weight` — so a manifest that
     /// fits by food alone can still be over the pack once the bales and hides are weighed. Pinned
     /// against the config's own levers rather than the literals, because they are playtest dials.
     ///
@@ -25767,7 +25842,8 @@ mod tests {
                 core_sim::carry_capacity(TRADE_PARTY, &cfg.carry).to_f32(),
                 1.0_f32,
                 cfg.carry.fodder_carry_weight,
-                cfg.carry.material_carry_weight,
+                core_sim::carry::material_weight(&core_sim::MaterialsConfig::builtin(), "bone")
+                    .to_f32(),
             )
         };
         // The levers have to differ, or "weighed at its own lever" is unfalsifiable.
@@ -30323,6 +30399,11 @@ mod tests {
     /// worldgen reads the roster at `Startup` and a registry re-seeded without the queue is the
     /// roster-drift defect `factions.md` is about.
     fn two_seat_world() -> bevy::prelude::App {
+        seat_world(ONE_RIVAL)
+    }
+
+    /// A world with `rivals` AI peoples besides [`HOME`].
+    fn seat_world(rivals: u32) -> bevy::prelude::App {
         let mut app = build_test_app();
         app.world.resource_mut::<SimulationConfig>().map_seed = SOW_TEST_MAP_SEED;
         // **No autosave.** The slot is a process-global file and these cases run on cargo's thread
@@ -30331,21 +30412,27 @@ mod tests {
         app.world
             .resource_mut::<SimulationConfig>()
             .autosave_interval_turns = NO_AUTOSAVE;
-        let registry = FactionRegistry::with_ai_factions(ONE_RIVAL);
+        let registry = FactionRegistry::with_ai_factions(rivals);
         app.world
             .insert_resource(TurnQueue::new(registry.factions().to_vec()));
         app.world.insert_resource(registry);
         app.update();
         assert_eq!(
-            app.world.resource::<FactionRegistry>().factions(),
-            &[HOME, RIVAL],
-            "the fixture must seat two peoples, or nothing below is about seats"
+            app.world.resource::<FactionRegistry>().factions().len(),
+            rivals as usize + 1,
+            "the fixture must seat every people it was asked for, or nothing below is about seats"
         );
         app
     }
 
     /// The roster a claim is validated against in a two-seat world.
     const TWO_SEAT_ROSTER: [FactionId; 2] = [HOME, RIVAL];
+
+    /// The third people of a three-seat world, and the connection that sits there.
+    const THIRD: FactionId = FactionId(2);
+    const THIRD_CLIENT: ConnectionId = ConnectionId(14);
+    /// Two rivals: three peoples on one map.
+    const TWO_RIVALS: u32 = 2;
 
     /// Shorten the shipped wait so a timeout case does not sit for two minutes.
     fn shorten_the_wait(app: &mut bevy::prelude::App) {
@@ -31142,14 +31229,17 @@ mod tests {
 
         // One player: exactly as it shipped.
         for (sender, enabled) in [(HOME_CLIENT, false), (UNSEATED_CLIENT, true)] {
-            dispatch_connection_command(
-                &mut app,
-                sender,
-                Command::SetFogEnabled { enabled },
-                &seats,
-                &mut log,
-                &flat,
-                None,
+            assert!(
+                dispatch_connection_command(
+                    &mut app,
+                    sender,
+                    Command::SetFogEnabled { enabled },
+                    &seats,
+                    &mut log,
+                    &flat,
+                    None,
+                ),
+                "an applied command reports itself applied, so the loop republishes it"
             );
             assert_eq!(
                 fog_of(&app),
@@ -31175,14 +31265,19 @@ mod tests {
                 !seat_authorizes(&seats, sender, &Command::SetFogEnabled { enabled: false }),
                 "connection {sender} was allowed to turn fog off with another player seated"
             );
-            dispatch_connection_command(
-                &mut app,
-                sender,
-                Command::SetFogEnabled { enabled: false },
-                &seats,
-                &mut log,
-                &flat,
-                None,
+            assert!(
+                !dispatch_connection_command(
+                    &mut app,
+                    sender,
+                    Command::SetFogEnabled { enabled: false },
+                    &seats,
+                    &mut log,
+                    &flat,
+                    None,
+                ),
+                "the dispatcher must report connection {sender}'s refusal, or the loop republishes \
+                 a world for a command that changed nothing — and the client's fog reconcile \
+                 re-sends against every such frame (#1137)"
             );
             assert!(
                 fog_of(&app),
@@ -31242,6 +31337,247 @@ mod tests {
         assert!(
             fog_of(&app),
             "with two players seated, fog turned back on must take"
+        );
+    }
+
+    /// `VisionSection.fogOffAllowed` as a client decodes it: recapture the world, then read the
+    /// section off the ENCODED delta the publisher put on the wire — not the in-process audience list.
+    fn published_fog_off_allowed(app: &mut bevy::prelude::App) -> bool {
+        recapture_snapshot_in_place(&mut app.world);
+        latest_published_fog_off_allowed(app)
+    }
+
+    /// The same read with NO recapture first: whatever the last publication put on the wire.
+    fn latest_published_fog_off_allowed(app: &bevy::prelude::App) -> bool {
+        use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+        let bytes = app
+            .world
+            .resource::<SnapshotHistory>()
+            .encoded_delta_flat()
+            .expect("the recapture broadcast a delta");
+        let envelope =
+            fb::root_as_envelope(bytes.as_ref()).expect("the delta encodes to a valid envelope");
+        envelope
+            .payload_as_delta()
+            .expect("the envelope carries a delta")
+            .vision()
+            .expect("every delta carries the vision section")
+            .fogOffAllowed()
+    }
+
+    /// **THE CLIENT CANNOT LEARN OF A REFUSAL, SO THE SNAPSHOT SAYS WHETHER FOG CAN GO OFF** (#1137).
+    /// `fogOffAllowed` is true with one seat occupied, false with two, and true again once one leaves
+    /// — asserted on the encoded frame, republished after `sync_seat_delivery` exactly as the loop's
+    /// release arm does.
+    #[test]
+    fn the_published_frame_says_whether_fog_can_go_off() {
+        let mut app = two_seat_world();
+        let flat = loopback_snapshot_server();
+        let mut seats = SeatRegistry::default();
+
+        seats
+            .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
+            .expect("the human sits down alone");
+        sync_seat_delivery(&mut app, &seats, &flat);
+        assert!(
+            published_fog_off_allowed(&mut app),
+            "one seat occupied: `set_fog off` is accepted, so the frame says so"
+        );
+
+        seats
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
+            .expect("the second player sits down");
+        sync_seat_delivery(&mut app, &seats, &flat);
+        assert!(
+            !published_fog_off_allowed(&mut app),
+            "two seats occupied: `set_fog off` is refused, so the frame says so"
+        );
+
+        assert_eq!(seats.release(RIVAL_CLIENT), Some(RIVAL));
+        sync_seat_delivery(&mut app, &seats, &flat);
+        assert!(
+            published_fog_off_allowed(&mut app),
+            "the second player left: the switch reopens and the frame says so"
+        );
+    }
+
+    /// `VisionSection.fogEnabled` off the latest encoded delta, as a client decodes it.
+    fn latest_published_fog_enabled(app: &bevy::prelude::App) -> bool {
+        use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+        let bytes = app
+            .world
+            .resource::<SnapshotHistory>()
+            .encoded_delta_flat()
+            .expect("a delta was published");
+        fb::root_as_envelope(bytes.as_ref())
+            .expect("the delta encodes to a valid envelope")
+            .payload_as_delta()
+            .expect("the envelope carries a delta")
+            .vision()
+            .expect("every delta carries the vision section")
+            .fogEnabled()
+    }
+
+    /// The delta the publisher last put on the wire, by identity: a republish is a new buffer, so
+    /// pointer equality across a claim says nothing was published.
+    fn last_delta(app: &bevy::prelude::App) -> Option<std::sync::Arc<Vec<u8>>> {
+        app.world.resource::<SnapshotHistory>().encoded_delta_flat()
+    }
+
+    /// **A CLAIM THAT FLIPS `fogOffAllowed` REPUBLISHES; ONE THAT DOES NOT, AND A REFUSED ONE, DO
+    /// NOT** — through the loop's own helper, with no recapture of the test's own. A claim resolves
+    /// no turn, and the new seat is baselined on a full frame.
+    #[test]
+    fn only_a_claim_that_flips_fog_off_allowed_republishes() {
+        let mut app = seat_world(TWO_RIVALS);
+        let flat = loopback_snapshot_server();
+        let mut seats = SeatRegistry::default();
+        let mut log = None;
+        let tick = |app: &bevy::prelude::App| app.world.resource::<SimulationTick>().0;
+
+        // The first claim leaves the world solo: fog could go off before and still can.
+        let before = last_delta(&app);
+        let first = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            HOME_CLIENT,
+            HOME,
+            false,
+            &flat,
+            &mut log,
+            true,
+        );
+        assert!(first.ok, "the human sits down alone");
+        assert!(
+            before.is_none() == last_delta(&app).is_none(),
+            "a claim that leaves the world solo publishes nothing"
+        );
+
+        // The second claim makes it shared: the flag flips, so the claim publishes.
+        let tick_before = tick(&app);
+        let second = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            RIVAL_CLIENT,
+            RIVAL,
+            true,
+            &flat,
+            &mut log,
+            true,
+        );
+        assert!(second.ok, "the second player sits down");
+        assert!(
+            !latest_published_fog_off_allowed(&app),
+            "the claim itself published the two-seat frame, with no turn or later command needed"
+        );
+        assert_eq!(tick(&app), tick_before, "a claim resolves no turn");
+        assert!(
+            app.world
+                .resource::<SnapshotHistory>()
+                .latest_entry_for(RIVAL)
+                .is_some_and(|entry| entry.encoded_snapshot_flat.is_some()),
+            "the new seat's first publication is its full baseline frame"
+        );
+
+        // The third claim leaves the flag at "not allowed": nothing new to say.
+        let before = last_delta(&app).expect("the second claim published a delta");
+        let third = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            THIRD_CLIENT,
+            THIRD,
+            true,
+            &flat,
+            &mut log,
+            true,
+        );
+        assert!(third.ok, "the third player sits down");
+        assert!(
+            std::sync::Arc::ptr_eq(&before, &last_delta(&app).expect("a delta is still held")),
+            "a claim that does not change `fogOffAllowed` publishes nothing"
+        );
+
+        // A refused claim changed nothing.
+        let refused = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            UNSEATED_CLIENT,
+            RIVAL,
+            true,
+            &flat,
+            &mut log,
+            true,
+        );
+        assert!(!refused.ok, "the seat is already taken");
+        assert!(
+            std::sync::Arc::ptr_eq(&before, &last_delta(&app).expect("a delta is still held")),
+            "a refused claim changed nothing, so it publishes nothing"
+        );
+    }
+
+    /// **A WORLD WITH FOG OFF GOES FOG-ON AT THE CLAIM THAT MAKES IT SHARED** — and the frame that
+    /// claim published says so, alongside `fogOffAllowed` false. The same `set_fog on` path a client
+    /// command takes, so the command log carries it too.
+    #[test]
+    fn a_claim_that_makes_the_world_shared_forces_fog_on() {
+        let mut app = two_seat_world();
+        let flat = loopback_snapshot_server();
+        let mut seats = SeatRegistry::default();
+        let mut log = Some(CommandLog::new(&app));
+
+        let first = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            HOME_CLIENT,
+            HOME,
+            false,
+            &flat,
+            &mut log,
+            true,
+        );
+        assert!(first.ok, "the human sits down alone");
+        assert!(
+            dispatch_connection_command(
+                &mut app,
+                HOME_CLIENT,
+                Command::SetFogEnabled { enabled: false },
+                &seats,
+                &mut log,
+                &flat,
+                None,
+            ),
+            "alone, the human may turn fog off"
+        );
+        recapture_snapshot_in_place(&mut app.world);
+        assert!(
+            !latest_published_fog_enabled(&app),
+            "the solo player's frame says fog is off"
+        );
+
+        let second = claim_seat_and_publish(
+            &mut app,
+            &mut seats,
+            RIVAL_CLIENT,
+            RIVAL,
+            true,
+            &flat,
+            &mut log,
+            true,
+        );
+        assert!(second.ok, "the rival sits down");
+        assert!(
+            app.world.resource::<SimulationConfig>().fog_enabled,
+            "a shared world has fog on"
+        );
+        assert!(
+            latest_published_fog_enabled(&app),
+            "the frame the claim published says fog is on"
+        );
+        assert!(
+            !latest_published_fog_off_allowed(&app),
+            "and that same frame says it cannot go off"
         );
     }
 
@@ -32640,12 +32976,12 @@ mod long_move_tests {
     /// A larder well inside the band's packs, so the goods half is what sheds.
     const MODEST_LARDER: u32 = 30;
     /// Spears stocked fresh and worn — together far more than a band can carry beside its food.
-    const FRESH_SPEARS: u32 = 80;
-    const WORN_SPEARS: u32 = 80;
+    const FRESH_SPEARS: u32 = 140;
+    const WORN_SPEARS: u32 = 140;
     /// A mid-life wear on the worn batch, on the config's 0–100 scale.
     const WORN_CONDITION: f32 = 60.0;
     /// Hide banked beside the spears, so the material half sheds too.
-    const BANKED_HIDE: u32 = 40;
+    const BANKED_HIDE: u32 = 70;
     /// How far past the ferry reach a long move is sent.
     const LONG_MOVE_EXTRA_TILES: u32 = 2;
     /// Food values cross the wire as `f32`; this is the slack on a comparison of two of them.
@@ -32815,9 +33151,13 @@ mod long_move_tests {
             .expect("the band is alive");
         (
             core_sim::carry::band_carry_capacity(&cohort, &carry).to_f32(),
-            core_sim::carry::held_load(&cohort.stores, equipment.as_ref())
-                .load(&carry)
-                .to_f32(),
+            core_sim::carry::held_load(
+                &cohort.stores,
+                equipment.as_ref(),
+                &core_sim::MaterialsConfig::builtin(),
+            )
+            .load(&carry)
+            .to_f32(),
         )
     }
 

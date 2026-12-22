@@ -24,7 +24,7 @@ Low morale breeds discontent. Discontented people work less, build up grievances
 
 ## Belief
 
-**Sacred ground** builds up where your people bury their dead, gather, and raise monuments. It never fades, and it draws bands to stay near their dead. The **Sacred ground** overlay shows it.
+**Sacred site** builds up where your people bury their dead, gather, and raise monuments. It never fades, and it draws bands to stay near their dead. The **Sacred site** overlay shows it.
 
 ## Leaders
 

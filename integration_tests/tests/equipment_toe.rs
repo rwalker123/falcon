@@ -1413,6 +1413,7 @@ fn equipped_attack(config: &EquipmentConfig) -> f32 {
 
 /// The **equipped** carry rate an item's default tier declares — what the material bought.
 fn equipped_carry(config: &EquipmentConfig, item: &str) -> f32 {
+    // A sled's lift is its own `hunt_carry`; a basket's is its gather `forage_carry`.
     let stat = if item == SLED {
         EquipmentStat::HuntCarry
     } else {
@@ -1429,13 +1430,18 @@ fn equipped_carry(config: &EquipmentConfig, item: &str) -> f32 {
         .unwrap_or_else(|| panic!("'{item}' must declare an equipped {stat:?} on its tier"))
 }
 
+/// The bare haul: the carrier table's porter lift.
+fn bare_haul() -> f32 {
+    core_sim::carry::per_worker_carry(&core_sim::ExpeditionConfig::builtin().carry)
+}
+
 /// The **no-equipment** carry rate — the tier a party without the item falls back to. Since quality
 /// tiers landed it lives in `labor_config.json`, because the *item's* tier declares the equipped
 /// side; reading it off the item would find the number a kitted band gets.
 fn unequipped_carry(_config: &EquipmentConfig, item: &str) -> f32 {
     let labor = core_sim::LaborConfig::builtin();
     if item == SLED {
-        labor.hunt.per_worker_biomass_capacity
+        bare_haul()
     } else {
         labor.forage.per_worker_biomass_capacity
     }
@@ -1616,7 +1622,8 @@ fn a_pen_and_a_range_are_collected_on_the_one_band_carry_rate() {
     let equipment = equipment();
     // The **no-equipment baseline** a sledless crew drags at, penned or wild — read off config
     // rather than restated, because it is the number `rate_tier` falls back to.
-    let baseline_rate = LaborConfig::builtin().hunt.per_worker_biomass_capacity;
+    let baseline_rate = bare_haul();
+    let carry = core_sim::ExpeditionConfig::builtin().carry.clone();
     let fresh = outfitted();
 
     let big_game = equipment
@@ -1631,8 +1638,11 @@ fn a_pen_and_a_range_are_collected_on_the_one_band_carry_rate() {
     );
     assert_eq!(
         equipment
-            .kit_supplying(core_sim::KitJob::Hunt, EquipmentStat::HuntCarry)
-            .expect("some hunt kit supplies `hunt_carry`")
+            .kit_supplying_lift(
+                core_sim::KitJob::Hunt,
+                &core_sim::ExpeditionConfig::builtin().carry,
+            )
+            .expect("some hunt kit holds a carrier item")
             .id(),
         "big_game",
         "…and a penned herd's DERIVED default (`fauna::herd_default_hunt_kit`) resolves there too — \
@@ -1641,7 +1651,7 @@ fn a_pen_and_a_range_are_collected_on_the_one_band_carry_rate() {
 
     // **ONE FUNCTION, BOTH GROUNDS.** There is no pen-side resolver to disagree with this one.
     assert_eq!(
-        equipment.hunt_per_worker_biomass_capacity(baseline_rate, &big_game, &fresh),
+        equipment.hunt_per_worker_biomass_capacity(&carry, &big_game, &fresh),
         equipped_carry(&equipment, SLED),
         "a crew that brought spears AND A SLED hauls at the sled's own tier — at a pen exactly as \
          on the range, because the gear is the same gear"
@@ -1651,7 +1661,7 @@ fn a_pen_and_a_range_are_collected_on_the_one_band_carry_rate() {
         .kit("gathering")
         .expect("the shipped roster carries the gathering kit");
     assert_eq!(
-        equipment.hunt_per_worker_biomass_capacity(baseline_rate, &gathering, &fresh),
+        equipment.hunt_per_worker_biomass_capacity(&carry, &gathering, &fresh),
         baseline_rate,
         "…and a crew that brought only baskets carries at the no-equipment baseline, wherever it is \
          standing"
@@ -1675,7 +1685,8 @@ fn a_crew_short_of_sleds_carries_between_the_bare_and_the_geared() {
     const GEAR_OWNED: u32 = 2;
 
     let equipment = equipment();
-    let baseline_rate = LaborConfig::builtin().hunt.per_worker_biomass_capacity;
+    let baseline_rate = bare_haul();
+    let carry = core_sim::ExpeditionConfig::builtin().carry.clone();
     let pen_kit = equipment
         .kit("big_game")
         .expect("the shipped roster carries the big-game kit");
@@ -1683,9 +1694,7 @@ fn a_crew_short_of_sleds_carries_between_the_bare_and_the_geared() {
     let pen_rate = |wear: &BandEquipment| {
         equipment
             .coverage(&pen_kit, KEEPERS, wear)
-            .weighted_rate(|kit| {
-                equipment.hunt_per_worker_biomass_capacity(baseline_rate, kit, wear)
-            })
+            .weighted_rate(|kit| equipment.hunt_per_worker_biomass_capacity(&carry, kit, wear))
     };
 
     let geared = pen_rate(&outfitted());
@@ -1858,11 +1867,11 @@ fn a_band_with_no_entry_for_an_item_resolves_the_unequipped_tier() {
     );
     assert_eq!(
         equipment.hunt_per_worker_biomass_capacity(
-            labor.hunt.per_worker_biomass_capacity,
+            &core_sim::ExpeditionConfig::builtin().carry,
             &big_game,
             &owns_nothing
         ),
-        labor.hunt.per_worker_biomass_capacity,
+        bare_haul(),
         "a band that owns no sled drags at the no-equipment baseline"
     );
     assert_eq!(
@@ -1890,7 +1899,7 @@ fn a_band_with_no_entry_for_an_item_resolves_the_unequipped_tier() {
     );
     assert_eq!(
         equipment.hunt_per_worker_biomass_capacity(
-            labor.hunt.per_worker_biomass_capacity,
+            &core_sim::ExpeditionConfig::builtin().carry,
             &big_game,
             &start_stocked
         ),
@@ -2378,7 +2387,7 @@ fn a_pen_is_not_carry_bound_while_a_posted_hunt_still_is() {
     );
     assert_eq!(
         penned_sledless_row.hunt_carry_per_worker_biomass,
-        LaborConfig::builtin().hunt.per_worker_biomass_capacity,
+        bare_haul(),
         "…and a sledless keeper's is the no-equipment baseline, exactly as a sledless stalker's is"
     );
 }

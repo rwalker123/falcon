@@ -286,17 +286,6 @@
           "hint": "Share of capacity below which a patch starts collapsing."
         },
         {
-          "pointer": "/hunt/per_worker_biomass_capacity",
-          "label": "Hunt haul (sledless)",
-          "type": "float",
-          "min": 1.0,
-          "max": 200.0,
-          "step": 1.0,
-          "default": 12.0,
-          "unit": "biomass/worker",
-          "hint": "Biomass one SLEDLESS hunter can haul home per turn. What a sled buys is on the item's own tier in equipment.json."
-        },
-        {
           "pointer": "/arrivals_horizon_turns",
           "label": "Arrivals horizon",
           "type": "int",
@@ -365,6 +354,28 @@
       "env_var": "EXPEDITION_CONFIG_PATH",
       "params": [
         {
+          "pointer": "/carry/carriers/0/lift_per_worker",
+          "label": "Porter lift",
+          "type": "float",
+          "min": 1.0,
+          "max": 100.0,
+          "step": 1.0,
+          "default": 12.0,
+          "unit": "load/worker",
+          "hint": "Load one person bears: a band on the move, a trade or raiding party, and a bare hunt's haul home."
+        },
+        {
+          "pointer": "/carry/opening_goods_per_worker",
+          "label": "Opening goods",
+          "type": "float",
+          "min": 0.0,
+          "max": 20.0,
+          "step": 0.1,
+          "default": 2.6,
+          "unit": "load/worker",
+          "hint": "Goods (kits and materials) a band may start the game with, per worker. A turn-one split shares it by workers. Not a carry: splits after turn one use the porter lift."
+        },
+        {
           "pointer": "/carry/travois_carry_multiplier",
           "label": "Travois pack multiplier",
           "type": "float",
@@ -373,7 +384,7 @@
           "step": 0.05,
           "default": 1.5,
           "unit": "x",
-          "hint": "What one worker's pack is multiplied by once the faction has learned Travois. 1.0 changes nothing."
+          "hint": "What a sled or basket carries is multiplied by this once the faction has learned Travois. Empty hands are not lifted. 1.0 changes nothing."
         },
         {
           "pointer": "/observe_sight_range",
@@ -396,17 +407,6 @@
           "default": 0.5,
           "unit": "prov/worker",
           "hint": "Per-turn drain while a scouting party is in the field."
-        },
-        {
-          "pointer": "/hunt/per_worker_carry",
-          "label": "Raid carry capacity",
-          "type": "float",
-          "min": 0.1,
-          "max": 10.0,
-          "step": 0.1,
-          "default": 0.8,
-          "unit": "prov/worker",
-          "hint": "Pack capacity per worker. Party size times this is one trip's haul."
         },
         {
           "pointer": "/settle/min_founding_workers",
@@ -634,6 +634,37 @@
           "step": 0.1,
           "default": 1.5,
           "hint": "Extra lethality for a detached party. Never applied to a resident band."
+        },
+        {
+          "pointer": "/battle/rounds_per_turn",
+          "label": "Rounds per turn",
+          "type": "int",
+          "min": 1,
+          "max": 10,
+          "step": 1,
+          "default": 3,
+          "unit": "rounds",
+          "hint": "Rounds a battle fights each turn. A battle neither side has broken after them carries over to the next turn. Low: fights last several turns."
+        },
+        {
+          "pointer": "/battle/break_point_defence",
+          "label": "Defender break point",
+          "type": "float",
+          "min": 0.05,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.35,
+          "hint": "Share of its starting headcount a group on defence loses before it breaks. High: defenders hold on longer."
+        },
+        {
+          "pointer": "/battle/break_point_attack",
+          "label": "Attacker break point",
+          "type": "float",
+          "min": 0.05,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.2,
+          "hint": "Share of its starting headcount a group on attack loses before it breaks. High: attackers press on longer."
         },
         {
           "pointer": "/battle/break_min_losses",
@@ -1107,6 +1138,127 @@
           "default": 80,
           "unit": "practice",
           "hint": "Practice a people needs to learn Messengers. Low: learned almost at once. High: a long wait."
+        }
+      ]
+    },
+    {
+      "kind": "control",
+      "label": "Control",
+      "env_var": "CONTROL_CONFIG_PATH",
+      "params": [
+        {
+          "pointer": "/weights/presence",
+          "label": "Presence weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "How much a hex's control comes from a band standing near it: strongest on the camp, thinning with distance."
+        },
+        {
+          "pointer": "/weights/reach",
+          "label": "Ancestors weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "hint": "How much of control is land within a band's ancestors' reach, the violet outline."
+        },
+        {
+          "pointer": "/weights/use",
+          "label": "Use weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "hint": "How much of control is hexes a people works or has built on: foraged and hunted ground, improvements, kept roads."
+        },
+        {
+          "pointer": "/weights/force",
+          "label": "Force weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "hint": "How much of control a unit stationed at a camp adds on the camp's hex and, in part, its neighbours."
+        },
+        {
+          "pointer": "/weights/watch",
+          "label": "Watching weight",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.1,
+          "hint": "How much of control is one hex around where a people stands."
+        },
+        {
+          "pointer": "/presence/base_radius",
+          "label": "Camp radius",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.5,
+          "default": 2.0,
+          "unit": "hexes",
+          "hint": "How far a band's presence reaches before its people are counted."
+        },
+        {
+          "pointer": "/presence/radius_per_person",
+          "label": "Radius per person",
+          "type": "float",
+          "min": 0,
+          "max": 0.2,
+          "step": 0.005,
+          "default": 0.04,
+          "unit": "hexes",
+          "hint": "Hexes of reach each person in a band adds, so a city radiates further than a camp."
+        },
+        {
+          "pointer": "/presence/max_radius",
+          "label": "Widest presence",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "default": 10.0,
+          "unit": "hexes",
+          "hint": "The furthest any band's presence reaches, however large."
+        },
+        {
+          "pointer": "/heritage/near_home_gain",
+          "label": "Heritage gain",
+          "type": "float",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "How much a fully rooted people's presence is strengthened near its camps."
+        },
+        {
+          "pointer": "/influence/radius_bonus",
+          "label": "Influence reach",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.5,
+          "default": 3.0,
+          "unit": "hexes",
+          "hint": "Hexes of presence a full-strength Influence adds to every band."
+        },
+        {
+          "pointer": "/force/neighbor_share",
+          "label": "Unit neighbour share",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "The share of a stationed unit's hold the six hexes beside its camp take."
         }
       ]
     }

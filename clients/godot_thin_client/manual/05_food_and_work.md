@@ -24,7 +24,7 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 ## Distance
 
-Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk.
+Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk. A sled or a basket makes each pack much bigger, so fewer trips are needed.
 
 ## Improving land and herds
 
@@ -40,7 +40,7 @@ Other improvements follow the same pattern:
 - **Roads**: a trail, graded to a dirt road, then paved
 - **Workings**: felling and coppicing wood, quarrying stone
 - **Storage**: a drying rack, a dug storage pit, then a granary
-- **Monuments**: raised on sacred ground
+- **Monuments**: raised on a sacred site
 
 ## Roles
 
@@ -62,6 +62,14 @@ Open **⚒ Materials & Crafting** from the band's action bar.
 
 - **On hand** lists the band's materials: bone, fibre, hide, wood, stone and more.
 - **The bench** is where things are made. **Make next** suggests what to build, and you choose how many to make.
+
+**Made materials.** Some recipes make a material instead of gear. Tan hide into **leather**, twist fibre into **cord**, and cut wood into **timber**. A made material keeps the quality of what went in, so good hide makes good leather. Working by hand caps it at good; only a tool can make it excellent.
+
+From them you can make a **leather sled** and **corded traps**, which last longer than the plain ones, and **wattle hurdles** from timber and cord, which need no hide.
+
+Pens are built and mended with hurdles, and better hurdles go further. Hide hurdles are always good. Wattle hurdles are as good as the timber they are made from: stouter hurdles wear out more slowly, and wider ones build a pen with fewer of them.
+
+**Tools serve a craft.** One tool covers a whole craft, including the materials made from it. The tanning frame works hide and leather, the loom works fibre and cord, and the new **carpenter's bench** works wood and timber. Wood is now its own craft, **woodworking**. A recipe that uses several materials is made with the tool for the one whose quality it reads.
 
 Kits wear out with use, so keep making them. Soldiers and the militia carry weapons (clubs and spears), not kits. The kits are:
 

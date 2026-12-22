@@ -399,6 +399,7 @@ fn seed_snapshot() -> WorldSnapshot {
     // `true`, so state it explicitly rather than letting the fixture claim fog of war is off.
     let mut s = WorldSnapshot {
         fog_enabled: true,
+        fog_off_allowed: true,
         ..Default::default()
     };
 
@@ -637,6 +638,8 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.material_upkeep_need = rows();
         cohort.material_upkeep_income = rows();
         cohort.material_store = rows();
+        cohort.material_store_panels_build = rows();
+        cohort.material_store_panels_upkeep = rows();
         // **THE STANDING POOLS' TABLES OF EQUIPMENT** (`docs/plan_pool_toe.md` §4) — spelled
         // out rather than `rows()`, on `kit_item_conditions`' rule: the list is keyed by
         // `(pool, item)` and a duplicate key is not something the server can emit.
@@ -850,6 +853,9 @@ fn seed_snapshot() -> WorldSnapshot {
                 })
                 .collect(),
             work_kit_wants: rows(),
+            // The take window's parent-wants rows: saturation fills them, so the codec round trip
+            // and the native decode both see a non-empty list.
+            parent_work_kit_wants: rows(),
             ..Default::default()
         });
     }
@@ -1128,7 +1134,9 @@ fn seed_snapshot() -> WorldSnapshot {
     s.battles = rows();
     for battle in &mut s.battles {
         battle.round_log = rows();
-        for round in &mut battle.round_log {
+        for (index, round) in battle.round_log.iter_mut().enumerate() {
+            // Rounds span two turns (two rounds a turn), so a nonzero `turn` rides the wire.
+            round.turn = 1 + index as u64 / 2;
             round.groups = rows();
         }
         battle.groups = rows();

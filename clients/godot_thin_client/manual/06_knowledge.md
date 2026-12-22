@@ -48,7 +48,7 @@ Peoples in touch with each other learn from each other. Watching is slow, trade 
 
 *To do: these are designed but not yet in the game.*
 
-- **Education.** Knowing a thing is not the same as everyone knowing it. Your people teach their children what they know, starting with **scribes** once you have writing and **priests** once you have ritual and sacred ground. You set a **focus** across what you know. Taught children grow into skilled workers, and your society gains from the share of skilled workers it has. When they grow old they become **masters**, adding what a lifetime of use taught them. Anything you know can be taught slowly; masters teach it faster, and a **school** faster still. *Not built.* (#959)
+- **Education.** Knowing a thing is not the same as everyone knowing it. Your people teach their children what they know, starting with **scribes** once you have writing and **priests** once you have ritual and sacred site. You set a **focus** across what you know. Taught children grow into skilled workers, and your society gains from the share of skilled workers it has. When they grow old they become **masters**, adding what a lifetime of use taught them. Anything you know can be taught slowly; masters teach it faster, and a **school** faster still. *Not built.* (#959)
 - **Research and universities.** Later in the game, research finds new things without practice, and schools spread them. *Not built.*
 - **Elders' wisdom.** Old people help a band hunt, forage and work better. *Not built.* (#620)
 - **Metallurgy and the ages beyond.** Copper, bronze and iron, then machines, power and flight. *Not built:* the game currently spans foragers to early farmers and herders.

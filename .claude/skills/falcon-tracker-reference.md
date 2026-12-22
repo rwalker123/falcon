@@ -66,15 +66,17 @@ gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,s
 
 ### Move an item's field (find the item id first)
 ```bash
-# item id for a given issue number:
-ITEM=$(gh project item-list 2 --owner rwalker123 --format json -L 5000 \
-  | jq -r '.items[] | select(.content.number==<NUM>) | .id')
+# item id for a given issue number — ask the issue itself; never list the board to find one
+# (the board holds every Done item too, so a listing's -L cap silently misses issues):
+ITEM=$(gh api graphql -f query='query($n:Int!){repository(owner:"rwalker123",name:"falcon"){issue(number:$n){projectItems(first:10){nodes{id project{number}}}}}}' \
+  -F n=<NUM> -q '.data.repository.issue.projectItems.nodes[] | select(.project.number==2) | .id')
 gh project item-edit --project-id PVT_kwHOADhqu84BeRZy --id "$ITEM" \
   --field-id <FIELD_ID> --single-select-option-id <OPTION_ID>
 ```
 
 ### Read the board (for reports)
 ```bash
-gh project item-list 2 --owner rwalker123 --format json -L 5000
+# open items only — Done items are the bulk of the board and no report needs them
+gh project item-list 2 --owner rwalker123 --format json -L 1000 --query "is:open"
 # each item: .content.number/.title/.url, .status, .priority?, .subsystem?, labels, parent
 ```

@@ -90,5 +90,9 @@
   "writing": {
     "discovery_id": 2027,
     "observability": 0.5
+  },
+  "woodworking": {
+    "discovery_id": 2028,
+    "observability": 0.7
   }
 }

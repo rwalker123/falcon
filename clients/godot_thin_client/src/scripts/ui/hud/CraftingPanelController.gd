@@ -86,7 +86,11 @@ var _craft_knowledge: Array = []
 ## The parsed `equipmentConfigJson`, kept for the bench tools' craft stats (`CraftingPanel._tool_benefit`).
 var _equipment_config: Dictionary = {}
 
-func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
+var _herd_label_for_id: Callable = Callable()
+
+func setup(host: Node, band_labor: HudBandLaborState, stage: StageController,
+		herd_label_for_id: Callable = Callable()) -> void:
+	_herd_label_for_id = herd_label_for_id
 	_host = host
 	_band_labor = band_labor
 	_stage = stage
@@ -224,6 +228,7 @@ func _ensure_panel() -> void:
 	if _panel != null and is_instance_valid(_panel):
 		return
 	_panel = CraftingPanel.new()
+	_panel.herd_label_for_id = _herd_label_for_id
 	_host.add_child(_panel)
 	_panel.closed.connect(close)
 	_panel.band_selected.connect(_on_band_selected)

@@ -30,8 +30,73 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::components::{BandEquipment, LocalStore, PopulationCohort, FODDER, FOOD};
+use crate::materials_config::MaterialsConfig;
 use crate::scalar::{scalar_zero, Scalar};
 use crate::supply_network_config::SupplyNetworkConfig;
+
+/// The id of the one row [`per_worker_carry`] resolves to: a person on foot.
+pub const PORTER_CARRIER_ID: &str = "porter";
+
+/// **How a carrier travels.** One variant today; a cart or a pack animal adds one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarrierMode {
+    /// A person walking with a load on their back.
+    Foot,
+}
+
+/// **What a carrier eats on the road.** One variant today; a pack animal adds `Fodder`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarrierEats {
+    /// Food from the larder.
+    Food,
+}
+
+/// **One row of the carrier table** (`expedition_config.json` -> `carry.carriers`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CarrierRow {
+    /// The row's name; unique across the table.
+    pub id: String,
+    /// How this carrier travels.
+    pub mode: CarrierMode,
+    /// **What one worker's share of this carrier lifts**, in food units (= biomass units, the
+    /// currency a hunter's take and a material's weight are measured in). Positive and finite on the
+    /// porter; **absent on a row that names a [`Self::needs_item`]**, whose lift is that item's own
+    /// [`crate::equipment_config::EquipmentStat::HuntCarry`] at the grade of the unit the worker
+    /// holds (a poor sled lifts 30, an excellent one 46).
+    #[serde(default)]
+    pub lift_per_worker: Option<f32>,
+    /// What this carrier eats on the road.
+    pub eats: CarrierEats,
+    /// Whether knowing travois multiplies this row's lift ([`CarryConfig::for_faction`]). **Knowledge
+    /// lifts what a worker holds, never bare hands**: the porter is `false`, the sled and the basket
+    /// `true`.
+    pub travois_lifts: bool,
+    /// **The item a worker must be armed with (intact) to be this carrier** - a sled, a basket.
+    /// `None` for the porter, which every worker is. Validated against the equipment roster at boot
+    /// ([`CarryConfig::validate_against_equipment`]).
+    #[serde(default)]
+    pub needs_item: Option<String>,
+    /// **The stat of the held item that IS this row's lift** - `hunt_carry` for a sled,
+    /// `forage_hold` for a basket. Required on an item row, absent on the porter; the item must
+    /// declare it ([`CarryConfig::validate_against_equipment`]).
+    #[serde(default)]
+    pub lift_stat: Option<crate::equipment_config::EquipmentStat>,
+    /// **What this row's held-item lift is multiplied by for the faction in hand** - `1.0` as loaded,
+    /// the travois multiplier once [`CarryConfig::for_faction`] has lifted it. A runtime fold, never
+    /// authored.
+    #[serde(skip, default = "no_lift_scale")]
+    pub lift_scale: f32,
+}
+
+/// The authored value of [`CarrierRow::lift_scale`]: no knowledge lifting the row.
+fn no_lift_scale() -> f32 {
+    NO_LIFT_SCALE
+}
+
+/// A carrier row no knowledge has lifted.
+const NO_LIFT_SCALE: f32 = 1.0;
 
 /// **THE pack — every carrier's levers** (`expedition_config.json` → `carry`). One person's pack
 /// space and what each kind of good costs in it, for a band split, a long move and a trade shipment
@@ -44,10 +109,11 @@ use crate::supply_network_config::SupplyNetworkConfig;
 /// twice.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CarryConfig {
-    /// One person's pack space, in the same units the food larder is counted in. A band carries
-    /// `working-age hands × this`, a shipment party `party × this` — through [`per_worker_carry`],
-    /// never read directly.
-    pub per_worker_carry: f32,
+    /// **The carrier table** — every kind of mover is one [`CarrierRow`]. Today the table holds the
+    /// one `porter` row (a person on foot); [`per_worker_carry`] resolves to its lift and is the one
+    /// seam every consumer reads, never this vec. Validated: ids unique, exactly one `porter`, every
+    /// lift positive and finite.
+    pub carriers: Vec<CarrierRow>,
     /// **What one whole ITEM unit costs in pack space, relative to one unit of food.** A kit's load
     /// is the load of the items it expands to, so `big_game` (spears + sled) weighs two of these.
     /// A shipment carries no gear today, so on that carrier the term is zero by construction.
@@ -56,24 +122,16 @@ pub struct CarryConfig {
     /// the item, and when `equipment.json` grows a weight axis this lever is the seam that reads it.
     /// `0.0` is legal and means *"gear is weightless"*, so it is bounded below at zero.
     pub item_carry_weight: f32,
-    /// **What one unit of a material costs in pack space, relative to one unit of food**, so at
-    /// `1.0` a unit of hide and a unit of provisions occupy the same pack.
-    ///
-    /// A v1 **simplification made tunable rather than hardcoded**: a material's real bulk is a
-    /// property of the material, and when `materials.json` grows a density axis this lever is the
-    /// seam that reads it. `0.0` is legal and means *"materials are weightless"*, which is why it is
-    /// bounded below at zero rather than above it.
-    pub material_carry_weight: f32,
     /// **What one unit of HAY costs in pack space, relative to one unit of food.**
     ///
     /// **The shipped `0.5` is a bale priced against a meal, in TURNS OF KEEP.** Food is the
     /// numéraire at `1.0`, and one worker's load of it is `per_worker_carry / demographics
-    /// consumption.per_capita_draw` = `7.0 / 0.16` = **43.75 person-turns**. One animal's feed per
+    /// consumption.per_capita_draw` = `12.0 / 0.16` = **75 person-turns**. One animal's feed per
     /// turn is `fodder_per_biomass × body_mass` (`fauna_config`), which for the mid-sized pennable
     /// animals hay is historically for — `crag_goat` (0.05 × 6 = 0.30) and `wild_sheep`
-    /// (0.05 × 5.6 = 0.28) — averages ~0.29. So `7.0 / (43.75 × 0.29)` = 0.55, and `0.5` is still the
+    /// (0.05 × 5.6 = 0.28) — averages ~0.29. So `12.0 / (75 × 0.29)` = 0.55, and `0.5` is still the
     /// clean dial beside it (the ratio is independent of the pack, which cancels): a one-worker load
-    /// is **47 goat-turns / 50 sheep-turns**, the same order as food's 43.75 person-turns by
+    /// is **80 goat-turns / 86 sheep-turns**, the same order as food's 75 person-turns by
     /// construction.
     ///
     /// **The spread across the roster is honest and intended** — the same one-worker load is about
@@ -87,6 +145,12 @@ pub struct CarryConfig {
     /// penalty for learning), so the resolved carry stays positive. Applied through
     /// [`CarryConfig::for_faction`], which every faction-aware reader of the pack goes through.
     pub travois_carry_multiplier: f32,
+    /// **What a band may START with, in goods load, per worker** — game start is not a carry, it is
+    /// "what we say you can start with" (Ray, #1074). A `Grant` window mints at most
+    /// `opening_goods_per_worker × workers` of goods (kits and materials), further capped by the
+    /// carry room left after the fixed larder. A take (turn two on) is a real carry and ignores it.
+    /// `0` is legal ("start with no goods"); validated finite and `>= 0`.
+    pub opening_goods_per_worker: f32,
 }
 
 impl CarryConfig {
@@ -102,15 +166,93 @@ impl CarryConfig {
     pub fn for_faction(&self, travois_known: bool) -> CarryConfig {
         let mut carry = self.clone();
         if travois_known {
-            carry.per_worker_carry *= self.travois_carry_multiplier;
+            for row in &mut carry.carriers {
+                if row.travois_lifts {
+                    row.lift_per_worker = row
+                        .lift_per_worker
+                        .map(|lift| lift * self.travois_carry_multiplier);
+                    row.lift_scale *= self.travois_carry_multiplier;
+                }
+            }
         }
         carry
+    }
+
+    /// **This config with the porter row's lift set to `lift`** — the one way a fixture sets the
+    /// pack, so no caller reaches into the carrier vec.
+    pub fn with_porter_lift(mut self, lift: f32) -> CarryConfig {
+        self.set_porter_lift(lift);
+        self
+    }
+
+    /// Set the porter row's lift in place (see [`Self::with_porter_lift`]).
+    pub fn set_porter_lift(&mut self, lift: f32) {
+        self.porter_mut().lift_per_worker = Some(lift);
+    }
+
+    /// **Every carrier row must name an item the equipment roster carries, and that item must
+    /// declare the row's `lift_stat`, on one of its tiers - the cross-config check, run at boot where both configs are in scope.
+    pub fn validate_against_equipment(
+        &self,
+        equipment: &crate::equipment_config::EquipmentConfig,
+    ) -> Result<(), String> {
+        for row in &self.carriers {
+            if let Some(item) = row.needs_item.as_deref() {
+                if equipment.item(item).is_none() {
+                    return Err(format!(
+                        "carry.carriers `{}` needs item `{item}`, which equipment.json does not declare",
+                        row.id
+                    ));
+                }
+                let Some(stat) = row.lift_stat else {
+                    return Err(format!(
+                        "carry.carriers `{}` needs item `{item}` but names no `lift_stat`",
+                        row.id
+                    ));
+                };
+                if !equipment.item_declares_stat(item, stat) {
+                    return Err(format!(
+                        "carry.carriers `{}` needs item `{item}`, which declares no {stat:?} lift on any tier",
+                        row.id
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// **The reference lift of a kitted worker** - the sled's own `hunt_carry` at its shipped tier
+    /// (40), else the porter's, for a surface with no band to resolve a kit against (a herd row, an
+    /// outfitting lever). Not travois-lifted: no faction is in hand.
+    pub fn equipped_reference_lift(
+        &self,
+        equipment: &crate::equipment_config::EquipmentConfig,
+    ) -> f32 {
+        equipment.equipped_reference(
+            crate::equipment_config::EquipmentStat::HuntCarry,
+            per_worker_carry(self),
+        )
+    }
+
+    /// The porter row. The table is validated to hold exactly one.
+    pub fn porter(&self) -> &CarrierRow {
+        self.carriers
+            .iter()
+            .find(|row| row.id == PORTER_CARRIER_ID)
+            .expect("the carrier table holds a porter row (validated at load)")
+    }
+
+    fn porter_mut(&mut self) -> &mut CarrierRow {
+        self.carriers
+            .iter_mut()
+            .find(|row| row.id == PORTER_CARRIER_ID)
+            .expect("the carrier table holds a porter row (validated at load)")
     }
 }
 
 /// **The resolved carry of ONE worker** — what the sim says a person hauls, not a lever read. Today
-/// a person carries what their back carries, so it resolves to [`CarryConfig::per_worker_carry`]
-/// alone.
+/// a person carries what their back carries, so it resolves to the porter row's lift
+/// ([`CarrierRow::lift_per_worker`]) alone.
 ///
 /// **It exists so that carry has one home.** A carrier-side model — a cart kit's carry stat, a pack
 /// animal, a tech factor, a road grade — attaches *here*, and every consumer picks it up without an
@@ -124,7 +266,66 @@ impl CarryConfig {
 /// a client render a zero cap and refuse every manifest a player could build — so any term a future
 /// model multiplies or adds here has to preserve that.
 pub fn per_worker_carry(carry: &CarryConfig) -> f32 {
-    carry.per_worker_carry
+    carry
+        .porter()
+        .lift_per_worker
+        .expect("the porter row carries its own lift (validated at load)")
+}
+
+/// **The shipped carrier table, parked for the life of the test process** - the borrow a fixture's
+/// lever struct holds.
+#[cfg(test)]
+pub(crate) fn builtin_carry() -> &'static CarryConfig {
+    static CARRY: std::sync::OnceLock<std::sync::Arc<crate::expedition_config::ExpeditionConfig>> =
+        std::sync::OnceLock::new();
+    &CARRY
+        .get_or_init(crate::expedition_config::ExpeditionConfig::builtin)
+        .carry
+}
+
+/// **ONE WORKER'S LIFT UNDER A KIT** - the one function every work-party reader (the hunt's haul rate,
+/// the gather and deposit packs, a pen's collection) resolves a worker's carrier through. A worker is
+/// armed with the carrier row whose [`CarrierRow::needs_item`] the kit uses and holds intact (the
+/// coverage / wear / durability-cliff machinery of [`crate::equipment_config::KitChoice::item_live`]);
+/// **its lift is that held unit's own stat** (`lift_stat`: `hunt_carry` for a sled, at its crafted
+/// grade, 30/34/40/46; `forage_hold` for a basket, 40), times the faction's travois lift on the row
+/// ([`CarrierRow::lift_scale`]) - the whole pack, never the porter's 12 plus it; the best such row wins (a worker uses the better
+/// carrier, never two), and a worker armed with none is the porter ([`per_worker_carry`]).
+/// **`lift_stat` names the web the pack is for** - `hunt_carry` for a hunt, deposit or pen, `forage_hold`
+/// for a gather - so a basket never lifts a carcass and a sled never lifts a gather. Weighted over a crew by the caller through
+/// [`crate::equipment_config::KitCoverage::weighted_rate`].
+pub fn worker_lift(
+    carry: &CarryConfig,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    kit: &crate::equipment_config::KitChoice,
+    wear: &BandEquipment,
+    lift_stat: crate::equipment_config::EquipmentStat,
+) -> f32 {
+    carry
+        .carriers
+        .iter()
+        .filter(|row| row.lift_stat == Some(lift_stat))
+        .filter_map(|row| {
+            let item = row.needs_item.as_deref()?;
+            kit.item_stat(item, lift_stat, wear, equipment)
+                .map(|lift| lift * row.lift_scale)
+        })
+        .fold(per_worker_carry(carry), f32::max)
+}
+
+/// **The carry as `faction`'s people have it** — the expedition config's carriers with the travois
+/// multiplier applied when the people has learned it. Every reader that holds a world and a faction
+/// (a raid's pack, a window's room, a shipment's cap) resolves its carry here.
+pub fn faction_carry(world: &bevy::prelude::World, faction: crate::FactionId) -> CarryConfig {
+    world
+        .resource::<crate::expedition_config::ExpeditionConfigHandle>()
+        .get()
+        .carry
+        .for_faction(crate::roaming_skills::world_faction_knows(
+            world,
+            faction,
+            crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
+        ))
 }
 
 /// **How much `workers` people can carry** — `workers × `[`per_worker_carry`], in the food-unit load
@@ -172,8 +373,9 @@ pub fn shed_share(
     equipment: Option<&BandEquipment>,
     plan: &LongMoveShed,
     carry: &CarryConfig,
+    materials: &MaterialsConfig,
 ) -> f32 {
-    let held = held_load(stores, equipment).load(carry).to_f32();
+    let held = held_load(stores, equipment, materials).load(carry).to_f32();
     if held <= 0.0 {
         return 0.0;
     }
@@ -181,7 +383,7 @@ pub fn shed_share(
         food: plan.food,
         fodder: plan.fodder,
         items: plan.item_units(),
-        materials: plan.material_units(),
+        material_load: plan.material_load(materials),
     }
     .load(carry)
     .to_f32();
@@ -217,24 +419,51 @@ pub fn goods_cut(item_load: Scalar, material_load: Scalar, room: Scalar) -> Good
     }
 }
 
+/// **What one unit of material `id` weighs** — its `materials.json` `weight`, the ONE material weight
+/// table every mover reads.
+///
+/// # Panics
+/// On an id the roster does not carry. Material ids are validated at boot and every stored batch
+/// comes from the roster, so an unknown id is a bug, and pricing it as weightless would hide it.
+pub fn material_weight(materials: &MaterialsConfig, id: &str) -> Scalar {
+    let def = materials.material(id).unwrap_or_else(|| {
+        panic!("material '{id}' is not in the materials roster, so it has no carry weight")
+    });
+    Scalar::from_f32(def.weight)
+}
+
+/// **The load of some units of materials** — `Σ units × weight(id)`, in food units. The one helper
+/// every reader that counts materials goes through (a load, a window order, a shipment manifest).
+pub fn material_load<'a>(
+    units: impl IntoIterator<Item = (&'a str, Scalar)>,
+    materials: &MaterialsConfig,
+) -> Scalar {
+    units
+        .into_iter()
+        .fold(scalar_zero(), |total, (id, amount)| {
+            total + amount * material_weight(materials, id)
+        })
+}
+
 /// **The goods being carried, by kind** — the four quantities a load is measured on.
 ///
 /// `items` is whole units summed over every item (a kit counts the items it expands to);
-/// `materials` is units summed over every material, in the store's fixed point.
+/// `material_load` is the materials' load ALREADY PRICED at each material's own weight
+/// ([`material_load`]) — a hide, a stone and a handful of fibre do not weigh one thing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CarryLoad {
     pub food: Scalar,
     pub fodder: Scalar,
     pub items: u32,
-    pub materials: Scalar,
+    pub material_load: Scalar,
 }
 
 impl CarryLoad {
     /// Goods only — an outfitting order, which carries no food.
-    pub fn goods(items: u32, materials: Scalar) -> Self {
+    pub fn goods(items: u32, material_load: Scalar) -> Self {
         Self {
             items,
-            materials,
+            material_load,
             ..Self::default()
         }
     }
@@ -245,14 +474,14 @@ impl CarryLoad {
         self.food + self.fodder * Scalar::from_f32(carry.fodder_carry_weight)
     }
 
-    /// **The goods tier's load** — `item_carry_weight × items + material_carry_weight × materials`.
+    /// **The goods tier's load** — `item_carry_weight × items + the materials' own load`.
     pub fn goods_load(&self, carry: &CarryConfig) -> Scalar {
         Scalar::from_u32(self.items) * Scalar::from_f32(carry.item_carry_weight)
-            + self.materials * Scalar::from_f32(carry.material_carry_weight)
+            + self.material_load
     }
 
-    /// **THE LOAD** — `food + fodder_carry_weight × fodder + item_carry_weight × items +
-    /// material_carry_weight × materials`, in food units. The one statement of the formula; every
+    /// **THE LOAD** — `food + fodder_carry_weight × fodder + item_carry_weight × items + Σ material
+    /// units × that material's weight`, in food units. The one statement of the formula; every
     /// carrier measures through it.
     pub fn load(&self, carry: &CarryConfig) -> Scalar {
         self.food_mass(carry) + self.goods_load(carry)
@@ -298,17 +527,23 @@ pub fn move_ferry_reach_tiles(supply: &SupplyNetworkConfig) -> u32 {
 }
 
 /// **Everything a band holds, as a load** — its larder, its hay, every whole item unit in its ledger
-/// (bench tools included — a loom weighs like anything else) and every material unit.
-pub fn held_load(stores: &LocalStore, equipment: Option<&BandEquipment>) -> CarryLoad {
+/// (bench tools included — a loom weighs like anything else) and every material unit at its own
+/// weight.
+pub fn held_load(
+    stores: &LocalStore,
+    equipment: Option<&BandEquipment>,
+    materials: &MaterialsConfig,
+) -> CarryLoad {
     CarryLoad {
         food: stores.get(FOOD),
         fodder: stores.get(FODDER),
         items: equipment.map_or(0, BandEquipment::total_units),
-        materials: stores
-            .materials()
-            .fold(scalar_zero(), |total, (material, _)| {
-                total + stores.material_total(material)
-            }),
+        material_load: material_load(
+            stores
+                .materials()
+                .map(|(material, _)| (material, stores.material_total(material))),
+            materials,
+        ),
     }
 }
 
@@ -346,13 +581,21 @@ pub fn apportion_largest_remainder(
         .collect()
 }
 
-/// **The load of the lightest whole unit a band holds** — one item, or one material unit, whichever
-/// weighs less among the kinds it holds any of. `None` when it holds no goods, or only weightless
+/// **The load of the lightest whole unit a band holds** — one item, or one unit of a material it
+/// holds a whole unit of, whichever weighs less. `None` when it holds no goods, or only weightless
 /// ones.
-fn lightest_whole_unit(held: &CarryLoad, carry: &CarryConfig) -> Option<Scalar> {
+fn lightest_whole_unit(
+    held: &CarryLoad,
+    held_materials: &BTreeMap<String, Scalar>,
+    carry: &CarryConfig,
+    materials: &MaterialsConfig,
+) -> Option<Scalar> {
     let item = (held.items > 0).then(|| CarryLoad::goods(1, scalar_zero()).goods_load(carry));
-    let material = (held.materials >= Scalar::one())
-        .then(|| CarryLoad::goods(0, Scalar::one()).goods_load(carry));
+    let material = held_materials
+        .iter()
+        .filter(|(_, amount)| **amount >= Scalar::one())
+        .map(|(id, _)| material_weight(materials, id))
+        .min();
     [item, material]
         .into_iter()
         .flatten()
@@ -405,6 +648,16 @@ impl LongMoveShed {
             .values()
             .fold(scalar_zero(), |total, amount| total + *amount)
     }
+
+    /// The load of the materials left, each at its own weight.
+    pub fn material_load(&self, materials: &MaterialsConfig) -> Scalar {
+        material_load(
+            self.materials
+                .iter()
+                .map(|(id, amount)| (id.as_str(), *amount)),
+            materials,
+        )
+    }
 }
 
 /// **The whole units of a `Scalar` amount**, floored.
@@ -431,7 +684,7 @@ fn floor_to_whole(amount: Scalar) -> Scalar {
 /// # ⛔ AN OVERAGE SMALLER THAN ONE WHOLE UNIT COMES OFF THE FOOD
 ///
 /// When the load is over the carry by less than the lightest whole unit the band holds (one item at
-/// `item_carry_weight`, or one material unit at `material_carry_weight`), the overage is taken from
+/// `item_carry_weight`, or one material unit at its `materials.json` weight), the overage is taken from
 /// the food tier — food and hay in their own proportion, which are continuous — and every item and
 /// material is kept. A carry drifts with the band's working value (a splinter sent out with 4 holds
 /// 3.99 a turn later, its packs filled to the 28 it was split with), so a turn of drift leaves a
@@ -446,15 +699,23 @@ pub fn plan_long_move_shed(
     equipment: Option<&BandEquipment>,
     working: Scalar,
     carry: &CarryConfig,
+    materials: &MaterialsConfig,
 ) -> LongMoveShed {
     let cap = carry_capacity_of(working, carry);
-    let held = held_load(stores, equipment);
+    let held = held_load(stores, equipment, materials);
     if held.load(carry) <= cap {
         return LongMoveShed::default();
     }
+    let every_material = || -> BTreeMap<String, Scalar> {
+        stores
+            .materials()
+            .map(|(material, _)| (material.to_string(), stores.material_total(material)))
+            .filter(|(_, amount)| *amount > scalar_zero())
+            .collect()
+    };
     let food_mass = held.food_mass(carry);
     let overage = held.load(carry) - cap;
-    if let Some(unit) = lightest_whole_unit(&held, carry) {
+    if let Some(unit) = lightest_whole_unit(&held, &every_material(), carry, materials) {
         if overage < unit && overage <= food_mass {
             let kept = food_mass - overage;
             return LongMoveShed {
@@ -476,13 +737,6 @@ pub fn plan_long_move_shed(
             })
             .unwrap_or_default()
     };
-    let every_material = || -> BTreeMap<String, Scalar> {
-        stores
-            .materials()
-            .map(|(material, _)| (material.to_string(), stores.material_total(material)))
-            .filter(|(_, amount)| *amount > scalar_zero())
-            .collect()
-    };
     if food_mass > cap {
         return LongMoveShed {
             food: held.food - scale_by_ratio(held.food, cap, food_mass),
@@ -492,12 +746,11 @@ pub fn plan_long_move_shed(
         };
     }
     let item_load = CarryLoad::goods(held.items, scalar_zero()).goods_load(carry);
-    let material_load = CarryLoad::goods(0, held.materials).goods_load(carry);
-    let (items, materials) = match goods_cut(item_load, material_load, cap - food_mass) {
+    let (items, left_materials) = match goods_cut(item_load, held.material_load, cap - food_mass) {
         GoodsCut::KeepAll => (BTreeMap::new(), BTreeMap::new()),
         GoodsCut::CutMaterials { room } => {
-            // Keep as many WHOLE units as the room holds, apportioned across the materials in the
-            // mix held by largest remainder — never a unit per row lost to flooring each one.
+            // Keep as many WHOLE units as the room's LOAD holds, near-proportional across the
+            // materials ([`fit_units_to_load`]) — never a unit per row lost to flooring each one.
             let held = every_material();
             let whole: BTreeMap<String, u32> = held
                 .iter()
@@ -506,9 +759,8 @@ pub fn plan_long_move_shed(
                     (material.clone(), u32::try_from(units).unwrap_or(u32::MAX))
                 })
                 .collect();
-            let unit = CarryLoad::goods(0, Scalar::one()).goods_load(carry);
-            let kept = apportion_largest_remainder(&whole, whole_units_in(room, unit));
-            let materials = held
+            let kept = fit_units_to_load(&whole, room, |id| material_weight(materials, id));
+            let left = held
                 .into_iter()
                 .filter_map(|(material, amount)| {
                     let keep = Scalar::from_u32(kept.get(&material).copied().unwrap_or(0));
@@ -516,7 +768,7 @@ pub fn plan_long_move_shed(
                     (left > scalar_zero()).then_some((material, left))
                 })
                 .collect();
-            (BTreeMap::new(), materials)
+            (BTreeMap::new(), left)
         }
         GoodsCut::CutItems { room } => {
             // The same: as many whole items as the room holds, in the held mix by largest
@@ -538,8 +790,52 @@ pub fn plan_long_move_shed(
         food: scalar_zero(),
         fodder: scalar_zero(),
         items,
-        materials,
+        materials: left_materials,
     }
+}
+
+/// **Whole units of several kinds fitted into a LOAD `room`**, each unit weighing `weight_of(id)`.
+/// Every row is first scaled by `room ÷ load` and floored (the cut is proportional, so no row is
+/// wiped by a neighbour), then the room the floors left is spent one unit at a time on the rows with
+/// the largest remainders (ties to the lower id), skipping a row whose next unit does not fit. A load
+/// already inside the room is kept whole. With equal weights this is [`apportion_largest_remainder`].
+pub fn fit_units_to_load(
+    units: &BTreeMap<String, u32>,
+    room: Scalar,
+    weight_of: impl Fn(&str) -> Scalar,
+) -> BTreeMap<String, u32> {
+    let load_of = |rows: &BTreeMap<String, u32>| -> Scalar {
+        rows.iter().fold(scalar_zero(), |total, (id, count)| {
+            total + Scalar::from_u32(*count) * weight_of(id)
+        })
+    };
+    let total = load_of(units);
+    if total <= room {
+        return units.clone();
+    }
+    let mut kept: BTreeMap<String, u32> = units
+        .iter()
+        .map(|(id, count)| (id.clone(), scale_units_by_ratio(*count, room, total)))
+        .collect();
+    // The floor of each row's exact share, so what the scale lost is what a row is owed.
+    let mut remainders: Vec<(String, Scalar)> = units
+        .iter()
+        .map(|(id, count)| {
+            let exact = Scalar::from_u32(*count) * room / total.max(Scalar::from_raw(1));
+            (id.clone(), exact - Scalar::from_u32(kept[id]))
+        })
+        .collect();
+    remainders.sort_by_key(|row| std::cmp::Reverse(row.1));
+    let mut spare = room - load_of(&kept);
+    for (id, _) in remainders {
+        let weight = weight_of(&id);
+        if kept[&id] < units[&id] && weight <= spare {
+            *kept.get_mut(&id).expect("row was scaled above") += 1;
+            spare -= weight;
+        }
+    }
+    kept.retain(|_, count| *count > 0);
+    kept
 }
 
 /// **Apply a planned shed to a band's store and ledger.** Returns the food actually removed — the
@@ -575,38 +871,68 @@ mod tests {
     use crate::expedition_config::ExpeditionConfig;
 
     fn carry() -> CarryConfig {
-        let mut carry = ExpeditionConfig::builtin().carry.clone();
-        carry.per_worker_carry = 6.0;
+        let mut carry = ExpeditionConfig::builtin()
+            .carry
+            .clone()
+            .with_porter_lift(6.0);
         carry.fodder_carry_weight = 0.5;
         carry.item_carry_weight = 1.0;
-        carry.material_carry_weight = 1.0;
         carry
     }
 
-    /// **TRAVOIS LIFTS THE PACK AT THE ONE SEAM, AND ONLY FOR THE PEOPLE WHO KNOW IT** (#799) — the
-    /// resolved per-worker carry, every capacity through it, and the share a long move sheds agree
-    /// on one number, which stays positive.
+    /// The shipped roster with every material at one food unit a unit, so a case that counts
+    /// material UNITS reads the same as its load. The shipped per-material weights are exercised
+    /// by `a_material_load_prices_each_material_at_its_own_weight`.
+    fn unit_materials() -> MaterialsConfig {
+        let mut config = (*MaterialsConfig::builtin()).clone();
+        for def in config.materials.values_mut() {
+            def.weight = 1.0;
+        }
+        config
+    }
+
+    /// **TRAVOIS LIFTS WHAT A WORKER HOLDS, NEVER BARE HANDS** (#799) - the porter's pack and every
+    /// band-level capacity are the same for a people that knows it; the sled and basket rows carry the
+    /// multiplier, and `worker_lift` reads it off the held unit's stat.
     #[test]
-    fn travois_multiplies_the_pack_for_a_faction_that_knows_it() {
+    fn travois_lifts_held_items_and_never_the_porter() {
+        use crate::equipment_config::{EquipmentConfig, EquipmentStat, KitChoice};
         let bare = carry();
         let skilled = bare.for_faction(true);
+        assert_eq!(per_worker_carry(&skilled), per_worker_carry(&bare));
         assert_eq!(
-            per_worker_carry(&bare.for_faction(false)),
-            per_worker_carry(&bare)
+            carry_capacity(10, &skilled),
+            carry_capacity(10, &bare),
+            "a band's capacity is empty-handed backs"
         );
+        for row in skilled
+            .carriers
+            .iter()
+            .filter(|row| row.needs_item.is_some())
+        {
+            assert_eq!(row.lift_scale, bare.travois_carry_multiplier, "{}", row.id);
+        }
+        assert_eq!(skilled.porter().lift_scale, 1.0);
+
+        let equipment = EquipmentConfig::builtin();
+        let kit = equipment.kit("big_game").expect("big_game is shipped");
+        let wear = BandEquipment::start_stocked(&equipment);
+        let sled = worker_lift(&bare, &equipment, &kit, &wear, EquipmentStat::HuntCarry);
         assert_eq!(
-            per_worker_carry(&skilled),
-            bare.per_worker_carry * bare.travois_carry_multiplier
+            worker_lift(&skilled, &equipment, &kit, &wear, EquipmentStat::HuntCarry),
+            sled * bare.travois_carry_multiplier,
+            "a held sled lifts its stat times the travois multiplier"
         );
-        assert!(per_worker_carry(&skilled) > 0.0, "the pack stays positive");
-        assert!(
-            carry_capacity(10, &skilled) > carry_capacity(10, &bare),
-            "capacity reads the lifted pack"
+        let none: KitChoice = equipment.kit("none").expect("none is shipped");
+        assert_eq!(
+            worker_lift(&skilled, &equipment, &none, &wear, EquipmentStat::HuntCarry),
+            per_worker_carry(&bare),
+            "empty hands carry the porter's pack, with or without travois"
         );
     }
 
     /// **THE SHARE SHED IS LOAD LEFT OVER LOAD HELD** — `0` when nothing is shed, a fraction when the
-    /// band is overloaded, and smaller for the people with the lifted pack.
+    /// band is overloaded, and the same for a people that knows travois (it lifts items, not people).
     #[test]
     fn the_shed_share_is_load_left_behind_over_load_held() {
         let bare = carry();
@@ -614,8 +940,8 @@ mod tests {
         stores.add_food("flesh", Scalar::from_u32(1000));
         let working = Scalar::from_u32(10);
         let share = |config: &CarryConfig| {
-            let plan = plan_long_move_shed(&stores, None, working, config);
-            shed_share(&stores, None, &plan, config)
+            let plan = plan_long_move_shed(&stores, None, working, config, &unit_materials());
+            shed_share(&stores, None, &plan, config, &unit_materials())
         };
         let unskilled = share(&bare);
         let skilled = share(&bare.for_faction(true));
@@ -623,11 +949,14 @@ mod tests {
             unskilled > 0.0 && unskilled < 1.0,
             "overloaded: some, not all"
         );
-        assert!(skilled < unskilled, "a lifted pack sheds a smaller share");
-        let light = LocalStore::new();
-        let plan = plan_long_move_shed(&light, None, working, &bare);
         assert_eq!(
-            shed_share(&light, None, &plan, &bare),
+            skilled, unskilled,
+            "travois does not lift empty hands, so it changes no shed"
+        );
+        let light = LocalStore::new();
+        let plan = plan_long_move_shed(&light, None, working, &bare, &unit_materials());
+        assert_eq!(
+            shed_share(&light, None, &plan, &bare, &unit_materials()),
             0.0,
             "nothing held, nothing shed"
         );
@@ -640,7 +969,7 @@ mod tests {
         let config = ExpeditionConfig::builtin();
         assert_eq!(
             carry_capacity(17, &config.carry),
-            Scalar::from_u32(17) * Scalar::from_f32(config.carry.per_worker_carry)
+            Scalar::from_u32(17) * Scalar::from_f32(per_worker_carry(&config.carry))
         );
         assert_eq!(carry_capacity(0, &config.carry), Scalar::zero());
     }
@@ -652,12 +981,11 @@ mod tests {
         let mut carry = carry();
         carry.fodder_carry_weight = 0.5;
         carry.item_carry_weight = 2.0;
-        carry.material_carry_weight = 0.25;
         let load = CarryLoad {
             food: Scalar::from_u32(10),
             fodder: Scalar::from_u32(4),
             items: 3,
-            materials: Scalar::from_u32(8),
+            material_load: Scalar::from_u32(2),
         };
         assert_eq!(load.food_mass(&carry), Scalar::from_u32(12));
         assert_eq!(load.goods_load(&carry), Scalar::from_u32(8));
@@ -695,7 +1023,13 @@ mod tests {
     #[test]
     fn a_band_that_fits_keeps_everything() {
         let stores = larder(10);
-        let plan = plan_long_move_shed(&stores, None, Scalar::from_u32(4), &carry());
+        let plan = plan_long_move_shed(
+            &stores,
+            None,
+            Scalar::from_u32(4),
+            &carry(),
+            &unit_materials(),
+        );
         assert!(plan.is_empty(), "{plan:?}");
     }
 
@@ -705,7 +1039,13 @@ mod tests {
         let mut stores = larder(40);
         let mut ledger = BandEquipment::default();
         ledger.stock("spears", 3, "stone", None);
-        let plan = plan_long_move_shed(&stores, Some(&ledger), Scalar::from_u32(4), &carry());
+        let plan = plan_long_move_shed(
+            &stores,
+            Some(&ledger),
+            Scalar::from_u32(4),
+            &carry(),
+            &unit_materials(),
+        );
         assert_eq!(plan.food, Scalar::from_u32(16));
         assert_eq!(plan.items.get("spears"), Some(&3));
         let left = shed_for_long_move(&mut stores, Some(&mut ledger), &plan);
@@ -735,7 +1075,13 @@ mod tests {
                 })
                 .collect(),
         );
-        let plan = plan_long_move_shed(&stores, Some(&ledger), Scalar::from_u32(4), &carry());
+        let plan = plan_long_move_shed(
+            &stores,
+            Some(&ledger),
+            Scalar::from_u32(4),
+            &carry(),
+            &unit_materials(),
+        );
         assert_eq!(plan.food, scalar_zero());
         assert_eq!(plan.items.get("spears"), Some(&10));
         shed_for_long_move(&mut stores, Some(&mut ledger), &plan);
@@ -754,7 +1100,7 @@ mod tests {
     /// fixed so the case's numbers do not move with the shipped dial.
     fn shipped_pack() -> CarryConfig {
         let mut carry = carry();
-        carry.per_worker_carry = 8.0;
+        carry.set_porter_lift(8.0);
         carry
     }
 
@@ -790,7 +1136,7 @@ mod tests {
             "3.99 workers carry 3.99 packs, not 3: {cap}"
         );
         let (stores, ledger) = seed_37_splinter();
-        let plan = plan_long_move_shed(&stores, Some(&ledger), drifted, &carry);
+        let plan = plan_long_move_shed(&stores, Some(&ledger), drifted, &carry, &unit_materials());
         assert!(plan.is_empty(), "the 28.66 load fits 31.92: {plan:?}");
     }
 
@@ -802,7 +1148,13 @@ mod tests {
     fn a_long_move_keeps_its_tools_when_the_materials_alone_make_room() {
         let carry = shipped_pack();
         let (mut stores, mut ledger) = seed_37_splinter();
-        let plan = plan_long_move_shed(&stores, Some(&ledger), Scalar::from_u32(3), &carry);
+        let plan = plan_long_move_shed(
+            &stores,
+            Some(&ledger),
+            Scalar::from_u32(3),
+            &carry,
+            &unit_materials(),
+        );
         assert_eq!(plan.food, scalar_zero(), "food loads first");
         assert!(plan.items.is_empty(), "every basket is kept: {plan:?}");
         assert_eq!(
@@ -815,7 +1167,8 @@ mod tests {
         shed_for_long_move(&mut stores, Some(&mut ledger), &plan);
         assert_eq!(ledger.count_of("baskets"), 3);
         assert!(
-            held_load(&stores, Some(&ledger)).load(&carry) <= carry_capacity(3, &carry),
+            held_load(&stores, Some(&ledger), &unit_materials()).load(&carry)
+                <= carry_capacity(3, &carry),
             "and what is kept fits the packs"
         );
     }
@@ -828,7 +1181,13 @@ mod tests {
         let carry = shipped_pack();
         let (mut stores, ledger) = seed_37_splinter();
         stores.reset_food("dry", Scalar::from_u32(14));
-        let plan = plan_long_move_shed(&stores, Some(&ledger), Scalar::from_u32(2), &carry);
+        let plan = plan_long_move_shed(
+            &stores,
+            Some(&ledger),
+            Scalar::from_u32(2),
+            &carry,
+            &unit_materials(),
+        );
         assert_eq!(plan.items.get("baskets"), Some(&1));
         assert_eq!(plan.material_units(), Scalar::from_u32(10));
     }
@@ -847,8 +1206,8 @@ mod tests {
         ] {
             ledger.stock(item, 1, "plain", None);
         }
-        let working = Scalar::from_f32(20.93) / Scalar::from_f32(carry.per_worker_carry);
-        let plan = plan_long_move_shed(&stores, Some(&ledger), working, &carry);
+        let working = Scalar::from_f32(20.93) / Scalar::from_f32(per_worker_carry(&carry));
+        let plan = plan_long_move_shed(&stores, Some(&ledger), working, &carry, &unit_materials());
         assert_eq!(plan.item_units(), 2, "two items left, not nine: {plan:?}");
         assert!(plan.materials.is_empty() && plan.food == scalar_zero());
         shed_for_long_move(&mut stores, Some(&mut ledger), &plan);
@@ -861,11 +1220,17 @@ mod tests {
     #[test]
     fn an_overage_under_one_unit_comes_off_the_food() {
         let mut carry = carry();
-        carry.per_worker_carry = 7.0;
+        carry.set_porter_lift(7.0);
         let mut stores = larder(25);
         let mut ledger = BandEquipment::default();
         ledger.stock("baskets", 3, "plain", None);
-        let plan = plan_long_move_shed(&stores, Some(&ledger), Scalar::from_f32(3.99), &carry);
+        let plan = plan_long_move_shed(
+            &stores,
+            Some(&ledger),
+            Scalar::from_f32(3.99),
+            &carry,
+            &unit_materials(),
+        );
         assert!(
             plan.items.is_empty() && plan.materials.is_empty(),
             "{plan:?}"
@@ -877,7 +1242,7 @@ mod tests {
         shed_for_long_move(&mut stores, Some(&mut ledger), &plan);
         assert_eq!(ledger.count_of("baskets"), 3);
         assert!(
-            held_load(&stores, Some(&ledger)).load(&carry)
+            held_load(&stores, Some(&ledger), &unit_materials()).load(&carry)
                 <= carry_capacity_of(Scalar::from_f32(3.99), &carry)
         );
     }
@@ -888,18 +1253,45 @@ mod tests {
     #[test]
     fn an_overage_of_a_whole_unit_still_sheds_whole_units() {
         let mut carry = carry();
-        carry.per_worker_carry = 7.0;
+        carry.set_porter_lift(7.0);
         let stores = larder(25);
         let mut ledger = BandEquipment::default();
         ledger.stock("baskets", 3, "plain", None);
         ledger.stock("spears", 2, "plain", None);
-        let plan = plan_long_move_shed(&stores, Some(&ledger), Scalar::from_u32(4), &carry);
+        let plan = plan_long_move_shed(
+            &stores,
+            Some(&ledger),
+            Scalar::from_u32(4),
+            &carry,
+            &unit_materials(),
+        );
         assert_eq!(
             plan.food,
             scalar_zero(),
             "food loads first and stays: {plan:?}"
         );
         assert_eq!(plan.item_units(), 2, "two whole items are left: {plan:?}");
+    }
+
+    /// **ONE WEIGHT TABLE** — a material load prices each material at its own `materials.json`
+    /// weight: a unit of stone is not a unit of fibre.
+    #[test]
+    fn a_material_load_prices_each_material_at_its_own_weight() {
+        let materials = MaterialsConfig::builtin();
+        assert_eq!(material_weight(&materials, "stone"), Scalar::from_f32(3.0));
+        assert_eq!(material_weight(&materials, "fibre"), Scalar::from_f32(0.4));
+        let stone = material_load([("stone", Scalar::from_u32(2))], &materials);
+        let fibre = material_load([("fibre", Scalar::from_u32(2))], &materials);
+        assert_eq!(stone, Scalar::from_u32(6));
+        assert_eq!(fibre, Scalar::from_f32(0.8));
+        let mixed = material_load(
+            [
+                ("stone", Scalar::from_u32(1)),
+                ("fibre", Scalar::from_u32(5)),
+            ],
+            &materials,
+        );
+        assert_eq!(mixed, Scalar::from_u32(5), "3.0 + 5 x 0.4");
     }
 
     /// The staging itself, in its three cases.

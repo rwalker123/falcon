@@ -25,10 +25,9 @@ use bevy::prelude::*;
 
 use core_sim::{
     allocation_load, apply_starting_loadout, build_test_app, carry_capacity, order_load,
-    recapture_snapshot_in_place, run_turn, split_band_from_parent, split_default_outfit,
-    BandEquipment, BandId, CarryConfig, CarryLoad, KitAllocation, LoadoutRejection, LoadoutSupply,
-    MaterialAllocation, PopulationCohort, ResidentBand, Scalar, SettleConfig, SnapshotHistory,
-    StartingLoadout,
+    recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment, BandId,
+    CarryConfig, CarryLoad, KitAllocation, LoadoutRejection, LoadoutSupply, MaterialAllocation,
+    PopulationCohort, ResidentBand, Scalar, SettleConfig, SnapshotHistory, StartingLoadout,
 };
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
@@ -48,6 +47,14 @@ const BANKED_MATERIAL: &str = "hide";
 /// The working-age head count the fixture parents are set to, chosen so a 12-worker split leaves a
 /// half that can itself split 6 off — the three-band chain the onward-take refusal exists for.
 const CHAIN_WORKERS: f32 = 24.0;
+/// The whole of its workers' worth of gear: the fixture parent's default stock.
+const FULL_GEAR_SHARE: f32 = 1.0;
+/// Half a worker's worth of gear, for a take that must move gear AND food. A full worker's worth
+/// weighs exactly the porter's lift (12) since #1074, so a splinter's proportional gear share
+/// fills its pack to the unit and leaves no room for the food the same take also moves.
+const HALF_GEAR_SHARE: f32 = 0.5;
+/// A larder far past any splinter's pack, so the food fills whatever room the gear leaves.
+const PACKING_LARDER: u32 = 10_000;
 
 /// Both floors wide open, so a fixture's split is refused for loadout reasons or not at all.
 fn permissive_settle() -> SettleConfig {
@@ -104,6 +111,11 @@ fn empty_the_larder(app: &mut App, entity: Entity) {
 }
 
 /// The live shipment/carry tuning a band's load is measured with.
+/// The shipped materials table — the one weight table every load is priced through.
+fn materials_cfg() -> std::sync::Arc<core_sim::MaterialsConfig> {
+    core_sim::MaterialsConfig::builtin()
+}
+
 fn carry_cfg(app: &App) -> CarryConfig {
     app.world
         .resource::<core_sim::ExpeditionConfigHandle>()
@@ -135,7 +147,7 @@ fn food_mass_of(app: &App, entity: Entity) -> Scalar {
 /// from the profile's three default kits alone. A fixture whose subject is a *take* against a
 /// well-stocked parent has to declare that stock again (`equipment.md` → "A FIXTURE DECLARES THE
 /// STOCK").
-fn restock_the_fixture_band(app: &mut App, band: Entity) {
+fn restock_the_fixture_band(app: &mut App, band: Entity, gear_share: f32) {
     let equipment = app
         .world
         .resource::<core_sim::EquipmentConfigHandle>()
@@ -151,7 +163,8 @@ fn restock_the_fixture_band(app: &mut App, band: Entity) {
         .expect("the band has a cohort")
         .working
         .to_f32();
-    let ledger = BandEquipment::start_stocked_owned(&equipment, &recipes, &materials, workers);
+    let ledger =
+        BandEquipment::start_stocked_owned(&equipment, &recipes, &materials, workers * gear_share);
     app.world.entity_mut(band).insert(ledger);
 }
 
@@ -216,6 +229,17 @@ fn standing_take(app: &App, band: BandId) -> BTreeMap<String, u32> {
 /// A world where the windows have shut and `parent` has been split off the home band with `asked`
 /// workers — the turn-two shape, in which every pick MOVES.
 fn a_settled_split(asked: u32, parent_workers: f32) -> (App, Entity, BandId, Entity, BandId) {
+    a_settled_split_with_gear(asked, parent_workers, FULL_GEAR_SHARE, None)
+}
+
+/// [`a_settled_split`] with the parent stocked `gear_share` of its workers' worth of gear and,
+/// when `larder` is set, that much dry food (a larder big enough to pack the splinter to its carry).
+fn a_settled_split_with_gear(
+    asked: u32,
+    parent_workers: f32,
+    gear_share: f32,
+    larder: Option<u32>,
+) -> (App, Entity, BandId, Entity, BandId) {
     let mut app = world_on_the_build_turn();
     // A turn advance shuts every window, so the split below opens a TAKE rather than a grant.
     run_turn(&mut app);
@@ -225,7 +249,14 @@ fn a_settled_split(asked: u32, parent_workers: f32) -> (App, Entity, BandId, Ent
     // (`starting-loadout.md` → "A default is applied, never suggested"), which is the profile's
     // three kits and no more — far short of the stock these take fixtures revise against. The
     // shipped `for_a_stocked_fixture` roster is what they were written for, so it is re-declared.
-    restock_the_fixture_band(&mut app, parent);
+    restock_the_fixture_band(&mut app, parent, gear_share);
+    if let Some(larder) = larder {
+        app.world
+            .get_mut::<PopulationCohort>(parent)
+            .expect("the band keeps a cohort")
+            .stores
+            .reset_food("dry", Scalar::from_u32(larder));
+    }
     assert!(
         count_of(&app, parent, SPEARS) > 0,
         "**LIVENESS**: the fixture band must own gear, or every take below moves nothing"
@@ -480,10 +511,11 @@ fn a_revision_that_would_strand_an_onward_take_is_refused() {
 /// carry before the split: no load unit is minted twice or lost. The parent's larder is fixed and
 /// counts against its carry; the splinter's goods load first and its food fills what they leave.
 #[test]
-fn a_turn_one_splits_two_carries_add_up_to_the_parents_before_it() {
+fn a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents_before_it() {
     let mut app = world_on_the_build_turn();
     let (parent, parent_band) = home_band(&mut app);
     set_workers(&mut app, parent, CHAIN_WORKERS);
+    let allowance_before = grant_of(&app, parent_band);
 
     let parent_before = carry_of(&app, parent_band);
     assert!(
@@ -515,22 +547,39 @@ fn a_turn_one_splits_two_carries_add_up_to_the_parents_before_it() {
         "the two carries add up to the parent's before the split - no load unit is minted twice \
          or lost"
     );
-    // Σ(goods allowance + food mass): the parent's goods get its carry less its fixed larder, and the
-    // splinter's goods and food share its whole carry.
-    let parent_larder = food_mass_of(&app, parent);
+    // **The opening ALLOWANCE is linear in workers too**: the parent's recomputed one plus the
+    // allowance the splinter's DEFAULT outfit is fitted to is the parent's before the split (to
+    // the fixed-point rounding of one ratio). The splinter's own cap is its whole carry.
+    let splinter_default_allowance =
+        core_sim::starting_loadout::opening_goods_allowance(child_carry, &carry_cfg(&app));
+    let allowance_after = grant_of(&app, parent_band) + splinter_default_allowance;
+    assert!(
+        allowance_before > Scalar::zero(),
+        "**LIVENESS**: the opening band must hold a real allowance"
+    );
+    assert!(
+        (allowance_after.raw() - allowance_before.raw()).abs() <= 2,
+        "the parent's allowance and the splinter's default allowance add up to the parent's \
+         before the split: {allowance_after} against {allowance_before}"
+    );
     assert_eq!(
-        grant_of(&app, parent_band) + parent_larder + child_carry,
-        parent_before,
-        "goods allowance plus larder on the parent, plus the splinter's carry, is the carry before"
+        grant_of(&app, split.band),
+        child_carry,
+        "a splinter's food yields to goods, so its goods cap is its WHOLE carry"
     );
     assert!(
         allocated(&app, split.band) + child_food <= child_carry,
-        "and the splinter's goods and food together fit its carry"
+        "and the splinter's goods and food fit its carry"
     );
     let child_budget = grant_of(&app, split.band);
 
     // The child MINTS: its picks are capped by its own carry and never by the parent's ledger.
-    let per_kit = order_load(&carry_cfg(&app), &big_game_items(1), 0);
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
     let fits = (child_budget.raw() / per_kit.raw()) as u32;
     assert!(fits > 0, "**LIVENESS**: the grant must buy a kit");
     apply_starting_loadout(
@@ -554,10 +603,91 @@ fn a_turn_one_splits_two_carries_add_up_to_the_parents_before_it() {
     assert_eq!(
         over,
         LoadoutRejection::OverCarry {
-            load: order_load(&carry_cfg(&app), &big_game_items(fits + 1), 0),
+            load: order_load(
+                &carry_cfg(&app),
+                &materials_cfg(),
+                &big_game_items(fits + 1),
+                &BTreeMap::new()
+            ),
             capacity: child_budget,
         }
     );
+}
+
+/// ⛔ **A TURN-ONE SPLINTER IS NOT CAPPED BY THE OPENING ALLOWANCE — ONLY BY ITS WHOLE CARRY.**
+///
+/// Its food yields to goods, so the player may spend past the allowance (its default outfit is
+/// fitted to it) at the cost of food, and is refused only above the carry. **And the card agrees
+/// with the sim**: the published `carryCapacity` is the true carry, so the client's rule
+/// (`carryCapacity` less nothing on a splinter) is exactly what `OverCarry` refuses on. This is the
+/// playtest case: the card let a `+` through and the sim refused "13.1 against 13.0".
+#[test]
+fn a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_carry() {
+    let mut app = world_on_the_build_turn();
+    let (parent, _) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the split is admitted");
+    let child = entity_for_band(&mut app, split.band);
+
+    let carry = carry_of(&app, split.band);
+    let allowance = core_sim::starting_loadout::opening_goods_allowance(carry, &carry_cfg(&app));
+    assert!(
+        allowance > Scalar::zero() && allowance < carry,
+        "**LIVENESS**: the allowance must bind below the carry, or this proves nothing: \
+         {allowance} against {carry}"
+    );
+
+    // The published numbers: the carry is the TRUE carry, and what the client may order is the
+    // whole of it - the sim's own goods cap.
+    let published = published_window(&mut app, split.band);
+    assert_eq!(
+        published.carry_capacity,
+        carry.to_f32(),
+        "a splinter publishes its true carry, no allowance folded in"
+    );
+    assert_eq!(
+        Scalar::from_f32(published.carry_capacity),
+        grant_of(&app, split.band),
+        "the card's goods room equals the sim's goods cap, so a client-accepted order is accepted"
+    );
+
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
+    let past_allowance = (allowance.raw() / per_kit.raw()) as u32 + 1;
+    let at_carry = (carry.raw() / per_kit.raw()) as u32;
+    assert!(
+        per_kit.raw() * i64::from(past_allowance) > allowance.raw() && past_allowance <= at_carry,
+        "**LIVENESS**: a whole-kit order must sit between the allowance and the carry"
+    );
+    let food_before = food_mass_of(&app, child);
+    apply_starting_loadout(
+        &mut app.world,
+        PLAYER,
+        split.band,
+        &kits(&[(BIG_GAME, past_allowance)]),
+        &[],
+    )
+    .expect("a splinter may take more goods than its allowance, at the cost of food");
+    assert_eq!(count_of(&app, child, SPEARS), past_allowance);
+    assert!(
+        food_mass_of(&app, child) <= food_before,
+        "more goods never bring more food"
+    );
+
+    let over = apply_starting_loadout(
+        &mut app.world,
+        PLAYER,
+        split.band,
+        &kits(&[(BIG_GAME, at_carry + 1)]),
+        &[],
+    )
+    .expect_err("above its whole carry it is refused");
+    assert!(matches!(over, LoadoutRejection::OverCarry { capacity, .. } if capacity == carry));
 }
 
 /// `big_game × count`, expanded — a spear and a sled per kit.
@@ -816,6 +946,7 @@ fn a_bench_tool_does_not_walk_out_with_a_splinter() {
         vec![
             "billet".to_string(),
             "bone_awl".to_string(),
+            "carpenters_bench".to_string(),
             "loom".to_string(),
             "tanning_frame".to_string()
         ],
@@ -891,14 +1022,24 @@ fn a_fully_outfitted_parent() -> (App, Entity, BandId) {
             .collect()
     };
     let spent: u32 = pre_fill.iter().map(|row| row.units).sum();
-    let material_load = order_load(&carry_cfg(&app), &BTreeMap::new(), spent);
+    let material_load = core_sim::carry::material_load(
+        pre_fill
+            .iter()
+            .map(|row| (row.material_id.as_str(), Scalar::from_u32(row.units))),
+        &materials_cfg(),
+    );
     assert!(
         spent > 0 && material_load <= budget,
         "fixture: the profile's pre-fill must fit the carry it is drawn against ({material_load} \
          of {budget})"
     );
     // Fill the kit column to the brim too, so the whole carry is spent.
-    let per_kit = order_load(&carry_cfg(&app), &big_game_items(1), 0);
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
     let brim = ((budget - material_load).raw() / per_kit.raw()) as u32;
     apply_starting_loadout(
         &mut app.world,
@@ -925,6 +1066,7 @@ fn allocated(app: &App, band: BandId) -> Scalar {
     allocation_load(
         &equipment,
         &carry_cfg(app),
+        &materials_cfg(),
         &window
             .kits
             .iter()
@@ -963,13 +1105,32 @@ fn material_units_held(app: &App, entity: Entity) -> u32 {
         .sum()
 }
 
+/// Every material this band holds, by id, in whole units.
+fn material_ids_held(app: &App, entity: Entity) -> BTreeMap<String, u32> {
+    let store = &app
+        .world
+        .get::<PopulationCohort>(entity)
+        .expect("the band keeps a cohort")
+        .stores;
+    store
+        .materials()
+        .map(|(id, _)| {
+            (
+                id.to_string(),
+                store.material_total(id).to_f32().round() as u32,
+            )
+        })
+        .collect()
+}
+
 /// **What a band is holding, as a goods load** — its ledger's items and its material units, priced
 /// the way an order is.
 fn goods_held(app: &App, entity: Entity) -> Scalar {
     order_load(
         &carry_cfg(app),
+        &materials_cfg(),
         &ledger_of(app, entity),
-        material_units_held(app, entity),
+        &material_ids_held(app, entity),
     )
 }
 
@@ -1077,7 +1238,12 @@ fn expanded_units(app: &App, kits: &[KitAllocation]) -> u32 {
 fn a_grant_split_leaves_the_parents_meter_non_negative() {
     let (mut app, parent, parent_band) = a_fully_outfitted_parent();
     let spent_before = allocated(&app, parent_band);
-    let per_kit = order_load(&carry_cfg(&app), &big_game_items(1), 0);
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
     assert!(
         spent_before + per_kit > grant_of(&app, parent_band),
         "fixture: the parent must have spent its whole carry, or a negative meter is unreachable"
@@ -1146,8 +1312,12 @@ fn a_grant_split_conserves_the_grant() {
          {parent_budget}"
     );
     assert!(
-        child_held + food_mass_of(&app, child) <= child_budget,
-        "and the splinter's goods and food together fit its carry"
+        child_held <= child_budget,
+        "and the splinter's goods fit its opening allowance"
+    );
+    assert!(
+        child_held + food_mass_of(&app, child) <= carry_of(&app, split.band),
+        "with its food, within its carry"
     );
 
     // ⛔ **AND IT SURVIVES THE PARENT'S NEXT REVISION**, which is where the duplication actually
@@ -1285,6 +1455,7 @@ impl PublishedWindow {
         allocation_load(
             &equipment,
             &carry_cfg(app),
+            &materials_cfg(),
             &self.kits.iter().cloned().collect(),
             &self.materials.iter().cloned().collect(),
         )
@@ -1430,14 +1601,17 @@ fn a_turn_one_splinter_is_created_already_holding_its_own_default() {
         .get();
     let parent_kit_total: u32 = parent_kits.values().sum();
     let share = parent_kit_total * ASKED / CHAIN_WORKERS as u32;
-    let fitted = split_default_outfit(
+    let splinter_carry = carry_of(&app, split.band);
+    let fitted = core_sim::starting_loadout::split_default_outfit_within(
         &parent_kits,
         &parent_materials,
         share,
         Scalar::zero(),
-        carry_of(&app, split.band),
+        splinter_carry,
+        core_sim::starting_loadout::opening_goods_allowance(splinter_carry, &carry_cfg(&app)),
         &equipment,
         &carry_cfg(&app),
+        &materials_cfg(),
     );
     assert_eq!(
         (window.kits.clone(), window.materials.clone()),
@@ -1521,7 +1695,8 @@ fn a_splinter_of_a_fully_committed_parent_is_outfitted_too() {
 /// The rows expanding to exactly the ledger the split moved is what says they are the take.
 #[test]
 fn a_turn_two_splinters_card_is_still_the_take_it_was_handed() {
-    let (mut app, _, parent_band, child, child_band) = a_settled_split(12, CHAIN_WORKERS);
+    let (mut app, _, parent_band, child, child_band) =
+        a_settled_split_with_gear(12, CHAIN_WORKERS, HALF_GEAR_SHARE, None);
     let window = published_window(&mut app, child_band);
 
     assert!(window.open, "{window:?}");
@@ -1595,7 +1770,12 @@ fn a_turn_two_splinter_cannot_take_more_than_it_can_carry() {
     const ASKED: u32 = 4;
     let (mut app, parent, _, child, child_band) = a_settled_split(ASKED, CHAIN_WORKERS);
     let allowance = carry_capacity(ASKED, &carry_cfg(&app));
-    let per_kit = order_load(&carry_cfg(&app), &big_game_items(1), 0);
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
     let over = (allowance.raw() / per_kit.raw()) as u32 + 1;
     let supply = count_of(&app, parent, SPEARS)
         + standing_take(&app, child_band)
@@ -1626,7 +1806,12 @@ fn a_turn_two_splinter_cannot_take_more_than_it_can_carry() {
     assert_eq!(
         reason,
         LoadoutRejection::OverCarry {
-            load: order_load(&carry_cfg(&app), &big_game_items(over), 0),
+            load: order_load(
+                &carry_cfg(&app),
+                &materials_cfg(),
+                &big_game_items(over),
+                &BTreeMap::new()
+            ),
             capacity: allowance,
         }
     );
@@ -1776,8 +1961,9 @@ fn an_untouched_turn_one_splinter_holds_a_kit_and_some_food() {
         "never more than its share"
     );
     assert!(
-        window.load(&app) + food_mass_of(&app, child) <= grant_of(&app, split.band),
-        "and the two together fit the slice"
+        window.load(&app) <= grant_of(&app, split.band)
+            && window.load(&app) + food_mass_of(&app, child) <= carry_of(&app, split.band),
+        "the goods fit the opening allowance and, with the food, the carry"
     );
 }
 
@@ -1811,7 +1997,12 @@ fn a_revision_trades_food_for_goods_in_both_directions() {
     assert_eq!(combined(&app), food_total, "food moved, none was made");
 
     // Raise the goods past what leaves room for the share: food goes back to the parent.
-    let per_kit = order_load(&carry_cfg(&app), &big_game_items(1), 0);
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
     let raise = ((carry - full).raw() / per_kit.raw()) as u32 + 2;
     apply_starting_loadout(
         &mut app.world,
@@ -1821,7 +2012,12 @@ fn a_revision_trades_food_for_goods_in_both_directions() {
         &[],
     )
     .expect("the raise is inside the carry and the parent's stock");
-    let goods = order_load(&carry_cfg(&app), &big_game_items(raise), 0);
+    let goods = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(raise),
+        &BTreeMap::new(),
+    );
     assert!(
         food_mass_of(&app, child) < full,
         "raising the goods handed food back"
@@ -1982,7 +2178,8 @@ const DRIFTED_WORKING: f32 = 3.99;
 #[test]
 fn a_splinter_drifting_below_four_workers_keeps_its_carry_on_the_wire() {
     const ASKED: u32 = 4;
-    let (mut app, _, _, child, child_band) = a_settled_split(ASKED, CHAIN_WORKERS);
+    let (mut app, _, _, child, child_band) =
+        a_settled_split_with_gear(ASKED, CHAIN_WORKERS, HALF_GEAR_SHARE, Some(PACKING_LARDER));
     set_workers(&mut app, child, DRIFTED_WORKING);
     recapture_snapshot_in_place(&mut app.world);
     let snapshot = app
@@ -2002,7 +2199,7 @@ fn a_splinter_drifting_below_four_workers_keeps_its_carry_on_the_wire() {
         .iter()
         .find(|row| row.bandId() == child_band.0)
         .expect("the splinter publishes a row");
-    let per_worker = carry_cfg(&app).per_worker_carry;
+    let per_worker = core_sim::carry::per_worker_carry(&carry_cfg(&app));
     let floored = (ASKED - 1) as f32 * per_worker;
     let capacity = core_sim::carry::band_carry_capacity(
         app.world.get::<PopulationCohort>(child).expect("cohort"),
@@ -2114,9 +2311,15 @@ fn the_opening_bands_window_publishes_a_fixed_larder_inside_its_carry() {
     let larder = food_mass_of(&app, parent).to_f32();
     assert!(larder > 0.0, "**LIVENESS**: the band holds a larder");
     assert_eq!((food_share, food_carried), (larder, larder));
-    assert_eq!(
-        window_carry, band_carry,
-        "the card's carry is the band panel's carry"
+    // A GRANT publishes `goods allowance + food held` (game start is not a carry), so the goods
+    // room a client draws is the allowance and never above the band panel's real carry.
+    assert!(
+        window_carry <= band_carry,
+        "the card never promises more than the band can carry"
+    );
+    assert!(
+        (window_carry - food_carried - grant_of(&app, parent_band).to_f32()).abs() < 1e-3,
+        "the published room is the opening allowance"
     );
     assert!(
         (window_carry - food_carried - grant_of(&app, parent_band).to_f32()).abs() < 1e-3,
@@ -2415,4 +2618,169 @@ fn the_shipped_opening_default_fits_whole_and_an_untouched_split_gets_a_kit_per_
             "and the parent keeps the rest of its kit per hand: {parent_window:?}"
         );
     }
+}
+
+// -------------------------------------------------------------------------------------------
+// A take window publishes the PARENT's own work wants (#1133)
+// -------------------------------------------------------------------------------------------
+
+/// `(kit, count, priority word)` rows off the encoded wire, for a window's own wants and its
+/// parent's: `(workKitWants, parentWorkKitWants)`.
+type WantRows = Vec<(String, u32, fb::SourcePriority)>;
+
+fn published_wants(app: &mut App, band: BandId) -> (WantRows, WantRows) {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let row = envelope
+        .payload_as_snapshot()
+        .expect("the envelope carries a snapshot")
+        .population()
+        .and_then(|section| section.populations())
+        .expect("the population section is published")
+        .iter()
+        .find(|row| row.bandId() == band.0)
+        .unwrap_or_else(|| panic!("band {} publishes a row", band.0));
+    let window = row
+        .loadoutWindow()
+        .unwrap_or_else(|| panic!("band {} publishes a window", band.0));
+    // A macro rather than a closure: the two vectors share a row type the test crate cannot name
+    // without its own `flatbuffers` dependency.
+    macro_rules! read {
+        ($rows:expr) => {
+            $rows
+                .map(|rows| {
+                    rows.iter()
+                        .map(|row| {
+                            (
+                                row.kit().unwrap_or_default().to_string(),
+                                row.count(),
+                                row.priority(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
+    }
+    (
+        read!(window.workKitWants()),
+        read!(window.parentWorkKitWants()),
+    )
+}
+
+/// ⛔ **A TAKE WINDOW CARRIES THE PARENT'S OWN WORK WANTS** - the parent's window is closed after
+/// turn one, so before this its wants were never computed and a client could not draw what the
+/// parent's own work wants beside the kits it keeps after the take. Asserted on the ENCODED frame.
+#[test]
+fn a_take_window_publishes_the_parents_own_work_wants_and_a_grant_window_publishes_none() {
+    // A turn-one GRANT split first: the control, whose parent-wants must be empty.
+    let grant_app = {
+        let mut app = world_on_the_build_turn();
+        let (parent, _) = home_band(&mut app);
+        set_workers(&mut app, parent, CHAIN_WORKERS);
+        let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+            .expect("the split is admitted");
+        (app, split.band)
+    };
+    let (mut grant_app, grant_child) = grant_app;
+    let (_, grant_parent_wants) = published_wants(&mut grant_app, grant_child);
+    assert!(
+        grant_parent_wants.is_empty(),
+        "a grant window has no parent, so no parent wants: {grant_parent_wants:?}"
+    );
+
+    // The take: turn two, the parent's own window long closed, with staffed work that wants kit.
+    let mut app = world_on_the_build_turn();
+    run_turn(&mut app);
+    let (parent, parent_band) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    restock_the_fixture_band(&mut app, parent, FULL_GEAR_SHARE);
+    assert!(
+        !app.world.resource::<StartingLoadout>().is_open(parent_band),
+        "fixture: the parent's own window is closed after the first turn"
+    );
+    let camp = {
+        let cohort = app.world.get::<PopulationCohort>(parent).expect("cohort");
+        app.world
+            .get::<core_sim::Tile>(cohort.current_tile)
+            .expect("the band's tile")
+            .position
+    };
+    let mut patches: Vec<UVec2> = app
+        .world
+        .resource::<core_sim::ForageRegistry>()
+        .patches
+        .keys()
+        .copied()
+        .collect();
+    patches.sort_by_key(|pos| {
+        (
+            pos.x.abs_diff(camp.x) + pos.y.abs_diff(camp.y),
+            pos.x,
+            pos.y,
+        )
+    });
+    for pos in patches.iter().take(3) {
+        let mut registry = app.world.resource_mut::<core_sim::ForageRegistry>();
+        let patch = registry.patch_mut(*pos).expect("a seeded patch");
+        patch.biomass = patch.carrying_capacity;
+    }
+    {
+        let available = CHAIN_WORKERS as u32;
+        let mut allocation = app
+            .world
+            .get_mut::<core_sim::LaborAllocation>(parent)
+            .expect("the band's allocation");
+        allocation.set_assignment(
+            core_sim::LaborTarget::Forage {
+                tile: patches[0],
+                floor: core_sim::MSY_BIOMASS_FRACTION,
+                species: None,
+                take_species: core_sim::TakeSelection::EVERYTHING,
+            },
+            available,
+            available,
+            None,
+        );
+    }
+    core_sim::yield_seed::restaff_and_reseed(&mut app.world, parent);
+
+    let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the split is admitted");
+    let (own, parent_wants) = published_wants(&mut app, split.band);
+    let expected: Vec<(String, u32)> = app
+        .world
+        .resource::<core_sim::staffing::WorkKitWants>()
+        .of(parent_band)
+        .iter()
+        .map(|want| (want.kit.clone(), want.count))
+        .collect();
+    assert!(
+        !parent_wants.is_empty(),
+        "**LIVENESS**: the parent's staffed forage row wants a kit, and the take window must say so \
+         (own wants: {own:?})"
+    );
+    assert_eq!(
+        parent_wants
+            .iter()
+            .map(|(kit, count, _)| (kit.clone(), *count))
+            .collect::<Vec<_>>(),
+        expected,
+        "the child's published parent wants are the parent's own wants"
+    );
+    assert_eq!(
+        app.world
+            .resource::<StartingLoadout>()
+            .window(split.band)
+            .and_then(|window| window.supply.parent()),
+        Some(parent_band),
+        "fixture: the child's window is a take on the parent"
+    );
 }

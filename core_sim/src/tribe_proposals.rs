@@ -398,6 +398,7 @@ fn candidates(world: &mut World, id: TribeId) -> Vec<Candidate> {
 /// refusing gate, a materials stall) is never short.
 fn builds_are_full(world: &World, tribe: &Tribe, members: &[Member]) -> bool {
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
+    let levied = crate::tribe_levy::tribe_levied_builds(tribe, &ladder);
     for (index, work) in tribe.works.iter().enumerate() {
         if work.target_rung.is_none() {
             continue;
@@ -416,10 +417,17 @@ fn builds_are_full(world: &World, tribe: &Tribe, members: &[Member]) -> bool {
             let Some(member) = members.iter().find(|m| m.band == carrier.band) else {
                 continue;
             };
-            let Some(crew) = world
-                .get::<LaborAllocation>(member.entity)
-                .and_then(|allocation| allocation.build_crew(&source))
-            else {
+            let Some(allocation) = world.get::<LaborAllocation>(member.entity) else {
+                continue;
+            };
+            // Only the work's own build counts: a member's climb above the target is the band's.
+            let own_build = match &source {
+                BuildSource::Tile { .. } => {
+                    crate::tribe_levy::tile_build_is_levied(&levied.tile_works, allocation, &source)
+                }
+                _ => true,
+            };
+            let Some(crew) = allocation.build_crew(&source).filter(|_| own_build) else {
                 continue;
             };
             total += crew.total();

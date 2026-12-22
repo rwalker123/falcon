@@ -242,26 +242,29 @@ fn create_populations<'a>(
                 };
                 let parent_item_supply = supply_row(&window.parent_item_supply);
                 let parent_material_supply = supply_row(&window.parent_material_supply);
-                let work_kit_wants: Vec<_> = window
-                    .work_kit_wants
-                    .iter()
-                    .map(|want| {
-                        let kit = builder.shared_string(&want.kit);
-                        fb::WorkKitWant::create(
-                            builder,
-                            &fb::WorkKitWantArgs {
-                                kit: Some(kit),
-                                count: want.count,
-                                priority: match want.priority {
-                                    SourcePriorityState::Normal => fb::SourcePriority::Normal,
-                                    SourcePriorityState::High => fb::SourcePriority::High,
-                                    SourcePriorityState::Low => fb::SourcePriority::Low,
+                let mut encode_wants = |wants: &[WorkKitWantState]| {
+                    let rows: Vec<_> = wants
+                        .iter()
+                        .map(|want| {
+                            let kit = builder.shared_string(&want.kit);
+                            fb::WorkKitWant::create(
+                                builder,
+                                &fb::WorkKitWantArgs {
+                                    kit: Some(kit),
+                                    count: want.count,
+                                    priority: match want.priority {
+                                        SourcePriorityState::Normal => fb::SourcePriority::Normal,
+                                        SourcePriorityState::High => fb::SourcePriority::High,
+                                        SourcePriorityState::Low => fb::SourcePriority::Low,
+                                    },
                                 },
-                            },
-                        )
-                    })
-                    .collect();
-                let work_kit_wants = builder.create_vector(&work_kit_wants);
+                            )
+                        })
+                        .collect();
+                    builder.create_vector(&rows)
+                };
+                let work_kit_wants = encode_wants(&window.work_kit_wants);
+                let parent_work_kit_wants = encode_wants(&window.parent_work_kit_wants);
                 fb::BandLoadoutWindowState::create(
                     builder,
                     &fb::BandLoadoutWindowStateArgs {
@@ -276,6 +279,7 @@ fn create_populations<'a>(
                         foodCarried: window.food_carried,
                         foodFixed: window.food_fixed,
                         workKitWants: Some(work_kit_wants),
+                        parentWorkKitWants: Some(parent_work_kit_wants),
                     },
                 )
             });
@@ -957,6 +961,14 @@ fn create_populations<'a>(
             );
             let material_store =
                 crate::codec::subsistence::create_material_payoffs(builder, &cohort.material_store);
+            let material_store_panels_build = crate::codec::subsistence::create_material_payoffs(
+                builder,
+                &cohort.material_store_panels_build,
+            );
+            let material_store_panels_upkeep = crate::codec::subsistence::create_material_payoffs(
+                builder,
+                &cohort.material_store_panels_upkeep,
+            );
             let accessible_stockpile_fb = cohort.accessible_stockpile.as_ref().map(|stockpile| {
                 let entries = if stockpile.entries.is_empty() {
                     None
@@ -1093,9 +1105,6 @@ fn create_populations<'a>(
                     // One person's shipment pack — appended last. Always written: it is a global
                     // lever, so every cohort carries the same positive number.
                     carryPerWorker: cohort.carry_per_worker,
-                    // The other half of a shipment's mass — appended last, always written, and
-                    // legitimately `0` (weightless materials) unlike the pack lever above it.
-                    carryMaterialWeight: cohort.expedition_trade_material_carry_weight,
                     // The transfer pair a client renders — appended last, always written. Per-turn
                     // state, so unlike the accumulating pair above it survives the sim's
                     // after-every-command recapture; on a turn frame the two read the same number.
@@ -1313,6 +1322,8 @@ fn create_populations<'a>(
                     militiaCanAnswer: cohort.militia_can_answer,
                     packsInSight: cohort.packs_in_sight,
                     packClosing: cohort.pack_closing,
+                    materialStorePanelsBuild: Some(material_store_panels_build),
+                    materialStorePanelsUpkeep: Some(material_store_panels_upkeep),
                 },
             )
         })
@@ -1812,23 +1823,28 @@ fn decode_loadout_window(
         food_share: window.foodShare(),
         food_carried: window.foodCarried(),
         food_fixed: window.foodFixed(),
-        work_kit_wants: window
-            .workKitWants()
-            .map(|wants| {
-                wants
-                    .iter()
-                    .map(|want| {
-                        Ok(WorkKitWantState {
-                            kit: text(want.kit()),
-                            count: want.count(),
-                            priority: to_state_source_priority(want.priority())?,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, DecodeError>>()
-            })
-            .transpose()?
-            .unwrap_or_default(),
+        work_kit_wants: decode_work_kit_wants(window.workKitWants())?,
+        parent_work_kit_wants: decode_work_kit_wants(window.parentWorkKitWants())?,
     })
+}
+
+fn decode_work_kit_wants(
+    rows: Option<flatbuffers::Vector<'_, ForwardsUOffset<fb::WorkKitWant<'_>>>>,
+) -> Result<Vec<WorkKitWantState>, DecodeError> {
+    rows.map(|wants| {
+        wants
+            .iter()
+            .map(|want| {
+                Ok(WorkKitWantState {
+                    kit: text(want.kit()),
+                    count: want.count(),
+                    priority: to_state_source_priority(want.priority())?,
+                })
+            })
+            .collect::<Result<Vec<_>, DecodeError>>()
+    })
+    .transpose()
+    .map(Option::unwrap_or_default)
 }
 
 fn decode_drawn_inputs(
@@ -2050,6 +2066,8 @@ fn decode_population(
         militia_can_answer: cohort.militiaCanAnswer(),
         packs_in_sight: cohort.packsInSight(),
         pack_closing: cohort.packClosing(),
+        material_store_panels_build: decode_material_payoffs(cohort.materialStorePanelsBuild()),
+        material_store_panels_upkeep: decode_material_payoffs(cohort.materialStorePanelsUpkeep()),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),
@@ -2155,7 +2173,6 @@ fn decode_population(
         transfer_received: cohort.transferReceived(),
         transfer_sent: cohort.transferSent(),
         carry_per_worker: cohort.carryPerWorker(),
-        expedition_trade_material_carry_weight: cohort.carryMaterialWeight(),
         transfer_received_turn: cohort.transferReceivedTurn(),
         transfer_sent_turn: cohort.transferSentTurn(),
         upkeep_fund_mode: text(cohort.upkeepFundMode()),

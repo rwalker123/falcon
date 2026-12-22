@@ -126,6 +126,10 @@ pub struct Unit {
     pub march: Option<UnitMarch>,
     /// The last battle this unit fought in (its own group's ledger), for the OOB readout.
     pub last_battle: Option<LastBattle>,
+    /// The tick the unit's current (or latest) trip away began: stamped when `march` is set, the
+    /// earliest non-home state (assembling or mustering included), and kept once it is home. `0` =
+    /// never left. A battle was fought on this trip when `last_battle.turn >= left_home_turn`.
+    pub left_home_turn: u64,
     /// **Where it stands** when that is not its home band: the band whose camp it defends. `None` =
     /// at home. Only a unit that holds soldiers carries one. While a walk is under way this is
     /// where the unit stood before it set out.
@@ -491,6 +495,31 @@ impl OrderOfBattle {
             actuals.insert(unit.id, unit.sent);
         }
         actuals
+    }
+
+    /// **The band's wounded dealt to its home Squads** in unit-id order, each up to its soldiers
+    /// (`actuals`). The one deal the snapshot's readings and the launch's "fit" check share.
+    ///
+    /// The row's heads beyond the home Squads' summed wants (`row_soldiers` less `want_at`) are the
+    /// wounded of Squads that are away, left home when only their fit soldiers went; they are not
+    /// dealt to the Squads still at home.
+    pub fn deal_wounded(
+        &self,
+        band: BandId,
+        band_wounded: u32,
+        row_soldiers: u32,
+        actuals: &BTreeMap<UnitId, u32>,
+    ) -> Vec<(UnitId, u32)> {
+        let away_wounded = row_soldiers.saturating_sub(self.want_at(band));
+        let mut left = band_wounded.saturating_sub(away_wounded);
+        self.home_squads(band)
+            .into_iter()
+            .map(|squad| {
+                let given = actuals.get(&squad).copied().unwrap_or(0).min(left);
+                left -= given;
+                (squad, given)
+            })
+            .collect()
     }
 
     /// **A unit's soldiers, aggregated**: a Squad's actual heads, a war party's party, and the sum

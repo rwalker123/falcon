@@ -7,8 +7,8 @@ class_name BattlePanel
 ## TOP TO BOTTOM: the title row; the FIELD BOX (each side's name and mix, the standing count with this round's losses flashing
 ## beside it, one split bar -- standing, wounded, dead -- and the dead and wounded in words; ROUND in the middle; the verdict
 ## fading in as an overlay ON the box at the end); the round's log line; the TRANSPORT (restart, play/pause, skip, a timeline
-## marked by round, 1x 2x 4x Max); a reserved morale slot; and, only while the fight is unsettled, one row per group holding a
-## position with its order buttons.
+## marked by round, 1x 2x 4x Max); a reserved morale slot; and, only while the fight is unsettled, one row per army / militia / pack group that started with someone, with its
+## order buttons. A unit group has no row: one `OobLink` opens the order of battle, where its orders are.
 ##
 ## **THE COUNTS ARE `HudCampStoryVocab`'s, ONE SET.** The replay is a pure function of TIME (`HudCampStoryVocab.replay_at`): at
 ## every round boundary and at the end each side's dead and wounded are the prior tally plus the rounds' deltas
@@ -30,6 +30,10 @@ signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
 ## The empty militia row's link: open this camp's band, where the militia is set.
 signal militia_setting_requested(band_id: int)
+## The OobLink was pressed: open the order of battle on the viewer's first unit in this fight, where unit orders live.
+signal order_of_battle_requested(unit_id: int)
+## One of the four victory orders was pressed for the viewer's unit awaiting it at this camp.
+signal victory_requested(unit_id: int, order: String)
 
 const PAYLOAD_BATTLE := "battle"
 ## The viewer's side of the battle, resolved by the controller: the camp's name, whether the camp is the
@@ -41,11 +45,12 @@ const PAYLOAD_MY_UNITS := "my_units"
 ## line and the empty militia row's link.
 const PAYLOAD_MILITIA := "militia"
 const PAYLOAD_CAMP_ID := "camp_id"
-## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`), the tally before
-## this turn's first round (a battle begun in an earlier turn) and the camp's morale `{before, after}` when it moved.
+## The unit the `OobLink` opens the order of battle on (`NO_UNIT` for none, which draws no link): resolved by the controller.
+const PAYLOAD_OOB_UNIT := "oob_unit"
+## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`) and the camp's
+## morale `{before, after}` when it moved.
 const PAYLOAD_REPLAY := "replay"
 const PAYLOAD_REPLAY_KEY := "replay_key"
-const PAYLOAD_PRIOR := "prior"
 ## An ONLOOKER's battle (neither side the viewer's): the panel has no controls, and each side is named by its people.
 ## `PAYLOAD_CAMP_MINE` then says whether the battle is at a camp (the camp's side is the "you" slot of the one count) and
 ## `PAYLOAD_MY_UNITS` holds the unit ids of that slot's side.
@@ -53,6 +58,10 @@ const PAYLOAD_ONLOOKER := "onlooker"
 const PAYLOAD_PEOPLE_CAMP := "people_camp"
 const PAYLOAD_PEOPLE_ATTACKER := "people_attacker"
 const PAYLOAD_MORALE := "morale"
+## The viewer's OWN `army.occupations` row at this battle's camp (`{}` when none) and the current turn: while the row is
+## there the panel carries the four victory orders under the verdict, with the default and its countdown.
+const PAYLOAD_VICTORY := "victory"
+const PAYLOAD_TURN := "turn"
 const MORALE_BEFORE_KEY := "before"
 const MORALE_AFTER_KEY := "after"
 
@@ -76,9 +85,12 @@ var _field := false
 var _camp_name := ""
 var _militia := 0
 var _camp_id := 0
+var _oob_unit := HudArmyVocab.NO_UNIT
 var _frames: Array = []
-## The tally before this turn's first round (a battle begun in an earlier turn), zero otherwise.
+## The tally before the first round: always zero, since the sim's round log covers the whole battle.
 var _before: Dictionary = {}
+## The middle column's caption, retitled by `_apply_time` once the fight spans more than one turn.
+var _round_caption: Label = null
 var _anim_key := ""
 ## The replay's clock: seconds into it, whether it is running, and how opaque the verdict overlay has faded in.
 var _t := 0.0
@@ -147,6 +159,21 @@ func replay_frame_index() -> int:
 func replay_frames() -> Array:
 	return _frames
 
+## Where the LATEST turn's first round begins on the clock (seconds): a new turn plays only its own rounds, and a restart
+## goes back here. The whole timeline still spans `0..replay_total()`.
+func latest_turn_start() -> float:
+	if _frames.is_empty():
+		return 0.0
+	var latest := int((_frames[_frames.size() - 1] as Dictionary)["turn"])
+	for index in range(_frames.size()):
+		if int((_frames[index] as Dictionary)["turn"]) == latest:
+			return float(index) * HudCampStoryVocab.REPLAY_ROUND_SECONDS
+	return 0.0
+
+## Whether the fight spans more than one turn (the middle column and the timeline then name turns).
+func is_multi_turn() -> bool:
+	return not _frames.is_empty() and int((_frames[_frames.size() - 1] as Dictionary)["turn"]) > 1
+
 func render(payload: Dictionary) -> void:
 	_payload = payload
 	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
@@ -154,6 +181,7 @@ func render(payload: Dictionary) -> void:
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
 	_militia = int(payload.get(PAYLOAD_MILITIA, 0))
 	_camp_id = int(payload.get(PAYLOAD_CAMP_ID, 0))
+	_oob_unit = int(payload.get(PAYLOAD_OOB_UNIT, HudArmyVocab.NO_UNIT))
 	_battle = battle
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
@@ -168,8 +196,8 @@ func render(payload: Dictionary) -> void:
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
 	var live := outcome == HudBattleVocab.OUTCOME_ONGOING
-	_frames = HudCampStoryVocab.replay_frames(battle, _camp_mine, _my_units, payload.get(PAYLOAD_PRIOR, {}))
-	_before = payload.get(PAYLOAD_PRIOR, {})
+	_frames = HudCampStoryVocab.replay_frames(battle, _camp_mine, _my_units)
+	_before = HudCampStoryVocab.zero_losses()
 	_settle_replay_state(String(payload.get(PAYLOAD_REPLAY_KEY, "")), bool(payload.get(PAYLOAD_REPLAY, false)))
 	var body := fresh_body()
 	_speed_buttons.clear()
@@ -177,21 +205,29 @@ func render(payload: Dictionary) -> void:
 	body.add_child(_build_log_line())
 	body.add_child(_build_transport())
 	body.add_child(_build_morale_slot(payload.get(PAYLOAD_MORALE, {})))
+	var occupation: Dictionary = payload.get(PAYLOAD_VICTORY, {})
+	if not live and not occupation.is_empty():
+		body.add_child(_build_victory_block(occupation, int(payload.get(PAYLOAD_TURN, 0))))
 	if live:
 		var rows := VBoxContainer.new()
 		rows.name = "BattleRows"
 		rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
 		for group_variant in groups:
 			var group: Dictionary = group_variant
+			if not _draws_row(group):
+				continue
 			var block := VBoxContainer.new()
 			block.name = "Group_" + HudBattleVocab.group_key(group)
 			block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
 			block.add_child(_build_row(group, live))
 			block.add_child(_build_detail_row(group, live))
 			rows.add_child(block)
-		if _camp_mine and not _onlooker and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
+		if _camp_mine and not _onlooker and not _field and not _has_drawn_group(groups, HudBattleVocab.GROUP_MILITIA):
 			rows.add_child(_build_stayed_home_row())
 		body.add_child(rows)
+	# The link is NOT a live row: it is in the panel from the first frame, settled or not, so the size never changes.
+	if _oob_unit != HudArmyVocab.NO_UNIT and not _onlooker:
+		body.add_child(_build_oob_link(_oob_unit))
 	_verdict_alpha = 1.0 if is_replay_done() else 0.0
 	_overlay.modulate.a = _verdict_alpha
 	_apply_time()
@@ -209,7 +245,7 @@ func _settle_replay_state(key: String, replay: bool) -> void:
 		return
 	_anim_key = key
 	var plays := replay and _frames.size() > 0
-	_t = 0.0 if plays else _total
+	_t = latest_turn_start() if plays else _total
 	_playing = plays
 
 ## Jump to the end and the verdict (a click on the field, the skip button).
@@ -222,9 +258,9 @@ func skip_replay() -> void:
 	if _overlay != null:
 		_overlay.modulate.a = _verdict_alpha
 
-## Back to the first moment, playing (the restart button, and play pressed on a finished replay).
+## Back to the start of the latest turn, playing (the restart button, and play pressed on a finished replay).
 func restart_replay() -> void:
-	_t = 0.0
+	_t = latest_turn_start()
 	_playing = true
 	_verdict_alpha = 0.0
 	if _overlay != null:
@@ -268,8 +304,10 @@ func _apply_time() -> void:
 	var frame: Dictionary = _frames[index]
 	var done := bool(at["done"])
 	var landed := float(at["landed"]) >= 1.0
-	_round_number.text = str(int(frame["round"]))
-	_round_of.text = HudCampStoryVocab.FIELD_ROUND_OF_FORMAT % int((_frames[_frames.size() - 1] as Dictionary)["round"])
+	_round_number.text = str(int(frame["turn_round"]))
+	_round_of.text = HudCampStoryVocab.FIELD_ROUND_OF_FORMAT % int(frame["turn_rounds"])
+	_round_caption.text = HudCampStoryVocab.FIELD_TURN_ROUND_CAPTION_FORMAT % int(frame["turn"]) if is_multi_turn() \
+		else HudCampStoryVocab.FIELD_ROUND_CAPTION
 	for side in [SIDE_YOU, SIDE_THEM]:
 		_apply_side(side, at[side], int(frame[side + "_start"]), landed and bool(frame[side + "_broke"]), done)
 	if done:
@@ -463,6 +501,7 @@ func _build_middle() -> Control:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	var caption := _label(HudCampStoryVocab.FIELD_ROUND_CAPTION, HudCampStoryVocab.FIELD_ROUND_CAPTION_FONT_SIZE,
 		HudStyle.INK_FAINT, "RoundCaption")
+	_round_caption = caption
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_round_number = _label("", HudCampStoryVocab.FIELD_ROUND_NUMBER_FONT_SIZE, HudStyle.WARN, "RoundNumber")
 	_round_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -510,6 +549,34 @@ func _build_verdict_overlay(battle: Dictionary) -> Control:
 	overlay.modulate.a = 0.0
 	return overlay
 
+## **THE VICTORY CHOICE**: Raid / Raze / Conquer / Withdraw for the unit that took this camp (the same orders, labels and
+## tooltips the unit card carried), and the line saying what happens when none is given and how long that takes.
+func _build_victory_block(occupation: Dictionary, turn: int) -> Control:
+	var block := VBoxContainer.new()
+	block.name = HudCampStoryVocab.VICTORY_BLOCK_NAME
+	block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
+	var unit_id := int(occupation.get(HudCampStoryVocab.OCCUPATION_UNIT_KEY, HudArmyVocab.NO_UNIT))
+	var row := HBoxContainer.new()
+	row.name = HudCampStoryVocab.VICTORY_ORDERS_NAME
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	for order in HudArmyVocab.VICTORY_ORDERS:
+		var chosen: String = order
+		var button := Button.new()
+		button.name = HudCampStoryVocab.VICTORY_BUTTON_PREFIX + chosen
+		button.text = String(HudArmyVocab.VICTORY_LABELS[chosen])
+		button.tooltip_text = String(HudArmyVocab.VICTORY_TOOLTIPS[chosen])
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		HudStyle.apply_button(button, "ghost" if chosen == HudArmyVocab.VICTORY_WITHDRAW else "primary")
+		button.pressed.connect(func() -> void: victory_requested.emit(unit_id, chosen))
+		row.add_child(button)
+	block.add_child(row)
+	var default_line := _label(HudCampStoryVocab.VICTORY_DEFAULT_FORMAT % HudCampStoryVocab.decides_text(
+		int(occupation.get(HudCampStoryVocab.OCCUPATION_DECIDE_BY_KEY, turn)), turn),
+		HudCampStoryVocab.FIELD_VERDICT_SUB_FONT_SIZE, HudStyle.INK_FAINT, HudCampStoryVocab.VICTORY_DEFAULT_NAME)
+	block.add_child(default_line)
+	return block
+
 # ---- the log line, the transport and the morale slot -------------------------------------------
 
 func _build_log_line() -> Control:
@@ -552,7 +619,9 @@ func _build_transport() -> Control:
 	timeline.add_child(_slider)
 	_marks = RoundMarks.new()
 	_marks.name = "RoundMarks"
-	_marks.rounds = _frames.map(func(frame: Dictionary) -> int: return int(frame["round"]))
+	_marks.rounds = _frames.map(func(frame: Dictionary) -> Dictionary:
+		return {"turn": int(frame["turn"]), "turn_round": int(frame["turn_round"])})
+	_marks.multi_turn = is_multi_turn()
 	_marks.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.TRANSPORT_MARKS_HEIGHT)
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timeline.add_child(_marks)
@@ -644,9 +713,32 @@ func _side_format(yours: bool) -> String:
 func _controls(group: Dictionary) -> bool:
 	return not _onlooker and _mine(group)
 
-func _has_group(groups: Array, kind: String) -> bool:
+## Whether a group draws a live row. A unit group never does (its orders are in the order of battle), and neither does a
+## group that started with nobody (#972: show only what the band has).
+func _draws_row(group: Dictionary) -> bool:
+	if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_UNIT:
+		return false
+	return float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0
+
+## The one link to the order of battle, where a unit's orders are given and its troops inspected after the fight.
+func _build_oob_link(unit_id: int) -> Control:
+	var link := Button.new()
+	link.name = HudBattleVocab.OOB_LINK_NAME
+	link.text = HudBattleVocab.OOB_LINK_TEXT
+	link.tooltip_text = HudBattleVocab.OOB_LINK_TOOLTIP
+	link.focus_mode = Control.FOCUS_NONE
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	HudStyle.apply_link_button(link, HudStyle.WARN)
+	link.pressed.connect(func() -> void: order_of_battle_requested.emit(unit_id))
+	return link
+
+## True when a group of this kind gets a row. A militia group the sim sends with nobody in it draws none, so it must
+## not hide the stayed-home row that stands in for it.
+func _has_drawn_group(groups: Array, kind: String) -> bool:
 	for group in groups:
-		if String((group as Dictionary).get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind:
+		var entry: Dictionary = group
+		if String(entry.get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind and _draws_row(entry):
 			return true
 	return false
 
@@ -1082,26 +1174,88 @@ class TransportGlyph extends Control:
 			out.append(origin + (point as Vector2) * edge)
 		return out
 
-## The timeline's marks: a tick at the start of every round, labelled "R1 R2 ..." (a bounded few when there are many rounds),
-## the round the clock is in lit.
+## The timeline's marks over the WHOLE fight: a tick (in the top band, above the labels) at the start of every round and, once the fight spans more than one turn,
+## a stronger divider at every turn boundary after the first (all always drawn). Labels are placed GREEDILY by priority --
+## the lit mark (always labelled, nudged in from the right edge if need be), then each turn's first mark "T<turn> · R1" left
+## to right, then the stride-thinned round labels "R1 R2 ..." -- and a label is skipped when its extent (measured text width
+## plus `TRANSPORT_MARK_LABEL_GAP`) would overlap one already placed or run past the control's edge, so a long fight of one
+## round a turn never piles its turn labels up.
 class RoundMarks extends Control:
+	## One `{turn, turn_round}` per frame.
 	var rounds: Array = []
+	var multi_turn := false
 	var current := 0
+	## What the last draw did, for the harness: the placed labels and the indices of the dividers drawn.
+	var placed_labels: Array = []
+	var drawn_dividers: Array = []
+	## Where the tick band ends and the label band begins (y), as last drawn.
+	var tick_bottom := 0.0
+	var label_top := 0.0
+
+	## The labels to draw, `[{index, x, width, text, lit, turn}]`, for marks over `width` pixels. Pure: a function of the marks
+	## and the font, so the harness can place labels without a render.
+	static func place_labels(marks: Array, multi_turn_fight: bool, lit_index: int, width: float, font: Font, font_size: int) -> Array:
+		var count := marks.size()
+		var stride := maxi(ceili(float(count) / float(HudCampStoryVocab.TRANSPORT_MAX_LABELLED_MARKS)), 1)
+		var span := width / float(maxi(count, 1))
+		var candidates: Array = []
+		for index in range(count):
+			var mark: Dictionary = marks[index]
+			var turn_start := multi_turn_fight and int(mark["turn_round"]) == 1
+			var lit := index == lit_index
+			if index % stride != 0 and not lit and not turn_start:
+				continue
+			var text := HudCampStoryVocab.TURN_MARK_FORMAT % [int(mark["turn"]), int(mark["turn_round"])] if turn_start \
+				else HudCampStoryVocab.ROUND_MARK_FORMAT % int(mark["turn_round"])
+			var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var priority := 0 if lit else (1 if turn_start else 2)
+			candidates.append({"index": index, "x": span * float(index) + HudCampStoryVocab.TRANSPORT_MARK_PAD,
+				"width": text_width, "text": text, "lit": lit, "turn": turn_start, "priority": priority})
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["priority"]) != int(b["priority"]):
+				return int(a["priority"]) < int(b["priority"])
+			return int(a["index"]) < int(b["index"]))
+		var placed: Array = []
+		for candidate in candidates:
+			var label: Dictionary = candidate
+			var left := float(label["x"])
+			if bool(label["lit"]):
+				left = clampf(left, 0.0, maxf(width - float(label["width"]), 0.0))
+				label["x"] = left
+			var right := left + float(label["width"]) + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
+			var fits := bool(label["lit"]) or left + float(label["width"]) <= width
+			for other_variant in placed:
+				var other: Dictionary = other_variant
+				var other_right := float(other["x"]) + float(other["width"]) + HudCampStoryVocab.TRANSPORT_MARK_LABEL_GAP
+				if left < other_right and float(other["x"]) < right:
+					fits = false
+					break
+			if fits:
+				placed.append(label)
+		return placed
 
 	func _draw() -> void:
 		var count := rounds.size()
+		placed_labels = []
+		drawn_dividers = []
 		if count == 0:
 			return
 		var font := get_theme_default_font()
 		var font_size := HudCampStoryVocab.TRANSPORT_MARKS_FONT_SIZE
-		var stride := maxi(ceili(float(count) / float(HudCampStoryVocab.TRANSPORT_MAX_LABELLED_MARKS)), 1)
 		var span := size.x / float(count)
+		tick_bottom = HudCampStoryVocab.TRANSPORT_MARK_TICK_HEIGHT
+		label_top = size.y - 1.0 - font.get_ascent(font_size)
 		for index in range(count):
+			var mark: Dictionary = rounds[index]
+			var turn_start := multi_turn and int(mark["turn_round"]) == 1
 			var x := span * float(index)
-			draw_line(Vector2(x, 0.0), Vector2(x, size.y), HudStyle.LINE, 1.0)
-			if index % stride != 0 and index != current:
-				continue
-			var lit := index == current
-			draw_string(font, Vector2(x + HudCampStoryVocab.TRANSPORT_MARK_PAD, size.y - 1.0),
-				HudCampStoryVocab.ROUND_MARK_FORMAT % int(rounds[index]), HORIZONTAL_ALIGNMENT_LEFT, span - HudCampStoryVocab.TRANSPORT_MARK_PAD,
-				font_size, HudStyle.WARN if lit else HudStyle.INK_FAINT)
+			if turn_start and index > 0:
+				draw_line(Vector2(x, 0.0), Vector2(x, tick_bottom), HudStyle.INK_DIM, HudCampStoryVocab.TRANSPORT_TURN_DIVIDER_WIDTH)
+				drawn_dividers.append(index)
+			else:
+				draw_line(Vector2(x, 0.0), Vector2(x, tick_bottom), HudStyle.LINE, 1.0)
+		placed_labels = place_labels(rounds, multi_turn, current, size.x, font, font_size)
+		for label_variant in placed_labels:
+			var label: Dictionary = label_variant
+			draw_string(font, Vector2(float(label["x"]), size.y - 1.0), String(label["text"]), HORIZONTAL_ALIGNMENT_LEFT,
+				-1.0, font_size, HudStyle.WARN if bool(label["lit"]) else HudStyle.INK_FAINT)

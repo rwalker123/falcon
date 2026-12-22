@@ -553,7 +553,7 @@ const FOOD_CHART_COMPACT_HEIGHT := 42.0
 const PEOPLE_AWAY_FORMAT := " · %d away"
 ## The People head's cohesion clause: how many a band can hold together as one, amber when it holds more.
 const PEOPLE_HOLDS_FORMAT := "· holds %d"
-const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band.\nSacred ground underfoot lets more stay.\nPast that, people drift off to another band."
+const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band.\nSacred site underfoot lets more stay.\nPast that, people drift off to another band."
 
 ## **HANDS WALKING HOME FROM A STOOD-DOWN FAR PARTY** (#706). A far posting that ends hands nothing
 ## over at once: every porter finishes its walk and the hands at the source carry the load home. They
@@ -2947,6 +2947,18 @@ const WORK_SECTION_GROUNDWORK := &"groundwork"
 ## The two sections a chief adds (#860): the by-products no order asks for, and the player-crewed rows
 ## of an ordered kind.
 const WORK_SECTION_BY_PRODUCTS := &"by_products"
+
+## **A PEN'S WANTS ARE IN STANDARD PANELS, SO ITS STOCK MUST BE TOO.** A hurdle of stoutness s covers
+## s/0.6 panels mending and span s/0.6 building, so a build pile and an upkeep bill are weighed against
+## these per-band `{material_id, amount}` lists, not raw `material_store`. A row exists only for a
+## material the sim counts in panels (hurdles today); any other falls back to `material_store`.
+## `DetailFormat.band_material_stock` is the ONE lookup.
+## **BOTH COUNTS WHERE A FIGURE IS IN PANELS**: the raw count the materials list shows, then what it is
+## worth in panels - `10 hurdles (worth 15)` - and only when the two read differently.
+const MATERIAL_HELD_WORTH_FORMAT := "%s %s (worth %s)"
+const MATERIAL_STORE_WORTH_FORMAT := "%s (worth %s)"
+const BAND_STORE_PANELS_BUILD_KEY := "material_store_panels_build"
+const BAND_STORE_PANELS_UPKEEP_KEY := "material_store_panels_upkeep"
 const WORK_SECTION_YOURS := &"yours"
 
 ## ⛔ **`Groundwork` NAMES THE WORKINGS SECTION, AND `quarrywork` NEVER REACHES A PLAYER.** `Quarry` is

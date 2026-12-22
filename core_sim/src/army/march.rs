@@ -128,6 +128,31 @@ fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
         .unwrap_or(0)
 }
 
+/// A home Squad's soldiers fit to fight: its share of the band's staffed levy row, less its share
+/// of the band's wounded warriors (`OrderOfBattle::deal_wounded`, as the snapshot deals them).
+fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> u32 {
+    let soldiers = band_soldiers(world);
+    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&soldiers);
+    let heads = actuals.get(&unit).copied().unwrap_or(0);
+    let Some(band) = band else {
+        return heads;
+    };
+    let wounded = band_entity(world, band)
+        .and_then(|entity| world.get::<PopulationCohort>(entity))
+        .map_or(0, |cohort| {
+            crate::wounds::whole_people(cohort.wounds.wounded_warriors())
+        });
+    let row = soldiers.get(&band).copied().unwrap_or(0);
+    let dealt = world
+        .resource::<OrderOfBattle>()
+        .deal_wounded(band, wounded, row, &actuals);
+    let hurt = dealt
+        .iter()
+        .find(|(squad, _)| *squad == unit)
+        .map_or(0, |(_, hurt)| *hurt);
+    heads.saturating_sub(hurt)
+}
+
 /// **The muster hex an order names**, refused when it is off the map.
 fn muster_hex(
     world: &World,
@@ -477,7 +502,17 @@ fn retarget(
         ));
     }
     let assembling = matches!(phase, Some(MarchPhase::Assembling { .. }));
-    if let Some(party) = find_party(world, found.id) {
+    let party_entity = find_party(world, found.id);
+    if party_entity
+        .and_then(|party| world.get::<PopulationCohort>(party))
+        .is_some_and(|cohort| cohort.fight_pool() == 0)
+    {
+        return Err(refused(
+            kind(),
+            format!("{verb}: every soldier in that unit is wounded."),
+        ));
+    }
+    if let Some(party) = party_entity {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             if let ExpeditionMission::Attack {
                 target: party_target,
@@ -530,6 +565,23 @@ fn retarget(
     ))
 }
 
+/// **Where a unit sets out from**, the one answer the launch and its food sizing share. A walking
+/// unit stands where `StationPlan::walk_position` puts it now (the hex its row publishes); a
+/// stationed unit stands at its station band's camp, not its home's. `None` for a unit at home
+/// (the home band's own tile). The party still belongs to its home band: it walks home to fold back.
+fn set_out_tile(world: &mut World, unit: &super::Unit) -> Option<Entity> {
+    if let Some(walk) = unit.station_walk {
+        let at = super::StationPlan::of_world(world).walk_position(&walk)?;
+        return world
+            .resource::<crate::resources::TileRegistry>()
+            .index(at.x, at.y);
+    }
+    unit.station
+        .and_then(|station| self::band_entity(world, station))
+        .and_then(|entity| world.get::<PopulationCohort>(entity))
+        .map(|station| station.current_tile)
+}
+
 /// **A unit is ready to leave**: at home, a Squad with soldiers now and a live band. Returns the
 /// band's entity and the soldiers it would send. Nothing is changed.
 pub(crate) fn check_launchable(
@@ -543,12 +595,6 @@ pub(crate) fn check_launchable(
             format!("{verb}: that unit is already away."),
         ));
     }
-    if found.station_walk.is_some() {
-        return Err(refused(
-            kind(),
-            format!("{verb}: that unit is walking to its station."),
-        ));
-    }
     let heads = squad_soldiers(world, found.id);
     if heads == 0 {
         return Err(refused(
@@ -556,12 +602,21 @@ pub(crate) fn check_launchable(
             format!("{verb}: that unit holds no soldiers."),
         ));
     }
+    // Only the fit soldiers leave: the wounded keep their place on the home band's Warrior row and
+    // in its wound ledger, and heal there.
+    let fit = squad_fit_soldiers(world, found.id, found.band);
+    if fit == 0 {
+        return Err(refused(
+            kind(),
+            format!("{verb}: every soldier in that unit is wounded."),
+        ));
+    }
     let Some(band) = found.band else {
         return Err(refused(kind(), format!("{verb}: that unit holds no band.")));
     };
     let entity = band_entity(world, band)
         .ok_or_else(|| refused(kind(), format!("{verb}: its band is gone.")))?;
-    Ok((entity, heads))
+    Ok((entity, fit))
 }
 
 /// **Take a unit's party out of its band and send it** - the one launch `unit_march`, `unit_attack`
@@ -586,13 +641,18 @@ pub(crate) fn launch_party(
     let expedition_cfg = world.resource::<ExpeditionConfigHandle>().get();
     let pack = pack_of(world, faction);
     let battle = world.resource::<CombatConfigHandle>().get();
-    // **A stationed unit sets out from where it stands**: its station band's camp, not its home's.
-    // The party still belongs to its home band: it walks home to fold back into it.
-    let station_tile = found
-        .station
-        .and_then(|station| self::band_entity(world, station))
-        .and_then(|entity| world.get::<PopulationCohort>(entity))
-        .map(|station| station.current_tile);
+    // **A march or attack order replaces a station walk**: the walk is cancelled (the unit keeps
+    // the station it set out from) and the party sets out from where the walk had got to.
+    let station_tile = set_out_tile(world, found);
+    if found.station_walk.is_some() {
+        if let Some(unit) = world
+            .resource_mut::<OrderOfBattle>()
+            .units
+            .get_mut(&found.id)
+        {
+            unit.station_walk = None;
+        }
+    }
     let (band_pos, cohort_template) = {
         let mut cohort = world
             .get::<PopulationCohort>(band_entity)
@@ -764,6 +824,7 @@ pub(crate) fn launch_party(
         .get_mut(&found.id)
     {
         unit.sent = heads;
+        unit.left_home_turn = tick;
         unit.march = Some(UnitMarch {
             target,
             target_name: target_name.clone(),

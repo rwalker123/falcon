@@ -319,6 +319,9 @@ pub struct LaborConfigs<'w> {
     pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     pub equipment: Res<'w, EquipmentConfigHandle>,
+    /// **The carry levers** — read for the one porter lift a work party's pack is struck from
+    /// ([`crate::carry::per_worker_carry`], travois included per band).
+    pub expedition: Res<'w, crate::expedition_config::ExpeditionConfigHandle>,
     /// The materials table — needed to turn a source's stated reading into the batch's merge key
     /// (`docs/plan_crafting_and_materials.md` §1). The *rows* come from the source's own config; only
     /// the banding lives here, because deriving a band needs the material's axis list.
@@ -5305,6 +5308,73 @@ impl BuildMaterialDraw {
     }
 }
 
+/// **SPEND `panels` OF `id` FROM THE STORE** — a plain-count material takes that many units in key
+/// order (what it always did); a counted one takes standard panels worst-first on its axis
+/// ([`LocalStore::take_material_cover`]), so a poor pile is spent before a good one.
+fn spend_counted(
+    stores: &mut LocalStore,
+    ladder: &LadderConfig,
+    id: &str,
+    axis: Option<&str>,
+    panels: f32,
+) {
+    let amount = crate::scalar::scalar_from_f32(panels);
+    match axis {
+        None => {
+            stores.take_material_batches(id, amount);
+        }
+        Some(axis) => {
+            let counting = &ladder.material_counting;
+            stores.take_material_cover(
+                id,
+                axis,
+                amount,
+                counting.standard_reading,
+                counting.floor_reading,
+            );
+        }
+    }
+}
+
+/// **HOW FAR A SIMULATED DRAW MAY FALL SHORT OF A CLAIM AND STILL COUNT AS SERVING IT** — the
+/// fixed-point rounding of converting panels to units and back, far below anything a player owes.
+const MATERIAL_SETTLE_TOLERANCE: f32 = 0.0001;
+
+/// **STANDARD PANELS ONE HELD UNIT OF `id` COVERS ON AVERAGE** when counted by `axis` — the store's
+/// whole cover over its whole count. `None` (a plain count) and an empty store are exactly `1.0`,
+/// and so is a store whose units all read the standard (cover and count are the same fixed-point
+/// number, so the ratio is exact).
+fn counted_average(
+    stores: &LocalStore,
+    ladder: &LadderConfig,
+    id: &str,
+    axis: Option<&str>,
+) -> f32 {
+    let Some(axis) = axis else {
+        return FULLY_SERVED;
+    };
+    let total = stores.material_total(id);
+    if total <= crate::scalar::scalar_zero() {
+        return FULLY_SERVED;
+    }
+    let counting = &ladder.material_counting;
+    stores
+        .material_cover(id, axis, counting.standard_reading, counting.floor_reading)
+        .to_f32()
+        / total.to_f32()
+}
+
+/// **A SETTLED CLAIM, BACK IN STANDARD PANELS** — a claim served in full is paid exactly what it
+/// asked (so converting out and back never leaves a fully served pen a rounding short), otherwise
+/// the units settled times what each covers.
+fn panels_of(settled_units: f32, claimed_units: f32, claimed_panels: f32, average: f32) -> f32 {
+    if settled_units >= claimed_units {
+        claimed_panels
+    } else {
+        settled_units * average
+    }
+}
+
 /// **THE MATERIAL SETTLEMENT, STRUCK ONCE FOR THE WHOLE BAND** — the material twin of
 /// [`settle_pen_hay`], served by [`settle_scarce_store`] for the same reason: within one priority
 /// tier a short store splits **in proportion to demand**, so no source's place in `assignments`
@@ -5373,6 +5443,13 @@ fn settle_material_upkeep(
     // is the identity a build declaring nothing keeps.
     let mut coverages = vec![FULLY_SERVED; builds.len()];
     for id in &ids {
+        // **A COUNTED MATERIAL IS CLAIMED IN STANDARD PANELS AND SETTLED IN UNITS.** The store holds
+        // units, and upkeep (stoutness) and build (span) count the same pile on different axes, so
+        // each claim is converted by the store's average cover on its own axis, struck against the
+        // units held, and converted back. A plain-count material averages exactly one, which leaves
+        // every number below untouched.
+        let upkeep_avg = counted_average(stores, ladder, id, ladder.upkeep_count_axis_of(id));
+        let build_avg = counted_average(stores, ladder, id, ladder.build_count_axis_of(id));
         // The claim vector: every source's upkeep in assignment order, then the build's, so the
         // settled vector splits back on the same index.
         let mut claims: Vec<(SourcePriority, f32)> = assignments
@@ -5385,7 +5462,8 @@ fn settle_material_upkeep(
                         .demanded
                         .get(id.as_str())
                         .copied()
-                        .unwrap_or(NOTHING_DEMANDED),
+                        .unwrap_or(NOTHING_DEMANDED)
+                        / upkeep_avg,
                 )
             })
             .collect();
@@ -5399,19 +5477,93 @@ fn settle_material_upkeep(
             })
             .collect();
         for ((_, priority), wanted) in builds.iter().zip(&wanted_by_build) {
-            claims.push((*priority, *wanted));
+            claims.push((*priority, *wanted / build_avg));
         }
         let settled =
             settle_scarce_material_store(&claims, stores.material_total(id.as_str()).to_f32());
+        // The panels each claim is paid, in claim order.
+        let mut paid: Vec<f32> = claims
+            .iter()
+            .enumerate()
+            .map(|(at, (_, claimed_units))| {
+                let panels = if at < assignments.len() {
+                    upkeep[at]
+                        .demanded
+                        .get(id.as_str())
+                        .copied()
+                        .unwrap_or(NOTHING_DEMANDED)
+                } else {
+                    wanted_by_build[at - assignments.len()]
+                };
+                let average = if at < assignments.len() {
+                    upkeep_avg
+                } else {
+                    build_avg
+                };
+                panels_of(settled[at], *claimed_units, panels, average)
+            })
+            .collect();
+        // **SETTLE AND DRAW ARE ONE COMPUTATION.** A pile of mixed quality is spent worst-first, so the
+        // average cover above only SPLITS the store; what each claim is finally paid is what a draw
+        // in the turn's own order (every build first, then each source's keeping in assignment order)
+        // actually takes off a copy of the store. A plain pile skips this and keeps the split as is.
+        let counting = &ladder.material_counting;
+        let upkeep_axis = ladder.upkeep_count_axis_of(id);
+        let build_axis = ladder.build_count_axis_of(id);
+        let counted = |axis: Option<&str>| {
+            axis.is_some_and(|axis| {
+                stores.material_cover(id, axis, counting.standard_reading, counting.floor_reading)
+                    != stores.material_total(id)
+            })
+        };
+        if counted(upkeep_axis) || counted(build_axis) {
+            let mut scratch = stores.clone();
+            let order = (assignments.len()..claims.len()).chain(0..assignments.len());
+            for at in order {
+                let (axis, requested) = if at < assignments.len() {
+                    (upkeep_axis, paid[at])
+                } else {
+                    (build_axis, paid[at])
+                };
+                if requested <= NOTHING_DEMANDED {
+                    continue;
+                }
+                let drawn = match axis {
+                    Some(axis) => scratch
+                        .take_material_cover(
+                            id,
+                            axis,
+                            crate::scalar::scalar_from_f32(requested),
+                            counting.standard_reading,
+                            counting.floor_reading,
+                        )
+                        .iter()
+                        .map(|draw| {
+                            draw.cover(axis, counting.standard_reading, counting.floor_reading)
+                        })
+                        .fold(crate::scalar::scalar_zero(), |sum, cover| sum + cover)
+                        .to_f32(),
+                    None => scratch
+                        .take_material_batches(id, crate::scalar::scalar_from_f32(requested))
+                        .iter()
+                        .fold(crate::scalar::scalar_zero(), |sum, draw| sum + draw.amount)
+                        .to_f32(),
+                };
+                // A claim the draw served in full is paid exactly what it asked.
+                if drawn < requested - MATERIAL_SETTLE_TOLERANCE {
+                    paid[at] = drawn;
+                }
+            }
+        }
         for (index, share) in upkeep.iter_mut().enumerate() {
-            if settled[index] > NOTHING_DEMANDED {
-                share.settled.insert(id.clone(), settled[index]);
+            if paid[index] > NOTHING_DEMANDED {
+                share.settled.insert(id.clone(), paid[index]);
             }
         }
         for (position, wanted) in wanted_by_build.iter().enumerate() {
             if *wanted > NOTHING_DEMANDED {
-                let paid = settled[assignments.len() + position];
-                coverages[position] = coverages[position].min(paid / wanted);
+                coverages[position] =
+                    coverages[position].min(paid[assignments.len() + position] / wanted);
             }
         }
     }
@@ -5455,6 +5607,7 @@ fn settle_material_upkeep(
 /// bleeding a store for ever.
 fn apply_material_keeping(
     stores: &mut LocalStore,
+    ladder: &LadderConfig,
     share: &MaterialUpkeepShare,
     demanded: &mut BTreeMap<String, f32>,
     supplied: &mut BTreeMap<String, f32>,
@@ -5469,7 +5622,7 @@ fn apply_material_keeping(
         if *paid <= NOTHING_DEMANDED {
             continue;
         }
-        stores.take_material_batches(id, crate::scalar::scalar_from_f32(*paid));
+        spend_counted(stores, ladder, id, ladder.upkeep_count_axis_of(id), *paid);
         *supplied.entry(id.clone()).or_insert(NOTHING_DEMANDED) += *paid;
     }
 }
@@ -6099,7 +6252,6 @@ pub fn advance_labor_allocation(
     // item's own tier now, and `EquipmentConfig::{hunt,forage}_per_worker_biomass_capacity` is what
     // steps a band up to it. **One kit, one job** (§4.8): the sled answers for the hunt, baskets for
     // the gather, and neither can be read for the other.
-    let baseline_haul_rate = labor.hunt.per_worker_biomass_capacity;
     let baseline_gather_rate = labor.forage.per_worker_biomass_capacity;
     // **The EQUIPPED reference gather rate** — what a *kitted* crew carries, off the item table's
     // **RETIRED: `equipped_gather_reference`** — the equipped tier a rung-3 Field's collection cap
@@ -6299,6 +6451,19 @@ pub fn advance_labor_allocation(
             .cloned()
             .unwrap_or_else(|| BandEquipment::start_stocked_for(&equipment_cfg, available as f32));
         let faction = cohort.faction;
+        // **The carry as this band's people have it** — travois lifts the porter, so a far party's
+        // pack is struck from the same lift a split, a move and a shipment are
+        // ([`crate::carry::CarryConfig::for_faction`]).
+        let band_carry = configs
+            .expedition
+            .get()
+            .carry
+            .for_faction(crate::intensification::knows(
+                &discovery,
+                faction,
+                crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
+                knowledge_dials.completion_threshold,
+            ));
         // **Does this band's people know `drives`?** (#799) Resolved once per band per turn, like the
         // kit tiers above, so every party this band fields this turn reaches at one rate.
         let drives_known = crate::intensification::knows(
@@ -6580,6 +6745,7 @@ pub fn advance_labor_allocation(
                 ladder: &ladder,
                 materials: &materials_cfg,
                 combat: &combat_config,
+                carry: &band_carry,
                 person: person_profile,
                 drives_known,
                 start: fauna::ProjectionStart::AfterRegrowth,
@@ -6629,6 +6795,7 @@ pub fn advance_labor_allocation(
                     camp: camp.as_ref(),
                     walk_to: &walk_to,
                     hands: available,
+                    carry: &band_carry,
                     fence_tiles: supply_cfg.local_range(
                         crate::messengers::knows_messengers(&discovery, faction, &ladder.knowledge),
                         configs.tribes.as_deref().is_some_and(|tribes| {
@@ -6955,6 +7122,7 @@ pub fn advance_labor_allocation(
                         ladder: &ladder,
                         materials: &materials_cfg,
                         combat: &combat_config,
+                        carry: &band_carry,
                         person: person_profile,
                         drives_known,
                         start: fauna::ProjectionStart::AfterRegrowth,
@@ -7399,9 +7567,13 @@ pub fn advance_labor_allocation(
             for (id, wanted) in &draw.wanted {
                 let drawn = wanted * draw.coverage;
                 if drawn > NOTHING_DEMANDED {
-                    cohort
-                        .stores
-                        .take_material_batches(id, crate::scalar::scalar_from_f32(drawn));
+                    spend_counted(
+                        &mut cohort.stores,
+                        &ladder,
+                        id,
+                        ladder.build_count_axis_of(id),
+                        drawn,
+                    );
                 }
             }
         }
@@ -7476,6 +7648,7 @@ pub fn advance_labor_allocation(
                     ladder: &ladder,
                     materials: &materials_cfg,
                     combat: &combat_config,
+                    carry: &band_carry,
                     person: person_profile,
                     drives_known,
                     start: fauna::ProjectionStart::AfterRegrowth,
@@ -7729,7 +7902,7 @@ pub fn advance_labor_allocation(
             // has condition in it — **averaged over the crews**, because a party short of sleds
             // drags home what its people are actually dragging.
             let hunt_per_worker_biomass = crew_coverage.weighted_rate(|kit| {
-                equipment_cfg.hunt_per_worker_biomass_capacity(baseline_haul_rate, kit, &band_kit)
+                equipment_cfg.hunt_per_worker_biomass_capacity(&band_carry, kit, &band_kit)
             });
             // **And its GATHER tier** — the forage web's carry, which before §4.8's "one kit, one
             // job" correction had no kit at all. It is the undipped, pre-seasonal per-gatherer
@@ -7797,12 +7970,13 @@ pub fn advance_labor_allocation(
                         &row_claims.claims,
                     ),
                     &labor,
+                    &band_carry,
                 )
             });
-            let caravan_haul_carry = caravan_pricing.as_ref().map(|pricing| pricing.haul_carry);
-            let caravan_forage_carry = caravan_pricing.as_ref().map(|pricing| pricing.forage_carry);
-            // The gather PACK is the container's hold, not the picking rate.
+            let caravan_haul_carry = caravan_pricing.as_ref().map(|pricing| pricing.haul_rate);
+            let caravan_pack = caravan_pricing.as_ref().map(|pricing| pricing.pack);
             let caravan_forage_hold = caravan_pricing.as_ref().map(|pricing| pricing.forage_hold);
+            let caravan_forage_carry = caravan_pricing.as_ref().map(|pricing| pricing.forage_carry);
             let caravan_party_for = |body_mass: f32| {
                 caravan_pricing.as_ref().map(|pricing| {
                     pricing.hunters(
@@ -8229,6 +8403,7 @@ pub fn advance_labor_allocation(
                     // *worst* of the two shortfall fractions rather than a summed one.
                     apply_material_keeping(
                         &mut cohort.stores,
+                        &ladder,
                         &material_settlement.upkeep[idx],
                         &mut patch.upkeep_materials_demanded,
                         &mut patch.upkeep_materials_supplied,
@@ -9066,6 +9241,7 @@ pub fn advance_labor_allocation(
                     // `apply_material_keeping` is first-write-wins for the same reason.
                     apply_material_keeping(
                         &mut cohort.stores,
+                        &ladder,
                         &material_settlement.upkeep[idx],
                         &mut herd.upkeep_materials_demanded,
                         &mut herd.upkeep_materials_supplied,
@@ -9237,7 +9413,7 @@ pub fn advance_labor_allocation(
                                 range_sigmas: combat_config.forecast_range_sigmas,
                             },
                             *floor,
-                            baseline_haul_rate,
+                            &band_carry,
                             drives_known,
                             available,
                             dealt_kitted_heads(assignment),
@@ -9402,8 +9578,8 @@ pub fn advance_labor_allocation(
                         // **And through this row's work party, if it has one** — see the Forage
                         // arm. A pen stands where its herd does, so a far pen is a posting like any
                         // other and its milk walks home the same way its meat does.
-                        let pen_pack = caravan_haul_carry.map_or(NOTHING_DEMANDED, |carry| {
-                            crate::work_party::hunt_pack_biomass(herd, &fauna, carry)
+                        let pen_pack = caravan_pack.map_or(NOTHING_DEMANDED, |pack| {
+                            crate::work_party::hunt_pack_biomass(herd, &fauna, pack)
                         });
                         // Meat and milk alike land in the herd's own keeping class (#706).
                         let herd_class = fauna
@@ -9446,9 +9622,10 @@ pub fn advance_labor_allocation(
                         let (_, materials_landed) =
                             land_delivered_goods(&mut cohort.stores, &delivery.packs);
                         let provisions = delivery.total;
-                        if let (Some(posting), Some(carry), Some(hunters)) = (
+                        if let (Some(posting), Some(carry), Some(pack), Some(hunters)) = (
                             postings.get_mut(&idx),
                             caravan_haul_carry,
+                            caravan_pack,
                             caravan_party_for(herd.body_mass),
                         ) {
                             // The herd's keeping, planned at the staffed crew off the herd as it
@@ -9466,6 +9643,7 @@ pub fn advance_labor_allocation(
                                 herd,
                                 &fauna,
                                 carry,
+                                pack,
                                 &hunters,
                                 mult_f,
                                 *floor,
@@ -9927,7 +10105,7 @@ pub fn advance_labor_allocation(
                             range_sigmas: combat_config.forecast_range_sigmas,
                         },
                         *floor,
-                        baseline_haul_rate,
+                        &band_carry,
                         drives_known,
                         available,
                         dealt_kitted_heads(assignment),
@@ -10331,8 +10509,8 @@ pub fn advance_labor_allocation(
                     // the one seam a far posting's food is charged at, so a local row is untouched
                     // (`crate::work_party`). **The take flows HOME, always**: to the band that owns
                     // this row, never to whichever band the party is beside.
-                    let hunt_pack = caravan_haul_carry.map_or(NOTHING_DEMANDED, |carry| {
-                        crate::work_party::hunt_pack_biomass(herd, &fauna, carry)
+                    let hunt_pack = caravan_pack.map_or(NOTHING_DEMANDED, |pack| {
+                        crate::work_party::hunt_pack_biomass(herd, &fauna, pack)
                     });
                     // The kill lands in the quarry's own keeping class (#706).
                     let herd_class = fauna
@@ -10375,9 +10553,10 @@ pub fn advance_labor_allocation(
                     let (_, materials_landed) =
                         land_delivered_goods(&mut cohort.stores, &delivery.packs);
                     let provisions = delivery.total;
-                    if let (Some(posting), Some(carry), Some(hunters)) = (
+                    if let (Some(posting), Some(carry), Some(pack), Some(hunters)) = (
                         postings.get_mut(&idx),
                         caravan_haul_carry,
+                        caravan_pack,
                         caravan_party_for(herd.body_mass),
                     ) {
                         // The herd's keeping, planned at the staffed crew off the herd as it
@@ -10395,6 +10574,7 @@ pub fn advance_labor_allocation(
                             herd,
                             &fauna,
                             carry,
+                            pack,
                             &hunters,
                             mult_f,
                             *floor,
@@ -10929,12 +11109,14 @@ pub fn advance_labor_allocation(
                     // ([`crate::extraction::DepositCarry`]). A hunt's kill is bounded by what its
                     // hunters can haul; a cut is bounded the same way.
                     let deposit_carry =
-                        crate::extraction::DepositCarry::of(&labor, &materials_cfg, material);
+                        crate::extraction::DepositCarry::of(&band_carry, &materials_cfg, material);
                     let lift = crate::extraction::CrewLift {
                         tools: deposit_gear.take,
-                        carry: deposit_carry.map_or(crate::extraction::NO_CARRY_CAP, |carry| {
-                            carry.crew_carry(hunt_per_worker_biomass, take_hands)
-                        }),
+                        carry: deposit_carry
+                            .as_ref()
+                            .map_or(crate::extraction::NO_CARRY_CAP, |carry| {
+                                carry.crew_carry(hunt_per_worker_biomass, take_hands)
+                            }),
                     };
                     let take_payoff =
                         crate::extraction::deposit_payoff(working.standing(), &ladder);
@@ -10965,7 +11147,9 @@ pub fn advance_labor_allocation(
                     // Charged after the take, the accrue-after-take order every carry charge
                     // follows; a kit carrying no sled wears nothing on it.
                     if outcome.taken > crate::extraction::DEPOSIT_EMPTY {
-                        if let (Some(kit), Some(carry)) = (band_equipment.as_mut(), deposit_carry) {
+                        if let (Some(kit), Some(carry)) =
+                            (band_equipment.as_mut(), deposit_carry.as_ref())
+                        {
                             kit.wear_kit(
                                 &equipment_cfg,
                                 &crew_kit,
@@ -10980,10 +11164,16 @@ pub fn advance_labor_allocation(
                     // Cargo and bulk are both the material's own units, and one pack is the hunt's
                     // haul carry over the material's weight (`crate::work_party::material_pack`) —
                     // one carry, whatever is on the porter's back. **The take flows HOME, always.**
-                    let pack = caravan_haul_carry
+                    let pack = caravan_pack
                         .zip(materials_cfg.material(material))
-                        .map_or(NOTHING_DEMANDED, |(carry, def)| {
-                            crate::work_party::material_pack(carry, def.weight)
+                        .map_or(NOTHING_DEMANDED, |(pack, def)| {
+                            crate::work_party::material_pack(pack, def.weight)
+                        });
+                    // The cutters' own carry cap is the TAKE rate over the same weight.
+                    let take_per_worker = caravan_haul_carry
+                        .zip(materials_cfg.material(material))
+                        .map_or(NOTHING_DEMANDED, |(rate, def)| {
+                            crate::work_party::material_pack(rate, def.weight)
                         });
                     //
                     // ⛔ **A LOCAL WORKING NEVER ENTERS THE SEAM**: `deliver_take_home` speaks the
@@ -11030,6 +11220,7 @@ pub fn advance_labor_allocation(
                             &extraction_cfg,
                             &ladder,
                             pack,
+                            take_per_worker,
                             pricing.deposit_gear_per_worker(
                                 &equipment_cfg,
                                 &band_kit,
@@ -11692,6 +11883,7 @@ pub fn advance_labor_allocation(
                 &recipes_cfg,
                 &materials_cfg,
                 &equipment_cfg,
+                &ladder,
                 band_equipment.as_deref().unwrap_or(&no_kit_at_all),
             ));
         announce_material_shortfall(
@@ -11701,6 +11893,7 @@ pub fn advance_labor_allocation(
             band_id,
             &mut allocation,
             &cohort.stores,
+            &ladder,
             &band_material_income,
         );
         if !kept_herds.is_empty() {
@@ -12247,6 +12440,7 @@ pub fn advance_labor_allocation(
                     ladder: &ladder,
                     materials: &materials_cfg,
                     combat: &combat_config,
+                    carry: &band_carry,
                     person: person_profile,
                     // Between turns, exactly as the snapshot's readout is struck.
                     drives_known,
@@ -12343,7 +12537,7 @@ pub fn advance_labor_allocation(
                             hunt_injury_damage_per_animal: hunt_injury_damage,
                             range_sigmas: combat_config.forecast_range_sigmas,
                             floor: *floor,
-                            baseline_haul_rate,
+                            carry: &band_carry,
                             drives_known,
                             camp_kill: is_local(&row.target),
                             max_workers: allocation.musterable_pool(
@@ -13567,6 +13761,7 @@ fn announce_kit_life(
 /// [`LaborAllocation::material_shortfall_warned`] so a standing famine does not repeat every turn. It
 /// is deliberately **not** checkpointed: a rollback may re-announce once, which is the same
 /// concession `Herd::pen_starving` makes and is cheaper than a second persisted flag.
+#[allow(clippy::too_many_arguments)] // the log, the band's identity, its allocation, store, ladder and inflow
 fn announce_material_shortfall(
     event_log: &mut CommandEventLog,
     tick: u64,
@@ -13574,6 +13769,7 @@ fn announce_material_shortfall(
     band: Option<BandId>,
     allocation: &mut LaborAllocation,
     stores: &LocalStore,
+    ladder: &LadderConfig,
     // **THE WHOLE PER-TURN INFLOW** — [`LaborAllocation::material_income`], which is the same figure
     // `PopulationCohortState::material_upkeep_income` publishes. ⛔ Never
     // [`LaborAllocation::last_material_income`] on its own: that is the *credited take*, and a bench
@@ -13592,7 +13788,7 @@ fn announce_material_shortfall(
         if gap <= NOTHING_DEMANDED {
             continue;
         }
-        if stores.material_total(id).to_f32() > gap * SHELF_TURNS_WORTH_WARNING {
+        if ladder.on_hand_for_want(stores, id, false) > gap * SHELF_TURNS_WORTH_WARNING {
             continue;
         }
         short.push((id.clone(), gap));
@@ -13614,7 +13810,7 @@ fn announce_material_shortfall(
             Some(band_detail_token(
                 format!(
                     "status=outrunning material={id} short={gap:.2} held={:.2} action=craft",
-                    stores.material_total(id).to_f32()
+                    ladder.on_hand_for_want(stores, id, false)
                 ),
                 band,
             )),
@@ -15185,16 +15381,12 @@ mod labor_yield_tests {
     //! is no longer the overdraw question — `SourceYield::overdraws` answers it from the policy's own
     //! escapement floor. See `SourceYield`.
     use crate::ladder_ids::shipped;
-    /// **The shipped EQUIPPED haul rate** — what a kitted band drags, off the sled's own tier.
-    /// `labor_config`'s `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since
-    /// quality tiers landed, so a fixture that wants "an ordinary band" asks the item table.
+    /// **The shipped EQUIPPED haul rate** — what a kitted band drags, off the sled's own carrier
+    /// row. A fixture that wants "an ordinary band" asks the carrier table.
     fn equipped_haul_rate() -> f32 {
-        crate::equipment_config::EquipmentConfig::builtin().equipped_reference(
-            crate::equipment_config::EquipmentStat::HuntCarry,
-            crate::labor_config::LaborConfig::builtin()
-                .hunt
-                .per_worker_biomass_capacity,
-        )
+        crate::expedition_config::ExpeditionConfig::builtin()
+            .carry
+            .equipped_reference_lift(&crate::equipment_config::EquipmentConfig::builtin())
     }
 
     /// The gather twin of [`equipped_haul_rate`] — the baskets' own tier.
@@ -15468,6 +15660,7 @@ mod labor_yield_tests {
             crate::equipment_config::EquipmentConfigHandle::for_a_stocked_fixture(),
         );
         world.insert_resource(crate::materials_config::MaterialsConfigHandle::default());
+        world.insert_resource(crate::expedition_config::ExpeditionConfigHandle::default());
         world.insert_resource(crate::recipes_config::RecipesConfigHandle::default());
         world.insert_resource(crate::extraction_config::ExtractionConfigHandle::default());
         // **An empty deposit registry is the shipped turn-1 state** — a working is opened the first
@@ -15647,7 +15840,7 @@ mod labor_yield_tests {
                     .outputs
                     .iter()
                     .find(|output| output.material_id() == Some(PEN_MATERIAL))
-                    .map(|output| output.characteristics.clone())
+                    .map(|output| output.fixed_characteristics())
             })
             .expect("the shipped book makes the pen's material");
         let band_key = materials
@@ -17799,7 +17992,7 @@ mod labor_yield_tests {
                 // **One hunter, and the hands its pen's keeping takes first** (§2.2).
                 workers: SHORT_HANDED_HUNTERS + pen_keepers,
                 // **The keeper is NAMED onto a sledded kit deliberately.** A pen is collected on
-                // `EquipmentStat::HuntCarry` — carry is a fact about the people and their gear and
+                // the carrier lift (`carry::worker_lift`) — carry is a fact about the people and their gear and
                 // never about the ground (issue #543) — and `herd_forecast` above is quoted at
                 // `equipped_haul_rate()`, so naming a kit that carries a sled is what makes the
                 // forecast and the payout the same number. Leaving it `None` would still resolve
@@ -19831,7 +20024,7 @@ mod labor_yield_tests {
                     .outputs
                     .iter()
                     .find(|output| output.material_id() == Some(PEN_MATERIAL))
-                    .map(|output| output.characteristics.clone())
+                    .map(|output| output.fixed_characteristics())
             })
             .expect("the shipped book makes the pen's material");
         let key = materials
@@ -21581,7 +21774,7 @@ fn curve_workers_needed(
     priority: crate::components::SourcePriority,
     combat: CurveCombat,
     floor: f32,
-    baseline_haul_rate: f32,
+    carry: &crate::carry::CarryConfig,
     drives_known: bool,
     pool: u32,
     dealt_kitted: Option<u32>,
@@ -21616,7 +21809,7 @@ fn curve_workers_needed(
             hunt_injury_damage_per_animal: combat.hunt_injury_damage_per_animal,
             range_sigmas: combat.range_sigmas,
             floor,
-            baseline_haul_rate,
+            carry,
             drives_known,
             max_workers: pool.max(CURVE_MIN_WORKERS),
             keeping: None,

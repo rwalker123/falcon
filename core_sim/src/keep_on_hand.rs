@@ -388,6 +388,9 @@ pub struct DigSiteInputs<'a> {
     /// **The hands the band could field** ([`crate::components::available_workers`]): the head count a
     /// source is probed at, so the shelf's kit covers the share of that crew it would in the deal.
     pub hands: u32,
+    /// **The band's pack** - the faction's carry config ([`crate::carry::CarryConfig::for_faction`]), whose
+    /// porter lift is what a far party's pack is struck from.
+    pub carry: &'a crate::carry::CarryConfig,
     /// **The fence on the chief's sites**: the band's local range in hex steps
     /// ([`crate::supply_network_config::SupplyNetworkConfig::local_range`]). A site the chief picks (a
     /// store's dig site, a food row, a build proposal's site) lies within it of camp; a player's row is
@@ -465,8 +468,8 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
     let equipment = sources.equipment;
     let rung = working.rung();
     let rung_key = rung.wire_key();
-    // The best live kit's addition to a cut, and the best haul carry any live kit gives a porter
-    // (the bare carry where none is live): a sled drags the cut home on every rung, whichever kit
+    // The best live kit's addition to a cut, and the best pack lift any live kit gives a porter
+    // (the bare porter's where none is live): a sled drags the cut home on every rung, whichever kit
     // the row ends up carrying.
     let branch_kits = equipment.deposit_kits_for(rung.branch);
     let live_kits: Vec<_> = branch_kits
@@ -482,16 +485,11 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
             equipment.deposit_take_per_worker(kit, inputs.band_kit, rung.branch, Some(&rung_key))
         })
         .fold(NO_DEPOSIT_GEAR, f32::max);
-    let haul_carry = live_kits
+    // The pack is the best carrier lift a live kit makes of a worker, else the porter's.
+    let pack = live_kits
         .iter()
-        .map(|kit| {
-            equipment.hunt_per_worker_biomass_capacity(
-                sources.labor.hunt.per_worker_biomass_capacity,
-                kit,
-                inputs.band_kit,
-            )
-        })
-        .fold(sources.labor.hunt.per_worker_biomass_capacity, f32::max);
+        .map(|kit| equipment.hunt_per_worker_biomass_capacity(inputs.carry, kit, inputs.band_kit))
+        .fold(crate::carry::per_worker_carry(inputs.carry), f32::max);
     let floor = dig_floor(ground_rate);
     let (sustainable, cap) = if ground_rate > NEVER_RENEWS {
         let rate = ground_rate * payoff.regrowth_multiplier;
@@ -515,7 +513,7 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
         Some(def) => caravan_net_per_hand(
             inputs,
             tile,
-            crate::work_party::material_pack(haul_carry, def.weight),
+            crate::work_party::material_pack(pack, def.weight),
             per_hand,
             per_hand,
             crate::work_party::NO_TRANSIT_ROT,

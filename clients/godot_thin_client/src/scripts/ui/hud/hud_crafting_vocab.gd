@@ -176,7 +176,7 @@ const SOURCE_KIND_POOL := "pool"
 const SOURCE_KIND_SITE := "site"
 const SOURCE_KIND_TAKE := "take"
 ## A bench tool suggested because it pays for itself: not a worker going without anything. Its
-## `material` is the material the tool bounds.
+## `material` carries the CRAFT id the tool bounds (`tanning`, `weaving`), not a material id.
 const SOURCE_KIND_BENCH := "bench"
 ## The bench-tool suggestion's two numbers (floats, `0` on every other suggestion): the crew-free bench
 ## turns the tool saves on the work lined up, and what making it costs in the same turns.
@@ -646,10 +646,15 @@ const SUGGESTION_SOURCE_MATERIAL_FORMAT := "%s · %s"
 const SUGGESTION_SOURCE_KEEPING_FORMAT := "%s (keeping)"
 const SUGGESTION_TOOLTIP_SEPARATOR := "\n"
 ## A bench tool's reason, on the row and as its hover: turns saved on the material's work against the
-## turns the tool takes to make, whole turns, singular at one.
-const SUGGESTION_BENCH_FORMAT := "Saves about %d bench turns on %s work (takes %d to make)"
-const SUGGESTION_BENCH_SAVED_ONE_FORMAT := "Saves about 1 bench turn on %s work (takes %d to make)"
-const SUGGESTION_BENCH_BUILD_ONE_FORMAT := "Saves about %d bench turns on %s work (takes 1 to make)"
+## turns the tool takes to make, whole turns, singular at one. `%s` is the bench's CRAFT name, lowercased.
+const SUGGESTION_BENCH_CRAFT_FALLBACK := "this craft"
+## A pen build's subject: `6 more Hurdles, for the sheep pen`. The herd's species, lowercased; `the pen`
+## where the herd cannot be named.
+const SUGGESTION_BUILD_PEN_FORMAT := "the %s pen"
+const SUGGESTION_BUILD_PEN_UNNAMED := "the pen"
+const SUGGESTION_BENCH_FORMAT := "Saves about %d bench turns on %s (takes %d to make)"
+const SUGGESTION_BENCH_SAVED_ONE_FORMAT := "Saves about 1 bench turn on %s (takes %d to make)"
+const SUGGESTION_BENCH_BUILD_ONE_FORMAT := "Saves about %d bench turns on %s (takes 1 to make)"
 ## An item with no offer on this band (the catalogues not yet ingested) still names itself.
 const SUGGESTION_ITEM_FALLBACK_FORMAT := "%s"
 ## How a suggestion row and its button are found by IDENTITY, valued the ITEM ID.
@@ -968,6 +973,9 @@ const PICKER_MARGIN_BOTTOM := 12
 ## (`snapshot/crafting.rs::group_of`), the same predicate as `outputs_only_materials()` and the same
 ## one that makes `outputItemId` empty. A second test against `outputGrade == ""` would be BROADER
 ## than the fact wanted, that field also emptying on a recipe that reads no characteristic at all.
+## The served materials of one craft line, joined: `fibre and cordage`, `hide, leather and bone`.
+const ROLE_TOOL_LIST_SEPARATOR := ", "
+const ROLE_TOOL_LIST_FORMAT := "%s and %s"
 const ROLE_TOOL_FORMAT := "Bench tool — %s"
 ## **WHAT A BENCH TOOL BUYS, against bare hands, for crafts of its material** — the row's second line,
 ## `Fibre crafts 4× faster · 15% less fibre · up to excellent`. Speed is the tool's `craft_speed` over the

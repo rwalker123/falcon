@@ -159,7 +159,7 @@ signal warrior_settings_requested(payload: Dictionary)
 ## One group's order in the battle at the camp (`battle_order <faction> <band> army|militia <order> [pursue=]`).
 ## Payload keys: { faction, band_id, group, order, pursue? }. RELAYED from `BattleController`.
 signal battle_order_requested(payload: Dictionary)
-## The battle panel closed (the player's close, or its battle is gone): `Main` ends the event dock's battle focus.
+## The battle panel closed (the player's close, or its battle is gone).
 signal battle_panel_closed
 ## The camp-under-attack story's map marks (reach rings, arrows, flags, battlefield marks): `Main` hands them to MapView.
 signal camp_story_map_changed(story: Dictionary)
@@ -509,6 +509,11 @@ var _crafting: CraftingPanelController = null
 # The BATTLES cluster (`docs/plan_battles.md`): the battle panel, a free-floating card on the floating
 # room, with the battles the server sent held by id.
 var _battles: BattleController = null
+# The AFTER-THE-BATTLE panel: what a camp's fate came to once the victory order was given (`camp_raided` ... events).
+var _aftermath: CampAftermathController = null
+# The orb's way-back rows of the two battle surfaces, merged into the one list the orb takes.
+var _battle_rows: Array = []
+var _aftermath_rows: Array = []
 # The CAMP-UNDER-ATTACK story (`docs/plan_battles.md`): the warning, the gates, the battle replay and the aftermath.
 var _camp_story: CampStoryController = null
 # The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
@@ -594,14 +599,8 @@ var _right_column_bottom_clearance: float = 0.0
 ## it; a centred dialog drawn OVER it would take the clicks meant for that card and leave a modal sheet
 ## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
 ## dismissal — exactly the trade already accepted for the Band/City panel itself.
-## **THE ORDER OF BATTLE'S FULL VIEW** is a full-screen surface over the map and the docks (a modal with a dim
-## scrim), so it draws above the event bar.
-const ARMY_VIEW_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
-## The node the const names, created in `_ready` and handed to `OrderOfBattleController.setup`.
-const ARMY_VIEW_LAYER_NAME := &"ArmyViewLayer"
-var _army_view_layer: CanvasLayer = null
-
-const WORK_INSPECTOR_LAYER_INDEX := ARMY_VIEW_LAYER_INDEX + 1
+## (The order of battle has no layer of its own: it is a work screen on the panel stage.)
+const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
 const WORK_INSPECTOR_LAYER_NAME := &"WorkInspectorLayer"
 var _work_inspector_layer: CanvasLayer = null
@@ -689,15 +688,17 @@ func popover_layer() -> Control:
     move_child(_popover_layer, get_child_count() - 1)
     return _popover_layer
 
+## The controllers and models hold each other in reference loops, so they would outlive the HUD and
+## show as leaked at exit; this empties every reference they hold once nothing can call in (#1142).
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_PREDELETE:
+        HudTeardown.release_from(self)
+
 func _ready() -> void:
     # FIRST, before any controller is constructed: each is handed `self` as its host and reads
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
     # re-parent a sheet onto the HUD — the exact bug these layers exist to close, and one that shows
     # only when a bar is docked.
-    _army_view_layer = CanvasLayer.new()
-    _army_view_layer.name = ARMY_VIEW_LAYER_NAME
-    _army_view_layer.layer = ARMY_VIEW_LAYER_INDEX
-    add_child(_army_view_layer)
     _work_inspector_layer = CanvasLayer.new()
     _work_inspector_layer.name = WORK_INSPECTOR_LAYER_NAME
     _work_inspector_layer.layer = WORK_INSPECTOR_LAYER_INDEX
@@ -927,7 +928,7 @@ func _ready() -> void:
     # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
     # viewport describes.
     _crafting = CraftingPanelController.new()
-    _crafting.setup(self, _band_labor, _stage)
+    _crafting.setup(self, _band_labor, _stage, _herd_label_for_id)
     _crafting.bench_enqueue_requested.connect(
         func(payload: Dictionary) -> void: bench_enqueue_requested.emit(payload))
     _crafting.bench_order_count_requested.connect(
@@ -956,10 +957,22 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
+    _battles.victory_order_requested.connect(
+        func(payload: Dictionary) -> void:
+            var stamped := payload.duplicate()
+            stamped["faction"] = HudConst.PLAYER_FACTION_ID
+            unit_order_requested.emit(stamped))
     # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
-    _battles.battle_rows_changed.connect(func(rows: Array) -> void: _turnorb.set_battle_rows(rows))
+    _battles.battle_rows_changed.connect(func(rows: Array) -> void:
+        _battle_rows = rows
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
+    _aftermath = CampAftermathController.new()
+    _aftermath.setup(self, _band_labor, _stage)
+    _aftermath.rows_changed.connect(func(rows: Array) -> void:
+        _aftermath_rows = rows
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
     _order_of_battle = OrderOfBattleController.new()
-    _order_of_battle.setup(self, _stage, _army_view_layer)
+    _order_of_battle.setup(self, _stage)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
     # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
@@ -1011,14 +1024,22 @@ func _ready() -> void:
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
         if surface_id == HudStageVocab.ID_BATTLE:
             _battles.reopen(subject)
+        elif surface_id == HudStageVocab.ID_AFTERMATH:
+            _aftermath.reopen(subject)
         else:
             _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
+    _battles.order_of_battle_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
+    _order_of_battle.set_battle_group_provider(func(unit_id: int) -> Dictionary: return _battles.battle_group_of_unit(unit_id))
+    _order_of_battle.battle_order_requested.connect(
+        func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
     _order_of_battle.set_turn_provider(func() -> int: return _band_labor.current_turn())
+    _order_of_battle.battle_requested.connect(func(unit_id: int) -> void:
+        _battles.reopen(_battles.battle_id_of_unit(unit_id)))
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1111,7 +1132,8 @@ func _ready() -> void:
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
     # the battle. The orb's Jump opens its panel through the same `reopen`.
     _attention.set_battle_hooks(func(id: int) -> bool: return _battles.holds(id),
-        func(id: int) -> bool: return _battles.reopen(id))
+        func(id: int) -> bool: return _battles.reopen(id),
+        func(band_id: int) -> Dictionary: return _battles.camp_battle_place(band_id))
     _bandpanel.set_battle_holds_provider(func(id: int) -> bool: return _battles.holds(id))
     _bandpanel.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     # The selection drawer's render dispatch. Constructed AFTER `_bandpanel` + `_drawercompose` (it
@@ -1266,6 +1288,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     _turnorb.set_turn(turn)
     _camp_story.set_turn(turn)
     _battles.set_turn(turn)
+    _aftermath.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -1624,6 +1647,8 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     _crafting.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
+    # …and every load computation weighs a material by the catalogue's own `carry_weight`.
+    MaterialCarry.set_catalogue(materials)
     # The knowledge screen reads TWO of the four: the recipe book, for its "is anything made of this
     # craft" join, and the craft tracks, which are its whole CRAFT column. Two readers of one wire
     # field rather than a copy — re-deriving either would be a second answer to a question the
@@ -1654,12 +1679,15 @@ func crafting_panel() -> CraftingPanelController:
 ## The snapshot's `battles` section (the viewer's own camp battles). Reached BY NAME from `Main`.
 func update_battles(battles: Variant) -> void:
     _battles.update_battles(battles)
+    _order_of_battle.refresh_battles()
     _camp_story.update_battles(battles)
 
 ## The snapshot's `army.occupations` (the viewer's camps an enemy unit holds). Reached BY NAME from `Main`.
 func update_occupations(list: Variant) -> void:
     _camp_story.update_occupations(list)
     _bandpanel.set_occupations(list)
+    _battles.update_occupations(list)
+    _attention.set_occupations(list)
 
 ## The camp-under-attack story, for the harnesses' assertions.
 func camp_story() -> CampStoryController:
@@ -1668,6 +1696,10 @@ func camp_story() -> CampStoryController:
 ## The battles cluster, for the harnesses' assertions.
 func battles() -> BattleController:
     return _battles
+
+## The after-the-battle cluster, for the harnesses' assertions.
+func aftermath() -> CampAftermathController:
+    return _aftermath
 
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army_learning(learning: Variant) -> void:
@@ -1735,13 +1767,19 @@ func show_attack_mode(enemy_unit: int, near_unit: int, near_band: int) -> void:
 func toggle_order_of_battle() -> void:
     _order_of_battle.toggle()
 
-## Is the order of battle's full view up? `Main.escape_claimant` asks BY NAME (a `has_method` probe that fails silently).
+## Is the order of battle's full view up? (Main's Esc routing asks `order_of_battle_has_escape_step` instead.)
 func is_order_of_battle_open() -> bool:
     return _order_of_battle != null and _order_of_battle.is_open()
 
-## …and put it away. ESC's handler for `ESC_ORDER_OF_BATTLE`.
+## Esc's handler for `ESC_ORDER_OF_BATTLE`: takes the order of battle's inner step (`escape()`); it does not close the view,
+## which is a stage page left by the stage's Back.
 func close_order_of_battle() -> void:
     _order_of_battle.escape()
+
+## Whether Esc has an inner step to take inside the showing order of battle (a rename, a chooser, the muster list, a send
+## mode); with none, Esc is the stage's Back.
+func order_of_battle_has_escape_step() -> bool:
+    return _order_of_battle != null and _order_of_battle.has_escape_step()
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:
@@ -1766,6 +1804,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _crafting.set_equipment_config(config_json)
     # ...and the order of battle names its weapons off the same roster.
     _order_of_battle.set_item_display_names(_loadout.item_display_names())
+    _aftermath.set_item_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
 
@@ -2487,6 +2526,7 @@ func reset_world_state() -> void:
     _crafting.close()
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
+    _aftermath.reset_world_state()
     _camp_story.reset_world_state()
     _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
@@ -2866,6 +2906,7 @@ func _load_ui_balance_config() -> void:
 ## `commandEvents` ring, so a player opening the client mid-session sees recent history.
 func ingest_command_events(events_variant: Variant) -> void:
     _telling.ingest_events(events_variant)
+    _aftermath.ingest_events(events_variant)
     # The opening card reads the same beats — only tick 0's, once per world.
     _opening.ingest_command_events(events_variant)
     # **AND THE ATTENTION MODEL TAKES THE BUILD HAND-OFFS OFF THE SAME ARRAY**
@@ -3207,10 +3248,10 @@ func left_column_content_reach() -> float:
 ## read as *the column reaches everywhere* — the wrong direction for a bound.
 const NOTHING_PAINTED := -INF
 
-## A CLIENT-SIDE note — a refusal, a nudge, a knowledge unlock. It used to land in the left-dock
+## A CLIENT-SIDE note — today only the turn orb's unanswered fork. It used to land in the left-dock
 ## command feed; it is a System-channel event on the event dock now, which is `Main`'s panel, so the
-## HUD EMITS rather than reaching for it. `_note_sink` is the Callable the three controllers that
-## post these were handed in place of the retired feed.
+## HUD EMITS rather than reaching for it. `_note_sink` is the Callable `TurnOrbController` was handed
+## in place of the retired feed.
 func note_system_event(label: String, detail: String) -> void:
     system_note_requested.emit(label, detail)
 func _refresh_victory_status() -> void:

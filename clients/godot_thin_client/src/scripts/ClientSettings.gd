@@ -117,6 +117,11 @@ static var config_path_override := ""
 var pan_speed_multiplier: float = PAN_SPEED_DEFAULT
 var zoom_speed_multiplier: float = ZOOM_SPEED_DEFAULT
 var fog_of_war_enabled: bool = FOG_OF_WAR_DEFAULT
+## SESSION FACT, not a setting: whether the server will honour `set_fog off` right now (false while
+## another seat shares the world). Written only by `set_fog_off_allowed` from the snapshot; never read
+## from or written to the cfg file, and `restore_defaults` leaves it alone. It lives here only because
+## `MenuShell` and `Main` share this autoload and MenuShell must not hold a handle to Main.
+var fog_off_allowed: bool = true
 var ui_scale: float = UI_SCALE_DEFAULT
 ## The theme id the player last CHOSE. What is on screen is `HudPalette.applied_id`, and between a
 ## pick and the apply that installs it the two differ — which is the whole state the Options caption
@@ -138,6 +143,10 @@ var _frame_governor_active := false
 var _app_focused := true
 
 signal changed
+## The server's `fog_off_allowed` flipped. A SEPARATE signal from `changed` on purpose: `changed` means
+## "the player edited a setting" and makes `Main` clear its send guard and re-push, which is wrong for
+## a fact the server reported.
+signal fog_off_allowed_changed
 
 func _ready() -> void:
 	# Bundled symbol fonts as fallbacks of the default font, before any Control or map draw resolves a glyph.
@@ -214,6 +223,13 @@ func set_fog_of_war_enabled(v: bool) -> void:
 	fog_of_war_enabled = v
 	_save()
 	changed.emit()
+
+## No-op when unchanged, so the per-snapshot report is free.
+func set_fog_off_allowed(v: bool) -> void:
+	if fog_off_allowed == v:
+		return
+	fog_off_allowed = v
+	fog_off_allowed_changed.emit()
 
 func set_narration_enabled(v: bool) -> void:
 	narration_enabled = v

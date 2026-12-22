@@ -136,7 +136,7 @@ func set_model(model: Dictionary) -> void:
 	var selected := int(model.get("selected", HudArmyVocab.NO_UNIT))
 	var by_id := ArmyTree.index(units)
 	var ghost := ArmyReport.ghost_for(units, by_id.get(selected, {}), model.get("learning", {}))
-	_layout = ArmyLayout.compute(units, model.get("folds", {}), selected, ghost)
+	_layout = ArmyLayout.compute(units, model.get("folds", {}), selected, ghost, int(model.get("turn", 0)))
 	_empty_label.visible = (_layout["nodes"] as Array).is_empty()
 	_rebuild(units, selected)
 	_apply_view()

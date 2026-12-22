@@ -551,6 +551,159 @@ fn a_members_existing_tile_row_is_adopted_and_its_declared_build_and_meter_carry
     );
 }
 
+/// #1136: a work that has reached its target stops only the tribe's own build. A member's climb
+/// above the target — the chief's granary over the tribe's pit — survives the pass, and the tribe's
+/// own climb to the target is still stopped.
+#[test]
+fn a_finished_work_keeps_a_members_climb_above_its_target() {
+    const GRANARY_RUNG: &str = "granary";
+    let (mut app, tribe, _one, two, _three) = tribe_of_two();
+    let branch = BranchId::new(PIT_BRANCH);
+    let pit = RungId::new(branch, PIT_RUNG);
+    let granary = RungId::new(branch, GRANARY_RUNG);
+    let source = BuildSource::Tile { tile: SITE, branch };
+    let target = format!("{PIT_BRANCH}:{PIT_RUNG}");
+    learn_for(&mut app, &target);
+    tribe_work(
+        &mut app.world,
+        FACTION,
+        id(1),
+        PIT_BRANCH,
+        SITE,
+        Some(&target),
+        None,
+    )
+    .unwrap();
+    let declared = |app: &App| {
+        app.world
+            .get::<LaborAllocation>(two)
+            .unwrap()
+            .build_declaration(&source)
+            .map(|declaration| declaration.declared)
+    };
+    assert_eq!(declared(&app), Some(BuildJob::Climb(pit)));
+
+    // The pit is dug: the work has reached its target.
+    {
+        let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+        let (_, pit_done) = core_sim::tile_improvement::tile_rung_span(pit, &ladder);
+        app.world
+            .resource_mut::<TileImprovementRegistry>()
+            .get_mut(SITE, branch)
+            .expect("the work placed the pit")
+            .set_position(pit_done, &ladder);
+        assert!(ladder.at_or_above(
+            app.world
+                .resource::<TileImprovementRegistry>()
+                .get(SITE, branch)
+                .unwrap()
+                .held_rung(),
+            pit
+        ));
+    }
+    apply_tribe_pass(&mut app.world, tribe);
+    assert_eq!(
+        declared(&app),
+        None,
+        "the tribe's own climb stops at its target"
+    );
+
+    // The chief's granary goes on the same tile.
+    assert!(app
+        .world
+        .get_mut::<LaborAllocation>(two)
+        .unwrap()
+        .declare_build(source.clone(), BuildJob::Climb(granary)));
+    apply_tribe_pass(&mut app.world, tribe);
+    assert_eq!(
+        declared(&app),
+        Some(BuildJob::Climb(granary)),
+        "the member's climb above the work's target is the band's, and stays"
+    );
+}
+
+/// **A member's climb above the work's target is crewed from the band's own hands**, not the tribe's
+/// levy: with the levy at `none` the chief's granary still gets builders and its tile's meter moves,
+/// and the tribe work's published workers do not count them.
+#[test]
+fn a_members_climb_above_the_works_target_is_crewed_by_the_band_not_the_levy() {
+    const GRANARY_RUNG: &str = "granary";
+    let (mut app, tribe, _one, two, _three) = tribe_of_two();
+    let branch = BranchId::new(PIT_BRANCH);
+    let pit = RungId::new(branch, PIT_RUNG);
+    let granary = RungId::new(branch, GRANARY_RUNG);
+    let source = BuildSource::Tile { tile: SITE, branch };
+    let target = format!("{PIT_BRANCH}:{PIT_RUNG}");
+    learn_for(&mut app, &target);
+    learn_for(&mut app, &format!("{PIT_BRANCH}:{GRANARY_RUNG}"));
+    tribe_work(
+        &mut app.world,
+        FACTION,
+        id(1),
+        PIT_BRANCH,
+        SITE,
+        Some(&target),
+        None,
+    )
+    .unwrap();
+    {
+        let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+        let (_, pit_done) = core_sim::tile_improvement::tile_rung_span(pit, &ladder);
+        app.world
+            .resource_mut::<TileImprovementRegistry>()
+            .get_mut(SITE, branch)
+            .expect("the work placed the pit")
+            .set_position(pit_done, &ladder);
+    }
+    apply_tribe_pass(&mut app.world, tribe);
+    assert!(app
+        .world
+        .get_mut::<LaborAllocation>(two)
+        .unwrap()
+        .declare_build(source.clone(), BuildJob::Climb(granary)));
+    tribe_levy(&mut app.world, FACTION, id(1), "none").unwrap();
+
+    let position = |app: &App| {
+        app.world
+            .resource::<TileImprovementRegistry>()
+            .get(SITE, branch)
+            .expect("the improvement stands")
+            .position()
+    };
+    let before = position(&app);
+    core_sim::run_turn(&mut app);
+    let allocation = app.world.get::<LaborAllocation>(two).unwrap();
+    assert_eq!(
+        allocation
+            .build_declaration(&source)
+            .map(|declaration| declaration.declared),
+        Some(BuildJob::Climb(granary)),
+        "the granary climb is still declared after the turn"
+    );
+    let builders = allocation
+        .build_crew(&source)
+        .map_or(0, |crew| crew.total());
+    assert!(
+        builders > 0,
+        "the band's own granary build is crewed with the tribe's levy at none"
+    );
+    assert!(
+        position(&app) > before,
+        "the granary's meter moved: {before} -> {}",
+        position(&app)
+    );
+    let published = with_row(&mut app, 2, |row| {
+        row.tribeWorks()
+            .expect("the works ride the row")
+            .get(0)
+            .workers()
+    });
+    assert!(
+        published < builders,
+        "the granary's builders ({builders}) are not the tribe work's workers ({published})"
+    );
+}
+
 #[test]
 fn stopping_a_work_removes_it_and_drops_its_levy_rows() {
     let (mut app, _tribe, _one, two, _three) = tribe_of_two();

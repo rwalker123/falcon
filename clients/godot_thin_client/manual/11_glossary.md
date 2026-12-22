@@ -20,7 +20,7 @@
 | Orders | A chief's standing work for the band |
 | Pull to settle | How strongly your people are drawn to stay in one place |
 | Mobility | How well your people have learned the roaming life |
-| Sacred ground | Belief rooted in the land where your people's dead lie |
+| Sacred site | Belief rooted in the land where your people's dead lie |
 | Chief, Elders' council | A band's leader |
 | Tribe, City, Ward, Mayor | Bands joined together, and how they are run |
 | Drifting away | Bands out of touch and aggrieved, at risk of breaking away |
@@ -30,7 +30,7 @@
 | Ready for Improvement | Land and herds your people could improve now |
 | Soldiers | Full-time fighters a government levies from its bands; they never work |
 | Militia | A band's workers who take up weapons when the camp is attacked |
-| Order of battle | Your army as one tree, full screen (B) |
+| Order of battle | Your army as one tree, in its own panel (B) |
 | Unit, Squad | A body of soldiers; a Squad holds the soldiers themselves |
 | Guard | The soldiers a tribe's leader levies, one unit in the order of battle |
 | Raid, Raze, Conquer | What a unit does with a camp it has taken |

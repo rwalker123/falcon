@@ -43,12 +43,11 @@ const KIT_DEFAULT_COUNT_KEY := "count"
 ## by sniffing a craft offer's refusal SENTENCE — that would make a player-facing string into a
 ## machine contract.
 const CRAFTABLE_RECIPE_IDS_KEY := "craftable_recipe_ids"
-## ⛔ **THE TWO WEIGHTS AN ORDER IS MEASURED IN** (#732) — echoes of `expedition_config.json`
-## `carry.item_carry_weight` / `carry.material_carry_weight`. An order's load is
-## `item weight × Σ EXPANDED item units + material weight × Σ material units`, which is the exact
+## ⛔ **THE WEIGHTS AN ORDER IS MEASURED IN** (#732, #1074) — `carry.item_carry_weight` (one per world)
+## and each material's own catalogue `carry_weight` (`MaterialCarry`). An order's load is
+## `item weight × Σ EXPANDED item units + Σ (material units × that material's weight)`, which is the exact
 ## comparison the server refuses on (`OverCarry`); a kit weighs the items it expands to.
 const ITEM_CARRY_WEIGHT_KEY := "item_carry_weight"
-const MATERIAL_CARRY_WEIGHT_KEY := "material_carry_weight"
 
 # ---- the wire's own keys: ONE BAND'S WINDOW ------------------------------------------------------
 # `PopulationCohortState.loadoutWindow`, decoded onto each cohort dict as `loadout_window`
@@ -98,6 +97,10 @@ const GRANT_PARENT_BAND_ID := 0
 const WORK_KIT_WANTS_KEY := "work_kit_wants"
 const WANT_KIT_KEY := "kit"
 const WANT_COUNT_KEY := "count"
+## ⛔ **THE PARENT BAND'S OWN WORK WANTS** — the same `[{kit, count, priority}]` rows as
+## `WORK_KIT_WANTS_KEY`, measured for the band a take draws from; empty on a grant window. It is what
+## the outfit note and the work-wants pill read: how many of a kit the parent itself would put to work.
+const PARENT_WORK_KIT_WANTS_KEY := "parent_work_kit_wants"
 const WINDOW_KITS_KEY := "kits"
 const WINDOW_MATERIALS_KEY := "materials"
 ## ⛔ **A TAKE'S CAP, PER ITEM — AND A KIT ROW CANNOT BE CAPPED ON ITS OWN AGAINST IT.** `sled` is
@@ -153,11 +156,11 @@ const PANEL_TITLE_FORMAT := "Outfit %s"
 ## *"…and anything unspent is lost when the turn advances"*; the unspent warning lives on the TURN
 ## ORB, which is the surface that already counts down to the thing that causes it, and a second copy
 ## on the card was both a duplicate and the longest sentence on the screen.
-const PANEL_SUBTITLE := "What your people carry when they set out."
+const PANEL_SUBTITLE := "What your people start with."
 ## **THE TAKE'S SUBTITLE, and the one fact that separates it from a grant**: this gear is not minted,
-## it walks out of the home band's own ledger. Ray's register — one short declarative, one fact — and
-## it names the band so the sentence answers *whose* without a second clause.
-const PANEL_SUBTITLE_TAKE_FORMAT := "What they take from %s."
+## it walks out of the home band's own ledger. The home band follows as a CHIP (`PARENT_CHIP_META`),
+## so the sentence answers *whose* without a second clause.
+const PANEL_SUBTITLE_TAKE := "What they take from"
 
 const KITS_HEAD := "Kits"
 ## **THE NOTES SAY WHAT THE COLUMN IS FOR AND NOTHING ELSE.** Each of these three replaced a sentence
@@ -165,9 +168,9 @@ const KITS_HEAD := "Kits"
 ## the third column's number is computed. They read as an essay beside three lists a player is trying
 ## to use. **Do not restore an explanatory clause to any of them**; the meter, the swatch and the `×N`
 ## are the explanation.
-const KITS_NOTE := "Select kits your band will start with"
+const KITS_NOTE := ""
 const RESOURCES_HEAD := "Resources"
-const RESOURCES_NOTE := "Select crafting resources the band will start with"
+const RESOURCES_NOTE := ""
 ## It named no subject — *"what THIS builds"*, beside two other columns.
 const BUILDS_HEAD := "What the resources can build"
 ## **THE BUILDS COLUMN HAS NO NOTE, deliberately, and `_column` DRAWS NO LABEL for an empty one** —
@@ -182,12 +185,21 @@ const BUILDS_NOTE := ""
 ## at ZERO and never reads in warning ink**: a band that is not moving is never warned that it is over
 ## its carry (see `ATTENTION_LABEL_OVER_SUPPLY`). An over-full band reads `0 /` and its bar draws full;
 ## its `+` stays shut and its `−` stays open.
-const CARRY_REMAINING_FORMAT := "%s / %s carry left"
-## …what ONE more of a row costs in that currency, said only where it is not obvious — a kit that
-## puts two items in hands weighs 2, a one-item kit at weight 1 needs no note. `CARRY_OBVIOUS_UNIT_LOAD`
-## is the "not obvious" test: the meter's own unit.
-const KIT_CARRY_COST_FORMAT := "%s · %s carry"
-const MATERIAL_CARRY_COST_FORMAT := "%s carry each"
+## The number is its own big label and the rest follows it: `12` then `/ 78 carry left`.
+const CARRY_REST_FORMAT := "/ %s carry left"
+## The same remainder on a START window (a grant): game start is an allowance, not a carry (#1074),
+## so the start card never calls its room "carry". The subtitle already says it is the start.
+const START_REST_FORMAT := "/ %s left"
+## The meter's legend, right-aligned over the bar: what each segment of it weighs.
+const METER_KITS_FORMAT := "Kits %s"
+const METER_RESOURCES_FORMAT := "Resources %s"
+## …what ONE more of a row costs in that currency, ALWAYS said — weight 1 included, since a row that
+## hides it leaves the player guessing which rows are light. One format on both columns, under the
+## row's name: a material's second line is `CARRY_COST_FORMAT`, a kit's ends with it. The number
+## goes through `weight_text`. ⛔ **A kit's weight is its own label beside the clipping `jobs · items`
+## label, never a tail of it**: a long job list is trimmed with an ellipsis and the weight must not be.
+const CARRY_COST_FORMAT := "%s carry"
+const KIT_CARRY_COST_FORMAT := " · " + CARRY_COST_FORMAT
 ## ⛔ **THE FOOD IS THE BAR'S OWN SEGMENT, AND THIS IS ITS LEGEND ENTRY** — one line under the bar, in
 ## the quiet ink, beside a swatch of `FOOD_SEGMENT_COLOR`. A fixed larder states its mass, so the
 ## opening band's card says why its goods room is smaller than its carry. A splinter states what it
@@ -196,12 +208,12 @@ const MATERIAL_CARRY_COST_FORMAT := "%s carry each"
 ## pack, not a remedy for something wrong.
 const FOOD_FIXED_FORMAT := "Food %s"
 const FOOD_BROUGHT_FORMAT := "Food %s of %s"
-const FOOD_ROOM_CLAUSE := " · fewer tools leave room for more"
+## Its own quiet line under the bar, only while the food is under its share.
+const FOOD_ROOM_CLAUSE := "Fewer tools leave room for more food."
 ## How far the food's tint sits from the HUD's ink toward its warm accent — a pale wheat, separable
 ## from every material swatch (the ring's own `WARN` and `VOICE_PIGMENT` are both far more saturated)
 ## and from the bar's dark remainder.
 const FOOD_SEGMENT_TINT := 0.35
-const CARRY_OBVIOUS_UNIT_LOAD := 1.0
 
 ## `Hunt · Builders` over `Spears, Sled` — the jobs a kit may be sent on, then what it puts in hands.
 const KIT_JOBS_SEPARATOR := " · "
@@ -229,11 +241,51 @@ const OUTFIT_LABEL := "Outfit for my work"
 const OUTFIT_TOOLTIP := "Set every kit to what your band's work wants, high-priority work first."
 const OUTFIT_TOOLTIP_NO_WANTS := "Your band's work wants no kit."
 const OUTFIT_TOOLTIP_MATCHED := "Your kits already match what your work wants."
-## One amber line under the button while the wants do not all fit the carry.
-const OUTFIT_SHORT_NOTE := "Not all of it fits — high-priority work is outfitted first."
+## ⛔ **THE NOTE SAYS WHICH CAP STOPPED THE WANT** — one amber row with a triangle at the top of the
+## kits column, drawn only while some wanted kit is under its want and cannot add. The home band's
+## supply wins when both caps bind (on different kits); a grant window only ever has the carry.
+const NOTE_PARENT_OUT_FORMAT := "%s has no more to give."
+const NOTE_CARRY_FULL := "The carry is full. High-priority work is outfitted first."
+## …and when some carry is left but less than one more of the kit takes.
+const NOTE_CARRY_SHORT := "Not enough carry for one more. High-priority work is outfitted first."
+## The start window's pair: its room is an allowance, not a carry (#1074).
+const NOTE_START_FULL := "Nothing more fits. High-priority work is outfitted first."
+const NOTE_START_SHORT := "Not enough room for one more. High-priority work is outfitted first."
+## …and a shut `+` names the cap that shut it.
+const ADD_TIP_PARENT_OUT_FORMAT := "%s has no more %s."
+const ADD_TIP_CARRY_FULL := "No carry left."
+const ADD_TIP_CARRY_SHORT := "Not enough carry for one more."
+const ADD_TIP_START_FULL := "Nothing more fits."
+const ADD_TIP_START_SHORT := "Not enough room for one more."
+## ⛔ **THE TAKE BARS** — the home band's holding of a kit (or a material), split into what the
+## splinter takes and what the home band keeps.
+## One format for a kit row and a resource row: the bar is already under the row's own name.
+const KEEPS_FORMAT := "keeps %s"
+const HOLDS_NONE_FORMAT := "%s holds none"
+const BAR_TIP_FORMAT := "%s holds %s. %s takes %s, %s keeps %s."
+const BAR_TIP_WANT_FORMAT := " %s's work wants %s."
+## The line the take bar's tooltip ends on, where the bar can be dragged.
+const BAR_TIP_DRAG := "Drag to change how many they take."
+## The little key above the kit rows of a take.
+const TAKE_LEGEND_TAKES_FORMAT := "%s takes"
+const TAKE_LEGEND_KEEPS_FORMAT := "%s keeps"
+## The count beside a column's head.
+const KITS_TOTAL_ONE := "1 kit"
+const KITS_TOTAL_MANY := "%d kits"
+const RESOURCES_TOTAL_ONE := "1 unit"
+const RESOURCES_TOTAL_MANY := "%d units"
 const WORK_WANT_META := &"loadout_work_want"
 const OUTFIT_BUTTON_META := &"loadout_outfit_button"
 const OUTFIT_SHORT_META := &"loadout_outfit_short"
+const PARENT_CHIP_META := &"loadout_parent_chip"
+const CARRY_FREE_META := &"loadout_carry_free"
+const KIT_WEIGHT_META := &"loadout_kit_weight"
+const CARRY_REST_META := &"loadout_carry_rest"
+const FOOD_CLAUSE_META := &"loadout_food_clause"
+const HOLD_BAR_META := &"loadout_hold_bar"
+const KEEPS_LINE_META := &"loadout_keeps_line"
+const NONE_HOME_META := &"loadout_none_home"
+const TAKE_LEGEND_META := &"loadout_take_legend"
 
 ## **THE FOOTER'S LEADING TEXT — two short declaratives, one fact each.** The card is dismissible and
 ## the orb's row is the way back to it; the TURN is what ends that, and a player who has put the card
@@ -346,9 +398,10 @@ const ATTENTION_LABEL_READY := "Band outfitted"
 const ATTENTION_LABEL_OVER_SUPPLY := "Band takes more than home holds"
 ## The parts of one detail line. A part with nothing to say is dropped rather than printed as a zero.
 const ATTENTION_DETAIL_SEPARATOR := ", "
-## **`carry`, the meter's own word** — the remainder is named whatever the control that spends it is
-## named, which is why this row stopped saying `units` beside a column headed `RESOURCES`.
-const ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT := "%s carry unspent"
+## **No noun on a start window** (#1074): its room is an allowance, not a carry, so the remainder is
+## `unspent` bare. It is named whatever the control that spends it is named, which is why this row
+## stopped saying `units` beside a column headed `RESOURCES`.
+const ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT := "%s unspent"
 ## The supply arm's detail — the take's overdraw in the bare kit/resource counts below: `2 kits over`.
 const ATTENTION_DETAIL_OVER_FORMAT := "%s over"
 ## Nothing more fits. It reads as a statement of fact rather than as an instruction, because at this
@@ -417,8 +470,71 @@ const RULE_THICKNESS := 1.0
 const COLUMN_SEAM_THICKNESS := 2.0
 
 const BUDGET_FONT_SIZE := 12
-const BUDGET_BAR_HEIGHT := 8.0
+const BUDGET_BAR_HEIGHT := 10.0
 const BUDGET_ROW_SEPARATION := 4
+## The meter's big free-carry number, its legend, and the gap between the bar's segments.
+const FREE_FONT_SIZE := 20
+const METER_LEGEND_FONT_SIZE := 11
+const METER_LEGEND_SEPARATION := 12
+const METER_SEGMENT_GAP := 1
+const METER_RESOURCES_SWATCHES := 3
+## The column widths: the kits column carries a stepper, a pill and a bar, so it is the wide one.
+const KITS_COLUMN_WIDTH := 372.0
+const MATERIALS_COLUMN_WIDTH := 220.0
+const BUILDS_COLUMN_MIN_WIDTH := 190.0
+const COLUMN_HEAD_SEPARATION := 8
+const COLUMN_COUNT_FONT_SIZE := 11
+## One kit row: its mark, its two-line face and the bar under it.
+const KIT_ICON_SIZE := 22.0
+const KIT_NAME_FONT_SIZE := 13
+const KIT_SUB_FONT_SIZE := 10
+const KIT_ROW_PADDING := 6
+## **A KIT'S MARK IS PICKED BY KIT FIRST, THEN BY JOB.** The job table (`HudComposeVocab.KIT_JOB_MARKS`)
+## gives every hunting kit the bow and every builder kit the generic satchel, so two rows of one
+## card wore one face (#1133 playtest: Trapping drew the bow). A kit listed here wears its own mark;
+## one absent from it falls back to its job's. Every value is a `HudSprites` mark id.
+const KIT_MARKS := {
+	"trapping": "trap",
+	"tillage": "cultivate",
+	"hurdling": "corral",
+	"roadbuilding": "roadbuilding",
+	"paving": "road",
+	"woodcutting": "fell",
+	"stonework": "quarry",
+	"sledding": "travois",
+}
+## A kit row with nothing taken fades its mark.
+const KIT_ICON_IDLE_ALPHA := 0.55
+const KIT_FACE_SEPARATION := 1
+const ROW_BAR_SEPARATION := 5
+const NONE_HOME_ALPHA := 0.5
+## The take bar: a 6px track and the right-aligned `keeps` text.
+const HOLD_BAR_HEIGHT := 6.0
+const HOLD_BAR_RADIUS := 3
+## The drag handle on a draggable bar: a rounded knob at the end of the taken fill, a little taller
+## than the 6px track, with a thin outline.
+const HOLD_HANDLE_WIDTH := 10.0
+const HOLD_HANDLE_HEIGHT := 14.0
+const HOLD_HANDLE_RADIUS := 5
+const HOLD_HANDLE_OUTLINE := 1
+const HOLD_KEEPS_WIDTH := 92.0
+const MATERIAL_KEEPS_WIDTH := 56.0
+const HOLD_BAR_SEPARATION := 10
+const HOLD_KEEPS_FONT_SIZE := 10
+## The bar's left edge lines up under the kit's name, past its mark; a material's past its swatch.
+const KIT_BAR_INDENT := 32
+const MATERIAL_BAR_INDENT := 18
+## The take legend's swatches.
+const TAKE_LEGEND_BAR_SIZE := Vector2(14.0, 5.0)
+const TAKE_LEGEND_FONT_SIZE := 10
+const TAKE_LEGEND_SEPARATION := 12
+## The amber note row.
+const NOTE_ICON_PX := 13
+const NOTE_FONT_SIZE := 11
+const NOTE_SEPARATION := 7
+## The parent chip in a take's subtitle.
+const CHIP_FONT_SIZE := 12
+const RECIPE_COUNT_FONT_SIZE := 14
 
 const ROW_FONT_SIZE := 12
 const ROW_NOTE_FONT_SIZE := 10
@@ -531,6 +647,10 @@ static func material_label(material_id: String) -> String:
 ## The tolerance keeps float noise (`11.99999`) on the integer it means.
 static func whole_free(amount: float) -> String:
 	return "%d" % int(floorf(amount + CARRY_EPSILON))
+
+## A material's per-unit weight as it reads under a row: one decimal at most, no trailing `.0`.
+static func weight_text(weight: float) -> String:
+	return ("%.1f" % weight).trim_suffix(".0")
 
 static func whole_cost(amount: float) -> String:
 	return "%d" % int(ceilf(amount - CARRY_EPSILON))

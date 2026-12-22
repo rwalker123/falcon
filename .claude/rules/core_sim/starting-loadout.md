@@ -60,7 +60,7 @@ Parent { parent, items, materials, carry_budget }   → the picks MOVE
 
 **Both arms cap on ONE currency: load** (`.claude/rules/core_sim/band-carry.md` owns the carry model
 and the load formula). An order's load is its expanded items × `item_carry_weight` plus its material
-units × `material_carry_weight`, and `OverCarry { load, capacity }` refuses an order whose load
+units × each material's `materials.json` `weight`, and `OverCarry { load, capacity }` refuses an order whose load
 exceeds the window's `carry_budget`. It is still an enum because the arms differ in what ELSE caps
 them: a grant mints, so nothing else does; a take moves, so it is also bounded by what another band is
 standing on right now, per item and per material.
@@ -70,7 +70,33 @@ standing on right now, per item and per material.
 value), so its card and its band panel state one number. Its spawned larder is **fixed**
 (`LoadoutWindow::food_is_fixed`, published `foodFixed`): it counts against the carry and does not
 yield to goods, so the goods it may mint are `carry − larder mass` (`goods_allowance`). Shipped:
-≈ 125 − 77.7 ≈ 47, the old system's opening total (17 kit slots + 30 points).
+min(2.6 × 17.8 workers, carry − larder) ≈ 46 (`carry.opening_goods_per_worker`, see below).
+
+> ### GAME START IS NOT A CARRY — A GRANT MINTS AN ALLOWANCE, A TAKE IS THE CARRY
+>
+> With the porter at 12 the old rule (`carry − fixed larder`) gave the opening band ≈ 136 of goods
+> against the ≈ 47 the game was balanced on. Ray: the opening outfit is *"what we say you can start
+> with"*, not a haul. So `goods_allowance` on a **fixed-larder `Grant`** (the opening band, and a
+> parent whose grant a turn-one split recomputes) is `min(opening_goods_per_worker × workers,
+> carry − fixed larder)` (`starting_loadout::opening_goods_allowance`; workers = `carry ÷ the porter's
+> lift`, which is `band_carry_workers`). A **take** (turn two on) is a real carry and is unchanged: the
+> whole carry at 12 per worker.
+>
+> **A turn-one SPLINTER is not capped by the allowance.** Its food is not fixed (it yields to goods), so
+> its goods cap is its WHOLE carry, `carry_capacity(asked)`, exactly as before the allowance: the player
+> may add goods past the allowance and the food gives way, and it is refused `OverCarry` only above the
+> carry. Only its **default outfit** is fitted to its own allowance
+> (`split_default_outfit_within`), so a split does not hand out much by default; its food fills the
+> whole carry the goods leave. The parent's allowance plus the allowance the splinter's default is
+> fitted to still sum to the parent's before the split
+> (`split_loadout::a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents_before_it`;
+> `a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_carry`).
+>
+> **The wire carries it with no new field.** A fixed-larder grant publishes `carryCapacity = goods
+> allowance + food held`, so `carryCapacity − foodCarried` is the allowance. A splinter publishes its
+> TRUE carry, so the client's rule (the whole `carryCapacity` on a splinter, `carry − food` on a fixed
+> larder) equals what `OverCarry` refuses on. (A splinter that published allowance + food let the card
+> offer a `+` the sim refused: "13.1 against 13.0".)
 
 > **The larder was once free, and that was wrong.** With the starting larder outside the budget, the
 > opening band minted 136 of goods and then stood **over its own carry** on turn one (playtest: a
@@ -407,8 +433,8 @@ The window is **per band**, so it rides the cohort beside the two things a picke
   blank against a live budget. `parentItemSupply` lists only items some kit carries, so a bench tool
   never appears as a claimable cap.
 - **`CampaignSection.openingLoadout`** keeps only the campaign-wide facts: `pickableMaterials`,
-  `materialDefaults`, `craftableRecipeIds`, and the two weights a client prices an order with,
-  `itemCarryWeight` / `materialCarryWeight` — so it computes an order's load exactly the way
+  `materialDefaults`, `craftableRecipeIds`, and the weight a client prices an order's items with,
+  `itemCarryWeight` (a material unit weighs its `MaterialDefState.carryWeight`) — so it computes an order's load exactly the way
   `OverCarry` refuses on. Whether a window is open, its carry and its kit rows are all per-band, on
   `loadoutWindow`.
 
@@ -435,6 +461,14 @@ The window is **per band**, so it rides the cohort beside the two things a picke
   An accepted `set_starting_loadout` restaffs the outfitted band (and, on a take, the parent whose
   gear moved) at once through `restaff_and_reseed`.
 
+- **`loadoutWindow.parentWorkKitWants`** (`[WorkKitWant]`, appended last, same row shape) - on a TAKE
+  window (`parentBandId != 0`), the **parent's own** `workKitWants`, so the client's take bars can draw
+  what the parent's own work wants beside how many kits it keeps after the take. A split after turn
+  one finds the parent's own window closed, so its wants would never exist; `staffing::WorkKitWants`
+  therefore holds an entry for a band while `staffing::wants_are_needed` holds - its own window is
+  open **or** it is the parent of any open window - and the same recapture refresh that computes the
+  child's wants computes the parent's. Empty on a grant window. Still derived, never saved.
+
 **`loadoutWindow.open` is NOT the client's success signal** — it reads `true` after a refusal and after
 a success alike, because a commit never closes a window. A success is read off the band's own
 published state on the recapture the command triggers, which is exactly the allocation it sent. A
@@ -459,5 +493,5 @@ A `SimState` shape change has no migration path by design: `SAVE_FORMAT_VERSION`
 | File | Key | Purpose |
 |---|---|---|
 | `src/data/start_profiles.json` | `archetypes[*].opening_loadout.pickable_materials` | The grant's pick list, in the order it is drawn. Binds a grant window only. **Each faction's opening window is stocked from ITS archetype's loadout** (`outfit_band_with_defaults` reads the faction's archetype off the transient `start_archetype_assignment`, on the world-build pass); the post-build pick-list check reads the human seat's archetype |
-| | `opening_loadout.material_defaults` / `kit_defaults` | The **opening band's** default outfit, applied after the world-build meal so it fits the allowance the card shows. Shipped: kits `big_game 5 / trapping 5 / gathering 7` (one per hand on the 30-person band, so an untouched proportional split hands a kit per splinter worker) and `bone 2 / fibre 12 / hide 6` — load 47 against ≈ 47.2, fitting whole. A splinter's default is `split_default_outfit`, not these |
-| `src/data/expedition_config.json` | `carry.per_worker_carry` and the carry weights | The grant's size and every order's load — see `band-carry.md` → Config files. There is deliberately no loadout-specific dial: the budget is the band's own workers × one pack |
+| | `opening_loadout.material_defaults` / `kit_defaults` | The **opening band's** default outfit, applied after the world-build meal so it fits the allowance the card shows. Shipped: kits `big_game 5 / trapping 5 / gathering 7` (one per hand on the 30-person band, so an untouched proportional split hands a kit per splinter worker) and `bone 2 / fibre 12 / hide 6` — load ≈ 40.8 (materials at their `materials.json` weights) against ≈ 47.2, fitting whole. A splinter's default is `split_default_outfit`, not these |
+| `src/data/expedition_config.json` | `carry.carriers` (the porter's lift) and the carry weights | The grant's size and every order's load — see `band-carry.md` → Config files. There is deliberately no loadout-specific dial: the budget is the band's own workers × one pack |

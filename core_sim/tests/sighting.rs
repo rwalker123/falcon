@@ -45,6 +45,8 @@ const CLUBS: u32 = 12;
 const MAX_TURNS: u32 = 60;
 /// Bodies on each side of a hand-built camp battle: enough that a turn's rounds do not settle it.
 const ASSAULT_BODIES: f32 = 400.0;
+/// Turns a test wound takes to heal: longer than any test runs.
+const WOUND_TURNS: u32 = 1000;
 
 struct Rig {
     app: App,
@@ -3134,4 +3136,359 @@ fn muster_points_and_the_default_survive_a_checkpoint_and_reach_the_wire_with_th
         frame_for(&mut rig.app, RIVAL).muster_points.is_empty(),
         "viewer-scoped"
     );
+}
+
+// --- A unit with no fit soldier never fights, chases or is sent ---------------------------------
+
+/// Wound `people` of the cohort on `entity`, every one of them a warrior.
+fn wound_warriors(app: &mut App, entity: Entity, people: u32) {
+    let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+    cohort.apply_wounded(
+        Scalar::from_u32(people),
+        Scalar::from_u32(people),
+        WOUND_TURNS,
+    );
+}
+
+fn phase_of(app: &App, unit: UnitId) -> Option<MarchPhase> {
+    app.world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|u| u.march.as_ref().map(|m| m.phase))
+}
+
+#[test]
+fn an_all_wounded_chaser_opens_no_battle_and_goes_home() {
+    let mut rig = staged_chase();
+    let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    wound_warriors(&mut rig.app, mine, DRAFTED);
+    run_turn(&mut rig.app);
+    assert_eq!(phase_of(&rig.app, rig.mine), Some(MarchPhase::Returning));
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let fought_by_mine = rig
+            .app
+            .world
+            .resource::<Battles>()
+            .by_id
+            .values()
+            .any(|b| b.groups.iter().any(|g| g.unit == Some(rig.mine)));
+        assert!(!fought_by_mine, "an all-wounded unit never fights");
+    }
+}
+
+#[test]
+fn an_all_wounded_unit_arrived_at_a_camp_opens_no_battle_and_goes_home() {
+    let mut rig = rival_out();
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    wound_warriors(&mut rig.app, theirs, DRAFTED);
+    hold_party(&mut rig.app, rig.theirs, theirs, MarchPhase::Arrived);
+    run_turn(&mut rig.app);
+    let home_id = rig.home_id;
+    assert!(
+        rig.app
+            .world
+            .resource::<Battles>()
+            .by_id
+            .values()
+            .all(|b| b.site.camp() != Some(home_id)),
+        "no camp battle opens with nobody fit to fight"
+    );
+    assert_eq!(phase_of(&rig.app, rig.theirs), Some(MarchPhase::Returning));
+}
+
+#[test]
+fn unit_attack_refuses_a_unit_with_every_soldier_wounded() {
+    // An away unit being retargeted.
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the chase begins");
+    begin_march(&mut rig.app, rig.mine);
+    let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    wound_warriors(&mut rig.app, mine, DRAFTED);
+    let refusal = attack(&mut rig.app, rig.mine, rig.theirs).unwrap_err();
+    assert!(
+        refusal.contains("every soldier in that unit is wounded"),
+        "{refusal}"
+    );
+
+    // A home Squad whose soldiers are all wounded.
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    wound_warriors(&mut rig.app, rig.home, DRAFTED);
+    let refusal = attack(&mut rig.app, rig.mine, rig.theirs).unwrap_err();
+    assert!(
+        refusal.contains("every soldier in that unit is wounded"),
+        "{refusal}"
+    );
+    assert!(find_party(&mut rig.app.world, rig.mine).is_none());
+
+    // One fit soldier is enough.
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    wound_warriors(&mut rig.app, rig.home, DRAFTED - 1);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("a unit with one fit soldier is sent");
+}
+
+// --- A march or attack order replaces a station walk ---------------------------------------------
+
+/// Hexes east of the camp the guard's kin band is moved to, so a walk to it takes turns.
+const KIN_TILES: u32 = 8;
+/// Turns a station walk is left to run before the order replaces it.
+const WALK_TURNS_RUN: u32 = 2;
+
+/// The rig with its guard Squad mid-walk to the far kin band; returns the kin band, its pre-walk
+/// band and where the guard stands now.
+fn rig_mid_walk() -> (Rig, BandId, UVec2) {
+    let mut rig = rival_out();
+    let kin = {
+        let mut query = rig.app.world.query::<(&BandId, &PopulationCohort)>();
+        query
+            .iter(&rig.app.world)
+            .find(|(id, c)| c.faction == PLAYER && **id != rig.home_id && **id != rig.rival_id)
+            .map(|(id, _)| *id)
+            .expect("the guard's kin band")
+    };
+    let kin_entity = find_band(&mut rig.app, kin);
+    let camp = position_of(&rig.app, rig.home);
+    let far = east_of(&rig.app, camp, KIN_TILES);
+    put(&mut rig.app, kin_entity, far);
+    core_sim::army::orders::apply_unit_station(&mut rig.app.world, PLAYER, rig.mine.0, kin.0)
+        .expect("the guard sets out for its kin band");
+    for _ in 0..WALK_TURNS_RUN {
+        run_turn(&mut rig.app);
+    }
+    sight(&mut rig.app);
+    let walk = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&rig.mine)
+        .and_then(|u| u.station_walk)
+        .expect("the guard is still walking");
+    let at = core_sim::army::StationPlan::of_world(&mut rig.app.world)
+        .walk_position(&walk)
+        .expect("a walk position");
+    assert_ne!(at, camp, "the walk has left the camp");
+    assert_ne!(at, far, "the walk has not arrived");
+    (rig, kin, at)
+}
+
+fn assert_set_out_from_the_walk(rig: &mut Rig, at: UVec2) {
+    let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.mine].clone();
+    assert_eq!(unit.station_walk, None, "the order replaced the walk");
+    assert_eq!(
+        unit.station, None,
+        "the unit keeps the station it set out from"
+    );
+    let party = find_party(&mut rig.app.world, rig.mine).expect("the party set out");
+    assert_eq!(
+        position_of(&rig.app, party),
+        at,
+        "it sets out from where the walk had got to"
+    );
+}
+
+#[test]
+fn an_attack_order_replaces_a_station_walk_and_sets_out_from_the_walk_position() {
+    let (mut rig, _kin, at) = rig_mid_walk();
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the walking unit is sent at the army");
+    assert_set_out_from_the_walk(&mut rig, at);
+}
+
+#[test]
+fn a_march_order_replaces_a_station_walk_and_sets_out_from_the_walk_position() {
+    let (mut rig, _kin, at) = rig_mid_walk();
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the walking unit marches on the camp");
+    assert_set_out_from_the_walk(&mut rig, at);
+}
+
+// --- A launch takes only the fit soldiers --------------------------------------------------------
+
+/// Soldiers of the drafted Squad wounded before it is sent, and the turns their wounds take to heal.
+const LAUNCH_WOUNDED: u32 = 3;
+const LAUNCH_WOUND_TURNS: u32 = 4;
+
+/// Squad A's soldiers and wounded, and Squad B's soldiers (all fit), at one band.
+const SQUAD_A: u32 = 5;
+const SQUAD_A_WOUNDED: u32 = 4;
+const SQUAD_B: u32 = 3;
+
+#[test]
+fn a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there() {
+    let mut rig = rival_out();
+    // Grow the guard one size up so it can hold two Squads.
+    let config = rig
+        .app
+        .world
+        .resource::<core_sim::army_config::ArmyConfigHandle>()
+        .get();
+    for _ in 0..config.battles_per_size {
+        rig.app
+            .world
+            .resource_mut::<OrderOfBattle>()
+            .register_battle(PLAYER, &config);
+    }
+    sync_order_of_battle_world(&mut rig.app.world);
+    let guard = rig.mine.0;
+    let a = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|u| u.parent == Some(UnitId(guard)) && u.holds_soldiers())
+        .expect("the grown guard's 1st Squad")
+        .id;
+    let b = core_sim::army::orders::apply_unit_new(&mut rig.app.world, PLAYER, guard)
+        .expect("a second Squad")
+        .unit;
+    core_sim::army::orders::apply_unit_resize(&mut rig.app.world, PLAYER, a.0, SQUAD_A)
+        .expect("A resized");
+    core_sim::army::orders::apply_unit_resize(&mut rig.app.world, PLAYER, b.0, SQUAD_B)
+        .expect("B resized");
+    common::army_rig::set_soldiers(&mut rig.app.world, rig.home, SQUAD_A + SQUAD_B);
+    sight(&mut rig.app);
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .apply_wounded(
+            Scalar::from_u32(SQUAD_A_WOUNDED),
+            Scalar::from_u32(SQUAD_A_WOUNDED),
+            LAUNCH_WOUND_TURNS,
+        );
+
+    // A's fit soldier goes; its four wounded stay on the band's Warrior row.
+    attack(&mut rig.app, a, rig.theirs).expect("A's one fit soldier is sent");
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&a].sent,
+        SQUAD_A - SQUAD_A_WOUNDED
+    );
+
+    // B is all fit: the snapshot reads no wounded and a launch sends its whole want.
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame.army.iter().find(|u| u.id == b.0).expect("B's row");
+    assert_eq!(row.warriors, SQUAD_B);
+    assert_eq!(row.wounded, 0, "A's wounded are not B's");
+    attack(&mut rig.app, b, rig.theirs)
+        .expect("B is not refused: its wounded share is A's, not its own");
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&b].sent,
+        SQUAD_B,
+        "B sends every soldier it has"
+    );
+}
+
+#[test]
+fn a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    {
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(rig.home).unwrap();
+        cohort.apply_wounded(
+            Scalar::from_u32(LAUNCH_WOUNDED),
+            Scalar::from_u32(LAUNCH_WOUNDED),
+            LAUNCH_WOUND_TURNS,
+        );
+    }
+    let before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .wounds
+        .clone();
+    let row_before = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.home)
+        .unwrap()
+        .workers_on(&LaborTarget::Warrior);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the fit soldiers are sent");
+    let fit = DRAFTED - LAUNCH_WOUNDED;
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let party_cohort = rig.app.world.get::<PopulationCohort>(party).unwrap();
+    assert_eq!(
+        party_cohort.work_pool(),
+        fit,
+        "the party is the fit soldiers"
+    );
+    assert!(
+        party_cohort.wounds.is_clear(),
+        "the party starts with no wounds"
+    );
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&rig.mine].sent,
+        fit
+    );
+    let home = rig.app.world.get::<PopulationCohort>(rig.home).unwrap();
+    assert_eq!(
+        home.wounds, before,
+        "the home band keeps its wounds and their clocks"
+    );
+    let row_after = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.home)
+        .unwrap()
+        .workers_on(&LaborTarget::Warrior);
+    assert_eq!(
+        row_before - row_after,
+        fit,
+        "only the fit left the Warrior row"
+    );
+
+    // Recalled, folded home and healed, the Squad is whole again through the levy.
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if march_of(&rig.app, rig.mine).is_none() {
+            break;
+        }
+    }
+    assert!(march_of(&rig.app, rig.mine).is_none(), "folded home");
+    let at_fold = rig.app.world.get::<PopulationCohort>(rig.home).unwrap();
+    assert!(
+        at_fold.wounds.wounded_warriors().to_f32() >= LAUNCH_WOUNDED as f32 - 0.5,
+        "the wounded were not healed in transit: their clock ran at home"
+    );
+    for _ in 0..(LAUNCH_WOUND_TURNS + 2) {
+        run_turn(&mut rig.app);
+    }
+    sync_order_of_battle_world(&mut rig.app.world);
+    let home = rig.app.world.get::<PopulationCohort>(rig.home).unwrap();
+    assert!(
+        home.wounds.wounded_warriors().to_f32() < 0.5,
+        "the wounds healed"
+    );
+    // The fit heads folded back as workers and the Squad is home with its want unchanged, so the
+    // levy row is asked for the whole Squad again (how many of them it staffs on a given turn is
+    // the levy budget's call, which this fixture's labor rows move turn to turn).
+    assert!(find_party(&mut rig.app.world, rig.mine).is_none());
+    let unit = &rig.app.world.resource::<OrderOfBattle>().units[&rig.mine];
+    assert_eq!(unit.warriors, DRAFTED, "the Squad's want is unchanged");
+    assert_eq!(unit.sent, 0, "nobody of the Squad is out");
+    assert!(!unit.is_away());
+    let want = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.home)
+        .unwrap()
+        .assignments
+        .iter()
+        .find(|a| a.target == LaborTarget::Warrior)
+        .and_then(|a| a.max_workers);
+    assert_eq!(want, Some(DRAFTED), "the levy row asks for the whole Squad");
 }

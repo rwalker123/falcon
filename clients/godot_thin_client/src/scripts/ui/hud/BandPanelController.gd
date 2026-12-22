@@ -2966,10 +2966,11 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
     if HudStorageVocab.is_store_branch(band, branch):
         # A STORE ROW NAMES WHAT IS BUILT (`Storage pit · in camp`) and its subline says the build's state.
         var place := _roadwork_roster_locator(distance, camp, Vector2i(x, y))
-        var store_key := HudStorageVocab.store_rung_key(band, branch)
-        var state := HudStorageVocab.tile_store_state(row, store_key)
+        var store_row := HudStorageVocab.tile_store_row(row, HudStorageVocab.store_rung_key(band, branch),
+            HudRouteVocab.branch_root_key(catalog, branch))
+        var state: int = store_row["state"]
         model["name"] = HudWorkVocab.WORKINGS_ROSTER_NAME_FORMAT % [
-            HudRouteVocab.rung_name_in(catalog, store_key),
+            HudRouteVocab.rung_name_in(catalog, String(store_row["rung_key"])),
             HudStorageVocab.STORE_IN_CAMP if place == HudWorkVocab.ROADWORK_ROSTER_HERE else place]
         model["rung_name"] = HudStorageVocab.state_line(state,
             float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)),
@@ -6563,7 +6564,7 @@ static func _plain_text(bbcode: String) -> String:
 ## **THE MASS METER IS A COURTESY, NOT THE AUTHORITY.** `send_trade_expedition` refuses an over-cap
 ## manifest and its refusal names both numbers; this meter exists so the player never meets it. Both
 ## terms come off the wire (`carry_per_worker`,
-## `carry_fodder_weight`, `carry_material_weight`) — a lever typed
+## `carry_fodder_weight`, and each material's catalogue `carry_weight`) — a lever typed
 ## here would be one config edit from a meter that disagrees with the refusal it exists to prevent.
 ##
 ## **THE CARRY NUMBER ARRIVES RESOLVED, AND THAT IS WHY THIS SHEET MAY HOLD THE EXPRESSION AT ALL**
@@ -8291,7 +8292,7 @@ func _trade_other_rows_mass(band: Dictionary, rows: Array, key: String) -> float
 ## answers *batch or larder*, and there are two larders.
 func _trade_row_carry_weight(band: Dictionary, row: Dictionary) -> float:
     if bool(row.get("is_material", false)):
-        return float(band.get("carry_material_weight", 0.0))
+        return MaterialCarry.weight_of(String(row.get("id", "")))
     if String(row.get("key", "")) == TRADE_FODDER_ROW_KEY:
         return float(band.get("carry_fodder_weight", 0.0))
     return HudComposeVocab.COMPOSE_CARGO_FOOD_CARRY_WEIGHT
@@ -8401,19 +8402,19 @@ func _fit_manifest_to_pack(band: Dictionary) -> void:
 func _trade_manifest_mass(band: Dictionary, rows: Array) -> float:
     var food := 0.0
     var fodder := 0.0
-    var material_total := 0.0
+    var material_load := 0.0
     for row_variant in rows:
         var row: Dictionary = row_variant as Dictionary
         var amount := float(row.get("amount", 0.0))
         if bool(row.get("is_material", false)):
-            material_total += amount
+            material_load += amount * MaterialCarry.weight_of(String(row.get("id", "")))
         elif String(row.get("key", "")) == TRADE_FODDER_ROW_KEY:
             fodder += amount
         else:
             food += amount
     return DetailFormat.shipment_mass(food,
         fodder, float(band.get("carry_fodder_weight", 0.0)),
-        material_total, float(band.get("carry_material_weight", 0.0)))
+        material_load)
 
 ## `party_workers × carry_per_worker` — the SHIPMENT pack, never the hunt one. The
 ## wire number is the sim's RESOLVED per-worker carry (issue #626), so this product is the whole of the

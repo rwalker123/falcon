@@ -9,7 +9,7 @@ First read `.claude/skills/falcon-tracker-reference.md` for the IDs and gh recip
 This skill is **read-only** — never create, edit, or close anything.
 
 ## Do
-Pull the board with `gh project item-list 2 --owner rwalker123 --format json -L 5000`
+Pull the board with `gh project item-list 2 --owner rwalker123 --format json -L 1000 --query "is:open"`
 (and `gh issue list --repo rwalker123/falcon` for label/parent detail if needed), then
 present a concise rollup. Tailor to what the user asked; a good default is:
 

@@ -69,6 +69,9 @@ pub struct ClaimSources<'a> {
     pub ladder: &'a LadderConfig,
     pub materials: &'a MaterialsConfig,
     pub combat: &'a CombatConfig,
+    /// **The band's faction's carrier table** ([`crate::carry::faction_carry`]) - the porter a bare
+    /// worker is and the carriers a held kit makes of a worker.
+    pub carry: &'a crate::carry::CarryConfig,
     /// The `person` roster row — what a hunter is before any gear.
     pub person: CombatStats,
     /// **Whether the band's people know `drives`** (#799) — the hunt arm resolves its party with it,
@@ -228,6 +231,7 @@ pub fn with_world_sources<R>(
         ladder: &ladder,
         materials: &materials,
         combat: &combat,
+        carry: &crate::carry::faction_carry(world, faction),
         person,
         drives_known: crate::roaming_skills::world_faction_knows(
             world,
@@ -301,11 +305,7 @@ pub fn useful_take_hands(
                 sources.fauna,
                 *floor,
                 hand.weighted_rate(|crew| {
-                    equipment.hunt_per_worker_biomass_capacity(
-                        sources.labor.hunt.per_worker_biomass_capacity,
-                        crew,
-                        band_kit,
-                    )
+                    equipment.hunt_per_worker_biomass_capacity(sources.carry, crew, band_kit)
                 }),
                 &crate::fauna::PartyResolution {
                     equipment,
@@ -335,7 +335,7 @@ pub fn useful_take_hands(
                 &ground,
                 sources.extraction,
                 sources.ladder,
-                crate::extraction::DepositCarry::of(sources.labor, sources.materials, material)
+                crate::extraction::DepositCarry::of(sources.carry, sources.materials, material)
                     .as_ref(),
                 *floor,
             )
@@ -601,12 +601,16 @@ pub fn row_claims_with_idle(
         let hands_present = allocation.hands_present_on(assignment);
         let ask_crew = wanted_ask_crew(assignment, hands_present, is_chief_row, dealt[index]);
         if let Some(crew) = ask_crew {
+            // **PRICED AS IF THE BAND HELD THE ROW'S KIT**: an item it has no live unit of counts
+            // at one fresh unit, so a row whose kit the band lacks still states it.
+            let kit = assignment.kit_choice(sources.equipment);
+            let asked_on = band_kit.with_kit_stocked(sources.equipment, &kit);
             planned_claim = take_kit_claim(
                 sources,
-                band_kit,
+                &asked_on,
                 declared_on(allocation, &assignment.target),
                 &assignment.target,
-                &assignment.kit_choice(sources.equipment),
+                &kit,
                 crew,
             )
             .claim;

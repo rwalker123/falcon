@@ -82,6 +82,16 @@ pub(super) fn send_home_here(
     }
 }
 
+/// Whether the unit's party has a soldier fit to fight (`fight_pool`, wounded left out).
+pub(super) fn has_fit_soldier(
+    party: Option<&Entity>,
+    parties: &mut Query<PartyParts, Without<ResidentBand>>,
+) -> bool {
+    party
+        .and_then(|party| parties.get_mut(*party).ok())
+        .is_some_and(|(_, _, cohort, _)| cohort.fight_pool() > 0)
+}
+
 /// Open and fight every battle with a marching attacker. See the module docs.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_unit_battles(
@@ -131,7 +141,7 @@ pub(super) fn resolve_unit_battles(
             if camp.working <= 0.0 {
                 continue;
             }
-            let arrived: Vec<(UnitId, FactionId)> = oob
+            let mut arrived: Vec<(UnitId, FactionId)> = oob
                 .units
                 .values()
                 .filter(|unit| {
@@ -144,6 +154,8 @@ pub(super) fn resolve_unit_battles(
                 })
                 .map(|unit| (unit.id, unit.faction))
                 .collect();
+            // A unit with no fit soldier never joins; a camp with none joining opens nothing.
+            arrived.retain(|(id, _)| has_fit_soldier(party_of.get(id), parties));
             // The people of the lowest unit id opens; the rest of its units there join, the other
             // peoples' units wait.
             let Some(&(opener, people)) = arrived.first() else {
@@ -223,6 +235,9 @@ pub(super) fn resolve_unit_battles(
                             .is_some_and(|target| joining.contains(&target))
                 })
                 .filter(|unit| {
+                    if !has_fit_soldier(party_of.get(&unit.id), parties) {
+                        return false;
+                    }
                     let at = parties
                         .get_mut(party_of[&unit.id])
                         .ok()
@@ -475,6 +490,7 @@ fn fight_camp(
         pack_speed: 0.0,
         hidden: (camp.in_camp() - militia_standing).max(0.0),
         seed: battle_seed(pass.map_seed, tick, battle_id),
+        turn: tick,
         people_tire_rate: pass.configs.creatures.get().person_tire_rate(),
         pack_tire_rate: pass.configs.creatures.get().person_tire_rate(),
     };

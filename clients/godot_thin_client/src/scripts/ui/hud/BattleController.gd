@@ -7,20 +7,21 @@ extends RefCounted
 ##
 ## Built on the `CraftingPanelController` idiom: `HudLayer` holds one as `_battles`, hands it the shared
 ## `HudBandLaborState` BY REFERENCE, a HOST `Node` and the stage, keeps thin delegators for the entry points reached by
-## name, and RELAYS this controller's signals onto its own so `Main` can format the command and end the event dock's
-## battle focus.
+## name, and RELAYS this controller's signals onto its own so `Main` can format the command.
 ##
 ## **ONE PANEL PER BATTLE, ONE STAGE QUESTION PER PANEL** (`battle:<id>`): battles that settle together queue behind each
 ## other on the stage, a busy stage parks a battle as a turn-orb row, and each panel replays only ITS battle. A battle is
 ## asked again whenever it has NEW rounds (a new `<id>:<rounds>` key), so a multi-turn fight replays each turn's rounds
 ## in the same panel.
 ##
-## **THE SERVER SENDS A SETTLED BATTLE FOR EXACTLY ONE FRAME**, so this controller keeps the last state of every battle
-## it has seen: a settled battle stays reachable (orb row, reopen) through the end of the turn it settled in and goes when
-## the next turn resolves (`set_turn`); a battle still being fought stays every turn it fights. A battle that vanishes WITHOUT an outcome (a rollback, a new world) is dropped.
+## **A SETTLED CAMP BATTLE IS PUBLISHED FOR AS LONG AS ITS CAMP IS OCCUPIED**, byte-identical (same id, rounds, outcome), so a
+## client that restarts still gets the victory block; any other settled battle is sent for one frame. A re-sent battle has
+## the same `<id>:<rounds>` key, so it is asked once (`_asked`, which outlives `_forget`) and later frames only refresh it.
+## This controller keeps the last state of every battle it has seen: a settled battle stays reachable (orb row, reopen) through the end of the turn it settled in and goes when
+## the next turn resolves (`set_turn`) -- unless the viewer's own unit still waits on its victory order at that camp (an `army.occupations` row), which holds it until the order is given; a battle still being fought stays every turn it fights. A battle that vanishes WITHOUT an outcome (a rollback, a new world) is dropped.
 ##
 ## **CLOSING IS THE PLAYER'S, AND IT IS REMEMBERED**: a closed battle is not reopened by the next snapshot of the SAME
-## state. Closing emits `battle_panel_closed`, which `Main` turns into the event dock's `end_battle_focus`. **THE WAY
+## state. Closing emits `battle_panel_closed`. **THE WAY
 ## BACK**: a battle that is not on the stage is a row in the turn orb for the rest of the turn it was seen
 ## (`battle_rows_changed`, answered rows whose press is `reopen`), and `reopen` is also what a click on the battlefield
 ## mark calls. A reopen shows the verdict state directly; it never replays.
@@ -34,6 +35,11 @@ signal battle_panel_closed
 signal battle_panel_layout_changed
 ## The empty militia row's link was pressed: open this camp's band (relayed by `HudLayer`).
 signal militia_setting_requested(band_id: int)
+## The panel's OobLink was pressed: open the order of battle on this unit (relayed by `HudLayer`).
+signal order_of_battle_requested(unit_id: int)
+## A victory order pressed on the battle panel: `{verb: victory, unit, order}`, the unit card's own payload (`HudLayer`
+## relays it to the `unit_order_requested` pipe, which stamps the faction).
+signal victory_order_requested(payload: Dictionary)
 ## The orb's way-back rows changed: `[{kind, label, detail, panel_subject, reopen}]`.
 signal battle_rows_changed(rows: Array)
 ## The battlefield marks changed: `[{id, tile}]`, one per held battle whose hex is known. The map draws them and the click
@@ -44,6 +50,10 @@ signal battle_marks_changed(marks: Array)
 const NO_BATTLE := 0
 ## The answered-row key that makes the orb word the row "Open ▸" and show its detail as it is.
 const ROW_REOPEN_KEY := "reopen"
+## The one field an order-of-battle press carries (see `order_group`).
+const FIELD_ORDER := "order"
+const FIELD_PURSUE := "pursue"
+const FIELD_FRONT := "front"
 
 var _band_labor: HudBandLaborState = null
 var _host: Node = null
@@ -51,15 +61,18 @@ var _stage: StageController = null
 
 ## One panel per battle id.
 var _panels: Dictionary = {}
-## Last known state of each battle by id, the replay key of that state, the key the player closed it at, the turn it was
-## last seen, and the tally BEFORE the turn's rounds (what a replay's deltas start from).
+## Last known state of each battle by id, the replay key of that state, the key the player closed it at, and the turn it
+## was last seen. The battle's history is the sim's `round_log` (every round since it began), never a record kept here.
 var _battles: Dictionary = {}
 var _keys: Dictionary = {}
 var _closed: Dictionary = {}
 var _seen_turn: Dictionary = {}
-var _prior: Dictionary = {}
 ## Replay keys already played, so a re-sent frame or a reopen does not replay.
 var _replayed: Dictionary = {}
+## Per battle id, the `{key, turn}` it was last ASKED at. Unlike `_keys` it survives `_forget`, so a battle dropped by
+## `set_turn` and re-sent the same frame (a settled camp battle the sim keeps publishing while its camp is occupied) is
+## held again as the battle already asked, never as a new one.
+var _asked: Dictionary = {}
 ## The battle the harnesses' `battle_panel()` / `is_battle_open()` speak of: the last one presented or reopened.
 var _focus_id: int = NO_BATTLE
 var _turn := 0
@@ -69,6 +82,9 @@ var _last_marks: Array = []
 var _units: Array = []
 ## `Callable(band_id) -> {before, after}` (or `{}`): the camp's morale across the turn, from the camp story.
 var _morale_provider := Callable()
+## The snapshot's `army.occupations`, whole: the viewer's own rows (a unit of the viewer's holding a camp, awaiting its
+## victory order) keep their camp's battle held and put the four orders on its panel.
+var _occupations: Array = []
 
 func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
@@ -94,9 +110,57 @@ func set_turn(turn: int) -> void:
 	_turn = turn
 	for id in _battles.keys():
 		var held: Dictionary = _battles[id]
-		if _is_settled(held) and _turn != int(_seen_turn.get(id, _turn)):
-			_forget(int(id))
+		if _is_settled(held) and _turn != int(_seen_turn.get(id, _turn)) and not _is_occupied(held):
+			_forget(int(id), true)
 	_emit_rows()
+
+## The snapshot's `army.occupations`. A row that went (the order was given) lets its battle drop by the normal rule and
+## takes the four orders off an open panel; a row that came puts them on it.
+func update_occupations(list: Variant) -> void:
+	if not (list is Array):
+		return
+	_occupations = list
+	for id in _battles.keys():
+		var held: Dictionary = _battles[id]
+		if _is_settled(held) and _turn != int(_seen_turn.get(id, _turn)) and not _is_occupied(held):
+			_forget(int(id))
+		elif _stage.is_open(HudStageVocab.battle_surface(int(id))):
+			_render(int(id))
+	_emit_rows()
+
+## Whether the viewer's own unit waits on its victory order at this battle's camp.
+func _is_occupied(battle: Dictionary) -> bool:
+	return not _own_occupation(battle).is_empty()
+
+func _own_occupation(battle: Dictionary) -> Dictionary:
+	if _is_field(battle):
+		return {}
+	return HudCampStoryVocab.own_occupation_at(_occupations, int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID)))
+
+## The held battle at camp `band_id` (the newest by id), `NO_BATTLE` when none.
+func battle_id_of_camp(band_id: int) -> int:
+	var found := NO_BATTLE
+	for id in _battles.keys():
+		if int((_battles[id] as Dictionary).get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID)) == band_id \
+				and not _is_field(_battles[id]) and int(id) > found:
+			found = int(id)
+	return found
+
+## Where the held battle at camp `band_id` is, `{id, x, y}` (`{}` when none): the orb row for a taken camp jumps to it.
+func camp_battle_place(band_id: int) -> Dictionary:
+	var id := battle_id_of_camp(band_id)
+	if id == NO_BATTLE:
+		return {}
+	var tile := battle_tile(_battles[id])
+	return {"id": id, "x": tile.x, "y": tile.y}
+
+## The held battle the viewer's unit `unit_id` took its camp in, `NO_BATTLE` when none: through its occupation row's camp.
+func battle_id_of_unit(unit_id: int) -> int:
+	for variant in HudCampStoryVocab.own_occupations(_occupations):
+		var row: Dictionary = variant
+		if int(row.get(HudCampStoryVocab.OCCUPATION_UNIT_KEY, HudArmyVocab.NO_UNIT)) == unit_id:
+			return battle_id_of_camp(int(row.get(HudCampStoryVocab.OCCUPATION_BAND_KEY, HudConst.NO_BAND_ID)))
+	return NO_BATTLE
 
 ## The snapshot's `battles` section: a whole-section replace, so an absent battle is a settled or gone one.
 func update_battles(list: Variant) -> void:
@@ -122,25 +186,28 @@ func _take(id: int, battle: Dictionary) -> void:
 	var key := "%d:%d" % [id, int(battle.get(HudBattleVocab.BATTLE_ROUNDS_KEY, 0))]
 	var had := _battles.has(id)
 	var fresh: bool = String(_keys.get(id, "")) != key
-	if had and fresh:
-		var view := _view(_battles[id])
-		_prior[id] = HudCampStoryVocab.losses(_battles[id], bool(view["camp_mine"]), view["units"])
 	_battles[id] = battle
+	var asked: Dictionary = _asked.get(id, {})
+	if not had and fresh and String(asked.get("key", "")) == key:
+		# Dropped and re-sent unchanged: held again, not asked again, still dated to the turn it was first seen.
+		_keys[id] = key
+		_seen_turn[id] = int(asked.get("turn", _turn))
+		return
 	if not fresh:
 		if _stage.is_open(HudStageVocab.battle_surface(id)):
 			_render(id)
 		return
 	_keys[id] = key
 	_seen_turn[id] = _turn
-	var log: Array = battle.get(HudCampStoryVocab.BATTLE_ROUND_LOG_KEY, [])
-	# A new battle is always asked; a later frame only when something happened in it.
-	if not had or not log.is_empty() or _is_settled(battle):
-		_closed.erase(id)
-		# An onlooker's battle is held (its mark, its orb row, a click on its hex) but never asked: other peoples' fights
-		# in sight would otherwise take the stage every turn. A pack of wild animals at the viewer's camp is held the same
-		# way: reachable from its mark, its hex and its orb row, never asked (a people's attack still is).
-		if not bool(_view(battle)["onlooker"]) and not HudCampStoryVocab.is_pack_attack(battle):
-			_present(id)
+	_asked[id] = {"key": key, "turn": _turn}
+	# A new battle is always asked, and a later frame only when something happened in it: a frame whose rounds key did not
+	# change returned above, so reaching here means a new battle or new rounds.
+	_closed.erase(id)
+	# An onlooker's battle is held (its mark, its orb row, a click on its hex) but never asked: other peoples' fights
+	# in sight would otherwise take the stage every turn. A pack of wild animals at the viewer's camp is held the same
+	# way: reachable from its mark, its hex and its orb row, never asked (a people's attack still is).
+	if not bool(_view(battle)["onlooker"]) and not HudCampStoryVocab.is_pack_attack(battle):
+		_present(id)
 
 func _is_settled(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING)) \
@@ -194,12 +261,35 @@ func _render(id: int) -> void:
 		BattlePanel.PAYLOAD_PEOPLE_ATTACKER: String(sides["people_attacker"]),
 		BattlePanel.PAYLOAD_MILITIA: int(sides["militia"]),
 		BattlePanel.PAYLOAD_CAMP_ID: camp,
+		BattlePanel.PAYLOAD_OOB_UNIT: _oob_unit(battle, sides, camp),
 		BattlePanel.PAYLOAD_REPLAY: replay,
 		BattlePanel.PAYLOAD_REPLAY_KEY: key,
-		BattlePanel.PAYLOAD_PRIOR: _prior.get(id, {}),
 		BattlePanel.PAYLOAD_MORALE: morale,
+		BattlePanel.PAYLOAD_VICTORY: _own_occupation(battle),
+		BattlePanel.PAYLOAD_TURN: _turn,
 	})
 	battle_panel_layout_changed.emit()
+
+## The unit the panel's link opens the order of battle on: the viewer's first unit group in the fight, else -- at his own camp,
+## with an army group that started with someone -- the first Squad standing at that camp (the soldiers the battle fielded),
+## else `NO_UNIT` (a militia-only fight, an onlooker's): no link.
+func _oob_unit(battle: Dictionary, sides: Dictionary, camp: int) -> int:
+	if bool(sides["onlooker"]):
+		return HudArmyVocab.NO_UNIT
+	var mine: Dictionary = sides["units"]
+	var fielded_army := false
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		if kind == HudBattleVocab.GROUP_UNIT and mine.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))):
+			return int(group[HudBattleVocab.GROUP_UNIT_ID_KEY])
+		if kind == HudBattleVocab.GROUP_ARMY and float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0:
+			fielded_army = true
+	if fielded_army and bool(sides["camp_mine"]):
+		var squads := ArmyTree.squads_of_band(_units, camp)
+		if not squads.is_empty():
+			return ArmyTree.id_of(squads[0])
+	return HudArmyVocab.NO_UNIT
 
 ## **THE VIEWER'S SIDE OF A BATTLE**: the camp's name (`""` in the open), whether the camp is the viewer's, the militia it has
 ## set, whether the viewer is an ONLOOKER (neither the camp, a unit group nor the attacker is the viewer's) and the unit ids
@@ -411,11 +501,15 @@ func _ensure_panel(id: int) -> BattlePanel:
 	panel.pursue_requested.connect(func(group: String, on: bool) -> void: _on_pursue_requested(id, group, on))
 	panel.front_requested.connect(func(group: String, front: String) -> void: _on_front_requested(id, group, front))
 	panel.militia_setting_requested.connect(func(band: int) -> void: militia_setting_requested.emit(band))
+	panel.order_of_battle_requested.connect(func(unit: int) -> void: order_of_battle_requested.emit(unit))
+	panel.victory_requested.connect(func(unit_id: int, order: String) -> void:
+		victory_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_VICTORY,
+			HudArmyVocab.PAYLOAD_UNIT: unit_id, HudArmyVocab.PAYLOAD_VICTORY: order}))
 	_panels[id] = panel
 	return panel
 
 ## A battle is gone (it vanished unsettled, or its mark has gone): its panel and every record of it.
-func _forget(id: int) -> void:
+func _forget(id: int, keep_asked: bool = false) -> void:
 	_stage.withdraw(HudStageVocab.battle_surface(id))
 	var panel: BattlePanel = _panels.get(id)
 	if panel != null and is_instance_valid(panel):
@@ -426,7 +520,9 @@ func _forget(id: int) -> void:
 	_keys.erase(id)
 	_closed.erase(id)
 	_seen_turn.erase(id)
-	_prior.erase(id)
+	# Only the turn change keeps the memory: it may drop a battle whose occupation row the frame re-sends.
+	if not keep_asked:
+		_asked.erase(id)
 	var was_focus := id == _focus_id
 	if was_focus:
 		_focus_id = NO_BATTLE
@@ -436,7 +532,7 @@ func _forget(id: int) -> void:
 
 # ---- the way back: the turn orb's rows ---------------------------------------------------------------------------
 
-## A row for every battle seen this turn that is not on the stage or waiting for it.
+## A row for every battle of the viewer's own seen this turn that is not on the stage or waiting for it (an onlooker's is not a row).
 func _emit_rows() -> void:
 	var rows: Array = []
 	for id in _battles.keys():
@@ -447,10 +543,11 @@ func _emit_rows() -> void:
 			continue
 		var battle: Dictionary = _battles[id]
 		var sides := _view(battle)
-		var verdict := HudCampStoryVocab.onlooker_verdict(battle, String(sides["camp_name"]), String(sides["people_camp"]),
-			String(sides["people_attacker"]), sides["units"]) if bool(sides["onlooker"]) \
-			else HudCampStoryVocab.verdict(battle, String(sides["camp_name"]), bool(sides["camp_mine"]),
-				int(sides["militia"]), sides["units"])
+		# Other peoples' fights are marks on the map and tile-card entries, never a turn-orb row.
+		if bool(sides["onlooker"]):
+			continue
+		var verdict := HudCampStoryVocab.verdict(battle, String(sides["camp_name"]), bool(sides["camp_mine"]),
+			int(sides["militia"]), sides["units"])
 		rows.append({
 			"kind": HudAttentionVocab.answered_camp_kind(HudStageVocab.ID_BATTLE),
 			"label": _title_of(int(id)),
@@ -519,6 +616,29 @@ func _on_front_requested(id: int, group: String, front: String) -> void:
 	payload["front"] = front
 	battle_order_requested.emit(payload)
 
+## The live battle group of a unit, for the order of battle's "In this battle" block: `{id, group}` (the battle's id and
+## its `unit_<id>` group), or `{}` when the unit is in no unsettled battle held here.
+func battle_group_of_unit(unit_id: int) -> Dictionary:
+	var key := HudBattleVocab.UNIT_GROUP_KEY_FORMAT % unit_id
+	for id in _battles.keys():
+		var battle: Dictionary = _battles[id]
+		if _is_settled(battle):
+			continue
+		var group := _group_of(int(id), key)
+		if not group.is_empty():
+			return {"id": int(id), "group": group}
+	return {}
+
+## The order of battle's presses, routed through the functions the panel's buttons used so the payload is the same:
+## `fields` is `{order}`, `{pursue}` or `{front}` (one key, as the panel emitted them), `group_key` a `unit_<id>` key.
+func order_group(battle_id: int, group_key: String, fields: Dictionary) -> void:
+	if fields.has(FIELD_ORDER):
+		_on_order_requested(battle_id, group_key, String(fields[FIELD_ORDER]))
+	elif fields.has(FIELD_PURSUE):
+		_on_pursue_requested(battle_id, group_key, bool(fields[FIELD_PURSUE]))
+	elif fields.has(FIELD_FRONT):
+		_on_front_requested(battle_id, group_key, String(fields[FIELD_FRONT]))
+
 func _is_field(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
 
@@ -563,8 +683,9 @@ func reset_world_state() -> void:
 	_keys.clear()
 	_closed.clear()
 	_seen_turn.clear()
-	_prior.clear()
 	_replayed.clear()
+	_asked.clear()
+	_occupations = []
 	_focus_id = NO_BATTLE
 	_emit_rows()
 

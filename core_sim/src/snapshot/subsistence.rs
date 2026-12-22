@@ -599,8 +599,8 @@ pub(crate) struct HerdSnapshotInputs<'a> {
     /// **The EQUIPPED reference haul rate**, resolved through the item table's default tier
     /// ([`crate::equipment_config::EquipmentConfig::equipped_reference`]) — a herd row is a fact
     /// about the *herd*, and a herd has no band to resolve a kit against, so it quotes what a
-    /// kitted party hauls. It must NOT be `labor.hunt.per_worker_biomass_capacity`, which is the
-    /// sledless baseline since the carries moved onto their tiers.
+    /// kitted party hauls. It must NOT be the porter's bare lift (`per_worker_carry`), which is the
+    /// sledless baseline.
     pub(crate) equipped_haul_rate: f32,
     pub(crate) grid_size: UVec2,
     pub(crate) wrap_horizontal: bool,

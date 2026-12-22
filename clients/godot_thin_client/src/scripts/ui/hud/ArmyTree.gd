@@ -27,7 +27,8 @@ static func id_of(unit: Dictionary) -> int:
 static func is_root(unit: Dictionary) -> bool:
 	return kind_of(unit) == HudArmyVocab.KIND_ROOT
 
-## A war party is temporary and lives in the band's Parties tab, so the tree, the overview and the chooser skip it.
+## A war party is temporary (it also lives in the band's Parties tab), but it IS an army of the people's root: the tree,
+## the overview and the chooser list it like any child, so a band in no tribe (no guard) still shows what it has out.
 static func is_war_party(unit: Dictionary) -> bool:
 	return kind_of(unit) == HudArmyVocab.KIND_WAR_PARTY
 
@@ -40,8 +41,7 @@ static func holds_soldiers(unit: Dictionary) -> bool:
 static func children_of(units: Array, id: int) -> Array:
 	var out: Array = []
 	for unit in units:
-		if int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT)) == id \
-				and not is_war_party(unit):
+		if int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT)) == id:
 			out.append(unit)
 	return out
 
@@ -326,10 +326,10 @@ static func squad_word(units: Array, fallback: String) -> String:
 			return String((unit as Dictionary).get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))
 	return fallback
 
-## Whether `unit` can be sent at a sighted army (`unit_attack`): a Squad with soldiers that is at home or away but not in
+## Whether `unit` can be sent at a sighted army (`unit_attack`): a Squad with a fit soldier (not every one wounded) that is at home or away but not in
 ## a fight (marching, arrived or returning). A unit fighting or awaiting a victory order is refused by the sim.
 static func can_attack(_units: Array, unit: Dictionary) -> bool:
-	if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+	if SoldierFillBar.fit_of(unit) <= 0:
 		return false
 	if not holds_soldiers(unit) and kind_of(unit) != HudArmyVocab.KIND_WAR_PARTY:
 		return false

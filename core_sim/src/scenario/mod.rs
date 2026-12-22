@@ -369,8 +369,8 @@ pub struct ScenarioFile {
     pub config: BTreeMap<String, serde_json::Value>,
     /// Optional, default `true` (the game's own new-game opening). `false` = the scenario opens
     /// mid-game: no band holds an open outfitting window, and the Telling's game-opening beats (the
-    /// ones its catalog marks `opening`) never fire. A file that also states a band `outfit` is
-    /// refused, since an outfit is stated in that window.
+    /// ones its catalog marks `opening`) never fire. A band `outfit` stated alongside it is exactly what that
+    /// band set out with (replayed while the build's window is still open, then closed with the rest).
     #[serde(default = "default_opening", skip_serializing_if = "is_true")]
     pub opening: bool,
 }
@@ -591,19 +591,6 @@ pub fn parse_scenario(
         // The shared resolver `new_game` uses; every id was checked above, so it cannot refuse.
         if let Ok(counts) = crate::requested_archetype_counts(&picked, archetypes) {
             requested_counts = counts;
-        }
-    }
-    if !file.opening {
-        for (i, faction) in file.factions.iter().enumerate() {
-            for (j, band) in faction.bands.iter().enumerate() {
-                if band.outfit.is_some() {
-                    refusals.push(ScenarioRefusal::new(
-                        format!("factions[{i}].bands[{j}].outfit"),
-                        "an outfit is stated in the opening outfitting window, and `opening: false` \
-                         means the scenario has none",
-                    ));
-                }
-            }
         }
     }
     let config_layers = check_config(&file.config, &mut refusals);
@@ -1136,6 +1123,7 @@ pub fn finish_scenario(
     if refusals.is_empty() {
         bands::apply_army_learning(world, &setup);
         bands::apply_soldiers(world, &setup, &mut refusals);
+        bands::apply_wounded_soldiers(world, &setup, &mut refusals);
     }
     let labor_replay: Result<(), ()> = 'labor: {
         // **Labor after every faction's outfit** (plan section 2.8 step 6): the outfit is an ordinary

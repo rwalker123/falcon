@@ -53,6 +53,12 @@ const ANCHOR_GAP := 12.0
 ## Extra room beyond the measured content height, so the last control never sits on the border.
 const CARD_EXTRA_PADDING := 12.0
 const BODY_SEPARATION := 6
+## Clearance, per side, between the scroll's clip edge and the body's rows. The window stretches the
+## 1920x1080 base by a FRACTIONAL factor (0.972 on a 3840x1050 window), so a clip edge lands between
+## device pixels and the scissor snaps it, halving the last pixel column: a row's 1px right border sat
+## exactly on that column and read as missing. Rows kept this far inside the clip are never touched by
+## the snap. Applied to BOTH sides so the left and right gaps stay equal.
+const BODY_CLIP_INSET := 2
 const HEADER_SEPARATION := 8
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close (Esc)"
@@ -148,6 +154,12 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# The ScrollContainer insets its content by its `panel` stylebox but clips at its own full rect —
+	# an empty box with side margins is exactly the clearance `BODY_CLIP_INSET` names.
+	var clip_clearance := StyleBoxEmpty.new()
+	clip_clearance.content_margin_left = BODY_CLIP_INSET
+	clip_clearance.content_margin_right = BODY_CLIP_INSET
+	_scroll.add_theme_stylebox_override("panel", clip_clearance)
 	column.add_child(_scroll)
 
 	_body = VBoxContainer.new()
@@ -319,7 +331,7 @@ func _fit_width(card_style: StyleBoxFlat) -> void:
 	var content := maxf(_body.get_combined_minimum_size().x,
 		_header_row.get_combined_minimum_size().x if _header_row != null else 0.0)
 	_card.max_width = maxf(size.x - 2.0 * VIEWPORT_MARGIN, CARD_WIDTH)
-	_card.fit_width(content, chrome + gutter)
+	_card.fit_width(content, chrome + gutter + 2.0 * BODY_CLIP_INSET)
 
 ## Pin the catcher to the viewport EXPLICITLY rather than trusting the full-rect anchor preset: the
 ## node is hidden until a compose opens, and a hidden Control's layout does not settle — leaving a

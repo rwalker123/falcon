@@ -19,9 +19,15 @@ extends RefCounted
 
 ## One `HudArmyVocab.VERB_*` command: `{ verb, faction, ...fields }`, spelled by `Main.format_unit_order`.
 signal unit_order_requested(payload: Dictionary)
+## The unit card's "Open battle" link (relayed by `HudLayer` to `BattleController.reopen`).
+signal battle_requested(unit_id: int)
 
 ## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
+
+## A press in the unit detail's "In this battle" block: `(battle id, unit_<id> group key, {order|pursue|front})`. `HudLayer`
+## routes it to `BattleController.order_group`, which builds the `battle_order` payload the battle panel used to.
+signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 
 ## The muster points' outline model, `{points, visible}`: `HudLayer` relays it so `Main` can hand it to the map.
 signal muster_map_changed(model: Dictionary)
@@ -31,8 +37,6 @@ signal muster_map_changed(model: Dictionary)
 var _muster: MusterController = MusterController.new()
 var _host: Node = null
 var _stage: StageController = null
-## The `CanvasLayer` the full view lives on: `HudLayer.ARMY_VIEW_LAYER_INDEX`.
-var _view_host: Node = null
 var _panel: OrderOfBattlePanel = null
 var _view: OrderOfBattleView = null
 var _units: Array = []
@@ -63,6 +67,8 @@ var _targets: Array = []
 var _bands_provider: Callable = Callable()
 ## The HUD's current turn (`HudBandLaborState.current_turn`): a `Callable() -> int`, which a box's battle line is told against.
 var _turn_provider: Callable = Callable()
+## `Callable(unit_id) -> {id, group}` (or `{}`): the unit's live battle group (`BattleController.battle_group_of_unit`).
+var _battle_group_provider: Callable = Callable()
 ## `{unit id: {want, turn}}`: a Squad's want as the player just set it, shown until a snapshot carries the same want (or
 ## the turn moves on and the sim has had its say).
 var _pending_wants: Dictionary = {}
@@ -109,13 +115,12 @@ var _pick_arm: Callable = Callable()
 var _pick_armed: Callable = Callable()
 var _pick_disarm: Callable = Callable()
 
-func setup(host: Node, stage: StageController, view_host: Node = null) -> void:
+func setup(host: Node, stage: StageController) -> void:
 	_muster.changed.connect(_render)
 	_muster.command_requested.connect(_relay)
 	_muster.map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
 	_host = host
 	_stage = stage
-	_view_host = view_host if view_host != null else host
 
 func set_targets_provider(provider: Callable) -> void:
 	_targets_provider = provider
@@ -272,14 +277,22 @@ func set_pick_hooks(arm: Callable, armed: Callable, disarm: Callable) -> void:
 	_pick_armed = armed
 	_pick_disarm = disarm
 
-## The pick was armed or taken down (a click, Esc, another verb): the view steps aside while it is armed, since the
-## target is a click on the MAP, and comes back with the chooser when it is not.
+## The pick was armed or taken down (a click, Esc, another verb): re-render so the chooser shows its armed state. (The
+## view stepping aside for a map click is the stage's `set_suspended`, not done here.)
 func refresh_pick_state() -> void:
 	if not _chooser.is_empty() or is_open():
 		_render()
 
 func _pick_is_armed() -> bool:
 	return _pick_armed.is_valid() and bool(_pick_armed.call(HudArmyVocab.PICK_MISSION_MARCH))
+
+func set_battle_group_provider(provider: Callable) -> void:
+	_battle_group_provider = provider
+
+## The battles moved: re-render the open view so the "In this battle" lit states follow the snapshot.
+func refresh_battles() -> void:
+	if is_open():
+		_render()
 
 func set_turn_provider(provider: Callable) -> void:
 	_turn_provider = provider
@@ -377,6 +390,9 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	var was_open := is_open()
 	_ensure_view()
 	_view_open = true
+	# A work screen on the stage: opened again it comes forward; the owner's refresh below is the re-render.
+	if not _stage.is_showing(HudStageVocab.ID_ARMY):
+		_stage.show_work(HudStageVocab.ID_ARMY, _view, HudStageVocab.TITLE_ARMY, close)
 	_muster.set_view_open(true)
 	if not was_open:
 		_folds = ArmyReport.default_folds(_units, ArmyReport.leaf_capacity(_chart_width()))
@@ -427,13 +443,21 @@ func open() -> void:
 
 ## The B key: opens the full view, or puts it away when it is already up.
 func toggle() -> void:
-	if is_open():
+	if is_open() and _stage.is_showing(HudStageVocab.ID_ARMY):
 		close()
+	elif is_open():
+		_stage.bring_forward(HudStageVocab.ID_ARMY)
 	else:
 		open_view()
 
-## Esc: puts away what is open INSIDE the view first (a rename in progress, the chooser), and closes the view only when
-## nothing is. `Main.escape_claimant` is the one place Esc is spelled; it reaches this through the HUD.
+## Whether something is open INSIDE the showing view that Esc puts away first (a rename in progress, the chooser, the muster
+## list, a send mode). With none, Esc is the stage's Back like every surface (`Main.escape_claimant`).
+func has_escape_step() -> bool:
+	if not is_open() or not _stage.is_showing(HudStageVocab.ID_ARMY):
+		return false
+	return _renaming or not _chooser.is_empty() or _muster.has_escape_step() or in_send_mode()
+
+## Esc: puts away what is open INSIDE the view (see `has_escape_step`). It never closes the view: that is the stage's Back.
 func escape() -> void:
 	if _renaming:
 		_cancel_rename()
@@ -443,10 +467,13 @@ func escape() -> void:
 		return
 	elif in_send_mode():
 		leave_send()
-	else:
-		close()
 
+## Put the view away. A held surface leaves through the stage, which runs this again as its closer once the history is
+## updated; the work below is the owner's half.
 func close() -> void:
+	if _stage != null and _stage.is_open(HudStageVocab.ID_ARMY):
+		_stage.close(HudStageVocab.ID_ARMY)
+		return
 	_view_open = false
 	_muster.set_view_open(false)
 	_help = {}
@@ -457,7 +484,10 @@ func close() -> void:
 	_reset_detail_state()
 	disarm_pick()
 	if _view != null and is_instance_valid(_view):
+		var slot := _view.get_parent()
 		_view.queue_free()
+		if slot != null and String(slot.name).begins_with(HudStageVocab.SLOT_PREFIX):
+			slot.queue_free()
 	_view = null
 
 ## True while the full view is up.
@@ -516,6 +546,9 @@ func _ensure_view() -> void:
 	_view.ghost_pressed.connect(_on_ghost_pressed)
 	_view.tab_requested.connect(select_tab)
 	_view.command_requested.connect(_on_detail_command)
+	_view.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
+		battle_order_requested.emit(id, key, fields))
+	_view.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	_view.problem_step_requested.connect(step_problem)
 	_view.march_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_MARCH))
 	_view.recall_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_RECALL))
@@ -547,15 +580,15 @@ func _ensure_view() -> void:
 	_view.muster_new_requested.connect(_muster.begin_new)
 	_view.muster_add_saved.connect(_muster.save_add)
 	_view.muster_add_cancelled.connect(_muster.cancel_add)
-	_view_host.add_child(_view)
-	# The first child of its layer, so anything else added to the same layer stays above it.
-	_view_host.move_child(_view, 0)
+	# Not parented here: `StageController.show_work` adopts it into its slot (`open_view`).
 
 ## The width the chart has at 100% -- the viewport less the view's margins and the detail column -- so the folds a view
 ## opens with can be worked out before the first layout pass.
 func _chart_width() -> float:
 	var viewport := _host.get_viewport() if _host != null else null
 	var width := viewport.get_visible_rect().size.x if viewport != null else 0.0
+	if _stage != null and _stage.region() != null and _stage.region().size.x > 0.0:
+		width = _stage.region().size.x
 	return OrderOfBattleView.card_width_for(width) - HudArmyVocab.DETAIL_COLUMN_WIDTH
 
 # ---- view state, driven by the view's intents -------------------------------------------------------------
@@ -806,8 +839,6 @@ func _render() -> void:
 	if _centre_request != HudArmyVocab.NO_UNIT:
 		_view.chart().request_centre(_centre_request)
 		_centre_request = HudArmyVocab.NO_UNIT
-	# The march's target is a click on the MAP, so the view steps aside while the pick is armed.
-	_view.visible = not (not _chooser.is_empty() and _pick_is_armed()) and not _muster.is_picking()
 	_view.focus_muster_field()
 
 func _turn_now() -> int:
@@ -837,6 +868,12 @@ func _shown_units() -> Array:
 		out.append(unit)
 	return out
 
+## The selected unit's live battle group (`{id, group}`), `{}` when it is in none.
+func _battle_of_selected() -> Dictionary:
+	if not _battle_group_provider.is_valid() or _selected == HudArmyVocab.NO_UNIT:
+		return {}
+	return _battle_group_provider.call(_selected)
+
 func _model() -> Dictionary:
 	if _targets_provider.is_valid():
 		_targets = _targets_provider.call()
@@ -851,7 +888,7 @@ func _model() -> Dictionary:
 		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
 		"help": _help, "attack": _attack, "attack_walks": _attack_walks,
 		"attack_target": _sighted_army(int(_attack.get("enemy", 0))), "send_picks": _send_picks,
-		"muster": _muster.model(),
+		"muster": _muster.model(), "battle": _battle_of_selected(),
 	}
 
 ## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,
