@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext, ScenarioRefusal};
 use core_sim::{
     build_test_app, run_turn, BandEquipment, BandId, EquipmentConfigHandle, PopulationCohort,
+    StartingLoadout,
 };
 use serde_json::{json, Value};
 
@@ -110,6 +111,34 @@ fn the_playtest_opens_with_graded_batches_and_worn_gear() {
         "the file holds no carpenter's bench"
     );
     assert!(!ledger.batches_of("loom").is_empty());
+}
+
+/// Plain sleds and traps the file states, at the file's wear.
+const FILE_SLED_COUNT: u32 = 6;
+const FILE_TRAP_COUNT: u32 = 3;
+
+/// **The file opens mid-game with only its stated stock** (`opening: false`, empty `outfit`): no
+/// outfitting window is left open, and the profile's fresh sleds and traps were never added.
+#[test]
+fn the_playtest_opens_mid_game_with_no_window_and_only_its_stated_gear() {
+    let mut app = load(SCENARIO);
+    assert_eq!(
+        app.world.resource::<StartingLoadout>().open_count(),
+        0,
+        "no outfitting window is open after load"
+    );
+    let entity = band(&mut app);
+    let ledger = app.world.get::<BandEquipment>(entity).expect("ledger");
+    for (item, count) in [("sled", FILE_SLED_COUNT), ("traps", FILE_TRAP_COUNT)] {
+        let batches = ledger.batches_of(item);
+        assert_eq!(ledger.count_of(item), count, "{item}: {batches:?}");
+        assert!(
+            batches
+                .iter()
+                .all(|b| b.tier == "plain" && (b.wear - FILE_SLED_WEAR).abs() < READING_EPSILON),
+            "{item} are the worn plain ones: {batches:?}"
+        );
+    }
 }
 
 #[test]

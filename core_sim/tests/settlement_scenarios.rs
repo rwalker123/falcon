@@ -328,19 +328,28 @@ fn opening_true_keeps_the_window_and_the_opening_beats() {
     );
 }
 
+/// Units of equipment every band holds after loading `file`.
+fn held_units(file: &Value) -> u32 {
+    let mut app = try_load(&file.to_string()).expect("loads");
+    assert_eq!(
+        app.world.resource::<StartingLoadout>().open_count(),
+        0,
+        "a mid-game file leaves no outfitting window open"
+    );
+    let mut query = app.world.query::<&BandEquipment>();
+    query.iter(&app.world).map(|l| l.total_units()).sum()
+}
+
 #[test]
-fn a_file_that_opens_mid_game_and_states_an_outfit_is_refused_with_a_path() {
+fn a_file_that_opens_mid_game_and_states_an_outfit_carries_exactly_that_outfit() {
     let mut file: Value = serde_json::from_str(TOWN).unwrap();
-    file["factions"][0]["bands"][0]["outfit"] = json!({ "kits": {}, "materials": {} });
     file["opening"] = json!(false);
-    let Err(refusals) = try_load(&file.to_string()) else {
-        panic!("an outfit with no opening window must be refused");
-    };
-    assert_eq!(refusals.len(), 1, "{refusals:?}");
-    assert_eq!(refusals[0].path, "factions[0].bands[0].outfit");
+    let with_default = held_units(&file);
+    file["factions"][0]["bands"][0]["outfit"] = json!({ "kits": {}, "materials": {} });
+    let with_empty = held_units(&file);
     assert!(
-        refusals[0].reason.contains("opening: false"),
-        "{refusals:?}"
+        with_empty < with_default,
+        "an empty stated outfit drops the profile's default gear: {with_empty} vs {with_default}"
     );
 }
 
