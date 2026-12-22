@@ -489,6 +489,10 @@ pub fn split_band_from_parent_with(
         .get_resource::<EquipmentConfigHandle>()
         .map(|handle| handle.get())
         .unwrap_or_else(EquipmentConfig::builtin);
+    let materials_cfg = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map(|handle| handle.get())
+        .unwrap_or_else(crate::materials_config::MaterialsConfig::builtin);
     let (default_kits, default_materials) = if parent_grants {
         (Vec::new(), Vec::new())
     } else {
@@ -509,6 +513,7 @@ pub fn split_band_from_parent_with(
             carry_cap,
             &equipment_config,
             carry_cfg,
+            &materials_cfg,
         );
         (
             crate::starting_loadout::kit_rows_from(fitted.kits),
@@ -576,6 +581,7 @@ pub fn split_band_from_parent_with(
     let moved_goods = crate::starting_loadout::allocation_load(
         &equipment_config,
         carry_cfg,
+        &materials_cfg,
         &default_kits
             .iter()
             .map(|row| (row.kit_id.clone(), row.count))
@@ -1025,14 +1031,22 @@ fn outfit_grant_splinter(
         .get_resource::<EquipmentConfigHandle>()
         .map(|handle| handle.get())
         .unwrap_or_else(EquipmentConfig::builtin);
-    let fitted = crate::starting_loadout::split_default_outfit(
+    let materials_cfg = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map(|handle| handle.get())
+        .unwrap_or_else(crate::materials_config::MaterialsConfig::builtin);
+    // The splinter's goods are its opening allowance, not its carry: game start is not a carry.
+    let goods_cap = crate::starting_loadout::opening_goods_allowance(carry, &pack);
+    let fitted = crate::starting_loadout::split_default_outfit_within(
         &source_kits,
         &source_materials,
         splinter_kit_target(&source_kits, hands.asked, hands.parent_hands_before),
         food,
         carry,
+        goods_cap,
         &equipment,
         &pack,
+        &materials_cfg,
     );
     let minted = MintedRows {
         kits: fitted.kits.iter().cloned().collect(),
@@ -1132,6 +1146,10 @@ fn rebalance_partitioned_grant(
         .map(|handle| handle.get())
         .unwrap_or_else(EquipmentConfig::builtin);
     let pack = crate::starting_loadout::faction_carry(world, faction);
+    let materials_cfg = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map(|handle| handle.get())
+        .unwrap_or_else(crate::materials_config::MaterialsConfig::builtin);
     let Some(parent_entity) = world
         .query::<(Entity, &BandId)>()
         .iter(world)
@@ -1149,6 +1167,7 @@ fn rebalance_partitioned_grant(
     let standing = crate::starting_loadout::allocation_load(
         &equipment,
         &pack,
+        &materials_cfg,
         &parent_kits,
         &parent_materials,
     );
@@ -1158,6 +1177,7 @@ fn rebalance_partitioned_grant(
         let goods = crate::starting_loadout::allocation_load(
             &equipment,
             &pack,
+            &materials_cfg,
             &parent_kits,
             &parent_materials,
         );
@@ -1173,6 +1193,7 @@ fn rebalance_partitioned_grant(
         parent_budget,
         &equipment,
         &pack,
+        &materials_cfg,
     );
 
     let kits: Vec<KitAllocation> = crate::starting_loadout::kit_rows_from(fitted.kits);

@@ -259,7 +259,7 @@ pub struct StartArchetype {
 ///
 /// The window's budget is the spawned band's **carry**: its working-age hands
 /// (`size × demographics.initial_distribution.working`, floored — the same `party_workers` the spawn
-/// already computes) × one worker's pack, `expedition_config.json` `carry.per_worker_carry`
+/// already computes) × one worker's pack, the porter's `lift_per_worker` in `expedition_config.json` `carry.carriers`
 /// ([`crate::carry::carry_capacity`]). Kits and materials are spent from it alike,
 /// in the one load currency. A dial here would be a second, independent statement of how much the
 /// band can carry, free to disagree with the band itself the moment a band size, a working share or

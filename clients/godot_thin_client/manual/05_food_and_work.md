@@ -24,7 +24,7 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 ## Distance
 
-Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk.
+Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk. A sled or a basket makes each pack much bigger, so fewer trips are needed.
 
 ## Improving land and herds
 

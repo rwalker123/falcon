@@ -6,21 +6,47 @@
   "provision_draw_per_worker_per_tile": 1.0,
   "provision_upkeep_per_worker": 0.5,
   "hunt": {
-    "per_worker_carry": 0.8,
     "reach_tiles": 1,
     "forecast_horizon_turns": 60
   },
   "carry": {
-    "_comment_per_worker_carry": "THE PACK - what one person carries, in food units, for EVERY carrier: a band splitting (its workers carry its goods and food), a band walking farther than it can ferry (it keeps what its workers carry and leaves the rest), and a party walking a trade shipment (cargo cap = party x this). Workers carry; dependants do not. WHY 7.0: what a band carries includes its food, so the opening band's room for kits and materials is its carry less its spawned larder - about 17.85 x 7.0 = 125 less 77.7 = 47.3 on the shipped 30-person band, which matches the opening allowance the retired two-budget system gave (17 kit slots + 30 material points, ~47). At 8.0 that room was ~65. A future carrier (a cart, a pack animal) attaches through the sim's per_worker_carry seam, so every carrier benefits at once. Must be > 0. PLAYTEST DIAL.",
-    "per_worker_carry": 7.0,
-    "_comment_material_carry_weight": "What one unit of a material costs in the pack, relative to one unit of food (1.0 = a hide and a meal take the same room), for every carrier. 0.0 is legal and means 'materials are weightless'. PLAYTEST DIAL.",
-    "material_carry_weight": 1.0,
-    "_comment_fodder_carry_weight": "What one unit of HAY costs in the pack, relative to one unit of food, for every carrier. PRICED IN TURNS OF KEEP, with food as the numeraire at 1.0: one worker's load of food is per_worker_carry / demographics_config consumption.per_capita_draw = 7.0 / 0.16 = 43.75 PERSON-TURNS. One animal's feed per turn is fauna_config's fodder_per_biomass x body_mass, and for the mid-sized pennable animals hay is historically for - crag_goat (0.05 x 6 = 0.30) and wild_sheep (0.05 x 5.6 = 0.28) - that averages ~0.29. So 7.0 / (43.75 x 0.29) = 0.55 - the pack cancels (the weight is 0.16 / 0.29 whatever the pack is), so the ratio does not move with it - and 0.5 is still the clean dial beside it: a one-worker load of 14 hay units is 47 GOAT-TURNS / 50 SHEEP-TURNS, the same order as food's 43.75 person-turns by construction. THE SPREAD ACROSS THE ROSTER IS HONEST AND INTENDED - the same one-worker load is about 1,200 turns of keep for a fowl and 2.3 turns for an aurochs, because that is what those animals eat. 0.0 is legal and means 'hay is weightless'. PLAYTEST DIAL.",
+    "_comment_carriers": "THE CARRIER TABLE: every kind of mover is one row - id, mode (how it travels), eats (what it draws on the road), travois_lifts (whether knowing travois multiplies its lift) and, on an item row, needs_item (the equipment item a worker must hold intact to be this carrier) with lift_stat (the stat of that item that IS the lift). THE PORTER carries lift_per_worker, a person's back: 12 units. AN ITEM ROW CARRIES NO NUMBER OF ITS OWN: a worker holding the item lifts the item's own stat at its grade (sled hunt_carry 40 plain, graded 30/34/40/46; basket forage_hold 40), the WHOLE figure and never 12 plus it - a sled or a basket carries nothing, the load is stacked in or on it. The unit is the one every weight in the game is in (a unit of stored food, a hunt's biomass, a material's weight in materials.json). carry::per_worker_carry resolves to the porter's lift (band capacity, splits, shipments, raids); carry::worker_lift resolves ONE WORKER'S carrier under a kit (the best row whose item the kit holds intact, else the porter) and is what every work party reads for its hunt haul, gather pack, deposit pack and pen collection. Exactly one porter; ids unique; the porter's lift positive and finite; each item row's item must exist in equipment.json and declare its lift_stat (checked at boot).",
+    "carriers": [
+      {
+        "_comment": "THE PORTER ROW - A PERSON'S BACK: 12.0 food units, the bare haul every hunt yield was balanced against (it was a labor_config hunt lever, now deleted). It is also THE pack for every band-level mover: a band splitting, a band walking farther than it can ferry, a trade shipment (cargo cap = party x this), a denial raid. Ray accepted (#1074) that this raises what bands, splits, trade parties and raids carry (a band's whole carry is its workers x 12); the opening allowance (`opening_goods_per_worker`) keeps the turn-one outfit room at ~46-47, so the opening game is not made richer by it. Workers carry; dependants do not. A future carrier (a cart, a pack animal) is another row. Must be > 0. PLAYTEST DIAL.",
+        "id": "porter",
+        "mode": "foot",
+        "lift_per_worker": 12.0,
+        "eats": "food",
+        "travois_lifts": false
+      },
+      {
+        "_comment": "THE SLED ROW - a carcass dragged whole. It carries NO number of its own: a worker holding an intact sled lifts the sled's own `hunt_carry` stat at its crafted grade (equipment.json, sled tier `plain` 40.0; recipes.json grades poor 30, fair 34, good 40, excellent 46). A worker with a sled lifts that whole figure, never the porter's 12 plus it - a sled carries nothing, the load is stacked on it and it is pulled. Knowing travois multiplies it (travois_lifts). Removing this row makes a sled haul like a bare porter.",
+        "id": "sled",
+        "mode": "foot",
+        "eats": "food",
+        "travois_lifts": true,
+        "needs_item": "sled",
+        "lift_stat": "hunt_carry"
+      },
+      {
+        "_comment": "THE BASKET ROW - a gather carried home. A worker holding intact baskets lifts the basket's own `forage_hold` stat (equipment.json, baskets tier `plain` 40.0, ungraded), the whole figure and never 12 plus it. A gatherer with no basket walks home with the porter's 12 (this replaced labor_config forage.hold_per_worker_biomass_capacity). Picking is a separate rate (forage_carry, a gatherer's hands per turn) and is unchanged by this row. Knowing travois multiplies it (travois_lifts). Removing this row makes a gather pack like a bare porter.",
+        "id": "baskets",
+        "mode": "foot",
+        "eats": "food",
+        "travois_lifts": true,
+        "needs_item": "baskets",
+        "lift_stat": "forage_hold"
+      }
+    ],
+    "_comment_fodder_carry_weight": "What one unit of HAY costs in the pack, relative to one unit of food, for every carrier. PRICED IN TURNS OF KEEP, with food as the numeraire at 1.0: one worker's load of food is the porter lift / demographics_config consumption.per_capita_draw = 12.0 / 0.16 = 75 PERSON-TURNS. One animal's feed per turn is fauna_config's fodder_per_biomass x body_mass, and for the mid-sized pennable animals hay is historically for - crag_goat (0.05 x 6 = 0.30) and wild_sheep (0.05 x 5.6 = 0.28) - that averages ~0.29. So 12.0 / (75 x 0.29) = 0.55 - the pack cancels (the weight is 0.16 / 0.29 whatever the pack is), so the ratio does not move with it - and 0.5 is still the clean dial beside it: a one-worker load of 24 hay units is 80 GOAT-TURNS / 86 SHEEP-TURNS, the same order as food's 75 person-turns by construction. THE SPREAD ACROSS THE ROSTER IS HONEST AND INTENDED - the same one-worker load is about 1,200 turns of keep for a fowl and 2.3 turns for an aurochs, because that is what those animals eat. 0.0 is legal and means 'hay is weightless'. PLAYTEST DIAL.",
     "fodder_carry_weight": 0.5,
-    "_comment_item_carry_weight": "What one whole ITEM unit costs in the pack, relative to one unit of food, for every carrier. A kit weighs the items it expands to (big_game = spears + sled = 2 at 1.0). A shipment carries no gear today. load = food + fodder_carry_weight x fodder + material_carry_weight x SUM(material units) + item_carry_weight x SUM(item units). 0.0 is legal and means 'gear is weightless'. PLAYTEST DIAL.",
+    "_comment_item_carry_weight": "What one whole ITEM unit costs in the pack, relative to one unit of food, for every carrier. A kit weighs the items it expands to (big_game = spears + sled = 2 at 1.0). A shipment carries no gear today. load = food + fodder_carry_weight x fodder + item_carry_weight x SUM(item units) + SUM(each material units x its materials.json weight). 0.0 is legal and means 'gear is weightless'. PLAYTEST DIAL.",
     "item_carry_weight": 1.0,
-    "_comment_travois_carry_multiplier": "WHAT KNOWING TRAVOIS DOES TO ONE PERSON'S PACK (#799, docs/plan_roaming_bands.md, the roaming skills). per_worker_carry is multiplied by this for a faction that has learned the travois lesson, at the one carry seam, so a band's capacity, its ferry load, the long-move shed and the carry echo on the wire all read it together. The lesson is taught by what a long move SHEDS (practice in proportion to the share of the load left behind), so a band that never overloads never learns it. 1.5 = a worker hauls half again what a bare back does: against the shipped 7.0, a long move that sheds a third of a pack stops shedding. Validated finite and >= 1.0 (below 1 learning it would shrink the pack). PLAYTEST DIAL.",
-    "travois_carry_multiplier": 1.5
+    "_comment_travois_carry_multiplier": "WHAT KNOWING TRAVOIS DOES TO WHAT A WORKER HOLDS (#799, docs/plan_roaming_bands.md, the roaming skills). Knowledge lifts items, never bare hands: every carrier row marked travois_lifts (the sled and the basket) has its held-item lift multiplied by this for a faction that has learned the travois lesson, at the one carry seam (carry::worker_lift), so a far hunt's haul and pack, a deposit pack, a pen collection and a far gather pack read it together. The porter (a person's empty back, 12) is NOT lifted: a band move, a split, a trade party, a raid and a bare far trip carry 12 with or without travois. The lesson is still taught by what a long move SHEDS (practice in proportion to the share of the load left behind), so a band that never overloads never learns it. 1.5 = a held plain sled lifts 60 instead of 40. Validated finite and >= 1.0 (below 1 learning it would shrink the load). PLAYTEST DIAL.",
+    "travois_carry_multiplier": 1.5,
+    "_comment_opening_goods_per_worker": "WHAT A BAND MAY START WITH, in goods load (kits and materials, each at its carry weight), PER WORKER. Game start is NOT a carry: it is what we say you can start with, so a Grant window with a fixed larder (the opening band, and the parent of a turn-one split) mints at most this x its workers, further capped by its carry less the fixed larder. A splinter of a turn-one split is NOT capped by it (its food yields to goods, so its cap is its whole carry); only its DEFAULT outfit is fitted to it. A take (turn two on) is a real carry at the porter's lift and ignores it. 2.6 x ~17.8 workers = ~46, the opening goods room the game was balanced against (about 47 at the old 7.0 pack). 0.0 is legal (start with no goods); validated finite and >= 0. PLAYTEST DIAL.",
+    "opening_goods_per_worker": 2.6
   },
   "replenish": {
     "low_turns": 3,

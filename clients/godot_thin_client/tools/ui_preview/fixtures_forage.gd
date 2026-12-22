@@ -48,7 +48,8 @@ const FIXTURE_STRESSED_FRACTION := 0.40
 const FIXTURE_COLLAPSE_RATE := 0.20
 
 const FIXTURE_RESEED_FLOOR_FRACTION := 0.02
-# `per_worker_biomass_capacity` for each web, used only where the fixture's own rates cannot state the
+# the per-worker haul for each web (a herd's is the porter carrier's lift, a patch's is `labor_config`'s
+# `forage.per_worker_biomass_capacity`), used only where the fixture's own rates cannot state the
 # throughput (a source that pays no food — the exact case the wire field was added for).
 
 const FIXTURE_PLANT_PER_WORKER_BIOMASS := 8.0

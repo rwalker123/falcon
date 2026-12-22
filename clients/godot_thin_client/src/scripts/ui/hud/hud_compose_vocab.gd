@@ -1199,8 +1199,8 @@ const COMPOSE_CARGO_FIELD_HINT := "Type an amount and press Enter. Esc puts the 
 
 ## The pack meter (`TRADE_PACK_CARRIED_FORMAT`). **Every number in it comes off the wire**
 ## (`carry_per_worker` × the party for the cap;
-## `carry_fodder_weight` on the hay and `carry_material_weight` on
-## the material total for the mass), never a literal: the sim refuses an over-cap manifest naming
+## `carry_fodder_weight` on the hay and each material's catalogue `carry_weight`
+## for the mass), never a literal: the sim refuses an over-cap manifest naming
 ## both sides, and a client quoting a lever of its own would be one config edit from a meter that
 ## disagrees with the refusal it exists to prevent. The carry term arrives ALREADY RESOLVED (issue
 ## #626) — the sim has applied whatever carry depends on, and multiplying it by the party is the whole

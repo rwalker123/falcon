@@ -288,7 +288,13 @@ fn a_gift_credits_the_receivers_opinion_of_the_giver_only() {
     .expect("a bare accept");
     take_the_reply(&mut scene);
 
-    let expected = per_load() * cargo_worth(&food_cargo(CARGO_FOOD), &held_before, &carry());
+    let expected = per_load()
+        * cargo_worth(
+            &food_cargo(CARGO_FOOD),
+            &held_before,
+            &carry(),
+            &core_sim::MaterialsConfig::builtin(),
+        );
     let entry = goodwill(&scene.app, RECEIVER_PEOPLE, SENDER_PEOPLE);
     assert!(expected > 0.0, "liveness: the gift was worth something");
     assert!(
@@ -335,8 +341,20 @@ fn an_exchange_credits_both_peoples_by_what_each_received() {
     .expect("the receiver holds the return");
     take_the_reply(&mut scene);
 
-    let to_receiver = per_load() * cargo_worth(&food_cargo(CARGO_FOOD), &receiver_held, &carry());
-    let to_sender = per_load() * cargo_worth(&food_cargo(RETURN_FOOD), &home_held, &carry());
+    let to_receiver = per_load()
+        * cargo_worth(
+            &food_cargo(CARGO_FOOD),
+            &receiver_held,
+            &carry(),
+            &core_sim::MaterialsConfig::builtin(),
+        );
+    let to_sender = per_load()
+        * cargo_worth(
+            &food_cargo(RETURN_FOOD),
+            &home_held,
+            &carry(),
+            &core_sim::MaterialsConfig::builtin(),
+        );
     let receiver_view = goodwill(&scene.app, RECEIVER_PEOPLE, SENDER_PEOPLE);
     let sender_view = goodwill(&scene.app, SENDER_PEOPLE, RECEIVER_PEOPLE);
     assert!(to_receiver > 0.0 && to_sender > 0.0, "liveness");

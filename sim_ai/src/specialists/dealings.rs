@@ -149,20 +149,25 @@ impl Bundle {
     }
 }
 
-/// **The load of one unit of each good**, in the one carry currency: food `1.0`, the other two the
-/// band's own echoes of the sim's levers (`expedition_trade_fodder_carry_weight`,
-/// `expedition_trade_material_carry_weight`).
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// **The load of one unit of each good**, in the one carry currency: food `1.0`, fodder the band's own
+/// echo of the sim's lever (`expedition_trade_fodder_carry_weight`), and each material its own weight
+/// off the frame's catalog (`MaterialDefState::carry_weight`, `materials.json` `weight`).
+#[derive(Debug, Clone, PartialEq)]
 struct Weights {
     fodder: f32,
-    material: f32,
+    materials: BTreeMap<String, f32>,
 }
 
 impl Weights {
-    fn of(band: &PopulationCohortState) -> Self {
+    fn of(band: &PopulationCohortState, view: &SeatView) -> Self {
         Self {
             fodder: band.expedition_trade_fodder_carry_weight,
-            material: band.expedition_trade_material_carry_weight,
+            materials: view
+                .snapshot
+                .materials
+                .iter()
+                .map(|def| (def.id.clone(), def.carry_weight))
+                .collect(),
         }
     }
 
@@ -170,7 +175,12 @@ impl Weights {
         match good {
             Good::Food => FOOD_LOAD_WEIGHT,
             Good::Fodder => self.fodder,
-            Good::Material(_) => self.material,
+            Good::Material(id) => self.materials.get(id).copied().unwrap_or_else(|| {
+                // The catalog is the whole roster; a miss is a frame bug, and an AI seat must not
+                // crash on it, so it is logged and priced at 0.
+                tracing::warn!(material = %id, "material missing from the frame's catalog; weighing it 0");
+                0.0
+            }),
         }
     }
 }
@@ -307,7 +317,7 @@ impl Dealings {
             .own_bands(self.faction)
             .find(|band| band.band_id == dealing.receiver_band)?;
         let held = Bundle::held_by(band);
-        let weights = Weights::of(band);
+        let weights = Weights::of(band, view);
         let (reply, reason) = match dealing.kind.as_str() {
             KIND_OFFER => self.answer_offer(dealing, band, &held, &weights),
             KIND_PROPOSAL | KIND_COUNTER => self.answer_terms(view, dealing, &held, &weights),
@@ -508,7 +518,9 @@ impl Specialist for Dealings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sim_runtime::{CohortStoreState, GoodwillState, MaterialBatchState, WorldSnapshot};
+    use sim_runtime::{
+        CohortStoreState, GoodwillState, MaterialBatchState, MaterialDefState, WorldSnapshot,
+    };
 
     const FACTION: u32 = 2;
     const SENDER: u32 = 1;
@@ -516,6 +528,8 @@ mod tests {
     const SENDER_BAND: u64 = 7001;
     const FODDER_WEIGHT: f32 = 0.5;
     const MATERIAL_WEIGHT: f32 = 1.0;
+    /// The materials the fixture frame's catalog carries, each at [`MATERIAL_WEIGHT`].
+    const FIXTURE_MATERIALS: [&str; 3] = ["bone", "fibre", "hide"];
     const PER_WORKER_CARRY: f32 = 7.0;
     /// The opening `dealings.want_floor`.
     const WANT_FLOOR: f32 = 0.1;
@@ -553,7 +567,6 @@ mod tests {
             turns_of_food: runway,
             carry_per_worker: PER_WORKER_CARRY,
             expedition_trade_fodder_carry_weight: FODDER_WEIGHT,
-            expedition_trade_material_carry_weight: MATERIAL_WEIGHT,
             ..Default::default()
         }
     }
@@ -653,6 +666,14 @@ mod tests {
         let mut snapshot = WorldSnapshot::default();
         snapshot.populations.push(band);
         snapshot.dealings = dealings;
+        snapshot.materials = FIXTURE_MATERIALS
+            .iter()
+            .map(|id| MaterialDefState {
+                id: (*id).to_owned(),
+                carry_weight: MATERIAL_WEIGHT,
+                ..Default::default()
+            })
+            .collect();
         if goodwill != 0.0 {
             snapshot.own_goodwill.push(GoodwillState {
                 other_faction: SENDER,
@@ -753,7 +774,10 @@ mod tests {
         };
         let weights = Weights {
             fodder: FODDER_WEIGHT,
-            material: MATERIAL_WEIGHT,
+            materials: FIXTURE_MATERIALS
+                .iter()
+                .map(|id| ((*id).to_owned(), MATERIAL_WEIGHT))
+                .collect(),
         };
         let items = size_return(&held, &weights, 2.0, 100.0, true);
         assert_eq!(items.len(), 1);
@@ -772,7 +796,10 @@ mod tests {
         };
         let weights = Weights {
             fodder: FODDER_WEIGHT,
-            material: MATERIAL_WEIGHT,
+            materials: FIXTURE_MATERIALS
+                .iter()
+                .map(|id| ((*id).to_owned(), MATERIAL_WEIGHT))
+                .collect(),
         };
         let items = size_return(&held, &weights, 2.0, 100.0, true);
         let ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
@@ -907,7 +934,7 @@ mod tests {
         // The threshold itself: received 2, given worth 2.5 refuses at no goodwill and accepts at
         // +0.25 (2 * 1.25 = 2.5, equal accepts) and refuses at -0.25.
         let held = Bundle::held_by(&band);
-        let weights = Weights::of(&band);
+        let weights = Weights::of(&band, &view(band.clone(), Vec::new(), 0.0));
         let ask = goods(5.0, 0.0, &[]);
         let given_worth = worth_of(&Bundle::of_goods(&ask), &held, &weights);
         let received_worth = worth_of(

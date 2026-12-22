@@ -578,7 +578,7 @@ fn a_crafted_items_grade_decides_what_it_grants() {
     let recipes = RecipesConfig::from_json_str(core_sim::BUILTIN_RECIPES_CONFIG).expect("recipes");
     let materials =
         MaterialsConfig::from_json_str(core_sim::BUILTIN_MATERIALS_CONFIG).expect("materials");
-    let labor = core_sim::LaborConfig::builtin();
+    let carry = core_sim::ExpeditionConfig::builtin().carry.clone();
     let big_game = equipment
         .kit("big_game")
         .expect("the roster ships big_game");
@@ -609,11 +609,7 @@ fn a_crafted_items_grade_decides_what_it_grants() {
                 effects: effects.to_vec(),
             }),
         );
-        equipment.hunt_per_worker_biomass_capacity(
-            labor.hunt.per_worker_biomass_capacity,
-            &big_game,
-            &ledger,
-        )
+        equipment.hunt_per_worker_biomass_capacity(&carry, &big_game, &ledger)
     };
 
     assert_eq!(

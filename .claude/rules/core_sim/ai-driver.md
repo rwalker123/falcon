@@ -508,7 +508,7 @@ grants: Vec<(Resource, Grant)> }`, a `Grant { granted, reason }` per demand — 
 with the reason, or `declined` with it): the kit demands ranked by their `priority`
 (ties by requester id), walked granting `min(asked, what the carry left can hold)` —
 **one carry budget** (`loadoutWindow.carryCapacity`) for kits and materials alike, a kit weighing its
-items × `openingLoadout.itemCarryWeight` and a material unit `materialCarryWeight`, exactly as the
+items × `openingLoadout.itemCarryWeight` and a material unit its `carryWeight` (`materials.json` `weight`), exactly as the
 sim's `OverCarry` weighs an order (`band-carry.md`); on a splinter's take
 (`parent_band_id != 0`) the cap is the parent's supply of **every item** the kit lists —
 `BandLoadoutSupplyRowState` is *"One cap row … how many units of `id` this take may claim"*,
@@ -519,7 +519,7 @@ supply). Two demands for one kit coalesce into one line; a `none` kit and a kit 
 not name are never lines. Materials the same way against the carry left and the pick list;
 then, on a grant window, **the campaign pre-fill fills whatever carry the demands left**
 (`rules::prefill_over`: `opening_loadout.material_defaults`, the sim's own suggestion,
-scaled to the material units the carry left can hold and floored — proportional, remainder unspent,
+scaled to the material load the carry left can hold and floored — proportional, remainder unspent,
 `fit_to_carry`'s rule), coalesced with the demanded lines. A splinter's take carries no pre-fill.
 Before the pre-fill filled the remainder, a material demand displaced it entirely and left the
 budget unspent. Never a load above the carry: the sim refuses the whole order.
@@ -1288,8 +1288,7 @@ nothing they do moved.
 **What it reads, all off its own frame:** `snapshot.dealings` rows with `receiver_faction` = its people
 (the rows it sent are the other side's to answer); the receiving band's holdings (`stores[provisions]`
 over `FIXED_POINT_SCALE`, `fodder_store`, `material_batches` summed per material id) and runway
-(`turns_of_food`); the pack echoes on that band (`carry_per_worker`, `expedition_trade_fodder_carry_weight`,
-`expedition_trade_material_carry_weight`); the offer's `party_workers`; and its own live opinion of the
+(`turns_of_food`); the pack echoes on that band (`carry_per_worker`, `expedition_trade_fodder_carry_weight`, and the materials' `carry_weight`); the offer's `party_workers`; and its own live opinion of the
 sender (`snapshot.own_goodwill`, `0` where it holds none). A dealing whose receiving band is not among
 its own rows is skipped, not guessed at.
 
@@ -1316,7 +1315,7 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   `dealings.food_runway_floor_turns`** (a floor: at the floor food is allowed). Nothing to name is an
   accept with an empty return. The party's carry is `party_workers × carry_per_worker` of **its own**
   band's echo — the sender's pack is the sender's to compute and is not on the AI's frame, so a people
-  that has learned `travois` and a people that has not differ by the multiplier, and an over-cap return
+  that has learned `travois` and a people that has not carry the same 12 per worker (travois lifts sleds and baskets, not people), and an over-cap return
   is a refused answer (the sim's own check stands as the authority).
 - **A proposal or a counter** (stage 4) is accepted when `worth_received × (1 + goodwill_toward_sender)
   >= worth_given`, else refused; accept on a proposal carries no `returned` (the terms are written).
@@ -1915,6 +1914,16 @@ leaves on the sibling's site. On the eight bench seeds: alive 42.0 → 43.9 a se
 worse), hunger deaths 3.4 → 2.5. On the 20-seed paired sweep (seeds 1–20) against the build before:
 alive 41.65 → 41.45 (8 better, 9 worse), working 22.05 → 21.55, food stock 26.9 → 31.7 (10 better,
 7 worse), hunger deaths 2.60 → 4.70 (3 better, 7 worse).
+
+**One carry model and the opening goods allowance (#1074) moved it again.** Every material now
+weighs its `materials.json` weight and the opening grant is `carry.opening_goods_per_worker`, so
+the grant pre-fill puts about 4–5 more fibre and 2–3 more hide in the opening outfit. That moves
+when the bench starts and who hunts, and each seed then takes its own path. On the eight bench
+seeds food went 5 better / 3 worse (22, 20, 37 lower). On the 60-seed paired sweep (seeds 1–60)
+against the build before: food stock 45.6 → 50.2 (41 better, 19 worse; mean +4.6, 95% about
++0.9 to +8.4), working 22.9 → 23.2 (25 better, 24 worse), hunger deaths 2 → 1 in total. Taking
+only the demanded materials instead (no pre-fill) was measured and is worse on all eight seeds:
+the bench then never starts the basket order the forage crews rely on.
 
 ⛔ **The start kinds above are what the seeds read NOW, not what they were chosen for.** The
 eight were picked to span `stay` / `split_local` / `split_far` / `short`; the sim changes since

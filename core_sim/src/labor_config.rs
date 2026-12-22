@@ -32,8 +32,6 @@ pub const BUILTIN_LABOR_CONFIG: &str = include_str!("data/labor_config.json");
 /// longer a scalar default: it is [`ForageLaborConfig::capacity_by_biome`], a per-biome table (the
 /// human-edible twin of `fauna_config`'s `graze.capacity_by_biome`).
 const DEFAULT_FORAGE_PER_WORKER_BIOMASS_CAPACITY: f32 = 1.6;
-/// The shipped bare-handed gather hold, matching the bare haul (`labor_config.json`).
-const DEFAULT_FORAGE_HOLD_PER_WORKER_BIOMASS_CAPACITY: f32 = 12.0;
 const DEFAULT_FORAGE_PROVISIONS_PER_BIOMASS: f32 = 0.05;
 const DEFAULT_FORAGE_REGROWTH_RATE: f32 = 0.25;
 const DEFAULT_FORAGE_COLLAPSE_FRACTION: f32 = 0.15;
@@ -382,7 +380,7 @@ pub struct ForageLaborConfig {
     pub capacity_by_biome: HashMap<TerrainType, f32>,
     /// **The NO-EQUIPMENT baseline** a *bare-handed* forager gathers per turn (× `seasonal_weight`),
     /// capped by the policy ceiling and the patch's remaining biomass — the forage counterpart of
-    /// `hunt.per_worker_biomass_capacity`.
+    /// the porter row's bare lift (`expedition_config.json` `carry.carriers`).
     ///
     /// > **THE NUMBER MOVED; THE KEY DID NOT.** This was the *basketed* `8.0` for as long as the
     /// > basket's own payload had nowhere else to live. Quality tiers gave it one: the baskets'
@@ -397,11 +395,6 @@ pub struct ForageLaborConfig {
     /// > [`crate::equipment_config::EquipmentConfig::equipped_reference`], which answers `8.0` off
     /// > the item table.
     pub per_worker_biomass_capacity: f32,
-    /// **The NO-EQUIPMENT gather HOLD** - what a bare-handed gatherer's load holds, in biomass: the
-    /// far forage party's pack. Separate from [`Self::per_worker_biomass_capacity`], the per-turn
-    /// picking rate; the basket's tier supplies the equipped hold
-    /// ([`crate::equipment_config::EquipmentStat::ForageHold`]). PROVISIONAL playtest value.
-    pub hold_per_worker_biomass_capacity: f32,
     /// Biomass→provisions conversion for a gather take (the forage counterpart of
     /// `fauna.hunt.provisions_per_biomass`).
     pub provisions_per_biomass: f32,
@@ -462,7 +455,6 @@ impl Default for ForageLaborConfig {
             // an incomplete table can never quietly produce a map with no food on it.
             capacity_by_biome: HashMap::new(),
             per_worker_biomass_capacity: DEFAULT_FORAGE_PER_WORKER_BIOMASS_CAPACITY,
-            hold_per_worker_biomass_capacity: DEFAULT_FORAGE_HOLD_PER_WORKER_BIOMASS_CAPACITY,
             provisions_per_biomass: DEFAULT_FORAGE_PROVISIONS_PER_BIOMASS,
             ecology: EcologyConfig {
                 regrowth_rate: DEFAULT_FORAGE_REGROWTH_RATE,
@@ -476,33 +468,6 @@ impl Default for ForageLaborConfig {
             navigable_river_forage_bonus: DEFAULT_NAVIGABLE_RIVER_FORAGE_BONUS,
         }
     }
-}
-
-/// Flat per-worker hunt throughput tier.
-#[derive(Debug, Clone, Deserialize)]
-pub struct HuntLaborConfig {
-    /// **The NO-EQUIPMENT baseline** a *sledless* hunter hauls per turn, capped by the policy
-    /// ceiling (Sustain = net regrowth, etc.). The biomass→provisions/trade conversion reuses
-    /// `fauna_config`'s `hunt.*_per_biomass` so the ecology stays consistent.
-    ///
-    /// > **THE NUMBER MOVED; THE KEY DID NOT.** This was the *sledded* `40.0` for as long as the
-    /// > sled's own payload had nowhere else to live. Quality tiers gave it one: the sled's `plain`
-    /// > tier declares `hunt_carry equipped 40.0`, and what stands here is the `12.0` the item used
-    /// > to declare as its `unequipped` side. The key's **role** changed and its name did not,
-    /// > because every caller hands it to
-    /// > [`crate::equipment_config::EquipmentConfig::hunt_per_worker_biomass_capacity`], whose
-    /// > argument is the fallback either way.
-    /// >
-    /// > **A herd row or a patch row must NOT quote this as "what a hunter hauls"** — neither has a
-    /// > band to resolve a tier against, and the answer they want is
-    /// > [`crate::equipment_config::EquipmentConfig::equipped_reference`], which reads `40.0` off
-    /// > the item table.
-    /// >
-    /// > **A PEN IS COLLECTED ON THIS SAME KEY** (issue #543): carry is a fact about the people and
-    /// > their gear, never about the ground they stand on. The `PenCarry` stat that used to fork the
-    /// > two was deleted once the item discriminating them (the hurdles) became a material — see
-    /// > `.claude/rules/core_sim/equipment.md` → *"Carry is carry"*.
-    pub per_worker_biomass_capacity: f32,
 }
 
 /// Band-wide scout role tuning: staffed scouts act as **forward observers**. Instead of
@@ -627,7 +592,6 @@ pub struct LaborConfig {
     /// plan their larder), where the average's horizon is a smoothing window. Validated `> 0`.
     pub arrivals_horizon_turns: u32,
     pub forage: ForageLaborConfig,
-    pub hunt: HuntLaborConfig,
     pub scout: ScoutLaborConfig,
 }
 
@@ -1196,7 +1160,6 @@ mod tests {
         assert!(config.forage.cultivation.field_capacity_gain >= 1.0);
         assert!(config.forage.cultivation.field_regrowth_gain >= 1.0);
         assert!(config.validate().is_ok());
-        assert!(config.hunt.per_worker_biomass_capacity > 0.0);
         assert!(config.scout.vantage_range >= 1);
         assert!(config.scout.range_past_local_max >= 1);
     }

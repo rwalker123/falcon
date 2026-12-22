@@ -152,6 +152,7 @@ pub fn forecast_source_seed(
     // turn's take will have, so a band that knows `drives` is quoted the driven herd.
     let cohort = world.get::<PopulationCohort>(band)?;
     let faction = cohort.faction;
+    let seed_carry = crate::carry::faction_carry(world, faction);
     let drives_known = crate::roaming_skills::world_faction_knows(
         world,
         faction,
@@ -378,6 +379,7 @@ pub fn forecast_source_seed(
                     &band_wear,
                     &other_rows,
                     &labor,
+                    &seed_carry,
                 );
                 let forecast = crate::work_party::forecast_forage_caravan(
                     &party,
@@ -448,11 +450,7 @@ pub fn forecast_source_seed(
                 item_budget.share_for_source(target, &band_wear, &equipment_cfg),
             );
             let per_worker_biomass = hunt_coverage.weighted_rate(|kit| {
-                equipment_cfg.hunt_per_worker_biomass_capacity(
-                    labor.hunt.per_worker_biomass_capacity,
-                    kit,
-                    &band_wear,
-                )
+                equipment_cfg.hunt_per_worker_biomass_capacity(&seed_carry, kit, &band_wear)
             });
             // **And at THIS band's FIGHTING tier**, for the same reason and through the same seam
             // (`docs/plan_hunt_through_combat.md` §4): the take now resolves through the combat
@@ -520,7 +518,7 @@ pub fn forecast_source_seed(
                     hunt_injury_damage_per_animal: combat_cfg.hunt_injury_damage_per_animal,
                     range_sigmas: combat_cfg.forecast_range_sigmas,
                     floor: *floor,
-                    baseline_haul_rate: labor.hunt.per_worker_biomass_capacity,
+                    carry: &seed_carry,
                     drives_known,
                     max_workers: cohort.work_pool().max(CURVE_MIN_WORKERS),
                     keeping: None,
@@ -541,6 +539,7 @@ pub fn forecast_source_seed(
                     &band_wear,
                     &other_rows,
                     &labor,
+                    &seed_carry,
                 );
                 let hunters = pricing.hunters(
                     &equipment_cfg,
@@ -554,7 +553,8 @@ pub fn forecast_source_seed(
                     &party,
                     herd,
                     &fauna,
-                    pricing.haul_carry,
+                    pricing.haul_rate,
+                    pricing.pack,
                     &hunters,
                     output_mult,
                     *floor,
@@ -633,7 +633,7 @@ pub fn forecast_source_seed(
             let held_rung = working.standing().held;
             let held_key = held_rung.wire_key();
             let carry = crate::extraction::DepositCarry::of(
-                &labor,
+                &seed_carry,
                 &world.resource::<crate::MaterialsConfigHandle>().get(),
                 material,
             )?;
@@ -658,6 +658,7 @@ pub fn forecast_source_seed(
                         &band_wear,
                         &other_rows,
                         &labor,
+                        &seed_carry,
                     );
                     crate::work_party::forecast_extract_caravan(
                         &party,
@@ -665,7 +666,8 @@ pub fn forecast_source_seed(
                         &ground,
                         &extraction,
                         &ladder,
-                        crate::work_party::material_pack(pricing.haul_carry, carry.weight),
+                        crate::work_party::material_pack(pricing.pack, carry.weight),
+                        crate::work_party::material_pack(pricing.haul_rate, carry.weight),
                         pricing.deposit_gear_per_worker(
                             &equipment_cfg,
                             &band_wear,

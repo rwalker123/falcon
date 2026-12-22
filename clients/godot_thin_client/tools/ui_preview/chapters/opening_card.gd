@@ -58,7 +58,7 @@ const OPENING_LARDER := 40.0
 ## A take's TOTAL carry. A splinter's goods load first and food fills what they leave, so this is
 ## not net of food.
 const SPLINTER_CARRY_CAPACITY := 24.0
-## The shipped `carry.item_carry_weight` and `carry.material_carry_weight`, both 1.
+## The shipped `carry.item_carry_weight`.
 const CARRY_WEIGHT := 1.0
 const KIT_STALKING := "big_game"
 const KIT_GATHERING := "gathering"
@@ -66,6 +66,12 @@ const DEFAULT_STALKING := 4
 const DEFAULT_GATHERING := 4
 const MATERIAL_HIDE := "hide"
 const DEFAULT_HIDE := 6
+## Two shipped materials at their own `materials.json` weights (hide 1.0, bone 1.5), so the card's load is
+## `DEFAULT_HIDE × 1.0 + DEFAULT_BONE × 1.5` and not a flat per-unit count.
+const MATERIAL_BONE := "bone"
+const DEFAULT_BONE := 4
+const HIDE_WEIGHT := 1.0
+const BONE_WEIGHT := 1.5
 
 func run(harness) -> void:
 	h = harness
@@ -112,6 +118,11 @@ func _beats_after_window_in_one_frame() -> void:
 	h._assert_hud("opening — the button closes the card", not opening.is_open())
 	h._assert_hud("opening — …and opens the opening band's outfitting card",
 		_loadout().is_expanded() and _loadout().subject_band_id() == _band_id(GRANT_ENTITY))
+	var expected_load := float(DEFAULT_STALKING * 2 + DEFAULT_GATHERING) * CARRY_WEIGHT \
+		+ DEFAULT_HIDE * HIDE_WEIGHT + DEFAULT_BONE * BONE_WEIGHT
+	h._assert_hud("opening — the card's load weighs each material by its own weight (%s vs %s)"
+		% [_loadout().carry_spent(), expected_load],
+		is_equal_approx(_loadout().carry_spent(), expected_load))
 	await h._save("opening_card_handoff")
 
 	# ONCE PER WORLD: a full snapshot re-sends the ring and the roster; nothing comes back up.
@@ -190,11 +201,13 @@ func _late_story_after_the_opening_shows_nothing() -> void:
 func _new_world() -> void:
 	h._hud.reset_world_state()
 	h._hud.update_equipment_config(JSON.stringify(_equipment_config()))
+	MaterialCarry.set_catalogue([
+		{"id": MATERIAL_HIDE, "carry_weight": HIDE_WEIGHT},
+		{"id": MATERIAL_BONE, "carry_weight": BONE_WEIGHT}])
 	h._hud.update_opening_loadout({
-		HudLoadoutVocab.PICKABLE_MATERIALS_KEY: [MATERIAL_HIDE],
+		HudLoadoutVocab.PICKABLE_MATERIALS_KEY: [MATERIAL_HIDE, MATERIAL_BONE],
 		HudLoadoutVocab.CRAFTABLE_RECIPE_IDS_KEY: [],
 		HudLoadoutVocab.ITEM_CARRY_WEIGHT_KEY: CARRY_WEIGHT,
-		HudLoadoutVocab.MATERIAL_CARRY_WEIGHT_KEY: CARRY_WEIGHT,
 	})
 
 func _opening() -> OpeningCardController:
@@ -264,6 +277,8 @@ func _grant_band(open: bool) -> Dictionary:
 		HudLoadoutVocab.WINDOW_MATERIALS_KEY: [
 			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: MATERIAL_HIDE,
 				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: DEFAULT_HIDE},
+			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: MATERIAL_BONE,
+				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: DEFAULT_BONE},
 		],
 	})
 

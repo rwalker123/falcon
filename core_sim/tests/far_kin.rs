@@ -59,7 +59,7 @@ fn spawn_world() -> App {
         .resource::<core_sim::ExpeditionConfigHandle>()
         .get())
     .clone();
-    expedition.carry.per_worker_carry = 10_000.0;
+    expedition.carry.set_porter_lift(10_000.0);
     app.world
         .insert_resource(core_sim::ExpeditionConfigHandle::new(Arc::new(expedition)));
     app

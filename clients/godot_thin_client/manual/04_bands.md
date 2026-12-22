@@ -34,7 +34,9 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 
 ### Outfitting a new band
 
-When you split, the new band takes its kit and materials from the band it left. Its outfitting card names that home band at the top. Under each kit and resource, a bar shows what the home band holds: the light part is what the new band takes, the dark part is what stays home. A mark on the bar shows how many the home band's own work wants. When **+** is greyed out, hover it to see why: the home band has no more of that item, or there is no carry left. You can also drag the bar to set how many the new band takes.
+At the start of the game, the outfitting card shows what your people start with. How much that is depends on how many workers the band has; it is not what they can carry. If you split on the first turn, the new band starts with its share of that by its workers, and it can take less food to carry more kits and materials, up to all it can carry.
+
+From the second turn on, when you split, the new band takes its kit and materials from the band it left. Its outfitting card names that home band at the top. Under each kit and resource, a bar shows what the home band holds: the light part is what the new band takes, the dark part is what stays home. A mark on the bar shows how many the home band's own work wants. When **+** is greyed out, hover it to see why: the home band has no more of that item, or there is no carry left. You can also drag the bar to set how many the new band takes.
 
 The bar also opens **⚒ Materials & Crafting** and **▲ What your people know**.
 
@@ -54,6 +56,8 @@ Needs you and Building now can each be folded away.
 ## Carrying
 
 Everything a band moves is limited by its carry: the number of workers times what each can carry. If a band moves farther than it can carry its goods, what it cannot carry is left behind.
+
+Carry works the same for everyone who moves goods: a band moving or splitting, a trade party, a raiding party and a work party walking food home. Materials weigh different amounts: stone is heaviest, then wood, while fibre and tea are light. A people that learns the travois loads more onto its sleds and baskets.
 
 ## Following the herds
 

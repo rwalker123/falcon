@@ -1680,9 +1680,9 @@ mod tests {
     #[test]
     fn validate_against_rejects_a_grade_key_that_is_not_a_band() {
         let err = reconciled(|json| {
-            let grades = json["recipes"]["sled"]["grades"]
+            let grades = json["recipes"]["spears"]["grades"]
                 .as_object_mut()
-                .expect("the sled declares grades");
+                .expect("spears declares grades");
             let excellent = grades.remove("excellent").expect("the top rung");
             grades.insert("fine".to_string(), excellent);
         });
@@ -1698,9 +1698,9 @@ mod tests {
     #[test]
     fn validate_against_rejects_a_grade_ladder_that_does_not_open_at_the_first_band() {
         let err = reconciled(|json| {
-            json["recipes"]["sled"]["grades"]
+            json["recipes"]["spears"]["grades"]
                 .as_object_mut()
-                .expect("the sled declares grades")
+                .expect("spears declares grades")
                 .remove("poor");
         });
         assert!(
@@ -1720,12 +1720,12 @@ mod tests {
         let recipes = builtin();
         let mut json: serde_json::Value =
             serde_json::from_str(BUILTIN_MATERIALS_CONFIG).expect("the materials table is json");
-        json["materials"]["hide"]["hand_working"]["quality_ceiling"] = serde_json::json!(0.4);
+        json["materials"]["bone"]["hand_working"]["quality_ceiling"] = serde_json::json!(0.4);
         let materials = MaterialsConfig::from_json_str(&json.to_string())
             .expect("a lower bare-handed ceiling is a legal table");
         let err = recipes
             .validate_against(&materials, &equipment)
-            .expect_err("the anchor moved to `fair`, which is not the shipped sled");
+            .expect_err("the anchor moved to `fair`, which is not the shipped spear");
         assert!(
             matches!(&err, RecipesConfigError::InvalidBook { reason } if reason.contains("anchor band 'fair'")),
             "got {err}"
@@ -1735,9 +1735,9 @@ mod tests {
     #[test]
     fn validate_rejects_grades_on_a_recipe_that_reads_nothing() {
         let err = mutated(|json| {
-            let inputs = json["recipes"]["sled"]["inputs"]
+            let inputs = json["recipes"]["spears"]["inputs"]
                 .as_array_mut()
-                .expect("the sled has inputs");
+                .expect("spears has inputs");
             for input in inputs.iter_mut() {
                 input.as_object_mut().expect("an input row").remove("reads");
             }
@@ -2259,13 +2259,13 @@ mod tests {
     fn validate_against_rejects_a_grade_naming_a_stat_the_output_tier_does_not_declare() {
         let err = reconciled(|json| {
             json["recipes"]["spears_flint"]["grades"]["good"]["effects"][0]["stat"] =
-                serde_json::json!("hunt_carry");
+                serde_json::json!("forage_carry");
             json["recipes"]["spears_flint"]["grades"]["poor"]["effects"][0]["stat"] =
-                serde_json::json!("hunt_carry");
+                serde_json::json!("forage_carry");
             json["recipes"]["spears_flint"]["grades"]["fair"]["effects"][0]["stat"] =
-                serde_json::json!("hunt_carry");
+                serde_json::json!("forage_carry");
             json["recipes"]["spears_flint"]["grades"]["excellent"]["effects"][0]["stat"] =
-                serde_json::json!("hunt_carry");
+                serde_json::json!("forage_carry");
         });
         assert!(
             matches!(&err, RecipesConfigError::InvalidBook { reason } if reason.contains("does not declare")),

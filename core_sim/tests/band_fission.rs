@@ -72,7 +72,7 @@ fn spawn_world() -> App {
     // splinter's packs, which would leave every gear and material assertion below measuring an empty
     // move. The carry cap has its own suite (`split_loadout.rs`), so here it is lifted out of reach.
     let mut expedition = (*app.world.resource::<ExpeditionConfigHandle>().get()).clone();
-    expedition.carry.per_worker_carry = PROPORTIONAL_FIXTURE_CARRY;
+    expedition.carry.set_porter_lift(PROPORTIONAL_FIXTURE_CARRY);
     app.world
         .insert_resource(ExpeditionConfigHandle::new(std::sync::Arc::new(expedition)));
     app

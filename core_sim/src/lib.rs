@@ -927,6 +927,15 @@ pub fn build_headless_app() -> App {
     if let Err(err) = equipment_config.validate_against_materials(&materials_config) {
         panic!("equipment config does not reconcile with the materials table: {err}");
     }
+    // **Every carrier row names an item the equipment roster declares**: a sled row whose item was
+    // renamed would silently lift nobody.
+    if let Err(err) = expedition_handle
+        .get()
+        .carry
+        .validate_against_equipment(&equipment_config)
+    {
+        panic!("carry carriers do not reconcile with the equipment config: {err}");
+    }
     // **Every branch and rung a tool is bound to exists in the ladder**, and a `deposit_take` tool
     // is bound to a `deposit` branch: a tool bound to a rung nobody defines would take nothing off
     // any build, for ever, with no fault reported.
