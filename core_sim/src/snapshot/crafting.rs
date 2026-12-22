@@ -917,8 +917,9 @@ const SUGGESTION_SOURCE_SITE: &str = "site";
 const SUGGESTION_SOURCE_TAKE: &str = "take";
 /// See [`SUGGESTION_SOURCE_POOL`]. A declared build's tools.
 const SUGGESTION_SOURCE_BUILD: &str = "build";
-/// See [`SUGGESTION_SOURCE_POOL`]. The bench's lined-up work on a material: the reason a bench tool
-/// is suggested (the line's `material` names the material the tool bounds).
+/// See [`SUGGESTION_SOURCE_POOL`]. The bench's lined-up work on a craft line: the reason a bench tool
+/// is suggested (the line's `material` carries the craft id of the line the tool bounds, e.g.
+/// `tanning`, not a material id).
 const SUGGESTION_SOURCE_BENCH: &str = "bench";
 
 /// **THE CRAFT SUGGESTIONS ON THE WIRE** — numbers and join keys only; the client owns the words, as

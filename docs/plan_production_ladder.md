@@ -29,7 +29,7 @@ Each step adds **one lever** and keeps every lever below it:
 | Step | What is new | The lever it adds | Status |
 |---|---|---|---|
 | **Hand crafter** | anyone free works by hand | the craft line's bare-hand rate and quality ceiling | built |
-| **Bench user** | a bench for one craft line (§3.4) | faster work, a higher quality ceiling, less waste | built, per material today |
+| **Bench user** | a bench for one craft line (§3.4) | faster work, a higher quality ceiling, less waste | built (P1, per craft line) |
 | **Workshop** | a building on a hex holding a few benches | a work bonus for its crafters; heat; room for more benches | §4 |
 | **Powered works** | a power source feeds the workshop | machines: benches that deliver work from power, not from muscle | §6 |
 | **Factory** | a building holding many benches | room for many machines and their tenders, fed by an engine | §7 |

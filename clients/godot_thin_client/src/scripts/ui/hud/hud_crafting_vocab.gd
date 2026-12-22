@@ -176,7 +176,7 @@ const SOURCE_KIND_POOL := "pool"
 const SOURCE_KIND_SITE := "site"
 const SOURCE_KIND_TAKE := "take"
 ## A bench tool suggested because it pays for itself: not a worker going without anything. Its
-## `material` is the material the tool bounds.
+## `material` carries the CRAFT id the tool bounds (`tanning`, `weaving`), not a material id.
 const SOURCE_KIND_BENCH := "bench"
 ## The bench-tool suggestion's two numbers (floats, `0` on every other suggestion): the crew-free bench
 ## turns the tool saves on the work lined up, and what making it costs in the same turns.
@@ -973,6 +973,9 @@ const PICKER_MARGIN_BOTTOM := 12
 ## (`snapshot/crafting.rs::group_of`), the same predicate as `outputs_only_materials()` and the same
 ## one that makes `outputItemId` empty. A second test against `outputGrade == ""` would be BROADER
 ## than the fact wanted, that field also emptying on a recipe that reads no characteristic at all.
+## The served materials of one craft line, joined: `fibre and cordage`, `hide, leather and bone`.
+const ROLE_TOOL_LIST_SEPARATOR := ", "
+const ROLE_TOOL_LIST_FORMAT := "%s and %s"
 const ROLE_TOOL_FORMAT := "Bench tool — %s"
 ## **WHAT A BENCH TOOL BUYS, against bare hands, for crafts of its material** — the row's second line,
 ## `Fibre crafts 4× faster · 15% less fibre · up to excellent`. Speed is the tool's `craft_speed` over the

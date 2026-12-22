@@ -1370,10 +1370,9 @@ func _role_line(offer: Dictionary, payload: Dictionary) -> String:
 		var benefit := _tool_benefit(offer, payload)
 		if not benefit.is_empty():
 			return String(benefit["line"])
-		var material := _tool_material(String(offer.get(HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY, "")), payload)
-		if not material.is_empty():
-			return HudCraftingVocab.ROLE_TOOL_FORMAT % String(material.get(
-				HudCraftingVocab.MATERIAL_ID_KEY, ""))
+		var served := _tool_material_names(String(offer.get(HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY, "")), payload)
+		if served != "":
+			return HudCraftingVocab.ROLE_TOOL_FORMAT % served
 	var craft_name := _craft_display_name(
 		String(recipe.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")), payload)
 	if group == HudCraftingVocab.GROUP_STOCK:
@@ -1394,15 +1393,32 @@ func _role_line(offer: Dictionary, payload: Dictionary) -> String:
 			return HudCraftingVocab.ROLE_STOCK_FORMAT % [craft_name, axis]
 	return craft_name
 
-## The material a bench tool bounds, `{}` when none names it.
-func _tool_material(item_id: String, payload: Dictionary) -> Dictionary:
+## **EVERY MATERIAL A BENCH TOOL SERVES** (a tool bounds a CRAFT LINE: the loom serves fibre AND cordage),
+## in catalogue order. `[]` when none names it.
+func _tool_materials(item_id: String, payload: Dictionary) -> Array[Dictionary]:
+	var served: Array[Dictionary] = []
 	if item_id == "":
-		return {}
+		return served
 	for material_variant in payload.get(PAYLOAD_MATERIALS, []):
 		if material_variant is Dictionary and String((material_variant as Dictionary).get(
 				HudCraftingVocab.MATERIAL_TOOL_ITEM_ID_KEY, "")) == item_id:
-			return material_variant
-	return {}
+			served.append(material_variant)
+	return served
+
+## The first material a tool serves: the line's hand-work figures are read off it. `{}` when none.
+func _tool_material(item_id: String, payload: Dictionary) -> Dictionary:
+	var served := _tool_materials(item_id, payload)
+	return served[0] if not served.is_empty() else {}
+
+## The served materials' ids joined for a clause: `fibre and cordage`, `hide, leather and bone`.
+func _tool_material_names(item_id: String, payload: Dictionary) -> String:
+	var ids: Array[String] = []
+	for material in _tool_materials(item_id, payload):
+		ids.append(String(material.get(HudCraftingVocab.MATERIAL_ID_KEY, "")))
+	if ids.size() <= 1:
+		return "".join(ids)
+	var last: String = ids.pop_back()
+	return HudCraftingVocab.ROLE_TOOL_LIST_FORMAT % [HudCraftingVocab.ROLE_TOOL_LIST_SEPARATOR.join(ids), last]
 
 ## A tool's declared craft stat off the parsed equipment config - the first tier's value, else the
 ## item's own; `NAN` when the config does not carry it (never a guessed number).
@@ -1460,15 +1476,20 @@ func _tool_benefit(offer: Dictionary, payload: Dictionary) -> Dictionary:
 	var band := _band_name_at(ceiling, payload)
 	if band == "":
 		return {}
-	var material_id := String(material.get(HudCraftingVocab.MATERIAL_ID_KEY, ""))
+	# **THE LINE NAMES THE CRAFT, THE SAVING NAMES EVERY MATERIAL OF IT**: a tool bounds a craft line, so
+	# `Weaving crafts 4x faster · 15% less fibre and cordage`, never one made material standing for all.
+	var craft_name := _craft_display_name(String(material.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")), payload)
+	var served_names := _tool_material_names(item_id, payload)
+	var line_subject := craft_name if craft_name != "" else served_names.capitalize()
+	var tooltip_subject := craft_name.to_lower() if craft_name != "" else served_names
 	var speed := _speed_text(tool_speed / hand_rate)
-	var parts: Array[String] = [HudCraftingVocab.ROLE_TOOL_SPEED_FORMAT % [material_id.capitalize(), speed]]
+	var parts: Array[String] = [HudCraftingVocab.ROLE_TOOL_SPEED_FORMAT % [line_subject, speed]]
 	var efficiency := _tool_stat(config, item_id, HudCraftingVocab.STAT_CRAFT_MATERIAL_EFFICIENCY)
 	var saved_percent := 0 if is_nan(efficiency) else int(roundf((1.0 - efficiency) * 100.0))
 	var saving_clause := ""
 	if saved_percent > 0:
-		parts.append(HudCraftingVocab.ROLE_TOOL_SAVING_FORMAT % [saved_percent, material_id])
-		saving_clause = HudCraftingVocab.ROLE_TOOL_TOOLTIP_SAVING_FORMAT % [saved_percent, material_id]
+		parts.append(HudCraftingVocab.ROLE_TOOL_SAVING_FORMAT % [saved_percent, served_names])
+		saving_clause = HudCraftingVocab.ROLE_TOOL_TOOLTIP_SAVING_FORMAT % [saved_percent, served_names]
 	parts.append(HudCraftingVocab.ROLE_TOOL_QUALITY_FORMAT % band)
 	var hand_clause := ""
 	if bool(material.get(HudCraftingVocab.MATERIAL_HAND_WORKABLE_KEY, false)):
@@ -1478,7 +1499,7 @@ func _tool_benefit(offer: Dictionary, payload: Dictionary) -> Dictionary:
 	var tool_name := String(offer.get(HudCraftingVocab.OFFER_DISPLAY_NAME_KEY, item_id)).to_lower()
 	return {
 		"line": HudCraftingVocab.ROLE_TOOL_SEPARATOR.join(parts),
-		"tooltip": HudCraftingVocab.ROLE_TOOL_TOOLTIP_FORMAT % [tool_name, material_id, speed,
+		"tooltip": HudCraftingVocab.ROLE_TOOL_TOOLTIP_FORMAT % [tool_name, tooltip_subject, speed,
 			saving_clause, band, hand_clause],
 	}
 

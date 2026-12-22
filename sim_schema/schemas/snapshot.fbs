@@ -5685,8 +5685,8 @@ table CraftSuggestion {
 //                  material), the LaborAssignment spelling.
 //   kind "take"  — a take row's kitToe. Same `job` + target keys as a site; a band-wide role
 //                  ("scout" | "warrior") carries no target.
-//   kind "bench" — the bench's lined-up work on a material: why a bench tool is suggested. `material`
-//                  names the material the tool bounds; `job` and the target keys are empty.
+//   kind "bench" — the bench's lined-up work on a craft line: why a bench tool is suggested. `material`
+//                  carries the CRAFT id of the line the tool bounds (e.g. `tanning`), not a material id; `job` and the target keys are empty.
 //   kind "build" — a DECLARED BUILD whose builders are short of these tools (`buildToe` on the
 //                  source row). `job` + target keys name the build's source in the LaborAssignment
 //                  spelling ("forage" + targetX/Y | "hunt" + faunaId | "extract" + targetX/Y +

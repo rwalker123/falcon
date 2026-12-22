@@ -1648,6 +1648,7 @@ const KIT_REASON := "Reed, no loom → fair"
 ## The bench tool's own second line, untouched by any of this — `materials[].tool_item_id` names the
 ## loom as fibre's tool, so the row states the material it stretches.
 const TOOL_ROLE_LINE := "Bench tool — fibre"
+const TOOL_ROLE_LINE_LINE := "Bench tool — fibre and cordage"
 
 ## **A MATERIAL-ONLY ROW STATES A SPEND ORDER; THE EQUIPMENT ROW BESIDE IT STILL STATES A GRADE.**
 ## Reported from play against the shipped `hurdles` row, which said `Hide, no tanning frame → poor`
@@ -2735,10 +2736,11 @@ const TOOL_HAND_CEILING := 0.60
 const TANNING_FRAME_ID := "tanning_frame"
 const BENCH_TOOL_TURNS_SAVED := 36.0
 const BENCH_TOOL_BUILD_TURNS := 24.0
-const TOOL_LINE_LOOM := "Fibre crafts 4× faster · 15% less fibre · up to excellent"
-const TOOL_LINE_FRAME := "Hide crafts 4× faster · 20% less hide · up to excellent"
-const TOOL_LINE_AWL := "Bone crafts 3.2× faster · 30% less bone · up to excellent"
-const TOOL_TIP_LOOM := "With a loom, fibre work goes 4× as fast as by hand, uses 15% less fibre, and can reach excellent quality (bare hands top out at good)."
+const TOOL_LINE_LOOM := "Weaving crafts 4× faster · 15% less fibre and cordage · up to excellent"
+const TOOL_LINE_FRAME := "Tanning crafts 4× faster · 20% less hide · up to excellent"
+const TOOL_LINE_AWL := "Bone-working crafts 3.2× faster · 30% less bone · up to excellent"
+const TOOL_TIP_LOOM := "With a loom, weaving work goes 4× as fast as by hand, uses 15% less fibre and cordage, and can reach excellent quality (bare hands top out at good)."
+const TOOL_LINE_CARPENTER := "Woodworking crafts 4× faster · 15% less wood and timber · up to excellent"
 const BENCH_REASON := "Saves about 36 bench turns on tanning (takes 24 to make)"
 
 func _tool_item(speed: float, ceiling: float, efficiency: float) -> Dictionary:
@@ -2752,6 +2754,7 @@ func _bench_tool_equipment_config() -> String:
 		"loom": _tool_item(2.0, 0.95, 0.85),
 		TANNING_FRAME_ID: _tool_item(2.0, 0.90, 0.80),
 		"bone_awl": _tool_item(1.6, 0.85, 0.70),
+		"carpenters_bench": _tool_item(2.0, 0.95, 0.85),
 	}})
 
 ## The reference materials with the bare-hand half published and the tanning frame bounding hide.
@@ -2759,11 +2762,20 @@ func _bench_tool_materials() -> Array:
 	var materials := _materials()
 	for material in materials:
 		var m: Dictionary = material
-		if ["fibre", "hide", "bone"].has(String(m["id"])):
+		if ["fibre", "hide", "bone", "cordage", "wood", "timber"].has(String(m["id"])):
 			m["hand_working_rate"] = TOOL_HAND_RATE
 			m["hand_working_quality_ceiling"] = TOOL_HAND_CEILING
 		if String(m["id"]) == "hide":
 			m["tool_item_id"] = TANNING_FRAME_ID
+		# A tool bounds a CRAFT LINE: the loom serves fibre AND cordage, the carpenter's bench wood AND timber.
+		if String(m["id"]) == "cordage":
+			m["tool_item_id"] = "loom"
+		if String(m["id"]) == "wood":
+			m["craft"] = "woodworking"
+			m["tool_item_id"] = "carpenters_bench"
+	materials.append({"id": "timber", "craft": "woodworking", "axes": ["hard", "pliant"],
+		"hand_workable": true, "tool_item_id": "carpenters_bench", "hand_working_rate": TOOL_HAND_RATE,
+		"hand_working_quality_ceiling": TOOL_HAND_CEILING})
 	return materials
 
 func _bench_tool_band() -> Dictionary:
@@ -2771,6 +2783,8 @@ func _bench_tool_band() -> Dictionary:
 	var offers: Array = band["craft_offers"]
 	offers.append(_offer(TANNING_FRAME_ID, "Tanning frame", HudCraftingVocab.GROUP_TOOL, TANNING_FRAME_ID,
 		true, "Unlocks excellent hide work", HudCraftingVocab.SEVERITY_GOOD))
+	offers.append(_offer("carpenters_bench", "Carpenter's bench", HudCraftingVocab.GROUP_TOOL,
+		"carpenters_bench", true, "Unlocks good band woodworking", HudCraftingVocab.SEVERITY_GOOD))
 	var batches: Array = band["equipment_batches"]
 	batches.append(_batch_row(TANNING_FRAME_ID, "", "", 0, 0.0, "Never made",
 		HudCraftingVocab.LIFE_SEVERITY_WARN))
@@ -2789,8 +2803,12 @@ func _bench_tool_state() -> void:
 	var recipes := _recipes()
 	recipes.append(_tool_recipe(TANNING_FRAME_ID, "Tanning frame", "tanning",
 		[["fibre", 3.0, ""], ["wood", 2.0, ""]]))
-	h._hud.update_crafting_catalogues(_bench_tool_materials(), _characteristic_bands(), recipes,
-		_craft_knowledge())
+	recipes.append(_tool_recipe("carpenters_bench", "Carpenter's bench", "woodworking",
+		[["wood", 6.0, ""]]))
+	var knowledge := _craft_knowledge()
+	knowledge.append({"faction": 0, "craft_id": "woodworking", "display_name": "Woodworking",
+		"known": false, "progress": TANNING_PROGRESS, "completion_threshold": CRAFT_THRESHOLD})
+	h._hud.update_crafting_catalogues(_bench_tool_materials(), _characteristic_bands(), recipes, knowledge)
 	h._hud.update_equipment_config(_bench_tool_equipment_config())
 	var band := _bench_tool_band()
 	h._hud.update_band_alerts([band])
@@ -2805,6 +2823,8 @@ func _bench_tool_state() -> void:
 		texts.has(TOOL_LINE_LOOM))
 	h._assert_hud("crafting/bench tool - the tanning frame row states its three benefits",
 		texts.has(TOOL_LINE_FRAME))
+	h._assert_hud("crafting/bench tool - the carpenter's bench names the craft and both its materials",
+		texts.has(TOOL_LINE_CARPENTER))
 	h._assert_hud("crafting/bench tool - the awl row reads 3.2x and 30%", texts.has(TOOL_LINE_AWL))
 	h._assert_hud("crafting/bench tool - the hover compares to bare hands",
 		_tooltips_contain(panel, TOOL_TIP_LOOM))
@@ -2818,7 +2838,7 @@ func _bench_tool_state() -> void:
 	await h._settle()
 	panel = h._hud.crafting_panel().panel()
 	h._assert_hud("crafting/bench tool - without the config the loom row only names its material",
-		panel != null and _label_texts(panel).has(TOOL_ROLE_LINE)
+		panel != null and _label_texts(panel).has(TOOL_ROLE_LINE_LINE)
 			and not _label_texts(panel).has(TOOL_LINE_LOOM))
 
 	h._hud.update_crafting_catalogues(_materials(), _characteristic_bands(), _recipes(), _craft_knowledge())
