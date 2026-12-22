@@ -64,7 +64,7 @@ When you assign hunters to a herd that migrates, you can tick **Move camp with t
 People are not fixed to a band.
 
 - Unhappy bands lose people to happier bands nearby, your own bands first.
-- If your bands are in touch with another people and the borders are open, people can go to them, and theirs can come to you.
+- If your bands are in touch with another people, your unhappy people can go to its bands when it offers **Hospitality**, and theirs can join yours when you do.
 - A people that has grown past what its land and its lines can sustain sheds people.
 - A small remnant left on its own may go over to another people entirely.
 
