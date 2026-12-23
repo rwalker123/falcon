@@ -875,6 +875,8 @@ work that needs organising, a war leader from fighting.
   opens the order of battle in help mode. With nothing or another answer selected it answers nothing.
 - **An answer does not take the call away.** The turn orb's answered row keeps Call for help for Hold, Send out and
   Send recon. Move the band away and They mean no harm leave no camp to call for.
+- **Answering closes the order of battle.** It was opened only to pick who goes; calling again sends more.
+- **A unit on its way says whose call it answers**, and Turn back beside it cancels the walk.
 
 ## Decided: scouts and wounds
 

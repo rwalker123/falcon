@@ -354,7 +354,7 @@ func _resize(wanted: int) -> void:
 		HudArmyVocab.PAYLOAD_WARRIORS: maxi(wanted, 0)})
 
 ## **STATIONED AT** (issue #983): where the unit (or the units under it) stand, the Station… button, and an amber line
-## while anything walks to a new station.
+## with Turn back while anything walks to a new station.
 func _build_station_block() -> Control:
 	var bands: Dictionary = _model.get("bands", {})
 	var frame := PanelContainer.new()
@@ -393,13 +393,27 @@ func _build_station_block() -> Control:
 		HudArmyVocab.STATION_BUTTON_TOOLTIP)
 	button.pressed.connect(func() -> void: station_requested.emit())
 	row.add_child(button)
-	var walking := ArmyStation.walking_line(_units, _id(), bands)
+	var walking := ArmyStation.walking_line(_units, _id(), bands, _model.get("threatened", {}))
 	if walking != "":
 		var line := _label(walking, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
 		line.name = HudArmyVocab.STATION_WALK_LINE_NAME
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		column.add_child(line)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var back := _button(HudArmyVocab.TURN_BACK_NAME, HudArmyVocab.TURN_BACK_TEXT, "ghost", HudArmyVocab.TURN_BACK_TOOLTIP)
+		back.pressed.connect(_turn_back)
+		var walk_row := HBoxContainer.new()
+		walk_row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+		walk_row.add_child(line)
+		walk_row.add_child(back)
+		column.add_child(walk_row)
 	return frame
+
+## Every walker under the unit is stationed at the band it set out from, which the sim takes as cancelling its walk.
+func _turn_back() -> void:
+	for leaf in ArmyStation.walkers(_units, _id()):
+		command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_STATION,
+			HudArmyVocab.PAYLOAD_UNIT: ArmyTree.id_of(leaf), HudArmyVocab.PAYLOAD_BAND: ArmyStation.destination_from(leaf)})
 
 ## UNDERLINED tabs: each a flat button with its mark and label, filling an equal share. The selected one has INK text and
 ## icon and an accent underline; the others INK_DIM and a transparent underline of the same height, so nothing shifts. A

@@ -289,7 +289,13 @@ stay reachable after a client restart or a save load.
   client: a box's neutral badge is its slowest eligible leaf's turns; the bar says `Arrive in N turns`, or amber
   `Arrive over A–B turns` when the picks differ, its tooltip naming the unit that arrives first. Help keeps its before/after
   colours through `ArmyStation.help_arrivals` / `range_text`. Attack sends one `unit_attack` per ticked leaf and leaves the
-  mode; help sends one `unit_station` per ticked leaf, keeps the mode and spends the picks.
+  mode; help sends one `unit_station` per ticked leaf and CLOSES the view, as its ✕ and Esc do without sending: the view
+  was opened only to pick who goes, and the card and the orb's answered row keep the link for sending more.
+- **A walk to a threatened camp reads as answering its call.** The detail column's amber line is `Answering <camp>'s
+  call · N turns` when `ArmyStation.threatened_camps` (a sighted army closing on the camp or at its gates) holds the
+  walk's destination, else `Walking to <camp> · N turns`. It is derived, never remembered, so it survives a reload.
+  **Turn back** beside it sends each walker a `unit_station` at the band it set out from, which the sim takes as
+  cancelling the walk.
 - **Status.** A marching unit with a `target_unit` reads `Chasing the <army>` (`HudArmyVocab.status_line`).
 - Harness: `ui_preview/chapters/sighting.gd`; the command strings are asserted by equality.
 
@@ -438,8 +444,8 @@ Harness: `chapters/war_party_pick.gd`.
   inside the region (`stage_narrow.gd`, frame `stage_narrow_oob`).
 - **B** closes a showing view, brings a held-but-hidden one forward, and opens a closed one. **Esc** is the view's own inner
   steps first (`has_escape_step`: a rename, a chooser, the muster list, a send mode; `Main.escape_claimant`'s
-  `ESC_ORDER_OF_BATTLE`, claimed only while the view is showing), then the stage's Back like every surface; `escape()` never
-  closes the view. A map pick (march, muster, war party) hides the whole stage through `set_suspended`; the view keeps no
+  `ESC_ORDER_OF_BATTLE`, claimed only while the view is showing), then the stage's Back like every surface; `escape()`
+  closes the view only from help mode. A map pick (march, muster, war party) hides the whole stage through `set_suspended`; the view keeps no
   step-aside of its own and is back as it was. Harness: `chapters/order_of_battle.gd` (`_on_the_stage`), `war_orders.gd`
   (battle -> link -> Back), frames `oob_on_stage`, `stage_narrow_oob`.
 
