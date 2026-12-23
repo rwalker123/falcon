@@ -926,7 +926,7 @@ of `foodIncome` / `foodConsumption` / `turnsOfFood`, all in fodder units per tur
 |---|---|---|
 | `fodderNeed` | Σ over the pens **and tamed herds** this band keeps of each one's own gap — **the gap**, not the gross demand (`graze.md` → "The hay bill is published as the GAP") | `advance_labor_allocation`, accumulated by the corral arm onto `LaborAllocation::last_fodder_need` |
 | `fodderIncome` | the hay this band's fodder Fields **harvested this turn** — `band_fodder_inflow`, which previously reached only the pens' `K_pen` term and never the wire | the same pass, onto `last_fodder_inflow` |
-| `turnsOfFodder` | the runway: `fodderStore ÷ (drain − income − net LOCAL crossings)`, where the **drain** is what the herds ask of the store and the crossings are the hay delivered to or from a linked camp this turn (`logistics.md`) — a route crossing is an event and is not a term | the capture, through `larder_runway_turns`, off `last_fodder_drain` and `PopulationCohort::last_turn_fodder_transfers.local_net()` |
+| `turnsOfFodder` | the runway: `fodderStore ÷ (drain − income)`, where the **drain** is what the herds ask of the store; hay delivered by another band arrives as stock (`logistics.md`) and is no term | the capture, through `larder_runway_turns`, off `last_fodder_drain` and `last_fodder_inflow` |
 
 **⛔ THE RUNWAY COUNTS DOWN THE DRAIN, AND THE DRAIN IS NOT THE NEED.** The corral and tamed-herd
 arms sum two accumulators from the same gap: `last_fodder_need` (the alarm) and `last_fodder_drain`
@@ -934,31 +934,18 @@ arms sum two accumulators from the same gap: `last_fodder_need` (the alarm) and 
 while every herd's bid is the whole of its gap; a band with no herd to feed reads the existing
 **no-drain sentinel** — not a second sentinel and not a second phrasing.
 
-**⛔ HAY THAT CROSSED BETWEEN BANDS IS A TERM OF THE RATE.** Hay moves between linked camps by
-delivery (`logistics.md`; before L1, #1075, by pooling) — and the runway was `store ÷ (drain −
-income)`, which knows nothing about that. A band on the
-receiving end watched `fodderStore` **rise** under a row counting down to empty, and the band feeding
-it read a runway too long by exactly what it gave away. The capture nets
-`PopulationCohort::last_turn_fodder_transfers` (issue #548) into the income term, so the forecast
-agrees with the trajectory in both directions, and a store a neighbour is over-filling reaches the
-no-drain sentinel rather than a countdown. **Read off the per-turn copy on the cohort, never off
-`LaborAllocation::last_fodder_transfers`**: the accumulator is cleared once the turn's capture has
-read it, so a recapture would recompute the runway with the term missing and the number would jump on
-every command-refreshed frame.
+**⛔ DELIVERED HAY IS STOCK, NEVER A RATE — THE RUNWAY CARRIES NO CROSSING.** Hay moves between
+linked camps by delivery (`logistics.md`), landing in `fodderStore`, so the runway sees it once, in
+the post-delivery store, exactly as the food runway sees a delivery in the larder. The capture does
+not net `PopulationCohort::last_turn_fodder_transfers` into the income term, local arm or route arm:
+reading one delivery as a standing per-turn income is the mistake arc #527 refused on the food side.
+A receiving band's `fodderStore` rises and its runway lengthens by the stock alone; a sender's
+shortens by the stock alone. The ledger itself is still published (the eight `fodderTransfer*`
+figures) for the rows that name the link kind.
 
-**⛔ LOCAL CROSSINGS ARE A RATE AND COUNT; ROUTE CROSSINGS ARE EVENTS AND DO NOT.** The term is
-`TransferLedger::local_net`, never `received() − sent()`. The turn's local net is projected forward as
-a per-turn rate (a chief's asks and answer-for-me refill a short camp turn after turn); a
-shipment arrives **once**, and reading one delivery as a standing per-turn rate is the mistake arc
-#527 refused on the food side. The two arms therefore enter the forecast differently even though they
-sit side by side in the same ledger. It changes no number today — a shipment's manifest refuses hay,
-so the fodder route arms are `0` on every frame — which is exactly why the basis is fixed now rather
-than the day fodder gains a shipping currency.
-
-Pinned by `grazing_hay_readout::the_fodder_runway_counts_the_hay_that_crossed`,
-`::a_hay_store_a_neighbour_is_filling_publishes_the_no_drain_sentinel`, and
-`::a_route_crossing_is_an_event_and_never_moves_the_runway`, which stages a route figure the shipment
-path cannot yet produce and asserts the runway does not budge.
+Pinned by `grazing_hay_readout::the_fodder_runway_reads_delivered_hay_as_stock_and_projects_no_rate`
+(the closed form `store ÷ (need − income)` on the post-crossing store, received and sent) and
+`::a_route_crossing_is_an_event_and_never_moves_the_runway`.
 
 **⛔ THE SIM SUMS IT, AND A CLIENT MUST NOT.** The standing rule the retired `pen_feed_upkeep` was
 minted under — the client renders, it does not sum — and on this ledger it is load-bearing rather

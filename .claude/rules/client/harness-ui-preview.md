@@ -3320,7 +3320,7 @@ looks right on a live hex and drops the road from every REMEMBERED one.
   the road re-homed onto this chapter's hex, rather than from the bare `_workings_tile`, which states
   deposits and nothing else.
 - **The road is deliberately the FLOOR rung with no payoff and no bill** (`ROAD_PATH_METER`, friction
-  at `HudRouteVocab.ROAD_FRICTION_NO_HELP`), so the block is exactly ONE line and *the road is last*
+  at its neutral `1.0`), so the block is exactly ONE line and *the road is last*
   can be asserted by INDEX (`== lines.size() - 1`) rather than by a tail-scan whose own correctness
   would need arguing. The block's other four rows are already walked by `land_readouts.gd`'s eleven
   road frames.

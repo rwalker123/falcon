@@ -2919,8 +2919,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let roadwork_supplied = allocation.map(|a| a.last_roadwork_supplied).unwrap_or(0.0);
     // **WHAT CROSSED BETWEEN THIS BAND AND ANOTHER THIS TURN, BOTH ACCOUNTS**, split by
     // `TransferLink` — the per-turn ledgers `systems::publish_turn_transfers` copied onto the cohort
-    // immediately before this capture. Read here once, because three readings hang off them: the
-    // eight published figures, the summed pair a client falls back to, and the fodder runway below.
+    // immediately before this capture. Read here once, because two readings hang off them: the
+    // eight published figures and the summed pair a client falls back to. No runway reads them.
     let food_transfers = cohort.last_turn_food_transfers;
     let fodder_transfers = cohort.last_turn_fodder_transfers;
     let fodder_need = allocation.map(|a| a.last_fodder_need).unwrap_or(0.0);
@@ -2944,26 +2944,16 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // hay out at all are all *not limited* rather than a number of turns — the existing no-drain
     // sentinel, and deliberately not a second one to mean "cannot draw".
     //
-    // ⛔ **THE LOCAL NET IS A TERM OF THE RATE.** Hay is delivered between linked camps by the
-    // logistics pass (`logistics_pass::advance_logistics`: a chief's asks, answer-for-me, the
-    // player's moves), which refills a short camp turn after turn, so a receiving band would
-    // otherwise watch `fodderStore` RISE under a runway that said it was draining, and the sender
-    // the reverse. Netting the turn's local crossings into the income term keeps the forecast on
-    // the trajectory a player can see.
-    //
-    // ⛔ **LOCAL CROSSINGS COUNT; ROUTE CROSSINGS DO NOT** — [`TransferLedger::local_net`], never
-    // `received() − sent()`. A route crossing is an EVENT: a shipment arrives once, and reading one
-    // delivery as a standing per-turn rate is the mistake arc #527 refused on the food side. The
-    // fodder route arms are `0` today (a shipment's manifest refuses hay).
-    //
-    // **Read off the PER-TURN ledger on the cohort**, not the allocation's accumulator: the
-    // accumulator is cleared once the turn's capture has read it, so a recapture would recompute
-    // this runway with the term missing and the number would jump on any frame a command refreshed
-    // (issue #517's defect, one field over).
+    // ⛔ **NO TRANSFER TERM — DELIVERED HAY IS STOCK, NEVER A RATE.** Hay another band sends arrives
+    // through the logistics pass (`logistics_pass::advance_logistics`: a chief's asks, answer-for-me,
+    // the player's moves) as a one-off delivery into `fodderStore`, so the runway sees it once, in
+    // the store, exactly as the food runway sees a delivery in the larder. Projecting one delivery
+    // forward as a standing per-turn income is the mistake arc #527 refused on the food side; the
+    // food runway carries no crossing and neither does this one.
     let turns_of_fodder = larder_runway_turns(
         cohort.stores.get(FODDER).to_f32(),
         allocation.map(|a| a.last_fodder_drain).unwrap_or(0.0),
-        fodder_income + fodder_transfers.local_net(),
+        fodder_income,
         &[],
         MealOrder::WithIncome,
     );

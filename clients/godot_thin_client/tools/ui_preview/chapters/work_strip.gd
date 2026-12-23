@@ -499,7 +499,7 @@ const CURSOR_PROBE_STEP := 2.0
 const USER_ROAD_DOORS := 4
 const USER_ROAD_TILE := Vector2i(44, 25)
 const USER_HEIGHT_VALUE_ROAD := 7
-const USER_ROAD_LOSS_SENTENCE := "15% less loss"
+const USER_ROAD_LOSS_SENTENCE := "less loss"
 
 func _user_card(with_road: bool = false) -> Dictionary:
 	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
@@ -682,14 +682,15 @@ func _row_at(lines: Array, key: String) -> int:
 	return -1
 
 
-## The reported road card's own claims, made at every dock: the Road row is the rung word alone (its loss sentence is the hover,
+## The reported road card's own claims, made at every dock: the Road row is the rung word alone (its payoff is the hover,
 ## not a second line), the Height number and bar are one line, the door mark is bare ink (no outline, no fill) with a figure at
 ## least the text's cap height and a count in a smaller font, and the two bars match.
 func _road_card_claims(tag: String, detail: RichTextLabel, drawer) -> void:
 	var text := detail.get_parsed_text()
 	var hover: String = DoorQ.hover_text(h._hud, HudRouteVocab.ROAD_ROW)
-	h._assert_hud("%s: the Road row carries no second line, and its hover opens with the loss sentence (%s)" % [tag, hover.split("\n")[0]],
-		not text.contains(USER_ROAD_LOSS_SENTENCE) and hover.begins_with(USER_ROAD_LOSS_SENTENCE))
+	h._assert_hud("%s: the Road row carries no second line, and its hover opens with the sight clause, never a loss sentence (%s)" % [tag, hover.split("\n")[0]],
+		not text.contains(USER_ROAD_LOSS_SENTENCE) and not hover.contains(USER_ROAD_LOSS_SENTENCE)
+			and hover.begins_with(HudRouteVocab.ROAD_BONUS_SIGHT))
 	var rows := _height_table_rows(String(detail.text))
 	var one_line := rows.size() >= 2 and _row_height_of(detail, rows[0]) == _row_height_of(detail, rows[1])
 	h._assert_hud("%s: the Height number and its bar are ONE line, as tall as the single-line River row under it (%s)" % [tag,

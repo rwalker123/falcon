@@ -1360,9 +1360,9 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > exactly as grain does, and until #548 nothing counted a crossing of it, so a receiving band's
 > `fodderStore` rose with only *grown* and *eaten* to explain it. What the account buys is the rows
 > that name the **link kind** the hay crossed — `⇄ Local exchange` / `⇄ Trade route` — and the
-> **runway**, which nets the **`local`** arm in and deliberately not
-> the `route` one (`yield-forecast.md` → "Local crossings are a rate and count; route crossings are
-> events and do not"); it is not a second reconciliation identity. **Its `route` arm is live**: a
+> **runway**, which nets **neither** arm: hay another band sends arrives as stock, so
+> `turnsOfFodder` reads it in the store (`yield-forecast.md` → "Delivered hay is stock, never a rate");
+> it is not a second reconciliation identity. **Its `route` arm is live**: a
 > shipment's manifest takes a `fodder` line (issue #590), so a party carries bales between camps.
 >
 > #### The cause key and the crossings list — WHY it crossed, beneath the four arms (issue #731)

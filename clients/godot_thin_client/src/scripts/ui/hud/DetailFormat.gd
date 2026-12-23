@@ -3951,16 +3951,15 @@ static func fodder_is_concerning(band: Dictionary) -> bool:
     return band_net_fodder(band) < 0.0 \
         or (BandFoodStatus.is_limited(turns) and turns < BandFoodStatus.warn_turns())
 
-## What the band's fodder larder is doing per turn: grown, less eaten, plus the hay LOCAL crossings
-## bring in on net. The ONE subtraction of those terms in the client, so the caret's verdict and the
-## popover's rows cannot describe different turns.
+## What the band's fodder larder is doing per turn: grown, less eaten. The ONE subtraction of those
+## terms in the client, so the caret's verdict and the popover's rows cannot describe different turns.
 ##
-## ⛔ **LOCAL ONLY, NEVER ROUTE — the crossing term is `turns_of_fodder`'s and must stay there.** The
-## sim's runway reads `fodder_store ÷ (last_fodder_drain − income − net local crossings)`, so a rate
-## omitting the local net puts the two on different bases: a band whose hay is rising because a
-## neighbour feeds it shows a lengthening runway beside a negative rate, on the same row.
-## `fodder_is_concerning` tints the `Fodder:` caret from this and `FactionRollup` PRINTS it as a
-## signed per-turn figure, so the disagreement is on screen twice.
+## ⛔ **NO TRANSFER ARM — DELIVERED HAY IS STOCK, NEVER A RATE.** Hay another band hands or sends lands
+## in `fodder_store`, so it shows up as a larger store and a longer runway, not as a standing income.
+## The sim's `turnsOfFodder` reads no crossing, and this matches it, and `band_net_food` on the food side
+## is on the same basis. The turn's crossings are still itemized in the Fodder popover as `⇄` rows; they
+## are just not summed into the rate that tints the `Fodder:` caret (`fodder_is_concerning`) and that
+## `FactionRollup` prints.
 ##
 ## ⛔ **THE RUNWAY COUNTS DOWN THE DRAIN; THIS RATE SUBTRACTS THE NEED, AND THEY ARE NOT THE SAME
 ## TERM.** `last_fodder_drain` is what the herds actually drew, while `fodder_need` is the bill the
@@ -3969,21 +3968,9 @@ static func fodder_is_concerning(band: Dictionary) -> bool:
 ## this reads the bill. **The need is deliberate on this side**: it is the term
 ## that carries the alarm, and it is the figure every `Fodder:` reader — row, caret and rollup —
 ## states.
-##
-## The rule the sim states and this matches exactly: **local crossings are a rate and count; route
-## crossings are events and do not.** A standing delivery between two camps recurs every turn for as long
-## as it stands, so projecting that forward is what a forecast is for; a shipment lands once, and annualising
-## one delivery into a standing per-turn rate is the mistake arc #527 refused. There is deliberately
-## no sim-side method netting both arms, and none here.
-##
-## **THE FOOD ACCOUNT IS NOT ON THIS BASIS AND IS NOT BEING BROUGHT ONTO IT.** `band_net_food`
-## excludes transfers by arc #527's decision; the two larders answering the same question differently
-## is that decision's consequence, not a drift to be tidied away.
 static func band_net_fodder(band: Dictionary) -> float:
     return float(band.get("fodder_income", 0.0)) \
-        - float(band.get("fodder_need", 0.0)) \
-        + band_fodder_transfer_local_received_turn(band) \
-        - band_fodder_transfer_local_sent_turn(band)
+        - float(band.get("fodder_need", 0.0))
 
 ## The band's standing FODDER stock — the fodder twin of `band_provisions`, and here for the same
 ## reason: the band's own `Fodder:` row, its gate and the faction page's rollup all state this stock,

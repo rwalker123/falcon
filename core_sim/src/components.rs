@@ -1837,9 +1837,8 @@ impl TransferCrossing {
 ///
 /// **Four magnitudes rather than one signed net**, matching the style of the pair it replaced: a band
 /// that both sends and receives in one turn is *doing something*, and a signed net renders that as
-/// nothing happening. [`Self::local_net`] exists for the one consumer that genuinely wants a
-/// trajectory (a runway), and even that nets only the `local` arm — there is no both-arms net here,
-/// because the two arms do not project alike.
+/// nothing happening. There is no net here: no runway reads a crossing, because a delivery lands
+/// as stock.
 ///
 /// **The totals are DERIVED, never stored** ([`Self::received`] / [`Self::sent`]). The published
 /// `transferReceived` / `transferSent` pair is exactly `local + route`, and a stored total beside its
@@ -1886,21 +1885,6 @@ impl TransferLedger {
     /// Everything that crossed **out**, both links — the published `transferSent`.
     pub fn sent(&self) -> f32 {
         self.local_sent + self.route_sent
-    }
-
-    /// The signed contribution the **`local`** arm made to the store, `local_received − local_sent`.
-    ///
-    /// ⛔ **THE LOCAL ARM IS A RATE AND THE ROUTE ARM IS AN EVENT, WHICH IS WHY THIS IS NOT
-    /// `received() − sent()`.** Two bands camped within reach pool *every turn*, for as long as they
-    /// stay there, so projecting a local crossing forward is exactly what a forecast should do. A
-    /// route crossing arrives **once** — annualising a shipment into a standing per-turn rate is the
-    /// mistake arc #527 refused on the food side, and it would be the same mistake here.
-    ///
-    /// **For a forecast, not for a readout.** The rows state four magnitudes; this exists because a
-    /// runway is a trajectory and a store a neighbour delivers into every turn moves by exactly
-    /// this much on top of what the band grew and its animals ate.
-    pub fn local_net(&self) -> f32 {
-        self.local_received - self.local_sent
     }
 
     /// Clear every arm — the reset half of the accumulate/reset discipline.
@@ -2032,12 +2016,10 @@ pub struct PopulationCohort {
     /// **THE FODDER THAT CROSSED BETWEEN THIS BAND AND ANOTHER, AS OF THIS TURN'S FRAME** — the hay
     /// twin of [`Self::last_turn_food_transfers`], copied on the same pass and for the same reason.
     ///
-    /// **Hay pools exactly as grain does**: `supply::balance_supply_networks` walks a band's whole
-    /// store and `FODDER` is an ordinary key in it, so two linked camps have always equalized their
-    /// hay — the account simply had no term that said so, and the runway beside it did not know
-    /// (see `snapshot::population`, which reads [`TransferLedger::local_net`] off this — the `local`
-    /// arm is a standing rate two camps keep up every turn, where a `route` crossing is a one-off
-    /// event and is deliberately not a term of any forecast).
+    /// **Hay moves between camps by delivery** (`logistics_pass`) and `FODDER` is an ordinary key in
+    /// the store, so a crossing lands as stock. The account names the link kind the hay crossed; the
+    /// fodder runway reads no crossing (`snapshot::population`) — a delivery is a one-off, never a
+    /// per-turn rate.
     ///
     /// **The [`TransferLink::Route`] arm is live**: `send_trade_expedition` takes a `fodder
     /// <amount>` line beside its food and material ones, so a party genuinely walks bales between

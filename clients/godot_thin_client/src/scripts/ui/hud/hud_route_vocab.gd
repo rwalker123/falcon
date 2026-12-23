@@ -94,7 +94,7 @@ const RUNG_LABELS := {
 const ROAD_ROW := "Road"
 
 ## ⛔ **THE PAYOFF ROW, AND IT IS DELIBERATELY UNLABELLED.** `Buys:` was a key doing no work: the
-## value (*40% less loss*) already reads as a benefit, so the label only narrowed the
+## value already reads as a benefit, so the label only narrowed the
 ## column the sentence had to live in.
 ##
 ## ⛔ **THE KEY IS A BLANK RATHER THAN ABSENT, AND THAT IS STRUCTURAL.** `DetailFormat.detail_bbcode`
@@ -300,11 +300,6 @@ const ROAD_REVERTING_ONE := "%s next turn"
 ## The countdown's own zero, named because it is a MEANING (biting now) and not a sentinel.
 const ROAD_REVERTING_IMMINENT := 0
 
-## The payoff's friction clause, stated as what it SAVES. `friction_multiplier` is the fraction of the
-## base loss a network bound by this road pays, so `0.6` is *40% less lost* — the conversion is a
-## presentation of the published multiplier, never a re-derivation of a sim answer.
-const ROAD_BONUS_FRICTION_FORMAT := "%d%% less loss"
-
 ## The sight clause — `grants_sight` is the RESOLVED answer, because a client cannot re-derive
 ## *"is the bill met"* (that is a comparison against the stamped basis with the sim's own epsilon).
 const ROAD_BONUS_SIGHT := "you can see along it"
@@ -333,10 +328,6 @@ const ROAD_BONUS_LINK_FORMAT := "links camps up to %d tiles apart"
 # Migrate legs (issue #215) — and a sentence naming one cause is false of the others. The rung
 # buying nothing is now said by the row's ABSENCE, which states the same fact and cannot state a
 # false one beside it.
-
-## The friction multiplier at which a rung takes nothing off the loss. Named because it is the
-## PATH's own reading and the test the friction clause is gated on, not a rounding tolerance.
-const ROAD_FRICTION_NO_HELP := 1.0
 
 ## The link span a rung holding nothing open reads. Same rule as above: a live `0`, not a parked dial.
 const ROAD_LINK_NONE := 0
@@ -555,9 +546,6 @@ static func neglect_grace_remaining_of(road: Dictionary) -> int:
 
 static func grants_sight(road: Dictionary) -> bool:
 	return bool(road.get("grants_sight", false))
-
-static func friction_multiplier_of(road: Dictionary) -> float:
-	return float(road.get("friction_multiplier", ROAD_FRICTION_NO_HELP))
 
 static func holds_link_to_tiles_of(road: Dictionary) -> int:
 	return int(road.get("holds_link_to_tiles", ROAD_LINK_NONE))
@@ -845,27 +833,12 @@ static func road_row_value(road: Dictionary, queued_tiles: Dictionary = {}) -> S
 			HudSelectionVocab.RUNG_HAZARD_GLYPH, ROAD_UNDER_KEPT_WORD])
 	return ROAD_CLAUSE_SEPARATOR.join(clauses)
 
-## ⛔ **THE PAYOFF, UNLABELLED — and it is now ONE CLAUSE, the loss figure.**
+## ⛔ **THE CARD STATES NO PAYOFF ROW, AND NO LOSS FIGURE.** The rung's only stated saving was
+## `friction_multiplier` (*N% less loss*), and since Logistics L1 retired pooling nothing in the sim
+## reads it — a delivery loses nothing in transit — so the clause promised an effect that does not
+## exist. The lever stays in config and on the wire (Lanes, #1076, may bring transit loss back); the
+## client simply does not say it. What a rung still buys (sight, link span) rides the `Road` row's hover.
 ##
-## The row printed all three axes (`40% less lost hauling · lights its tiles · links 10 tiles out`),
-## which on a 292px card wrapped to three lines under a value that is itself one word. Reported from
-## play: *"the description under Road: trail is way too much, maybe just 15% less loss is enough, the
-## rest can be a tool tip."*
-##
-## **THE LOSS FIGURE IS THE ONE THAT MOVES A DECISION** — it is the reason to pave rather than to
-## leave a trail — so it stays on the card and the other two go to `bonus_tooltip` below. Nothing is
-## lost: the block's hover carries them, through the same `Context.row_tooltips` seam the rung rows'
-## own hazards use.
-##
-## ⛔ **A RUNG THAT SAVES NOTHING RENDERS NO ROW.** `friction_multiplier` at its neutral is both free
-## rungs, and the row's absence states that better than a sentence could.
-static func bonus_value(road: Dictionary) -> String:
-	var multiplier := friction_multiplier_of(road)
-	if multiplier >= ROAD_FRICTION_NO_HELP:
-		return ""
-	return ROAD_BONUS_FRICTION_FORMAT % int(round(
-		(ROAD_FRICTION_NO_HELP - multiplier) * ROAD_PERCENT_SCALE))
-
 ## …and the rest of the payoff, for the block's HOVER — what the row above stopped saying.
 ##
 ## - whether the road is lighting its tiles right now (`grants_sight`, the RESOLVED answer, because a
@@ -1072,13 +1045,13 @@ static func road_lines(road: Dictionary, keeper_label: String = "",
 		material_id: String = ROAD_MATERIAL_NO_ID) -> Array[String]:
 	var lines: Array[String] = []
 	lines.append("%s: %s" % [ROAD_ROW, road_row_value(road, queued_tiles)])
-	# ⛔ **THE LOSS FIGURE IS THE `Road` ROW'S HOVER, NOT A ROW OF ITS OWN.** It was a second line under the
-	# value (`15% less loss`, a blank-keyed row) that made the door row two lines tall and pushed its pill off
-	# the flush-right column. The row now says the rung alone; the figure leads the hover, ahead of the sight
-	# and span clauses (`bonus_tooltip`) and ahead of whatever the row already carries.
+	# ⛔ **THE PAYOFF IS THE `Road` ROW'S HOVER, NOT A ROW OF ITS OWN.** A second line under the value
+	# made the door row two lines tall and pushed its pill off the flush-right column. The row says the
+	# rung alone; the sight and span clauses (`bonus_tooltip`) lead the hover, ahead of whatever the
+	# row already carries.
 	if ctx != null:
 		var sentences: Array[String] = []
-		for sentence in [bonus_value(road), bonus_tooltip(road), String(ctx.row_tooltips.get(ROAD_ROW, ""))]:
+		for sentence in [bonus_tooltip(road), String(ctx.row_tooltips.get(ROAD_ROW, ""))]:
 			if String(sentence) != "":
 				sentences.append(String(sentence))
 		if not sentences.is_empty():
@@ -1106,7 +1079,7 @@ static func road_value_hex(value: String) -> String:
 	return HudStyle.SIGNAL_HEX
 
 ## The payoff row's ink. **SIGNAL, unconditionally, and it takes no value** — the row is emitted only
-## where the rung buys something (`bonus_value` returns `""` otherwise), so there is no second reading
+## where the rung buys something (`bonus_tooltip` returns `""` otherwise), so there is no second reading
 ## for it to fork on. It is the one row on the card that states a PAYOFF, and the branch fails as a
 ## ladder if it does not stand out from the cost below it.
 static func bonus_value_hex() -> String:
@@ -1170,7 +1143,6 @@ const RUNG_CATALOG_WORK_COST := "work_cost"
 const RUNG_CATALOG_MATERIAL_COST := "build_material_cost"
 const RUNG_CATALOG_MATERIAL_ID := "build_material_id"
 const RUNG_CATALOG_UPKEEP := "upkeep_work_per_turn"
-const RUNG_CATALOG_FRICTION := "friction_multiplier"
 const RUNG_CATALOG_LINK := "holds_link_to_tiles"
 const RUNG_CATALOG_GRANTS_SIGHT := "grants_sight"
 ## ⛔ **WHAT STANDING ON THIS RUNG TEACHES — the gate's REMEDY, and the reason it is a wire field.**
@@ -1313,9 +1285,6 @@ static func branch_build_work_per_worker_turn(ladder: Array[Dictionary]) -> floa
 	if ladder.is_empty():
 		return RUNG_CATALOG_NO_BUILD_RATE
 	return catalog_build_work_per_worker_turn(ladder[0])
-
-static func catalog_friction(entry: Dictionary) -> float:
-	return float(entry.get(RUNG_CATALOG_FRICTION, ROAD_FRICTION_NO_HELP))
 
 static func catalog_link_span(entry: Dictionary) -> int:
 	return int(entry.get(RUNG_CATALOG_LINK, ROAD_LINK_NONE))
@@ -1682,10 +1651,10 @@ const GATE_LONG_ROAD_ANOTHER_KEEPER_FORMAT := "%s keeps it. They must give it up
 # 292px row, short enough that the remedy had to be dropped to fit. The row and the hover each take
 # the form they have room for now.
 
-## **WHAT A RUNG BUYS, OFF THE CATALOG RATHER THAN OFF A BUILT ROAD** — the same three clauses
-## `bonus_value` composes for the tile card, asked of a rung nobody has raised yet.
+## **WHAT A RUNG BUYS, OFF THE CATALOG RATHER THAN OFF A BUILT ROAD** — the same clauses
+## `bonus_tooltip` composes for the tile card, asked of a rung nobody has raised yet.
 ##
-## ⛔ **IT IS ALL FUTURE TENSE, INCLUDING THE SIGHT CLAUSE.** `bonus_value` reads a road's RESOLVED
+## ⛔ **IT IS ALL FUTURE TENSE, INCLUDING THE SIGHT CLAUSE.** `bonus_tooltip` reads a road's RESOLVED
 ## `grants_sight` — *is it lighting its tiles right now* — and there is no such answer for a rung that
 ## does not exist; what the catalog carries is whether the rung lights its tiles once it stands and its
 ## bill is paid. The `dark until its upkeep is paid` half has no place here either: it is news about a
@@ -1695,10 +1664,6 @@ const GATE_LONG_ROAD_ANOTHER_KEEPER_FORMAT := "%s keeps it. They must give it up
 ## aside at all, exactly as the tile card renders no payoff row.
 static func rung_payoff_clause(entry: Dictionary) -> String:
 	var clauses: Array[String] = []
-	var multiplier := catalog_friction(entry)
-	if multiplier < ROAD_FRICTION_NO_HELP:
-		clauses.append(ROAD_BONUS_FRICTION_FORMAT % int(round(
-			(ROAD_FRICTION_NO_HELP - multiplier) * ROAD_PERCENT_SCALE)))
 	if catalog_grants_sight(entry):
 		clauses.append(ROAD_BONUS_SIGHT)
 	var span := catalog_link_span(entry)

@@ -1263,7 +1263,7 @@ drill row), all on the one steady basis.
 **The runway and the headline share a basis.** The `(N turns)` runway beside the rate is the sim's
 `turnsOfFood`, a walk of the larder over the band's own arrival schedules; goods another band sends
 arrive as stock (`.claude/rules/core_sim/logistics.md`), not as a standing rate, so no term sits
-outside the rows. (The fodder runway, `turnsOfFodder`, includes the local arm's whole net.) The FOOD
+outside the rows. (The fodder runway, `turnsOfFodder`, reads no crossing either: delivered hay is stock.) The FOOD
 OUTLOOK chart (`FoodOutlookChart.set_projection`) makes the same walk, so its empty marker lands on
 the turn `turnsOfFood` names; the chart has no mark for the sim's smooth arm (a walk that never
 empties draws no marker). `band_pooled_food_net` (this turn's Local crossings on provisions, which
@@ -1572,25 +1572,17 @@ the defect issue #517 fixed on the generic pair and which must not be reintroduc
 There are deliberately no accumulating twins of the eight: the larder identity stays closed by
 `transfer_received` / `transfer_sent`.
 
-### `band_net_fodder` IS ON THE RUNWAY'S BASIS, AND THE LOCAL ARM IS WHAT PUTS IT THERE
+### `band_net_fodder` NETS NO CROSSING, AND NEITHER DOES THE SIM'S `turnsOfFodder`
 
-`DetailFormat.band_net_fodder` is `fodder_income − fodder_need + (fodder_transfer_local_received_turn
-− fodder_transfer_local_sent_turn)`. The sim's `turnsOfFodder` reads
-`fodder_store ÷ (drain − income − net local crossings)`, so the rate and the runway compute the same
-way; without the local arm a band whose hay is rising because a neighbour feeds it showed a
-*lengthening* runway beside a *negative* rate, on one row. This is not an internal figure — it tints
-the `Fodder:` caret through `fodder_is_concerning`, and `FactionRollup` prints it as a signed
-per-turn number — so the disagreement was on screen twice.
+`DetailFormat.band_net_fodder` is `fodder_income − fodder_need`, a signed per-turn figure that tints the
+`Fodder:` caret through `fodder_is_concerning` and that `FactionRollup` prints. The sim's
+`turnsOfFodder` is `fodder_store ÷ (drain − income)` with no crossing term (`yield-forecast.md` →
+"Delivered hay is stock, never a rate"): delivered hay lands in `fodder_store`, so the runway and the
+caret both see it as stock. The turn's local and route crossings are still itemized as `⇄` rows in
+the Fodder popover, but are summed into no rate.
 
-⛔ **LOCAL ONLY, NEVER ROUTE.** The rule the sim states and this matches exactly: **local crossings
-are a rate and count; route crossings are events and do not.** Two camps within reach pool every turn
-for as long as they stay there, so projecting that forward is what a forecast is for; a shipment lands
-once, and annualising one delivery into a standing per-turn rate is the mistake arc #527 refused.
-There is deliberately no method on either side that nets both arms.
-
-⛔ **THE FOOD ACCOUNT IS NOT ON THIS BASIS.** `band_net_food` excludes transfers entirely, by arc
-#527's decision recorded above — the two larders answering the same question differently is that
-decision's consequence, not a drift to be reconciled.
+⛔ **THE FOOD ACCOUNT IS ON THE SAME BASIS.** `band_net_food` likewise excludes transfers (arc #527,
+recorded above), so the two larders answer the same question the same way.
 
 **The fodder keys are separate from the food ones on purpose**: hay and grain cross the same links on
 the same turn in different amounts, and a ledger reading the other account's figure would look
