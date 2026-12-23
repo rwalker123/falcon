@@ -6157,7 +6157,8 @@ sheet opened closes it (`refresh_dealings`).
   read through `HudBandLaborState.standing_link_between`): greyed with its reason otherwise, and dropped
   back to a gift if the published row disappears (`_settle_trade_mode`). The link is never computed here.
   Propose mode splits the sheet into `You give` (the shipment's own picker) and `You ask for` (the leg
-  editor) and sends `propose_trade`.
+  editor) and sends `propose_trade`. The send is greyed until the ask names something; the give side may
+  be empty (a request), and goods for nothing are Gift's.
 - **The scout sheet** gains an optional pack (the shipment's own picker, `Pack for strangers`) and the
   strangers order Keep / Give / Offer (`_build_strangers_row`, default keep). Give and offer with an empty
   pack are refused on the sheet with their reason. `TargetingController.send_expedition_to` carries both on

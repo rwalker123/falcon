@@ -192,7 +192,7 @@ const TRADE_PROPOSE_HINT := "Send word along the road."
 const TRADE_YOU_GIVE_SECTION := "You give"
 const TRADE_YOU_ASK_SECTION := "You ask for"
 const TRADE_ASK_EMPTY := "Add what you want from them."
-const TRADE_PROPOSE_NEEDS_TERMS := "Add what you'll give or what you want."
+const TRADE_PROPOSE_NEEDS_ASK := "Ask for something, or send it as a gift."
 const TRADE_PROPOSE_NEEDS_DESTINATION := "Pick a band on the map to trade with."
 
 # ---- THE SCOUT SHEET'S PACK ------------------------------------------------------------------------------

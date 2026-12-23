@@ -915,6 +915,10 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 	h._assert_hud("trade: …the ask list starts empty and says what to do",
 		sheet.contains(HudDealingsVocab.TRADE_ASK_EMPTY))
 	var blocked := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	h._assert_hud("trade: …and Propose trade is greyed with its reason until something is asked for",
+		blocked != null and blocked.disabled
+			and blocked.text == HudDealingsVocab.TRADE_PROPOSE_BUTTON
+			and sheet.contains(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK))
 	await h._save("dealings_trade_propose")
 	# Name an ask through the editor's menu, then step it up.
 	_add_leg_good(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + "flint")

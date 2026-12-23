@@ -10,7 +10,7 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 
 - **Trade** parties carry food, fodder and materials to bands you know.
 - A shipment to another people is a **dealing**. The receiver answers **Accept**, **Refuse** or **Counter**; a dealing left unanswered counts as refused.
-- **Propose a trade** needs a kept road all the way to the other people.
+- **Propose a trade** needs a kept road all the way to the other people. You must ask for something; what you give for it is up to you.
 - **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**.
 - Each pair of peoples keeps a measure of goodwill.
 - Goodwill also shapes trade. A people on bad terms wants more for the same goods, and a friendly one asks less. A generous enough deal is still taken.
