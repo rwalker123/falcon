@@ -276,13 +276,16 @@ static func _order_line(band: Dictionary, order: Dictionary, controller: BandOrd
     # The state is judged against the goal the link shows (the Stores row's), so the two cannot disagree.
     order = HudOrdersVocab.with_goal(band, order)
     var state := HudOrdersVocab.state_of(order, item_names)
-    var state_label: Control = text(String(state["text"]), HudOrdersVocab.STATE_FONT_SIZE,
-        HudOrdersVocab.tone_color(state["tone"]), true)
-    state_label.tooltip_text = String(state.get("tip", ""))
-    state_label.set_meta(HudOrdersVocab.ORDER_STATE_META, String(state["text"]))
+    # Built ONE way or the other, never both: a plain label made and then replaced would be an orphan.
+    var state_label: Control
     var goal_parts := HudOrdersVocab.goal_state_parts(order, String(state["text"]))
     if not goal_parts.is_empty():
         state_label = _goal_state(band, order, goal_parts, state, controller)
+    else:
+        state_label = text(String(state["text"]), HudOrdersVocab.STATE_FONT_SIZE,
+            HudOrdersVocab.tone_color(state["tone"]), true)
+        state_label.tooltip_text = String(state.get("tip", ""))
+        state_label.set_meta(HudOrdersVocab.ORDER_STATE_META, String(state["text"]))
     if kit.is_empty():
         middle.add_child(state_label)
     else:

@@ -33,7 +33,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    components::{BandId, LaborAllocation, PopulationCohort, ResidentBand, Tile},
+    components::{BandId, PopulationCohort, ResidentBand, Tile},
     connections::ConnectionLedger,
     grid_utils::hex_distance_wrapped,
     orders::FactionId,
@@ -66,19 +66,6 @@ impl SupplyNetworkMembership {
     /// The network id for a band this turn: `0` when it is not in a multi-band network.
     pub fn network_of(&self, entity: Entity) -> u32 {
         self.networks.get(&entity).copied().unwrap_or(0)
-    }
-
-    /// **Every multi-band network's members**, by network id then entity order - what a reader
-    /// that needs a network as a whole walks (nothing calls it since the pooling's steady term went).
-    pub fn network_members(&self) -> BTreeMap<u32, Vec<Entity>> {
-        let mut members: BTreeMap<u32, Vec<Entity>> = BTreeMap::new();
-        for (&entity, &network) in &self.networks {
-            members.entry(network).or_default().push(entity);
-        }
-        for list in members.values_mut() {
-            list.sort_by_key(|entity| entity.to_bits());
-        }
-        members
     }
 
     /// **This band's own supply links this turn** (the method name is kept from the retired pooling), in the other band's id order — every link the
@@ -539,8 +526,8 @@ fn open_books(
     books.begin_turn(readings, on_books);
 }
 
-/// The bands [`balance_supply_networks`] links between — named because the tuple grew a fourth
-/// member ([`BandId`], the endpoint identity the link rule reads) and an inline four-tuple query is
+/// The bands [`balance_supply_networks`] links between — named because the tuple carries a
+/// [`BandId`] (the endpoint identity the link rule reads) beside the cohort and an inline query is
 /// what `clippy::type_complexity` exists to stop, exactly as `VisionCohorts` is named next door.
 type SupplyBands<'w, 's> = Query<
     'w,
@@ -549,7 +536,6 @@ type SupplyBands<'w, 's> = Query<
         Entity,
         &'static mut PopulationCohort,
         Option<&'static BandId>,
-        Option<&'static mut LaborAllocation>,
     ),
     With<ResidentBand>,
 >;
@@ -587,9 +573,8 @@ pub fn balance_supply_networks(
     rights: crate::routes::RoadRights,
     // `With<ResidentBand>`: an expedition manages its own larder — its drop-off is the explicit
     // fold-back on arrival, not a passive supply-network leak — so it is excluded here.
-    // **The allocation rides here from before L1 (#1075)**, when this system wrote the transfer
-    // ledger for the per-capita balancing it did. It writes nothing there now (the logistics pass
-    // books deliveries); the pass only resets each cohort's `last_food_miscounted`.
+    // The cohort is mutable only to reset `last_food_miscounted` each turn; the transfer ledger the
+    // per-capita balancing once wrote (L1, #1075) is the logistics pass's now.
     mut cohorts: SupplyBands,
     mut membership: ResMut<SupplyNetworkMembership>,
     // **Which peoples know messengers** (`docs/plan_far_kin.md` §3): a pair of such a people links
@@ -611,7 +596,7 @@ pub fn balance_supply_networks(
     let cfg = config.get();
     let ladder = ladder.get();
     // The miscount is rewritten each turn; the deposit pass adds the granary share to it later.
-    for (_, mut cohort, _, _) in cohorts.iter_mut() {
+    for (_, mut cohort, _) in cohorts.iter_mut() {
         cohort.last_food_miscounted = 0.0;
     }
     // A hand-rolled world with no books resource reads into a throwaway ledger.
@@ -639,7 +624,7 @@ pub fn balance_supply_networks(
     let wrap = sim_config.map_topology.wrap_horizontal;
     // Pass 1: snapshot each band's position, population weight, and opening stores.
     let mut nodes: Vec<Node> = Vec::new();
-    for (entity, cohort, band, _) in cohorts.iter() {
+    for (entity, cohort, band) in cohorts.iter() {
         let Ok(tile) = tiles.get(cohort.current_tile) else {
             continue;
         };
