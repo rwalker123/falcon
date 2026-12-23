@@ -609,7 +609,10 @@ impl UtilityBrain {
             profiles.tuning.craft_skip_after_turns,
         )));
         // A duty, always on: a leaderless band's shortage is filled from the people's other bands.
-        specialists.push(Box::new(crate::specialists::supply::Supply::new(faction)));
+        specialists.push(Box::new(crate::specialists::supply::Supply::new(
+            faction,
+            profile.supply,
+        )));
         // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's
         // war goals.
         specialists.push(Box::new(War::new(

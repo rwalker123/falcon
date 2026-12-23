@@ -1241,6 +1241,15 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
 - Opening values for every lever are playtest levers; the bench seat (`forager`) never raids, so the
   ratchet does not move on war until a threat reaches it.
 
+### `Supply` (`specialists/supply.rs`)
+
+Always-on duty, every proposal `standing` with an empty `Cost`. `supply:fill:<band>` asks the server to fill a
+short leaderless band. `supply:level:<to_band>` is the levelling that replaced the retired pooling
+(`logistics.md` -> AI): per component of directly linked own bands (union-find over `pooling_links`), target
+= component food x band people / component people; receivers by largest per-head deficit, givers only
+leaderless bands directly linked to the receiver (nearest link, then lowest id), `floor(min(excess, deficit))`
+units of food per `supply_move`, skipped under `supply.level_min_units`. One proposal per receiver carries its moves.
+
 ### `Craft` (`specialists/craft.rs`)
 
 The bench runs itself through the engine's per-band auto-craft verbs (`bench_auto <f> <b> on|off`,
@@ -1572,6 +1581,8 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `dealings.food_runway_floor_turns` | `Dealings` | a band under this runway names no food in a return; shipped **10**; finite, `>= 0` (distinct from `food.runway_floor_turns`, the alarm) |
 | `dealings.want_floor` | `Dealings` (an offer) | the share of a cargo's full load that its worth to this people must reach to be taken at all; under it (or an empty cargo) the offer is refused outright and no return is priced; shipped **0.1**; a fraction in `0..=1`, `0` takes everything |
 | `dealings.treaty_goodwill` | `Dealings` (a treaty proposal) | the goodwill needed toward a proposer to accept a treaty, on the `-1..=+1` scale; shipped **0.2**; the answer is accept at or above it, refuse below |
+| `supply.level_food_per_head` | `Supply` | whether the seat levels food per head across its linked own bands each turn; shipped **true** |
+| `supply.level_min_units` | `Supply` | the smallest levelling move, whole units; shipped **1**; `>= 1` |
 
 | Difficulty key | Consumer | Effect |
 |---|---|---|

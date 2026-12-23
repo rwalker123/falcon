@@ -55,7 +55,12 @@ carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 1
 ## AI
 
 `sim_ai` `Supply` duty: each own leaderless band with a short good gets one `supply_fill` per turn, most
-urgent first. Chiefs' asks need no code (answer-for-me is on for AI factions).
+urgent first. Chiefs' asks need no code (answer-for-me is on for AI factions). The same duty **levels
+food per head** (stands in for the retired pooling, `supply.level_food_per_head`): per network of directly
+linked own bands, each band's target is `network food x its people / network people`; receivers (any band,
+largest per-head deficit first) are filled by directly linked leaderless givers (nearest, then lowest id)
+with whole-unit `supply_move`s of at least `supply.level_min_units`. One standing proposal per receiver,
+intent `supply:level:<to_band>`.
 
 ## Config files
 

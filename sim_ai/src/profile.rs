@@ -201,6 +201,19 @@ pub struct DealingsLevers {
     pub treaty_goodwill: f32,
 }
 
+/// Consumed by `Supply`: the duty that stands in for the retired pooling (#1075) — levelling the
+/// larder per head across the seat's own linked bands, with `supply_move`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SupplyLevers {
+    /// Consumed by `Supply`: each turn, move food between directly linked own bands until every
+    /// band of a linked network holds the same food per head (a led band is never a giver).
+    pub level_food_per_head: bool,
+    /// Consumed by `Supply`: the smallest move, in whole units, the levelling bothers to send.
+    /// `>= 1`.
+    pub level_min_units: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiProfile {
@@ -217,6 +230,8 @@ pub struct AiProfile {
     pub land: LandFloors,
     /// Consumed by `Dealings`.
     pub dealings: DealingsLevers,
+    /// Consumed by `Supply`.
+    pub supply: SupplyLevers,
 }
 
 /// How long one `decide` may take. Well inside the server's `seat_turn_timeout_seconds` (120 s):
@@ -569,6 +584,11 @@ impl AiProfiles {
             if !treaty.is_finite() || !(GOODWILL_MIN..=GOODWILL_MAX).contains(&treaty) {
                 return invalid(format!(
                     "profile `{id}`: dealings.treaty_goodwill = {treaty} is not on the goodwill scale {GOODWILL_MIN}..={GOODWILL_MAX}"
+                ));
+            }
+            if profile.supply.level_min_units == 0 {
+                return invalid(format!(
+                    "profile `{id}`: supply.level_min_units = 0 is not a whole unit of at least 1"
                 ));
             }
         }
