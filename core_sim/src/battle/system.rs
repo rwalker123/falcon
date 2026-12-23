@@ -272,6 +272,13 @@ pub struct WitnessParams<'w, 's> {
     band_name_rows: Query<'w, 's, (&'static BandId, &'static crate::components::BandName)>,
 }
 
+/// What the unit pass reads of detached parties, bundled for the same reason.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct PartyWalkParams<'w, 's> {
+    ids: Query<'w, 's, PartyIds>,
+    marched: Option<Res<'w, crate::war::MarchedThisTurn>>,
+}
+
 /// What the battle system reads and writes of one band.
 pub(super) type CampParts = (
     Entity,
@@ -695,12 +702,19 @@ pub fn resolve_battles(
     mut bands: Query<CampParts, With<ResidentBand>>,
     mut belief: ResMut<BeliefRegistry>,
     mut parties: Query<PartyParts, Without<ResidentBand>>,
-    party_ids: Query<PartyIds>,
+    party_walks: PartyWalkParams,
     army_config: Option<Res<crate::army_config::ArmyConfigHandle>>,
     witness: WitnessParams,
 ) {
-    let recon_parties: BTreeMap<BandId, Entity> =
-        party_ids.iter().map(|(entity, id)| (*id, entity)).collect();
+    let recon_parties: BTreeMap<BandId, Entity> = party_walks
+        .ids
+        .iter()
+        .map(|(entity, id)| (*id, entity))
+        .collect();
+    let marched = party_walks
+        .marched
+        .as_deref()
+        .map_or_else(BTreeSet::new, |walked| walked.0.clone());
     let fauna = configs.fauna.get();
     let combat = configs.combat.get();
     let tuning = combat.tuning();
@@ -759,6 +773,7 @@ pub fn resolve_battles(
                 tick,
                 visibility: witness.visibility.as_deref(),
                 recon_parties: &recon_parties,
+                marched: &marched,
             },
             &mut battles,
             tree,

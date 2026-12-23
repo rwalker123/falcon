@@ -52,6 +52,8 @@ pub(super) struct UnitPass<'a> {
     pub visibility: Option<&'a crate::visibility::VisibilityLedger>,
     /// Every detached party by its durable id (a recon party is chased by it).
     pub recon_parties: &'a BTreeMap<BandId, Entity>,
+    /// The units that walked this turn (`war::MarchedThisTurn`): they attack no recon party.
+    pub marched: &'a std::collections::BTreeSet<UnitId>,
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.

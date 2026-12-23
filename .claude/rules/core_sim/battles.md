@@ -781,8 +781,16 @@ order carries the **hex**, never the point, so renaming or removing a point late
   (`battle::recon::resolve_recon_skirmishes`: the unit's own muster against the party's bare hands with
   `break_point = war.scout_break_share`, opening 0.15); both cohorts take deaths and wounds, a broken party turns home with
   its follow cleared, and a broken chaser goes home. Both peoples get a `battle_ended`-kind line (`recon=1`).
-  `UnitState.targetUnit` publishes the key for a recon chase. The sim_ai War specialist needs no new rule: a sighted
-  recon party is a `sighted_armies` row like any other (reach and odds apply, war appetite gates the bid).
+  `UnitState.targetUnit` publishes the key for a recon chase. In the sim_ai War specialist a sighted recon party is a
+  `sighted_armies` row like any other (reach and odds apply, war appetite gates the bid), except that a unit on its way
+  to a camp is not sent at one.
+- **An army that walked this turn attacks no recon party (#1049).** `advance_war` writes `war::MarchedThisTurn` (the units
+  whose step was above 0 hexes, a returning unit's included; derived, never saved) and `resolve_recon_skirmishes` skips
+  those chasers. The follower steps first (`follow_armies` aims it, `advance_band_movement` walks it), so an army at the
+  same pace walks up to it every turn and never strikes. `halt_at` stops a recon chase at `contact_radius`, not on the
+  party's hex: a chaser already beside a party that did not step away stands still, and so attacks. Contact between two
+  ARMIES does not read the set; they fight the turn they meet. Tests: `tests/sighting.rs` (`an_army_that_moved_this_turn_...`,
+  `a_recon_party_that_stands_still_...`).
 - **The round log.** `BattleState.roundLog: [BattleRoundState { round, groups: [BattleRoundGroupState { standing, killed,
   wounded, broken }], hiddenKilled, hiddenWounded, turn }]`, one entry per round fought over the battle's whole life,
   oldest first (`Battle.round_log`, never cleared; `SAVE_FORMAT_VERSION` 115). `round` is `rounds_fought` after the round

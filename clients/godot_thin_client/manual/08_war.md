@@ -128,7 +128,7 @@ When the 3 turns are up most of the wounded return to work and to the ranks. Abo
 
 **A unit with every soldier wounded does not fight.** It cannot be sent at an army (in attack mode its box is faded, *All wounded*) or on a march, and one already out gives up its chase or its march and walks home to heal. It opens no battle and joins none on the way.
 
-A recon party that is caught by an army fights briefly and breaks early; its wounded come home with it and heal on the same clock. An army that turned aside from a march to chase recon (or another army) goes back to marching on the camp it was sent at once the chase is over, unless that camp is gone; it goes home only if it was beaten.
+An army that walks up to a recon party has used its turn: it can attack only on a later turn, from beside them, without moving first. A recon party steps back as the army it follows comes on, so that army does not catch it unless the party is hemmed in; another army can. An enemy army already marching on a camp ignores your scouts and keeps going. A recon party that is caught fights briefly and breaks early; its wounded come home with it and heal on the same clock. An army that turned aside from a march to chase recon (or another army) goes back to marching on the camp it was sent at once the chase is over, unless that camp is gone; it goes home only if it was beaten.
 
 ## Coming later
 

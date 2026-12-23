@@ -886,6 +886,10 @@ work that needs organising, a war leader from fighting.
 - **A seen recon party is a target.** It is sighted like an army (`kind` scouts, event `scouts_sighted`, Notable), can be
   chased and fought, breaks early (`war.scout_break_share`) and a broken party goes home, ending its follow. It also
   returns when the army is gone, lost, or its provisions will not cover the walk home; a recall ends it.
+- **Walking up to scouts is the army's turn.** An army attacks a recon party only on a turn it did not walk, from
+  within `war.contact_radius`; the party steps back in between, so at equal pace the army it follows does not catch it
+  unless it is hemmed in. Armies are different: two that meet in the open still fight the turn they meet.
+- **A rival army on its way to a camp ignores scouts.** It would only be led off its road.
 - **Wounded people are out for a while, and some are lost for good.** Battle and hunting wounds share one pool: out of
   work and fighting for `war.wound_heal_turns`, still eating; then `war.wound_disability_share` can never fight and
   `war.wound_invalid_share` of those can never work. A unit's strength counts only those who can fight.

@@ -32,7 +32,7 @@
 use sim_runtime::{CommandPayload, SightedArmyState, UnitOrderAction, UnitState};
 
 use super::targeting::{
-    estimated_size, is_sendable, Target, Targeting, KIND_WAR_PARTY, STATUS_HOME,
+    estimated_size, is_sendable, Target, Targeting, KIND_SCOUTS, KIND_WAR_PARTY, STATUS_HOME,
 };
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, INTENT_CLASS_RAID};
 use crate::geometry::Tile;
@@ -46,6 +46,7 @@ pub const SPECIALIST_WAR: SpecialistId = "war";
 
 /// `UnitState::status` words (`army/mod.rs`).
 const STATUS_MARCHING: &str = "marching";
+const STATUS_RETURNING: &str = "returning";
 const STATUS_AWAITING_VICTORY: &str = "awaiting_victory";
 /// The victory orders sent (`unit_victory`).
 /// The `<what>` tokens of an intent key; the class token is [`INTENT_CLASS_RAID`].
@@ -62,7 +63,7 @@ const STATUSES_RETARGETABLE: [&str; 5] = [
     "mustering",
     "marching",
     "arrived",
-    "returning",
+    STATUS_RETURNING,
 ];
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
@@ -104,7 +105,17 @@ impl War {
         odds: f32,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
         // The unit's own hex: the party's while away, the camp's at home.
-        self.best_army_for(view, Tile::new(unit.x, unit.y), unit.warriors, odds)
+        // **A unit on its way to a camp is not drawn off by the scouts watching it**: they step
+        // back as it comes on, so a chase would only take it off its road.
+        let on_the_road =
+            unit.target_band != 0 && unit.status != STATUS_HOME && unit.status != STATUS_RETURNING;
+        self.best_army_for(
+            view,
+            Tile::new(unit.x, unit.y),
+            unit.warriors,
+            odds,
+            !on_the_road,
+        )
     }
 
     /// [`Self::best_army`] for any would-be force: `own` warriors standing at `from`.
@@ -114,6 +125,7 @@ impl War {
         from: Tile,
         own: u32,
         odds: f32,
+        scouts_too: bool,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
         let grid = view.grid();
         let reach = self.levers().reach_tiles;
@@ -121,6 +133,7 @@ impl War {
             .sighted_armies
             .iter()
             .filter(|enemy| enemy.in_sight && estimated_size(enemy) > 0)
+            .filter(|enemy| scouts_too || enemy.kind != KIND_SCOUTS)
             .filter(|enemy| estimated_size(enemy) as f32 * odds <= own as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
@@ -461,7 +474,7 @@ impl War {
                         })
                 }
                 WarAim::Defend => self
-                    .best_army_for(view, from, party, goals.army_odds)
+                    .best_army_for(view, from, party, goals.army_odds, true)
                     .filter(|_| goals.engage_armies)
                     .map(|(enemy, gain, d)| {
                         let reason = format!(
@@ -1087,6 +1100,31 @@ mod tests {
         // No war goals, no chase.
         let calm = propose(&plan_of(None), &view_with_army(drafted(), vec![recon]));
         assert_eq!(attack_of(&calm), None, "{calm:?}");
+    }
+
+    #[test]
+    fn a_unit_marching_on_a_camp_ignores_scouts_but_not_an_army() {
+        let marching = || {
+            let mut unit = unit(2, KIND_SQUAD, 12, STATUS_MARCHING);
+            unit.target_band = RIVAL_BAND;
+            unit.in_supply = true;
+            vec![unit]
+        };
+        let mut recon = sighted(1 << 62, 2, 1);
+        recon.kind = KIND_SCOUTS.to_string();
+        let plan = defend(wanted(0));
+        let ignored = propose(&plan, &view_with_army(marching(), vec![recon.clone()]));
+        assert_eq!(attack_of(&ignored), None, "{ignored:?}");
+        let army = propose(
+            &plan,
+            &view_with_army(marching(), vec![recon.clone(), sighted(77, 2, 3)]),
+        );
+        assert_eq!(attack_of(&army), Some((2, 77)), "{army:?}");
+        // On its way home it has no camp to be drawn off from.
+        let mut home_bound = marching();
+        home_bound[0].status = STATUS_RETURNING.to_string();
+        let chased = propose(&plan, &view_with_army(home_bound, vec![recon]));
+        assert_eq!(attack_of(&chased), Some((2, 1 << 62)), "{chased:?}");
     }
 
     #[test]

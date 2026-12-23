@@ -1,7 +1,7 @@
 //! **A recon party that an army catches** (`docs/plan_battles.md` -> "Scouts and wounds";
 //! `.claude/rules/core_sim/battles.md` -> "Recon parties"). A scout party following an army is a
 //! small bare-handed group that does not stand: when a unit marching on it (a `MarchTarget::Recon`)
-//! comes within `war.contact_radius`, the two fight one turn's rounds on a transient battle that is
+//! stands within `war.contact_radius` **without having walked this turn**, the two fight one turn's rounds on a transient battle that is
 //! never stored. The party breaks at `war.scout_break_share` of its start headcount; a broken party
 //! turns home and its follow ends. Deaths and wounds land on both cohorts as in any field battle.
 
@@ -53,6 +53,10 @@ pub(super) fn resolve_recon_skirmishes(
     let radius = combat.war.contact_radius;
     let mut placed = BTreeSet::new();
     for chaser in chasers {
+        // Walking up to the party was the unit's turn: the party gets its own step first.
+        if pass.marched.contains(&chaser.unit) {
+            continue;
+        }
         let Some(MarchTarget::Recon { party: id, .. }) = oob
             .units
             .get(&chaser.unit)
