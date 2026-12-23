@@ -13,6 +13,15 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 - **Propose a trade** needs a kept road all the way to the other people.
 - **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**.
 - Each pair of peoples keeps a measure of goodwill.
+- Goodwill also shapes trade. A people on bad terms wants more for the same goods, and a friendly one asks less. A generous enough deal is still taken.
+- Each people's **word** is a separate record of whether it keeps its promises, kept both ways: theirs to you, yours to them.
+  - A treaty that stands builds it slowly.
+  - Ending a treaty breaks it badly.
+  - Not paying for a shipment you agreed to hurts it a little.
+  - Gifts do not mend it.
+  - It fades far more slowly than goodwill.
+- Other peoples refuse a treaty from a people whose word they doubt.
+- The Peoples tab shows both words under each people's name (**Their word** and **Our word**: trusted, untested or doubted). Hover one to see why.
 - The Faction page has a **Hospitality** switch. Open, your bands take in another people's leavers and host the parties it stations with you. Closed, they turn them away.
 
 ## Danger

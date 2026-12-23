@@ -1065,6 +1065,41 @@ fn per_load(world: &World) -> f32 {
         })
 }
 
+/// **A people that agreed to pay for goods could not pay when payment fell due**: `word.unpaid_trade`
+/// off `shipper`'s word of `short`, learned by both peoples at once; goodwill does not move.
+/// Same-people dealings never count.
+fn record_unpaid_shipment(world: &mut World, shipper: FactionId, short: FactionId, tick: u64) {
+    let amount = world
+        .get_resource::<crate::diplomacy_config::DiplomacyConfigHandle>()
+        .map(|handle| handle.get().word.unpaid_trade)
+        .unwrap_or_else(|| {
+            crate::diplomacy_config::DiplomacyConfig::builtin()
+                .word
+                .unpaid_trade
+        });
+    if !(world.contains_resource::<crate::word::PeoplesWord>()
+        && world.contains_resource::<crate::goodwill::Goodwill>()
+        && world.contains_resource::<crate::goodwill::KnownGoodwill>())
+    {
+        return;
+    }
+    world.resource_scope(|world, mut word: Mut<crate::word::PeoplesWord>| {
+        world.resource_scope(|world, mut known: Mut<crate::goodwill::KnownGoodwill>| {
+            let goodwill = world.resource::<crate::goodwill::Goodwill>();
+            crate::word::witness(
+                &mut word,
+                goodwill,
+                &mut known,
+                shipper,
+                short,
+                crate::word::WordSource::Unpaid,
+                -amount,
+                tick,
+            );
+        });
+    });
+}
+
 /// **The pack a people carries in** — travois lifts it (`band-carry.md`).
 pub(crate) fn pack_of(world: &World, faction: FactionId) -> CarryConfig {
     world
@@ -2015,6 +2050,9 @@ fn answer_reply(
                     &Resolution::ReceiverShort,
                 );
                 record_dealing_end(world, &reply, tick, TradeEnd::Failed);
+                // The receiver named this return and the sender took it; the receiver spent it
+                // meanwhile. The shipper (the reply's addressee) loses trust in the receiver.
+                record_unpaid_shipment(world, reply.receiver_faction, reply.sender_faction, tick);
                 return Ok(AnswerReport::bare(id, reply.kind, false));
             };
             let offer_ends = DealingEnds {

@@ -506,7 +506,7 @@ static func goods_rows(goods: Dictionary) -> Array:
 
 # ---- THE PEOPLES TAB'S DIPLOMACY BLOCK (C2) -------------------------------------------------------------
 ## Each other people gets a block: line 1 its name with what THEY think of us and what WE think of them,
-## line 2 the treaty in force, then an action strip. The words come from the published cuts; the numbers
+## line 2 (where a word is published) their word and ours, line 3 the treaty in force, then an action strip. The words come from the published cuts; the numbers
 ## stay on the hover.
 const PEOPLES_SECTION := "Treaties and regard"
 const BANDS_SECTION := "Bands we know"
@@ -514,6 +514,8 @@ const PEOPLES_BLOCK_NAME := "PeoplesDiplomacy"
 const PEOPLE_ROW_META := &"peoples_diplomacy_row"
 const PEOPLE_ACTION_META := &"peoples_diplomacy_action"
 const PEOPLE_GOODWILL_META := &"peoples_goodwill_cell"
+## A word cell, valued `known` (our word) or `own` (their word).
+const PEOPLE_WORD_META := &"peoples_word_cell"
 const PEOPLE_ACTION_PROPOSE := "propose"
 const PEOPLE_ACTION_END := "end_treaty"
 const PEOPLE_ACTION_HOSPITALITY := "hospitality"
@@ -543,13 +545,33 @@ const REASON_COMPONENTS := [
 ## A component this small is rounding, not a reason.
 const REASON_EPSILON := 0.05
 
+## **A PEOPLE'S WORD** -- whether promises were kept, a record apart from goodwill (issue #1062). The `own`
+## row's word is THEIR word to us; the `known` row's word is OUR word to them. The words come from the
+## published cuts (`word_doubted_below`, `word_trusted_above`).
+const WORD_DOUBTED := "doubted"
+const WORD_UNTESTED := "untested"
+const WORD_TRUSTED := "trusted"
+const THEIR_WORD_FORMAT := "Their word: %s"
+const OUR_WORD_FORMAT := "Our word: %s"
+const THEIR_WORD_TOOLTIP_FORMAT := "Their word to us is %s."
+const OUR_WORD_TOOLTIP_FORMAT := "They hold our word as %s, as of turn %d."
+const WORD_REASON_AMOUNT_FORMAT := "%+.2f"
+## The word's components are small (a standing treaty adds a few thousandths a turn), so they carry their
+## own floor: the goodwill one would hide nearly all of them.
+const WORD_REASON_EPSILON := 0.005
+const WORD_REASON_COMPONENTS := [
+	["word_kept", "kept treaties"],
+	["word_broken", "a broken treaty"],
+	["word_unpaid", "unpaid shipments"],
+]
+
 const TREATY_NONE := "No treaty"
 const TREATY_SINCE_FORMAT := "In force since turn %d"
 const TREATY_PROPOSE_LABEL := "Propose a treaty"
 const TREATY_PROPOSE_TOOLTIP := "Name the terms: road rights, hospitality, agreed trade."
 const TREATY_END_LABEL := "End treaty"
-const TREATY_END_TOOLTIP := "End it at once. It is a breach, and costs their goodwill."
-const TREATY_END_CONFIRM_FORMAT := "End the treaty with %s? It is a breach, and costs their goodwill."
+const TREATY_END_TOOLTIP := "End it at once.\nIt is a breach, and costs their goodwill and their trust in your word."
+const TREATY_END_CONFIRM_FORMAT := "End the treaty with %s? It is a breach, and costs their goodwill and their trust in your word."
 const TREATY_END_CONFIRM_OK := "End treaty"
 const TREATY_END_MESSAGE_FORMAT := "Ended the treaty with %s."
 const HOSPITALITY_OPEN_LABEL := "Welcome"
@@ -557,7 +579,7 @@ const HOSPITALITY_CLOSED_LABEL := "Turned away"
 const HOSPITALITY_DEFAULT_TOOLTIP := "Following your general setting. Press to set it for this people alone."
 const HOSPITALITY_OVERRIDE_TOOLTIP := "Set for this people alone. Press to flip it."
 const HOSPITALITY_TREATY_TOOLTIP := "Your treaty keeps them welcome."
-const HOSPITALITY_BREACH_CONFIRM_FORMAT := "Turning %s away ends your treaty with them. It is a breach, and costs their goodwill."
+const HOSPITALITY_BREACH_CONFIRM_FORMAT := "Turning %s away ends your treaty with them. It is a breach, and costs their goodwill and their trust in your word."
 const HOSPITALITY_BREACH_CONFIRM_OK := "Turn them away"
 const HOSPITALITY_MESSAGE_OPEN_FORMAT := "%s welcome."
 const HOSPITALITY_MESSAGE_CLOSED_FORMAT := "%s turned away."
@@ -613,15 +635,34 @@ static func goodwill_word(total: float, cuts: Dictionary) -> String:
 		return WORD_FRIENDLY
 	return WORD_NEUTRAL
 
+## The word for a published word total against the published cuts: below `word_doubted_below` doubted,
+## above `word_trusted_above` trusted, between untested. `""` when the sim has stated no cuts.
+static func word_word(total: float, cuts: Dictionary) -> String:
+	if not cuts.has("word_doubted_below") or not cuts.has("word_trusted_above"):
+		return ""
+	if total < float(cuts["word_doubted_below"]):
+		return WORD_DOUBTED
+	if total > float(cuts["word_trusted_above"]):
+		return WORD_TRUSTED
+	return WORD_UNTESTED
+
 ## The non-zero components of one goodwill row in words, signed, strongest first: `+1.2 gifts`.
 static func reason_lines(row: Dictionary) -> PackedStringArray:
+	return _ranked_lines(row, REASON_COMPONENTS, REASON_EPSILON, REASON_AMOUNT_FORMAT)
+
+## The same for the word's components: `+0.02 kept treaties`.
+static func word_reason_lines(row: Dictionary) -> PackedStringArray:
+	return _ranked_lines(row, WORD_REASON_COMPONENTS, WORD_REASON_EPSILON, WORD_REASON_AMOUNT_FORMAT)
+
+static func _ranked_lines(row: Dictionary, components: Array, epsilon: float,
+		amount_format: String) -> PackedStringArray:
 	var ranked: Array = []
-	for component in REASON_COMPONENTS:
+	for component in components:
 		var amount := float(row.get(String(component[0]), 0.0))
-		if absf(amount) >= REASON_EPSILON:
+		if absf(amount) >= epsilon:
 			ranked.append([amount, String(component[1])])
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return absf(float(a[0])) > absf(float(b[0])))
 	var lines := PackedStringArray()
 	for entry in ranked:
-		lines.append(REASON_FORMAT % [REASON_AMOUNT_FORMAT % float(entry[0]), String(entry[1])])
+		lines.append(REASON_FORMAT % [amount_format % float(entry[0]), String(entry[1])])
 	return lines

@@ -155,6 +155,7 @@ mod visibility_config;
 mod visibility_systems;
 pub mod war;
 mod wellbeing_config;
+pub mod word;
 pub mod work_party;
 pub mod world_roster;
 pub mod wounds;
@@ -269,7 +270,7 @@ pub use demographics_config::{
 };
 pub use diplomacy_config::{
     load_diplomacy_config_from_env, DiplomacyConfig, DiplomacyConfigError, DiplomacyConfigHandle,
-    DiplomacyConfigMetadata, DiplomacyRoadsConfig, GoodwillConfig, OffersConfig,
+    DiplomacyConfigMetadata, DiplomacyRoadsConfig, GoodwillConfig, OffersConfig, WordConfig,
     BUILTIN_DIPLOMACY_CONFIG,
 };
 pub use equipment_config::{
@@ -407,9 +408,10 @@ pub use trade_history::{
     record_trade, TradeEnd, TradeFacts, TradeHistory, TradeOutcome, TradeRecord,
 };
 pub use treaties::{
-    credit_treaty_goodwill, dissolve_extinct_peoples, end_treaty, match_bundles, Bundle,
-    BundleMatch, EnvoyOutcome, Treaties, Treaty, TreatyTerms, NO_TREATIES,
+    credit_treaty_goodwill, dissolve_extinct_peoples, end_treaty, match_bundles, BreachCost,
+    Bundle, BundleMatch, EnvoyOutcome, Treaties, Treaty, TreatyTerms, NO_TREATIES,
 };
+pub use word::{witness, PeoplesWord, WordEntry, WordSource};
 pub use writing::{
     credit_writing_practice, knows_writing, BooksReading, FactionBooks, WRITING_DISCOVERY_ID,
     WRITING_KNOWLEDGE,
@@ -1123,6 +1125,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(dealings::PendingDealings::default())
         .insert_resource(battle::Battles::default())
         .insert_resource(goodwill::Goodwill::default())
+        .insert_resource(word::PeoplesWord::default())
         .insert_resource(treaties::Treaties::default())
         .insert_resource(trade_history::TradeHistory::default())
         .insert_resource(goodwill::KnownGoodwill::default())
@@ -1956,7 +1959,10 @@ pub fn build_headless_app() -> App {
         // Opinions fade once a turn, in the FIRST stage, so the fade precedes every credit the turn's
         // systems make (stage sets are chained: Influence < ... < Population). It writes only
         // `Goodwill`, which nothing else in Influence touches, so it declares no further edge.
-        .add_systems(Update, goodwill::fade_goodwill.in_set(TurnStage::Influence))
+        .add_systems(
+            Update,
+            (goodwill::fade_goodwill, word::fade_word).in_set(TurnStage::Influence),
+        )
         .add_systems(
             Update,
             // Both write `CorruptionLedgers`; nothing to overlap.

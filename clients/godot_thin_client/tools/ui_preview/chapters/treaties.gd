@@ -10,7 +10,7 @@ extends RefCounted
 ## rows this slice reads. Every command is asserted by EQUALITY through the real `Main` builders.
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 85
+const EXPECTED_CHECKPOINTS := 95
 
 const DEALINGS := preload("res://tools/ui_preview/chapters/dealings.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -37,6 +37,15 @@ const BRACK_GIFTS := 0.8
 const BRACK_LINK := 0.2
 const BRACK_BREACH := -0.4
 const THORN_BREACH := -0.6
+## The word's cuts (the sim's) and each people's word, `own` = THEIR word to us, `known` = OUR word to them.
+## Brackfolk trust us not yet (a 0.02 reason, still shown), Thornfolk's word is doubted but they trust ours.
+const CUT_WORD_DOUBTED := -0.2
+const CUT_WORD_TRUSTED := 0.1
+const BRACK_WORD_KEPT := 0.12
+const BRACK_OUR_WORD_KEPT := 0.02
+const THORN_WORD_BROKEN := -0.3
+const THORN_WORD_UNPAID := -0.03
+const THORN_OUR_WORD_KEPT := 0.15
 ## The turn the treaty with Brackfolk was formed.
 const TREATY_FORMED := 44
 
@@ -169,8 +178,9 @@ func _peoples_states(panel: BandCityPanel) -> void:
 			and thorn_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_OVERRIDE_TOOLTIP
 			and moor_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_DEFAULT_TOOLTIP)
 	for row in rows:
-		h._assert_hud("peoples: every block is two lines of copy and a strip (%s)" % _text(row).left(30),
-			_copy_lines(row) == 2)
+		h._assert_hud("peoples: every block is three lines of copy (regard, word, treaty) and a strip (%s)" % _text(row).left(30),
+			_copy_lines(row) == 3)
+	_word_states(brack, thorn, moor)
 	h._assert_hud("peoples: the ties list follows under its own label",
 		_text(panel).contains(HudDealingsVocab.BANDS_SECTION.to_upper())
 			or _text(panel).contains(HudDealingsVocab.BANDS_SECTION))
@@ -179,6 +189,39 @@ func _peoples_states(panel: BandCityPanel) -> void:
 	await h._save("treaties_peoples_hover")
 	_unhover()
 
+
+## A people's word: direction (own row -> THEIR word, known row -> OUR word), words, ink, hovers.
+func _word_states(brack: Control, thorn: Control, moor: Control) -> void:
+	var b_theirs := _word_cell(brack, "own")
+	var b_ours := _word_cell(brack, "known")
+	h._assert_hud("word: Brackfolk read `Their word: trusted · Our word: untested`",
+		b_theirs != null and b_ours != null and b_theirs.text == "Their word: trusted"
+			and b_ours.text == "Our word: untested")
+	h._assert_hud("word: trusted is healthy, untested dim",
+		b_theirs != null and b_theirs.get_theme_color("font_color") == HudStyle.HEALTHY
+			and b_ours != null and b_ours.get_theme_color("font_color") == HudStyle.INK_DIM)
+	var t_theirs := _word_cell(thorn, "own")
+	var t_ours := _word_cell(thorn, "known")
+	h._assert_hud("word: Thornfolk read `Their word: doubted · Our word: trusted` (own row is THEIR word)",
+		t_theirs != null and t_ours != null and t_theirs.text == "Their word: doubted"
+			and t_ours.text == "Our word: trusted")
+	h._assert_hud("word: doubted is amber", t_theirs != null and t_theirs.get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("word: a people with no `known` row has no `Our word` cell, never a default",
+		_word_cell(moor, "known") == null and not _text(moor).contains("Our word"))
+	var m_theirs := _word_cell(moor, "own")
+	h._assert_hud("word: …but its own row, untested at 0, still reads `Their word: untested`",
+		m_theirs != null and m_theirs.text == "Their word: untested")
+	h._assert_hud("word: the hover names whose word it is (\"%s\")" % (b_ours.tooltip_text.replace("\n", " | ") if b_ours != null else ""),
+		b_theirs != null and b_theirs.tooltip_text.begins_with("Their word to us is trusted.")
+			and b_ours != null and b_ours.tooltip_text.begins_with("They hold our word as untested, as of turn %d." % (DEALINGS.RESOLVED - 2)))
+	h._assert_hud("word: a 0.02 reason is shown, to two decimals",
+		b_ours != null and b_ours.tooltip_text.contains("Because of:") and b_ours.tooltip_text.contains("+0.02 kept treaties"))
+	h._assert_hud("word: reasons are signed, strongest first (broken before unpaid)",
+		t_theirs != null and t_theirs.tooltip_text.contains("-0.30 a broken treaty")
+			and t_theirs.tooltip_text.contains("-0.03 unpaid shipments")
+			and t_theirs.tooltip_text.find("a broken treaty") < t_theirs.tooltip_text.find("unpaid shipments"))
+	h._assert_hud("word: a row with no reason says nothing has moved it",
+		m_theirs != null and m_theirs.tooltip_text.contains(HudDealingsVocab.REASONS_NONE))
 
 # ---- (b) END TREATY, THE BORDER TOGGLE, AND THEIR CONFIRMS ----------------------------------------
 
@@ -584,6 +627,13 @@ func _cell(row: Control, which: String) -> Label:
 			return node as Label
 	return null
 
+## The word cell of one row (`known` = Our word, `own` = Their word), or `null`.
+func _word_cell(row: Control, which: String) -> Label:
+	for node in _fx._find_meta_all(row, HudDealingsVocab.PEOPLE_WORD_META):
+		if String(node.get_meta(HudDealingsVocab.PEOPLE_WORD_META)) == which:
+			return node as Label
+	return null
+
 ## One action link of a people's strip, by its action id.
 func _action(row: Control, action_id: String) -> Button:
 	for node in _fx._find_meta_all(row, HudDealingsVocab.PEOPLE_ACTION_META):
@@ -691,7 +741,8 @@ func _policy(overrides: Array) -> Dictionary:
 
 func _goodwill_row(faction: int, total: float, reported: int, parts: Dictionary = {}) -> Dictionary:
 	var row := {"other_faction": faction, "gifts": 0.0, "exchanges": 0.0, "stationed": 0.0, "link": 0.0,
-		"treaty": 0.0, "breach": 0.0, "total": total, "reported_turn": reported}
+		"treaty": 0.0, "breach": 0.0, "total": total, "reported_turn": reported,
+		"word_kept": 0.0, "word_broken": 0.0, "word_unpaid": 0.0, "word_total": 0.0}
 	row.merge(parts, true)
 	return row
 
@@ -699,16 +750,21 @@ func _goodwill() -> Dictionary:
 	return {
 		"known": [
 			_goodwill_row(DEALINGS.BRACK_FACTION, BRACK_THINKS, DEALINGS.RESOLVED - 2,
-				{"gifts": BRACK_GIFTS, "link": BRACK_LINK, "breach": BRACK_BREACH}),
+				{"gifts": BRACK_GIFTS, "link": BRACK_LINK, "breach": BRACK_BREACH,
+					"word_kept": BRACK_OUR_WORD_KEPT, "word_total": BRACK_OUR_WORD_KEPT}),
 			_goodwill_row(DEALINGS.THORN_FACTION, THORN_THINKS, DEALINGS.RESOLVED - 4,
-				{"breach": THORN_BREACH}),
+				{"breach": THORN_BREACH, "word_kept": THORN_OUR_WORD_KEPT, "word_total": THORN_OUR_WORD_KEPT}),
 		],
 		"own": [
-			_goodwill_row(DEALINGS.BRACK_FACTION, BRACK_WE_THINK, DEALINGS.RESOLVED),
-			_goodwill_row(DEALINGS.THORN_FACTION, THORN_WE_THINK, DEALINGS.RESOLVED),
+			_goodwill_row(DEALINGS.BRACK_FACTION, BRACK_WE_THINK, DEALINGS.RESOLVED,
+				{"word_kept": BRACK_WORD_KEPT, "word_total": BRACK_WORD_KEPT}),
+			_goodwill_row(DEALINGS.THORN_FACTION, THORN_WE_THINK, DEALINGS.RESOLVED,
+				{"word_broken": THORN_WORD_BROKEN, "word_unpaid": THORN_WORD_UNPAID,
+				"word_total": THORN_WORD_BROKEN + THORN_WORD_UNPAID}),
 			_goodwill_row(DEALINGS.MOOR_FACTION, MOOR_WE_THINK, DEALINGS.RESOLVED),
 		],
-		"cuts": {"wary_below": CUT_WARY, "friendly_above": CUT_FRIENDLY},
+		"cuts": {"wary_below": CUT_WARY, "friendly_above": CUT_FRIENDLY,
+			"word_doubted_below": CUT_WORD_DOUBTED, "word_trusted_above": CUT_WORD_TRUSTED},
 	}
 
 func _treaties(with_treaty: bool) -> Dictionary:

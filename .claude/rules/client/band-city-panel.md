@@ -6203,6 +6203,13 @@ Trade tab row wears a faint `(traded away)` / `(traded for)` from `HudTradeVocab
 block ABOVE the ties list, in the same scroll: it is bounded by the number of peoples, so it needs no tab of
 its own, and the ties list under its `Bands we know` label stays the unbounded one).
 
+**A people's word (#1062) is a third line of the block**, between the regard line and the treaty line:
+`Their word: trusted` and `Our word: doubted` as two half-width columns, in the treaty line's small font, clipped. Direction
+is the trap: the `own` goodwill row's `word_total` is THEIR word to us, the `known` row's is OUR word to them.
+The words are cut from the published `word_doubted_below` / `word_trusted_above`; a missing row or cut gives no
+cell and no cells no line. The word reasons are small, so `reason_lines`'s sibling `word_reason_lines` carries
+its own epsilon (0.005) and a two-decimal format.
+
 - **Who is listed** is `HudBandLaborState.known_peoples`: every faction named by a goodwill row (either
   direction), a treaty, a standing link or a dealing, plus the policy's hospitality overrides and the foreign
   bands in sight; ascending by faction id. A people the wire never mentioned is not a row.

@@ -11182,27 +11182,38 @@ fn break_treaty(
     reason: &'static str,
 ) -> bool {
     let tick = app.world.resource::<SimulationTick>().0;
-    let broken_treaty = app
-        .world
-        .get_resource::<core_sim::DiplomacyConfigHandle>()
-        .map(|handle| handle.get().goodwill.broken_treaty)
-        .unwrap_or_else(|| core_sim::DiplomacyConfig::builtin().goodwill.broken_treaty);
+    let cost = core_sim::BreachCost::of(
+        &app.world
+            .get_resource::<core_sim::DiplomacyConfigHandle>()
+            .map(|handle| handle.get())
+            .unwrap_or_else(core_sim::DiplomacyConfig::builtin),
+    );
     app.world.resource_scope(
         |world, mut treaties: bevy::prelude::Mut<core_sim::Treaties>| {
             world.resource_scope(
                 |world, mut goodwill: bevy::prelude::Mut<core_sim::Goodwill>| {
-                    let mut log = world.resource_mut::<CommandEventLog>();
-                    core_sim::end_treaty(
-                        &mut treaties,
-                        &mut goodwill,
-                        &mut log,
-                        tick,
-                        breaker,
-                        other,
-                        broken_treaty,
-                        reason,
+                    world.resource_scope(
+                        |world, mut word: bevy::prelude::Mut<core_sim::PeoplesWord>| {
+                            world.resource_scope(
+                                |world, mut known: bevy::prelude::Mut<core_sim::KnownGoodwill>| {
+                                    let mut log = world.resource_mut::<CommandEventLog>();
+                                    core_sim::end_treaty(
+                                        &mut treaties,
+                                        &mut goodwill,
+                                        &mut word,
+                                        &mut known,
+                                        &mut log,
+                                        tick,
+                                        breaker,
+                                        other,
+                                        cost,
+                                        reason,
+                                    )
+                                    .is_some()
+                                },
+                            )
+                        },
                     )
-                    .is_some()
                 },
             )
         },

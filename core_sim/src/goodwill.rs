@@ -30,6 +30,7 @@ use crate::{
     resources::{SimulationConfig, SimulationTick, TileRegistry},
     routes::RoadRegistry,
     scalar::Scalar,
+    word::{PeoplesWord, WordEntry},
     LocalStore, FODDER, FOOD,
 };
 
@@ -166,7 +167,27 @@ impl Goodwill {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct GoodwillNews {
     pub components: GoodwillEntry,
+    /// What the same people makes of the viewer's word (`crate::word`), observed with the opinion.
+    pub word: WordEntry,
     pub turn: u64,
+}
+
+impl GoodwillNews {
+    /// **The one constructor**: what `holder` thinks of `about` — opinion and word together — as
+    /// the two ledgers stand now, stamped `turn`. Every site that builds news calls it.
+    pub fn of(
+        goodwill: &Goodwill,
+        word: &PeoplesWord,
+        holder: FactionId,
+        about: FactionId,
+        turn: u64,
+    ) -> Self {
+        Self {
+            components: goodwill.get(holder, about),
+            word: word.get(holder, about),
+            turn,
+        }
+    }
 }
 
 /// A reported opinion, as the viewer holds it.
@@ -188,6 +209,21 @@ impl KnownGoodwill {
         }
         match self.entries.get(&(viewer, other)) {
             Some(held) if held.turn >= news.turn => {}
+            _ => {
+                self.entries.insert((viewer, other), news);
+            }
+        }
+    }
+
+    /// **Land news of an event both peoples witnessed.** Unlike [`Self::record`] it replaces news
+    /// held for the same turn (a breach on the turn a treaty already refreshed would otherwise be
+    /// lost), but never an older turn over a newer one. A self-pair is ignored.
+    pub fn record_witnessed(&mut self, viewer: FactionId, other: FactionId, news: GoodwillNews) {
+        if viewer == other {
+            return;
+        }
+        match self.entries.get(&(viewer, other)) {
+            Some(held) if held.turn > news.turn => {}
             _ => {
                 self.entries.insert((viewer, other), news);
             }
@@ -341,6 +377,7 @@ pub fn credit_link_goodwill(
     tiles: Query<&Tile>,
     bands: Query<(&BandId, &PopulationCohort), With<ResidentBand>>,
     mut goodwill: ResMut<Goodwill>,
+    word: Res<PeoplesWord>,
     mut known: ResMut<KnownGoodwill>,
 ) {
     let config = config.get();
@@ -393,22 +430,8 @@ pub fn credit_link_goodwill(
         goodwill.credit(a, b, GoodwillSource::Link, per_link);
         goodwill.credit(b, a, GoodwillSource::Link, per_link);
         // What `b` thinks of `a` is what `a` knows of `b`, and the other way round.
-        known.record(
-            a,
-            b,
-            GoodwillNews {
-                components: goodwill.get(b, a),
-                turn: now,
-            },
-        );
-        known.record(
-            b,
-            a,
-            GoodwillNews {
-                components: goodwill.get(a, b),
-                turn: now,
-            },
-        );
+        known.record(a, b, GoodwillNews::of(&goodwill, &word, b, a, now));
+        known.record(b, a, GoodwillNews::of(&goodwill, &word, a, b, now));
     }
 }
 
@@ -539,6 +562,7 @@ mod tests {
                 gifts,
                 ..Default::default()
             },
+            word: WordEntry::default(),
             turn,
         };
         known.record(A, B, news(10, 0.3));
@@ -553,6 +577,28 @@ mod tests {
         known.record(A, B, news(11, 0.5));
         assert_eq!(known.get(A, B).expect("held").turn, 11);
         known.record(A, A, news(99, 0.5));
+        assert_eq!(known.len(), 1);
+    }
+
+    #[test]
+    fn witnessed_news_replaces_an_equal_turn_but_never_an_older_one_over_a_newer() {
+        let mut known = KnownGoodwill::default();
+        let news = |turn, gifts| GoodwillNews {
+            components: GoodwillEntry {
+                gifts,
+                ..Default::default()
+            },
+            word: WordEntry::default(),
+            turn,
+        };
+        known.record(A, B, news(10, 0.3));
+        known.record_witnessed(A, B, news(10, 0.9));
+        assert!((known.get(A, B).expect("held").components.gifts - 0.9).abs() < EPSILON);
+        known.record_witnessed(A, B, news(9, 0.1));
+        assert!((known.get(A, B).expect("held").components.gifts - 0.9).abs() < EPSILON);
+        known.record_witnessed(A, B, news(11, 0.2));
+        assert_eq!(known.get(A, B).expect("held").turn, 11);
+        known.record_witnessed(A, A, news(99, 0.5));
         assert_eq!(known.len(), 1);
     }
 }

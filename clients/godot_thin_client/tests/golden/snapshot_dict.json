@@ -9015,7 +9015,9 @@
   "goodwill": {
     "cuts": {
       "friendly_above": 95.089996,
-      "wary_below": 40.439999
+      "wary_below": 40.439999,
+      "word_doubted_below": 44.860001,
+      "word_trusted_above": 71.080002
     },
     "known": [
       {
@@ -9027,7 +9029,11 @@
         "reported_turn": 28,
         "stationed": 81.269997,
         "total": 20.440001,
-        "treaty": 88.440002
+        "treaty": 88.440002,
+        "word_broken": 102.800003,
+        "word_kept": 95.370003,
+        "word_total": 67.32,
+        "word_unpaid": 75.129997
       },
       {
         "breach": 76.059998,
@@ -9038,7 +9044,11 @@
         "reported_turn": 83,
         "stationed": 13.12,
         "total": 82.199997,
-        "treaty": 72.959999
+        "treaty": 72.959999,
+        "word_broken": 1.31,
+        "word_kept": 50.599998,
+        "word_total": 8.06,
+        "word_unpaid": 5.97
       },
       {
         "breach": 76.43,
@@ -9049,7 +9059,11 @@
         "reported_turn": 50,
         "stationed": 24.74,
         "total": 63.66,
-        "treaty": 92.75
+        "treaty": 92.75,
+        "word_broken": 73.529999,
+        "word_kept": 100.889999,
+        "word_total": 65.410004,
+        "word_unpaid": 84.980003
       },
       {
         "breach": 110.089996,
@@ -9060,7 +9074,11 @@
         "reported_turn": 25,
         "stationed": 98.5,
         "total": 90.910004,
-        "treaty": 58.27
+        "treaty": 58.27,
+        "word_broken": 61.240002,
+        "word_kept": 96.739998,
+        "word_total": 71.089996,
+        "word_unpaid": 32.43
       }
     ],
     "own": [
@@ -9073,7 +9091,11 @@
         "reported_turn": 77,
         "stationed": 6.14,
         "total": 65.5,
-        "treaty": 12.45
+        "treaty": 12.45,
+        "word_broken": 13.6,
+        "word_kept": 110.660004,
+        "word_total": 42.75,
+        "word_unpaid": 77.910004
       },
       {
         "breach": 104.919998,
@@ -9084,7 +9106,11 @@
         "reported_turn": 86,
         "stationed": 62.279999,
         "total": 65.0,
-        "treaty": 52.099998
+        "treaty": 52.099998,
+        "word_broken": 104.389999,
+        "word_kept": 110.540001,
+        "word_total": 110.470001,
+        "word_unpaid": 6.84
       },
       {
         "breach": 3.38,
@@ -9095,7 +9121,11 @@
         "reported_turn": 47,
         "stationed": 41.939999,
         "total": 0.7,
-        "treaty": 31.01
+        "treaty": 31.01,
+        "word_broken": 98.150002,
+        "word_kept": 85.279999,
+        "word_total": 12.13,
+        "word_unpaid": 29.83
       },
       {
         "breach": 35.43,
@@ -9106,7 +9136,11 @@
         "reported_turn": 128,
         "stationed": 104.110001,
         "total": 88.529999,
-        "treaty": 103.349998
+        "treaty": 103.349998,
+        "word_broken": 73.089996,
+        "word_kept": 33.52,
+        "word_total": 97.370003,
+        "word_unpaid": 108.809998
       }
     ]
   },

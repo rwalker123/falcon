@@ -128,12 +128,18 @@ fn goodwill_rows_to_array(
         let _ = dict.insert("breach", f64::from(row.breach()));
         let _ = dict.insert("total", f64::from(row.total()));
         let _ = dict.insert("reported_turn", row.reportedTurn() as i64);
+        // The people's word: its reasons and their sum, beside the opinion's.
+        let _ = dict.insert("word_kept", f64::from(row.wordKept()));
+        let _ = dict.insert("word_broken", f64::from(row.wordBroken()));
+        let _ = dict.insert("word_unpaid", f64::from(row.wordUnpaid()));
+        let _ = dict.insert("word_total", f64::from(row.wordTotal()));
         array.push(&dict.to_variant());
     }
     array
 }
 
-/// `{known: [...], own: [...], cuts: {wary_below, friendly_above}}`. `known` is what another people
+/// `{known: [...], own: [...], cuts: {wary_below, friendly_above,
+/// word_doubted_below, word_trusted_above}}`. `known` is what another people
 /// thinks of the viewer AS LAST REPORTED (never live, `reported_turn` says when); `own` is the
 /// viewer's own live opinion of each other people.
 pub(crate) fn goodwill_to_dict(section: fb::GoodwillSection<'_>) -> VarDictionary {
@@ -144,6 +150,8 @@ pub(crate) fn goodwill_to_dict(section: fb::GoodwillSection<'_>) -> VarDictionar
     if let Some(c) = section.cuts() {
         let _ = cuts.insert("wary_below", f64::from(c.waryBelow()));
         let _ = cuts.insert("friendly_above", f64::from(c.friendlyAbove()));
+        let _ = cuts.insert("word_doubted_below", f64::from(c.wordDoubtedBelow()));
+        let _ = cuts.insert("word_trusted_above", f64::from(c.wordTrustedAbove()));
     }
     let _ = dict.insert("cuts", &cuts);
     dict
