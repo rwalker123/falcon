@@ -612,9 +612,9 @@ Four details:
   arrival and end lines name the host through `ExpeditionMission::host_display`, which falls back to
   the same lower-case `band <id>` spelling as a shipment's destination, so it reuses
   `SIM_DESTINATION_LABEL_FORMAT`. The raw id is also hidden from the detail column
-  (`DETAIL_KEY_HIDDEN`). **The sim writes the sentences** (`Party stationed with band 5`, `band 5 closed
-  its borders — party returning home`, …) and the client only swaps the name in; it does not rewrite
-  them. **A post that ends of its own accord is NOTABLE**: `reason=borders_closed|host_gone|home_gone`
+  (`DETAIL_KEY_HIDDEN`). **The sim writes the sentences** (`Party stationed with band 5`, `band 5 withdrew
+  its hospitality — party returning home`, …) and the client only swaps the name in; it does not rewrite
+  them. **A post that ends of its own accord is NOTABLE**: `reason=hospitality_closed|host_gone|home_gone`
   are `DETAIL_STATUS_STYLE` rows at `RUNG_NOTABLE`, because `expedition_recalled` is otherwise Routine
   and a player at the default floor would never learn their people were on the road home. The
   player's own `reason=recalled` stays the Routine receipt it is.
@@ -1313,7 +1313,7 @@ already saw on the Trade tab. The moments that matter are lifted by the DETAIL, 
   difference is a comparison, `with=<partner> breaker=<who broke it>`: a breach against the viewer has the
   partner as the breaker, so the two match; `breaker=0` against another partner is a lapse (that people is
   no more). A treaty end is decided by that comparison alone, because the status table's
-  `reason=borders_closed` row would otherwise lift the breaker's own line. The breach wears the reduced
+  `reason=hospitality_closed` row would otherwise lift the breaker's own line. The breach wears the reduced
   amber mark (`BREACH_STYLE`).
 
 Every other status the sim emits (`posted`, `accepted`, `refused`, `expired`, `countered`, `withdrawn` with

@@ -1402,7 +1402,7 @@ pub(crate) fn snapshot_to_dict(
         let _ = dict.insert("voice_medium", &voice_medium_to_array(voice_medium));
     }
 
-    // The viewer's own faction policies (Open Borders) — one row, the viewer's faction.
+    // The viewer's own faction policies (Hospitality) — one row, the viewer's faction.
     if let Some(policies) = snapshot.campaign().and_then(|s| s.factionPolicies()) {
         let _ = dict.insert("faction_policies", &faction_policies_to_array(policies));
     }

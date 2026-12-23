@@ -1246,7 +1246,7 @@ pub struct TradeDiffusionRecord {
     pub herd_density: f32,
 }
 
-/// **Open Borders — each people's one faction-wide say over who may join it**
+/// **Hospitality — each people's one faction-wide say over who may join it**
 /// (`docs/plan_band_fission.md` §Defection).
 ///
 /// Open (the default for every faction), another people's leavers may settle into this people's
@@ -1254,17 +1254,17 @@ pub struct TradeDiffusionRecord {
 /// defecting party (`advance_party_defection`). Closed, none of this people's bands is ever a
 /// destination for another people; leavers with nowhere open to go stay, and the trickle's
 /// *trapped* rule makes their grievance grow faster. A people's OWN bands never ask this — moving
-/// between your own camps is not crossing a border.
+/// between your own camps is not crossing a boundary.
 ///
 /// Seeded from the roster beside the other per-faction resources (`FactionSecurityPolicies`'s
-/// seat) and checkpointed in `SimState`; the player sets it with `set_open_borders`. AI factions
+/// seat) and checkpointed in `SimState`; the player sets it with `set_hospitality`. AI factions
 /// keep the default — nothing drives it for them.
 #[derive(Resource, Debug, Clone, Default, Serialize, Deserialize)]
-pub struct FactionBorderPolicies {
+pub struct FactionHospitality {
     open: BTreeMap<FactionId, bool>,
     /// **A people's setting toward ONE other people**, `(host, from)` → open: it overrides the
     /// default `open` row for that people and nothing else (`docs/plan_early_diplomacy.md` §3). Set
-    /// by `set_open_borders … <other faction>`; read only through [`Self::admits`].
+    /// by `set_hospitality … <other faction>`; read only through [`Self::admits`].
     overrides: BTreeMap<(FactionId, FactionId), bool>,
     /// **The standing answer to a gift from one's own people** (`docs/plan_early_diplomacy.md` §1):
     /// whether a shipment of the sender's own people lands on arrival without waiting to be
@@ -1275,7 +1275,7 @@ pub struct FactionBorderPolicies {
     accept_own_gifts: BTreeMap<FactionId, bool>,
 }
 
-impl FactionBorderPolicies {
+impl FactionHospitality {
     /// Every faction on the roster, open.
     pub fn new(factions: &[FactionId]) -> Self {
         let mut policies = Self::default();
@@ -1285,7 +1285,7 @@ impl FactionBorderPolicies {
         policies
     }
 
-    /// **Seed one faction, open** — every people starts with its borders open. The one statement of
+    /// **Seed one faction, open** — every people starts with its hospitality open. The one statement of
     /// a fresh faction's row, shared by [`Self::new`] and the runtime roster path. A faction already
     /// seeded keeps its setting.
     pub fn seed_faction(&mut self, faction: FactionId) {
@@ -1308,7 +1308,7 @@ impl FactionBorderPolicies {
     /// is the seeded value — see [`Self::contains`] for telling the two apart.
     ///
     /// ⛔ **Nothing decides admission from this alone.** It is the last rung of [`Self::admits`]; a
-    /// reader that asked it directly would ignore a treaty's open-borders term and a per-people
+    /// reader that asked it directly would ignore a treaty's hospitality term and a per-people
     /// override.
     pub fn default_open(&self, faction: FactionId) -> bool {
         self.open.get(&faction).copied().unwrap_or(true)
@@ -1343,8 +1343,8 @@ impl FactionBorderPolicies {
     /// here and nowhere else (`docs/plan_early_diplomacy.md` §3). In order:
     ///
     /// 1. **own people — yes.** A people's own bands never ask (`factions.md`: moving between your
-    ///    own camps is not crossing a border);
-    /// 2. **an open-borders treaty term — yes**, whatever the setting below says;
+    ///    own camps is not crossing a boundary);
+    /// 2. **a hospitality treaty term — yes**, whatever the setting below says;
     /// 3. **the override for that people**, if `host` set one;
     /// 4. **the default.**
     pub fn admits(
@@ -1354,7 +1354,7 @@ impl FactionBorderPolicies {
         from: FactionId,
     ) -> bool {
         host == from
-            || treaties.open_borders(host, from)
+            || treaties.hospitality(host, from)
             || self
                 .override_for(host, from)
                 .unwrap_or_else(|| self.default_open(host))
@@ -2638,7 +2638,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod border_admission_tests {
+mod hospitality_admission_tests {
     use super::*;
     use crate::treaties::{Treaties, TreatyTerms};
 
@@ -2646,20 +2646,20 @@ mod border_admission_tests {
     const GUEST: FactionId = FactionId(1);
     const THIRD: FactionId = FactionId(2);
 
-    fn world_of_three() -> (FactionBorderPolicies, Treaties) {
+    fn world_of_three() -> (FactionHospitality, Treaties) {
         (
-            FactionBorderPolicies::new(&[HOST, GUEST, THIRD]),
+            FactionHospitality::new(&[HOST, GUEST, THIRD]),
             Treaties::default(),
         )
     }
 
-    fn treaty(treaties: &mut Treaties, road_rights: bool, open_borders: bool) {
+    fn treaty(treaties: &mut Treaties, road_rights: bool, hospitality: bool) {
         treaties.set(
             HOST,
             GUEST,
             TreatyTerms {
                 road_rights,
-                open_borders,
+                hospitality,
                 ..Default::default()
             },
             1,
@@ -2667,7 +2667,7 @@ mod border_admission_tests {
     }
 
     /// **`admits(host, from)` is ONE function and its precedence is a table**: own people, then an
-    /// open-borders treaty term, then the host's override for that people, then its default.
+    /// hospitality treaty term, then the host's override for that people, then its default.
     #[test]
     fn admission_resolves_own_people_then_treaty_then_override_then_default() {
         let (mut policies, mut treaties) = world_of_three();
@@ -2707,13 +2707,13 @@ mod border_admission_tests {
         treaty(&mut treaties, true, false);
         assert!(
             !policies.admits(&treaties, HOST, GUEST),
-            "road rights alone do not open a border"
+            "road rights alone do not open hospitality"
         );
 
         treaty(&mut treaties, false, true);
         assert!(
             policies.admits(&treaties, HOST, GUEST),
-            "an open-borders term beats a closed override"
+            "a hospitality term beats a closed override"
         );
         policies.set_open(HOST, false);
         assert!(
@@ -2722,10 +2722,10 @@ mod border_admission_tests {
         );
         assert!(
             !policies.admits(&treaties, HOST, THIRD),
-            "the term opens the border to its partner only"
+            "the term opens hospitality to its partner only"
         );
 
-        // The term is mutual: the guest's own closed border admits the host too.
+        // The term is mutual: the guest's own closed hospitality admits the host too.
         policies.set_open(GUEST, false);
         policies.set_override(GUEST, HOST, false);
         assert!(policies.admits(&treaties, GUEST, HOST));

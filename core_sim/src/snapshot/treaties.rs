@@ -13,7 +13,7 @@ use sim_runtime::{StandingLinkState, TreatyBundleState, TreatyState, TreatyTerms
 pub(crate) fn terms_state(terms: &TreatyTerms) -> TreatyTermsState {
     TreatyTermsState {
         road_rights: terms.road_rights,
-        open_borders: terms.open_borders,
+        hospitality: terms.hospitality,
         bundles: terms
             .agreed_trade
             .iter()

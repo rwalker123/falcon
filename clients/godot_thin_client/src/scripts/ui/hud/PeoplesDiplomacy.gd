@@ -13,17 +13,17 @@ extends RefCounted
 ##     reasons ride the hover. **A people with no row has no word** -- never a default neutral, which
 ##     would state an opinion nobody reported;
 ##   * line 2 the treaty in force in words, or `No treaty`;
-##   * the strip `Propose a treaty · End treaty · Borders open`.
+##   * the strip `Propose a treaty · End treaty · Welcome`.
 ## Every line is one line, clipped with an ellipsis, so a block cannot wrap into a third; the hover
 ## carries the whole sentence.
 ##
 ## **WHO IS LISTED** is `HudBandLaborState.known_peoples`: every faction named by a goodwill row, a
-## treaty, a standing link or a dealing, plus the border overrides, the foreign bands in sight and the
+## treaty, a standing link or a dealing, plus the hospitality overrides, the foreign bands in sight and the
 ## peoples of the bands a live tie remembers. A
 ## people the wire has never mentioned is not a row (there is nothing to say about it).
 ##
-## **THE BORDER STATE IS THE SIM'S, NEVER GUESSED**: the override row if one exists, else the general
-## `open_borders`; an open-borders TERM of a treaty in force wins over both (the server's own rule), and
+## **THE HOSPITALITY STATE IS THE SIM'S, NEVER GUESSED**: the override row if one exists, else the general
+## `hospitality`; an hospitality TERM of a treaty in force wins over both (the server's own rule), and
 ## the hover says which of the three is speaking.
 
 ## The block's people, ascending: the model's known peoples plus the policy's overrides and the visible
@@ -31,36 +31,36 @@ extends RefCounted
 static func people(band_labor: HudBandLaborState, policy: Dictionary) -> Array[int]:
 	var extra: Array = band_labor.foreign_factions()
 	extra.append_array(band_labor.remembered_factions())
-	for override_variant in Array(policy.get("border_overrides", [])):
+	for override_variant in Array(policy.get("hospitality_overrides", [])):
 		if override_variant is Dictionary:
 			extra.append(int((override_variant as Dictionary).get("other_faction", HudConst.NO_FACTION_ID)))
 	return band_labor.known_peoples(extra)
 
 ## What the block is built from, so a refresh that changes none of it touches nothing.
 static func signature(band_labor: HudBandLaborState, policy: Dictionary) -> Array:
-	return [band_labor.goodwill(), band_labor.treaties(), policy.get("open_borders", true),
-		policy.get("border_overrides", []), band_labor.foreign_factions(), band_labor.remembered_factions(),
+	return [band_labor.goodwill(), band_labor.treaties(), policy.get("hospitality", true),
+		policy.get("hospitality_overrides", []), band_labor.foreign_factions(), band_labor.remembered_factions(),
 		band_labor.current_turn()]
 
-## `{open, source}` for one people: the effective border state toward it and whose word it is
+## `{open, source}` for one people: the effective hospitality state toward it and whose word it is
 ## (`SOURCE_TREATY` / `SOURCE_OVERRIDE` / `SOURCE_DEFAULT`).
 const SOURCE_TREATY := "treaty"
 const SOURCE_OVERRIDE := "override"
 const SOURCE_DEFAULT := "default"
 
-static func border_state(faction: int, band_labor: HudBandLaborState, policy: Dictionary) -> Dictionary:
+static func hospitality_state(faction: int, band_labor: HudBandLaborState, policy: Dictionary) -> Dictionary:
 	var treaty := band_labor.treaty_with(faction)
-	if not treaty.is_empty() and bool(Dictionary(treaty.get("terms", {})).get("open_borders", false)):
+	if not treaty.is_empty() and bool(Dictionary(treaty.get("terms", {})).get("hospitality", false)):
 		return {"open": true, "source": SOURCE_TREATY}
-	for override_variant in Array(policy.get("border_overrides", [])):
+	for override_variant in Array(policy.get("hospitality_overrides", [])):
 		if override_variant is Dictionary \
 				and int((override_variant as Dictionary).get("other_faction", HudConst.NO_FACTION_ID)) == faction:
 			return {"open": bool((override_variant as Dictionary).get("open", true)),
 				"source": SOURCE_OVERRIDE}
-	return {"open": bool(policy.get("open_borders", true)), "source": SOURCE_DEFAULT}
+	return {"open": bool(policy.get("hospitality", true)), "source": SOURCE_DEFAULT}
 
 ## The block, or `null` when there is nobody to list. `actions` maps `HudDealingsVocab.PEOPLE_ACTION_*` to
-## a Callable: `propose(faction)`, `end_treaty(faction)`, `borders(faction, open)`.
+## a Callable: `propose(faction)`, `end_treaty(faction)`, `hospitality(faction, open)`.
 static func build_block(band_labor: HudBandLaborState, policy: Dictionary,
 		actions: Dictionary) -> VBoxContainer:
 	var ids := people(band_labor, policy)
@@ -111,7 +111,7 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	HudWidgets.set_label_tooltip(second, terms_tip)
 	row.add_child(second)
 	row.add_child(_build_strip(faction, not treaty.is_empty(),
-		border_state(faction, band_labor, policy), actions))
+		hospitality_state(faction, band_labor, policy), actions))
 	return row
 
 ## One regard cell (`They: friendly`), or `null` where the sim published no row or no cuts. The hover
@@ -146,9 +146,9 @@ static func _word_ink(word: String) -> Color:
 			return HudStyle.HEALTHY
 	return HudStyle.INK_DIM
 
-## `Propose a treaty · End treaty · Borders open`. End treaty exists only where a treaty is in force;
+## `Propose a treaty · End treaty · Welcome`. End treaty exists only where a treaty is in force;
 ## each link is greyed (never hidden) where its Callable is missing.
-static func _build_strip(faction: int, has_treaty: bool, border: Dictionary,
+static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary,
 		actions: Dictionary) -> HBoxContainer:
 	var strip := HBoxContainer.new()
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -160,11 +160,11 @@ static func _build_strip(faction: int, has_treaty: bool, border: Dictionary,
 	if has_treaty:
 		entries.append({"id": HudDealingsVocab.PEOPLE_ACTION_END, "text": HudDealingsVocab.TREATY_END_LABEL,
 			"tip": HudDealingsVocab.TREATY_END_TOOLTIP, "ink": HudStyle.DANGER, "args": [faction]})
-	var open := bool(border["open"])
-	var source := String(border["source"])
-	entries.append({"id": HudDealingsVocab.PEOPLE_ACTION_BORDERS,
-		"text": HudDealingsVocab.BORDERS_OPEN_LABEL if open else HudDealingsVocab.BORDERS_CLOSED_LABEL,
-		"tip": _border_tooltip(source), "ink": HudStyle.INK_DIM, "args": [faction, not open]})
+	var open := bool(hospitality["open"])
+	var source := String(hospitality["source"])
+	entries.append({"id": HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY,
+		"text": HudDealingsVocab.HOSPITALITY_OPEN_LABEL if open else HudDealingsVocab.HOSPITALITY_CLOSED_LABEL,
+		"tip": _hospitality_tooltip(source), "ink": HudStyle.INK_DIM, "args": [faction, not open]})
 	for entry in entries:
 		var callback: Callable = actions.get(entry["id"], Callable())
 		var args: Array = entry["args"]
@@ -178,13 +178,13 @@ static func _build_strip(faction: int, has_treaty: bool, border: Dictionary,
 		strip.add_child(link)
 	return strip
 
-static func _border_tooltip(source: String) -> String:
+static func _hospitality_tooltip(source: String) -> String:
 	match source:
 		SOURCE_TREATY:
-			return HudDealingsVocab.BORDERS_TREATY_TOOLTIP
+			return HudDealingsVocab.HOSPITALITY_TREATY_TOOLTIP
 		SOURCE_OVERRIDE:
-			return HudDealingsVocab.BORDERS_OVERRIDE_TOOLTIP
-	return HudDealingsVocab.BORDERS_DEFAULT_TOOLTIP
+			return HudDealingsVocab.HOSPITALITY_OVERRIDE_TOOLTIP
+	return HudDealingsVocab.HOSPITALITY_DEFAULT_TOOLTIP
 
 static func _line_label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()

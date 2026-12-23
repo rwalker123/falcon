@@ -659,7 +659,7 @@ func _wide_dealing(id: int, kind: String, goods_sent: Dictionary, goods_asked: D
 		"receiver_faction": HudConst.PLAYER_FACTION_ID, "receiver_band": _id(ASHFELL),
 		"goods_sent": goods_sent, "goods_asked": goods_asked, "turns_left": 2,
 		"shipper_band": _id(ASHFELL) if kind == HudDealingsVocab.KIND_REPLY else 0, "party_workers": 2,
-		"treaty": {"road_rights": kind == HudDealingsVocab.KIND_TREATY_PROPOSAL, "open_borders": false,
+		"treaty": {"road_rights": kind == HudDealingsVocab.KIND_TREATY_PROPOSAL, "hospitality": false,
 			"bundles": []}, "carrier": ""}
 
 func _wide_dealings() -> Array:

@@ -36,7 +36,7 @@ fission, and the same machinery handles both.
   at runtime with no cap. **No mechanism ever removes one.** An emptied people stays in the roster
   and the turn queue indefinitely.
 - **Changing hands.** Defection (#512) moves bands one at a time, driven by misery, across a live tie
-  and into open borders. The leftover band changes faction when it drops below
+  and into a people that offers hospitality. The leftover band changes faction when it drops below
   `settle.parent_min_workers`. **Nothing moves a band for its culture.**
 - **Culture.** There is a 15-axis vector per band. Contact drift pulls tied bands toward each other,
   weighted by headcount and damped by the receiver's Purist lean. `faction_trait_average` rolls bands

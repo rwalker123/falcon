@@ -883,10 +883,10 @@ Nothing is gained by walking them home; the player recalls them when they choose
 
 - **Any band the sender's people knows** (its own people, visible on the map, or held by an edge from any of its bands, live or parked), of any people. A splinter of your own is the
   plainest case: it is the band most likely to fade from you.
-- **Another people's band requires that people's Open Borders** (`FactionBorderPolicies`). Your own
+- **Another people's band requires that people's hospitality** (`FactionHospitality`). Your own
   bands never ask it, the same rule as moving between your own camps (`factions.md`).
 - **A post ends**, and the party walks home and folds back, on any of: a recall; the host's people
-  closing their borders; the host band no longer resolvable; the party standing on the tile it was
+  withdrawing their hospitality; the host band no longer resolvable; the party standing on the tile it was
   aiming at with the host nowhere in sight (`host_not_found`).
 - **A party aims at what its people know.** A traveling party (a stationed party or a shipment)
   sets out toward the target's live tile when the sender knows where it is (the target is the

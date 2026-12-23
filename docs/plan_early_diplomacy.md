@@ -7,7 +7,7 @@ people thinks of another. It builds three things, in order, because each reads t
 1. **Offers** — the exchange design #546 settled (`plan_contact_and_logistics.md` → "Settled by
    #546"), built: stages 1, 2 and 4.
 2. **Goodwill** — what one people thinks of another, raised by every positive dealing.
-3. **Treaties** — promises between two peoples about roads, borders and trade. The diplomat
+3. **Treaties** — promises between two peoples about roads, hospitality and trade. The diplomat
    (exchange stage 3) is a treaty term.
 
 What this plan does **not** change: the connection stays a raw primitive with no rider vocabulary
@@ -193,7 +193,7 @@ it, and ending it is breaking it (§2). It dissolves with no penalty when either
 | Term | What it does |
 |---|---|
 | **Road rights** | each people's built roads count fully for the other's walks |
-| **Open borders** | each takes in the other's leavers and hosts the other's parties, whatever its general setting |
+| **Hospitality** | each takes in the other's leavers and hosts the other's parties, whatever its general setting |
 | **Agreed trade** | a standing exchange, settled on arrival with no waiting turn — the diplomat (stage 3) |
 
 ### Road rights — a foreigner pays a share
@@ -218,15 +218,15 @@ Reach is in whole tiles, so on a short road the floor makes the real penalty lar
 road's 6 extra tiles become 5). That is accepted: road payoffs are already quantised the same way, and
 the share is a lever.
 
-### Open borders — per people
+### Hospitality — per people
 
-`FactionBorderPolicies` keeps one faction-wide default and gains a **per-people override**:
-`set_open_borders <faction> <open|closed> [<other faction>]`. With no other faction it sets the
+`FactionHospitality` keeps one faction-wide default and gains a **per-people override**:
+`set_hospitality <faction> <open|closed> [<other faction>]`. With no other faction it sets the
 default, as today; with one, it sets the override for that people. `admits(host, from)` reads, in
-order: own people → yes; an open-borders treaty term → yes; the override; the default. The frame
+order: own people → yes; a hospitality treaty term → yes; the override; the default. The frame
 publishes the viewer's own default and overrides.
 
-**An open-borders term overrides a closed default or override.** Closing your borders to a treaty
+**A hospitality term overrides a closed default or override.** Withdrawing hospitality from a treaty
 partner, by override, breaks the treaty.
 
 ### Agreed trade — the diplomat as a standing answer
@@ -298,7 +298,7 @@ ten settles at `0.01 / 0.02 = 0.5` goodwill, a standing link at `0.2`, and three
 
 `PendingDealings`, `Goodwill`, `KnownGoodwill` and `Treaties` are `SimState` and move the save
 version. `Expedition` gains the scout pack, its order and the envoy's proposal; they ride
-`ExpeditionRecord`. `FactionBorderPolicies` gains its overrides.
+`ExpeditionRecord`. `FactionHospitality` gains its overrides.
 
 ## 7. The client
 
@@ -311,7 +311,7 @@ version. `Expedition` gains the scout pack, its order and the envoy's proposal; 
   crossed the store) and *History* (every trade that ended, newest first, from `tradeHistory`). Two of
   its sections are unbounded lists, which is why the tab scrolls.
 - **The Peoples tab** shows each people's goodwill word, its treaty terms, a propose-treaty action and
-  an end-treaty action, and the per-people borders toggle. **Treaty proposals addressed to you wait
+  an end-treaty action, and the per-people hospitality toggle. **Treaty proposals addressed to you wait
   here**, above the treaties in force, with the same accept / refuse / counter; a treaty is not a
   trade, so it is not on the Trade tab.
 - **Event feed** lines for a gift landing, an exchange settling or failing, a refusal, a treaty
@@ -321,7 +321,7 @@ version. `Expedition` gains the scout pack, its order and the envoy's proposal; 
 
 1. **Offers and goodwill** — the pending-item shape, stages 1, 2 and 4, the answer verb, goodwill
    with its sources and fade, `KnownGoodwill`, the AI's answers, the wire and the client.
-2. **Treaties** — the object, the envoy, road rights through `path_reach_tiles`, per-people borders,
+2. **Treaties** — the object, the envoy, road rights through `path_reach_tiles`, per-people hospitality,
    breaking.
 3. **The diplomat** — agreed trade bundles as a standing answer.
 
@@ -330,5 +330,5 @@ version. `Expedition` gains the scout pack, its order and the envoy's proposal; 
 - `docs/plan_contact_and_logistics.md` — the substrate, and "Settled by #546" for the exchange design
 - `.claude/rules/core_sim/connections.md` — the connection primitive and the keystone
 - `.claude/rules/core_sim/routes.md` — what a rung buys, and the seams the road penalty enters through
-- `.claude/rules/core_sim/factions.md` — Open Borders and the seat gate
+- `.claude/rules/core_sim/factions.md` — Hospitality and the seat gate
 - `.claude/rules/core_sim/expeditions.md` — the shipment, the stationed party, the scout

@@ -51,7 +51,7 @@ const EXPEDITION_MISSION_ENVOY := "envoy"
 ## host is named exactly as a shipment's destination is (`expedition_destination_band` is the key,
 ## `expedition_destination_name` the display twin), and the home band feeds the party from its own
 ## food, so it carries no cargo and publishes no food runway (`turns_of_food` reads 999). It walks the
-## shipment's `outbound` phase, then sits in `stationed` until a recall, a closed border, a short
+## shipment's `outbound` phase, then sits in `stationed` until a recall, withdrawn hospitality, a short
 ## larder at home or a vanished host ends the post.
 const EXPEDITION_PHASE_STATIONED := "stationed"
 

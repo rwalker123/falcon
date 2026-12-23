@@ -642,7 +642,7 @@ static func is_notable_dealing_line(kind: String, detail: String) -> bool:
 	return false
 
 ## Is this line a treaty ending (either side's)? Its rung is then decided by `breach_against_us` ALONE --
-## the status table's `reason=borders_closed` row would otherwise lift the breaker's own receipt.
+## the status table's `reason=hospitality_closed` row would otherwise lift the breaker's own receipt.
 static func is_treaty_end(kind: String, detail: String) -> bool:
 	return kind == KIND_TREATY and detail.split(" ", false).has(BREACH_STATUS_TOKEN)
 
@@ -724,10 +724,10 @@ static func apply_palette() -> void:
 			"rung": RUNG_ROUTINE},
 		"severity=warn": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
 			"rung": RUNG_NOTABLE},
-		# **A POST THAT ENDS WITHOUT THE PLAYER ASKING IS NOTABLE** (issue #774): borders closed on the
+		# **A POST THAT ENDS WITHOUT THE PLAYER ASKING IS NOTABLE** (issue #774): hospitality withdrawn from the
 		# party or the host gone. The player's own recall
 		# (`reason=recalled`) is a receipt for something asked for and stays on the kind's Routine rung.
-		"reason=borders_closed": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
+		"reason=hospitality_closed": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
 			"rung": RUNG_NOTABLE},
 		"reason=host_gone": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
 			"rung": RUNG_NOTABLE},
@@ -971,7 +971,7 @@ const DETAIL_KEY_HIDDEN := {
 ## as raw tokens. Scoped rather than added to `DETAIL_KEY_HIDDEN`, because `x` / `y` are the only
 ## place a forage `trimmed` line names its tile.
 const DETAIL_KEY_HIDDEN_BY_STATUS := {
-	# A treaty's end carries `reason=ended` (the player's own command) or `borders_closed`: the label says
+	# A treaty's end carries `reason=ended` (the player's own command) or `hospitality_closed`: the label says
 	# who ended it and why in English, so the token would repeat it.
 	"status=ended": {"reason": true},
 	"status=slipping": {"rung": true, "progress": true, "x": true, "y": true, "reason": true},
@@ -1030,8 +1030,8 @@ const DETAIL_VALUE_LABELS := {
 	"untended": "untended",
 	"slipping": "slipping",
 	# A stationed party's post ending of its own accord (issue #774): the phrase continues the label
-	# ("Party lost Rushford — returning home" · "borders closed"), so lower-case like its neighbours.
-	"borders_closed": "borders closed",
+	# ("Party lost Rushford — returning home" · "hospitality withdrawn"), so lower-case like its neighbours.
+	"hospitality_closed": "hospitality withdrawn",
 	"host_gone": "host not found",
 	"home_gone": "their home band is gone",
 	"host_not_found": "no sign of them where last seen",

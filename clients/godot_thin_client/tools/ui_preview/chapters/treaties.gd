@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## EARLY DIPLOMACY, THE CLIENT'S SECOND HALF (issue #233, slice C2) — the Peoples tab's regard words and
-## treaty rows, End treaty, the per-people border toggle and its breach confirm, the treaty sheet (over a
+## treaty rows, End treaty, the per-people hospitality toggle and its breach confirm, the treaty sheet (over a
 ## road and by an envoy), a counter that names new agreed trade, and an envoy's row in the Parties zone.
 ##
 ## One chapter of the `ui_preview` state walk, appended after `dealings` and handing the reference band
@@ -144,7 +144,7 @@ func _peoples_states(panel: BandCityPanel) -> void:
 	h._assert_hud("peoples: …and no raw number stands on the row itself",
 		not _text(brack).contains("0.6") and not _text(brack).contains("0.8"))
 	h._assert_hud("peoples: a treaty in force reads its terms in words",
-		_text(brack).contains("Road rights") and _text(brack).contains("Open borders")
+		_text(brack).contains("Road rights") and _text(brack).contains("Hospitality")
 			and _text(brack).contains("Agreed trade: 2.0 flint for 5.0 food"))
 	h._assert_hud("peoples: …and says since when on its hover",
 		_label_with(brack, "Road rights").tooltip_text.contains("In force since turn %d" % TREATY_FORMED))
@@ -157,17 +157,17 @@ func _peoples_states(panel: BandCityPanel) -> void:
 		_action(brack, HudDealingsVocab.PEOPLE_ACTION_PROPOSE) != null
 			and _action(thorn, HudDealingsVocab.PEOPLE_ACTION_PROPOSE) != null
 			and _action(moor, HudDealingsVocab.PEOPLE_ACTION_PROPOSE) != null)
-	var brack_borders := _action(brack, HudDealingsVocab.PEOPLE_ACTION_BORDERS)
-	var thorn_borders := _action(thorn, HudDealingsVocab.PEOPLE_ACTION_BORDERS)
-	var moor_borders := _action(moor, HudDealingsVocab.PEOPLE_ACTION_BORDERS)
-	h._assert_hud("peoples: the border toggle shows the sim's state: treaty-held open, override closed, default open",
-		brack_borders.text == HudDealingsVocab.BORDERS_OPEN_LABEL
-			and thorn_borders.text == HudDealingsVocab.BORDERS_CLOSED_LABEL
-			and moor_borders.text == HudDealingsVocab.BORDERS_OPEN_LABEL)
+	var brack_hospitality := _action(brack, HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
+	var thorn_hospitality := _action(thorn, HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
+	var moor_hospitality := _action(moor, HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
+	h._assert_hud("peoples: the hospitality toggle shows the sim's state: treaty-held open, override closed, default open",
+		brack_hospitality.text == HudDealingsVocab.HOSPITALITY_OPEN_LABEL
+			and thorn_hospitality.text == HudDealingsVocab.HOSPITALITY_CLOSED_LABEL
+			and moor_hospitality.text == HudDealingsVocab.HOSPITALITY_OPEN_LABEL)
 	h._assert_hud("peoples: …and each hover says whose word it is",
-		brack_borders.tooltip_text == HudDealingsVocab.BORDERS_TREATY_TOOLTIP
-			and thorn_borders.tooltip_text == HudDealingsVocab.BORDERS_OVERRIDE_TOOLTIP
-			and moor_borders.tooltip_text == HudDealingsVocab.BORDERS_DEFAULT_TOOLTIP)
+		brack_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_TREATY_TOOLTIP
+			and thorn_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_OVERRIDE_TOOLTIP
+			and moor_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_DEFAULT_TOOLTIP)
 	for row in rows:
 		h._assert_hud("peoples: every block is two lines of copy and a strip (%s)" % _text(row).left(30),
 			_copy_lines(row) == 2)
@@ -204,53 +204,53 @@ func _action_states(panel: BandCityPanel) -> void:
 			line == "end_treaty 0 %d" % DEALINGS.BRACK_FACTION)
 	await _drop_dialog()
 
-	# ---- the border toggle: a plain flip fires on the press ----------------------------------------------
+	# ---- the hospitality toggle: a plain flip fires on the press ----------------------------------------------
 	_commands.clear()
-	var thorn_borders := _action(_people_row(rows, DEALINGS.THORN_FACTION), HudDealingsVocab.PEOPLE_ACTION_BORDERS)
-	thorn_borders.emit_signal("pressed")
-	h._assert_hud("borders: opening to a people we had closed to asks nothing and emits ONE command",
+	var thorn_hospitality := _action(_people_row(rows, DEALINGS.THORN_FACTION), HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
+	thorn_hospitality.emit_signal("pressed")
+	h._assert_hud("hospitality: opening to a people we had closed to asks nothing and emits ONE command",
 		_commands.size() == 1 and _dialog() == null)
 	if _commands.size() == 1:
 		var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", ""))
-		h._assert_hud("borders: …spelled `set_open_borders 0 open 2` (got `%s`)" % line,
-			line == "set_open_borders 0 open %d" % DEALINGS.THORN_FACTION)
+		h._assert_hud("hospitality: …spelled `set_hospitality 0 open 2` (got `%s`)" % line,
+			line == "set_hospitality 0 open %d" % DEALINGS.THORN_FACTION)
 	_commands.clear()
-	var moor_borders := _action(_people_row(rows, DEALINGS.MOOR_FACTION), HudDealingsVocab.PEOPLE_ACTION_BORDERS)
-	moor_borders.emit_signal("pressed")
-	h._assert_hud("borders: closing to a people with no treaty asks nothing", _commands.size() == 1 and _dialog() == null)
+	var moor_hospitality := _action(_people_row(rows, DEALINGS.MOOR_FACTION), HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
+	moor_hospitality.emit_signal("pressed")
+	h._assert_hud("hospitality: closing to a people with no treaty asks nothing", _commands.size() == 1 and _dialog() == null)
 	if _commands.size() == 1:
 		var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", ""))
-		h._assert_hud("borders: …spelled `set_open_borders 0 closed 3` (got `%s`)" % line,
-			line == "set_open_borders 0 closed %d" % DEALINGS.MOOR_FACTION)
+		h._assert_hud("hospitality: …spelled `set_hospitality 0 closed 3` (got `%s`)" % line,
+			line == "set_hospitality 0 closed %d" % DEALINGS.MOOR_FACTION)
 
 	# ---- closing against a treaty that holds them open is a breach, and asks ----------------------------
 	_commands.clear()
-	var brack_borders := _action(_people_row(rows, DEALINGS.BRACK_FACTION), HudDealingsVocab.PEOPLE_ACTION_BORDERS)
-	brack_borders.emit_signal("pressed")
+	var brack_hospitality := _action(_people_row(rows, DEALINGS.BRACK_FACTION), HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
+	brack_hospitality.emit_signal("pressed")
 	await h._settle()
 	var breach := _dialog()
-	h._assert_hud("borders: closing to the people whose treaty holds them open asks first",
+	h._assert_hud("hospitality: closing to the people whose treaty holds them open asks first",
 		breach != null and _commands.is_empty())
-	h._assert_hud("borders: …and says it ends the treaty, a breach that costs their goodwill (\"%s\")" % (breach.dialog_text if breach != null else ""),
-		breach != null and breach.dialog_text == HudDealingsVocab.BORDERS_BREACH_CONFIRM_FORMAT % DEALINGS.BRACK_PEOPLE
+	h._assert_hud("hospitality: …and says it ends the treaty, a breach that costs their goodwill (\"%s\")" % (breach.dialog_text if breach != null else ""),
+		breach != null and breach.dialog_text == HudDealingsVocab.HOSPITALITY_BREACH_CONFIRM_FORMAT % DEALINGS.BRACK_PEOPLE
 			and breach.dialog_text.contains("breach") and breach.dialog_text.contains("goodwill"))
-	await h._save("treaties_borders_breach_confirm")
+	await h._save("treaties_hospitality_breach_confirm")
 	if breach != null:
 		breach.emit_signal("confirmed")
-	h._assert_hud("borders: confirming emits ONE command", _commands.size() == 1)
+	h._assert_hud("hospitality: confirming emits ONE command", _commands.size() == 1)
 	if _commands.size() == 1:
 		var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", ""))
-		h._assert_hud("borders: …spelled `set_open_borders 0 closed 1` (got `%s`)" % line,
-			line == "set_open_borders 0 closed %d" % DEALINGS.BRACK_FACTION)
+		h._assert_hud("hospitality: …spelled `set_hospitality 0 closed 1` (got `%s`)" % line,
+			line == "set_hospitality 0 closed %d" % DEALINGS.BRACK_FACTION)
 	await _drop_dialog()
 	# Cancelling leaves nothing sent.
 	_commands.clear()
-	brack_borders.emit_signal("pressed")
+	brack_hospitality.emit_signal("pressed")
 	await h._settle()
 	var again := _dialog()
 	if again != null:
 		again.emit_signal("canceled")
-	h._assert_hud("borders: cancelling the breach sends nothing", _commands.is_empty())
+	h._assert_hud("hospitality: cancelling the breach sends nothing", _commands.is_empty())
 	await _drop_dialog()
 
 
@@ -338,9 +338,9 @@ func _sheet_states(panel: BandCityPanel) -> void:
 		envoy_text.contains(HudDealingsVocab.TREATY_VIA_ENVOY_FORMAT % DEALINGS.THORN_NAME))
 	h._assert_hud("sheet: …and asks for the party, like the trade party picker",
 		envoy_text.contains(HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL))
-	var envoy_borders: CheckBox = _fx._check_named(_form(), HudDealingsVocab.SHEET_TREATY_BORDERS)
-	if envoy_borders != null:
-		envoy_borders.button_pressed = true
+	var envoy_hospitality: CheckBox = _fx._check_named(_form(), HudDealingsVocab.SHEET_TREATY_HOSPITALITY)
+	if envoy_hospitality != null:
+		envoy_hospitality.button_pressed = true
 	await h._settle()
 	var envoy_road: CheckBox = _fx._check_named(_form(), HudDealingsVocab.SHEET_TREATY_ROAD)
 	if envoy_road != null:
@@ -358,7 +358,7 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	h._assert_hud("sheet: Send envoy emits ONE command", _commands.size() == 1)
 	if _commands.size() == 1:
 		var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", ""))
-		var want := "send_envoy 0 %d %d %d road_rights open_borders" % [
+		var want := "send_envoy 0 %d %d %d road_rights hospitality" % [
 			BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.HOME_ENTITY, ENVOY_PEOPLE,
 			BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.THORN_ENTITY]
 		h._assert_hud("sheet: …`%s` (got `%s`)" % [want, line], line == want)
@@ -479,7 +479,7 @@ func _counter_states(panel: BandCityPanel) -> void:
 		var food := MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(DEALINGS.PROPOSAL_FOOD))
 		var hide := MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(COUNTER_BUNDLE_HIDE))
 		var small_food := MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(COUNTER_BUNDLE_FOOD))
-		var want := "answer_dealing 0 %d counter road_rights open_borders bundle give material flint %s ask food %s bundle give material hide %s ask food %s" % [
+		var want := "answer_dealing 0 %d counter road_rights hospitality bundle give material flint %s ask food %s bundle give material hide %s ask food %s" % [
 			DEALINGS.TREATY_IN, flint, food, hide, small_food]
 		h._assert_hud("counter: …the kept terms then the new bundle, one grammar (got `%s`)" % line, line == want)
 
@@ -494,11 +494,11 @@ func _envoy_row_states(panel: BandCityPanel) -> void:
 	await h._save("treaties_envoy_party")
 	var text := _text(panel)
 	h._assert_hud("envoy: the Parties row names who it is for and what it carries (\"%s\")" % text.left(0),
-		text.contains(DEALINGS.THORN_NAME) and text.contains("Road rights") and text.contains("Open borders"))
+		text.contains(DEALINGS.THORN_NAME) and text.contains("Road rights") and text.contains("Hospitality"))
 	var row_button := _find_party_button(panel)
 	h._assert_hud("envoy: …and its hover states the proposal whole",
 		row_button != null and row_button.tooltip_text.contains(
-			HudDealingsVocab.ENVOY_TERMS_FORMAT % "Road rights · Open borders"))
+			HudDealingsVocab.ENVOY_TERMS_FORMAT % "Road rights · Hospitality"))
 	h._assert_hud("envoy: …under the envoy's own mark, not the scout's",
 		row_button != null and HudFormat.expedition_mission_mark("envoy") == "envoy"
 			and HudFormat.expedition_mission_glyph("envoy") == HudFormat.PANEL_EXPEDITION_ENVOY_GLYPH)
@@ -523,19 +523,19 @@ func _envoy_row_states(panel: BandCityPanel) -> void:
 
 
 func _command_states() -> void:
-	var terms := {"road_rights": true, "open_borders": false, "bundles": []}
+	var terms := {"road_rights": true, "hospitality": false, "bundles": []}
 	h._assert_hud("commands: a treaty proposal with no terms builds nothing",
 		MAIN_SCRIPT.format_propose_treaty({"band_id": 1, "destination_band_id": 2,
-			"terms": {"road_rights": false, "open_borders": false, "bundles": []}}).is_empty())
+			"terms": {"road_rights": false, "hospitality": false, "bundles": []}}).is_empty())
 	h._assert_hud("commands: …nor one with no destination",
 		MAIN_SCRIPT.format_propose_treaty({"band_id": 1, "terms": terms}).is_empty())
 	h._assert_hud("commands: an envoy with no party builds nothing",
 		MAIN_SCRIPT.format_send_envoy({"band_id": 1, "destination_band_id": 2, "party_workers": 0,
 			"terms": terms}).is_empty())
 	h._assert_hud("commands: ending a treaty with nobody builds nothing", MAIN_SCRIPT.format_end_treaty({}).is_empty())
-	h._assert_hud("commands: a per-people border with no people builds nothing",
-		MAIN_SCRIPT.format_set_borders({"open": true}).is_empty())
-	h._assert_hud("commands: …nor with no state", MAIN_SCRIPT.format_set_borders({"other_faction": 2}).is_empty())
+	h._assert_hud("commands: a per-people hospitality with no people builds nothing",
+		MAIN_SCRIPT.format_set_hospitality({"open": true}).is_empty())
+	h._assert_hud("commands: …nor with no state", MAIN_SCRIPT.format_set_hospitality({"other_faction": 2}).is_empty())
 
 
 # ---- finders ---------------------------------------------------------------------------------------
@@ -687,7 +687,7 @@ func _find_party_button(root: Node) -> Button:
 # ---- fixtures: shaped exactly as `dict/dealings.rs`, `dict/campaign.rs` and `dict/population.rs` write them
 
 func _policy(overrides: Array) -> Dictionary:
-	return {"faction": 0, "open_borders": true, "accept_own_gifts": true, "border_overrides": overrides}
+	return {"faction": 0, "hospitality": true, "accept_own_gifts": true, "hospitality_overrides": overrides}
 
 func _goodwill_row(faction: int, total: float, reported: int, parts: Dictionary = {}) -> Dictionary:
 	var row := {"other_faction": faction, "gifts": 0.0, "exchanges": 0.0, "stationed": 0.0, "link": 0.0,
@@ -716,7 +716,7 @@ func _treaties(with_treaty: bool) -> Dictionary:
 	var treaties: Array = []
 	if with_treaty:
 		treaties.append({"other_faction": DEALINGS.BRACK_FACTION, "formed_turn": TREATY_FORMED, "terms": {
-			"road_rights": true, "open_borders": true, "bundles": [{
+			"road_rights": true, "hospitality": true, "bundles": [{
 				"sent": {"food": 0.0, "fodder": 0.0, "materials": [flint]},
 				"returned": {"food": BUNDLE_FOOD, "fodder": 0.0, "materials": []}}]}})
 	return {"treaties": treaties, "standing_links": [{
@@ -744,7 +744,7 @@ func _envoy_party() -> Dictionary:
 		"expedition_destination_band": BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.THORN_ENTITY,
 		"expedition_destination_name": "",
 		"expedition_carry_cap": 0.0,
-		"envoy_terms": {"road_rights": true, "open_borders": true, "bundles": []},
+		"envoy_terms": {"road_rights": true, "hospitality": true, "bundles": []},
 		"tile_info": {"x": DEALINGS.HOME_TILE.x, "y": DEALINGS.HOME_TILE.y, "terrain_label": "Prairie Steppe",
 			"tags_text": "Fertile", "visibility_state": "active", "food_module": "", "food_module_label": "None"},
 	}

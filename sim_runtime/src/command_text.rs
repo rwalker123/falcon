@@ -78,10 +78,10 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "counterintel_policy <faction_id> <lenient|standard|hardened|crisis>",
     },
     CommandVerbHelp {
-        verb: "set_open_borders",
+        verb: "set_hospitality",
         aliases: &[],
-        summary: "Open or close a faction's borders: while open, another people's unhappy leavers (and defecting parties) may join its bands; while closed, none may. Every faction starts open. Its own bands never ask. Name another people to set it toward that people alone (an override of the general setting; an open-borders treaty term still beats it, and closing to a people you hold that term with ends the treaty).",
-        usage: "set_open_borders <faction_id> <open|closed> [<other_faction_id>]",
+        summary: "Open or close a faction's hospitality: while open, another people's unhappy leavers (and defecting parties) may join its bands; while closed, none may. Every faction starts open. Its own bands never ask. Name another people to set it toward that people alone (an override of the general setting; a hospitality treaty term still beats it, and closing to a people you hold that term with ends the treaty).",
+        usage: "set_hospitality <faction_id> <open|closed> [<other_faction_id>]",
     },
     CommandVerbHelp {
         verb: "set_accept_own_gifts",
@@ -106,20 +106,20 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
                 refuse | answer_dealing <faction_id> <dealing_id> counter give [food <amount>] \
                 [fodder <amount>] [material <material_id> <amount>]... ask [food <amount>] \
                 [fodder <amount>] [material <material_id> <amount>]... | answer_dealing \
-                <faction_id> <dealing_id> counter [road_rights] [open_borders] [bundle give \
+                <faction_id> <dealing_id> counter [road_rights] [hospitality] [bundle give \
                 [goods]... ask [goods]...]... (a treaty proposal: the full terms asked for)",
     },
     CommandVerbHelp {
         verb: "propose_treaty",
         aliases: &[],
         summary: "Propose a treaty over a standing link: road rights (each people's built roads \
-                  count fully for the other's walks), open borders (each takes in the other's \
+                  count fully for the other's walks), hospitality (each takes in the other's \
                   leavers and parties) and/or agreed-trade bundles (a shipment between you is \
                   paid by the bundle on arrival). The proposal replaces any treaty already in \
                   force when accepted. Fails closed with no standing link, no live tie, your own \
                   people, or no term.",
         usage: "propose_treaty <faction_id> <band_id> <destination_band_id> [road_rights] \
-                [open_borders] [bundle give [food <amount>] [fodder <amount>] [material \
+                [hospitality] [bundle give [food <amount>] [fodder <amount>] [material \
                 <material_id> <amount>]... ask [food <amount>] [fodder <amount>] [material \
                 <material_id> <amount>]...]...",
     },
@@ -130,7 +130,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
                   treaty proposal on arrival. For a people you have no road to. You learn the \
                   answer when the envoy walks home.",
         usage: "send_envoy <faction_id> <band_id> <party_workers> <destination_band_id> \
-                [road_rights] [open_borders] [bundle give [goods]... ask [goods]...]...",
+                [road_rights] [hospitality] [bundle give [goods]... ask [goods]...]...",
     },
     CommandVerbHelp {
         verb: "end_treaty",
@@ -566,7 +566,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "Post part of a band at another band it holds a live tie with — the party follows \
                   the host, keeps the tie alive and sends news home a runner's walk behind. The home \
-                  band feeds it; a host of another people needs that people's Open Borders.",
+                  band feeds it; a host of another people needs that people's Hospitality.",
         usage: "station_expedition <faction_id> <band_id> <party_workers> <host_band_id> [kit <id>]",
     },
     CommandVerbHelp {
@@ -845,18 +845,18 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             let policy = parse_security_policy(policy_str)?;
             Ok(CommandPayload::UpdateCounterIntelPolicy { faction, policy })
         }
-        "set_open_borders" => {
+        "set_hospitality" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction"))?;
             let state = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("open|closed"))?;
-            let faction = parse_u32(faction_str, "open borders faction")?;
+            let faction = parse_u32(faction_str, "hospitality faction")?;
             let open = match state.to_ascii_lowercase().as_str() {
                 "open" => true,
                 "closed" | "close" => false,
-                other => parse_bool(other, "open borders state")?,
+                other => parse_bool(other, "hospitality state")?,
             };
             // The one optional trailing token is the people the setting is toward; anything else is a
             // misunderstanding of the verb, not a value.
@@ -871,7 +871,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             if let Some(extra) = parts.next() {
                 return Err(CommandParseError::UnexpectedArgument(extra.to_string()));
             }
-            Ok(CommandPayload::SetOpenBorders {
+            Ok(CommandPayload::SetHospitality {
                 faction,
                 open,
                 other_faction,
@@ -886,7 +886,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 .ok_or(CommandParseError::MissingArgument("on|off"))?;
             let faction = parse_u32(faction_str, "accept own gifts faction")?;
             let accept = parse_bool(state, "accept own gifts state")?;
-            // Closed grammar, like `set_open_borders`.
+            // Closed grammar, like `set_hospitality`.
             if let Some(extra) = parts.next() {
                 return Err(CommandParseError::UnexpectedArgument(extra.to_string()));
             }
@@ -969,7 +969,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 ask,
             })
         }
-        // `propose_treaty <faction> <band> <destination_band_id> [road_rights] [open_borders]
+        // `propose_treaty <faction> <band> <destination_band_id> [road_rights] [hospitality]
         // [bundle give [goods...] ask [goods...]]...` — the full terms asked for.
         "propose_treaty" => {
             let faction_str = parts
@@ -3092,7 +3092,7 @@ fn parse_goods_lines(
     Ok(goods)
 }
 
-/// **A treaty's terms** — `[road_rights] [open_borders] [bundle give [goods...] ask [goods...]]...`,
+/// **A treaty's terms** — `[road_rights] [hospitality] [bundle give [goods...] ask [goods...]]...`,
 /// in any order, each term at most once (a bundle as often as named). An empty tail is the empty
 /// term set, which the server refuses on a proposal.
 fn parse_treaty_terms(
@@ -3108,8 +3108,8 @@ fn parse_treaty_terms(
                 terms.road_rights = true;
                 index += 1;
             }
-            "open_borders" if !terms.open_borders => {
-                terms.open_borders = true;
+            "hospitality" if !terms.hospitality => {
+                terms.hospitality = true;
                 index += 1;
             }
             "bundle" => {
@@ -3117,7 +3117,7 @@ fn parse_treaty_terms(
                 let end = tokens[index + 1..]
                     .iter()
                     .position(|token| {
-                        ["bundle", "road_rights", "open_borders"]
+                        ["bundle", "road_rights", "hospitality"]
                             .iter()
                             .any(|keyword| token.eq_ignore_ascii_case(keyword))
                     })
@@ -3137,8 +3137,8 @@ fn push_treaty_terms(line: &mut String, terms: &crate::commands::TreatyTermsRequ
     if terms.road_rights {
         line.push_str(" road_rights");
     }
-    if terms.open_borders {
-        line.push_str(" open_borders");
+    if terms.hospitality {
+        line.push_str(" hospitality");
     }
     for bundle in &terms.bundles {
         line.push_str(" bundle give");
@@ -5436,37 +5436,37 @@ mod tests {
     }
 
     #[test]
-    fn parse_set_open_borders_command() {
+    fn parse_set_hospitality_command() {
         assert_eq!(
-            parse_command_line("set_open_borders 1 closed").unwrap(),
-            CommandPayload::SetOpenBorders {
+            parse_command_line("set_hospitality 1 closed").unwrap(),
+            CommandPayload::SetHospitality {
                 faction: 1,
                 open: false,
                 other_faction: None,
             }
         );
         assert_eq!(
-            parse_command_line("set_open_borders 1 closed 2").unwrap(),
-            CommandPayload::SetOpenBorders {
+            parse_command_line("set_hospitality 1 closed 2").unwrap(),
+            CommandPayload::SetHospitality {
                 faction: 1,
                 open: false,
                 other_faction: Some(2),
             }
         );
         assert_eq!(
-            parse_command_line("set_open_borders 0 open").unwrap(),
-            CommandPayload::SetOpenBorders {
+            parse_command_line("set_hospitality 0 open").unwrap(),
+            CommandPayload::SetHospitality {
                 faction: 0,
                 open: true,
                 other_faction: None,
             }
         );
         assert!(matches!(
-            parse_command_line("set_open_borders 0"),
+            parse_command_line("set_hospitality 0"),
             Err(CommandParseError::MissingArgument(_))
         ));
         assert!(matches!(
-            parse_command_line("set_open_borders 0 open now"),
+            parse_command_line("set_hospitality 0 open now"),
             Err(CommandParseError::UnexpectedArgument(_))
         ));
     }
@@ -5486,7 +5486,7 @@ mod tests {
         };
         let terms = TreatyTermsRequest {
             road_rights: true,
-            open_borders: true,
+            hospitality: true,
             bundles: vec![
                 BundleRequest {
                     give: vec![hide(2.0)],
@@ -5507,7 +5507,7 @@ mod tests {
         let line = render_command_line(&propose);
         assert_eq!(
             line,
-            "propose_treaty 0 7 12 road_rights open_borders bundle give material hide 2 ask \
+            "propose_treaty 0 7 12 road_rights hospitality bundle give material hide 2 ask \
              food 5 bundle give food 1 ask"
         );
         assert_eq!(parse_command_line(&line).unwrap(), propose);
