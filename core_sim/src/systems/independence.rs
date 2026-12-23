@@ -30,7 +30,7 @@ use crate::{
     orders::{FactionId, FactionRegistry, TurnQueue},
     resources::{
         CommandEventEntry, CommandEventKind, CommandEventLog, DiscoveryProgressLedger,
-        FactionBorderPolicies, SimulationConfig, SimulationTick, TileRegistry,
+        FactionHospitality, SimulationConfig, SimulationTick, TileRegistry,
     },
     scalar::{scalar_from_f32, scalar_zero, Scalar},
     systems::population::{band_label, faction_label},
@@ -105,7 +105,7 @@ pub struct RosterResources<'w> {
     pub turn_queue: ResMut<'w, TurnQueue>,
     pub counter_intel: ResMut<'w, CounterIntelBudgets>,
     pub security: ResMut<'w, FactionSecurityPolicies>,
-    pub borders: ResMut<'w, FactionBorderPolicies>,
+    pub hospitality: ResMut<'w, FactionHospitality>,
     pub names: ResMut<'w, FactionNames>,
     pub espionage_roster: ResMut<'w, EspionageRoster>,
     pub espionage_catalog: Res<'w, EspionageCatalog>,
@@ -146,7 +146,7 @@ pub fn grow_faction_roster(
         .clone();
     roster.counter_intel.seed_faction(faction, &budget_config);
     roster.security.seed_faction(faction);
-    roster.borders.seed_faction(faction);
+    roster.hospitality.seed_faction(faction);
     let name_catalog = roster
         .name_catalog
         .as_ref()

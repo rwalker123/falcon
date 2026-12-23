@@ -34,8 +34,8 @@ source of §2): haggling over a standing link (stage 4), a scout's pack (stage 1
 link is worth; and **slice 1d, the AI answers** (§4): the live opinion on the viewer's own frame and
 the offer's party size, which are what a player process needs to judge a dealing — the answering
 itself is `sim_ai`'s (`.claude/rules/core_sim/ai-driver.md` → "`Dealings`"); and **slice 2,
-treaties** (§3): road rights, open borders and agreed trade, proposed over a road or by an envoy, the
-per-people borders and the foreign-road reading ("Treaties" below).
+treaties** (§3): road rights, hospitality and agreed trade, proposed over a road or by an envoy, the
+per-people hospitality and the foreign-road reading ("Treaties" below).
 
 ## Config files
 
@@ -101,9 +101,9 @@ words together or either twice is refused). It rides `SendTradeExpeditionCommand
 `Returned` is set by the answer, never at launch (below).
 
 **The standing answer** is each people's "accept gifts from my own people", on by default, held as
-`FactionBorderPolicies::accept_own_gifts` beside the Open Borders row (so it is seeded from the roster,
+`FactionHospitality::accept_own_gifts` beside the hospitality row (so it is seeded from the roster,
 checkpointed, and re-seeded on a runtime break-away with no resource of its own). Command
-`set_accept_own_gifts <faction> <on|off>` (proto **89**), gated like `set_open_borders` through
+`set_accept_own_gifts <faction> <on|off>` (proto **89**), gated like `set_hospitality` through
 `commanding_faction`.
 
 `standing_answer_covers(terms, sender, receiver, policies)` is the **one** statement of what the
@@ -348,7 +348,7 @@ A row (`DealingState`): `id`, `kind`, `senderFaction`, `senderBand`, `receiverFa
 `receiverBand`, `goodsSent` and `goodsAsked` (`DealingGoodsState`: `food`, `fodder`, and
 `materials:[MaterialBatchState]` — the band store's row, readings and all), `turnsLeft`. The viewer's
 own standing answer is `FactionPolicyState.acceptOwnGifts` (appended; default on) beside
-`openBorders`. A reply is the same row with `kind: "reply"`: `goodsSent` the cargo, `goodsAsked` the
+`hospitality`. A reply is the same row with `kind: "reply"`: `goodsSent` the cargo, `goodsAsked` the
 named return (unrated material lines), `shipperBand` the party's home band, `partyWorkers` the party's.
 `partyBand` (appended; decoded `party_band`) is the waiting party's `BandId` — the `bandId` of its
 `PopulationCohortState` row — on an offer, a reply or an envoy's proposal, `0` on a proposal, a counter
@@ -486,14 +486,14 @@ leg form). Decoded (`sim_schema`): `WorldSnapshot::trade_history` / `WorldDelta:
 (`Vec<TradeRecordState>` / `Option<..>`), fields `turn`, `own_band`, `other_faction`, `other_band`,
 `dealing_id`, `outcome`, `goods_out`, `goods_in`.
 
-## Treaties — road rights, open borders and agreed trade (slice 2, plan §3)
+## Treaties — road rights, hospitality and agreed trade (slice 2, plan §3)
 
 `treaties.rs`. A treaty is a standing promise between **two peoples**: `Treaties` (`SimState`, keyed
-by the **unordered** faction pair, low id first) holds `Treaty { road_rights, open_borders,
+by the **unordered** faction pair, low id first) holds `Treaty { road_rights, hospitality,
 agreed_trade: Vec<Bundle>, formed_turn }`. **A treaty with no term true and no bundle is not stored**
 (`Treaties::set` removes it), a people has no treaty with itself (every reader answers "no term" for a
 same-people pair, so no caller compares factions), and the readers are `road_rights(a, b)`,
-`open_borders(a, b)` and `bundles(a, b)`. A `Bundle` is two `GoodsLines` — `sent` (from the
+`hospitality(a, b)` and `bundles(a, b)`. A `Bundle` is two `GoodsLines` — `sent` (from the
 **shipping** people's point of view) and `returned` — unrated, as a stage-4 proposal's legs are; a
 bundle must send something (an empty `sent` would be covered by any cargo, any number of times).
 
@@ -525,7 +525,7 @@ what the answer wrote on the party for the fold-back to read (`dealings::report_
 ### The answer, and the counter
 
 `answer_dealing <f> <id> accept | refuse | counter <terms>` (a treaty counter is `counter
-[road_rights] [open_borders] [bundle give … ask …]…`, `AnswerDealingCommand.counter_terms`, proto
+[road_rights] [hospitality] [bundle give … ask …]…`, `AnswerDealingCommand.counter_terms`, proto
 **7**; `counter give … ask …` stays the stage-4 trade counter). A counter carries the receiver's
 **full** terms and posts a new `TreatyProposal` the other way (a counter naming no term is refused —
 refuse instead). **A counter is a new proposal and travels like one.** A road-carried one is
@@ -541,23 +541,23 @@ an envoy (`send_envoy` with the new terms). The refusal leaves the dealing pendi
 
 `end_treaty <faction> <other_faction>` removes the treaty at once and **is a breach**
 (`treaties::end_treaty`): the other people's goodwill toward the breaker takes `-goodwill.broken_treaty`
-into the `breach` component; the breaker's own opinion does not move; both are told. **Closing the
-border toward a people you hold an open-borders term with**
-(`set_open_borders … <other>`, below) is the same breach — it ends the whole treaty with the same
+into the `breach` component; the breaker's own opinion does not move; both are told. **Withdrawing
+hospitality from a people you hold a hospitality term with**
+(`set_hospitality … <other>`, below) is the same breach — it ends the whole treaty with the same
 drop. **A treaty dissolves silently, with no breach**, when either people stops existing
 (`dissolve_extinct_peoples`, Visibility: a people exists while it has a resident band); the survivor
 is told it lapsed.
 
-### Per-people borders: `FactionBorderPolicies::admits(treaties, host, from)`
+### Per-people hospitality: `FactionHospitality::admits(treaties, host, from)`
 
 **ONE function** answers "does `host`'s people take in `from`'s?", in this order: **own people**
-(always); an **open-borders treaty term**; the host's **override** for that one people
-(`set_open_borders <faction> <open|closed> <other_faction>`); the **default** (`default_open`, the
+(always); a **hospitality treaty term**; the host's **override** for that one people
+(`set_hospitality <faction> <open|closed> <other_faction>`); the **default** (`default_open`, the
 old `is_open`). It replaces `is_open` and `admits_posting` at **every** reader — the unhappy trickle's
 destination (`walkable_destination`, shared with the breeding shed), a defecting party
 (`advance_party_defection`), a stationed party's launch and its every-turn post check
 (`resolve_post`, `advance_expeditions`). The frame publishes the viewer's overrides beside the default
-(`FactionPolicyState.borderOverrides`).
+(`FactionPolicyState.hospitalityOverrides`).
 
 ### Road rights and the reading of a foreign road
 
@@ -589,20 +589,20 @@ uses), where a paid bundle's payment is `ExchangeIn`. A same-people shipment nev
 
 `treaties::credit_treaty_goodwill` (`TurnStage::Visibility`, after the fade and after
 `dissolve_extinct_peoples`, behind `credit_link_goodwill`): each way, `goodwill.per_term × terms` into
-`treaty`, where terms = road rights (1) + open borders (1) + (1 if there is any bundle). It settles near
+`treaty`, where terms = road rights (1) + hospitality (1) + (1 if there is any bundle). It settles near
 `per_term × terms / fade_per_turn`, and refreshes `KnownGoodwill` both ways (a treaty is between two
 governments that know it).
 
 ### The wire
 
 `TreatySection` is appended last on **both** envelopes, **viewer-scoped**: `treaties` — the treaties
-the viewer's people is party to (`TreatyState`: the other people, `terms` (`roadRights`, `openBorders`,
+the viewer's people is party to (`TreatyState`: the other people, `terms` (`roadRights`, `hospitality`,
 `bundles` as two goods lists each) and `formedTurn`) — and `standingLinks` — every pair of a viewer
 band and another people's band the viewer holds a live tie with that a kept road joins end to end
 (`routes::standing_link`; `StandingLinkState { viewerBand, otherBand, otherFaction }`). `DealingState`
 gains `treaty` (the proposal's full terms; empty on other kinds) and `carrier` (`"road"` / `"envoy"`),
 `PopulationCohortState` gains `envoyTerms` (an envoy party's errand), and `FactionPolicyState` gains
-`borderOverrides`. `SAVE_FORMAT_VERSION` 47 carries `Treaties`, the overrides, `Dealing::treaty`,
+`hospitalityOverrides`. `SAVE_FORMAT_VERSION` 47 carries `Treaties`, the overrides, `Dealing::treaty`,
 `ShipmentTerms::Envoy` and `Expedition::exchange_return`.
 
 ## Tests
@@ -630,9 +630,9 @@ gains `treaty` (the proposal's full terms; empty on other kinds) and `carrier` (
 | `tests/stages.rs` (stage 1) | a `give` scout turns toward the first stranger and posts a pending offer, spent; an accepted gift credits receiver → giver and the scout resumes its recorded destination; an `offer` scout comes home with the named return as `ExchangeIn`; a refusal and a lapse bring the pack home; a band the home band holds a tie with is no stranger; `keep` never hands over; a lost stranger leaves the order unspent |
 | `tests/stages.rs` (link goodwill) | one credit per people pair per turn however many band pairs, `KnownGoodwill` refreshed both ways with no party; no road, no credit; an unkept road holds no link |
 | `bin/server.rs` `tests::{an_accepted_proposal…, a_countered_proposal…, a_proposal_the_sender_cannot_honour…, a_proposal_with_no_standing_link…, a_scouts_pack…}` | the launch half: an accepted proposal sends the party with the give as cargo and `Agreed` terms; a counter launches on its terms; a sender that cannot honour its leg fails the dealing; the pack is drawn at launch and fails closed |
-| `tests/treaties.rs` | a treaty proposed over a kept road is posted at once, told to both, accepted into force for both **from that turn**, and on the **encoded** frame (the treaty, the standing link, the proposal's terms and carrier) for its two peoples and no third; a counter carries full terms back and accepting it puts those in force; an accepted proposal amends a standing treaty with no breach; the fail-closed gates (no link, no term, an empty bundle, an unknown good, your own people); a vanished road withdraws a road-carried proposal; `end_treaty` costs the breaker the **other** people's goodwill only; a people ceasing dissolves its treaties without a breach; treaty goodwill follows `s(1 - (1 - fade)^n)/fade`; an envoy posts on arrival, the receiver's acceptance is in force at once and the proposer hears only at the fold-back; an envoy's counter is posted to its people at the fold-back and answered with no road; an unanswered envoy lapses; bundles settle whole and the remainder follows the shipment's terms (and is pending), an exactly covered cargo leaves nothing pending, a receiver short of the return fails the covered part with no goodwill, a same-people shipment never reads a treaty; the viewer's border overrides and an envoy's errand are on the encoded frame; a treaty round-trips a checkpoint |
-| `routes::foreign_road_tests`, `work_party::tests::a_foreign_road_shortens_the_walk…`, `resources::border_admission_tests` | the foreign-road rule tile by tile, a path's weakest tile for its own walker, a real caller (`resolve_walk`), and `admits`'s precedence table |
-| `bin/server.rs` `tests::{an_envoy_launches…, a_border_override_closing…, end_treaty_is…, a_treaty_proposed…}` | the handlers: the envoy's launch and refusals, an override closing to a partner breaks the treaty, `end_treaty`, `propose_treaty` and a treaty counter's reply path |
+| `tests/treaties.rs` | a treaty proposed over a kept road is posted at once, told to both, accepted into force for both **from that turn**, and on the **encoded** frame (the treaty, the standing link, the proposal's terms and carrier) for its two peoples and no third; a counter carries full terms back and accepting it puts those in force; an accepted proposal amends a standing treaty with no breach; the fail-closed gates (no link, no term, an empty bundle, an unknown good, your own people); a vanished road withdraws a road-carried proposal; `end_treaty` costs the breaker the **other** people's goodwill only; a people ceasing dissolves its treaties without a breach; treaty goodwill follows `s(1 - (1 - fade)^n)/fade`; an envoy posts on arrival, the receiver's acceptance is in force at once and the proposer hears only at the fold-back; an envoy's counter is posted to its people at the fold-back and answered with no road; an unanswered envoy lapses; bundles settle whole and the remainder follows the shipment's terms (and is pending), an exactly covered cargo leaves nothing pending, a receiver short of the return fails the covered part with no goodwill, a same-people shipment never reads a treaty; the viewer's hospitality overrides and an envoy's errand are on the encoded frame; a treaty round-trips a checkpoint |
+| `routes::foreign_road_tests`, `work_party::tests::a_foreign_road_shortens_the_walk…`, `resources::hospitality_admission_tests` | the foreign-road rule tile by tile, a path's weakest tile for its own walker, a real caller (`resolve_walk`), and `admits`'s precedence table |
+| `bin/server.rs` `tests::{an_envoy_launches…, a_hospitality_override_closing…, end_treaty_is…, a_treaty_proposed…}` | the handlers: the envoy's launch and refusals, an override closing to a partner breaks the treaty, `end_treaty`, `propose_treaty` and a treaty counter's reply path |
 | `sim_ai` `specialists::dealings::tests::a_treaty_proposal_is_accepted…` | the AI accepts a treaty at its goodwill threshold and refuses below it |
 | `tests/sim_state_coverage.rs` | `PendingDealings` and `TradeHistory` are classified `SIM_STATE`; the config handle and metadata are `CONFIG` |
 

@@ -205,8 +205,8 @@ fn faction_lines(view: &SeatView, seat: u32, row: &ScoreRow) -> Vec<String> {
         if treaty.terms.road_rights {
             terms.push("road rights");
         }
-        if treaty.terms.open_borders {
-            terms.push("open borders");
+        if treaty.terms.hospitality {
+            terms.push("hospitality");
         }
         lines.push(format!(
             "Treaty with {}{}.",

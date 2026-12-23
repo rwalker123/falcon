@@ -146,8 +146,8 @@ pub(crate) fn voice_medium_to_array(
 }
 
 /// The viewer's own FACTION POLICIES (docs/plan_band_fission.md §Defection) — one row, the viewer's
-/// faction. `open_borders`: whether another people's unhappy leavers, and defecting parties, may join
-/// this faction's bands. Every faction starts open; `set_open_borders <faction> <open|closed>` flips
+/// faction. `hospitality`: whether another people's unhappy leavers, and defecting parties, may join
+/// this faction's bands. Every faction starts open; `set_hospitality <faction> <open|closed>` flips
 /// it.
 pub(crate) fn faction_policies_to_array(
     states: Vector<'_, ForwardsUOffset<fb::FactionPolicyState<'_>>>,
@@ -156,14 +156,14 @@ pub(crate) fn faction_policies_to_array(
     for state in states {
         let mut dict = VarDictionary::new();
         let _ = dict.insert("faction", state.faction() as i64);
-        let _ = dict.insert("open_borders", state.openBorders());
+        let _ = dict.insert("hospitality", state.hospitality());
         // The standing answer to a gift from this people's own people (on = lands on arrival).
         let _ = dict.insert("accept_own_gifts", state.acceptOwnGifts());
         // Logistics (L1): whether the pass answers chiefs' open asks from leaderless bands.
         let _ = dict.insert("answer_for_me", state.answerForMe());
-        // The viewer's per-people overrides of `open_borders`: [{other_faction, open}].
+        // The viewer's per-people overrides of `hospitality`: [{other_faction, open}].
         let mut overrides = VarArray::new();
-        if let Some(list) = state.borderOverrides() {
+        if let Some(list) = state.hospitalityOverrides() {
             for row in list {
                 let mut entry = VarDictionary::new();
                 let _ = entry.insert("other_faction", row.otherFaction() as i64);
@@ -171,7 +171,7 @@ pub(crate) fn faction_policies_to_array(
                 overrides.push(&entry.to_variant());
             }
         }
-        let _ = dict.insert("border_overrides", &overrides);
+        let _ = dict.insert("hospitality_overrides", &overrides);
         array.push(&dict.to_variant());
     }
     array

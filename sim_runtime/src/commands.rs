@@ -214,9 +214,9 @@ pub enum CommandPayload {
         faction: u32,
         policy: SecurityPolicyKind,
     },
-    /// **Open Borders** (`docs/plan_band_fission.md` §Defection) — whether another people's leavers
+    /// **Hospitality** (`docs/plan_band_fission.md` §Defection) — whether another people's leavers
     /// may join `faction`'s bands. Open is every faction's default.
-    SetOpenBorders {
+    SetHospitality {
         faction: u32,
         open: bool,
         /// **With a people named, the setting is toward that one people only** — an override of the
@@ -249,7 +249,7 @@ pub enum CommandPayload {
         ask: Vec<TradeCargoItem>,
     },
     /// **Propose a treaty over a standing link** (`docs/plan_early_diplomacy.md` §3): road rights,
-    /// open borders and/or agreed-trade bundles, posted the turn it is made. Proto field 92.
+    /// hospitality and/or agreed-trade bundles, posted the turn it is made. Proto field 92.
     ProposeTreaty {
         faction_id: u32,
         band_id: Option<u64>,
@@ -824,8 +824,8 @@ pub enum CommandPayload {
     /// **Post part of a band at another band it holds a live tie with** — a stationed party
     /// (`docs/plan_contact_and_logistics.md` "Settled by #774"). Proto field 84.
     ///
-    /// Gated on a connection to the host; a host of another people also needs that people's Open
-    /// Borders, a host of the sender's own never asks it. The home band feeds the party, so the
+    /// Gated on a connection to the host; a host of another people also needs that people's
+    /// hospitality, a host of the sender's own never asks it. The home band feeds the party, so the
     /// launch draws no provisions.
     StationExpedition {
         faction_id: u32,
@@ -1700,14 +1700,14 @@ pub struct BundleRequest {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TreatyTermsRequest {
     pub road_rights: bool,
-    pub open_borders: bool,
+    pub hospitality: bool,
     pub bundles: Vec<BundleRequest>,
 }
 
 fn terms_to_proto(terms: &TreatyTermsRequest) -> pb::TreatyTermsMsg {
     pb::TreatyTermsMsg {
         road_rights: terms.road_rights,
-        open_borders: terms.open_borders,
+        hospitality: terms.hospitality,
         bundles: terms
             .bundles
             .iter()
@@ -1725,7 +1725,7 @@ fn terms_from_proto(terms: Option<pb::TreatyTermsMsg>) -> TreatyTermsRequest {
     };
     TreatyTermsRequest {
         road_rights: terms.road_rights,
-        open_borders: terms.open_borders,
+        hospitality: terms.hospitality,
         bundles: terms
             .bundles
             .into_iter()
@@ -2306,11 +2306,11 @@ impl CommandEnvelope {
                     },
                 )
             }
-            CommandPayload::SetOpenBorders {
+            CommandPayload::SetHospitality {
                 faction,
                 open,
                 other_faction,
-            } => pb::command_envelope::Command::SetOpenBorders(pb::SetOpenBordersCommand {
+            } => pb::command_envelope::Command::SetHospitality(pb::SetHospitalityCommand {
                 faction: *faction,
                 open: *open,
                 other_faction: *other_faction,
@@ -3501,7 +3501,7 @@ impl CommandEnvelope {
                     policy,
                 }
             }
-            pb::command_envelope::Command::SetOpenBorders(cmd) => CommandPayload::SetOpenBorders {
+            pb::command_envelope::Command::SetHospitality(cmd) => CommandPayload::SetHospitality {
                 faction: cmd.faction,
                 open: cmd.open,
                 other_faction: cmd.other_faction,
@@ -5597,12 +5597,12 @@ mod tests {
     }
 
     /// **The treaty verbs survive the envelope**: the terms (flags and bundles, each bundle's two
-    /// legs), the per-people border override, and a treaty counter's terms.
+    /// legs), the per-people hospitality override, and a treaty counter's terms.
     #[test]
     fn the_treaty_verbs_round_trip_through_the_envelope() {
         let terms = TreatyTermsRequest {
             road_rights: true,
-            open_borders: false,
+            hospitality: false,
             bundles: vec![BundleRequest {
                 give: vec![TradeCargoItem {
                     id: FOOD_CARGO_KEY.to_string(),
@@ -5634,12 +5634,12 @@ mod tests {
                 faction: 0,
                 other_faction: 2,
             },
-            CommandPayload::SetOpenBorders {
+            CommandPayload::SetHospitality {
                 faction: 0,
                 open: false,
                 other_faction: Some(2),
             },
-            CommandPayload::SetOpenBorders {
+            CommandPayload::SetHospitality {
                 faction: 0,
                 open: true,
                 other_faction: None,

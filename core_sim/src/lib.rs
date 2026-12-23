@@ -611,7 +611,7 @@ pub use resources::{
     apply_port_base, apply_port_base_override, carry_runtime_owned_fields, carry_world_identity,
     load_simulation_config_for_new_world, port_base_override, BandIdAllocator, BandNameAllocator,
     CapabilityFlags, CommandEventEntry, CommandEventKind, CommandEventLog, CorruptionLedgers,
-    CorruptionTelemetry, DiplomacyLeverage, DiscoveryProgressLedger, FactionBorderPolicies,
+    CorruptionTelemetry, DiplomacyLeverage, DiscoveryProgressLedger, FactionHospitality,
     FactionInventory, FoodSiteEntry, FoodSiteRegistry, FoodSiteWaterBiasReport, HydrologyOverrides,
     MapTopology, MoistureRaster, PendingCrisisSeeds, PendingCrisisSpawns, SentimentAxisBias,
     SimulationConfig, SimulationConfigMetadata, SimulationTick, StartLocation, TileRegistry,
@@ -1062,7 +1062,7 @@ pub fn build_headless_app() -> App {
         faction_registry.factions(),
         espionage::SecurityPolicy::Standard,
     );
-    let border_policies = resources::FactionBorderPolicies::new(faction_registry.factions());
+    let hospitality = resources::FactionHospitality::new(faction_registry.factions());
 
     // Read before `config` is moved into the world: the log's turn window is a config lever, and
     // `CommandEventLog::default()` only knows the builtin default.
@@ -1270,7 +1270,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(espionage::EspionageMissionState::default())
         .insert_resource(counter_intel_budgets)
         .insert_resource(security_policies)
-        .insert_resource(border_policies)
+        .insert_resource(hospitality)
         .insert_resource(influencer_config_handle)
         .insert_resource(influencer_roster)
         .insert_resource(InfluencerImpacts::default())

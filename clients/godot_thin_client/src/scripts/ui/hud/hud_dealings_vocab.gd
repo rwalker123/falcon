@@ -46,11 +46,11 @@ const GOODS_MATERIALS := "materials"
 const COMMAND_ANSWER_DEALING := "answer_dealing"
 const COMMAND_PROPOSE_TRADE := "propose_trade"
 const COMMAND_ACCEPT_OWN_GIFTS := "set_accept_own_gifts"
-## The treaty verbs the Peoples tab and the treaty sheet emit, and the border verb's per-people form.
+## The treaty verbs the Peoples tab and the treaty sheet emit, and the hospitality verb's per-people form.
 const COMMAND_PROPOSE_TREATY := "propose_treaty"
 const COMMAND_SEND_ENVOY := "send_envoy"
 const COMMAND_END_TREATY := "end_treaty"
-const COMMAND_SET_BORDERS := "set_open_borders"
+const COMMAND_SET_HOSPITALITY := "set_hospitality"
 
 ## `answer_dealing`'s three answers.
 const ANSWER_ACCEPT := "accept"
@@ -125,7 +125,7 @@ const HAY_WORD := "hay"
 
 ## A treaty's three terms in words. Agreed trade reads `Agreed trade: 5.0 flint for 10.0 food`.
 const TERM_ROAD_RIGHTS := "Road rights"
-const TERM_OPEN_BORDERS := "Open borders"
+const TERM_HOSPITALITY := "Hospitality"
 const TERM_BUNDLE_FORMAT := "Agreed trade: %s for %s"
 const TERMS_NONE := "no terms"
 
@@ -171,7 +171,7 @@ const SHEET_LEG_EMPTY := "Nothing yet."
 const SHEET_PACK_FULL_REASON := "The party cannot carry more than that."
 const SHEET_COUNTER_NEEDS_TERMS := "Name something on at least one side."
 const SHEET_TREATY_ROAD := "Road rights"
-const SHEET_TREATY_BORDERS := "Open borders"
+const SHEET_TREATY_HOSPITALITY := "Hospitality"
 const SHEET_TREATY_BUNDLE_FORMAT := "Keep: %s"
 const SHEET_TREATY_COUNTER_HINT := "Tick the terms you will agree to."
 const SHEET_TREATY_NEEDS_TERMS := "Keep at least one term, or refuse."
@@ -387,14 +387,14 @@ static func leg_text(leg: Dictionary) -> String:
 		return NOTHING
 	return GOODS_SEPARATOR.join(parts)
 
-## A treaty's terms in words (`Road rights · Open borders · Agreed trade: 5.0 flint for 10.0 food`). A
+## A treaty's terms in words (`Road rights · Hospitality · Agreed trade: 5.0 flint for 10.0 food`). A
 ## bundle composed on a sheet carries its own words (`give_text` / `ask_text`); a published one its goods.
 static func terms_text(terms: Dictionary) -> String:
 	var parts := PackedStringArray()
 	if bool(terms.get("road_rights", false)):
 		parts.append(TERM_ROAD_RIGHTS)
-	if bool(terms.get("open_borders", false)):
-		parts.append(TERM_OPEN_BORDERS)
+	if bool(terms.get("hospitality", false)):
+		parts.append(TERM_HOSPITALITY)
 	for bundle_variant in Array(terms.get("bundles", [])):
 		if bundle_variant is Dictionary:
 			var bundle: Dictionary = bundle_variant
@@ -516,7 +516,7 @@ const PEOPLE_ACTION_META := &"peoples_diplomacy_action"
 const PEOPLE_GOODWILL_META := &"peoples_goodwill_cell"
 const PEOPLE_ACTION_PROPOSE := "propose"
 const PEOPLE_ACTION_END := "end_treaty"
-const PEOPLE_ACTION_BORDERS := "borders"
+const PEOPLE_ACTION_HOSPITALITY := "hospitality"
 ## The gap between one people's block and the next.
 const PEOPLE_ROW_GAP := 6
 
@@ -546,21 +546,21 @@ const REASON_EPSILON := 0.05
 const TREATY_NONE := "No treaty"
 const TREATY_SINCE_FORMAT := "In force since turn %d"
 const TREATY_PROPOSE_LABEL := "Propose a treaty"
-const TREATY_PROPOSE_TOOLTIP := "Name the terms: road rights, open borders, agreed trade."
+const TREATY_PROPOSE_TOOLTIP := "Name the terms: road rights, hospitality, agreed trade."
 const TREATY_END_LABEL := "End treaty"
 const TREATY_END_TOOLTIP := "End it at once. It is a breach, and costs their goodwill."
 const TREATY_END_CONFIRM_FORMAT := "End the treaty with %s? It is a breach, and costs their goodwill."
 const TREATY_END_CONFIRM_OK := "End treaty"
 const TREATY_END_MESSAGE_FORMAT := "Ended the treaty with %s."
-const BORDERS_OPEN_LABEL := "Borders open"
-const BORDERS_CLOSED_LABEL := "Borders closed"
-const BORDERS_DEFAULT_TOOLTIP := "Following your general setting. Press to set it for this people alone."
-const BORDERS_OVERRIDE_TOOLTIP := "Set for this people alone. Press to flip it."
-const BORDERS_TREATY_TOOLTIP := "Your treaty holds them open."
-const BORDERS_BREACH_CONFIRM_FORMAT := "Closing your borders to %s ends your treaty with them. It is a breach, and costs their goodwill."
-const BORDERS_BREACH_CONFIRM_OK := "Close borders"
-const BORDERS_MESSAGE_OPEN_FORMAT := "Borders open to %s."
-const BORDERS_MESSAGE_CLOSED_FORMAT := "Borders closed to %s."
+const HOSPITALITY_OPEN_LABEL := "Welcome"
+const HOSPITALITY_CLOSED_LABEL := "Turned away"
+const HOSPITALITY_DEFAULT_TOOLTIP := "Following your general setting. Press to set it for this people alone."
+const HOSPITALITY_OVERRIDE_TOOLTIP := "Set for this people alone. Press to flip it."
+const HOSPITALITY_TREATY_TOOLTIP := "Your treaty keeps them welcome."
+const HOSPITALITY_BREACH_CONFIRM_FORMAT := "Turning %s away ends your treaty with them. It is a breach, and costs their goodwill."
+const HOSPITALITY_BREACH_CONFIRM_OK := "Turn them away"
+const HOSPITALITY_MESSAGE_OPEN_FORMAT := "%s welcome."
+const HOSPITALITY_MESSAGE_CLOSED_FORMAT := "%s turned away."
 
 # ---- THE TREATY SHEET ---------------------------------------------------------------------------------------
 const COMPOSE_MISSION_TREATY := "treaty"

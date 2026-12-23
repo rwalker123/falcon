@@ -77,7 +77,7 @@ use crate::{
     mobility::MobilityScore,
     resources::{
         BandIdAllocator, BandNameAllocator, CapabilityFlags, CommandEventLog, CorruptionLedgers,
-        CorruptionTelemetry, DiscoveryProgressLedger, FactionBorderPolicies, FactionInventory,
+        CorruptionTelemetry, DiscoveryProgressLedger, FactionHospitality, FactionInventory,
         PendingCrisisSeeds, PendingCrisisSpawns, SentimentAxisBias, SimulationTick, TradeTelemetry,
     },
     routes::RoadRegistry,
@@ -234,9 +234,9 @@ pub struct SimState {
     pub espionage_roster: EspionageRoster,
     pub faction_inventory: FactionInventory,
     pub security_policies: FactionSecurityPolicies,
-    /// Each people's Open Borders setting. Mutated only by `set_open_borders`, which is still state
+    /// Each people's Hospitality setting. Mutated only by `set_hospitality`, which is still state
     /// a rollback has to put back — the same reason `security_policies` rides here.
-    pub border_policies: FactionBorderPolicies,
+    pub hospitality: FactionHospitality,
     /// **Every pending dealing, and the counter its next id comes from** (`crate::dealings`). State:
     /// the goods of a dealing in flight have already left the sender, so a restore that dropped the
     /// book would strand a party in a camp with nobody waiting on it, and one that dropped the
@@ -524,7 +524,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         espionage_roster: world.resource::<EspionageRoster>().clone(),
         faction_inventory: world.resource::<FactionInventory>().clone(),
         security_policies: world.resource::<FactionSecurityPolicies>().clone(),
-        border_policies: world.resource::<FactionBorderPolicies>().clone(),
+        hospitality: world.resource::<FactionHospitality>().clone(),
         pending_dealings: world
             .get_resource::<crate::dealings::PendingDealings>()
             .cloned()
@@ -800,7 +800,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.espionage_roster.clone());
     world.insert_resource(state.faction_inventory.clone());
     world.insert_resource(state.security_policies.clone());
-    world.insert_resource(state.border_policies.clone());
+    world.insert_resource(state.hospitality.clone());
     world.insert_resource(state.pending_dealings.clone());
     world.insert_resource(state.battles.clone());
     world.insert_resource(state.order_of_battle.clone());

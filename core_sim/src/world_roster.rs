@@ -7,7 +7,7 @@ use crate::espionage::{
     CounterIntelBudgets, EspionageCatalog, FactionSecurityPolicies, SecurityPolicy,
 };
 use crate::orders::{FactionRegistry, TurnQueue};
-use crate::resources::{FactionBorderPolicies, SimulationConfig};
+use crate::resources::{FactionHospitality, SimulationConfig};
 use crate::start_profile::{
     ActiveStartProfile, CampaignLabel, StartArchetypeAssignment, StartProfile, StartProfileLookup,
     StartProfileOverrides,
@@ -58,7 +58,7 @@ pub fn apply_start_profile(app: &mut bevy::prelude::App, profile: &StartProfile)
 ///
 /// ⛔ **EVERY resource `build_headless_app` seeds from the roster is re-seeded here.** The list is
 /// `FactionRegistry`, `TurnQueue`, `EspionageRoster`, `CounterIntelBudgets`,
-/// `FactionSecurityPolicies` and `FactionBorderPolicies` — the six constructions taken from
+/// `FactionSecurityPolicies` and `FactionHospitality` — the six constructions taken from
 /// `faction_registry.factions()` in `lib.rs`, and re-seeding only some of them is the same defect one resource further along. They
 /// are built through the boot path's own constructors so a fresh faction's starting state has one
 /// definition rather than two.
@@ -90,5 +90,5 @@ pub fn seed_faction_roster(app: &mut bevy::prelude::App, archetype_counts: &[u32
         SecurityPolicy::Standard,
     ));
     app.world
-        .insert_resource(FactionBorderPolicies::new(&factions));
+        .insert_resource(FactionHospitality::new(&factions));
 }

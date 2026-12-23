@@ -221,7 +221,7 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn Error>> {
                 continue;
             }
             // ⛔ **THE DIPLOMACY VERBS THAT NAME A PEOPLE, NOT A BAND** (`answer_dealing`,
-            // `end_treaty`, `set_open_borders`, `set_accept_own_gifts`) — keyed on the PARSED variant,
+            // `end_treaty`, `set_hospitality`, `set_accept_own_gifts`) — keyed on the PARSED variant,
             // like `PlaceAddressed`, so a band-addressed command cannot be opted out by being
             // relabelled. What there is to check is the id they DO carry (a dealing id, a people),
             // against what the drive composed, which `faction_addressed_failures` states.
@@ -474,7 +474,7 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         CommandPayload::UnitOrder { .. } => return BandHandle::FactionAddressed,
         CommandPayload::AnswerDealing { .. }
         | CommandPayload::EndTreaty { .. }
-        | CommandPayload::SetOpenBorders { .. }
+        | CommandPayload::SetHospitality { .. }
         | CommandPayload::SetAcceptOwnGifts { .. } => return BandHandle::FactionAddressed,
         // ⛔ **AND `abandon_working` NAMES A PLACE TOO**: a faction, a tile and a MATERIAL and no
         // band - a working's keeper is whoever already cuts it, so the verb drops that band's hold
@@ -554,7 +554,7 @@ fn faction_addressed_failures(
                 Some(_) => {}
             }
         }
-        CommandPayload::SetOpenBorders {
+        CommandPayload::SetHospitality {
             open,
             other_faction,
             ..
@@ -589,7 +589,7 @@ fn faction_addressed_failures(
     failures
 }
 
-/// A treaty's terms against the drive's own: road rights, open borders and the bundle COUNT. Each
+/// A treaty's terms against the drive's own: road rights, hospitality and the bundle COUNT. Each
 /// expectation is optional only where the drive named no terms at all.
 fn terms_failures(
     label: &str,
@@ -600,7 +600,7 @@ fn terms_failures(
     let mut failures = Vec::new();
     for (key, got) in [
         ("expected_road_rights", terms.road_rights),
-        ("expected_open_borders", terms.open_borders),
+        ("expected_hospitality", terms.hospitality),
     ] {
         match extra_bool(map, key) {
             None => failures.push(format!(

@@ -41,7 +41,7 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    ArmyLearningState, AttackWalkState, BattleState, BorderOverrideState, MusterPointState,
+    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, MusterPointState,
     MusterWalkState, OccupationState, SightedArmyState, StandingLinkState, StationWalkState,
     TradeRecordState, TreatyState, UnitState,
 };

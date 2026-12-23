@@ -37,12 +37,12 @@ pub(crate) fn goods_to_dict(goods: Option<fb::DealingGoodsState<'_>>) -> VarDict
     dict
 }
 
-/// `{road_rights, open_borders, bundles: [{sent, returned}]}`. Always a full dict (an absent table
+/// `{road_rights, hospitality, bundles: [{sent, returned}]}`. Always a full dict (an absent table
 /// is "no terms"), so an envoy cohort and a non-treaty dealing carry the same shape.
 pub(crate) fn treaty_terms_to_dict(terms: Option<fb::TreatyTermsState<'_>>) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let _ = dict.insert("road_rights", terms.is_some_and(|t| t.roadRights()));
-    let _ = dict.insert("open_borders", terms.is_some_and(|t| t.openBorders()));
+    let _ = dict.insert("hospitality", terms.is_some_and(|t| t.hospitality()));
     let mut bundles = VarArray::new();
     if let Some(list) = terms.and_then(|t| t.bundles()) {
         for bundle in list.iter() {

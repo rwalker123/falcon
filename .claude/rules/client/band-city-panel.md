@@ -29,11 +29,11 @@ paths:
 | `ui/hud/FlowColumns.gd` | The bottom dock's **column-major flow** `Container`: one zone's blocks, filled down to the strip height, then on into the next column; min width = columns × width + gaps. See "One page, one scroll" |
 | `ui/hud/DisclosureTriangle.gd` | The Work tab section head's fold control's MARK — a filled triangle (`▼` open, `▶` folded) DRAWN with `draw_colored_polygon`, its bounding box (`drawn_rect`) centred in its rect by geometry; laid full-rect over the ghost Button that is the hit area. See "THE SECTION HEAD'S TRIANGLE IS DRAWN" |
 | `ui/hud/WorkInspectorDialog.gd` | **The work board's inspector, rehosted OUT of the work zone** (`docs/plan_standing_upkeep.md` §4.9 item 12d) — see "THE WORK INSPECTOR IS A DIALOG" below. An **`AutoSizingPanel`** on its OWN `CanvasLayer` (`HudLayer.work_inspector_host()`, `WORK_INSPECTOR_LAYER_INDEX` = 105), holding the `PanelContainer` `BandPanelController._build_work_inspector` still builds — the head line, the conditional notes, the arrivals strip, and (since item 12d's SECOND pass) the POLICY / PRIORITY / KITS **sections** with their controls drawn, over a two-button actions row. **A `Control` on a layer and never a `Popup`**: `Popup` auto-hides on an outside click and on parent focus loss, which is precisely the dismissal this surface forbids (it RE-TARGETS when another board row is selected, so a stepper press elsewhere is ordinary use). **NON-MODAL — no catcher, no scrim**: every pixel it claims is a pixel of dead map, so it claims only the card. **Centred in the ROOM the dock leaves — one placement for all four dock edges**, no `room_bounds` (it is a surface you WRITE INTO, so it takes a layer above the docked ones rather than dodging them — `panel-framework.md`'s table). `_room()` is the viewport inside `VIEWPORT_MARGIN` cut back to the panel card's MAP-FACING side, read through `BandCityPanel.map_facing_edge`, the one table naming which side of a docked card faces the map. It was centred in the raw viewport for one slice, which held only while the card was ~104–156px tall; the sections took it to 340 and a viewport centre then ran straight through a bottom dock's panel. `mount(strip, reserved, card_rect, map_facing)` is the whole API: `reserved` is `BandPanelController._work_inspector_height`'s answer for the same model and becomes the card's `min_height`, which is how *reserved ≥ drawn* survived the move. Rebuilt per render, never patched (the rung track's rule — every figure on the strip moves per snapshot), and the re-mount IS the re-target |
-| `ui/hud/FactionRollup.gd` | **All-`static`, stateless** builder of the FACTION PAGE's FOUR zones (issue #450) — the all-band rollup the cycler pins first. `build_band_zone` (the summed one People bar and its idle card + the band page's own vitals rows — Food / **Fodder** / **Upkeep** / Morale / Growth; a sixth, Trade, went with arc #527's retired account, and the `Kit` row it sat beside went with `docs/plan_standing_upkeep.md` §4.9 item 12 — durabilities never aggregated, so that row was an alert and a drill-down, and the CRAFTING panel's kit ledger already states the items in full. The **`Upkeep`** row is the standing MATERIAL bill, folded PER BAND out of `DetailFormat.band_material_bill` and rendering only where some band on the roster owes a good — see `band-readouts.md` → "THE STANDING MATERIAL BILL". The `Fodder` row is the Food row beat for beat, sums the same way, and has the band row's DORMANT form on the same gate folded across the roster — see `band-readouts.md` → "THE FACTION PAGE'S `Fodder:` ROW". `build_band_zone` took the faction's `{track: progress}` row as a sixth parameter for that row's hover alone, and **takes no knowledge row at all now** — the dormant row's hover was retired (it reached the whole block, not the row), and the parameter went with its one reader. `_build_vitals_label` CLEARS the previous render's carets before building, which this page did not do until a dormant row inherited one), (the Work zone is not built here: `FactionWorkView` draws its lead blocks and `TribePage` in faction mode its band boxes), **`build_knowledge_zone`** (SETTLING, the craft tracks, DISCOVERIES — the fourth column the panel's ordered-list body exists to hold, retired) and `build_parties_zone` (every party and the band it left, its NAME jumping to that band — see "THE PARTIES ROW NAMES THE HOME BAND" for why `_summary_row` binds a separate `jump_owner`), plus the `_stat_row` leaf they are built from. Its two new inputs are threaded in as PARAMETERS like every other: the player faction's sedentarization entry and its discovered-site array, read off `FactionReadouts` (`faction_sedentarization` / `faction_discovered_sites`), which is where the PLAYER-FACTION FILTER over those two per-faction wire arrays already lives — a second walk looking for `PLAYER_FACTION_ID` is a second chance to disagree about whose faction is being reported. **It is a shared LAYER rather than a controller because the page is a READOUT** — no steppers, no compose sheet, no open row, nothing that survives a snapshot; its one control, the Open Borders toggle, reads its state off the snapshot and emits through a Callable the controller threads in — so it has no per-cluster state to own, which is the whole of what makes a controller one (`hud-modules.md`). The one thing it needs is threaded in as a PARAMETER: the `HudBandLaborState` instance, plus the caller's `herd_label_for_id` Callable (the treatment `HudFormat.panel_expedition_summary` already takes — a stateless layer must not reach for the roster/selection/herd-list state that resolver reads). **IT RE-DERIVES NOTHING**: every total is a SUM over answers the per-band surfaces already give (`DetailFormat.band_net_food` / `band_provisions` / `band_fodder_store` / `band_net_fodder` / `band_material_bill`, `HudBandLaborState.effective_idle` / `effective_worker_map` / `effective_role_workers` / `band_party_workers`, `FactionReadouts.faction_tracks`), so a band's own page and this one cannot disagree about a number — a rollup with its own food ledger would be a second source of truth for the identity `larder_delta == income − consumption` the food arc keeps closed. Dependency direction: it reads `HudWidgets` / `HudFormat` / `DetailFormat` / `SourceForecast` / `HudStyle` / the vocab leaves and `FactionReadouts`' track table, and none of them may read it back |
+| `ui/hud/FactionRollup.gd` | **All-`static`, stateless** builder of the FACTION PAGE's FOUR zones (issue #450) — the all-band rollup the cycler pins first. `build_band_zone` (the summed one People bar and its idle card + the band page's own vitals rows — Food / **Fodder** / **Upkeep** / Morale / Growth; a sixth, Trade, went with arc #527's retired account, and the `Kit` row it sat beside went with `docs/plan_standing_upkeep.md` §4.9 item 12 — durabilities never aggregated, so that row was an alert and a drill-down, and the CRAFTING panel's kit ledger already states the items in full. The **`Upkeep`** row is the standing MATERIAL bill, folded PER BAND out of `DetailFormat.band_material_bill` and rendering only where some band on the roster owes a good — see `band-readouts.md` → "THE STANDING MATERIAL BILL". The `Fodder` row is the Food row beat for beat, sums the same way, and has the band row's DORMANT form on the same gate folded across the roster — see `band-readouts.md` → "THE FACTION PAGE'S `Fodder:` ROW". `build_band_zone` took the faction's `{track: progress}` row as a sixth parameter for that row's hover alone, and **takes no knowledge row at all now** — the dormant row's hover was retired (it reached the whole block, not the row), and the parameter went with its one reader. `_build_vitals_label` CLEARS the previous render's carets before building, which this page did not do until a dormant row inherited one), (the Work zone is not built here: `FactionWorkView` draws its lead blocks and `TribePage` in faction mode its band boxes), **`build_knowledge_zone`** (SETTLING, the craft tracks, DISCOVERIES — the fourth column the panel's ordered-list body exists to hold, retired) and `build_parties_zone` (every party and the band it left, its NAME jumping to that band — see "THE PARTIES ROW NAMES THE HOME BAND" for why `_summary_row` binds a separate `jump_owner`), plus the `_stat_row` leaf they are built from. Its two new inputs are threaded in as PARAMETERS like every other: the player faction's sedentarization entry and its discovered-site array, read off `FactionReadouts` (`faction_sedentarization` / `faction_discovered_sites`), which is where the PLAYER-FACTION FILTER over those two per-faction wire arrays already lives — a second walk looking for `PLAYER_FACTION_ID` is a second chance to disagree about whose faction is being reported. **It is a shared LAYER rather than a controller because the page is a READOUT** — no steppers, no compose sheet, no open row, nothing that survives a snapshot; its one control, the Hospitality toggle, reads its state off the snapshot and emits through a Callable the controller threads in — so it has no per-cluster state to own, which is the whole of what makes a controller one (`hud-modules.md`). The one thing it needs is threaded in as a PARAMETER: the `HudBandLaborState` instance, plus the caller's `herd_label_for_id` Callable (the treatment `HudFormat.panel_expedition_summary` already takes — a stateless layer must not reach for the roster/selection/herd-list state that resolver reads). **IT RE-DERIVES NOTHING**: every total is a SUM over answers the per-band surfaces already give (`DetailFormat.band_net_food` / `band_provisions` / `band_fodder_store` / `band_net_fodder` / `band_material_bill`, `HudBandLaborState.effective_idle` / `effective_worker_map` / `effective_role_workers` / `band_party_workers`, `FactionReadouts.faction_tracks`), so a band's own page and this one cannot disagree about a number — a rollup with its own food ledger would be a second source of truth for the identity `larder_delta == income − consumption` the food arc keeps closed. Dependency direction: it reads `HudWidgets` / `HudFormat` / `DetailFormat` / `SourceForecast` / `HudStyle` / the vocab leaves and `FactionReadouts`' track table, and none of them may read it back |
 | `ui/hud/FactionWorkView.gd` · `hud_faction_work_vocab.gd` | **All-`static`** layout of the faction Work zone's lead blocks: the HANDS bar and key, the NEEDS YOU and BUILDING NOW sections (the shared fold head, whole-row click targets). It is handed the rows and re-derives nothing; the vocab leaf holds their words, sizes, the By band / By work tokens and the row-key and band-tag metas. See "THE PAGE IS READ-ONLY, DELIBERATELY — EXCEPT THE WORK ZONE" |
 | `ui/hud/ConnectionsRoster.gd` | **All-`static`** builder of the band page's **Peoples tab** and its wide-shell section under Parties (issue #549), the in-place `refill`, the tab badge, and the ONE subject-naming rule (`subject_label`) the trade shipment picker shares. See "The Peoples tab" |
 | `ui/hud/hud_connections_vocab.gd` | `HudConnectionsVocab` — the roster's head, its three tie states and their words, the parked line, the empty line, and the node names of the tab, its rows box and its sanctioned scroll (`LIST_NAME`). A leaf: reads nothing |
-| `ui/hud/PeoplesDiplomacy.gd` | **All-`static`** builder of the Peoples tab's **diplomacy block** (early diplomacy C2, issue #233): one block per other people the wire names (goodwill words, the treaty in force, `Propose a treaty` / `End treaty` / the border toggle), the border-state rule (`border_state`) and the change signature the in-place refill diffs on. It emits nothing: the three actions are Callables the controller hands in. See "The Peoples tab's diplomacy block" |
+| `ui/hud/PeoplesDiplomacy.gd` | **All-`static`** builder of the Peoples tab's **diplomacy block** (early diplomacy C2, issue #233): one block per other people the wire names (goodwill words, the treaty in force, `Propose a treaty` / `End treaty` / the hospitality toggle), the hospitality-state rule (`hospitality_state`) and the change signature the in-place refill diffs on. It emits nothing: the three actions are Callables the controller hands in. See "The Peoples tab's diplomacy block" |
 | `ui/hud/DealingsRoster.gd` | **All-`static`** builder of the Trade tab's FIRST SECTION, `Waiting on an answer` (early diplomacy, issue #233): the head, the standing gift setting, every trade row (offers, proposals, counters and REPLIES), the in-place `refill`, the Trade badge and the one ordering; and of the Peoples tab's block of TREATY PROPOSALS (`build_treaty_block`, `treaty_badge`). It emits nothing: the answers are Callables the controller hands in. See "The Trade tab" and "Waiting on an answer" |
 | `ui/hud/TradeHistoryRoster.gd` | **All-`static`** builder of the Trade tab's THIRD SECTION, `History` (early diplomacy, issue #233): one two-line row per `trade_history` record newest first, the outcome word and its ink, the same-people seat swap (`view_of`), the in-place `refill`. See "The history" |
 | `ui/hud/hud_dealings_vocab.gd` | `HudDealingsVocab`, a **leaf**: the wire's tokens (`offer` / `proposal` / `counter` / `reply` / `treaty_proposal`, `road` / `envoy`, `gift` / `offer`, `keep` / `give` / `offer`, the nine trade-record outcomes), every word of the waiting section, the history, the answer sheet, the trade sheet's modes, the scout sheet's pack, the faction toggle and the orb row, and the pure text builders over a decoded goods list or a treaty's terms (`goods_text`, `terms_text`, `turns_left_text`, the leg helpers). Nothing here decides what the sim owns |
@@ -1341,14 +1341,15 @@ a fold toggle, the next jump or leaving the page. Both sections' folds (`_factio
 (`_assert_faction_work_boxes`, `_assert_faction_work_opened`, `_assert_faction_work_at_scale` over a twelve-band fixture, `_assert_faction_hierarchy` over one city of four wards, one
 tribe of three bands and two lone bands).
 
-**ONE EXCEPTION: THE OPEN BORDERS TOGGLE** (issue #512, `docs/plan_band_fission.md` §Defection). It
+**ONE EXCEPTION: THE HOSPITALITY TOGGLE** (issue #512, `docs/plan_band_fission.md` §Defection). It
 is a FACTION-WIDE policy — whether another people's leavers and defecting parties may join this
 people's bands — so no band page can host it, and this page is the one surface scoped to the whole
 people. It is a `CheckBox` (`HudStyle.apply_checkbox`) in the band zone, after SETTLING and above DISCOVERIES, so it is the last to scroll out of view — the one thing on the page the player can
 DO. The builders stay `static`: `FactionRollup.build_band_zone` takes the player's `faction_policies`
 row (`FactionReadouts.faction_policy`) and a Callable, and `BandPanelController` owns the
-`open_borders_requested` signal, relayed through `HudLayer` to `Main.format_open_borders`
-(`set_open_borders <faction> open|closed`). **The state is the snapshot's every render** — no
+`hospitality_requested` signal, relayed through `HudLayer` to `Main.format_hospitality`
+(`set_hospitality <faction> open|closed`; the toggle reads `Hospitality`, outsiders welcome /
+outsiders turned away). **The state is the snapshot's every render** — no
 optimistic copy; `HudLayer.update_faction_policies` re-renders the page when it is up, because the
 recapture after the command may carry no `populations` change. An absent policy row renders no
 toggle rather than a guessed default.
@@ -1494,7 +1495,7 @@ its worst case (many discovered kinds, so the list is long), because each block 
 measures a zone with blocks missing.
 
 **Every block is asserted PRESENT inside the scroll.** `band_panel_faction_wide` requires DISCOVERIES,
-Settling, the Mobility row and the Open Borders toggle all present on the page, with the stack taller
+Settling, the Mobility row and the Hospitality toggle all present on the page, with the stack taller
 than the viewport (so a presence claim cannot pass on a box that needs no scroll). `_assert_zone_content_fits` cannot see a dropped block: it leaves a box that fits
 trivially.
 
@@ -5507,10 +5508,10 @@ none of them a new panel.
 - **The link.** Line 2 of every roster row carries `Station people` at its right end
   (`ConnectionsRoster._build_station_link`), so a row stays two lines and the remembered-sighting
   sentence ellipsises first. It is ALWAYS drawn, and the TIE does not gate it: it greys only for people
-  already posted or walking there (`Stationed`) and for no free workers. **Borders are the server's to
-  refuse and the client does not gate on them**: a tie carries no faction on its subject, and
-  `FactionPolicyState` publishes only the viewer's OWN `openBorders`, so a closed host surfaces as the
-  server's refusal in the feed. One post per host per band is the client's offer
+  already posted or walking there (`Stationed`) and for no free workers. **Hospitality is the server's to
+  refuse and the client does not gate on it**: a tie carries no faction on its subject, and
+  `FactionPolicyState` publishes only the viewer's OWN `hospitality`, so a host that turns them away
+  surfaces as the server's refusal in the feed. One post per host per band is the client's offer
   (`HudBandLaborState.station_party_for_host`, outbound or stationed); no server rule backs it.
 - **The `Trade` link beside it** (`ConnectionsRoster._build_trade_link`), on the same rows, wearing the
   Trade band verb's own mark (`HudSprites.for_mark` of the `BAND_VERBS` entry, the verb's glyph where the art
@@ -6077,7 +6078,7 @@ block of the same head on the Peoples tab (below). Both are built by `DealingsRo
   fair, supple: good)`. A proposal or counter is stated from the SHIPPER's point of view on the wire,
   so the row reads it from the viewing band's seat (`You send X · you get Y` when the band is the
   shipper, `They send X · they want Y from you` / `… · you send back Y` when it is the consignee). A
-  treaty proposal reads its terms in words (`Road rights · Open borders · Agreed trade: 5.0 flint for
+  treaty proposal reads its terms in words (`Road rights · Hospitality · Agreed trade: 5.0 flint for
   10.0 food`) and says an envoy brought it on its hover.
 - **A GIFT** (an offer-kind dealing whose `terms` is `gift`, `DealingsRoster.is_gift`) reads `They send
   <cargo> as a gift` (`You gave <cargo>` on the band's own, waiting one) and is accepted BARE, through the
@@ -6142,7 +6143,7 @@ sheet opened closes it (`refresh_dealings`).
   holds is the picker, the other leg is **named, not drawn** (`_mount_leg_editor`: `−` / amount / `+` /
   `✕` per good and `Add a good`, with no ceiling because the other people's holdings are theirs). `give` on
   the wire is the shipper's leg whoever speaks, so `_answering_as_shipper` decides which leg is which.
-- **Counter on a treaty proposal** is one tick per proposed term (road rights, open borders, each
+- **Counter on a treaty proposal** is one tick per proposed term (road rights, hospitality, each
   bundle), plus the **agreed-trade editor** the treaty sheet uses (`_mount_bundle_editor`) for bundles of
   its own: kept published bundles first, then the added ones, in one `answer_dealing ... counter ...`.
   An added bundle that carries nothing greys the send.
@@ -6171,7 +6172,7 @@ sheet opened closes it (`refresh_dealings`).
 One signal for the diplomacy verbs: `BandPanelController.diplomacy_command_requested` → `HudLayer`
 → `Main._on_hud_diplomacy_command` → `Main.format_diplomacy_command`, dispatching on
 `payload["command"]` (`answer_dealing`, `propose_trade`, `set_accept_own_gifts`, `propose_treaty`,
-`send_envoy`, `end_treaty`, `set_open_borders` toward one people). No optimistic write: the item leaves the
+`send_envoy`, `end_treaty`, `set_hospitality` toward one people). No optimistic write: the item leaves the
 next `dealings` section. `command_guard` drives every one of them through the real parser
 (`harness-band-panel.md`).
 
@@ -6196,14 +6197,14 @@ return that really crossed. `TradeLedger` keeps an exchange's half as its own gr
 nothing: the return is a different good going the other way, not an undo) and stamps its cause, and a
 Trade tab row wears a faint `(traded away)` / `(traded for)` from `HudTradeVocab.CAUSE_LABELS`.
 
-## The Peoples tab's diplomacy block, the treaty sheet and the border toggle (C2, issue #233)
+## The Peoples tab's diplomacy block, the treaty sheet and the hospitality toggle (C2, issue #233)
 
-**Goodwill, treaties and borders ride the Peoples tab** (`ConnectionsRoster` hosts `PeoplesDiplomacy`'s
+**Goodwill, treaties and hospitality ride the Peoples tab** (`ConnectionsRoster` hosts `PeoplesDiplomacy`'s
 block ABOVE the ties list, in the same scroll: it is bounded by the number of peoples, so it needs no tab of
 its own, and the ties list under its `Bands we know` label stays the unbounded one).
 
 - **Who is listed** is `HudBandLaborState.known_peoples`: every faction named by a goodwill row (either
-  direction), a treaty, a standing link or a dealing, plus the policy's border overrides and the foreign
+  direction), a treaty, a standing link or a dealing, plus the policy's hospitality overrides and the foreign
   bands in sight; ascending by faction id. A people the wire never mentioned is not a row.
 - **Line 1** is the people's published name then `They: friendly · We: wary`: what THEY think of us (the
   last report) and what WE think of them (live). Each is a word cut from the PUBLISHED cuts
@@ -6212,18 +6213,19 @@ its own, and the ties list under its `Bands we know` label stays the unbounded o
   sentence it explains. The hover gives the sentence (`as of turn N` for theirs) and the non-zero
   components in words, signed, strongest first (`+0.8 gifts`, `-0.4 a broken treaty`, `+0.2 a road
   between us`); numbers never stand on the row.
-- **Line 2** is the treaty in force in words (`Road rights · Open borders · Agreed trade: 2.0 flint for
+- **Line 2** is the treaty in force in words (`Road rights · Hospitality · Agreed trade: 2.0 flint for
   5.0 food`) with `In force since turn N` on its hover, or `No treaty`. Then the strip.
 - **The strip**: `Propose a treaty` · `End treaty` (only where a treaty stands; it confirms, and the prompt
-  says it is a breach that costs their goodwill) · the border toggle. **The border state is the sim's,
-  never guessed**: an open-borders term of a treaty in force wins, else the people's override row, else
-  the general `open_borders` (`PeoplesDiplomacy.border_state`; the hover says which of the three is
-  speaking). **Closing to a people whose treaty holds open borders ends that treaty**, so it confirms with
-  the same breach warning; every other flip fires on the press. Sent `set_open_borders <f> open|closed
-  <other>`.
+  says it is a breach that costs their goodwill) · the hospitality toggle (`Welcome` / `Turned away`).
+  **The hospitality state is the sim's, never guessed**: a hospitality term of a treaty in force wins,
+  else the people's override row, else the general `hospitality` (`PeoplesDiplomacy.hospitality_state`;
+  the hover says which of the three is speaking). **Turning away a people whose treaty holds
+  hospitality ends that treaty**, so it confirms with the same breach warning (`Turning %s away ends
+  your treaty with them…`, button `Turn them away`); every other flip fires on the press. Sent
+  `set_hospitality <f> open|closed <other>`.
 - **The treaty sheet** (`HudDealingsVocab.COMPOSE_MISSION_TREATY`, off the action bar, the answer
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /
-  open borders, add **agreed-trade bundles** (`_mount_bundle_editor`: what a shipment carries, what the
+  hospitality, add **agreed-trade bundles** (`_mount_bundle_editor`: what a shipment carries, what the
   receiver pays back, both named and neither drawn, since a treaty binds both peoples and moves no goods
   until a shipment is made), then send it where it can go. **A bundle must carry something** (the sim
   refuses an empty carried-side, which any cargo would cover); one that does not greys the send with the
@@ -6236,7 +6238,7 @@ its own, and the ties list under its `Bands we know` label stays the unbounded o
   0 is a real people; a parked tie is refused by the sim and left out; a people met only through such a
   tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is the band whose page the sheet was opened
   from.
-- **An envoy's row** in the Parties zone is `Brackwater · Road rights · Open borders` (its destination and
+- **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).
 - **The tab bar holds five tabs.** The Dealings tab once made six and the bar overran the strip (the card widened
@@ -6248,7 +6250,7 @@ its own, and the ties list under its `Bands we know` label stays the unbounded o
 
 `ui_preview`'s `treaties` chapter (`harness-ui-preview.md`): `treaties_peoples` (the regard words and
 treaty rows), `treaties_peoples_hover` (a real engine tooltip over a `They:` word), `treaties_end_confirm`,
-`treaties_borders_breach_confirm`, `treaties_sheet_road` / `_road_filled`, `treaties_sheet_envoy` /
+`treaties_hospitality_breach_confirm`, `treaties_sheet_road` / `_road_filled`, `treaties_sheet_envoy` /
 `_envoy_filled`, `treaties_sheet_no_target`, `treaties_counter` / `_counter_bundle` and
 `treaties_envoy_party`.
 

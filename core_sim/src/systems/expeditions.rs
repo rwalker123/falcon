@@ -27,7 +27,7 @@ const LEDGER_CONTACT_LAG_TURNS: u64 = 1;
 /// the `reason=` of the `ExpeditionRecalled` line beside `host=<id>`. A recall by the player is the
 /// third, written by `handle_recall_expedition` (`POST_RECALLED`).
 const HOST_GONE_MID_POST: &str = "host_gone";
-const BORDERS_CLOSED_MID_POST: &str = "borders_closed";
+const HOSPITALITY_CLOSED_MID_POST: &str = "hospitality_closed";
 /// The party reached the tile it was told the host was at and saw nothing there — see
 /// [`steer_toward_target`].
 const HOST_NOT_FOUND_MID_POST: &str = "host_not_found";
@@ -190,11 +190,11 @@ pub struct ExpeditionConfigs<'w> {
     /// **What practice credited last turn** - the lessons credited through `discovery` above are
     /// recorded here too (`crate::knowledge_practice`). Optional beside the ledger it shadows.
     pub practice: Option<ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
-    /// **Every people's Open Borders** — a stationed party's host of another people must keep its
-    /// borders open for the post to last. `None` reads as open (the seeded value), for the hand-rolled
+    /// **Every people's Hospitality** — a stationed party's host of another people must keep its
+    /// hospitality open for the post to last. `None` reads as open (the seeded value), for the hand-rolled
     /// test worlds that never installed the resource. In the bundle for the 16-parameter reason.
-    pub borders: Option<Res<'w, crate::resources::FactionBorderPolicies>>,
-    /// **The treaties in force** — an open-borders term admits a host's partner whatever its
+    pub hospitality: Option<Res<'w, crate::resources::FactionHospitality>>,
+    /// **The treaties in force** — a hospitality term admits a host's partner whatever its
     /// setting says, and a standing agreed-trade bundle settles a shipment on arrival. `None` reads
     /// as no treaty, for the hand-rolled test worlds that never installed the resource.
     pub treaties: Option<Res<'w, crate::treaties::Treaties>>,
@@ -1150,7 +1150,7 @@ struct PartyDefection {
 /// morale**. Each turn the home band is below `migration.morale_threshold` **and** the party saw, on
 /// its own sweep this turn ([`PartySightings`]), a band of another people within
 /// `migration.base_reach` of its own tile that passes the trickle's pull test against the home
-/// band's morale and belongs to a people with Open Borders ([`FactionBorderPolicies`]), it accrues
+/// band's morale and belongs to a people with Hospitality ([`FactionHospitality`]), it accrues
 /// `migration_move_fraction(home morale)` of [`Expedition::defection_pull`]; any other turn resets
 /// it to zero. At `expedition_config.json` → `defection.party_pull_threshold` the **whole party**
 /// joins the best such band (highest morale; ties to the lowest `BandId`, the order it is walked in),
@@ -1171,7 +1171,7 @@ pub fn advance_party_defection(
     configs: PartyDefectionConfigs,
     tile_registry: Res<TileRegistry>,
     tick: Res<SimulationTick>,
-    borders: Res<FactionBorderPolicies>,
+    hospitality: Res<FactionHospitality>,
     treaties: Res<crate::treaties::Treaties>,
     mut sightings: ResMut<PartySightings>,
     mut event_log: ResMut<CommandEventLog>,
@@ -1259,7 +1259,7 @@ pub fn advance_party_defection(
                             wrap,
                         ) as f32
                             > mig_cfg.base_reach
-                        || !borders.admits(&treaties, candidate.faction, cohort.faction)
+                        || !hospitality.admits(&treaties, candidate.faction, cohort.faction)
                     {
                         continue;
                     }
@@ -1706,8 +1706,8 @@ pub fn advance_expeditions(
         }
 
         // **A stationed party's post ends on any one of four things** (the fourth is the recall
-        // verb): the home band no longer exists (nobody to feed the party or take its reports), the host band can no longer be resolved, or the host's people closed their borders
-        // (another people's host only — see `FactionBorderPolicies::admits`). The party turns
+        // verb): the home band no longer exists (nobody to feed the party or take its reports), the host band can no longer be resolved, or the host's people closed their hospitality
+        // (another people's host only — see `FactionHospitality::admits`). The party turns
         // for home and folds back by the ordinary `Returning` path, carrying whatever news is still
         // in transit. A home band that cannot cover its party's rations does NOT end the post: the
         // shortfall is the band's, borne through its ordinary meal.
@@ -1730,8 +1730,8 @@ pub fn advance_expeditions(
                         format!("Party lost {} — returning home", mission.host_display()),
                     )),
                     Some(host_faction)
-                        if !configs.borders.as_deref().is_none_or(|borders| {
-                            borders.admits(
+                        if !configs.hospitality.as_deref().is_none_or(|hospitality| {
+                            hospitality.admits(
                                 configs
                                     .treaties
                                     .as_deref()
@@ -1742,9 +1742,9 @@ pub fn advance_expeditions(
                         }) =>
                     {
                         Some((
-                            BORDERS_CLOSED_MID_POST,
+                            HOSPITALITY_CLOSED_MID_POST,
                             format!(
-                                "{} closed its borders — party returning home",
+                                "{} withdrew its hospitality — party returning home",
                                 mission.host_display()
                             ),
                         ))
@@ -2596,7 +2596,7 @@ pub fn advance_expeditions(
                                         mission.shipment_terms().unwrap_or(&default_terms),
                                         faction,
                                         receiver,
-                                        configs.borders.as_deref(),
+                                        configs.hospitality.as_deref(),
                                     ) =>
                                 {
                                     Some((sender_band, party, receiver))

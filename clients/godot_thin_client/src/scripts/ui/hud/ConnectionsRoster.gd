@@ -285,7 +285,7 @@ static func _stationed_hover(tie: Dictionary, party: Dictionary, turn: int) -> S
 ## cannot be pressed: people already posted or walking there (`Stationed`), or no free workers. **The tie
 ## does not gate it** — where a band is belongs to the whole people, so a parked tie to them, or no row at
 ## all on this band, still offers the post. **Borders are the server's to refuse**: the client holds no
-## faction on a tie's subject, so a closed border surfaces in the feed rather than here.
+## faction on a tie's subject, so withdrawn hospitality surfaces in the feed rather than here.
 static func _build_station_link(party: Dictionary, band_id: int, host_id: int,
 		band_labor: HudBandLaborState, on_station: Callable) -> Button:
 	var text := HudConnectionsVocab.STATION_LINK

@@ -3801,7 +3801,7 @@ mod wellbeing_tests {
         world.insert_resource(CommandEventLog::default());
         // The cross-people half's gates and sinks — inert here, where every band is one people.
         world.insert_resource(crate::connections::ConnectionLedger::default());
-        world.insert_resource(crate::resources::FactionBorderPolicies::default());
+        world.insert_resource(crate::resources::FactionHospitality::default());
         world.insert_resource(crate::expedition_config::ExpeditionConfigHandle::default());
         world.insert_resource(crate::resources::DiscoveryProgressLedger::default());
         world.insert_resource(crate::resources::TradeTelemetry::default());

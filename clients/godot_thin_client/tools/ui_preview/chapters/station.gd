@@ -376,7 +376,7 @@ func _event_dock_states() -> void:
 	var sim_host := "band %d" % host_id
 	var launch_label := "%s party -> stationed with %s" % [HOME_NAME, sim_host]
 	var arrived_label := "Party stationed with %s" % sim_host
-	var borders_label := "%s closed its borders — party returning home" % sim_host
+	var turned_away_label := "%s turned the party away — returning home" % sim_host
 	var gone_label := "Party lost %s — returning home" % sim_host
 	var recalled_label := "%s recalled — returning home" % HOME_NAME
 	var home_gone_label := "Party's home band is gone — returning"
@@ -394,8 +394,8 @@ func _event_dock_states() -> void:
 			"seq": 701},
 		{"tick": TURN, "kind": "expedition_arrived", "faction": 0, "label": arrived_label,
 			"detail": "status=stationed host=%d expedition=7" % host_id, "seq": 702},
-		{"tick": TURN, "kind": "expedition_recalled", "faction": 0, "label": borders_label,
-			"detail": "status=returning reason=borders_closed host=%d expedition=7" % host_id,
+		{"tick": TURN, "kind": "expedition_recalled", "faction": 0, "label": turned_away_label,
+			"detail": "status=returning reason=hospitality_closed host=%d expedition=7" % host_id,
 			"seq": 703},
 		{"tick": TURN, "kind": "expedition_recalled", "faction": 0, "label": gone_label,
 			"detail": "status=returning reason=host_gone host=%d expedition=7" % host_id, "seq": 705},
@@ -407,7 +407,7 @@ func _event_dock_states() -> void:
 	dock.set_expanded(true)
 	await h._settle()
 	await h._save("station_event_dock")
-	for label in [launch_label, arrived_label, borders_label, gone_label, home_gone_label, not_found_label, dest_not_found_label]:
+	for label in [launch_label, arrived_label, turned_away_label, gone_label, home_gone_label, not_found_label, dest_not_found_label]:
 		var swapped := String(label).replace(sim_host, STATIONED_NAME)
 		h._assert_hud("station dock: `%s` names the host by the roster's name" % swapped,
 			_label_count(dock, swapped) == 1)
@@ -416,7 +416,7 @@ func _event_dock_states() -> void:
 		h._assert_hud("station dock: no raw host id in the detail (\"%s\")" % phrase,
 			not phrase.contains(str(host_id)))
 	h._assert_hud("station dock: a post ended by the world is NOTABLE (visible at the default floor)",
-		_rung(dock, borders_label) == HudEventVocab.RUNG_NOTABLE
+		_rung(dock, turned_away_label) == HudEventVocab.RUNG_NOTABLE
 			and _rung(dock, gone_label) == HudEventVocab.RUNG_NOTABLE
 			and _rung(dock, home_gone_label)
 			and _rung(dock, not_found_label) == HudEventVocab.RUNG_NOTABLE

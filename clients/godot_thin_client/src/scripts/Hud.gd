@@ -153,11 +153,11 @@ signal band_order_requested(payload: Dictionary)
 ## A logistics verb (Logistics L1, #1075): `{verb, faction, ...}` from `SupplyController`; Main formats `supply_move`,
 ## `supply_fill`, `supply_not_now`, `supply_answer_for_me` and `band_goal` (`Main.format_supply_command`).
 signal supply_command_requested(payload: Dictionary)
-## Emitted when the player flips the faction page's OPEN BORDERS toggle (issue #512,
+## Emitted when the player flips the faction page's HOSPITALITY toggle (issue #512,
 ## `docs/plan_band_fission.md` §Defection). Payload keys: { faction, open }. Main formats
-## `set_open_borders <faction> open|closed`. A FACTION policy — whether another people's leavers and
+## `set_hospitality <faction> open|closed`. A FACTION policy — whether another people's leavers and
 ## defecting parties may join this people's bands. RELAYED from `BandPanelController`, its only emitter.
-signal open_borders_requested(payload: Dictionary)
+signal hospitality_requested(payload: Dictionary)
 signal warrior_settings_requested(payload: Dictionary)
 ## One group's order in the battle at the camp (`battle_order <faction> <band> army|militia <order> [pursue=]`).
 ## Payload keys: { faction, band_id, group, order, pursue? }. RELAYED from `BattleController`.
@@ -888,8 +888,8 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
     _drawercompose.tribe_command_requested.connect(
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
-    _bandpanel.open_borders_requested.connect(
-        func(payload: Dictionary) -> void: open_borders_requested.emit(payload))
+    _bandpanel.hospitality_requested.connect(
+        func(payload: Dictionary) -> void: hospitality_requested.emit(payload))
     # The militia card's count and war party, and the tribe page's guard line. Mediated HERE, in the
     # coordinator: the panel and the order-of-battle controller never hold each other.
     _bandpanel.militia_requested.connect(
@@ -1326,18 +1326,18 @@ func update_mobility(mobility_variant: Variant) -> void:
     if _bandpanel != null and _bandpanel.is_faction_page():
         _bandpanel.rerender()
 
-## **THE PLAYER FACTION'S POLICY ROW** (`faction_policies`, issue #512) — Open Borders. A thin
+## **THE PLAYER FACTION'S POLICY ROW** (`faction_policies`, issue #512) — Hospitality. A thin
 ## delegator because `Main` reaches it BY NAME through `_hud_invoke`.
 ##
 ## **IT RE-RENDERS THE FACTION PAGE when that page is up**, because the section moves on a COMMAND,
-## not a turn: the recapture after `set_open_borders` may carry no `populations` change at all, and
+## not a turn: the recapture after `set_hospitality` may carry no `populations` change at all, and
 ## that section is the page's only other re-render trigger — so without this the toggle would sit on
 ## the state the player clicked rather than the state the sim confirmed.
 func update_faction_policies(policies_variant: Variant) -> void:
     _topbar.update_faction_policies(policies_variant)
     if _bandpanel != null and _bandpanel.is_faction_page():
         _bandpanel.rerender()
-    # The gift setting lives at the top of the Trade tab's waiting section, and the border overrides on
+    # The gift setting lives at the top of the Trade tab's waiting section, and the hospitality overrides on
     # the Peoples tab: re-fill both in place.
     if _bandpanel != null:
         _bandpanel.refresh_dealings()

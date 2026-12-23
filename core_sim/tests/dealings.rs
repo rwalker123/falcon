@@ -23,10 +23,10 @@ use core_sim::{
     answer_dealing, build_test_app, recapture_snapshot_in_place, run_turn, scalar_from_f32,
     scalar_zero, split_band_from_parent, BandId, BandKey, BandTravel, CommandEventKind,
     CommandEventLog, DealingAnswer, DealingId, DiplomacyConfig, DiplomacyConfigHandle, Expedition,
-    ExpeditionMission, ExpeditionPhase, FactionBorderPolicies, FactionId, LaborAllocation,
-    LocalStore, PendingDealings, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    ShipmentTerms, SimulationConfig, SnapshotHistory, StartingUnit, Tile, TransferCause,
-    TransferDirection, ViewerFaction, FOOD,
+    ExpeditionMission, ExpeditionPhase, FactionHospitality, FactionId, LaborAllocation, LocalStore,
+    PendingDealings, PopulationCohort, ResidentBand, Scalar, SettleConfig, ShipmentTerms,
+    SimulationConfig, SnapshotHistory, StartingUnit, Tile, TransferCause, TransferDirection,
+    ViewerFaction, FOOD,
 };
 use sim_runtime::{TradeCargoItem, FOOD_CARGO_KEY};
 
@@ -884,7 +884,7 @@ fn a_same_people_gift_with_the_answer_off_becomes_pending() {
     scene
         .app
         .world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_accept_own_gifts(SENDER_PEOPLE, false);
     assert!(
         !published_accept_own_gifts(&mut scene.app, SENDER_PEOPLE),
@@ -1166,7 +1166,7 @@ fn a_pending_dealing_round_trips_a_checkpoint() {
 fn a_new_world_starts_with_the_answer_on_and_no_dealings() {
     let mut app = spawn_world();
     assert!(pending(&app).is_empty());
-    let policies = app.world.resource::<FactionBorderPolicies>();
+    let policies = app.world.resource::<FactionHospitality>();
     assert!(policies.accepts_own_gifts(FactionId(0)));
     assert!(policies.contains(FactionId(0)));
     assert!(published_accept_own_gifts(&mut app, FactionId(0)));

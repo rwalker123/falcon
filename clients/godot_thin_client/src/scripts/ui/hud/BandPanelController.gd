@@ -64,11 +64,11 @@ signal tribe_scout_requested(payload: Dictionary)
 # A tribe-addressed command from the tribe's page (`tribe_work ... stop`, `tribe_levy`), relayed to
 # HudLayer.tribe_command_requested and spelled by `Main.format_tribe_command`. `{action, faction, band_id, ...}`.
 signal tribe_command_requested(payload: Dictionary)
-# The faction page's OPEN BORDERS toggle was pressed (issue #512) — relayed to
-# HudLayer.open_borders_requested and formatted by `Main.format_open_borders`. `{ faction, open }`.
+# The faction page's HOSPITALITY toggle was pressed (issue #512) — relayed to
+# HudLayer.hospitality_requested and formatted by `Main.format_hospitality`. `{ faction, open }`.
 # `FactionRollup` is static and declares no signal, so the toggle reaches this through the Callable
 # `render_faction` threads in, and this controller is the signal's only emitter.
-signal open_borders_requested(payload: Dictionary)
+signal hospitality_requested(payload: Dictionary)
 # The tribe page's guard line was pressed: open the order of battle. Relayed to HudLayer's order-of-battle controller.
 ## The tribe page's guard link: the unit the order of battle opens on.
 signal order_of_battle_requested(unit_id: int)
@@ -82,7 +82,7 @@ signal war_party_requested(payload: Dictionary)
 # A DIPLOMACY verb (early diplomacy, issue #233): answering a dealing, proposing a trade over a standing
 # link, the faction page's gift toggle -- relayed to HudLayer.diplomacy_command_requested and spelled by
 # `Main.format_diplomacy_command`. `payload["command"]` names the verb. Its own signal for
-# `open_borders_requested`'s reason: this controller is its only emitter, and the three verbs share no
+# `hospitality_requested`'s reason: this controller is its only emitter, and the three verbs share no
 # payload key with any labor verb.
 signal diplomacy_command_requested(payload: Dictionary)
 # A declared build was STOPPED — the work row's in-flight chip, relayed to HudLayer.unqueue_requested and formatted by `Main.format_unqueue`.
@@ -308,11 +308,11 @@ var _strangers_order: String = HudDealingsVocab.STRANGERS_KEEP
 var _dealing_sheet_id: int = 0
 var _dealing_sheet_mode: String = ""
 ## A counter's OTHER side -- the leg this band does not hold -- `leg key -> amount`; and a treaty
-## counter's terms (`{road_rights, open_borders, keep: [bool per bundle]}`).
+## counter's terms (`{road_rights, hospitality, keep: [bool per bundle]}`).
 var _dealing_other_leg: Dictionary = {}
 var _dealing_terms: Dictionary = {}
 ## **THE TREATY SHEET'S DRAFT** (C2): the people the proposal is for, the terms as ticked
-## (`{road_rights, open_borders, bundles: [{give: leg, ask: leg}]}`, a leg being `key -> amount`) and the
+## (`{road_rights, hospitality, bundles: [{give: leg, ask: leg}]}`, a leg being `key -> amount`) and the
 ## destination band picked where there is a choice. Reset with the verb.
 var _treaty_people: int = HudConst.NO_FACTION_ID
 var _treaty_draft: Dictionary = {}
@@ -667,13 +667,13 @@ func _faction_settling() -> Dictionary:
 func _faction_mobility() -> Dictionary:
     return _topbar.faction_mobility() if _topbar != null else {}
 
-## The player faction's policy row (`{faction, open_borders}`), for the band zone's OPEN BORDERS toggle.
+## The player faction's policy row (`{faction, hospitality}`), for the band zone's HOSPITALITY toggle.
 ## `{}` before the snapshot has carried one — the toggle renders nothing rather than a guessed default.
 func _faction_policy() -> Dictionary:
     return _topbar.faction_policy() if _topbar != null else {}
 
 ## Emit the player's "accept gifts from our own people" pick (early diplomacy) -- the standing answer to a
-## shipment from one of the player's other bands. Named by the player faction, like Open Borders.
+## shipment from one of the player's other bands. Named by the player faction, like Hospitality.
 func _emit_accept_own_gifts(accept: bool) -> void:
     diplomacy_command_requested.emit({
         "command": HudDealingsVocab.COMMAND_ACCEPT_OWN_GIFTS,
@@ -681,10 +681,10 @@ func _emit_accept_own_gifts(accept: bool) -> void:
         "accept": accept,
     })
 
-## Emit the player's Open Borders pick. Named by the PLAYER faction, the only people this page speaks
+## Emit the player's Hospitality pick. Named by the PLAYER faction, the only people this page speaks
 ## for; the checkbox's own state is the requested one.
-func _emit_open_borders(open: bool) -> void:
-    emit_signal("open_borders_requested", {
+func _emit_hospitality(open: bool) -> void:
+    emit_signal("hospitality_requested", {
         "faction": HudConst.PLAYER_FACTION_ID,
         "open": open,
     })
@@ -712,7 +712,7 @@ func _faction_army_zone_column() -> Control:
 ## The FACTION page's band zone: every block of `FactionRollup.build_band_zone`, which are the zone's blocks as they stand.
 func _faction_band_zone_column() -> VBoxContainer:
     return FactionRollup.build_band_zone(_band_labor, _disclosures, _faction_settling(),
-        _faction_mobility(), _faction_discoveries(), _faction_policy(), _emit_open_borders)
+        _faction_mobility(), _faction_discoveries(), _faction_policy(), _emit_hospitality)
 
 # ---- Typed adapters over the two injected HudLayer helpers -------------------------------------
 
@@ -6956,7 +6956,7 @@ func _seed_dealing_legs(dealing: Dictionary, band: Dictionary) -> void:
         for _bundle in Array(terms.get("bundles", [])):
             keep.append(true)
         _dealing_terms = {"road_rights": bool(terms.get("road_rights", false)),
-            "open_borders": bool(terms.get("open_borders", false)), "keep": keep, "added": []}
+            "hospitality": bool(terms.get("hospitality", false)), "keep": keep, "added": []}
         return
     if kind == HudDealingsVocab.KIND_OFFER:
         return
@@ -7093,10 +7093,10 @@ func _fill_treaty_counter_sheet(sheet: VBoxContainer, band: Dictionary, dealing:
         sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_ROAD,
             bool(_dealing_terms.get("road_rights", false)),
             func(on: bool) -> void: _dealing_terms["road_rights"] = on))
-    if bool(terms.get("open_borders", false)):
-        sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_BORDERS,
-            bool(_dealing_terms.get("open_borders", false)),
-            func(on: bool) -> void: _dealing_terms["open_borders"] = on))
+    if bool(terms.get("hospitality", false)):
+        sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_HOSPITALITY,
+            bool(_dealing_terms.get("hospitality", false)),
+            func(on: bool) -> void: _dealing_terms["hospitality"] = on))
     for i in proposed_bundles.size():
         var index := i
         var bundle: Dictionary = proposed_bundles[i]
@@ -7117,11 +7117,11 @@ func _fill_treaty_counter_sheet(sheet: VBoxContainer, band: Dictionary, dealing:
     kept_bundles.append_array(_bundles_payload(added))
     var counter_terms := {
         "road_rights": bool(_dealing_terms.get("road_rights", false)),
-        "open_borders": bool(_dealing_terms.get("open_borders", false)),
+        "hospitality": bool(_dealing_terms.get("hospitality", false)),
         "bundles": kept_bundles,
     }
     var none_kept: bool = not bool(counter_terms["road_rights"]) \
-        and not bool(counter_terms["open_borders"]) and kept_bundles.is_empty()
+        and not bool(counter_terms["hospitality"]) and kept_bundles.is_empty()
     var button := Button.new()
     button.text = HudDealingsVocab.SHEET_COUNTER_BUTTON
     button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -7153,7 +7153,7 @@ func _build_term_check(text: String, on: bool, on_toggle: Callable) -> CheckBox:
 
 # ---- THE PEOPLES TAB'S TREATY ACTIONS AND THE TREATY SHEET (C2) -----------------------------------------
 
-## What the Peoples tab's diplomacy block reads and presses: the player's policy row (the border
+## What the Peoples tab's diplomacy block reads and presses: the player's policy row (the hospitality
 ## overrides) and one Callable per action.
 func _peoples_diplomacy() -> Dictionary:
     return {
@@ -7163,7 +7163,7 @@ func _peoples_diplomacy() -> Dictionary:
         "actions": {
             HudDealingsVocab.PEOPLE_ACTION_PROPOSE: Callable(self, "_on_people_propose_pressed"),
             HudDealingsVocab.PEOPLE_ACTION_END: Callable(self, "_on_people_end_treaty_pressed"),
-            HudDealingsVocab.PEOPLE_ACTION_BORDERS: Callable(self, "_on_people_borders_pressed"),
+            HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY: Callable(self, "_on_people_hospitality_pressed"),
         },
         # The `Trade` link on each row (rides this bundle rather than a fifth parameter on every builder).
         HudConnectionsVocab.TRADE_PRESS_KEY: Callable(self, "_on_trade_link_pressed"),
@@ -7181,23 +7181,23 @@ func _on_people_end_treaty_pressed(faction: int) -> void:
                 "people_label": FactionMark.faction_name(faction),
             }))
 
-## The per-people border toggle. `open` is the state the press asks for. **Closing to a people whose
-## treaty holds open borders ends that treaty**, so it confirms with the same breach warning; every other
+## The per-people hospitality toggle. `open` is the state the press asks for. **Closing to a people whose
+## treaty holds hospitality ends that treaty**, so it confirms with the same breach warning; every other
 ## flip fires on the press.
-func _on_people_borders_pressed(faction: int, open: bool) -> void:
+func _on_people_hospitality_pressed(faction: int, open: bool) -> void:
     var treaty := _band_labor.treaty_with(faction)
     var holds_open := not treaty.is_empty() \
-        and bool(Dictionary(treaty.get("terms", {})).get("open_borders", false))
+        and bool(Dictionary(treaty.get("terms", {})).get("hospitality", false))
     if not open and holds_open:
-        _confirm_destructive(HudDealingsVocab.BORDERS_BREACH_CONFIRM_FORMAT % FactionMark.faction_name(faction),
-            HudDealingsVocab.BORDERS_BREACH_CONFIRM_OK,
-            func() -> void: _emit_people_borders(faction, open))
+        _confirm_destructive(HudDealingsVocab.HOSPITALITY_BREACH_CONFIRM_FORMAT % FactionMark.faction_name(faction),
+            HudDealingsVocab.HOSPITALITY_BREACH_CONFIRM_OK,
+            func() -> void: _emit_people_hospitality(faction, open))
         return
-    _emit_people_borders(faction, open)
+    _emit_people_hospitality(faction, open)
 
-func _emit_people_borders(faction: int, open: bool) -> void:
+func _emit_people_hospitality(faction: int, open: bool) -> void:
     diplomacy_command_requested.emit({
-        "command": HudDealingsVocab.COMMAND_SET_BORDERS,
+        "command": HudDealingsVocab.COMMAND_SET_HOSPITALITY,
         "faction": HudConst.PLAYER_FACTION_ID,
         "open": open,
         "other_faction": faction,
@@ -7220,7 +7220,7 @@ func _open_treaty_sheet(faction: int) -> void:
     _compose.open_verb(HudDealingsVocab.COMPOSE_MISSION_TREATY,
         int(band.get("entity", ComposeState.NO_BAND_ENTITY)), band_id, SourceForecast.band_tile(band))
     _treaty_people = faction
-    _treaty_draft = {"road_rights": false, "open_borders": false, "bundles": []}
+    _treaty_draft = {"road_rights": false, "hospitality": false, "bundles": []}
     _select_band_on_map(band)
     rerender()
 
@@ -7236,7 +7236,7 @@ func _treaty_links(band_id: int) -> Array:
 func _treaty_terms_payload() -> Dictionary:
     return {
         "road_rights": bool(_treaty_draft.get("road_rights", false)),
-        "open_borders": bool(_treaty_draft.get("open_borders", false)),
+        "hospitality": bool(_treaty_draft.get("hospitality", false)),
         "bundles": _bundles_payload(Array(_treaty_draft.get("bundles", []))),
     }
 
@@ -7264,7 +7264,7 @@ func _bundles_need_a_shipment(bundles: Array) -> bool:
             return true
     return false
 
-## **THE TREATY SHEET**: tick road rights / open borders, add agreed trade, then send it where it can go --
+## **THE TREATY SHEET**: tick road rights / hospitality, add agreed trade, then send it where it can go --
 ## along the published standing link, else by an envoy the player sizes. Never computes a link.
 func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
@@ -7273,9 +7273,9 @@ func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> vo
     sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_ROAD,
         bool(_treaty_draft.get("road_rights", false)),
         func(on: bool) -> void: _treaty_draft["road_rights"] = on))
-    sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_BORDERS,
-        bool(_treaty_draft.get("open_borders", false)),
-        func(on: bool) -> void: _treaty_draft["open_borders"] = on))
+    sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_HOSPITALITY,
+        bool(_treaty_draft.get("hospitality", false)),
+        func(on: bool) -> void: _treaty_draft["hospitality"] = on))
     var bundles: Array = _treaty_draft["bundles"]
     _mount_bundle_editor(sheet, bundles, band)
 
@@ -7330,7 +7330,7 @@ func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> vo
 
     # ---- the send, greyed with its reason
     var terms := _treaty_terms_payload()
-    var empty: bool = not bool(terms["road_rights"]) and not bool(terms["open_borders"]) \
+    var empty: bool = not bool(terms["road_rights"]) and not bool(terms["hospitality"]) \
         and Array(terms["bundles"]).is_empty()
     var reason := ""
     if empty:

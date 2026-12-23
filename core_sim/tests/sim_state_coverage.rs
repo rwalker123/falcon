@@ -84,8 +84,8 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
     "KnowledgePracticeThisTurn",
     "EspionageMissionState",
     "EspionageRoster",
-    // Mutated only by `set_open_borders`, which is still state a rollback has to put back.
-    "FactionBorderPolicies",
+    // Mutated only by `set_hospitality`, which is still state a rollback has to put back.
+    "FactionHospitality",
     // Every pending dealing and the counter its next id comes from. The goods of an offer in flight
     // have already left the sender, so a restore that dropped the book would strand a party in a
     // camp with nobody waiting on it.

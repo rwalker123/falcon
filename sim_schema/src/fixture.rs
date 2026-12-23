@@ -1329,7 +1329,7 @@ fn seed_snapshot() -> WorldSnapshot {
     s.voice_medium = rows();
     s.faction_policies = rows();
     for policy in &mut s.faction_policies {
-        policy.border_overrides = rows();
+        policy.hospitality_overrides = rows();
     }
     s.faction_names = rows();
     s.opening_loadout.pickable_materials = rows();

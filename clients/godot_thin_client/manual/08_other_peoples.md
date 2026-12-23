@@ -11,9 +11,9 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 - **Trade** parties carry food, fodder and materials to bands you know.
 - A shipment to another people is a **dealing**. The receiver answers **Accept**, **Refuse** or **Counter**; a dealing left unanswered counts as refused.
 - **Propose a trade** needs a kept road all the way to the other people.
-- **Treaties**: **Road rights**, **Open borders** and **Agreed trade**.
+- **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**.
 - Each pair of peoples keeps a measure of goodwill.
-- The Faction page has an **Open Borders** switch, which lets people move between you and peoples you are in touch with.
+- The Faction page has a **Hospitality** switch. Open, your bands take in another people's leavers and host the parties it stations with you. Closed, they turn them away.
 
 ## Danger
 

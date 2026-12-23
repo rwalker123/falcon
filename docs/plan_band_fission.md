@@ -344,10 +344,10 @@ The rule is the wellbeing trickle that already moves people between a faction's 
   every band of both peoples eligible.
 - **Your own people come first.** If a band of the source's own people qualifies, the leavers go
   there. They join strangers only when no band of their own people will have them.
-- **The receiving people must agree.** Each people has one faction-wide setting, **Open Borders**
-  (default open). Closed, its bands are never a destination for another people's leavers. Leavers
+- **The receiving people must agree.** Each people has one faction-wide setting, **Hospitality**
+  (default open). Withdrawn, its bands are never a destination for another people's leavers. Leavers
   with nowhere open to go **stay**, and the trickle's existing *trapped* rule makes their grievance
-  grow faster — which is the cost of a closed border to the people shut out.
+  grow faster — which is the cost of withdrawn hospitality to the people turned away.
 - **Knowledge travels with people.** A cross-people move hands the destination people the same
   share of the source band's knowledge as the share of its people who left
   (`scale_migration_fragments`, scaled by `moved / total`). The brain drain is proportional, not
@@ -384,7 +384,7 @@ thing. The party carries its **home band's** morale — they are that band's peo
 ### The player cannot refuse
 
 A defection is a consequence you absorb, not a prompt. The lever you hold is the one that causes
-it — keep your people fed and content — and, for arrivals, your own Open Borders setting.
+it — keep your people fed and content — and, for arrivals, your own Hospitality setting.
 
 ### What this replaced
 
@@ -475,7 +475,7 @@ threshold. Judging band by band would turn one far cluster into two peoples on t
   the player is the sim's to play.
 - **The roster grows at runtime.** Today the registry is built once per world. A new people extends
   every roster-derived resource — `TurnQueue`, `CounterIntelBudgets`, `FactionSecurityPolicies`,
-  `FactionBorderPolicies` (open, like every people), `FactionNames`, `EspionageRoster` — through the
+  `FactionHospitality` (open, like every people), `FactionNames`, `EspionageRoster` — through the
   boot path's own constructors, and announces the new roster as a `seats.roster` event. The launcher
   already spawns a `sim_ai` for any seated faction with no running child
   (`.claude/rules/core_sim/launcher.md`), so the new people has a player the turn it exists.

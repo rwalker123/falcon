@@ -14645,13 +14645,13 @@ pub(crate) enum DestinationKind {
 /// - **Own people**: nothing more.
 /// - **Another people**: *perception* — a live band-to-band tie (`ConnectionLedger::tie_is_live`),
 ///   so both bands need a durable id — and *consent* — the receiving people admits the leavers
-///   ([`FactionBorderPolicies::admits`]: an open-borders treaty term, else its override for them,
+///   ([`FactionHospitality::admits`]: a hospitality treaty term, else its override for them,
 ///   else its default).
 pub(crate) fn walkable_destination(
     walk: &crate::supply::WalkReach,
     roads: &crate::routes::RoadRegistry,
     connections: &ConnectionLedger,
-    borders: &FactionBorderPolicies,
+    hospitality: &FactionHospitality,
     treaties: &crate::treaties::Treaties,
     src: WalkEnd,
     dest: WalkEnd,
@@ -14671,7 +14671,7 @@ pub(crate) fn walkable_destination(
     }
     let (src_id, dest_id) = (src.band_id?, dest.band_id?);
     (connections.tie_is_live(src_id, dest_id)
-        && borders.admits(treaties, dest.faction, src.faction))
+        && hospitality.admits(treaties, dest.faction, src.faction))
     .then_some(DestinationKind::OtherPeople)
 }
 
@@ -14717,8 +14717,8 @@ pub struct MigrationGates<'w> {
     /// have actually seen" means for a destination of another people.
     pub connections: Res<'w, ConnectionLedger>,
     /// Consent: a people's bands are another people's destination only where it admits them
-    /// ([`FactionBorderPolicies::admits`]).
-    pub borders: Res<'w, FactionBorderPolicies>,
+    /// ([`FactionHospitality::admits`]).
+    pub hospitality: Res<'w, FactionHospitality>,
     /// The treaties in force, and the foreign-road share — what the leavers' walk and the consent
     /// above are read through.
     pub rights: crate::routes::RoadRights<'w>,
@@ -14739,9 +14739,9 @@ pub struct MigrationGates<'w> {
 /// (morale ≥ `attractive_morale` and > source + `min_morale_gap`, within `base_reach`) takes them.
 /// Only when none does do they look to **another people**, whose band must additionally be tied to
 /// the source band by a live tie (`ConnectionLedger::tie_is_live` — contact is band-to-band) and
-/// belong to a people with **Open Borders** ([`FactionBorderPolicies`]). A band with no durable
+/// belong to a people with **Hospitality** ([`FactionHospitality`]). A band with no durable
 /// [`BandId`] cannot be tie-checked, so it is never a cross-people source or destination. None
-/// reachable → they **stay** (grievance accrues faster via the trapped bonus) — a closed border is
+/// reachable → they **stay** (grievance accrues faster via the trapped bonus) — closed hospitality is
 /// exactly one way to be trapped.
 ///
 /// **A cross-people move carries knowledge** — the destination people is credited
@@ -14872,7 +14872,7 @@ pub fn advance_population_migration(
                 &walk,
                 &followers.roads,
                 &gates.connections,
-                &gates.borders,
+                &gates.hospitality,
                 gates.rights.treaties(),
                 WalkEnd {
                     faction: bands[i].faction,
