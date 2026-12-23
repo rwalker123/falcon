@@ -129,6 +129,7 @@ impl OrderOfBattle {
                 requested: BTreeMap::new(),
                 march: None,
                 last_battle: None,
+                left_home_turn: 0,
                 station: None,
                 station_walk: None,
             },
@@ -183,6 +184,7 @@ impl OrderOfBattle {
                 squad.warriors = old.warriors;
                 squad.requested = old.requested.clone();
                 squad.last_battle = old.last_battle;
+                squad.left_home_turn = old.left_home_turn;
                 squad.station = old.station;
                 squad.station_walk = old.station_walk;
             }
@@ -191,6 +193,7 @@ impl OrderOfBattle {
                 unit.warriors = 0;
                 unit.requested.clear();
                 unit.last_battle = None;
+                unit.left_home_turn = 0;
                 unit.station = None;
                 unit.station_walk = None;
             }

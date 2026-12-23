@@ -616,20 +616,19 @@ fn candidate_of_site(
     // for a gather, the sled for a hunt (a herd's pack is seated in whole animals).
     let kit = sources.equipment.default_kit(target.kit_job());
     let pack = if herd.is_empty() {
-        // The gather pack is the basket's HOLD, not its picking rate.
-        sources.equipment.forage_hold_per_worker_biomass(
-            sources.labor.forage.hold_per_worker_biomass_capacity,
-            &kit,
-            site.band_kit,
-        )
+        // The gather pack is the carrier lift a worker holding the kit makes (a held basket's
+        // `forage_hold`, else the porter's), not the picking rate.
+        sources
+            .equipment
+            .forage_pack_per_worker_biomass(site.carry, &kit, site.band_kit)
     } else {
-        let carry = sources.equipment.hunt_per_worker_biomass_capacity(
-            sources.labor.hunt.per_worker_biomass_capacity,
-            &kit,
-            site.band_kit,
-        );
-        sources.herd(&herd).map_or(carry, |found| {
-            crate::work_party::hunt_pack_biomass(&found, sources.fauna, carry)
+        // A hunt's pack is the carrier lift a worker holding the kit makes (`carry::worker_lift`).
+        let pack =
+            sources
+                .equipment
+                .hunt_per_worker_biomass_capacity(site.carry, &kit, site.band_kit);
+        sources.herd(&herd).map_or(pack, |found| {
+            crate::work_party::hunt_pack_biomass(&found, sources.fauna, pack)
         })
     };
     // **A pack rots by its walk**: the food a far source's packs carry is struck by the keeping

@@ -3608,7 +3608,8 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## **THE STAGE'S BACK** (`docs/plan_panel_stage.md`): every opened screen and every question the game asked is on the
 ## stage, and ESC is one step of its Back -- the tab to the left, or on the leftmost one a close (a work screen) or
 ## "not now" (a question). It sits behind every step above (a compose sheet, a pick, a verb form, the work inspector,
-## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu.
+## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
+## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
 const ESC_PAUSE := "pause"
 
@@ -3654,7 +3655,7 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
-            hud != null and hud.has_method("is_order_of_battle_open") and bool(hud.call("is_order_of_battle_open")),
+            hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
             hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")))
         match claimant:
             ESC_RESUME:

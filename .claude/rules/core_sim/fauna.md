@@ -51,6 +51,7 @@ second table was minted**.
 **Priced through the expressions the payout runs, not beside them.** The two rates are the species'
 own `hunt_yield.materials` rows — the very rows `credit_material_yield` is handed at the take site —
 through the same two biomass terms every other field on that row uses (`ONE_UNIT_OF_BIOMASS` and
+the hunt's per-worker haul, the porter's lift `carry::per_worker_carry` bare-handed since #1074 deleted
 `hunt.per_worker_biomass_capacity`). Nothing is re-derived, so a rate retune moves the quote and the
 payout together.
 

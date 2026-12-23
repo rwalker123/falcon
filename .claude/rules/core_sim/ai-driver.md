@@ -40,7 +40,8 @@ link-backed and unasked answerers), `view.rs` (`SeatView`,
 compare · check · baselines), `viewer/` (`mod.rs` the join and the page writer, `page.html` the
 template), `import_record.rs` (a server run record → a seat log directory; `replay_record` is the
 frame-replay chain it and `llm-digest` share), `orchestrator/llm.rs` and `llm_digest.rs` (the LLM
-orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`).
+orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`),
+`help_digest.rs` (the help-bot experiment's game report, #1107).
 
 ## The wire sequence (`link.rs`)
 
@@ -125,9 +126,9 @@ one whole — missing or broken fails the process, never falls back); `--disable
 (repeatable, the ablations); `--orchestrator rules|llm` with `--llm-endpoint`,
 `--llm-model`, `--llm-replay <decisions.jsonl>` ("The live `LlmOrchestrator`"); `--seed <u64>`; `--turns <n>`; `--log-dir <path>` (opens the three
 instruments below; absent, the process plays unmeasured). A first word of `bench` selects the
-harness, `viewer` the run viewer, `import-record` the record importer, and `llm-digest` /
-`llm-check` the LLM probe's two tools; `play` is accepted and
-stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
+harness, `viewer` the run viewer, `import-record` the record importer, `llm-digest` /
+`llm-check` the LLM probe's two tools, and `help-digest` the help bot's game report; `play` is
+accepted and stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
 unchanged.
 
 **The brain's sink.** `Brain::decide(&mut self, view, rng, sink: &mut dyn DecisionSink)` — the
@@ -508,7 +509,7 @@ grants: Vec<(Resource, Grant)> }`, a `Grant { granted, reason }` per demand — 
 with the reason, or `declined` with it): the kit demands ranked by their `priority`
 (ties by requester id), walked granting `min(asked, what the carry left can hold)` —
 **one carry budget** (`loadoutWindow.carryCapacity`) for kits and materials alike, a kit weighing its
-items × `openingLoadout.itemCarryWeight` and a material unit `materialCarryWeight`, exactly as the
+items × `openingLoadout.itemCarryWeight` and a material unit its `carryWeight` (`materials.json` `weight`), exactly as the
 sim's `OverCarry` weighs an order (`band-carry.md`); on a splinter's take
 (`parent_band_id != 0`) the cap is the parent's supply of **every item** the kit lists —
 `BandLoadoutSupplyRowState` is *"One cap row … how many units of `id` this take may claim"*,
@@ -519,7 +520,7 @@ supply). Two demands for one kit coalesce into one line; a `none` kit and a kit 
 not name are never lines. Materials the same way against the carry left and the pick list;
 then, on a grant window, **the campaign pre-fill fills whatever carry the demands left**
 (`rules::prefill_over`: `opening_loadout.material_defaults`, the sim's own suggestion,
-scaled to the material units the carry left can hold and floored — proportional, remainder unspent,
+scaled to the material load the carry left can hold and floored — proportional, remainder unspent,
 `fit_to_carry`'s rule), coalesced with the demanded lines. A splinter's take carries no pre-fill.
 Before the pre-fill filled the remainder, a material demand displaced it entirely and left the
 budget unspent. Never a load above the carry: the sim refuses the whole order.
@@ -1288,8 +1289,7 @@ nothing they do moved.
 **What it reads, all off its own frame:** `snapshot.dealings` rows with `receiver_faction` = its people
 (the rows it sent are the other side's to answer); the receiving band's holdings (`stores[provisions]`
 over `FIXED_POINT_SCALE`, `fodder_store`, `material_batches` summed per material id) and runway
-(`turns_of_food`); the pack echoes on that band (`carry_per_worker`, `expedition_trade_fodder_carry_weight`,
-`expedition_trade_material_carry_weight`); the offer's `party_workers`; and its own live opinion of the
+(`turns_of_food`); the pack echoes on that band (`carry_per_worker`, `expedition_trade_fodder_carry_weight`, and the materials' `carry_weight`); the offer's `party_workers`; and its own live opinion of the
 sender (`snapshot.own_goodwill`, `0` where it holds none). A dealing whose receiving band is not among
 its own rows is skipped, not guessed at.
 
@@ -1316,7 +1316,7 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   `dealings.food_runway_floor_turns`** (a floor: at the floor food is allowed). Nothing to name is an
   accept with an empty return. The party's carry is `party_workers × carry_per_worker` of **its own**
   band's echo — the sender's pack is the sender's to compute and is not on the AI's frame, so a people
-  that has learned `travois` and a people that has not differ by the multiplier, and an over-cap return
+  that has learned `travois` and a people that has not carry the same 12 per worker (travois lifts sleds and baskets, not people), and an over-cap return
   is a refused answer (the sim's own check stands as the authority).
 - **A proposal or a counter** (stage 4) is accepted when `worth_received × (1 + goodwill_toward_sender)
   >= worth_given`, else refused; accept on a proposal carries no `returned` (the terms are written).
@@ -1916,6 +1916,16 @@ worse), hunger deaths 3.4 → 2.5. On the 20-seed paired sweep (seeds 1–20) ag
 alive 41.65 → 41.45 (8 better, 9 worse), working 22.05 → 21.55, food stock 26.9 → 31.7 (10 better,
 7 worse), hunger deaths 2.60 → 4.70 (3 better, 7 worse).
 
+**One carry model and the opening goods allowance (#1074) moved it again.** Every material now
+weighs its `materials.json` weight and the opening grant is `carry.opening_goods_per_worker`, so
+the grant pre-fill puts about 4–5 more fibre and 2–3 more hide in the opening outfit. That moves
+when the bench starts and who hunts, and each seed then takes its own path. On the eight bench
+seeds food went 5 better / 3 worse (22, 20, 37 lower). On the 60-seed paired sweep (seeds 1–60)
+against the build before: food stock 45.6 → 50.2 (41 better, 19 worse; mean +4.6, 95% about
++0.9 to +8.4), working 22.9 → 23.2 (25 better, 24 worse), hunger deaths 2 → 1 in total. Taking
+only the demanded materials instead (no pre-fill) was measured and is worse on all eight seeds:
+the bench then never starts the basket order the forage crews rely on.
+
 ⛔ **The start kinds above are what the seeds read NOW, not what they were chosen for.** The
 eight were picked to span `stay` / `split_local` / `split_far` / `short`; the sim changes since
 (the work party, site crews, spoilage) moved the tick-2 ground reading, and the set now covers
@@ -2240,6 +2250,52 @@ decision path.
     orchestrator always asks this way.
 - **`sim_ai llm-check <file>`** parses one model reply through the Rust type. It prints `{parsed,
   error, violations, plan}` and always exits 0, so the runner does not re-implement the parse.
+- **`sim_ai help-digest --record <SIM_RECORD_DIR> --seat <f> [--ticks auto|N,…] --out <dir>`**
+  (`help_digest.rs`) is experiment tooling for the in-game help-bot probe (#1107, phase 2) and is
+  on no decision path. It replays the seat like `llm-digest` (each tick's first frame) and writes
+  `digests/t<tick>.txt` plus `index.json` (`[{tick, file, bands}]`). The report is what the
+  **player** sees about their own people, in the game's words — a FACTION block (turn, bands /
+  tribes / cities, Pull to settle, Mobility, peoples in view, treaties, sighted armies, deaths by
+  cause) and one BAND block per own band (people, food stock / income / need / net / runway,
+  spoilage, work crews with crew-now-of-max and take, builds with progress, herds and predators
+  within reach, leader, morale, weapons short). Every figure is a snapshot field read the way the
+  client's band panel reads it; a line whose field is absent is left out, and **no quantity is
+  computed that the snapshot does not hold**. `auto` is every 5th tick from tick 2 plus the last.
+  It reuses `llm_digest`'s tick parser and `orchestrator/llm.rs`'s number formatters.
+  - **The food figures are the client's, not the cohort's.** Income is the sum of the forage and
+    hunt crews' `realized_yield` (the steady average the band's Food row and breakdown sum, not
+    `food_income`, which is this turn's take); net is income minus need, rot, miscount and food
+    left behind (`DetailFormat.band_net_food`); the runway is `turns_of_food`, worded as the
+    client's `food_turns_text`. That runway walks the per-source arrival schedules, which the net
+    does not carry, so a runway can run longer or shorter than the net alone implies.
+  - **Player words.** Rung and build names come from the frame's own `ladder_rungs` roster
+    (label, with the verb: "Tended patch (Cultivate)"). The work-row words ("Foraging",
+    "Hunting", the deposit's material for an extract row) are a small table in `help_digest.rs`,
+    because the client holds them only in GDScript (`hud_hex_card_vocab.gd` `JOB_VERBS`). People
+    and animals print as whole numbers.
+  - **"Needs you:" per band restates CLIENT logic for this experiment tool.** It lists what the
+    turn orb would list for the band (`AttentionController.build_band_attention`, wording from
+    `hud_attention_vocab.gd`). Rows the sim publishes print its sentence verbatim: the chief's
+    offer (`chief_proposals[].text`, riding the idle-workers row, or the falling-food /
+    low-yield / spoiling row when no hand is idle) and the land warning (the orb's two lines
+    composed from the sim's `feedable` / `mouths`). Rows the client derives are mirrored rule for
+    rule: starving (`BandFoodStatus.is_critical` runway under 5 turns, or a meal missed), losing
+    population (smaller than the previous tick; reason as `_decline_reason`, less its battle and
+    lethal-temperature branches, which read client-only state, with the plain "terrain" /
+    "climate" labels) and idle workers (the published `idle_workers`, not the client's
+    pending- and muster-netted `people_idle`). The thresholds are named consts citing the
+    GDScript const they copy (`band_status_config.json` defaults); the GDScript is the authority,
+    so a change there must be copied here. **Not mirrored** (client-only state or cross-band):
+    starving pen, under-kept rung and herd, herd thinning, awaiting orders, tribe proposals, city
+    join, and the event-fed rows (crew hand-off, gathering, leader emerged, knowledge, dealings,
+    forks).
+  - **Herds "near"** are those within the band's `work_range`; predators within the larger of
+    `work_range` and `watched_radius`. Wild / tamed / penned is the herd's `animal:pastoral` /
+    `animal:pen` rung quote.
+  - **A single-faction scenario cannot be benched** (the bench holds seat 0 and refuses to play
+    it, and a held seat records only its first frames). To record one, start the server with
+    `SIM_RECORD_DIR`, `cargo xtask command --port <base+1> load_scenario <file>`, then run
+    `sim_ai --faction 0 --brain utility --profile <p> --turns N` against its ports.
 - **The runner** is `scripts/llm_orchestrator_probe.py`. It needs only the Python standard
   library and an Ollama on `localhost:11434`. It is called as `--dir <llm-digest out>…
   --models a,b`, where `--dir` repeats and each directory is a situation. For every model ×

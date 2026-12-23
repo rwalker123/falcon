@@ -374,7 +374,7 @@ func _attach(entry: Dictionary) -> void:
 	var slot: Control = entry["slot"]
 	if slot == null or not is_instance_valid(slot):
 		slot = Control.new()
-		slot.name = "Slot_%s" % String(entry["id"])
+		slot.name = HudStageVocab.SLOT_PREFIX + String(entry["id"])
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_root.add_child(slot)
 		entry["slot"] = slot

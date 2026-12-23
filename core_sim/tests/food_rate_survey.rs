@@ -168,6 +168,8 @@ struct Shipped {
     per_capita_draw: f32,
     /// The labor config at [`WAS_COMMIT`] — read only through [`Shipped::as_was_plants`].
     labor_was: Arc<LaborConfig>,
+    /// The shipped carry table — a far party's pack is its porter's lift times the gear's lift.
+    carry: core_sim::carry::CarryConfig,
 }
 
 impl Shipped {
@@ -187,6 +189,7 @@ impl Shipped {
             equipment: Arc::new(EquipmentConfig::for_a_stocked_fixture()),
             creatures: CreaturesConfig::builtin(),
             per_capita_draw: DemographicsConfig::builtin().consumption.per_capita_draw,
+            carry: core_sim::ExpeditionConfig::builtin().carry.clone(),
         }
     }
 
@@ -238,23 +241,19 @@ fn forage_carry(g: &Gear, s: &Shipped) -> f32 {
     })
 }
 
+/// One gatherer's far pack: a held basket's `forage_hold`, else the porter's lift.
 fn forage_hold(g: &Gear, s: &Shipped) -> f32 {
     g.coverage.weighted_rate(|kit| {
-        s.equipment.forage_hold_per_worker_biomass(
-            s.labor.forage.hold_per_worker_biomass_capacity,
-            kit,
-            &g.wear,
-        )
+        s.equipment
+            .forage_pack_per_worker_biomass(&s.carry, kit, &g.wear)
     })
 }
 
+/// One worker's carrier lift: the porter's, or a held sled's or basket's. Both the haul rate and the pack.
 fn hunt_carry(g: &Gear, s: &Shipped) -> f32 {
     g.coverage.weighted_rate(|kit| {
-        s.equipment.hunt_per_worker_biomass_capacity(
-            s.labor.hunt.per_worker_biomass_capacity,
-            kit,
-            &g.wear,
-        )
+        s.equipment
+            .hunt_per_worker_biomass_capacity(&s.carry, kit, &g.wear)
     })
 }
 
@@ -716,7 +715,7 @@ fn managed_row(
 ) -> Option<HerdRow> {
     let now_herd = seated_herd(key, def, rung, &s.now, s)?;
     let was_herd = seated_herd(key, def, rung, &s.was, s)?;
-    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, corralled);
+    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, corralled, &s.carry);
     let keepers_now = keepers_owed(herd_upkeep_demand(&now_herd, &s.now, &s.ladder));
     let keepers_was = keepers_owed(herd_upkeep_demand(&was_herd, &s.was, &s.ladder));
     let mut per_worker = Vec::new();
@@ -1218,6 +1217,7 @@ fn print_milk_table(s: &Shipped, every_cell: &mut Vec<f32>) {
                 s.creatures.person(),
                 def,
                 rung == shipped::animal_pen(),
+                &s.carry,
             );
             let meat = settle_meat(&now_herd, &kit, &s.now, s);
             let meat_was = settle_meat(&was_herd, &kit, &s.was, s);
@@ -1387,7 +1387,7 @@ fn ground_pen(
     herd.biomass_before_regrowth = herd.biomass;
     herd.upkeep_supplied = herd_upkeep_demand(&herd, &s.now, &s.ladder);
     herd.refresh_ecology_phase(&s.now);
-    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, true);
+    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, true, &s.carry);
     Some((herd, kit, roster_k))
 }
 
@@ -1698,7 +1698,7 @@ impl TableRow {
 }
 
 fn animal_table_row(herd: &Herd, def: &SpeciesDef, corralled: bool, s: &Shipped) -> TableRow {
-    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, corralled);
+    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, corralled, &s.carry);
     let keepers = keepers_owed(herd_upkeep_demand(herd, &s.now, &s.ladder));
     let one_raw = hunt_with(herd, &kit, ONE_WORKER, &s.now, s).food_per_worker;
     let line = herd_line(herd, &s.now);
@@ -1985,13 +1985,14 @@ fn far_party(workers: u32, s: &Shipped) -> core_sim::WorkParty {
 }
 
 fn animal_landed(herd: &Herd, def: &SpeciesDef, workers: u32, s: &Shipped) -> Landed {
-    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, false);
+    let kit = herd_default_hunt_kit(&s.equipment, s.creatures.person(), def, false, &s.carry);
     let g = gear(kit, workers, s);
     let demographics = DemographicsConfig::builtin();
     let forecast = core_sim::work_party::forecast_hunt_caravan(
         &far_party(workers, s),
         herd,
         &s.now,
+        hunt_carry(&g, s),
         hunt_carry(&g, s),
         &hunt_party(&g, herd.body_mass, s),
         UNIT_OUTPUT_MULTIPLIER,

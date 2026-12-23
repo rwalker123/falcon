@@ -491,8 +491,8 @@ tool effects that turn and its new rung's the next.
 
 **THE CUT IS CAPPED BY WHAT THE CREW CAN CARRY, LIKE A HUNT.** `extraction::deposit_crew_throughput`
 is `min(workers × yield_per_worker_turn + tools, carry)`, where `carry` is the crew's
-coverage-weighted haul — the hunt's own `hunt_carry` resolution (bare
-`labor.hunt.per_worker_biomass_capacity` 12, the sled 40) over the same coverage a hunt row's is —
+coverage-weighted haul — the hunt's own carrier-lift resolution (`carry::worker_lift`: bare
+the porter row 12, a held sled's graded `hunt_carry`, 40 plain) over the same coverage a hunt row's is —
 times its head count, over the material's `weight` (`extraction::DepositCarry`). A hunt's kill is
 bounded by what its hunters can haul; a cut is bounded the same way, near or far, so a sledded crew
 cuts more of a heavy material than a bare one. The turn reads the carry its hunt arm already
@@ -559,7 +559,7 @@ reach bills the smaller number, and the wedges wear nothing on a felling take.
 > (`server::tests::a_seed_beside_a_kept_working_holding_axes_quotes_the_cut_the_turn_pays`).
 
 **A far working's porters carry on the row's kit.** Past `band_work_range` the take walks home a
-pack at a time (`work-party.md`), and one pack is the row's haul carry over the material's `weight`
+pack at a time (`work-party.md`), and one pack is the row's pack over the material's `weight`
 (`materials.json`) — the same carry that caps the cut. Every take kit carries the sled, so every
 kitted crew hauls on its sleds on every rung, felling and quarry included, because the kit is
 claimed whole.

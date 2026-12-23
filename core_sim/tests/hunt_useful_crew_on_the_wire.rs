@@ -552,12 +552,9 @@ fn the_cap_differs_from_the_fightless_quotient_on_a_fight_bound_quarry() {
     // it, not because it was fed worse inputs.
     let (_, stayed_by_one) = take_and_reach(&app, 1, &stocked());
     let stay = stayed_by_one / core_sim::animals_engaged(1.0, fauna.engage_rate_for(&herd.species));
-    let per_worker = EquipmentConfig::builtin().equipped_reference(
-        core_sim::EquipmentStat::HuntCarry,
-        core_sim::LaborConfig::builtin()
-            .hunt
-            .per_worker_biomass_capacity,
-    );
+    let per_worker = core_sim::ExpeditionConfig::builtin()
+        .carry
+        .equipped_reference_lift(&core_sim::EquipmentConfig::builtin());
     let fightless = hunt_take_workers(
         room,
         herd.body_mass,
@@ -1312,18 +1309,17 @@ const NOTHING: f32 = 0.0;
 /// about the people and their gear, blind to whether the animal is penned or wild. A second helper
 /// here would let this file pass while the sim's two arms had drifted.
 fn hunt_carry_per_worker(app: &App, workers: u32, wear: &BandEquipment) -> f32 {
-    let labor = app.world.resource::<core_sim::LaborConfigHandle>().get();
+    let carry = app
+        .world
+        .resource::<core_sim::ExpeditionConfigHandle>()
+        .get()
+        .carry
+        .clone();
     let equipment = EquipmentConfig::builtin();
     let kit = equipment.default_kit(core_sim::KitJob::Hunt);
     equipment
         .coverage(&kit, workers as f32, wear)
-        .weighted_rate(|kit| {
-            equipment.hunt_per_worker_biomass_capacity(
-                labor.hunt.per_worker_biomass_capacity,
-                kit,
-                wear,
-            )
-        })
+        .weighted_rate(|kit| equipment.hunt_per_worker_biomass_capacity(&carry, kit, wear))
 }
 
 /// **The hands the row's keeping takes first** (`docs/plan_site_crews.md` §2.2) — the herd's own

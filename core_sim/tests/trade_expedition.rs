@@ -327,13 +327,12 @@ fn two_rating_cargo() -> LocalStore {
     store
 }
 
-/// **Every cohort's `(bandId, carry cap, trade per-worker carry, material carry weight, fodder
-/// carry weight)` off the encoded envelope.** The pack fields, read through the accessor chain a
+/// **Every cohort's `(bandId, carry cap, trade per-worker carry, fodder carry weight)` off the encoded envelope.** The pack fields, read through the accessor chain a
 /// client uses — a field that never reached the codec still passes an in-process assertion.
 ///
 /// All three mass levers, because a picker that reads two of them under-prices every manifest with a
 /// bale in it.
-fn published_packs(app: &App) -> Vec<(u64, f32, f32, f32, f32)> {
+fn published_packs(app: &App) -> Vec<(u64, f32, f32, f32)> {
     use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
     let snapshot = app
@@ -357,7 +356,6 @@ fn published_packs(app: &App) -> Vec<(u64, f32, f32, f32, f32)> {
                 cohort.bandId(),
                 cohort.expeditionCarryCap(),
                 cohort.carryPerWorker(),
-                cohort.carryMaterialWeight(),
                 cohort.carryFodderWeight(),
             )
         })
@@ -1067,14 +1065,13 @@ fn every_cohort_publishes_the_shipment_mass_levers_on_the_wire() {
 
     run_turn(&mut app);
 
-    let (expected_carry, expected_weight, expected_fodder_weight) = {
+    let (expected_carry, expected_fodder_weight) = {
         let cfg = app
             .world
             .resource::<core_sim::ExpeditionConfigHandle>()
             .get();
         (
             core_sim::per_worker_carry(&cfg.carry),
-            cfg.carry.material_carry_weight,
             cfg.carry.fodder_carry_weight,
         )
     };
@@ -1083,7 +1080,7 @@ fn every_cohort_publishes_the_shipment_mass_levers_on_the_wire() {
         !packs.is_empty(),
         "the liveness half — no cohorts published means every assertion below is vacuous"
     );
-    for (band, _, trade_per_worker, material_weight, fodder_weight) in &packs {
+    for (band, _, trade_per_worker, fodder_weight) in &packs {
         assert!(
             *trade_per_worker > 0.0,
             "band {band} published a shipment pack of {trade_per_worker} — a zero lever lets a \
@@ -1094,20 +1091,7 @@ fn every_cohort_publishes_the_shipment_mass_levers_on_the_wire() {
             "band {band} must publish the RESOLVED carry, not a lever of its own: \
              {trade_per_worker} vs {expected_carry}"
         );
-        // Finite and `>= 0`, NOT positive: weightless materials is a real setting, so asserting
-        // positivity here would pin a tuning as if it were a rule.
-        assert!(
-            material_weight.is_finite() && *material_weight >= 0.0,
-            "band {band} published a material carry weight of {material_weight} — the mass \
-             expression cannot be run against a negative or non-finite one"
-        );
-        assert!(
-            (material_weight - expected_weight).abs() < EPSILON,
-            "band {band} must echo the weight lever verbatim: {material_weight} vs \
-             {expected_weight}"
-        );
-        // The hay lever carries the material lever's bounds, not the pack lever's, and for the same
-        // reason: "hay is weightless" is a coherent playtest setting.
+        // The hay lever is finite and `>= 0`, not positive: "hay is weightless" is a coherent playtest setting.
         assert!(
             fodder_weight.is_finite() && *fodder_weight >= 0.0,
             "band {band} published a fodder carry weight of {fodder_weight} — the mass expression \
@@ -1131,7 +1115,7 @@ fn every_cohort_publishes_the_shipment_mass_levers_on_the_wire() {
             .expect("the shipment is on the map")
             .0
     };
-    let (_, party_cap, _, weight, fodder_weight) = packs
+    let (_, party_cap, _, fodder_weight) = packs
         .iter()
         .find(|(band, ..)| *band == party_band.0)
         .copied()
@@ -1139,11 +1123,13 @@ fn every_cohort_publishes_the_shipment_mass_levers_on_the_wire() {
     let (_, _, cargo_food, cargo_fodder, cargo_materials) = published_cargo(&app, party_band);
     let mass = cargo_food
         + fodder_weight * cargo_fodder
-        + weight
-            * cargo_materials
+        + core_sim::carry::material_load(
+            cargo_materials
                 .iter()
-                .map(|(_, amount)| amount)
-                .sum::<f32>();
+                .map(|(id, amount)| (id.as_str(), core_sim::Scalar::from_f32(*amount))),
+            &core_sim::MaterialsConfig::builtin(),
+        )
+        .to_f32();
     let expected_mass = CARGO_FOOD + expected_fodder_weight * CARGO_FODDER;
     assert!(
         (mass - expected_mass).abs() < EPSILON,
@@ -1162,19 +1148,15 @@ fn every_cohort_publishes_the_shipment_mass_levers_on_the_wire() {
     );
 }
 
-/// **A live trade party's own pack is the RESOLVED shipment carry, not the hunt lever.**
+/// **A live trade party's own pack is the RESOLVED shipment carry.**
 ///
-/// The two are different packs arrived at two ways, and `expeditionCarryCap` resolves per mission
-/// between them:
+/// `expeditionCarryCap` resolves through one seam for every mission:
 ///
-/// - the shipment side is `core_sim::carry_capacity` — the sim's own expression, the one
+/// - the cap is `core_sim::carry_capacity` — the sim's own expression, the one
 ///   `send_trade_expedition` refuses on — so this pins the published cap against **the resolver**
 ///   rather than against `carry.per_worker_carry`. Against the raw lever the assertion would pass
 ///   for a carry model that grew server-side and skipped the resolver, and would then fail with a
 ///   message telling its fixer to restore a rule this arc retired.
-/// - the hunt side genuinely **is** still a raw lever (`hunt.per_worker_carry` × the party). That
-///   asymmetry is deliberate, and it is what keeps the "quoted at the right one" claim falsifiable:
-///   the two numbers have to differ, which the fixture asserts before it leans on them.
 ///
 /// The contrast with a resident band's `0` is the negative control.
 #[test]
@@ -1204,23 +1186,13 @@ fn a_trade_partys_carry_cap_is_quoted_at_the_resolved_shipment_carry() {
 
     // The shipment side is the SIM'S RESOLVED CAP; the hunt side is the raw lever it must not be
     // confused with. Two different derivations on purpose — see this test's doc comment.
-    let (resolved_trade_cap, hunt_carry) = {
+    let resolved_trade_cap = {
         let cfg = app
             .world
             .resource::<core_sim::ExpeditionConfigHandle>()
             .get();
-        (
-            core_sim::carry_capacity(PARTY_WORKERS, &cfg.carry).to_f32(),
-            cfg.hunt.per_worker_carry,
-        )
+        core_sim::carry_capacity(PARTY_WORKERS, &cfg.carry).to_f32()
     };
-    let hunt_cap = PARTY_WORKERS as f32 * hunt_carry;
-    // The two packs must genuinely differ, or "quoted at the right one" is unfalsifiable.
-    assert!(
-        (resolved_trade_cap - hunt_cap).abs() > EPSILON,
-        "the fixture rests on the two packs being different numbers: shipment \
-         {resolved_trade_cap}, raid {hunt_cap}"
-    );
 
     let packs = published_packs(&app);
     let (_, party_cap, ..) = packs
@@ -1238,11 +1210,6 @@ fn a_trade_partys_carry_cap_is_quoted_at_the_resolved_shipment_carry() {
         (party_cap - resolved_trade_cap).abs() < EPSILON,
         "a shipment party's pack is the sim's own `carry_capacity`, never a lever product of \
          its own: got {party_cap}, wanted {resolved_trade_cap}"
-    );
-    assert!(
-        (party_cap - hunt_cap).abs() > EPSILON,
-        "and emphatically NOT the raid's pack — a client reading the hunt LEVER would quote a cap \
-         the launch command refuses: got {party_cap}"
     );
     assert_eq!(
         band_cap, 0.0,

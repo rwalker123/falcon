@@ -397,6 +397,7 @@ struct AgreedArrival<'a> {
     agreed_return: crate::dealings::GoodsLines,
     dealing: crate::dealings::DealingId,
     carry: &'a crate::carry::CarryConfig,
+    materials: &'a crate::materials_config::MaterialsConfig,
     current_turn: u64,
 }
 
@@ -480,9 +481,14 @@ fn settle_agreed_trade(
         sender,
         arrival.party_band,
         arrival.carry,
+        arrival.materials,
     );
-    let return_worth =
-        crate::goodwill::cargo_worth(&settled.return_store, &home_held, arrival.carry);
+    let return_worth = crate::goodwill::cargo_worth(
+        &settled.return_store,
+        &home_held,
+        arrival.carry,
+        arrival.materials,
+    );
     let per_load = dealings.per_load();
     if let Some(goodwill) = dealings.goodwill.as_deref_mut() {
         crate::dealings::credit_settlement_goodwill(
@@ -525,6 +531,7 @@ struct BundleArrival<'a> {
     home_band_id: Option<BandId>,
     party_band: Option<BandId>,
     carry: &'a crate::carry::CarryConfig,
+    materials: &'a crate::materials_config::MaterialsConfig,
     current_turn: u64,
 }
 
@@ -651,9 +658,14 @@ fn settle_treaty_bundles(
         sender,
         arrival.party_band,
         arrival.carry,
+        arrival.materials,
     );
-    let return_worth =
-        crate::goodwill::cargo_worth(&settled.return_store, &home_held, arrival.carry);
+    let return_worth = crate::goodwill::cargo_worth(
+        &settled.return_store,
+        &home_held,
+        arrival.carry,
+        arrival.materials,
+    );
     let per_load = dealings.per_load();
     if let Some(goodwill) = dealings.goodwill.as_deref_mut() {
         crate::dealings::credit_settlement_goodwill(
@@ -695,6 +707,8 @@ pub struct BandMovementParams<'w> {
     pub supply: Res<'w, crate::supply_network_config::SupplyNetworkConfigHandle>,
     /// The carry a long move sheds down to (`expedition_config.json` → `carry`).
     pub expedition: Res<'w, crate::expedition_config::ExpeditionConfigHandle>,
+    /// The per-material weights a long move's shed prices the load with.
+    pub materials: Res<'w, crate::materials_config::MaterialsConfigHandle>,
     pub tick: Res<'w, SimulationTick>,
     pub event_log: ResMut<'w, CommandEventLog>,
     pub route_traffic: ResMut<'w, crate::routes::RouteTrafficLog>,
@@ -836,6 +850,7 @@ pub fn advance_band_movement(
                     allocation.as_deref_mut(),
                     band_id,
                     &carry,
+                    &params.materials.get(),
                     tick,
                 ) {
                     params.event_log.push(entry);
@@ -1014,6 +1029,7 @@ fn shed_at_departure(
     allocation: Option<&mut LaborAllocation>,
     band_id: Option<&BandId>,
     carry: &crate::carry::CarryConfig,
+    materials_cfg: &crate::materials_config::MaterialsConfig,
     tick: u64,
 ) -> Option<(CommandEventEntry, f32)> {
     let plan = crate::carry::plan_long_move_shed(
@@ -1021,13 +1037,20 @@ fn shed_at_departure(
         equipment.as_deref(),
         crate::carry::band_carry_workers(cohort),
         carry,
+        materials_cfg,
     );
     if plan.is_empty() {
         return None;
     }
     // **The share of the load this departure leaves behind**, struck BEFORE the shed is applied — the
     // travois lesson's practice quantum (`roaming_skills::travois_practice`).
-    let shed_share = crate::carry::shed_share(&cohort.stores, equipment.as_deref(), &plan, carry);
+    let shed_share = crate::carry::shed_share(
+        &cohort.stores,
+        equipment.as_deref(),
+        &plan,
+        carry,
+        materials_cfg,
+    );
     let food_left =
         crate::carry::shed_for_long_move(&mut cohort.stores, equipment.as_deref_mut(), &plan);
     // **Booked on the food ledger, or the identity is false on the turn a band walks away** — the
@@ -1424,8 +1447,6 @@ pub fn advance_expeditions(
     // **The minimal TOE** — the two-tier table and the durability dials, resolved once. What varies
     // per party is only its `BandEquipment` *wear*.
     let equipment_cfg = configs.equipment.get();
-    // The **equipped** per-hunter haul rate; the SLED kit names the step down.
-    let equipped_haul_rate = labor.hunt.per_worker_biomass_capacity;
     // **And the bare-handed per-gatherer GATHER rate**, the baseline the BASKETS step a party up
     // from — the plant twin of the line above, resolved through the same seam
     // `advance_labor_allocation` reads it through. A provisioned party *does* have a gather mission:
@@ -1520,9 +1541,21 @@ pub fn advance_expeditions(
         // **How this party's gear divides its people** (`equipment.md` → "the partly-equipped
         // party") — resolved once beside the tiers, so the haul it drags and the fight it puts up
         // describe the same crews.
+        // **The pack as this party's people carries it** — travois lifts it, the raid's cap and the
+        // forecast's quote alike.
+        let party_carry = cfg
+            .carry
+            .for_faction(configs.discovery.as_deref().is_some_and(|ledger| {
+                crate::roaming_skills::faction_knows(
+                    ledger,
+                    &ladder,
+                    faction,
+                    crate::roaming_skills::TRAVOIS_DISCOVERY_ID,
+                )
+            }));
         let coverage = equipment_cfg.coverage(&party_kit, workers as f32, &party_wear);
         let per_worker_biomass = coverage.weighted_rate(|kit| {
-            equipment_cfg.hunt_per_worker_biomass_capacity(equipped_haul_rate, kit, &party_wear)
+            equipment_cfg.hunt_per_worker_biomass_capacity(&party_carry, kit, &party_wear)
         });
         // **The GATHER twin of the haul tier above**, resolved through the same coverage: a party of
         // ten with four baskets gathers with four baskets and by hand on the other six. It is what
@@ -2529,6 +2562,7 @@ pub fn advance_expeditions(
                                             home_band_id,
                                             party_band,
                                             carry: &cfg.carry,
+                                            materials: &materials_cfg,
                                             current_turn,
                                         },
                                     );
@@ -2629,6 +2663,7 @@ pub fn advance_expeditions(
                                         agreed_return,
                                         dealing,
                                         carry: &cfg.carry,
+                                        materials: &materials_cfg,
                                         current_turn,
                                     },
                                 );
@@ -2967,7 +3002,7 @@ pub fn advance_expeditions(
                         let ecology = herd_ecology(&herds.herds[idx], &fauna);
                         // **The pack** — a carry bound, never a stop: the same load the denial
                         // forecast projects (`denial_projection_at`).
-                        let cap = scalar_from_f32(workers as f32 * cfg.hunt.per_worker_carry);
+                        let cap = crate::carry::carry_capacity(workers, &party_carry);
                         let in_reach = crate::grid_utils::hex_distance_wrapped(
                             exp_pos,
                             herd_pos,
@@ -4409,6 +4444,8 @@ pub fn denial_forecast(
     // `wasted_food`); the verdict is decided by kills, which the fight owns.
     per_worker_haul: f32,
     expedition: &ExpeditionConfig,
+    // The pack the people carries — a raid hauls what `carry_capacity` lets its party lift.
+    carry: &crate::carry::CarryConfig,
     // The party that would go — its per-hunter profile (kit composed in) and the tuning it fights
     // at. A raid quoted for a bare-handed party must project the bare-handed slaughter, which on a
     // defended quarry is none at all.
@@ -4422,6 +4459,7 @@ pub fn denial_forecast(
             fauna,
             per_worker_haul,
             expedition,
+            carry,
             party,
             RaidRoll::Forecast(reading),
         )
@@ -4470,13 +4508,14 @@ fn denial_projection_at(
     // The party's per-hunter haul rate — see `denial_forecast`.
     per_worker_haul: f32,
     expedition: &ExpeditionConfig,
+    carry: &crate::carry::CarryConfig,
     party: &fauna::HuntingParty,
     roll: RaidRoll,
 ) -> DenialProjection {
     let hunt_yield = fauna::herd_hunt_yield(herd, fauna);
     // The party's pack — a **carry** bound only, never a stop. There is no fill target to resolve:
     // a raid that does not clamp to carry has no pack-fill stop for one to replace.
-    let cap = scalar_from_f32(workers as f32 * expedition.hunt.per_worker_carry);
+    let cap = crate::carry::carry_capacity(workers, carry);
     let horizon = expedition.hunt.forecast_horizon_turns;
     // The projection runs on a private copy — the caller's live herd is never touched.
     let mut quarry = herd.clone();

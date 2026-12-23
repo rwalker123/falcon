@@ -1236,8 +1236,14 @@ fn a_corralled_herd_defaults_to_the_pen_kit_and_a_wild_one_of_the_same_species_d
     let penned_kit = published_default_kit(&app, &penned);
 
     let supplies_carry = equipment(&app)
-        .kit_supplying(KitJob::Hunt, core_sim::EquipmentStat::HuntCarry)
-        .expect("some hunt kit on the shipped roster supplies `hunt_carry`")
+        .kit_supplying_lift(
+            KitJob::Hunt,
+            &app.world
+                .resource::<core_sim::ExpeditionConfigHandle>()
+                .get()
+                .carry,
+        )
+        .expect("some hunt kit on the shipped roster holds a carrier item")
         .id()
         .to_string();
     assert_eq!(
@@ -1843,17 +1849,12 @@ fn run_dry(ledger: &mut BandEquipment, cfg: &EquipmentConfig, id: &str) {
 
 /// The **unequipped** carry rate a carry item declares — the tier a party without it falls back to.
 fn unequipped_carry(cfg: &EquipmentConfig, id: &str) -> f32 {
-    let stat = if id == "sled" {
-        EquipmentStat::HuntCarry
-    } else {
-        EquipmentStat::ForageCarry
-    };
-    // The bare-handed side of a carry lives in `labor_config.json` since quality tiers landed —
-    // the item's own tier declares the *equipped* value, which is what a fixture must not read here.
-    let _ = (cfg, stat);
+    // The bare-handed side of a carry: the porter's lift for a sled, `labor_config.json` for a
+    // basket - the item's own tier declares the *equipped* value, which a fixture must not read.
+    let _ = cfg;
     let labor = core_sim::LaborConfig::builtin();
     if id == "sled" {
-        labor.hunt.per_worker_biomass_capacity
+        core_sim::carry::per_worker_carry(&core_sim::ExpeditionConfig::builtin().carry)
     } else {
         labor.forage.per_worker_biomass_capacity
     }

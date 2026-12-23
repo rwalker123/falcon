@@ -1260,17 +1260,15 @@ headline, `supply_food_party_rows` asserts the three party/route rows all sit be
 (the Food caret's WARN) and the faction page (`FactionRollup` — the summed Food line and each band's
 drill row), all on the one steady basis.
 
-**One gap between the rows and the sim's runway remains, by construction.** The `(N turns)` runway
-beside the rate is the sim's `turnsOfFood`, whose walk carries the band's STEADY pooling term
-(`PopulationCohortState.poolingSteadyNet`, decoded as `pooling_steady_net`, read through
-`DetailFormat.band_pooling_steady_net`): its share of its supply network's steady net minus its own
-steady net, `0` in no network. So the runway can run longer or shorter than the headline alone
-implies, by that term. (The fodder runway, `turnsOfFodder`, includes the local arm's whole net.)
-The FOOD OUTLOOK chart (`FoodOutlookChart.set_projection`) adds `pooling_steady_net` to every step
-of its walk — the sim's `standing_net` in `larder_runway_turns` — so its empty marker lands on the
-turn `turnsOfFood` names; the chart has no mark for the sim's smooth arm (a walk that never empties
-draws no marker). `band_pooled_food_net` (this turn's `pooled` crossings) remains the reader of what
-crossed this turn — the Trade tab's figures — and feeds neither the headline nor the chart.
+**The runway and the headline share a basis.** The `(N turns)` runway beside the rate is the sim's
+`turnsOfFood`, a walk of the larder over the band's own arrival schedules; goods another band sends
+arrive as stock (`.claude/rules/core_sim/logistics.md`), not as a standing rate, so no term sits
+outside the rows. (The fodder runway, `turnsOfFodder`, includes the local arm's whole net.) The FOOD
+OUTLOOK chart (`FoodOutlookChart.set_projection`) makes the same walk, so its empty marker lands on
+the turn `turnsOfFood` names; the chart has no mark for the sim's smooth arm (a walk that never
+empties draws no marker). `band_pooled_food_net` (this turn's Local crossings on provisions, which
+include `Delivered`) is the reader of what crossed this turn — the Trade tab's figures — and feeds
+neither the headline nor the chart.
 
 A shipment is bounded only by the manifest the player builds — up to the whole larder. A band with income 6 and
 consumption 5 that sends 40 would print `-39.0` in DANGER red, then `+1.0` the next frame, which is
@@ -1356,7 +1354,7 @@ the parties strip's seven-line worst case, which is a HUNT party's.
 - **`Carrying` weighs the WHOLE PACK against `expeditionCarryCap`, whose lever is the MISSION's.** A
   raid's cap is its provisions ceiling; a shipment's is what its people can
   carry out, and what the sim checks it against is `food + carryFodderWeight × fodder
-  + carryMaterialWeight × Σ materials`. So the numerator is that mass —
+  + Σ (material × its catalogue carry_weight)`. So the numerator is that mass —
   `DetailFormat.shipment_cargo_mass` — and the hay and materials
   trailing the row are its SPELLING, not a second cargo beside it. Reading `expeditionCargoFood` alone
   over that cap rendered a party carrying 2 food and 10 hide against a cap of 12 as `2.0 / 12.0`: a

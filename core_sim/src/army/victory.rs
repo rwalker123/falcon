@@ -262,6 +262,9 @@ fn raid(
     war: &WarConfig,
 ) -> Take {
     let carry = pack_of(world, faction);
+    let materials_cfg = world
+        .resource::<crate::materials_config::MaterialsConfigHandle>()
+        .get();
     let working = world
         .get::<PopulationCohort>(party)
         .map_or(Scalar::zero(), |c| c.working);
@@ -271,7 +274,9 @@ fn raid(
     let held = {
         let cohort = world.get::<PopulationCohort>(party);
         let gear = world.get::<BandEquipment>(party);
-        cohort.map_or(Scalar::zero(), |c| held_load(&c.stores, gear).load(&carry))
+        cohort.map_or(Scalar::zero(), |c| {
+            held_load(&c.stores, gear, &materials_cfg).load(&carry)
+        })
     };
     let mut free = (crate::carry::carry_capacity_of(working, &carry) - held).max(Scalar::zero());
     let counterparty = home_id.map(|band| TransferCounterparty { band, faction });
@@ -323,29 +328,30 @@ fn raid(
         free = (free - food.total()).max(Scalar::zero());
         taken_load += food.total();
         food_taken = food.total();
-        let material_weight = carry.material_carry_weight;
         let mut drawn = Vec::new();
-        if material_weight > 0.0 {
-            let materials: Vec<String> = from
-                .stores
-                .materials()
-                .map(|(m, _)| m.to_string())
-                .collect();
-            for material in materials {
-                let room = Scalar::from_f32(free.to_f32() / material_weight);
-                for draw in from.stores.take_material_batches(&material, room) {
-                    to.stores.deposit_material(
-                        &material,
-                        draw.band.clone(),
-                        draw.amount,
-                        &draw.characteristics,
-                    );
-                    let load = Scalar::from_f32(draw.amount.to_f32() * material_weight);
-                    free = (free - load).max(Scalar::zero());
-                    taken_load += load;
-                    *took.entry(material.clone()).or_insert_with(Scalar::zero) += draw.amount;
-                    drawn.push((material.clone(), draw));
-                }
+        let materials: Vec<String> = from
+            .stores
+            .materials()
+            .map(|(m, _)| m.to_string())
+            .collect();
+        for material in materials {
+            let material_weight = crate::carry::material_weight(&materials_cfg, &material).to_f32();
+            if material_weight <= 0.0 {
+                continue;
+            }
+            let room = Scalar::from_f32(free.to_f32() / material_weight);
+            for draw in from.stores.take_material_batches(&material, room) {
+                to.stores.deposit_material(
+                    &material,
+                    draw.band.clone(),
+                    draw.amount,
+                    &draw.characteristics,
+                );
+                let load = Scalar::from_f32(draw.amount.to_f32() * material_weight);
+                free = (free - load).max(Scalar::zero());
+                taken_load += load;
+                *took.entry(material.clone()).or_insert_with(Scalar::zero) += draw.amount;
+                drawn.push((material.clone(), draw));
             }
         }
         if let Some(alloc) = camp_alloc.as_mut() {

@@ -32,6 +32,10 @@ const UNIT_REQUESTED_KEY := "requested"
 ## The march: `status` is one of the STATUS_* words (a later slice adds more -- shown raw), the rest
 ## describe an away unit.
 const UNIT_STATUS_KEY := "status"
+## The sim tick the unit's last battle resolved on (`UnitState.lastBattleTurn`).
+const UNIT_LAST_BATTLE_TURN_KEY := "last_battle_turn"
+## The turn the unit's current trip began (0 = never left; kept once home). A battle at or after it was fought on this trip.
+const UNIT_LEFT_HOME_TURN_KEY := "left_home_turn"
 const UNIT_TARGET_BAND_KEY := "target_band"
 ## The army a unit is chasing (0 for a band target; then `target_name` is the army's name).
 const UNIT_TARGET_UNIT_KEY := "target_unit"
@@ -577,8 +581,9 @@ const SUMMARY_SECTION_SEPARATION := 10
 
 const VIEW_NAME := "OrderOfBattleView"
 const VIEW_CARD_NAME := "ViewCard"
-const VIEW_SCRIM_ALPHA := 0.55
 const VIEW_MARGIN := 24
+## The gap between the order of battle's card and the edges of its stage room.
+const VIEW_STAGE_MARGIN := 8
 ## The widest the order of battle's card gets, in logical px (a playtest lever). Beyond it the card stays this wide and
 ## centred with the map either side; below it nothing changes. 1600 holds the widest chart a tribe's order of battle draws
 ## (about ten boxes) with room to spare, so it only trims windows wider than 1648 (a 1920 window shows 1600, a 2576 one is no
@@ -621,6 +626,9 @@ const BOX_WIDTH := 168.0
 const BOX_HEIGHT := 68.0
 ## A box in a battle carries a troop bar and a readout under its two lines: every box then stands this much taller.
 const BOX_BATTLE_EXTRA_HEIGHT := 44.0
+## A home unit keeps its last-battle bar through the snapshot turn after the tick the battle resolved on: the snapshot is
+## stamped `tick + 1` (see `shows_troops`).
+const TROOP_RESULT_TURNS_AFTER := 1
 const BOX_GAP_X := 14.0
 const BOX_GAP_Y := 34.0
 ## How far under its last row the chart runs, for the fold toggles that hang off the boxes' bottom edges.
@@ -823,8 +831,23 @@ static func in_battle(unit: Dictionary) -> bool:
 
 ## Whether a box carries the troop bar and readout lines: in a battle now, or with one fought (its fallen and wounded
 ## still tell the player something).
-static func shows_troops(unit: Dictionary) -> bool:
-	return in_battle(unit) or bool(unit.get(UNIT_HAS_BATTLE_KEY, false))
+##
+## **THE LAST-BATTLE BAR IS NOT FOREVER** (the sim never clears `last_battle`): it shows while the unit is in a battle, while
+## it is away on the trip that fought it (any status but home AND `last_battle_turn >= left_home_turn`; a later march
+## has a newer `left_home_turn` and does not bring the old bar back), and through the turn the battle ended; once the unit is home AND that turn is
+## past it is gone. `last_battle_turn` is the sim TICK the battle resolved on, and the snapshot that carries the result has
+## `turn = tick + 1` (`advance_tick` runs before the snapshot; `CampAftermathController` reads the same events as
+## `tick = turn - 1`), so "the turn it ended" is the frame where `current_turn <= last_battle_turn + 1`, and the next
+## turn's frame (`+ 2`) hides it. `current_turn` is `HudBandLaborState.current_turn()`.
+static func shows_troops(unit: Dictionary, current_turn: int) -> bool:
+	if in_battle(unit):
+		return true
+	if not bool(unit.get(UNIT_HAS_BATTLE_KEY, false)):
+		return false
+	if String(unit.get(UNIT_STATUS_KEY, STATUS_HOME)) != STATUS_HOME \
+			and int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) >= int(unit.get(UNIT_LEFT_HOME_TURN_KEY, 0)):
+		return true
+	return current_turn <= int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) + TROOP_RESULT_TURNS_AFTER
 
 ## Whether the unit holds the field and waits on a victory order.
 static func awaits_victory(unit: Dictionary) -> bool:

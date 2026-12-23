@@ -35,8 +35,9 @@ Order inside `advance_logistics`: queued moves, chiefs' asks (closest chief give
 fills from leaderless bands, open asks with snoozes, route counting and the books, then deliveries.
 It runs after the fauna/graze systems (exclusive-system ambiguity edges) and before `advance_roads`.
 Deliveries go only between same-faction bands in reach, carried by the sender's porters
-(`carry::band_carry_capacity`); each books `TransferCause::Delivered` (wire code 12) on both bands with
-the counterparty named. Equipment moves book no ledger crossing. `Pooled` stays in the enum for the wire
+(`carry::band_carry_capacity`), each unit weighed by `logistics_pass::unit_load` (a material at its
+roster weight, `carry::material_weight`; a kit item at `item_carry_weight`); each books
+`TransferCause::Delivered` (wire code 12) on both bands with the counterparty named. Equipment moves book no ledger crossing. `Pooled` stays in the enum for the wire
 and old saves; nothing writes it.
 
 ## Goals, commands, save

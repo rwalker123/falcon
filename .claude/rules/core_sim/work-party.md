@@ -340,7 +340,7 @@ struck against `camp_kill_kit(crew_kit)`, so a camp-kill pen leaves the sled's l
 posted pen wears it (`pen_standing_yield::a_local_pen_wears_no_sled_and_a_far_pen_still_does`). So a
 camp kill neither needs, claims nor asks for a sled, and a
 sled the wood row holds is not also reserved for the hunt. **A mustered need row is a camp kill by the same predicate**: `apply_muster` gates on `hunt_by_need::camp_kill_hunt` (the staffing's own) and stamps `StaffedCrew::camp_kill` on the crewed row for the turn (`restore_muster` clears it), and `mustered_take_gear` stamps its clone the same way, so the settlement, the wear and the published `kitToe` all narrow it; a need row past the apron is never mustered, so no need row ever holds a sled claim for a posting (`hunt_by_need::{a_mustered_need_row_claims_no_sled_and_the_wood_row_keeps_its, the_wood_row_cuts_with_its_sleds_on_a_turn_the_need_row_musters}`). A hunt past the apron keeps the whole kit
-(its sled is the haul carry). `take_claims::useful_take_hands` still prices a claim over the
+(the held sled's graded `hunt_carry` is the haul rate and the pack). `take_claims::useful_take_hands` still prices a claim over the
 row's full kit (`kit_choice`), and so do the take's pricing and the crew curves, so no yield, forecast or
 `workersNeeded` figure moves; only which items the budget, the staffing and the published lines
 count does. **Hold crew** is the hands that take the
@@ -600,7 +600,7 @@ the faction's discovered tiles holding the material (the `deposit_states` fog ga
 reachable above `DEPOSIT_EMPTY`; opened or not (`ClaimSources::working` derives the unopened one).
 Candidates are filtered to the chief's fence and to ground that can hold the branch's working rung
 ("Closest site first"), then ordered **nearest to camp first** (`DigSiteInputs::distance`); only among equally
-near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron with the road bonus, the pack `material_pack(haul carry, weight)` at the best live kit's haul carry) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
+near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron with the road bonus, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
 
 **As many rows as the want needs.** Walking the ranking, each site gets a share of the want: up to its
 **cap** - what it gives a turn at the order's floor without drawing it down (for a site that regrows,
@@ -1191,7 +1191,6 @@ in `query_seat_gate.rs`, and `sim_runtime`'s `the_staffing_preview_round_trips`.
 | `src/data/labor_config.json` (a band with no leader) | `food_first_window_turns` (**5**, `0` = off, playtest dial): how many turns ahead `leaderless_staffing` looks for a meal the band would miss with its builders working; a Workbench row |
 | `src/data/labor_config.json` (keep-on-hand) | `store_refill_aggressiveness` (**0.25**, validated in `[0, 1]`, playtest dial): the share of a below-target store's deficit asked of it each turn, on top of last turn's draw. `keep_on_hand_refill_turns` (**10**, validated `>= 1`, playtest dial) is the turns a site's stock above its floor is spread over for its cap, and the turns the food order's deficit is spread over |
 | `src/data/labor_config.json` (`band_orders`) | `ordered_kinds` (**`["stone", "wood", "food", "fodder"]`**, playtest lever): the kinds a chief takes orders for - `food`, `fodder` or a material id; each listed kind needs a `starting_target` above zero. `starting_target` (**stone 30, wood 30, food 20, fodder 10**, playtest levers): the target a chief opens each kind at when he arrives, and a claim falls back to - units for a material, turns for food and fodder. `learning_floor` (**0.8**, validated in `(0.5, 1.0]`, playtest dial): the floor the chief works his food and fodder rows at while the order is at or above its target; it **must equal the client's Learning preset**, `SourceForecast.FLOOR_PRESET_VALUES[FLOOR_PRESET_LEARN]` (`0.80`, `clients/godot_thin_client/src/scripts/ui/hud/SourceForecast.gd`) - pinned by `food_orders::the_shipped_learning_floor_is_the_clients_learning_preset`, which reads the client file. Below the target he works Best. The `starting_target` values are Workbench rows (`/band_orders/starting_target/*`). `storage_build_min_saved` (**0.2**) gates a storage rung as a proposal candidate. `proposal_idle_turns_notice` (**3**, `>= 1`), `proposal_idle_turns_wasted` (**8**, `>=` the notice) and `proposal_not_now_turns` (**20**, `>= 1`), and `proposal_low_yield_share` (**0.5**, finite and `> 0`: the share of one person's meal a chief food row's take head must reach not to count as low-yield) are the chief's build proposal levers ("A chief proposes a build"), all Workbench rows and playtest dials |
-| `src/data/labor_config.json` (`forage.hold_per_worker_biomass_capacity`) | **12.0**, PROVISIONAL: what a bare-handed gatherer's load holds, in biomass — the far forage party's pack without a basket. The basket's tier supplies `forage_hold` **40.0** in `equipment.json`. Separate from `forage.per_worker_biomass_capacity` (**1.6**), the per-turn picking rate |
 | `src/data/supply_network_config.json` | Read, not written: `reach_tiles` is subtracted from `supply::free_pooling_reach_tiles` to give the **road bonus** — how much of a walk a road takes away. `friction` is **not** read: distance is paid in walking |
 | `src/data/materials.json` | Read, not written: every material's required **`weight`** — biomass-equivalent mass per unit, validated positive and finite — is what a deposit's pack is divided by (wood **2.4**, stone **3.0**; every value PROVISIONAL, stated in the file's `_comment_weight`) |
 | `src/data/equipment.json` | Read, not written: the extract kits `sledding` (`sled`), `woodcutting` (`sled` + `axe`) and `stonework` (`sled` + `wedges`), claimed whole like every job's kit, so a far working's porters haul on the sled on every rung |
@@ -1397,7 +1396,7 @@ lands at once.
   ranking (`keep_on_hand::caravan_net_per_hand`) step the same rule. Homeward walks (`walk_home`,
   `cut_crew`, `bring_the_party_home`) carry the ages the same way. `SAVE_FORMAT_VERSION` 74.
 
-Pinned by `work_party::tests::{a_baskets_pack_is_its_hold_and_a_faster_hand_fills_it_sooner_not_bigger,
+Pinned by `work_party::tests::{a_baskets_pack_is_its_lift_and_a_faster_hand_fills_it_sooner_not_bigger,
 a_porter_leaves_with_a_part_full_pack_before_the_food_spoils}` and
 `forage_cultivation::a_far_forage_rows_published_rate_home_is_the_rate_the_query_quotes`.
 
@@ -1480,15 +1479,16 @@ sooner and never makes it bigger.
 
 | web | the pack (bulk) | the per-turn rate it is filled at | where each is resolved |
 |---|---|---|---|
-| gather | `CaravanPricing::forage_hold` — the basket's `forage_hold` stat (**40** equipped, `equipment.json`, on the `plain` tier) or `labor_config.forage.hold_per_worker_biomass_capacity` (**12**, bare hands), coverage-weighted | `CaravanPricing::forage_carry` — the `forage_carry` stat (**8** basketed, **1.6** bare), the projection's crew term only | `EquipmentConfig::forage_hold_per_worker_biomass` beside `forage_per_worker_biomass_capacity` |
-| hunt | `fauna::one_pack_biomass(herd_carry_rate(haul_carry), body_mass)` — whole animals, **rounded down** | `haul_carry` bounds a kill per turn too | `CaravanPricing::haul_carry` (sled `hunt_carry` **40**, bare **12**) |
-| deposit | `material_pack(haul_carry, weight)` — the sled's hold over the material's weight | the same, `CrewLift.carry` bounds a turn's cut | `CaravanPricing::haul_carry` |
+| gather | `CaravanPricing::pack` — the worker's carrier lift (a held basket's `forage_hold` **40**, else the porter **12**), coverage-weighted | `CaravanPricing::forage_carry` — the `forage_carry` stat (**8** basketed, **1.6** bare), the projection's crew term only | `CaravanPricing::resolve`, one function for the turn, the seed and the query |
+| hunt | `fauna::one_pack_biomass(herd_carry_rate(pack), body_mass)` — whole animals, **rounded down** | `CaravanPricing::haul_rate` (a held sled's graded `hunt_carry`, **40** plain, bare porter **12**) bounds a kill per turn | `CaravanPricing::pack` (an alias of `haul_rate`) |
+| deposit | `material_pack(pack, weight)` — the worker's carrier lift over the material's `materials.json` `weight` | the same `haul_rate`, `CrewLift.carry` bounds a turn's cut | `CaravanPricing::pack` |
 
-The sled's hold and its per-turn haul are one stat today (`hunt_carry`); the basket's are two
-(`forage_hold`, `forage_carry`). **`forage_hold` 40 / 12 are PROVISIONAL playtest values**, set equal
-to the sled's and the bare haul so the two webs open alike; the equipped value is an item stat (not a
-Workbench row) and the bare baseline is a `labor_config.json` key. Every reader of the gather pack
-takes the hold: the turn's `deliver_take_home`, `forecast_forage_caravan`'s `hold` argument (its
+The hunt and deposit pack is **the worker's carrier lift** (`carry::worker_lift`: the sled row when an intact sled is held,
+else the porter, `band-carry.md`); the gather pack is the same lift (a held basket's `forage_hold`, else the porter; `equipment.md`). The take rate is the stat that fills
+it (`forage_carry`) or the same lift (a hunt). **Travois lifts what is held, never bare hands**: the porter stays 12, the
+sled and basket rows are `travois_lifts: true` (x 1.5).
+Every reader of the gather pack
+takes the pack: the turn's `deliver_take_home`, `forecast_forage_caravan`'s `pack` argument (its
 `carry_per_worker` stays the picking rate), the assign-time seed, the compose query and the chief's
 `food_orders` candidate ranking (`caravan_net_per_hand`). Before this a basket's pack was its
 per-turn picking rate, so it "filled" every turn (8 biomass is about 0.45 food at a 0.056
@@ -1610,9 +1610,9 @@ biomass on the two food webs, and on the deposit web **both are the material's o
 number, so the caravan arithmetic is unchanged.
 
 **⛔ ONE PACK IS THE HUNT'S OWN HAUL CARRY OVER THE MATERIAL'S WEIGHT.** `work_party::material_pack`
-is `CaravanPricing::haul_carry / weight`: the bare `labor.hunt.per_worker_biomass_capacity` (**12**),
-or the sled's `hunt_carry` (**40**) under the coverage and wear of the kit the row **claims** — the
-same carry a hunter's pack is struck from. So a bare porter carries `12 / 2.4 = 5` wood and a sledded one
+is `CaravanPricing::pack / weight`: the worker's carrier lift (a held sled's graded `hunt_carry`, **40** plain; the porter **12**) under
+the coverage and wear of the kit the row **claims** — the same pack a hunter's is struck from, over the
+material's `materials.json` `weight`. So a bare porter carries `12 / 2.4 = 5` wood and a sledded one
 `40 / 2.4 ≈ 16.7`. The whole difference between two materials is the one `weight` on each; a
 per-material branch, or an extraction-only carry lever, would be the defect.
 
@@ -1631,7 +1631,7 @@ own units (a food web's is biomass). Pinned by
 store + load + porters' cargo every turn; the wire's load climbs, the pack matches, and
 `loadHomeIn` counts down to the turn the stone actually lands).
 
-**The haul carry is read off the row's kit, claimed whole like every job's.** `CaravanPricing` is
+**The pack is read off the row's kit, claimed whole like every job's.** `CaravanPricing` is
 resolved over the row's stored kit — the same claim `LaborAllocation::item_budget` rations the band's
 gear with — and every take kit (`sledding`, `woodcutting`, `stonework`) carries the sled, so a
 kitted crew hauls on its sleds on every rung, felling and quarry included. The pricing's crew-weighted `deposit_take` per worker
@@ -2321,7 +2321,7 @@ mirrored in `start_profile_knowledge_tags.json` (which grants none of them at th
 | Skill | Taught by (quantum) | Effect |
 |---|---|---|
 | `herd_lore` | each hex a **resident** band steps in `advance_band_movement` while the herd its hunt row follows (`LaborAllocation::followed_herd`) is on a `RoamState::Migrate` leg — `learn_rate` per hex. A herd that loiters teaches nothing; a band under a plain move order is not following | `HerdTelemetryState.nextGroundX/Y` — see below |
-| `travois` | a departure's long-move shed: `learn_rate × shed share`, share = shed load ÷ held load (`carry::shed_share`, both measured by `CarryLoad::load`), clamped `0..=1`, **once per departure** (the `!departed` branch). A move that sheds nothing teaches nothing | `carry.travois_carry_multiplier` on `per_worker_carry` — see `band-carry.md` |
+| `travois` | a departure's long-move shed: `learn_rate × shed share`, share = shed load ÷ held load (`carry::shed_share`, both measured by `CarryLoad::load`), clamped `0..=1`, **once per departure** (the `!departed` branch). A move that sheds nothing teaches nothing | `carry.travois_carry_multiplier` on every `travois_lifts` carrier row (a held sled or basket, never the porter) — see `band-carry.md` |
 | `drives` | each turn a crew works the herd its band follows (`move_with_herd`) **as a camp kill** — the same `crew_at_the_source && working_the_herd` gate as the hunt lesson, and the herd inside `band_work_range` (`work_party::party_begins_past`), not a posting. `learn_rate` per source per turn, never scaled by the crew | `hunt.drive_engage_gain` / `hunt.drive_full_head_count` on `herd_engage_rate` |
 
 **Herd lore's field is the grounds the herd goes to next, in both phases.** `step_index` is the anchor
@@ -2378,7 +2378,7 @@ the rungs (false for these, since no rung waits on them), so `ladderKnowledge` a
 | `work_party_caravan::a_woodcutting_crew_on_the_deadfall_floor_carries_a_larger_pack_than_bare_hands` | the first porter's pack is the pricing's haul carry over the weight — larger than bare hands |
 | `work_party_caravan::a_far_felling_crew_with_the_woodcutting_kit_carries_the_sled_pack` | the kit is claimed whole, so a felling party's pack is the sled's haul over the weight, larger than bare |
 | `work_party_caravan::a_local_extract_take_is_capped_by_carry_over_weight` | on a material heavy enough, a bare crew's cut is exactly its carry over the weight, and the sled raises it |
-| `work_party_caravan::a_pack_is_the_haul_carry_over_the_materials_weight` | twice the weight, half the units per pack — the material's one number is the whole difference |
+| `work_party_caravan::a_pack_is_the_porters_lift_over_the_materials_weight` | twice the weight, half the units per pack — the material's one number is the whole difference |
 | `roaming_skills::walking_beside_a_migrating_herd_teaches_herd_lore_a_hex_at_a_time` and its two negatives (`following_a_loitering_herd_…`, `a_band_that_is_not_following_the_herd_…`) | herd lore: one `learn_rate` per hex stepped beside a `Migrate` herd, nothing for a loitering herd or an unfollowing band |
 | `roaming_skills::a_departure_that_sheds_teaches_travois_once`, `a_long_move_that_sheds_nothing_teaches_no_travois`, `knowing_travois_sheds_less_and_lifts_the_published_pack` | travois: credited once per departure in proportion to the share shed, not at all when nothing is shed; a knowing band walks off with `travois_carry_multiplier` times the pack and the wire's `carryPerWorker` echoes it |
 | `roaming_skills::camp_kills_on_a_followed_herd_teach_drives_a_turn_at_a_time` and its two negatives (`a_camp_kill_on_a_herd_nobody_follows_…`, `a_band_still_catching_up_to_the_herd_…`) | drives: one `learn_rate` per worked camp-kill turn on a followed herd; not on an unfollowed herd, not beyond `band_work_range` |

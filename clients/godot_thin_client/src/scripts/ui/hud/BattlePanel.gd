@@ -7,8 +7,8 @@ class_name BattlePanel
 ## TOP TO BOTTOM: the title row; the FIELD BOX (each side's name and mix, the standing count with this round's losses flashing
 ## beside it, one split bar -- standing, wounded, dead -- and the dead and wounded in words; ROUND in the middle; the verdict
 ## fading in as an overlay ON the box at the end); the round's log line; the TRANSPORT (restart, play/pause, skip, a timeline
-## marked by round, 1x 2x 4x Max); a reserved morale slot; and, only while the fight is unsettled, one row per group holding a
-## position with its order buttons.
+## marked by round, 1x 2x 4x Max); a reserved morale slot; and, only while the fight is unsettled, one row per army / militia / pack group that started with someone, with its
+## order buttons. A unit group has no row: one `OobLink` opens the order of battle, where its orders are.
 ##
 ## **THE COUNTS ARE `HudCampStoryVocab`'s, ONE SET.** The replay is a pure function of TIME (`HudCampStoryVocab.replay_at`): at
 ## every round boundary and at the end each side's dead and wounded are the prior tally plus the rounds' deltas
@@ -30,6 +30,8 @@ signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
 ## The empty militia row's link: open this camp's band, where the militia is set.
 signal militia_setting_requested(band_id: int)
+## The OobLink was pressed: open the order of battle on the viewer's first unit in this fight, where unit orders live.
+signal order_of_battle_requested(unit_id: int)
 ## One of the four victory orders was pressed for the viewer's unit awaiting it at this camp.
 signal victory_requested(unit_id: int, order: String)
 
@@ -43,6 +45,8 @@ const PAYLOAD_MY_UNITS := "my_units"
 ## line and the empty militia row's link.
 const PAYLOAD_MILITIA := "militia"
 const PAYLOAD_CAMP_ID := "camp_id"
+## The unit the `OobLink` opens the order of battle on (`NO_UNIT` for none, which draws no link): resolved by the controller.
+const PAYLOAD_OOB_UNIT := "oob_unit"
 ## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`) and the camp's
 ## morale `{before, after}` when it moved.
 const PAYLOAD_REPLAY := "replay"
@@ -81,6 +85,7 @@ var _field := false
 var _camp_name := ""
 var _militia := 0
 var _camp_id := 0
+var _oob_unit := HudArmyVocab.NO_UNIT
 var _frames: Array = []
 ## The tally before the first round: always zero, since the sim's round log covers the whole battle.
 var _before: Dictionary = {}
@@ -176,6 +181,7 @@ func render(payload: Dictionary) -> void:
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
 	_militia = int(payload.get(PAYLOAD_MILITIA, 0))
 	_camp_id = int(payload.get(PAYLOAD_CAMP_ID, 0))
+	_oob_unit = int(payload.get(PAYLOAD_OOB_UNIT, HudArmyVocab.NO_UNIT))
 	_battle = battle
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
@@ -208,15 +214,20 @@ func render(payload: Dictionary) -> void:
 		rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
 		for group_variant in groups:
 			var group: Dictionary = group_variant
+			if not _draws_row(group):
+				continue
 			var block := VBoxContainer.new()
 			block.name = "Group_" + HudBattleVocab.group_key(group)
 			block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
 			block.add_child(_build_row(group, live))
 			block.add_child(_build_detail_row(group, live))
 			rows.add_child(block)
-		if _camp_mine and not _onlooker and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
+		if _camp_mine and not _onlooker and not _field and not _has_drawn_group(groups, HudBattleVocab.GROUP_MILITIA):
 			rows.add_child(_build_stayed_home_row())
 		body.add_child(rows)
+	# The link is NOT a live row: it is in the panel from the first frame, settled or not, so the size never changes.
+	if _oob_unit != HudArmyVocab.NO_UNIT and not _onlooker:
+		body.add_child(_build_oob_link(_oob_unit))
 	_verdict_alpha = 1.0 if is_replay_done() else 0.0
 	_overlay.modulate.a = _verdict_alpha
 	_apply_time()
@@ -702,9 +713,32 @@ func _side_format(yours: bool) -> String:
 func _controls(group: Dictionary) -> bool:
 	return not _onlooker and _mine(group)
 
-func _has_group(groups: Array, kind: String) -> bool:
+## Whether a group draws a live row. A unit group never does (its orders are in the order of battle), and neither does a
+## group that started with nobody (#972: show only what the band has).
+func _draws_row(group: Dictionary) -> bool:
+	if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_UNIT:
+		return false
+	return float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0
+
+## The one link to the order of battle, where a unit's orders are given and its troops inspected after the fight.
+func _build_oob_link(unit_id: int) -> Control:
+	var link := Button.new()
+	link.name = HudBattleVocab.OOB_LINK_NAME
+	link.text = HudBattleVocab.OOB_LINK_TEXT
+	link.tooltip_text = HudBattleVocab.OOB_LINK_TOOLTIP
+	link.focus_mode = Control.FOCUS_NONE
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	HudStyle.apply_link_button(link, HudStyle.WARN)
+	link.pressed.connect(func() -> void: order_of_battle_requested.emit(unit_id))
+	return link
+
+## True when a group of this kind gets a row. A militia group the sim sends with nobody in it draws none, so it must
+## not hide the stayed-home row that stands in for it.
+func _has_drawn_group(groups: Array, kind: String) -> bool:
 	for group in groups:
-		if String((group as Dictionary).get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind:
+		var entry: Dictionary = group
+		if String(entry.get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind and _draws_row(entry):
 			return true
 	return false
 

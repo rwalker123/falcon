@@ -285,10 +285,9 @@ command center**: shown whenever ≥1 player band exists, always displaying a
     block** (`_build_food_outlook_block`, appended right after the summary block, headed `FOOD OUTLOOK`;
     BBCode can't host a drawn chart, so it is NOT a summary line). Composed CLIENT-SIDE: start from the
     band's larder (`stores.provisions`), walk `food += Σ arrival_schedule[i] over the band's assignments
-    + steady pooling term − food_consumption`, clamped at 0, over the 20-turn horizon (drain and pooling
-    held flat). The pooling term (`DetailFormat.band_pooling_steady_net`, the band's `pooling_steady_net`,
-    signed) is the sim's `standing_net` in `larder_runway_turns`, so the empty marker
-    lands on the turn `turnsOfFood` names; `trade_tab_outlook_pooling` asserts it. **The pens' feed is
+    − food_consumption`, clamped at 0, over the 20-turn horizon (drain held flat) — the walk the sim's
+    `larder_runway_turns` makes, so the empty marker lands on the turn `turnsOfFood` names. Goods a
+    band is sent arrive as stock (`logistics.md`), so they are in the larder, not a rate. **The pens' feed is
     not a term** — a pen eats its fenced pasture and its keeper's hay, never the larder — and raids stay
     out for the reason they always did: an episodic past loss is not a steady drain.
     Draws a `SIGNAL` filled area + line, a `HEALTHY` dot on each haul turn, a faint `LINE_SOFT` baseline,
@@ -4802,7 +4801,7 @@ one), so abandoning a half-typed amount does not also open the pause menu.
 row_max = min(what the band HOLDS,
               (carry_cap − the mass of every OTHER row) ÷ this row's carry weight)
 carry_cap    = party_workers × carryPerWorker
-carry weight = 1.0 food · carryFodderWeight hay · carryMaterialWeight material
+carry weight = 1.0 food · carryFodderWeight hay · the material's catalogue carryWeight
 ```
 
 ⛔ **OTHER rows, never all of them.** A row's own current amount counted against its own headroom
@@ -4957,7 +4956,7 @@ statement about the step.
 ```text
 mass = Σ food rows
      + carryFodderWeight   × Σ fodder rows
-     + carryMaterialWeight × Σ material row amounts
+     + Σ (material row amount × that material's catalogue carryWeight)
 cap  = party_workers × carryPerWorker
 ```
 

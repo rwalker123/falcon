@@ -753,7 +753,7 @@ mod tests {
     /// those the subject: every food term is zero, and the throughput is still there and positive.
     #[test]
     fn the_per_worker_biomass_throughput_rides_the_wire_where_the_food_rate_cannot() {
-        /// One hunter's biomass carry — `labor_config.hunt.per_worker_biomass_capacity`.
+        /// One hunter's biomass carry — the sled carrier row's lift (`expedition_config.json`).
         const HUNTER_CARRY: f32 = 40.0;
         /// One gatherer's biomass carry at full season — `per_worker_biomass_capacity × 1.0`.
         const GATHERER_CARRY: f32 = 8.0;

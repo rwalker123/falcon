@@ -392,13 +392,19 @@ fn is_item(cfgs: &FigureConfigs<'_>, good: &str) -> bool {
     cfgs.equipment.item(good).is_some()
 }
 
-/// **What one unit of a good weighs in the pack**, through the one carry formula ([`CarryLoad`]) —
-/// the seam L0 (#1074) will replace with its unified weight table.
-pub fn unit_load(group: GoodGroup, good: &str, carry: &CarryConfig) -> f32 {
+/// **What one unit of a good weighs in the pack**, through the one carry formula ([`CarryLoad`]):
+/// a material at its own roster weight ([`carry::material_weight`]), a kit item at the carry's item
+/// weight, food and fodder at theirs.
+pub fn unit_load(
+    group: GoodGroup,
+    good: &str,
+    carry: &CarryConfig,
+    materials: &crate::materials_config::MaterialsConfig,
+) -> f32 {
     let one = crate::scalar::scalar_one();
     let load = match (group, good) {
         (GoodGroup::Kit, _) => CarryLoad::goods(1, scalar_zero()),
-        (GoodGroup::Material, _) => CarryLoad::goods(0, one),
+        (GoodGroup::Material, _) => CarryLoad::goods(0, carry::material_weight(materials, good)),
         (GoodGroup::Food, FODDER) => CarryLoad {
             fodder: one,
             ..CarryLoad::default()
@@ -448,6 +454,8 @@ struct Plan {
     links: BTreeMap<(BandId, BandId), u32>,
     moves: Vec<PlannedMove>,
     delivered: BTreeMap<(BandId, String), u32>,
+    /// The materials roster, for each material's carry weight.
+    materials: std::sync::Arc<crate::materials_config::MaterialsConfig>,
 }
 
 impl Plan {
@@ -461,7 +469,7 @@ impl Plan {
         let Some(group) = self.books[from].goods.get(good).map(|f| f.inputs.group) else {
             return 0;
         };
-        let weight = unit_load(group, good, &self.books[from].carry);
+        let weight = unit_load(group, good, &self.books[from].carry, &self.materials);
         let by_stock = self.books[from].stock(good).max(0.0).floor() as u32;
         let by_carry = if weight > 0.0 {
             (self.books[from].carry_left / weight).floor().max(0.0) as u32
@@ -644,6 +652,7 @@ pub fn advance_logistics(world: &mut World) {
         links,
         moves: Vec::new(),
         delivered: BTreeMap::new(),
+        materials: materials.clone(),
     };
 
     // 2. The player's queued moves, in command order.

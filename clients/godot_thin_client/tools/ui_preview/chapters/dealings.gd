@@ -38,7 +38,10 @@ const HOME_PROVISIONS := 84.0
 const HOME_FODDER := 41.0
 const HOME_IDLE := 8
 const CARRY_PER_WORKER := 10.0
-const MATERIAL_WEIGHT := 2.0
+## The shipped `materials.json` weights (wire `carry_weight`) for the goods this chapter ships. `flint` is
+## not in the shipped catalogue, so it borrows `stone`'s 3.0.
+const HIDE_WEIGHT := 1.0
+const FLINT_WEIGHT := 3.0
 const FODDER_WEIGHT := 0.5
 
 ## Three other peoples, one band each. The first is the player's rival with a kept road to the home
@@ -1516,7 +1519,8 @@ func _home_band() -> Dictionary:
 	band["working_age"] = HOME_IDLE + 4
 	band["labor_assignments"] = []
 	band["carry_per_worker"] = CARRY_PER_WORKER
-	band["carry_material_weight"] = MATERIAL_WEIGHT
+	MaterialCarry.set_catalogue([
+		{"id": "hide", "carry_weight": HIDE_WEIGHT}, {"id": "flint", "carry_weight": FLINT_WEIGHT}])
 	band["carry_fodder_weight"] = FODDER_WEIGHT
 	band["band_move_tiles_per_turn"] = 2.0
 	band["material_batches"] = [

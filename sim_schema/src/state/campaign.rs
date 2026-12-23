@@ -427,11 +427,6 @@ pub struct OpeningLoadoutState {
     /// `carry.item_carry_weight`. A kit weighs the items it expands to. Appended last.
     #[serde(default)]
     pub item_carry_weight: f32,
-    /// **What one material unit weighs** in an outfitting order — `carry.material_carry_weight`. An
-    /// order's load is `item_carry_weight × Σ items + this × Σ material units`, checked against
-    /// [`super::BandLoadoutWindowState::carry_capacity`]. Appended last.
-    #[serde(default)]
-    pub material_carry_weight: f32,
 }
 
 /// One pre-filled kit allocation — a suggestion the window opens on, never a grant.

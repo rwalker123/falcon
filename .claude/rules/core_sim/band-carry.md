@@ -35,13 +35,21 @@ function — there is no separate band or shipment cap), and `CarryLoad`, the on
 re-spells it; a shipment is priced through it with `items: 0`.
 
 ```text
-load = food + fodder_carry_weight × fodder + item_carry_weight × item units + material_carry_weight × material units
+load = food + fodder_carry_weight × fodder + item_carry_weight × item units + Σ (material units × that material's weight)
 ```
+
+**A material weighs what `materials.json` says it weighs** (`weight`, in food units = biomass units, the one
+material weight table). `carry::material_load` prices a load from units-by-id and the `MaterialsConfig`;
+there is no flat fallback, and an id the roster does not carry **panics** naming the id (boot validates ids and every stored batch comes from the roster, so a miss is a bug). The AI process (`sim_ai`) reads the same weight off the frame's catalog and, on a miss, logs a warning and prices it 0 rather than crash a seat. A proportional cut of the
+material tier cuts by load, in whole units. Every mover reads it: a split, a long move, a shipment, a
+work party's deposit pack.
 
 A kit weighs the items it expands to (`expand_kits`): `big_game` is a spear and a sled, so 2.
 `item_carry_weight` is the lever this arc added. Per-item weights are a strict refinement later,
-defaulting to this flat number until someone authors otherwise. **Gear raising carry is
-deliberately NOT modelled**: on turn one you would need the sled in hand to carry the sled.
+defaulting to this flat number until someone authors otherwise. **Gear raises a worker's lift only
+where the worker holds it** (`carry::worker_lift`, below): a work party's far pack. A band's carry,
+a split, a long move, a trade party and a raid are priced at the porter's bare lift, because the
+gear is part of the load: on turn one you would need the sled in hand to carry the sled.
 
 ## ⛔ IT CAPS THE TRANSFER, NEVER THE STORAGE
 
@@ -51,7 +59,7 @@ goods leave with people:
 
 | where | what the cap bounds |
 |---|---|
-| the opening band's grant (turn one) | what it may **mint**: its carry **less its larder**. The larder is **fixed** — there is nowhere to leave it — so it does not yield to goods: on the shipped 30-person band 17.85 × 7.0 ≈ 125 of carry, ≈ 77.7 of it larder, ≈ 47 for kits and materials — the old system's opening total (17 kit slots + 30 material points) |
+| the opening band's grant (turn one) | what it may **mint**: an ALLOWANCE (`carry.opening_goods_per_worker × workers`; a turn-one SPLINTER is NOT capped by it, only by its whole carry, and only its default outfit is fitted to it; capped by its carry **less its larder**) - game start is not a carry (`starting-loadout.md`). Pre-#1074 figures: its carry **less its larder**. The larder is **fixed** — there is nowhere to leave it — so it does not yield to goods: on the shipped 30-person band 17.85 × 7.0 ≈ 125 of carry, ≈ 77.7 of it larder, ≈ 47 for kits and materials — the old system's opening total (17 kit slots + 30 material points) |
 | a split | what the splinter walks out with. **Goods first, then food in the room left** — see below. `.claude/rules/core_sim/starting-loadout.md` owns the window arithmetic |
 | a long move | what the band keeps. See below |
 
@@ -68,7 +76,7 @@ ledger.
 > splinter's share of the larder filled ~75% of its packs, it walked out with **0 kits**, and the AI
 > bench's hunger deaths rose (seed 3: 3 → 16). The player had no way to trade food for tools, so the
 > sim made the choice for them. The pack rose from 6.0 for the same reason — at 6.0 a small
-> splinter could carry its food *or* its tools, not both — and settled at **7.0** (see Config files).
+> splinter could carry its food *or* its tools, not both — and settled at **7.0**, then **12.0** from #1074 (see Config files).
 
 **A split's default is ONE proportional rule — kits, then food, then materials**
 (`starting_loadout::split_default_outfit`, both arms):
@@ -219,7 +227,7 @@ ledger has no spoil term.
 
 ## On the wire
 
-`PopulationCohortState`: `carryPerWorker` / `carryMaterialWeight` /
+`PopulationCohortState`: `carryPerWorker` /
 `carryFodderWeight` (the pack echo, renamed from `expeditionTrade*`),
 `moveFerryReachTiles` (echoed per cohort, the `bandMoveTilesPerTurn` idiom), the three
 `longMoveLeaves*` fields (all 0 when the band fits) and `foodLeftBehind`. The outfitting window's
@@ -228,34 +236,43 @@ own cap and the weights a client prices an order with are in `starting-loadout.m
 the long-move forecast above (with the ferry reach) is the only carry statement a band row makes. The
 sim still computes both (`band_carry_capacity`, `held_load`) for the shed and the window.
 
-## Travois lifts the pack at the one seam (#799)
+## Travois lifts what a worker holds, never bare hands (#799, Ray 2026-12-18)
 
-`carry.travois_carry_multiplier` (**1.5**, validated finite and `>= 1.0`) multiplies
-`per_worker_carry` for a faction that has learned `travois` (`roaming_skills.rs`; taught by what a
-long move sheds, see `work-party.md` → "The roaming skills"). It reaches the seam by
-**`CarryConfig::for_faction(travois_known)`** — a copy of the config with the lifted
-`per_worker_carry` — rather than by a flag threaded through `per_worker_carry` / `carry_capacity` /
-`band_carry_capacity`, whose signatures (and the many fixtures that call them) are unchanged: the seam
-reads whatever config it is handed, so every reader that is handed the faction's copy agrees. Callers
-that know whose back is under the load hand it over: `advance_band_movement` (the shed and the share it
-pays), the split (`systems/fission.rs`: the splinter's cap, the parent's carry after, the dowry and the
-rebalance), the outfitting window (`starting_loadout::faction_carry` and `stamp_starting_loadout`), the
-trade-shipment launch cap in `bin/server.rs`, and the snapshot (`viewer_carry` in `capture.rs` serves
-every viewer-owned band row: the long-move forecast, the shipment cap, the window cap and the
-`carryPerWorker` echo — a foreign band's row is redacted before any of it). A caller with no faction in
-hand (a unit fixture) reads the bare config, the un-skilled pack. The resolved carry stays positive.
-A raid's pack is a different number (`hunt.per_worker_carry`, a raw lever) and is not lifted.
+`carry.travois_carry_multiplier` (**1.5**, validated finite and `>= 1.0`) multiplies the lift of every
+carrier row marked `travois_lifts` for a faction that has learned `travois` (`roaming_skills.rs`; still
+taught by what a long move sheds, see `work-party.md` -> "The roaming skills"). **Knowledge lifts items:
+the `sled` and `baskets` rows are `travois_lifts: true`, the `porter` (an empty-handed worker, 12) is
+`false`.** So a band move, a split, a trade party, a raid and a bare far trip carry 12 with or without
+travois, and a held sled lifts its graded value x 1.5 (plain 60) and a held basket 40 x 1.5 (60). It reaches the
+seam by **`CarryConfig::for_faction(travois_known)`** - a copy of the config whose lifted rows carry
+`lift_scale` (and, for a row with a `lift_per_worker`, the lifted number) - rather than a flag threaded
+through `per_worker_carry` / `carry_capacity` / `worker_lift`: the seam reads whatever config it is handed,
+so every reader handed the faction's copy agrees. Callers that know whose back is under the load hand it
+over: `advance_band_movement`, the split (`systems/fission.rs`), the outfitting window
+(`starting_loadout::faction_carry`), the trade-shipment launch cap in `bin/server.rs`, the work-party
+pricing, and the snapshot (`viewer_carry` in `capture.rs`: the long-move forecast, the shipment cap, the
+window cap and the `carryPerWorker` echo - a foreign band's row is redacted before any of it). The
+`carryPerWorker` echo and every band-level capacity are the porter's 12 whatever the people knows. A caller
+with no faction in hand (a unit fixture) reads the bare config.
 
-`carry::shed_share(stores, equipment, plan, carry)` is the practice quantum: the plan's shed load over
+A work party's far hunt, gather and deposit pack is the **worker's carrier lift** (`carry::worker_lift`): the
+best carrier row whose `needs_item` the worker holds intact, else the porter. An item row carries NO number
+of its own: its lift is the held unit's own `lift_stat` (`hunt_carry` for the sled, graded: **40** plain,
+poor 30 .. excellent 46; `forage_hold` for the basket, **40**, ungraded). **A person lifts 12, a worker
+holding a sled lifts the sled's number, and a worker holding a basket lifts the basket's** - never 12 plus
+it. The picking rate (`forage_carry`) is a separate stat and unchanged.
+
+`carry::shed_share(stores, equipment, plan, carry, materials)` is the practice quantum: the plan's shed load over
 the load held, both through `CarryLoad::load`. It is struck before the shed is applied and against the
-faction's own pack, so a people that has learned travois sheds — and learns — less.
+faction's own pack, which is the porter's 12 for every people (travois no longer lifts it), so travois does not change the share a move sheds; it is still learned from that share.
 
 ## Config files
 
 | File | Key | Purpose |
 |---|---|---|
-| `src/data/expedition_config.json` | `carry.per_worker_carry` (**7.0**) | One worker's pack, in food units — THE pack for every carrier (was `trade.per_worker_carry` 6.0). History: 6.0 left a splinter its food *or* its tools; 8.0 gave the opening band ≈ 65 of goods room against the old ≈ 47, and with one currency all of it could become kits (playtest: 17 spare baskets on 17 workers); 7.0 puts the opening room back at the old total |
+| `src/data/expedition_config.json` | `carry.carriers` (three rows: `porter` — `lift_per_worker` **12.0**, `travois_lifts` `false`, no `needs_item`; `sled` — NO `lift_per_worker` (its lift is the sled's graded `hunt_carry`, 40 plain), `travois_lifts` `true`, `needs_item` `"sled"`, `lift_stat` `hunt_carry`; `baskets` — no `lift_per_worker`, `travois_lifts` `true`, `needs_item` `"baskets"`, `lift_stat` `forage_hold`; all `mode` `foot`, `eats` `food`) | The carrier table. Ids unique, exactly one `porter`, the porter's lift positive and finite (`validate_carriers`). `needs_item` and `lift_stat` are absent on the porter and present on every other row, which carries no `lift_per_worker`, and are checked at boot against the equipment roster (the item must exist and declare the `lift_stat`) (`CarryConfig::validate_against_equipment`). `carry::per_worker_carry(cfg)` is the porter's lift (band capacity, splits, shipments, raids); `carry::worker_lift` resolves a worker's row; a later carrier (cart, pack animal) is one more row; `CarryConfig::for_faction` lifts every `travois_lifts` row by `travois_carry_multiplier` (the sled and basket, not the porter). One worker's pack, in food units — THE pack for every carrier (was `trade.per_worker_carry` 6.0). History: 6.0 left a splinter its food *or* its tools; 8.0 gave the opening band ≈ 65 of goods room against the old ≈ 47, and with one currency all of it could become kits (playtest: 17 spare baskets on 17 workers); 7.0 put the opening room back at the old total; **12.0 since #1074** (the bare haul every hunt yield was balanced against; bands, splits, trade parties and raids carry more, while the turn-one outfit room stays about 47 by `carry.opening_goods_per_worker`) |
+| | `carry.opening_goods_per_worker` (**2.6**, finite and `>= 0`) | What a band may START with in goods load, per worker: a Grant window mints at most this x its workers (and never above carry less the fixed larder). 2.6 x ~17.8 = ~46, the opening room the game was balanced on. Not a carry: takes ignore it. PLAYTEST DIAL |
 | | `carry.item_carry_weight` (**1.0**) | Load of one item unit relative to one food unit |
-| | `carry.material_carry_weight` (1.0), `carry.fodder_carry_weight` (0.5) | Load of a material unit and a unit of hay |
-| | `carry.travois_carry_multiplier` (**1.5**) | The pack multiplier for a faction that knows `travois`; finite and `>= 1.0`. Playtest dial |
+| | `carry.fodder_carry_weight` (0.5) | Load of a unit of hay. A material's load is its `materials.json` `weight` (bone 1.5, cordage 0.3, fibre 0.4, grape 1.0, hide 1.0, hurdles 10.1, leather 0.8, stone 3.0, tea 0.3, timber 2.0, tobacco 0.3, wood 2.4) |
+| | `carry.travois_carry_multiplier` (**1.5**) | The multiplier on every `travois_lifts` carrier row for a faction that knows `travois`; finite and `>= 1.0`. Playtest dial |
 | `src/data/supply_network_config.json` | `reach_tiles` (3) | The base of `move_ferry_reach_tiles` |

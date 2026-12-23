@@ -34,8 +34,8 @@ cost a whole design conversation to unpick. **"Kit" now means only the roster en
 | item | declares | its use quantum |
 |---|---|---|
 | **`spears`** | `attack` **20** (equipped) | per **landed blow** |
-| **`sled`** — travois, drag harness | `hunt_carry` **40** (equipped, on its **tier**); the sledless **12** is `labor_config`'s baseline. **A PEN IS COLLECTED ON THIS SAME STAT** — see "Carry is carry" | per **biomass hauled home from a hunt**, **and** per **biomass BUTCHERED off a pen** — the one item on two quanta |
-| **`baskets`** | `forage_carry` **8** (equipped, on its **tier**), `forage_hold` **40** (equipped, on its **tier**) | per **biomass gathered** |
+| **`sled`** — travois, drag harness | **`hunt_carry`** on the `plain` tier (**40**), graded by the recipe (poor 30 / fair 34 / good 40 / excellent 46): a worker holding an intact sled lifts that number, named by the `sled` **carrier row** (`expedition_config.json` `carry.carriers`, `needs_item: "sled"`); the sledless **12** is the `porter` row. **A PEN IS COLLECTED ON THIS SAME LIFT** — see "Carry is carry"; its tier declares only the `deposit_take` effects | per **biomass hauled home from a hunt**, **and** per **biomass BUTCHERED off a pen** — the one item on two quanta |
+| **`baskets`** | `forage_carry` **8** and `forage_hold` **40** (both equipped, on its **tier**; `forage_hold` is the `baskets` carrier row's lift, and a gatherer with no basket walks home with the porter's **12**) | per **biomass gathered** |
 | **`traps`** — the passive device (snares, nets, weirs) | `attack` **20** bounded to `max_body_mass` **1.0**, `dispersion` **0**, `exposure` **0** | per **landed blow** |
 | **`crook`** — a long bone staff, plus the halters and butchering stone a keeper works a beast with | `build_work` **+0.5 per worker per turn** on branch **`animal`** (equipped, on its **tier**), and `upkeep_work` beside it | per **unit of build progress accrued**, **and** per **unit of keeping work supplied** |
 | **`hoes`** — a bone blade hafted with fibre | `build_work` **+0.5 per worker per turn** on branch **`plant`** (equipped, on its **tier**) | per **unit of build progress accrued**, and nothing else — the first item whose **headline** quantum is the build |
@@ -182,20 +182,23 @@ is what keeps a hunt from blunting the camp's clubs; that test asserts it direct
   charged both over `take.carried` on the strength of that reason alone — which is exactly how a
   physical claim goes unexamined behind a correct-but-different one.
 
-### `forage_hold` — what the basket holds is not how fast a hand picks
+### Carriers and the hold — what a far party's porter walks home
 
-`EquipmentStat::ForageHold` is the gather pack of a far forage party: what one gatherer's container
-holds, in biomass. It is **separate from `forage_carry`**, the per-turn picking rate, because a
-container's capacity is a fact about the container: a faster hand (or a future picking tool) fills the
-basket sooner and does not make it bigger. It is a two-sided stat like `forage_carry` — the basket's
-`plain` tier declares the equipped **40.0**, and `labor_config.json` `forage.hold_per_worker_biomass_capacity`
-(**12.0**, the bare haul figure) is the no-equipment baseline — and resolves through
-`EquipmentConfig::forage_hold_per_worker_biomass`, coverage-weighted exactly as the picking rate is
-(`CaravanPricing::forage_hold`). Both values are PROVISIONAL playtest numbers, set equal to the sled's
-`hunt_carry` 40 and the bare haul 12. It is in `EquipmentStat::TWO_TIER`, so at most one item declares
-it. A recipe grade does not declare it, so a basket's craftsmanship moves its picking rate and not its
-hold. The stat has no wire echo (`work-party.md` owns the pack); the equipped value is an item stat,
-not a Workbench row.
+**There is no `pack_lift` stat** (retired in #1074); `hunt_carry` stays, and stays graded (poor 30 / fair 34 /
+good 40 / excellent 46 on `sled` and `sled_framed`). What a worker lifts is a **carrier row**
+(`expedition_config.json` `carry.carriers`, `band-carry.md`): the `porter` (**12.0**, a person's back) or the
+`sled` row, which carries no number of its own - its lift is the held sled's `hunt_carry` at the batch's grade
+(`needs_item: "sled"`). A worker with a sled lifts that whole figure, never 12 plus it. `carry::worker_lift(carry, equipment, kit, wear)` is the one
+function: the best row whose item the worker holds **intact** (the same coverage and wear machinery as any kit item),
+else the porter. `EquipmentConfig::hunt_per_worker_biomass_capacity(carry, kit, wear)` is that lift
+coverage-weighted. It is both a hunter's haul rate and the far pack, on the hunt and the deposit webs.
+
+**The gather pack is a carrier row too** (`baskets`, `needs_item: "baskets"`, `lift_stat: forage_hold`): a worker
+holding an intact basket lifts its `forage_hold` (**40**, ungraded), a gatherer with none walks home with the
+porter's **12** (`labor_config` `forage.hold_per_worker_biomass_capacity` was deleted). `worker_lift` is the same
+function for the hunt, deposit and gather packs. The picking rate (`forage_carry`, **8** equipped, **1.6** bare) is a
+separate stat that fills the pack: a faster hand fills it sooner without making it bigger. **Knowing travois lifts
+the held sled and basket x1.5 and never the porter** (`band-carry.md`).
 
 ### Carry is carry — a pen and a range are collected on ONE rate
 
@@ -230,7 +233,7 @@ invariant is broken on the one surface a player commits from.
 > **What the deletion actually moved: nothing.** For every shipped kit the two stats already answered
 > the same number — a crew with a sled read `40` on both (`pen_carry`'s `Unequipped` arm resolved the
 > equipped side off `hunt_carry`'s tier), a crew without one read `12` on both (the sled's item-level
-> `Unequipped(12)` against `labor_config.hunt.per_worker_biomass_capacity`, which is the same `12`) —
+> `Unequipped(12)` against `labor_config.hunt.per_worker_biomass_capacity`, which is the same `12`; that key is gone since #1074, the bare hand being the porter's lift `carry::per_worker_carry`) —
 > and both call sites passed the same `baseline_haul_rate`.
 >
 > ⛔ **ONE THING DID MOVE, AND IT IS AN IMPROVEMENT RATHER THAN A RETUNE.** `pen_carry` had no
@@ -1130,9 +1133,10 @@ tool's craft stats).
 
 ### THE EQUIPPED CARRY RATES CAME OUT OF `labor_config.json` — the number moved, the key did not
 
-`labor_config.json`'s `hunt.per_worker_biomass_capacity` and `forage.per_worker_biomass_capacity` are
-the **no-equipment baselines** now (`12.0` and `1.6`, the values the two items used to declare as
-their `unequipped` side); the sled's and the baskets' own `plain` tiers declare the equipped `40.0`
+`labor_config.json`'s `forage.per_worker_biomass_capacity` is the forage **no-equipment baseline**
+now (`1.6`, the value the baskets used to declare as their `unequipped` side); the hunt's (`12.0`)
+was `hunt.per_worker_biomass_capacity` until #1074 deleted it, and is now the porter carrier's lift
+(`carry::per_worker_carry`, `band-carry.md`); the sled's and the baskets' own `plain` tiers declare the equipped `40.0`
 and `8.0`. The keys' **role** changed and their names did not, deliberately: every caller hands them
 to `EquipmentConfig::{hunt,forage}_per_worker_biomass_capacity`, whose argument is the fallback
 either way, so a rename would churn ~40 call sites to say the same thing.
@@ -1463,7 +1467,8 @@ that silently granted nothing and wore nothing is exactly the failure §4.8 corr
 
 **Every number lives exactly once, and which file holds it follows from what it describes.** The
 bare hand's `attack 1` is `creatures.json`'s `person` row; the **no-equipment** carry baselines
-(`12` / `1.6`) are `labor_config.json`'s two `per_worker_biomass_capacity` keys; the *equipped* rates
+(`12` / `1.6`) are the porter carrier's lift (`expedition_config.json` `carry.carriers`, since #1074) and
+`labor_config.json`'s `forage.per_worker_biomass_capacity`; the *equipped* rates
 (`40` / `8`) and every `starting_durability` are on the item's own **tier**, because those are what
 the material bought. A pen's rate is not a third carry number at all — it **is** `hunt_carry`, read
 off the same tier by the same resolver ("Carry is carry").

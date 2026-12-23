@@ -420,7 +420,7 @@ fn format_victory_label(raw: &str) -> String {
 /// (`dict::population::loadout_window_to_dict`): every band gets a window of its own — the spawned
 /// band's grant, and a take on the parent for every band a split hands one to. What is left here is
 /// one per WORLD and would be pure duplication on every cohort — including the two WEIGHTS an order
-/// is measured in (`item_carry_weight`, `material_carry_weight`, #732).
+/// is measured in (`item_carry_weight`, and each material's catalogue `carry_weight`, #732).
 ///
 /// **THE KIT ROSTER AND THE RECIPE COSTS ARE DELIBERATELY NOT IN HERE EITHER.** The roster rides
 /// `SubsistenceSection.equipmentConfigJson` and a recipe's inputs ride `SubsistenceSection.recipes`,
@@ -455,14 +455,10 @@ pub(crate) fn opening_loadout_to_dict(state: fb::OpeningLoadoutState<'_>) -> Var
             .map(strings_to_variant_array)
             .unwrap_or_default(),
     );
-    // THE TWO WEIGHTS AN ORDER IS MEASURED IN (#732): load = item weight × expanded item units +
-    // material weight × material units, against the band window's `carry_capacity`. A kit weighs
+    // THE WEIGHT AN ORDER IS MEASURED IN (#732): load = item weight × expanded item units +
+    // Σ material units × that material's catalogue `carry_weight`, against the band window's `carry_capacity`. A kit weighs
     // the items it expands to.
     let _ = dict.insert("item_carry_weight", f64::from(state.itemCarryWeight()));
-    let _ = dict.insert(
-        "material_carry_weight",
-        f64::from(state.materialCarryWeight()),
-    );
     dict
 }
 

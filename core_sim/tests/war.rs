@@ -585,6 +585,52 @@ fn a_recalled_party_brings_survivors_and_weapons_home() {
     assert_eq!(unit.warriors, DRAFTED);
 }
 
+#[test]
+fn a_unit_reports_the_turn_its_current_trip_began() {
+    let mut rig = rig();
+    assert_eq!(
+        unit_row(&frame(&mut rig.app), rig.unit).left_home_turn,
+        0,
+        "a unit that never left reads 0"
+    );
+    let first_tick = rig.app.world.resource::<core_sim::SimulationTick>().0;
+    march(&mut rig, None).expect("the unit marches");
+    assert_eq!(
+        unit_row(&frame(&mut rig.app), rig.unit).left_home_turn,
+        first_tick,
+        "the stamp is the turn it was sent (assembling counts as away)"
+    );
+    run_turn(&mut rig.app);
+    run_turn(&mut rig.app);
+    assert_eq!(
+        unit_row(&frame(&mut rig.app), rig.unit).left_home_turn,
+        first_tick,
+        "the stamp holds while it is away"
+    );
+
+    apply_unit_recall(&mut rig.app.world, PLAYER, rig.unit.0).expect("an away unit is recalled");
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if unit_march(&rig.app, rig.unit).is_none() {
+            break;
+        }
+    }
+    assert!(unit_march(&rig.app, rig.unit).is_none(), "the unit is home");
+    // The levy restaffs the Squad's row on the next turn.
+    run_turn(&mut rig.app);
+    assert_eq!(
+        unit_row(&frame(&mut rig.app), rig.unit).left_home_turn,
+        first_tick,
+        "home, it keeps the old stamp"
+    );
+
+    let second_tick = rig.app.world.resource::<core_sim::SimulationTick>().0;
+    march(&mut rig, None).expect("the unit marches again");
+    let second = unit_row(&frame(&mut rig.app), rig.unit).left_home_turn;
+    assert_eq!(second, second_tick);
+    assert!(second > first_tick, "the second outing stamps a later turn");
+}
+
 /// The levy plan the home band is dealt under, read the way the labor pass reads it.
 fn home_levy(rig: &Rig) -> f64 {
     let world = &rig.app.world;

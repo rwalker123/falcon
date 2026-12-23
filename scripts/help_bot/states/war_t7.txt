@@ -1,0 +1,4 @@
+FACTION: turn 7
+Your people hold 0 bands.
+Pull to settle: 49.0 of 100.
+Mobility: 0.0 of 100.

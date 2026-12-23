@@ -22,7 +22,7 @@ When a band is short, the turn orb says so (*Ashfell goes hungry next turn*). Pr
 - the right side lists every camp of yours in reach that has the selected good, with how much each can give without going short itself
 - set the amounts, or press **Fill** for one good or **Fill every need** for all of them, then **Move**
 
-Each camp can carry only so much in a turn: 7 for each worker, for every good it sends together.
+Each camp can carry only so much in a turn: 12 for each worker, for every good it sends together. Goods are weighed as in any other carry, so a load of stone fills the packs faster than the same count of fibre (see Bands).
 
 ## Chiefs
 

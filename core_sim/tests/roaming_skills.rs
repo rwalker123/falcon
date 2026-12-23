@@ -352,10 +352,12 @@ fn a_long_move_that_sheds_nothing_teaches_no_travois() {
     assert_eq!(progress(&app, TRAVOIS_DISCOVERY_ID), 0.0);
 }
 
-/// **KNOWING TRAVOIS LIFTS THE PACK AT THE ONE CARRY SEAM**, so the same overfull band leaves less
-/// behind, and the capacity the snapshot echoes agrees with what the shed was measured against.
+/// **KNOWING TRAVOIS LIFTS WHAT A WORKER HOLDS, NEVER BARE HANDS**: a band's move is empty-handed
+/// backs, so the same overfull band leaves exactly as much behind and the capacity the snapshot
+/// echoes is the porter's 12 whether or not the people know it. (The sled and basket lift is pinned
+/// in `carry::tests::travois_lifts_held_items_and_never_the_porter`.)
 #[test]
-fn knowing_travois_sheds_less_and_lifts_the_published_pack() {
+fn knowing_travois_changes_neither_the_shed_nor_the_published_pack() {
     let (mut unknowing, unknowing_band) = far_start_world(FAT_LARDER);
     turn(&mut unknowing);
     let (mut knowing, knowing_band) = far_start_world(FAT_LARDER);
@@ -365,15 +367,9 @@ fn knowing_travois_sheds_less_and_lifts_the_published_pack() {
     let left_without = food_left_behind(&unknowing, unknowing_band);
     let left_with = food_left_behind(&knowing, knowing_band);
     assert!(left_without > 0.0, "fixture: the unknowing band sheds");
-    let multiplier = core_sim::ExpeditionConfig::builtin()
-        .carry
-        .travois_carry_multiplier;
-    let carried_without = FAT_LARDER - left_without;
-    let carried_with = FAT_LARDER - left_with;
     assert!(
-        (carried_with - carried_without * multiplier).abs() < carried_without * 0.01,
-        "the pack the band walks off with is `travois_carry_multiplier` times larger: \
-         {carried_with} vs {carried_without} x {multiplier}"
+        (left_with - left_without).abs() < TOLERANCE,
+        "empty hands carry the same with or without travois: {left_with} vs {left_without}"
     );
 
     let echoed = |app: &App, band: Entity| {
@@ -387,9 +383,9 @@ fn knowing_travois_sheds_less_and_lifts_the_published_pack() {
             .map(|cohort| cohort.carry_per_worker)
             .expect("the band's row carries the echo")
     };
-    let bare = core_sim::ExpeditionConfig::builtin().carry.per_worker_carry;
+    let bare = core_sim::carry::per_worker_carry(&core_sim::ExpeditionConfig::builtin().carry);
     assert!((echoed(&unknowing, unknowing_band) - bare).abs() < TOLERANCE);
-    assert!((echoed(&knowing, knowing_band) - bare * multiplier).abs() < TOLERANCE);
+    assert!((echoed(&knowing, knowing_band) - bare).abs() < TOLERANCE);
 }
 
 // ---- Drives -------------------------------------------------------------------------------------

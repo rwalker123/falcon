@@ -35,6 +35,8 @@ signal battle_panel_closed
 signal battle_panel_layout_changed
 ## The empty militia row's link was pressed: open this camp's band (relayed by `HudLayer`).
 signal militia_setting_requested(band_id: int)
+## The panel's OobLink was pressed: open the order of battle on this unit (relayed by `HudLayer`).
+signal order_of_battle_requested(unit_id: int)
 ## A victory order pressed on the battle panel: `{verb: victory, unit, order}`, the unit card's own payload (`HudLayer`
 ## relays it to the `unit_order_requested` pipe, which stamps the faction).
 signal victory_order_requested(payload: Dictionary)
@@ -48,6 +50,10 @@ signal battle_marks_changed(marks: Array)
 const NO_BATTLE := 0
 ## The answered-row key that makes the orb word the row "Open ▸" and show its detail as it is.
 const ROW_REOPEN_KEY := "reopen"
+## The one field an order-of-battle press carries (see `order_group`).
+const FIELD_ORDER := "order"
+const FIELD_PURSUE := "pursue"
+const FIELD_FRONT := "front"
 
 var _band_labor: HudBandLaborState = null
 var _host: Node = null
@@ -255,6 +261,7 @@ func _render(id: int) -> void:
 		BattlePanel.PAYLOAD_PEOPLE_ATTACKER: String(sides["people_attacker"]),
 		BattlePanel.PAYLOAD_MILITIA: int(sides["militia"]),
 		BattlePanel.PAYLOAD_CAMP_ID: camp,
+		BattlePanel.PAYLOAD_OOB_UNIT: _oob_unit(battle, sides, camp),
 		BattlePanel.PAYLOAD_REPLAY: replay,
 		BattlePanel.PAYLOAD_REPLAY_KEY: key,
 		BattlePanel.PAYLOAD_MORALE: morale,
@@ -262,6 +269,27 @@ func _render(id: int) -> void:
 		BattlePanel.PAYLOAD_TURN: _turn,
 	})
 	battle_panel_layout_changed.emit()
+
+## The unit the panel's link opens the order of battle on: the viewer's first unit group in the fight, else -- at his own camp,
+## with an army group that started with someone -- the first Squad standing at that camp (the soldiers the battle fielded),
+## else `NO_UNIT` (a militia-only fight, an onlooker's): no link.
+func _oob_unit(battle: Dictionary, sides: Dictionary, camp: int) -> int:
+	if bool(sides["onlooker"]):
+		return HudArmyVocab.NO_UNIT
+	var mine: Dictionary = sides["units"]
+	var fielded_army := false
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		if kind == HudBattleVocab.GROUP_UNIT and mine.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))):
+			return int(group[HudBattleVocab.GROUP_UNIT_ID_KEY])
+		if kind == HudBattleVocab.GROUP_ARMY and float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)) > 0.0:
+			fielded_army = true
+	if fielded_army and bool(sides["camp_mine"]):
+		var squads := ArmyTree.squads_of_band(_units, camp)
+		if not squads.is_empty():
+			return ArmyTree.id_of(squads[0])
+	return HudArmyVocab.NO_UNIT
 
 ## **THE VIEWER'S SIDE OF A BATTLE**: the camp's name (`""` in the open), whether the camp is the viewer's, the militia it has
 ## set, whether the viewer is an ONLOOKER (neither the camp, a unit group nor the attacker is the viewer's) and the unit ids
@@ -473,6 +501,7 @@ func _ensure_panel(id: int) -> BattlePanel:
 	panel.pursue_requested.connect(func(group: String, on: bool) -> void: _on_pursue_requested(id, group, on))
 	panel.front_requested.connect(func(group: String, front: String) -> void: _on_front_requested(id, group, front))
 	panel.militia_setting_requested.connect(func(band: int) -> void: militia_setting_requested.emit(band))
+	panel.order_of_battle_requested.connect(func(unit: int) -> void: order_of_battle_requested.emit(unit))
 	panel.victory_requested.connect(func(unit_id: int, order: String) -> void:
 		victory_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_VICTORY,
 			HudArmyVocab.PAYLOAD_UNIT: unit_id, HudArmyVocab.PAYLOAD_VICTORY: order}))
@@ -586,6 +615,29 @@ func _on_front_requested(id: int, group: String, front: String) -> void:
 	payload["order"] = String(_group_of(id, group).get(HudBattleVocab.GROUP_ORDER_KEY, HudBattleVocab.ORDER_HOLD))
 	payload["front"] = front
 	battle_order_requested.emit(payload)
+
+## The live battle group of a unit, for the order of battle's "In this battle" block: `{id, group}` (the battle's id and
+## its `unit_<id>` group), or `{}` when the unit is in no unsettled battle held here.
+func battle_group_of_unit(unit_id: int) -> Dictionary:
+	var key := HudBattleVocab.UNIT_GROUP_KEY_FORMAT % unit_id
+	for id in _battles.keys():
+		var battle: Dictionary = _battles[id]
+		if _is_settled(battle):
+			continue
+		var group := _group_of(int(id), key)
+		if not group.is_empty():
+			return {"id": int(id), "group": group}
+	return {}
+
+## The order of battle's presses, routed through the functions the panel's buttons used so the payload is the same:
+## `fields` is `{order}`, `{pursue}` or `{front}` (one key, as the panel emitted them), `group_key` a `unit_<id>` key.
+func order_group(battle_id: int, group_key: String, fields: Dictionary) -> void:
+	if fields.has(FIELD_ORDER):
+		_on_order_requested(battle_id, group_key, String(fields[FIELD_ORDER]))
+	elif fields.has(FIELD_PURSUE):
+		_on_pursue_requested(battle_id, group_key, bool(fields[FIELD_PURSUE]))
+	elif fields.has(FIELD_FRONT):
+		_on_front_requested(battle_id, group_key, String(fields[FIELD_FRONT]))
 
 func _is_field(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD

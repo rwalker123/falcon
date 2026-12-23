@@ -12342,6 +12342,7 @@
         "materials[0].axes[0]",
         "materials[0].axes[1]"
       ],
+      "carry_weight": 40.110001,
       "craft": "materials[0].craft",
       "hand_workable": true,
       "hand_working_quality_ceiling": 43.98,
@@ -12354,6 +12355,7 @@
         "materials[1].axes[0]",
         "materials[1].axes[1]"
       ],
+      "carry_weight": 49.799999,
       "craft": "materials[1].craft",
       "hand_workable": false,
       "hand_working_quality_ceiling": 62.57,
@@ -12366,6 +12368,7 @@
         "materials[2].axes[0]",
         "materials[2].axes[1]"
       ],
+      "carry_weight": 65.480003,
       "craft": "materials[2].craft",
       "hand_workable": false,
       "hand_working_quality_ceiling": 41.970001,
@@ -12502,7 +12505,6 @@
       "opening_loadout.craftable_recipe_ids[3]"
     ],
     "item_carry_weight": 9.22,
-    "material_carry_weight": 18.530001,
     "material_defaults": [
       {
         "material_id": "opening_loadout.material_defaults[0].material_id",
@@ -15576,7 +15578,6 @@
       "breeding_population": 186,
       "camp_strength": 23,
       "carry_fodder_weight": 50.959999,
-      "carry_material_weight": 39.889999,
       "carry_per_worker": 112.379997,
       "chief_proposals": [
         {
@@ -20479,7 +20480,6 @@
       "breeding_population": 161,
       "camp_strength": 132,
       "carry_fodder_weight": 12.16,
-      "carry_material_weight": 81.660004,
       "carry_per_worker": 74.93,
       "chief_proposals": [
         {
@@ -25295,7 +25295,6 @@
       "breeding_population": 160,
       "camp_strength": 29,
       "carry_fodder_weight": 77.010002,
-      "carry_material_weight": 33.52,
       "carry_per_worker": 84.809998,
       "chief_proposals": [
         {
@@ -30198,7 +30197,6 @@
       "breeding_population": 23,
       "camp_strength": 90,
       "carry_fodder_weight": 22.76,
-      "carry_material_weight": 95.029999,
       "carry_per_worker": 47.450001,
       "chief_proposals": [
         {

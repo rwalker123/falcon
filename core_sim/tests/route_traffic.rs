@@ -102,6 +102,8 @@ fn spawn_world() -> App {
     // The movement pass reads `band_move_tiles_per_turn` off it — a marching party is the second
     // source of route traffic.
     app.world.insert_resource(LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::MaterialsConfigHandle::default());
     // …and a resident band's departure on a long move sheds to its carry there, which reads the
     // pack config and files its `left_behind` line on the event log.
     app.world

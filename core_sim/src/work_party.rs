@@ -16,7 +16,7 @@
 //! The caravan does not know what it carries. **Cargo** is what lands at home — food on the two
 //! food webs, material units on the deposit web — and **bulk** is what a pack is measured in —
 //! biomass on the food webs, material units on the deposit web, where the two are one number. A
-//! deposit's pack is the hunt's own haul carry over the material's weight ([`material_pack`]), so
+//! deposit's pack is the porter's pack over the material's weight ([`material_pack`]), so
 //! wood and stone travel by exactly the rule meat does, with no material-specific path anywhere.
 //!
 //! # ⛔ THE LOCAL IDENTITY IS THE WHOLE POINT
@@ -849,8 +849,8 @@ impl WorkParty {
     ///    pack lands this turn and nobody leaves at all.
     ///
     /// `pack_bulk` is one hunter's carry, seated by the web's own rule
-    /// ([`crate::fauna::one_pack_biomass`] on the animal web, continuous on the plant web, the haul
-    /// carry over the material's weight on the deposit web — [`material_pack`]). What one
+    /// ([`crate::fauna::one_pack_biomass`] on the animal web, continuous on the plant web, the porter's
+    /// pack over the material's weight on the deposit web — [`material_pack`]). What one
     /// pack cannot hold stays in the load for the next porter — nobody walks away from it, so
     /// nothing is wasted. An unbounded carry takes the whole load.
     pub fn close_turn(&mut self, take: SourceTake, pack_bulk: f32) -> f32 {
@@ -1424,17 +1424,22 @@ pub fn resolve_walk(
 /// compose-sheet curves already use, so a committed row and a prospective one are armed alike.
 pub struct CaravanPricing {
     coverage: crate::equipment_config::KitCoverage,
-    /// **One porter's haul at this coverage, in biomass** — the hunt pack's carry and the hunt
-    /// projection's crew term, and the carry a deposit's pack is struck from ([`material_pack`]):
-    /// the bare `labor.hunt.per_worker_biomass_capacity`, or the sled's `hunt_carry` where the kit
-    /// carries one. One carry, whatever is on the porter's back.
-    pub haul_carry: f32,
-    /// One gatherer's PICKING RATE at this coverage, biomass a turn — the gather projection's crew
-    /// term. **Not the pack**: a faster hand fills the container sooner and does not make it bigger.
+    /// **One worker's carrier lift at this coverage, in biomass** ([`crate::carry::worker_lift`],
+    /// coverage-weighted): the porter's lift bare, the sled row's (graded, travois-lifted when known) where
+    /// the kit holds one. It is the hunt projection's crew term, the rate a deposit's cutters can carry off a
+    /// turn ([`material_pack`] over the material's weight) and the hunt/deposit pack alike - one
+    /// carrier model, one number ([`Self::pack`] is the same value).
+    pub haul_rate: f32,
+    /// One gatherer's PICKING RATE at this coverage, biomass a turn - the gather projection's crew
+    /// term. **Not the pack**, for the same reason as [`Self::haul_rate`].
     pub forage_carry: f32,
-    /// **What one gatherer's container HOLDS at this coverage, in biomass** — the gather pack a far
-    /// party's porter walks home, coverage-weighted exactly as [`Self::forage_carry`] is. Separate
-    /// from the picking rate: the basket's hold is `forage_hold`, the sled's is `haul_carry`.
+    /// **What one porter walks home at this coverage, in biomass** - the hunt pack and (over a
+    /// material's weight, [`material_pack`]) the deposit pack: the carrier lift ([`Self::haul_rate`]).
+    pub pack: f32,
+    /// **What one gatherer walks a far gather home with at this coverage** - a held basket's
+    /// `forage_hold` (the `baskets` carrier row, travois-lifted when known), else the porter's lift.
+    /// The gather pack, beside [`Self::pack`] (the hunt and deposit pack): one carrier model
+    /// ([`crate::carry::worker_lift`]), keyed on the web's own lift stat.
     pub forage_hold: f32,
 }
 
@@ -1454,6 +1459,7 @@ impl CaravanPricing {
         wear: &crate::components::BandEquipment,
         other_rows: &[crate::equipment_config::KittedRow],
         labor: &LaborConfig,
+        carry: &crate::carry::CarryConfig,
     ) -> Self {
         let budget = crate::equipment_config::BandItemBudget::with_prospective_row(
             other_rows.iter().cloned(),
@@ -1467,13 +1473,8 @@ impl CaravanPricing {
             wear,
             budget.share_for_prospective(wear, equipment),
         );
-        let haul_carry = coverage.weighted_rate(|kit| {
-            equipment.hunt_per_worker_biomass_capacity(
-                labor.hunt.per_worker_biomass_capacity,
-                kit,
-                wear,
-            )
-        });
+        let haul_rate = coverage
+            .weighted_rate(|kit| equipment.hunt_per_worker_biomass_capacity(carry, kit, wear));
         let forage_carry = coverage.weighted_rate(|kit| {
             equipment.forage_per_worker_biomass_capacity(
                 labor.forage.per_worker_biomass_capacity,
@@ -1481,17 +1482,13 @@ impl CaravanPricing {
                 wear,
             )
         });
-        let forage_hold = coverage.weighted_rate(|kit| {
-            equipment.forage_hold_per_worker_biomass(
-                labor.forage.hold_per_worker_biomass_capacity,
-                kit,
-                wear,
-            )
-        });
+        let forage_hold = coverage
+            .weighted_rate(|kit| equipment.forage_pack_per_worker_biomass(carry, kit, wear));
         Self {
             coverage,
-            haul_carry,
+            haul_rate,
             forage_carry,
+            pack: haul_rate,
             forage_hold,
         }
     }
@@ -1755,7 +1752,11 @@ pub fn forecast_hunt_caravan(
     party: &WorkParty,
     herd: &crate::fauna::Herd,
     fauna: &FaunaConfig,
+    // **One hunter's TAKE RATE** ([`CaravanPricing::haul_rate`]) - the projection's crew term only.
     carry_per_worker: f32,
+    // **One porter's PACK** ([`CaravanPricing::pack`]) - what a walker takes home, seated in whole
+    // animals. Separate from the take rate: a faster hand fills the pack sooner, not bigger.
+    pack_per_worker: f32,
     hunters: &HuntingParty,
     output_multiplier: f32,
     floor: f32,
@@ -1782,6 +1783,7 @@ pub fn forecast_hunt_caravan(
         herd,
         fauna,
         carry_per_worker,
+        pack_per_worker,
         hunters,
         output_multiplier,
         floor,
@@ -1796,6 +1798,7 @@ pub fn forecast_hunt_caravan(
             herd,
             fauna,
             carry_per_worker,
+            pack_per_worker,
             hunters,
             output_multiplier,
             floor,
@@ -1816,6 +1819,7 @@ fn forecast_hunt_caravan_rot(
     herd: &crate::fauna::Herd,
     fauna: &FaunaConfig,
     carry_per_worker: f32,
+    pack_per_worker: f32,
     hunters: &HuntingParty,
     output_multiplier: f32,
     floor: f32,
@@ -1824,7 +1828,7 @@ fn forecast_hunt_caravan_rot(
     rot: &TransitRot<'_>,
     materials: &crate::materials_config::MaterialsConfig,
 ) -> CaravanForecast {
-    let pack = hunt_pack_biomass(herd, fauna, carry_per_worker);
+    let pack = hunt_pack_biomass(herd, fauna, pack_per_worker);
     let mut projection = HuntProjection::new(herd, fauna);
     // ⛔ **WHAT THE CARCASS AND THE STANDING HERD SEND HOME, EVERY STEPPED TURN** (#706). The cull's
     // meat and the standing food (milk, eggs — `HuntProjection::step` counts both in the turn's
@@ -1946,16 +1950,15 @@ pub fn standing_stream(
     }
 }
 
-/// ⛔ **ONE PORTER'S PACK OF A MATERIAL, IN THE MATERIAL'S OWN UNITS** — the haul carry
-/// ([`CaravanPricing::haul_carry`], biomass) over the material's `weight` (biomass-equivalent mass per
-/// unit, `materials.json`).
-///
-/// **The same carry the hunt uses**, so a sled that drags 40 of meat drags `40 / weight` of timber,
-/// and the whole of what makes stone travel differently from wood is one number on the material.
-/// There is no per-material branch here and there must never be one. `weight` is validated positive
-/// and finite at load.
-pub fn material_pack(haul_carry: f32, weight: f32) -> f32 {
-    haul_carry / weight
+/// ⛔ **A LOAD OF BIOMASS IN A MATERIAL'S OWN UNITS** - a biomass-denominated load over the material's
+/// `weight` (biomass-equivalent mass per unit, `materials.json`, the one weight table every mover
+/// reads). Asked of the porter's pack ([`CaravanPricing::pack`]) it is one porter's pack of the
+/// material, and asked of the take rate ([`CaravanPricing::haul_rate`]) it is what a cutter carries
+/// off a turn, so a sled that drags 40 of meat drags `40 / weight` of timber and the whole of what
+/// makes stone travel differently from wood is one number on the material. There is no per-material
+/// branch here and there must never be one. `weight` is validated positive and finite at load.
+pub fn material_pack(load: f32, weight: f32) -> f32 {
+    load / weight
 }
 
 /// **A DEPOSIT CARAVAN'S FORECAST** — [`forecast_caravan`] over
@@ -1978,7 +1981,11 @@ pub fn forecast_extract_caravan(
     ground: &crate::components::Tile,
     extraction: &crate::extraction_config::ExtractionConfig,
     ladder: &crate::intensification::LadderConfig,
+    // **One porter's PACK in the material's units** ([`material_pack`] over [`CaravanPricing::pack`]).
     pack: f32,
+    // **What one cutter carries off a turn, in the material's units** ([`material_pack`] over
+    // [`CaravanPricing::haul_rate`]) - the take's crew carry cap only.
+    take_per_worker: f32,
     gear_per_worker: f32,
     floor: f32,
     // **What the row's crew spends keeping the working** — the cutters are the hands present less
@@ -1999,7 +2006,7 @@ pub fn forecast_extract_caravan(
                 cutters,
                 crate::extraction::CrewLift {
                     tools: gear_per_worker * cutters,
-                    carry: pack * cutters,
+                    carry: take_per_worker * cutters,
                 },
                 floor,
                 ground,
@@ -2050,10 +2057,9 @@ pub fn forecast_forage_caravan(
     flora: &FloraConfig,
     // **The gatherers' PICKING RATE**, biomass a turn — the projection's crew term only.
     carry_per_worker: f32,
-    // **What one gatherer's container HOLDS**, biomass — the gather pack
-    // ([`CaravanPricing::forage_hold`]). Separate from the picking rate: a faster hand fills the
-    // pack sooner and does not make it bigger.
-    hold: f32,
+    // **One porter's PACK**, biomass — the gather pack ([`CaravanPricing::pack`]). Separate from
+    // the picking rate: a faster hand fills the pack sooner and does not make it bigger.
+    pack: f32,
     seasonal: f32,
     output_multiplier: f32,
     floor: f32,
@@ -2079,7 +2085,7 @@ pub fn forecast_forage_caravan(
         forage,
         take_species,
     );
-    let mut forecast = forecast_caravan(party, horizon, hold, Some(&rot), |present| {
+    let mut forecast = forecast_caravan(party, horizon, pack, Some(&rot), |present| {
         let gatherers = take_hands_present(present, keep_hands);
         match projection.step(
             tile_composition,
@@ -2135,6 +2141,43 @@ pub fn forecast_forage_caravan(
 mod tests {
     use super::*;
     use crate::ladder_ids::shipped;
+
+    /// **A far hunt's pack is never smaller than the retired haul levers**: a held sled lifts at
+    /// least the retired 40.0 and a bare worker at least the retired 12.0, both off the one carrier
+    /// table, so moving the haul onto it cannot cost a far hunt any food.
+    #[test]
+    fn a_hunt_packs_sled_and_bare_lifts_are_at_least_the_retired_forty_and_twelve() {
+        const RETIRED_SLED_HAUL: f32 = 40.0;
+        const RETIRED_BARE_HAUL: f32 = 12.0;
+        let equipment = crate::equipment_config::EquipmentConfig::for_a_stocked_fixture();
+        let carry = crate::expedition_config::ExpeditionConfig::builtin()
+            .carry
+            .clone();
+        let wear = crate::components::BandEquipment::start_stocked_for(&equipment, 1.0);
+        let big_game = equipment.kit("big_game").expect("the shipped hunt kit");
+        let sled = crate::carry::worker_lift(
+            &carry,
+            &equipment,
+            &big_game,
+            &wear,
+            crate::equipment_config::EquipmentStat::HuntCarry,
+        );
+        assert!(
+            sled >= RETIRED_SLED_HAUL,
+            "a sledded pack of {sled} is under the retired {RETIRED_SLED_HAUL}"
+        );
+        let bare = crate::carry::worker_lift(
+            &carry,
+            &equipment,
+            &equipment.no_kit(),
+            &wear,
+            crate::equipment_config::EquipmentStat::HuntCarry,
+        );
+        assert!(
+            bare >= RETIRED_BARE_HAUL,
+            "a bare pack of {bare} is under the retired {RETIRED_BARE_HAUL}"
+        );
+    }
 
     /// A crew-linear take: `present × rate` biomass, one food per biomass. The regime the
     /// steady-state formula is exact in, with `r` the whole per-hunter take.
@@ -2845,6 +2888,9 @@ mod tests {
             &wear,
             &[],
             &labor,
+            &crate::expedition_config::ExpeditionConfig::builtin()
+                .carry
+                .clone(),
         )
     }
 

@@ -81,9 +81,16 @@ const CARRY_CAPACITY := 60.0
 const GRANT_FOOD := 18.0
 const GRANT_WHOLE_CARRY := CARRY_CAPACITY + GRANT_FOOD
 const GRANT_FOOD_LINE := "Food 18"
-## The shipped `carry.item_carry_weight` / `carry.material_carry_weight`.
+## The shipped `carry.item_carry_weight`.
 const ITEM_CARRY_WEIGHT := 1.0
+## ⛔ **THIS CHAPTER'S CATALOGUE IS A UNIT-WEIGHT ONE, ON PURPOSE.** The sim now prices each material by its
+## own `materials.json` weight (bone 1.5, stone 3.0, …), but this chapter's arithmetic (fill the carry
+## exactly, one unit left over, refit counts) is stated in whole units, so every material here weighs 1.0.
+## The per-material weighing itself is walked by `opening_card.gd` (shipped bone and hide weights).
 const MATERIAL_CARRY_WEIGHT := 1.0
+## The shipped weights of the materials no fixture load is built from (held at 0 on every frame), so
+## a frame shows a real `2.4 carry` and `3 carry` without moving any load arithmetic.
+const HEAVY_MATERIAL_WEIGHTS := {"wood": 2.4, "stone": 3.0}
 ## The shipped pick list, in the profile's own order — which is also the draw order of the resources
 ## column and of the legend above the recipe list.
 const PICKABLE := ["bone", "fibre", "hide", "wood", "stone"]
@@ -111,7 +118,7 @@ const DEFAULT_LOAD := (DEFAULT_STALKING * KIT_STALKING_ITEMS + DEFAULT_TRAPPING 
 ## 2, which is not obvious. A LITERAL, the needle rule: a needle composed through the format under test
 ## moves with it. The one-item `gathering` row must carry no such clause.
 const KIT_CARRY_COST_NEEDLE := "· 2 carry"
-const CARRY_COST_WORD := "carry"
+const KIT_CARRY_ONE_NEEDLE := "· 1 carry"
 
 ## **THE GATED BENCH TOOL, PRESENT IN THE RECIPE BOOK AND ABSENT FROM `craftable_recipe_ids`.** It is
 ## the whole reason the list of ids is published: a client that filtered on anything else — a refusal
@@ -158,7 +165,7 @@ const OVER_UNITS_HELD := 16
 ## What the card's own meter must read — the free room FLOORED AT ZERO, spelled as a LITERAL rather
 ## than composed through `CARRY_REST_FORMAT`, since an expectation built from the format under
 ## test can only agree with itself.
-const OVER_METER_NEEDLE := "0 / 24 carry left"
+const OVER_METER_NEEDLE := "0 / 24 left"
 ## …and the row's whole detail, by equality: the band leads, then the READY arm's own words.
 const OVER_DETAIL := "Windmere — everything is picked"
 ## The retired over-carry wording, asserted ABSENT from the row: `6 carry over`.
@@ -256,9 +263,9 @@ const TAKE_METER_NEEDLE := "/ 18 carry left"
 const TAKE_SUBTITLE_NEEDLE := "take from"
 ## …and the GRANT's carry, asserted ABSENT from a take card and present on the grant again — one
 ## meter, two bands, two capacities, so the denominator is what tells the cards apart.
-const GRANT_METER_NEEDLE := "/ 78 carry left"
+const GRANT_METER_NEEDLE := "/ 78 left"
 ## …and the grant's opening meter, what is actually free: 78 − 48 goods − 18 food.
-const GRANT_METER_OPENING := "12 / 78 carry left"
+const GRANT_METER_OPENING := "12 / 78 left"
 ## The orb noun a take may never use, for the same reason. Supply left at home is lost by nobody.
 const TAKE_FORBIDDEN_NOUN := "unspent"
 
@@ -350,7 +357,7 @@ const ORB_OPEN_AFFORDANCE := "Open ▸"
 ## the const under test moves with it, so both sides of the comparison change together and the claim
 ## passes on the very rename it exists to catch; measured, sabotaging the const failed this claim not
 ## at all. These are literals for the same reason `_assert_horizon_floor_is_the_whole_trip`'s are.
-const ORB_DETAIL_ONE_CARRY := "Brackwater — 1 carry unspent"
+const ORB_DETAIL_ONE_CARRY := "Brackwater — 1 unspent"
 const ORB_DETAIL_EVERYTHING_PICKED := "Brackwater — everything is picked"
 ## …and the noun it must never go back to, asserted ABSENT so the rename cannot quietly revert.
 const ORB_DETAIL_RETIRED_NOUN := "unit"
@@ -490,16 +497,34 @@ func _assert_the_kits_the_band_holds() -> void:
 	h._assert_hud("loadout — the opening band's larder is the bar's food segment, `%s` (got `%s`)"
 			% [GRANT_FOOD_LINE, Q.label_containing(_panel(), FOOD_LINE_NEEDLE)],
 		_food_line_text() == GRANT_FOOD_LINE)
-	# ⛔ **WHAT ONE MORE COSTS IS ON THE ROW WHERE IT IS NOT OBVIOUS** — a two-item kit says `2 carry`,
-	# and a one-item kit says nothing. The pair is the claim: a row that always or never said it passes
-	# one half.
+	# ⛔ **WHAT ONE MORE COSTS IS ON EVERY ROW, weight 1 included** — a two-item kit ends `· 2 carry`,
+	# a one-item kit `· 1 carry`, and a material's second line reads `N carry`, never `each`.
 	var stalking := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
 	var gathering := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
 	h._assert_hud("loadout — the two-item %s row says what one more weighs (`%s`)"
 			% [KIT_STALKING, KIT_CARRY_COST_NEEDLE],
 		Q.has_label_containing(stalking, KIT_CARRY_COST_NEEDLE))
-	h._assert_hud("loadout — …and the one-item %s row says nothing about carry" % KIT_GATHERING,
-		gathering != null and not Q.has_label_containing(gathering, CARRY_COST_WORD))
+	h._assert_hud("loadout — …and the one-item %s row says `%s`" % [KIT_GATHERING, KIT_CARRY_ONE_NEEDLE],
+		gathering != null and Q.has_label_containing(gathering, KIT_CARRY_ONE_NEEDLE))
+	var hide_material := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "hide")
+	var fibre_material := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "fibre")
+	h._assert_hud("loadout — a weight-1 material (hide) shows `1 carry` under its name",
+		hide_material != null and Q.has_label_containing(hide_material, "1 carry"))
+	var wood_material := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "wood")
+	h._assert_hud("loadout — a heavy one shows its real weight (wood `2.4 carry`), and none says `each`",
+		fibre_material != null and wood_material != null
+			and Q.has_label_containing(wood_material, "2.4 carry")
+			and not Q.has_label_containing(_panel(), "carry each"))
+	# ⛔ **THE WEIGHT IS NEVER THE PART THAT GETS CUT**: the longest kit line trims its jobs, not this.
+	var paving_weight := Q.find_meta_node(_row_node(HudLoadoutVocab.KIT_ROW_META, "paving"),
+		HudLoadoutVocab.KIT_WEIGHT_META) as Label
+	var paving_row := _row_node(HudLoadoutVocab.KIT_ROW_META, "paving")
+	h._assert_hud("loadout — the Paving kit's weight label is whole and inside its row (`%s`)"
+			% (paving_weight.text if paving_weight != null else ""),
+		paving_weight != null and paving_row != null
+			and paving_weight.text.ends_with("carry")
+			and paving_weight.size.x >= paving_weight.get_minimum_size().x - 0.5
+			and paving_row.get_global_rect().encloses(paving_weight.get_global_rect()))
 	# ⛔ **A KIT WEARS ITS OWN MARK, NOT ITS JOB'S** (#1133 playtest): both hunting kits are job `hunt`,
 	# and by job alone Trapping drew Stalking's bow. The pair is the claim — Trapping wears `trap.png`
 	# AND Stalking still wears the bow, so a table that renamed every hunt kit's face fails one half.
@@ -1163,8 +1188,8 @@ func _refusal_line() -> Label:
 const WHOLE_CARRY := 124.9
 const WHOLE_FREE := 0.2
 const WHOLE_OVER_BY := 1.0
-const WHOLE_METER := "0 / 125 carry left"
-const WHOLE_METER_OVER := "0 / 125 carry left"
+const WHOLE_METER := "0 / 125 left"
+const WHOLE_METER_OVER := "0 / 125 left"
 const WHOLE_FOOD_LINE := "Food 115"
 ## The adopt band's re-fitted allocation, weighed as the server weighs it.
 const ADOPT_REFIT_LOAD := (ADOPT_REFIT_BIG_GAME * KIT_STALKING_ITEMS
@@ -1203,20 +1228,20 @@ func _fractional_adopt_band(larder: float) -> Dictionary:
 	return band
 
 ## ⛔ **A SPLINTER'S FOOD IS NOT UNSPENT ROOM** — reported from play: two splinters reading
-## `0 / 35 carry left` and `Food 22 of 22` while the orb said *"22 carry unspent"*. A GRANT window on a
+## `0 / 35 left` and `Food 22 of 22` while the orb said *"22 unspent"*. A GRANT window on a
 ## band whose food is NOT fixed (a splinter of a band whose grant was still open), staged twice on one
-## band: full (13 goods + 22 food = 35) must read OUTFITTED with no "carry unspent", and genuinely
-## roomy (5 goods + 22 food, 8 free) must still read *"8 carry unspent"* beside a meter reading 8 —
+## band: full (13 goods + 22 food = 35) must read OUTFITTED with no "unspent", and genuinely
+## roomy (5 goods + 22 food, 8 free) must still read *"8 unspent"* beside a meter reading 8 —
 ## the pair, since either half alone passes on an arm that always or never fires.
 const FOOD_SPLINTER_ENTITY := 6205
 const FOOD_SPLINTER_CARRY := 35.0
 const FOOD_SPLINTER_SHARE := 22.0
 const FOOD_SPLINTER_FULL_GOODS := 13
 const FOOD_SPLINTER_ROOMY_GOODS := 5
-const FOOD_SPLINTER_FULL_METER := "0 / 35 carry left"
-const FOOD_SPLINTER_ROOMY_METER := "8 / 35 carry left"
-const FOOD_SPLINTER_ROOMY_FACT := "8 carry unspent"
-const CARRY_UNSPENT_NEEDLE := "carry unspent"
+const FOOD_SPLINTER_FULL_METER := "0 / 35 left"
+const FOOD_SPLINTER_ROOMY_METER := "8 / 35 left"
+const FOOD_SPLINTER_ROOMY_FACT := "8 unspent"
+const CARRY_UNSPENT_NEEDLE := "unspent"
 
 func _a_splinters_food_is_not_unspent_room() -> void:
 	h._hud.update_band_alerts([_grant_band(), _food_splinter_band(FOOD_SPLINTER_FULL_GOODS)])
@@ -2064,6 +2089,12 @@ func _window_rows(rows: Variant, order_amount_key: String, id_key: String,
 ## `open` and the carry capacity are not here either — they are facts about one band and ride the
 ## cohort. The two carry WEIGHTS are, being one per world.
 func _campaign() -> Dictionary:
+	var catalogue: Array = []
+	for material_id in PICKABLE + TAKE_MATERIALS:
+		if not catalogue.any(func(row): return row["id"] == material_id):
+			catalogue.append({"id": material_id,
+				"carry_weight": HEAVY_MATERIAL_WEIGHTS.get(material_id, MATERIAL_CARRY_WEIGHT)})
+	MaterialCarry.set_catalogue(catalogue)
 	return {
 		HudLoadoutVocab.PICKABLE_MATERIALS_KEY: PICKABLE.duplicate(),
 		HudLoadoutVocab.CRAFTABLE_RECIPE_IDS_KEY: [
@@ -2071,7 +2102,6 @@ func _campaign() -> Dictionary:
 			RECIPE_EARTHMOVING,
 		],
 		HudLoadoutVocab.ITEM_CARRY_WEIGHT_KEY: ITEM_CARRY_WEIGHT,
-		HudLoadoutVocab.MATERIAL_CARRY_WEIGHT_KEY: MATERIAL_CARRY_WEIGHT,
 	}
 
 ## The spawned band, carrying its own GRANT window. Stamped through `BandFx.with_band_id` like every
@@ -2751,11 +2781,17 @@ func _outfit_for_my_work() -> void:
 	_outfit_button().pressed.emit()
 	await h._settle()
 	# ⛔ **THE NOTE IS ABOUT A SHUT `+`, NOT A PLAN** — it appears once a wanted kit is under its want
-	# and cannot add, and on a grant that can only be the carry.
-	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises the carry note, in amber",
+	# and cannot add, and on a grant that can only be the allowance (worded as room, never as carry, #1074).
+	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises the start note, in amber",
 		_outfit_short_line() != null
-			and _outfit_short_line().text == HudLoadoutVocab.NOTE_CARRY_FULL
+			and _outfit_short_line().text == HudLoadoutVocab.NOTE_START_FULL
 			and _outfit_short_line().get_theme_color("font_color") == HudStyle.WARN)
+	# A literal, so the wording cannot move with the const it tests: a start window never says carry.
+	h._assert_hud("loadout/wants — …and it reads as room, never as carry (`%s`)"
+			% (_outfit_short_line().text if _outfit_short_line() != null else ""),
+		_outfit_short_line() != null
+			and _outfit_short_line().text == "Nothing more fits. High-priority work is outfitted first."
+			and not _outfit_short_line().text.contains("carry"))
 	order = _orders.back()
 	h._assert_hud("loadout/wants — the fill runs in priority order and the last kit gets what fits (%s)"
 			% str(_order_rows(order, "kits", "count")),

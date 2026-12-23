@@ -14,12 +14,9 @@
 /// `labor_config`'s `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since quality
 /// tiers landed, so a fixture that wants "an ordinary band" asks the item table.
 fn equipped_haul_rate() -> f32 {
-    core_sim::EquipmentConfig::builtin().equipped_reference(
-        core_sim::EquipmentStat::HuntCarry,
-        core_sim::LaborConfig::builtin()
-            .hunt
-            .per_worker_biomass_capacity,
-    )
+    core_sim::ExpeditionConfig::builtin()
+        .carry
+        .equipped_reference_lift(&core_sim::EquipmentConfig::builtin())
 }
 
 use bevy::app::App;
@@ -41,6 +38,11 @@ use core_sim::{
 /// The reference denial party — four people, the same crew every fixture in `raiding_party.rs`
 /// uses, so the two files' numbers are comparable.
 const PARTY_WORKERS: u32 = 4;
+
+/// The party the waste-is-the-bulk claims are read against. A raid's pack is the one carry model's
+/// (`carry::carry_capacity`, 7.0 a worker), so a party of [`PARTY_WORKERS`] now hauls most of what a
+/// placid herd gives before it collapses; two hunters are a party whose pack is small against the kill.
+const WASTEFUL_PARTY_WORKERS: u32 = 2;
 
 /// A party too small to outpace a herd's regrowth — the "this cannot work" side of the wariness
 /// fixture. One person.
@@ -468,6 +470,7 @@ fn forecast(app: &App, id: &str, workers: u32) -> core_sim::DenialForecast {
         &fauna,
         equipped_haul_rate(),
         &cfg,
+        &cfg.carry,
         &party_profile(),
         sigmas,
     )
@@ -717,7 +720,7 @@ fn wasted_is_the_bulk_of_a_raids_take_and_is_reported() {
     let mut app = placid_world();
     let (id, herd_pos) = pin_raid_herd(&mut app, PLACID_HERD);
     let home = spawn_home_band(&mut app, herd_pos);
-    let party = spawn_party(&mut app, home, herd_pos, PARTY_WORKERS, deny(&id));
+    let party = spawn_party(&mut app, home, herd_pos, WASTEFUL_PARTY_WORKERS, deny(&id));
 
     let horizon = expedition_cfg(&app).hunt.forecast_horizon_turns;
     let ledger = drive_raid(&mut app, party, horizon);
@@ -812,7 +815,7 @@ fn detail_value(detail: &str, key: &str) -> f32 {
 // ---------------------------------------------------------------------------------------------------
 
 /// **A body far heavier than one hunter's pack**, so the carry bound and the kill are impossible to
-/// confuse: a lone hunter's pack holds `hunt.per_worker_carry / provisions_per_biomass` = 40 biomass
+/// confuse: a lone hunter's pack holds `carry_capacity / provisions_per_biomass` = 40 biomass
 /// and one animal is [`HEAVY_BODIED_HERD`]'s `body_mass`, so ~80% of every kill has to be left.
 const HEAVY_BODIED_HERD: RaidQuarry = RaidQuarry {
     body_mass: 200.0,
@@ -828,13 +831,14 @@ const HEAVY_BODIED_HERD: RaidQuarry = RaidQuarry {
 const SMALL_PARTY: u32 = LONE_HUNTER;
 
 /// The party's pack expressed in the units the carry bound is applied in — `workers ×
-/// hunt.per_worker_carry` provisions, inverted through the species' own `provisions_per_biomass`.
+/// carry::carry_capacity` provisions, inverted through the species' own `provisions_per_biomass`.
 fn pack_biomass(app: &App, id: &str, workers: u32) -> f32 {
     let fauna = app.world.resource::<FaunaConfigHandle>().get();
     let registry = app.world.resource::<HerdRegistry>();
     let herd = registry.find(id).expect("herd present");
     let yields = herd_hunt_yield(herd, &fauna);
-    workers as f32 * expedition_cfg(app).hunt.per_worker_carry / yields.provisions_per_biomass
+    core_sim::carry::carry_capacity(workers, &expedition_cfg(app).carry).to_f32()
+        / yields.provisions_per_biomass
 }
 
 /// **Every material in the party's own pack, summed** — the non-food half of what a raid hauls,
@@ -1039,7 +1043,7 @@ fn the_exported_denial_estimate_matches_a_real_raid_at_wariness_zero() {
     reveal_herd(&mut app, herd_pos);
     recapture_snapshot_in_place(&mut app.world);
 
-    let row = denial_answer(&mut app, &id, PARTY_WORKERS);
+    let row = denial_answer(&mut app, &id, WASTEFUL_PARTY_WORKERS);
     assert_eq!(
         (row.turns_to_collapse_low, row.turns_to_collapse_high),
         (row.turns_to_collapse, row.turns_to_collapse),
@@ -1052,7 +1056,7 @@ fn the_exported_denial_estimate_matches_a_real_raid_at_wariness_zero() {
     );
 
     let home = spawn_home_band(&mut app, herd_pos);
-    let party = spawn_party(&mut app, home, herd_pos, PARTY_WORKERS, deny(&id));
+    let party = spawn_party(&mut app, home, herd_pos, WASTEFUL_PARTY_WORKERS, deny(&id));
     let horizon = expedition_cfg(&app).hunt.forecast_horizon_turns;
     let mut completed = None;
     for turn in 1..=horizon {

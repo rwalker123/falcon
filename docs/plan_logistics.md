@@ -68,14 +68,14 @@ The network replaces all of these paths. Verified in code; file references are t
 |---|---|---|
 | **Pooling** `supply.rs` `balance_supply_networks` | same-people bands within reach (3, 4 with messengers, 5 in a tribe; a road holds it open to 6/10/16) equalise every commodity **per capita** | instant, costs no carriers or walking, only 5% friction; caps are per commodity per node (50), not by mass; equipment never pools; the same link test defines city wards |
 | **Trade** `dealings.rs`, `ExpeditionMission::Trade` | a party walks cargo (food, fodder, materials) to another band; offers, proposals, counters, treaties | items cannot be cargo; no prices (worth feeds goodwill only); terrain- and road-blind movement at 1 tile a turn |
-| **Work-party haul** `work_party.rs` | past the apron (2), one hunter walks each full pack home | its own pack model in biomass; stone weighs 3.0 there and 1.0 in carry |
+| **Work-party haul** `work_party.rs` | past the apron (2), one hunter walks each full pack home | its pack is the worker's carrier lift (`carry::worker_lift`: the porter 12, a held sled's graded `hunt_carry`, 40 plain; on `carry.rs` since L0); the gather pack stays a hold; stone weighs its `materials.json` 3.0 everywhere |
 | **Party packs and kit** `issue_party_kit`, `PartyProvisions` | a party leaves with kit and food from its band | no resupply |
 | **Army supply** `army/march.rs` `unit_supply` | a unit lives on the food it carried; starving units desert 25% a turn | the declared seam for #955; `army/requested.rs` computes Requested/Has/Short but nothing ever moves gear to a unit |
 | **Split dowry, long-move shed** `fission.rs`, `plan_long_move_shed` | a splinter takes its share; a long move sheds what it cannot carry, **destroying** it | no storage to leave it in |
 | **Keep-on-hand** `keep_on_hand.rs`, `food_orders.rs` | a chief's stock target, filled by his own band's labour | a production quota, not a request anyone else answers |
 | **Fixed stores** `fixed_store.rs` | pit 400, granary 2000, **food only**, one owner band, usable within reach 3 | not a network node; no goods or equipment storage |
 | **Crafting and builds** `crafting.rs`, `tile_improvement.rs` | draw inputs from the band's own store; scarcity split by priority (`settle_scarce_store`) | no way to ask for inputs from elsewhere |
-| **Carry** `carry.rs` | one capacity model: 7 per worker, travois ×1.5, load = food + 0.5 fodder + items + materials | the raid pack (0.8) and work-party packs (biomass) are still separate models |
+| **Carry** `carry.rs` | one capacity model: 12 per person (the `porter` row), 40 per worker holding a sled (the `sled` row), travois ×1.5 on held sleds and baskets (never the porter), load = food + 0.5 fodder + items + materials | the raid pack and work-party packs are on this model (L0): one weight table (`materials.json`), one carrier table |
 | **Roads** `routes.rs` | per-tile rungs path/trail/dirt/paved; widen pooling reach and cut friction | **no capacity; no movement speed**; one keeper band; no depot |
 | **Movement** `systems::step_toward` | 1 tile a turn per axis for everything | no pathfinding, no terrain cost (`terrain.rs` `MovementProfile` foot/pack/mechanized/naval has zero readers), crosses water |
 | **Messengers** `messengers.rs` | scout reports return at walking pace | commands and requests act instantly anywhere |
@@ -368,7 +368,8 @@ the same as a plain, which defeats route speed and bottlenecks (§3.6).
 
 | Carrier | Mode | Lift (load units) | Speed (tiles a turn on its best rung) | Eats | Needs |
 |---|---|---|---|---|---|
-| porter | foot | `carry.per_worker_carry` (7), ×travois | 1 | food | a worker on the Haul job |
+| porter | foot | `carry.carriers` porter `lift_per_worker` (12), no travois lift | 1 | food | a worker on the Haul job |
+| sled | foot | the held sled's graded `hunt_carry` (40 plain; poor 30 .. excellent 46; the `sled` row has no `lift_per_worker`), ×travois | 1 | food | a worker holding an intact `sled` item (`needs_item`, checked against the equipment roster at boot) |
 | pack animal | foot | config | config | fodder | a domesticated pack species |
 | cart, wagon | wheeled | config | config | fodder | wheel + dirt road |
 | boat, barge | river, coast | config | config | food (crew) | boat-building; a landing at each end |
@@ -483,7 +484,7 @@ what the network lacks.** Seven shipped lessons, in five rows, already serve it:
 | Lesson (cost) | Learned today by | What it does on the network |
 |---|---|---|
 | **Storage** (40) → **Granaries** (80) | watching surplus food rot, and eating food kept in the larder (`spoilage::storage_practice`); practising the pit | stores become holders; less is lost while held |
-| **Travois** (80) | practice | carrier lift ×1.5 |
+| **Travois** (80) | practice | held sled and basket lift ×1.5 |
 | **Messengers** (80) | ties to far kin, and deliveries between one's own bands per tile walked (`messengers.rs`) | word travels faster; local reach widens |
 | **Writing** (40) | keeping books on granaries and pooling links that ship, twice as fast when over room (`writing::writing_practice`) | the books room: span, and less miscounted |
 | **Roadbuilding** (200) → **Paving** (400) | standing connections, per tile-turn | route speed and capacity |
@@ -978,9 +979,9 @@ them.
 
 | # | Issue | Slice | Depends on | Can run beside |
 |---|---|---|---|---|
-| L0 | #1074 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porters only | — | L1, L6 |
+| L0 | #1074 | **One weight table and one carrier model**: `materials.json` weights everywhere; raid and work-party packs onto `carry.rs`; carrier table with porter and sled rows (`carry::worker_lift` resolves a worker's row; the gather pack stays a hold) | — | L1, L6 |
 | L1 | #1075 | **Holders, requests, offers and the priority pass**, local delivery only; the band's **Stores** tab with chief goals set on it and the **Supply** sheet (§9); replaces pooling with no early-game regression (a test pins turn-1 outcomes against today's pooling); `Delivered` ledger cause. Then **#868 rations** lands on it (§6.7) | — | L0, L6 |
-| L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L0, L1, L6 | L3, L4 |
+| L2 | #1076 | **Lanes**: beyond-reach delivery, the Haul job, route capacity, transit spoilage, the map view. Then **#866 city trades** lands on it (§6.6) | L1, L6 | L3, L4 |
 | L3 | #1077 | **Stores as holders**: pits and granaries owned by a government, the storehouse, caches left behind, shed goods teaching storage, depots | L1 | L2, L4 |
 | L4 | #1078 | **Units as holders**: the `unit_supply` seam, equipment as cargo, consumption by posture, foraging; the unit's own weapon request replaces `army_weapon_line` | L1, L5 (L2 for supply beyond reach) | L2, L3 |
 | L5 | #1079 | **Production on the network**: bench and build inputs ask the network, and an equipment request no stock fills becomes a make order; craft suggestions and auto-craft read the requests that reached the bench (§6.2); today's forecast lines stay until L7 | L1 | L2, L3, L7 |

@@ -903,9 +903,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // is self-correcting there — the bonus is multiplied by a zero crew and every worker
             // reads the bare rate.
             //
-            // ⛔ **THE BARE RATE IS NOT `labor_config`'s `per_worker_biomass_capacity`.** It equals
-            // it only while no item declares an unequipped side for the axis, which is a property of
-            // today's item table rather than of the model. Read the published field.
+            // ⛔ **THE BARE RATE IS NOT A `labor_config` LEVER'S VALUE** (forage's
+            // `per_worker_biomass_capacity`, hunt's porter lift). It equals it only while no item
+            // declares an unequipped side for the axis, which is a property of today's item table
+            // rather than of the model. Read the published field.
             let _ = entry.insert(
                 "hunt_carry_bare_per_worker_biomass",
                 row.huntCarryBarePerWorkerBiomass() as f64,
@@ -1649,7 +1650,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     //
     //   mass = Σ food rows
     //          + carry_fodder_weight × Σ fodder rows
-    //          + carry_material_weight × Σ material row amounts
+    //          + Σ (material row amount × that material's catalogue carry_weight)
     //   cap  = party_workers × carry_per_worker
     //
     // The hay term joined when shipments learned to carry fodder (issue #590); a client that omits
@@ -1667,10 +1668,6 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // the published number and no decode or readout here changes. The two cargo weights beside it
     // stay verbatim lever echoes, being properties of the GOODS rather than of the carrier.
     let _ = dict.insert("carry_per_worker", f64::from(cohort.carryPerWorker()));
-    let _ = dict.insert(
-        "carry_material_weight",
-        f64::from(cohort.carryMaterialWeight()),
-    );
     let _ = dict.insert("carry_fodder_weight", f64::from(cohort.carryFodderWeight()));
     // Global hunt lever echoed onto EVERY cohort — one hunter's throughput, a DISPLAY lever used
     // ONLY by the RESIDENT-BAND local-hunt preview, which genuinely IS arithmetic:
@@ -2618,7 +2615,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
 /// also capped by `parent_item_supply` / `parent_material_supply`.
 ///
 /// **ONE CARRY RULE ON BOTH ARMS** (#732): an order's load — `item_carry_weight` × expanded item
-/// units + `material_carry_weight` × material units (the weights ride `opening_loadout`) — must fit
+/// units + each material's catalogue `carry_weight` × its units (the weights ride `opening_loadout`) — must fit
 /// the GOODS ALLOWANCE. `carry_capacity` is the band's WHOLE carry (goods + food) on every window.
 /// Where `food_fixed` the larder counts against it and does not yield, so the allowance is
 /// `carry_capacity − food_carried`; on a splinter goods load first and food fills the room they
