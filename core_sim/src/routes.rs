@@ -2994,13 +2994,13 @@ mod foreign_road_tests {
         };
         assert_eq!(reach(&roads, dirt, &partner), dirt_full);
         assert_eq!(reach(&roads, paved, &partner), paved_full);
-        // An open-borders treaty alone does not.
+        // A hospitality treaty alone does not.
         let mut borders_only = Treaties::default();
         borders_only.set(
             KEEPER,
             FOREIGNER,
             TreatyTerms {
-                open_borders: true,
+                hospitality: true,
                 ..Default::default()
             },
             1,

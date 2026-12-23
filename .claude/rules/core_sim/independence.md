@@ -87,7 +87,7 @@ seam the boot constructor uses:
 | `TurnQueue` | `add_faction` — the roster only; `advance_turn` awaits it from the **next** turn, so the turn in flight is not stalled |
 | `CounterIntelBudgets` | `seed_faction` (what `new` loops over) |
 | `FactionSecurityPolicies` | `seed_faction` (Standard) |
-| `FactionBorderPolicies` | `seed_faction` (open) |
+| `FactionHospitality` | `seed_faction` (open) |
 | `FactionNames` | `mint_faction` — worldgen's one-per-world permutation under the world's `map_seed`, so the new id takes the name it would have had at creation |
 | `EspionageRoster` | `seed_from_catalog(&[new])` |
 | `FreeBreedingPeoples` | `inherit(new, parent)` — a people born from a latched people breeds freely too (`campaign.md` → "The breeding ceiling") |

@@ -1,7 +1,7 @@
 //! **A stationed party: contact now, news later** (issue #774,
 //! `docs/plan_contact_and_logistics.md` "Settled by #774").
 //!
-//! The launch **gates** (the tie, the borders, the party bound, the refusals leaving the band as it
+//! The launch **gates** (the tie, hospitality, the party bound, the refusals leaving the band as it
 //! stood) and the recall verb live where the command handlers live, in `core_sim/src/bin/server.rs`'s
 //! test module, beside the trade verb's. What is pinned here is what a party does once it is on the
 //! map: that its tie rises only as its news lands at home (and a control tie bleeds out beside it), that what it sees reaches
@@ -823,16 +823,16 @@ fn the_fold_back_lands_the_reports_still_in_transit() {
 // What ends a post
 // ---------------------------------------------------------------------------------------------
 
-/// **The host's people closing their borders ends a cross-faction post**, with its reason and the
+/// **The host's people withdrawing their hospitality ends a cross-faction post**, with its reason and the
 /// host's id on the feed line.
 #[test]
-fn a_host_closing_its_borders_ends_a_cross_faction_post() {
+fn a_host_withdrawing_its_hospitality_ends_a_cross_faction_post() {
     let mut rig = cross_faction_rig();
     let (home, host, party, host_id) = (rig.home, rig.host, rig.party, rig.host_id);
     run_until_stationed(&mut rig.app, party, &[home, host]);
     rig.app
         .world
-        .resource_mut::<core_sim::FactionBorderPolicies>()
+        .resource_mut::<core_sim::FactionHospitality>()
         .set_open(RIVAL, false);
     feed(&mut rig.app, home);
     run_turn(&mut rig.app);
@@ -840,22 +840,23 @@ fn a_host_closing_its_borders_ends_a_cross_faction_post() {
     assert_eq!(phase(&rig.app, party), Some(ExpeditionPhase::Returning));
     let detail = latest_recall_detail(&rig.app).expect("the post's end is on the feed");
     assert!(
-        detail.contains("reason=borders_closed") && detail.contains(&format!("host={}", host_id.0)),
+        detail.contains("reason=hospitality_closed")
+            && detail.contains(&format!("host={}", host_id.0)),
         "the line names why and which host: {detail}"
     );
 }
 
-/// **A host of the sender's own people never asks Open Borders**: closing the home people's borders
+/// **A host of the sender's own people never asks Hospitality**: closing the home people's hospitality
 /// leaves a same-people post standing — and the paired control: the same closure against another
 /// people's host ended it above.
 #[test]
-fn a_same_people_host_never_asks_open_borders() {
+fn a_same_people_host_never_asks_hospitality() {
     let mut rig = same_faction_rig();
     let (home, host, party) = (rig.home, rig.host, rig.party);
     run_until_stationed(&mut rig.app, party, &[home, host]);
     rig.app
         .world
-        .resource_mut::<core_sim::FactionBorderPolicies>()
+        .resource_mut::<core_sim::FactionHospitality>()
         .set_open(HOME, false);
     for _ in 0..5 {
         feed(&mut rig.app, home);
@@ -865,7 +866,7 @@ fn a_same_people_host_never_asks_open_borders() {
         assert_eq!(
             phase(&rig.app, party),
             Some(ExpeditionPhase::Stationed),
-            "own people's borders are not a border to their own party"
+            "own people's hospitality are not a gate to their own party"
         );
     }
 }

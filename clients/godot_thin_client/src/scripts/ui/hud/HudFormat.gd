@@ -651,7 +651,7 @@ static func panel_expedition_summary(exp: Dictionary, herd_label_for_id: Callabl
         if destination == "":
             return phase_suffix.strip_edges()
         return "%s%s" % [destination, phase_suffix]
-    # **AN ENVOY names who it is for and what it carries**: `Brackwater · Road rights · Open borders`,
+    # **AN ENVOY names who it is for and what it carries**: `Brackwater · Road rights · hospitality`,
     # the proposal's terms in words (they are the whole of its errand). One line, clipped by the row,
     # with the whole sentence on the row's hover.
     if mission == HudExpeditionVocab.EXPEDITION_MISSION_ENVOY:

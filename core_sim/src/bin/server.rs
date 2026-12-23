@@ -55,7 +55,7 @@ use core_sim::{
     CrisisTelemetryConfig, CrisisTelemetryConfigHandle, CrisisTelemetryConfigMetadata,
     EquipmentConfigHandle, EspionageAgentHandle, EspionageCatalog, EspionageMissionId,
     EspionageMissionKind, EspionageMissionState, EspionageMissionTemplate, EspionageRoster,
-    FactionBorderPolicies, FactionId, FactionOrders, FactionRegistry, FactionSecurityPolicies,
+    FactionHospitality, FactionId, FactionOrders, FactionRegistry, FactionSecurityPolicies,
     FaunaConfigHandle, FrameSink, HerdRegistry, LaborConfigHandle, MapPresetsHandle,
     PendingCrisisSpawns, PopulationCohort, QueueMissionError, QueueMissionParams, Scalar,
     SecurityPolicy, SimulationConfig, SimulationConfigMetadata, SimulationTick, SnapshotAudiences,
@@ -1479,7 +1479,7 @@ enum Command {
         faction: FactionId,
         policy: SecurityPolicy,
     },
-    SetOpenBorders {
+    SetHospitality {
         faction: FactionId,
         open: bool,
         /// With a people named, the setting toward that one people only (an override).
@@ -1595,7 +1595,7 @@ enum Command {
         offer: bool,
     },
     /// **The standing answer** (`docs/plan_early_diplomacy.md` §1) — whether `faction` takes a gift
-    /// from its own people on arrival. Gated like `set_open_borders`.
+    /// from its own people on arrival. Gated like `set_hospitality`.
     SetAcceptOwnGifts {
         faction: FactionId,
         accept: bool,
@@ -1617,7 +1617,7 @@ enum Command {
         ask: Vec<TradeCargoItem>,
     },
     /// **Propose a treaty over a standing link** (`docs/plan_early_diplomacy.md` §3): road rights,
-    /// open borders and/or agreed-trade bundles, posted to the destination's people the turn it is
+    /// hospitality and/or agreed-trade bundles, posted to the destination's people the turn it is
     /// made.
     ProposeTreaty {
         faction: FactionId,
@@ -1641,7 +1641,7 @@ enum Command {
     },
     /// **The stationed party** (`docs/plan_contact_and_logistics.md` "Settled by #774") — part of a
     /// band posted at another band it holds a live tie with. Gated on the connection, and on the
-    /// host's Open Borders only when the host is another people's.
+    /// host's Hospitality only when the host is another people's.
     StationExpedition {
         faction: FactionId,
         band_id: Option<u64>,
@@ -5234,9 +5234,9 @@ struct ResolvedPost {
 /// Resolve and validate a stationed party's host. **Fails closed on every axis, before anything is
 /// drawn**: a host that is not a resident band, the home band itself, a host that is not standing
 /// anywhere, no live tie from the home band to the host (a parked edge refuses exactly as a missing
-/// one does), and — for a host of ANOTHER people only — that people's borders being closed. A host of
-/// the sender's own people never asks Open Borders; the one comparison lives in
-/// [`FactionBorderPolicies::admits`].
+/// one does), and — for a host of ANOTHER people only — that people's hospitality being closed. A host of
+/// the sender's own people never asks Hospitality; the one comparison lives in
+/// [`FactionHospitality::admits`].
 fn resolve_post(
     app: &mut bevy::prelude::App,
     faction: FactionId,
@@ -5298,7 +5298,7 @@ fn resolve_post(
         );
         return None;
     };
-    let admitted = app.world.resource::<FactionBorderPolicies>().admits(
+    let admitted = app.world.resource::<FactionHospitality>().admits(
         app.world.resource::<core_sim::Treaties>(),
         host_faction,
         faction,
@@ -5308,7 +5308,7 @@ fn resolve_post(
             app,
             CommandEventKind::ExpeditionSent,
             faction,
-            format!("{VERB}: band {host_band_id}'s people have closed their borders."),
+            format!("{VERB}: band {host_band_id}'s people have withdrawn their hospitality."),
         );
         return None;
     }
@@ -9087,11 +9087,11 @@ fn command_from_payload(
                 }
             }
         }
-        ProtoCommandPayload::SetOpenBorders {
+        ProtoCommandPayload::SetHospitality {
             faction,
             open,
             other_faction,
-        } => Some(Command::SetOpenBorders {
+        } => Some(Command::SetHospitality {
             faction: FactionId(faction),
             open,
             other_faction: other_faction.map(FactionId),
@@ -10239,7 +10239,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::AdjustCounterIntelBudget { faction, .. } => {
             Some((*faction, "counter_intel_budget"))
         }
-        Command::SetOpenBorders { faction, .. } => Some((*faction, "set_open_borders")),
+        Command::SetHospitality { faction, .. } => Some((*faction, "set_hospitality")),
         Command::SetAcceptOwnGifts { faction, .. } => Some((*faction, "set_accept_own_gifts")),
         Command::AnswerDealing { faction, .. } => Some((*faction, "answer_dealing")),
         Command::ProposeTrade { faction, .. } => Some((*faction, "propose_trade")),
@@ -10515,12 +10515,12 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
         Command::UpdateCounterIntelPolicy { faction, policy } => {
             handle_update_counter_intel_policy(app, faction, policy);
         }
-        Command::SetOpenBorders {
+        Command::SetHospitality {
             faction,
             open,
             other_faction,
         } => {
-            handle_set_open_borders(app, faction, open, other_faction);
+            handle_set_hospitality(app, faction, open, other_faction);
         }
         Command::ProposeTreaty {
             faction,
@@ -11109,16 +11109,16 @@ fn handle_update_counter_intel_policy(
     );
 }
 
-/// **Open or close a people's borders** (`docs/plan_band_fission.md` §Defection). Membership is
+/// **Open or close a people's hospitality** (`docs/plan_band_fission.md` §Defection). Membership is
 /// already checked in `apply_command`, and the seat gate has already refused a connection that does
 /// not drive `faction`, so this only records the setting; the next turn's trickle and party
 /// defection read it.
 ///
 /// **With `other_faction` it is the setting toward that one people** — an override of the general
-/// setting (an open-borders treaty term still beats it). Closing to a people the sender holds an
-/// open-borders term with is a breach: the whole treaty ends at once, with the same drop in the
+/// setting (a hospitality treaty term still beats it). Closing to a people the sender holds an
+/// hospitality term with is a breach: the whole treaty ends at once, with the same drop in the
 /// other people's goodwill as `end_treaty`.
-fn handle_set_open_borders(
+fn handle_set_hospitality(
     app: &mut bevy::prelude::App,
     faction: FactionId,
     open: bool,
@@ -11126,13 +11126,13 @@ fn handle_set_open_borders(
 ) {
     let Some(other) = other_faction else {
         app.world
-            .resource_mut::<FactionBorderPolicies>()
+            .resource_mut::<FactionHospitality>()
             .set_open(faction, open);
         info!(
             target: "shadow_scale::server",
             %faction,
             open,
-            "open_borders.updated"
+            "hospitality.updated"
         );
         return;
     };
@@ -11147,29 +11147,29 @@ fn handle_set_open_borders(
             CommandEventKind::Treaty,
             faction,
             format!(
-                "set_open_borders: faction {} is not another people of this world.",
+                "set_hospitality: faction {} is not another people of this world.",
                 other.0
             ),
         );
         return;
     }
     app.world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_override(faction, other, open);
     if !open
         && app
             .world
             .get_resource::<core_sim::Treaties>()
-            .is_some_and(|treaties| treaties.open_borders(faction, other))
+            .is_some_and(|treaties| treaties.hospitality(faction, other))
     {
-        break_treaty(app, faction, other, "borders_closed");
+        break_treaty(app, faction, other, "hospitality_closed");
     }
     info!(
         target: "shadow_scale::server",
         %faction,
         other = %other,
         open,
-        "open_borders.override_updated"
+        "hospitality.override_updated"
     );
 }
 
@@ -11225,7 +11225,7 @@ fn handle_end_treaty(app: &mut bevy::prelude::App, faction: FactionId, other: Fa
 }
 
 /// **Propose a treaty over a standing link** — `propose_treaty <faction> <band> <destination_band>
-/// [road_rights] [open_borders] [bundle give … ask …]…`. [`core_sim::propose_treaty`] fails closed
+/// [road_rights] [hospitality] [bundle give … ask …]…`. [`core_sim::propose_treaty`] fails closed
 /// with a reason before it records anything.
 fn handle_propose_treaty(
     app: &mut bevy::prelude::App,
@@ -11329,7 +11329,7 @@ fn handle_send_envoy(
 /// records the setting; it is read when a shipment arrives.
 fn handle_set_accept_own_gifts(app: &mut bevy::prelude::App, faction: FactionId, accept: bool) {
     app.world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_accept_own_gifts(faction, accept);
     info!(
         target: "shadow_scale::server",
@@ -13874,9 +13874,9 @@ mod tests {
         );
         assert!(
             app.world
-                .resource::<FactionBorderPolicies>()
+                .resource::<FactionHospitality>()
                 .contains(FactionId(1)),
-            "and an Open Borders row of its own, not `is_open`'s fallback"
+            "and an Hospitality row of its own, not `is_open`'s fallback"
         );
     }
 
@@ -24979,17 +24979,17 @@ mod tests {
         let faction = FactionId(0);
         assert!(app
             .world
-            .resource::<FactionBorderPolicies>()
+            .resource::<FactionHospitality>()
             .accepts_own_gifts(faction));
         handle_set_accept_own_gifts(&mut app, faction, false);
         assert!(!app
             .world
-            .resource::<FactionBorderPolicies>()
+            .resource::<FactionHospitality>()
             .accepts_own_gifts(faction));
         handle_set_accept_own_gifts(&mut app, faction, true);
         assert!(app
             .world
-            .resource::<FactionBorderPolicies>()
+            .resource::<FactionHospitality>()
             .accepts_own_gifts(faction));
 
         handle_answer_dealing(&mut app, faction, 99, false, Vec::new());
@@ -25447,7 +25447,7 @@ mod tests {
                 ..
             } => {
                 assert_eq!(*destination_band, destination);
-                assert!(proposed.road_rights && !proposed.open_borders);
+                assert!(proposed.road_rights && !proposed.hospitality);
                 assert_eq!(*outcome, None, "no answer yet");
             }
             other => panic!("an envoy mission expected, got {other:?}"),
@@ -25460,10 +25460,10 @@ mod tests {
         assert!(band_food(&app, sender) <= before + TRADE_EPSILON);
     }
 
-    /// **Closing the border toward a people the sender holds an open-borders term with ends the
+    /// **Closing hospitality toward a people the sender holds a hospitality term with ends the
     /// treaty — a breach**; closing toward anyone else, or opening, does not.
     #[test]
-    fn a_border_override_closing_to_an_open_borders_partner_breaks_the_treaty() {
+    fn a_hospitality_override_closing_to_a_hospitality_partner_breaks_the_treaty() {
         let mut app = build_world_app();
         let host = FactionId(0);
         let guest = app
@@ -25478,7 +25478,7 @@ mod tests {
             host,
             guest,
             core_sim::TreatyTerms {
-                open_borders: true,
+                hospitality: true,
                 road_rights: true,
                 ..Default::default()
             },
@@ -25492,25 +25492,25 @@ mod tests {
             .broken_treaty;
 
         // Opening, and closing to someone it holds no treaty with, break nothing.
-        handle_set_open_borders(&mut app, host, true, Some(guest));
-        handle_set_open_borders(&mut app, host, false, Some(bystander));
+        handle_set_hospitality(&mut app, host, true, Some(guest));
+        handle_set_hospitality(&mut app, host, false, Some(bystander));
         assert_eq!(app.world.resource::<core_sim::Treaties>().len(), 1);
         assert_eq!(
             app.world
-                .resource::<FactionBorderPolicies>()
+                .resource::<FactionHospitality>()
                 .override_for(host, bystander),
             Some(false)
         );
         // The default alone is not toward anyone: the treaty term still beats it.
-        handle_set_open_borders(&mut app, host, false, None);
+        handle_set_hospitality(&mut app, host, false, None);
         assert_eq!(app.world.resource::<core_sim::Treaties>().len(), 1);
-        assert!(app.world.resource::<FactionBorderPolicies>().admits(
+        assert!(app.world.resource::<FactionHospitality>().admits(
             app.world.resource::<core_sim::Treaties>(),
             host,
             guest
         ));
 
-        handle_set_open_borders(&mut app, host, false, Some(guest));
+        handle_set_hospitality(&mut app, host, false, Some(guest));
         assert!(
             app.world.resource::<core_sim::Treaties>().is_empty(),
             "closing to a partner ends the whole treaty"
@@ -25523,7 +25523,7 @@ mod tests {
         assert!(goodwill.get(host, guest).breach.abs() < f32::EPSILON);
         assert_eq!(
             app.world
-                .resource::<FactionBorderPolicies>()
+                .resource::<FactionHospitality>()
                 .override_for(host, guest),
             Some(false)
         );
@@ -25605,7 +25605,7 @@ mod tests {
             id.0,
             sim_runtime::DealingReply::CounterTerms {
                 terms: sim_runtime::TreatyTermsRequest {
-                    open_borders: true,
+                    hospitality: true,
                     ..Default::default()
                 },
             },
@@ -25617,7 +25617,7 @@ mod tests {
         assert!(counter
             .treaty
             .as_ref()
-            .is_some_and(|proposal| proposal.terms.open_borders && !proposal.terms.road_rights));
+            .is_some_and(|proposal| proposal.terms.hospitality && !proposal.terms.road_rights));
     }
 
     /// **The debit is exactly the manifest plus the walk's larder.** The sending band loses what it
@@ -26857,7 +26857,7 @@ mod tests {
         );
     }
 
-    /// **Every gate refuses before anything is drawn.** A host never met, closed borders
+    /// **Every gate refuses before anything is drawn.** A host never met, closed hospitality
     /// (another people's host), the band itself as host, a host that is not a resident band, and an
     /// oversized party — each leaves the band exactly as it stood.
     #[test]
@@ -26874,12 +26874,12 @@ mod tests {
             "never met",
         );
 
-        // Another people's host with its borders closed.
+        // Another people's host with its hospitality closed.
         let mut app = build_world_app();
         let (sender, host, faction) = two_bands_that_know_each_other(&mut app);
         let other = make_host_another_people(&mut app, host);
         app.world
-            .resource_mut::<FactionBorderPolicies>()
+            .resource_mut::<FactionHospitality>()
             .set_open(other, false);
         assert_station_refused(
             &mut app,
@@ -26887,7 +26887,7 @@ mod tests {
             sender,
             host.0,
             TRADE_PARTY,
-            "closed borders",
+            "closed hospitality",
         );
 
         // The band itself.
@@ -26951,17 +26951,17 @@ mod tests {
         );
     }
 
-    /// **The borders gate is asked of ANOTHER people's host only** — paired with the refusal above:
-    /// the same closed-borders world launches for a host of the sender's own people, and for another
-    /// people's host that keeps its borders open.
+    /// **The hospitality gate is asked of ANOTHER people's host only** — paired with the refusal above:
+    /// the same hospitality-closed world launches for a host of the sender's own people, and for another
+    /// people's host that keeps its hospitality open.
     #[test]
-    fn a_station_order_asks_open_borders_of_another_peoples_host_only() {
-        // Own people: the sender's borders closed, the host the sender's own.
+    fn a_station_order_asks_hospitality_of_another_peoples_host_only() {
+        // Own people: the sender's hospitality closed, the host the sender's own.
         let mut app = build_world_app();
         let (sender, host, faction) = two_bands_that_know_each_other(&mut app);
         let sender_id = app.world.get::<core_sim::BandId>(sender).expect("an id").0;
         app.world
-            .resource_mut::<FactionBorderPolicies>()
+            .resource_mut::<FactionHospitality>()
             .set_open(faction, false);
         handle_station_expedition(
             &mut app,
@@ -26973,7 +26973,7 @@ mod tests {
         );
         assert_eq!(parties_out(&mut app), 1, "a people's own band never asks");
 
-        // Another people, borders open.
+        // Another people, hospitality open.
         let mut app = build_world_app();
         let (sender, host, faction) = two_bands_that_know_each_other(&mut app);
         let sender_id = app.world.get::<core_sim::BandId>(sender).expect("an id").0;
@@ -26989,7 +26989,7 @@ mod tests {
         assert_eq!(
             parties_out(&mut app),
             1,
-            "another people's open borders welcome the party"
+            "another people's hospitality welcome the party"
         );
     }
 

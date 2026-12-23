@@ -1289,8 +1289,8 @@ the band exactly as it stood: the shared resident-band and party-size gate
 being the home band; a host the home band's **people** never met (`ConnectionLedger::launch_aim`
 returns `None` — exactly the shipment's gate; a parked edge from any band of the people passes); and,
 for a host of **another people**, that
-people's Open Borders. A same-people host never asks it. **The one faction comparison on the whole
-path** is `FactionBorderPolicies::admits_posting(host, from)` — `host == from || is_open(host)` —
+people's hospitality. A same-people host never asks it. **The one faction comparison on the whole
+path** is `FactionHospitality::admits(treaties, host, from)` (`factions.md` -> "Hospitality") —
 asked at launch and again every turn of the post. A launch draws workers and the kit and nothing
 else: **no provisions, no cargo**.
 
@@ -1359,7 +1359,7 @@ config, derived at capture, never saved. A client quoting a report's delay reads
   `advance_connections` stamps a turn's contacts later in `Visibility`, so the newest contact the
   ledger can hold at bundling is the previous turn's. A live but stale host tie is not carried:
   carrying it every turn would pin home's `home -> X` at full while the host's own bleeds out, so
-  home would know X better than the host does. A host of another people carries too: the post is gated on open borders, and these
+  home would know X better than the host does. A host of another people carries too: the post is gated on hospitality, and these
   ties feed the knowledge rider's watching channel (`connections.md` -> "Knowledge is the third
   rider"). The carried sightings live inside `StationReport::sightings`, so they ride the
   checkpoint with the `Expedition` and no saved shape changed. Pinned by `station_expedition.rs`:
@@ -1417,7 +1417,7 @@ on a shipment's lines):
 |---|---|
 | `home_gone` | the party's home band no longer exists (nobody to feed it or take its reports); checked first, and the party then folds where it stands through the `home_pos.is_none()` path |
 | `host_gone` | the host `BandId` no longer resolves to a resident band |
-| `borders_closed` | the host's people are not the party's and their borders are closed |
+| `hospitality_closed` | the host's people are not the party's and have withdrawn their hospitality |
 | `host_not_found` | the party stands on its aim, does not see the host, and the host is not its own people (written by `advance_expeditions`; `host=` rides along) |
 | `recalled` | the player's `recall_expedition` (written by the verb, with `host=`) |
 

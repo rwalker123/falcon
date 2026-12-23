@@ -20,10 +20,9 @@ use bevy::prelude::{Entity, With};
 use core_sim::{
     break_off_breeding_excess, scalar_from_f32, shed_breeding_excess, simulate_population, BandId,
     CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger, ConnectionsConfig,
-    DemographicsConfigHandle, DiscoveryProgressLedger, ExpeditionConfigHandle,
-    FactionBorderPolicies, FactionId, FactionRegistry, FoundingLines, FreeBreedingPeoples,
-    KnowledgeFragment, LaborAllocation, PopulationCohort, ResidentBand, Sighting, StartingLoadout,
-    Tile, FULL_TIE,
+    DemographicsConfigHandle, DiscoveryProgressLedger, ExpeditionConfigHandle, FactionHospitality,
+    FactionId, FactionRegistry, FoundingLines, FreeBreedingPeoples, KnowledgeFragment,
+    LaborAllocation, PopulationCohort, ResidentBand, Sighting, StartingLoadout, Tile, FULL_TIE,
 };
 use faction_support::{one_faction_world, two_faction_world, world_with, HOME, RIVAL};
 
@@ -251,8 +250,8 @@ fn forbid_break_offs(app: &mut App) {
         .replace(std::sync::Arc::new(config));
 }
 
-/// **1. The leak.** A group over its ceiling beside a reachable foreign band (live tie, open
-/// borders) with room sheds `shed_share × E` to it. No line moves, and the destination's group is
+/// **1. The leak.** A group over its ceiling beside a reachable foreign band (live tie, hospitality
+/// open) with room sheds `shed_share × E` to it. No line moves, and the destination's group is
 /// not pushed over its own ceiling.
 #[test]
 fn an_over_ceiling_group_leaks_a_share_of_its_excess_to_a_neighbour_with_room() {
@@ -479,14 +478,14 @@ fn a_band_in_the_same_breeding_group_is_never_a_destination() {
     );
 }
 
-/// **5a. Closed borders.** A foreign band whose people keep their borders closed is not a
+/// **5a. Closed hospitality.** A foreign band whose people keep their hospitality closed is not a
 /// destination — and the same fixture with them open IS (1).
 #[test]
-fn a_foreign_band_behind_closed_borders_is_not_a_destination() {
+fn a_foreign_band_without_hospitality_is_not_a_destination() {
     let (mut app, home, rival) = over_ceiling_beside_a_neighbour(|_| ROOMY_PEOPLE);
     forbid_break_offs(&mut app);
     app.world
-        .resource_mut::<FactionBorderPolicies>()
+        .resource_mut::<FactionHospitality>()
         .set_open(RIVAL, false);
     let before = (total(&app, home), total(&app, rival));
 

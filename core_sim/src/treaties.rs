@@ -11,8 +11,8 @@
 //!
 //! - **road rights** — each people's built roads count fully for the other's walks
 //!   ([`crate::routes::RoadAccess`]);
-//! - **open borders** — each takes in the other's leavers and hosts the other's parties, whatever
-//!   its general setting ([`crate::resources::FactionBorderPolicies::admits`]);
+//! - **hospitality** — each takes in the other's leavers and hosts the other's parties, whatever
+//!   its general setting ([`crate::resources::FactionHospitality::admits`]);
 //! - **agreed trade** — standing [`struct@Bundle`]s a shipment between the two peoples is matched against on
 //!   arrival and settled at once ([`match_bundles`]).
 //!
@@ -51,22 +51,22 @@ pub struct Bundle {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TreatyTerms {
     pub road_rights: bool,
-    pub open_borders: bool,
+    pub hospitality: bool,
     pub agreed_trade: Vec<Bundle>,
 }
 
 impl TreatyTerms {
     /// No term is true and there is no bundle: a treaty of this is not a treaty.
     pub fn is_empty(&self) -> bool {
-        !self.road_rights && !self.open_borders && self.agreed_trade.is_empty()
+        !self.road_rights && !self.hospitality && self.agreed_trade.is_empty()
     }
 
-    /// How many terms are in force: road rights and open borders one each, and one more if there is
+    /// How many terms are in force: road rights and hospitality one each, and one more if there is
     /// any bundle at all (the agreed trade is one term however many bundles it lists). What
     /// `goodwill.per_term` is paid on.
     pub fn term_count(&self) -> u32 {
         u32::from(self.road_rights)
-            + u32::from(self.open_borders)
+            + u32::from(self.hospitality)
             + u32::from(!self.agreed_trade.is_empty())
     }
 
@@ -76,8 +76,8 @@ impl TreatyTerms {
         if self.road_rights {
             parts.push("road rights".to_string());
         }
-        if self.open_borders {
-            parts.push("open borders".to_string());
+        if self.hospitality {
+            parts.push("hospitality".to_string());
         }
         if !self.agreed_trade.is_empty() {
             let count = self.agreed_trade.len();
@@ -117,7 +117,7 @@ impl TreatyTerms {
         }
         Ok(Self {
             road_rights: request.road_rights,
-            open_borders: request.open_borders,
+            hospitality: request.hospitality,
             agreed_trade,
         })
     }
@@ -140,7 +140,7 @@ pub enum EnvoyOutcome {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Treaty {
     pub road_rights: bool,
-    pub open_borders: bool,
+    pub hospitality: bool,
     pub agreed_trade: Vec<Bundle>,
     pub formed_turn: u64,
 }
@@ -149,7 +149,7 @@ impl Treaty {
     pub fn from_terms(terms: TreatyTerms, formed_turn: u64) -> Self {
         Self {
             road_rights: terms.road_rights,
-            open_borders: terms.open_borders,
+            hospitality: terms.hospitality,
             agreed_trade: terms.agreed_trade,
             formed_turn,
         }
@@ -158,7 +158,7 @@ impl Treaty {
     pub fn terms(&self) -> TreatyTerms {
         TreatyTerms {
             road_rights: self.road_rights,
-            open_borders: self.open_borders,
+            hospitality: self.hospitality,
             agreed_trade: self.agreed_trade.clone(),
         }
     }
@@ -226,9 +226,9 @@ impl Treaties {
         self.get(a, b).is_some_and(|treaty| treaty.road_rights)
     }
 
-    /// Does an open-borders term join these two peoples?
-    pub fn open_borders(&self, a: FactionId, b: FactionId) -> bool {
-        self.get(a, b).is_some_and(|treaty| treaty.open_borders)
+    /// Does a hospitality term join these two peoples?
+    pub fn hospitality(&self, a: FactionId, b: FactionId) -> bool {
+        self.get(a, b).is_some_and(|treaty| treaty.hospitality)
     }
 
     /// The standing bundles between two peoples, empty when none.
@@ -493,7 +493,7 @@ pub fn dissolve_extinct_peoples(
 }
 
 /// **A treaty in force raises each people's opinion of the other, every turn**: each way,
-/// `goodwill.per_term` per term held (road rights, open borders, and agreed trade as one term however
+/// `goodwill.per_term` per term held (road rights, hospitality, and agreed trade as one term however
 /// many bundles). It settles near `per_term × terms / fade` like the link credit does, and word of it
 /// reaches the other people at once (a treaty is between two governments that know it).
 ///
@@ -567,7 +567,7 @@ mod tests {
             FactionId(0),
             FactionId(1),
             TreatyTerms {
-                open_borders: true,
+                hospitality: true,
                 ..Default::default()
             },
             3,
@@ -587,7 +587,7 @@ mod tests {
     fn a_term_count_is_one_each_and_one_for_any_bundles() {
         let terms = TreatyTerms {
             road_rights: true,
-            open_borders: true,
+            hospitality: true,
             agreed_trade: vec![
                 Bundle {
                     sent: food(1.0),
@@ -715,7 +715,7 @@ mod tests {
                 FactionId(0),
                 FactionId(other),
                 TreatyTerms {
-                    open_borders: true,
+                    hospitality: true,
                     ..Default::default()
                 },
                 1,
@@ -725,7 +725,7 @@ mod tests {
             FactionId(1),
             FactionId(2),
             TreatyTerms {
-                open_borders: true,
+                hospitality: true,
                 ..Default::default()
             },
             1,

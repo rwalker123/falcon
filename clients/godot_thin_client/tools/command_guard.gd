@@ -1529,14 +1529,14 @@ const EXPECTED_KINDS := {
 	# accept with a return, a trade counter, a treaty counter that names a new bundle, and a reply taken
 	# and walked home from, each a bare accept / refuse), TWO gift
 	# settings (off, on), the proposal over a link, the treaty proposal over a link, the envoy, ending a
-	# treaty, and the per-people border both ways.
+	# treaty, and the per-people hospitality both ways.
 	"answer_dealing": 7,
 	"set_accept_own_gifts": 2,
 	"propose_trade": 1,
 	"propose_treaty": 1,
 	"send_envoy": 1,
 	"end_treaty": 1,
-	"set_open_borders": 2,
+	"set_hospitality": 2,
 	# ONE EACH — the route branch's two tile verbs, whose whole difference from `cultivate`/`sow` is
 	# the BAND token in the middle. See `_drive_road_verbs`.
 	"grade": 1,
@@ -1626,7 +1626,7 @@ func _write_emitted() -> void:
 # lines went through a throwaway test once; this is that test made permanent. Each drive presses the
 # control a player presses and states, just before it does, what the line must say (`_expect`); the
 # Rust half then compares the PARSED line with it, which is the only check that can see a counter that
-# answered the wrong dealing, a border set toward the wrong people, or a proposal addressed to a
+# answered the wrong dealing, hospitality set toward the wrong people, or a proposal addressed to a
 # destination's ENTITY (`DESTINATION_ENTITY` differs from `DESTINATION_ID` on purpose).
 
 ## The people whose band the standing link joins us to (the tie fixture's destination), and a second
@@ -1678,7 +1678,7 @@ func _drive_diplomacy() -> void:
 	await _drive_trade_offer()
 	await _drive_trade_propose()
 	await _drive_scout_pack()
-	await _drive_treaties_and_borders()
+	await _drive_treaties_and_hospitality()
 
 ## The world as the wire describes it: three peoples, a standing link to the tie's band, a treaty in
 ## force with the first people, and seven pending dealings addressed to the band.
@@ -1687,14 +1687,14 @@ func _push_diplomacy_world() -> void:
 		{"faction": FOREIGN_FACTION, "name": "Brackfolk"}, {"faction": ENVOY_FACTION, "name": "Thornfolk"}])
 	_hud.update_treaties({
 		"treaties": [{"other_faction": FOREIGN_FACTION, "formed_turn": 5, "terms": {
-			"road_rights": true, "open_borders": true, "bundles": []}}],
+			"road_rights": true, "hospitality": true, "bundles": []}}],
 		"standing_links": [{"viewer_band": BAND_ID, "other_band": DESTINATION_ID,
 			"other_faction": FOREIGN_FACTION}]})
 	_hud.update_goodwill({"known": [], "own": [], "cuts": {
 		"wary_below": GOODWILL_CUT_WARY, "friendly_above": GOODWILL_CUT_FRIENDLY}})
 	_hud.update_dealings(_dealing_fixtures())
-	_hud.update_faction_policies([{"faction": FACTION, "open_borders": true, "accept_own_gifts": true,
-		"border_overrides": [{"other_faction": ENVOY_FACTION, "open": false}]}])
+	_hud.update_faction_policies([{"faction": FACTION, "hospitality": true, "accept_own_gifts": true,
+		"hospitality_overrides": [{"other_faction": ENVOY_FACTION, "open": false}]}])
 
 func _goods(food: float = 0.0, flint: float = 0.0) -> Dictionary:
 	var materials: Array = []
@@ -1711,7 +1711,7 @@ func _dealing(id: int, kind: String, faction: int, band_id: int, sent: Dictionar
 		"goods_sent": sent, "goods_asked": asked, "turns_left": 1,
 		"shipper_band": band_id if kind != HudDealingsVocab.KIND_OFFER else 0,
 		"party_workers": 2,
-		"treaty": treaty if not treaty.is_empty() else {"road_rights": false, "open_borders": false, "bundles": []},
+		"treaty": treaty if not treaty.is_empty() else {"road_rights": false, "hospitality": false, "bundles": []},
 		"carrier": HudDealingsVocab.CARRIER_ENVOY if not treaty.is_empty() else "",
 	}
 
@@ -1728,7 +1728,7 @@ func _dealing_fixtures() -> Array:
 		_dealing(DEALING_COUNTERED, HudDealingsVocab.KIND_PROPOSAL, ENVOY_FACTION, ENVOY_BAND_ID,
 			proposal_sent, proposal_asked),
 		_dealing(DEALING_TREATY, HudDealingsVocab.KIND_TREATY_PROPOSAL, ENVOY_FACTION, ENVOY_BAND_ID,
-			_goods(), _goods(), {"road_rights": true, "open_borders": false, "bundles": [{
+			_goods(), _goods(), {"road_rights": true, "hospitality": false, "bundles": [{
 				"sent": proposal_sent, "returned": proposal_asked}]}),
 		# A reply: our cargo (`sent`) and the return the other band named (`asked`).
 		_dealing(DEALING_REPLY_TAKEN, HudDealingsVocab.KIND_REPLY, FOREIGN_FACTION, DESTINATION_ID,
@@ -1889,7 +1889,7 @@ func _drive_dealing_answers() -> void:
 	await _settle()
 	# The proposal's road rights ride the counter; its one bundle is kept; ours makes two.
 	_expect({"expected_dealing_id": DEALING_TREATY, "expected_reply": "counter_terms",
-		"expected_road_rights": true, "expected_open_borders": false, "expected_bundles": 2})
+		"expected_road_rights": true, "expected_hospitality": false, "expected_bundles": 2})
 	_press_sheet_action("treaty counter sheet")
 	await _settle()
 	_hud.close_verb_form()
@@ -1961,8 +1961,8 @@ func _drive_scout_pack() -> void:
 	await _settle()
 
 ## The Peoples tab's verbs: a treaty proposed over the road, one carried by an envoy, ended, and the
-## per-people border flipped both ways (the closing one confirming, for it breaches a treaty).
-func _drive_treaties_and_borders() -> void:
+## per-people hospitality flipped both ways (the closing one confirming, for it breaches a treaty).
+func _drive_treaties_and_hospitality() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
 	# ---- over the road to the first people ---------------------------------------------------------
 	_show_tab(BandCityPanel.ZONE_PEOPLES)
@@ -1980,7 +1980,7 @@ func _drive_treaties_and_borders() -> void:
 	else:
 		_fail("diplomacy: the treaty sheet offers no `Add agreed trade`")
 	_expect({"destination_band_id": DESTINATION_ID, "destination_entity": DESTINATION_ENTITY,
-		"expected_road_rights": true, "expected_open_borders": false, "expected_bundles": 1})
+		"expected_road_rights": true, "expected_hospitality": false, "expected_bundles": 1})
 	_press_meta_button(_hud.allocation_panel, HudDealingsVocab.TREATY_SEND_META, "treaty sheet")
 	await _settle()
 	# ---- by an envoy to the people with no road -----------------------------------------------------
@@ -1988,10 +1988,10 @@ func _drive_treaties_and_borders() -> void:
 	await _settle()
 	_press_people_action(ENVOY_FACTION, HudDealingsVocab.PEOPLE_ACTION_PROPOSE)
 	await _settle()
-	_tick(HudDealingsVocab.SHEET_TREATY_BORDERS)
+	_tick(HudDealingsVocab.SHEET_TREATY_HOSPITALITY)
 	await _settle()
 	_expect({"destination_band_id": ENVOY_BAND_ID, "destination_entity": ENVOY_BAND_ENTITY,
-		"expected_road_rights": false, "expected_open_borders": true, "expected_bundles": 0})
+		"expected_road_rights": false, "expected_hospitality": true, "expected_bundles": 0})
 	_press_meta_button(_hud.allocation_panel, HudDealingsVocab.TREATY_SEND_META, "envoy sheet")
 	await _settle()
 	# ---- ending the treaty confirms, then sends ---------------------------------------------------
@@ -2002,15 +2002,15 @@ func _drive_treaties_and_borders() -> void:
 	_expect({"expected_other_faction": FOREIGN_FACTION})
 	_confirm_pending("End treaty")
 	await _settle()
-	# ---- the border toward a people we had closed to: one press, no question ---------------------------
+	# ---- hospitality toward a people we had turned away: one press, no question ---------------------------
 	_expect({"expected_other_faction": ENVOY_FACTION, "expected_open": true})
-	_press_people_action(ENVOY_FACTION, HudDealingsVocab.PEOPLE_ACTION_BORDERS)
+	_press_people_action(ENVOY_FACTION, HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
 	await _settle()
 	# ---- …and closing against the treaty that holds them open asks first -------------------------------
-	_press_people_action(FOREIGN_FACTION, HudDealingsVocab.PEOPLE_ACTION_BORDERS)
+	_press_people_action(FOREIGN_FACTION, HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY)
 	await _settle()
 	_expect({"expected_other_faction": FOREIGN_FACTION, "expected_open": false})
-	_confirm_pending("closing borders against an open-borders treaty")
+	_confirm_pending("turning a people away under a hospitality treaty")
 	await _settle()
 
 ## One action link of a people's strip, by the people and the action.

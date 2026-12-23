@@ -53,8 +53,8 @@ use crate::{
     materials_config::{MaterialsConfig, MaterialsConfigHandle},
     orders::FactionId,
     resources::{
-        CommandEventEntry, CommandEventKind, CommandEventLog, FactionBorderPolicies,
-        SimulationConfig, SimulationTick, TileRegistry,
+        CommandEventEntry, CommandEventKind, CommandEventLog, FactionHospitality, SimulationConfig,
+        SimulationTick, TileRegistry,
     },
     scalar::{scalar_from_f32, scalar_zero, Scalar},
     trade_history::{record_trade, TradeEnd, TradeFacts, TradeHistory},
@@ -401,7 +401,7 @@ pub fn standing_answer_covers(
     terms: &ShipmentTerms,
     sender: FactionId,
     receiver: FactionId,
-    policies: Option<&FactionBorderPolicies>,
+    policies: Option<&FactionHospitality>,
 ) -> bool {
     *terms == ShipmentTerms::Gift
         && sender == receiver
@@ -3098,7 +3098,7 @@ pub fn check_treaty_terms_named(terms: &TreatyTerms, verb: &str) -> Result<(), S
     if terms.is_empty() {
         return Err(format!(
             "{verb}: a treaty that asks for no term is not a treaty — name road_rights, \
-             open_borders or a bundle."
+             hospitality or a bundle."
         ));
     }
     Ok(())
@@ -3171,8 +3171,8 @@ mod tests {
 
     #[test]
     fn only_a_gift_to_ones_own_people_with_the_answer_on_is_covered() {
-        let mut policies = FactionBorderPolicies::new(&[FactionId(0), FactionId(1)]);
-        let own = |terms: &ShipmentTerms, policies: &FactionBorderPolicies| {
+        let mut policies = FactionHospitality::new(&[FactionId(0), FactionId(1)]);
+        let own = |terms: &ShipmentTerms, policies: &FactionHospitality| {
             standing_answer_covers(terms, FactionId(0), FactionId(0), Some(policies))
         };
         assert!(own(&ShipmentTerms::Gift, &policies));

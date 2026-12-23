@@ -6310,26 +6310,26 @@ table VoiceMediumState {
 }
 
 // A people's faction-wide POLICY SETTINGS - one row per faction, and a frame carries the VIEWER'S
-// OWN row only (per-seat, like stanceAxes / voiceMedium). Today it holds Open Borders
+// OWN row only (per-seat, like stanceAxes / voiceMedium). Today it holds Hospitality
 // (docs/plan_band_fission.md §Defection): whether another people's unhappy leavers, and defecting
-// parties, may join this faction's bands. Every faction starts open; `set_open_borders` flips it.
-// The viewer's own setting toward ONE other people (`set_open_borders <faction> <open|closed>
-// <other_faction>`, docs/plan_early_diplomacy.md §3): it overrides the default `openBorders` for that
-// people and nothing else. An open-borders treaty term still beats it.
-table BorderOverrideState {
+// parties, may join this faction's bands. Every faction starts open; `set_hospitality` flips it.
+// The viewer's own setting toward ONE other people (`set_hospitality <faction> <open|closed>
+// <other_faction>`, docs/plan_early_diplomacy.md §3): it overrides the default `hospitality` for that
+// people and nothing else. A hospitality treaty term still beats it.
+table HospitalityOverrideState {
   otherFaction:uint;
   open:bool;
 }
 
 table FactionPolicyState {
   faction:uint;
-  openBorders:bool = true;
+  hospitality:bool = true;
   // The STANDING ANSWER to a gift from this people's own people (docs/plan_early_diplomacy.md §1):
   // on (the default), such a shipment lands on arrival; off, it waits to be answered like any other
   // dealing. `set_accept_own_gifts` flips it. Appended (append-only discipline).
   acceptOwnGifts:bool = true;
-  // The viewer's per-people overrides of `openBorders`, in the other people's id order. Appended.
-  borderOverrides:[BorderOverrideState];
+  // The viewer's per-people overrides of `hospitality`, in the other people's id order. Appended.
+  hospitalityOverrides:[HospitalityOverrideState];
 }
 
 // A faction's NAME - what its people call themselves. WORLD-VISIBLE: every faction's row rides every
@@ -6358,7 +6358,7 @@ table CampaignSection {
   // for every other whole-diffed table on this section.
   openingLoadout:OpeningLoadoutState;
   // --- THE VIEWER'S OWN FACTION POLICIES (appended last) -----------------------------------------
-  // One row, the viewer's faction (another people's borders are theirs to know). Absent means
+  // One row, the viewer's faction (another people's hospitality is theirs to know). Absent means
   // "unchanged" on a delta, as for every other whole-diffed table on this section.
   factionPolicies:[FactionPolicyState];
   // --- EVERY FACTION'S NAME (appended last) -----------------------------------------------------
@@ -7645,7 +7645,7 @@ table TreatyBundleState {
 // THE TERMS a treaty holds or a proposal asks for: the two flags and the standing bundles.
 table TreatyTermsState {
   roadRights:bool;
-  openBorders:bool;
+  hospitality:bool;
   bundles:[TreatyBundleState];
 }
 

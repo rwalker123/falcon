@@ -70,7 +70,7 @@ use crate::{
     resources::{
         BandIdAllocator, BandNameAllocator, ClimateConfig, CommandEventEntry, CommandEventKind,
         CommandEventLog, CorruptionExposureRecord, CorruptionLedgers, CorruptionTelemetry,
-        DiplomacyLeverage, DiscoveryProgressLedger, FactionBorderPolicies, FactionInventory,
+        DiplomacyLeverage, DiscoveryProgressLedger, FactionHospitality, FactionInventory,
         FoodSiteEntry, FoodSiteRegistry, FoodSiteWaterBiasReport, MoistureRaster,
         SentimentAxisBias, SimulationConfig, SimulationTick, StartLocation, TileRegistry,
         TradeDiffusionRecord, TradeTelemetry,

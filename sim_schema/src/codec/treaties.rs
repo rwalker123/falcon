@@ -39,7 +39,7 @@ pub(crate) fn create_terms<'a>(
         builder,
         &fb::TreatyTermsStateArgs {
             roadRights: terms.road_rights,
-            openBorders: terms.open_borders,
+            hospitality: terms.hospitality,
             bundles: Some(bundles),
         },
     )
@@ -51,7 +51,7 @@ pub(crate) fn decode_terms(terms: Option<fb::TreatyTermsState<'_>>) -> TreatyTer
     };
     TreatyTermsState {
         road_rights: terms.roadRights(),
-        open_borders: terms.openBorders(),
+        hospitality: terms.hospitality(),
         bundles: map_rows(terms.bundles(), |bundle| TreatyBundleState {
             sent: decode_goods(bundle.sent()),
             returned: decode_goods(bundle.returned()),

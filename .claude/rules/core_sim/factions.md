@@ -164,7 +164,7 @@ read, because the next person infers the short list is the whole list.
 | `TurnQueue` | rebuilt from that registry | **rebuilt in `apply_save`** — server-side order intake, so no payload carries it |
 | `CounterIntelBudgets` | re-seeded, through `CounterIntelBudgets::new` | restored — `SimState` |
 | `FactionSecurityPolicies` | re-seeded, through `FactionSecurityPolicies::new(.., Standard)` | restored — `SimState` |
-| `FactionBorderPolicies` | re-seeded, through `FactionBorderPolicies::new` (every faction open) | restored — `SimState` |
+| `FactionHospitality` | re-seeded, through `FactionHospitality::new` (every faction open) | restored — `SimState` |
 | `FactionNames` | **minted by worldgen** (`spawn_initial_world`) from the roster and the final map seed; `build_headless_app` inserts it empty, and every `new_game` / `ResetMap` runs Startup after seeding the roster. See `band-names.md` → "Faction names" | restored — `SimState` (the save wins over a pool edit) |
 | `EspionageRoster` | **deliberately not** — `initialise_espionage_roster` is a `Startup` system that seeds from whatever registry it finds, and the caller runs Startup afterwards | restored — `SimState` |
 
@@ -178,10 +178,10 @@ and `TurnQueue::add_faction` (awaited from the next turn). The registry is there
 state** (`SimState::factions`), no longer a world static. The per-resource table and the sweep of
 every other faction-keyed map are `independence.md` → "The roster grows at runtime".
 
-**None of `CounterIntelBudgets`, `FactionSecurityPolicies` or `FactionBorderPolicies` can report its
+**None of `CounterIntelBudgets`, `FactionSecurityPolicies` or `FactionHospitality` can report its
 own omission.**
 `CounterIntelBudgets::available` answers `scalar_zero` for a faction with no row and
-`FactionSecurityPolicies::policy` answers its `default_policy` and `FactionBorderPolicies::is_open`
+`FactionSecurityPolicies::policy` answers its `default_policy` and `FactionHospitality::default_open`
 answers open — each of which *is* the seeded value — so a forgotten faction is silently
 indistinguishable from a seeded one at every reader. That is why both policy resources carry a
 `contains`: the row's presence is the only thing a test can assert on.
@@ -891,10 +891,10 @@ Layer 3b) also moves them to **another people's** band — nothing else about it
   tie (`ConnectionLedger::tie_is_live(src, dst)`). A band with no `BandId` cannot be tie-checked and is
   never a cross-people source or destination. There is no faction-level contact question
   (`connections.md` → "The question a rider asks the ledger").
-- **Consent is the receiver's.** `FactionBorderPolicies::admits(treaties, dst_faction, src_faction)`
-  (below). A closed
-  border leaves the leavers with no destination, and the existing *trapped* rule multiplies their
-  grievance — so a closed border costs the people it shuts out, never the one that closed it.
+- **Consent is the receiver's.** `FactionHospitality::admits(treaties, dst_faction, src_faction)`
+  (below). Withdrawn
+  hospitality leaves the leavers with no destination, and the existing *trapped* rule multiplies their
+  grievance — so it costs the people it turns away, never the one that withdrew it.
 - **Knowledge travels in proportion.** A cross-people move credits the destination people's
   `DiscoveryProgressLedger` with `scale_migration_fragments(source knowledge)` × `moved / total`
   (the source's pre-move total), and merges the same payload into the destination band's own
@@ -962,23 +962,23 @@ resets it to `0`. At `defection.party_pull_threshold` the whole party joins the 
 - `defection_pull` rides `ExpeditionRecord` with the rest of the party, so a rollback or a load
   keeps a defection that was already under way.
 
-### Open Borders — `FactionBorderPolicies`
+### Hospitality — `FactionHospitality`
 
 One faction-wide bool per people (`default_open`), **default open for every faction**, seeded from
 the roster (the roster-derived set above) and checkpointed in `SimState`, plus the people's
-**per-people overrides** (`(host, from) → open`, `set_override`). `set_open_borders <faction>
-<open|closed> [<other_faction>]` (`SetOpenBordersCommand`, proto field **76**, `other_faction` = 3)
+**per-people overrides** (`(host, from) → open`, `set_override`). `set_hospitality <faction>
+<open|closed> [<other_faction>]` (`SetHospitalityCommand`, proto field **76**, `other_faction` = 3)
 sets the default, or with a people named the setting toward that one people; it is gated like every
 faction-bearing order (`commanding_faction` → the seat gate and the membership check). Nothing drives
 it for an AI faction. The frame publishes the **viewer's own** row only —
-`CampaignSection.factionPolicies` (`FactionPolicyState { faction, openBorders, acceptOwnGifts,
-borderOverrides }`), another people's borders being theirs to know.
+`CampaignSection.factionPolicies` (`FactionPolicyState { faction, hospitality, acceptOwnGifts,
+hospitalityOverrides }`), another people's hospitality being theirs to know.
 
-**Consent is ONE function, `FactionBorderPolicies::admits(treaties, host, from)`**: own people (yes),
-then an **open-borders treaty term** (yes), then the host's **override** for that people, then the
+**Consent is ONE function, `FactionHospitality::admits(treaties, host, from)`**: own people (yes),
+then a **hospitality treaty term** (yes), then the host's **override** for that people, then the
 default. Every reader asks it — the unhappy trickle's destination, a defecting party, a stationed
 party's launch and its every-turn post check, the breeding shed — and nothing reads the default alone.
-Closing the border toward a people the host holds an open-borders term with **ends the treaty** (a
+Withdrawing hospitality from a people the host holds a hospitality term with **ends the treaty** (a
 breach, `diplomacy.md` → "Treaties").
 
 A people's own bands never ask it: moving between your own camps is not crossing a border.
@@ -1187,7 +1187,7 @@ apply only where the row describes something that can be *seen*.
 | `tiles`, the rasters, `foodModules`, `climateBands`, the catalogues (`kits`, `materials`, `recipes`, `ladderKnowledge`, `ladderRungs`, `ladderBranches`, `campaignProfiles`) | various | **World** — terrain and per-world constants, carrying no faction. The client fogs the map from `visibilityRaster` |
 | `victory.modes[].progress` | `snapshot/campaign.rs` | **Viewer** — progress is one people's, so the frame carries the viewer's mode rows and nobody else's (`VictoryState::modes_for`) |
 | `victory.winner` | `snapshot/campaign.rs` | **World** — a winner is public by definition, and it names the faction that actually achieved it |
-| `factionPolicies` | `snapshot/campaign.rs` | **Viewer** — your own Open Borders row and standing answer to a gift from your own people only |
+| `factionPolicies` | `snapshot/campaign.rs` | **Viewer** — your own hospitality row and standing answer to a gift from your own people only |
 | `dealings` | `snapshot/dealings.rs` | **Viewer** — the pending dealings addressed to the viewer's people or sent by them (`diplomacy.md`) |
 | `goodwill` | `snapshot/goodwill.rs` | **Viewer** — what other peoples are *known* to think of the viewer's (carried news, never the live opinion), plus the word cuts, plus `own`: the viewer's **own** live opinion of each other people, never another people's (`diplomacy.md`) |
 | `factionNames` | `snapshot/capture.rs` | **World** — every faction's name; a name reveals nothing the roster count does not (`band-names.md` → "Faction names") |
