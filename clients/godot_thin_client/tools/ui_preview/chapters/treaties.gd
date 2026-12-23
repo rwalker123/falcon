@@ -145,7 +145,7 @@ func _peoples_states(panel: BandCityPanel) -> void:
 	h._assert_hud("peoples: …but our own opinion of it still reads", _text(moor).contains("We: neutral"))
 	var theirs: Label = _cell(brack, "known")
 	h._assert_hud("peoples: the hover says as of which turn and WHY, in words (\"%s\")" % theirs.tooltip_text.replace("\n", " | "),
-		theirs != null and theirs.tooltip_text.contains("as of turn %d" % (DEALINGS.RESOLVED - 2))
+		theirs != null and theirs.tooltip_text.contains("on turn %d" % (DEALINGS.RESOLVED - 2))
 			and theirs.tooltip_text.contains("+0.8 gifts") and theirs.tooltip_text.contains("-0.4 a broken treaty")
 			and theirs.tooltip_text.contains("+0.2 a road between us"))
 	h._assert_hud("peoples: …strongest reason first", theirs != null
@@ -212,8 +212,8 @@ func _word_states(brack: Control, thorn: Control, moor: Control) -> void:
 	h._assert_hud("word: …but its own row, untested at 0, still reads `Their word: untested`",
 		m_theirs != null and m_theirs.text == "Their word: untested")
 	h._assert_hud("word: the hover names whose word it is (\"%s\")" % (b_ours.tooltip_text.replace("\n", " | ") if b_ours != null else ""),
-		b_theirs != null and b_theirs.tooltip_text.begins_with("Their word to us is trusted.")
-			and b_ours != null and b_ours.tooltip_text.begins_with("They hold our word as untested, as of turn %d." % (DEALINGS.RESOLVED - 2)))
+		b_theirs != null and b_theirs.tooltip_text.begins_with("Do they keep their promises to us? Their word is trusted.")
+			and b_ours != null and b_ours.tooltip_text.begins_with("Do we keep our promises to them?\nOur word was untested on turn %d." % (DEALINGS.RESOLVED - 2)))
 	h._assert_hud("word: a 0.02 reason is shown, to two decimals",
 		b_ours != null and b_ours.tooltip_text.contains("Because of:") and b_ours.tooltip_text.contains("+0.02 kept treaties"))
 	h._assert_hud("word: reasons are signed, strongest first (broken before unpaid)",
@@ -236,7 +236,7 @@ func _action_states(panel: BandCityPanel) -> void:
 	h._assert_hud("end: End treaty asks first", dialog != null and _commands.is_empty())
 	h._assert_hud("end: …the prompt names the people and says it costs their goodwill (\"%s\")" % (dialog.dialog_text if dialog != null else ""),
 		dialog != null and dialog.dialog_text == HudDealingsVocab.TREATY_END_CONFIRM_FORMAT % DEALINGS.BRACK_PEOPLE
-			and dialog.dialog_text.contains("goodwill"))
+			and dialog.dialog_text.contains("trust your word much less"))
 	await h._save("treaties_end_confirm")
 	if dialog != null:
 		dialog.emit_signal("confirmed")
@@ -276,7 +276,7 @@ func _action_states(panel: BandCityPanel) -> void:
 		breach != null and _commands.is_empty())
 	h._assert_hud("hospitality: …and says it ends the treaty, a breach that costs their goodwill (\"%s\")" % (breach.dialog_text if breach != null else ""),
 		breach != null and breach.dialog_text == HudDealingsVocab.HOSPITALITY_BREACH_CONFIRM_FORMAT % DEALINGS.BRACK_PEOPLE
-			and breach.dialog_text.contains("breach") and breach.dialog_text.contains("goodwill"))
+			and breach.dialog_text.contains("ends your treaty") and breach.dialog_text.contains("trust your word much less"))
 	await h._save("treaties_hospitality_breach_confirm")
 	if breach != null:
 		breach.emit_signal("confirmed")

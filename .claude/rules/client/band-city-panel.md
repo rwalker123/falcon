@@ -5643,7 +5643,7 @@ arm rows opened. A strip-height body simply flows on into the next column (`trad
 the tab reads `even`. A section with nothing in it is not drawn, heading included — Local exchange with
 no moving good, Trade route with no shipment, an Imports or Exports sub-head with no shipment that way.
 A turn with neither (including one whose pooled piles all net even) is the empty turn
-(`TradeLedger.has_trade` is false): the network line and *"Nothing crossed this turn."* The camps list
+(`TradeLedger.has_trade` is false): the network line and *"Nothing came in or went out this turn."* The camps list
 scoped to a good is the roster, not the tab: it still lists every camp, the even ones included, with its
 `sat even` count.
 
@@ -5711,7 +5711,7 @@ The camps list: this band first, its direct links (rung as icon + word, link dis
 the published road slice of `ladder_rungs`), then the relay camps — `via <first hop>` on the shortest chain
 (BFS over every member's own `pooling_links`, ties on the hop's link distance then name) and the
 plain hex distance. Scoped to a good: each camp's net of it off its own pooled crossings, this band
-first, movers by `|net|`, then the even ones, and a `lost in transit — friction` row that is
+first, movers by `|net|`, then the even ones, and a `lost on the way` row that is
 `-(Σ nets)` — the column does not sum to zero.
 
 The hover card (`TradeHoverCard`) is a plain `PanelContainer` on the work inspector's layer rather
@@ -6067,7 +6067,7 @@ block of the same head on the Peoples tab (below). Both are built by `DealingsRo
   *Incoming* (the band is the receiver): `← Brackfolk · Brackwater ……… 1 turn left` (the window in
   `WARN` amber beside the number it explains: **`1` means answer this turn or silence refuses it**),
   then what it says, then `Accept · Refuse · Counter`. *Outgoing*: `→ Brackfolk · Brackwater` with what
-  was sent clipped at the right end, then `Awaiting their answer · 1 turn left`, no actions.
+  was sent clipped at the right end, then `Waiting for their answer · 1 turn left`, no actions.
   **Incoming sorts first, ids ascending** (the sim's ids are monotonic, so the order is a pure function
   of the rows).
 - **Who** is the other people's published name (`FactionMark.faction_name`) and the other band through
@@ -6094,9 +6094,9 @@ block of the same head on the Peoples tab (below). Both are built by `DealingsRo
   - *incoming*: `<band> would give back <return> for your <cargo>`, the turns-left text, and exactly
     two buttons, **`Take it`** (sends `answer_dealing <f> <id> accept` with NO return list) and
     **`Reject it`** (sends `refuse`). No counter and no return sheet: `_on_dealing_accept_pressed` sends
-    at once for every kind but an offer. The receipts differ (`Took the return.` / `Walked home with
-    the cargo.`, selected by the `reply` flag `_emit_dealing_answer` stamps on the payload);
-  - *outgoing* (the band that named the return): `Waiting on <band>'s party to take your return of
+    at once for every kind but an offer. The receipts differ (`You agreed to the trade.` / `You said no. Your
+    people are bringing the goods home.`, selected by the `reply` flag `_emit_dealing_answer` stamps on the payload);
+  - *outgoing* (the band that named the return): `Waiting for <band> to say yes to your
     <return>`, with its turns left on line 1, no action.
 - **The tab badge** is how many TRADE items wait on this band's answer (hot) and otherwise how many it
   waits on, nothing at none (`DealingsRoster.badge`).

@@ -3885,7 +3885,7 @@ throwaway test, and all parse).
   wait on the band, hot. `dealings_reply` drives the reply row: an incoming reply reads `<band> would give
   back <return> for your <cargo>` with `Take it` / `Reject it` and no counter, pressing them sends the
   bare `answer_dealing 0 16 accept` / `refuse` with their own receipts, and the outgoing one reads
-  `Waiting on <band>'s party to take your return of <return>` with no action. `dealings_history` scrolls
+  `Waiting for <band> to say yes to your <return>` with no action. `dealings_history` scrolls
   the tab to its foot and asserts every record of THIS band newest first (another band's is absent), the
   outcome words and inks, `gave … · got …` against `offered … for …` with an empty side left out, the
   same-people record read from both ends, and that a history-only frame refills the list in place (same
