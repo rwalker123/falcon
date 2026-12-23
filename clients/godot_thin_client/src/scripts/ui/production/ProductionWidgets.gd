@@ -1,0 +1,224 @@
+class_name ProductionWidgets
+extends RefCounted
+
+## **THE SMALL WIDGETS the Production panels share** — a good's tile, a chip, a state dot, a split bar,
+## a caption and a text link. All-`static`, each returning a ready `Control`; none holds state and none
+## knows a good by name. Built on `HudStyle`, so the palette swap reaches them.
+
+static func label(text: String, font_size: int, color: Color) -> Label:
+	var node := Label.new()
+	node.text = text
+	node.add_theme_font_size_override("font_size", font_size)
+	node.add_theme_color_override("font_color", color)
+	return node
+
+## A small-caps section caption.
+static func cap(text: String) -> Label:
+	var node := label(text.to_upper(), HudProductionVocab.CAP_FONT_SIZE, HudStyle.INK_FAINT)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
+
+## A wrapped paragraph of dim words that never forces its parent wider.
+static func note(text: String, color: Color = HudStyle.INK_DIM) -> Label:
+	var node := label(text, HudProductionVocab.SMALL_FONT_SIZE, color)
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	node.custom_minimum_size = Vector2.ZERO
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return node
+
+## A rounded chip: `text` on a faint wash of `tint`.
+static func chip(text: String, tint: Color) -> Control:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", HudStyle.chip_stylebox(tint))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var words := label(text, HudProductionVocab.CHIP_FONT_SIZE, tint)
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(words)
+	return panel
+
+## **A STATE'S DOT**, in the state's own colour, its word on the hover. A bench that is not in any order
+## state (idle, or not making this good) is a HOLLOW ring instead. Vertically centred on its row.
+static func state_dot(state: StringName) -> Control:
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(HudProductionVocab.STATE_DOT_SIZE, HudProductionVocab.STATE_DOT_SIZE)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var box := StyleBoxFlat.new()
+	if ProductionStates.ORDER_STATES.has(state):
+		box.bg_color = ProductionStates.color_of(state)
+	else:
+		box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+		box.border_color = HudStyle.INK_FAINT
+		box.set_border_width_all(HudProductionVocab.HOLLOW_DOT_BORDER)
+	box.set_corner_radius_all(int(HudProductionVocab.STATE_DOT_SIZE))
+	dot.add_theme_stylebox_override("panel", box)
+	dot.tooltip_text = ProductionStates.label_of(state)
+	dot.mouse_filter = Control.MOUSE_FILTER_STOP
+	return dot
+
+## **A GOOD'S ART** — the game's own mark for it where one exists (`HudSprites`, by the good's id then its
+## singular), else `null` and the tile stays text. Nothing is generated or invented here.
+static func icon_for(good_id: String) -> Texture2D:
+	var id := good_id.strip_edges().to_lower()
+	var texture := HudSprites.for_mark_optional(id)
+	if texture == null and id.ends_with("s"):
+		texture = HudSprites.for_mark_optional(id.trim_suffix("s"))
+	return texture
+
+## A row a player can press: `content` on a faint wash that lights on hover.
+static func hover_row(content: Control, on_press: Callable) -> Control:
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var rest := StyleBoxFlat.new()
+	rest.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	rest.set_corner_radius_all(HudProductionVocab.ROW_CORNER_RADIUS)
+	var lit := rest.duplicate() as StyleBoxFlat
+	lit.bg_color = Color(HudStyle.SIGNAL, HudProductionVocab.ROW_HOVER_ALPHA)
+	row.add_theme_stylebox_override("panel", rest)
+	row.mouse_entered.connect(func() -> void: row.add_theme_stylebox_override("panel", lit))
+	row.mouse_exited.connect(func() -> void: row.add_theme_stylebox_override("panel", rest))
+	row.add_child(content)
+	row.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			row.accept_event()
+			on_press.call_deferred())
+	return row
+
+## A small swatch + words entry for a key under a bar.
+static func key_entry(color: Color, text: String) -> Control:
+	var entry := HBoxContainer.new()
+	entry.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	var swatch := ColorRect.new()
+	swatch.color = color
+	swatch.custom_minimum_size = Vector2(HudProductionVocab.KEY_SWATCH_SIZE, HudProductionVocab.KEY_SWATCH_SIZE)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	entry.add_child(swatch)
+	entry.add_child(label(text, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	return entry
+
+## **A SPLIT BAR** — one segment per `{amount, color, tooltip}`, wide in proportion to its amount, the
+## words riding each segment's hover. An all-zero set draws nothing.
+static func split_bar(parts: Array) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", int(HudProductionVocab.SPLIT_BAR_GAP))
+	row.custom_minimum_size = Vector2(0.0, HudProductionVocab.BAR_HEIGHT)
+	for part_variant in parts:
+		var part: Dictionary = part_variant
+		var amount := float(part[HudProductionVocab.AMOUNT])
+		if amount <= 0.0:
+			continue
+		var segment := Panel.new()
+		var box := StyleBoxFlat.new()
+		box.bg_color = part[HudProductionVocab.COLOR]
+		box.set_corner_radius_all(int(HudProductionVocab.BAR_HEIGHT * 0.5))
+		segment.add_theme_stylebox_override("panel", box)
+		segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		segment.size_flags_stretch_ratio = amount
+		segment.custom_minimum_size = Vector2(HudProductionVocab.BAR_HEIGHT, HudProductionVocab.BAR_HEIGHT)
+		segment.tooltip_text = String(part.get(HudProductionVocab.TOOLTIP, ""))
+		segment.mouse_filter = Control.MOUSE_FILTER_STOP if segment.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
+		row.add_child(segment)
+	return row
+
+## **A GOOD'S TILE** — its name, what the scope holds, and `+n` a turn when something makes it. The picked
+## tile wears a signal border and a faint wash. A press anywhere on it calls `on_press`.
+static func tile(name_text: String, held_text: String, rate_text: String, picked: bool,
+		tooltip: String, on_press: Callable, held_color: Color = HudStyle.INK,
+		icon: Texture2D = null, sub_text: String = "", sub_color: Color = HudStyle.INK_FAINT) -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(0.0, HudProductionVocab.TILE_MIN_HEIGHT)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	panel.tooltip_text = tooltip
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(HudStyle.SIGNAL, HudProductionVocab.PICKED_FILL_ALPHA) if picked \
+		else Color(HudStyle.GROUND, HudProductionVocab.TILE_FILL_ALPHA)
+	box.border_color = HudStyle.SIGNAL if picked else Color(HudStyle.LINE, HudProductionVocab.TILE_BORDER_ALPHA)
+	var border := HudProductionVocab.TILE_PICKED_BORDER_WIDTH if picked else HudProductionVocab.TILE_BORDER_WIDTH
+	box.set_border_width_all(border)
+	box.set_corner_radius_all(HudProductionVocab.TILE_CORNER_RADIUS)
+	box.content_margin_left = HudProductionVocab.TILE_PADDING_H
+	box.content_margin_right = HudProductionVocab.TILE_PADDING_H
+	box.content_margin_top = HudProductionVocab.TILE_PADDING_V
+	box.content_margin_bottom = HudProductionVocab.TILE_PADDING_V
+	panel.add_theme_stylebox_override("panel", box)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 1)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(column)
+	if icon != null:
+		var art := TextureRect.new()
+		art.texture = icon
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(HudProductionVocab.TILE_ICON_SIZE, HudProductionVocab.TILE_ICON_SIZE)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(art)
+	var name_label := label(name_text, HudProductionVocab.TILE_NAME_FONT_SIZE, HudStyle.INK_DIM)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(name_label)
+	var held_label := label(held_text, HudProductionVocab.TILE_HELD_FONT_SIZE, held_color)
+	held_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	held_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(held_label)
+	if sub_text != "":
+		var sub_label := label(sub_text, HudProductionVocab.TILE_RATE_FONT_SIZE, sub_color)
+		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(sub_label)
+	if rate_text != "":
+		var rate_label := label(rate_text, HudProductionVocab.TILE_RATE_FONT_SIZE, HudStyle.HEALTHY)
+		rate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(rate_label)
+	panel.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			# Consumed BEFORE the handler runs: the handler re-renders the rail, freeing this very tile
+			# mid-dispatch, and a press whose target vanished falls through to the hex behind it.
+			panel.accept_event()
+			on_press.call_deferred())
+	return panel
+
+## A flat text link that calls `on_press`.
+static func link(text: String, on_press: Callable, tooltip: String = "") -> Button:
+	var button := Button.new()
+	button.text = text
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = tooltip
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_font_size_override("font_size", HudProductionVocab.BODY_FONT_SIZE)
+	HudStyle.apply_link_button(button)
+	button.pressed.connect(on_press)
+	return button
+
+## A trimmed amount: `12`, `3.5`, never `3.50`.
+static func amount_text(value: float) -> String:
+	return DetailFormat.format_trimmed(value, HudProductionVocab.AMOUNT_DECIMALS)
+
+## A horizontal meter: `fraction` of the track filled in `color`.
+static func bar(fraction: float, color: Color, height: float) -> Control:
+	var track := Panel.new()
+	track.custom_minimum_size = Vector2(0.0, height)
+	track.add_theme_stylebox_override("panel", _bar_box(HudStyle.LINE_SOFT, height))
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := Panel.new()
+	fill.add_theme_stylebox_override("panel", _bar_box(color, height))
+	fill.anchor_right = clampf(fraction, 0.0, 1.0)
+	fill.anchor_bottom = 1.0
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.add_child(fill)
+	return track
+
+static func _bar_box(color: Color, height: float) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(int(height * 0.5))
+	return box

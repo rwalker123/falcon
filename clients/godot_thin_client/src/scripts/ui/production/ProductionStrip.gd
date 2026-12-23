@@ -1,0 +1,93 @@
+class_name ProductionStrip
+extends PanelContainer
+
+## **THE TOP STRIP** — `⚒ Production`, the scope's name dropdown with its ◂ ▸ walkers (and the tribe
+## fold, while there is a tribe to fold), how many benches and crafters the scope holds, and ✕.
+## Rebuilt in place on every `render`; it holds no state of its own, only what it was last handed, and
+## says what the player did through signals — the controller owns the scope.
+
+signal scope_chosen(scope: Dictionary)
+signal walked(delta: int)
+signal fold_toggled
+signal close_requested
+
+func _init() -> void:
+	name = "ProductionStrip"
+	add_theme_stylebox_override("panel", HudStyle.card_stylebox())
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+## `bands` is the player's roster; `scope` the current scope; `benches` / `crafters` the scope's counts.
+func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, crafters: int) -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.STRIP_SEPARATION)
+	add_child(row)
+
+	# LEFT: the title and whose production it is. RIGHT: the counts and the close.
+	row.add_child(ProductionWidgets.label("%s %s" % [HudProductionVocab.TITLE_GLYPH, HudProductionVocab.TITLE],
+		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK))
+	if bands.size() > 1:
+		row.add_child(_walker(HudProductionVocab.SCOPE_PREV_GLYPH, HudProductionVocab.SCOPE_PREV_TOOLTIP, -1))
+		row.add_child(_scope_picker(bands, scope, fold_open))
+		row.add_child(_walker(HudProductionVocab.SCOPE_NEXT_GLYPH, HudProductionVocab.SCOPE_NEXT_TOOLTIP, 1))
+	else:
+		row.add_child(ProductionWidgets.label(ProductionScope.name_of(scope, bands),
+			HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+
+	row.add_child(ProductionWidgets.label(
+		(HudProductionVocab.BENCHES_ONE if benches == 1 else HudProductionVocab.BENCHES_MANY) % benches,
+		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
+	row.add_child(ProductionWidgets.label(
+		(HudProductionVocab.CRAFTERS_ONE if crafters == 1 else HudProductionVocab.CRAFTERS_MANY) % crafters,
+		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
+
+	var close := Button.new()
+	close.text = HudProductionVocab.CLOSE_GLYPH
+	close.tooltip_text = HudProductionVocab.CLOSE_TOOLTIP
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = Vector2(HudProductionVocab.STRIP_BUTTON_SIZE, HudProductionVocab.STRIP_BUTTON_SIZE)
+	HudStyle.apply_button(close, "ghost")
+	close.pressed.connect(func() -> void: close_requested.emit())
+	row.add_child(close)
+
+func _walker(glyph: String, tip: String, delta: int) -> Button:
+	var button := Button.new()
+	button.text = glyph
+	button.tooltip_text = tip
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(HudProductionVocab.STRIP_BUTTON_SIZE, HudProductionVocab.STRIP_BUTTON_SIZE)
+	HudStyle.apply_button(button, "ghost")
+	button.pressed.connect(func() -> void: walked.emit(delta))
+	return button
+
+func _scope_picker(bands: Array, scope: Dictionary, fold_open: bool) -> OptionButton:
+	var entries := ProductionScope.entries(bands, fold_open)
+	var picks: Array = []
+	var selected := HudWidgets.NO_ENTRY_SELECTED
+	for i in range(entries.size()):
+		var entry: Dictionary = entries[i]
+		var entry_scope := ProductionScope.of_entry(entry)
+		if ProductionScope.same(entry_scope, scope):
+			selected = i
+		picks.append({"label": String(entry[ProductionScope.KEY_LABEL]),
+			"on_pick": func() -> void: scope_chosen.emit(entry_scope)})
+	if TribePicker.has_tribe(bands):
+		# The tribe fold lives IN the dropdown, as its last entry — a bare triangle beside it said nothing.
+		picks.append({"label": HudProductionVocab.FOLD_HIDE_ENTRY if fold_open else HudProductionVocab.FOLD_SHOW_ENTRY,
+			"on_pick": func() -> void: fold_toggled.emit()})
+	var picker := HudWidgets.build_option_picker(picks, selected, ProductionScope.name_of(scope, bands),
+		HudProductionVocab.SCOPE_TOOLTIP)
+	picker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	picker.custom_minimum_size.x = HudProductionVocab.SCOPE_PICKER_WIDTH
+	var popup := picker.get_popup()
+	for i in range(entries.size()):
+		var indent := int((entries[i] as Dictionary)[ProductionScope.KEY_INDENT])
+		if indent > 0:
+			popup.set_item_indent(i, indent)
+	return picker

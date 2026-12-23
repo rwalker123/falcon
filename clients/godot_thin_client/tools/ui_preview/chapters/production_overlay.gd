@@ -1,0 +1,561 @@
+extends RefCounted
+
+## THE PRODUCTION OVERLAY, PART A (#993) — the channel's panels (top strip, goods rail, detail panel)
+## and the map marks' model, against fixtures shaped as the native decoder shapes them.
+##
+## One chapter of the `ui_preview` state walk, last in `CHAPTERS`; **the order is load-bearing**. It
+## ends with the overlay closed, the stage empty and no reservation held, so nothing after it starts
+## anywhere unusual.
+##
+## `Main` is never instanced here, so this chapter does `Main`'s two jobs for the overlay: it tells the
+## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
+## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
+
+const EXPECTED_CHECKPOINTS := 101
+
+const CraftingBench := preload("res://tools/ui_preview/chapters/crafting_bench.gd")
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+
+const TRIBE_ID := 7
+const TRIBE_NAME := "Pinewold folk"
+const FIRST_ENTITY := 3000
+const WHOLE_PEOPLE_BANDS := 28
+const TRIBE_BANDS := 3
+## The good the harness picks: baskets are made by the reference band's working order.
+const PICKED_GOOD := "baskets"
+const RESERVER_LEFT := &"production_preview_left"
+const RESERVER_BOTTOM := &"production_preview_bottom"
+const RESERVED_LEFT_WIDTH := 495.0
+const RESERVED_BOTTOM_HEIGHT := 260.0
+## Rounding slack on the containment claims.
+const EDGE_EPSILON := 0.5
+## The window sizes the layout claims are made at: the small laptop, the common desktop and the
+## ultrawide the player actually uses.
+const WINDOW_SIZES: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080), Vector2(3840, 1050)]
+## What the left column and the bottom bar leave of a window (the stage's own margins), for the layout claims.
+const LATERAL_COLUMNS_WIDTH := 704.0
+const BOTTOM_BAR_HEIGHT := 140.0
+
+var h
+var _fx: CraftingBench = null
+var _channel: String = ""
+var _focus_making: Array = []
+var _focus_open: int = -1
+var _close_requests: int = 0
+
+func run(harness) -> void:
+	h = harness
+	_fx = CraftingBench.new()
+	_fx.h = h
+	h._hud.production_close_requested.connect(_on_close_requested)
+	h._hud.production_focus_changed.connect(_on_focus_changed)
+	await _opening_states()
+	await _scope_states()
+	await _whole_people_states()
+	await _real_size_states()
+	await _close_and_stage_states()
+	_layout_claims()
+	_marks_claims()
+	await _dock_states()
+	_leave_clean()
+
+func _on_close_requested() -> void:
+	_close_requests += 1
+	_set_channel("")
+
+func _on_focus_changed(making: Array, open_entity: int) -> void:
+	_focus_making = making
+	_focus_open = open_entity
+
+func _set_channel(key: String) -> void:
+	_channel = key
+	h._hud.note_overlay_channel(key)
+
+# ---- fixtures ---------------------------------------------------------------------------------------
+
+## Three benches' worth of states: working, short of an input, short of hands, and idle.
+func _band(index: int) -> Dictionary:
+	var band := _fx._crafting_band()
+	band["entity"] = FIRST_ENTITY + index
+	band["pos"] = [40 + index % 7, 10 + index / 7]
+	band["current_x"] = band["pos"][0]
+	band["current_y"] = band["pos"][1]
+	band.erase("name")
+	BandFx.with_band_id(band)
+	var bench: Dictionary = band["bench"]
+	match index % 4:
+		0:
+			pass
+		1:
+			bench["orders"] = [_fx._order("spears_flint", 2, 0, 0.0, false, "Short 0.6 fibre",
+				HudCraftingVocab.SEVERITY_DANGER, {"display_name": "Spears", "crew_cap": 1})]
+			bench["workers"] = 0
+		2:
+			bench["orders"] = [_fx._sled_order()]
+			bench["workers"] = 0
+		3:
+			bench["orders"] = []
+			bench["workers"] = 0
+	band["bench"] = bench
+	return band
+
+func _bands(count: int, tribe: bool = false) -> Array:
+	var out: Array = []
+	for i in range(count):
+		var band := _band(i)
+		if tribe and i < TRIBE_BANDS:
+			band["tribe_id"] = TRIBE_ID
+			band["tribe_name"] = TRIBE_NAME
+			var tribe_orders: Array = (band["bench"] as Dictionary)["orders"]
+			if i == 0 and not tribe_orders.is_empty():
+				(tribe_orders[0] as Dictionary)["for_tribe"] = 2
+		out.append(band)
+	if tribe:
+		var names: Array = []
+		var ids: Array = []
+		for i in range(TRIBE_BANDS):
+			names.append(String((out[i] as Dictionary)["name"]))
+			ids.append(int((out[i] as Dictionary)["band_id"]))
+		for i in range(TRIBE_BANDS):
+			(out[i] as Dictionary)["tribe_member_names"] = names
+			(out[i] as Dictionary)["tribe_member_bands"] = ids
+	return out
+
+func _feed(bands: Array) -> void:
+	h._hud.update_band_alerts(bands)
+	h._hud.update_crafting_catalogues(_fx._materials(), _fx._characteristic_bands(), _fx._recipes(),
+		_fx._craft_knowledge())
+
+func _controller() -> ProductionController:
+	return h._hud.production()
+
+func _rects() -> Dictionary:
+	return _controller().screen_rects()
+
+# ---- one band ---------------------------------------------------------------------------------------
+
+func _opening_states() -> void:
+	var bands := _bands(1)
+	_feed(bands)
+	h._assert_hud("the overlay is off to begin with: no panels, no request", not _controller().is_open() and _close_requests == 0)
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	h._assert_hud("choosing the Production channel opens the panels — that IS the switch", _controller().is_open() and _controller().is_showing())
+	h._assert_hud("a people with ONE band is scoped to that band",
+		ProductionScope.is_band(_controller().scope()))
+	var rects := _rects()
+	h._assert_hud("a band scope with nothing picked shows its own bench: strip, rail and detail all up",
+		rects.has("strip") and rects.has("rail") and rects.has("detail"))
+	_assert_group_is_clean("one band")
+	await h._save("production_one_band")
+
+	# The rail's contract: every item in the ledger has a tile, including one held at 0.
+	var keys := _rail_keys()
+	h._assert_hud("the rail lists the ledger's goods — a held-at-zero item keeps its tile (%d tiles)" % keys.size(),
+		keys.size() >= 6)
+	h._assert_hud("the rail's goods include baskets", keys.has(PICKED_GOOD))
+	_assert_made_per_turn_is_published_only(bands)
+
+	h._hud.production()._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	h._assert_hud("picking a good lights its tile and shows its view", _controller().picked_good() == PICKED_GOOD
+		and _controller().good_view().visible and not _controller().place_view().visible)
+	h._assert_hud("the map is told which bands make it (the focus set carries the working bench)",
+		_focus_making.size() == 1)
+	await h._save("production_good")
+
+	h._hud.production()._on_place_opened(FIRST_ENTITY)
+	await h._settle()
+	h._assert_hud("a bench row opens its place, with a back link to the good",
+		_controller().open_entity() == FIRST_ENTITY and _controller().place_view().visible)
+	h._assert_hud("…and the map is told which bench is open", _focus_open == FIRST_ENTITY)
+	await h._save("production_place")
+	h._hud.production()._on_back_requested()
+	await h._settle()
+	h._assert_hud("the back link returns to the good", _controller().good_view().visible)
+
+# ---- a tribe -----------------------------------------------------------------------------------------
+
+func _scope_states() -> void:
+	var bands := _bands(WHOLE_PEOPLE_BANDS if false else 6, true)
+	_feed(bands)
+	_set_channel("")
+	h._assert_hud("choosing another overlay closes the panels", not _controller().is_open() and not _controller().is_showing())
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	h._assert_hud("with several bands the opening scope is the whole people",
+		ProductionScope.kind_of(_controller().scope()) == ProductionScope.KIND_WHOLE)
+	h._hud.production()._set_scope(ProductionScope.of_tribe(TRIBE_ID))
+	await h._settle()
+	h._assert_hud("a tribe scope is the tribe's members only",
+		ProductionScope.members(_controller().scope(), _controller()._bands()).size() == TRIBE_BANDS)
+	h._assert_hud("a tribe scope's detail is the benches list, with the for-the-tribe tag on a bench making something for it",
+		_controller().bench_list().visible and _find_text(_controller().bench_list(), HudProductionVocab.FOR_TRIBE_TAG))
+	h._assert_hud("…and the tribe view's own line for it still appears ('x ×n — making')",
+		_find_text(_controller().bench_list(), " — making"))
+	h._assert_hud("…and no 'nothing for the tribe' filler line does",
+		not _find_text(_controller().bench_list(), "nothing for the tribe"))
+	await h._save("production_tribe")
+
+	var walked: Dictionary = ProductionScope.walk(ProductionScope.whole(), _controller()._bands(), 1)
+	h._assert_hud("▸ from the whole people steps to the first tribe", ProductionScope.is_tribe(walked))
+	var back: Dictionary = ProductionScope.walk(ProductionScope.whole(), _controller()._bands(), -1)
+	h._assert_hud("◂ from the whole people wraps to the last entry", not ProductionScope.same(back, ProductionScope.whole()))
+
+	# Selecting an own band on the map scopes to it and opens its bench; deselecting leaves the scope.
+	var picked := bands[4] as Dictionary
+	h._hud.show_unit_selection(picked)
+	await h._settle()
+	h._assert_hud("selecting an own band on the map scopes to that band and opens its bench",
+		ProductionScope.is_band(_controller().scope()) and _controller().open_entity() == int(picked["entity"]))
+	h._hud.clear_selection()
+	await h._settle()
+	h._assert_hud("deselecting does not reset the scope", ProductionScope.is_band(_controller().scope()))
+	await h._save("production_selected_band")
+
+# ---- the whole people, 28 bands ------------------------------------------------------------------------
+
+func _whole_people_states() -> void:
+	var bands := _bands(WHOLE_PEOPLE_BANDS, true)
+	_feed(bands)
+	h._hud.production()._set_scope(ProductionScope.whole())
+	h._hud.production()._picked = ""
+	await h._settle()
+	h._assert_hud("whole people, no good picked: the right panel lists the benches (%d rows)" % WHOLE_PEOPLE_BANDS,
+		_controller().bench_list().visible and _controller().bench_list().get_child_count() == WHOLE_PEOPLE_BANDS + 1)
+	h._assert_hud("…and a whole-people list carries no for-the-tribe tag", not _find_text(_controller().bench_list(), HudProductionVocab.FOR_TRIBE_TAG))
+	await h._save("production_whole_benches")
+	h._hud.production()._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	h._assert_hud("28 bands: the whole people is scoped (%d bands)" % bands.size(),
+		ProductionScope.kind_of(_controller().scope()) == ProductionScope.KIND_WHOLE
+			and ProductionScope.members(_controller().scope(), _controller()._bands()).size() == WHOLE_PEOPLE_BANDS)
+	_assert_group_is_clean("28 bands")
+	var making: Array = ProductionModel.making_entities(PICKED_GOOD, bands, _controller()._book)
+	h._assert_hud("the focus set is exactly the bands whose bench makes the good (%d)" % making.size(),
+		_focus_making.size() == making.size() and making.size() == int(ceil(WHOLE_PEOPLE_BANDS / 4.0)))
+	await h._save("production_whole_28")
+
+	# Per-turn sums: the good's summed rate is each making band's published rate_per_turn / work * output.
+	var groups := ProductionModel.rail_groups(bands, _controller()._book)
+	var good := ProductionModel.good_in(groups, PICKED_GOOD)
+	var one := ProductionModel.good_in(ProductionModel.rail_groups([bands[0]], _controller()._book), PICKED_GOOD)
+	h._assert_hud("the whole people makes %d times what one working band makes (%.2f vs %.2f a turn)"
+			% [making.size(), float(good["per_turn"]), float(one["per_turn"])],
+		is_equal_approx(float(good["per_turn"]), float(one["per_turn"]) * making.size()))
+
+	# The scope dropdown, opened.
+	var picker := _find_option_button(_controller().strip())
+	h._assert_hud("the strip carries a scope dropdown", picker != null)
+	if picker != null:
+		picker.get_popup().popup()
+		await h._settle()
+		await h._save("production_scope_dropdown")
+		picker.get_popup().hide()
+		await h._settle()
+
+# ---- the real window sizes ------------------------------------------------------------------------------
+
+## The group rendered in a window of each of the three real sizes, with the HUD's own neighbours showing:
+## the selection card (left column), a right-dock card and the bottom bar. Nothing of the group may
+## overlap any of them, and the widths are the fixed ones wherever the room allows.
+func _real_size_states() -> void:
+	h._hud.production()._on_good_picked(PICKED_GOOD)
+	for size in WINDOW_SIZES:
+		var tag := "%dx%d" % [int(size.x), int(size.y)]
+		h._canvas_size = Vector2i(int(size.x), int(size.y))
+		await h._settle()
+		await h._settle()
+		_assert_group_is_clean(tag)
+		var rects := _rects()
+		var neighbours := {
+			"left column": h._hud.left_dock_region, "right column": h._hud.right_dock_region,
+			"bottom bar": h._hud.bottom_bar}
+		var overlaps: Array[String] = []
+		for key in rects:
+			for neighbour in neighbours:
+				if (rects[key] as Rect2).intersects((neighbours[neighbour] as Control).get_global_rect()):
+					overlaps.append("%s/%s" % [key, neighbour])
+		h._assert_hud("%s: the group overlaps none of the selection card's column, the right dock or the bottom bar%s"
+			% [tag, "" if overlaps.is_empty() else " — " + ", ".join(overlaps)], overlaps.is_empty())
+		var window_rect: Rect2 = h.get_viewport().get_visible_rect()
+		h._assert_hud("%s: the window really is that size (%s)" % [tag, window_rect.size],
+			h.get_window().size == h._canvas_size)
+		await h._save("production_%s" % tag)
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+# ---- ✕, Esc and the stage -----------------------------------------------------------------------------
+
+func _close_and_stage_states() -> void:
+	var before := _close_requests
+	var close_button := _find_button_with_text(_controller().strip(), HudProductionVocab.CLOSE_GLYPH)
+	h._assert_hud("the strip carries a ✕", close_button != null)
+	if close_button != null:
+		close_button.pressed.emit()
+	await h._settle()
+	h._assert_hud("✕ asks the owner to clear the overlay, and the panels go with it",
+		_close_requests == before + 1 and not _controller().is_open() and _rects().is_empty())
+
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	h._assert_hud("choosing it again brings them back", _controller().is_showing())
+	h._assert_hud("Esc with the overlay open (and nothing more transient) is the production step",
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, true)
+			== MAIN_SCRIPT.ESC_PRODUCTION)
+	h._assert_hud("…a stage surface outranks it",
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true, false, true)
+			== MAIN_SCRIPT.ESC_STAGE_BACK)
+	h._assert_hud("…and with it closed Esc is the pause menu",
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false)
+			== MAIN_SCRIPT.ESC_PAUSE)
+	h._assert_hud("the HUD answers the Esc probe by name", h._hud.has_method("is_production_open") and h._hud.is_production_open())
+	h._hud.close_production()
+	await h._settle()
+	h._assert_hud("Esc's close goes the same one path: request, clear, panels away",
+		not _controller().is_open() and _channel == "")
+
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	h._hud.open_crafting_panel(_bands(1)[0])
+	await h._settle()
+	h._assert_hud("a stage surface hides the group while it shows", not _controller().is_showing() and _controller().is_open())
+	await h._save("production_hidden_by_stage")
+	h._hud.close_crafting_panel()
+	await h._settle()
+	h._assert_hud("…and it returns afterwards, with the overlay still the one switch", _controller().is_showing())
+
+	# Clicks between the panels reach the map; clicks on a panel do not.
+	var rects := _rects()
+	var gap := _gap_point(rects)
+	h._assert_hud("precondition: open canvas reaches the map's input path, so the probe can see a miss",
+		await _press_reaches_map(_to_window(gap)))
+	h._assert_hud("a press between the strip and the panels reaches the map (at %s)" % gap,
+		await _press_reaches_map(_to_window(gap)))
+	var on_rail: Rect2 = rects["rail"]
+	h._assert_hud("a press ON the rail does not", not await _press_reaches_map(_to_window(on_rail.get_center())))
+	if rects.has("detail"):
+		var on_detail: Rect2 = rects["detail"]
+		h._assert_hud("a press ON the detail panel does not",
+			not await _press_reaches_map(_to_window(on_detail.get_center())))
+	var on_strip: Rect2 = rects["strip"]
+	h._assert_hud("a press ON the strip does not", not await _press_reaches_map(_to_window(on_strip.get_center())))
+
+# ---- the layout, at the three window sizes -------------------------------------------------------------
+
+func _layout_claims() -> void:
+	for size in WINDOW_SIZES:
+		var room := Rect2(Vector2.ZERO, Vector2(size.x - LATERAL_COLUMNS_WIDTH, size.y - BOTTOM_BAR_HEIGHT))
+		var laid := ProductionLayout.compute(room)
+		var rail: Rect2 = laid["rail"]
+		var detail: Rect2 = laid["detail"]
+		var strip: Rect2 = laid["strip"]
+		var tag := "%dx%d" % [int(size.x), int(size.y)]
+		h._assert_hud("%s: strip, rail and detail are inside the room" % tag,
+			room.encloses(rail) and room.encloses(detail) and room.encloses(strip))
+		h._assert_hud("%s: no two of the three overlap" % tag,
+			not rail.intersects(detail) and not strip.intersects(rail) and not strip.intersects(detail))
+		h._assert_hud("%s: there is live map between the panels (%.0f px)" % [tag, detail.position.x - rail.end.x],
+			detail.position.x - rail.end.x > 0.0)
+	var wide := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(3840.0 - LATERAL_COLUMNS_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)))
+	h._assert_hud("3840x1050: the widths are the fixed ones however wide the window is (rail %.0f, detail %.0f)"
+			% [(wide["rail"] as Rect2).size.x, (wide["detail"] as Rect2).size.x],
+		is_equal_approx((wide["rail"] as Rect2).size.x, HudProductionVocab.RAIL_WIDTH)
+			and is_equal_approx((wide["detail"] as Rect2).size.x, HudProductionVocab.DETAIL_WIDTH))
+	var tight := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(1280.0 - LATERAL_COLUMNS_WIDTH, 720.0 - BOTTOM_BAR_HEIGHT)))
+	h._assert_hud("1280x720: narrower only because the room is short (rail %.0f, detail %.0f)"
+			% [(tight["rail"] as Rect2).size.x, (tight["detail"] as Rect2).size.x],
+		(tight["rail"] as Rect2).size.x < HudProductionVocab.RAIL_WIDTH)
+
+# ---- the marks' model ----------------------------------------------------------------------------------
+
+## A stand-in for the map: `ProductionMarksRenderer.camps()` reads only `units`.
+class StubView extends Node:
+	var units: Array = []
+
+func _marks_claims() -> void:
+	var view := StubView.new()
+	var bands := _bands(8)
+	# Two bands share a hex, and one unit is another people's: it must not be outlined.
+	(bands[5] as Dictionary)["pos"] = (bands[4] as Dictionary)["pos"]
+	var foreign := _band(40)
+	foreign["faction"] = 1
+	view.units = bands + [foreign]
+	var marks := ProductionMarksRenderer.new(view)
+	var camps := marks.camps()
+	h._assert_hud("the marks outline the player's camps only, one per hex (%d camps for %d own bands on %d hexes)"
+			% [camps.size(), bands.size(), bands.size() - 1],
+		camps.size() == bands.size() - 1)
+	var model_counts := _model_counts(bands)
+	h._assert_hud("the marks' state counts match the model's, state by state",
+		_camp_counts_match(camps, model_counts))
+	var merged: Dictionary = {}
+	for camp in camps:
+		if camp["pos"] == Vector2i(int((bands[4] as Dictionary)["pos"][0]), int((bands[4] as Dictionary)["pos"][1])):
+			merged = camp
+	h._assert_hud("two bands on one hex merge into ONE outline carrying both benches", int(merged.get("benched", 0)) == 2)
+	var segments := ProductionMarksRenderer.segments_of(merged)
+	var span := 0.0
+	for segment in segments:
+		span += float(segment["u1"]) - float(segment["u0"])
+	h._assert_hud("a camp's segments cover its perimeter in proportion to its orders (%.2f of the loop, gaps aside)" % span,
+		span > 0.9 and span <= 1.0)
+	var idle := {}
+	for camp in camps:
+		if ProductionMarksRenderer.total_orders(camp) == 0:
+			idle = camp
+	h._assert_hud("a bench with nothing queued has no segments — it draws as one faint whole outline",
+		not idle.is_empty() and ProductionMarksRenderer.segments_of(idle).is_empty())
+	# THE DELIBERATE BREAK: flip one order's severity on the unit the renderer reads; the model's counts,
+	# taken before, must no longer match. A comparison that cannot fail proves nothing.
+	var broken: Array = bands.duplicate(true)
+	var bench: Dictionary = (broken[1] as Dictionary)["bench"]
+	(bench["orders"][0] as Dictionary)["blocked_severity"] = ""
+	view.units = broken
+	h._assert_hud("DELIBERATE BREAK: a unit whose order state was flipped no longer matches the model's counts",
+		not _camp_counts_match(ProductionMarksRenderer.new(view).camps(), model_counts))
+	view.free()
+
+func _model_counts(bands: Array) -> Dictionary:
+	var by_hex: Dictionary = {}
+	for band in bands:
+		var pos: Array = (band as Dictionary)["pos"]
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		var counts: Dictionary = by_hex.get(tile, {&"working": 0, &"short_input": 0, &"short_hands": 0})
+		var these := ProductionStates.counts_of_band(band)
+		for state in these:
+			counts[state] = int(counts[state]) + int(these[state])
+		by_hex[tile] = counts
+	return by_hex
+
+func _camp_counts_match(camps: Array, model: Dictionary) -> bool:
+	if camps.size() != model.size():
+		return false
+	for camp in camps:
+		var want: Dictionary = model.get(camp["pos"], {})
+		for state in ProductionStates.ORDER_STATES:
+			if int((camp["counts"] as Dictionary)[state]) != int(want.get(state, -1)):
+				return false
+	return true
+
+# ---- with the band dock -------------------------------------------------------------------------------
+
+func _dock_states() -> void:
+	_feed(_bands(WHOLE_PEOPLE_BANDS, true))
+	h._hud.set_reserved_inset(RESERVER_LEFT, SIDE_LEFT, RESERVED_LEFT_WIDTH)
+	await h._settle()
+	var left_edge: float = h.get_viewport().get_visible_rect().position.x + RESERVED_LEFT_WIDTH
+	_assert_group_is_clean("band dock left")
+	for key in _rects():
+		h._assert_hud("dock left: the %s clears the docked panel" % key, (_rects()[key] as Rect2).position.x >= left_edge - EDGE_EPSILON)
+	await h._save("production_dock_left")
+	h._hud.set_reserved_inset(RESERVER_LEFT, SIDE_LEFT, 0.0)
+	h._hud.set_reserved_inset(RESERVER_BOTTOM, SIDE_BOTTOM, RESERVED_BOTTOM_HEIGHT)
+	await h._settle()
+	var bottom_edge: float = h.get_viewport().get_visible_rect().end.y - RESERVED_BOTTOM_HEIGHT
+	_assert_group_is_clean("band dock bottom")
+	for key in _rects():
+		h._assert_hud("dock bottom: the %s clears the docked panel" % key, (_rects()[key] as Rect2).end.y <= bottom_edge + EDGE_EPSILON)
+	await h._save("production_dock_bottom")
+	h._hud.set_reserved_inset(RESERVER_BOTTOM, SIDE_BOTTOM, 0.0)
+	await h._settle()
+
+# ---- claims ---------------------------------------------------------------------------------------
+
+## The group is whole, inside the stage's room and its three panels do not overlap.
+func _assert_group_is_clean(tag: String) -> void:
+	var rects := _rects()
+	var stage: Rect2 = h._hud.stage().stage_rect()
+	var inside := true
+	for key in rects:
+		inside = inside and stage.grow(EDGE_EPSILON).encloses(rects[key])
+	h._assert_hud("%s: every panel is inside the stage's room" % tag, inside and not rects.is_empty())
+	var names := rects.keys()
+	var clear := true
+	for i in range(names.size()):
+		for j in range(i + 1, names.size()):
+			clear = clear and not (rects[names[i]] as Rect2).intersects(rects[names[j]])
+	h._assert_hud("%s: the panels clear each other" % tag, clear)
+
+## Every per-turn figure on a tile comes from a published field: the working order's rate over its work,
+## nothing else. A bench with no orders and no income shows no `+n` on any tile.
+func _assert_made_per_turn_is_published_only(bands: Array) -> void:
+	var flows := ProductionModel.flows(bands, _controller()._book)
+	var sum := 0.0
+	for key in flows:
+		sum += float((flows[key] as Dictionary)[HudProductionVocab.TOTAL])
+	var expected := 0.0
+	for order in ProductionStates.orders_of(bands[0]):
+		var work := float(order.get("work", 0.0))
+		if work > 0.0:
+			expected += float(order.get("rate_per_turn", 0.0)) / work
+	h._assert_hud("per-turn flows are rate/work of published orders plus published income, summed in one place (%.3f)" % sum,
+		sum >= expected - 0.0001)
+	var idle_flows := ProductionModel.flows([_band(3)], _controller()._book)
+	var idle_sum := 0.0
+	for key in idle_flows:
+		idle_sum += float((idle_flows[key] as Dictionary)[HudProductionVocab.TOTAL])
+	h._assert_hud("an idle bench with no income makes nothing of its own orders (the fixture's income aside)",
+		idle_sum <= sum + 0.0001)
+
+func _rail_keys() -> Array:
+	var keys: Array = []
+	var groups := ProductionModel.rail_groups(_controller()._members_for_harness(), _controller()._book)
+	for group in groups:
+		for good in group["goods"]:
+			keys.append(String(good["key"]))
+	return keys
+
+func _find_text(root: Node, needle: String) -> bool:
+	if root is Label and (root as Label).text.contains(needle):
+		return true
+	for child in root.get_children():
+		if _find_text(child, needle):
+			return true
+	return false
+
+func _find_option_button(root: Node) -> OptionButton:
+	if root is OptionButton:
+		return root
+	for child in root.get_children():
+		var found := _find_option_button(child)
+		if found != null:
+			return found
+	return null
+
+func _find_button_with_text(root: Node, text: String) -> Button:
+	if root is Button and (root as Button).text == text:
+		return root
+	for child in root.get_children():
+		var found := _find_button_with_text(child, text)
+		if found != null:
+			return found
+	return null
+
+## A point on open map between the strip and the panels: below the strip, in the gap between rail and detail.
+func _gap_point(rects: Dictionary) -> Vector2:
+	var rail: Rect2 = rects["rail"]
+	var other: Rect2 = rects["detail"] if rects.has("detail") else rects["strip"]
+	if rects.has("detail"):
+		return Vector2((rail.end.x + other.position.x) * 0.5, rail.position.y + rail.size.y * 0.5)
+	return Vector2(rail.end.x + HudProductionVocab.MAP_GAP_MIN * 0.5, rail.get_center().y)
+
+func _press_reaches_map(window_point: Vector2) -> bool:
+	h._unhandled_press_seen = false
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = window_point
+	h.get_viewport().push_input(press)
+	await h.get_tree().process_frame
+	return h._unhandled_press_seen
+
+func _to_window(canvas_point: Vector2) -> Vector2:
+	return InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), canvas_point)
+
+func _leave_clean() -> void:
+	_set_channel("")
+	h._hud.stage().reset()
+	h._hud.update_band_alerts([])

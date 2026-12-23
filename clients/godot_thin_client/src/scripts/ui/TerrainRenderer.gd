@@ -644,7 +644,7 @@ func shader_active() -> bool:
 	## The Approach-B shader renders the base terrain when textures are on, no overlay is selected, and
 	## edge blending is enabled. Otherwise the per-hex texture path (blend OFF) or overlay/solid path runs.
 	return _terrain_blend_ready and TerrainTextureManager.use_edge_blending \
-		and _view.active_overlay_key == "" and _has_terrain_textures()
+		and _view.terrain_art_showing() and _has_terrain_textures()
 
 func update_shader_quad(radius: float, origin: Vector2, viewport_size: Vector2) -> void:
 	## Push the exact hex-layout + blend uniforms (so terrain aligns with grid/markers), size the quad

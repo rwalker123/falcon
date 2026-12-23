@@ -1,0 +1,342 @@
+class_name ProductionController
+extends RefCounted
+
+## **THE PRODUCTION OVERLAY'S CONTROLLER** — one group of three panels (top strip, goods rail, detail panel)
+## mounted in `HudLayer.floating_room`, open exactly while the Production channel is the active overlay.
+##
+## **ONE SWITCH, NO SECOND FLAG.** `note_channel` is told the active overlay key; the group is open iff that
+## key's registry row says `"panels": true` (`OverlayChannels.brings_panels`). Nothing here names the
+## channel. Closing is a REQUEST (`close_requested`): the owner clears the overlay, the overlay's own
+## legend signal comes back through `note_channel`, and the panels go. So the picker, the strip's ✕ and
+## Esc all close it the one way, and the map and the panels cannot disagree about whether it is open.
+##
+## **IT NEVER TOUCHES THE MAP'S VIEW.** Nothing pans, zooms or recentres when it opens or closes; the two
+## sets it pushes (`focus_changed`) are only which hexes to ring.
+##
+## **THE ROOM IS THE STAGE'S** (`StageController.stage_rect`): the floating room pulled off the lateral
+## columns and the bottom bar, which keeps the group clear of the band dock, event bar, selection card,
+## minimap and turn orb without naming any. The group HIDES while a stage surface shows and returns after.
+## Layout arithmetic is `ProductionLayout`; the widgets are the `Production*` views, which this class
+## feeds and never reaches into.
+##
+## **PART A IS READ-ONLY EXCEPT NAVIGATION**: scope, a good, a place. The bench's controls are Part B.
+
+## The strip's ✕ / Esc / a request from anywhere: clear the overlay.
+signal close_requested
+## The bands making the picked good and the open bench's band entity (`-1` for none), for the map's rings.
+signal focus_changed(making_entities: Array, open_entity: int)
+
+const NO_ENTITY := -1
+const ROOM_NAME := "ProductionRoom"
+
+var _host: Node = null
+var _band_labor: HudBandLaborState = null
+var _stage: StageController = null
+## The selected unit, asked for at the moment the overlay opens (`Hud._selection.unit()`).
+var _selected_unit: Callable = Callable()
+
+var _book: ProductionBook = ProductionBook.new()
+var _active: bool = false
+var _scope: Dictionary = ProductionScope.whole()
+var _fold_open: bool = false
+var _picked: String = ""
+var _open_entity: int = NO_ENTITY
+
+var _room: Control = null
+var _strip: ProductionStrip = null
+var _rail_panel: ProductionPanel = null
+var _detail_panel: ProductionPanel = null
+var _rail: ProductionRail = null
+var _good_view: ProductionGoodView = null
+var _place_view: ProductionPlaceView = null
+var _bench_list: ProductionBenchListView = null
+var _last_rects: Dictionary = {}
+
+func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, stage: StageController,
+		selected_unit: Callable) -> void:
+	_host = host
+	_band_labor = band_labor
+	_stage = stage
+	_selected_unit = selected_unit
+	_room = Control.new()
+	_room.name = ROOM_NAME
+	# The room is only a coordinate frame and a bound: a click on it is a click on the map behind it.
+	_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_room.visible = false
+	floating_room.add_child(_room)
+	_stage.changed.connect(_on_stage_changed)
+	_build_panels()
+
+func _build_panels() -> void:
+	_strip = ProductionStrip.new()
+	_strip.scope_chosen.connect(_on_scope_chosen)
+	_strip.walked.connect(_on_walked)
+	_strip.fold_toggled.connect(_on_fold_toggled)
+	_strip.close_requested.connect(func() -> void: close_requested.emit())
+	_room.add_child(_strip)
+
+	_rail_panel = ProductionPanel.new("ProductionRailPanel", false)
+	_rail_panel.room_bounds = _room
+	_room.add_child(_rail_panel)
+	_rail = ProductionRail.new()
+	_rail.good_picked.connect(_on_good_picked)
+	_rail_panel.mount(_rail)
+
+	_detail_panel = ProductionPanel.new("ProductionDetailPanel", false)
+	_detail_panel.room_bounds = _room
+	_room.add_child(_detail_panel)
+	var holder := VBoxContainer.new()
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_good_view = ProductionGoodView.new()
+	_good_view.good_picked.connect(_on_good_picked)
+	_good_view.place_opened.connect(_on_place_opened)
+	holder.add_child(_good_view)
+	_bench_list = ProductionBenchListView.new()
+	_bench_list.place_opened.connect(_on_place_opened)
+	holder.add_child(_bench_list)
+	_place_view = ProductionPlaceView.new()
+	_place_view.back_requested.connect(_on_back_requested)
+	holder.add_child(_place_view)
+	_detail_panel.mount(holder)
+
+# ---- the one switch ---------------------------------------------------------------------------------
+
+## The active overlay key changed (or was re-stated). Open iff its row brings panels.
+func note_channel(key: String) -> void:
+	var now_open := OverlayChannels.brings_panels(key)
+	if now_open == _active:
+		return
+	_active = now_open
+	if _active:
+		_open_on_selection()
+	else:
+		_open_entity = NO_ENTITY
+		focus_changed.emit([], NO_ENTITY)
+	render()
+
+func is_open() -> bool:
+	return _active
+
+## The group is on screen: open, and no stage surface is covering the room.
+func is_showing() -> bool:
+	return _active and _room != null and _room.visible
+
+## Ask for the overlay to be closed (Esc, a launcher). The owner clears it and `note_channel` follows.
+func request_close() -> void:
+	if _active:
+		close_requested.emit()
+
+## World reset: nothing about the old world's scope survives.
+func reset() -> void:
+	_scope = ProductionScope.whole()
+	_picked = ""
+	_open_entity = NO_ENTITY
+	_fold_open = false
+	if _active:
+		render()
+
+func set_catalogues(materials: Variant, band_legend: Variant, recipes: Variant, craft_knowledge: Variant) -> void:
+	_book.set_catalogues(materials, band_legend, recipes, craft_knowledge)
+	if _active:
+		render()
+
+func set_equipment_config(json: Variant) -> void:
+	_book.set_equipment_config(json)
+	if _active:
+		render()
+
+func refresh_snapshot() -> void:
+	if _active:
+		render()
+
+## **A SELECTION ON THE MAP WHILE THE OVERLAY IS ON**: an own band scopes to it and opens its bench.
+## Deselecting never resets the scope, so there is no call for that.
+func on_unit_selected(unit: Dictionary) -> void:
+	if not _active or not _is_own_bench(unit):
+		return
+	_scope = ProductionScope.of_band(int(unit.get("entity", NO_ENTITY)))
+	_open_entity = int(unit.get("entity", NO_ENTITY))
+	render()
+
+static func _is_own_bench(unit: Dictionary) -> bool:
+	return HudConst.is_player_unit(unit) and not bool(unit.get("is_expedition", false)) \
+		and unit.get(HudCraftingVocab.BAND_BENCH_KEY, null) is Dictionary
+
+func _open_on_selection() -> void:
+	var bands := _bands()
+	var selected: Dictionary = _selected_unit.call() if _selected_unit.is_valid() else {}
+	_scope = ProductionScope.for_selection(selected if _is_own_bench(selected) else {}, bands)
+	_picked = ""
+	_open_entity = NO_ENTITY
+
+# ---- reading the model -----------------------------------------------------------------------------
+
+func _bands() -> Array:
+	return _band_labor.player_bands() if _band_labor != null else []
+
+func _members(bands: Array) -> Array:
+	return ProductionScope.members(_scope, bands)
+
+## The band whose place the detail panel is showing, `{}` when it is a good, a tribe or nothing.
+func _shown_band(bands: Array) -> Dictionary:
+	var entity := _open_entity
+	# A band scope with no good picked reads as that band's own bench.
+	if entity == NO_ENTITY and _picked == "" and ProductionScope.is_band(_scope):
+		entity = ProductionScope.entity_of(_scope)
+	if entity == NO_ENTITY:
+		return {}
+	for band in bands:
+		if int((band as Dictionary).get("entity", NO_ENTITY)) == entity:
+			return band
+	return {}
+
+# ---- rendering -------------------------------------------------------------------------------------
+
+func render() -> void:
+	if _room == null:
+		return
+	_room.visible = _active and (_stage == null or _stage.is_empty())
+	if not _active:
+		return
+	var bands := _bands()
+	_scope = ProductionScope.normalize(_scope, bands)
+	var members := _members(bands)
+	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members))
+
+	var groups := ProductionModel.rail_groups(members, _book)
+	if _picked != "" and ProductionModel.good_in(groups, _picked).is_empty():
+		_picked = ""
+	_rail.render(groups, _picked)
+	_rail_panel.refit()
+
+	var shown_band := _shown_band(bands)
+	var has_detail := true
+	_good_view.visible = false
+	_place_view.visible = false
+	_bench_list.visible = false
+	if not shown_band.is_empty():
+		_place_view.visible = true
+		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_label(groups), _book)
+	elif _open_entity == NO_ENTITY and _picked != "":
+		_good_view.visible = true
+		_good_view.render(ProductionModel.good_in(groups, _picked), members, _book)
+	elif not members.is_empty():
+		# Several benches, no good picked: the benches themselves (tribe and city scopes tag the ones
+		# making something for the tribe).
+		_bench_list.visible = true
+		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book)
+	else:
+		has_detail = false
+	_detail_panel.visible = has_detail
+	_detail_panel.refit()
+	_layout()
+	_push_focus(members, shown_band)
+
+## The name of the good a place was opened from — the `◂ good` back link — or `""` for none.
+func _back_label(groups: Array) -> String:
+	if _picked == "" or _open_entity == NO_ENTITY:
+		return ""
+	return String(ProductionModel.good_in(groups, _picked).get(HudProductionVocab.GOOD_NAME, ""))
+
+func _push_focus(members: Array, shown_band: Dictionary) -> void:
+	var making: Array = ProductionModel.making_entities(_picked, members, _book) if _picked != "" else []
+	focus_changed.emit(making, int(shown_band.get("entity", NO_ENTITY)) if not shown_band.is_empty() else NO_ENTITY)
+
+## Re-fit against the stage's room. Called from `Hud._refit_floating_cards`; geometry only, never a
+## re-render, so the player's scroll survives a window resize.
+func refit() -> void:
+	if _room == null or not _active:
+		return
+	_room.visible = _stage == null or _stage.is_empty()
+	_layout()
+
+func _layout() -> void:
+	var rect := _stage.stage_rect() if _stage != null else Rect2()
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return
+	var parent := _room.get_parent() as Control
+	var origin := parent.get_global_rect().position if parent != null else Vector2.ZERO
+	_room.position = rect.position - origin
+	_room.size = rect.size
+	_last_rects = ProductionLayout.compute(Rect2(Vector2.ZERO, rect.size))
+	var strip_rect: Rect2 = _last_rects[ProductionLayout.KEY_STRIP]
+	_strip.position = strip_rect.position
+	_strip.custom_minimum_size = strip_rect.size
+	_strip.size = strip_rect.size
+	_rail_panel.set_rect(_last_rects[ProductionLayout.KEY_RAIL])
+	_detail_panel.set_rect(_last_rects[ProductionLayout.KEY_DETAIL])
+
+func _on_stage_changed() -> void:
+	if _active:
+		render()
+
+# ---- navigation ------------------------------------------------------------------------------------
+
+func _on_scope_chosen(scope: Dictionary) -> void:
+	_set_scope(scope)
+
+func _on_walked(delta: int) -> void:
+	_set_scope(ProductionScope.walk(_scope, _bands(), delta))
+
+func _set_scope(scope: Dictionary) -> void:
+	_scope = scope
+	_open_entity = NO_ENTITY
+	render()
+
+func _on_fold_toggled() -> void:
+	_fold_open = not _fold_open
+	render()
+
+func _on_good_picked(key: String) -> void:
+	_picked = "" if key == _picked and _open_entity == NO_ENTITY else key
+	_open_entity = NO_ENTITY
+	render()
+
+func _on_place_opened(entity: int) -> void:
+	_open_entity = entity
+	render()
+
+func _on_back_requested() -> void:
+	_open_entity = NO_ENTITY
+	render()
+
+# ---- harness reads ---------------------------------------------------------------------------------
+
+## `{strip, rail, detail}` global rects of what is on screen right now — `Rect2()` for a hidden one.
+func screen_rects() -> Dictionary:
+	var out: Dictionary = {}
+	if _room == null or not _room.visible:
+		return out
+	out[ProductionLayout.KEY_STRIP] = _strip.get_global_rect()
+	out[ProductionLayout.KEY_RAIL] = _rail_panel.get_global_rect()
+	if _detail_panel.visible:
+		out[ProductionLayout.KEY_DETAIL] = _detail_panel.get_global_rect()
+	return out
+
+## The scope's member bands, for a harness.
+func _members_for_harness() -> Array:
+	return _members(_bands())
+
+func scope() -> Dictionary:
+	return _scope
+
+func picked_good() -> String:
+	return _picked
+
+func open_entity() -> int:
+	return _open_entity
+
+func rail() -> ProductionRail:
+	return _rail
+
+func strip() -> ProductionStrip:
+	return _strip
+
+func bench_list() -> ProductionBenchListView:
+	return _bench_list
+
+func place_view() -> ProductionPlaceView:
+	return _place_view
+
+func good_view() -> ProductionGoodView:
+	return _good_view

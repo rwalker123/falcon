@@ -563,6 +563,17 @@ func _ready() -> void:
         if hud != null and hud.has_signal("map_zoom_fit") and map_view.has_method("fit_to_view"):
             if not hud.is_connected("map_zoom_fit", Callable(map_view, "fit_to_view")):
                 hud.connect("map_zoom_fit", Callable(map_view, "fit_to_view"))
+        # The Production overlay: the panels are open exactly while the map's active channel brings them.
+        # Closing is the HUD asking and the map clearing, so the picker, the strip's X and Esc are one path.
+        if hud != null and hud.has_method("note_overlay_channel") and map_view.has_signal("overlay_legend_changed"):
+            if not map_view.is_connected("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production")):
+                map_view.connect("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production"))
+        if hud != null and hud.has_signal("production_close_requested") and map_view.has_method("set_overlay_channel"):
+            if not hud.is_connected("production_close_requested", Callable(self, "_on_production_close_requested")):
+                hud.connect("production_close_requested", Callable(self, "_on_production_close_requested"))
+        if hud != null and hud.has_signal("production_focus_changed") and map_view.has_method("set_production_focus"):
+            if not hud.is_connected("production_focus_changed", Callable(map_view, "set_production_focus")):
+                hud.connect("production_focus_changed", Callable(map_view, "set_production_focus"))
         if hud != null and map_view.has_signal("zoom_changed") and hud.has_method("set_zoom_readout"):
             if not map_view.is_connected("zoom_changed", Callable(hud, "set_zoom_readout")):
                 map_view.connect("zoom_changed", Callable(hud, "set_zoom_readout"))
@@ -3573,11 +3584,15 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
+## The Production overlay's panels: one step of Esc turns the overlay (and so the panels) off. After the stage, which
+## hides the group while it shows, and before the pause menu.
+const ESC_PRODUCTION := "production"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
-        opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false) -> String:
+        opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
+        production_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3596,6 +3611,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_KNOWLEDGE_DETAIL
     if stage_open:
         return ESC_STAGE_BACK
+    if production_open:
+        return ESC_PRODUCTION
     return ESC_PAUSE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3614,7 +3631,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
-            hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")))
+            hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
+            hud != null and hud.has_method("is_production_open") and bool(hud.call("is_production_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3646,9 +3664,20 @@ func _unhandled_input(event: InputEvent) -> void:
             ESC_STAGE_BACK:
                 hud.call("stage_back")
                 get_viewport().set_input_as_handled()
+            ESC_PRODUCTION:
+                hud.call("close_production")
+                get_viewport().set_input_as_handled()
             _:
                 _show_pause_menu()
                 get_viewport().set_input_as_handled()
+
+func _on_overlay_legend_for_production(_legend: Dictionary) -> void:
+    if hud != null and map_view != null:
+        hud.call("note_overlay_channel", String(map_view.get("active_overlay_key")))
+
+func _on_production_close_requested() -> void:
+    if map_view != null:
+        map_view.call("set_overlay_channel", "")
 
 func _toggle_inspector_visibility() -> void:
     if inspector == null:

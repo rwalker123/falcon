@@ -5,6 +5,10 @@ class_name HudLayer
 ## `map_zoom_fit` fits the map to the view. Main wires both to the single MapView zoom path.
 signal map_zoom_step(direction: int)
 signal map_zoom_fit
+## The Production overlay asks to be closed (strip ✕, Esc): `Main` clears the map's overlay channel.
+signal production_close_requested
+## The bands making the picked good and the open bench's band entity, for the map's rings; `Main` hands them to MapView.
+signal production_focus_changed(making_entities: Array, open_entity: int)
 ## Emitted when the player clears ALL of a band's labor assignments (the "Clear all"
 ## affordance); carries the band dict so Main can extract faction + entity bits for the
 ## repurposed `cancel_order` command (now a clear-all → fully idle).
@@ -506,6 +510,8 @@ var _dockrow: DockRowController = null
 # controller's; `_bandpanel.crafting_requested` is the launch edge, so the two controllers never talk
 # to each other directly.
 var _crafting: CraftingPanelController = null
+## The Production overlay's panel group (#993); open exactly while its overlay channel is active.
+var _production: ProductionController = null
 # The BATTLES cluster (`docs/plan_battles.md`): the battle panel, a free-floating card on the floating
 # room, with the battles the server sent held by id.
 var _battles: BattleController = null
@@ -927,6 +933,15 @@ func _ready() -> void:
     # merely OVERLAYS an edge (`set_overlay_inset`, the event bar). So the card is bounded both by
     # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
     # viewport describes.
+    _production = ProductionController.new()
+    _production.setup(self, floating_room, _band_labor, _stage,
+        func() -> Dictionary: return _selection.unit())
+    # The group follows the stage's room whenever either rect behind it resizes (a dock moving, a window resize).
+    floating_room.resized.connect(_production.refit)
+    center_room.resized.connect(_production.refit)
+    _production.close_requested.connect(func() -> void: production_close_requested.emit())
+    _production.focus_changed.connect(
+        func(making: Array, open_entity: int) -> void: production_focus_changed.emit(making, open_entity))
     _crafting = CraftingPanelController.new()
     _crafting.setup(self, _band_labor, _stage, _herd_label_for_id)
     _crafting.bench_enqueue_requested.connect(
@@ -1645,6 +1660,7 @@ func update_kit_roster(kits_variant: Variant, default_hunt: Variant, default_for
 func update_crafting_catalogues(materials: Variant, characteristic_bands: Variant,
         recipes: Variant, craft_knowledge: Variant) -> void:
     _crafting.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
+    _production.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
     # …and every load computation weighs a material by the catalogue's own `carry_weight`.
@@ -1671,6 +1687,23 @@ func open_crafting_panel(band: Dictionary) -> void:
 
 func close_crafting_panel() -> void:
     _crafting.close()
+
+## The overlay channel the map now shows (`Main` relays `MapView.overlay_legend_changed`): the Production
+## panels are open exactly while it is a channel that brings them.
+func note_overlay_channel(key: String) -> void:
+    _production.note_channel(key)
+
+## Is the Production overlay's group open? `Main.escape_claimant` asks BY NAME (a `has_method` probe).
+func is_production_open() -> bool:
+    return _production != null and _production.is_open()
+
+## Esc / the strip's ✕: ask for the overlay to be cleared.
+func close_production() -> void:
+    _production.request_close()
+
+## The Production controller, for the harnesses' assertions.
+func production() -> ProductionController:
+    return _production
 
 ## The panel's controller, for the harnesses' assertions.
 func crafting_panel() -> CraftingPanelController:
@@ -1802,6 +1835,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _loadout.set_equipment_config(config_json)
     # ...and the Materials & Crafting panel reads a bench tool's craft stats off the same blob.
     _crafting.set_equipment_config(config_json)
+    _production.set_equipment_config(config_json)
     # ...and the order of battle names its weapons off the same roster.
     _order_of_battle.set_item_display_names(_loadout.item_display_names())
     _aftermath.set_item_names(_loadout.item_display_names())
@@ -2401,6 +2435,8 @@ func _refit_floating_cards() -> void:
     # The outfitting card's collapsed reopen pill is not on the stage; it re-places itself against the stage's region.
     if _loadout != null:
         _loadout.refit_room()
+    if _production != null:
+        _production.refit()
 
 ## Write the two rects every other surface measures itself against: `LayoutRoot`, which the docked
 ## reservations inset and the HUD lays out inside, and `FloatingRoom`, which is that rect pulled
@@ -2524,6 +2560,7 @@ func reset_world_state() -> void:
     # low range — so a panel left open would silently re-resolve onto a different band's bench and
     # rail. Closing is the honest answer: nothing about the previous world's crafting survives.
     _crafting.close()
+    _production.reset()
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
     _aftermath.reset_world_state()
@@ -2588,6 +2625,7 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     _bandpanel.note_selection_occupant(unit_data)
     _selection.set_tile_info(tile_info)
     _selection.select_unit(unit_data.duplicate(true))
+    _production.on_unit_selected(unit_data)
     # **THE ONE `from_selection` CALLER.** This is the player picking an occupant — a map-marker click,
     # a roster pick relayed from the map, the cycler's own hop through `_select_band_on_map` — so a
     # player band chosen here becomes the Band/City panel's subject even if the faction page is up.
@@ -3020,6 +3058,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # ledger's life all move every turn. Refreshed from the same seam as the dock, so the two can
     # never be a turn apart about the same band.
     _crafting.refresh_snapshot()
+    _production.refresh_snapshot()
     # The Home guard's militia rows read the cohort, which moves with the muster.
     _order_of_battle.refresh_bands()
     # The knowledge screen is live too, and its readouts run whether or not the panel is OPEN: the

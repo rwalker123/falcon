@@ -63,7 +63,7 @@ func _draw() -> void:
 
 	# Determine if using textured rendering
 	var mgr = map_view.get_node_or_null("/root/TerrainTextureManager")
-	var use_textures: bool = mgr != null and mgr.use_terrain_textures and mgr.terrain_textures != null and map_view.active_overlay_key == ""
+	var use_textures: bool = mgr != null and mgr.use_terrain_textures and mgr.terrain_textures != null and map_view.terrain_art_showing()
 
 	# Calculate visible range with buffer
 	var hex_col_width := SQRT3 * radius
