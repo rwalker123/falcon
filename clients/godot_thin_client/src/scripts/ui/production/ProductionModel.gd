@@ -117,10 +117,47 @@ static func rail_groups(members: Array, book: ProductionBook) -> Array[Dictionar
 		var rows: Array = by_group.get(group, [])
 		if rows.is_empty():
 			continue
+		rows = _by_urgency(rows, members)
 		out.append({HudProductionVocab.GROUP: group,
 			HudProductionVocab.HEAD: String(HudCraftingVocab.GROUP_HEADS[group]),
 			HudProductionVocab.GOODS: rows})
 	return out
+
+## **WORN FIRST, UNTOUCHED LAST** — the order the ledger always opened on, because the player's question is
+## "what am I about to lose?". The key is the PUBLISHED life severity, then the condition left, so a spent
+## good leads its severity band; condition decides the ORDER while nothing prints it. Ranked on the item's
+## first batch in wire order (the wear axis), the most urgent across the scope; a good with no equipment
+## behind it sorts after everything with condition to report. Ties keep their wire order.
+static func _by_urgency(rows: Array, members: Array) -> Array:
+	var keyed: Array = []
+	for index in range(rows.size()):
+		keyed.append({"row": rows[index], "key": urgency_key(rows[index], members), "index": index})
+	keyed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["index"]) < int(b["index"]) if is_equal_approx(float(a["key"]), float(b["key"])) \
+			else float(a["key"]) < float(b["key"]))
+	var sorted: Array = []
+	for entry in keyed:
+		sorted.append(entry["row"])
+	return sorted
+
+static func urgency_key(good: Dictionary, members: Array) -> float:
+	var unknown := float(HudCraftingVocab.LIFE_SEVERITY_RANK_UNKNOWN) * HudConst.PROGRESS_PERCENT_SCALE
+	if String(good[HudProductionVocab.GOOD_KIND]) != HudProductionVocab.KIND_ITEM:
+		return unknown
+	var best := unknown
+	for band in members:
+		for batch_variant in (band as Dictionary).get(HudCraftingVocab.BAND_EQUIPMENT_BATCHES_KEY, []):
+			if not (batch_variant is Dictionary) or String((batch_variant as Dictionary).get(
+					HudCraftingVocab.EQUIPMENT_ITEM_ID_KEY, "")) != String(good[HudProductionVocab.GOOD_ID]):
+				continue
+			var batch: Dictionary = batch_variant
+			var rank: int = HudCraftingVocab.LIFE_SEVERITY_RANK.get(
+				String(batch.get(HudCraftingVocab.EQUIPMENT_LIFE_SEVERITY_KEY, "")),
+				HudCraftingVocab.LIFE_SEVERITY_RANK_UNKNOWN)
+			best = minf(best, float(rank) * HudConst.PROGRESS_PERCENT_SCALE
+				+ clampf(float(batch.get(HudCraftingVocab.EQUIPMENT_REMAINING_KEY, 0.0)), 0.0, HudConst.PROGRESS_PERCENT_SCALE))
+			break
+	return best
 
 ## One good by key out of a set of groups, `{}` when it is gone.
 static func good_in(groups: Array, key: String) -> Dictionary:

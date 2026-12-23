@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 101
+const EXPECTED_CHECKPOINTS := 121
 
 const CraftingBench := preload("res://tools/ui_preview/chapters/crafting_bench.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -59,6 +59,8 @@ func run(harness) -> void:
 	_layout_claims()
 	_marks_claims()
 	await _dock_states()
+	await _bench_control_states()
+	await _kit_and_make_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -559,3 +561,267 @@ func _leave_clean() -> void:
 	_set_channel("")
 	h._hud.stage().reset()
 	h._hud.update_band_alerts([])
+
+# ---- the bench's controls, driven as real pointer input -------------------------------------------------
+
+## What each press must have sent, as the LINE the socket sees — every verb through `Main`'s own formatter.
+func _bench_control_states() -> void:
+	var band := _fx._queued_band()
+	var entity := int(band.get("entity", -1))
+	var faction := HudConst.PLAYER_FACTION_ID
+	var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+	_feed([band])
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	h._hud.production()._on_place_opened(entity)
+	await h._settle()
+	var view := _controller().place_view()
+	h._assert_hud("bench controls — the band's place is up", view.visible)
+	await h._save("production_bench_controls")
+
+	var lines: Array = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 0))
+	h._assert_hud("bench controls — the head's + asks for one more (%s)" % [lines],
+		lines == ["bench_order_count %d %d order 0 count %d" % [faction, band_id, CraftingBench.QUEUE_HEAD_COUNT + 1]])
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_DECREMENT_META, 0))
+	h._assert_hud("bench controls — the head's − asks for one fewer (%s)" % [lines],
+		lines == ["bench_order_count %d %d order 0 count %d" % [faction, band_id, CraftingBench.QUEUE_HEAD_COUNT - 1]])
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, CraftingBench.QUEUE_WAITING_INDEX))
+	h._assert_hud("bench controls — a waiting order's ↑ raises it by its own index (%s)" % [lines],
+		lines == ["bench_raise %d %d order %d" % [faction, band_id, CraftingBench.QUEUE_WAITING_INDEX]])
+	h._assert_hud("bench controls — the head has no live ↑",
+		(_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 0)) == null)
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_REMOVE_META, CraftingBench.QUEUE_PAUSED_INDEX))
+	h._assert_hud("bench controls — an order's ✕ removes it by its own index (%s)" % [lines],
+		lines == ["bench_remove %d %d order %d" % [faction, band_id, CraftingBench.QUEUE_PAUSED_INDEX]])
+
+	# The rank: the link opens a picker, a rung sends the level, the picker closes.
+	await _press(_by_meta(view, HudCraftingVocab.ORDER_PRIORITY_LINK_META, 1))
+	var rung := _rung(view, HudWorkVocab.WORK_PRIORITY_LOW)
+	h._assert_hud("bench controls — the priority link opens its picker", rung != null)
+	await h._save("production_bench_priority")
+	lines = await _lines_from(rung)
+	h._assert_hud("bench controls — a rung sends that level for that order (%s)" % [lines],
+		lines == ["bench_priority %d %d order 1 low" % [faction, band_id]])
+	h._assert_hud("bench controls — …and the picker closes", _rung(view, HudWorkVocab.WORK_PRIORITY_LOW) == null)
+
+	# Suggested: a single recipe queues its whole count; several open a picker that survives a refresh.
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.SUGGESTION_QUEUE_META, "sled"))
+	h._assert_hud("bench controls — a single-recipe suggestion queues its WHOLE count (%s)" % [lines],
+		lines == ["bench_enqueue %d %d recipe sled count %d" % [faction, band_id, CraftingBench.SUGGEST_SLED_COUNT]])
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.SUGGESTION_QUEUE_META, "spears"))
+	var start := _by_meta(view, HudCraftingVocab.PICKER_START_META, "Spears")
+	h._assert_hud("bench controls — a two-recipe suggestion's Queue opens the picker and sends nothing (%s)" % [lines],
+		lines.is_empty() and start != null)
+	var detail_scroll: ScrollContainer = _controller()._detail_panel.scroll()
+	detail_scroll.scroll_vertical = int(detail_scroll.get_v_scroll_bar().max_value)
+	await h.get_tree().process_frame
+	var scrolled_to := detail_scroll.scroll_vertical
+	_feed([band])
+	h._hud.production().refresh_snapshot()
+	await h._settle()
+	h._assert_hud("bench controls — a snapshot refresh keeps the scroll place (%d)" % scrolled_to,
+		scrolled_to > 0 and detail_scroll.scroll_vertical == scrolled_to)
+	start = _by_meta(view, HudCraftingVocab.PICKER_START_META, "Spears")
+	h._assert_hud("bench controls — an open picker survives a snapshot refresh", start != null)
+	await h._save("production_make_picker")
+	lines = await _lines_from(start)
+	h._assert_hud("bench controls — Start queues the chosen recipe at the suggestion's count (%s)" % [lines],
+		lines == ["bench_enqueue %d %d recipe %s count %d" % [faction, band_id, CraftingBench.SPEARS_FLINT_RECIPE,
+			CraftingBench.SUGGEST_SPEARS_COUNT]])
+
+	# Auto and Skip: a waiting auto head over a shortage.
+	var auto_band := _fx._queued_band()
+	var bench: Dictionary = auto_band["bench"]
+	bench["auto"] = true
+	var orders: Array = bench["orders"]
+	(orders[0] as Dictionary)["auto"] = true
+	(orders[0] as Dictionary)["blocked_reason"] = "Short 0.6 fibre"
+	(orders[0] as Dictionary)["blocked_severity"] = HudCraftingVocab.SEVERITY_DANGER
+	_feed([auto_band])
+	await h._settle()
+	var skip := _by_meta(view, HudCraftingVocab.AUTO_SKIP_META, true)
+	var skip_lines := await _verb_lines(skip, "skip")
+	h._assert_hud("bench controls — Skip is offered on a waiting auto head and sends bench_auto_skip (%s)" % [skip_lines],
+		skip_lines == ["bench_auto_skip %d %d" % [faction, band_id]])
+	var off_lines := await _verb_lines(_by_meta(view, HudCraftingVocab.BENCH_AUTO_SWITCH_META, true), "auto")
+	h._assert_hud("bench controls — the Auto switch asks for the opposite state (%s)" % [off_lines],
+		off_lines == ["bench_auto %d %d off" % [faction, band_id]])
+	await h._save("production_bench_auto")
+	_feed([band])
+
+## Kits, the kit order box and the good view's Make, each driven by real pointer input.
+func _kit_and_make_states() -> void:
+	h._hud.update_crafting_catalogues(_fx._materials(), _fx._characteristic_bands(), _fx._kit_recipe_book(),
+		_fx._craft_knowledge())
+	var band := _fx._kit_queue_band(false)
+	var entity := int(band.get("entity", -1))
+	var faction := HudConst.PLAYER_FACTION_ID
+	var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+	h._hud.update_band_alerts([band])
+	h._hud.production()._on_place_opened(entity)
+	await h._settle()
+	var view := _controller().place_view()
+	var kit := CraftingBench.KIT_STALKING
+	h._assert_hud("kits — the kit's folded row and its Outfit are drawn",
+		_by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, kit) != null)
+	h._assert_hud("kits — the kit order is ONE box, folded, with its status word and its parts summed",
+		_by_meta(view, HudCraftingVocab.KIT_ORDER_BOX_META, CraftingBench.KIT_ORDER_ID) != null
+			and _by_meta(view, HudCraftingVocab.KIT_ORDER_SUMMARY_META, CraftingBench.KIT_ORDER_ID) != null
+			and _by_meta(view, HudCraftingVocab.KIT_ORDER_STATUS_META, CraftingBench.KIT_ORDER_ID) != null)
+	await _save_at_sizes("production_busy_bench")
+	var lines: Array = await _lines_from(_by_meta(view, HudCraftingVocab.KIT_ORDER_RAISE_META, CraftingBench.KIT_ORDER_ID))
+	h._assert_hud("kits — the kit order's ↑ raises the whole kit (%s)" % [lines],
+		lines == ["bench_raise_kit %d %d kit_order %d" % [faction, band_id, CraftingBench.KIT_ORDER_ID]])
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.KIT_ORDER_REMOVE_META, CraftingBench.KIT_ORDER_ID))
+	h._assert_hud("kits — the kit order's ✕ removes the whole kit (%s)" % [lines],
+		lines == ["bench_remove_kit %d %d kit_order %d" % [faction, band_id, CraftingBench.KIT_ORDER_ID]])
+	await _press(_by_meta(view, HudCraftingVocab.KIT_ORDER_FOLD_META, CraftingBench.KIT_ORDER_ID))
+	h._assert_hud("kits — the fold shows each part with its own status and stepper",
+		_by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingBench.KIT_PART_SPEARS_INDEX) != null
+			and _by_meta(view, HudCraftingVocab.KIT_ORDER_SUMMARY_META, CraftingBench.KIT_ORDER_ID) == null)
+	await _save_at_sizes("production_kit_parts")
+
+	await _press(_by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, kit))
+	h._assert_hud("kits — Outfit opens the picker at one kit, its − dead (a dead button is not pressable by meta)",
+		_by_meta(view, HudCraftingVocab.KIT_PICKER_META, kit) != null
+			and _by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 1) != null
+			and _by_meta(view, HudCraftingVocab.KIT_PICKER_MINUS_META, kit) == null)
+	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_PLUS_META, kit))
+	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_PLUS_META, kit))
+	h._assert_hud("kits — + twice reads three kits",
+		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
+	h._hud.production().refresh_snapshot()
+	await h._settle()
+	h._assert_hud("kits — a refresh keeps the open picker and its count",
+		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
+	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_RADIO_META, CraftingBench.SLED_FRAMED_RECIPE))
+	await _save_at_sizes("production_kit_picker")
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.KIT_PICKER_START_META, kit))
+	h._assert_hud("kits — Start sends ONE kit order: 3 kits, one recipe per item (%s)" % [lines],
+		lines == ["bench_enqueue_kit %d %d kit %s kits 3 recipe spears_flint recipe sled_framed" % [faction, band_id, kit]])
+	h._assert_hud("kits — …and closes the picker", _by_meta(view, HudCraftingVocab.KIT_PICKER_META, kit) == null)
+
+	# The good view: one band's Make sits under Held, with a recipe comparison.
+	var one := _fx._crafting_band()
+	one["entity"] = FIRST_ENTITY
+	BandFx.with_band_id(one)
+	var offers: Array = one["craft_offers"]
+	for extra in ["baskets_coarse", "baskets_fine"]:
+		var clone := (_fx._offer(extra, "Baskets", HudCraftingVocab.GROUP_TOOL, "baskets", true,
+			"", HudCraftingVocab.SEVERITY_NEUTRAL, [], false, {"recipe_label": extra.capitalize(), "suggested": false}))
+		offers.append(clone)
+	one["craft_offers"] = offers
+	_feed([one])
+	h._hud.production()._picked = ""
+	h._hud.production()._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	var good_view := _controller().good_view()
+	var make := _by_meta(good_view, HudCraftingVocab.PICKER_START_META, "Baskets")
+	h._assert_hud("make — one band: the picker sits directly on the good view with a Make start", make != null)
+	await _save_at_sizes("production_make_three_recipes")
+	var make_lines: Array = await _lines_from(make)
+	h._assert_hud("make — Make queues the chosen recipe on that band (%s)" % [make_lines],
+		make_lines.size() == 1 and String(make_lines[0]).begins_with("bench_enqueue %d %d recipe " % [faction, int(one["band_id"])]))
+
+	# Several benches: each row carries Make; one picker open at a time; a refusal shows in place.
+	var many := _bands(28)
+	var refused := many[8] as Dictionary
+	var refused_offers: Array = refused["craft_offers"]
+	for offer in refused_offers:
+		if String((offer as Dictionary).get("output_item_id", "")) == PICKED_GOOD:
+			(offer as Dictionary)["queueable"] = false
+			(offer as Dictionary)["reason"] = "Needs a loom"
+	_feed(many)
+	h._hud.production()._set_scope(ProductionScope.whole())
+	h._hud.production()._picked = ""
+	h._hud.production()._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	var first_entity := int((many[0] as Dictionary)["entity"])
+	var second_entity := int((many[4] as Dictionary)["entity"])
+	await _press(_by_meta(good_view, HudCraftingVocab.MAKE_BUTTON_META, first_entity))
+	await _press(_by_meta(good_view, HudCraftingVocab.MAKE_BUTTON_META, second_entity))
+	var open_pickers := 0
+	for node in good_view.find_children("*", "Button", true, false):
+		if (node as Button).has_meta(HudCraftingVocab.PICKER_START_META):
+			open_pickers += 1
+	h._assert_hud("make — several benches: opening a second Make closes the first (%d open)" % open_pickers,
+		open_pickers == 1)
+	h._assert_hud("make — a bench that cannot make it shows the sim's reason in place of Make",
+		_find_text(good_view, "Needs a loom"))
+	await _save_at_sizes("production_good_28_make")
+	_feed([band])
+	h._hud.production()._picked = ""
+	h._hud.production()._on_place_opened(entity)
+	await h._settle()
+
+## Save `tag` at the two window sizes the redesign is judged at, then restore the canvas.
+func _save_at_sizes(tag: String) -> void:
+	var original: Vector2i = h._canvas_size
+	for size in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		h._canvas_size = size
+		await h._settle()
+		await h._save("%s_%dx%d" % [tag, size.x, size.y])
+	h._canvas_size = original
+	await h._settle()
+
+func _by_meta(root: Node, key: String, value: Variant) -> Control:
+	for child in root.get_children():
+		if child is Control and (child as Control).has_meta(key) and (child as Control).get_meta(key) == value:
+			if not (child is Button) or not (child as Button).disabled:
+				return child
+		var found := _by_meta(child, key, value)
+		if found != null:
+			return found
+	return null
+
+func _rung(root: Node, level: String) -> Control:
+	return _by_meta(root, HudWorkVocab.WORK_PRIORITY_RUNG_META, level)
+
+func _press(control: Control) -> void:
+	if control == null:
+		h._assert_hud("bench controls — the control to press was rendered", false)
+		return
+	var viewport: Viewport = h.get_viewport()
+	# A player scrolls the control into view first; so does the harness, then the press is real.
+	var scroller: Node = control.get_parent()
+	while scroller != null and not (scroller is ScrollContainer):
+		scroller = scroller.get_parent()
+	if scroller != null:
+		(scroller as ScrollContainer).ensure_control_visible(control)
+		await h.get_tree().process_frame
+	var point := _to_window(control.get_global_rect().get_center())
+	InputProbe.hover(viewport, point)
+	await h.get_tree().process_frame
+	InputProbe.press_left(viewport, point)
+	await h.get_tree().process_frame
+	InputProbe.release_left(viewport, point)
+	await h._settle()
+
+## Press `control` and return the command lines the HUD relayed, each through `Main`'s own formatter.
+func _lines_from(control: Control) -> Array:
+	var lines: Array = []
+	var taps: Array = []
+	var pairs := [
+		["bench_enqueue_requested", MAIN_SCRIPT.format_bench_enqueue],
+		["bench_order_count_requested", MAIN_SCRIPT.format_bench_order_count],
+		["bench_remove_requested", MAIN_SCRIPT.format_bench_remove],
+		["bench_raise_requested", MAIN_SCRIPT.format_bench_raise],
+		["bench_priority_requested", MAIN_SCRIPT.format_bench_priority],
+		["bench_auto_requested", MAIN_SCRIPT.format_bench_auto],
+		["bench_auto_skip_requested", MAIN_SCRIPT.format_bench_auto_skip],
+		["bench_enqueue_kit_requested", MAIN_SCRIPT.format_bench_enqueue_kit],
+		["bench_remove_kit_requested", MAIN_SCRIPT.format_bench_remove_kit],
+		["bench_raise_kit_requested", MAIN_SCRIPT.format_bench_raise_kit],
+	]
+	for pair in pairs:
+		var formatter: Callable = pair[1]
+		var tap := func(payload: Dictionary) -> void: lines.append(String(formatter.call(payload).get("line", "")))
+		h._hud.connect(String(pair[0]), tap)
+		taps.append([String(pair[0]), tap])
+	await _press(control)
+	for tap_pair in taps:
+		h._hud.disconnect(String(tap_pair[0]), tap_pair[1])
+	return lines
+
+func _verb_lines(control: Control, _label: String) -> Array:
+	return await _lines_from(control)

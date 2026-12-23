@@ -222,3 +222,57 @@ static func _bar_box(color: Color, height: float) -> StyleBoxFlat:
 	box.bg_color = color
 	box.set_corner_radius_all(int(height * 0.5))
 	return box
+
+
+## **A SMALL GLYPH BUTTON** for an order's stepper, raise and remove — always visible, never hover-only.
+static func glyph_button(glyph: String, tooltip: String, on_press: Callable) -> Button:
+	var button := Button.new()
+	button.text = glyph
+	button.tooltip_text = tooltip
+	button.focus_mode = Control.FOCUS_NONE
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.custom_minimum_size = Vector2(HudCraftingVocab.QUEUE_BUTTON_SIZE, HudCraftingVocab.QUEUE_BUTTON_SIZE)
+	button.add_theme_font_size_override("font_size", HudProductionVocab.BODY_FONT_SIZE)
+	HudStyle.apply_button(button, "ghost")
+	if on_press.is_valid():
+		button.pressed.connect(on_press)
+	return button
+
+## **THE AUTO SWITCH** — a pill (track plus knob) with its caption beside it. A press asks for the OPPOSITE
+## state; nothing is drawn optimistically, the recapture re-renders.
+static func auto_switch(on: bool, on_toggle: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	var ink := HudStyle.WARN if on else HudStyle.INK_FAINT
+	var track_size := HudCraftingVocab.AUTO_SWITCH_TRACK_SIZE
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = HudCraftingVocab.BENCH_AUTO_TOOLTIP
+	button.custom_minimum_size = track_size
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var track := StyleBoxFlat.new()
+	track.bg_color = HudStyle.WARN.darkened(HudCraftingVocab.AUTO_AMBER_DARKEN) if on else HudStyle.LINE
+	track.border_color = HudStyle.WARN if on else HudStyle.LINE
+	track.set_border_width_all(HudCraftingVocab.AUTO_SWITCH_BORDER)
+	track.set_corner_radius_all(int(track_size.y))
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, track)
+	var knob := Panel.new()
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var knob_style := StyleBoxFlat.new()
+	knob_style.bg_color = ink
+	knob_style.set_corner_radius_all(int(HudCraftingVocab.AUTO_SWITCH_KNOB_SIZE))
+	knob.add_theme_stylebox_override("panel", knob_style)
+	knob.size = Vector2.ONE * HudCraftingVocab.AUTO_SWITCH_KNOB_SIZE
+	var knob_x := HudCraftingVocab.AUTO_SWITCH_INSET + HudCraftingVocab.AUTO_SWITCH_BORDER
+	if on:
+		knob_x = track_size.x - HudCraftingVocab.AUTO_SWITCH_KNOB_SIZE - knob_x
+	knob.position = Vector2(knob_x, (track_size.y - HudCraftingVocab.AUTO_SWITCH_KNOB_SIZE) * 0.5)
+	button.add_child(knob)
+	button.set_meta(HudCraftingVocab.BENCH_AUTO_SWITCH_META, on)
+	button.pressed.connect(func() -> void: on_toggle.call(not on))
+	row.add_child(button)
+	var caption := label(HudCraftingVocab.BENCH_AUTO_CAPTION.to_upper(), HudCraftingVocab.CREW_CAPTION_FONT_SIZE, ink)
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(caption)
+	return row

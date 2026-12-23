@@ -1,8 +1,7 @@
 class_name ProductionBenchRows
 extends RefCounted
 
-## **ONE BENCH ROW, shared by the good view's Benches section and the benches list** — a state dot
-## (hollow for a bench that is not working at anything), the bench's name as a link, a mini bar splitting
+## **ONE BENCH ROW, shared by the good view's Benches section and the benches list** — the bench's name as a link, a mini bar splitting
 ## its orders by state, and one right-hand phrase (what it makes of this good, or what it is making now).
 ## A row lights on hover because it is a link; pressing it opens that place.
 ##
@@ -17,7 +16,11 @@ static func row(band: Dictionary, state: StringName, phrase: String, on_open: Ca
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_child(ProductionWidgets.state_dot(state))
+	# The split bar and the dot say the same thing, so the dot leads only a bench with no bar: a hollow ring
+	# for one with nothing queued.
+	var bar := mini_bar(band)
+	if bar == null:
+		line.add_child(ProductionWidgets.state_dot(state))
 	var name_label := ProductionWidgets.label(TribeRoster.band_label(band),
 		HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK if ProductionStates.ORDER_STATES.has(state) else HudStyle.INK_DIM)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -26,7 +29,6 @@ static func row(band: Dictionary, state: StringName, phrase: String, on_open: Ca
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(name_label)
-	var bar := mini_bar(band)
 	if bar != null:
 		line.add_child(bar)
 	if phrase != "":

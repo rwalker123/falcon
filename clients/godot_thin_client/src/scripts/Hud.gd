@@ -942,6 +942,26 @@ func _ready() -> void:
     _production.close_requested.connect(func() -> void: production_close_requested.emit())
     _production.focus_changed.connect(
         func(making: Array, open_entity: int) -> void: production_focus_changed.emit(making, open_entity))
+    _production.bench_enqueue_requested.connect(
+        func(payload: Dictionary) -> void: bench_enqueue_requested.emit(payload))
+    _production.bench_order_count_requested.connect(
+        func(payload: Dictionary) -> void: bench_order_count_requested.emit(payload))
+    _production.bench_remove_requested.connect(
+        func(payload: Dictionary) -> void: bench_remove_requested.emit(payload))
+    _production.bench_raise_requested.connect(
+        func(payload: Dictionary) -> void: bench_raise_requested.emit(payload))
+    _production.bench_priority_requested.connect(
+        func(payload: Dictionary) -> void: bench_priority_requested.emit(payload))
+    _production.bench_auto_requested.connect(
+        func(payload: Dictionary) -> void: bench_auto_requested.emit(payload))
+    _production.bench_auto_skip_requested.connect(
+        func(payload: Dictionary) -> void: bench_auto_skip_requested.emit(payload))
+    _production.bench_enqueue_kit_requested.connect(
+        func(payload: Dictionary) -> void: bench_enqueue_kit_requested.emit(payload))
+    _production.bench_remove_kit_requested.connect(
+        func(payload: Dictionary) -> void: bench_remove_kit_requested.emit(payload))
+    _production.bench_raise_kit_requested.connect(
+        func(payload: Dictionary) -> void: bench_raise_kit_requested.emit(payload))
     _crafting = CraftingPanelController.new()
     _crafting.setup(self, _band_labor, _stage, _herd_label_for_id)
     _crafting.bench_enqueue_requested.connect(

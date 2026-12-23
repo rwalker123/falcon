@@ -73,10 +73,17 @@ const PER_TURN_LONG_FORMAT := "+%s a turn"
 const AMOUNT_DECIMALS := 1
 const HELD_ZERO := "0"
 
+## A recipe line's owned-at-this-tier figure in the Make picker.
+const OWNED_FORMAT := "owned %s"
 const SECTION_HELD := "Held"
 const SECTION_MADE := "Made per turn"
 const SECTION_FROM := "Made from"
 const SECTION_BENCHES := "Benches"
+const SECTION_MAKE := "Make"
+const OUTFIT_LABEL := "Outfit"
+## How many of an item a kit order makes, in the picker.
+const MAKE_COUNT_FORMAT := "make ×%d"
+const MAKE_LABEL := "Make"
 const SECTION_SUGGESTED := HudCraftingVocab.SUGGESTIONS_HEAD
 const SECTION_KITS := HudCraftingVocab.KITS_HEAD
 const STATE_IDLE := "Idle"
@@ -92,8 +99,6 @@ const MAKING_NOTHING := ""
 const BACK_FORMAT := "◂ %s"
 const INPUT_HELD_FORMAT := "%s of %s"
 const BENCH_ROW_FORMAT := "%s"
-const AUTO_ON := "Auto on"
-const AUTO_OFF := "Auto off"
 const WITHOUT_NOUN := "crafters"
 
 ## The state words — the legend rows and a bench row's chip tooltip.
@@ -169,6 +174,8 @@ const SPLIT_BAR_GAP := 2.0
 const STATE_DOT_SIZE := 9.0
 const INPUT_TILE_WIDTH := 96.0
 const PLACE_ROW_PADDING_V := 5
+## No order's rank picker open.
+const NO_ORDER := -1
 const CHIP_FONT_SIZE := 10
 ## The faint share a rest-state tile border is drawn at.
 const TILE_BORDER_ALPHA := 0.55

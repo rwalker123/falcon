@@ -19,12 +19,34 @@ extends RefCounted
 ## Layout arithmetic is `ProductionLayout`; the widgets are the `Production*` views, which this class
 ## feeds and never reaches into.
 ##
-## **PART A IS READ-ONLY EXCEPT NAVIGATION**: scope, a good, a place. The bench's controls are Part B.
+## **THE BENCH'S VERBS** leave as the same payload dictionaries the old crafting controller emitted, so `Main`'s
+## `_on_hud_bench_*` formatting is the one it always was. Each names the band whose place is open, by its durable
+## `band_id`; nothing goes out for a count below one or an order index the server would refuse.
 
 ## The strip's ✕ / Esc / a request from anywhere: clear the overlay.
 signal close_requested
 ## The bands making the picked good and the open bench's band entity (`-1` for none), for the map's rings.
 signal focus_changed(making_entities: Array, open_entity: int)
+## `bench_enqueue <faction> <band> recipe <id> count <n>` — payload { faction, band_id, recipe_id, count }.
+signal bench_enqueue_requested(payload: Dictionary)
+## `bench_order_count … order <i> count <n>` — { faction, band_id, order, count }.
+signal bench_order_count_requested(payload: Dictionary)
+## `bench_remove … order <i>` — { faction, band_id, order }.
+signal bench_remove_requested(payload: Dictionary)
+## `bench_raise … order <i>` — { faction, band_id, order }, never index 0.
+signal bench_raise_requested(payload: Dictionary)
+## `bench_priority … order <i> high|normal|low` — { faction, band_id, order, level }.
+signal bench_priority_requested(payload: Dictionary)
+## `bench_auto … on|off` — { faction, band_id, on }.
+signal bench_auto_requested(payload: Dictionary)
+## `bench_auto_skip …` — { faction, band_id }.
+signal bench_auto_skip_requested(payload: Dictionary)
+## `bench_enqueue_kit … kit <id> kits <n> recipe <id> …` — { faction, band_id, kit_id, kits, recipe_ids }.
+signal bench_enqueue_kit_requested(payload: Dictionary)
+## `bench_remove_kit … kit_order <id>` — { faction, band_id, kit_order }.
+signal bench_remove_kit_requested(payload: Dictionary)
+## `bench_raise_kit … kit_order <id>` — { faction, band_id, kit_order }.
+signal bench_raise_kit_requested(payload: Dictionary)
 
 const NO_ENTITY := -1
 const ROOM_NAME := "ProductionRoom"
@@ -90,12 +112,25 @@ func _build_panels() -> void:
 	_good_view = ProductionGoodView.new()
 	_good_view.good_picked.connect(_on_good_picked)
 	_good_view.place_opened.connect(_on_place_opened)
+	_good_view.make_requested.connect(_on_make)
+	_good_view.view_changed.connect(render)
 	holder.add_child(_good_view)
 	_bench_list = ProductionBenchListView.new()
 	_bench_list.place_opened.connect(_on_place_opened)
 	holder.add_child(_bench_list)
 	_place_view = ProductionPlaceView.new()
 	_place_view.back_requested.connect(_on_back_requested)
+	_place_view.view_changed.connect(render)
+	_place_view.enqueue_requested.connect(_on_enqueue)
+	_place_view.order_count_changed.connect(_on_order_count)
+	_place_view.order_remove_requested.connect(_on_order_remove)
+	_place_view.order_raise_requested.connect(_on_order_raise)
+	_place_view.priority_requested.connect(_on_priority)
+	_place_view.auto_requested.connect(_on_auto)
+	_place_view.auto_skip_requested.connect(_on_auto_skip)
+	_place_view.kit_enqueue_requested.connect(_on_kit_enqueue)
+	_place_view.kit_remove_requested.connect(_on_kit_remove)
+	_place_view.kit_raise_requested.connect(_on_kit_raise)
 	holder.add_child(_place_view)
 	_detail_panel.mount(holder)
 
@@ -189,6 +224,111 @@ func _shown_band(bands: Array) -> Dictionary:
 		if int((band as Dictionary).get("entity", NO_ENTITY)) == entity:
 			return band
 	return {}
+
+# ---- the bench's verbs ------------------------------------------------------------------------------
+
+## The open place's band, or `{}` — every verb below names it by durable id.
+func _open_band() -> Dictionary:
+	return _shown_band(_bands())
+
+func _addressed(extra: Dictionary, band: Dictionary = {}) -> Dictionary:
+	if band.is_empty():
+		band = _open_band()
+	if band.is_empty():
+		return {}
+	var payload := {
+		"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+		"band_id": int(band.get("band_id", HudConst.NO_BAND_ID)),
+	}
+	payload.merge(extra)
+	return payload
+
+func _on_enqueue(recipe_id: String, count: int) -> void:
+	if recipe_id == "" or count < 1:
+		return
+	var payload := _addressed({"recipe_id": recipe_id, "count": count})
+	if not payload.is_empty():
+		bench_enqueue_requested.emit(payload)
+
+## Make on a good: the band is the one whose bench row (or the one in scope) asked.
+func _on_make(entity: int, recipe_id: String, count: int) -> void:
+	if recipe_id == "" or count < 1:
+		return
+	for band in _bands():
+		if int((band as Dictionary).get("entity", NO_ENTITY)) == entity:
+			var payload := _addressed({"recipe_id": recipe_id, "count": count}, band)
+			if not payload.is_empty():
+				bench_enqueue_requested.emit(payload)
+			return
+
+func _on_order_count(order: int, count: int) -> void:
+	if order < 0 or count < 1:
+		return
+	var payload := _addressed({"order": order, "count": count})
+	if not payload.is_empty():
+		bench_order_count_requested.emit(payload)
+
+func _on_order_remove(order: int) -> void:
+	if order < 0:
+		return
+	var payload := _addressed({"order": order})
+	if not payload.is_empty():
+		bench_remove_requested.emit(payload)
+
+## Index 0 cannot be raised — the server refuses it — so nothing goes out for it.
+func _on_order_raise(order: int) -> void:
+	if order < 1:
+		return
+	var payload := _addressed({"order": order})
+	if not payload.is_empty():
+		bench_raise_requested.emit(payload)
+
+func _on_priority(order: int, level: String) -> void:
+	if order < 0:
+		return
+	var payload := _addressed({"order": order, "level": level})
+	if not payload.is_empty():
+		bench_priority_requested.emit(payload)
+	render()
+
+func _on_auto(on: bool) -> void:
+	var payload := _addressed({"on": on})
+	if not payload.is_empty():
+		bench_auto_requested.emit(payload)
+
+func _on_auto_skip() -> void:
+	var payload := _addressed({})
+	if not payload.is_empty():
+		bench_auto_skip_requested.emit(payload)
+
+## **A KIT ORDER NAMES THE KIT, HOW MANY KITS AND ONE RECIPE PER ITEM.** Nothing goes out for no kit, a count
+## below one, or a missing recipe.
+func _on_kit_enqueue(kit_id: String, kits: int, recipe_ids: Array) -> void:
+	if kit_id == "" or kits < 1 or recipe_ids.is_empty():
+		return
+	var kept: Array = []
+	for recipe_id in recipe_ids:
+		if String(recipe_id) != "":
+			kept.append(String(recipe_id))
+	if kept.size() != recipe_ids.size():
+		return
+	var payload := _addressed({"kit_id": kit_id, "kits": kits, "recipe_ids": kept})
+	if not payload.is_empty():
+		bench_enqueue_kit_requested.emit(payload)
+
+func _on_kit_remove(kit_order: int) -> void:
+	if kit_order < 1:
+		return
+	var payload := _addressed({"kit_order": kit_order})
+	if not payload.is_empty():
+		bench_remove_kit_requested.emit(payload)
+
+func _on_kit_raise(kit_order: int) -> void:
+	if kit_order < 1:
+		return
+	var payload := _addressed({"kit_order": kit_order})
+	if not payload.is_empty():
+		bench_raise_kit_requested.emit(payload)
 
 # ---- rendering -------------------------------------------------------------------------------------
 

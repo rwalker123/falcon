@@ -12,6 +12,17 @@ extends VBoxContainer
 
 signal good_picked(key: String)
 signal place_opened(entity: int)
+## Make on a band's bench: the band's entity, the recipe chosen and how many. The controller names the band.
+signal make_requested(entity: int, recipe_id: String, count: int)
+## A picker opened or closed: the controller re-renders against what it already holds.
+signal view_changed
+
+## VIEW state carried across the per-snapshot rebuild: the good the picker was opened for, the bench whose
+## picker is open (several-band scope; one at a time), the recipe lit in it and the half-set count.
+var _make_good: String = ""
+var _make_entity: int = ProductionScope.NO_ENTITY
+var _make_choice: String = ""
+var _make_count: int = HudCraftingVocab.MAKE_ORDER_COUNT
 
 func _init() -> void:
 	name = "ProductionGoodView"
@@ -22,10 +33,19 @@ func render(good: Dictionary, members: Array, book: ProductionBook) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
+	if String(good[HudProductionVocab.GOOD_KEY]) != _make_good:
+		_make_good = String(good[HudProductionVocab.GOOD_KEY])
+		_make_entity = ProductionScope.NO_ENTITY
+		_make_choice = ""
+		_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
 	add_child(_title(good, book))
 	var held := _held_section(good, members, book)
 	if held != null:
 		add_child(held)
+	if members.size() == 1:
+		var make := _make_single(good, members[0], book)
+		if make != null:
+			add_child(make)
 	var made := _made_section(good, members, book)
 	if made != null:
 		add_child(made)
@@ -65,12 +85,27 @@ func _held_section(good: Dictionary, members: Array, book: ProductionBook) -> Co
 	else:
 		var material := book.material(String(good[HudProductionVocab.GOOD_ID]))
 		var track := _craft_track(String(material.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")), book)
-		for lot in ProductionModel.lots_of(String(good[HudProductionVocab.GOOD_ID]), members):
+		var lots := ProductionModel.lots_of(String(good[HudProductionVocab.GOOD_ID]), members)
+		if lots.size() > 1:
+			# A material is measured, not counted: ONE total across its lots, at the rail's own decimal, no `×`.
+			var total := 0.0
+			for lot in lots:
+				total += float(lot.get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0))
+			rows.append(ProductionWidgets.label(HudCraftingVocab.BATCH_AMOUNT_FORMAT % total,
+				HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
+		for lot in lots:
 			rows.append(_lot_row(lot, book))
 		if track != null:
 			rows.append(track)
-	if rows.is_empty():
-		return null
+	if rows.is_empty() or (rows.size() == 1 and String(good[HudProductionVocab.GOOD_KIND]) != HudProductionVocab.KIND_ITEM
+			and ProductionModel.lots_of(String(good[HudProductionVocab.GOOD_ID]), members).is_empty()):
+		# **ZERO IS SHOWN PLAINLY, IN ONE WORDING.** What the group keys is the chip's ink: a kit the people
+		# lack has hands working bare this turn, a tool or a pile never made is only faint.
+		var none_ink: Color = HudStyle.DANGER if String(good[HudProductionVocab.GOOD_GROUP]) == HudCraftingVocab.GROUP_KIT \
+			else HudStyle.INK_FAINT
+		var none := ProductionWidgets.chip(HudCraftingVocab.OWNED_NONE, none_ink)
+		none.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		rows.insert(0, none)
 	var section := _section(HudProductionVocab.SECTION_HELD)
 	for row in rows:
 		section.add_child(row)
@@ -230,11 +265,96 @@ func _benches_section(good: Dictionary, members: Array, book: ProductionBook) ->
 		var row: Dictionary = row_variant
 		var entity := int(row[HudProductionVocab.ENTITY])
 		var rate := float(row[HudProductionVocab.AMOUNT])
-		section.add_child(ProductionBenchRows.row(by_entity[entity],
+		var bench_row := ProductionBenchRows.row(by_entity[entity],
 			StringName(row[HudProductionVocab.STATE]),
 			HudProductionVocab.PER_TURN_LONG_FORMAT % ProductionWidgets.amount_text(rate) if rate > 0.0 else "",
-			func() -> void: place_opened.emit(entity)))
+			func() -> void: place_opened.emit(entity))
+		if members.size() == 1:
+			section.add_child(bench_row)
+			continue
+		# Several bands: each bench carries Make, which opens the one picker inline for THAT band.
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+		bench_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(bench_row)
+		line.add_child(_make_control(good, by_entity[entity], entity, book))
+		section.add_child(line)
+		if _make_entity == entity:
+			section.add_child(_picker(good, by_entity[entity], entity, book, true))
 	return section
+
+# ---- making ------------------------------------------------------------------------------------------
+
+## One band in scope: the picker stands directly under Held, always open. The sim's own reason stands in
+## its place when the band cannot make the good; a good no recipe makes has no section.
+func _make_single(good: Dictionary, band: Dictionary, book: ProductionBook) -> Control:
+	var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
+	if offers.is_empty():
+		return null
+	var section := _section(HudProductionVocab.SECTION_MAKE)
+	var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
+	if ProductionMakePicker.any_queueable(offers):
+		section.add_child(_picker(good, band, entity, book, false))
+	else:
+		section.add_child(_refusal_label(offers))
+	return section
+
+## Make's place on a bench row: the button, or — when the band cannot make the good — the sim's reason.
+func _make_control(good: Dictionary, band: Dictionary, entity: int, book: ProductionBook) -> Control:
+	var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
+	if offers.is_empty():
+		return Control.new()
+	if not ProductionMakePicker.any_queueable(offers):
+		var reason := _refusal_label(offers)
+		reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return reason
+	var button := Button.new()
+	button.text = HudProductionVocab.MAKE_LABEL
+	button.focus_mode = Control.FOCUS_NONE
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
+	HudStyle.apply_button(button, "primary")
+	button.set_meta(HudCraftingVocab.MAKE_BUTTON_META, entity)
+	button.pressed.connect(func() -> void:
+		_make_entity = ProductionScope.NO_ENTITY if _make_entity == entity else entity
+		_make_choice = ProductionMakePicker.default_choice(offers)
+		_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
+		view_changed.emit())
+	return button
+
+func _refusal_label(offers: Array) -> Label:
+	var offer := ProductionMakePicker.refusal_of(offers)
+	var ink: Color = HudCraftingVocab.REASON_COLORS.get(String(offer.get(HudCraftingVocab.OFFER_SEVERITY_KEY, "")),
+		HudCraftingVocab.REASON_COLOR_QUIET)
+	var label := ProductionWidgets.label(String(offer.get(HudCraftingVocab.OFFER_REASON_KEY, "")),
+		HudProductionVocab.SMALL_FONT_SIZE, ink)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2.ZERO
+	return label
+
+func _picker(good: Dictionary, band: Dictionary, entity: int, book: ProductionBook, closable: bool) -> Control:
+	var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
+	if not ProductionMakePicker.choice_is_queueable(offers, _make_choice):
+		_make_choice = ProductionMakePicker.default_choice(offers)
+	return ProductionMakePicker.build(String(good[HudProductionVocab.GOOD_NAME]), offers, book, _make_choice,
+		_make_count, true,
+		func(recipe_id: String) -> void: _make_choice = recipe_id,
+		func(count: int) -> void:
+			_make_count = count
+			view_changed.emit(),
+		func() -> void:
+			var chosen := _make_choice
+			var count := _make_count
+			if closable:
+				_make_entity = ProductionScope.NO_ENTITY
+			_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
+			if chosen != "":
+				make_requested.emit(entity, chosen, count)
+			view_changed.emit(),
+		(func() -> void:
+			_make_entity = ProductionScope.NO_ENTITY
+			view_changed.emit()) if closable else Callable(),
+		HudProductionVocab.MAKE_LABEL)
 
 func _section(title: String) -> VBoxContainer:
 	var section := VBoxContainer.new()
