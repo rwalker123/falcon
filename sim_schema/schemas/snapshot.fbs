@@ -1780,8 +1780,8 @@ table PopulationCohortState {
   armyToe:[BattleToeRow];
   // The same for the militia the call raises (always on defence).
   militiaToe:[BattleToeRow];
-  // People who would fight holding a weapon, and people who would fight without one (bare-handed
-  // warriors, plus workers the militia call asked for that no weapon could arm).
+  // People who would fight holding a weapon, and the shortfall: bare-handed warriors (who fight
+  // without one) plus workers the militia call asked for that no weapon could arm (who stay out).
   armedCount:float = 0;
   armedShort:float = 0;
   // Of `armedShort`, the workers the militia call asked for that no weapon could arm (the bare

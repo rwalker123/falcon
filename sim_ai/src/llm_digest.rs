@@ -34,7 +34,7 @@ use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{SeatMemory, SeatView};
 
 /// `--ticks` value meaning "pick them" ([`auto_ticks`]).
-const TICKS_AUTO: &str = "auto";
+pub(crate) const TICKS_AUTO: &str = "auto";
 /// The early tick `auto` always includes: the opening, once the first frames have settled.
 const AUTO_EARLY_TICK: u64 = 2;
 /// `auto` looks for the first food alarm from this tick on (earlier ticks are the opening).
@@ -52,10 +52,10 @@ const RULES_HOLD: &str = "hold";
 const PLAN_REASON_STANDING: &str =
     "standing plan: the people's purposes and what the triggers in force call for";
 const PLAN_REASON_SHIFTED_SUFFIX: &str = "; budget shifted toward food for the food alarm";
-const DIGESTS_DIR: &str = "digests";
+pub(crate) const DIGESTS_DIR: &str = "digests";
 const SCHEMA_FILE: &str = "schema.json";
 const SYSTEM_PROMPT_FILE: &str = "system_prompt.txt";
-const INDEX_FILE: &str = "index.json";
+pub(crate) const INDEX_FILE: &str = "index.json";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -127,7 +127,7 @@ pub enum DigestError {
     NoTicks,
 }
 
-fn io_at(path: &Path, source: io::Error) -> DigestError {
+pub(crate) fn io_at(path: &Path, source: io::Error) -> DigestError {
     DigestError::Io {
         path: path.display().to_string(),
         source,
@@ -239,7 +239,7 @@ fn sample_evenly(items: &[u64], n: usize) -> Vec<u64> {
         .collect()
 }
 
-fn parse_ticks(text: &str) -> Result<Vec<u64>, DigestError> {
+pub(crate) fn parse_ticks(text: &str) -> Result<Vec<u64>, DigestError> {
     text.split(',')
         .map(|part| {
             part.trim()

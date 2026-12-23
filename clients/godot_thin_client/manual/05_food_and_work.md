@@ -54,7 +54,7 @@ Once a band has a leader, the Work tab shows the chief's orders for food, fodder
 
 ## Keeping food
 
-Food spoils, faster or slower depending on how it is kept. The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.
+Food spoils, faster or slower depending on how it is kept. Storage makes it last: a **drying rack** keeps meat and greens longer, and a dug **storage pit**, then a **granary**, keep dry food longer still. They are built like any other improvement (see **Improving land and herds**). The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.
 
 ## Materials and crafting
 

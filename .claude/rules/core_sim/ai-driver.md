@@ -40,7 +40,8 @@ link-backed and unasked answerers), `view.rs` (`SeatView`,
 compare · check · baselines), `viewer/` (`mod.rs` the join and the page writer, `page.html` the
 template), `import_record.rs` (a server run record → a seat log directory; `replay_record` is the
 frame-replay chain it and `llm-digest` share), `orchestrator/llm.rs` and `llm_digest.rs` (the LLM
-orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`).
+orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`),
+`help_digest.rs` (the help-bot experiment's game report, #1107).
 
 ## The wire sequence (`link.rs`)
 
@@ -125,9 +126,9 @@ one whole — missing or broken fails the process, never falls back); `--disable
 (repeatable, the ablations); `--orchestrator rules|llm` with `--llm-endpoint`,
 `--llm-model`, `--llm-replay <decisions.jsonl>` ("The live `LlmOrchestrator`"); `--seed <u64>`; `--turns <n>`; `--log-dir <path>` (opens the three
 instruments below; absent, the process plays unmeasured). A first word of `bench` selects the
-harness, `viewer` the run viewer, `import-record` the record importer, and `llm-digest` /
-`llm-check` the LLM probe's two tools; `play` is accepted and
-stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
+harness, `viewer` the run viewer, `import-record` the record importer, `llm-digest` /
+`llm-check` the LLM probe's two tools, and `help-digest` the help bot's game report; `play` is
+accepted and stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
 unchanged.
 
 **The brain's sink.** `Brain::decide(&mut self, view, rng, sink: &mut dyn DecisionSink)` — the
@@ -2249,6 +2250,54 @@ decision path.
     orchestrator always asks this way.
 - **`sim_ai llm-check <file>`** parses one model reply through the Rust type. It prints `{parsed,
   error, violations, plan}` and always exits 0, so the runner does not re-implement the parse.
+- **`sim_ai help-digest --record <SIM_RECORD_DIR> --seat <f> [--ticks auto|N,…] --out <dir>`**
+  (`help_digest.rs`) is experiment tooling for the in-game help-bot probe (#1107, phase 2) and is
+  on no decision path. It replays the seat like `llm-digest` (each tick's first frame) and writes
+  `digests/t<tick>.txt` plus `index.json` (`[{tick, file, bands}]`). The report is what the
+  **player** sees about their own people, in the game's words — a FACTION block (turn, bands /
+  tribes / cities, Pull to settle, Mobility, peoples in view, treaties, sighted armies, deaths by
+  cause) and one BAND block per own band (people, food stock / income / need / net / runway,
+  spoilage, work crews with crew-now-of-max and take, builds with progress, herds and predators
+  within reach, leader, morale, weapons short). Every figure is a snapshot field read the way the
+  client's band panel reads it; a line whose field is absent is left out, and **no quantity is
+  computed that the snapshot does not hold**. `auto` is every 5th tick from tick 2 plus the last.
+  It reuses `llm_digest`'s tick parser and `orchestrator/llm.rs`'s number formatters.
+  - **The food figures are the client's, not the cohort's.** Income is the sum of the forage and
+    hunt crews' `realized_yield` (the steady average the band's Food row and breakdown sum, not
+    `food_income`, which is this turn's take); net is income minus need, rot, miscount and food
+    left behind (`DetailFormat.band_net_food`); the runway is `turns_of_food`, worded as the
+    client's `food_turns_text`. That runway walks the per-source arrival schedules and the band's
+    standing `pooling_steady_net`, neither of which is in the net, so the report prints the
+    pooling term on its own line: a band fed by its supply network reads a runway its own net
+    does not explain (the client's Food row shows the same gap).
+  - **Player words.** Rung and build names come from the frame's own `ladder_rungs` roster
+    (label, with the verb: "Tended patch (Cultivate)"). The work-row words ("Foraging",
+    "Hunting", the deposit's material for an extract row) are a small table in `help_digest.rs`,
+    because the client holds them only in GDScript (`hud_hex_card_vocab.gd` `JOB_VERBS`). People
+    and animals print as whole numbers.
+  - **"Needs you:" per band restates CLIENT logic for this experiment tool.** It lists what the
+    turn orb would list for the band (`AttentionController.build_band_attention`, wording from
+    `hud_attention_vocab.gd`). Rows the sim publishes print its sentence verbatim: the chief's
+    offer (`chief_proposals[].text`, riding the idle-workers row, or the falling-food /
+    low-yield / spoiling row when no hand is idle) and the land warning (the orb's two lines
+    composed from the sim's `feedable` / `mouths`). Rows the client derives are mirrored rule for
+    rule: starving (`BandFoodStatus.is_critical` runway under 5 turns, or a meal missed), losing
+    population (smaller than the previous tick; reason as `_decline_reason`, less its battle and
+    lethal-temperature branches, which read client-only state, with the plain "terrain" /
+    "climate" labels) and idle workers (the published `idle_workers`, not the client's
+    pending- and muster-netted `people_idle`). The thresholds are named consts citing the
+    GDScript const they copy (`band_status_config.json` defaults); the GDScript is the authority,
+    so a change there must be copied here. **Not mirrored** (client-only state or cross-band):
+    starving pen, under-kept rung and herd, herd thinning, awaiting orders, tribe proposals, city
+    join, and the event-fed rows (crew hand-off, gathering, leader emerged, knowledge, dealings,
+    forks).
+  - **Herds "near"** are those within the band's `work_range`; predators within the larger of
+    `work_range` and `watched_radius`. Wild / tamed / penned is the herd's `animal:pastoral` /
+    `animal:pen` rung quote.
+  - **A single-faction scenario cannot be benched** (the bench holds seat 0 and refuses to play
+    it, and a held seat records only its first frames). To record one, start the server with
+    `SIM_RECORD_DIR`, `cargo xtask command --port <base+1> load_scenario <file>`, then run
+    `sim_ai --faction 0 --brain utility --profile <p> --turns N` against its ports.
 - **The runner** is `scripts/llm_orchestrator_probe.py`. It needs only the Python standard
   library and an Ollama on `localhost:11434`. It is called as `--dir <llm-digest out>…
   --models a,b`, where `--dir` repeats and each directory is a situation. For every model ×

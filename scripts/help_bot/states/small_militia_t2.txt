@@ -1,0 +1,17 @@
+FACTION: turn 2
+Your people hold 1 band.
+Pull to settle: 10.8 of 100.
+Mobility: 0.0 of 100.
+
+BAND: Rushford at 13,11, Nomadic band.
+  People: 2 children, 5 working age, 1 elders; 8 in all.
+  Idle workers: 0.
+  Militia: 2.
+  Food: 62.2 in store; income 3.3/turn, need 1.1/turn; net +2.2/turn; runway ∞ (not running down).
+  Work: Foraging at 12,12: crew 5 of 8, brings in 3.3/turn.
+  Herd near: Wild Sheep (85 animals, wild), 2 tiles away.
+  Predators near: Grey Wolf Pack (6 animals), 0 tiles away.
+  Predator packs in sight: 1; one has set off for this camp.
+  Leader: none yet; leadership practice 0.0 of 10.0.
+  Morale: 100%, rising.
+  Climate effect on morale: -1%.
