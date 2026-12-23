@@ -921,11 +921,20 @@ pub fn build_headless_app() -> App {
     let (creatures_config, creatures_metadata) = creatures_config::load_creatures_config_from_env();
     let creatures_handle = creatures_config::CreaturesConfigHandle::new(creatures_config);
     let (equipment_config, equipment_metadata) = equipment_config::load_equipment_config_from_env();
-    // **The item table's `bounds_material` is reconciled against the materials table**, the same
+    // **The item table's `bounds_craft` is reconciled against the materials table**, the same
     // `UnknownItem` debt the two food webs' yield edges pay: a tool bounding `hyde` would parse,
     // validate, and then be the bench tool for nothing.
     if let Err(err) = equipment_config.validate_against_materials(&materials_config) {
         panic!("equipment config does not reconcile with the materials table: {err}");
+    }
+    // **Every carrier row names an item the equipment roster declares**: a sled row whose item was
+    // renamed would silently lift nobody.
+    if let Err(err) = expedition_handle
+        .get()
+        .carry
+        .validate_against_equipment(&equipment_config)
+    {
+        panic!("carry carriers do not reconcile with the equipment config: {err}");
     }
     // **Every branch and rung a tool is bound to exists in the ladder**, and a `deposit_take` tool
     // is bound to a `deposit` branch: a tool bound to a rung nobody defines would take nothing off

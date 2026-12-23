@@ -640,7 +640,6 @@ fn run_herd_with_crew(
     hunters: u32,
 ) -> HerdOutcome {
     let fauna = probe_fauna();
-    let labor = LaborConfig::builtin();
     let mut herd = probe_herd(&fauna, species_key, start_fraction);
     let cap = herd_capacity(&herd, &fauna);
     let hunt_yield = fauna.hunt_yield_for(&herd.species);
@@ -665,7 +664,9 @@ fn run_herd_with_crew(
             &mut herd,
             hunters as f32,
             floor,
-            labor.hunt.per_worker_biomass_capacity,
+            crate::carry::per_worker_carry(
+                &crate::expedition_config::ExpeditionConfig::builtin().carry,
+            ),
             // The probe measures what the FLOOR does to a herd, so it hunts with the shipped kit —
             // the tier an ordinary band is on. A dry-speared party is a different probe.
             &crate::fauna::HuntingParty::builtin_equipped(),
@@ -720,7 +721,6 @@ struct HerdBuildOutcome {
 /// ownership — **no health check**, so this measures whether a stance can stop a pen being built.
 fn run_corral(species_key: &str, floor: f32, start_fraction: f32) -> HerdBuildOutcome {
     let fauna = probe_fauna();
-    let labor = LaborConfig::builtin();
     let ladder = LadderConfig::builtin();
     let pen = ladder.rung(shipped::animal_pen());
     let improvement = Some(shipped::corral());
@@ -739,7 +739,9 @@ fn run_corral(species_key: &str, floor: f32, start_fraction: f32) -> HerdBuildOu
             &mut herd,
             FULLY_STAFFED_HUNTERS as f32,
             floor,
-            labor.hunt.per_worker_biomass_capacity,
+            crate::carry::per_worker_carry(
+                &crate::expedition_config::ExpeditionConfig::builtin().carry,
+            ),
             &crate::fauna::HuntingParty::builtin_equipped(),
             &fauna,
             NO_CARRY_LIMIT,
@@ -783,7 +785,6 @@ fn run_corral(species_key: &str, floor: f32, start_fraction: f32) -> HerdBuildOu
 /// species' husbandry ceiling allowing domestication, against the species' own taming COST.
 fn run_tame(species_key: &str, floor: f32, start_fraction: f32) -> HerdBuildOutcome {
     let fauna = probe_fauna();
-    let labor = LaborConfig::builtin();
     let ladder = LadderConfig::builtin();
     let pastoral = ladder.rung(shipped::animal_pastoral());
     let improvement = Some(shipped::tame());
@@ -805,7 +806,9 @@ fn run_tame(species_key: &str, floor: f32, start_fraction: f32) -> HerdBuildOutc
             &mut herd,
             FULLY_STAFFED_HUNTERS as f32,
             floor,
-            labor.hunt.per_worker_biomass_capacity,
+            crate::carry::per_worker_carry(
+                &crate::expedition_config::ExpeditionConfig::builtin().carry,
+            ),
             &crate::fauna::HuntingParty::builtin_equipped(),
             &fauna,
             NO_CARRY_LIMIT,

@@ -2915,10 +2915,22 @@ static func build_blocked_lines(src: Dictionary, prefix: String, kind: String,
         predator_display_name(src, prefix, world_herds))])
     return lines
 
-## **THE BAND'S SHELF AS `{material_id: amount}`** — public twin of the private lookup, for a reader
-## that weighs a pile against what is held. One term per good; never a total.
-static func band_material_stock(band: Dictionary) -> Dictionary:
-    return _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+## Which want a shelf is weighed against: a pen BUILD pile or a standing UPKEEP bill.
+enum StockAxis { BUILD, UPKEEP, RAW }
+
+## **THE BAND'S SHELF AS `{material_id: amount}`, IN THE UNIT THE WANT IS QUOTED IN** — for a reader
+## that weighs a pile or a bill against what is held. A good the sim counts in standard panels (hurdles)
+## reads its `material_store_panels_<axis>` row; every other good falls back to raw `material_store`.
+## **A caller showing the player's plain stock ("you hold 10 hurdles") must read `material_store`
+## itself, not this.** One term per good; never a total.
+static func band_material_stock(band: Dictionary, axis: StockAxis = StockAxis.BUILD) -> Dictionary:
+    var stock := _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+    if axis == StockAxis.RAW:
+        return stock
+    var panels_key := HudWorkVocab.BAND_STORE_PANELS_BUILD_KEY if axis == StockAxis.BUILD \
+        else HudWorkVocab.BAND_STORE_PANELS_UPKEEP_KEY
+    stock.merge(_material_amounts(band.get(panels_key, [])), true)
+    return stock
 
 ## The keys `build_material_shortfall` answers with.
 const MATERIAL_SHORT_ID_KEY := "material_id"
@@ -3871,8 +3883,8 @@ static func sum_realized_yield(band: Dictionary, kind: String) -> float:
 # =====================================================================================
 
 ## **THE SIM'S OWN MASS EXPRESSION, HELD VERBATIM** — food counts as itself, every unit of hay costs
-## `carry_fodder_weight` of pack space, and every unit of every material costs
-## `carry_material_weight`. Both levers are per-cohort echoes of the sim's config, so
+## `carry_fodder_weight` of pack space, and every unit of a material costs that material's own
+## catalogue `carry_weight` (`MaterialCarry`). The hay lever is a per-cohort echo of the sim's config, so
 ## a tuning change moves both surfaces and the server's refusal together.
 ##
 ## **THREE TERMS, ONE PER ACCOUNT** (issue #590). The accounts do not convert — a shipment's hay and
@@ -3884,30 +3896,31 @@ static func sum_realized_yield(band: Dictionary, kind: String) -> float:
 ## a full pack as one-sixth full. Dropping the HAY term is the same defect with the opposite sign — it
 ## under-prices the manifest, so this client's own meter says a load fits that the server refuses.
 static func shipment_mass(food: float, fodder: float, fodder_carry_weight: float,
-        material_total: float, material_carry_weight: float) -> float:
-    return food + fodder * fodder_carry_weight + material_total * material_carry_weight
+        material_load: float) -> float:
+    return food + fodder * fodder_carry_weight + material_load
 
-## Σ of an IN-FLIGHT party's per-material cargo amounts (`expedition_cargo_materials`, the wire's
-## per-material total across the batches it holds). **A pack-space input, never a readout** — the
-## materials are rendered one term per material and are never summed on screen, a total of hide and
-## bone being the retired trade axis under a new name.
-static func shipment_cargo_material_total(unit_data: Dictionary) -> float:
+## The PACK SPACE of an IN-FLIGHT party's per-material cargo (`expedition_cargo_materials`, the wire's
+## per-material total across the batches it holds): Σ amount × that material's catalogue weight.
+## **A pack-space input, never a readout** — the materials are rendered one term per material and are
+## never summed on screen, a total of hide and bone being the retired trade axis under a new name.
+static func shipment_cargo_material_load(unit_data: Dictionary) -> float:
     var total := 0.0
     for row_variant in unit_data.get("expedition_cargo_materials", []):
         if row_variant is Dictionary:
-            total += float((row_variant as Dictionary).get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0))
+            var row: Dictionary = row_variant
+            total += float(row.get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0)) \
+                * MaterialCarry.weight_of(String(row.get(HudCraftingVocab.BATCH_MATERIAL_ID_KEY, "")))
     return total
 
 ## The mass an in-flight party's cargo store weighs — `shipment_mass` over the THREE wire accounts and
-## the cohort's own two carry-weight levers, so the `Carrying:` row's numerator is the number the
+## the cohort's hay lever and the catalogue's material weights, so the `Carrying:` row's numerator is the number the
 ## compose sheet's meter showed for the same manifest.
 static func shipment_cargo_mass(unit_data: Dictionary) -> float:
     return shipment_mass(
         float(unit_data.get("expedition_cargo_food", 0.0)),
         shipment_cargo_fodder(unit_data),
         float(unit_data.get("carry_fodder_weight", 0.0)),
-        shipment_cargo_material_total(unit_data),
-        float(unit_data.get("carry_material_weight", 0.0)))
+        shipment_cargo_material_load(unit_data))
 
 ## The HAY an in-flight party is carrying (`expedition_cargo_fodder`, issue #590) — the third cargo
 ## account, in FODDER units against the destination's fodder larder. **Never added to
@@ -4070,6 +4083,19 @@ const BAND_MATERIAL_UPKEEP_NEED_KEY := "material_upkeep_need"
 const BAND_MATERIAL_UPKEEP_INCOME_KEY := "material_upkeep_income"
 const BAND_MATERIAL_STORE_KEY := "material_store"
 
+## The raw (`material_store`) count beside the bill row's panel-unit `store`.
+const MATERIAL_BILL_RAW_KEY := "raw"
+
+## **A HELD FIGURE, WITH ITS PANEL WORTH WHEN THAT READS DIFFERENTLY** - `10 hurdles (worth 15)`, else the
+## plain `10 hurdles`. Compared as the DISPLAYED strings so a difference below the decimals never draws
+## `10 hurdles (worth 10)`.
+static func material_held_text(material_id: String, raw: float, worth: float, decimals: int) -> String:
+    var raw_text := format_trimmed(raw, decimals)
+    var worth_text := format_trimmed(worth, decimals)
+    if raw_text == worth_text:
+        return "%s %s" % [raw_text, material_id]
+    return HudWorkVocab.MATERIAL_HELD_WORTH_FORMAT % [raw_text, material_id, worth_text]
+
 ## The keys one bill ROW carries, beside `SourceForecast.MATERIAL_PAYOFF_ID_KEY`. Named because the
 ## row is produced here and read by three surfaces (the band row, its popover, the faction rollup).
 const MATERIAL_BILL_NEED_KEY := "need"
@@ -4091,7 +4117,8 @@ const MATERIAL_BILL_RUNWAY_KEY := "turns"
 ## eaten — the same `∞` the two larders spell, so a player learns the mark once.
 static func band_material_bill(band: Dictionary) -> Array[Dictionary]:
     var income := _material_amounts(band.get(BAND_MATERIAL_UPKEEP_INCOME_KEY, []))
-    var store := _material_amounts(band.get(BAND_MATERIAL_STORE_KEY, []))
+    var store := band_material_stock(band, StockAxis.UPKEEP)
+    var raw_store := band_material_stock(band, StockAxis.RAW)
     var rows: Array[Dictionary] = []
     for row in SourceForecast.material_payoff_rows(band.get(BAND_MATERIAL_UPKEEP_NEED_KEY, [])):
         var id := String(row.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))
@@ -4105,6 +4132,7 @@ static func band_material_bill(band: Dictionary) -> Array[Dictionary]:
             MATERIAL_BILL_NEED_KEY: need,
             MATERIAL_BILL_INCOME_KEY: arriving,
             MATERIAL_BILL_STORE_KEY: held,
+            MATERIAL_BILL_RAW_KEY: float(raw_store.get(id, 0.0)),
             MATERIAL_BILL_RUNWAY_KEY: material_runway(held, need, arriving),
         })
     return rows
@@ -4384,9 +4412,12 @@ static func material_bill_row(value: float, label: String) -> String:
 ## is what routes it to the neutral ink: a stock is neither good news nor bad, and the runway on the
 ## summary row above already said which. Deliberately not `_breakdown_row`, whose whole job is to pick
 ## a ▲/▼ — a stock has no direction to pick one from.
-static func material_bill_stock_row(value: float) -> String:
-    return "%s%s  %s" % [MORALE_BREAKDOWN_INDENT,
-        format_trimmed(value, MATERIAL_BILL_DECIMALS), MATERIAL_LABEL_STORE]
+static func material_bill_stock_row(value: float, raw: float = NAN) -> String:
+    var shown := format_trimmed(raw if not is_nan(raw) else value, MATERIAL_BILL_DECIMALS)
+    var worth := format_trimmed(value, MATERIAL_BILL_DECIMALS)
+    if shown != worth:
+        shown = HudWorkVocab.MATERIAL_STORE_WORTH_FORMAT % [shown, worth]
+    return "%s%s  %s" % [MORALE_BREAKDOWN_INDENT, shown, MATERIAL_LABEL_STORE]
 
 ## The three labels, in the order a player asks them: what the band's holdings want, what its sources
 ## and its bench bring in, and what is left on the shelf between the two.

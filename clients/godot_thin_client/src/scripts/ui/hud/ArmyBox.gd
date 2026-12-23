@@ -122,7 +122,7 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 		gather.add_theme_color_override("font_color", HudStyle.WARN)
 		column.add_child(gather)
 
-	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit) else null
+	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit, current_turn) else null
 	if troops != null:
 		column.add_child(troops)
 	# The cross and the `Broken` line already say it broke, so the readout drops its own `Routed` word here.
@@ -198,7 +198,7 @@ static func _place_mark(model: Dictionary) -> Control:
 
 static func tooltip(unit: Dictionary, current_turn: int) -> String:
 	var line := _tooltip_head(unit)
-	if HudArmyVocab.shows_troops(unit):
+	if HudArmyVocab.shows_troops(unit, current_turn):
 		var troops := HudCampStoryVocab.troop_status(unit, current_turn)
 		if troops != "":
 			line += "\n" + troops

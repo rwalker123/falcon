@@ -191,7 +191,7 @@ pub struct SpeciesDef {
     ///   (fowl 1 / rabbit 2) is a near-continuous trickle; a mammoth is one kill every ~7 turns and
     ///   then you eat for a week. When the herd cannot yet spare a whole animal the hunt **pauses**
     ///   and the herd regrows — the discretised form of constant escapement.
-    /// - **Party size = how much of the kill you keep** — `hunt.per_worker_biomass_capacity` (40)
+    /// - **Party size = how much of the kill you keep** — the sled carrier row's lift (40, `expedition_config.json`)
     ///   against this: one hunter keeps 80% of a boar, 33% of a steppe runner, 5% of a mammoth.
     ///   ~20 hunters are needed to bring a whole mammoth home.
     ///

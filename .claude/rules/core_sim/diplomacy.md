@@ -151,7 +151,7 @@ waiting on your people", the same message as no dealing at all.
 addressed to the answering people; its party must still be standing in the camp (else it is
 withdrawn); the receiving band must still be there; every line must be a positive finite amount of a
 known commodity or material; the return's load (`CarryLoad`, the one carry formula, at the sending
-people's pack — travois included) must fit the party's `carry_capacity`; and the receiving band must
+people's pack, the porter's 12) must fit the party's `carry_capacity`; and the receiving band must
 hold every line (food, hay, and each material's total). Duplicate lines sum per good. A refusal of the
 answer leaves both bands, the party and the book exactly as they stood.
 
@@ -392,7 +392,7 @@ a tenth. An empty gift is worth `0`. The number becomes goodwill and nothing els
 accepted or refused on it, and it is never published as a price. **The formula lives in
 `sim_runtime`, the crate the sim and every player process both depend on**, so the goodwill credit and an
 AI people's judgement of an offer are one piece of arithmetic that cannot drift; the AI restates only
-the loads (the `carryFodderWeight` / `carryMaterialWeight` echoes on its own band rows) and reads the
+the loads (the `carryFodderWeight` echo and the per-material `carryWeight` on its own band rows) and reads the
 holdings off its own frame.
 
 ### The sources

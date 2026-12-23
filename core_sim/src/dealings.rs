@@ -50,7 +50,7 @@ use crate::{
         TransferCrossing, TransferDirection,
     },
     connections::ConnectionLedger,
-    materials_config::MaterialsConfigHandle,
+    materials_config::{MaterialsConfig, MaterialsConfigHandle},
     orders::FactionId,
     resources::{
         CommandEventEntry, CommandEventKind, CommandEventLog, FactionHospitality, SimulationConfig,
@@ -201,15 +201,17 @@ impl GoodsLines {
     }
 
     /// The load these lines weigh in the one carry currency (`carry.rs`), items none.
-    pub fn mass(&self, pack: &CarryConfig) -> f32 {
+    pub fn mass(&self, pack: &CarryConfig, materials: &MaterialsConfig) -> f32 {
         CarryLoad {
             food: self.food,
             fodder: self.fodder,
             items: 0,
-            materials: self
-                .materials
-                .iter()
-                .fold(scalar_zero(), |total, (_, amount)| total + *amount),
+            material_load: crate::carry::material_load(
+                self.materials
+                    .iter()
+                    .map(|(id, amount)| (id.as_str(), *amount)),
+                materials,
+            ),
         }
         .load(pack)
         .to_f32()
@@ -1168,6 +1170,14 @@ pub fn check_destination(
     })
 }
 
+/// The materials table a load is priced with — the live handle, or the builtin in a hand-rolled
+/// test `World` that never installed one.
+fn materials_of(world: &World) -> std::sync::Arc<MaterialsConfig> {
+    world
+        .get_resource::<MaterialsConfigHandle>()
+        .map_or_else(MaterialsConfig::builtin, |handle| handle.get())
+}
+
 /// **The goods fit the party's pack, and the home band holds them.** Both are checked before
 /// anything is drawn, so a refused order leaves the band exactly as it stood.
 pub fn check_cargo(
@@ -1180,7 +1190,7 @@ pub fn check_cargo(
 ) -> Result<(), String> {
     let pack = pack_of(world, faction);
     let cap = carry_capacity(party_workers, &pack).to_f32();
-    let mass = goods.mass(&pack);
+    let mass = goods.mass(&pack, &materials_of(world));
     if mass > cap {
         return Err(format!(
             "{verb}: {party_workers} workers can carry {cap:.2}; this shipment weighs {mass:.2}."
@@ -1289,6 +1299,7 @@ pub struct Settled {
 /// `ShipmentIn`); the return is drawn food by class, hay, and each material batch at its own rating,
 /// booked `ExchangeOut` on the receiver. The caller has already checked the receiver holds every
 /// line. `host` is not left with a stale size.
+#[allow(clippy::too_many_arguments)] // the one exchange routine: every good it moves is a parameter
 pub fn settle_exchange(
     host: &mut PopulationCohort,
     mut allocation: Option<&mut LaborAllocation>,
@@ -1297,11 +1308,12 @@ pub fn settle_exchange(
     sender: TransferCounterparty,
     party_band: Option<BandId>,
     carry: &CarryConfig,
+    materials: &MaterialsConfig,
 ) -> Settled {
     let delivered = manifest(cargo);
     // The cargo's worth is judged against what the receiving band held BEFORE the transfer
     // (`goodwill::cargo_worth`).
-    let cargo_worth = crate::goodwill::cargo_worth(cargo, &host.stores, carry);
+    let cargo_worth = crate::goodwill::cargo_worth(cargo, &host.stores, carry, materials);
     crate::systems::land_cargo_at_band(
         cargo,
         host,
@@ -1668,7 +1680,7 @@ fn check_return_fits_party(
         .ok_or_else(|| format!("{VERB}: the party that made offer {} has gone.", id.0))?;
     let pack = pack_of(world, party_faction);
     let cap = carry_capacity(party_workers, &pack).to_f32();
-    let mass = goods.mass(&pack);
+    let mass = goods.mass(&pack, &materials_of(world));
     if mass > cap {
         return Err(format!(
             "{VERB}: the party can carry {cap:.2} home; that return weighs {mass:.2}."
@@ -1808,6 +1820,7 @@ fn settle_accepted_offer(world: &mut World, s: Settlement<'_>) -> AnswerReport {
         .get()
         .carry
         .clone();
+    let materials = materials_of(world);
     // The return's worth is judged against what the SENDER's home band held before the exchange.
     let home_held = world
         .get::<Expedition>(party)
@@ -1827,9 +1840,11 @@ fn settle_accepted_offer(world: &mut World, s: Settlement<'_>) -> AnswerReport {
             sender,
             party_band,
             &carry,
+            &materials,
         )
     };
-    let return_worth = crate::goodwill::cargo_worth(&settled.return_store, &home_held, &carry);
+    let return_worth =
+        crate::goodwill::cargo_worth(&settled.return_store, &home_held, &carry, &materials);
     let per_load = per_load(world);
     if let Some(mut goodwill) = world.get_resource_mut::<crate::goodwill::Goodwill>() {
         credit_settlement_goodwill(
@@ -2093,7 +2108,7 @@ fn answer_agreement(
             // The legs fit the shipper's party, and the answering side holds its own leg.
             let pack = pack_of(world, agreement.shipper_faction);
             let cap = carry_capacity(agreement.party_workers, &pack).to_f32();
-            let mass = give.mass(&pack);
+            let mass = give.mass(&pack, &materials_of(world));
             if mass > cap {
                 return Err(format!(
                     "{VERB}: {} workers can carry {cap:.2}; that give weighs {mass:.2}.",

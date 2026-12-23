@@ -495,7 +495,8 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 (Some(_), _) => continue,
                 (None, _) => None,
             };
-            let Some(raises) = keep_raises(cohort, allocation, &labor, &build.materials) else {
+            let Some(raises) = keep_raises(cohort, allocation, &labor, &ladder, &build.materials)
+            else {
                 continue;
             };
             found.push(Candidate {
@@ -579,7 +580,9 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 {
                     continue;
                 }
-                let Some(raises) = keep_raises(cohort, allocation, &labor, &build.materials) else {
+                let Some(raises) =
+                    keep_raises(cohort, allocation, &labor, &ladder, &build.materials)
+                else {
                     continue;
                 };
                 let food_saved = source_food_gain(
@@ -713,7 +716,9 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 ) else {
                     continue;
                 };
-                let Some(raises) = keep_raises(cohort, allocation, &labor, &build.materials) else {
+                let Some(raises) =
+                    keep_raises(cohort, allocation, &labor, &ladder, &build.materials)
+                else {
                     continue;
                 };
                 let base = proposal_phrase(tended);
@@ -764,11 +769,12 @@ fn keep_raises(
     cohort: &PopulationCohort,
     allocation: &LaborAllocation,
     labor: &crate::labor_config::LaborConfig,
+    ladder: &LadderConfig,
     materials: &BTreeMap<String, f32>,
 ) -> Option<Vec<KeepRaiseState>> {
     let mut raises = Vec::new();
     for (material, need) in materials {
-        let on_hand = cohort.stores.material_total(material).to_f32();
+        let on_hand = ladder.on_hand_for_want(&cohort.stores, material, true);
         if on_hand >= *need {
             continue;
         }

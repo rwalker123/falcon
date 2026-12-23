@@ -287,7 +287,25 @@ pub fn party_held_items(world: &World, band: Entity) -> BTreeMap<String, u32> {
 /// **A larder's carry mass** — `food + fodder_carry_weight × fodder`, the food tier of
 /// [`CarryLoad`].
 pub fn larder_mass(larder: &LocalStore, carry_cfg: &CarryConfig) -> Scalar {
-    crate::carry::held_load(larder, None).food_mass(carry_cfg)
+    crate::carry::CarryLoad {
+        food: larder.get(crate::FOOD),
+        fodder: larder.get(crate::FODDER),
+        items: 0,
+        material_load: scalar_zero(),
+    }
+    .food_mass(carry_cfg)
+}
+
+/// **What the world lets a band START with, in goods load** — `opening_goods_per_worker × workers`,
+/// for a band whose whole carry is `carry` (`workers × the porter's lift`). Game start is not a
+/// carry: this is "what we say you can start with" and it is deliberately smaller than what the
+/// same workers could haul once they are moving.
+pub fn opening_goods_allowance(carry: Scalar, carry_cfg: &CarryConfig) -> Scalar {
+    let lift = crate::carry::per_worker_carry(carry_cfg);
+    if lift <= 0.0 {
+        return scalar_zero();
+    }
+    carry.max(scalar_zero()) * Scalar::from_f32(carry_cfg.opening_goods_per_worker / lift)
 }
 
 impl LoadoutWindow {
@@ -318,15 +336,31 @@ impl LoadoutWindow {
             .unwrap_or_else(|| crate::carry::carry_capacity_of(people.working, carry_cfg))
     }
 
-    /// **The goods load an order may weigh** — what `OverCarry` refuses above. The whole carry when
-    /// the food yields to goods; the carry less the fixed larder mass (saturating at zero) when the
-    /// larder is fixed — the band's and its detached parties' together ([`WindowPeople`]).
+    /// **The goods load an order may weigh** — what `OverCarry` refuses above.
+    ///
+    /// A **take** (a parent's, a later split): the whole carry when the food yields to goods, the
+    /// carry less the fixed larder mass when it is fixed. Game start is not a carry, so a **grant**
+    /// with a fixed larder mints against the *opening allowance* instead (a turn-one splinter,
+    /// whose food yields to goods, keeps the whole carry) — `opening_goods_per_worker × workers`, capped
+    /// by that same carry room (`carry − fixed larder`), whichever is smaller. The grant's workers
+    /// are `carry ÷ the porter's lift` (its carry is struck as `workers × lift`, live for the opening
+    /// band and a granting parent, struck at `asked` for a splinter), so the allowance is linear in
+    /// workers and the two halves of a turn-one split add up to the parent's before it.
     pub fn goods_allowance(&self, people: &WindowPeople, carry_cfg: &CarryConfig) -> Scalar {
         let carry = self.carry(people, carry_cfg);
-        if self.food_is_fixed() {
+        let room = if self.food_is_fixed() {
             (carry - people.larder_mass).max(scalar_zero())
         } else {
             carry
+        };
+        match self.supply {
+            // Only a FIXED-larder grant (the opening band, a granting parent) is capped by the
+            // allowance. A turn-one splinter's food yields to goods, so its goods may use the
+            // whole carry; its DEFAULT outfit is what is fitted to the allowance.
+            LoadoutSupply::Grant { .. } if self.food_is_fixed() => {
+                room.min(opening_goods_allowance(carry, carry_cfg))
+            }
+            LoadoutSupply::Grant { .. } | LoadoutSupply::Parent { .. } => room,
         }
     }
 
@@ -600,8 +634,9 @@ pub fn close_opening_window(
 /// [`crate::carry::band_carry_capacity`] — the band's actual working-age value, the same count the
 /// long move and the published `carryCapacity` read, so the card and the band panel agree. The
 /// spawned larder is **fixed** (there is nowhere to leave it), so it counts against that carry and
-/// the goods may mint what it leaves ([`LoadoutWindow::goods_allowance`]): about
-/// `17.8 × 7.0 − 78 ≈ 47` on the shipped profile.
+/// the goods may mint what it leaves, capped at the opening allowance
+/// ([`LoadoutWindow::goods_allowance`], [`opening_goods_allowance`]): about
+/// `2.6 × 17.8 ≈ 46` on the shipped profile — game start is not a carry.
 ///
 /// A faction with no starting band opens nothing: there is nobody to outfit.
 pub fn stamp_starting_loadout(
@@ -789,12 +824,14 @@ pub(crate) fn outfit_band_with_defaults(world: &mut World, faction: FactionId, b
     let opening = &archetype.opening_loadout;
     let equipment = world.resource::<EquipmentConfigHandle>().get();
     let goods_allowance = window.goods_allowance(&people, &carry);
+    let materials_cfg = world.resource::<MaterialsConfigHandle>().get();
     let fitted = fit_to_carry(
         &opening.kit_defaults,
         &opening.material_defaults,
         goods_allowance,
         &equipment,
         &carry,
+        &materials_cfg,
     );
     // **The pre-fill's only sanity check** — the first moment a config fault of that shape can be
     // observed, because the room does not exist until the band and its larder do.
@@ -807,6 +844,7 @@ pub(crate) fn outfit_band_with_defaults(world: &mut World, faction: FactionId, b
             declared = allocation_load(
                 &equipment,
                 &carry,
+                &materials_cfg,
                 &opening.kit_defaults,
                 &opening.material_defaults,
             )
@@ -872,11 +910,18 @@ pub(crate) fn material_rows_from(rows: Vec<(String, u32)>) -> Vec<MaterialAlloca
 /// formula ([`CarryLoad`]). An order carries no food.
 pub fn order_load(
     carry_cfg: &CarryConfig,
+    materials: &crate::materials_config::MaterialsConfig,
     expanded_items: &BTreeMap<String, u32>,
-    material_units: u32,
+    material_units: &BTreeMap<String, u32>,
 ) -> Scalar {
     let items: u32 = expanded_items.values().copied().sum();
-    CarryLoad::goods(items, Scalar::from_u32(material_units)).load(carry_cfg)
+    let material_load = crate::carry::material_load(
+        material_units
+            .iter()
+            .map(|(id, units)| (id.as_str(), Scalar::from_u32(*units))),
+        materials,
+    );
+    CarryLoad::goods(items, material_load).load(carry_cfg)
 }
 
 /// **What a `kit → count` / `material → units` allocation weighs** — [`order_load`] on its expanded
@@ -884,6 +929,7 @@ pub fn order_load(
 pub fn allocation_load(
     equipment: &crate::equipment_config::EquipmentConfig,
     carry_cfg: &CarryConfig,
+    materials_cfg: &crate::materials_config::MaterialsConfig,
     kits: &BTreeMap<String, u32>,
     materials: &BTreeMap<String, u32>,
 ) -> Scalar {
@@ -896,8 +942,9 @@ pub fn allocation_load(
         .collect();
     order_load(
         carry_cfg,
+        materials_cfg,
         &expand_kits(equipment, &rows),
-        materials.values().copied().sum(),
+        materials,
     )
 }
 
@@ -949,23 +996,30 @@ pub fn fit_to_carry(
     budget: Scalar,
     equipment: &crate::equipment_config::EquipmentConfig,
     carry_cfg: &CarryConfig,
+    materials_cfg: &crate::materials_config::MaterialsConfig,
 ) -> FittedLoadout {
     let kept_kits = non_zero_rows(kits);
     let kept_materials = non_zero_rows(materials);
     let no_rows = BTreeMap::new();
-    let kit_load = allocation_load(equipment, carry_cfg, &kept_kits, &no_rows);
-    let material_load = allocation_load(equipment, carry_cfg, &no_rows, &kept_materials);
+    let kit_load = allocation_load(equipment, carry_cfg, materials_cfg, &kept_kits, &no_rows);
+    let material_load = allocation_load(
+        equipment,
+        carry_cfg,
+        materials_cfg,
+        &no_rows,
+        &kept_materials,
+    );
     let (kits, materials, clamped) = match goods_cut(kit_load, material_load, budget) {
         GoodsCut::KeepAll => (kept_kits, kept_materials, false),
         GoodsCut::CutMaterials { room } => {
             let materials = scale_rows_to_fit(&kept_materials, room, |rows| {
-                allocation_load(equipment, carry_cfg, &no_rows, rows)
+                allocation_load(equipment, carry_cfg, materials_cfg, &no_rows, rows)
             });
             (kept_kits, materials, true)
         }
         GoodsCut::CutItems { room } => {
             let kits = scale_rows_to_fit(&kept_kits, room, |rows| {
-                allocation_load(equipment, carry_cfg, rows, &no_rows)
+                allocation_load(equipment, carry_cfg, materials_cfg, rows, &no_rows)
             });
             (kits, BTreeMap::new(), true)
         }
@@ -1000,6 +1054,7 @@ pub fn fit_to_carry(
 /// A split answers a different question — what share of the kits walks out with these hands — so it
 /// sizes the kits first, carries the food the band will eat, and lets the materials take what is
 /// left.
+#[allow(clippy::too_many_arguments)] // the split rule reads each config it prices against
 pub fn split_default_outfit(
     source_kits: &BTreeMap<String, u32>,
     source_materials: &BTreeMap<String, u32>,
@@ -1008,22 +1063,54 @@ pub fn split_default_outfit(
     carry: Scalar,
     equipment: &crate::equipment_config::EquipmentConfig,
     carry_cfg: &CarryConfig,
+    materials_cfg: &crate::materials_config::MaterialsConfig,
 ) -> FittedLoadout {
+    split_default_outfit_within(
+        source_kits,
+        source_materials,
+        kit_target,
+        food,
+        carry,
+        carry,
+        equipment,
+        carry_cfg,
+        materials_cfg,
+    )
+}
+
+/// [`split_default_outfit`] with the goods held to `goods_cap` (`<= carry`): a GRANT splinter's
+/// goods are its opening allowance ([`opening_goods_allowance`]), while its food still fills the
+/// room of the whole `carry` the goods leave.
+#[allow(clippy::too_many_arguments)] // the split rule reads each config it prices against
+pub fn split_default_outfit_within(
+    source_kits: &BTreeMap<String, u32>,
+    source_materials: &BTreeMap<String, u32>,
+    kit_target: u32,
+    food: Scalar,
+    carry: Scalar,
+    goods_cap: Scalar,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    carry_cfg: &CarryConfig,
+    materials_cfg: &crate::materials_config::MaterialsConfig,
+) -> FittedLoadout {
+    let goods_cap = goods_cap.min(carry);
     let no_rows = BTreeMap::new();
     let source_kits = non_zero_rows(source_kits);
     let source_materials = non_zero_rows(source_materials);
     let mut kits = crate::carry::apportion_largest_remainder(&source_kits, kit_target);
-    let mut kit_load = allocation_load(equipment, carry_cfg, &kits, &no_rows);
-    if kit_load > carry {
-        kits = scale_rows_to_fit(&kits, carry, |rows| {
-            allocation_load(equipment, carry_cfg, rows, &no_rows)
+    let mut kit_load = allocation_load(equipment, carry_cfg, materials_cfg, &kits, &no_rows);
+    if kit_load > goods_cap {
+        kits = scale_rows_to_fit(&kits, goods_cap, |rows| {
+            allocation_load(equipment, carry_cfg, materials_cfg, rows, &no_rows)
         });
-        kit_load = allocation_load(equipment, carry_cfg, &kits, &no_rows);
+        kit_load = allocation_load(equipment, carry_cfg, materials_cfg, &kits, &no_rows);
     }
     let food_carried = food.min((carry - kit_load).max(scalar_zero()));
-    let room = (carry - kit_load - food_carried).max(scalar_zero());
+    let room = (goods_cap - kit_load)
+        .min(carry - kit_load - food_carried)
+        .max(scalar_zero());
     let materials = scale_rows_to_fit(&source_materials, room, |rows| {
-        allocation_load(equipment, carry_cfg, &no_rows, rows)
+        allocation_load(equipment, carry_cfg, materials_cfg, &no_rows, rows)
     });
     let clamped = kits != source_kits || materials != source_materials;
     FittedLoadout {
@@ -1180,7 +1267,16 @@ pub fn apply_starting_loadout(
     // parent-supply and onward-take checks, which name the line the player must change.
     let wanted_items = expand_kits(&equipment, kits);
     let carry_cfg = faction_carry(world, faction);
-    let load = order_load(&carry_cfg, &wanted_items, material_total);
+    let wanted_materials: BTreeMap<String, u32> = materials
+        .iter()
+        .map(|row| (row.material_id.clone(), row.units))
+        .collect();
+    let load = order_load(
+        &carry_cfg,
+        &materials_table,
+        &wanted_items,
+        &wanted_materials,
+    );
     let Some(capacity) = window_people(world, entity, &carry_cfg)
         .map(|people| window.goods_allowance(&people, &carry_cfg))
     else {
@@ -1200,7 +1296,13 @@ pub fn apply_starting_loadout(
             .iter()
             .map(|row| (row.material_id.clone(), row.units))
             .collect();
-        allocation_load(&equipment, &carry_cfg, &standing_kits, &standing_materials)
+        allocation_load(
+            &equipment,
+            &carry_cfg,
+            &materials_table,
+            &standing_kits,
+            &standing_materials,
+        )
     };
     let over_carry = (load > capacity && load > standing)
         .then_some(LoadoutRejection::OverCarry { load, capacity });
@@ -1791,6 +1893,15 @@ mod fit_tests {
     use super::*;
     use crate::equipment_config::EquipmentConfig;
 
+    /// The shipped roster with every material at one load a unit, so these cases count units as load.
+    fn unit_materials() -> crate::materials_config::MaterialsConfig {
+        let mut config = (*crate::materials_config::MaterialsConfig::builtin()).clone();
+        for def in config.materials.values_mut() {
+            def.weight = 1.0;
+        }
+        config
+    }
+
     fn rows(pairs: &[(&str, u32)]) -> BTreeMap<String, u32> {
         pairs.iter().map(|(id, n)| (id.to_string(), *n)).collect()
     }
@@ -1807,6 +1918,7 @@ mod fit_tests {
             Scalar::from_u32(102),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert!(!fitted.clamped);
         assert_eq!(fitted.kits, vec![("big_game".to_string(), 4)]);
@@ -1822,13 +1934,13 @@ mod fit_tests {
         let equipment = EquipmentConfig::builtin();
         let mut carry_cfg = ExpeditionConfig::builtin().carry.clone();
         carry_cfg.item_carry_weight = 1.0;
-        carry_cfg.material_carry_weight = 1.0;
         let fitted = fit_to_carry(
             &rows(&[("big_game", 10)]),
             &rows(&[("hide", 20)]),
             Scalar::from_u32(30),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert!(fitted.clamped);
         assert_eq!(fitted.kits, vec![("big_game".to_string(), 10)]);
@@ -1841,6 +1953,7 @@ mod fit_tests {
             Scalar::from_u32(25),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(fitted.kits, vec![("big_game".to_string(), 10)]);
         assert_eq!(
@@ -1857,7 +1970,6 @@ mod fit_tests {
         let equipment = EquipmentConfig::builtin();
         let mut carry_cfg = ExpeditionConfig::builtin().carry.clone();
         carry_cfg.item_carry_weight = 1.0;
-        carry_cfg.material_carry_weight = 1.0;
         for budget in [10, 11] {
             let fitted = fit_to_carry(
                 &rows(&[("big_game", 10)]),
@@ -1865,6 +1977,7 @@ mod fit_tests {
                 Scalar::from_u32(budget),
                 &equipment,
                 &carry_cfg,
+                &unit_materials(),
             );
             assert!(fitted.clamped);
             assert_eq!(fitted.kits, vec![("big_game".to_string(), 5)]);
@@ -1877,7 +1990,6 @@ mod fit_tests {
     fn unit_weights() -> (std::sync::Arc<EquipmentConfig>, CarryConfig) {
         let mut carry_cfg = ExpeditionConfig::builtin().carry.clone();
         carry_cfg.item_carry_weight = 1.0;
-        carry_cfg.material_carry_weight = 1.0;
         (EquipmentConfig::builtin(), carry_cfg)
     }
 
@@ -1898,6 +2010,7 @@ mod fit_tests {
             roomy,
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(
             six.kits,
@@ -1915,6 +2028,7 @@ mod fit_tests {
             roomy,
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(
             eleven.kits,
@@ -1934,6 +2048,7 @@ mod fit_tests {
             roomy,
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(
             even.kits,
@@ -1952,6 +2067,7 @@ mod fit_tests {
             roomy,
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(short.kits, vec![("gathering".to_string(), 3)]);
     }
@@ -1974,6 +2090,7 @@ mod fit_tests {
             Scalar::from_u32(20),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(roomy.kits, vec![("big_game".to_string(), 2)]);
         // 6 of room over a 20-unit mix: bone 0.6 → 0, fibre 3.6 → 3, hide 1.8 → 1.
@@ -1989,6 +2106,7 @@ mod fit_tests {
             Scalar::from_u32(12),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(tight.kits, vec![("big_game".to_string(), 2)]);
         assert!(tight.materials.is_empty(), "the food took the room");
@@ -2000,6 +2118,7 @@ mod fit_tests {
             Scalar::from_u32(2),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert_eq!(starved.kits, vec![("big_game".to_string(), 1)]);
         assert!(starved.materials.is_empty());
@@ -2016,10 +2135,10 @@ mod fit_tests {
             Scalar::zero(),
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         assert!(fitted.kits.is_empty() && fitted.materials.is_empty());
         carry_cfg.item_carry_weight = 0.3;
-        carry_cfg.material_carry_weight = 0.7;
         let budget = Scalar::from_f32(7.1);
         let fitted = fit_to_carry(
             &rows(&[("big_game", 9), ("trapping", 7), ("gathering", 3)]),
@@ -2027,9 +2146,12 @@ mod fit_tests {
             budget,
             &equipment,
             &carry_cfg,
+            &unit_materials(),
         );
         let kits: BTreeMap<String, u32> = fitted.kits.into_iter().collect();
         let materials: BTreeMap<String, u32> = fitted.materials.into_iter().collect();
-        assert!(allocation_load(&equipment, &carry_cfg, &kits, &materials) <= budget);
+        assert!(
+            allocation_load(&equipment, &carry_cfg, &unit_materials(), &kits, &materials) <= budget
+        );
     }
 }

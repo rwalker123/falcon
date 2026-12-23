@@ -662,7 +662,7 @@ func _shipment_summary_lines(unit_data: Dictionary, context: DetailFormat.Contex
     # of its provisions on the road exactly as a scout does, and the walk is where a haul's cost lives.
     context.food_turns = float(unit_data.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
     # **THE NUMERATOR IS THE PACK'S MASS, NOT ITS FOOD** — `expedition_carry_cap` is what the sim
-    # checks `food + fodder_carry_weight × fodder + material_carry_weight × Σ materials` against
+    # checks `food + fodder_carry_weight × fodder + Σ (material × its catalogue carry_weight)` against
     # (THREE terms since the hay account, issue #590), so putting the food alone over it renders a
     # full pack as a near-empty one; dropping the hay term under-prices every manifest with a bale
     # in it. `DetailFormat.shipment_cargo_mass` is the compose sheet's own meter expression, shared
@@ -761,10 +761,13 @@ func _band_material_upkeep_line(unit_data: Dictionary, ctx: DetailFormat.Context
         BandFoodStatus.UNLIMITED_TURNS))
     ctx.material_turns = turns
     return BAND_MATERIAL_UPKEEP_ROW_FORMAT % [
-        BAND_MATERIAL_TERM_FORMAT % [
-            DetailFormat.format_trimmed(float(worst.get(DetailFormat.MATERIAL_BILL_STORE_KEY, 0.0)),
-                HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS),
-            String(worst.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, ""))],
+        # RAW count only: the dock column is too narrow for `(worth N)` beside the runway (it wrapped to
+        # two lines), so the panel worth lives in the popover's shelf line.
+        DetailFormat.material_held_text(
+            String(worst.get(SourceForecast.MATERIAL_PAYOFF_ID_KEY, "")),
+            float(worst.get(DetailFormat.MATERIAL_BILL_RAW_KEY, 0.0)),
+            float(worst.get(DetailFormat.MATERIAL_BILL_RAW_KEY, 0.0)),
+            HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS),
         DetailFormat.food_turns_text(turns)]
 
 ## Selection-panel band food row: "Food  <provisions>  (<turns>)" — provisions from

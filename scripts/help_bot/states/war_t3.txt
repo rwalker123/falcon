@@ -1,0 +1,21 @@
+FACTION: turn 3
+Your people hold 1 band.
+Pull to settle: 37.1 of 100.
+Mobility: 0.0 of 100.
+Other peoples whose bands you can see: Duanek.
+Army sighted: Duanek Rookhollow war party (1 to 7 people) at 16,11, closing on Rushford (3 tiles away, 3 turns to reach it).
+Deaths last turn: 1 from age.
+
+BAND: Rushford at 13,11, Nomadic band.
+  People: 8 children, 14 working age, 2 elders; 24 in all.
+  Idle workers: 0.
+  Militia: 4.
+  Food: 109.7 in store; income 9.3/turn, need 3.4/turn; net +5.9/turn; runway ∞ (not running down).
+  Work: Foraging at 12,12: crew 4 of 21, brings in 2.7/turn.
+  Work: Foraging at 14,12: crew 4 of 21, brings in 2.7/turn.
+  Work: Foraging at 13,10: crew 4 of 21, brings in 2.7/turn.
+  Work: Hunting Wild Boar: crew 3 of 8, brings in 1.0/turn.
+  Herd near: Wild Sheep (86 animals, wild), 2 tiles away.
+  Leader: none yet; leadership practice 0.0 of 10.0.
+  Morale: 100%, rising.
+  Climate effect on morale: -1%.

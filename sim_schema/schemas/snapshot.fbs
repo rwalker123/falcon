@@ -639,8 +639,8 @@ table PopulationCohortState {
   // FULL state.
   //
   // *** WHAT FILLS IT DEPENDS ON THE MISSION, and that is the whole reason this is one field. ***
-  // A denial party fills `expedition_config.hunt.per_worker_carry` — the provisions ceiling of what
-  // it hauls home. A TRADE party fills the RESOLVED per-worker shipment carry
+  // A denial party fills its carry (`core_sim::carry_capacity` at the porter lift) — the provisions
+  // ceiling of what it hauls home. A TRADE party fills the RESOLVED per-worker shipment carry
   // (`carryPerWorker` below) times the party — a different pack, measured in what its
   // people can carry out rather than in food they can haul home. A client that reached for the hunt
   // lever to price a shipment would be one config edit away from quoting a cap the launch command
@@ -1011,35 +1011,16 @@ table PopulationCohortState {
   // would let a client render a zero cap and refuse every manifest the player could build — the same
   // failure expeditionForecastHorizonTurns is asserted positive against.
   carryPerWorker:float = 0;
-  // The other half of a load's MASS: `expedition_config.carry.material_carry_weight`, what one
-  // unit of a material costs in pack space relative to one unit of food. Echoed onto every cohort
-  // exactly like the field above, though this one IS a lever echo — a material's bulk is a property
-  // of the GOODS, not of the carrier, so nothing resolves it. Together they give the client the
-  // sim's own expression:
+  // RETIRED (deprecated below): a flat per-unit material weight. Every material now weighs what
+  // `materials.json` says, published per material as `MaterialDefState.carryWeight`, and a load's
+  // MASS is
   //
   //   mass = expeditionCargoFood
-  //          + carryFodderWeight × expeditionCargoFodder
-  //          + carryMaterialWeight × Sum(material amounts)
-  //   cap  = party_workers × carryPerWorker
+  //          + carryFodderWeight x expeditionCargoFodder
+  //          + Sum(material amount x MaterialDefState.carryWeight)
+  //   cap  = party_workers x carryPerWorker
   //
-  // (The hay term joined the expression when shipments learned to carry fodder; its lever is
-  // appended at the end of this table, and a client that omits it under-prices every manifest with
-  // a bale in it.)
-  //
-  // *** IT SHIPS BECAUSE THE SIM OTHERWISE REFUSES A MANIFEST ON A RULE THE CLIENT CANNOT
-  // EVALUATE. *** Without it the cargo picker is a guessing game: the player adds hide rows one at a
-  // time against a cap meter that cannot move, and finds out on submit. `send_trade_expedition`'s
-  // refusal is unchanged and stays the authority — it names both numbers — but a refusal tells the
-  // player what went wrong AFTER they got it wrong, and a live meter stops them getting it wrong.
-  //
-  // (That it is a v1 simplification — every material weighs the same per unit, until the materials
-  // arc gives mass a density axis — is not a reason to withhold it. Every lever this subsystem
-  // echoes is provisional; when this one gains a model the lever changes, the client's expression
-  // changes with it, and both move in the same PR.)
-  //
-  // FINITE AND >= 0, not positive: `0` is a legitimate setting here ("materials are weightless"),
-  // unlike the pack lever above, which is why the two carry different wire assertions.
-  carryMaterialWeight:float = 0;
+  carryMaterialWeight:float = 0 (deprecated);  // retired: every material weighs its own `MaterialDefState.carryWeight`
   // --- THE TRANSFER PAIR A CLIENT RENDERS (appended last, arc #527 / issue #517) ----------------
   //
   // The same two facts as transferReceived / transferSent above, taken as of THIS TURN'S FRAME.
@@ -1249,7 +1230,7 @@ table PopulationCohortState {
   expeditionCargoFodder:float = 0;
   // The THIRD term of a shipment's mass: `expedition_config.carry.fodder_carry_weight`, what one
   // unit of hay costs in pack space relative to one unit of food. Echoed onto EVERY cohort exactly
-  // like `carryMaterialWeight`, and for the identical reason - the player prices a
+  // like `carryPerWorker`, and for the identical reason - the player prices a
   // manifest for a party that does not exist yet, so no per-party field can serve that screen.
   //
   // *** IT IS NOT OPTIONAL POLISH. *** Without it a cargo picker cannot evaluate the cap rule the
@@ -1258,7 +1239,7 @@ table PopulationCohortState {
   // finds out on submit.
   //
   // The shipped 0.5 is priced in TURNS OF KEEP against a worker's load of food, which scales with
-  // the pack (`carry.per_worker_carry` / per-capita draw: 43.75 person-turns at the shipped 7.0) -
+  // the pack (the porter lift / per-capita draw: 75 person-turns at the shipped 12.0) -
   // see the lever's own comment in `core_sim/src/data/expedition_config.json` for the derivation.
   // It is a playtest dial, and a client must read it rather than hardcode it.
   //
@@ -1398,7 +1379,7 @@ table PopulationCohortState {
   homewardAllHomeIn:uint = 0;
   // --- THE LONG MOVE (appended last, #732) ---------------------------------------------------
   // A band carries what its WORKERS can carry: its working-age value as it stands (never floored to
-  // whole hands) x expedition_config carry.per_worker_carry. Dependants add nothing. The cohort
+  // whole hands) x expedition_config's porter carrier lift (carry.carriers). Dependants add nothing. The cohort
   // publishes no carry total: the long-move forecast below is the sim's own answer.
   // How far a band may move and still keep everything (it can ferry its goods), in hex steps - the
   // same radius within which same-faction bands pool. Echoed on every cohort (the
@@ -1799,8 +1780,8 @@ table PopulationCohortState {
   armyToe:[BattleToeRow];
   // The same for the militia the call raises (always on defence).
   militiaToe:[BattleToeRow];
-  // People who would fight holding a weapon, and people who would fight without one (bare-handed
-  // warriors, plus workers the militia call asked for that no weapon could arm).
+  // People who would fight holding a weapon, and the shortfall: bare-handed warriors (who fight
+  // without one) plus workers the militia call asked for that no weapon could arm (who stay out).
   armedCount:float = 0;
   armedShort:float = 0;
   // Of `armedShort`, the workers the militia call asked for that no weapon could arm (the bare
@@ -1860,6 +1841,14 @@ table PopulationCohortState {
   // A sighted pack has set off for THIS camp (its `closing_band` is this band). Own resident bands
   // only. Appended last.
   packClosing:bool = false;
+  // materialStorePanelsBuild / materialStorePanelsUpkeep = what the band holds of each material some
+  // ladder rung COUNTS BY QUALITY (`counts_by`: the pen's hurdles), in STANDARD PANELS - the currency
+  // that material's wants are stated in - counted by the axis a build counts it on (`span`) and the
+  // axis its upkeep counts it on (`stoutness`). `materialStore` stays the raw unit total. Rows exist
+  // only for counted materials, so a client reads a want against the panels row when one exists for
+  // the material and `materialStore` otherwise. Appended last.
+  materialStorePanelsBuild:[MaterialPayoff];
+  materialStorePanelsUpkeep:[MaterialPayoff];
 }
 
 
@@ -2070,8 +2059,8 @@ table KeepingMeal {
 //                        `carryCapacity`.
 //
 // ONE CARRY RULE ON BOTH ARMS. An order's load is
-//   itemCarryWeight x SUM(expanded item units) + materialCarryWeight x SUM(material units)
-// (the two weights ride `CampaignSection.openingLoadout`), and it must be <= `carryCapacity`.
+//   itemCarryWeight x SUM(expanded item units) + SUM(material units x that material's carryWeight)
+// (`itemCarryWeight` rides `CampaignSection.openingLoadout`, a material's weight rides `MaterialDefState.carryWeight`), and it must be <= `carryCapacity`.
 //
 // A KIT ROW CANNOT BE CAPPED ON ITS OWN. The roster maps kits to items almost one-to-one, but `sled`
 // is used by both `big_game` and `trapping`, so what the sim validates is the EXPANDED item list,
@@ -4407,7 +4396,7 @@ table HerdTelemetryState {
   provisionsPerBiomass:float = 0;
   fodderPerBiomass:float = 0;
   // --- THE PER-WORKER BIOMASS THROUGHPUT (appended) ----------------------------------------------
-  // What ONE hunter moves this turn, **in biomass** — `labor_config.hunt.per_worker_biomass_capacity`,
+  // What ONE hunter moves this turn, **in biomass** — the sled carrier row's lift (`expedition_config.json`),
   // the exact term `systems::hunt_take`'s collection multiplies by the head-count. **No seasonal
   // factor**: the animal web has none, so unlike the patch twin this is never 0 for a live source.
   //
@@ -4598,7 +4587,7 @@ table HerdTelemetryState {
   //                        for food.
   //
   // Both are the species' OWN `hunt_yield.materials` rows through the same biomass terms every other
-  // field here uses (ONE_UNIT_OF_BIOMASS and hunt.per_worker_biomass_capacity) - the very rows
+  // field here uses (ONE_UNIT_OF_BIOMASS and the carrier lift) - the very rows
   // credit_material_yield is handed at the take site, not a second derivation.
   //
   // BAND-AGNOSTIC, at an output multiplier of 1.0, exactly like every food field on this row: a herd
@@ -5677,8 +5666,8 @@ table CraftSuggestion {
 //                  material), the LaborAssignment spelling.
 //   kind "take"  — a take row's kitToe. Same `job` + target keys as a site; a band-wide role
 //                  ("scout" | "warrior") carries no target.
-//   kind "bench" — the bench's lined-up work on a material: why a bench tool is suggested. `material`
-//                  names the material the tool bounds; `job` and the target keys are empty.
+//   kind "bench" — the bench's lined-up work on a craft line: why a bench tool is suggested. `material`
+//                  carries the CRAFT id of the line the tool bounds (e.g. `tanning`), not a material id; `job` and the target keys are empty.
 //   kind "build" — a DECLARED BUILD whose builders are short of these tools (`buildToe` on the
 //                  source row). `job` + target keys name the build's source in the LaborAssignment
 //                  spelling ("forage" + targetX/Y | "hunt" + faunaId | "extract" + targetX/Y +
@@ -5843,6 +5832,9 @@ table MaterialDefState {
   handWorkingRate:float;          // bench progress multiplier bare-handed, 0 when not hand-workable
   handWorkingQualityCeiling:float;// the best reading a bare-handed craft can realize
   toolItemId:string;       // the equipment item that bounds this material, "" if the roster has none
+  // What ONE unit of this material weighs on a carrier's back, in food (biomass) units: the
+  // `materials.json` `weight`, the one weight table every mover reads (appended last).
+  carryWeight:float = 0;
 }
 
 table RecipeInputState {
@@ -6410,13 +6402,12 @@ table OpeningLoadoutState {
   // PUBLISHED AS IDS rather than left for the client to infer: the alternative is sniffing a refusal
   // string off a craft offer, which makes a player-facing sentence into a machine contract.
   craftableRecipeIds:[string];
-  // THE TWO WEIGHTS AN OUTFITTING ORDER IS MEASURED IN (appended last), so a client weighs an order
-  // exactly the way the server refuses on: load = itemCarryWeight x SUM(expanded item units) +
-  // materialCarryWeight x SUM(material units), against `loadoutWindow.carryCapacity`. A kit weighs
-  // the items it expands to. Echoes of `expedition_config.json` `carry.item_carry_weight` /
-  // `carry.material_carry_weight`.
+  // THE WEIGHT AN OUTFITTING ORDER'S ITEMS ARE MEASURED IN (appended last), so a client weighs an
+  // order exactly the way the server refuses on: load = itemCarryWeight x SUM(expanded item units) +
+  // SUM(material units x `MaterialDefState.carryWeight`), against `loadoutWindow.carryCapacity`. A
+  // kit weighs the items it expands to. Echo of `expedition_config.json` `carry.item_carry_weight`.
   itemCarryWeight:float = 0;
-  materialCarryWeight:float = 0;
+  materialCarryWeight:float = 0 (deprecated);  // retired: see `MaterialDefState.carryWeight`
 }
 
 // One pre-filled material allocation. `units` is in material units.
@@ -7459,6 +7450,8 @@ table UnitState {
   // the group's size. Both 0 with no muster.
   musterIn:uint = 0;
   musterOf:uint = 0;
+  // Appended: the tick the unit's current (or latest) trip away began (0 = never left); kept once home.
+  leftHomeTurn:ulong = 0;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after

@@ -11,7 +11,7 @@
 //! | Skill | Taught by | Practice quantum | Effect |
 //! |---|---|---|---|
 //! | [`HERD_LORE`] | each hex a band steps while following a herd on a `Migrate` leg | `learn_rate` per hex | the viewer sees a migratory herd's next seasonal ground ([`next_ground`]) |
-//! | [`TRAVOIS`] | the share of the load a long move sheds | `learn_rate × shed share`, once per departure | `carry.travois_carry_multiplier` on `per_worker_carry` |
+//! | [`TRAVOIS`] | the share of the load a long move sheds | `learn_rate × shed share`, once per departure | `carry.travois_carry_multiplier` on every `travois_lifts` carrier row (a held sled or basket, never the porter) |
 //! | [`DRIVES`] | each turn a crew works a followed herd as a camp kill | `learn_rate` per turn | engage-rate gain growing with head count ([`drive_engage_multiplier`]) |
 //!
 //! They sit on the knowledge roster under the config's `standalone_knowledges` (branch `roam`, area

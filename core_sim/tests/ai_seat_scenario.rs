@@ -276,7 +276,7 @@ fn a_utility_sim_ai_outfits_its_band_on_the_first_turn() {
     // `set_starting_loadout <faction> <band> [kit <id> <n>]... [material <id> <units>]...`.
     let granted = kit_rows(line);
     assert!(!granted.is_empty(), "the loadout named no kit: {line}");
-    let granted_material_units: u32 = material_rows(line).values().sum();
+    let granted_materials = material_rows(line);
     let grant_tick = outfit["tick"].as_u64().expect("the loadout's tick");
     // The grant-turn splits of the outfitted band, in the order they were sent: `split_band
     // <faction> <band> <workers>`. A later turn's split is a take on the parent, which moves
@@ -363,7 +363,17 @@ fn a_utility_sim_ai_outfits_its_band_on_the_first_turn() {
         .unwrap_or_else(|| panic!("band {band} had no open grant window before the AI played"));
     let parent_budget = grant.carry;
     let item_weight = after.opening_loadout.item_carry_weight;
-    let material_weight = after.opening_loadout.material_carry_weight;
+    let material_weights: BTreeMap<&str, f32> = after
+        .materials
+        .iter()
+        .map(|def| (def.id.as_str(), def.carry_weight))
+        .collect();
+    let granted_material_load: f32 = granted_materials
+        .iter()
+        .map(|(id, units)| {
+            *units as f32 * material_weights.get(id.as_str()).copied().unwrap_or(0.0)
+        })
+        .sum();
     let items_per_kit: BTreeMap<String, u32> = after
         .kits
         .iter()
@@ -375,7 +385,7 @@ fn a_utility_sim_ai_outfits_its_band_on_the_first_turn() {
             *count as f32 * items_per_kit.get(kit_id).copied().unwrap_or(0) as f32 * item_weight
         })
         .sum::<f32>()
-        + granted_material_units as f32 * material_weight;
+        + granted_material_load;
     let expected = family_kits(&granted, line_load, grant, &splits, &children, &own_lines);
     if splits.is_empty() {
         assert_eq!(

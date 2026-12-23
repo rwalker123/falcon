@@ -300,6 +300,7 @@ fn create_materials<'a>(
                 handWorkingRate: state.hand_working_rate,
                 handWorkingQualityCeiling: state.hand_working_quality_ceiling,
                 toolItemId: Some(tool_item_id),
+                carryWeight: state.carry_weight,
             },
         ));
     }
@@ -1596,6 +1597,7 @@ fn decode_material(state: fb::MaterialDefState<'_>) -> MaterialDefState {
         hand_working_rate: state.handWorkingRate(),
         hand_working_quality_ceiling: state.handWorkingQualityCeiling(),
         tool_item_id: text(state.toolItemId()),
+        carry_weight: state.carryWeight(),
     }
 }
 

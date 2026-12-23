@@ -140,6 +140,11 @@ fn scene(span: u32) -> Scene {
         cohort
             .stores
             .add_food("dry", scalar_from_f32(RECEIVER_FOOD));
+        // The band's default outfit may already hold hide (its room grows with the carry), so the
+        // fixture empties it first: the receiver holds exactly `RECEIVER_HIDE`, which is what the
+        // shortfall cases spend.
+        let outfit_hide = cohort.stores.material_total("hide");
+        cohort.stores.take_material_batches("hide", outfit_hide);
         let mut readings = std::collections::BTreeMap::new();
         readings.insert("toughness".to_string(), 0.6);
         cohort.stores.deposit_material(

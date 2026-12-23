@@ -13,12 +13,9 @@
 /// `labor_config`'s `hunt.per_worker_biomass_capacity` is the *bare-handed* baseline since quality
 /// tiers landed, so a fixture that wants "an ordinary band" asks the item table.
 fn equipped_haul_rate() -> f32 {
-    core_sim::EquipmentConfig::builtin().equipped_reference(
-        core_sim::EquipmentStat::HuntCarry,
-        core_sim::LaborConfig::builtin()
-            .hunt
-            .per_worker_biomass_capacity,
-    )
+    core_sim::ExpeditionConfig::builtin()
+        .carry
+        .equipped_reference_lift(&core_sim::EquipmentConfig::builtin())
 }
 
 use bevy::app::App;
@@ -148,6 +145,8 @@ fn spawn_world() -> App {
         .hold_wariness_at_zero();
     app.world
         .insert_resource(core_sim::LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::ExpeditionConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world.insert_resource(FloraConfigHandle::default());

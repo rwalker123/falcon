@@ -17,8 +17,8 @@
 //! | item | declares |
 //! |---|---|
 //! | **spears** | `attack` (equipped), plus `dispersion`/`exposure` at their neutral `1.0` — see [`KitChoice::best_declared`] for why declaring the neutral is load-bearing |
-//! | **sled** | `hunt_carry` (unequipped) — a carcass is one lumpy object you *drag* out whole |
-//! | **baskets** | `forage_carry` (unequipped) — berries are loose, divisible, bounded by what you can hold |
+//! | **sled** | no carry stat: its `carry.carriers` row (`needs_item: "sled"`) lifts 40 — a carcass is one lumpy object you *drag* out whole |
+//! | **baskets** | `forage_carry` and `forage_hold` (unequipped) — berries are loose, divisible, bounded by what you can hold |
 //! | **traps** — the passive device | `attack` bounded by `max_body_mass`, and `dispersion`/`exposure` at `0` — set down and walked away from, so nothing bolts and nobody is hurt |
 //!
 //! # Four rules this module exists to keep
@@ -35,7 +35,7 @@
 //! 3. **One home per fact.** Which *tier* an effect declares is this rule showing through: the other
 //!    tier already had a home and keeps it. A bare hand's attack is [`crate::creatures_config`]'s
 //!    `person.combat.attack` (`1.0`), so `spears` declares the **equipped** side; a hunt's per-hunter
-//!    haul rate is `labor_config.json`'s `hunt.per_worker_biomass_capacity` (`40.0`) and a gatherer's
+//!    haul rate is the carrier table's (`expedition_config.json` `carry.carriers`: porter `12.0`, a held sled `40.0`) and a gatherer's
 //!    its `forage.per_worker_biomass_capacity` (`8.0`) — both of which **are** the equipped tiers,
 //!    because the shipped game has always run kitted — so the two carry items declare the
 //!    **unequipped** side. No shipped number gets a second home to drift from.
@@ -101,9 +101,12 @@ pub enum EquipmentStat {
     /// A hunter's per-unit `attack` — the numerator of the roll's landing chance `attack / (attack + defense)` and the weight of a landed blow.
     /// Declared **equipped**; the bare hand's `1.0` is the `person` roster row.
     Attack,
-    /// The per-hunter **hunt** haul rate. Declared **equipped, on the item's TIER** — the sledded
-    /// `40.0` is what the sled's `plain` tier buys, and the sled ships only that one; `labor_config.json`'s
-    /// `hunt.per_worker_biomass_capacity` is the **no-equipment baseline** a sledless party drags at.
+    /// **What one worker holding this item lifts** on a hunt or a haul. Declared **equipped, on the
+    /// item's TIER** and, being a stat, graded: the sled's `plain` tier is `40.0` and its crafted
+    /// grades run poor 30, fair 34, good 40, excellent 46. The carrier table
+    /// (`expedition_config.json` `carry.carriers`) names the item; this stat is its lift, so a
+    /// worker with a sled lifts this whole figure (never the porter's 12 plus it). A sledless
+    /// worker lifts the porter row.
     HuntCarry,
     /// The per-gatherer throughput before the tile's seasonal weight. Declared **equipped, on the
     /// item's TIER**; `labor_config.json`'s `forage.per_worker_biomass_capacity` is the
@@ -113,8 +116,9 @@ pub enum EquipmentStat {
     /// porter walks home. A hold capacity is a fact about the container and is separate from
     /// [`Self::ForageCarry`], the per-turn picking rate: a faster hand fills the basket sooner and
     /// does not make it bigger. Declared **equipped, on the item's TIER** (the basket's `plain` tier
-    /// buys the equipped value); `labor_config.json`'s `forage.hold_per_worker_biomass_capacity` is
-    /// the **no-equipment baseline** a bare-handed gatherer holds.
+    /// buys the equipped value). It is the `baskets` row's lift in the carrier table
+    /// (`expedition_config.json` `carry.carriers`); a gatherer holding no basket walks home with the
+    /// porter's lift.
     ForageHold,
     /// **Multiplies the quarry's own `wariness`** — `effective_wariness = clamp(wariness × dispersion,
     /// 0, 1)`. Neutral at `1.0`; a trap ships `0.0`. A multiplier rather than a subtraction so the
@@ -223,7 +227,7 @@ pub enum EquipmentStat {
     ///
     /// # ⛔ ADDITIVE, NOT AN ABSOLUTE RATE — [`Self::BuildWork`]'s shape exactly
     ///
-    /// The carries ([`Self::ForageCarry`], [`Self::HuntCarry`]) name the **whole** rate a tool buys
+    /// The carry ([`Self::ForageCarry`]) names the **whole** rate a tool buys
     /// and fall back to a flat bare-handed baseline. A deposit has no flat baseline: the bare rate
     /// is **interpolated per rung** (`deadfall`, `felling`, `coppice` and `quarry` each carry their
     /// own), so an absolute gear rate would erase the very climb the ladder prices — a felling crew
@@ -891,17 +895,18 @@ pub struct ItemDefinition {
     /// it is the recipe's declared `tier` ([`crate::recipes_config::RecipeOutput::tier`]), which
     /// `validate_against` makes mandatory on any item with more than one tier.
     pub tiers: Vec<EquipmentTier>,
-    /// **The ONE material this item is a bench tool for.** Absent on everything a party carries.
+    /// **The ONE craft line this item is a bench tool for.** Absent on everything a party carries.
     ///
-    /// A tool bounds one material and grants nothing outside it — the shape `max_body_mass` already
-    /// runs on. It is what makes a loom useless on a hide with no *"this tool does not apply"*
-    /// branch: the bench asks for the tool bounding the material it is working, and a loom is not
-    /// that tool.
+    /// A tool bounds one craft and serves **every material whose `craft` is that one** (a tanning
+    /// bench works hide and leather alike) and grants nothing outside it — the shape
+    /// `max_body_mass` already runs on. It is what makes a loom useless on a hide with no *"this
+    /// tool does not apply"* branch: the bench asks for the tool bounding the craft of the material
+    /// it is working, and a loom is not that tool.
     ///
     /// **A tool serves the BENCH, not a party**: `validate` rejects a kit that names one, and its
     /// live predicate is ownership + condition rather than a kit mask.
     #[serde(default)]
-    pub bounds_material: Option<String>,
+    pub bounds_craft: Option<String>,
     /// **How many workers one unit of this item takes to use.** A spear is `1` — one worker holds
     /// one spear, so ten hunters need ten spears and a party holding five sends five of them out
     /// bare-handed.
@@ -1087,9 +1092,9 @@ impl ItemDefinition {
         }
     }
 
-    /// The material this item is a bench tool for, or `None` for ordinary party gear.
-    pub fn bounds_material(&self) -> Option<&str> {
-        self.bounds_material.as_deref()
+    /// The craft line this item is a bench tool for, or `None` for ordinary party gear.
+    pub fn bounds_craft(&self) -> Option<&str> {
+        self.bounds_craft.as_deref()
     }
 
     /// Every effect this item can declare anywhere — its shared list plus every tier's. For
@@ -1292,7 +1297,7 @@ pub enum KitJob {
     ///
     /// **The kit is claimed whole, like every job's**: a `woodcutting` row holds its sleds and its
     /// axes wherever it works. Each tool's `deposit_take` applies on the rungs it names, and the
-    /// crew's haul carry — the sled's `hunt_carry` over its coverage, the hunt's own — caps what it
+    /// crew's haul carry — the sled carrier row's lift over its coverage, the hunt's own — caps what it
     /// can carry off (`crate::extraction::CrewLift`) and is a far party's pack
     /// (`crate::work_party::material_pack`), both over the material's weight.
     ///
@@ -2137,6 +2142,26 @@ impl KitChoice {
             .filter_map(move |item| config.live_item(item, wear))
     }
 
+    /// **What the live unit of `item` this kit holds grants on `stat`**, at its crafted grade - `None`
+    /// when the kit does not use the item, the band has no condition left in it, or the item declares
+    /// no such stat. The carrier-row read: a sled's lift is its own `hunt_carry`, so a poor sled
+    /// answers 30 and an excellent one 46.
+    pub fn item_stat(
+        &self,
+        item: &str,
+        stat: EquipmentStat,
+        wear: &crate::components::BandEquipment,
+        config: &EquipmentConfig,
+    ) -> Option<f32> {
+        if !self.item_live(item, wear, config) {
+            return None;
+        }
+        config
+            .live_item(item, wear)?
+            .effect(stat)
+            .map(|tier| tier.value())
+    }
+
     /// **Resolve a MULTIPLIER stat across the kit — the maximum of what its live items DECLARE.**
     ///
     /// Two clauses, both load-bearing:
@@ -2453,7 +2478,7 @@ impl EquipmentConfig {
     /// caller keeps whatever default it already had.
     ///
     /// **The source-axis question, asked of the roster rather than answered by an id.** A pen is
-    /// collected on [`EquipmentStat::HuntCarry`] and only a haul aid supplies it, so *"which kit
+    /// collected on the carrier lift ([`crate::carry::worker_lift`]) and only a haul aid supplies it, so *"which kit
     /// does a penned herd want"* is a lookup, not a score — and asking it here keeps the sled's id
     /// out of the sim, exactly as `hunter_profile` keeps the spear's out (see
     /// `.claude/rules/core_sim/equipment.md` → *"Nothing resolves a stat by naming an item"*).
@@ -2464,6 +2489,25 @@ impl EquipmentConfig {
         let fresh = crate::components::BandEquipment::start_stocked(self);
         self.kits_for_job(job)
             .find(|kit| kit.supplies(stat, &fresh, self))
+    }
+
+    /// **The kit this verb is sent on to work a carried source** - the earliest entry, in file order,
+    /// that holds an item some carrier row needs ([`crate::carry::CarrierRow::needs_item`]), at the
+    /// **fresh** tier. [`Self::kit_supplying`]'s shape, asked of the carrier table: it keeps the
+    /// sled's id out of the sim.
+    pub fn kit_supplying_lift(
+        &self,
+        job: KitJob,
+        carry: &crate::carry::CarryConfig,
+    ) -> Option<KitChoice> {
+        let fresh = crate::components::BandEquipment::start_stocked(self);
+        self.kits_for_job(job).find(|kit| {
+            carry.carriers.iter().any(|row| {
+                row.needs_item
+                    .as_deref()
+                    .is_some_and(|item| kit.item_live(item, &fresh, self))
+            })
+        })
     }
 
     /// **THE BUILDERS KIT THIS FOOD WEB'S BUILDS WANT** — the earliest entry, in file order, whose
@@ -2952,7 +2996,7 @@ impl EquipmentConfig {
 
     /// **THE ITEMS OF A KIT THAT BIND A KILL** - the kit's items declaring a stat the kill itself
     /// reads (attack, dispersion, exposure: [`ItemDefinition::bears_on_a_kill`]), never an item id.
-    /// The sled (`hunt_carry`, `deposit_take`) is not one: it hauls and wears only on a posted
+    /// The sled (its carrier row, `deposit_take`) is not one: it hauls and wears only on a posted
     /// party's pack. The one list the need crew's cap and shortfall
     /// (`hunt_by_need`) and a camp-kill hunt row's kit ([`Self::camp_kill_kit`]) both read.
     pub fn kill_bearing_items<'a>(
@@ -2977,6 +3021,18 @@ impl EquipmentConfig {
     }
 
     /// The item with this id, or `None`.
+    /// **Does any tier (or the item itself) of `item` declare `stat`?** The boot check that a carrier
+    /// row's item can actually supply its lift.
+    pub fn item_declares_stat(&self, item: &str, stat: EquipmentStat) -> bool {
+        self.item(item).is_some_and(|def| {
+            def.effects.iter().any(|effect| effect.stat == stat)
+                || def
+                    .tiers
+                    .iter()
+                    .any(|tier| tier.effects.iter().any(|effect| effect.stat == stat))
+        })
+    }
+
     pub fn item(&self, id: &str) -> Option<&ItemDefinition> {
         self.items.get(id)
     }
@@ -2994,17 +3050,17 @@ impl EquipmentConfig {
             .unwrap_or(id)
     }
 
-    /// **The bench tool for a material, whether or not this band has one** — the item whose
-    /// `bounds_material` names it. Unique by `validate`, so there is one answer.
+    /// **The bench tool for a craft line, whether or not this band has one** — the item whose
+    /// `bounds_craft` names it. Unique by `validate`, so there is one answer.
     ///
     /// Used for the *refusal* readout (*"No loom"*) and for nothing that resolves a rate; a rate
     /// goes through [`Self::live_bench_tool`], which also asks whether the band owns it.
-    pub fn bench_tool_for(&self, material: &str) -> Option<(&str, &ItemDefinition)> {
+    pub fn bench_tool_for(&self, craft: &str) -> Option<(&str, &ItemDefinition)> {
         self.items()
-            .find(|(_, item)| item.bounds_material() == Some(material))
+            .find(|(_, item)| item.bounds_craft() == Some(craft))
     }
 
-    /// **The tool a band actually has at the bench for `material`** — owned *and* with condition
+    /// **The tool a band actually has at the bench for `craft`** — owned *and* with condition
     /// left. `None` is the ordinary opening state and it is not an error: the band works the
     /// material bare-handed, at the rate and ceiling the **material** declares.
     ///
@@ -3014,14 +3070,15 @@ impl EquipmentConfig {
     /// one reading — [`crate::components::BandEquipment::has_condition`] — and this joins it to the
     /// material lookup rather than to a second ownership test.
     ///
-    /// **Nothing resolves a stat by naming an item**: the caller passes the *material*, so a roster
-    /// that renames the loom moves the bench with it and the id is spelled only in config.
+    /// **Nothing resolves a stat by naming an item**: the caller passes the *craft* of the material
+    /// being worked ([`crate::materials_config::MaterialsConfig::craft_of`]), so a roster that
+    /// renames the loom moves the bench with it and the id is spelled only in config.
     pub fn live_bench_tool<'a>(
         &'a self,
-        material: &str,
+        craft: &str,
         wear: &'a crate::components::BandEquipment,
     ) -> Option<LiveItem<'a>> {
-        let (id, _) = self.bench_tool_for(material)?;
+        let (id, _) = self.bench_tool_for(craft)?;
         self.live_item(id, wear)
     }
 
@@ -3340,28 +3397,41 @@ impl EquipmentConfig {
         }
     }
 
-    /// **A band's per-worker HUNT haul rate** — resolved against the **no-equipment baseline** the
-    /// caller already holds (`labor_config.hunt.per_worker_biomass_capacity`), with the sled's own
-    /// tier supplying the sledded rate. The single seam every hunt-take, crew-size and hunt-forecast
-    /// site reads, so the assign-time seed and the resolved row can never disagree about which tier
-    /// a band is on.
+    /// **ONE WORKER'S HAUL LIFT under this kit** - the carrier the worker is armed with
+    /// ([`crate::carry::worker_lift`]): a held sled lifts at the sled row's 40, anything else is the
+    /// porter (the faction's person-carry, travois included). The single seam every hunt-take,
+    /// crew-size and hunt-forecast site, a deposit's pack and a pen's collection read, so the
+    /// assign-time seed and the resolved row can never disagree about which carrier a band is on.
     ///
-    /// **Baskets cannot reach this by construction** — they declare [`EquipmentStat::ForageCarry`],
-    /// a different stat, so dragging a carcass stays unrelated to how much you can hold (§4.8).
+    /// **A basket cannot reach this by construction**: the gather pack is its own row
+    /// ([`Self::forage_pack_per_worker_biomass`]), keyed on [`EquipmentStat::ForageHold`].
     pub fn hunt_per_worker_biomass_capacity(
         &self,
-        baseline_rate: f32,
+        carry: &crate::carry::CarryConfig,
         kit: &KitChoice,
         wear: &crate::components::BandEquipment,
     ) -> f32 {
-        self.rate_tier(EquipmentStat::HuntCarry, baseline_rate, kit, wear)
+        crate::carry::worker_lift(carry, self, kit, wear, EquipmentStat::HuntCarry)
+    }
+
+    /// **A band's per-worker GATHER PACK** - what one gatherer walks a far gather home with: a held
+    /// basket's `forage_hold` (the `baskets` carrier row), else the porter's lift. The gather twin of
+    /// [`Self::hunt_per_worker_biomass_capacity`], through the same [`crate::carry::worker_lift`]; the
+    /// picking rate ([`Self::forage_per_worker_biomass_capacity`]) is a separate stat that fills it.
+    pub fn forage_pack_per_worker_biomass(
+        &self,
+        carry: &crate::carry::CarryConfig,
+        kit: &KitChoice,
+        wear: &crate::components::BandEquipment,
+    ) -> f32 {
+        crate::carry::worker_lift(carry, self, kit, wear, EquipmentStat::ForageHold)
     }
 
     /// **A band's per-worker GATHER throughput** — resolved against the **no-equipment baseline** the
     /// caller already holds (`labor_config.forage.per_worker_biomass_capacity`), before the tile's
     /// seasonal weight is folded in ([`crate::forage::forage_per_worker_biomass`]).
     ///
-    /// **The sled cannot reach this by construction** — it declares [`EquipmentStat::HuntCarry`].
+    /// **The sled cannot reach this by construction** - it is a carrier, not a picking rate.
     pub fn forage_per_worker_biomass_capacity(
         &self,
         baseline_rate: f32,
@@ -3369,21 +3439,6 @@ impl EquipmentConfig {
         wear: &crate::components::BandEquipment,
     ) -> f32 {
         self.rate_tier(EquipmentStat::ForageCarry, baseline_rate, kit, wear)
-    }
-
-    /// **A band's per-worker GATHER HOLD** - what one gatherer's container holds, in biomass: the
-    /// gather pack a far party's porter walks home. Resolved against the **no-equipment baseline**
-    /// the caller holds (`labor_config.forage.hold_per_worker_biomass_capacity`), the basket's own
-    /// tier supplying the equipped hold. **Separate from
-    /// [`Self::forage_per_worker_biomass_capacity`]**, the per-turn picking rate: a faster hand fills
-    /// the container sooner and does not change what it holds.
-    pub fn forage_hold_per_worker_biomass(
-        &self,
-        baseline_hold: f32,
-        kit: &KitChoice,
-        wear: &crate::components::BandEquipment,
-    ) -> f32 {
-        self.rate_tier(EquipmentStat::ForageHold, baseline_hold, kit, wear)
     }
 
     /// **HOW MANY WORKERS THIS KIT CAN ACTUALLY EQUIP FOR A CARRY, out of what the band holds** —
@@ -3458,6 +3513,35 @@ impl EquipmentConfig {
             })
             .max()
             .unwrap_or(NO_SATURATING_CREW)
+    }
+
+    /// **HOW MANY WORKERS THIS KIT CAN ACTUALLY ARM WITH ITS BEST CARRIER** - the carrier twin of
+    /// [`Self::carry_saturating_crew`]: the live units of the item the best live carrier row needs,
+    /// times the workers each unit covers. [`NO_SATURATING_CREW`] when the kit holds no carrier item.
+    pub fn lift_saturating_crew(
+        &self,
+        carry: &crate::carry::CarryConfig,
+        kit: &KitChoice,
+        wear: &crate::components::BandEquipment,
+    ) -> u32 {
+        carry
+            .carriers
+            .iter()
+            .filter_map(|row| {
+                let item = row.needs_item.as_deref()?;
+                let live = self.live_item(item, wear)?;
+                let lift = kit.item_stat(item, row.lift_stat?, wear, self)? * row.lift_scale;
+                Some((
+                    lift,
+                    wear.live_units(item, self)
+                        .saturating_mul(live.item.workers_per_unit),
+                ))
+            })
+            .fold(None::<(f32, u32)>, |best, row| match best {
+                Some(best) if best.0 >= row.0 => Some(best),
+                _ => Some(row),
+            })
+            .map_or(NO_SATURATING_CREW, |(_, crew)| crew)
     }
 
     /// **What a worker holding NONE of this kit's gear achieves on `stat`** — the `bare` half of the
@@ -3837,7 +3921,7 @@ impl EquipmentConfig {
     pub fn resolve_kit_tiers(
         &self,
         hunter_intrinsic: CombatStats,
-        baseline_haul_rate: f32,
+        carry: &crate::carry::CarryConfig,
         baseline_gather_rate: f32,
         equipped_vantage_range: f32,
         equipped_expedition_sight_range: f32,
@@ -3850,11 +3934,7 @@ impl EquipmentConfig {
             attack: self
                 .hunter_profile_unbounded(hunter_intrinsic, kit, wear)
                 .attack,
-            hunt_carry_per_worker_biomass: self.hunt_per_worker_biomass_capacity(
-                baseline_haul_rate,
-                kit,
-                wear,
-            ),
+            hunt_carry_per_worker_biomass: self.hunt_per_worker_biomass_capacity(carry, kit, wear),
             forage_carry_per_worker_biomass: self.forage_per_worker_biomass_capacity(
                 baseline_gather_rate,
                 kit,
@@ -3863,18 +3943,13 @@ impl EquipmentConfig {
             // **The coverage half of both carries, resolved beside the rates they cap.** A rate
             // alone says what an *equipped* worker achieves and nothing about how many of them there
             // are, which is what let one basket price nine gatherers.
-            hunt_carry_saturating_crew: self.carry_saturating_crew(
-                EquipmentStat::HuntCarry,
-                kit,
-                wear,
-            ),
+            hunt_carry_saturating_crew: self.lift_saturating_crew(carry, kit, wear),
             forage_carry_saturating_crew: self.carry_saturating_crew(
                 EquipmentStat::ForageCarry,
                 kit,
                 wear,
             ),
-            hunt_carry_bare_per_worker_biomass: self
-                .unequipped_reference(EquipmentStat::HuntCarry, baseline_haul_rate),
+            hunt_carry_bare_per_worker_biomass: crate::carry::per_worker_carry(carry),
             forage_carry_bare_per_worker_biomass: self
                 .unequipped_reference(EquipmentStat::ForageCarry, baseline_gather_rate),
             scout_vantage_range: self.scout_vantage_range(equipped_vantage_range, kit, wear),
@@ -4301,13 +4376,13 @@ impl EquipmentConfig {
     /// validates, and then either stretches nothing or is never worn — which is exactly
     /// `config-loading.md`'s "looks live but isn't".
     ///
-    /// - **A craft stat needs a `bounds_material`.** The three craft stats fall back to a property
-    ///   of the *material*, so a craft stat on an item that names no material has nothing to be the
+    /// - **A craft stat needs a `bounds_craft`.** The three craft stats fall back to a property
+    ///   of the *material*, so a craft stat on an item that names no craft has nothing to be the
     ///   equipped side *of*.
     /// - **A craft stat is EQUIPPED-only.** Its unequipped side is the material's `hand_working`,
     ///   and an `unequipped` here would be a second, wrong home for it — read by nothing, since the
     ///   bench falls back to the material rather than to the table.
-    /// - **One tool per material.** [`Self::bench_tool_for`] answers the first match, so two would
+    /// - **One tool per craft.** [`Self::bench_tool_for`] answers the first match, so two would
     ///   resolve by `BTreeMap` order, i.e. alphabetically.
     /// - **A tool wears on `item_crafted`, and only a tool does.** The bench is the only site that
     ///   charges that quantum, so a tool on any other quantum would be immortal and a spear on this
@@ -4316,7 +4391,7 @@ impl EquipmentConfig {
     ///   at a bench, and buys nothing.
     fn validate_bench_tools(&self) -> Result<(), EquipmentConfigError> {
         for (id, item) in &self.items {
-            let is_tool = item.bounds_material().is_some();
+            let is_tool = item.bounds_craft().is_some();
             for effect in item.every_effect() {
                 if !effect.stat.is_craft_stat() {
                     continue;
@@ -4324,7 +4399,7 @@ impl EquipmentConfig {
                 if !is_tool {
                     return Err(EquipmentConfigError::InvalidRoster {
                         reason: format!(
-                            "item '{id}' declares the craft stat {:?} but bounds no material - a \
+                            "item '{id}' declares the craft stat {:?} but bounds no craft - a \
                              craft stat's unequipped side is a property of the MATERIAL, so there \
                              is nothing for this to be the equipped side of",
                             effect.stat
@@ -4352,7 +4427,7 @@ impl EquipmentConfig {
             if is_tool != charges_bench_wear {
                 return Err(EquipmentConfigError::InvalidRoster {
                     reason: format!(
-                        "item '{id}' bounds a material: {is_tool}, but wears per {:?} - the bench \
+                        "item '{id}' bounds a craft: {is_tool}, but wears per {:?} - the bench \
                          is the only site that charges `item_crafted`, so a tool on another \
                          quantum is immortal and anything else on this one never wears at all",
                         item.wear.iter().map(|wear| wear.per).collect::<Vec<_>>()
@@ -4380,12 +4455,12 @@ impl EquipmentConfig {
                     ),
                 });
             }
-            if let Some(material) = item.bounds_material() {
+            if let Some(material) = item.bounds_craft() {
                 let others: Vec<&str> = self
                     .items
                     .iter()
                     .filter(|(other, def)| {
-                        other.as_str() != id.as_str() && def.bounds_material() == Some(material)
+                        other.as_str() != id.as_str() && def.bounds_craft() == Some(material)
                     })
                     .map(|(other, _)| other.as_str())
                     .collect();
@@ -4407,7 +4482,7 @@ impl EquipmentConfig {
             for item in &kit.uses {
                 if self
                     .item(item)
-                    .and_then(ItemDefinition::bounds_material)
+                    .and_then(ItemDefinition::bounds_craft)
                     .is_some()
                 {
                     return Err(EquipmentConfigError::InvalidRoster {
@@ -4486,10 +4561,11 @@ impl EquipmentConfig {
         Ok(())
     }
 
-    /// **Every `bounds_material` reconciled against the materials table** — the cross-config half,
+    /// **Every `bounds_craft` reconciled against the materials table** — the cross-config half,
     /// run at the composition seam in `build_headless_app` where both configs are in scope. Same
-    /// `UnknownItem` debt the two food webs' yield edges pay: a tool bounding `hyde` would parse,
-    /// validate, and then be the tool for nothing.
+    /// `UnknownItem` debt the two food webs' yield edges pay: a tool bounding `tannin` would parse,
+    /// validate, and then be the tool for nothing. **The craft must also have a hand-workable
+    /// material**, so it is learnable bare-handed before the bench exists (the gate cannot deadlock).
     pub fn validate_against_materials(
         &self,
         materials: &crate::materials_config::MaterialsConfig,
@@ -4515,14 +4591,23 @@ impl EquipmentConfig {
                     });
                 }
             }
-            let Some(material) = item.bounds_material() else {
+            let Some(craft) = item.bounds_craft() else {
                 continue;
             };
-            if materials.material(material).is_none() {
+            if !crafts.contains(&craft) {
                 return Err(EquipmentConfigError::InvalidRoster {
                     reason: format!(
-                        "item '{id}' bounds '{material}', which is not a material - it would be the \
-                         bench tool for nothing"
+                        "item '{id}' bounds the craft '{craft}', which no material declares - it \
+                         would be the bench tool for nothing"
+                    ),
+                });
+            }
+            if !materials.craft_has_hand_working_material(craft) {
+                return Err(EquipmentConfigError::InvalidRoster {
+                    reason: format!(
+                        "item '{id}' bounds the craft '{craft}', none of whose materials can be \
+                         worked by hand - the craft could not be learned before the bench exists, \
+                         so its knowledge gate would deadlock"
                     ),
                 });
             }
@@ -5399,13 +5484,23 @@ mod tests {
         );
     }
 
-    /// The shipped **no-equipment** haul baseline — `labor_config.json`'s
-    /// `hunt.per_worker_biomass_capacity`, named here so this module's unit tests do not restate a
-    /// number that lives elsewhere.
+    /// The shipped carrier table, so this module's unit tests do not restate a number that lives
+    /// in `expedition_config.json`.
+    fn shipped_carry() -> crate::carry::CarryConfig {
+        crate::expedition_config::ExpeditionConfig::builtin()
+            .carry
+            .clone()
+    }
+
+    /// The shipped **no-equipment** haul — the porter's lift.
     fn baseline_haul_rate() -> f32 {
-        crate::labor_config::LaborConfig::builtin()
-            .hunt
-            .per_worker_biomass_capacity
+        crate::carry::per_worker_carry(&shipped_carry())
+    }
+
+    /// The shipped sled's lift - its own `hunt_carry` on the default tier, which a held sled makes
+    /// of a worker.
+    fn sled_lift() -> f32 {
+        equipped_of(&EquipmentConfig::builtin(), SLED, EquipmentStat::HuntCarry)
     }
 
     /// The shipped **no-equipment** gather baseline — `labor_config.json`'s
@@ -5422,7 +5517,7 @@ mod tests {
         assert_eq!(equipped_of(&config, SPEARS, EquipmentStat::Attack), 20.0);
         assert!(item(&config, SPEARS).default_tier().starting_durability > 0.0);
         assert!(item(&config, SPEARS).headline_wear().amount > 0.0);
-        assert!(equipped_of(&config, SLED, EquipmentStat::HuntCarry) > 0.0);
+        assert!(sled_lift() > 0.0);
         assert!(item(&config, SLED).headline_wear().amount > 0.0);
         assert!(equipped_of(&config, BASKETS, EquipmentStat::ForageCarry) > 0.0);
         assert!(item(&config, BASKETS).headline_wear().amount > 0.0);
@@ -5440,7 +5535,7 @@ mod tests {
             "the hunting kit must raise attack above the bare-handed {bare_attack}"
         );
         assert!(
-            equipped_of(&equipment, SLED, EquipmentStat::HuntCarry) > baseline_haul_rate(),
+            sled_lift() > baseline_haul_rate(),
             "the sled must raise the hunt's haul rate above the bare-armed tier"
         );
         assert!(
@@ -5457,8 +5552,7 @@ mod tests {
     #[test]
     fn losing_your_baskets_costs_proportionally_more_than_losing_your_sled() {
         let equipment = EquipmentConfig::builtin();
-        let sled_ratio =
-            equipped_of(&equipment, SLED, EquipmentStat::HuntCarry) / baseline_haul_rate();
+        let sled_ratio = sled_lift() / baseline_haul_rate();
         let basket_ratio =
             equipped_of(&equipment, BASKETS, EquipmentStat::ForageCarry) / baseline_gather_rate();
         assert!(
@@ -5498,14 +5592,15 @@ mod tests {
     #[test]
     fn each_carry_tier_resolves_to_one_of_exactly_two_rates() {
         let equipment = EquipmentConfig::builtin();
+        let carry = shipped_carry();
         let hunt = baseline_haul_rate();
         let gather = baseline_gather_rate();
         assert_eq!(
-            equipment.hunt_per_worker_biomass_capacity(hunt, &kit_of(&[SLED]), &fresh()),
-            equipped_of(&equipment, SLED, EquipmentStat::HuntCarry)
+            equipment.hunt_per_worker_biomass_capacity(&carry, &kit_of(&[SLED]), &fresh()),
+            sled_lift()
         );
         assert_eq!(
-            equipment.hunt_per_worker_biomass_capacity(hunt, &kit_of(&[]), &fresh()),
+            equipment.hunt_per_worker_biomass_capacity(&carry, &kit_of(&[]), &fresh()),
             hunt
         );
         assert_eq!(
@@ -5525,12 +5620,12 @@ mod tests {
     #[test]
     fn a_dry_basket_does_not_touch_the_hunt_and_a_dry_sled_does_not_touch_the_gather() {
         let equipment = EquipmentConfig::builtin();
-        let hunt = baseline_haul_rate();
+        let carry = shipped_carry();
         let gather = baseline_gather_rate();
         // Liveness on both sides: each kit really does move its own number...
         assert_ne!(
-            equipment.hunt_per_worker_biomass_capacity(hunt, &kit_of(&[SLED]), &fresh()),
-            equipment.hunt_per_worker_biomass_capacity(hunt, &kit_of(&[]), &fresh()),
+            equipment.hunt_per_worker_biomass_capacity(&carry, &kit_of(&[SLED]), &fresh()),
+            equipment.hunt_per_worker_biomass_capacity(&carry, &kit_of(&[]), &fresh()),
             "the sled tier must be live, or the cross-check below is vacuous"
         );
         assert_ne!(
@@ -5539,12 +5634,12 @@ mod tests {
             "the basket tier must be live, or the cross-check below is vacuous"
         );
         // ...and neither resolver can even be *asked* about the other item, because the two
-        // declare DIFFERENT STATS (`hunt_carry` against `forage_carry`) and each resolver names the
-        // one it wants. A kit holding only the other item supplies nothing for that stat, so the
+        // are DIFFERENT THINGS (a sled is a carrier row, baskets declare `forage_carry`) and each
+        // resolver names the one it wants. A kit holding only the other item supplies nothing for that stat, so the
         // answer falls to its declared unequipped tier — never to the other web's number.
         assert_eq!(
-            equipment.hunt_per_worker_biomass_capacity(hunt, &kit_of(&[SLED]), &fresh()),
-            equipped_of(&equipment, SLED, EquipmentStat::HuntCarry),
+            equipment.hunt_per_worker_biomass_capacity(&carry, &kit_of(&[SLED]), &fresh()),
+            sled_lift(),
             "an equipped sled hauls at the shipped rate whatever the baskets are doing"
         );
         assert_eq!(
@@ -6630,7 +6725,7 @@ mod tests {
             r#"{{
             "items": {{
                 "spears": {{ "display_name": "spears", "wear": [{{ "per": "strike", "amount": 0.4 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}]}}] }},
-                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [{{ "stat": "hunt_carry", "unequipped": 12.0 }}], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": []}}] }}
+                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}]}}] }}
             }},
             {ROSTER_JSON}
         }}"#
@@ -6650,7 +6745,7 @@ mod tests {
             r#"{{
             "items": {{
                 "spears": {{ "display_name": "spears", "wear": [{{ "per": "strike", "amount": {spear_wear} }}], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}] }}] }},
-                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": {sled_wear} }}], "effects": [{{ "stat": "hunt_carry", "unequipped": 12.0 }}], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [] }}] }},
+                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": {sled_wear} }}], "effects": [], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}] }}] }},
                 "baskets": {{ "display_name": "baskets", "wear": [{{ "per": "biomass_gathered", "amount": 0.04 }}], "effects": [{{ "stat": "forage_carry", "unequipped": 1.6 }}], "tiers": [{{"id": "flint", "starting_durability": {basket_durability}, "effects": []}}] }}
             }},
             {ROSTER_JSON}
@@ -6699,12 +6794,8 @@ mod tests {
             equipped_of(&equipment, SPEARS, EquipmentStat::Attack)
         );
         assert_eq!(
-            equipment.hunt_per_worker_biomass_capacity(
-                labor.hunt.per_worker_biomass_capacity,
-                &big_game,
-                &fresh
-            ),
-            equipped_of(&equipment, SLED, EquipmentStat::HuntCarry),
+            equipment.hunt_per_worker_biomass_capacity(&shipped_carry(), &big_game, &fresh),
+            sled_lift(),
             "the stalking kit hauls at the sled's own tier"
         );
         assert_eq!(
@@ -6740,12 +6831,8 @@ mod tests {
             "a party carrying no spears fights bare-handed"
         );
         assert_eq!(
-            equipment.hunt_per_worker_biomass_capacity(
-                labor.hunt.per_worker_biomass_capacity,
-                &none,
-                &fresh
-            ),
-            labor.hunt.per_worker_biomass_capacity,
+            equipment.hunt_per_worker_biomass_capacity(&shipped_carry(), &none, &fresh),
+            baseline_haul_rate(),
             "a party with no sled drags at the no-equipment baseline"
         );
         assert_eq!(
@@ -6893,7 +6980,7 @@ mod tests {
             r#"{{
             "items": {{
                 "spears": {{ "display_name": "spears", "wear": [{{ "per": "strike", "amount": 0.4 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}]}}] }},
-                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [{{ "stat": "hunt_carry", "unequipped": 12.0 }}], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": []}}] }},
+                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}]}}] }},
                 "baskets": {{ "display_name": "baskets", "wear": [{{ "per": "biomass_gathered", "amount": 0.04 }}], "effects": [{{ "stat": "forage_carry", "unequipped": 1.6 }}], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": []}}] }}
             }},
             {roster}

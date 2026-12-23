@@ -447,7 +447,7 @@ fn validate_rejects_a_craft_stat_on_an_item_that_bounds_no_material() {
             .expect("spears has effects")
             .push(serde_json::json!({ "stat": "craft_speed", "equipped": 2.0 }));
     });
-    assert!(err.contains("bounds no material"), "got {err}");
+    assert!(err.contains("bounds no craft"), "got {err}");
 }
 
 /// A craft stat declaring an `unequipped` side is a second home for the material's own
@@ -465,7 +465,7 @@ fn validate_rejects_a_craft_stat_declaring_an_unequipped_side() {
 #[test]
 fn validate_rejects_two_tools_bounding_the_same_material() {
     let err = mutate_shipped_equipment(|json| {
-        json["items"]["loom"]["bounds_material"] = serde_json::json!(HIDE);
+        json["items"]["loom"]["bounds_craft"] = serde_json::json!("tanning");
     });
     assert!(err.contains("bound"), "got {err}");
 }
@@ -493,13 +493,13 @@ fn validate_rejects_a_tool_that_does_not_wear_per_item_crafted() {
     assert!(err.contains("item_crafted"), "got {err}");
 }
 
-/// A `bounds_material` naming something the materials table does not carry would make the item the
+/// A `bounds_craft` naming a craft no material declares would make the item the
 /// bench tool for nothing — the `UnknownItem` debt, paid at the composition seam.
 #[test]
 fn validate_against_materials_rejects_a_tool_bounding_an_unknown_material() {
     let mut json: serde_json::Value =
         serde_json::from_str(core_sim::BUILTIN_EQUIPMENT_CONFIG).expect("json");
-    json["items"][TANNING_FRAME]["bounds_material"] = serde_json::json!("hyde");
+    json["items"][TANNING_FRAME]["bounds_craft"] = serde_json::json!("hyde");
     let config = EquipmentConfig::from_json_str(&json.to_string())
         .expect("the item table is still self-consistent");
     let err = config
@@ -508,7 +508,7 @@ fn validate_against_materials_rejects_a_tool_bounding_an_unknown_material() {
         )
         .expect_err("a tool bounding nothing must be rejected")
         .to_string();
-    assert!(err.contains("not a material"), "got {err}");
+    assert!(err.contains("no material declares"), "got {err}");
 }
 
 fn mutate_shipped_equipment(mutate: impl FnOnce(&mut serde_json::Value)) -> String {
@@ -578,7 +578,7 @@ fn a_crafted_items_grade_decides_what_it_grants() {
     let recipes = RecipesConfig::from_json_str(core_sim::BUILTIN_RECIPES_CONFIG).expect("recipes");
     let materials =
         MaterialsConfig::from_json_str(core_sim::BUILTIN_MATERIALS_CONFIG).expect("materials");
-    let labor = core_sim::LaborConfig::builtin();
+    let carry = core_sim::ExpeditionConfig::builtin().carry.clone();
     let big_game = equipment
         .kit("big_game")
         .expect("the roster ships big_game");
@@ -609,11 +609,7 @@ fn a_crafted_items_grade_decides_what_it_grants() {
                 effects: effects.to_vec(),
             }),
         );
-        equipment.hunt_per_worker_biomass_capacity(
-            labor.hunt.per_worker_biomass_capacity,
-            &big_game,
-            &ledger,
-        )
+        equipment.hunt_per_worker_biomass_capacity(&carry, &big_game, &ledger)
     };
 
     assert_eq!(

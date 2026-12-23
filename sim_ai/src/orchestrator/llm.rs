@@ -274,7 +274,7 @@ fn lowercase_first(text: &str) -> String {
     }
 }
 
-fn round1(value: f32) -> String {
+pub(crate) fn round1(value: f32) -> String {
     format!("{value:.1}")
 }
 
@@ -294,11 +294,11 @@ fn outlook_text(outlook: &ParentOutlook, horizon: u32) -> String {
 }
 
 /// A figure with its sign: `+0.4`, `-1.2`.
-fn signed1(value: f32) -> String {
+pub(crate) fn signed1(value: f32) -> String {
     format!("{}{}", if value >= 0.0 { "+" } else { "" }, round1(value))
 }
 
-fn runway_text(turns: f32) -> String {
+pub(crate) fn runway_text(turns: f32) -> String {
     if turns >= NOT_FOOD_LIMITED_TURNS {
         "not food-limited".to_owned()
     } else {

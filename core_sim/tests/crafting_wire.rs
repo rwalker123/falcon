@@ -431,6 +431,8 @@ struct Published {
     material_upkeep_need: Vec<(String, f32)>,
     material_upkeep_income: Vec<(String, f32)>,
     material_store: Vec<(String, f32)>,
+    material_store_panels_build: Vec<(String, f32)>,
+    material_store_panels_upkeep: Vec<(String, f32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -438,6 +440,7 @@ struct PublishedOffer {
     display_name: String,
     group: String,
     output_item_id: String,
+    output_material_id: String,
     available: bool,
     reason: String,
     severity: String,
@@ -582,6 +585,7 @@ fn publish(app: &mut App, band: Entity) -> Published {
                     display_name: offer.displayName().unwrap_or_default().to_string(),
                     group: offer.group().unwrap_or_default().to_string(),
                     output_item_id: offer.outputItemId().unwrap_or_default().to_string(),
+                    output_material_id: offer.outputMaterialId().unwrap_or_default().to_string(),
                     available: offer.available(),
                     reason: offer.reason().unwrap_or_default().to_string(),
                     severity: offer.severity().unwrap_or_default().to_string(),
@@ -733,6 +737,32 @@ fn publish(app: &mut App, band: Entity) -> Published {
             .unwrap_or_default(),
         material_upkeep_income: cohort
             .materialUpkeepIncome()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            row.materialId().unwrap_or_default().to_string(),
+                            row.amount(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        material_store_panels_build: cohort
+            .materialStorePanelsBuild()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            row.materialId().unwrap_or_default().to_string(),
+                            row.amount(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        material_store_panels_upkeep: cohort
+            .materialStorePanelsUpkeep()
             .map(|rows| {
                 rows.iter()
                     .map(|row| {
@@ -1057,7 +1087,7 @@ fn a_bench_tool_that_pays_for_itself_is_published_with_its_turns() {
         .expect("three sleds of hide work pay for the frame");
     assert!((saved - 36.0).abs() < 1e-3, "saved {saved}");
     assert!((cost - 24.0).abs() < 1e-3, "cost {cost}");
-    assert_eq!((kind.as_str(), material.as_str()), ("bench", "hide"));
+    assert_eq!((kind.as_str(), material.as_str()), ("bench", "tanning"));
 
     app.world
         .get_mut::<BandBench>(band)
@@ -1882,7 +1912,7 @@ fn the_per_world_catalogues_round_trip() {
     // `stone` is NOT on this list any more (issue #736): the paved road still eats it, and the bench
     // now knaps it, so it publishes `knapping`. Being an improvement's input was never what made a
     // material uncrafted.
-    assert_eq!(published.materials.len(), 9);
+    assert_eq!(published.materials.len(), 12);
     let uncrafted: Vec<&str> = published
         .materials
         .iter()
@@ -1969,9 +1999,9 @@ fn the_per_world_catalogues_round_trip() {
     // --- craft knowledge ---------------------------------------------------------------------
     assert_eq!(
         published.craft_knowledge.len(),
-        4,
-        "one row per craft the materials table declares - tanning, weaving, bone-working and \
-         knapping (wood is worked by weaving and mints none of its own)"
+        5,
+        "one row per craft the materials table declares - tanning, weaving, bone-working, \
+         knapping and woodworking"
     );
     assert!(
         published.craft_knowledge.iter().all(|(_, known, _)| !known),
@@ -2091,7 +2121,7 @@ fn a_first_tools_invitation_names_the_band_its_own_quality_ceiling_reaches() {
         tool.reason
     );
     assert_eq!(
-        tool.reason, "Unlocks good hide work",
+        tool.reason, "Unlocks good tanning",
         "a 0.70 ceiling falls in `good`, and that is the grade this frame will actually produce"
     );
     assert!(
@@ -2154,8 +2184,9 @@ fn an_offer_names_the_item_it_makes_so_the_ledger_can_join_the_two_halves() {
             .values()
             .filter(|offer| offer.output_item_id.is_empty())
             .count(),
-        1,
-        "exactly one shipped recipe (`hurdles`) makes a material and so names no item"
+        5,
+        "exactly the five material recipes (cordage, hurdles, hurdles_wattle, leather, timber) make \
+         a material and so name no item"
     );
     assert!(
         named.len() > 1,
@@ -2662,10 +2693,12 @@ fn exactly_one_offer_per_row_is_suggested() {
     let published = publish(&mut app, band);
     let mut per_row: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for (recipe, offer) in &published.offers {
-        let row = if offer.output_item_id.is_empty() {
-            recipe.clone()
-        } else {
+        let row = if !offer.output_item_id.is_empty() {
             offer.output_item_id.clone()
+        } else if !offer.output_material_id.is_empty() {
+            offer.output_material_id.clone()
+        } else {
+            recipe.clone()
         };
         let entry = per_row.entry(row).or_default();
         entry.0 += 1;
@@ -2877,4 +2910,45 @@ fn items_to_learn_counts_the_bench_completions_that_finish_the_craft() {
     );
     let (known, left, _) = craft_row_on_the_wire(&mut app, &craft);
     assert!(known && left == 0, "known reads 0 items to learn");
+}
+
+/// **A COUNTED MATERIAL PUBLISHES ITS SHELF IN PANELS, ON BOTH AXES** - ten hurdles reading stoutness
+/// 0.9 and span 0.3 are 15 upkeep panels and 5 build panels beside the raw ten, and a material no
+/// rung counts (wood) gets no panels row.
+#[test]
+fn a_counted_material_publishes_its_shelf_in_panels_on_both_axes() {
+    let (mut app, band) = world();
+    deposit(
+        &mut app,
+        band,
+        "hurdles",
+        10.0,
+        &[("stoutness", 0.9), ("span", 0.3)],
+    );
+    deposit(
+        &mut app,
+        band,
+        WOOD,
+        24.0,
+        &[
+            ("hardness", core_sim::OPENING_MATERIAL_READING),
+            ("pliancy", core_sim::OPENING_MATERIAL_READING),
+        ],
+    );
+    let published = publish(&mut app, band);
+    let row = |rows: &[(String, f32)], id: &str| {
+        rows.iter()
+            .find(|(m, _)| m == id)
+            .map(|(_, amount)| *amount)
+    };
+    assert_eq!(row(&published.material_store, "hurdles"), Some(10.0));
+    let upkeep = row(&published.material_store_panels_upkeep, "hurdles").expect("an upkeep row");
+    let build = row(&published.material_store_panels_build, "hurdles").expect("a build row");
+    assert!(
+        (upkeep - 15.0).abs() < 0.01,
+        "stoutness 0.9 / 0.6 x 10: {upkeep}"
+    );
+    assert!((build - 5.0).abs() < 0.01, "span 0.3 / 0.6 x 10: {build}");
+    assert!(row(&published.material_store_panels_upkeep, WOOD).is_none());
+    assert!(row(&published.material_store_panels_build, WOOD).is_none());
 }

@@ -419,7 +419,7 @@ fn with_hunt_curve<R>(
         range_sigmas: hunt_crew_levers.combat.forecast_range_sigmas,
         drives_known: hunt_crew_levers.drives_known,
         floor: *floor,
-        baseline_haul_rate: hunt_crew_levers.baseline_haul_rate,
+        carry: hunt_crew_levers.carry,
         max_workers: crew_pool,
         camp_kill: (gear.is_local)(target),
         keeping: crate::fauna::herd_crew_keeping_next_turn(
@@ -1118,7 +1118,6 @@ fn merged_arrival_schedule(allocation: Option<&LaborAllocation>) -> Vec<f32> {
 /// client sites that mention it say so in capitals ("IS NOT A RULES CAP AND MUST NOT BE APPLIED
 /// HERE"). The tables are gone and the ladder with them, so the echo went too.
 pub(crate) struct ExpeditionLevers<'a> {
-    pub(crate) hunt_per_worker_carry: f32,
     /// **The shipment-carry config, carried as a BORROW rather than as a resolved number** — the one
     /// field here that is not a scalar, and deliberately so.
     ///
@@ -1137,24 +1136,14 @@ pub(crate) struct ExpeditionLevers<'a> {
     /// arguments and nothing else. The wire contract already absorbs that, because what the field
     /// promises is the resolved number rather than where it was resolved.
     ///
-    /// It is deliberately a **separate** carry from [`Self::hunt_per_worker_carry`] beside it, which
-    /// really is still a raw lever: a shipment's pack and a raid's are different packs, and a client
-    /// reaching for the hunt lever is one config edit away from quoting a cap the sim refuses.
     pub(crate) carry: &'a crate::carry::CarryConfig,
-    /// `expedition_config.carry.material_carry_weight` — what one unit of a material costs in pack
-    /// space relative to one unit of food, so the cargo picker can run the **same** mass expression
-    /// the launch command checks: `food + this × Σ material amounts`.
-    ///
-    /// **It ships because the sim otherwise refuses a manifest on a rule the client cannot
-    /// evaluate.** Without it the picker is a guessing game — the player adds hide rows one at a
-    /// time against a cap meter that cannot move, and finds out on submit. The refusal stays the
-    /// authority; the meter is what stops the player ever meeting it.
-    pub(crate) carry_material_weight: f32,
+    /// The materials table — the one weight table every mover prices a load through.
+    pub(crate) materials: &'a crate::materials_config::MaterialsConfig,
     /// `expedition_config.carry.fodder_carry_weight` — what one unit of **hay** costs in pack space
     /// relative to one unit of food, the third term of the mass expression
-    /// `food + this × fodder + carry_material_weight × Σ material amounts`.
+    /// `food + this × fodder + Σ (material units × its weight)`.
     ///
-    /// Ships for the same reason as [`Self::carry_material_weight`] beside it: the launch
+    /// Ships because every mover prices goods through one weight table: the launch
     /// refusal is the authority, and a picker that cannot run the sim's expression is a guessing
     /// game the player only loses on submit. Leaving this out under-prices every manifest with a
     /// bale in it.
@@ -1195,10 +1184,10 @@ pub(crate) struct BandKitLevers<'a> {
     /// a warrior alike**: `attack` is one stat and `creatures.json`'s `person` row is its one home,
     /// so both roles step up from this same number (`equipment_config::warrior_profile`).
     pub(crate) person_intrinsic: crate::combat::CombatStats,
-    /// `labor_config.hunt.per_worker_biomass_capacity` — the **no-equipment** HUNT haul baseline,
-    /// and the pen collection baseline with it. The *equipped* side of both lives on the sled's own
-    /// tier now and is resolved through the item table, so a pen still shares the haul's one home.
-    pub(crate) baseline_haul_rate: f32,
+    /// The viewer's carrier table: the porter's lift is the **no-equipment** HUNT haul, and the pen
+    /// collection with it; a held sled lifts at its own row ([`crate::carry::worker_lift`]), so a
+    /// pen still shares the haul's one home.
+    pub(crate) carry: &'a crate::carry::CarryConfig,
     /// `labor_config.forage.per_worker_biomass_capacity` — the **no-equipment** GATHER baseline.
     pub(crate) baseline_gather_rate: f32,
     /// `labor_config.scout.vantage_range` — the *equipped* vantage sight range (the wayfinding
@@ -1230,11 +1219,11 @@ pub(crate) struct HuntCrewLevers<'a> {
     /// on the band's own range is not a raid, and `expedition_tuning` differs by half again in the
     /// fight term.
     pub(crate) combat: &'a crate::combat_config::CombatConfig,
-    /// `labor_config.hunt.per_worker_biomass_capacity`, the bare carry rate both animal collection
+    /// The viewer's carrier table, whose porter lift is the bare carry rate both animal collection
     /// tiers are resolved against. **A CORRALLED row needs it and a stalked one does not** — a pen
     /// fights exactly as the range does since §4.9 item 12b, and the keepers' *haul* is the one term
     /// its curve carries that a stalking row's does not; see `fauna::hunt_crew_take_curve`.
-    pub(crate) baseline_haul_rate: f32,
+    pub(crate) carry: &'a crate::carry::CarryConfig,
     /// The ladder a kept herd's bill is read off, so a row's curve nets the hands its crew keeps
     /// with first (`docs/plan_site_crews.md` §2.2) — the useful crew then counts its keepers too.
     pub(crate) ladder: &'a crate::intensification::LadderConfig,
@@ -1911,16 +1900,12 @@ pub(crate) fn builtin_hunt_crew_levers() -> &'static HuntCrewLevers<'static> {
     static FAUNA: OnceLock<std::sync::Arc<FaunaConfig>> = OnceLock::new();
     static COMBAT: OnceLock<std::sync::Arc<crate::combat_config::CombatConfig>> = OnceLock::new();
     static LEVERS: OnceLock<HuntCrewLevers<'static>> = OnceLock::new();
-    static LABOR: OnceLock<std::sync::Arc<crate::labor_config::LaborConfig>> = OnceLock::new();
     static LADDER: OnceLock<std::sync::Arc<crate::intensification::LadderConfig>> = OnceLock::new();
     LEVERS.get_or_init(|| HuntCrewLevers {
         ladder: LADDER.get_or_init(crate::intensification::LadderConfig::builtin),
         fauna: FAUNA.get_or_init(FaunaConfig::builtin),
         combat: COMBAT.get_or_init(crate::combat_config::CombatConfig::builtin),
-        baseline_haul_rate: LABOR
-            .get_or_init(crate::labor_config::LaborConfig::builtin)
-            .hunt
-            .per_worker_biomass_capacity,
+        carry: crate::carry::builtin_carry(),
         drives_known: false,
     })
 }
@@ -2277,6 +2262,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             equipment,
             carry_workers,
             expedition_levers.carry,
+            expedition_levers.materials,
         )
     } else {
         crate::carry::LongMoveShed::default()
@@ -2381,6 +2367,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         ladder: build_sources.ladder,
         materials: build_sources.materials,
         combat: hunt_crew_levers.combat,
+        carry: kit_levers.carry,
         person: kit_levers.person_intrinsic,
         drives_known: hunt_crew_levers.drives_known,
         start: crate::fauna::ProjectionStart::BeforeRegrowth,
@@ -2501,11 +2488,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // but deriving it from the crews is what stops the two rows drifting the day either resolution
     // moves. `hunt_crews` is never empty, so the index is safe.
     let hunter_attack = hunt_crews[0].hunter_attack;
-    let hunt_carry_per_worker_biomass = kit_levers.config.hunt_per_worker_biomass_capacity(
-        kit_levers.baseline_haul_rate,
-        &hunt_choice,
-        &kit,
-    );
+    let hunt_carry_per_worker_biomass =
+        kit_levers
+            .config
+            .hunt_per_worker_biomass_capacity(kit_levers.carry, &hunt_choice, &kit);
     let forage_carry_per_worker_biomass = kit_levers.config.forage_per_worker_biomass_capacity(
         kit_levers.baseline_gather_rate,
         &forage_choice,
@@ -2604,7 +2590,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             let choice = kit_levers.config.kit(&definition.id)?;
             let tiers = kit_levers.config.resolve_kit_tiers(
                 kit_levers.person_intrinsic,
-                kit_levers.baseline_haul_rate,
+                kit_levers.carry,
                 kit_levers.baseline_gather_rate,
                 kit_levers.equipped_vantage_range,
                 kit_levers.equipped_expedition_sight_range,
@@ -2672,8 +2658,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 // workers the band can equip is a fact about **this band's ledger**, so it is
                 // answered only here — and without it a client applies the tier to everybody and
                 // prices nine gatherers off a single basket.
-                hunt_carry_saturating_crew: kit_levers.config.carry_saturating_crew(
-                    crate::equipment_config::EquipmentStat::HuntCarry,
+                hunt_carry_saturating_crew: kit_levers.config.lift_saturating_crew(
+                    kit_levers.carry,
                     &choice,
                     &kit,
                 ),
@@ -2952,7 +2938,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                         if let (Some(ground), Some(carry)) = (
                             (build_sources.ground_of)(*tile),
                             crate::extraction::DepositCarry::of(
-                                build_sources.labor,
+                                kit_levers.carry,
                                 build_sources.materials,
                                 material,
                             ),
@@ -3128,21 +3114,15 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // **THIS PARTY'S PACK** = `party_workers × the per-worker carry of the pack its MISSION fills`
     // (`0` for a scout and for a normal band). The party's worker count is its working-age head-count.
     //
-    // **What fills it is a fact about the mission, not about expeditions.** A raid's pack is
-    // measured in food it can haul home, and is still a raw lever (`hunt.per_worker_carry` × the
-    // party). A shipment's is `carry::carry_capacity` — **called, not restated**,
-    // because it is the very expression the launch command refuses on, and a term that scales with
-    // the PARTY rather than with a worker (a wagon holds what it holds) would live inside it where a
-    // per-worker echo could never see it. They are different numbers, so the cap resolves per
-    // mission rather than quoting one of them at every party.
+    // **One carry system for every mission.** A raid's pack, a shipment's and an army's are all
+    // `carry::carry_capacity` — **called, not restated**, because it is the very expression the
+    // launch command refuses on, and a term that scales with the PARTY rather than with a worker
+    // (a wagon holds what it holds) would live inside it where a per-worker echo could never see it.
     //
     // **A denial party's pack** does not stop its engaging, but it still bounds what it hauls home
     // (`docs/plan_denial_raid.md` §1).
     let expedition_carry_cap = match expedition.map(|exp| &exp.mission) {
-        Some(ExpeditionMission::Deny { .. }) => {
-            working_age as f32 * expedition_levers.hunt_per_worker_carry
-        }
-        Some(ExpeditionMission::Trade { .. }) => {
+        Some(ExpeditionMission::Deny { .. }) | Some(ExpeditionMission::Trade { .. }) => {
             crate::carry::carry_capacity(working_age, expedition_levers.carry).to_f32()
         }
         // A scout hauls nothing it was sent for, a stationed party carries no pack at all (its home
@@ -3562,7 +3542,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         carry_per_worker: crate::carry::per_worker_carry(expedition_levers.carry),
         // The other two thirds of the mass expression, so the cargo picker runs the sim's own rule
         // rather than watching a meter that cannot move.
-        expedition_trade_material_carry_weight: expedition_levers.carry_material_weight,
         expedition_trade_fodder_carry_weight: expedition_levers.carry_fodder_weight,
         band_move_tiles_per_turn: expedition_levers.band_move_tiles_per_turn as f32,
         // The band's hay reserve (Flora Roster F3) — the FODDER key of the same `LocalStore` its
@@ -3581,6 +3560,18 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .as_ref()
             .map_or(0, |_| pack_watch.packs_in_sight),
         pack_closing: warrior_card.as_ref().is_some_and(|_| pack_watch.closing),
+        // **WHAT THE SHELF COVERS, IN THE PANELS A WANT IS STATED IN** - one row per material a rung
+        // counts by quality, on the build axis and on the upkeep axis (`LadderConfig::on_hand_for_want`).
+        material_store_panels_build: counted_store_panels(
+            &cohort.stores,
+            craft_inputs.ladder,
+            true,
+        ),
+        material_store_panels_upkeep: counted_store_panels(
+            &cohort.stores,
+            craft_inputs.ladder,
+            false,
+        ),
         // The minimal TOE — the three kits' remaining condition and the three tiers they resolve to
         // (resolved above, off the band's own wear).
         kit_item_conditions,
@@ -4130,6 +4121,31 @@ fn transfer_crossing_state(
 /// **A PER-GOOD LEDGER AS THE WIRE CARRIES IT** — a `BTreeMap` in id order, dropped where it holds
 /// nothing, because **empty means "no row" and never "zero of something"** (the `MaterialPayoff`
 /// contract every such list on this wire follows).
+/// **THE STORE'S COUNTED MATERIALS IN PANELS** - a row for each material the ladder counts by quality
+/// on the given side, at what the store covers there ([`crate::intensification::LadderConfig::on_hand_for_want`]).
+/// A material nothing counts has no row, and a held-nothing one has none either.
+fn counted_store_panels(
+    store: &crate::components::LocalStore,
+    ladder: &crate::intensification::LadderConfig,
+    build: bool,
+) -> Vec<sim_runtime::MaterialPayoff> {
+    store
+        .materials()
+        .filter(|(material, _)| {
+            if build {
+                ladder.build_count_axis_of(material).is_some()
+            } else {
+                ladder.upkeep_count_axis_of(material).is_some()
+            }
+        })
+        .map(|(material, _)| sim_runtime::MaterialPayoff {
+            material_id: material.to_string(),
+            amount: ladder.on_hand_for_want(store, material, build),
+        })
+        .filter(|row| row.amount > 0.0)
+        .collect()
+}
+
 fn material_payoffs(ledger: &BTreeMap<String, f32>) -> Vec<sim_runtime::MaterialPayoff> {
     ledger
         .iter()
@@ -4387,9 +4403,21 @@ pub(crate) fn band_loadout_windows<'a>(
                 materials,
                 // The band's whole carry, goods and food together — the live carry of its people
                 // (its detached parties included) when the window struck none.
+                //
+                // A FIXED-larder GRANT is not a carry: it publishes `goods allowance + food held`,
+                // so the goods room every reader takes (`carryCapacity − foodCarried`) is the
+                // opening allowance. A splinter publishes its true carry (its goods may use all
+                // of it, food yields), matching `OverCarry` exactly.
                 carry_capacity: window_people.map_or_else(
                     || window.supply.struck_carry().unwrap_or_default().to_f32(),
-                    |people| window.carry(people, carry).to_f32(),
+                    |people| match window.supply {
+                        crate::starting_loadout::LoadoutSupply::Grant { .. }
+                            if window.food_is_fixed() =>
+                        {
+                            window.goods_allowance(people, carry).to_f32() + food_carried
+                        }
+                        _ => window.carry(people, carry).to_f32(),
+                    },
                 ),
                 food_share,
                 food_carried,
@@ -4540,9 +4568,7 @@ mod tests {
             config,
             battle: &combat.battle,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
-            baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
-                .hunt
-                .per_worker_biomass_capacity,
+            carry: crate::carry::builtin_carry(),
             baseline_gather_rate: crate::labor_config::LaborConfig::builtin()
                 .forage
                 .per_worker_biomass_capacity,
@@ -4564,11 +4590,13 @@ mod tests {
     fn levers() -> ExpeditionLevers<'static> {
         static EXPEDITION: std::sync::OnceLock<std::sync::Arc<ExpeditionConfig>> =
             std::sync::OnceLock::new();
+        static MATERIALS: std::sync::OnceLock<
+            std::sync::Arc<crate::materials_config::MaterialsConfig>,
+        > = std::sync::OnceLock::new();
         let cfg = EXPEDITION.get_or_init(ExpeditionConfig::builtin);
         ExpeditionLevers {
-            hunt_per_worker_carry: cfg.hunt.per_worker_carry,
             carry: &cfg.carry,
-            carry_material_weight: cfg.carry.material_carry_weight,
+            materials: MATERIALS.get_or_init(crate::materials_config::MaterialsConfig::builtin),
             carry_fodder_weight: cfg.carry.fodder_carry_weight,
             hunt_per_worker_provisions: 0.0,
             hunt_forecast_horizon_turns: cfg.hunt.forecast_horizon_turns,

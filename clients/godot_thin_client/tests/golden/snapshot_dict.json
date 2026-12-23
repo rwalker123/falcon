@@ -20,6 +20,7 @@
       "kind": "army[0].kind",
       "last_battle_turn": 160,
       "leader": "army[0].leader",
+      "left_home_turn": 46,
       "level": 63,
       "level_word": "army[0].level_word",
       "morale": 107.830002,
@@ -98,6 +99,7 @@
       "kind": "army[1].kind",
       "last_battle_turn": 117,
       "leader": "army[1].leader",
+      "left_home_turn": 171,
       "level": 64,
       "level_word": "army[1].level_word",
       "morale": 88.519997,
@@ -176,6 +178,7 @@
       "kind": "army[2].kind",
       "last_battle_turn": 178,
       "leader": "army[2].leader",
+      "left_home_turn": 32,
       "level": 153,
       "level_word": "army[2].level_word",
       "morale": 18.58,
@@ -254,6 +257,7 @@
       "kind": "army[3].kind",
       "last_battle_turn": 199,
       "leader": "army[3].leader",
+      "left_home_turn": 13,
       "level": 114,
       "level_word": "army[3].level_word",
       "morale": 43.419998,
@@ -12338,6 +12342,7 @@
         "materials[0].axes[0]",
         "materials[0].axes[1]"
       ],
+      "carry_weight": 40.110001,
       "craft": "materials[0].craft",
       "hand_workable": true,
       "hand_working_quality_ceiling": 43.98,
@@ -12350,6 +12355,7 @@
         "materials[1].axes[0]",
         "materials[1].axes[1]"
       ],
+      "carry_weight": 49.799999,
       "craft": "materials[1].craft",
       "hand_workable": false,
       "hand_working_quality_ceiling": 62.57,
@@ -12362,6 +12368,7 @@
         "materials[2].axes[0]",
         "materials[2].axes[1]"
       ],
+      "carry_weight": 65.480003,
       "craft": "materials[2].craft",
       "hand_workable": false,
       "hand_working_quality_ceiling": 41.970001,
@@ -12498,7 +12505,6 @@
       "opening_loadout.craftable_recipe_ids[3]"
     ],
     "item_carry_weight": 9.22,
-    "material_carry_weight": 18.530001,
     "material_defaults": [
       {
         "material_id": "opening_loadout.material_defaults[0].material_id",
@@ -15572,7 +15578,6 @@
       "breeding_population": 186,
       "camp_strength": 23,
       "carry_fodder_weight": 50.959999,
-      "carry_material_weight": 39.889999,
       "carry_per_worker": 112.379997,
       "chief_proposals": [
         {
@@ -19078,6 +19083,42 @@
           "material_id": "populations[0].material_store[3].material_id"
         }
       ],
+      "material_store_panels_build": [
+        {
+          "amount": 12.15,
+          "material_id": "populations[0].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 28.48,
+          "material_id": "populations[0].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 40.630001,
+          "material_id": "populations[0].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 63.369999,
+          "material_id": "populations[0].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 109.050003,
+          "material_id": "populations[0].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 47.0,
+          "material_id": "populations[0].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 25.92,
+          "material_id": "populations[0].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 48.830002,
+          "material_id": "populations[0].material_store_panels_upkeep[3].material_id"
+        }
+      ],
       "material_upkeep_income": [
         {
           "amount": 95.739998,
@@ -20328,7 +20369,6 @@
       "breeding_population": 161,
       "camp_strength": 132,
       "carry_fodder_weight": 12.16,
-      "carry_material_weight": 81.660004,
       "carry_per_worker": 74.93,
       "chief_proposals": [
         {
@@ -23726,6 +23766,42 @@
           "material_id": "populations[1].material_store[3].material_id"
         }
       ],
+      "material_store_panels_build": [
+        {
+          "amount": 88.290001,
+          "material_id": "populations[1].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 111.669998,
+          "material_id": "populations[1].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 109.82,
+          "material_id": "populations[1].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 27.450001,
+          "material_id": "populations[1].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 91.110001,
+          "material_id": "populations[1].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 29.01,
+          "material_id": "populations[1].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 27.16,
+          "material_id": "populations[1].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 57.290001,
+          "material_id": "populations[1].material_store_panels_upkeep[3].material_id"
+        }
+      ],
       "material_upkeep_income": [
         {
           "amount": 52.150002,
@@ -24997,7 +25073,6 @@
       "breeding_population": 160,
       "camp_strength": 29,
       "carry_fodder_weight": 77.010002,
-      "carry_material_weight": 33.52,
       "carry_per_worker": 84.809998,
       "chief_proposals": [
         {
@@ -28503,6 +28578,42 @@
           "material_id": "populations[2].material_store[3].material_id"
         }
       ],
+      "material_store_panels_build": [
+        {
+          "amount": 34.009998,
+          "material_id": "populations[2].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 29.85,
+          "material_id": "populations[2].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 80.169998,
+          "material_id": "populations[2].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 48.0,
+          "material_id": "populations[2].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 97.900002,
+          "material_id": "populations[2].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 111.949997,
+          "material_id": "populations[2].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 49.91,
+          "material_id": "populations[2].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 69.199997,
+          "material_id": "populations[2].material_store_panels_upkeep[3].material_id"
+        }
+      ],
       "material_upkeep_income": [
         {
           "amount": 71.099998,
@@ -29753,7 +29864,6 @@
       "breeding_population": 23,
       "camp_strength": 90,
       "carry_fodder_weight": 22.76,
-      "carry_material_weight": 95.029999,
       "carry_per_worker": 47.450001,
       "chief_proposals": [
         {
@@ -33149,6 +33259,42 @@
         {
           "amount": 75.080002,
           "material_id": "populations[3].material_store[3].material_id"
+        }
+      ],
+      "material_store_panels_build": [
+        {
+          "amount": 81.839996,
+          "material_id": "populations[3].material_store_panels_build[0].material_id"
+        },
+        {
+          "amount": 58.549999,
+          "material_id": "populations[3].material_store_panels_build[1].material_id"
+        },
+        {
+          "amount": 15.01,
+          "material_id": "populations[3].material_store_panels_build[2].material_id"
+        },
+        {
+          "amount": 24.82,
+          "material_id": "populations[3].material_store_panels_build[3].material_id"
+        }
+      ],
+      "material_store_panels_upkeep": [
+        {
+          "amount": 46.779999,
+          "material_id": "populations[3].material_store_panels_upkeep[0].material_id"
+        },
+        {
+          "amount": 76.910004,
+          "material_id": "populations[3].material_store_panels_upkeep[1].material_id"
+        },
+        {
+          "amount": 25.25,
+          "material_id": "populations[3].material_store_panels_upkeep[2].material_id"
+        },
+        {
+          "amount": 48.630001,
+          "material_id": "populations[3].material_store_panels_upkeep[3].material_id"
         }
       ],
       "material_upkeep_income": [

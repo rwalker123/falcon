@@ -1,0 +1,71 @@
+FACTION: turn 7
+Your people hold 4 bands.
+Pull to settle: 74.6 of 100.
+Mobility: 10.1 of 100.
+Deaths last turn: 2 from age.
+
+BAND: Rushford at 13,11, Village.
+  People: 39 children, 85 working age, 9 elders; 133 in all.
+  Idle workers: 13.
+  Militia: 30.
+  Food: 409.9 in store; income 30.9/turn, need 18.5/turn; net +12.4/turn; runway ∞ (not running down).
+  Supply network: -2.3/turn sent to the other bands, not in the net above. With it, the store is not running down (runway ∞).
+  Work: Stone at 13,12: crew 2 of 266.
+  Work: Stone at 13,12: crew 5 of 239.
+  Work: Foraging at 12,9: crew 9 of 15, brings in 6.7/turn.
+  Work: Hunting Wild Sheep: crew 4 of 10, brings in 1.5/turn.
+  Work: Foraging at 11,9: crew 11 of 19, brings in 5.9/turn.
+  Work: Foraging at 15,8: crew 11 of 19, brings in 5.9/turn.
+  Work: Hunting Wild Fowl: crew 1 of 29, brings in 0.1/turn.
+  Work: Foraging at 15,9: crew 11 of 19, brings in 7.6/turn.
+  Work: Foraging at 12,10: crew 1 of 22, brings in 0.0/turn.
+  Work: Foraging at 12,13: crew 2 of 8, brings in 0.4/turn.
+  Work: Hunting Wild Sheep: crew 4 of 8, brings in 0.7/turn.
+  Work: Hunting Wild Boar: crew 6 of 12, brings in 2.1/turn.
+  Building Tended patch (Cultivate) at 12,10: 6% done, 3 builders.
+  Herd near: Wild Sheep (67 animals, wild), 2 tiles away.
+  Leader: council of elders, speaker Jessamy.
+  Morale: 100%, rising.
+  Climate effect on morale: -1%.
+  Weapons short: 27 workers called up have no weapon to take, so would stay out of a fight.
+  Needs you:
+    - [warn] 13 idle workers: Rushford. Chief says: "13 idle hands · Rushford's elders propose: sow a farm — 8.7 more food a turn"
+
+BAND: Millstone at 18,12, Nomadic band.
+  People: 2 children, 3 working age, 1 elders; 6 in all.
+  Idle workers: 3.
+  Militia: 1.
+  Food: 16.5 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway ∞ (not running down).
+  Supply network: +1.1/turn from the other bands, not in the net above. With it, the store is not running down (runway ∞).
+  Food work: none (no one is foraging or hunting).
+  Herd near: Wild Aurochs (9 animals, wild), 2 tiles away.
+  Herd near: Wild Fowl (940 animals, wild), 2 tiles away.
+  Herd near: Wild Fowl (914 animals, wild), 2 tiles away.
+  Leader: none yet; leadership practice 3.0 of 10.0.
+  Morale: 100%, rising.
+  Needs you:
+    - [warn] 3 idle workers: Millstone.
+
+BAND: Duskmere at 10,15, Nomadic band.
+  People: 2 children, 3 working age, 1 elders; 6 in all.
+  Idle workers: 3.
+  Militia: 1.
+  Food: 15.6 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway 19 turns.
+  Food work: none (no one is foraging or hunting).
+  Leader: none yet; leadership practice 3.0 of 10.0.
+  Morale: 100%, rising.
+  Needs you:
+    - [warn] 3 idle workers: Duskmere.
+
+BAND: Foxhollow at 16,14, Nomadic band, on the move.
+  People: 2 children, 3 working age, 1 elders; 6 in all.
+  Idle workers: 3.
+  Militia: 1.
+  Food: 17.2 in store; income 0.0/turn, need 0.8/turn; net -0.8/turn; runway ∞ (not running down).
+  Supply network: +1.1/turn from the other bands, not in the net above. With it, the store is not running down (runway ∞).
+  Food work: none (no one is foraging or hunting).
+  Herd near: Rabbit Warren (840 animals, wild), 1 tile away.
+  Leader: none yet; leadership practice 3.0 of 10.0.
+  Morale: 100%, rising.
+  Needs you:
+    - [warn] 3 idle workers: Foxhollow.

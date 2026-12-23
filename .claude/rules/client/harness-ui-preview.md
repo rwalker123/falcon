@@ -1345,11 +1345,12 @@ client's fallback font renders as an INVISIBLE GAP — no tofu box, nothing an a
 that is exactly what 🤝 did on the Food breakdown's transfer rows before it was replaced. The frame
 is the only thing that catches it.
 
-**The party fixture carries BOTH carry-weight levers** (`carry_material_weight` and
-`carry_fodder_weight`), which the native decoder echoes onto every cohort. The shipper and prototype
-bands state the whole pack echo under its #732 names — `carry_per_worker` / `carry_material_weight` /
-`carry_fodder_weight` (wire `carryPerWorker` / `carryMaterialWeight` / `carryFodderWeight`, renamed
-from `expeditionTrade*`) — and the prototype band's pack is the shipped **7.0**. Without the weights
+**The party fixture carries the hay lever** (`carry_fodder_weight`), which the native decoder echoes
+onto every cohort, and the chapter publishes the per-material weights as the crafting catalogue
+(`_publish_catalogue` → `MaterialCarry.set_catalogue`, the shipped hide 1.0 / bone 1.5 / fibre 0.4 /
+wood 2.4 / stone 3.0; wire `MaterialDefState.carryWeight`). The shipper and prototype bands state the
+pack echo under its #732 names — `carry_per_worker` / `carry_fodder_weight` (wire `carryPerWorker` /
+`carryFodderWeight`, renamed from `expeditionTrade*`; the flat `carryMaterialWeight` is retired) — and the prototype band's pack is the shipped porter lift **12.0** (#1074; it was 7.0). Without the weights
 the `Carrying:` row prices the pack at its food and the mass claim above goes green on the defect it
 exists for. **The fodder weight is deliberately 0.5** — neither 1.0 nor the material
 weight — because at either of those a three-term mass is indistinguishable from a two-term one that
@@ -1781,12 +1782,12 @@ publishing SHUT windows, so the surface it stands up is gone before anything app
 inherit it.
 
 ⛔ **ONE CARRY METER (#732).** Every window is capped by its `carry_capacity` in load — expanded item
-units × `item_carry_weight` + material units × `material_carry_weight`, both 1.0 in the fixture as
-shipped, so `big_game` (spears + sled) weighs 2 and `gathering` 1. The grant's WHOLE carry is **78**
+units × `item_carry_weight` + Σ material units × that material's catalogue `carry_weight`, all 1.0 in this
+chapter's fixture catalogue (a deliberate unit-weight one; `opening_card.gd` walks the shipped hide 1.0 / bone 1.5), so `big_game` (spears + sled) weighs 2 and `gathering` 1. The grant's WHOLE carry is **78**
 with a **fixed 18 larder** inside it (`food_fixed`), so its goods allowance is 60; its held default
 (4/4/4 kits = 20 items, bone 3 / fibre 17 / hide 8 = 28 units) weighs **48**, so the card opens on
-`12 / 78 carry left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 carry left`,
-`0 / 18 carry left`, `0 / 24 carry left`, `0 / 125 carry left`), never composed through
+`12 / 78 left` with a `Food 18` legend. Meter needles are LITERALS (`/ 78 left`,
+`0 / 18 carry left`, `0 / 24 left`, `0 / 125 left`), never composed through
 `CARRY_REST_FORMAT`. ⛔ **No meter in the chapter is negative or in `WARN`**: a band that is not
 moving is never warned that it is over its carry (`starting-loadout.md` → "THE FREE ROOM FLOORS AT
 ZERO").
@@ -1824,13 +1825,13 @@ meta, never by scraping a subtree's text) and the frames carry the layout.
 
 | frame | what only IT can say |
 |---|---|
-| `starting_loadout` | the three columns fit side by side at the shipped width; the legend and the recipe rows draw the SAME five inks; the picker OPENED ITSELF on what the band holds — kits 4/4/4 and the pile on the profile's defaults, `12 / 78 carry left` over a `Food 18` legend — and the two-item `big_game` row says `· 2 carry` where the one-item `gathering` row says nothing about carry. **The card is placed at the top-left of the room on this ONE frame** — a first-render placement race that predates the per-band arc, confirmed by rendering the pre-arc client in the same environment; every later frame centres |
+| `starting_loadout` | the three columns fit side by side at the shipped width; the legend and the recipe rows draw the SAME five inks; the picker OPENED ITSELF on what the band holds — kits 4/4/4 and the pile on the profile's defaults, `12 / 78 left` over a `Food 18` legend — and the two-item `big_game` row says `· 2 carry` where the one-item `gathering` row says nothing about carry. **The card is placed at the top-left of the room on this ONE frame** — a first-render placement race that predates the per-band arc, confirmed by rendering the pre-arc client in the same environment; every later frame centres |
 | `starting_loadout_picked` | three real presses of the Stalking kit's `+` move the meter — and **each one sent ONE order carrying the WHOLE allocation**, every kit and every resource the band holds, with no footer control touched. A replacement naming only the pressed row would order the rest away and reads as a perfectly correct line |
 | — (PNG-less, on the same card) | ⛔ **a refused send takes the press back.** The `has_method` name `Main` probes for is asserted first (that probe fails SILENTLY), the row is seen to MOVE, then the emitted payload is handed to `revert_starting_loadout` — `band_panel_preview._assert_pending_assign_rollback`'s shape, and for its reason: a card showing one more kit than it ordered is an ordinary card. A fourth claim pushes the next frame and requires the rolled-back row to stay put, which is what says the un-sent order left no echo waiting |
 | `starting_loadout_spent` | the carry spent to the unit — every `+` disabled, kit and resource alike, the bar full with **no remainder sliver**, and the footer control's face UNMOVED from the frame above |
 | `starting_loadout_dismissed` | the dismissed state leaves a live reopen control on screen rather than nothing at all |
 | `starting_loadout_reopened` | ⛔ **the footer control closes the card and SENDS NOTHING**, and nothing is lost by pressing it: the still-open frame the sim really sends, reopened, with every kit intact and no refusal and no forfeiture claim. The pair is the claim — a control that still ordered would double every press's send, and a card that came back empty would be the old defect in new words |
-| `starting_loadout_orb_unspent` | the orb AMBER with one unit of carry still to pick, its popover row reading `Band not fully outfitted` / `Brackwater — 1 carry unspent` (by equality, and the noun `unit` absent) and wearing `Open ▸` |
+| `starting_loadout_orb_unspent` | the orb AMBER with one unit of carry still to pick, its popover row reading `Band not fully outfitted` / `Brackwater — 1 unspent` (by equality, and the noun `unit` absent) and wearing `Open ▸` |
 | `starting_loadout_orb_ready` | the same orb BLUE with the carry full, reading `Band outfitted` / `Brackwater — everything is picked` — **still present, still `Open ▸`**, which is what says a dismissed card is reachable right up to the advance |
 
 ### The REFUSED pair runs last, after the flicker pair
@@ -1854,10 +1855,10 @@ block's echo.
 | — (PNG-less, after it) | **B's echo and A's refusal in ONE snapshot**, in `Main`'s order (band first): no line over B's accepted picks, and nothing left in flight |
 
 **`starting_loadout_whole_numbers` closes the grant blocks** (`_the_card_prints_whole_numbers`, after
-the refused pair, on the adopt band). The reported screen was `Food 77.7`, `0.2 / 124.9 carry left`:
+the refused pair, on the adopt band). The reported screen was `Food 77.7`, `0.2 / 124.9 left`:
 the band is re-published with a 124.9 carry and a FIXED larder leaving exactly 0.2 free, and the card
-must read `0 / 125 carry left` (free room floors, the total rounds) and `Food 115`. Then one more unit
-of larder puts the band 0.8 OVER, and the meter must read `0 / 125 carry left` again, not in `WARN` —
+must read `0 / 125 left` (free room floors, the total rounds) and `Food 115`. Then one more unit
+of larder puts the band 0.8 OVER, and the meter must read `0 / 125 left` again, not in `WARN` —
 never negative. The goods precondition is read off the controller's floats, so only the printing is
 under test.
 
@@ -1870,12 +1871,12 @@ somebody else's row.
 
 | frame | what only IT can say |
 |---|---|
-| `starting_loadout_take` | a split's splinter stands its OWN card up; the subtitle names the home band; the ONE meter reads the splinter's own carry, `0 / 18 carry left` (6 goods + 12 food fill it), and never the grant's `/ 78 carry left`; the resources column lists what the HOME BAND holds — `clay` included, which the profile never offered — so a card drawing the pick list fails on the row list alone; ⛔ **the card draws the split's DEFAULT TAKE rather than zero**, asserted row by row (a kit the take does not name still reads 0, or "draws the standing take" passes on a column that put one number on every row); and ⛔ **the food line**: `Food 12 of 14` (the 18 carry less the 6 the standing take weighs, under its 14 share) and ` · fewer tools leave room for more` on the same quiet-ink line, asserted never `WARN`; the bar ends in a food segment with nothing free. The GRANT's card draws a FIXED `Food 18` with no choice clause, so "states the choice" cannot pass on a card that states it on every window |
+| `starting_loadout_take` | a split's splinter stands its OWN card up; the subtitle names the home band; the ONE meter reads the splinter's own carry, `0 / 18 carry left` (6 goods + 12 food fill it), and never the grant's `/ 78 left`; the resources column lists what the HOME BAND holds — `clay` included, which the profile never offered — so a card drawing the pick list fails on the row list alone; ⛔ **the card draws the split's DEFAULT TAKE rather than zero**, asserted row by row (a kit the take does not name still reads 0, or "draws the standing take" passes on a column that put one number on every row); and ⛔ **the food line**: `Food 12 of 14` (the 18 carry less the 6 the standing take weighs, under its 14 share) and ` · fewer tools leave room for more` on the same quiet-ink line, asserted never `WARN`; the bar ends in a food segment with nothing free. The GRANT's card draws a FIXED `Food 18` with no choice clause, so "states the choice" cannot pass on a card that states it on every window |
 | — (PNG-less, on the same card) | ⛔ **one press orders the WHOLE standing take, plus the press.** The splinter is already holding its dowry, so the row the player does not touch is exactly the row a replacement must still name — an order carrying only the pressed material would hand the rest back to the parent, which is the line that reads as ordinary. Claimed on the composed ORDER, read off the HUD's own `set_starting_loadout_requested`, and taken in BOTH directions (`+` then `−`). Between them: ⛔ **the press moves the food line before the server answers** (the preview, `Food 11 of 14`); the fibre `+` stays ENABLED although it costs food, food being no term of the carry check; and once the fixture echoes the order with its food staged at 10, **the line reads the WIRE's `Food 10 of 14`**, not the preview's 11 |
 | `starting_loadout_take_refused` | ⛔ **a refused order rolls the food back with the picks.** The `−` above is out and unanswered, so the line previews `12`; a `starting_loadout` refusal puts the fibre back on what the band holds AND the line back on the wire's `Food 10 of 14`, the refusal line drawn under the meter and food lines. A card that kept previewing reads 12 for an order that never happened |
 | — (PNG-less, after it) | ⛔ **the back-to-back presses** (`loadout/take_back_to_back`, `_assert_card_holds_its_column`): a `−` that clears the refusal line, then a `+`/`−` pair on a kit row, each ONE `_settle` apart — so every render lands on the frame the previous two-frame fit finished. The scroll region must fit inside the card and the footer must end on it. These two claims fail without `_card.queue_sort()` in `_fit_expanded_height` (`starting-loadout.md` → "THE CARD IS RE-SORTED AFTER THE HEIGHT IS APPLIED"); presses with no settle between them share one frame and one sort and do not reproduce it |
 | `starting_loadout_take_capped` | ⛔ **the cap is the EXPANDED item list.** `big_game` stops at the SLED (five) rather than at its own six spears — with carry still left, so it is the SUPPLY that stopped it — `trapping` is then capped at zero with four traps still at home, and giving two sleds back frees it again: the one claim a per-row cap passes every other assertion on. PNG-less after it, **the carry binds a take row too**: hide clamps at its supply of 4, and fibre stops at 8 with 9 still at home, the pack full — `can_add` is BOTH caps |
-| `starting_loadout_bands` | two open windows, two orb rows, two tabs — and pressing the HOME band's tab renders its GRANT again, its own `/ 78 carry left` meter and not the take's `/ 18`. It is one of the two ways to a second band's card; the row's own `Open ▸` is the other, and has its own claim below |
+| `starting_loadout_bands` | two open windows, two orb rows, two tabs — and pressing the HOME band's tab renders its GRANT again, its own `/ 78 left` meter and not the take's `/ 18`. It is one of the two ways to a second band's card; the row's own `Open ▸` is the other, and has its own claim below |
 
 **THE SUPPLY IS AIMED AT THE SHARED ITEM.** Sleds are the scarcest line on purpose, so the failure
 worth catching — two kit rows capped independently — is the one the fixture produces; and the walk
@@ -1907,7 +1908,7 @@ Two frames and twelve claims appended after the switcher block, before the shut.
 | frame | what only IT can say |
 |---|---|
 | `starting_loadout_orb_bands` | **the reported popover, fixed** — two loadout rows LEADING with different bands (`Brackwater — everything is picked` / `Thornhollow — 3 kits, 4 resources`) where the report showed the same sentence twice, both still wearing `Open ▸` |
-| `starting_loadout_over_budget` | ⛔ **an over-full band that is not moving is NOT warned.** A band holding 7 `big_game` (14 items) and 16 bone against a carry of 24 — 6 over — reads `0 / 24 carry left` in the calm ink, never negative; NO label on the card wears `WARN`; the `+` is shut and the `−` open on the over-full row; and the orb row is the READY arm, `Band outfitted` / `Windmere — everything is picked` at `ready`, with `carry over` asserted absent |
+| `starting_loadout_over_budget` | ⛔ **an over-full band that is not moving is NOT warned.** A band holding 7 `big_game` (14 items) and 16 bone against a carry of 24 — 6 over — reads `0 / 24 left` in the calm ink, never negative; NO label on the card wears `WARN`; the `+` is shut and the `−` open on the over-full row; and the orb row is the READY arm, `Band outfitted` / `Windmere — everything is picked` at `ready`, with `carry over` asserted absent |
 | `starting_loadout_adopted` | ⛔ **an allocation this card never sent is the SIM's, and the card takes it whole.** Staged on the chapter's own fourth band: it draws what the band holds, the player orders one more, then its carry shrinks (20 → 14) and EVERY row is restated — including the one the player ordered, to a value the presses never reach, so "the published rows won" cannot be satisfied by a card that merely kept what it had. The orb row is asserted not to be the supply over-arm (`Band takes more than home holds`), and a last claim presses again and reads the composed ORDER, which is what says the send agrees with the card |
 | — (PNG-less, on the same band) | ⛔ **two presses in a row, and the FIRST one's echo must not pull the card back.** The two frames a server sends for a pair of quick presses are pushed in order, and the card must read the second press after each. The second frame is not decoration: without it the block passes on a card that ignores published allocations altogether. **Sabotage-verified** by making every published allocation adopt — exactly this claim fails, at `(4, want 5)`, and the rest of the run stays green |
 

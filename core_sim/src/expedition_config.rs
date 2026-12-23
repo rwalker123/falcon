@@ -77,13 +77,10 @@ pub struct ExpeditionConfig {
 }
 
 /// Raiding-party levers — the detached party a denial raid sends (`docs/plan_denial_raid.md`). The
-/// party follows its herd, works it, and carries home what fits in its pack. A far *hunt* is not an
-/// expedition at all: it is a work party (`crate::work_party`), tuned in `labor_config.json`.
+/// party follows its herd, works it, and carries home what fits in its pack (`carry::carry_capacity` of
+/// the party — the raid has no pack lever of its own). A far *hunt* is not an expedition at all: it is a work party (`crate::work_party`), tuned in `labor_config.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct HuntExpeditionConfig {
-    /// Carry cap = `party_workers × this` (provisions) — a **carry** bound on what a raid hauls
-    /// home, never a stop: a denial party keeps engaging with a full pack.
-    pub per_worker_carry: f32,
     /// How close (hex distance) the party must be to the herd to take food this turn.
     pub reach_tiles: u32,
     /// How far forward the denial forecast (`denial_forecast`) simulates the raid before giving up
@@ -206,9 +203,6 @@ impl ExpeditionConfig {
             self.provision_upkeep_per_worker,
         )?;
 
-        // Carry cap = `party × per_worker_carry`. At `0` a raid can haul nothing home: every
-        // carcass is waste, and an edible quarry's raid banks no food at all.
-        require_positive_finite("hunt.per_worker_carry", self.hunt.per_worker_carry)?;
         // The take *and* the trip-completion decision both live inside the reach guard; `0` demands
         // the party stand on the herd's exact tile, which a roaming herd may never allow.
         require_at_least("hunt.reach_tiles", self.hunt.reach_tiles, MIN_COUNTED_LEVER)?;
@@ -220,18 +214,19 @@ impl ExpeditionConfig {
             MIN_COUNTED_LEVER,
         )?;
 
-        // THE pack = `workers × per_worker_carry`. At `0` nobody can carry anything — every split takes
-        // nothing, every long move sheds everything and every shipment is refused over its cap, so
-        // the verbs silently cease to exist.
-        require_positive_finite("carry.per_worker_carry", self.carry.per_worker_carry)?;
+        // THE pack = `workers × the porter's lift`. At `0` nobody can carry anything — every split
+        // takes nothing, every long move sheds everything and every shipment is refused over its
+        // cap, so the verbs silently cease to exist.
+        self.validate_carriers()?;
         // `0` is a real setting on every weight ("weightless"), but a *negative* weight would let a
-        // carrier buy pack space by loading goods, so a big enough load would cost nothing.
-        require_non_negative_finite(
-            "carry.material_carry_weight",
-            self.carry.material_carry_weight,
-        )?;
+        // carrier buy pack space by loading goods, so a big enough load would cost nothing. (A
+        // material's weight is `materials.json`'s, validated positive there.)
         require_non_negative_finite("carry.fodder_carry_weight", self.carry.fodder_carry_weight)?;
         require_non_negative_finite("carry.item_carry_weight", self.carry.item_carry_weight)?;
+        require_non_negative_finite(
+            "carry.opening_goods_per_worker",
+            self.carry.opening_goods_per_worker,
+        )?;
         // TRAVOIS multiplies the pack. Below 1.0 learning it would SHRINK a back's load, and a
         // non-finite value would poison every capacity.
         if !self.carry.travois_carry_multiplier.is_finite()
@@ -273,6 +268,61 @@ impl ExpeditionConfig {
             self.defection.party_pull_threshold,
         )?;
 
+        Ok(())
+    }
+
+    /// **The carrier table's invariants** — ids unique, exactly one `porter` row, every lift
+    /// positive and finite. The porter is required because [`crate::carry::per_worker_carry`]
+    /// resolves to it, and a duplicate id would make "the row named X" ambiguous.
+    fn validate_carriers(&self) -> Result<(), ExpeditionConfigError> {
+        let mut seen = std::collections::BTreeSet::new();
+        for row in &self.carry.carriers {
+            if !seen.insert(row.id.as_str()) {
+                return Err(ExpeditionConfigError::Invalid {
+                    field: "carry.carriers.id",
+                    constraint: "be unique across the carrier table".to_string(),
+                    value: row.id.clone(),
+                });
+            }
+            // The porter carries its own lift; an item row's lift is the item's own `lift_stat` (`hunt_carry` or `forage_hold`)
+            // (validated against equipment.json at boot), so a number on it would be a second home.
+            match (row.lift_per_worker, row.needs_item.is_some()) {
+                (Some(lift), false) => {
+                    require_positive_finite("carry.carriers.lift_per_worker", lift)?
+                }
+                (None, true) => {}
+                _ => {
+                    return Err(ExpeditionConfigError::Invalid {
+                        field: "carry.carriers.lift_per_worker",
+                        constraint:
+                            "be present on the porter and absent on an item carrier (its lift is the item's own lift stat, hunt_carry or forage_hold)"
+                                .to_string(),
+                        value: row.id.clone(),
+                    })
+                }
+            }
+            if (row.id == crate::carry::PORTER_CARRIER_ID) != row.needs_item.is_none() {
+                return Err(ExpeditionConfigError::Invalid {
+                    field: "carry.carriers.needs_item",
+                    constraint: "be absent on the porter and present on every other carrier"
+                        .to_string(),
+                    value: row.id.clone(),
+                });
+            }
+        }
+        let porters = self
+            .carry
+            .carriers
+            .iter()
+            .filter(|row| row.id == crate::carry::PORTER_CARRIER_ID)
+            .count();
+        if porters != 1 {
+            return Err(ExpeditionConfigError::Invalid {
+                field: "carry.carriers",
+                constraint: format!("hold exactly one `{}` row", crate::carry::PORTER_CARRIER_ID),
+                value: porters.to_string(),
+            });
+        }
         Ok(())
     }
 
@@ -442,7 +492,6 @@ mod tests {
         assert_eq!(config.observe_sight_range, 9);
         assert!(config.provision_draw_per_worker_per_tile > 0.0);
         assert!(config.provision_upkeep_per_worker > 0.0);
-        assert!(config.hunt.per_worker_carry > 0.0);
         assert!(config.hunt.reach_tiles >= 1);
         // The forecast horizon must simulate at least one turn — at `0` the forecast's
         // `1..=horizon` loop runs zero times and EVERY raid reports a verdict it never ran.
@@ -526,8 +575,6 @@ mod tests {
             ("provision_upkeep_per_worker", |c| {
                 c.provision_upkeep_per_worker = -1.0
             }),
-            // Carry cap 0 → a raid hauls nothing home; every carcass is waste.
-            ("hunt.per_worker_carry", |c| c.hunt.per_worker_carry = 0.0),
             // Reach 0 → the party must stand on a roaming herd's exact tile to ever take or finish.
             ("hunt.reach_tiles", |c| c.hunt.reach_tiles = 0),
             // 0 → a scout never tops up / must stand on the herd's exact tile.
@@ -540,9 +587,21 @@ mod tests {
             // A NEGATIVE cargo weight lets a party buy pack space by loading goods, so a big enough
             // shipment weighs nothing. `0` is a real setting on both ("weightless"), which is why
             // only the negative and non-finite cases appear here.
-            ("carry.per_worker_carry", |c| c.carry.per_worker_carry = 0.0),
-            ("carry.material_carry_weight", |c| {
-                c.carry.material_carry_weight = -1.0
+            ("carry.carriers.lift_per_worker", |c| {
+                c.carry.set_porter_lift(0.0)
+            }),
+            ("carry.carriers.lift_per_worker", |c| {
+                c.carry.set_porter_lift(f32::NAN)
+            }),
+            ("carry.carriers.id", |c| {
+                let porter = c.carry.porter().clone();
+                c.carry.carriers.push(porter)
+            }),
+            ("carry.carriers", |c| c.carry.carriers.clear()),
+            // Renaming the porter leaves a carrier with an item and no porter: the missing `needs_item`
+            // on the (renamed) porter row is what is refused first.
+            ("carry.carriers.needs_item", |c| {
+                c.carry.carriers[0].id = "cart".into()
             }),
             ("carry.fodder_carry_weight", |c| {
                 c.carry.fodder_carry_weight = -1.0
@@ -575,9 +634,8 @@ mod tests {
         // Free launches, no upkeep (v1 ships deterministic success).
         config.provision_draw_per_worker_per_tile = 0.0;
         config.provision_upkeep_per_worker = 0.0;
-        // "Materials are weightless" / "hay is weightless" — coherent playtest settings on both
-        // cargo weights, which is why they are bounded below at zero rather than above it.
-        config.carry.material_carry_weight = 0.0;
+        // "Hay is weightless" / "gear is weightless" — coherent playtest settings on both cargo
+        // weights, which is why they are bounded below at zero rather than above it.
         config.carry.fodder_carry_weight = 0.0;
         config.carry.item_carry_weight = 0.0;
         assert!(config.validate().is_ok());

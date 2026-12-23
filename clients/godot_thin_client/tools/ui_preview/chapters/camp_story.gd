@@ -1130,12 +1130,14 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	var turn: int = h._hud._band_labor.current_turn()
 	h._hud.update_occupations(StoryFx.occupations(band_id, String(camp["name"]), turn + 2))
 	var troop_units := StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2)
-	# The broken Squad fought LAST turn and the home one THIS turn, so the frame shows both of those wordings.
+	# The result of a battle on tick T lands on turn T + 1 (`HudArmyVocab.TROOP_RESULT_TURNS_AFTER`): the home Squad's battle
+	# result landed THIS turn and the broken Squad's LAST turn (it is away, since a home unit's bar is gone by then).
 	for troop_unit in troop_units:
 		if int(troop_unit["id"]) == 4:
-			troop_unit["last_battle_turn"] = turn - 1
+			troop_unit["last_battle_turn"] = turn - 1 - HudArmyVocab.TROOP_RESULT_TURNS_AFTER
+			troop_unit["status"] = HudArmyVocab.STATUS_RETURNING
 		elif int(troop_unit["id"]) == StoryFx.HOME_UNIT_ID:
-			troop_unit["last_battle_turn"] = turn
+			troop_unit["last_battle_turn"] = turn - HudArmyVocab.TROOP_RESULT_TURNS_AFTER
 	h._hud.update_army(troop_units)
 	h._hud.battles().close_battle_panel()
 	h._hud.order_of_battle().open_view()
@@ -1159,10 +1161,11 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	var fell := {"has_battle": true, "routed": true, "fallen_last_battle": 9, "strength_last_battle": 12, "soldiers_want": 12, "last_battle_turn": 2,
 		"warriors": 3, "status": "home"}
 	h._assert_hud("troops: a battle three turns back reads 'Broken · 9 fell on turn 2'",
-		HudCampStoryVocab.troop_status(fell, 5) == "Broken · 9 fell on turn 2")
-	h._assert_hud("troops: the same battle one turn back reads 'last turn', and on the turn itself 'this turn'",
-		HudCampStoryVocab.troop_status(fell, 3) == "Broken · 9 fell last turn"
-		and HudCampStoryVocab.troop_status(fell, 2) == "Broken · 9 fell this turn")
+		HudCampStoryVocab.troop_status(fell, 6) == "Broken · 9 fell on turn 2")
+	h._assert_hud("troops: the result lands a turn after its tick: 'this turn' then 'last turn', then the raw tick",
+		HudCampStoryVocab.troop_status(fell, 4) == "Broken · 9 fell last turn"
+		and HudCampStoryVocab.troop_status(fell, 3) == "Broken · 9 fell this turn"
+		and HudCampStoryVocab.troop_status(fell, 5) == "Broken · 9 fell on turn 2")
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)

@@ -61,8 +61,9 @@ const KIT_FORAGE_CARRY_KEY := "forage_carry_per_worker_biomass"
 ##
 ##     carry(w) = w × bare + min(w, saturating_crew) × (equipped − bare)
 ##
-## ⛔ **THE BARE RATE IS NOT `labor_config`'s `per_worker_biomass_capacity`.** It equals it only while
-## no item declares an unequipped side for the axis, which is a property of today's item table rather
+## ⛔ **THE BARE RATE IS NOT A `labor_config` LEVER'S VALUE** (the forage axis's
+## `per_worker_biomass_capacity`, the hunt axis's porter lift). It equals it only while no item
+## declares an unequipped side for the axis, which is a property of today's item table rather
 ## than of the model. Read the published field.
 const KIT_HUNT_CARRY_BARE_KEY := "hunt_carry_bare_per_worker_biomass"
 const KIT_FORAGE_CARRY_BARE_KEY := "forage_carry_bare_per_worker_biomass"
@@ -613,7 +614,7 @@ static func unequipped_tier(kits: Array, axis_key: String) -> float:
 ##
 ## **IT IS THE RATE EVERY SOURCE ROW IS PUBLISHED AT**, which is what makes it the denominator of the
 ## repricing rather than merely a number the roster happens to contain. A herd's `perWorkerBiomass` is
-## `labor_config.hunt.per_worker_biomass_capacity`, a patch's is
+## the porter carrier's lift, a patch's is
 ## `labor_config.forage.per_worker_biomass_capacity × seasonalWeight` — and a kit that USES the
 ## component publishes exactly that `labor_config` capacity on its axis (`snapshot/capture.rs` →
 ## `kit_roster_states`, which resolves the tier through the take path's own seam). Every kit that does

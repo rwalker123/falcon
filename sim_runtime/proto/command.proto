@@ -1119,7 +1119,7 @@ message DeleteSaveCommand {
 // and every band that splits off gets a window of its own, so it is also how a splinter is outfitted.
 //
 // ONE BUDGET: THE BAND'S CARRY. An order's goods load (`item_carry_weight` x the item units its kits
-// expand to + `material_carry_weight` x material units, expedition_config.json `carry`) must fit the
+// expand to + each material unit at its `materials.json` weight, expedition_config.json `carry`) must fit the
 // window's carry less its food - the opening band's larder is fixed and counts first; a splinter's
 // food fills whatever room its goods leave. A band's detached parties count as part of it. An order
 // over that room is refused `OverCarry` only if it is also above what the band already holds, so a

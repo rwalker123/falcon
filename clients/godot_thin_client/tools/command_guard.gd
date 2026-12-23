@@ -74,9 +74,11 @@ const LOADOUT_UNITS := 4
 const LOADOUT_KIT_ID := "big_game"
 const LOADOUT_KIT_COUNT := 2
 const LOADOUT_CARRY_CAPACITY := 42.0
-## The shipped `expedition_config.carry.item_carry_weight` / `.material_carry_weight`.
+## The shipped `expedition_config.carry.item_carry_weight`.
 const LOADOUT_ITEM_CARRY_WEIGHT := 1.0
-const LOADOUT_MATERIAL_CARRY_WEIGHT := 1.0
+## The slice of the shipped material catalogue (`materials.json` `weight`, wire `carry_weight`) these
+## drives load: hide is the only material either the outfit card or the trade sheet is given.
+const SHIPPED_HIDE_CARRY_WEIGHT := 1.0
 
 ## The stepper face pressed to compose an order on the outfitting card. `HudWidgets` stamps no meta on
 ## either stepper button, so the face is the handle.
@@ -180,7 +182,6 @@ const TRADE_HIDE_AXIS_BAND := "excellent"
 ## The shipment pack levers, sized so both piles fit at the drive's party — the meter gates the send,
 ## and a cargo this harness cannot send emits no line to parse.
 const TRADE_PER_WORKER_CARRY := 120.0
-const TRADE_MATERIAL_CARRY_WEIGHT := 1.0
 ## Hay's own pack-space price, the shipped `expedition_config.carry.fodder_carry_weight`. Stated so
 ## the meter this drive has to get past prices the hay row the way the server will, and so the pack
 ## above holds all three piles at once.
@@ -230,6 +231,7 @@ func _ready() -> void:
 	_hud.set_band_city_panel(_panel)
 
 	_connect_recorders()
+	MaterialCarry.set_catalogue([{"id": TRADE_HIDE_MATERIAL, "carry_weight": SHIPPED_HIDE_CARRY_WEIGHT}])
 
 	await _settle()
 	_hud.set_grid_dimensions({"width": GRID_W, "height": GRID_H, "wrap_horizontal": false})
@@ -398,7 +400,6 @@ func _drive_set_starting_loadout() -> void:
 		"pickable_materials": LOADOUT_MATERIALS,
 		"craftable_recipe_ids": [],
 		"item_carry_weight": LOADOUT_ITEM_CARRY_WEIGHT,
-		"material_carry_weight": LOADOUT_MATERIAL_CARRY_WEIGHT,
 	})
 	_hud.update_band_alerts([_outfitting_band_fixture(), _party_fixture()])
 	await _settle()
@@ -2060,7 +2061,6 @@ func _band_fixture() -> Dictionary:
 		# The two shipment pack levers, so the manifest the drive composes is one the meter passes and
 		# the send button therefore exists to be pressed.
 		"carry_per_worker": TRADE_PER_WORKER_CARRY,
-		"carry_material_weight": TRADE_MATERIAL_CARRY_WEIGHT,
 		"carry_fodder_weight": TRADE_FODDER_CARRY_WEIGHT,
 		"output_multiplier": 1.0,
 		"work_range": BAND_WORK_RANGE,

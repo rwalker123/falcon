@@ -8,6 +8,9 @@ extends RefCounted
 # ---- surface ids (one per stage surface; the history, the queue and the orb rows key on them) ---------
 const ID_CRAFTING := "crafting"
 const ID_KNOWLEDGE := "knowledge"
+const ID_ARMY := "army"
+## The name prefix of a surface's slot under the stage root (`StageController._attach`).
+const SLOT_PREFIX := "Slot_"
 const ID_LOADOUT := "loadout"
 ## The battle surfaces: `battle` names the KIND (the orb's way-back row carries it), and each battle is its own stage
 ## question, `battle:<id>`, so battles that settle together queue one panel each.
@@ -50,6 +53,7 @@ const WAITING_TOOLTIP := "Questions are held until you have finished here. Open 
 # ---- tab titles ------------------------------------------------------------------------------------------
 const TITLE_CRAFTING := "Materials & Crafting"
 const TITLE_KNOWLEDGE := "Knowledge"
+const TITLE_ARMY := "Order of battle"
 const TITLE_LOADOUT := "Outfitting"
 const TITLE_BATTLE := "Battle"
 ## A battle's tab and orb row name where it is fought.

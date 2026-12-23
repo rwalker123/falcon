@@ -165,6 +165,8 @@ fn base_world() -> App {
     app.world.insert_resource(FaunaConfigHandle::default());
     app.world.insert_resource(LaborConfigHandle::default());
     app.world
+        .insert_resource(core_sim::ExpeditionConfigHandle::default());
+    app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
@@ -1130,7 +1132,7 @@ fn seed_the_hunt_row(app: &mut App, keeper: Entity, herd_id: &str) {
     let crew_coverage = equipment.coverage(&crew_kit, workers as f32, &band_kit);
     let per_worker = crew_coverage.weighted_rate(|kit| {
         equipment.hunt_per_worker_biomass_capacity(
-            labor.hunt.per_worker_biomass_capacity,
+            &core_sim::ExpeditionConfig::builtin().carry,
             kit,
             &band_kit,
         )

@@ -420,6 +420,7 @@ pub(crate) fn unit_states(
                 y: at.y,
                 fallen_last_battle: unit.last_battle.map_or(0, |last| last.fallen),
                 last_battle_turn: unit.last_battle.map_or(0, |last| last.turn),
+                left_home_turn: unit.left_home_turn,
                 has_battle: unit.last_battle.is_some(),
                 strength_last_battle: unit.last_battle.map_or(0, |last| last.strength),
                 break_point: card_break_point(

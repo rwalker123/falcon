@@ -730,7 +730,8 @@ const FIXTURE_ANIMAL_REGROWTH_RATE := 0.05
 const FIXTURE_COLLAPSE_FRACTION := 0.15
 const FIXTURE_COLLAPSE_RATE := 0.20
 const FIXTURE_RESEED_FLOOR_FRACTION := 0.02
-# `per_worker_biomass_capacity` for each web, used only where the fixture's own rates cannot state the
+# the per-worker haul for each web (a herd's is the porter carrier's lift, a patch's is `labor_config`'s
+# `forage.per_worker_biomass_capacity`), used only where the fixture's own rates cannot state the
 # throughput (a source that pays no food — the exact case the wire field was added for).
 const FIXTURE_PLANT_PER_WORKER_BIOMASS := 8.0
 const FIXTURE_ANIMAL_PER_WORKER_BIOMASS := 40.0
@@ -13973,8 +13974,8 @@ func _assert_kit_reprices_the_source() -> void:
 		is_equal_approx(float(bare[SourceForecast.FORECAST_PER_WORKER_KEY]), 8.0 * ratio))
 
 	# --- **THE REFERENCE IS THE ROSTER'S TIER, NOT THE SOURCE'S OWN PUBLISHED RATE**, and the two are
-	# separated here because in production they COINCIDE — a herd publishes `labor_config.hunt
-	# .per_worker_biomass_capacity` and the sledded kit grants that same number, so a fixture whose
+	# separated here because in production they COINCIDE — a herd publishes the porter carrier's lift
+	# and the sledded kit grants that same number, so a fixture whose
 	# published rate equals its reference passes with either denominator and says nothing. This source
 	# publishes a rate the roster never quoted, which is the shape a seasonal-weighted patch has (a
 	# `KitOption`'s forage tier is stated BEFORE the tile's weight) and the shape every canned harness
@@ -15141,7 +15142,7 @@ const KIT_SHARED_BASKETS_CONDITION := 91.0
 ## branch exists to remove.
 const KIT_FRAME_SPEARS_CONDITION := 74.5
 
-## The sledded haul tier, i.e. `labor_config.hunt.per_worker_biomass_capacity` — which is BOTH the rate
+## The sledded haul tier, i.e. the porter carrier's lift — which is BOTH the rate
 ## a herd publishes as its `per_worker_biomass` and the roster's own maximum on that axis. It is at file
 ## scope because the retreat's end-to-end helpers below `_assert_kit_reprices_the_source` price against
 ## it too, and a second copy is how a reference and a published rate start disagreeing.

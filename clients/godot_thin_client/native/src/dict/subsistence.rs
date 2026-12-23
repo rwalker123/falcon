@@ -1668,6 +1668,9 @@ pub(crate) fn materials_to_array(
         );
         // The equipment item that BOUNDS this material at the bench; `""` when the roster has none.
         let _ = dict.insert("tool_item_id", material.toolItemId().unwrap_or(""));
+        // What one unit weighs on a carrier's back (`materials.json` `weight`) — the one weight
+        // table every load computation reads, in place of the retired flat per-cohort lever.
+        let _ = dict.insert("carry_weight", f64::from(material.carryWeight()));
         array.push(&dict.to_variant());
     }
     array

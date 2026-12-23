@@ -160,28 +160,28 @@ impl CrewLift {
     }
 }
 
-/// **THE TWO NUMBERS THAT TURN A CREW'S KIT COVERAGE INTO A CARRY IN MATERIAL UNITS** — the bare
-/// haul rate a sledless worker drags (`labor.hunt.per_worker_biomass_capacity`, the baseline every
-/// haul resolves against) and the material's `weight` (biomass-equivalent mass per unit).
+/// **THE TERMS THAT TURN A CREW'S KIT COVERAGE INTO A CARRY IN MATERIAL UNITS** — the faction's
+/// carrier table (the porter a bare worker is, the sled a held sled makes) and the material's
+/// `weight` (biomass-equivalent mass per unit).
 ///
-/// **The carry is the hunt's own**: the same `EquipmentStat::HuntCarry` resolution, weighted over
+/// **The carry is the hunt's own**: the same [`crate::carry::worker_lift`] resolution, weighted over
 /// the same coverage a hunt row's carry is, divided by one number on the material. Nothing here
 /// knows wood from stone.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct DepositCarry {
-    pub haul_baseline: f32,
+    pub carry: crate::carry::CarryConfig,
     pub weight: f32,
 }
 
 impl DepositCarry {
     /// The carry terms for `material`, or `None` for a material the table does not carry.
     pub fn of(
-        labor: &crate::labor_config::LaborConfig,
+        carry: &crate::carry::CarryConfig,
         materials: &crate::materials_config::MaterialsConfig,
         material: &str,
     ) -> Option<Self> {
         Some(Self {
-            haul_baseline: labor.hunt.per_worker_biomass_capacity,
+            carry: carry.clone(),
             weight: materials.material(material)?.weight,
         })
     }
@@ -202,7 +202,7 @@ impl DepositCarry {
         tools: f32,
     ) -> CrewLift {
         let haul = coverage.weighted_rate(|kit| {
-            equipment.hunt_per_worker_biomass_capacity(self.haul_baseline, kit, wear)
+            equipment.hunt_per_worker_biomass_capacity(&self.carry, kit, wear)
         });
         CrewLift {
             tools,
@@ -1069,7 +1069,7 @@ pub fn deposit_crew_needed(
             + equipment.deposit_take_per_worker(kit, band_kit, held.branch, Some(&held_key));
         carry.map_or(cut, |carry| {
             cut.min(carry.crew_carry(
-                equipment.hunt_per_worker_biomass_capacity(carry.haul_baseline, kit, band_kit),
+                equipment.hunt_per_worker_biomass_capacity(&carry.carry, kit, band_kit),
                 crate::equipment_config::ONE_EQUIPPED_HAND,
             ))
         })

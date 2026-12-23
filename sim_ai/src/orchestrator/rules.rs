@@ -20,7 +20,7 @@
 //! **The outfit resolution** ([`Orchestrator::outfit`]): the kit demands ranked by
 //! `priority`, ties by requester id, walked granting `min(asked, what the carry left can
 //! hold)` — **one carry budget** (`loadoutWindow.carryCapacity`), a kit weighing its items ×
-//! `openingLoadout.itemCarryWeight` and a material unit `materialCarryWeight`, the exact load the
+//! `openingLoadout.itemCarryWeight` and a material unit its `MaterialDefState.carryWeight`, the exact load the
 //! sim refuses an order on — and on a splinter's take, also capped by the parent's supply of
 //! **every item** the kit lists; two demands for one kit coalesced into one line. On a grant
 //! window **the campaign pre-fill fills whatever carry the demands leave**
@@ -79,18 +79,42 @@ fn grant_against(asked: u32, cap: u32, short_because: &str) -> Grant {
     }
 }
 
-/// **The campaign pre-fill over the material units the carry left can hold**: each default row
-/// scaled by `min(1, units_left / Σ defaults)` and floored — proportional, remainder unspent, the
-/// sim's own `fit_to_carry` rule — so a grant that spent part of its carry on what a specialist
+/// **What one unit of material `id` weighs on a carrier's back**, off the frame's material catalog
+/// (`MaterialDefState::carry_weight`, `materials.json` `weight`, the one weight table every mover
+/// reads). The catalog is the whole roster, so a material it lacks is a bug in the frame: the AI
+/// process must not crash on it, so it logs a warning and prices it at 0 (skipped from the load).
+fn material_weight(view: &SeatView, id: &str) -> f32 {
+    match view.snapshot.materials.iter().find(|def| def.id == id) {
+        Some(def) => def.carry_weight,
+        None => {
+            tracing::warn!(
+                material = id,
+                "material missing from the frame's catalog; weighing it 0"
+            );
+            0.0
+        }
+    }
+}
+
+/// **The campaign pre-fill over the carry load left**: each default row scaled by
+/// `min(1, load_left / the defaults' load)` and floored — proportional on load, remainder unspent,
+/// the sim's own `fit_to_carry` rule — so a grant that spent part of its carry on what a specialist
 /// asked for still carries the sim's suggestion for the rest, in the suggestion's own mix.
 /// Clamping row by row instead spent the whole budget on the first rows and none on the last;
 /// skipping the pre-fill when anything was asked left a third of the budget on the table.
-fn prefill_over(defaults: &[OpeningMaterialDefaultState], budget_left: u32) -> Vec<(String, u32)> {
-    let total: u32 = defaults.iter().map(|row| row.units).sum();
-    if total == 0 || budget_left == 0 {
+fn prefill_over(
+    defaults: &[OpeningMaterialDefaultState],
+    load_left: f32,
+    weight_of: impl Fn(&str) -> f32,
+) -> Vec<(String, u32)> {
+    let total: f32 = defaults
+        .iter()
+        .map(|row| row.units as f32 * weight_of(&row.material_id))
+        .sum();
+    if total <= 0.0 || load_left <= 0.0 {
         return Vec::new();
     }
-    let scale = (budget_left as f32 / total as f32).min(1.0);
+    let scale = (load_left / total).min(1.0);
     defaults
         .iter()
         .map(|row| {
@@ -617,9 +641,8 @@ impl Orchestrator for RulesOrchestrator {
         });
         let is_take = window.parent_band_id != GRANT_WINDOW;
         // **One carry budget for kits and materials alike**, weighed exactly as the sim weighs an
-        // order: a kit at its items × `itemCarryWeight`, a material unit at `materialCarryWeight`.
+        // order: a kit at its items × `itemCarryWeight`, a material unit at its own `carryWeight` (the material catalog).
         let item_weight = view.snapshot.opening_loadout.item_carry_weight;
-        let material_weight = view.snapshot.opening_loadout.material_carry_weight;
         // **A splinter keeps the food its default gave it.** A split loads goods first and food fills
         // the room they leave (`BandLoadoutWindowState::food_carried`), so spending that room on
         // goods would hand the food back to the parent; the goods budget is what the food left.
@@ -704,7 +727,8 @@ impl Orchestrator for RulesOrchestrator {
                     coalesce(&mut kits, id, granted);
                 }
                 Resource::Material(id) => {
-                    let carry_cap = units_carried(carry_left, material_weight, demand.amount);
+                    let carry_cap =
+                        units_carried(carry_left, material_weight(view, id), demand.amount);
                     let (cap, short_because) = if is_take {
                         let supply_cap = material_supply.get(id.as_str()).copied().unwrap_or(0);
                         if supply_cap < carry_cap {
@@ -733,7 +757,7 @@ impl Orchestrator for RulesOrchestrator {
                             *units -= granted;
                         }
                     }
-                    carry_left -= granted as f32 * material_weight;
+                    carry_left -= granted as f32 * material_weight(view, id);
                     coalesce(&mut materials, id, granted);
                 }
                 // The ask and its timing are recorded and nothing is crafted for it: a band whose
@@ -751,11 +775,7 @@ impl Orchestrator for RulesOrchestrator {
         // own proportions. A splinter's take carries no pre-fill.
         if !is_take {
             let defaults = &view.snapshot.opening_loadout.material_defaults;
-            let declared: u32 = defaults.iter().map(|row| row.units).sum();
-            for (id, units) in prefill_over(
-                defaults,
-                units_carried(carry_left, material_weight, declared),
-            ) {
+            for (id, units) in prefill_over(defaults, carry_left, |id| material_weight(view, id)) {
                 coalesce(&mut materials, &id, units);
             }
         }
@@ -1010,8 +1030,14 @@ mod tests {
                 ("hide".to_owned(), 8)
             ]
         );
-        assert_eq!(prefill_over(&[], 30), Vec::<(String, u32)>::new());
-        assert_eq!(prefill_over(&[default("hide", 8)], 0), Vec::new());
+        assert_eq!(
+            prefill_over(&[], 30.0, |_| 1.0),
+            Vec::<(String, u32)>::new()
+        );
+        assert_eq!(
+            prefill_over(&[default("hide", 8)], 0.0, |_| 1.0),
+            Vec::new()
+        );
     }
 
     /// A splinter's take is capped by the parent's supply of every item the kit lists — the

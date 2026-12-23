@@ -615,7 +615,7 @@ pub(crate) mod tests {
     use crate::view::{VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
     use sim_runtime::{
         BandKitTiersState, CohortStoreState, EquipmentBatchState, ForagePatchState,
-        HerdTelemetryState, KitOptionState, WorldSnapshot,
+        HerdTelemetryState, KitOptionState, MaterialDefState, WorldSnapshot,
     };
 
     pub const FACTION: u32 = 3;
@@ -650,7 +650,7 @@ pub(crate) mod tests {
     pub const HUNT_KIT_UNITS: u32 = 17;
     /// The roster's gathering kit — a kit whose items are not hunting gear.
     pub const FORAGE_KIT: &str = "gathering";
-    /// The fixture's load weights — the shipped `item_carry_weight` / `material_carry_weight`.
+    /// The fixture's item load weight — the shipped `item_carry_weight`.
     pub const FIXTURE_CARRY_WEIGHT: f32 = 1.0;
     /// A 17-hand band's carry at an 8.0 pack — a fixture budget, not the shipped dial.
     pub const FIXTURE_BAND_CARRY: f32 = 136.0;
@@ -786,9 +786,18 @@ pub(crate) mod tests {
             attack,
             ..Default::default()
         };
-        // The shipped load weights: an item and a material unit each weigh one food unit.
+        // The shipped item load weight: an item weighs one food unit.
         snapshot.opening_loadout.item_carry_weight = FIXTURE_CARRY_WEIGHT;
-        snapshot.opening_loadout.material_carry_weight = FIXTURE_CARRY_WEIGHT;
+        // And the material catalog's per-material weights (`materials.json` `weight`), one food unit
+        // each for the fixture's materials so a unit is a unit of load.
+        snapshot.materials = ["bone", "fibre", "hide", "stone", "wood"]
+            .iter()
+            .map(|id| MaterialDefState {
+                id: (*id).to_owned(),
+                carry_weight: FIXTURE_CARRY_WEIGHT,
+                ..Default::default()
+            })
+            .collect();
         snapshot.kits = vec![
             kit(HUNT_KIT, &[ROLE_HUNT], &[HUNT_KIT_ITEM], ARMED_ATTACK),
             kit(FORAGE_KIT, &[ROLE_FORAGE], &[FORAGE_KIT_ITEM], BARE_ATTACK),

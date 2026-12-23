@@ -599,14 +599,8 @@ var _right_column_bottom_clearance: float = 0.0
 ## it; a centred dialog drawn OVER it would take the clicks meant for that card and leave a modal sheet
 ## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
 ## dismissal — exactly the trade already accepted for the Band/City panel itself.
-## **THE ORDER OF BATTLE'S FULL VIEW** is a full-screen surface over the map and the docks (a modal with a dim
-## scrim), so it draws above the event bar.
-const ARMY_VIEW_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
-## The node the const names, created in `_ready` and handed to `OrderOfBattleController.setup`.
-const ARMY_VIEW_LAYER_NAME := &"ArmyViewLayer"
-var _army_view_layer: CanvasLayer = null
-
-const WORK_INSPECTOR_LAYER_INDEX := ARMY_VIEW_LAYER_INDEX + 1
+## (The order of battle has no layer of its own: it is a work screen on the panel stage.)
+const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
 const WORK_INSPECTOR_LAYER_NAME := &"WorkInspectorLayer"
 var _work_inspector_layer: CanvasLayer = null
@@ -705,10 +699,6 @@ func _ready() -> void:
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
     # re-parent a sheet onto the HUD — the exact bug these layers exist to close, and one that shows
     # only when a bar is docked.
-    _army_view_layer = CanvasLayer.new()
-    _army_view_layer.name = ARMY_VIEW_LAYER_NAME
-    _army_view_layer.layer = ARMY_VIEW_LAYER_INDEX
-    add_child(_army_view_layer)
     _work_inspector_layer = CanvasLayer.new()
     _work_inspector_layer.name = WORK_INSPECTOR_LAYER_NAME
     _work_inspector_layer.layer = WORK_INSPECTOR_LAYER_INDEX
@@ -938,7 +928,7 @@ func _ready() -> void:
     # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
     # viewport describes.
     _crafting = CraftingPanelController.new()
-    _crafting.setup(self, _band_labor, _stage)
+    _crafting.setup(self, _band_labor, _stage, _herd_label_for_id)
     _crafting.bench_enqueue_requested.connect(
         func(payload: Dictionary) -> void: bench_enqueue_requested.emit(payload))
     _crafting.bench_order_count_requested.connect(
@@ -982,7 +972,7 @@ func _ready() -> void:
         _aftermath_rows = rows
         _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
     _order_of_battle = OrderOfBattleController.new()
-    _order_of_battle.setup(self, _stage, _army_view_layer)
+    _order_of_battle.setup(self, _stage)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
     # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
@@ -1040,6 +1030,10 @@ func _ready() -> void:
             _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
+    _battles.order_of_battle_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
+    _order_of_battle.set_battle_group_provider(func(unit_id: int) -> Dictionary: return _battles.battle_group_of_unit(unit_id))
+    _order_of_battle.battle_order_requested.connect(
+        func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
@@ -1653,6 +1647,8 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     _crafting.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
+    # …and every load computation weighs a material by the catalogue's own `carry_weight`.
+    MaterialCarry.set_catalogue(materials)
     # The knowledge screen reads TWO of the four: the recipe book, for its "is anything made of this
     # craft" join, and the craft tracks, which are its whole CRAFT column. Two readers of one wire
     # field rather than a copy — re-deriving either would be a second answer to a question the
@@ -1683,6 +1679,7 @@ func crafting_panel() -> CraftingPanelController:
 ## The snapshot's `battles` section (the viewer's own camp battles). Reached BY NAME from `Main`.
 func update_battles(battles: Variant) -> void:
     _battles.update_battles(battles)
+    _order_of_battle.refresh_battles()
     _camp_story.update_battles(battles)
 
 ## The snapshot's `army.occupations` (the viewer's camps an enemy unit holds). Reached BY NAME from `Main`.
@@ -1770,13 +1767,19 @@ func show_attack_mode(enemy_unit: int, near_unit: int, near_band: int) -> void:
 func toggle_order_of_battle() -> void:
     _order_of_battle.toggle()
 
-## Is the order of battle's full view up? `Main.escape_claimant` asks BY NAME (a `has_method` probe that fails silently).
+## Is the order of battle's full view up? (Main's Esc routing asks `order_of_battle_has_escape_step` instead.)
 func is_order_of_battle_open() -> bool:
     return _order_of_battle != null and _order_of_battle.is_open()
 
-## …and put it away. ESC's handler for `ESC_ORDER_OF_BATTLE`.
+## Esc's handler for `ESC_ORDER_OF_BATTLE`: takes the order of battle's inner step (`escape()`); it does not close the view,
+## which is a stage page left by the stage's Back.
 func close_order_of_battle() -> void:
     _order_of_battle.escape()
+
+## Whether Esc has an inner step to take inside the showing order of battle (a rename, a chooser, the muster list, a send
+## mode); with none, Esc is the stage's Back.
+func order_of_battle_has_escape_step() -> bool:
+    return _order_of_battle != null and _order_of_battle.has_escape_step()
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:

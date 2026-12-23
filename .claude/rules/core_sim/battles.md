@@ -531,8 +531,12 @@ open.
   `BattleOutcome::CampTaken` reads "the attacking side prevailed", `CampHeld` "the other side held", `Spared` both broke.
 - **No passing through.** `war::stop_at_contact` replays the turn's marches in lockstep, one hex at a time, both sides
   at once (`step_toward(start, target, k)`); the first hex at which two units of different peoples are within
-  `war.contact_radius` (or swap places) halts both there, a unit stopped short of its target being `Marching` rather
-  than `Arrived`, and the battle opens from where they stand. A returning party is walked by `advance_band_movement`
+  `war.contact_radius` halts both there, a unit stopped short of its target being `Marching` rather
+  than `Arrived`, and the battle opens from where they stand. **A swap is judged first**: two units that swap hexes
+  in one step stop on the hexes they stood on before it, since at the hexes they swap to (within any radius of 1 or
+  more) they are already past each other. Two units that start a turn side by side are caught this way; that happens
+  when a recon skirmish kept one of them out of the contact pass the turn they ended adjacent (the war playtest of
+  #1048; `tests/field_battle.rs` `two_marching_parties_starting_side_by_side_meet_instead_of_swapping`). A returning party is walked by `advance_band_movement`
   (before `advance_war`), which records each travelling party's start, target and stride in `war::PartyMoves`
   (rewritten every turn, never saved); the replay reads the returning walk from it, so a returning party is
   checked step by step like a marching one.
@@ -739,7 +743,9 @@ order carries the **hex**, never the point, so renaming or removing a point late
 
 - **The standoff.** A march on a camp halts `war.standoff_radius` (1) hexes from it, phase `MarchPhase::AtGates { since_turn }`
   (`UnitState.status` `at_gates`), and waits `war.standoff_turns` (1; 0 = no standoff) before it turns `Arrived` and the
-  battle opens. Only a march on a band halts at the gates; a chase (`MarchTarget::Army`) and a field meeting do not. An
+  battle opens. The phase is set on the step (`halt_at_gates`) but the `army_at_gates` alert is filed after the
+  contact halts (`announce_at_gates`, for units still `AtGates` since this tick), so a unit an army stopped short of the
+  gates on that step is `Marching` and gets no alert (`an_army_halted_short_of_the_gates_files_no_gates_alert`). Only a march on a band halts at the gates; a chase (`MarchTarget::Army`) and a field meeting do not. An
   `AtGates` unit is still a roamer for field contact (`battle/field.rs`) and may be retargeted. The camp's people and the
   attacker's are told once, `army_at_gates` (Alert; the client adds the kind to its rung table). The home camp is not
   re-read: the standoff is exactly where the sim_ai seat's Squads answer a weaker army (`at_gates` is a sighted
@@ -800,6 +806,10 @@ order carries the **hex**, never the point, so renaming or removing a point late
   fielded, its `BattleGroup.start_count`, set by `record_last_battle` alone, so a refill or a want change never moves it;
   the client's troop bar is that battle, not today's standing) and `breakPoint`. `UnitState.wounded` counts the
   unit's wounded warriors (see "Wounds").
+- **`UnitState.leftHomeTurn`** is the tick the unit's current (or latest) trip away began: `Unit.left_home_turn`, stamped
+  once in `army::march::launch_party` when `march` is set (the earliest non-home state, so assembling or mustering at camp
+  counts), unchanged while away and kept once home; `0` = never left. A battle was fought on this trip when
+  `lastBattleTurn >= leftHomeTurn` (the client gates on status != home). Saved (`SAVE_FORMAT_VERSION` 117).
 - Pinned by `tests/war.rs` (standoff, round log, occupation, shock, unit row), `tests/sighting.rs` (closing, follow) and
   `sim_ai` `an_army_standing_at_the_gates_is_answered_by_the_home_guard`.
 
