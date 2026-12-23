@@ -25,10 +25,10 @@ const Q := preload("res://tools/ui_preview/node_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 
 ## The shared pointer-input layer — the cargo row's controls below go through the engine's real
-## dispatch, the `crafting_bench` gesture probe's convention.
+## dispatch, the `production_overlay` gesture probe's convention.
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
-## `Main`'s reservation rules, borrowed rather than restated — the `crafting_bench` convention.
+## `Main`'s reservation rules, borrowed rather than restated — the `production_overlay` convention.
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## **THE CLIENT'S ONE DEFINITION OF "THE PLAYER IS TYPING"**, asked here about the cargo field

@@ -8,12 +8,11 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk; **the order is load-bearing** (`test-harnesses.md`).
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 43
+const EXPECTED_CHECKPOINTS := 37
 ## A scroll offset past the bench, so the ledger fills the view (the scroll clamps it to its end).
 const LEDGER_SCROLL_TARGET := 100000
 
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
-const CraftingBench := preload("res://tools/ui_preview/chapters/crafting_bench.gd")
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -44,7 +43,6 @@ func run(harness) -> void:
 	var room: Rect2 = stage.region().get_global_rect()
 	h._assert_hud("narrow: the stage is narrower than any nominal surface width (%.0f)" % room.size.x,
 		room.size.x < NARROW_STAGE_CEILING and room.size.x > 0.0)
-	await _crafting(stage)
 	await _knowledge(stage)
 	await _fork(stage)
 	await _camp_cards(stage)
@@ -65,33 +63,6 @@ func _assert_inside(what: String, card: Control) -> void:
 			% [what, rect.position.x, rect.end.x, room.position.x, room.end.x],
 		card != null and rect.size.x > 0.0 and rect.position.x >= room.position.x - EDGE_EPSILON
 		and rect.end.x <= room.end.x + EDGE_EPSILON)
-
-func _crafting(stage: StageController) -> void:
-	var bench = CraftingBench.new()
-	bench.h = h
-	var band: Dictionary = bench._crafting_band()
-	h._hud.update_band_alerts([band])
-	h._hud.open_crafting_panel(band)
-	await h._settle()
-	await h._settle()
-	var panel: CraftingPanel = h._hud.crafting_panel().panel()
-	_assert_inside("crafting", panel)
-	var scroll := panel._scroll as ScrollContainer
-	var overflows: bool = panel._body.get_combined_minimum_size().y > scroll.size.y + EDGE_EPSILON
-	h._assert_hud("narrow/crafting: the ledger scrolls when it is taller than its room (overflow %s)" % overflows,
-		not overflows or scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED)
-	h._assert_hud("narrow/crafting: the body does not push the card wider than the stage (body min %.0f)"
-		% panel._body.get_combined_minimum_size().x,
-		panel._body.get_combined_minimum_size().x <= stage.region().size.x)
-	await h._save("stage_narrow_crafting")
-	# The body scroll still works: scroll to the ledger, where the wrapped subtitles and notes are.
-	scroll.scroll_vertical = LEDGER_SCROLL_TARGET
-	await h._settle()
-	h._assert_hud("narrow/crafting: the body scrolls down to the ledger (%d)" % scroll.scroll_vertical,
-		scroll.scroll_vertical > 0)
-	await h._save("stage_narrow_crafting_ledger")
-	h._hud.close_crafting_panel()
-	await h._settle()
 
 func _knowledge(stage: StageController) -> void:
 	h._hud.open_knowledge_panel()

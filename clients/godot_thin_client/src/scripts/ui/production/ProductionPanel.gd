@@ -41,11 +41,18 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_card.add_child(_scroll)
+	# The scroll bar is drawn over the right edge of what it scrolls, so the body keeps a gutter of its own
+	# for it: a stepper, a ✕ or a picker frame must never run under the bar.
+	var gutter := MarginContainer.new()
+	gutter.name = "%sGutter" % name
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", HudProductionVocab.SCROLL_GUTTER)
+	_scroll.add_child(gutter)
 	_body = VBoxContainer.new()
 	_body.name = "%sBody" % name
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
-	_scroll.add_child(_body)
+	gutter.add_child(_body)
 
 ## The body container the owner fills.
 func body() -> VBoxContainer:

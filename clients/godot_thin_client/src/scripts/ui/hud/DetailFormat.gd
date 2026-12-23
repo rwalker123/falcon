@@ -3934,7 +3934,7 @@ static func shipment_cargo_fodder(unit_data: Dictionary) -> float:
 #  `band_trade_stock` / `sum_realized_trade` / `band_trade_income` / `band_has_trade_flow` went with
 #  the `TRADE_GOODS` commodity and the `trade_yield` wire fields they read. There is no scalar to put
 #  in their place and there must not be one: a harvest's non-food product is MATERIALS, which the band
-#  holds as `material_batches` (one pile per material per rating) and which the Crafting panel reads
+#  holds as `material_batches` (one pile per material per rating) and which the Production overlay reads
 #  as such. Summing them into a band-wide "goods" figure would be this family back under a new noun.
 # =====================================================================================
 
@@ -4107,7 +4107,7 @@ const MATERIAL_BILL_RUNWAY_KEY := "turns"
 ## the wire's own order, `[]` for a band holding nothing that eats a good.
 ##
 ## **THE GOODS ARE THE ONES `need` NAMES, and no others.** A band may hold a store of flint it owes
-## nothing for; that is the Crafting panel's rail to state, not a standing bill. Income and store are
+## nothing for; that is the Production overlay's rail to state, not a standing bill. Income and store are
 ## looked up per good against the need — an ABSENT entry in either is a real ZERO (the sim drops a
 ## ledger row holding nothing), which is the worst reading there is and exactly what a `has()` gate
 ## would skip.

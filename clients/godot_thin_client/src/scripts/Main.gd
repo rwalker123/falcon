@@ -571,6 +571,9 @@ func _ready() -> void:
         if hud != null and hud.has_signal("production_close_requested") and map_view.has_method("set_overlay_channel"):
             if not hud.is_connected("production_close_requested", Callable(self, "_on_production_close_requested")):
                 hud.connect("production_close_requested", Callable(self, "_on_production_close_requested"))
+        if hud != null and hud.has_signal("production_open_requested") and map_view.has_method("set_overlay_channel"):
+            if not hud.is_connected("production_open_requested", Callable(self, "_on_production_open_requested")):
+                hud.connect("production_open_requested", Callable(self, "_on_production_open_requested"))
         if hud != null and hud.has_signal("production_focus_changed") and map_view.has_method("set_production_focus"):
             if not hud.is_connected("production_focus_changed", Callable(map_view, "set_production_focus")):
                 hud.connect("production_focus_changed", Callable(map_view, "set_production_focus"))
@@ -2605,7 +2608,7 @@ static func format_chief_proposal(payload: Dictionary) -> Dictionary:
     return {}
 
 ## **`bench_priority <faction_id> <band_id> order <i> high|normal|low` — THE PLAYER'S RANK ON ONE ORDER**
-## (#873), emitted by the crafting panel's per-order priority picker. `<i>` is the order's index in
+## (#873), emitted by the Production overlay's per-order priority picker. `<i>` is the order's index in
 ## `bench.orders`, the same index `bench_order_count` / `bench_remove` / `bench_raise` address; the sim
 ## staffs the highest-ranked order first.
 ##
@@ -3398,7 +3401,7 @@ func _on_hud_muster_map_changed(model: Dictionary) -> void:
 func _on_hud_diplomacy_command(payload: Dictionary) -> void:
     _send_formatted_command(format_diplomacy_command(payload))
 
-## Add an order to the band's bench queue (Materials & Crafting). The player staffs the bench, so
+## Add an order to the band's bench queue (the Production overlay). The player staffs the bench, so
 ## this sends the recipe and its count; the sim staffs the order.
 func _on_hud_bench_enqueue(payload: Dictionary) -> void:
     _send_formatted_command(format_bench_enqueue(payload))
@@ -3675,6 +3678,10 @@ func _on_overlay_legend_for_production(_legend: Dictionary) -> void:
     if hud != null and map_view != null:
         hud.call("note_overlay_channel", String(map_view.get("active_overlay_key")))
 
+func _on_production_open_requested() -> void:
+    if map_view != null:
+        map_view.call("set_overlay_channel", OverlayChannels.PRODUCTION_KEY)
+
 func _on_production_close_requested() -> void:
     if map_view != null:
         map_view.call("set_overlay_channel", "")
@@ -3861,7 +3868,7 @@ static func band_dock_overlays_hud(edge: int, size: float, hud_layer: Node, pane
 ##   whole content of the exemption. But a FREE-FLOATING card is not laid out by a container — it
 ##   places itself by arithmetic against `FloatingRoom` — so it is the one surface that is not drawn
 ##   underneath, and with neither registry naming the strip it is drawn straight THROUGH the panel.
-##   Reported in play: the Materials & Crafting ledger sliced mid-row by a BOTTOM-docked Band/City
+##   Reported in play: the Production overlay sliced mid-row by a BOTTOM-docked Band/City
 ##   panel. This is the event bar's case reached from the opposite direction, so it takes the event
 ##   bar's registry.
 ##

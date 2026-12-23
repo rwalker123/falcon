@@ -168,9 +168,9 @@ signal alert_focus_requested(x: int, y: int)
 signal belief_place_show_requested(x: int, y: int, holder_entity: int)
 # Pin an exact occupant on the map after that recenter — relayed to HudLayer.roster_occupant_selected.
 signal roster_occupant_selected(kind: String, id: Variant)
-# The header's `⚒` was pressed — open Materials & Crafting on this band. Relayed to HudLayer, which
-# hands it to `CraftingPanelController`; the two controllers never talk to each other directly.
-signal crafting_requested(band: Dictionary)
+# The header's `⚒` was pressed — open the Production overlay on this band. Relayed to HudLayer, which
+# hands it to `ProductionController`; the two controllers never talk to each other directly.
+signal production_requested(band: Dictionary)
 ## The header's `▲` was pressed — open the knowledge screen. **It carries no subject**, unlike the
 ## `⚒` beside it: knowledge is per-FACTION, so there is nothing for this relay to resolve.
 signal knowledge_requested
@@ -7747,7 +7747,7 @@ func _trade_batch_key(batch: Dictionary) -> String:
     return TRADE_BATCH_KEY_SEPARATOR.join(parts)
 
 ## A pile's grade alone — `tough: excellent · supple: poor` — in the material's declared axis order,
-## spelled with the Crafting panel's keys. `""` for a material with no readings.
+## spelled with the Production overlay's keys. `""` for a material with no readings.
 func _trade_grade_label(batch: Dictionary) -> String:
     var terms: Array[String] = []
     for reading_variant in batch.get(HudCraftingVocab.BATCH_READINGS_KEY, []):
@@ -7770,7 +7770,7 @@ func _trade_reading_values(batch: Dictionary) -> Array:
     return values
 
 ## `hide · tough: excellent` — **THE RATING IS WHAT MAKES THE ROW MEAN ANYTHING.** The readings are
-## the band's own, in the material's declared axis order, spelled with the Crafting panel's keys so
+## the band's own, in the material's declared axis order, spelled with the Production overlay's keys so
 ## a pile reads the same wherever it is quoted. A material with no readings reads as its bare id.
 func _trade_material_label(batch: Dictionary) -> String:
     var terms: Array[String] = []
@@ -8522,7 +8522,7 @@ func _register_band_verbs() -> void:
                 if _is_aggregate_page() else verb_tooltip(mission, _band_labor.panel_band()))
 
 ## A press on the panel's action bar. Only the verbs are answered here — the `⚒` / `▲` have their own
-## named relays (`crafting_requested` / `knowledge_requested`).
+## named relays (`production_requested` / `knowledge_requested`).
 func _on_panel_action_invoked(id: StringName) -> void:
     var verb := HudComposeVocab.verb_for_id(id)
     if verb.is_empty() or _is_aggregate_page():
@@ -9768,8 +9768,8 @@ func set_panel(panel: BandCityPanel) -> void:
     # which is what makes "the last band loaded" already sitting there rather than state this had to
     # add, and `refresh_snapshot` hides the panel outright at zero bands, so a visible header always
     # has a band behind it.
-    if panel != null and not panel.crafting_requested.is_connected(_on_crafting_requested):
-        panel.crafting_requested.connect(_on_crafting_requested)
+    if panel != null and not panel.production_requested.is_connected(_on_production_requested):
+        panel.production_requested.connect(_on_production_requested)
     # The header's `▲` needs no such resolution and gets no handler of its own: what your people know
     # is a FACTION fact, so the signal is relayed straight through with nothing attached to it.
     if panel != null and not panel.knowledge_requested.is_connected(_on_knowledge_requested):
@@ -9790,23 +9790,23 @@ func set_panel(panel: BandCityPanel) -> void:
 ## The header's `⚒`. From a band page this is that band; from the FACTION page it is the last band
 ## loaded, which is sitting on the model already because `render_faction` deliberately leaves
 ## `_panel_band` alone. An empty subject emits nothing rather than opening an empty panel.
-func _on_crafting_requested() -> void:
+func _on_production_requested() -> void:
     var band := _band_labor.panel_band()
     if band.is_empty():
         return
     if _tribe_page_id != HudTribeVocab.NO_TRIBE:
         # From the tribe's own page the panel opens on the tribe's entry (its members' benches one fold down).
         band = band.duplicate()
-        band[HudTribeVocab.CRAFTING_OPEN_TRIBE_KEY] = true
+        band[HudTribeVocab.OPEN_TRIBE_KEY] = true
         band[HudTribeVocab.KEY_TRIBE_ID] = _tribe_page_id
     elif _city_page_id != HudTribeVocab.NO_CITY:
         # A city's benches are its tribe's; a city with no tribe behind it opens its first ward's bench.
         var ward := TribeRoster.address_band(TribeRoster.wards(_band_labor.player_bands(), _city_page_id))
         if TribeRoster.tribe_id_of(ward) != HudTribeVocab.NO_TRIBE:
             band = band.duplicate()
-            band[HudTribeVocab.CRAFTING_OPEN_TRIBE_KEY] = true
+            band[HudTribeVocab.OPEN_TRIBE_KEY] = true
             band[HudTribeVocab.KEY_TRIBE_ID] = TribeRoster.tribe_id_of(ward)
-    emit_signal("crafting_requested", band)
+    emit_signal("production_requested", band)
 
 ## The header's `▲`. **It resolves NOTHING, which is the whole difference from the `⚒` above.** A
 ## discovery unlocks a verb across the whole map and no band owns it, so there is no subject to look

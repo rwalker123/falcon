@@ -302,6 +302,9 @@ resolves through the item table.
 
 ## 7. The client — a Materials & Crafting panel
 
+> **Replaced by the Production map overlay (#993).** What follows is the panel's original design, kept
+> for its reasoning. The overlay as built: `.claude/rules/client/production-overlay.md`.
+
 Prototype: the artifact linked from #494. It is drawn in `HudStyle.gd`'s palette at real proportions.
 
 **Its own panel, launched from the Band/City panel header** — an `_make_icon_button` beside the cycler

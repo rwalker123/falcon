@@ -159,7 +159,9 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 		column.add_child(art)
 	var name_label := label(name_text, HudProductionVocab.TILE_NAME_FONT_SIZE, HudStyle.INK_DIM)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.clip_text = true
+	# Real goods have two-word names ("Earthmoving tools"), so a name wraps before it is ever cut.
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.max_lines_visible = HudProductionVocab.TILE_NAME_MAX_LINES
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(name_label)

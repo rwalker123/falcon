@@ -72,7 +72,7 @@ const KIT_CLAUSE_FORMAT := "· short %s"
 const KIT_ITEM_FORMAT := "%d %s"
 const KIT_ITEM_SEPARATOR := ", "
 const KIT_TIP_ROW_FORMAT := "%s needs %s"                      # "Tended Patch (29, 24) needs 3 hoes"
-const KIT_TIP_BENCH_LINE := "Open the crafting bench"
+const KIT_TIP_BENCH_LINE := "Open the bench in Production"
 
 const LINE_TURNS_FORMAT := "· %s · keep %s"
 const LINE_RELEASED_FORMAT := "· %s"

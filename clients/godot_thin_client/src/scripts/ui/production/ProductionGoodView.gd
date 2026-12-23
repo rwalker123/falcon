@@ -238,7 +238,9 @@ func _from_section(good: Dictionary, members: Array, book: ProductionBook) -> Co
 			HudStyle.DANGER if held < each else HudStyle.INK,
 			ProductionWidgets.icon_for(key.trim_prefix(HudProductionVocab.MATERIAL_KEY_PREFIX)),
 			HudProductionVocab.EACH_FORMAT % ProductionWidgets.amount_text(each))
+		# A tile keeps its rail width: the flow must not stretch a lone input across the whole panel.
 		tile.custom_minimum_size.x = HudProductionVocab.INPUT_TILE_WIDTH
+		tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		flow.add_child(tile)
 	section.add_child(flow)
 	return section
@@ -277,8 +279,15 @@ func _benches_section(good: Dictionary, members: Array, book: ProductionBook) ->
 		line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 		bench_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(bench_row)
-		line.add_child(_make_control(good, by_entity[entity], entity, book))
+		var offers := ProductionMakePicker.offers_for(by_entity[entity], String(good[HudProductionVocab.GOOD_ID]), book)
+		var makeable := ProductionMakePicker.any_queueable(offers)
+		if makeable:
+			line.add_child(_make_button(offers, entity))
 		section.add_child(line)
+		# The sim's reason takes the row's full width under it: beside the row it would share what the name,
+		# the bar and the rate leave, which is a letter or two.
+		if not makeable and not offers.is_empty():
+			section.add_child(_refusal_label(offers))
 		if _make_entity == entity:
 			section.add_child(_picker(good, by_entity[entity], entity, book, true))
 	return section
@@ -299,15 +308,8 @@ func _make_single(good: Dictionary, band: Dictionary, book: ProductionBook) -> C
 		section.add_child(_refusal_label(offers))
 	return section
 
-## Make's place on a bench row: the button, or — when the band cannot make the good — the sim's reason.
-func _make_control(good: Dictionary, band: Dictionary, entity: int, book: ProductionBook) -> Control:
-	var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
-	if offers.is_empty():
-		return Control.new()
-	if not ProductionMakePicker.any_queueable(offers):
-		var reason := _refusal_label(offers)
-		reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		return reason
+## Make on a bench row, opening the one picker inline for that band.
+func _make_button(offers: Array, entity: int) -> Button:
 	var button := Button.new()
 	button.text = HudProductionVocab.MAKE_LABEL
 	button.focus_mode = Control.FOCUS_NONE

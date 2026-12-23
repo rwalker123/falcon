@@ -994,7 +994,7 @@ func _assert_ladder_usage() -> void:
 ## the whole thing passing on a rule that answers "in use" for every craft.
 func _assert_craft_usage() -> void:
 	var recipes := _recipes()
-	# **THE NEGATIVE FIRST, and it is the load-bearing one.** The crafting panel publishes ONE ROW PER
+	# **THE NEGATIVE FIRST, and it is the load-bearing one.** The Production overlay publishes ONE ROW PER
 	# RECIPE, ALWAYS — so if "a recipe of this craft exists" were the test it would answer *in use* for
 	# every craft on every turn, forever. The recipe book is fully present here and nothing is held.
 	var idle := _craft_model(recipes, {}, {}, [])

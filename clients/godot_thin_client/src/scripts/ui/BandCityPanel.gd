@@ -292,9 +292,9 @@ const ACTION_SPEC_LIVE_TOOLTIP := "live_tooltip"
 ## (e.g. `HudSprites.for_mark`) and stored, so the descriptor stays a declared input rather than a
 ## lookup the rebuild redoes per mount.
 const ACTION_SPEC_SPRITE := "sprite"
-## The Materials & Crafting launcher's registry id — the panel registers its own ⚒ through the same
+## The Production overlay launcher's registry id — the panel registers its own ⚒ through the same
 ## seam every other action uses, so there is no privileged action.
-const ACTION_CRAFTING := &"crafting"
+const ACTION_PRODUCTION := &"production"
 ## The KNOWLEDGE SCREEN's launcher (`docs/plan_knowledge_screen.md` §4), registered beside the ⚒
 ## through that same seam. **The second entry is what proves the registry is one**: it took a
 ## descriptor and a relay and no geometry at all, on any of the three mounts.
@@ -322,10 +322,10 @@ const COLLAPSE_GLYPH := "▾"   # ▾  minimize
 const EXPAND_GLYPH := "▸"     # ▸  restore
 const CYCLE_PREV_GLYPH := "◀" # ◀
 const CYCLE_NEXT_GLYPH := "▶" # ▶
-## The Materials & Crafting launcher. Its glyph and tooltip are the crafting panel's own vocabulary,
+## The Production overlay launcher. Its glyph and tooltip are the Production overlay's own vocabulary,
 ## read back from the leaf that owns them so the header and the panel it opens cannot drift apart.
-const CRAFTING_GLYPH := HudCraftingVocab.LAUNCH_GLYPH
-const CRAFTING_TOOLTIP := HudCraftingVocab.LAUNCH_TOOLTIP
+const PRODUCTION_GLYPH := HudProductionVocab.LAUNCH_GLYPH
+const PRODUCTION_TOOLTIP := HudProductionVocab.LAUNCH_TOOLTIP
 ## The knowledge screen's launcher, read back from the leaf that owns them for the same reason the
 ## ⚒'s are: the header and the panel it opens cannot then drift apart.
 const KNOWLEDGE_GLYPH := HudKnowledgeVocab.LAUNCH_GLYPH
@@ -377,22 +377,22 @@ signal subject_activated
 ## The breadcrumb's `‹ Reedwater tribe` was pressed: the subject is a member band and the player asked for
 ## the tribe's page. The panel only says so; the controller decides what that renders.
 signal breadcrumb_activated
-## The panel's registered `⚒` was pressed — open the Materials & Crafting panel
-## (`.claude/rules/client/crafting-panel.md`).
+## The panel's registered `⚒` was pressed — open the Production overlay
+## (`.claude/rules/client/production-overlay.md`).
 ##
 ## **IT CARRIES NO SUBJECT, and that is the point of putting it on subject-independent chrome.** ONE
 ## button serves a band page and the faction page and the band zone's 300px budget is untouched;
 ## which band it opens on is `BandPanelController`'s answer, not this panel's. It is a RELAY of
-## `action_invoked(ACTION_CRAFTING)` — the ⚒ is registered like any other action — kept as its own
-## named edge so the crafting controller connects to a signal that says what happened rather than
+## `action_invoked(ACTION_PRODUCTION)` — the ⚒ is registered like any other action — kept as its own
+## named edge so the production controller connects to a signal that says what happened rather than
 ## filtering an id.
-signal crafting_requested
+signal production_requested
 ## The panel's registered `▲` was pressed — open the knowledge screen
 ## (`.claude/rules/client/knowledge-panel.md`).
 ##
 ## **IT CARRIES NO SUBJECT, and unlike the ⚒'s that is not merely convenient — it is what the screen
 ## IS.** Knowledge is per-FACTION: a discovery unlocks a verb across the whole map, and no band owns
-## it. So this signal has nothing to carry, where `crafting_requested` at least has a band to relay.
+## it. So this signal has nothing to carry, where `production_requested` at least has a band to relay.
 ## A RELAY of `action_invoked(ACTION_KNOWLEDGE)`, kept as its own named edge so its controller
 ## connects to a signal that says what happened rather than filtering an id.
 signal knowledge_requested
@@ -1136,15 +1136,15 @@ func _build() -> void:
 	# **THE ⚒ GOES THROUGH THE REGISTRY, exactly as any other action would** — and so it lands on
 	# whichever mount the dock calls for, with no branch of its own. The panel's own
 	# launcher is not privileged: it is a `register_action` call like the ones a caller makes, and its
-	# `crafting_requested` edge is a RELAY of `action_invoked`. Registering it here (rather than letting
-	# the crafting controller do it) keeps the button's presence a property of the panel — the ⚒ is
+	# `production_requested` edge is a RELAY of `action_invoked`. Registering it here (rather than letting
+	# the production controller do it) keeps the button's presence a property of the panel — the ⚒ is
 	# subject-independent chrome that must exist on a band page and on the faction page alike.
-	register_action(ACTION_CRAFTING, CRAFTING_GLYPH, CRAFTING_TOOLTIP, Callable(),
+	register_action(ACTION_PRODUCTION, PRODUCTION_GLYPH, PRODUCTION_TOOLTIP, Callable(),
 		SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
 	# The knowledge screen's CAIRN, on the same footing and for the same reason: what your people know is
 	# a FACTION fact, so it must be reachable from a band page and the faction page alike. It is the one
 	# action wearing bundled art (issue #581) — the mark is resolved HERE, once, and `KNOWLEDGE_GLYPH`
-	# is what the face falls back to if it does not load. `ACTION_CRAFTING`'s ⚒ wears the symbols
+	# is what the face falls back to if it does not load. `ACTION_PRODUCTION`'s ⚒ wears the symbols
 	# family's `craft` art, tinted to the ghost label's ink.
 	register_action(ACTION_KNOWLEDGE, KNOWLEDGE_GLYPH, KNOWLEDGE_TOOLTIP, Callable(),
 		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
@@ -1655,12 +1655,12 @@ func _action_bar_height() -> float:
 		return 0.0
 	return _action_bar.get_combined_minimum_size().y
 
-## The ⚒'s relay. The registry's outbound edge is `action_invoked(id)`; `crafting_requested` is a
+## The ⚒'s relay. The registry's outbound edge is `action_invoked(id)`; `production_requested` is a
 ## named alias of the one entry this panel registers itself, so `BandPanelController` connects to a
 ## signal that names the act rather than filtering ids it did not register.
 func _on_action_invoked(id: StringName) -> void:
-	if id == ACTION_CRAFTING:
-		crafting_requested.emit()
+	if id == ACTION_PRODUCTION:
+		production_requested.emit()
 	elif id == ACTION_KNOWLEDGE:
 		knowledge_requested.emit()
 

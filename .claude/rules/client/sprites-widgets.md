@@ -107,11 +107,11 @@ A `CheckBox` in a `ButtonGroup` draws the `radio_*` theme icons, not `checked` /
 `apply_checkbox`'s overrides never reach it. The stock radio art is the checkbox's trap twice over:
 the unlit disc is filled near-black and vanishes on `PANEL_SOLID`, and the lit one is a LIGHT disc
 with a DARK dot, which recoloured through `_checkbox_recoloured` reads as a hollow ring — the opposite
-of chosen. Measured on the crafting panel's Make picker: the disabled unlit radio drew nothing at all
+of chosen. Measured on the Production overlay's Make picker: the disabled unlit radio drew nothing at all
 and the lit one read as empty. So `_radio_indicator` rasterises the indicator at the stock 16px — an
 outlined ring, plus a filled dot when lit — `SIGNAL` lit, `INK_DIM` unlit, `INK_FAINT` for both
 disabled twins. The face takes `apply_checkbox`'s inks. Its four rasters are nulled in
-`apply_palette` with the checkbox's. The one caller is `CraftingPanel._build_picker_option`.
+`apply_palette` with the checkbox's. The one caller is `ProductionMakePicker`.
 
 ## The modal dialog (`HudStyle.apply_dialog`)
 
@@ -401,7 +401,7 @@ and assert the art itself where a host is a `TextureRect` (`Q.has_warn_art`).
 |---|---|---|---|
 | `warn` | `⚠` | detail rows, work strip, map plates, stop chip | tooltips, mid-sentence prose |
 | `flag` | `⚑` | foreign-rung mark on the selection card (`detail_bbcode` swap), turn-orb opening-loadout and kit-short rows, the loadout reopen pill (`Button` icon) | the scout map marker fallback (`MapView.EXPEDITION_GLYPH`), the Scout verb face and the party-row glyph (both art-first fallbacks) |
-| `craft` | `⚒` | the Materials & Crafting launcher (action registry sprite, tinted by `make_icon_button`), the panel title, the map source badge crew count, the work bar's hands count, the overflow `+N ⚒` pill | tooltips |
+| `craft` | `⚒` | the Production launcher (action registry sprite, tinted by `make_icon_button`), the panel title, the map source badge crew count, the work bar's hands count, the overflow `+N ⚒` pill | tooltips |
 | `raid` | `⚔` | the event dock `predator_raid` row | tooltips |
 | `star` | `★` | turn-orb tribe-proposal, city-join and leader-emerged rows, the ranch held-tier disc on the map | tooltips |
 | `urn` | `⚱` | the band detail Beliefs mark and the faction rollup's settling-belief mark, both `HudStyle.BELIEF` | the map's belief place keeps its own `belief/urn.png` and `ANCESTORS_GLYPH` as its fallback |

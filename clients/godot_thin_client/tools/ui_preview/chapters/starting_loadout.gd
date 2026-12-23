@@ -2708,6 +2708,10 @@ func _take_bars_drag() -> void:
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
 	wheel.position = Vector2(bar.size.x * BAR_DRAG_PAST_END * 0.5, 0.0)
+	# `is_input_handled` answers for the LAST event the viewport dispatched, and a direct `_gui_input` call
+	# dispatches none: a stray OS event (a mouse crossing the window) left it true and failed this check.
+	# An event nothing listens to resets it, so the answer below is this wheel's.
+	bar.get_viewport().push_input(InputEventMIDI.new())
 	bar._gui_input(wheel)
 	h._assert_hud("loadout/bar-drag — a wheel turn is not accepted by the bar",
 		not bar.get_viewport().is_input_handled())

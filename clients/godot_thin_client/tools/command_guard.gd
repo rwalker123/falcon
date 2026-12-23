@@ -291,21 +291,26 @@ func _ready() -> void:
 # **THE BAND VERBS ARE DRIVEN FORM-FIRST** (issue #529): the verb opens its sheet in the band's own
 # drawer (`_hud.allocation_panel`), its Send arms the map pick, and the click on the target commits.
 
+## Stand the overlay up on `band`'s bench and hand back its place view, whose signals the verbs leave by.
+func _open_bench_place(band: Dictionary) -> ProductionPlaceView:
+	_hud.production().note_channel(OverlayChannels.PRODUCTION_KEY)
+	_hud.production()._on_place_opened(int(band.get("entity", -1)))
+	await _settle()
+	return _hud.production().place_view()
+
 ## **THE BENCH QUEUE'S FOUR VERBS** (`docs/plan_crafting_and_materials.md` §7 → "The queue") —
 ## `bench_enqueue`, `bench_order_count`, `bench_remove`, `bench_raise`, each naming the band by its
-## durable `band_id`. Driven from the crafting PANEL's own signals through the real controller and
+## durable `band_id`. Driven from the Production overlay's place-view signals through the real controller and
 ## `HudLayer` relay, so the payload under test is the one `Main` receives; the buttons that emit those
-## signals are pressed in `ui_preview`'s `crafting_bench` chapter, which renders them.
+## signals are pressed in `ui_preview`'s `production_overlay` chapter, which renders them.
 ##
 ## ⛔ **AND THE TWO LINES THE SERVER WOULD REFUSE ARE NOT BUILT**: an order of zero, and a raise of the
 ## head (`order 0`), which `bench_raise` refuses by name.
 func _drive_bench_queue() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
-	_hud.open_crafting_panel(band)
-	await _settle()
-	var crafting: CraftingPanel = _hud.crafting_panel().panel()
+	var crafting: ProductionPlaceView = await _open_bench_place(band)
 	if crafting == null:
-		_fail("bench queue: the crafting panel did not open on the fixture band")
+		_fail("bench queue: the Production overlay did not open on the fixture band")
 		return
 	crafting.enqueue_requested.emit(BENCH_RECIPE_ID, HudCraftingVocab.MAKE_ORDER_COUNT)
 	crafting.enqueue_requested.emit(BENCH_RECIPE_ID, BENCH_SUGGESTED_COUNT)
@@ -313,7 +318,7 @@ func _drive_bench_queue() -> void:
 	crafting.order_remove_requested.emit(BENCH_ORDER_INDEX)
 	crafting.order_raise_requested.emit(BENCH_ORDER_INDEX)
 	await _settle()
-	_hud.close_crafting_panel()
+	_hud.production().note_channel("")
 	var faction := HudConst.PLAYER_FACTION_ID
 	if not MAIN_SCRIPT.format_bench_enqueue({"faction": faction, "band_id": BAND_ID,
 			"recipe_id": BENCH_RECIPE_ID, "count": 0}).is_empty():
@@ -327,23 +332,21 @@ func _drive_bench_queue() -> void:
 
 ## **A WHOLE KIT AS ONE BENCH ORDER (#780)** — the picker's Start, then the two edits that move or drop
 ## the kit order as one, each naming the band positionally like every bench verb. Driven from the crafting
-## PANEL's own signals through the real controller and `HudLayer` relay. The order carries TWO parts so
+## place-view signals through the real controller and `HudLayer` relay. The order carries TWO parts so
 ## the line the real parser reads is the multi-part shape the picker sends, and the kit order the edits
 ## name is not 0 (an unset id and a dropped field both look like it).
 func _drive_bench_kit_orders() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
-	_hud.open_crafting_panel(band)
-	await _settle()
-	var crafting: CraftingPanel = _hud.crafting_panel().panel()
+	var crafting: ProductionPlaceView = await _open_bench_place(band)
 	if crafting == null:
-		_fail("bench kit orders: the crafting panel did not open on the fixture band")
+		_fail("bench kit orders: the Production overlay did not open on the fixture band")
 		return
 	crafting.kit_enqueue_requested.emit(BENCH_KIT_ID, BENCH_KIT_COUNT,
 		[BENCH_KIT_SPEARS_RECIPE, BENCH_KIT_SLED_RECIPE])
 	crafting.kit_remove_requested.emit(BENCH_KIT_ORDER_ID)
 	crafting.kit_raise_requested.emit(BENCH_KIT_ORDER_ID)
 	await _settle()
-	_hud.close_crafting_panel()
+	_hud.production().note_channel("")
 	var faction := HudConst.PLAYER_FACTION_ID
 	if not MAIN_SCRIPT.format_bench_enqueue_kit({"faction": faction, "band_id": BAND_ID,
 			"kit_id": BENCH_KIT_ID, "kits": BENCH_KIT_COUNT, "recipe_ids": []}).is_empty():

@@ -19,12 +19,15 @@ extends RefCounted
 ## Layout arithmetic is `ProductionLayout`; the widgets are the `Production*` views, which this class
 ## feeds and never reaches into.
 ##
-## **THE BENCH'S VERBS** leave as the same payload dictionaries the old crafting controller emitted, so `Main`'s
+## **THE BENCH'S VERBS** leave as payload dictionaries, so `Main`'s
 ## `_on_hud_bench_*` formatting is the one it always was. Each names the band whose place is open, by its durable
 ## `band_id`; nothing goes out for a count below one or an order index the server would refuse.
 
 ## The strip's ✕ / Esc / a request from anywhere: clear the overlay.
 signal close_requested
+## A launcher (the band header's ⚒, the tribe page's ⚒, an order's kit clause) asks for the overlay to be turned on;
+## `Main` answers by switching the map's channel, and `note_channel` then lands on the launched scope.
+signal open_requested
 ## The bands making the picked good and the open bench's band entity (`-1` for none), for the map's rings.
 signal focus_changed(making_entities: Array, open_entity: int)
 ## `bench_enqueue <faction> <band> recipe <id> count <n>` — payload { faction, band_id, recipe_id, count }.
@@ -63,6 +66,8 @@ var _scope: Dictionary = ProductionScope.whole()
 var _fold_open: bool = false
 var _picked: String = ""
 var _open_entity: int = NO_ENTITY
+## The scope a launcher asked for while the overlay was still off; consumed by the opening that follows.
+var _launch_scope: Dictionary = {}
 
 var _room: Control = null
 var _strip: ProductionStrip = null
@@ -75,7 +80,7 @@ var _bench_list: ProductionBenchListView = null
 var _last_rects: Dictionary = {}
 
 func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, stage: StageController,
-		selected_unit: Callable) -> void:
+		selected_unit: Callable, herd_label_for_id: Callable = Callable()) -> void:
 	_host = host
 	_band_labor = band_labor
 	_stage = stage
@@ -88,6 +93,7 @@ func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, st
 	floating_room.add_child(_room)
 	_stage.changed.connect(_on_stage_changed)
 	_build_panels()
+	_place_view.herd_label_for_id = herd_label_for_id
 
 func _build_panels() -> void:
 	_strip = ProductionStrip.new()
@@ -156,6 +162,28 @@ func is_open() -> bool:
 func is_showing() -> bool:
 	return _active and _room != null and _room.visible
 
+## **A LAUNCHER'S ASK** — the band header's ⚒ or the tribe page's ⚒ (a band dict carrying `open_tribe_entry`
+## and a tribe id), or an order's kit clause. It scopes the overlay to that band, or to its tribe, and turns the
+## overlay on; **the same launcher on the scope already showing turns it off**, as the ⚒ always did. A link
+## inside another surface (`toggles` false) only ever opens: it must not close what it was pressed beside.
+func launch(band: Dictionary, toggles: bool = true) -> void:
+	if band.is_empty():
+		return
+	var scope := ProductionScope.of_band(int(band.get("entity", NO_ENTITY)))
+	if bool(band.get(HudTribeVocab.OPEN_TRIBE_KEY, false)):
+		scope = ProductionScope.of_tribe(TribeRoster.tribe_id_of(band))
+	if toggles and _active and ProductionScope.same(_scope, scope):
+		request_close()
+		return
+	if _active:
+		_scope = ProductionScope.normalize(scope, _bands())
+		_picked = ""
+		_open_entity = NO_ENTITY
+		render()
+		return
+	_launch_scope = scope
+	open_requested.emit()
+
 ## Ask for the overlay to be closed (Esc, a launcher). The owner clears it and `note_channel` follows.
 func request_close() -> void:
 	if _active:
@@ -199,6 +227,12 @@ static func _is_own_bench(unit: Dictionary) -> bool:
 
 func _open_on_selection() -> void:
 	var bands := _bands()
+	if not _launch_scope.is_empty():
+		_scope = ProductionScope.normalize(_launch_scope, bands)
+		_launch_scope = {}
+		_picked = ""
+		_open_entity = NO_ENTITY
+		return
 	var selected: Dictionary = _selected_unit.call() if _selected_unit.is_valid() else {}
 	_scope = ProductionScope.for_selection(selected if _is_own_bench(selected) else {}, bands)
 	_picked = ""

@@ -137,13 +137,12 @@ and belief are plain bars. A met row is HEALTHY with a full bar. The tribe page 
 top of the Tribe zone; the band page shows it for a band whose `tribe_name` is empty (a member's own page leaves it to
 the tribe's). Handles and words are `HudTribeVocab.SETTLEMENT_*`.
 
-## Materials & Crafting
+## Production overlay
 
-`CraftingPanelController` lists the tribe in place of its members with the same fold (`TribePicker.entries`). A picked
-tribe (`PAYLOAD_TRIBE_MEMBERS`) hides the rail and shows `CraftingTribeView.build(members)` — loaded by path
-(`HudTribeVocab.CRAFTING_VIEW_PATHS`) — or, while that script is absent, one line:
-`The tribe has no bench. Each band's bench marks what it makes for the tribe.` ◀ ▶ walk the top-level entries, and a
-selected member's walk is its tribe's members. The header ⚒ pressed on the tribe page opens on the tribe's entry.
+`ProductionScope.entries` lists the tribe in place of its members with the same fold (`TribePicker.entries`). A picked
+tribe scopes the overlay to it and its detail panel shows the benches list, whose tribe lines are
+`ProductionBenchListView._tribe_lines`. ◀ ▶ walk the top-level entries, and a selected member's walk is its tribe's
+members. The header ⚒ pressed on the tribe page launches the overlay on the tribe's scope (`HudTribeVocab.OPEN_TRIBE_KEY`).
 
 ## The orb row
 
@@ -186,7 +185,7 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   seat ward (its `leader_name` equals `city_mayor_name`) `Mayor Tamsin` / `City assembly — Tamsin speaks`.
 - **`Band:` picker.** A city is the tribe-kind entry `Reedwater city` with its wards indented as `Greyfen ward`, picked
   and addressed exactly as the tribe is (the city's tribe id); a city with no tribe lists its ward as a plain band. The
-  fold's tooltips say `city's wards`. Materials & Crafting walks a city as its tribe (`subject_index_of_tribe` matches a
+  fold's tooltips say `city's wards`. The Production overlay walks a city as its tribe (`subject_index_of_tribe` matches a
   city entry by its tribe id).
 - **The join offer** is the orb row `Greyfen can join Reedwater` (`AttentionController.city_join_attention`, one per
   band whose `city_join_offer` is set, locating the band) with ONE button, **Join now** — no Not now, since moving the
@@ -199,7 +198,7 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   `HudCraftingVocab.*CITY*` constants, chosen by `TribeRoster.is_ward`): the Band tab's tribe line reads
   `City: Reedwater · 3 wards` (hover: names, then `Led by Mayor Tamsin` / the assembly), the scout card
   `+N tiles · set by the city` / `City range`, a levied row `for the city`, the sub line and crew tooltip
-  `N for the city`, the People legend `3 wards`, and Materials & Crafting's marks and tribe view `for the city`.
+  `N for the city`, the People legend `3 wards`, and the Production overlay's marks and tribe lines `for the city`.
 - **Events** `city_fell` (Alert), `ward_joined` and `ward_left` (Notable) are rungs in `hud_event_vocab.gd`; the labels
   are the sim's.
 

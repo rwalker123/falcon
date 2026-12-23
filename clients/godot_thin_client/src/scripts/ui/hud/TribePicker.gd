@@ -4,7 +4,7 @@ extends RefCounted
 ## **THE TRIBE ON A PICKER** - all-`static` (`.claude/rules/client/tribe-panel.md`). Once a player band is in a
 ## tribe, every list that picks "who" lists the TRIBE in place of its members, with a fold beside it; opening the
 ## fold lists the members indented beneath it, and a lone band is listed on its own. The same entry list serves the
-## tile card's `Band:` row and Materials & Crafting's picker, so the two cannot disagree about it.
+## tile card's `Band:` row and the Production overlay's picker, so the two cannot disagree about it.
 
 const ENTRY_LABEL := "label"
 const ENTRY_KIND := "kind"

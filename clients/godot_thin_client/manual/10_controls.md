@@ -44,11 +44,12 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 6. the work inspector
 7. an open knowledge entry
 8. a screen or question on the stage: one step **Back** (see below)
-9. otherwise, opens or closes the menu
+9. the Production overlay
+10. otherwise, opens or closes the menu
 
 ## The stage and Back
 
-Every screen you open (Crafting, Knowledge, the outfitting card, a battle) and every question the game asks shows in the same place in the middle of the map. A strip along its top lists what is open as tabs, with the one you are looking at lit in gold. **‹ Back** shows the tab to its left. On the leftmost tab it reads **✕ Close** for a screen you opened, and **‹ Not now** for a question, which puts it off unanswered. **Esc** does the same step.
+Every screen you open (Knowledge, the outfitting card, a battle) and every question the game asks shows in the same place in the middle of the map. A strip along its top lists what is open as tabs, with the one you are looking at lit in gold. **‹ Back** shows the tab to its left. On the leftmost tab it reads **✕ Close** for a screen you opened, and **‹ Not now** for a question, which puts it off unanswered. **Esc** does the same step.
 
 While you pick a tile on the map, open panels step aside and come back when you're done.
 

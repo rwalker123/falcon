@@ -18,7 +18,7 @@ The band zone has no density tier: Food, Fodder, Upkeep, Morale, Beliefs and Gro
 row at every dock, because the page flows (see `band-city-panel.md` → "One page, one scroll") rather
 than a height-capped box deleting or merging rows. `BandDetailLines.unit_summary_lines` takes no
 height flag. The `Upkeep:` standing bill is a row of its own because a standing bill in goods is stated
-nowhere else on this panel; a spent kit is stated by the crafting panel's ledger and by the event
+nowhere else on this panel; a spent kit is stated by the Production overlay's ledger and by the event
 dock's `kit_life` seams.
 
 **The carets have to be read from the CONTROLLER, not from the context, wherever a run is built before
@@ -895,7 +895,7 @@ the defect slice 5 corrected in the sim, and a UI that repeats it is out of reac
 > band page and the faction page both — see "The `Gear` row is retired from BOTH pages" at the foot of
 > this file. **`DisclosureController.kit_breakdown_lines` is untouched**, and the reasoning below is
 > its reasoning: everything about what a kit DOES, how it is worded and how coverage is counted still
-> governs the crafting panel's ledger, the compose sheet's role hint and both harnesses' driven claims.
+> governs the Production overlay's ledger, the compose sheet's role hint and both harnesses' driven claims.
 > The bullets that describe the ROW specifically are marked where they occur.
 
 `DisclosureController.kit_breakdown_lines` composes one line per item the band carries. The split it
@@ -932,7 +932,7 @@ and what happens when it stops*. The second half is what survives.
   doing this turn*, and a row that vanished when a role was unstaffed would hide the cliff exactly
   when the player is deciding whether to staff it again.
 - **RETIRED (ROW)** — the `Gear` row's height went to the `Upkeep:` standing bill, and a spent kit is stated by the
-  event dock's `kit_life` line and by the crafting panel's ledger.
+  event dock's `kit_life` line and by the Production overlay's ledger.
 
 **Assertions (`ui_preview`, `chapters/band_expedition.gd`) — DRIVEN AND PNG-LESS SINCE THE ROW WENT.**
 The five `band_kit_*` frames are retired with it (`band_kit`, `band_kit_expanded`, `band_kit_bare`,
@@ -1067,7 +1067,7 @@ with `hunter_attack` fails exactly the clubs assertion, naming `attack 20 defend
 > ⛔ **THIS SAID `band_panel_kit_expanded` — the dock's own gear popover.** There is no such frame:
 > the `Gear` row that opened that popover is retired from both pages (§4.9 item 12, recorded above),
 > and `kit_breakdown_lines` has **no live UI caller** today — the composition is what is asserted, and
-> it is kept because the crafting panel's kit ledger is where these rows are headed.
+> it is kept because the Production overlay's kit ledger is where these rows are headed.
 
 ### The HANDLING GEAR's row says BOTH the jobs it does
 
@@ -1458,7 +1458,7 @@ budget and the 22px measurement it respected), `FactionRollup._kit_line` / `_kit
 
 ⛔ **THE `DetailFormat` KIT LEAVES STAY** — `band_states_kit`, `kit_coverage`, `kit_condition_face`,
 `kit_is_equipped`, `kit_item_label` and the label/durability tables — because `KitRoster.role_hint` (the
-compose sheet) and the crafting panel's ledger still read every one of them.
+compose sheet) and the Production overlay's ledger still read every one of them.
 `DisclosureController.kit_breakdown_lines` stays too: it is the one composed statement of what each item
 DOES, and both harnesses now assert on it directly rather than through a popover that no longer opens.
 
@@ -1860,7 +1860,7 @@ the `ladder_rungs` roster's `display_name` (`BandDetailLines` takes the catalog 
   also gets a ghost `Fewer on food ›` for a player-owned food order, `Lower food target ›` when the chief owns
   it, both `work_tab`), WARN otherwise, so the mark can never read as a warning beside a positive net.
   Frames `storage_spoil_surplus_{chief,chief_nostore,council,player}`, `storage_spoil_lumpy` and
-  `storage_spoil_starving` (a `Went hungry` card above it) in `crafting_bench`, each asserted.
+  `storage_spoil_starving` (a `Went hungry` card above it) in the retired `crafting_bench` chapter.
 - **The hunt row's `rots on the way home` is walk rot alone** (`spoiled_rate_home`); nothing on the hunt row
   reads `spoil_ahead`.
 
@@ -1898,6 +1898,6 @@ after the row's label, and a card at the top of the row's click-to-open popover,
   cause clause and the culture-pressure lines. The books reading is a plain
   `Books  4 kept · room for 6` row at the bottom of the Food popover (dim, over-room is the card's job).
 - **Harness.** `band_panel_preview` (`_assert_hand_to_mouth_band`, `_assert_culture_pressure_cards`,
-  `_assert_faction_marks`, frame `band_panel_faction_marks`), `crafting_bench` storage states, `band_expedition`
+  `_assert_faction_marks`, frame `band_panel_faction_marks`), `production_overlay` storage states, `band_expedition`
   morale / culture-pressure / books states (frames `band_morale_card_move`, `band_culture_pressure`,
   `books_miscount`), with the card readers in `ui_preview/node_query.gd`.

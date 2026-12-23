@@ -6,7 +6,7 @@ extends RefCounted
 ## so the model, the rail and both detail views join against the SAME lists and cannot disagree about
 ## what a recipe makes.
 ##
-## Ingested the way `CraftingPanelController` ingests them: a non-Array leaves the last value standing,
+## Ingested the way `ProductionController` ingests them: a non-Array leaves the last value standing,
 ## because a delta carries a section only when it changed and absence means "unchanged", never "the
 ## world has none".
 

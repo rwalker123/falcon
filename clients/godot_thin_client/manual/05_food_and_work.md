@@ -58,10 +58,11 @@ Food spoils, faster or slower depending on how it is kept. Storage makes it last
 
 ## Materials and crafting
 
-Open **⚒ Materials & Crafting** from the band's action bar.
+Production is a map overlay. Turn it on by pressing **⚒** on a band's action bar (press it again to turn it off), by pressing **⚒** on a tribe's page, or by choosing **Production** from the **◐** menu. Every bench is outlined on the map, and three panels open: a strip along the top, a list of goods, and a detail panel.
 
-- **On hand** lists the band's materials: bone, fibre, hide, wood, stone and more.
-- **The bench** is where things are made. **Make next** suggests what to build, and you choose how many to make.
+- **The top strip** names whose production you are looking at: your whole people, a tribe, or one band. Walk between them with the arrows or pick from the list.
+- **The goods list** shows every material and item, what you hold and what is made each turn. Pick a good to see where it is made and what it is made from, and press **Make** to choose a recipe and how many.
+- **A bench** shows what it is making, what to make next, and its kits. **Make next** suggests what to build. **Outfit** makes a whole kit as one order.
 
 **Made materials.** Some recipes make a material instead of gear. Tan hide into **leather**, twist fibre into **cord**, and cut wood into **timber**. A made material keeps the quality of what went in, so good hide makes good leather. Working by hand caps it at good; only a tool can make it excellent.
 
@@ -87,6 +88,9 @@ Kits wear out with use, so keep making them. Soldiers and the militia carry weap
 
 *To do: these are designed but not yet in the game.*
 
+- **What you use up.** Production will show how much of each good your people use a turn, and how long your stock will last. *Not built.* (#1156)
+- **Several places at once.** Add the places nearby, or pick a few on the map, and see just their production together. *Not built.* (#1157)
+- **What your people ask for.** Production will show who needs each good, and let you set how much to keep in store. *Not built.* (#1158)
 - **What a kept herd gives.** Milk, eggs and wool from living animals instead of slaughter, with you choosing how much to take. *Partly built:* the simulation supports it, but there is no control for it yet. (#630, #632)
 - **Cash crops.** Tobacco, cotton, tea and grapes that pay in trade rather than food, competing with grain for the best ground. *Partly built:* the plants exist as materials. (#205)
 - **Fodder and mixed farming.** Grow hay to carry herds through lean times or keep more animals than the pasture feeds. *Partly built:* fodder exists in trade and orders; the full loop is unfinished. (#204, #592)

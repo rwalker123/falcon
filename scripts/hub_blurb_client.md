@@ -33,7 +33,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `targeting.md` | Move-band and the band verbs' map picks (scout tile, denial quarry) | `TargetingController.gd` |
 | `band-city-panel.md` | The 4-edge dockable command centre | `BandCityPanel.gd`, `BandPanelController.gd` |
 | `event-dock.md` | The notification bar: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud_event_vocab.gd` |
-| `crafting-panel.md` | Materials & Crafting: the material rail, the bench, the kit ledger, and the rule that the sim resolves the refusal | `CraftingPanel.gd`, `CraftingPanelController.gd`, `hud_crafting_vocab.gd` |
+| `production-overlay.md` | The Production overlay: the three panels a map channel brings, one switch and the launchers that ask for it, the bench verbs, and the rule that the sim resolves the refusal | `ui/production/**`, `hud_production_vocab.gd`, `hud_crafting_vocab.gd` |
 | `knowledge-panel.md` | The knowledge screen: what your people know, the derived "nothing is using it", and the action-bar launcher | `KnowledgePanel.gd`, `KnowledgeRoster.gd`, `hud_knowledge_vocab.gd` |
 | `starting-loadout.md` | The per-band outfitting picker: the grant that mints, the take that moves gear off the home band, and the window the SIM closes | `StartingLoadoutPanel.gd`, `StartingLoadoutController.gd`, `hud_loadout_vocab.gd` |
 | `panel-framework.md` | Docked `PanelCard`s, `DockScrollFit`, `AutoSizingPanel` | `PanelCard.gd`, `PanelDock.gd` |

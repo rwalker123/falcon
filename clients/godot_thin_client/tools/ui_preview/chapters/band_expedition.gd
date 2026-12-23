@@ -944,7 +944,7 @@ func run(harness) -> void:
 # **THE POPOVER CLAIMS SURVIVE, AND THEY ARE THE ONES WORTH KEEPING.** Every cross-check the three-kit
 # split exists for is about `DisclosureController.kit_breakdown_lines` — the sled quoting the HUNT's
 # carry and the baskets the FORAGE web's, a dry kit's cliff sentence, a SHORT kit's coverage clause,
-# an unstaffed job's silent `0 of 0` — and that producer is untouched: the crafting panel's kit ledger
+# an unstaffed job's silent `0 of 0` — and that producer is untouched: the Production overlay's kit ledger
 # and the compose sheet's role hint both still read it. So this block is DRIVEN and PNG-less now,
 # asserting on the producer directly, which is what `compose_rungs.gd`'s own gear claims already do.
 #
@@ -1113,7 +1113,7 @@ func _kit_states() -> void:
 
 ## **THE FACTION `Kit` ROW AND ITS SHORT-BAND COUNT ARE RETIRED** (`docs/plan_standing_upkeep.md`
 ## §4.9 item 12) with `_assert_faction_kit_counts_the_short_band`. The row was an alert and a
-## drill-down over durabilities that never aggregated; the crafting panel's kit ledger states the
+## drill-down over durabilities that never aggregated; the Production overlay's kit ledger states the
 ## items in full, and what replaced the `⚠ 1 band` → *which band* path is the event dock's
 ## `material_shortfall` Alert, which names the band and carries a jump to it.
 
@@ -2383,7 +2383,7 @@ func _popover_markup() -> String:
 
 ## The band's kit breakdown as one string — the PRODUCER's return, read directly. The `Gear` row that
 ## used to open this as a popover is retired (`docs/plan_standing_upkeep.md` §4.9 item 12), so there
-## is no click to cover any more; what survives is the composition, which the crafting panel's ledger
+## is no click to cover any more; what survives is the composition, which the Production overlay's ledger
 ## and the compose sheet's role hint both read. `compose_rungs.gd` asks it the same way.
 func _kit_breakdown_text(band: Dictionary) -> String:
 	return "\n".join(h._hud._disclosures.kit_breakdown_lines(band))

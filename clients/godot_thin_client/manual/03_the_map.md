@@ -58,6 +58,7 @@ Choose an overlay from the **◐** menu on the minimap. The button beside it ope
 | Ready for Improvement | Land and herds your people could improve right now |
 | Terrain Tags | The land's features |
 | Moisture & Rain Shadows | Wet and dry ground, and the dry lee of mountains |
+| Production | Where things are made: each bench outlined on the map, with panels listing your goods and benches (see **Materials and crafting**) |
 
 Under **Map layers**, **Trade network** draws the links between your camps that share goods.
 

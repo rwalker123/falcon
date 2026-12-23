@@ -1,6 +1,6 @@
 class_name HudCraftingVocab
 
-## The MATERIALS & CRAFTING panel's vocabulary leaf (`docs/plan_crafting_and_materials.md` §7) — the
+## The PRODUCTION OVERLAY panel's vocabulary leaf (`docs/plan_crafting_and_materials.md` §7) — the
 ## wire keys it reads, the words it says, and the geometry the prototype measured. A DECLARATION
 ## BLOCK, exactly like `HudWorkVocab` and its siblings: a new label or threshold goes HERE rather than
 ## as a fresh `const` on the panel, which is the rule that keeps a const block from regrowing into a
@@ -68,19 +68,13 @@ const AUTO_IDLE_SUB := "Auto: nothing to make."
 ## refusal, sim-resolved); `""` when nothing waits.
 const BENCH_AUTO_WAIT_REASON_KEY := "auto_wait_reason"
 const AUTO_WAIT_FORMAT := "Auto: %s."
-## Handle for the harness: the dim note under the header when the bench has orders AND auto waits.
-const AUTO_WAIT_NOTE_META := "crafting_auto_wait_note"
 const AUTO_SKIPPED_FORMAT := "Auto skipped \u2014 back when %s is in"
 const AUTO_SKIPPED_FREE := "Auto takes it back when the bench is free"
 const AUTO_SKIPPED_MATERIAL_SEPARATOR := ", "
 ## Handles for the harness: the switch (valued its on/off state), the tag on an order (valued the
 ## order's index, -1 for the well's title), the Skip link, and a dimmed suggestion's note.
 const BENCH_AUTO_SWITCH_META := "crafting_bench_auto_switch"
-const AUTO_TAG_META := "crafting_auto_tag"
 const AUTO_SKIP_META := "crafting_auto_skip"
-const AUTO_SKIPPED_NOTE_META := "crafting_auto_skipped_note"
-## The tag index the well's title carries.
-const AUTO_TAG_WELL_INDEX := -1
 ## The pill switch: a track with a knob inset by `AUTO_SWITCH_INSET`, the knob sliding to the far end
 ## when on. Sizes follow the prototype (30x15 track, 11px knob); the caption is the Made/Crafters one.
 const AUTO_SWITCH_TRACK_SIZE := Vector2(30.0, 15.0)
@@ -89,13 +83,8 @@ const AUTO_SWITCH_INSET := 1.0
 const AUTO_SWITCH_BORDER := 1
 ## How far toward the ground the amber darkens for the on-track fill and the tag's edge.
 const AUTO_AMBER_DARKEN := 0.45
-const AUTO_TAG_FONT_SIZE := 9
-const AUTO_TAG_CORNER_RADIUS := 3
-const AUTO_TAG_PADDING_H := 4
-const AUTO_TAG_PADDING_V := 0
 ## Alpha of a skipped suggestion's name and consequence line.
 const AUTO_SKIPPED_DIM_ALPHA := 0.5
-const AUTO_TAG_SEPARATION := 6
 const AUTO_SKIP_TOP_MARGIN := 4
 
 ## **THE QUEUE** (`BenchState.orders`, `docs/plan_crafting_and_materials.md` §7 → "The queue") — every
@@ -134,7 +123,6 @@ const ORDER_PRIORITY_KEY := "priority"
 const ORDER_CREW_AT_TOOL_KEY := "crew_at_tool"
 const ORDER_CREW_BY_HAND_KEY := "crew_by_hand"
 const ORDER_CREW_CAP_KEY := "crew_cap"
-const ORDER_CREW_PER_ITEM_KEY := "crew_per_item"
 const ORDER_ITEMS_IN_FLIGHT_KEY := "items_in_flight"
 const ORDER_DISPLAY_NAME_KEY := "display_name"
 const ORDER_TEACHES_KEY := "teaches"
@@ -212,15 +200,10 @@ const OFFER_OUTPUT_ITEM_ID_KEY := "output_item_id"
 ## The material a stock recipe makes (`hurdles`), `""` for equipment. It is the join key a
 ## `craft_suggestions` entry naming a MATERIAL (`item_id` = the material id) reaches its ledger row by.
 const OFFER_OUTPUT_MATERIAL_ID_KEY := "output_material_id"
-## `available` = a pass can run NOW; `queueable` = every required craft is learned (the server's own
-## enqueue test). **Whether the player MAY QUEUE reads `queueable`** — materials and tools no longer gate
-## the queue. `available` stays for readouts only.
-const OFFER_AVAILABLE_KEY := "available"
 const OFFER_QUEUEABLE_KEY := "queueable"
 const OFFER_REASON_KEY := "reason"
 const OFFER_SEVERITY_KEY := "severity"
 const OFFER_SHORTFALLS_KEY := "shortfalls"
-const OFFER_ON_BENCH_KEY := "on_bench"
 ## The grade the draw would select right now, a `characteristic_bands` name, `""` on a recipe that
 ## resolves none. The recipe popup and the Make picker show it beside what the recipe `makes`.
 const OFFER_OUTPUT_GRADE_KEY := "output_grade"
@@ -285,7 +268,6 @@ const EQUIPMENT_LIFE_SEVERITY_KEY := "life_severity"
 ## The per-world catalogues, on the snapshot dict beside `kits`.
 const MATERIAL_ID_KEY := "id"
 const MATERIAL_CRAFT_KEY := "craft"
-const MATERIAL_AXES_KEY := "axes"
 const BAND_LEGEND_NAME_KEY := "name"
 ## Where a band opens on the 0..1 reading scale — a tool's `craft_quality_ceiling` falls in the last band whose `from` it reaches.
 const BAND_LEGEND_FROM_KEY := "from"
@@ -313,7 +295,6 @@ const RECIPE_DISPLAY_NAME_KEY := "display_name"
 ## asks whether the faction holds or is making any of their outputs, which is the whole of that
 ## panel's "nothing is using it" verdict for the craft half.
 const RECIPE_CRAFT_KEY := "craft"
-const RECIPE_GROUP_KEY := "group"
 const RECIPE_INPUTS_KEY := "inputs"
 const RECIPE_OUTPUTS_KEY := "outputs"
 const RECIPE_INPUT_MATERIAL_ID_KEY := "material_id"
@@ -349,7 +330,7 @@ const GROUP_ORDER: Array[String] = [GROUP_KIT, GROUP_TOOL, GROUP_STOCK]
 ## **A HEAD IS A NAME AND A CARET, AND NOTHING ELSE.** These carried a trailing explanation
 ## (`Bench tools — each stretches one material`) until the heads became foldable: a caret invites a
 ## click, and a clause after the name reads as part of what is being folded away. The rationale it
-## carried belongs in `.claude/rules/client/crafting-panel.md`, not on screen.
+## carried belongs in `.claude/rules/client/production-overlay.md`, not on screen.
 const GROUP_HEADS := {
 	GROUP_KIT: "Gear",
 	GROUP_TOOL: "Bench tools",
@@ -361,30 +342,14 @@ const GROUP_HEADS := {
 ## way back.
 const GROUP_HEAD_CARET_OPEN := "▾"
 const GROUP_HEAD_CARET_FOLDED := "▸"
-const GROUP_HEAD_FORMAT := "%s %s"
-## How a head is found by IDENTITY rather than by its face — the `HudWidgets.POLICY_RUNG_META` idiom.
-## The meta carries the head's own name, which is also the key its fold state is held under.
-const GROUP_HEAD_META := "crafting_group_head"
 
 # ---- the words ----------------------------------------------------------------------------------
-const PANEL_TITLE := "⚒ Materials & Crafting"
-const LAUNCH_GLYPH := "⚒"
-const LAUNCH_TOOLTIP := "Materials & Crafting"
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close"
-const BAND_FIELD_KEY := "Band:"
-const BAND_PICKER_TOOLTIP := "Which band's materials and bench"
 const CYCLE_PREV_GLYPH := "◀"
 const CYCLE_NEXT_GLYPH := "▶"
-const CYCLE_PREV_TOOLTIP := "Previous band"
-const CYCLE_NEXT_TOOLTIP := "Next band"
-const CYCLE_COUNT_FORMAT := "%d / %d"
 
-const RAIL_HEAD := "On hand"
 const BENCH_HEAD := "The bench"
-## What the rail says when the band holds no material at all. Not an error — a band that has banked
-## nothing yet simply has nothing on hand.
-const RAIL_EMPTY := "Nothing banked yet"
 ## The craft track on a material group's header: the meter, then the craft's own name, then how far
 ## along it is. `known` is a WORD rather than 100%, because a learned craft is not a fuller meter.
 const CRAFT_TRACK_FORMAT := "%s %s · %s"
@@ -399,7 +364,7 @@ const BATCH_AMOUNT_FORMAT := "%.1f"
 const CHARACTERISTIC_CHIP_FORMAT := "%s: %s"
 
 const BENCH_IDLE_TITLE := "Nothing on the bench"
-const BENCH_IDLE_SUB := "Press Make on a row below to queue it."
+const BENCH_IDLE_SUB := "Pick a good to make it."
 ## An order's progress in the units the sim keeps it in: the recipe's own `work`, accrued against the
 ## cost of every item in flight. **THE UNIT IS `work`, NOT `worker-turns`** — a worker-turn is not what a
 ## worker does in a turn (bare-handed `craft_speed` is 0.5). It rides the progress bar's TOOLTIP.
@@ -437,29 +402,11 @@ const ORDER_TOOLTIP_LINE_JOIN := "\n"
 ## **THE RAIL'S ONE LINE** for what the bench holds out of the piles, its per-material split in the
 ## tooltip.
 const RAIL_SET_ASIDE_FORMAT := "%s set aside for the bench"
-## Handles, found by IDENTITY: the header line, a row's name, sub line, refusal, progress bar and crew
-## bar (all valued the order index), the priority link (index) and its level, and the rail's line.
-const BENCH_HEADER_META := "crafting_bench_header"
 const ORDER_NAME_META := "crafting_order_name"
-const ORDER_SUB_META := "crafting_order_sub"
-const ORDER_PROGRESS_META := "crafting_order_progress"
 const ORDER_CREW_BAR_META := "crafting_order_crew_bar"
 const ORDER_PRIORITY_META := "crafting_order_priority"
 const ORDER_PRIORITY_LINK_META := "crafting_order_priority_link"
 const RAIL_SET_ASIDE_META := "crafting_rail_set_aside"
-
-## **FOUR COLUMNS: Item · Owned · Rebuild costs · action.** There is no condition column — the role
-## cards on the Band panel state how worn each kit's item is, and this table states what replacing it
-## costs. **Neither tier nor recipe is a column**: eleven of the fourteen shipped items have exactly
-## one tier and one recipe, so either column would spend its width repeating one word down almost every
-## row. An item with several recipes carries an `N recipes` link under its name instead, and the popup
-## it opens is where the recipes are told apart. What the columns say is what the band owns and what
-## the suggested recipe costs.
-const LEDGER_COLUMN_ITEM := "Item"
-const LEDGER_COLUMN_OWNED := "Owned"
-const LEDGER_COLUMN_COST := "Rebuild costs"
-## The action column's head is deliberately blank — a column of buttons names itself.
-const LEDGER_COLUMN_ACTION := ""
 
 ## **MAKE ADDS AN ORDER OF ONE** (`bench_enqueue … count 1`) to the back of the queue — onto an empty
 ## bench it is the job at once. It stays live on a row whose recipe is already queued or being worked:
@@ -467,35 +414,10 @@ const LEDGER_COLUMN_ACTION := ""
 const MAKE_LABEL := "Make"
 ## The count Make's order carries — ONE item; the queued row's `− n +` is how it asks for more.
 const MAKE_ORDER_COUNT := 1
-## The empty cell. A recipe with no inputs has no cost to report, and a dash is the honest reading of
-## that — never a zero.
-const EMPTY_CELL := "—"
 
-# ---- an item's recipes: the link, the popup and the Make picker ----------------------------------
-## **THE LINK UNDER AN ITEM WITH MORE THAN ONE RECIPE** — `2 recipes`. A single-recipe row carries
-## none, so the link's presence is itself the news that there is a choice to make.
-const RECIPES_LINK_FORMAT := "%d recipes"
-## How the link is found by IDENTITY — valued the row's key, since every link on the ledger wears the
-## same shape of face.
-const RECIPES_LINK_META := "crafting_recipes_link"
-## **THE POPUP IS READ-ONLY**, a small table anchored under the link: its title names the item and how
-## many recipes it has, and its columns compare them. The Owned column is conditional — see
-## `OWNED_AT_TIER_UNATTRIBUTED`.
-const RECIPES_POPUP_TITLE_FORMAT := "%s · %d recipes"
-const RECIPES_COLUMN_RECIPE := "Recipe"
-const RECIPES_COLUMN_COST := "Costs"
-const RECIPES_COLUMN_MAKES := "Makes"
-const RECIPES_COLUMN_LASTS := "Lasts"
-const RECIPES_COLUMN_OWNED := "Owned"
 ## A recipe's Owned cell when the band holds none at that tier. A dash, like the ledger's own empty
 ## cell, because `0` is a real count and the column is otherwise a column of `×n`.
 const RECIPES_OWNED_NONE := "—"
-## How the popup's own content is found by IDENTITY — it lives in a `PopupPanel`, a Window, which a
-## search of the card's tree does not descend into.
-const RECIPES_POPUP_META := "crafting_recipes_popup"
-## Every cell of the popup's grid carries its COLUMN head as a meta, so a claim about "the Owned
-## column" is asked of that column's cells rather than of whatever text happens to line up.
-const RECIPES_POPUP_COLUMN_META := "crafting_recipes_popup_column"
 
 ## **THE MAKE PICKER** — opened by Make on a row with more than one recipe, inside the ledger and
 ## directly under that row. The heading names the item; each line is one recipe as a radio, its cost,
@@ -527,12 +449,9 @@ const LEDGER_STOCK_ROW_KEY_FORMAT := "recipe:%s"
 ## on the ledger, and the picker's claims are about ONE row's button.
 const MAKE_BUTTON_META := "crafting_make_button"
 
-const HEAD_COUNT_CAPTION := "Made"
-const ORDER_STATUS_PAUSED := "Paused"
 const ORDER_STATUS_QUEUED := "Queued"
 ## An order the bench is SKIPPING because it cannot draw — its reason sits under its name.
 const ORDER_STATUS_WAITING := "Waiting"
-const ORDER_STATUS_PAUSED_TOOLTIP := "Raised over while its pile was cut — the pile and its progress wait for it."
 ## A queued order's name. The worked order's is the sim's `BenchState.displayName` verbatim; any other
 ## publishes no name, so it is the recipe book's `display_name` with the recipe's `label` — the sim's
 ## own `RecipeDef::full_name` shape (`Spears (Flint)`), so the two cannot read differently.
@@ -550,11 +469,6 @@ const ORDER_RAISE_TOOLTIP := "Move this order up one place."
 const ORDER_REMOVE_GLYPH := "✕"
 const ORDER_REMOVE_TOOLTIP_DRAWN := "Remove this order — its cut pile is lost."
 const ORDER_REMOVE_TOOLTIP_UNDRAWN := "Remove this order — nothing has been cut for it yet."
-## How the queue's parts are found by IDENTITY, each valued the ORDER INDEX (the worked order's stepper in
-## the well carries the decrement/increment pair at index `worked`) — the stepper glyphs are the crew stepper's
-## own, and every row's ✕ is the well's and the header's glyph too.
-const QUEUE_ROW_META := "crafting_queue_row"
-const ORDER_STATUS_META := "crafting_order_status"
 const ORDER_REASON_META := "crafting_order_reason"
 const ORDER_DECREMENT_META := "crafting_order_decrement"
 const ORDER_INCREMENT_META := "crafting_order_increment"
@@ -582,18 +496,14 @@ const SUGGESTION_TITLE_FORMAT := "%s ×%d"
 ## The sim publishes how many of a suggestion's `count` (and of an order's remaining items) the tribe's
 ## levy rows are owed; the panel only words it. `0` says nothing.
 const SUGGESTION_FOR_TRIBE_COUNT_KEY := "for_tribe_count"
-const SUGGESTION_SOURCE_FOR_TRIBE_KEY := "for_tribe"
 const ORDER_FOR_TRIBE_KEY := "for_tribe"
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"
-const FOR_TRIBE_META := "crafting_for_tribe_mark"
 const FOR_TRIBE_MARK_FONT_SIZE := 11
 const FOR_TRIBE_MARK_SEPARATION := 0
 
 const FOR_CITY_ALL_MARK := " — for the city"
 const FOR_CITY_PART_MARK_FORMAT := " — %d for the city"
-const CITY_VIEW_NOTHING_FORMAT := "%s — nothing for the city"
-const CITY_VIEW_NOBODY := "No ward is making anything for the city."
 
 ## The mark for `n` of `total` items: whole, part, or nothing. `city` words it for a ward of a city.
 static func for_tribe_mark(n: int, total: int, city: bool = false) -> String:
@@ -603,17 +513,8 @@ static func for_tribe_mark(n: int, total: int, city: bool = false) -> String:
 		return FOR_CITY_ALL_MARK if city else FOR_TRIBE_ALL_MARK
 	return (FOR_CITY_PART_MARK_FORMAT if city else FOR_TRIBE_PART_MARK_FORMAT) % n
 
-# ---- the tribe view (CraftingTribeView.gd) -----------------------------------------------------------
-const BAND_NAME_KEY := "name"
 const TRIBE_VIEW_MAKING_FORMAT := "%s ×%d — making"
 const TRIBE_VIEW_NEEDED_FORMAT := "%s ×%d — needed"
-const TRIBE_VIEW_NOTHING_FORMAT := "%s — nothing for the tribe"
-const TRIBE_VIEW_NOBODY := "No band is making anything for the tribe."
-const TRIBE_VIEW_SEPARATION := 6
-const TRIBE_VIEW_LINE_SEPARATION := 0
-const TRIBE_VIEW_NAME_FONT_SIZE := 13
-const TRIBE_VIEW_LINE_FONT_SIZE := 12
-const TRIBE_VIEW_ITEM_INDENT := 10
 ## The consequence, in the shortage's own unit: work a turn on gear that adds build or keeping work…
 const SUGGESTION_WORK_FORMAT := "+%s work a turn"
 ## …else the people going without — `3 hunters without`, the job's crew noun where every source shares
@@ -631,8 +532,6 @@ const SUGGESTION_WEARING_OUT_NOTE_FORMAT := " · +%d wearing out"
 ## A coming-up row's hover: the bench's lead time, and why that means starting now.
 const SUGGESTION_COMING_UP_TOOLTIP_FORMAT := "The bench needs about %d turns to make a new one, so start now."
 const SUGGESTION_COMING_UP_TOOLTIP_ONE := "The bench needs about 1 turn to make a new one, so start now."
-## Marks a coming-up-only row, valued the ITEM ID.
-const SUGGESTION_COMING_UP_META := "crafting_suggestion_coming_up"
 ## The tooltip: one line per source — who, where, how many units short, and what it costs.
 const SUGGESTION_SOURCE_FORMAT := "%s: %s missing, %s without"
 const SUGGESTION_MATERIAL_FORMAT := "%s more %s, for %s"
@@ -660,10 +559,6 @@ const SUGGESTION_ITEM_FALLBACK_FORMAT := "%s"
 ## How a suggestion row and its button are found by IDENTITY, valued the ITEM ID.
 const SUGGESTION_META := "crafting_suggestion"
 const SUGGESTION_QUEUE_META := "crafting_suggestion_queue"
-## The refusal line under a refused suggestion's dead button.
-const SUGGESTION_REASON_META := "crafting_suggestion_reason"
-## The muted material-shortfall line in a suggestion's words column, valued the ITEM ID.
-const SUGGESTION_SHORTFALL_META := "crafting_suggestion_shortfall"
 
 ## **WHEN THE BAND OWNS NO UNITS, ONE WORDING FOR EVERY ROW**, keyed off `count` — never off
 ## `remaining == 0`, since a spent batch is REMOVED and worn-out and never-made both read zero
@@ -709,11 +604,6 @@ const OWNED_NONE := "Not made"
 ## turn a pile is not whole. It is SIZED like the count (`OWNED_COUNT_FONT_SIZE`) all the same: the two
 ## answer the same question about different kinds of thing.
 const OWNED_COUNT_FORMAT := "×%d"
-## How the Owned cell is found by IDENTITY. It carries the row's own item id, so a claim about what
-## reaches the CELL (a tier word) can be scoped to the cell rather than to the ledger —
-## the recipe popup and the Make picker name tiers by design, and a panel-wide text scan cannot tell
-## them apart from a cell.
-const OWNED_CELL_META := "crafting_owned_cell"
 
 ## `CraftOffer.severity` and `EquipmentBatchState.lifeSeverity` — two vocabularies on purpose (an
 ## offer is an invitation, a condition band is a reading of wear, so `good` means nothing on the
@@ -770,7 +660,7 @@ static var OWNED_GRADE_MID_COLOR: Color = Color()
 
 ## Install the current `HudStyle` palette into this file's tints. Called by `HudPalette.apply()` after
 ## `HudStyle.apply_palette`; it takes no palette of its own, because none of these is a colour in its
-## own right — each is one HUD ink re-stated in the crafting panel's vocabulary.
+## own right — each is one HUD ink re-stated in the Production overlay's vocabulary.
 static func apply_palette() -> void:
 	REASON_COLORS = {
 		SEVERITY_DANGER: HudStyle.DANGER,
@@ -795,36 +685,16 @@ const VIEWPORT_MARGIN := 12.0
 
 ## The materials rail, fixed. The main column takes whatever is left.
 const RAIL_WIDTH := 250.0
-const RAIL_PADDING_H := 18
-const RAIL_PADDING_V := 20
-const MAIN_PADDING_H := 22
-const MAIN_PADDING_V := 20
-const COLUMN_SEPARATOR_THICKNESS := 1.0
 
 const HEADER_SEPARATION := 18
 const HEADER_PADDING_H := 16
 const HEADER_PADDING_V := 13
 const ICON_BUTTON_SIZE := 26.0
-## The band picker's own width. **`build_option_picker` sets `clip_text` and turns
-## `fit_to_longest_item` OFF**, so its minimum width is the arrow alone and a picker left to its
-## minimum in a non-expanding row renders as a bare caret with the band's name clipped to nothing.
-## The prototype's own 150.
-const BAND_PICKER_MIN_WIDTH := 150.0
 
-## The ledger's four columns. ITEM expands into the slack; the other three are fixed so the table
-## reads as columns rather than as four independently-wrapping stacks.
-const COLUMN_ITEM_MIN_WIDTH := 150.0
 ## The prototype's OWNED column. It is wider than the 104 the retired Tier column took because it
 ## carries a count and a grade chip on one line, and a `Not made` chip on a row that owns none.
 const COLUMN_OWNED_WIDTH := 172.0
 const COLUMN_COST_WIDTH := 140.0
-## **THE ACTION COLUMN IS SIZED BY THE REFUSAL, NOT BY THE BUTTON.** `Make` is 40-odd pixels wide;
-## what sets this number is the published `reason` under it, which is a whole clause — *"Hide +
-## tanning frame → excellent"*, *"Short 5.0 fibre · Short 1.0 hide"* — autowrapped to exactly this
-## width. At the 132 it shared with the retired condition column those clauses ran to two lines and
-## every row in the table paid for it, so retiring that column bought the width back here rather than
-## narrowing the card.
-const COLUMN_ACTION_WIDTH := 210.0
 const COLUMN_SEPARATION := 10
 
 ## **A ROOM NARROWER THAN THE TWO-ZONE TABLE STACKS THE RAIL OVER THE LEDGER AND SHRINKS THE LEDGER'S
@@ -833,104 +703,39 @@ const COLUMN_SEPARATION := 10
 ## `COMPACT_ITEM_MIN_WIDTH`.
 const COLUMN_MIN_SCALE := 0.45
 const COMPACT_ITEM_MIN_WIDTH := 90.0
-## A subtitle, a cost cell or a note under Make wraps to at most this many lines and ends in an ellipsis
-## past them, the whole text riding its tooltip.
-const CELL_MAX_LINES := 2
 
-const BAR_CORNER_RADIUS := 2
-const BENCH_BAR_HEIGHT := 3.0
 ## The width an order row's crew bar claims, so every row's progress bar starts at one x.
 const ORDER_CREW_BAR_WIDTH := 96.0
-## Air above and below one order row.
-const ORDER_ROW_PADDING_V := 3
 const ROW_SEPARATION := 4
 const GROUP_HEAD_TOP_MARGIN := 14
-const LEDGER_ROW_PADDING_V := 7
-const RAIL_GROUP_PADDING_V := 10
 const SECTION_SEPARATION := 22
-
-## The dim a row's INFORMATION wears when its offer is a shrug rather than a problem — *"Not needed
-## yet"*, sorted last and DIMMED rather than hidden, because a kit you own and never use is information
-## too. **Never worn by a control** — the Make button or the `N recipes` link — which a fade would make
-## read as disabled.
-const DIMMED_ROW_ALPHA := 0.55
 
 const TITLE_FONT_SIZE := 12
 const ZONE_HEAD_FONT_SIZE := 10
-const MATERIAL_NAME_FONT_SIZE := 11
 const CRAFT_TRACK_FONT_SIZE := 10
-const BATCH_AMOUNT_FONT_SIZE := 14
 const CHIP_FONT_SIZE := 10
-const BENCH_TITLE_FONT_SIZE := 15
-const BENCH_SUB_FONT_SIZE := 12
-## The refusal reads at the progress line's own size rather than the teach line's: it sits directly
-## under the progress line and the two are the same weight of fact, so a smaller one would read as a
-## footnote to the job rather than as the reason it is not moving.
-const BENCH_BLOCKED_FONT_SIZE := 12
-const BENCH_TEACH_FONT_SIZE := 11
-const QUEUE_ROW_FONT_SIZE := 12
 const ORDER_STATUS_FONT_SIZE := 10
-const ORDER_REASON_FONT_SIZE := 11
-const ORDER_STATUS_WIDTH := 56.0
 const ORDER_COUNT_WIDTH := 40.0
-## The worked order's `made/count` face in the well, at the crew count's size — wide enough for `12/20`.
-const HEAD_COUNT_FACE_WIDTH := 52.0
 const QUEUE_BUTTON_SIZE := 22.0
-const QUEUE_ROW_SEPARATION := 6
-## The suggestion rows: the item's name over its one consequence line.
-const SUGGESTION_NAME_FONT_SIZE := 13
-const SUGGESTION_LINE_FONT_SIZE := 11
-## The Queue button's column — wide enough for a refusal under it to wrap rather than stretch the card.
-const SUGGESTION_ACTION_WIDTH := 150.0
 const CREW_COUNT_FONT_SIZE := 18
 const CREW_CAPTION_FONT_SIZE := 10
-const CREW_BUTTON_SIZE := 24.0
-const CREW_BUTTON_FONT_SIZE := 13
 const COLUMN_HEAD_FONT_SIZE := 10
-const ITEM_NAME_FONT_SIZE := 14
-const ITEM_ROLE_FONT_SIZE := 11
-const OWNED_CHIP_FONT_SIZE := 10
 ## The `×3` beside the chip — the count is the number the eye goes to, so it reads a size up from the
 ## grade chip rather than matching it.
 const OWNED_COUNT_FONT_SIZE := 13
-const EMPTY_CELL_FONT_SIZE := 11
-const COST_FONT_SIZE := 12
 const ACTION_FONT_SIZE := 12
-const REASON_FONT_SIZE := 11
 const GROUP_HEAD_FONT_SIZE := 10
-## The `N recipes` link, at the item's second-line size so a multi-recipe row is no taller than a
-## single-recipe one with its role line.
-const RECIPES_LINK_FONT_SIZE := 11
-const RECIPES_POPUP_TITLE_FONT_SIZE := 10
-const RECIPES_POPUP_HEAD_FONT_SIZE := 10
-const RECIPES_POPUP_CELL_FONT_SIZE := 12
 const PICKER_HEADING_FONT_SIZE := 13
 const PICKER_OPTION_FONT_SIZE := 12
-const PICKER_NOTE_FONT_SIZE := 11
 
-## The popup's inner padding, the gap between its grid's columns and between its rows, and how far
-## below the link it hangs.
-const RECIPES_POPUP_PADDING := 10
-const RECIPES_POPUP_COLUMN_SEPARATION := 14
-const RECIPES_POPUP_ROW_SEPARATION := 6
-const RECIPES_POPUP_GAP := 4.0
 ## The picker's inner padding, the vertical gap between its lines, and the width of its recipe-name
 ## column (the radio's own face) — fixed, so the summaries line up down the picker.
 const PICKER_PADDING_H := 14
 const PICKER_PADDING_V := 12
 const PICKER_LINE_SEPARATION := 6
-const PICKER_LABEL_WIDTH := 110.0
-## **A RECIPE'S COST CELL IN THE POPUP AND THE PICKER, WIDE ENOUGH NOT TO WRAP.** The ledger's cost
-## column is 140 and wraps a three-input recipe onto two lines on purpose (`COLUMN_COST_WIDTH`); in a
-## comparison of two recipes a wrapped cost breaks the line-per-recipe reading, and in the popup's grid
-## the flow otherwise shrinks to one clause per line. The shipped three-input knapped spear —
-## `1 stone · 2 wood · 1 fibre` — fits on one.
-const RECIPE_COST_WIDTH := 180.0
 ## The picker's border width. It wears `SIGNAL_DEEP`, the prototype's "this is a choice being made"
 ## edge, over the bench well's own readout fill.
 const PICKER_BORDER_WIDTH := 1
-## The space below the picker before the next row's hairline — the prototype's own 12.
-const PICKER_MARGIN_BOTTOM := 12
 
 ## The letter-spacing effect the prototype's uppercase eyebrows carry is not expressible in Godot's
 ## Label, so the heads are simply uppercased — the same treatment `HudWidgets.alloc_section_label`
@@ -968,7 +773,7 @@ const PICKER_MARGIN_BOTTOM := 12
 ## states the half that is true.
 ##
 ## **THIS FORMAT RENDERS ONLY ON A MATERIAL-ONLY RECIPE, AND NEEDS NO GATE OF ITS OWN.** Its one
-## caller is `CraftingPanel._role_line`'s `group == GROUP_STOCK` branch, and `stock` is the wire's own
+## caller is `ProductionRoles.role_line`'s `group == GROUP_STOCK` branch, and `stock` is the wire's own
 ## word for *"this recipe makes a material"* — the sim derives it as `output_equipment_id().is_none()`
 ## (`snapshot/crafting.rs::group_of`), the same predicate as `outputs_only_materials()` and the same
 ## one that makes `outputItemId` empty. A second test against `outputGrade == ""` would be BROADER
@@ -1006,17 +811,14 @@ const COST_SEPARATOR := " · "
 ## `→ 1 hurdles` beneath it. It sits in the cost cell rather than in the Owned cell because
 ## `inputs → output` is what an arrow means: alone in a cell, with nothing on its left, `→ 1 hurdles`
 ## named a relation whose other side was missing. The break is DELIBERATE and not a wrap — the cell
-## stacks the inputs' flow and this label (see `CraftingPanel._build_cost_cell`), because the shipped
+## stacks the inputs' flow and this label (see `ProductionMakePicker._option`), because the shipped
 ## two-input recipe overruns `COLUMN_COST_WIDTH` and a wrapped flow would strand the arrow at the head
 ## of line two. Rendered on a recipe whose output is a MATERIAL and on no other — a kit recipe's output
 ## is the row's own name, and restating it would be the arrow pointing at the title.
 const COST_YIELD_FORMAT := "→ %s %s"
-## A cost amount reads whole where it is whole — a recipe asking for 12 fibre should not say 12.0.
-const COST_AMOUNT_DECIMALS := 1
-const COST_WHOLE_EPSILON := 0.05
 
 # ---- A WHOLE KIT AS ONE BENCH ORDER (issue #780) --------------------------------------------------
-# `.claude/rules/client/crafting-panel.md` -> "A WHOLE KIT IS ONE BENCH ORDER". Every number here comes
+# `.claude/rules/client/production-overlay.md` -> "A WHOLE KIT IS ONE BENCH ORDER". Every number here comes
 # off the wire (`PopulationCohortState.kitNeeds` / `materialsFree`, `BenchState.kitOrders`,
 # `BenchOrder.kitOrder`); this block holds their keys, the words the KITS group, its picker and the
 # grouped queue box speak, and the geometry measured off the approved prototype.
@@ -1027,7 +829,6 @@ const BAND_KIT_NEEDS_KEY := "kit_needs"
 const KIT_NEED_KIT_ID_KEY := "kit_id"
 const KIT_NEED_DISPLAY_NAME_KEY := "display_name"
 const KIT_NEED_JOBS_KEY := "jobs"
-const KIT_NEED_PEOPLE_KEY := "people"
 const KIT_NEED_ITEMS_KEY := "items"
 ## One kit item: how many workers one unit serves, the units that serve THIS kit's jobs (`have`) and the
 ## units the bench already owes (`queued`), and one `recipes` row per recipe that makes it.
@@ -1097,16 +898,9 @@ const KIT_MULTI_JOB_WORDS := {"noun": "workers", "one": "worker"}
 const KIT_JOB_NOUN_KEY := "noun"
 const KIT_JOB_ONE_KEY := "one"
 
-# -- the ledger row
-## `<item names joined> — <job noun>`.
-const KIT_ROLE_FORMAT := "%s — %s"
-const KIT_ROLE_ITEM_SEPARATOR := " · "
 const KIT_OWNED_FORMAT := "%d of %d"
 const KIT_OWNED_CHIP := "equipped"
 const KIT_NONE_EQUIPPED := "None equipped"
-const KIT_NOT_USED := "Not used"
-## One kit at each item's suggested recipe — said once under the cost.
-const KIT_COST_EACH := "each"
 ## `<g> <noun|one> without <item>`, the first item with a gap nobody has queued.
 ## The item's OWN name is a label (`Sled 5 short`), never a noun to be counted: display names are
 ## mixed singular and plural (Sled, Crook, Baskets, Hoes) and no pluraliser is built.
@@ -1122,10 +916,6 @@ const KIT_REASON_NOT_IN_USE := "Not in use"
 
 # -- the picker
 const KIT_PICKER_HEADING_FORMAT := "Make how many %ss?"
-const KIT_PICKER_COLUMN_ITEM := "Item"
-const KIT_PICKER_COLUMN_OWNED := "Owned"
-const KIT_PICKER_COLUMN_MAKE := "Make"
-const KIT_PICKER_COLUMN_RECIPE := "Recipe"
 const KIT_PICKER_SHORT_FORMAT := "Short %s for all %d"
 const KIT_PICKER_SHORT_PART_FORMAT := "%s %s"
 const KIT_PICKER_SHORT_SEPARATOR := " · "
@@ -1148,15 +938,12 @@ const ORDER_STATUS_WORKING := "Working"
 const KIT_ORDER_RAISE_TOOLTIP := "Move the whole kit up one place."
 const KIT_ORDER_REMOVE_TOOLTIP := "Take the whole kit off the bench — items already made stay in the store"
 const KIT_ORDER_FOLD_TOOLTIP := "Show or hide the kit's parts."
-## The bench well's title, when the worked order belongs to a kit order.
-const BENCH_FOR_KIT_FORMAT := " · for %s"
 
 # -- how a harness reaches them
 const KIT_ROW_META := "crafting_kit_row"
 const KIT_MAKE_BUTTON_META := "crafting_kit_make"
 const KIT_OWNED_META := "crafting_kit_owned"
 const KIT_REASON_META := "crafting_kit_reason"
-const KIT_COST_META := "crafting_kit_cost"
 const KIT_PICKER_META := "crafting_kit_picker"
 const KIT_PICKER_FACE_META := "crafting_kit_picker_people"
 const KIT_PICKER_MINUS_META := "crafting_kit_picker_minus"
@@ -1182,27 +969,18 @@ const KIT_ORDER_REMOVE_META := "crafting_kit_order_remove"
 ## Valued the part's ORDER index.
 const KIT_ORDER_PART_META := "crafting_kit_order_part"
 const KIT_ORDER_PART_STATUS_META := "crafting_kit_order_part_status"
-## The well's `· for <Kit>` suffix.
-const BENCH_FOR_KIT_META := "crafting_bench_for_kit"
 
-# -- geometry, measured off the prototype
-const KIT_PICKER_ITEM_WIDTH := 110.0
-const KIT_PICKER_OWNED_WIDTH := 64.0
-const KIT_PICKER_MAKE_WIDTH := 56.0
 const KIT_PICKER_CELL_FONT_SIZE := 12
 const KIT_PICKER_COST_FONT_SIZE := 11
-const KIT_PICKER_GRID_H_SEPARATION := 8
-const KIT_PICKER_GRID_V_SEPARATION := 8
 const KIT_PICKER_RADIO_SEPARATION := 12
-const KIT_EACH_FONT_SIZE := 10
 const KIT_ORDER_BOX_BORDER_WIDTH := 1
 const KIT_ORDER_BOX_CORNER_RADIUS := 6
 const KIT_ORDER_BOX_PADDING_H := 4
 const KIT_ORDER_BOX_PADDING_V := 3
-const KIT_ORDER_BOX_MARGIN_V := 4
-const KIT_ORDER_BAR_WIDTH := 120.0
 const KIT_ORDER_BAR_HEIGHT := 3.0
 const KIT_ORDER_PART_INDENT := 30.0
+const KIT_ORDER_FOLD_FONT_SIZE := 16
+const KIT_ORDER_FOLD_WIDTH := 22.0
 const KIT_ORDER_PART_STATUS_MARGIN := 6
 ## An `output_per_pass` of nothing is read as one unit a pass, so the passes arithmetic divides by something.
 const KIT_DEFAULT_OUTPUT_PER_PASS := 1.0

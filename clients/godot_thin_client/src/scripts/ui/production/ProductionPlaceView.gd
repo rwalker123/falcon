@@ -245,10 +245,15 @@ func _order_row(index: int, order: Dictionary, bench: Dictionary, band: Dictiona
 		wrap.add_child(line)
 	if not part_of_kit:
 		if _skip_applies(index, order, bench):
-			var skip := ProductionWidgets.link(HudCraftingVocab.AUTO_SKIP_LINK,
+			# The amber underlined link, as the bench has always drawn it.
+			var holder := MarginContainer.new()
+			holder.add_theme_constant_override("margin_top", HudCraftingVocab.AUTO_SKIP_TOP_MARGIN)
+			var skip := HudWidgets.build_inline_link(HudCraftingVocab.AUTO_SKIP_LINK, HudStyle.WARN,
 				func() -> void: auto_skip_requested.emit())
 			skip.set_meta(HudCraftingVocab.AUTO_SKIP_META, true)
-			wrap.add_child(skip)
+			skip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			holder.add_child(skip)
+			wrap.add_child(holder)
 		if _priority_order == index:
 			wrap.add_child(HudWidgets.build_work_priority_picker(func(level: String) -> void:
 				_priority_order = HudProductionVocab.NO_ORDER
@@ -457,14 +462,22 @@ func _kit_order_box(kit_order: int, orders: Array, bench: Dictionary, band: Dict
 	fold.tooltip_text = HudCraftingVocab.KIT_ORDER_FOLD_TOOLTIP
 	for state in ["normal", "hover", "pressed", "focus"]:
 		fold.add_theme_stylebox_override(state, HudStyle.empty_stylebox())
-	fold.add_theme_font_size_override("font_size", HudProductionVocab.BODY_FONT_SIZE)
+	fold.add_theme_font_size_override("font_size", HudCraftingVocab.KIT_ORDER_FOLD_FONT_SIZE)
+	fold.custom_minimum_size = Vector2(HudCraftingVocab.KIT_ORDER_FOLD_WIDTH, 0.0)
 	fold.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	fold.add_theme_color_override("font_hover_color", HudStyle.INK)
 	fold.set_meta(HudCraftingVocab.KIT_ORDER_FOLD_META, kit_order)
-	fold.pressed.connect(func() -> void:
+	var toggle := func() -> void:
 		_kit_unfolded[kit_order] = not bool(_kit_unfolded.get(kit_order, false))
-		view_changed.emit())
+		view_changed.emit()
+	fold.pressed.connect(toggle)
 	head.add_child(fold)
+	# The whole row is the target, not just the caret: the labels pass a press through to the head.
+	head.mouse_filter = Control.MOUSE_FILTER_STOP
+	head.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			toggle.call())
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL

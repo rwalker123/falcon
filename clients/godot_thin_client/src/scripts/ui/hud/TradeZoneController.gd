@@ -494,7 +494,7 @@ func _signed_label(net: float) -> Label:
 	return _row_label(HudTradeVocab.SIGNED_AMOUNT_FORMAT % net,
 		HudStyle.HEALTHY if net >= 0.0 else HudStyle.WARN)
 
-## `axis: band` chips off a pile's readings, the Crafting panel's own spelling.
+## `axis: band` chips off a pile's readings, the Production overlay's own spelling.
 func _chips(readings: Array) -> HBoxContainer:
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", HudTradeVocab.CHIP_SEPARATION)

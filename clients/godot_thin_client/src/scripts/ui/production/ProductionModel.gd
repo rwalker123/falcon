@@ -236,15 +236,41 @@ static func grade_color(grade: String, book: ProductionBook) -> Color:
 		return HudCraftingVocab.OWNED_GRADE_LOW_COLOR
 	return HudCraftingVocab.OWNED_GRADE_MID_COLOR
 
-## A material's lots in the scope — every batch of it, `[{amount, readings}]` in wire order.
+## A material's lots in the scope, `[{amount, readings}]` in wire order. **One band lists each of its batches**;
+## **several bands merge into one lot per reading** (the same axes at the same bands), amounts summed — a
+## people holding twenty identical lots is one line of the total, not twenty.
 static func lots_of(material_id: String, members: Array) -> Array[Dictionary]:
 	var lots: Array[Dictionary] = []
+	var merged := {}
 	for band in members:
 		for batch_variant in (band as Dictionary).get(HudCraftingVocab.BAND_MATERIAL_BATCHES_KEY, []):
-			if batch_variant is Dictionary and String((batch_variant as Dictionary).get(
-					HudCraftingVocab.BATCH_MATERIAL_ID_KEY, "")) == material_id:
+			if not (batch_variant is Dictionary) or String((batch_variant as Dictionary).get(
+					HudCraftingVocab.BATCH_MATERIAL_ID_KEY, "")) != material_id:
+				continue
+			if members.size() == 1:
 				lots.append(batch_variant)
+				continue
+			var signature := _reading_signature(batch_variant)
+			if merged.has(signature):
+				var lot: Dictionary = lots[int(merged[signature])]
+				lot[HudCraftingVocab.BATCH_AMOUNT_KEY] = float(lot.get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0)) \
+					+ float((batch_variant as Dictionary).get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0))
+			else:
+				merged[signature] = lots.size()
+				# A copy: summing into the wire's own batch would change the band's published figure.
+				lots.append((batch_variant as Dictionary).duplicate())
 	return lots
+
+## The identity of a lot across bands: its readings as `axis:band` clauses in axis order.
+static func _reading_signature(batch: Dictionary) -> String:
+	var clauses: Array[String] = []
+	for reading_variant in batch.get(HudCraftingVocab.BATCH_READINGS_KEY, []):
+		if reading_variant is Dictionary:
+			clauses.append(HudCraftingVocab.CHARACTERISTIC_CHIP_FORMAT % [
+				String((reading_variant as Dictionary).get(HudCraftingVocab.READING_AXIS_KEY, "")),
+				String((reading_variant as Dictionary).get(HudCraftingVocab.READING_BAND_NAME_KEY, ""))])
+	clauses.sort()
+	return "|".join(clauses)
 
 # ---- made per turn -------------------------------------------------------------------------------
 

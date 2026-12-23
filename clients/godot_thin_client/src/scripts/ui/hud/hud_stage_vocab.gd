@@ -5,8 +5,6 @@ extends RefCounted
 ## "The stage"): the surface ids, the two kinds, the strip's words and its geometry. Strings are the
 ## on-screen words; colours come from `HudStyle` at the call site, never from here.
 
-# ---- surface ids (one per stage surface; the history, the queue and the orb rows key on them) ---------
-const ID_CRAFTING := "crafting"
 const ID_KNOWLEDGE := "knowledge"
 const ID_ARMY := "army"
 ## The name prefix of a surface's slot under the stage root (`StageController._attach`).
@@ -50,8 +48,6 @@ const NOT_NOW_LABEL := "‹ Not now"
 const WAITING_FORMAT := "%d waiting for you"
 const WAITING_TOOLTIP := "Questions are held until you have finished here. Open the list."
 
-# ---- tab titles ------------------------------------------------------------------------------------------
-const TITLE_CRAFTING := "Materials & Crafting"
 const TITLE_KNOWLEDGE := "Knowledge"
 const TITLE_ARMY := "Order of battle"
 const TITLE_LOADOUT := "Outfitting"
@@ -74,7 +70,6 @@ const ANSWERED_DETAIL_FORMAT := "You chose: %s"
 const ANSWERED_CHANGE := "Change ▸"
 ## A way-back row for something already shown (a battle panel the player put away): it shows what it was and opens it.
 const REOPEN_LABEL := "Open ▸"
-
 
 static func battle_surface(battle_id: int) -> String:
 	return BATTLE_SURFACE_FORMAT % battle_id

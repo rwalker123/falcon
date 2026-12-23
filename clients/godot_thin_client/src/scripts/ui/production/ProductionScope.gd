@@ -83,7 +83,7 @@ static func name_of(scope: Dictionary, bands: Array) -> String:
 				return TribeRoster.band_label(band)
 	return HudProductionVocab.SCOPE_WHOLE
 
-## **THE DROPDOWN'S ENTRIES**: the whole people first, then exactly what the crafting panel's picker
+## **THE DROPDOWN'S ENTRIES**: the whole people first, then exactly what the Production overlay's picker
 ## lists (`TribePicker.entries` — a tribe stands in for its members with a fold beside it).
 static func entries(bands: Array, fold_open: bool) -> Array[Dictionary]:
 	var out: Array[Dictionary] = [{KEY_LABEL: HudProductionVocab.SCOPE_WHOLE, KEY_KIND: KIND_WHOLE,

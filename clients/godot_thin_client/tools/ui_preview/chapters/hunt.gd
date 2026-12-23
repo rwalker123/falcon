@@ -165,7 +165,7 @@ const RETIRED_TRIP_VERDICT_NEEDLE := "Away "
 const LESSON_NOT_YET_LEARNED := false
 
 ## The real map, instanced data-only for the one block that reads a MARKER's name back — the
-## `crafting_bench` idiom. See `_assert_one_band_naming_rule`.
+## `production_overlay` idiom. See `_assert_one_band_naming_rule`.
 const MAP_VIEW_SCRIPT := preload("res://src/scripts/MapView.gd")
 
 const COMPOSE_SPINE_KEY_HUNT := "local hunt"
@@ -2316,7 +2316,7 @@ func _band_picker_items(sheet: Control) -> Array:
 	return items
 
 ## What the MAP calls each cohort, keyed by entity — the real `_rebuild_unit_markers`, run against the
-## same raw array the HUD was handed. The map is instanced data-only (the `crafting_bench` idiom): no
+## same raw array the HUD was handed. The map is instanced data-only (the `production_overlay` idiom): no
 ## canvas is needed to read a marker's stamped name back.
 func _map_marker_names(wire_roster: Array) -> Dictionary:
 	var view: Node2D = MAP_VIEW_SCRIPT.new()

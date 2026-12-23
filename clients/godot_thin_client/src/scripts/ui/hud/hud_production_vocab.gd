@@ -53,6 +53,9 @@ const DETAIL_PLACE := "place"
 
 # ---- the words --------------------------------------------------------------------------------------
 const TITLE := "Production"
+## The ⚒ every launcher wears (the band header, the tribe page) and its hover.
+const LAUNCH_GLYPH := "⚒"
+const LAUNCH_TOOLTIP := "Production"
 const TITLE_GLYPH := "⚒"
 const SCOPE_WHOLE := "Whole people"
 const SCOPE_TOOLTIP := "Whose production"
@@ -85,6 +88,8 @@ const OUTFIT_LABEL := "Outfit"
 const MAKE_COUNT_FORMAT := "make ×%d"
 const MAKE_LABEL := "Make"
 const SECTION_SUGGESTED := HudCraftingVocab.SUGGESTIONS_HEAD
+## Width kept clear along a scrolling panel's right edge for its scroll bar.
+const SCROLL_GUTTER := 14
 const SECTION_KITS := HudCraftingVocab.KITS_HEAD
 const STATE_IDLE := "Idle"
 const STATE_IDLE_FOR_GOOD := "Not making this"
@@ -149,6 +154,8 @@ const TILE_COLUMNS := 3
 const TILE_MIN_HEIGHT := 62.0
 const TILE_SEPARATION := 6
 const TILE_NAME_FONT_SIZE := 11
+## Lines a tile's name may take before it is cut.
+const TILE_NAME_MAX_LINES := 2
 const TILE_HELD_FONT_SIZE := 15
 const TILE_RATE_FONT_SIZE := 10
 const TILE_CORNER_RADIUS := 6
