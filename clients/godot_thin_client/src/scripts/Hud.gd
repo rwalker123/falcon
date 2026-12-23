@@ -2909,6 +2909,7 @@ func _load_ui_balance_config() -> void:
 func ingest_command_events(events_variant: Variant) -> void:
     _telling.ingest_events(events_variant)
     _aftermath.ingest_events(events_variant)
+    _camp_story.ingest_events(events_variant)
     # The opening card reads the same beats — only tick 0's, once per world.
     _opening.ingest_command_events(events_variant)
     # **AND THE ATTENTION MODEL TAKES THE BUILD HAND-OFFS OFF THE SAME ARRAY**

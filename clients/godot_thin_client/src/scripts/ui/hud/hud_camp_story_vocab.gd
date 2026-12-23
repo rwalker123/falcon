@@ -236,6 +236,11 @@ const CHOICE_SUBS := {
 	CHOICE_SALLY: "Meet them in the open before they reach the tents.",
 	CHOICE_MOVE: "Leave the camp and its stores. Keep your people.",
 }
+## Why a warning answered with recon asks again, and the `battle_ended` detail tokens that say so (`battle/recon.rs`).
+const RECON_SCATTERED := "Your recon party was scattered."
+const EVENT_RECON_TOKEN := "recon"
+const EVENT_SCATTERED_TOKEN := "scattered"
+const EVENT_UNIT_TOKEN := "unit"
 ## CALL FOR HELP: a link on both cards that opens the order of battle in help mode for the camp. It answers nothing,
 ## except on the gates card with Hold selected, where it confirms Hold too.
 const HELP_LINK := "Call for help →"

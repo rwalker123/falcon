@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 247
+const EXPECTED_CHECKPOINTS := 251
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -607,6 +607,25 @@ func _warning_answers_stand(story: CampStoryController, camp: Dictionary, band_i
 	h._assert_hud("standing: the recon party gone, the warning asks again and the answered row goes",
 		not story.warning_subject().is_empty() and orb._camp_answered.is_empty()
 		and story.threat_card() != null)
+	h._assert_hud("standing: with no word of a catch the card gives no reason",
+		story.threat_card().find_child("News", true, false) == null)
+	var caught := [{"kind": HudEventVocab.KIND_BATTLE_ENDED, "tick": turn - 1, "faction": HudConst.PLAYER_FACTION_ID,
+		"label": "An army caught your recon party and scattered it",
+		"detail": "recon=1 unit=%d field=16,10 scattered=1" % StoryFx.ENEMY_UNIT}]
+	story.ingest_events(caught)
+	await h._settle()
+	var news := story.threat_card().find_child("News", true, false) as Label
+	h._assert_hud("standing: the scattered recon party is the reason, first on the card (%s)" % (news.text if news != null else "none"),
+		news != null and news.text == "Your recon party was scattered." and news.get_index() == 1)
+	h._hud.order_of_battle().close()
+	await h._settle()
+	await h._save("camp_warning_recon_scattered")
+	story._on_scouts()
+	story.ingest_events(caught)
+	h._assert_hud("standing: answering spends the reason, and the same row again does not bring it back",
+		story._recon_scattered.is_empty())
+	story.change_answer(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT)
+	await h._settle()
 	# They mean no harm, then the army stops closing on the camp, then closes again.
 	story._on_ignore()
 	story.set_turn(turn + 1)

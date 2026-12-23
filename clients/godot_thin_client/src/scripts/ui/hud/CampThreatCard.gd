@@ -43,6 +43,8 @@ const M_ARMY_UNIT := "army_unit"
 const M_SCOUTS_DONE := "scouts_done"
 const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
+## What happened that made the warning ask again, first on the card; "" or absent draws nothing.
+const M_NEWS := "news"
 const M_CHOICE := "choice"
 const M_CHOICE_SUBS := "choice_subs"
 ## The answers offered (ids, in order) and each one's title; the send-out title names the force it sends.
@@ -129,6 +131,9 @@ func render(model: Dictionary) -> void:
 	not_now.pressed.connect(func() -> void: not_now_requested.emit())
 	header.add_child(not_now)
 	column.add_child(header)
+	var news := String(model.get(M_NEWS, ""))
+	if news != "":
+		column.add_child(_label(news, HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.DANGER, "News", true))
 	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
 		"Headline", true))
 	var army_unit := int(model.get(M_ARMY_UNIT, 0))

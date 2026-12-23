@@ -63,6 +63,9 @@ var _turn := 0
 var _ignored: Dictionary = {}
 var _scouted: Dictionary = {}
 var _choices: Dictionary = {}
+## The armies that scattered the recon party sent after them, `{unit: true}`: the warning that asks again says so, until it
+## is answered.
+var _recon_scattered: Dictionary = {}
 ## Every enemy army unit that has fought a camp battle, with the camp band it fought at: `{unit id: {band id: true}}`.
 ## The warning ends for an army at the camp it fought at. A world reset clears it; a turn change does not.
 var _fought: Dictionary = {}
@@ -136,6 +139,31 @@ func set_turn(turn: int) -> void:
 		_emit_answers()
 	_turn = turn
 	refresh()
+
+## The snapshot's command events: the one row read is "an army caught your recon party", filed by the turn that just
+## resolved for the viewer's people. It arrives after the roster that already dropped the answer, so the card re-renders.
+func ingest_events(events_variant: Variant) -> void:
+	if not (events_variant is Array):
+		return
+	var changed := false
+	for entry_variant in (events_variant as Array):
+		if not (entry_variant is Dictionary):
+			continue
+		var entry: Dictionary = entry_variant
+		var detail := String(entry.get("detail", ""))
+		if String(entry.get("kind", "")) != HudEventVocab.KIND_BATTLE_ENDED \
+				or int(entry.get("tick", -1)) != _turn - 1 \
+				or int(entry.get("faction", HudConst.NO_FACTION_ID)) != HudConst.PLAYER_FACTION_ID \
+				or HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_RECON_TOKEN) != "1" \
+				or HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_SCATTERED_TOKEN) != "1":
+			continue
+		var unit := int(HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_UNIT_TOKEN))
+		if _recon_scattered.has(unit) or not _answer_for(HudStageVocab.ID_CAMP_WARNING, unit).is_empty():
+			continue
+		_recon_scattered[unit] = true
+		changed = true
+	if changed:
+		refresh()
 
 ## The band roster changed: note each camp's morale once per turn, so the aftermath can say where it was.
 func note_bands() -> void:
@@ -444,6 +472,7 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
+		CampThreatCard.M_NEWS: HudCampStoryVocab.RECON_SCATTERED if _recon_scattered.has(unit) else "",
 	}
 
 func _with_people(army: Dictionary, unit_name: String) -> String:
@@ -803,6 +832,8 @@ func _undo_gates(previous: String, band: Dictionary) -> void:
 func _record_answer(surface_id: String, subject: int, choice: String, detail: String) -> void:
 	_answers["%s:%d" % [surface_id, subject]] = {"surface": surface_id, "subject": subject, "choice": choice,
 		"detail": detail, "turn": _turn}
+	if surface_id == HudStageVocab.ID_CAMP_WARNING:
+		_recon_scattered.erase(subject)
 	_settle_answer(surface_id)
 
 ## The card leaves the stage for the orb's answered row.
@@ -905,6 +936,7 @@ func reset_world_state() -> void:
 	_ignored.clear()
 	_scouted.clear()
 	_choices.clear()
+	_recon_scattered.clear()
 	_fought.clear()
 	_morale_now.clear()
 	_morale_prev.clear()
