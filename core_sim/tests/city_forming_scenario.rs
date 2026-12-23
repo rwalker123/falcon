@@ -228,7 +228,7 @@ fn the_forming_playtest_shows_a_city_filling_in_and_then_forms_it() {
 
 /// The food loaded onto the cut-off band: far above anything the linked bands hold.
 const CUT_OFF_LARDER: f32 = 1_000_000.0;
-/// How far east the cut-off band is moved, in tiles: past every pooling reach.
+/// How far east the cut-off band is moved, in tiles: past every supply link reach.
 const CUT_OFF_DISTANCE: u32 = 15;
 
 /// **"Toward City" reads the group the city check reads.** A city forms only from a linked group that

@@ -78,7 +78,7 @@ const CAUSE_LABELS := {
 }
 const EXCHANGE_CAUSES: Array[int] = [CAUSE_EXCHANGE_OUT, CAUSE_EXCHANGE_IN]
 
-## **WHAT COUNTS AS TRADE.** The Local arm is `pooled`; the Route arm is a shipment either way. A
+## **WHAT COUNTS AS TRADE.** The Local arm is `delivered` (and the retired `pooled`, still decodable from an old save); the Route arm is a shipment either way. A
 ## band's own party coming home, a party's launch larder and a split's dowry are NEVER on the tab —
 ## they are the band's own hunting and foraging (the Food popover's rows) and the split's own event.
 const TRADE_CAUSES: Array[int] = [CAUSE_POOLED, CAUSE_DELIVERED, CAUSE_SHIPMENT_IN, CAUSE_SHIPMENT_OUT,
@@ -147,13 +147,11 @@ const ROUTE_TITLE_IN := "Imports this turn"
 const ROUTE_TITLE_OUT := "Exports this turn"
 const THIS_BAND_WORD := "this band"
 const VIA_FORMAT := "via %s"
-const LOST_IN_TRANSIT := "lost in transit — friction"
 
 # ---- THE LINK RUNG ---------------------------------------------------------------------------------
 const OPEN_GROUND_WORD := "open ground"
-const OPEN_GROUND_TIP := "within the free reach, no road — carries at full friction"
+const OPEN_GROUND_TIP := "within the free reach, no road"
 const RUNG_HOLDS_FORMAT := "holds a link to %s"
-const RUNG_FRICTION_FORMAT := "friction ×%.2f"
 ## The icon a rung draws, keyed on the rung id's own name (the part after the branch's `route:`).
 const RUNG_ICON_PATH := "path"
 const RUNG_ICON_TRAIL := "trail"

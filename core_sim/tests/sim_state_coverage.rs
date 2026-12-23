@@ -161,7 +161,7 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
     "MobilityScore",
     // **The roads.** A road is in the ground and outlives the bands that wore it in, so nothing
     // rebuilds one — a restore that dropped this would hand back a world whose roads had never been
-    // walked, with every band's pooling silently back at the unrouted friction.
+    // walked, with every band's links silently back at the unrouted reach.
     "RoadRegistry",
     // **The tile-kind improvements.** Like a road, an improvement is in the ground and its keeper and
     // position are facts nothing can recompute, so a restore that dropped this would hand back a

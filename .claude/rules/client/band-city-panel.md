@@ -45,7 +45,7 @@ paths:
 | `ui/hud/WorkStrip.gd` | **The work strip (#877)** — ONE control a source wears on its Work row AND on its compose sheet, built from one model (`model_from_row`) by one builder (`build`): the standing-rung mark, the ladder chip, the floor glyph, the one `⚠`, the `ⓘ`, then the crew number over a `CrewSplitMarks` bar. All-`static`. `build_chip` / `fill_layer` are shared with the rung card's stop row (`RungLadder`) |
 | `ui/hud/RungCardController.gd` | `RefCounted` owner of the ONE rung-card popup (#877): the plant / animal destination track, the ring card and the deposit track, opened from a row's strip or a sheet's strip alike, plus the crop step, the stop row, the declarations and the working put-down. It emits `improvement_requested`, `crop_chosen`, `extend_pen_requested`, and `unqueue_requested`; `BandPanelController` relays them. Hud holds it as `_rungcard` |
 | `ui/hud/LeaderPortrait.gd` | The leader block's 48px portrait square on the Band tab (#859): draws one of eight faces from the leader's level's set (`leader_`, `city_leader_`, `nation_leader_` `01..08.png`) picked by FNV-1a of the leader's name (`portrait_path`), falling back to `leader_placeholder.png`, else a faction-coloured head-and-shoulders silhouette; `empty` dims it, `council` adds the group badge. See "THE BAND TAB SHOWS WHO LEADS THE BAND" |
-| `ui/hud/RungLinkIcon.gd` | A pooling link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
+| `ui/hud/RungLinkIcon.gd` | A supply link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
 ## One page, one scroll
@@ -5639,14 +5639,15 @@ arm rows opened. A strip-height body simply flows on into the next column (`trad
 `HudTradeVocab.EVEN_FLOOR` has no row and is not counted (`TradeLedger.moving_goods`), so no good row on
 the tab reads `even`. A section with nothing in it is not drawn, heading included — Local exchange with
 no moving good, Trade route with no shipment, an Imports or Exports sub-head with no shipment that way.
-A turn with neither (including one whose pooled piles all net even) is the empty turn
+A turn with neither (including one whose local crossings all net even) is the empty turn
 (`TradeLedger.has_trade` is false): *"Nothing crossed this turn."* alone The camps list
 scoped to a good is the roster, not the tab: it still lists every camp, the even ones included, with its
 `sat even` count.
 
 ### What counts as trade
 
-`TradeLedger.is_trade`: the Local arm is cause `pooled`, the Route arm is `shipment_in` /
+`TradeLedger.is_trade` (`HudTradeVocab.TRADE_CAUSES`): the Local arm is `LOCAL_CAUSES` — `delivered`,
+plus the retired `pooled` an old save may still carry — and the Route arm is `shipment_in` /
 `shipment_out` / `shipment_returned`. `party_home`, `party_provisions`, `dowry_in` and `dowry_out`
 never reach the tab.
 
@@ -5706,10 +5707,11 @@ the list closes rather than re-anchoring elsewhere (`trade_tab_list_anchor_gone`
 
 The camps list: this band first, its direct links (rung as icon + word, link distance, rung facts off
 the published road slice of `ladder_rungs`), then the relay camps — `via <first hop>` on the shortest chain
-(BFS over every member's own `pooling_links`, ties on the hop's link distance then name) and the
-plain hex distance. Scoped to a good: each camp's net of it off its own pooled crossings, this band
-first, movers by `|net|`, then the even ones, and a `lost in transit — friction` row that is
-`-(Σ nets)` — the column does not sum to zero.
+(BFS over every member's own `pooling_links`, the supply links' wire name, ties on the hop's link
+distance then name) and the plain hex distance. Scoped to a good: each camp's net of it off its own
+Local crossings (`LOCAL_CAUSES`), this band
+first, movers by `|net|`, then the even ones. There is no loss row: a delivery's sent equals its
+received, so the column sums to zero.
 
 The hover card (`TradeHoverCard`) is a plain `PanelContainer` on the work inspector's layer rather
 than a Godot tooltip, because a tooltip cannot be told which side to take: it sits beside the row. A
@@ -5732,7 +5734,7 @@ three sections in order and the one scroll), `trade_tab_hover_bone`, `trade_tab_
 `trade_tab_camps_food`, `trade_tab_folded`, `trade_tab_more_shipments`, `trade_tab_empty` (the other two
 sections keep their heads and say `Nothing waiting` / `No trades yet`), `trade_tab_wide` (asserts 1190,
 no Trade flank, the FULL tier and the three sections under Parties), `trade_tab_even_only`,
-`trade_tab_pooling_only`, `trade_tab_shipments_only`, `trade_tab_wide_route_list` (the folded import row
+`trade_tab_pooling_only` (Local exchange and no shipment), `trade_tab_shipments_only`, `trade_tab_wide_route_list` (the folded import row
 opens every import), `trade_tab_wide_camps`, `trade_tab_wide_hover`, `trade_tab_wide_sections` (dealings
 and history pushed: the waiting list holds the two trade items, the treaty proposal waits in the Peoples
 section, no Dealings section stands under Parties) and `trade_tab_short` (a narrow bottom dock: the full

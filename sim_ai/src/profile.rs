@@ -76,7 +76,7 @@ pub struct FoodFloors {
     /// payoff *upgrade the ground* will wait for.
     pub projection_horizon_turns: u32,
     /// *Split to feed*: the **near ring** — how far from the band, in hex steps, a site for a new
-    /// band is looked for first (the supply-pooling reach). A feasible site here always beats one
+    /// band is looked for first (the supply link reach). A feasible site here always beats one
     /// in the far ring.
     pub split_search_tiles: u32,
     /// *Split to feed*: the **far ring** — the furthest, in hex steps, a site is looked for when
@@ -173,7 +173,7 @@ pub struct LandFloors {
     /// its value is within this fraction of the best hex's, and a "move everyone" target must
     /// beat the first planned band by more than it. A fraction, `≥ 0`.
     pub stay_tolerance: f32,
-    /// The land reading: a candidate hex within `food.split_search_tiles` (the supply-pooling
+    /// The land reading: a candidate hex within `food.split_search_tiles` (the supply link
     /// reach) of a hex already chosen has its value multiplied by `1 + this`. `≥ 0`.
     pub pooling_weight: f32,
 }

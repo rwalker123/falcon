@@ -4712,7 +4712,7 @@ mod tests {
         assert_eq!(with[1].total(), 3);
     }
 
-    /// **POOLING AND NEED ROWS ARE INCOME**: a band fed by its network (a standing net above its
+    /// **DELIVERIES AND NEED ROWS ARE INCOME**: a band fed by its network (a standing net above its
     /// meal) does not read as starving, and keeps its builder.
     #[test]
     fn a_band_fed_by_its_network_keeps_its_builder() {

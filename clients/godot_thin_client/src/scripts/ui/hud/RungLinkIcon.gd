@@ -1,7 +1,7 @@
 class_name RungLinkIcon
 extends Control
 
-## **A POOLING LINK'S RUNG, AS A GLYPH IN THE RUNG'S OWN WEIGHT** (issue #731) — the camps panel's link
+## **A SUPPLY LINK'S RUNG, AS A GLYPH IN THE RUNG'S OWN WEIGHT** (issue #731) — the camps panel's link
 ## column. A path is a dotted line, a trail a dashed one, a dirt road a solid stroke in pigment and a
 ## paved road a double line; open ground (`""`, no kept road on the run) is a faint dot. The weight
 ## rises with the rung, so a list of links reads as a list of how well each is held without a legend.

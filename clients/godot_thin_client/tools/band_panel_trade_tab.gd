@@ -10,7 +10,7 @@ extends RefCounted
 ## list opening off a bottom dock's row. **The tab is ONE scroll of three sections now** (waiting on an
 ## answer, this turn, history -- the Dealings tab merged in) and the SHORT tier is gone: the full tier
 ## is always drawn. The claims are what a frame cannot say: which causes reached the tab, the badge
-## rule, the relay's first hop, the friction row, and that the tab owns exactly one scroll.
+## rule, the relay's first hop, and that the tab owns exactly one scroll.
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 
@@ -49,7 +49,7 @@ const RUNG_DIRT := "route:dirt_road"
 const RUNG_PAVED := "route:paved_road"
 
 ## **THE BUSY TURN'S FIGURES.** Food pooled in 6.4 at Ashfell; Barrowmere and Bitterbrook gave 3.4 and
-## 3.3, so the network's nets sum to -0.3 — the friction row. Bone moves at three ratings; the tab
+## 3.3. Bone moves at three ratings; the tab
 ## states its NET (0.8 - 0.4 + 0.3 = 0.7) and the hover card the three piles.
 const FOOD_POOLED_IN := 6.4
 const FOOD_BARROW_OUT := 3.4
@@ -172,13 +172,9 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("trade_tab_camps_food")
 	var list := trade.list_body()
-	var list_text := _text_of(list)
 	h._assert_band_panel("scoped to food: `2 camps moved it; 2 sat even`",
 		trade._popover_sub.text == HudTradeVocab.GOOD_SCOPE_SUMMARY_FORMAT % [
 			HudTradeVocab.count_text(2, HudTradeVocab.CAMP_WORDS), 2])
-	h._assert_band_panel("…and the friction row states what the distance ate (0.3)",
-		list_text.contains(HudTradeVocab.LOST_IN_TRANSIT) and list_text.contains("%.1f"
-			% (FOOD_BARROW_OUT + FOOD_BITTER_OUT - FOOD_POOLED_IN)))
 	var food_anchor := trade.anchor_rect()
 	_assert_hangs_from_its_row("trade_tab_camps_food", trade, false)
 	# A DIFFERENT row swaps the content in place and re-anchors under itself.

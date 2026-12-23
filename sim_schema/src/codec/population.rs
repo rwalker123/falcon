@@ -640,7 +640,7 @@ fn create_populations<'a>(
                     .collect();
                 Some(builder.create_vector(&rows))
             };
-            // **WHAT CROSSED THIS BAND'S STORE, BY CAUSE, and ITS OWN POOLING LINKS** — nested
+            // **WHAT CROSSED THIS BAND'S STORE, BY CAUSE, and ITS OWN SUPPLY LINKS (`pooling_links`)** — nested
             // vectors, built before the parent table like the one above.
             let transfer_crossings = create_transfer_crossings(builder, &cohort.transfer_crossings);
             let pooling_links = create_pooling_links(builder, &cohort.pooling_links);
@@ -1169,7 +1169,7 @@ fn create_populations<'a>(
                     // WHAT EACH KEEPING POOL DID NOT USE — appended last. The sim's own reading,
                     // struck after the bare-hand top-up; a client must not derive it.
                     poolCrew: pool_crew,
-                    // THE CAUSE-KEYED CROSSINGS, THE BAND'S OWN POOLING LINKS AND ITS NETWORK'S
+                    // THE CAUSE-KEYED CROSSINGS, THE BAND'S OWN SUPPLY LINKS (`poolingLinks`) AND ITS NETWORK'S
                     // SPAN — appended last (issue #731).
                     transferCrossings: Some(transfer_crossings),
                     poolingLinks: Some(pooling_links),

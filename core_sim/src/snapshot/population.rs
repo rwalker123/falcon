@@ -746,7 +746,6 @@ fn runway_over(allocation: Option<&LaborAllocation>, terms: &BandFoodTerms) -> f
             terms.usable_larder,
             terms.demand.to_f32(),
             terms.steady_income,
-            NO_STANDING_NET,
             &merged_arrival_schedule(allocation),
             MealOrder::BeforeIncome,
         )
@@ -922,13 +921,6 @@ fn food_terms_over(
 ///    `realized` income, capped at the sentinel.
 /// 3. `net_drain <= 0` (net-positive, not food-limited): the [`NOT_FOOD_LIMITED_TURNS`] sentinel.
 ///
-/// **`standing_net` is a per-turn crossing projected as a RATE** — signed, and it may push the net
-/// income below zero, which is honest: a band pooling more away than it grows drains faster than its
-/// consumption alone says. It lands in **both** arms, because both are an income term: added to every
-/// turn of the arrival walk, and to `steady_income` in the smooth arm. Nothing clamps it; the walk's
-/// own floor at zero is the larder's, not the rate's. The food runway passes its pooled net here; the
-/// fodder runway folds its local net into `steady_income` and passes `0.0`.
-///
 /// **`meal` says whether the store is drawn BEFORE the turn's income lands** — see [`MealOrder`].
 /// The people's meal is, and that is what makes a band living hand-to-mouth read honestly: income
 /// that beats need on average does not feed a meal it arrives after.
@@ -936,26 +928,25 @@ pub(crate) fn larder_runway_turns(
     larder: f32,
     consumption: f32,
     steady_income: f32,
-    standing_net: f32,
     arrivals: &[f32],
     meal: MealOrder,
 ) -> f32 {
     let drain = consumption;
     let larder = larder.max(0.0);
     if meal == MealOrder::BeforeIncome {
-        return meal_first_runway(larder, drain, steady_income, standing_net, arrivals);
+        return meal_first_runway(larder, drain, steady_income, arrivals);
     }
     if !arrivals.is_empty() {
         let mut food = larder;
         for (turn, arrival) in arrivals.iter().enumerate() {
-            food = (food + arrival + standing_net - drain).max(0.0);
+            food = (food + arrival - drain).max(0.0);
             if food <= 0.0 {
                 // `turn` is 0-based over "turns from now", so the count is one more.
                 return (turn + 1) as f32;
             }
         }
     }
-    let net_drain = drain - (steady_income + standing_net);
+    let net_drain = drain - steady_income;
     if net_drain <= 0.0 {
         return NOT_FOOD_LIMITED_TURNS;
     }
@@ -963,43 +954,35 @@ pub(crate) fn larder_runway_turns(
 }
 
 /// **The runway when the meal comes before the take** ([`MealOrder::BeforeIncome`]) — in the sim's
-/// own order each turn: this turn's pooled net lands (pooling settles in Logistics, ahead of the
-/// meal), the meal is checked and eaten, then the turn's take lands.
+/// own order each turn: the meal is checked and eaten, then the turn's take lands.
 ///
 /// **The answer is the meals the store covers before the first it cannot, plus the fraction of that
 /// one it can** — `k + available_k / need`, where `available_k` is what the store holds at that
-/// meal. So a larder that cannot cover the very next meal (after pooling) reads under one turn, and
+/// meal. So a larder that cannot cover the very next meal reads under one turn, and
 /// an expedition with no income reads exactly `provisions / need`, the historical reading.
 ///
 /// Walked over the merged arrival schedule first; if the store survives it (or no source was
 /// projected — an empty schedule is *no data*), the same arithmetic in closed form on the steady
-/// income from the current larder: with `net = need − income − pooled`, the store holds
-/// `available_k = larder + pooled − k·net` at meal `k`, so the first short meal is
-/// `k = ⌊(larder + pooled − need) / net⌋ + 1` (or `0` if even the first meal is short). A
+/// income from the current larder: with `net = need − income`, the store holds
+/// `available_k = larder − k·net` at meal `k`, so the first short meal is
+/// `k = ⌊(larder − need) / net⌋ + 1` (or `0` if even the first meal is short). A
 /// `net ≤ 0` never runs short: the [`NOT_FOOD_LIMITED_TURNS`] sentinel.
-fn meal_first_runway(
-    larder: f32,
-    drain: f32,
-    steady_income: f32,
-    standing_net: f32,
-    arrivals: &[f32],
-) -> f32 {
+fn meal_first_runway(larder: f32, drain: f32, steady_income: f32, arrivals: &[f32]) -> f32 {
     if drain <= 0.0 {
         return NOT_FOOD_LIMITED_TURNS;
     }
     let mut food = larder;
     for (turn, arrival) in arrivals.iter().enumerate() {
-        food += standing_net;
         if food < drain {
             return (turn as f32 + food.max(0.0) / drain).min(NOT_FOOD_LIMITED_TURNS);
         }
         food = food - drain + arrival;
     }
-    let net_drain = drain - (steady_income + standing_net);
+    let net_drain = drain - steady_income;
     if net_drain <= 0.0 {
         return NOT_FOOD_LIMITED_TURNS;
     }
-    let first_meal = f64::from(larder) + f64::from(standing_net);
+    let first_meal = f64::from(larder);
     let (drain, net_drain) = (f64::from(drain), f64::from(net_drain));
     let short_meal = if first_meal < drain {
         0.0
@@ -1023,10 +1006,6 @@ pub(crate) enum MealOrder {
     /// the turn's income and its draw meet in one step.
     WithIncome,
 }
-
-/// A runway with no standing crossing of its own — the fodder runway, which folds its local net into
-/// the income term instead.
-const NO_STANDING_NET: f32 = 0.0;
 
 /// The band-wide merged arrival schedule: element-wise sum of every source's `arrivals`, so slot
 /// `i` is **all** the food landing `i + 1` turns from now (the client's `_merged_arrival_schedule`).
@@ -2965,20 +2944,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // hay out at all are all *not limited* rather than a number of turns — the existing no-drain
     // sentinel, and deliberately not a second one to mean "cannot draw".
     //
-    // ⛔ **THE LOCAL NET IS A TERM OF THE RATE, AND WITHOUT IT THE RUNWAY CONTRADICTED THE STORE IT
-    // COUNTS DOWN.** Hay pools between linked camps every turn (`balance_supply_networks` walks the
-    // whole store), so a band on the receiving end watched `fodderStore` RISE under a runway that
-    // said it was draining, and the sending band the reverse. Netting the crossings into the income
-    // term is what makes the forecast agree with the trajectory a player can see, in both directions
-    // — a band that sends hay away every turn empties sooner, and says so.
+    // ⛔ **THE LOCAL NET IS A TERM OF THE RATE.** Hay is delivered between linked camps by the
+    // logistics pass (`logistics_pass::advance_logistics`: a chief's asks, answer-for-me, the
+    // player's moves), which refills a short camp turn after turn, so a receiving band would
+    // otherwise watch `fodderStore` RISE under a runway that said it was draining, and the sender
+    // the reverse. Netting the turn's local crossings into the income term keeps the forecast on
+    // the trajectory a player can see.
     //
     // ⛔ **LOCAL CROSSINGS COUNT; ROUTE CROSSINGS DO NOT** — [`TransferLedger::local_net`], never
-    // `received() − sent()`. **A local crossing is a RATE**: two camps within reach pool every turn
-    // for as long as they stay there, which is precisely what a forecast projects. **A route
-    // crossing is an EVENT**: a shipment arrives once, and reading one delivery as a standing
-    // per-turn rate is the mistake arc #527 refused on the food side. The distinction costs nothing
-    // today — the fodder route arms are `0` while a shipment's manifest refuses hay — and is written
-    // now so the day fodder ships for real it does not quietly start annualising deliveries.
+    // `received() − sent()`. A route crossing is an EVENT: a shipment arrives once, and reading one
+    // delivery as a standing per-turn rate is the mistake arc #527 refused on the food side. The
+    // fodder route arms are `0` today (a shipment's manifest refuses hay).
     //
     // **Read off the PER-TURN ledger on the cohort**, not the allocation's accumulator: the
     // accumulator is cleared once the turn's capture has read it, so a recapture would recompute
@@ -2988,7 +2964,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         cohort.stores.get(FODDER).to_f32(),
         allocation.map(|a| a.last_fodder_drain).unwrap_or(0.0),
         fodder_income + fodder_transfers.local_net(),
-        NO_STANDING_NET,
         &[],
         MealOrder::WithIncome,
     );
@@ -3750,8 +3725,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .iter()
             .map(|crossing| transfer_crossing_state(crossing, craft_inputs.materials, band_names))
             .collect(),
-        // **THIS BAND'S OWN POOLING LINKS AND ITS NETWORK'S SPAN** — read off the per-turn
-        // membership the balancer wrote, which a recapture re-reads unchanged.
+        // **THIS BAND'S OWN SUPPLY LINKS (`pooling_links`, the name kept from the retired pooling) AND ITS
+        // NETWORK'S SPAN** — read off the per-turn membership the link pass wrote, which a recapture re-reads unchanged.
         pooling_links: supply_membership
             .pooling_links_of(entity)
             .iter()
@@ -4881,7 +4856,7 @@ mod tests {
             "income must lengthen the runway: got {runway}, pessimistic {pessimistic}"
         );
         // Walk it by hand in the sim's own order — the meal is eaten BEFORE the turn's take lands.
-        let expected = brute_force_meal_first(TEST_LARDER, demand, per_turn, 0.0);
+        let expected = brute_force_meal_first(TEST_LARDER, demand, per_turn);
         assert!(
             (runway - expected).abs() < RUNWAY_TOLERANCE,
             "the reported runway must be the walked one: got {runway}, walked {expected}"
@@ -4893,53 +4868,18 @@ mod tests {
     /// How close the closed form must land to the walk (f32 arithmetic over many meals).
     const RUNWAY_TOLERANCE: f32 = 1e-2;
 
-    /// **The runway by brute force**, in the sim's order: pooled lands, the meal is checked and
+    /// **The runway by brute force**, in the sim's order: the meal is checked and
     /// eaten, the take lands. The answer is the meals covered plus the fraction of the first short
     /// one the store could feed — what [`larder_runway_turns`] claims to compute in closed form.
-    fn brute_force_meal_first(larder: f32, need: f32, income: f32, pooled: f32) -> f32 {
+    fn brute_force_meal_first(larder: f32, need: f32, income: f32) -> f32 {
         let mut food = f64::from(larder);
         for meal in 0..BRUTE_FORCE_MEALS {
-            food += f64::from(pooled);
             if food < f64::from(need) {
                 return (f64::from(meal) + food.max(0.0) / f64::from(need)) as f32;
             }
             food += f64::from(income) - f64::from(need);
         }
         NOT_FOOD_LIMITED_TURNS
-    }
-
-    /// **A pooled receiver is fed before it eats.** Pooling settles in Logistics, ahead of the meal,
-    /// so a larder of 3 against a need of 5 with 4 pooled in covers its next meal — and must not
-    /// read under one turn (a false "starving" alert). Its control: the same larder with nothing
-    /// pooled cannot cover the meal and reads its fraction of it.
-    #[test]
-    fn pooling_feeds_the_next_meal_before_the_runway_calls_it_short() {
-        const LARDER: f32 = 3.0;
-        const NEED: f32 = 5.0;
-        const POOLED_IN: f32 = 4.0;
-        const NO_INCOME: f32 = 0.0;
-        let pooled = larder_runway_turns(
-            LARDER,
-            NEED,
-            NO_INCOME,
-            POOLED_IN,
-            &[],
-            MealOrder::BeforeIncome,
-        );
-        assert!(
-            pooled >= 1.0,
-            "a pooled receiver covers its next meal: {pooled}"
-        );
-        assert!(
-            (pooled - brute_force_meal_first(LARDER, NEED, NO_INCOME, POOLED_IN)).abs()
-                < RUNWAY_TOLERANCE
-        );
-        let alone = larder_runway_turns(LARDER, NEED, NO_INCOME, 0.0, &[], MealOrder::BeforeIncome);
-        assert!(
-            alone < 1.0,
-            "without the pooling the next meal is short: {alone}"
-        );
-        assert!((alone - LARDER / NEED).abs() < RUNWAY_TOLERANCE);
     }
 
     /// **The smooth arm eats first too.** Need 1, income 0.95, larder 5: with the income landing
@@ -4952,8 +4892,8 @@ mod tests {
         const INCOME: f32 = 0.95;
         const LARDER: f32 = 5.0;
         const LONG_SCHEDULE: usize = 200;
-        let walked = brute_force_meal_first(LARDER, NEED, INCOME, 0.0);
-        let smooth = larder_runway_turns(LARDER, NEED, INCOME, 0.0, &[], MealOrder::BeforeIncome);
+        let walked = brute_force_meal_first(LARDER, NEED, INCOME);
+        let smooth = larder_runway_turns(LARDER, NEED, INCOME, &[], MealOrder::BeforeIncome);
         assert!(
             (smooth - walked).abs() < RUNWAY_TOLERANCE,
             "closed form {smooth} vs walk {walked}"
@@ -4967,7 +4907,6 @@ mod tests {
             LARDER,
             NEED,
             INCOME,
-            0.0,
             &vec![INCOME; LONG_SCHEDULE],
             MealOrder::BeforeIncome,
         );
@@ -4986,8 +4925,9 @@ mod tests {
         crate::components::TransferCrossing::goods(FOOD, direction, cause, amount)
     }
 
-    /// **A dowry does not move the runway.** It rides the same local arm pooling does, but it is a
-    /// split's one-off, and a runway projects a rate — so only `Pooled` rows are its term.
+    /// **A dowry does not move the runway.** It rides the same local arm a delivery does, but it is a
+    /// split's one-off, and a runway projects a rate — so a dowry row is not its term (the food runway reads
+    /// no crossing at all since L1, #1075: a delivery lands as stock).
     #[test]
     fn a_dowry_turn_does_not_move_the_runway() {
         use crate::components::{TransferCause, TransferDirection};

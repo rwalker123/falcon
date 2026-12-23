@@ -18,8 +18,8 @@ class_name FoodOutlookChart
 ## **IT IS THE SIM'S RUNWAY WALK, TERM FOR TERM** (`snapshot::population::larder_runway_turns`,
 ## `MealOrder::BeforeIncome`), so the marker lands on the turn `turnsOfFood` beside it names: the FIRST
 ## turn whose meal comes up short, which on a hand-to-mouth band is this coming one. The order is
-## POOL → check the meal → eat → the arrival lands, on EVERY turn including the first: pooled food
-## settles ahead of the meal, so a larder below one meal that pooling tops up is fed. ⛔ It walked income-before-meal and drained by what was EATEN until the
+## check the meal → eat → the arrival lands, on EVERY turn including the first: an arrival that is
+## already due settles ahead of the meal, so a larder below one meal that it tops up is fed. ⛔ It walked income-before-meal and drained by what was EATEN until the
 ## hand-to-mouth fix, which drew a comfortable rising line over a band that starved every turn. The sim's second arm —
 ## the smooth `larder / net_drain` when the walk never empties within the horizon — has no mark here:
 ## a chart whose larder does not empty draws no marker at all.
@@ -79,10 +79,10 @@ func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: floa
 	# Point 0 is NOW (before any arrival), so point i+1 is the larder after turn i resolves.
 	var food: float = maxf(start_food, 0.0)
 	_series.push_back(food)
-	# ⛔ **NO EARLY EXIT AHEAD OF POOLING.** Pooled food settles BEFORE the meal, so a receiver whose
-	# own larder is below one meal (larder 3, need 5, pooled +4) is FED next turn. The first iteration
-	# below already asks the question in the right order — pool, then check the meal — so the retired
-	# "larder below one meal marks turn 1" shortcut, which ran ahead of pooling, is simply gone.
+	# ⛔ **NO EARLY EXIT AHEAD OF THE ARRIVAL.** Food arriving settles BEFORE the meal, so a receiver whose
+	# own larder is below one meal (larder 3, need 5, arrival +4) is FED next turn. The first iteration
+	# below already asks the question in the right order — arrival, then check the meal — so the retired
+	# "larder below one meal marks turn 1" shortcut, which ran ahead of the arrival, is simply gone.
 	for i in range(arrivals.size()):
 		var short := food < drain
 		food = maxf(food - drain, 0.0) + arrivals[i]

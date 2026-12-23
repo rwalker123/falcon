@@ -757,8 +757,8 @@ rows in play.
 
 **AND ISSUE #548 SPLIT THE PER-TURN PAIR BY WHAT CARRIED THE GOODS, EIGHT MORE COHORT KEYS**:
 `transfer_local_{received,sent}_turn` / `transfer_route_{received,sent}_turn` and the `fodder_`
-prefixed four, all plain `float`s cast `as f64` beside the pair they refine. `local` is the automatic
-proximity pooling of a supply network (plus a fission dowry); `route` is an expedition PARTY carrying
+prefixed four, all plain `float`s cast `as f64` beside the pair they refine. `local` is a delivery
+between linked camps (`logistics.md`; the retired pooling before it) plus a fission dowry; `route` is an expedition PARTY carrying
 it, whatever its errand, which is why a hunt's homecoming is `route` and not a third kind. **The two
 are exhaustive** — local + route equals the generic pair in each direction by construction — so a
 readout may render both rows and trust that nothing is missing between them.

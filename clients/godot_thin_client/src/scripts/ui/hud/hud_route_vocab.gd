@@ -314,9 +314,9 @@ const ROAD_BONUS_SIGHT := "you can see along it"
 ## would read as a rung that never lit anything. **It says `upkeep`, the row above it's own word.**
 const ROAD_BONUS_DARK := "dark until upkeep is paid"
 
-## ⛔ **THE LINK SPAN IS A LIVE EFFECT, AS OF SLICE 13b.** `balance_supply_networks` forms a pooling
+## ⛔ **THE LINK SPAN IS A LIVE EFFECT, AS OF SLICE 13b.** `balance_supply_networks` forms a supply
 ## link at `distance <= max(reach_tiles, the weakest tile of the run)`, so this sentence states
-## something the player can act on: two camps too far apart to share a larder can be joined by a road.
+## something the player can act on: two camps too far apart to deliver to each other can be joined by a road.
 ##
 ## It was authored a slice before it was consumed, and the wording was chosen then to survive that —
 ## *links camps up to N tiles apart* describes what the rung does rather than when it starts doing it,
@@ -328,7 +328,7 @@ const ROAD_BONUS_LINK_FORMAT := "links camps up to %d tiles apart"
 # nothing on every axis used to print (issue #566).
 #
 # ⛔ **IT WAS FACTUALLY WRONG, NOT MERELY WORDY.** It asserted an ORIGIN as the rung's meaning: a
-# path is a rung a tile HOLDS, worn in by any of three kinds of traffic — bands pooling food over
+# path is a rung a tile HOLDS, worn in by any of three kinds of traffic — bands delivering goods over
 # the same ground, people on the move (bands, scouts, hunt parties, shipments), or a migratory herd's
 # Migrate legs (issue #215) — and a sentence naming one cause is false of the others. The rung
 # buying nothing is now said by the row's ABSENCE, which states the same fact and cannot state a
@@ -872,7 +872,7 @@ static func bonus_value(road: Dictionary) -> String:
 ##   client cannot re-derive *is the bill met*), and, on a BUILT road whose bill is unpaid, that it
 ##   has gone dark — which happens BEFORE the rung decays and is the honest early warning;
 ## - the link span the rung holds open (`holds_link_to_tiles`), a **live** effect since slice 13b:
-##   the pooling pass joins two camps at `max(reach_tiles, the weakest tile of the run between them)`.
+##   the supply-link pass joins two camps at `max(reach_tiles, the weakest tile of the run between them)`.
 ##
 ## `""` where there is nothing further to say, which leaves the hover empty rather than blank-lined.
 static func bonus_tooltip(road: Dictionary) -> String:

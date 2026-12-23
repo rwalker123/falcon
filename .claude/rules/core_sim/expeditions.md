@@ -842,9 +842,9 @@ ladder (#532) is what will hold that state, and building link state before any r
 it would be inventing the ladder's model in advance. So the rider is an expedition, and its state is
 `Expedition::cargo`.
 
-**`balance_supply_networks` pools over the same primitive.** Near same-faction bands that hold a
-live tie keep auto-pooling exactly as they did; the shipment is what carries mass where `reach_tiles`
-does not — and across a faction line, where free equalization deliberately does not reach.
+**The supply network's links ride the same primitive.** Near same-faction bands that hold a live
+tie are linked, and a delivery moves goods across that link (`logistics.md`); the shipment is what
+carries mass where `reach_tiles` does not — and across a faction line, where no supply link reaches.
 
 ### The connection gates the LAUNCH, and arrival is not re-gated
 
@@ -1229,8 +1229,8 @@ the two numbers differ so "quoted at the right one" is falsifiable.
 
 A shipment moves food between larders through neither `foodIncome` nor `foodConsumption`, so
 `PopulationCohortState.transferReceived` / `transferSent` were added to close it — and the **same**
-pair closes `balance_supply_networks`, which had been moving food between larders untracked since
-turn one. The full argument, the identity and the reset window live in
+pair closes the crossings between linked camps (then the retired pooling, now a logistics
+delivery), which had been moving food between larders untracked since turn one. The full argument, the identity and the reset window live in
 `.claude/rules/core_sim/campaign.md` → the transfer callout; what belongs here is which expedition
 seams write it: the launch draw (cargo **and** the walk's larder, for both this verb and the scout's),
 the shipment's arrival at the destination, and every fold-back including the in-camp cancel.

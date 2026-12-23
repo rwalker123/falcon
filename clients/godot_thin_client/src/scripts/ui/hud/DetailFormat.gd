@@ -205,7 +205,7 @@ const FOOD_LABEL_WENT_HUNGRY_FORMAT := "Went hungry — needed %s"
 const FOOD_LABEL_SPOILED := "Spoiled"
 
 # The MISCOUNT debit (#712): food that went missing because the people kept more books (granaries +
-# pooling routes) than they have room to keep track of. Its own subtracted term in the larder identity
+# supply routes) than they have room to keep track of. Its own subtracted term in the larder identity
 # beside `food_spoiled`, read off `PopulationCohortState.foodMiscounted` (never re-derived); the readout
 # that explains it is `HudBooksVocab`.
 const FOOD_LABEL_MISCOUNTED := "Lost to miscount"
@@ -221,9 +221,9 @@ const FOOD_LABEL_LEFT_BEHIND := "Left behind"
 # fifth and sixth terms of the larder identity
 #   larder_delta == income − consumption − food_spoiled − food_miscounted − food_left_behind
 #                   + received − sent
-# and they close a hole that was NEVER about trade alone: `balance_supply_networks` has been pooling
-# food between neighbouring larders every turn since turn one, so any two co-networked bands had a
-# Food line that silently did not add up — by the whole transfer, not a rounding drift.
+# and they close a hole that was NEVER about trade alone: a delivery between neighbouring larders
+# moves food from one band to another, so any two co-networked bands had a Food line that silently
+# did not add up — by the whole transfer, not a rounding drift.
 #
 # **THE GENERIC `From other bands` / `To other bands` PAIR THIS GLYPH WAS INTRODUCED FOR IS RETIRED**
 # (issue #548), and with it the rows that stated a direction without stating a link. Every crossing
@@ -255,9 +255,9 @@ const TRANSFER_GLYPH := "⇄"
 # cannot wrap. The counterparty IS named where there is room for it: the band dock's Trade tab
 # (issue #731), one line per shipment.
 #
-# ⛔ **AND NOTHING SAYS "POOLED".** One anonymous pot is how `balance_commodity` is implemented, not
-# what happens in the world: each camp holds its own stores and hands some of them to a short
-# neighbor.
+# ⛔ **AND NOTHING SAYS "POOLED".** The retired pooling levelled larders through one anonymous
+# pot, which is not what happens in the world: each camp holds its own stores and hands some of them to
+# a short neighbor, and a delivery names that neighbor.
 #
 # **DIRECTION IS THE SIGN'S JOB, exactly as it is on every other row of these breakdowns** — ▲ green
 # for what came in, ▼ amber for what went out, decided by `food_breakdown_row` from the number it is
@@ -3672,8 +3672,9 @@ static func band_food_shortfall(band: Dictionary) -> float:
 static func band_is_starving(band: Dictionary) -> bool:
     return band_food_shortfall(band) >= SourceForecast.FOOD_FLOW_MIN
 
-## This turn's POOLED food, in minus out — the `pooled` crossings on `provisions`, off the per-cause
-## list (`TradeLedger.cause_net`). The Local arm's four terms also carry a split's dowry; this does not.
+## This turn's LOCAL-EXCHANGE food, in minus out — the `HudTradeVocab.LOCAL_CAUSES` crossings on
+## `provisions` (`delivered`, plus the retired `pooled` an old save may carry), off the per-cause list
+## (`TradeLedger.cause_net`). The Local arm's four terms also carry a split's dowry; this does not.
 static func band_pooled_food_net(band: Dictionary) -> float:
     return TradeLedger.cause_net(band, HudConst.STORE_ITEM_PROVISIONS, HudTradeVocab.LOCAL_CAUSES)
 
@@ -3708,7 +3709,7 @@ static func band_food_left_behind(band: Dictionary) -> float:
     return float(band.get("food_left_behind", 0.0))
 
 ## Food that CROSSED IN from another band over the snapshot window
-## (`PopulationCohortState.transferReceived`) — a supply-network pooling, a shipment landing, a
+## (`PopulationCohortState.transferReceived`) — a supply delivery, a shipment landing, a
 ## party's pack coming home. 0 for a band nobody sent to.
 ##
 ## **THE WINDOW IS THE SNAPSHOT WINDOW, NOT THE TURN**, because a launch draw happens when a command
@@ -3761,10 +3762,9 @@ static func band_transfer_sent_turn(band: Dictionary) -> float:
 ## consequence of netting is that a turn whose arrivals and departures cancel exactly shows no row for
 ## that kind**: the net falls under the account's floor and is omitted, like every other flow here.
 ##
-## **THE LOCAL PAIR NEVER CANCELS ANYWAY.** `balance_commodity` puts a node in `sends` or in `wants`
-## for a given commodity, never both, so at most one of that pair is non-zero on a turn. Nothing here
-## special-cases it: a shape that holds because of an invariant one module away breaks silently when
-## that invariant moves, and the cost of not exploiting it is a subtraction against zero.
+## **NOTHING HERE ASSUMES THE LOCAL PAIR NEVER CANCELS.** A camp can deliver one good and receive
+## another in the same turn, so both of that pair can be non-zero; the netting is a plain subtraction
+## that holds either way.
 const TRANSFER_LOCAL_RECEIVED_TURN_KEY := "transfer_local_received_turn"
 const TRANSFER_LOCAL_SENT_TURN_KEY := "transfer_local_sent_turn"
 const TRANSFER_ROUTE_RECEIVED_TURN_KEY := "transfer_route_received_turn"
@@ -3971,8 +3971,8 @@ static func fodder_is_concerning(band: Dictionary) -> bool:
 ## states.
 ##
 ## The rule the sim states and this matches exactly: **local crossings are a rate and count; route
-## crossings are events and do not.** Two camps within reach pool every turn for as long as they stay
-## there, so projecting that forward is what a forecast is for; a shipment lands once, and annualising
+## crossings are events and do not.** A standing delivery between two camps recurs every turn for as long
+## as it stands, so projecting that forward is what a forecast is for; a shipment lands once, and annualising
 ## one delivery into a standing per-turn rate is the mistake arc #527 refused. There is deliberately
 ## no sim-side method netting both arms, and none here.
 ##

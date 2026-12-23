@@ -770,7 +770,7 @@ type MovingBand = (
 ///
 /// This runs in `TurnStage::Population` and `routes::advance_roads` drains the log in
 /// `TurnStage::Logistics`, so a **march** is banked in the **next** turn's Logistics while a
-/// **pooling link** is banked in the same turn's. Each entry is banked exactly once — the log has
+/// **link a delivery crossed** is banked in the same turn's. Each entry is banked exactly once — the log has
 /// one drain — so nothing is lost and nothing doubles. **Do not reorder a stage for it**; it is the
 /// same shape as every other lag in this arc.
 ///

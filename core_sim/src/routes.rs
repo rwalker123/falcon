@@ -184,7 +184,7 @@ pub struct Road {
     /// — so a reader asking *what is this tile worth* needs the tile and nothing else. That is what
     /// keeps the ladder out of `balance_supply_networks`: a supply pass that resolved the payoff
     /// would take a `LadderConfigHandle` to re-derive a number the road already knows, and every
-    /// harness that stands the pooling up would have to hand it one.
+    /// harness that stands the link pass up would have to hand it one.
     payoff: RungRoutePayoff,
     /// **THE BAND THIS ROAD IS THE JOB OF** — written by `grade` / `pave`, cleared by `abandon` and
     /// by a decay that takes the road back into the free floor. `None` across the whole free floor:
@@ -422,8 +422,8 @@ impl Road {
     /// **Yes, while it stands at a built rung and its keeping is met.** Ray: *"If a road exists and is
     /// maintained, the assumption is that there is traffic on it and it is seen."*
     ///
-    /// The design pass first answered *no*, objecting that the commonest routed link is a pooling link
-    /// where nobody physically walks. **That inference ran backwards.** Maintenance is not free — a
+    /// The design pass first answered *no*, objecting that the commonest routed link is a supply link
+    /// where nobody physically walks (goods cross it by a carried delivery, but the link stands regardless). **That inference ran backwards.** Maintenance is not free — a
     /// kept road bills its keeper every turn out of the `Roadwork` pool, and what those hands are
     /// doing is being on the road. **Paying the upkeep IS the presence.**
     ///
@@ -547,17 +547,17 @@ impl RoadRegistry {
 
 /// **THIS TURN'S TRAFFIC, recorded where it happens and spent where roads are worn.**
 ///
-/// `balance_supply_networks` knows which pairs pooled, `crate::systems::advance_band_movement`
-/// knows who marched and `crate::fauna::advance_herds` knows which migratory herds walked their
-/// corridor; none of them may also be the thing that lays roads. The pooling pass runs **before**
-/// the accrual, and laying a road mid-pass would let this turn's pooling read a road this turn's
-/// pooling created. So all three write here and [`advance_roads`] spends it — the same
+/// `logistics_pass::advance_logistics` knows which links a delivery crossed,
+/// `crate::systems::advance_band_movement` knows who marched and `crate::fauna::advance_herds`
+/// knows which migratory herds walked their corridor; none of them may also be the thing that lays
+/// roads. The logistics pass runs **before** the accrual, and laying a road mid-pass would let this
+/// turn's link test read a road this turn's deliveries created. So all three write here and [`advance_roads`] spends it — the same
 /// producer/consumer split `upkeep_supplied` uses across the Population→Logistics carry.
 ///
 /// **Cleared by the accrual, every turn**, so a turn with no traffic wears nothing rather than
 /// re-wearing last turn's journeys. A **march** therefore lands in the *next* turn's Logistics, being
-/// recorded a stage later than a pooling link; a **herd** step is recorded earlier in the same
-/// Logistics stage (`advance_herds` runs before `balance_supply_networks`) and lands the same turn.
+/// recorded a stage later than a delivery's link; a **herd** step is recorded earlier in the same
+/// Logistics stage (`advance_herds` runs before the link and logistics passes) and lands the same turn.
 /// Each is banked exactly once, since this log has one drain.
 #[derive(Resource, Default, Debug, Clone)]
 pub struct RouteTrafficLog {
@@ -569,7 +569,7 @@ pub struct RouteTrafficLog {
 /// **ONE JOURNEY, AND WHAT EACH TILE OF IT EARNS.**
 ///
 /// ⛔ **THE WEIGHT RIDES THE ENTRY SO THERE IS STILL EXACTLY ONE DRAIN AND ONE ACCRUAL LOOP.** Three
-/// kinds of traffic bank at three rates — a standing pooling link per turn, a march per worker, a
+/// kinds of traffic bank at three rates — a link a delivery crossed (once per turn), a march per worker, a
 /// migrating herd per herd — and the alternative to a weight here is three logs, three drains and
 /// three chances for one of them to be forgotten.
 #[derive(Debug, Clone, Copy)]
@@ -590,7 +590,7 @@ pub struct RouteJourney {
 /// people's feet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrafficSource {
-    /// A live pooling link between two camps — [`RouteTrafficLog::walked`].
+    /// A supply link a delivery crossed this turn — [`RouteTrafficLog::walked`].
     Link,
     /// A party on the move — [`RouteTrafficLog::marched`].
     March,
@@ -599,14 +599,15 @@ pub enum TrafficSource {
 }
 
 impl RouteTrafficLog {
-    /// **Record one turn of a live pooling LINK between two camps** — `work_per_link_tile_per_turn`
-    /// on each tile between them.
+    /// **Record one turn of a LINK between two camps that a delivery crossed** —
+    /// `work_per_link_tile_per_turn` on each tile between them. `logistics_pass::advance_logistics`
+    /// is the one caller, once per link per turn a delivery crosses it; a link no goods cross banks
+    /// nothing.
     ///
     /// ⛔ **A LINK IS NOT A HEADCOUNT**, which is why this rate is per link per turn where
-    /// [`Self::marched`]'s is per worker: two camps pooling a larder are a **standing fact**, not a
-    /// party of a countable size, and `balance_supply_networks` drops sub-dead-band moves so a
-    /// balanced network ships nothing at all. A mass term here is the error §4.13a ① already
-    /// corrected.
+    /// [`Self::marched`]'s is per worker: two camps delivering to each other are a **standing
+    /// fact**, not a party of a countable size, and the rate does not scale with what the delivery
+    /// carried. A mass term here is the error §4.13a ① already corrected.
     pub fn walked(&mut self, from: UVec2, to: UVec2, ladder: &LadderConfig) {
         self.record(
             from,
@@ -684,7 +685,8 @@ impl RouteTrafficLog {
 }
 
 /// **WHAT A JOURNEY OVER THESE TILES LOSES IN TRANSIT, as a multiple of the base friction** — the
-/// payoff `balance_supply_networks` reads, and the first thing a route rung has ever bought.
+/// payoff the retired per-capita pooling read (L1, #1075). **Nothing reads it now**: no friction is
+/// charged on a delivery, so it is kept only as the published rung figure and for its tests.
 ///
 /// ⛔ **IT AVERAGES ALONG THE TILES, AND THAT IS THE PER-TILE MODEL'S OWN ANSWER.** You genuinely
 /// lose less over the roaded stretch of a haul, so **a partly-built road pays partly**: half a run
@@ -741,8 +743,9 @@ pub fn path_friction_multiplier<'a>(
 /// Monotone-improving for the same reason the average is: raising any tile can only raise the
 /// minimum, so a road can never make a link worse.
 ///
-/// **Read by `supply::balance_supply_networks`**, which pools a pair within
-/// `max(reach_tiles, path_reach_tiles(..))` — so a road is what lets two camps pool at a distance
+/// **(Friction is retired — see [`path_friction_multiplier`].)** The reach is what
+/// `supply::balance_supply_networks` reads: it links a pair within
+/// `max(reach_tiles, path_reach_tiles(..))`, so a road is what lets two camps link at a distance
 /// where they simply cannot without one.
 ///
 /// ⛔ **THE FILTER IS [`Road::keeping_is_met`] AND NOT [`Road::grants_sight`]** — see
@@ -1385,7 +1388,7 @@ pub fn route_rungs_in_climb_order(ladder: &LadderConfig) -> Vec<&RungDef> {
         .collect()
 }
 
-/// ⛔ **THE FURTHEST ANY ROUTE RUNG HOLDS A LINK OPEN — the widest distance the pooling test can
+/// ⛔ **THE FURTHEST ANY ROUTE RUNG HOLDS A LINK OPEN — the widest distance the link test can
 /// accept, AND NOBODY READS THE RUNG RECORDS FOR IT DIRECTLY.**
 ///
 /// `supply::balance_supply_networks` bins its nodes into cells and scans a fixed neighbourhood of
@@ -1669,7 +1672,7 @@ pub fn advance_roads(
 
     // ## Phase 4 — bank this turn's traffic, ON EVERY TILE THE JOURNEY CROSSED.
     //
-    // Drained rather than read: this turn's traffic is spent once, and a turn with no pooling must
+    // Drained rather than read: this turn's traffic is spent once, and a turn with no delivery must
     // wear nothing rather than re-wearing last turn's links.
     //
     // ⛔ **THE RATE IS PER TILE, and under the per-tile model that is literal.** The stored-path
@@ -1677,7 +1680,7 @@ pub fn advance_roads(
     // journey's own weight, so a long haul wears many tiles a little rather than one object a lot —
     // which is what makes *"one band keeps half the tiles and another the other half"* a state the
     // traffic can actually produce. **The weight is the entry's**, resolved where the journey was
-    // recorded: a pooling link's is `work_per_link_tile_per_turn`, a march's is
+    // recorded: a delivery link's is `work_per_link_tile_per_turn`, a march's is
     // `work_per_worker_tile × workers`, a migrating herd's is `work_per_herd_tile`.
     //
     // ⛔ **EVERY PATH IS TRACED BEFORE ANY IS BANKED.** The trace reads the registry (it prefers an
@@ -1803,7 +1806,7 @@ pub fn advance_roads(
 /// # THE MODEL — A CONNECTION IS TWO BANDS WITHIN REACH OF EACH OTHER. DISTANCE ONLY.
 ///
 /// Nothing about goods, nothing about factions, nothing about whether they have ever met. **A road
-/// is what makes that reach bigger** — the same extended reach the pooling test uses,
+/// is what makes that reach bigger** — the same extended reach the supply link test uses,
 /// `max(reach_tiles, path_reach_tiles(..))`.
 ///
 /// ⛔ **THE UNIT OF LEARNING IS THE CONNECTION, NOT THE TILE.** Ray: *"only credit the 'connection',
@@ -1812,7 +1815,7 @@ pub fn advance_roads(
 /// shorter, they would contribute less."* Three things follow, and each is a reason:
 ///
 /// - **It dissolves the *how often* question rather than answering it.** That question only bit while
-///   a caravan was modelled as an occasional *journey* against a neighbour link's every-turn pooling.
+///   a caravan was modelled as an occasional *journey* against a neighbour link's every-turn standing.
 ///   A connection is a **standing** thing, so both are present every turn and there is no frequency
 ///   term left.
 /// - **It kills a scaling bug a per-tile credit would have shipped**: a per-tile lesson scales with
@@ -1826,7 +1829,7 @@ pub fn advance_roads(
 /// # ⛔ IT DOES ITS OWN O(n²) PASS AND MUST NOT BORROW THE SUPPLY LINK LIST
 ///
 /// This is the thing a future reader will "simplify". `balance_supply_networks`' links carry a
-/// **same-people** gate (`pools_freely`) and a **live-tie** gate (`tie_is_live`), and neither has
+/// **same-people** gate (`pools_freely`, name kept from the retired pooling) and a **live-tie** gate (`tie_is_live`), and neither has
 /// anything to do with whether two camps are connected by ground. Band counts are small; a pass of
 /// its own is what keeps *"a connection is distance"* true.
 ///

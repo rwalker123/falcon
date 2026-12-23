@@ -1032,7 +1032,7 @@ pub fn build_headless_app() -> App {
         demographics_config::DemographicsConfigHandle::new(demographics_config);
     let (supply_network_config, supply_network_metadata) =
         supply_network_config::load_supply_network_config_from_env();
-    // **Messengers' pooling reach stays below a trail's** (`docs/plan_far_kin.md` §3): the
+    // **Messengers' link reach stays below a trail's** (`docs/plan_far_kin.md` §3): the
     // cross-config half of the supply config's own check, run where the ladder is in scope.
     if let Err(err) = supply_network_config
         .validate_against_trail(routes::trail_reach_tiles(&ladder_for_reconcile))
@@ -1221,7 +1221,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(lineage::FreeBreedingPeoples::default())
         // **The roads and this turn's traffic** (`docs/plan_standing_upkeep.md` §4.13). The registry
         // is world state; the traffic log is a hand-off from the three things that move —
-        // `balance_supply_networks` (which pairs pooled), `advance_band_movement` (who marched) and
+        // `logistics_pass::advance_logistics` (which links a delivery crossed), `advance_band_movement` (who marched) and
         // `advance_herds` (which migratory herds walked their corridor) — to `routes::advance_roads`,
         // which spends them.
         .insert_resource(routes::RoadRegistry::default())
@@ -1487,16 +1487,17 @@ pub fn build_headless_app() -> App {
                     .before(supply::balance_supply_networks),
                 advance_graze_regrowth.after(advance_herd_grazing),
                 // **And before the raid roll** (Predators Phase 4), which reads the bands' camp
-                // tiles off the rows this writes. Declared on this side so the pooling stays
+                // tiles off the rows this writes. Declared on this side so the link pass stays
                 // unordered against the grazing and predation passes it shares nothing with.
                 supply::balance_supply_networks
                     .after(advance_herds)
                     .before(fauna::roll_predator_raids),
-                // ⛔ **AFTER THE POOLING, ALWAYS.** This spends the links that pass recorded, so it
-                // has to see them — and the ordering is what makes the payoff a *previous*-turn
-                // reading, the same one-turn lag `balance_supply_networks` already accepts against
-                // the connection ledger. Reversing it would let this turn's pooling read a road
-                // this turn's pooling created.
+                // ⛔ **AFTER THE LINK AND LOGISTICS PASSES, ALWAYS.** This spends the links a delivery
+                // crossed, which `logistics_pass::advance_logistics` recorded, so it has to see them —
+                // and the ordering is what makes the payoff a *previous*-turn reading, the same
+                // one-turn lag `balance_supply_networks` already accepts against the connection
+                // ledger. Reversing it would let this turn's link test read a road this turn's
+                // deliveries created.
                 //
                 // **And after the herd pass**: a kept road's slip or loss is announced on the
                 // `CommandEventLog` the plant and herd passes write, so the order the feed appends

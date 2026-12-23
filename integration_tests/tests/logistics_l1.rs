@@ -4,7 +4,7 @@
 //! must not cost the opening game, and the published stores rows:
 //!
 //! - **A leaderless band that is out of food is filled** by `supply_fill` from a fed neighbour, and
-//!   ends the turn no hungrier than the pooling it replaces left it.
+//!   ends the turn no hungrier than the retired pooling left it.
 //! - **Two chief-led bands: the hungry one is fed automatically** by the other chief, who keeps his
 //!   own floor, with no command typed.
 //! - **The stores rows are published**: a food row with the band's stock, use and forecast.

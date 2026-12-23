@@ -366,9 +366,9 @@ Three clauses, each off a published field:
   would read as a rung that never lit anything. Gated on the shortfall rather than on "unlit",
   because the PATH lights nothing even with its (interpolated) bill paid in full.
 - **the link span, and it is a LIVE effect as of slice 13b.** `balance_supply_networks` forms a
-  pooling link at `distance <= max(reach_tiles, the weakest tile of the run)`, so *links camps up to N
-  tiles apart* states something the player can act on: two camps too far apart to share a larder can
-  be joined by a road. The line was authored a slice before the sim consumed the field, and its
+  supply link at `distance <= max(reach_tiles, the weakest tile of the run)`, so *links camps up to N
+  tiles apart* states something the player can act on: two camps too far apart to deliver to each
+  other can be joined by a road. The line was authored a slice before the sim consumed the field, and its
   wording was chosen to survive that — it says what the rung **does**, never when it starts doing it,
   so the tense did not have to move when the sim caught up. **Keep it tense-neutral**: a rung's payoff
   is published from the config, so a new rung's line has to read correctly with no client edit.
@@ -376,7 +376,7 @@ Three clauses, each off a published field:
 **A rung buying nothing on every axis RENDERS NO ROW**, which is both free rungs. It used to say so in
 words — `nothing — a path the animals made`, in dim ink — and that sentence was **factually wrong, not
 merely wordy**: it asserted an ORIGIN as the rung's meaning. A path is a rung a tile HOLDS, worn
-in by any of three kinds of traffic — bands pooling food over the same ground, people on the move
+in by any of three kinds of traffic — deliveries between linked camps over the same ground, people on the move
 (bands, scouts, hunt parties, shipments), or a migratory herd's Migrate legs (issue #215) — and a
 sentence naming one cause is false of the others. The row's absence states the
 same fact — both of the floor's terms are at their own neutral — and cannot state a false one beside

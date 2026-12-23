@@ -339,7 +339,7 @@ pub struct LaborConfigs<'w> {
     pub extraction: Res<'w, crate::extraction_config::ExtractionConfigHandle>,
     /// **The logistics reach** — read for how far a road widens it, which is how much of a work
     /// party's walk a road takes away (`crate::work_party::resolve_walk`). Read here rather than
-    /// re-stated so what a road does for a caravan and what it does for pooling are one reading.
+    /// re-stated so what a road does for a caravan and what it does for a supply link are one reading.
     pub supply_network: Res<'w, crate::supply_network_config::SupplyNetworkConfigHandle>,
     /// **The tribes** (#862): a member band's staffing deals its tribe's levy from a budget
     /// (`staffing::LevyPlan`). `Option`: a hand-built test world installs none.
@@ -3877,7 +3877,7 @@ pub fn bill_and_stock_roads(
 /// was shed leaves the loop early, and it still owes what its roads cost.
 ///
 /// **`band` is the keeper's durable id.** A cohort with no `BandId` is not a band the route layer
-/// knows — exactly as `balance_supply_networks` refuses one as a pooling endpoint — so the caller
+/// knows — exactly as `balance_supply_networks` refuses one as a link endpoint — so the caller
 /// skips it: a keeper *is* a `BandId`, and an anonymous cohort has nothing to claim with.
 ///
 /// **The cohort is read-only.** A paved road's standing stone is drawn by [`bill_and_stock_roads`]
@@ -14708,7 +14708,7 @@ pub(crate) fn weighted_leavers(
 /// bands themselves, bundled so the system stays well inside Bevy's argument budget.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct MigrationGates<'w> {
-    /// The route ladder and the pooling reach — the two terms of the road bonus a migration's reach
+    /// The route ladder and the free link reach — the two terms of the road bonus a migration's reach
     /// is extended by (`supply::free_pooling_reach_tiles − reach_tiles`, the work party's seam). The
     /// roads themselves are read through [`BandFlipFollowers::roads`], which already holds them.
     pub ladder: Res<'w, LadderConfigHandle>,

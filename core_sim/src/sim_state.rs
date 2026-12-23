@@ -155,7 +155,7 @@ pub struct BandRecord {
     /// two-thirds of the way there at tick T, and dropping the remainder would re-time every
     /// demographic event after a restore.
     pub flow_accumulator: DemographicFlowAccumulator,
-    /// **Which supply network this band stood in, its own pooling links and the network's span**, as
+    /// **Which supply network this band stood in, its own supply links and the network's span**, as
     /// the last turn's `balance_supply_networks` left them. Recomputed every turn, so nothing a turn
     /// *steers* by — but the capture publishes it, and a restored world is captured before any turn
     /// runs (a load's first frame, a rollback's recapture). Dropped, that frame would draw every band
@@ -213,7 +213,7 @@ pub struct SimState {
     /// branch. **State, not derived** — for a stronger reason than the ties above it: a road is *in
     /// the ground* and outlives the bands that wore it in, so there is nothing to rebuild one
     /// **from**. A checkpoint that dropped it would restore a world whose roads had never been
-    /// walked, with every band's pooling silently back at the unrouted friction. Its
+    /// walked, with every band's links silently back at the unrouted reach. Its
     /// `RouteTrafficLog` twin is genuinely derived — written and drained inside one stage — and is
     /// deliberately not here, which is `ContactsThisTurn`'s arrangement exactly.
     pub roads: RoadRegistry,

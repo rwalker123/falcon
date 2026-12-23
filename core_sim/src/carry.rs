@@ -516,8 +516,8 @@ pub fn scale_units_by_ratio(count: u32, numerator: Scalar, denominator: Scalar) 
 ///
 /// Within this reach a band ferries its goods across in trips, so it keeps them all; past it, it
 /// walks off with what it can carry. The base is `supply_network_config.json` `reach_tiles` — the
-/// radius within which same-faction bands already pool their stores for free, which is the same
-/// statement: goods move freely that far. **No lever of its own.**
+/// radius within which same-faction bands already link (a delivery may cross a link), which is the same
+/// statement: goods move between camps that far. **No lever of its own.**
 ///
 /// It is a seam on `routes::road_keeping_range`'s discipline: the config holds a base and every
 /// caller (the move, the published forecast) asks here, so a reach that later grows — with roads,

@@ -7,7 +7,7 @@
 //! | On the books | Counted by |
 //! |---|---|
 //! | A fixed store on or above `management.books_from_rung` (a granary, not a pit) | [`crate::fixed_store::granaries_on_the_books`] |
-//! | A pooling link that shipped goods this turn | `supply::balance_supply_networks` |
+//! | A supply link a delivery crossed this turn | `logistics_pass::advance_logistics` |
 //!
 //! `kept` is their sum and `room` is `management.books_room`, or `books_room_with_writing` once the
 //! people knows `writing` (a VALUE the stat takes, never a bonus). Over room, the fraction
@@ -65,7 +65,7 @@ pub struct BooksReading {
     pub room: u32,
     /// Granaries on the books.
     pub granaries: u32,
-    /// Pooling links that shipped goods this turn.
+    /// Supply links a delivery crossed this turn.
     pub routes: u32,
     /// The share of food moving through the books that goes missing this turn.
     pub miscount_fraction: f32,

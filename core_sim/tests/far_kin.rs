@@ -2,7 +2,7 @@
 //! a split's founding walk lays a full trail, and messengers is learned by keeping far kin in
 //! touch and unlocks a longer relay and a slower drain.
 //!
-//! The tribe's live-tie locality is `tests/tribe.rs`; messengers' pooling reach is
+//! The tribe's live-tie locality is `tests/tribe.rs`; messengers' link reach is
 //! `tests/route_traffic.rs`. Every assertion that a thing did NOT happen is paired with a control
 //! that does, so it can fail.
 

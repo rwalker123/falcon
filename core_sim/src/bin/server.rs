@@ -26923,7 +26923,7 @@ mod tests {
     }
 
     /// **CONTROL: TIE STRENGTH STAYS PER BAND.** A sibling's live tie to the host leaves the sender's
-    /// own tie parked and its own live sightings empty - what the knowledge rider, supply pooling
+    /// own tie parked and its own live sightings empty - what the knowledge rider, the supply links
     /// and the other readers of the ledger consult is the band's OWN edge.
     #[test]
     fn a_siblings_live_tie_is_not_the_senders_own() {

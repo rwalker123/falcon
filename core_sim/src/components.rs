@@ -802,7 +802,7 @@ impl FoodMix {
     }
 
     /// **`total` in this mix's proportions** — the same split [`Self::proportional`] makes, scaled
-    /// to an arbitrary total (which may exceed what this mix holds): what a pooled receipt is made of
+    /// to an arbitrary total (which may exceed what this mix holds): what a delivery's receipt is made of
     /// when its senders shipped this mix. Every lot keeps its age.
     pub fn split(&self, total: Scalar) -> FoodMix {
         let held = self.total();
@@ -842,7 +842,7 @@ impl FoodMix {
 
 /// **THE LEAST A MATERIAL BATCH MAY BE LEFT HOLDING AFTER A DEBIT** (units). A store is fixed-point
 /// micro-units, so a debit rounded through `f32` can leave one micro-unit (`0.000001`) behind, and the
-/// supply network's pooling then parks that residue on a band; the build settlement read it as
+/// supply network's delivery then parks that residue on a band; the build settlement read it as
 /// "the store can pay a sliver", coverage became `1e-6 / wanted` and a head build published a date
 /// millions of turns out instead of "no hurdles". A debit that leaves a batch under this is taken
 /// whole, and `systems::labor::settle_scarce_material_store` treats a holding or a payment under it
@@ -971,7 +971,7 @@ impl LocalStore {
     }
 
     /// **Take up to `amount` of food IN PROPORTION TO WHAT THE LARDER HOLDS** — the move every food
-    /// transfer makes (a fission dowry, pooling, a party's launch larder, trade cargo, a raid's
+    /// transfer makes (a fission dowry, a delivery, a party's launch larder, trade cargo, a raid's
     /// forfeit), so the composition that leaves is the composition that was there and what stays
     /// keeps its own. Returns the mix taken; its total is `min(amount, held)` exactly.
     pub fn take_food_mix(&mut self, amount: Scalar) -> FoodMix {
@@ -1215,7 +1215,7 @@ impl LocalStore {
     /// **Move every material batch out of this store and into `into`**, keeping each batch's exact
     /// readings — an expedition's homecoming, the material twin of the leftover pack.
     ///
-    /// **Batch by batch rather than pooled**, for the same reason the supply network balances per
+    /// **Batch by batch rather than pooled**, for the same reason a delivery moves materials per
     /// rating: one averaged arrival would drag a mammoth hide down to a hare pelt on the walk home.
     /// The destination's ordinary merge rule then runs per batch, which is where merging belongs.
     ///
@@ -1521,7 +1521,7 @@ fn entity_placeholder() -> Entity {
 /// store moved and my own workers did not move it*.
 ///
 /// **`Local`** — a crossing between bands that are **standing together**, with nothing travelling:
-/// `supply::balance_supply_networks` pooling per-capita across a supply network, and the dowry
+/// a `logistics_pass` delivery between linked camps (the retired per-capita pooling wrote this arm too), and the dowry
 /// `systems::fission` hands a splinter that is camped where its parent is.
 ///
 /// **`Route`** — a crossing an **expedition party carried**: a shipment's draw at launch and its
@@ -1537,7 +1537,7 @@ fn entity_placeholder() -> Entity {
 /// grows with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TransferLink {
-    /// Bands standing together — supply-network pooling, a fission dowry.
+    /// Bands standing together — a logistics delivery, a fission dowry.
     Local,
     /// An expedition party carried it — a shipment, a drop-off, a fold-back.
     Route,
@@ -1648,7 +1648,7 @@ pub enum TransferCause {
 }
 
 impl TransferCause {
-    /// **The one link this cause crosses on** — derived, so a writer cannot book a pooling move on
+    /// **The one link this cause crosses on** — derived, so a writer cannot book a local move on
     /// the route arm.
     pub fn link(self) -> TransferLink {
         match self {
@@ -1733,17 +1733,14 @@ pub struct TransferCrossing {
     /// `ShipmentOut` and `ShipmentReturned`, the sender on `ShipmentIn`) and on a dowry (the other
     /// half of the split).
     ///
-    /// (Always `None` on the retired [`TransferCause::Pooled`]; a [`TransferCause::Delivered`] names
-    /// both ends.) The old pooling note follows. A pooling pass
-    /// moves a commodity toward one per-capita balance across the whole component, so what a band
-    /// receives is a share of a pot every surplus member paid into; naming "who gave it" would invent
-    /// a pairing the balancer never made. `PartyHome` / `PartyProvisions` have none either: the other
-    /// end is the band's own party, named by [`Self::party`].
+    /// (Always `None` on the retired [`TransferCause::Pooled`], which paid every receiver out of one
+    /// pot; a [`TransferCause::Delivered`] names both ends.) `PartyHome` / `PartyProvisions` have none
+    /// either: the other end is the band's own party, named by [`Self::party`].
     pub counterparty: Option<TransferCounterparty>,
     /// **The shipping party's [`BandId`]** — the key a client groups one shipment's goods into one
     /// row by, and the `bandId` that party's own cohort row carries while it is on the map. Two
     /// parties from one band landing in one turn are two ids and therefore two shipments. `None` for
-    /// a crossing no party carried (pooling, a dowry).
+    /// a crossing no party carried (a delivery, a dowry).
     pub party: Option<BandId>,
     /// A positive magnitude; [`Self::direction`] carries the sign.
     pub amount: f32,
@@ -1849,7 +1846,7 @@ impl TransferCrossing {
 /// parts is a third number to drift: every writer goes through [`Self::credit`] / [`Self::debit`],
 /// which is the only way an amount enters this struct at all.
 ///
-/// **Added, never assigned.** A band can pool with two neighbours, ship, and split inside one
+/// **Added, never assigned.** A band can receive from two neighbours, ship, and split inside one
 /// window, and on `LaborAllocation` the window is the SNAPSHOT window rather than the turn — see
 /// [`LaborAllocation::last_food_transfers`].
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
@@ -1900,7 +1897,7 @@ impl TransferLedger {
     /// mistake arc #527 refused on the food side, and it would be the same mistake here.
     ///
     /// **For a forecast, not for a readout.** The rows state four magnitudes; this exists because a
-    /// runway is a trajectory and a store that pools with a neighbour every turn moves by exactly
+    /// runway is a trajectory and a store a neighbour delivers into every turn moves by exactly
     /// this much on top of what the band grew and its animals ate.
     pub fn local_net(&self) -> f32 {
         self.local_received - self.local_sent
@@ -1994,7 +1991,7 @@ pub struct PopulationCohort {
     /// - into_store + from_store`. Reset each turn by `fixed_store::draw_from_stores`; on the wire as
     /// `PopulationCohortState.foodIntoStore`.
     pub last_food_into_store: f32,
-    /// **The food the BOOKS lost this turn** (#712): the share of a pooling shipment this band
+    /// **The food the BOOKS lost this turn** (#712): the share of a food delivery this band
     /// sent that went missing (charged to the sender) plus the share of a deposit into a granary
     /// on the books that never arrived. Food only, and a term of its own in the larder identity:
     /// `larder_delta == ... - into_store + from_store - miscounted`. Reset each turn by
@@ -6809,7 +6806,7 @@ pub struct LaborAllocation {
     /// camp is where the hay went, and the fodder runway, which counts a store down and must know
     /// that the store is being topped up (`snapshot::population`).
     ///
-    /// Both arms are live: the `local` one is the supply network pooling two camps' hay every turn,
+    /// Both arms are live: the `local` one is a logistics delivery of hay between two camps,
     /// the `route` one is a shipment carrying bales — see
     /// [`PopulationCohort::last_turn_fodder_transfers`].
     pub last_fodder_transfers: TransferLedger,
@@ -9684,7 +9681,7 @@ mod food_mix_tests {
     }
 
     /// **A proportional take is exact to the micro-unit and never over-draws a class** — the move
-    /// every transfer makes, so a remainder lost here would be food lost on every pooling pass.
+    /// every transfer makes, so a remainder lost here would be food lost on every transfer.
     #[test]
     fn a_proportional_take_is_exact_and_keeps_the_composition() {
         let mut store = LocalStore::new();
@@ -9716,7 +9713,7 @@ mod food_mix_tests {
         assert!(store.food().is_empty());
     }
 
-    /// **A split to an arbitrary total keeps the proportions and sums exactly** — what a pooled
+    /// **A split to an arbitrary total keeps the proportions and sums exactly** — what a delivery's
     /// receipt is made of.
     #[test]
     fn a_split_scales_a_composition_to_any_total_exactly() {

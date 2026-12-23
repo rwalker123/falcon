@@ -2088,7 +2088,7 @@ pub enum ConfigOverrideKind {
     /// The turn pipeline (`turn_pipeline_config.json`) - staged for the population block's
     /// `attrition_morale_tolerance` and `fresh_water_morale_bonus`.
     TurnPipeline,
-    /// The supply network (`supply_network_config.json`) - staged for the free pooling reach of a
+    /// The supply network (`supply_network_config.json`) - staged for the free link reach of a
     /// people that knows messengers.
     SupplyNetwork,
     /// The connection primitive (`connections_config.json`) - staged for the messengers relay depth

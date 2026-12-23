@@ -16,12 +16,12 @@
 //! and that state belongs to the route ladder, not here: there is deliberately no `LogisticsLink`
 //! component or resource.
 //!
-//! # The LINK is faction-blind; what the balancer POOLS OVER is policy
+//! # The LINK is faction-blind; what a delivery may cross is policy
 //!
 //! Two questions, deliberately separated. *Does a logistics link exist between these two bands?* is
-//! the arc's edge and asks nothing about faction — see [`tie_is_live`]. *Do they equalize their
-//! larders for free across it?* is this rider's own policy, and the answer is **only within one
-//! people** — see [`pools_freely`]. The connection primitive's discipline ("no faction field on the
+//! the arc's edge and asks nothing about faction — see [`tie_is_live`]. *May goods be delivered
+//! across it?* is this rider's own policy, and the answer is **only within one
+//! people** — see [`pools_freely`] (the name kept from the retired pooling). The connection primitive's discipline ("no faction field on the
 //! edge, no faction branch inside `connections.rs`") governs the edge, not what every rider decides
 //! to do with one.
 //! `docs/plan_settlement_population.md`.
@@ -41,15 +41,15 @@ use crate::{
     supply_network_config::SupplyNetworkConfigHandle,
 };
 
-/// Per-turn supply-network membership: `entity → network id`, plus each band's own pooling links
+/// Per-turn supply-network membership: `entity → network id`, plus each band's own supply links
 /// and its component's span. Recomputed every turn by `balance_supply_networks`. `id >= 1` is a
 /// stable-per-snapshot id shared by every band in the same multi-band connected component; a band
 /// absent from the map (singleton/isolated) reads `0`, no links and a span of `0`.
 ///
 /// **Checkpoint state, carried per band** (`sim_state::BandRecord::supply`, one
 /// [`BandSupplyMembership`] each, keyed by `BandId` rather than `Entity`). Nothing *steers* off it —
-/// the balancer rebuilds it from scratch next turn — but the capture **publishes** it
-/// (`supplyNetworkId`, `poolingLinks`, `supplyNetworkSpanTiles`), and a restored world is captured
+/// the link pass rebuilds it from scratch next turn — but the capture **publishes** it
+/// (`supplyNetworkId`, `poolingLinks` — the wire name kept from the retired pooling — `supplyNetworkSpanTiles`), and a restored world is captured
 /// before any turn runs: a save load publishes its first frame straight off the restore, and a
 /// rollback re-captures too. Left out, that frame drew every band as network 0 with no links and the
 /// exchange network vanished from the map until the next turn. A restored frame must publish the
@@ -69,7 +69,7 @@ impl SupplyNetworkMembership {
     }
 
     /// **Every multi-band network's members**, by network id then entity order - what a reader
-    /// that needs a network as a whole (the steady pooling term) walks.
+    /// that needs a network as a whole walks (nothing calls it since the pooling's steady term went).
     pub fn network_members(&self) -> BTreeMap<u32, Vec<Entity>> {
         let mut members: BTreeMap<u32, Vec<Entity>> = BTreeMap::new();
         for (&entity, &network) in &self.networks {
@@ -81,8 +81,8 @@ impl SupplyNetworkMembership {
         members
     }
 
-    /// **This band's own pooling links this turn**, in the other band's id order — every link the
-    /// balancer formed with it, not every member of its component (a network is a chain as often as
+    /// **This band's own supply links this turn** (the method name is kept from the retired pooling), in the other band's id order — every link the
+    /// link pass formed with it, not every member of its component (a network is a chain as often as
     /// a star). Empty for a band in no network.
     pub fn pooling_links_of(&self, entity: Entity) -> &[PoolingLink] {
         self.links
@@ -109,7 +109,7 @@ impl SupplyNetworkMembership {
     }
 
     /// **Put one band's checkpointed membership back**, under the entity the restore just spawned
-    /// for it. An empty reading inserts nothing, which is exactly how the balancer leaves a band in
+    /// for it. An empty reading inserts nothing, which is exactly how the link pass leaves a band in
     /// no network — so a restored resource holds the same entries the captured one did.
     pub fn restore_band(&mut self, entity: Entity, membership: &BandSupplyMembership) {
         if membership.network_id != 0 {
@@ -143,7 +143,7 @@ pub struct BandSupplyMembership {
     pub span_tiles: u32,
 }
 
-/// **ONE POOLING LINK, seen from one of its two ends** — a row of
+/// **ONE SUPPLY LINK, seen from one of its two ends** (the name kept from the retired pooling) — a row of
 /// [`SupplyNetworkMembership::pooling_links_of`], on the wire as `PopulationCohortState.poolingLinks`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PoolingLink {
@@ -157,9 +157,9 @@ pub struct PoolingLink {
     pub rung: Option<crate::intensification::RungId>,
 }
 
-/// **What one pooling link is worth, read once off the tiles between its camps** — the distance, the
-/// rung holding it, and the friction its roads buy. One trace per link, shared by the friction
-/// reading and the published link list, so the two cannot be read off different paths.
+/// **What one supply link is worth, read once off the tiles between its camps** — the distance and
+/// the rung holding it. One trace per link, shared by the span and the published link list, so the
+/// two cannot be read off different paths.
 struct LinkReading {
     ends: (usize, usize),
     distance_tiles: u32,
@@ -203,34 +203,35 @@ impl Node {
 /// until the route branch, which is *stricter than it reads* at the diagonals: two camps 3 hex
 /// steps apart at
 /// `(53,15)`/`(56,14)` measure `3² + 1² = 10` against a threshold of `9` and were excluded by one
-/// unit, so `reach_tiles: 3` did not mean three hexes. Hex distance widens pooling at the diagonals
+/// unit, so `reach_tiles: 3` did not mean three hexes. Hex distance widens the link at the diagonals
 /// and is a **gameplay change**, deliberately taken so the shipped lever means what it says.
 ///
 /// **Either direction, not both.** A connection is directed — *who found whom* — and whether a
 /// rider requires mutuality is the rider's business (`connections.rs`). This rider does not:
-/// pooling is one undirected mechanism, and requiring both edges would make the commonest traffic
+/// a link is one undirected thing, and requiring both edges would make the commonest delivery
 /// in the game depend on two independent sight sweeps agreeing on the same turn.
 ///
-/// **A parked tie does not pool.** `strength == NO_TIE` is the keystone's *"at zero nothing
+/// **A parked tie forms no link.** `strength == NO_TIE` is the keystone's *"at zero nothing
 /// flows"*: the edge still exists — we know such a people exist — and it carries nothing.
 fn tie_is_live(ledger: &ConnectionLedger, a: BandId, b: BandId) -> bool {
     ledger.tie_is_live(a, b)
 }
 
-/// **The pooling policy — free per-capita equalization is a same-faction affordance.**
+/// **The link policy — a delivery over a link is a same-faction affordance.** (The name is kept
+/// from the retired free per-capita pooling, which was the same affordance.)
 ///
 /// The link is faction-blind ([`tie_is_live`]): any two connected neighbours have one. What rides
-/// over it is this rider's decision, and free equalization only makes sense within one people — a
+/// over it is this rider's decision, and a free delivery only makes sense within one people — a
 /// parent band feeding the splinter it just calved has one interest at both ends. Between two
 /// peoples the same move is not trade at all; it is your larder draining into a stranger's because
 /// they camped nearby. Consent and price are a *priced exchange*'s to model (#546) and a shipment's
-/// to carry (#517), so the balancer must not pre-empt that design with an accidental default that
+/// to carry (#517), so the link pass must not pre-empt that design with an accidental default that
 /// would activate silently the day a second faction lands.
 ///
-/// **It gates the UNION, not the balancing of an already-built component**, and that is the
+/// **It gates the UNION, not a delivery over an already-built component**, and that is the
 /// non-obvious part. Partitioning each component by faction afterwards would let bands A and C of
 /// one people — each within reach of a foreign band B, and neither within reach of the other — land
-/// in one component and pool *through* B, relaying goods across a stranger's camp. Gating the union
+/// in one component and link *through* B, relaying goods across a stranger's camp. Gating the union
 /// reproduces exactly the pairing the proximity-only network had, with no relay.
 fn pools_freely(a: FactionId, b: FactionId) -> bool {
     a == b
@@ -244,13 +245,13 @@ pub struct LinkEnd {
     pub pos: UVec2,
 }
 
-/// ⛔ **THE ONE FOOD-SHARING LINK TEST** - are these two bands linked? Both ends one people
+/// ⛔ **THE ONE SUPPLY LINK TEST** - are these two bands linked? Both ends one people
 /// ([`pools_freely`]), the distance inside the pair's free reach or the reach the road between
 /// them holds open ([`link_holds`]), and a live tie ([`tie_is_live`]).
 ///
 /// **Two readers, one test**: [`balance_supply_networks`] unions the pairs it passes into supply
-/// networks (the larder pooling), and a city's ward set (`crate::city`) is the connected set of its
-/// bands this passes pairwise - so what a ward may share and what pools can never drift apart.
+/// networks, and a city's ward set (`crate::city`) is the connected set of its
+/// bands this passes pairwise - so what a ward may share and what links can never drift apart.
 /// `free_reach` is the pair's free reach before roads (`SupplyNetworkConfig::local_range`).
 #[allow(clippy::too_many_arguments)] // The geometry a hex distance needs, plus the two reaches.
 pub fn bands_link(
@@ -280,18 +281,18 @@ pub fn bands_link(
         && tie_is_live(ledger, a.band, b.band)
 }
 
-/// ⛔ **CAN THESE TWO CAMPS POOL AT THIS DISTANCE — THE FREE REACH, **OR** WHAT THE ROAD BETWEEN
+/// ⛔ **CAN THESE TWO CAMPS LINK AT THIS DISTANCE — THE FREE REACH, **OR** WHAT THE ROAD BETWEEN
 /// THEM HOLDS OPEN?**
 ///
 /// ```text
 /// hex_distance(a, b) <= max(reach_tiles, path_reach_tiles(roads, trace_path(a, b, ..)))
 /// ```
 ///
-/// **Purely additive**: a pair inside `reach_tiles` pools exactly as it does today, and the other two
+/// **Purely additive**: a pair inside `reach_tiles` links exactly as it does today, and the other two
 /// gates ([`pools_freely`], [`tie_is_live`]) are untouched. This is the first consumer
 /// `RungRoutePayoff::holds_link_to_tiles` has ever had — the reach the client was rendering in the
 /// future tense — and it is what makes the top rungs a **capability** rather than a discount: without
-/// a road two bands six tiles apart cannot pool at all.
+/// a road two bands six tiles apart cannot link at all.
 ///
 /// **Reach takes the run's weakest tile** ([`crate::routes::path_reach_tiles`]), so one bare tile in
 /// an otherwise paved run holds nothing open — a link goods must get *through* is not
@@ -331,8 +332,8 @@ fn link_holds(
 /// much of a work party's walk the road takes away (`crate::work_party::resolve_walk`), which is
 /// what makes a worn trail promote a far posting into a near one.
 ///
-/// **One producer, two readers.** The pooling test is literally `distance <= this`, so what a road
-/// does for a caravan and what it does for two camps pooling can never drift apart — and the
+/// **One producer, two readers.** The link test is literally `distance <= this`, so what a road
+/// does for a caravan and what it does for two camps linking can never drift apart — and the
 /// weakest-tile rule ([`crate::routes::path_reach_tiles`]) applies identically to both.
 ///
 /// **Cost**: the trace only runs once the free test has failed **and** the pair is within
@@ -363,7 +364,7 @@ pub fn free_pooling_reach_tiles(
 /// (`wellbeing_config.json` → `migration.base_reach`), where the road bonus is the one every other
 /// distance-shortener reads: [`free_pooling_reach_tiles`] `− reach_tiles`, the work party's walk
 /// seam. So a road between two points does for people on foot what it does for a caravan and for
-/// pooling.
+/// a supply link.
 ///
 /// **Two readers, one notion of distance**: `advance_population_migration` asks it whether a
 /// destination band is near enough to move camp to, and `simulate_population`'s culture morale term
@@ -538,7 +539,7 @@ fn open_books(
     books.begin_turn(readings, on_books);
 }
 
-/// The bands [`balance_supply_networks`] pools between — named because the tuple grew a fourth
+/// The bands [`balance_supply_networks`] links between — named because the tuple grew a fourth
 /// member ([`BandId`], the endpoint identity the link rule reads) and an inline four-tuple query is
 /// what `clippy::type_complexity` exists to stop, exactly as `VisionCohorts` is named next door.
 type SupplyBands<'w, 's> = Query<
@@ -565,7 +566,7 @@ pub fn balance_supply_networks(
     tiles: Query<&Tile>,
     // **The edge, read one stage early.** `advance_connections` runs later the same turn, in
     // `TurnStage::Visibility`, so this pass sees the ledger as of the *previous* turn's contacts —
-    // and on the world's very first turn the ledger is empty, so nothing pools on turn 1. Both are
+    // and on the world's very first turn the ledger is empty, so nothing links on turn 1. Both are
     // accepted and neither is worth reordering a stage for: bands open with
     // `startup.food_reserve_days` of their own food, and two bands standing within `reach_tiles`
     // see each other every turn, which pins their tie at `FULL_TIE` from turn 2 onward. The
@@ -581,16 +582,14 @@ pub fn balance_supply_networks(
     // (`routes::max_route_reach_tiles`, which the binning below sizes its cells by) and the rate a
     // recorded link banks. Both are read through their seams rather than off a rung record.
     ladder: Res<crate::intensification::LadderConfigHandle>,
-    // **Whose feet are on the road**: a link is read as the pooling people reads it, so a foreign
+    // **Whose feet are on the road**: a link is read as the linking people reads it, so a foreign
     // keeper's built road holds a share of its reach open unless a road-rights treaty joins the two.
     rights: crate::routes::RoadRights,
     // `With<ResidentBand>`: an expedition manages its own larder — its drop-off is the explicit
     // fold-back on arrival, not a passive supply-network leak — so it is excluded here.
-    // **The food ledger's transfer terms ride here**, because this system is one of their writers:
-    // a balancing move crosses two larders through neither income nor consumption
-    // ([`LaborAllocation::last_food_transfers`]), and hay does the same into the fodder account
-    // beside it. `Option`, matching how the sibling ledger terms are read at capture — a band without
-    // an allocation reports zero for every one of them.
+    // **The allocation rides here from before L1 (#1075)**, when this system wrote the transfer
+    // ledger for the per-capita balancing it did. It writes nothing there now (the logistics pass
+    // books deliveries); the pass only resets each cohort's `last_food_miscounted`.
     mut cohorts: SupplyBands,
     mut membership: ResMut<SupplyNetworkMembership>,
     // **Which peoples know messengers** (`docs/plan_far_kin.md` §3): a pair of such a people links
@@ -670,11 +669,11 @@ pub fn balance_supply_networks(
     // Deterministic node order for the union-find and all downstream iteration.
     nodes.sort_by_key(|node| node.entity.to_bits());
 
-    // Union nodes that are linked ([`tie_is_live`]) *and* pool with each other ([`pools_freely`])
+    // Union nodes that are linked ([`tie_is_live`]) *and* of one people ([`pools_freely`])
     // into supply networks. Rather than an O(n²) all-pairs scan, bin nodes into a spatial hash of
     // `cell_size`-tile cells (cell_size = reach, so any two nodes within reach fall in the same or
     // an adjacent cell), then compare each node only against candidates in its neighbouring cells.
-    // **The bin key is position alone**: the bins are geometry, and both the tie and the pooling
+    // **The bin key is position alone**: the bins are geometry, and both the tie and the link
     // policy are pair predicates, so a foreign neighbour only ever widens the candidate net — which
     // is negligible at band counts.
     //
@@ -776,10 +775,10 @@ pub fn balance_supply_networks(
                         height,
                         wrap,
                     ) {
-                        // **THE LINKS THEMSELVES, kept for the friction reading below.** A road's
-                        // payoff is derived from *the tiles a journey crosses*, so a component's
-                        // friction is read off its own pooling links rather than off whatever roads
-                        // its members happen to be camped on.
+                        // **THE LINKS THEMSELVES, kept for the per-link reading below.** A road's
+                        // payoff is derived from *the tiles a journey crosses*, so a link's rung
+                        // is read off its own run rather than off whatever roads its members
+                        // happen to be camped on.
                         links.push((i, j));
                         let (a, b) = (find(&mut parent, i), find(&mut parent, j));
                         if a != b {
@@ -796,9 +795,8 @@ pub fn balance_supply_networks(
         components.entry(root).or_default().push(i);
     }
 
-    // **Each link read ONCE off the tiles between its camps** — the friction its roads buy (read per
-    // component below) and the rung and distance each end publishes. One trace per link, which is
-    // what the friction reading alone cost before the links were published.
+    // **Each link read ONCE off the tiles between its camps** — the rung and distance each end
+    // publishes. One trace per link.
     let links: Vec<LinkReading> = links
         .into_iter()
         .map(|(i, j)| {

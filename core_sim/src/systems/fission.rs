@@ -629,9 +629,9 @@ pub fn split_band_from_parent_with(
     //
     // **The cause is [`TransferCause::DowryOut`] / [`TransferCause::DowryIn`], on the
     // `TransferLink::Local` arm**: a splinter is camped where its parent is and nothing carried the
-    // dowry anywhere — the same *standing together* crossing supply-network pooling is, and not the
+    // dowry anywhere — the same *standing together* crossing a logistics delivery is, and not the
     // route arm a party's pack takes. **Each end names the other** — the split is between two known
-    // bands, unlike the anonymous pool. Booked here, after the splinter's id exists, so the parent's
+    // bands, as a delivery's two ends are. Booked here, after the splinter's id exists, so the parent's
     // row can name it.
     let parent_band = world.get::<BandId>(parent).copied();
     let child_faction = child.faction;

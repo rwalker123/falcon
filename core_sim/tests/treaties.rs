@@ -1371,7 +1371,7 @@ fn a_same_people_shipment_never_reads_treaties() {
         run_until(&mut scene.app, |app| app.world.get_entity(party).is_none()),
         "a gift to its own people lands on arrival and the party walks home"
     );
-    // (Two bands of one people pool their stores, so the hide's balance says nothing; the exchange
+    // (Two bands of one people may deliver to each other, so the hide's balance says nothing; the exchange
     // lines and the pending book do.)
     for faction in [SENDER_PEOPLE, RECEIVER_PEOPLE] {
         assert_eq!(exchange_events(&scene.app, faction, "settled"), 0);

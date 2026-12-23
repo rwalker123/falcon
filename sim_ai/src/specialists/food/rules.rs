@@ -1351,7 +1351,7 @@ impl Food {
     /// **Feasible means the child survives on its own** ([`Food::child_projection`]): its share
     /// of the larder and of the band's consumption, and the site's Best-floor income series for
     /// its crew, projected over the horizon, must `survives`. Sites in the near ring
-    /// (`split_search_tiles`, the supply-pooling reach) beat sites in the far ring
+    /// (`split_search_tiles`, the supply link reach) beat sites in the far ring
     /// (`split_reach_tiles`); within a ring the child's projected net income ranks, nearer first
     /// on a tie.
     ///

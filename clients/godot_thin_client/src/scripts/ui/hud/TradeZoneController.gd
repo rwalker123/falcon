@@ -627,7 +627,6 @@ func _mount(kind: String, band: Dictionary) -> void:
 			int(scoped[TradeLedger.SCOPED_MOVED]), HudTradeVocab.CAMP_WORDS), int(scoped[TradeLedger.SCOPED_EVEN])]
 		for camp in scoped[TradeLedger.SCOPED_ROWS]:
 			rows.append(_build_scoped_camp_row(camp))
-		rows.append(_build_lost_row(float(scoped[TradeLedger.SCOPED_LOST])))
 	else:
 		# A folded direction's full list (`route_in` / `route_out`): one direction, so no sub-head.
 		var direction := HudTradeVocab.DIRECTION_IN if kind == KIND_ROUTE_IN \
@@ -666,16 +665,7 @@ func _build_scoped_camp_row(camp: Dictionary) -> Control:
 	row.add_child(_net_label(float(camp[TradeLedger.SCOPED_NET])))
 	return shell
 
-## The friction row — what the distance ate, the one figure on the tab nobody received.
-func _build_lost_row(lost: float) -> Control:
-	var shell := _row_shell(0, "")
-	var row: HBoxContainer = shell.get_child(0)
-	row.add_child(_faint_label(HudTradeVocab.LOST_IN_TRANSIT))
-	row.add_child(_spacer())
-	row.add_child(_row_label("%.1f" % lost, HudStyle.INK_FAINT))
-	return shell
-
-## A link's rung as icon + word, hovering to what it is, how far it holds a link and its friction —
+## A link's rung as icon + word, hovering to what it is, how far it holds a link —
 ## read off the PUBLISHED rung table, never a copy. `""` is open ground.
 func _build_rung_mark(rung_id: String, with_word: bool) -> Control:
 	var mark := HBoxContainer.new()
@@ -693,8 +683,7 @@ func _build_rung_mark(rung_id: String, with_word: bool) -> Control:
 		else:
 			tip = "\n".join([HudRouteVocab.catalog_display_name(entry),
 				HudTradeVocab.RUNG_HOLDS_FORMAT % HudTradeVocab.count_text(
-					HudRouteVocab.catalog_link_span(entry), HudTradeVocab.TILE_WORDS),
-				HudTradeVocab.RUNG_FRICTION_FORMAT % HudRouteVocab.catalog_friction(entry)])
+					HudRouteVocab.catalog_link_span(entry), HudTradeVocab.TILE_WORDS)])
 	mark.tooltip_text = tip
 	if with_word:
 		mark.add_child(_faint_label(word))

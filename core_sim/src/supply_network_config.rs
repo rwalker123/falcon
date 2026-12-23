@@ -31,10 +31,10 @@ pub struct SupplyNetworkConfig {
     /// Two *connected* nodes (a live tie in [`crate::connections::ConnectionLedger`], either
     /// direction) are linked when within it; beyond it a link needs a route to hold it open, and
     /// goods move by a shipment.
-    /// Whether a link's two ends then pool for free is a separate, same-faction policy —
+    /// Whether a delivery may then cross a link is a separate, same-faction policy —
     /// [`crate::supply::balance_supply_networks`].
     pub reach_tiles: u32,
-    /// **The free pooling reach of a people that knows `messengers`** (`docs/plan_far_kin.md` §3),
+    /// **The free link reach of a people that knows `messengers`** (`docs/plan_far_kin.md` §3),
     /// in hex steps - the VALUE the stat takes once the people knows the lesson, not a multiplier.
     /// Read ONLY by [`crate::supply::balance_supply_networks`]' link test for a pair of that people
     /// (links are same-people gated already). [`crate::supply::WalkReach`], the work party's local
@@ -45,7 +45,7 @@ pub struct SupplyNetworkConfig {
     /// the ladder is in scope): at or past a trail's reach messengers would link every far pair for
     /// free and the founding-walk trail would add nothing.
     pub reach_tiles_with_messengers: u32,
-    /// **The free pooling reach of a pair of bands in one tribe** (`docs/plan_labor_at_scale.md`,
+    /// **The free link reach of a pair of bands in one tribe** (`docs/plan_labor_at_scale.md`,
     /// "A tribe levies its bands"), in hex steps - the value the stat takes, never a multiplier. A
     /// same-tribe pair links out to `max(its free reach otherwise, this)`; roads still widen it.
     /// Read ONLY by [`crate::supply::balance_supply_networks`]' link test. Validated
@@ -154,7 +154,7 @@ impl SupplyNetworkConfig {
         Ok(config)
     }
 
-    /// **The free pooling reach for a pair of a people that does (or does not) know `messengers`** -
+    /// **The free link reach for a pair of a people that does (or does not) know `messengers`** -
     /// the value the stat takes, per the field docs above.
     pub fn pooling_reach(&self, knows_messengers: bool) -> u32 {
         if knows_messengers {
@@ -164,14 +164,14 @@ impl SupplyNetworkConfig {
         }
     }
 
-    /// **The free pooling reach of a pair in one tribe**: the larger of the pair's reach without a
+    /// **The free link reach of a pair in one tribe**: the larger of the pair's reach without a
     /// tribe (`free_reach`) and `reach_tiles_in_tribe`.
     pub fn tribe_pooling_reach(&self, free_reach: u32) -> u32 {
         free_reach.max(self.reach_tiles_in_tribe)
     }
 
     /// **THE BAND'S LOCAL RANGE - the fence on the sites its chief picks** (`work-party.md`, "Closest
-    /// site first"): the free pooling reach of the band's people ([`Self::pooling_reach`]), widened to
+    /// site first"): the free link reach of the band's people ([`Self::pooling_reach`]), widened to
     /// the tribe's where the band is in one ([`Self::tribe_pooling_reach`]). No lever of its own.
     pub fn local_range(&self, knows_messengers: bool, in_tribe: bool) -> u32 {
         let free = self.pooling_reach(knows_messengers);

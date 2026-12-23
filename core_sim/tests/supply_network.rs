@@ -4,7 +4,7 @@
 //! band beyond reach, one nobody has met, or one of another people is refused. World setup mirrors
 //! `sedentarization.rs`.
 //!
-//! **Every fixture here seeds its own ties.** The pooling gate is `ConnectionLedger`, and these
+//! **Every fixture here seeds its own ties.** The link gate is `ConnectionLedger`, and these
 //! tests run `balance_supply_networks` on its own rather than a whole turn, so no sight sweep ever
 //! runs to record a contact for them.
 
@@ -30,7 +30,7 @@ use core_sim::{
 /// A distinct faction for the test bands so they never network with the spawned starting bands —
 /// which no seeded tie names either, so both halves of the union gate keep them apart.
 const TEST_FACTION: FactionId = FactionId(7);
-/// **Another people**, for the one fixture about pooling across a faction line.
+/// **Another people**, for the one fixture about delivering across a faction line.
 const FOREIGN_FACTION: FactionId = FactionId(8);
 const BAND_POP: u32 = 100;
 
@@ -77,13 +77,12 @@ fn spawn_world() -> App {
         .insert_resource(SupplyNetworkConfigHandle::default());
     app.world
         .insert_resource(SupplyNetworkMembership::default());
-    // The pooling gate. Empty until a fixture seeds a tie — which is the shipped turn-1 state.
+    // The link gate. Empty until a fixture seeds a tie — which is the shipped turn-1 state.
     app.world.insert_resource(ConnectionLedger::default());
     // **The roads and this turn's traffic.** Empty, which is the shipped turn-1 state and the
     // reading that makes every assertion in this file a statement about the UNROUTED network: with
-    // no road on the tiles between any two camps, `supply::component_friction` answers
-    // `FRICTION_UNCHANGED` and the pooling numbers below are exactly the ones they were before the
-    // route branch existed.
+    // no road on the tiles between any two camps, every link reads at the free reach, exactly as it
+    // did before the route branch existed.
     app.world.insert_resource(core_sim::RoadRegistry::default());
     app.world
         .insert_resource(core_sim::TileImprovementRegistry::default());
@@ -154,7 +153,7 @@ fn spawn_band(app: &mut App, x: u32, y: u32, food: i64) -> Entity {
     spawn_band_of(app, x, y, food, TEST_FACTION)
 }
 
-/// The same, for a named people — the pooling policy asks which one a band belongs to.
+/// The same, for a named people — the link policy asks which one a band belongs to.
 fn spawn_band_of(app: &mut App, x: u32, y: u32, food: i64, faction: FactionId) -> Entity {
     let tile = app
         .world
@@ -330,8 +329,8 @@ fn nearby_bands_share_food() {
     );
 }
 
-/// **Pooled food keeps its keeping classes** (#706). The sender gives the proportional mix of what
-/// it holds, the receiver gets that mix, and friction takes every class alike — so each class's
+/// **Delivered food keeps its keeping classes** (#706). The sender gives the proportional mix of what
+/// it holds, the receiver gets that mix, and a delivery takes every class alike — so each class's
 /// share of what arrived is its share of what was sent, and the sender's remaining larder keeps its
 /// own proportions.
 #[test]
@@ -542,7 +541,7 @@ fn bands_a_hex_diagonal_apart_pool_though_euclidean_would_reject() {
 }
 
 /// **The boundary still bites.** One hex step further out — `reach_tiles + 1` — and the same pair
-/// pools nothing. Paired with the fixture above, because "everything pools" also passes that one.
+/// delivers nothing. Paired with the fixture above, because "everything links" also passes that one.
 #[test]
 fn bands_one_hex_step_beyond_reach_do_not_pool() {
     let mut app = spawn_world();
@@ -576,7 +575,7 @@ fn bands_one_hex_step_beyond_reach_do_not_pool() {
 }
 
 /// **The seam is judged by the same metric.** The diagonal pair again, straddling the wrap: exactly
-/// `reach_tiles` hex steps apart across the seam, Euclidean-further, and it pools. Guards the
+/// `reach_tiles` hex steps apart across the seam, Euclidean-further, and it links. Guards the
 /// spatial hash's wrap folding against the widened test — its bins are still a superset.
 #[test]
 fn seam_bands_a_hex_diagonal_apart_pool() {
@@ -788,7 +787,7 @@ fn a_parked_tie_does_not_share() {
     assert_eq!(food_of(&app, fed), 1_000.0);
 }
 
-/// **One live direction is enough.** Pooling is one undirected mechanism; requiring both edges
+/// **One live direction is enough.** A link is one undirected thing; requiring both edges
 /// would make the commonest traffic in the game wait on two independent sight sweeps agreeing.
 #[test]
 fn one_live_direction_is_enough_to_share() {
@@ -961,7 +960,7 @@ fn attach_allocation(app: &mut App, band: Entity) {
         .insert(LaborAllocation::default());
 }
 
-/// Stock a band's `FODDER` store, the account this pass has always pooled and never counted.
+/// Stock a band's `FODDER` store, the account the per-capita pooling once moved and a delivery moves now.
 fn stock_hay(app: &mut App, band: Entity, hay: f32) {
     app.world
         .get_mut::<PopulationCohort>(band)
@@ -989,9 +988,9 @@ fn ledgers_of(app: &App, band: Entity) -> (TransferLedger, TransferLedger) {
     )
 }
 
-/// ⛔ **POOLING IS THE `local` ARM, AND IT COUNTS HAY WHERE IT COUNTS GRAIN.**
+/// ⛔ **A DELIVERY IS THE `local` ARM, AND IT COUNTS HAY WHERE IT COUNTS GRAIN.**
 ///
-/// The balancer walks a band's whole store, so `FODDER` has always pooled exactly as `FOOD` does —
+/// A delivery walks a band's whole store, so `FODDER` crosses exactly as `FOOD` does —
 /// and until issue #548 only the food half was booked, which is why a receiving band's hay rose with
 /// nothing in the fodder account to say where it had come from.
 ///
@@ -1106,12 +1105,12 @@ fn a_chain_holding_two_ratings(app: &mut App) -> (Entity, Entity, Entity, BandKe
     (rich, middling, poor, stiff, supple)
 }
 
-/// ⛔ **A POOLED MATERIAL IS BOOKED PER RATING, AND A POOLED ROW NEVER NAMES ANYBODY.**
+/// ⛔ **A DELIVERED MATERIAL IS BOOKED PER RATING, AND A DELIVERED ROW NAMES THE OTHER BAND.**
 ///
-/// The balancer already runs once per `(material, rating)`; the crossings list keeps that grain, so
+/// A delivery moves once per `(material, rating)`; the crossings list keeps that grain, so
 /// each rating's rows net to exactly that rating's change in the band's store and two ratings are
-/// never one row. Every row the pass writes is `Pooled`, local, and carries **no counterparty and no
-/// party** — the pot is anonymous, and that is the invariant this pins.
+/// never one row. Every row the pass writes is `Delivered`, local, and names the counterparty (and
+/// no party) — the retired `Pooled` row's pot was anonymous, and this is the invariant that replaced it.
 #[test]
 fn delivered_material_crossings_are_booked_per_rating_and_name_the_counterparty() {
     let mut app = spawn_world();
@@ -1327,7 +1326,7 @@ fn pooling_links_are_per_band_and_the_span_is_the_networks_longest_link() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// #712 - the books: a pooling route is on the books only when it shipped, and a people over room
+// #712 - the books: a supply link is on the books only when a delivery crossed it, and a people over room
 // loses a share of what it sends.
 // ---------------------------------------------------------------------------------------------
 

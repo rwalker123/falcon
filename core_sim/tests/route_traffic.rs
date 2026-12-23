@@ -13,7 +13,7 @@
 //!   `forage::advance_cultivation` and `fauna::advance_husbandry` already run on. **A test that
 //!   expects a decay on the turn the keepers left is wrong about the arrangement, not the code.**
 //!
-//! The harness mirrors `supply_network.rs`, which owns the pooling half of this fixture shape.
+//! The harness mirrors `supply_network.rs`, which owns the link half of this fixture shape.
 
 use core_sim::shipped;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -128,7 +128,7 @@ fn spawn_world() -> App {
 /// What a fed camp sends a poorer linked camp each turn (the standing traffic this file measures).
 const STANDING_DELIVERY: u32 = 50;
 
-/// **Queue the traffic the retired pooling made on its own**: every band sends each poorer linked
+/// **Queue the deliveries that wear a link in** (the retired pooling made this traffic on its own): every band sends each poorer linked
 /// band a share of its larder, as a player's `supply_move` would (a move to a band out of reach is
 /// refused, which is exactly what the reach tests below rely on).
 fn queue_standing_deliveries(app: &mut App) {
@@ -332,7 +332,7 @@ fn pay_road_keepers(
 ///
 /// ⛔ **`advance_band_movement` IS ON THE POPULATION SIDE OF THE LINE**, which is what makes a
 /// march's one-turn lag visible in a fixture: the journey it records is drained by the **next**
-/// turn's `advance_roads`, while a pooling link recorded by `balance_supply_networks` is drained by
+/// turn's `advance_roads`, while a link a delivery crossed (recorded by `logistics_pass::advance_logistics`) is drained by
 /// the same turn's. Running it in Logistics would hide the lag the arrangement really has.
 fn resolve_turn(app: &mut App) {
     app.world.run_system_once(balance_supply_networks);
@@ -564,7 +564,7 @@ fn two_camps_that_pool_wear_a_trail_between_them_with_nobody_ordering_it() {
     }
     assert!(
         food_of(&app, b) > 0.0,
-        "precondition: the two camps really are pooling — the traffic this measures"
+        "precondition: the two camps really are delivering — the traffic this measures"
     );
 
     for tile in &run {
@@ -735,7 +735,7 @@ fn a_trail_nobody_walks_fades_and_one_still_walked_does_not() {
 #[test]
 fn two_bands_each_keep_half_the_tiles_between_them_and_each_pays_only_for_its_own_half() {
     let mut app = spawn_world();
-    // Far enough apart that they do not pool — this is a fixture about keeping, and pooling traffic
+    // Far enough apart that they do not link — this is a fixture about keeping, and delivery traffic
     // would wear extra tiles into it.
     let west = spawn_band(&mut app, (8, 10), 100);
     let east = spawn_band(&mut app, (14, 10), 100);
@@ -1107,7 +1107,7 @@ fn the_at_risk_rung_is_the_newest_rung_carrying_work() {
 /// the arrangement, not a defect: the log has exactly one drain, so nothing is lost and nothing
 /// doubles — which is what the third turn below measures, with the band standing still.
 ///
-/// One band, so nothing pools: what is measured is the **march** and nothing else.
+/// One band, so no link forms: what is measured is the **march** and nothing else.
 #[test]
 fn a_marching_band_wears_its_journey_in_on_the_next_turn_and_banks_it_once() {
     let mut app = spawn_world();
@@ -1296,7 +1296,7 @@ fn a_wholly_trailed_run_holds_a_link_open_beyond_the_free_reach() {
     );
 }
 
-/// **NO EARLY-GAME REGRESSION** — a pair inside `reach_tiles` with no roads anywhere pools exactly as
+/// **NO EARLY-GAME REGRESSION** — a pair inside `reach_tiles` with no roads anywhere links exactly as
 /// it always did. The reach test is purely additive, and this is the half that says so.
 #[test]
 fn a_pair_inside_the_free_reach_pools_with_no_roads_at_all() {
@@ -1333,9 +1333,9 @@ fn shipped_supply() -> core_sim::SupplyNetworkConfig {
     (*SupplyNetworkConfigHandle::default().get()).clone()
 }
 
-/// **MESSENGERS WIDENS POOLING AND ONLY POOLING** (`docs/plan_far_kin.md` §3): a pair one tile past
-/// the shipped free reach pools only once its people knows messengers, and the same pair one tile
-/// past the messengers reach does not pool even then. The liveness half is the same pair, the same
+/// **MESSENGERS WIDENS THE LINK AND ONLY THE LINK** (`docs/plan_far_kin.md` §3): a pair one tile past
+/// the shipped free reach links only once its people knows messengers, and the same pair one tile
+/// past the messengers reach does not link even then. The liveness half is the same pair, the same
 /// distance, with the lesson learned.
 #[test]
 fn a_pair_just_past_the_free_reach_pools_only_with_messengers() {
@@ -1377,7 +1377,7 @@ fn a_pair_just_past_the_free_reach_pools_only_with_messengers() {
     );
 }
 
-/// **A TRIBE'S FREE POOLING REACH** (#862): a pair of bands in one tribe links out to
+/// **A TRIBE'S FREE LINK REACH** (#862): a pair of bands in one tribe links out to
 /// `reach_tiles_in_tribe`; a pair in no tribe at that distance does not, and a tribe pair one tile
 /// past it does not either without a road.
 #[test]
@@ -1741,7 +1741,7 @@ fn two_connections_teach_roadbuilding_in_half_the_turns() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// THE RUNG A POOLING LINK IS HELD ON (issue #731)
+// THE RUNG A SUPPLY LINK IS HELD ON (issue #731)
 // ---------------------------------------------------------------------------------------------
 
 /// ⛔ **A LINK PUBLISHES THE RUNG HOLDING ITS RUN — THE WEAKEST TILE, AND NONE OVER A GAP.**

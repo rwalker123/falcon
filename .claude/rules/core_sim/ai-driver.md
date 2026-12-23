@@ -809,7 +809,7 @@ fired and what the ledger said. The rules, in `propose` order:
   share of the larder and of the band's consumption (`crew / working_age`), no income but the
   site's Best-floor series for that crew (`floor_income`, the room above the floor front-loaded
   then the regrowth), projected over the horizon, must `survives`. **Two rings**: a feasible site
-  within `food.split_search_tiles` (the supply-pooling reach) always beats one beyond it, out to
+  within `food.split_search_tiles` (the supply link reach) always beats one beyond it, out to
   `food.split_reach_tiles`; within a ring the child's projected net income ranks, nearer first on
   a tie. `split_band <crew>`, with `Memo::Split { target }`. **Budget-free**: the proposal is
   `Cost::claimed(0, …)` — a split moves people out of the band, it is not labor churn against
@@ -1556,7 +1556,7 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `food.poor_yield_fraction` | `Food` | the share of its forecast a row must realize over its window not to be dead |
 | `food.runway_gain_fraction` | `Food` | the per-worker gain *negative income* must buy before it empties a merely lowest row |
 | `food.projection_horizon_turns` | `Food` (the ledger) | how far ahead a band's stock is projected, and the longest payoff *upgrade the ground* waits for |
-| `food.split_search_tiles` | `Food` | *split to feed*'s **near ring** — how far from a band a site is looked for first (the supply-pooling reach) |
+| `food.split_search_tiles` | `Food` | *split to feed*'s **near ring** — how far from a band a site is looked for first (the supply link reach) |
 | `food.split_reach_tiles` | `Food` | *split to feed*'s **far ring** — the furthest a site is looked for when the near ring has nothing feasible; validated `≥ split_search_tiles` |
 | `food.split_settle_turns` | `SeatMemory`, `Food` | turns a pending split waits for its child; turns after birth a child is exempt from *feed while moving* |
 | `food.near_positive_fraction` | `Food` | how far under the net-income goal *spare hands into hunts* still fires |

@@ -18,7 +18,7 @@
 //! "THIS turn" is the larder clock: a lot enters a larder with `stored == JUST_STORED` and the rot pass
 //! (which runs before the labor pass lands the turn's takes) advances every older lot, so at deposit
 //! time `stored == 0` selects exactly what landed after the rot - takes, landed packs - and never the
-//! opening reserve or earlier pooled food (pooling lands before the meal, and the rot pass then ages
+//! opening reserve or earlier delivered food (a delivery lands before the meal, and the rot pass then ages
 //! it).
 //!
 //! Store rot is the store's own: it goes on no band's `foodSpoiled`, it does not teach storage, and

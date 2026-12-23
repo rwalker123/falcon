@@ -1501,8 +1501,8 @@ pub struct PopulationCohortState {
     pub roadwork_supplied: f32,
     #[serde(default)]
     pub roadwork_shortfall: f32,
-    /// **FOOD THAT CROSSED IN FROM A BAND STANDING ALONGSIDE, THIS TURN** — supply-network pooling
-    /// (`core_sim::supply::balance_supply_networks`) and the dowry a fission hands its splinter.
+    /// **FOOD THAT CROSSED IN FROM A BAND STANDING ALONGSIDE, THIS TURN** — a logistics delivery
+    /// (`core_sim::logistics_pass::advance_logistics`; the retired supply-network pooling wrote this arm too) and the dowry a fission hands its splinter.
     /// Nothing travelled: the goods were simply on the other side of the camp.
     ///
     /// One of **eight** figures that split [`Self::transfer_received_turn`] /
@@ -1536,8 +1536,8 @@ pub struct PopulationCohortState {
     /// fodder twin of [`Self::transfer_local_received_turn`], on the same split and the same
     /// per-turn basis.
     ///
-    /// **Hay has always pooled**: the balancer walks a band's whole store and fodder is an ordinary
-    /// key in it. Until these four nothing counted it, so [`Self::fodder_store`] rose on a receiving
+    /// **Hay crosses like grain**: a delivery moves any commodity in the store and fodder is an ordinary
+    /// key in it (the retired pooling walked the whole store the same way). Until these four nothing counted it, so [`Self::fodder_store`] rose on a receiving
     /// band with only *grown* and *eaten* to explain it. [`Self::turns_of_fodder`] nets **this pair**
     /// in — a local crossing is a standing rate two camps keep up every turn — and deliberately not
     /// the route pair below, which is a one-off event.
@@ -2672,12 +2672,12 @@ pub struct TransferCrossingState {
     pub direction: u8,
     /// `0` = local, `1` = route — always the cause's own link.
     pub link: u8,
-    /// `0` pooled, `1` dowry_out, `2` dowry_in, `3` shipment_out, `4` shipment_in, `5` party_home,
+    /// `0` pooled (retired, L1 #1075: nothing writes it), `1` dowry_out, `2` dowry_in, `3` shipment_out, `4` shipment_in, `5` party_home,
     /// `6` party_provisions, `7` shipment_returned (a shipment's undelivered cargo coming home,
     /// naming the destination its `shipment_out` named), `8` party_defected (another people's party
     /// joined this band with what it carried, naming the band it was sent out from), `9` exchange_out,
     /// `10` exchange_in, `11` plunder (a winning unit's raid out of the camp it won). ⛔ A pooled row
-    /// never names a counterparty.
+    /// (old saves only) never names a counterparty; a `delivered` row (code 12) names both ends.
     pub cause: u8,
     /// The other band's `band_id`, `0` = none.
     pub counterparty_band_id: u64,
@@ -2691,7 +2691,7 @@ pub struct TransferCrossingState {
     pub amount: f32,
 }
 
-/// **ONE SUPPLY-NETWORK LINK OF ONE BAND** — a row of [`PopulationCohortState::pooling_links`].
+/// **ONE SUPPLY-NETWORK LINK OF ONE BAND** — a row of [`PopulationCohortState::pooling_links`] (name kept from the retired pooling).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct PoolingLinkState {
     /// The band at the other end.

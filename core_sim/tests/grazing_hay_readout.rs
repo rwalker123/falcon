@@ -1221,7 +1221,7 @@ fn receive_hay(app: &mut App, band: Entity, amount: f32) {
     publish_the_turns_transfers(app);
 }
 
-/// The mirror: hay pooled AWAY to a shorter neighbour.
+/// The mirror: hay sent AWAY to a shorter neighbour.
 fn send_hay(app: &mut App, band: Entity, amount: f32) {
     app.world
         .get_mut::<PopulationCohort>(band)
@@ -1255,20 +1255,20 @@ fn a_band_draining_its_hay(app: &mut App) -> Entity {
     band
 }
 
-/// ⛔ **A POOLED STORE IS NOT A DRAINING STORE, AND THE RUNWAY HAS TO SAY WHICH.**
+/// ⛔ **A TOPPED-UP STORE IS NOT A DRAINING STORE, AND THE RUNWAY HAS TO SAY WHICH.**
 ///
-/// Hay pools between linked camps every turn — `balance_supply_networks` walks a band's whole store
-/// and `FODDER` is an ordinary key in it — but the published runway was `store ÷ (pens' draw −
+/// Hay crossed between linked camps every turn under the retired per-capita pooling (a delivery now
+/// moves it, `logistics_pass`; `FODDER` is an ordinary key in the store) — but the published runway was `store ÷ (pens' draw −
 /// Fields' harvest)` and knew nothing about the crossing. So a band on the receiving end watched its
 /// hay RISE under a runway counting down, and the band feeding it got a runway that was too
 /// generous by exactly what it gave away.
 ///
 /// Three worlds, identical but for what crossed: one on its own, one topped up by a neighbour, one
-/// pooling hay away. The middle arm is pinned to the closed form `store ÷ (need − income − local
+/// sending hay away. The middle arm is pinned to the closed form `store ÷ (need − income − local
 /// net)` so it cannot pass on a term that merely moved in the right direction.
 ///
-/// **It is the `local` arm that counts, and only that arm** — pooling is a rate two camps keep up
-/// every turn. Its `route` twin is an event and is not a term at all; see
+/// **It is the `local` arm that counts, and only that arm** — the runway reads it as a rate two camps
+/// keep up every turn (which the retired pooling was; a delivery is an event, see the runway code). Its `route` twin is an event and is not a term at all; see
 /// [`a_route_crossing_is_an_event_and_never_moves_the_runway`].
 #[test]
 fn the_fodder_runway_counts_the_hay_that_crossed() {
@@ -1365,8 +1365,8 @@ fn take_delivery_of_hay(app: &mut App, band: Entity, amount: f32) {
 }
 
 /// ⛔ **A ROUTE CROSSING IS AN EVENT, SO IT IS NOT A TERM OF THE RUNWAY** — the other half of the
-/// rule its `local` twin above states. A neighbour standing alongside pools **every turn** for as
-/// long as both camps stay there, which is a rate a forecast should project; a shipment lands
+/// rule its `local` twin above states. A neighbour standing alongside crossed **every turn** under the retired pooling,
+/// which is a rate a forecast should project; a shipment lands
 /// **once**, and reading one delivery as a standing per-turn credit is the mistake arc #527 refused
 /// on the food side.
 ///

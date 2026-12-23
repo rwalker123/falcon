@@ -2,11 +2,11 @@ class_name WorkTradeModel
 extends RefCounted
 
 ## **THE SELECTED BAND'S TRADE, AS ONE MODEL** (`docs/plan_work_trails.md` "Trade") — the local-exchange links
-## to its pooling partners, the goods each way, and its trade parties in flight. The work bar's Trade chip,
+## to its supply-network partners, the goods each way, and its trade parties in flight. The work bar's Trade chip,
 ## the trails layer and the hex card all read this one dictionary. All-`static`.
 ##
-## ⛔ **IT DERIVES NO AMOUNT PER LINK.** Pooling is an anonymous pool (`ExchangeNetworkRenderer`): the sim
-## never decided "A's stone went to B". What is exact is the selected band's OWN net per good this turn, so
+## ⛔ **IT DERIVES NO AMOUNT PER LINK.** A link is REACH, not a flow (`ExchangeNetworkRenderer`):
+## no amount is booked per link. What is exact is the selected band's OWN net per good this turn, so
 ## direction lives on the good — a good netted in flows toward the camp on every link, a good netted out
 ## flows away — and no link is ever given a figure of its own.
 ##

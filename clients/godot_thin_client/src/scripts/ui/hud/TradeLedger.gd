@@ -54,7 +54,7 @@ static func rating_key(crossing: Dictionary) -> String:
 				String(reading.get(HudCraftingVocab.READING_BAND_NAME_KEY, ""))])
 	return "|".join(parts)
 
-## Is this crossing TRADE — the tab's business? `pooled` and the two shipment causes are; a party
+## Is this crossing TRADE — the tab's business? a local exchange (`delivered`, plus the retired `pooled` in an old save) and the two shipment causes are; a party
 ## coming home, a party's launch larder and a split's dowry are not (`HudTradeVocab.TRADE_CAUSES`).
 static func is_trade(crossing: Dictionary) -> bool:
 	return HudTradeVocab.TRADE_CAUSES.has(cause_of(crossing))
@@ -74,9 +74,9 @@ static func cause_net(band: Dictionary, commodity: String, causes: Array) -> flo
 			net += signed_amount(crossing)
 	return net
 
-## Is anything on the tab this turn — a pooled good or a shipment?
-## **THE TAB SHOWS ONLY WHAT IS ACTUALLY MOVING** — a pooled good whose net does not read `even`, or a
-## shipment. A turn whose only pooled piles net `even` has nothing on the tab and reads as the empty
+## Is anything on the tab this turn — a locally exchanged good or a shipment?
+## **THE TAB SHOWS ONLY WHAT IS ACTUALLY MOVING** — a locally exchanged good whose net does not read `even`, or a
+## shipment. A turn whose only local piles net `even` has nothing on the tab and reads as the empty
 ## state, exactly as a turn with no crossing at all does.
 static func has_trade(band: Dictionary) -> bool:
 	return not moving_goods(band).is_empty() or not shipments(band).is_empty()
@@ -325,8 +325,8 @@ static func shipments_in_direction(band: Dictionary, direction: int) -> Array[Di
 			out.append(shipment)
 	return out
 
-## **THE TAB'S BADGE: THIS TURN'S SHIPMENTS, BOTH WAYS.** Pooling never counts — it happens most
-## turns and whether the player looks or not, so a badge that counted it would never go out.
+## **THE TAB'S BADGE: THIS TURN'S SHIPMENTS, BOTH WAYS.** A local delivery never counts — the
+## camps' own traffic is always there, so a badge that counted it would never go out.
 static func shipment_count(band: Dictionary) -> int:
 	return shipments(band).size()
 
@@ -481,26 +481,22 @@ static func _camp_sorts_before(a: Dictionary, b: Dictionary) -> bool:
 
 ## One scoped camp's field names in `good_across_network`.
 const SCOPED_ROWS := "rows"
-const SCOPED_LOST := "lost"
 const SCOPED_MOVED := "moved"
 const SCOPED_EVEN := "even"
 const SCOPED_NET := "net"
 
 ## **ONE GOOD ACROSS THE NETWORK** — each camp's net of `commodity` this turn, off that camp's OWN
-## pooled crossings summed across ratings: this band first, then the camps that moved it by `|net|`
-## descending, then the ones that sat even. `lost` is `-(Σ every member's net)` — the friction the
-## distance ate, the one figure on the tab nobody received — so the column DELIBERATELY does not sum
-## to zero. `moved` / `even` count the OTHER camps.
+## local-exchange crossings summed across ratings: this band first, then the camps that moved it by
+## `|net|` descending, then the ones that sat even. A delivery loses nothing in transit (sent equals
+## received), so the column has no loss row. `moved` / `even` count the OTHER camps.
 static func good_across_network(band: Dictionary, commodity: String,
 		camps: Array[Dictionary]) -> Dictionary:
 	var moved_rows: Array[Dictionary] = []
 	var even_rows: Array[Dictionary] = []
 	var self_row: Dictionary = {}
-	var total := 0.0
 	for camp in camps:
 		var member: Dictionary = camp[CAMP_BAND]
 		var net := cause_net(member, commodity, HudTradeVocab.LOCAL_CAUSES)
-		total += net
 		var row := camp.duplicate()
 		row[SCOPED_NET] = net
 		if bool(camp[CAMP_IS_SELF]):
@@ -518,7 +514,6 @@ static func good_across_network(band: Dictionary, commodity: String,
 	rows.append_array(even_rows)
 	return {
 		SCOPED_ROWS: rows,
-		SCOPED_LOST: -total,
 		SCOPED_MOVED: moved_rows.size(),
 		SCOPED_EVEN: even_rows.size(),
 	}

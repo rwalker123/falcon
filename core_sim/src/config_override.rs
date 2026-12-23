@@ -219,7 +219,7 @@ fn validate_connections(json: &str) -> Result<(), String> {
 }
 
 /// **A supply-network candidate, proved against the ladder that would load beside it.** The free
-/// pooling reach of a people that knows messengers must stay below the trail rung's
+/// link reach of a people that knows messengers must stay below the trail rung's
 /// `holds_link_to_tiles`: `build_headless_app` panics on a violation, so a staged patch that broke it
 /// would kill the server at the next New Game. The check reads the ladder's CURRENT effective JSON
 /// (a staged ladder override included), the same text a rebuild would load.
