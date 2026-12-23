@@ -236,10 +236,15 @@ const CHOICE_SUBS := {
 	CHOICE_SALLY: "Meet them in the open before they reach the tents.",
 	CHOICE_MOVE: "Leave the camp and its stores. Keep your people.",
 }
-## CALL FOR HELP: a link on both cards that opens the order of battle in help mode for the camp (the card answers nothing).
+## CALL FOR HELP: a link on both cards that opens the order of battle in help mode for the camp. It answers nothing,
+## except on the gates card with Hold selected, where it confirms Hold too.
 const HELP_LINK := "Call for help →"
 const HELP_LINK_DONE := "Call for help ✓"
 const HELP_LINK_TOOLTIP := "Open the order of battle to pick who stands at this camp."
+## With Hold selected the link is a button that also confirms Hold.
+const HELP_HOLD_TOOLTIP := "Hold the camp.\nOpens the order of battle to pick who stands at it."
+## The answers whose turn-orb row keeps the link: the ones that leave a camp to defend.
+const HELP_ANSWERS := [CHOICE_HOLD, CHOICE_SALLY, CHOICE_RECON]
 const TURNS_ONE := "1 turn"
 const TURNS_FORMAT := "%d turns"
 ## What Hold says the camp has: only what this band can have.

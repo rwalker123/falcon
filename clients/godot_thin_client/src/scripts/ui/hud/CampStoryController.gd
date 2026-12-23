@@ -34,7 +34,7 @@ signal cancel_travel_requested(band: Dictionary)
 ## The player's own force at a camp is opened in the order of battle, on this unit (`Hud` relays it).
 signal own_force_requested(unit_id: int)
 ## "Call for help →" on a threat card: the order of battle opens in help mode for `{band_id, camp, army, turns}`
-## (`turns` = the army's turns to the camp, 0 at the gates). It answers nothing.
+## (`turns` = the army's turns to the camp, 0 at the gates), from the card or from an answered row in the turn orb.
 signal help_requested(request: Dictionary)
 ## The camps with an army at their gates and no answer yet, `[{label, detail, subject}]`: the turn orb holds End Turn
 ## on each (the Telling fork's mechanism), whether or not the card is on the stage.
@@ -256,6 +256,8 @@ func refresh() -> void:
 		_threat_card.visible = false
 	_sync_caption(gates)
 	_sync_unanswered_gates()
+	# Every refresh: a row's "Call for help" follows the units (the orb drops an unchanged list).
+	_emit_answers()
 	_emit_map()
 
 ## One row per camp with an army at its gates and no answer on record; emitted when the set changes.
@@ -328,7 +330,6 @@ func _find_army(unit: int) -> Dictionary:
 
 ## An answer is spent when what it answered is gone (the army left, the gates cleared).
 func _prune_answers() -> void:
-	var changed := false
 	var gates_bands: Dictionary = {}
 	var gates_armies: Dictionary = {}
 	for entry in gates_list():
@@ -355,12 +356,9 @@ func _prune_answers() -> void:
 			_answers.erase(key)
 			if int(_reopened.get(surface, -1)) == subject:
 				_reopened.erase(surface)
-			changed = true
 	for unit in _ignored.keys():
 		if not gates_armies.has(unit) and _answer_for(HudStageVocab.ID_CAMP_WARNING, int(unit)).is_empty():
 			_ignored.erase(unit)
-	if changed:
-		_emit_answers()
 
 ## A warning's answer stands for its army until the situation changes: the army left the list, reached the gates, stopped
 ## closing on a camp (the `closing_armies` rule without the waved-off filter), or, for recon, the party following it is
@@ -626,6 +624,32 @@ func _on_help_requested() -> void:
 	var subject := _gates_target() if at_gates else _warning_target()
 	if subject.is_empty():
 		return
+	var band_id := int((subject["band"] as Dictionary).get("band_id", 0))
+	_request_help(subject, at_gates)
+	# Asked for with Hold selected, it confirms Hold too. The order of battle is on the stage first, so the leaving card
+	# does not hand an empty stage to the next question waiting.
+	if at_gates and String(_choices.get(band_id, "")) == HudCampStoryVocab.CHOICE_HOLD:
+		_on_choice(HudCampStoryVocab.CHOICE_HOLD)
+
+## An answered row's "Call for help →" in the turn orb: help mode for THAT row's camp, the answer left as it is.
+func call_for_help(surface_id: String, subject: int) -> void:
+	var at_gates := surface_id == HudStageVocab.ID_CAMP_GATES
+	var target := _help_target(surface_id, subject)
+	if not target.is_empty():
+		_request_help(target, at_gates)
+
+## The army and camp an answered row is about, `{army, band}` or `{}` (the subject is the band at the gates, else the army).
+func _help_target(surface_id: String, subject: int) -> Dictionary:
+	if surface_id == HudStageVocab.ID_CAMP_GATES:
+		for entry in gates_list():
+			if int((entry["band"] as Dictionary).get("band_id", 0)) == subject:
+				return entry
+		return {}
+	var army := _find_army(subject)
+	var band := _band_by_id(int(army.get(HudCampStoryVocab.SIGHTED_TOWARD_BAND_KEY, 0)))
+	return {} if army.is_empty() or band.is_empty() else {"army": army, "band": band}
+
+func _request_help(subject: Dictionary, at_gates: bool) -> void:
 	var army: Dictionary = subject["army"]
 	var band: Dictionary = subject["band"]
 	help_requested.emit({HudArmyVocab.HELP_BAND_KEY: int(band.get("band_id", 0)),
@@ -785,7 +809,6 @@ func _record_answer(surface_id: String, subject: int, choice: String, detail: St
 func _settle_answer(surface_id: String) -> void:
 	_reopened.erase(surface_id)
 	refresh()
-	_emit_answers()
 
 ## An answered row's `Change ▸`: the card reopens on the stage FOR THAT ARMY (or camp) with its answer outlined.
 func change_answer(surface_id: String, subject: int) -> void:
@@ -802,13 +825,20 @@ func _emit_answers() -> void:
 	for key in _answers:
 		var answer: Dictionary = _answers[key]
 		var surface_id := String(answer["surface"])
-		rows.append({
+		var row := {
 			"kind": HudAttentionVocab.answered_camp_kind(surface_id),
 			"label": HudStageVocab.TITLE_CAMP_GATES if surface_id == HudStageVocab.ID_CAMP_GATES \
 				else HudStageVocab.TITLE_CAMP_WARNING,
 			"detail": String(answer["detail"]),
 			HudAttentionVocab.ATTENTION_PANEL_SUBJECT: int(answer["subject"]),
-		})
+		}
+		if HudCampStoryVocab.HELP_ANSWERS.has(String(answer["choice"])) and _help_offered():
+			var target := _help_target(surface_id, int(answer["subject"]))
+			if not target.is_empty():
+				row[HudAttentionVocab.ANSWERED_LINK_TEXT] = HudCampStoryVocab.HELP_LINK_DONE \
+					if _help_answered(target["band"]) else HudCampStoryVocab.HELP_LINK
+				row[HudAttentionVocab.ANSWERED_LINK_TOOLTIP] = HudCampStoryVocab.HELP_LINK_TOOLTIP
+		rows.append(row)
 	answers_changed.emit(rows)
 
 # ---- the end-turn caption and the fire's hold ---------------------------------------------------------------------

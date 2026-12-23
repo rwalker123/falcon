@@ -476,6 +476,10 @@ static func is_waiting_kind(kind: String) -> bool:
 static func waiting_surface(kind: String) -> String:
     return kind.trim_prefix(ATTENTION_KIND_WAITING_PREFIX)
 
+## An answered row's own link, drawn under it (`TurnOrb.answer_link_requested`): its words and tooltip. Absent = no link.
+const ANSWERED_LINK_TEXT := "link_text"
+const ANSWERED_LINK_TOOLTIP := "link_tooltip"
+
 static func answered_camp_kind(surface_id: String) -> String:
     return ATTENTION_KIND_ANSWERED_CAMP_PREFIX + surface_id
 

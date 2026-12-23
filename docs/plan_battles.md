@@ -869,6 +869,13 @@ work that needs organising, a war leader from fighting.
 - **Losing a camp shakes its people**: a one-off morale shock for the camp taken and for each warrior lost defending it.
 - **A unit's row remembers its last battle** and its full strength, so the order of battle shows how worn it is.
 
+### Holding and calling for help (#1049)
+
+- **Calling for help goes with holding.** On the gates card, Call for help with Hold selected confirms Hold and
+  opens the order of battle in help mode. With nothing or another answer selected it answers nothing.
+- **An answer does not take the call away.** The turn orb's answered row keeps Call for help for Hold, Send out and
+  Send recon. Move the band away and They mean no harm leave no camp to call for.
+
 ## Decided: scouts and wounds
 
 - **A scout that follows an army is a recon party** (the player's word). It stands at its own sight range from the army

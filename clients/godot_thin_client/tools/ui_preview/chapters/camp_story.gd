@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 227
+const EXPECTED_CHECKPOINTS := 247
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -715,10 +715,89 @@ func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) 
 	await h._settle()
 	h._assert_hud("help: the ticked link still opens help mode", oob.is_open() and not oob.help().is_empty())
 	oob.close()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	await h._settle()
+	await _hold_and_help(story, band_id, requests, walking)
+	await _help_from_warning_row(story, band_id, requests)
 	h._hud.update_sighted_armies([])
 	story.reset_world_state()
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	await h._settle()
+
+func _press(node: Node, button_name: String) -> void:
+	(node.find_child(button_name, true, false) as Button).pressed.emit()
+	await h._settle()
+
+## Holding and calling for help go together (#1049): selecting Hold leaves the card up, "Call for help →" then confirms Hold
+## AND opens help mode, and the answered row keeps the link.
+func _hold_and_help(story: CampStoryController, band_id: int, requests: Array, walking: Array) -> void:
+	var oob = h._hud.order_of_battle()
+	var stage: StageController = h._hud.stage()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	await _press(story.threat_card(), "Choice_%s" % HudCampStoryVocab.CHOICE_HOLD)
+	var card := story.threat_card()
+	h._assert_hud("hold: selecting Hold leaves the card up and answers nothing",
+		card != null and card.visible and stage.is_showing(HudStageVocab.ID_CAMP_GATES) and orb._camp_answered.is_empty())
+	var help := card.find_child("CallForHelp", true, false) as Button
+	var confirm := card.find_child("Confirm", true, false) as Button
+	h._assert_hud("hold: Call for help is a full button beside Confirm, inside the card",
+		help != null and not help.flat and help.get_index() == confirm.get_index() - 1
+		and card.get_global_rect().encloses(confirm.get_global_rect()))
+	await h._save("camp_gates_hold_help")
+	requests.clear()
+	await _press(card, "CallForHelp")
+	h._assert_hud("hold: Call for help confirms Hold",
+		String(story._answer_for(HudStageVocab.ID_CAMP_GATES, band_id).get("choice", "")) == HudCampStoryVocab.CHOICE_HOLD
+		and not stage.is_open(HudStageVocab.ID_CAMP_GATES) and not orb._turn_orb.has_blocking_entry())
+	h._assert_hud("hold: and opens the order of battle in help mode, showing",
+		requests.size() == 1 and stage.is_showing(HudStageVocab.ID_ARMY) and not oob.help().is_empty())
+	oob.close()
+	await h._settle()
+	orb._turn_orb.open_popover()
+	await h._settle()
+	var link := orb._turn_orb._popover.find_child("AnsweredLink", true, false) as Button
+	h._assert_hud("hold: the answered row carries the same link (%s)" % (link.text if link != null else "none"),
+		link != null and link.text == HudCampStoryVocab.HELP_LINK)
+	await h._save("camp_orb_hold_help")
+	h._hud.update_army(walking)
+	await h._settle()
+	link = orb._turn_orb._popover.find_child("AnsweredLink", true, false) as Button
+	h._assert_hud("hold: with a unit walking there the row's link is ticked",
+		link != null and link.text == HudCampStoryVocab.HELP_LINK_DONE)
+	requests.clear()
+	link.pressed.emit()
+	await h._settle()
+	h._assert_hud("hold: the row's link opens help mode for that camp and keeps the answer",
+		requests.size() == 1 and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and not oob.help().is_empty()
+		and orb._camp_answered.size() == 1)
+	oob.close()
+	# Moving away leaves no camp to help.
+	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+	story._on_choice(HudCampStoryVocab.CHOICE_MOVE)
+	h._assert_hud("hold: a Move answer's row has no help link", orb._camp_answered.size() == 1
+		and not (orb._camp_answered[0] as Dictionary).has(HudAttentionVocab.ANSWERED_LINK_TEXT))
+	h._hud._targeting.cancel_active_targeting()
+
+func _help_from_warning_row(story: CampStoryController, band_id: int, requests: Array) -> void:
+	var oob = h._hud.order_of_battle()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	story.reset_world_state()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	story._on_scouts()
+	await h._settle()
+	requests.clear()
+	orb._on_answer_link_requested(HudAttentionVocab.answered_camp_kind(HudStageVocab.ID_CAMP_WARNING), StoryFx.ENEMY_UNIT)
+	await h._settle()
+	h._assert_hud("recon: the answered warning's row calls for help with the army's turns (%s)" % [requests],
+		(orb._camp_answered[0] as Dictionary).has(HudAttentionVocab.ANSWERED_LINK_TEXT) and requests.size() == 1
+		and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and int(requests[0][HudArmyVocab.HELP_TURNS_KEY]) > 0)
+	oob.close()
+	story.change_answer(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT)
+	story._on_ignore()
+	h._assert_hud("recon: They mean no harm keeps no help link", orb._camp_answered.size() == 1
+		and not (orb._camp_answered[0] as Dictionary).has(HudAttentionVocab.ANSWERED_LINK_TEXT))
 
 func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	var battles: BattleController = h._hud.battles()
