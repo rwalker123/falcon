@@ -98,14 +98,25 @@ static func commodity_rank(commodity: String) -> int:
 static func is_material(commodity: String) -> bool:
 	return commodity_rank(commodity) == RANK_MATERIAL
 
-## The word a commodity is read as: the larder rows' own labels for food and fodder, the capitalised
-## id for a material (`HudLoadoutVocab.material_label`, this client's one idiom for that).
+## Every equipment item's roster name, `{item_id: display_name}` (`Hud.update_equipment_config`). A
+## delivered kit crosses under its item id, so the tab names it as the Stores tab does. Static because
+## every reader here is; the roster is per build, so nothing clears it per world.
+static var _item_names: Dictionary = {}
+
+static func set_item_names(names: Dictionary) -> void:
+	_item_names = names
+
+## The word a commodity is read as: the larder rows' own labels for food and fodder, the roster's
+## name for an equipment item, else the capitalised id for a material
+## (`HudLoadoutVocab.material_label`, this client's one idiom for that).
 static func commodity_label(commodity: String) -> String:
 	match commodity_rank(commodity):
 		RANK_FOOD:
 			return HudDisclosureVocab.DETAIL_ROW_FOOD
 		RANK_FODDER:
 			return HudDisclosureVocab.DETAIL_ROW_FODDER
+	if _item_names.has(commodity):
+		return String(_item_names[commodity])
 	return HudLoadoutVocab.material_label(commodity)
 
 ## One good's field names in `goods_net` / a shipment's cargo.

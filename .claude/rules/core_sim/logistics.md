@@ -37,7 +37,9 @@ It runs after the fauna/graze systems (exclusive-system ambiguity edges) and bef
 Deliveries go only between same-faction bands in reach, carried by the sender's porters
 (`carry::band_carry_capacity`), each unit weighed by `logistics_pass::unit_load` (a material at its
 roster weight, `carry::material_weight`; a kit item at `item_carry_weight`); each books
-`TransferCause::Delivered` (wire code 12) on both bands with the counterparty named. Equipment moves book no ledger crossing. `Pooled` stays in the enum for the wire
+`TransferCause::Delivered` (wire code 12) on both bands with the counterparty named. Equipment
+books a crossing keyed by its item id with no rating (its condition rides its batches); like a
+material it has no food/fodder ledger arm. `Pooled` stays in the enum for the wire
 and old saves; nothing writes it.
 
 ## Goals, commands, save
@@ -45,7 +47,7 @@ and old saves; nothing writes it.
 Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, food/fodder); leader bands
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `supply_answer_for_me`, `band_goal`
 (`logistics_commands.rs`). Answer-for-me defaults on for AI factions, off for the human. `SimState.logistics`
-carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 115).
+carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 119).
 
 ## Wire
 

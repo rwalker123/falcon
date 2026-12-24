@@ -919,6 +919,12 @@ fn deliver(world: &mut World, plan: &Plan, mv: &PlannedMove) {
                         world.entity_mut(to.entity).insert(fresh);
                     }
                 }
+                // Kit books like any other good: one row per item id, its count as the amount,
+                // no rating (an item's condition rides its batches, not the crossing).
+                let goods =
+                    |dir| TransferCrossing::goods(&mv.good, dir, TransferCause::Delivered, moved);
+                crossings_out.push(goods(TransferDirection::Out).with_counterparty(from_party));
+                crossings_in.push(goods(TransferDirection::In).with_counterparty(to_party));
             }
         }
     }

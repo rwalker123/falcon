@@ -17,14 +17,15 @@ use bevy::prelude::Entity;
 use bevy::MinimalPlugins;
 
 use core_sim::{
-    balance_supply_networks, scalar_from_f32, scalar_zero, spawn_initial_world, BandId, BandKey,
-    ConnectionKey, ConnectionLedger, ConnectionsConfig, CultureManager, DiscoveryProgressLedger,
-    FactionId, FactionInventory, GenerationId, GenerationRegistry, LaborAllocation, LocalStore,
-    MapPresets, MapPresetsHandle, MoraleCause, PopulationCohort, ResidentBand, Scalar, Sighting,
-    SimulationConfig, SimulationTick, SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle,
-    StartLocation, StartProfileKnowledgeTags, StartProfileKnowledgeTagsHandle,
-    SupplyNetworkConfigHandle, SupplyNetworkMembership, Tile, TileRegistry, TransferCause,
-    TransferDirection, TransferLedger, TransferLink, FODDER, FOOD, FULL_TIE, NO_TIE,
+    balance_supply_networks, scalar_from_f32, scalar_zero, spawn_initial_world, BandEquipment,
+    BandId, BandKey, ConnectionKey, ConnectionLedger, ConnectionsConfig, CultureManager,
+    DiscoveryProgressLedger, FactionId, FactionInventory, GenerationId, GenerationRegistry,
+    LaborAllocation, LocalStore, MapPresets, MapPresetsHandle, MoraleCause, PopulationCohort,
+    ResidentBand, Scalar, Sighting, SimulationConfig, SimulationTick, SnapshotOverlaysConfig,
+    SnapshotOverlaysConfigHandle, StartLocation, StartProfileKnowledgeTags,
+    StartProfileKnowledgeTagsHandle, SupplyNetworkConfigHandle, SupplyNetworkMembership, Tile,
+    TileRegistry, TransferCause, TransferDirection, TransferLedger, TransferLink, FODDER, FOOD,
+    FULL_TIE, NO_TIE,
 };
 
 /// A distinct faction for the test bands so they never network with the spawned starting bands —
@@ -1204,6 +1205,97 @@ fn delivered_material_crossings_are_booked_per_rating_and_name_the_counterparty(
         );
     }
     assert!(rows_seen > 0, "liveness: the pass booked something");
+}
+
+/// An equipment item the kit test moves, and how many: a shipped `equipment.json` id and tier.
+const AXE: &str = "axe";
+const AXE_TIER: &str = "flint";
+const AXES_HELD: u32 = 4;
+const AXES_SENT: u32 = 3;
+
+/// ⛔ **A DELIVERED KIT IS BOOKED LIKE ANY OTHER GOOD.** Food, fodder and materials book a
+/// `Delivered` row on both bands naming the other one; a kit move did not, so the Trade tab and the
+/// Stores chip never saw it. Each side's row is keyed by the item id, carries no rating, and nets to
+/// that side's change in item count; and neither food ledger arm moves.
+#[test]
+fn a_delivered_kit_books_a_row_on_both_bands_naming_the_other() {
+    let mut app = spawn_world();
+    let (w, h) = {
+        let reg = app.world.resource::<TileRegistry>();
+        (reg.width, reg.height)
+    };
+    let (cx, cy) = (w / 4, h / 2);
+    let giver = spawn_band(&mut app, cx, cy, FED_FOOD);
+    let taker = spawn_band(&mut app, cx + 2, cy, FED_FOOD);
+    attach_allocation(&mut app, giver);
+    attach_allocation(&mut app, taker);
+    seed_mutual_tie(&mut app, giver, taker);
+    let mut kit = BandEquipment::default();
+    kit.stock(AXE, AXES_HELD, AXE_TIER, None);
+    app.world.entity_mut(giver).insert(kit);
+    app.world.entity_mut(taker).insert(BandEquipment::default());
+
+    settle(&mut app, &[(giver, taker, AXE, AXES_SENT)]);
+
+    let count = |band: Entity| {
+        app.world
+            .get::<BandEquipment>(band)
+            .map(|kit| kit.count_of(AXE))
+            .unwrap_or(0)
+    };
+    let received = count(taker);
+    assert!(received > 0, "liveness: the pass moved axes");
+    assert_eq!(
+        count(giver),
+        AXES_HELD - received,
+        "what left the giver arrived"
+    );
+
+    for (band, other, direction) in [
+        (giver, taker, TransferDirection::Out),
+        (taker, giver, TransferDirection::In),
+    ] {
+        let allocation = app
+            .world
+            .get::<LaborAllocation>(band)
+            .expect("the fixture attached an allocation");
+        let rows: Vec<_> = allocation
+            .last_transfer_crossings
+            .iter()
+            .filter(|crossing| crossing.commodity == AXE)
+            .collect();
+        assert_eq!(rows.len(), 1, "one axe row per side: {rows:?}");
+        let row = rows[0];
+        assert_eq!(
+            (row.cause, row.link, row.direction, row.party),
+            (
+                TransferCause::Delivered,
+                TransferLink::Local,
+                direction,
+                None
+            ),
+            "a delivered kit row: {row:?}"
+        );
+        assert_eq!(
+            row.counterparty.map(|c| c.band),
+            Some(band_id(&app, other)),
+            "the row names the other band"
+        );
+        assert!(
+            row.rating == BandKey::default() && row.readings.is_empty(),
+            "a kit row carries no rating: {row:?}"
+        );
+        assert!(
+            (row.amount - received as f32).abs() < LEDGER_EPSILON,
+            "the row is the count moved: {} vs {received}",
+            row.amount
+        );
+        let food = allocation.last_food_transfers;
+        assert!(
+            food.local_sent.abs() < LEDGER_EPSILON && food.local_received.abs() < LEDGER_EPSILON,
+            "a kit move touches no food arm: {food:?}"
+        );
+    }
 }
 
 /// **For food and hay the rows ARE the ledger, split finer.** Summed per direction they equal the

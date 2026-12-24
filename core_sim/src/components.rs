@@ -1719,7 +1719,8 @@ pub struct TransferCounterparty {
 /// row per pass.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferCrossing {
-    /// `FOOD`, `FODDER`, or a `materials.json` material id.
+    /// `FOOD`, `FODDER`, a `materials.json` material id, or an `equipment.json` item id (a delivered
+    /// kit; the two id sets are disjoint).
     pub commodity: String,
     /// The material pile's per-axis band — the store's merge key. Empty for food and fodder.
     pub rating: crate::materials_config::BandKey,
@@ -1747,7 +1748,8 @@ pub struct TransferCrossing {
 }
 
 impl TransferCrossing {
-    /// A **commodity** crossing — `FOOD` or `FODDER` — with no counterparty or party yet.
+    /// A **commodity** crossing — `FOOD`, `FODDER` or an equipment item — with no counterparty or
+    /// party yet. An item carries no rating: its condition rides its batches.
     pub fn goods(
         commodity: &str,
         direction: TransferDirection,
