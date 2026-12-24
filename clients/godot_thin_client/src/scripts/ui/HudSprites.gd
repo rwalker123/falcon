@@ -106,6 +106,8 @@ static func for_mark(mark_id: String) -> Texture2D:
 ## `null` otherwise, with NO warning. `for_mark` is the contract for a mark the table ships (a missing
 ## file there is a defect and warns); this one is for surfaces that name art before it is made, so
 ## art arriving is a drop-in with no code edit. The caller falls back to its own letter or draws nothing.
+## The GOODS marks (`clubs`, `loom`, `timber`, …) come this way, named by the good's own id: the Production
+## overlay's rail asks for whatever good the sim lists, so a config-added good simply has no art yet.
 static func for_mark_optional(mark_id: String) -> Texture2D:
 	if mark_id == "":
 		return null

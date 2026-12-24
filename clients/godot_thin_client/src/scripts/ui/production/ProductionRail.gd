@@ -2,7 +2,7 @@ class_name ProductionRail
 extends VBoxContainer
 
 ## **THE GOODS RAIL** — every good the scope has a tile for, grouped under the ledger's own heads in the
-## ledger's own order, three across. A tile states the good's name, what the scope holds (a held-at-zero
+## ledger's own order, as many across as the width holds (three at nominal). A tile states the good's name, what the scope holds (a held-at-zero
 ## good keeps its tile) and `+n` a turn when something in scope makes it; the picked tile is lit.
 ## A rebuild-on-render widget: it holds no model, only what `render` was last handed.
 
@@ -14,12 +14,24 @@ func _init() -> void:
 	add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+## The panel's width, handed in by the controller: the tile grid is as many columns as it holds.
+var panel_width: float = HudProductionVocab.RAIL_WIDTH
+
+## How many tile columns a rail `width` wide holds — never fewer than the nominal rail's.
+static func columns_for(width: float) -> int:
+	var chrome := HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
+	var step := HudProductionVocab.TILE_MIN_WIDTH + HudProductionVocab.TILE_SEPARATION
+	var fit := int(floorf((width - chrome + HudProductionVocab.TILE_SEPARATION) / step))
+	return maxi(fit, HudProductionVocab.TILE_COLUMNS)
+
 ## `groups` is `ProductionModel.rail_groups`; `picked` the open good's key (`""` for none).
-func render(groups: Array, picked: String) -> void:
+func render(groups: Array, picked: String, title: String = "") -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	var first := true
+	add_child(ProductionWidgets.label(title, HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
+	add_child(ProductionWidgets.note(HudProductionVocab.RAIL_SUBTITLE))
+	var first := false
 	for group_variant in groups:
 		var group: Dictionary = group_variant
 		var head := ProductionWidgets.cap(String(group[HudProductionVocab.HEAD]))
@@ -30,7 +42,7 @@ func render(groups: Array, picked: String) -> void:
 		add_child(pad)
 		first = false
 		var grid := GridContainer.new()
-		grid.columns = HudProductionVocab.TILE_COLUMNS
+		grid.columns = columns_for(panel_width)
 		grid.add_theme_constant_override("h_separation", HudProductionVocab.TILE_SEPARATION)
 		grid.add_theme_constant_override("v_separation", HudProductionVocab.TILE_SEPARATION)
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL

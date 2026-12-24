@@ -11,28 +11,52 @@ extends VBoxContainer
 
 signal place_opened(entity: int)
 
+## The panel is wide enough for two columns (`DETAIL_TWO_COLUMN_WIDTH`); the controller sets it before a render.
+var two_columns: bool = false
+
 func _init() -> void:
 	name = "ProductionBenchListView"
 	add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-## `tribe_scope`: the scope is a tribe or city, so for-the-tribe tags and lines apply.
-func render(members: Array, tribe_scope: bool, book: ProductionBook) -> void:
+## `tribe_scope`: the scope is a tribe or city, so for-the-tribe tags and lines apply. `scope_name` heads the
+## list, with the band count and how many are working beneath it.
+func render(members: Array, tribe_scope: bool, book: ProductionBook, scope_name: String) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	add_child(ProductionWidgets.cap(HudProductionVocab.SECTION_BENCHES))
-	# Benches with work first, then the idle ones, each group in roster order.
+	add_child(ProductionWidgets.label(scope_name, HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
+	add_child(ProductionWidgets.note(summary_text(members)))
+	# Bands with work first, then the idle ones, each group in roster order.
 	var busy: Array = []
 	var idle: Array = []
 	for band in members:
 		(busy if not ProductionStates.orders_of(band).is_empty() else idle).append(band)
+	# Cards flow in columns with the panel's width: two across when it is wide, one at nominal.
+	var grid := GridContainer.new()
+	grid.columns = 2 if two_columns else 1
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", HudProductionVocab.COLUMN_SEPARATION)
+	grid.add_theme_constant_override("v_separation", HudProductionVocab.ROW_SEPARATION)
 	for band_variant in busy + idle:
-		add_child(_row(band_variant, tribe_scope, book))
+		var card := _card(band_variant, tribe_scope, book)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		grid.add_child(card)
+	add_child(grid)
 
-func _row(band: Dictionary, tribe_scope: bool, book: ProductionBook) -> Control:
+## "3 bands · 1 working": bands in scope, and those with at least one order in the working state.
+static func summary_text(members: Array) -> String:
+	var working := 0
+	for band in members:
+		if int(ProductionStates.counts_of_band(band)[ProductionStates.WORKING]) > 0:
+			working += 1
+	var bands := HudProductionVocab.BANDS_COUNT_ONE if members.size() == 1 else HudProductionVocab.BANDS_COUNT_MANY
+	return HudProductionVocab.COUNT_JOIN.join(PackedStringArray([
+		bands % members.size(), HudProductionVocab.WORKING_COUNT_FORMAT % working]))
+
+func _card(band: Dictionary, tribe_scope: bool, book: ProductionBook) -> Control:
 	var orders := ProductionStates.orders_of(band)
-	var state := ProductionStates.worst_of(orders)
 	var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
 	var tag := ""
 	var lines: Array = []
@@ -44,8 +68,7 @@ func _row(band: Dictionary, tribe_scope: bool, book: ProductionBook) -> Control:
 		lines = _tribe_lines(band)
 		if for_tribe > 0 or not lines.is_empty():
 			tag = HudProductionVocab.FOR_TRIBE_TAG_CITY if TribeRoster.is_ward(band) else HudProductionVocab.FOR_TRIBE_TAG
-	return ProductionBenchRows.row(band, state, ProductionBenchRows.making_now(band, book),
-		func() -> void: place_opened.emit(entity), tag, lines)
+	return ProductionBenchCard.build(band, book, func() -> void: place_opened.emit(entity), tag, lines)
 
 ## One line per (item, state): `making` from the queued orders, `needed` from the suggestions. Every figure is
 ## the sim's (`for_tribe` on an order, `for_tribe_count` on a suggestion).

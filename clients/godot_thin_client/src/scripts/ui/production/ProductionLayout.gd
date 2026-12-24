@@ -9,9 +9,11 @@ extends RefCounted
 ## the group clear of the band dock, the event bar, the selection card, the minimap and the turn orb
 ## without naming any of them.
 ##
-## **WIDTHS ARE FIXED, NOT FRACTIONS OF THE WINDOW**: a 3840-wide window gets the same 330 / 460 panels
-## as a 1920 one, with more live map between them. They shrink only when the room cannot hold both and
-## still leave `MAP_GAP_MIN` of map, and never below their floors while the room has anything to give.
+## **WIDTH HAS THREE STAGES, NONE A FRACTION OF THE WINDOW.** Wide: a room holding the nominal 330 / 460
+## panels plus `MAP_GAP_WIDE` of map spends what is left growing both inward, in proportion to the room
+## each has below its cap (`RAIL_MAX_WIDTH`, `DETAIL_MAX_WIDTH`) — continuous, and exactly nominal at the
+## stage's threshold, so a room under it is laid out as it always was. Nominal: both fit with `MAP_GAP_MIN`
+## of map. Narrow: they shrink toward their floors, and never below them while the room has anything to give.
 ## The strip rides between the panels when that gap can hold it, and otherwise runs across the top with
 ## the panels beneath it.
 
@@ -49,12 +51,21 @@ static func compute(room: Rect2) -> Dictionary:
 		detail = Rect2(Vector2(inner.end.x - detail_w, top), Vector2(detail_w, height))
 	return {KEY_STRIP: strip, KEY_RAIL: rail, KEY_DETAIL: detail}
 
-## `Vector2(rail, detail)` widths for a room `available` wide: nominal when both fit with the map gap
-## between, else shrunk together toward their floors, else (a room too narrow even for those) split in
+## `Vector2(rail, detail)` widths for a room `available` wide: grown past nominal when the room can spare
+## it, nominal when both fit with the map gap between, else shrunk together toward their floors, else (a room too narrow even for those) split in
 ## proportion to what is left.
 static func _panel_widths(available: float) -> Vector2:
 	var nominal := HudProductionVocab.RAIL_WIDTH + HudProductionVocab.DETAIL_WIDTH
 	var spend := available - 2.0 * HudProductionVocab.PANEL_GAP - HudProductionVocab.MAP_GAP_MIN
+	var wide_extra := available - 2.0 * HudProductionVocab.PANEL_GAP - HudProductionVocab.MAP_GAP_WIDE - nominal
+	if wide_extra > 0.0:
+		var rail_room := HudProductionVocab.RAIL_MAX_WIDTH - HudProductionVocab.RAIL_WIDTH
+		var detail_room := HudProductionVocab.DETAIL_MAX_WIDTH - HudProductionVocab.DETAIL_WIDTH
+		var grow := minf(wide_extra, rail_room + detail_room)
+		var rail_share := rail_room / (rail_room + detail_room)
+		return Vector2(
+			HudProductionVocab.RAIL_WIDTH + grow * rail_share,
+			HudProductionVocab.DETAIL_WIDTH + grow * (1.0 - rail_share))
 	if spend >= nominal:
 		return Vector2(HudProductionVocab.RAIL_WIDTH, HudProductionVocab.DETAIL_WIDTH)
 	var floors := HudProductionVocab.RAIL_MIN_WIDTH + HudProductionVocab.DETAIL_MIN_WIDTH

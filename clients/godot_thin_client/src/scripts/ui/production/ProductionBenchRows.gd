@@ -96,3 +96,26 @@ static func making_now(band: Dictionary, book: ProductionBook) -> String:
 	if not working.is_empty():
 		return ", ".join(working)
 	return first
+
+## The work an order needs in all: its per-item work times the items in flight.
+static func work_total(order: Dictionary) -> float:
+	var in_flight := maxi(int(order.get(HudCraftingVocab.ORDER_ITEMS_IN_FLIGHT_KEY, 0)),
+		HudCraftingVocab.ORDER_MIN_ITEMS_IN_FLIGHT)
+	return float(order.get(HudCraftingVocab.ORDER_WORK_KEY, 0.0)) * float(in_flight)
+
+## How far through its work an order is, 0..1.
+static func progress_fraction(order: Dictionary) -> float:
+	var total := work_total(order)
+	return clampf(float(order.get(HudCraftingVocab.ORDER_PROGRESS_KEY, 0.0)) / total, 0.0, 1.0) if total > 0.0 else 0.0
+
+## The progress bar's hover: work done of total, the rate, and the craft it teaches.
+static func progress_tooltip(order: Dictionary, book: ProductionBook) -> String:
+	var parts: Array[String] = [HudCraftingVocab.BENCH_PROGRESS_FORMAT % [
+		float(order.get(HudCraftingVocab.ORDER_PROGRESS_KEY, 0.0)), work_total(order)]]
+	var rate := float(order.get(HudCraftingVocab.ORDER_RATE_PER_TURN_KEY, 0.0))
+	if rate > 0.0:
+		parts.append(HudCraftingVocab.BENCH_RATE_FORMAT % rate)
+	var teaches := String(order.get(HudCraftingVocab.ORDER_TEACHES_KEY, ""))
+	if teaches != "":
+		parts.append(HudCraftingVocab.BENCH_TEACH_FORMAT % book.craft_name(teaches))
+	return HudCraftingVocab.BENCH_SUB_SEPARATOR.join(parts)

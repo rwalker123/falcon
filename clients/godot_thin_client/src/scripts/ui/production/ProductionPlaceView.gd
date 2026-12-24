@@ -28,6 +28,8 @@ var _priority_order: int = HudProductionVocab.NO_ORDER
 ## The suggestion whose recipe picker is open (an item id, `""` for none) and the recipe lit in it.
 var _picker_item: String = ""
 var _picker_choice: String = ""
+## The panel is wide enough for two columns (`DETAIL_TWO_COLUMN_WIDTH`); the controller sets it before a render.
+var two_columns: bool = false
 ## The herd-id → species label seam, handed in by the controller (a pen build names its species).
 var herd_label_for_id: Callable = Callable()
 ## The kit whose picker is open (`""` for none), how many kits it would make, the recipe the player lit per
@@ -50,13 +52,20 @@ func render(band: Dictionary, spare: int, back_label: String, book: ProductionBo
 		add_child(ProductionWidgets.link(HudProductionVocab.BACK_FORMAT % back_label,
 			func() -> void: back_requested.emit()))
 	add_child(ProductionWidgets.label(TribeRoster.band_label(band), HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
-	add_child(_bench(band, spare, book))
+	var left: Array = [_bench(band, spare, book)]
 	var suggested := _suggestions(band, book)
 	if suggested != null:
-		add_child(suggested)
+		left.append(suggested)
+	var right: Array = []
 	var kits := _kits(band, book)
 	if kits != null:
-		add_child(kits)
+		right.append(kits)
+	if two_columns and not right.is_empty():
+		# The bench and what to make next on the left, the kits beside them.
+		ProductionColumns.add_two_up(self, left, right)
+	else:
+		for control in left + right:
+			add_child(control)
 
 func _clear() -> void:
 	for child in get_children():
@@ -318,9 +327,7 @@ func _order_name(order: Dictionary, book: ProductionBook) -> String:
 	return ProductionBenchRows.order_name(order, book)
 
 func _work_total(order: Dictionary) -> float:
-	var in_flight := maxi(int(order.get(HudCraftingVocab.ORDER_ITEMS_IN_FLIGHT_KEY, 0)),
-		HudCraftingVocab.ORDER_MIN_ITEMS_IN_FLIGHT)
-	return float(order.get(HudCraftingVocab.ORDER_WORK_KEY, 0.0)) * float(in_flight)
+	return ProductionBenchRows.work_total(order)
 
 func _crew_bar(order: Dictionary, book: ProductionBook) -> Control:
 	var at_tool := int(order.get(HudCraftingVocab.ORDER_CREW_AT_TOOL_KEY, 0))
@@ -347,16 +354,8 @@ func _tool_name(tool_id: String, book: ProductionBook) -> String:
 					return recipe_name.to_lower()
 	return tool_id
 
-func _progress_tooltip(order: Dictionary, work_total: float, book: ProductionBook) -> String:
-	var parts: Array[String] = [HudCraftingVocab.BENCH_PROGRESS_FORMAT % [
-		float(order.get(HudCraftingVocab.ORDER_PROGRESS_KEY, 0.0)), work_total]]
-	var rate := float(order.get(HudCraftingVocab.ORDER_RATE_PER_TURN_KEY, 0.0))
-	if rate > 0.0:
-		parts.append(HudCraftingVocab.BENCH_RATE_FORMAT % rate)
-	var teaches := String(order.get(HudCraftingVocab.ORDER_TEACHES_KEY, ""))
-	if teaches != "":
-		parts.append(HudCraftingVocab.BENCH_TEACH_FORMAT % book.craft_name(teaches))
-	return HudCraftingVocab.BENCH_SUB_SEPARATOR.join(parts)
+func _progress_tooltip(order: Dictionary, _work_total_unused: float, book: ProductionBook) -> String:
+	return ProductionBenchRows.progress_tooltip(order, book)
 
 ## **ONE SUB LINE** — the sim's refusal VERBATIM when the order is blocked, else `<grade> · done in ≈T
 ## turns · <n> set aside`; a loan to the hunt rides either as a trailing clause. A blocked order quotes no

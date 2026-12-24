@@ -57,7 +57,9 @@ const TITLE := "Production"
 const LAUNCH_GLYPH := "⚒"
 const LAUNCH_TOOLTIP := "Production"
 const TITLE_GLYPH := "⚒"
-const SCOPE_WHOLE := "Whole people"
+## The whole scope reads "<Name> faction" once the sim has published the player faction's name, else this.
+const SCOPE_WHOLE_FORMAT := "%s faction"
+const SCOPE_WHOLE_FALLBACK := "Entire faction"
 const SCOPE_TOOLTIP := "Whose production"
 const SCOPE_PREV_GLYPH := "◂"
 const SCOPE_NEXT_GLYPH := "▸"
@@ -102,6 +104,18 @@ const EACH_FORMAT := "%s each"
 const MAKING_NOW_FORMAT := "%s"
 const MAKING_NOTHING := ""
 const BACK_FORMAT := "◂ %s"
+## The benches list's sub-heading: "3 bands · 1 working".
+const BANDS_COUNT_ONE := "%d band"
+const BANDS_COUNT_MANY := "%d bands"
+const WORKING_COUNT_FORMAT := "%d working"
+const COUNT_JOIN := " · "
+## A bench card: the crew line, the overflow line, and the idle card's button.
+const CARD_CRAFTERS_FORMAT := "%d crafters"
+const CARD_CRAFTERS_ONE := "1 crafter"
+const CARD_MORE_FORMAT := "+%d more"
+const CARD_MAKE_SOMETHING := "Make something"
+## The goods rail's line under its title (the scope's name).
+const RAIL_SUBTITLE := "Goods on hand"
 const INPUT_HELD_FORMAT := "%s of %s"
 const BENCH_ROW_FORMAT := "%s"
 const WITHOUT_NOUN := "crafters"
@@ -121,9 +135,12 @@ const LEGEND_ROW_LABEL := "label"
 const LEGEND_ROW_VALUE := "value_text"
 
 # ---- geometry ---------------------------------------------------------------------------------------
-## The group's nominal widths — fixed however wide the window is, and shrunk only when the room is short.
+## The group's nominal widths — what the panels are on any room that cannot spare more, shrunk only when
+## the room is short. A room wider than nominal + `MAP_GAP_WIDE` grows them inward, up to the caps.
 const RAIL_WIDTH := 330.0
 const DETAIL_WIDTH := 460.0
+const RAIL_MAX_WIDTH := 700.0
+const DETAIL_MAX_WIDTH := 960.0
 const RAIL_MIN_WIDTH := 220.0
 const DETAIL_MIN_WIDTH := 300.0
 const STRIP_HEIGHT := 64.0
@@ -134,8 +151,26 @@ const EDGE_MARGIN := 12.0
 const PANEL_GAP := 12.0
 ## The least live map left between the two panels while the room can afford it.
 const MAP_GAP_MIN := 64.0
+## The live map a wide room keeps between the panels before it spends anything on growing them.
+const MAP_GAP_WIDE := 900.0
+## A detail panel at least this wide lays its view out in two columns; narrower stacks it.
+const DETAIL_TWO_COLUMN_WIDTH := 780.0
+## Space between the two columns of a detail view.
+const COLUMN_SEPARATION := 16
+## The narrowest a goods tile is drawn: the rail's column count is as many of these as its width holds.
+const TILE_MIN_WIDTH := 90.0
 ## A detail panel is no shorter than this, so a one-line good still reads as a card.
 const DETAIL_MIN_HEIGHT := 160.0
+
+## Orders a bench card lists before it folds the rest into "+N more".
+const CARD_MAX_ORDERS := 3
+## Meta key an idle card's button wears, for a harness.
+const CARD_MAKE_META := "card_make"
+const CARD_PADDING := 8
+const CARD_BORDER_ALPHA := 0.5
+const CARD_FILL_ALPHA := 0.3
+## A card's order progress bar, a little shorter than the place view's.
+const CARD_BAR_WIDTH := 72.0
 
 ## The scope dropdown is as wide as its longest name needs, and no wider.
 const SCOPE_PICKER_WIDTH := 260.0

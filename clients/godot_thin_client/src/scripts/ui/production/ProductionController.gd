@@ -78,6 +78,10 @@ var _good_view: ProductionGoodView = null
 var _place_view: ProductionPlaceView = null
 var _bench_list: ProductionBenchListView = null
 var _last_rects: Dictionary = {}
+## The step the detail panel's back link takes; set by `_back_for` on every render.
+var _back_action: Callable = Callable()
+## Where a place was opened from, one level: `{scope, picked, label}`, or `{}`.
+var _return: Dictionary = {}
 
 func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, stage: StageController,
 		selected_unit: Callable, herd_label_for_id: Callable = Callable()) -> void:
@@ -120,6 +124,7 @@ func _build_panels() -> void:
 	_good_view.place_opened.connect(_on_place_opened)
 	_good_view.make_requested.connect(_on_make)
 	_good_view.view_changed.connect(render)
+	_good_view.back_requested.connect(_on_back_requested)
 	holder.add_child(_good_view)
 	_bench_list = ProductionBenchListView.new()
 	_bench_list.place_opened.connect(_on_place_opened)
@@ -176,6 +181,7 @@ func launch(band: Dictionary, toggles: bool = true) -> void:
 		request_close()
 		return
 	if _active:
+		_return = {}
 		_scope = ProductionScope.normalize(scope, _bands())
 		_picked = ""
 		_open_entity = NO_ENTITY
@@ -191,6 +197,7 @@ func request_close() -> void:
 
 ## World reset: nothing about the old world's scope survives.
 func reset() -> void:
+	_return = {}
 	_scope = ProductionScope.whole()
 	_picked = ""
 	_open_entity = NO_ENTITY
@@ -217,6 +224,7 @@ func refresh_snapshot() -> void:
 func on_unit_selected(unit: Dictionary) -> void:
 	if not _active or not _is_own_bench(unit):
 		return
+	_return = {}
 	_scope = ProductionScope.of_band(int(unit.get("entity", NO_ENTITY)))
 	_open_entity = int(unit.get("entity", NO_ENTITY))
 	render()
@@ -226,6 +234,7 @@ static func _is_own_bench(unit: Dictionary) -> bool:
 		and unit.get(HudCraftingVocab.BAND_BENCH_KEY, null) is Dictionary
 
 func _open_on_selection() -> void:
+	_return = {}
 	var bands := _bands()
 	if not _launch_scope.is_empty():
 		_scope = ProductionScope.normalize(_launch_scope, bands)
@@ -375,12 +384,14 @@ func render() -> void:
 	var bands := _bands()
 	_scope = ProductionScope.normalize(_scope, bands)
 	var members := _members(bands)
+	_layout()
+	_sync_widths()
 	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members))
 
 	var groups := ProductionModel.rail_groups(members, _book)
 	if _picked != "" and ProductionModel.good_in(groups, _picked).is_empty():
 		_picked = ""
-	_rail.render(groups, _picked)
+	_rail.render(groups, _picked, ProductionScope.name_of(_scope, bands))
 	_rail_panel.refit()
 
 	var shown_band := _shown_band(bands)
@@ -390,15 +401,15 @@ func render() -> void:
 	_bench_list.visible = false
 	if not shown_band.is_empty():
 		_place_view.visible = true
-		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_label(groups), _book)
+		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book)
 	elif _open_entity == NO_ENTITY and _picked != "":
 		_good_view.visible = true
-		_good_view.render(ProductionModel.good_in(groups, _picked), members, _book)
+		_good_view.render(ProductionModel.good_in(groups, _picked), members, _book, _back_for(bands, groups, {}))
 	elif not members.is_empty():
 		# Several benches, no good picked: the benches themselves (tribe and city scopes tag the ones
 		# making something for the tribe).
 		_bench_list.visible = true
-		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book)
+		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book, ProductionScope.name_of(_scope, bands))
 	else:
 		has_detail = false
 	_detail_panel.visible = has_detail
@@ -406,11 +417,37 @@ func render() -> void:
 	_layout()
 	_push_focus(members, shown_band)
 
-## The name of the good a place was opened from — the `◂ good` back link — or `""` for none.
-func _back_label(groups: Array) -> String:
-	if _picked == "" or _open_entity == NO_ENTITY:
+## **THE BACK LINK**: where the detail panel drilled in from, as its label (`""` for none), with the step
+## back left in `_back_action`. A place opened from the list or a good restores the scope and good it came
+## from (`_return`); the good view goes back to the list it covers, or to the band's place when the scope is
+## one band; a band scope with no return goes up to its tribe, else the whole people — and a people with
+## one band has nowhere to go up to.
+func _back_for(bands: Array, groups: Array, shown_band: Dictionary) -> String:
+	_back_action = Callable()
+	if not shown_band.is_empty():
+		if not _return.is_empty():
+			var back_to: Dictionary = _return
+			_back_action = func() -> void:
+				_scope = back_to["scope"]
+				_picked = back_to["picked"]
+				_open_entity = NO_ENTITY
+				_return = {}
+			return String(_return["label"])
+		if _open_entity != NO_ENTITY and _picked != "":
+			_back_action = func() -> void: _open_entity = NO_ENTITY
+			return String(ProductionModel.good_in(groups, _picked).get(HudProductionVocab.GOOD_NAME, ""))
+		if ProductionScope.is_band(_scope) and bands.size() > 1:
+			var tribe_id := TribeRoster.tribe_id_of(shown_band)
+			var up := ProductionScope.of_tribe(tribe_id) if tribe_id != HudTribeVocab.NO_TRIBE else ProductionScope.whole()
+			_back_action = func() -> void:
+				_scope = up
+				_open_entity = NO_ENTITY
+			return ProductionScope.name_of(up, bands)
 		return ""
-	return String(ProductionModel.good_in(groups, _picked).get(HudProductionVocab.GOOD_NAME, ""))
+	if _picked != "" and _open_entity == NO_ENTITY:
+		_back_action = func() -> void: _picked = ""
+		return ProductionScope.name_of(_scope, bands)
+	return ""
 
 func _push_focus(members: Array, shown_band: Dictionary) -> void:
 	var making: Array = ProductionModel.making_entities(_picked, members, _book) if _picked != "" else []
@@ -423,6 +460,25 @@ func refit() -> void:
 		return
 	_room.visible = _stage == null or _stage.is_empty()
 	_layout()
+	# A width that crossed a column count or the two-column threshold re-flows its content, in place.
+	if _sync_widths():
+		render()
+
+## Hand the panels' widths to what lays out by them. True when that changed a column count or a view's
+## shape, so the caller must re-render.
+func _sync_widths() -> bool:
+	if _last_rects.is_empty():
+		return false
+	var rail_w: float = (_last_rects[ProductionLayout.KEY_RAIL] as Rect2).size.x
+	var wide: bool = (_last_rects[ProductionLayout.KEY_DETAIL] as Rect2).size.x \
+		>= HudProductionVocab.DETAIL_TWO_COLUMN_WIDTH
+	var changed := ProductionRail.columns_for(rail_w) != ProductionRail.columns_for(_rail.panel_width) \
+		or wide != _place_view.two_columns
+	_rail.panel_width = rail_w
+	_good_view.two_columns = wide
+	_place_view.two_columns = wide
+	_bench_list.two_columns = wide
+	return changed
 
 func _layout() -> void:
 	var rect := _stage.stage_rect() if _stage != null else Rect2()
@@ -454,6 +510,7 @@ func _on_walked(delta: int) -> void:
 
 func _set_scope(scope: Dictionary) -> void:
 	_scope = scope
+	_return = {}
 	_open_entity = NO_ENTITY
 	render()
 
@@ -466,12 +523,25 @@ func _on_good_picked(key: String) -> void:
 	_open_entity = NO_ENTITY
 	render()
 
+## **ALL THREE PANELS DESCRIBE ONE PLACE**: opening a bench makes it the scope, so the strip, the rail and the
+## detail switch together, and what was on screen is kept (one level) for the back link to restore.
 func _on_place_opened(entity: int) -> void:
+	if not (ProductionScope.is_band(_scope) and ProductionScope.entity_of(_scope) == entity):
+		var bands := _bands()
+		var label := ProductionScope.name_of(_scope, bands)
+		if _picked != "":
+			var groups := ProductionModel.rail_groups(_members(bands), _book)
+			label = String(ProductionModel.good_in(groups, _picked).get(HudProductionVocab.GOOD_NAME, label))
+		_return = {"scope": _scope, "picked": _picked, "label": label}
+		_scope = ProductionScope.of_band(entity)
 	_open_entity = entity
 	render()
 
 func _on_back_requested() -> void:
-	_open_entity = NO_ENTITY
+	if _back_action.is_valid():
+		_back_action.call()
+	else:
+		_open_entity = NO_ENTITY
 	render()
 
 # ---- harness reads ---------------------------------------------------------------------------------

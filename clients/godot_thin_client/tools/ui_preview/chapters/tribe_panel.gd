@@ -843,12 +843,12 @@ func run(harness) -> void:
 	for entry in ProductionScope.entries(bands, false):
 		labels.append(String(entry[ProductionScope.KEY_LABEL]))
 	h._assert_hud("the production picker lists the whole people, the tribe in place of its members, then Ashfell (%s)" % str(labels),
-		labels == [HudProductionVocab.SCOPE_WHOLE, TRIBE_NAME, "Ashfell"])
+		labels == [ProductionScope.whole_label(), TRIBE_NAME, "Ashfell"])
 	labels = []
 	for entry in ProductionScope.entries(bands, true):
 		labels.append(String(entry[ProductionScope.KEY_LABEL]))
 	h._assert_hud("opening the fold lists the members' benches (%s)" % str(labels),
-		labels == [HudProductionVocab.SCOPE_WHOLE, TRIBE_NAME, "Pinewold", "Greyfen", "Saltmarch", "Ashfell"])
+		labels == [ProductionScope.whole_label(), TRIBE_NAME, "Pinewold", "Greyfen", "Saltmarch", "Ashfell"])
 	var launched: Dictionary = roster[0].duplicate()
 	launched[HudTribeVocab.OPEN_TRIBE_KEY] = true
 	var opens: Array = []

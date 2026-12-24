@@ -16,6 +16,8 @@ signal place_opened(entity: int)
 signal make_requested(entity: int, recipe_id: String, count: int)
 ## A picker opened or closed: the controller re-renders against what it already holds.
 signal view_changed
+## The back link was pressed (the controller knows where it goes).
+signal back_requested
 
 ## VIEW state carried across the per-snapshot rebuild: the good the picker was opened for, the bench whose
 ## picker is open (several-band scope; one at a time), the recipe lit in it and the half-set count.
@@ -24,12 +26,15 @@ var _make_entity: int = ProductionScope.NO_ENTITY
 var _make_choice: String = ""
 var _make_count: int = HudCraftingVocab.MAKE_ORDER_COUNT
 
+## The panel is wide enough for two columns (`DETAIL_TWO_COLUMN_WIDTH`); the controller sets it before a render.
+var two_columns: bool = false
+
 func _init() -> void:
 	name = "ProductionGoodView"
 	add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-func render(good: Dictionary, members: Array, book: ProductionBook) -> void:
+func render(good: Dictionary, members: Array, book: ProductionBook, back_label: String = "") -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -38,23 +43,34 @@ func render(good: Dictionary, members: Array, book: ProductionBook) -> void:
 		_make_entity = ProductionScope.NO_ENTITY
 		_make_choice = ""
 		_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
+	if back_label != "":
+		add_child(ProductionWidgets.link(HudProductionVocab.BACK_FORMAT % back_label,
+			func() -> void: back_requested.emit()))
 	add_child(_title(good, book))
 	var held := _held_section(good, members, book)
-	if held != null:
-		add_child(held)
+	var make: Control = null
 	if members.size() == 1:
-		var make := _make_single(good, members[0], book)
-		if make != null:
-			add_child(make)
+		make = _make_single(good, members[0], book)
 	var made := _made_section(good, members, book)
-	if made != null:
-		add_child(made)
 	var from := _from_section(good, members, book)
-	if from != null:
-		add_child(from)
 	var benches := _benches_section(good, members, book)
-	if benches != null:
-		add_child(benches)
+	if two_columns:
+		# Left: what the scope holds and what it is made from. Right: Make, where it is made, who could.
+		var left := _present([held, from])
+		var right := _present([make, made, benches])
+		if not left.is_empty() and not right.is_empty():
+			ProductionColumns.add_two_up(self, left, right)
+			return
+	# One stack, in the order the sections read down a narrow panel.
+	for section in _present([held, make, made, from, benches]):
+		add_child(section)
+
+static func _present(sections: Array) -> Array:
+	var out: Array = []
+	for section in sections:
+		if section != null:
+			out.append(section)
+	return out
 
 func _title(good: Dictionary, book: ProductionBook) -> Control:
 	var column := VBoxContainer.new()

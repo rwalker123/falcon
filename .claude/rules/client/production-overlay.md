@@ -65,12 +65,36 @@ the one disable is an item with no queueable recipe.
 - **`ProductionModel`** is the one place a number is derived (all-static over the scope's bands and the
   `ProductionBook`), so rail, good view and place view cannot sum a thing two ways. Material lots for several
   bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch.
-- **Rail** (`ProductionRail`): every good the scope has a tile for under the ledger's own heads, three across.
+- **Rail** (`ProductionRail`): every good the scope has a tile for under the ledger's own heads. It opens with
+  the scope's name at the detail panel's title size and a "Goods on hand" line (both scroll with it). The tile grid
+  is as many columns as the rail's width holds at `TILE_MIN_WIDTH` (three at the nominal 330, six at the cap);
+  `ProductionController._sync_widths` hands the width in and re-renders when a resize crosses a column count.
 - **Detail panel** is one of three views. The **good view** (what the scope holds, what it makes each turn and
   where, what it is made from, which places could make it; the role line and a bench tool's benefit come from
   `ProductionRoles`, joined out of published fields — a join that finds nothing renders no line). The **place
   view** (one band's bench: the header line, the queue, kit orders, Make next, kits; the bench is on top).
-  The **benches list** for a scope of several benches with no good picked.
+  The **benches list** for a scope of several benches with no good picked: the scope's name, "N bands · M working"
+  (bands with an order in the working state), then one `ProductionBenchCard` per band (busy first, then idle) in a
+  grid one column wide at nominal and two at the wide width. A card lists up to `CARD_MAX_ORDERS` orders with the
+  place view's progress bar (`ProductionBenchRows.progress_fraction`), then "+N more"; an idle band's card says
+  Idle and its "Make something" button opens that band's place.
+- **Widths are three stages** (`ProductionLayout`). Nominal 330 / 460 on any room that holds both with
+  `MAP_GAP_MIN`; narrower rooms shrink them to their floors; a room holding nominal plus `MAP_GAP_WIDE` (900) of
+  map grows both inward, continuously, in proportion to the room each has under `RAIL_MAX_WIDTH` (700) and
+  `DETAIL_MAX_WIDTH` (960), so rooms under that threshold lay out exactly as before. The strip keeps its max
+  width, centred over the map. A detail panel at least `DETAIL_TWO_COLUMN_WIDTH` wide lays its views out in two
+  columns (`ProductionColumns`): the place view puts the bench and Make next on the left and the kits on the
+  right; the good view puts Held and Made from left, Make, Made per turn and Benches right; the benches list
+  runs its cards two across. The controller sets each view's `two_columns` before rendering.
+- **All three panels describe one place.** Opening a bench (from the list or a good's benches) makes it the
+  scope, so strip, rail and detail switch together, and the previous scope, picked good and a label are kept one
+  level in `_return`. The back link (`_back_for`) restores that exactly; the good view links to the list it
+  covers (or to the band's place in a one-band scope); a band scope with no return links up to its tribe, else
+  the whole scope; a one-band people has no link. Choosing a scope (dropdown, arrows, launcher, map selection)
+  clears `_return`.
+- **The whole scope is named for the faction**: `ProductionScope.whole_label()` reads
+  `FactionNames.name_of(PLAYER_FACTION_ID)` on every call as "<Name> faction", else "Entire faction", so the
+  dropdown, titles and back links follow a name table that arrives late.
 - **`ProductionPanel`** is `AutoSizingPanel` (free-floating, `panel-framework.md`); its body sits in a gutter
   margin (`SCROLL_GUTTER`) so the scroll bar never covers content.
 
@@ -148,7 +172,8 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionRail.gd` | The goods rail |
 | `ProductionGoodView.gd` | The detail panel's good view |
 | `ProductionPlaceView.gd` | The detail panel's place view: bench, Make next, kits; emits the verb signals |
-| `ProductionBenchRows.gd` / `ProductionBenchListView.gd` | A bench row and the benches list, with the tribe lines |
+| `ProductionBenchRows.gd` / `ProductionBenchListView.gd` / `ProductionBenchCard.gd` | The shared bench-row helpers (state bar, order name and progress), the benches list with its heading and tribe lines, and one band's card |
+| `ProductionColumns.gd` | The two-up column row the wide detail views build |
 | `ProductionMakePicker.gd` | The recipe choice and count |
 | `ProductionKits.gd` / `ProductionKitSection.gd` | The kit arithmetic and the kits section |
 | `ProductionSuggestionText.gd` | The words of a Make next row |

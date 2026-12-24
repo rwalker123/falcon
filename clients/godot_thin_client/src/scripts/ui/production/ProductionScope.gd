@@ -73,6 +73,14 @@ static func for_selection(selected_band: Dictionary, bands: Array) -> Dictionary
 		return normalize(whole(), bands)
 	return normalize(of_band(int(selected_band.get("entity", NO_ENTITY))), bands)
 
+## The whole scope's name — "<Name> faction", resolved on every call so a name table that arrives late
+## renames the dropdown, the panel titles and the back links; "Entire faction" while the store has no row.
+static func whole_label() -> String:
+	var faction := FactionNames.name_of(HudConst.PLAYER_FACTION_ID)
+	if faction == "":
+		return HudProductionVocab.SCOPE_WHOLE_FALLBACK
+	return HudProductionVocab.SCOPE_WHOLE_FORMAT % faction
+
 ## The name on the dropdown's face.
 static func name_of(scope: Dictionary, bands: Array) -> String:
 	match kind_of(scope):
@@ -81,12 +89,12 @@ static func name_of(scope: Dictionary, bands: Array) -> String:
 		KIND_BAND:
 			for band in members(scope, bands):
 				return TribeRoster.band_label(band)
-	return HudProductionVocab.SCOPE_WHOLE
+	return whole_label()
 
 ## **THE DROPDOWN'S ENTRIES**: the whole people first, then exactly what the Production overlay's picker
 ## lists (`TribePicker.entries` — a tribe stands in for its members with a fold beside it).
 static func entries(bands: Array, fold_open: bool) -> Array[Dictionary]:
-	var out: Array[Dictionary] = [{KEY_LABEL: HudProductionVocab.SCOPE_WHOLE, KEY_KIND: KIND_WHOLE,
+	var out: Array[Dictionary] = [{KEY_LABEL: whole_label(), KEY_KIND: KIND_WHOLE,
 		KEY_TRIBE_ID: HudTribeVocab.NO_TRIBE, KEY_ENTITY: NO_ENTITY, KEY_INDENT: 0}]
 	for entry in TribePicker.entries(bands, fold_open):
 		var is_tribe_entry := String(entry[TribePicker.ENTRY_KIND]) == TribePicker.ENTRY_KIND_TRIBE
