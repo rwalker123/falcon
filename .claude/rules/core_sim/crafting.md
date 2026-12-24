@@ -1634,6 +1634,13 @@ behaviour; `BandBench::auto` is the per-band toggle (`bench_auto <f> <b> on|off`
 auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33) and the wire
 (`BenchState.auto` / `autoSkipped`, `BenchOrder.auto`).
 
+`BenchOrder::auto` means the band's own sims queued the order: the Auto fill, or the chief queueing the gear his
+crews lack (`auto_craft::ensure_gear_order`, which runs with the band's switch off too). `BenchOrder::by_chief`
+(wire `BenchOrder.byChief`, `SAVE_FORMAT_VERSION` 119) tells the two apart: it is set only where
+`ensure_gear_order` creates an order (`BandBench::enqueue_by_chief`, always with `auto`), and an order keeps the
+origin it was created with through the other's top-up or resize. Everything that reads `auto` (queue position,
+skip, top-up, sizing) treats both alike.
+
 - **It adds ONE order only when the bench has room** (`auto_craft::bench_has_room`): every workable order
   is already at its `crew_cap` (or none is workable). **No idle hand is needed**: `auto_craft_fill` queues
   the first usable suggestion at its whole netted `count` as one `auto` order and **restaffs the band**, and

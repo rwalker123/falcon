@@ -61,8 +61,8 @@ const TITLE_GLYPH := "⚒"
 const SCOPE_WHOLE_FORMAT := "%s faction"
 const SCOPE_WHOLE_FALLBACK := "Entire faction"
 const SCOPE_TOOLTIP := "Whose production"
-const SCOPE_PREV_GLYPH := "◂"
-const SCOPE_NEXT_GLYPH := "▸"
+const SCOPE_PREV_GLYPH := "◀"
+const SCOPE_NEXT_GLYPH := "▶"
 const SCOPE_PREV_TOOLTIP := "Previous"
 const SCOPE_NEXT_TOOLTIP := "Next"
 const BENCHES_ONE := "%d bench"
@@ -81,9 +81,8 @@ const HELD_ZERO := "0"
 ## A recipe line's owned-at-this-tier figure in the Make picker.
 const OWNED_FORMAT := "owned %s"
 const SECTION_HELD := "Held"
-const SECTION_MADE := "Made per turn"
 const SECTION_FROM := "Made from"
-const SECTION_BENCHES := "Benches"
+const SECTION_BENCHES := "Who's making it"
 const SECTION_MAKE := "Make"
 const OUTFIT_LABEL := "Outfit"
 ## How many of an item a kit order makes, in the picker.
@@ -99,11 +98,40 @@ const FOLD_SHOW_ENTRY := "Show bands under their tribes"
 const FOLD_HIDE_ENTRY := "Fold bands into their tribes"
 const FOR_TRIBE_TAG := "For the tribe"
 const FOR_TRIBE_TAG_CITY := "For the city"
-const OTHERS_LABEL := "others"
 const EACH_FORMAT := "%s each"
 const MAKING_NOW_FORMAT := "%s"
 const MAKING_NOTHING := ""
-const BACK_FORMAT := "◂ %s"
+## The back button: the strip walkers' own arrow, then where it leads.
+const BACK_FORMAT := "◀  %s"
+const BACK_META := "production_back"
+const BACK_MIN_HEIGHT := 36.0
+## The benches rows' fixed columns, so the bar and the phrase line up row to row.
+const ROW_PHRASE_WIDTH := 130.0
+## The picker/strip glyph buttons draw their arrows at this size (the band panel's switcher draws 13 in a 24 box).
+const STRIP_GLYPH_FONT_SIZE := 16
+## The least font size anything drawn in the three panels may have.
+const MIN_FONT_SIZE := 13
+## Fewest tile columns a narrow rail is cut to.
+const TILE_COLUMNS_MIN := 2
+## A bench row on a good's page: the share of the row the name and the doing words take, the fixed rate column,
+## the Make button's slot, and the words.
+## Metas a good-page row's cells wear, so a harness can read their columns.
+const GOOD_ROW_META := "production_good_row"
+const GOOD_CELL_META := "production_good_cell"
+const HELD_RATE_META := "production_held_rate"
+const CELL_DOT := "dot"
+const CELL_NAME := "name"
+const CELL_DOING := "doing"
+const CELL_BAR := "bar"
+const CELL_RATE := "rate"
+const ROW_RATE_WIDTH := 84.0
+const MAKE_SLOT_WIDTH := 68.0
+const ROW_MAKING_FORMAT := "Making %d"
+const ROW_BUSY_FORMAT := "Busy with %s"
+const ROW_MORE_FORMAT := " +%d more"
+## The chip on an order its chief queued, and its hover.
+const CHIEF_TAG_TEXT := "Chief"
+const CHIEF_TAG_TOOLTIP := "Your chief queued this for his crews"
 ## The benches list's sub-heading: "3 bands · 1 working".
 const BANDS_COUNT_ONE := "%d band"
 const BANDS_COUNT_MANY := "%d bands"
@@ -137,28 +165,42 @@ const LEGEND_ROW_VALUE := "value_text"
 # ---- geometry ---------------------------------------------------------------------------------------
 ## The group's nominal widths — what the panels are on any room that cannot spare more, shrunk only when
 ## the room is short. A room wider than nominal + `MAP_GAP_WIDE` grows them inward, up to the caps.
-const RAIL_WIDTH := 330.0
-const DETAIL_WIDTH := 460.0
-const RAIL_MAX_WIDTH := 700.0
-const DETAIL_MAX_WIDTH := 960.0
-const RAIL_MIN_WIDTH := 220.0
-const DETAIL_MIN_WIDTH := 300.0
-const STRIP_HEIGHT := 64.0
-const STRIP_MIN_WIDTH := 480.0
-const STRIP_MAX_WIDTH := 720.0
+const RAIL_WIDTH := 400.0
+const DETAIL_WIDTH := 540.0
+const RAIL_MAX_WIDTH := 760.0
+const DETAIL_MAX_WIDTH := 1000.0
+## In the wide stage the strip is a fixed window between the rail and the detail panel.
+const STRIP_WIDE_WIDTH := 660.0
+## Content widths (inside the card chrome) the detail views are sized to, in the wide stage: the good view's one
+## column, one column of the bench, one column of the benches list's cards. Two columns add `COLUMN_SEPARATION`.
+const GOOD_CONTENT_WIDTH := 560.0
+const PLACE_COLUMN_WIDTH := 450.0
+const LIST_CARD_WIDTH := 460.0
+## Up to this many bands the benches list is one column of cards; beyond it, two when the room allows.
+const LIST_ONE_COLUMN_BANDS := 6
+## The widest empty stretch between neighbouring things in a detail row (text extents, not box edges).
+const MAX_ROW_VOID := 200.0
+## The column an order's or kit's name takes, so what follows it lines up row to row.
+const NAME_COLUMN_WIDTH := 170.0
+## The words column of a kit row, a suggestion and a kit order: fixed, so the button after it lines up.
+const WORDS_COLUMN_WIDTH := 290.0
+## A good-page bench row's fixed columns (name, what it is doing).
+const ROW_NAME_WIDTH := 120.0
+const ROW_DOING_WIDTH := 160.0
+const RAIL_MIN_WIDTH := 300.0
+const DETAIL_MIN_WIDTH := 360.0
+const STRIP_HEIGHT := 72.0
+const STRIP_MIN_WIDTH := 560.0
+const STRIP_MAX_WIDTH := 800.0
 ## Clear space kept round the group inside its room, and between the strip and a panel.
 const EDGE_MARGIN := 12.0
 const PANEL_GAP := 12.0
 ## The least live map left between the two panels while the room can afford it.
 const MAP_GAP_MIN := 64.0
-## The live map a wide room keeps between the panels before it spends anything on growing them.
-const MAP_GAP_WIDE := 900.0
-## A detail panel at least this wide lays its view out in two columns; narrower stacks it.
-const DETAIL_TWO_COLUMN_WIDTH := 780.0
 ## Space between the two columns of a detail view.
 const COLUMN_SEPARATION := 16
 ## The narrowest a goods tile is drawn: the rail's column count is as many of these as its width holds.
-const TILE_MIN_WIDTH := 90.0
+const TILE_MIN_WIDTH := 112.0
 ## A detail panel is no shorter than this, so a one-line good still reads as a card.
 const DETAIL_MIN_HEIGHT := 160.0
 
@@ -166,59 +208,53 @@ const DETAIL_MIN_HEIGHT := 160.0
 const CARD_MAX_ORDERS := 3
 ## Meta key an idle card's button wears, for a harness.
 const CARD_MAKE_META := "card_make"
-const CARD_PADDING := 8
+const CARD_PADDING := 10
 const CARD_BORDER_ALPHA := 0.5
 const CARD_FILL_ALPHA := 0.3
 ## A card's order progress bar, a little shorter than the place view's.
-const CARD_BAR_WIDTH := 72.0
+const CARD_BAR_WIDTH := 90.0
 
 ## The scope dropdown is as wide as its longest name needs, and no wider.
-const SCOPE_PICKER_WIDTH := 260.0
-## The split bar names its largest places, then folds the rest into one "others" segment.
-const SPLIT_TOP_PLACES := 3
-## The split bar's shades run from the signal hue toward the ground; each step darkens by this share.
-const SPLIT_SHADE_STEP := 0.3
-const KEY_SWATCH_SIZE := 8.0
+const SCOPE_PICKER_MIN_WIDTH := 150.0
 ## A tile's art box, and a bench row's mini state bar.
-const TILE_ICON_SIZE := 22.0
-const MINI_BAR_WIDTH := 56.0
+const TILE_ICON_SIZE := 30.0
+const MINI_BAR_WIDTH := 60.0
 const ROW_HOVER_ALPHA := 0.16
 const ROW_CORNER_RADIUS := 4
 const HOLLOW_DOT_BORDER := 1
 const TILE_COLUMNS := 3
-const TILE_MIN_HEIGHT := 62.0
+const TILE_MIN_HEIGHT := 88.0
 const TILE_SEPARATION := 6
-const TILE_NAME_FONT_SIZE := 11
+const TILE_NAME_FONT_SIZE := 14
 ## Lines a tile's name may take before it is cut.
 const TILE_NAME_MAX_LINES := 2
-const TILE_HELD_FONT_SIZE := 15
-const TILE_RATE_FONT_SIZE := 10
+const TILE_HELD_FONT_SIZE := 19
+const TILE_RATE_FONT_SIZE := 13
 const TILE_CORNER_RADIUS := 6
 const TILE_BORDER_WIDTH := 1
 const TILE_PICKED_BORDER_WIDTH := 2
 const TILE_PADDING_H := 4
-const TILE_PADDING_V := 6
-const GROUP_HEAD_FONT_SIZE := 10
+const TILE_PADDING_V := 8
+const GROUP_HEAD_FONT_SIZE := 13
 const GROUP_HEAD_TOP_MARGIN := 10
 const PANEL_PADDING := 12
 const SECTION_SEPARATION := 14
 const ROW_SEPARATION := 6
-const TITLE_FONT_SIZE := 18
-const NAME_FONT_SIZE := 13
-const BODY_FONT_SIZE := 12
-const SMALL_FONT_SIZE := 11
-const CAP_FONT_SIZE := 10
-const STRIP_FONT_SIZE := 13
-const STRIP_SEPARATION := 10
-const STRIP_BUTTON_SIZE := 24.0
-const BAR_HEIGHT := 8.0
-const SPLIT_BAR_GAP := 2.0
-const STATE_DOT_SIZE := 9.0
-const INPUT_TILE_WIDTH := 96.0
+const TITLE_FONT_SIZE := 22
+const NAME_FONT_SIZE := 16
+const BODY_FONT_SIZE := 15
+const SMALL_FONT_SIZE := 14
+const CAP_FONT_SIZE := 13
+const STRIP_FONT_SIZE := 16
+const STRIP_SEPARATION := 8
+const STRIP_BUTTON_SIZE := 32.0
+const BAR_HEIGHT := 10.0
+const STATE_DOT_SIZE := 12.0
+const INPUT_TILE_WIDTH := 120.0
 const PLACE_ROW_PADDING_V := 5
 ## No order's rank picker open.
 const NO_ORDER := -1
-const CHIP_FONT_SIZE := 10
+const CHIP_FONT_SIZE := 13
 ## The faint share a rest-state tile border is drawn at.
 const TILE_BORDER_ALPHA := 0.55
 const TILE_FILL_ALPHA := 0.45

@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 228
+const EXPECTED_CHECKPOINTS := 328
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -42,11 +42,9 @@ const BOTTOM_BAR_HEIGHT := 140.0
 ## The room the player's 3840x1050 window leaves beside a docked band panel, and the 1280-wide room's widths
 ## from before the wide stage existed (the narrow stage is untouched).
 const PLAYER_ROOM_WIDTH := 2690.0
-const LEGACY_NARROW_RAIL := 223.38
-const LEGACY_NARROW_DETAIL := 304.62
+const LEGACY_NARROW_RAIL := 240.0
+const LEGACY_NARROW_DETAIL := 288.0
 ## The sweep of room widths the continuity claim walks, across the nominal-to-wide threshold and past the caps.
-const WIDE_SWEEP_FROM := 1500.0
-const WIDE_SWEEP_TO := 3200.0
 const STAGED_FACTION := "Oskeni"
 
 var h
@@ -75,6 +73,9 @@ func run(harness) -> void:
 	await _launcher_states()
 	await _wide_states()
 	await _navigation_states()
+	await _good_row_states()
+	await _chief_chip_states()
+	await _type_scale_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -377,48 +378,53 @@ func _layout_claims() -> void:
 			detail.position.x - rail.end.x > 0.0)
 	_wide_layout_claims()
 
-## The three stages of width, asked of the pure arithmetic. Under the wide threshold the rects are EXACTLY what they
-## always were; over it both panels grow, continuously, and the map between them never drops under `MAP_GAP_WIDE`.
+## The two arrangements, asked of the pure arithmetic. Below the group threshold the rects are the edge-anchored
+## ones; from it up the three panels read as ONE group: `PANEL_GAP` between each, tops equal, the detail panel's
+## left edge a function of the room alone, and what is left over open map on the right.
 func _wide_layout_claims() -> void:
 	var tight := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(1280.0 - LATERAL_COLUMNS_WIDTH, 720.0 - BOTTOM_BAR_HEIGHT)))
-	h._assert_hud("1280x720: narrower only because the room is short (rail %.1f, detail %.1f — as before)"
+	h._assert_hud("1280x720: narrower only because the room is short (rail %.1f, detail %.1f — the narrow split)"
 			% [(tight["rail"] as Rect2).size.x, (tight["detail"] as Rect2).size.x],
 		absf((tight["rail"] as Rect2).size.x - LEGACY_NARROW_RAIL) < 0.01
-			and absf((tight["detail"] as Rect2).size.x - LEGACY_NARROW_DETAIL) < 0.01)
+			and absf((tight["detail"] as Rect2).size.x - LEGACY_NARROW_DETAIL) < 0.01 and not bool(tight["group"]))
 	var nominal := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(1920.0 - LATERAL_COLUMNS_WIDTH, 1080.0 - BOTTOM_BAR_HEIGHT)))
-	h._assert_hud("1920x1080: the nominal widths, exactly (rail %.0f, detail %.0f)"
+	h._assert_hud("1920x1080: the nominal widths, edge-anchored (rail %.0f, detail %.0f)"
 			% [(nominal["rail"] as Rect2).size.x, (nominal["detail"] as Rect2).size.x],
 		is_equal_approx((nominal["rail"] as Rect2).size.x, HudProductionVocab.RAIL_WIDTH)
-			and is_equal_approx((nominal["detail"] as Rect2).size.x, HudProductionVocab.DETAIL_WIDTH))
-	var wide := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)))
+			and is_equal_approx((nominal["detail"] as Rect2).size.x, HudProductionVocab.DETAIL_WIDTH) and not bool(nominal["group"]))
+	var gap := HudProductionVocab.PANEL_GAP
+	var wide := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)), 600.0)
 	var rail: Rect2 = wide["rail"]
 	var detail: Rect2 = wide["detail"]
 	var strip: Rect2 = wide["strip"]
-	var gap := detail.position.x - rail.end.x
-	h._assert_hud("3840x1050 room: both panels grew past nominal and stay inside their caps (rail %.0f, detail %.0f)" % [rail.size.x, detail.size.x],
-		rail.size.x > HudProductionVocab.RAIL_WIDTH and rail.size.x <= HudProductionVocab.RAIL_MAX_WIDTH + 0.01
-			and detail.size.x > HudProductionVocab.DETAIL_WIDTH and detail.size.x <= HudProductionVocab.DETAIL_MAX_WIDTH + 0.01)
-	h._assert_hud("3840x1050 room: at least %.0f px of live map is left between them (%.0f)" % [HudProductionVocab.MAP_GAP_WIDE, gap],
-		gap >= HudProductionVocab.MAP_GAP_WIDE - 0.01)
-	h._assert_hud("3840x1050 room: the strip keeps its max width and is centred over the map",
-		is_equal_approx(strip.size.x, HudProductionVocab.STRIP_MAX_WIDTH)
-			and absf(strip.get_center().x - (rail.end.x + detail.position.x) * 0.5) < 0.01)
-	h._assert_hud("3840x1050 room: the three do not overlap", not rail.intersects(detail) and not strip.intersects(rail) and not strip.intersects(detail))
-	# Continuous: a pixel of room moves a width by less than a pixel, and no width ever shrinks as the room grows.
-	var jump := 0.0
-	var shrinks := false
-	var last := Vector2.ZERO
-	var width := WIDE_SWEEP_FROM
-	while width <= WIDE_SWEEP_TO:
-		var laid := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(width, 900.0)))
-		var now := Vector2((laid["rail"] as Rect2).size.x, (laid["detail"] as Rect2).size.x)
-		if width > WIDE_SWEEP_FROM:
-			jump = maxf(jump, maxf(absf(now.x - last.x), absf(now.y - last.y)))
-			shrinks = shrinks or now.x < last.x - 0.001 or now.y < last.y - 0.001
-		last = now
-		width += 1.0
-	h._assert_hud("growth is continuous across %.0f-%.0f px rooms (largest step %.2f px) and never reverses" % [WIDE_SWEEP_FROM, WIDE_SWEEP_TO, jump],
-		jump <= 1.0 and not shrinks)
+	h._assert_hud("3840x1050 room: one group — rail, strip, detail with %.0f px between each (%.1f, %.1f), tops equal"
+			% [gap, strip.position.x - rail.end.x, detail.position.x - strip.end.x],
+		bool(wide["group"]) and absf(strip.position.x - rail.end.x - gap) < 0.01
+			and absf(detail.position.x - strip.end.x - gap) < 0.01
+			and absf(rail.position.y - strip.position.y) < 0.01 and absf(rail.position.y - detail.position.y) < 0.01)
+	h._assert_hud("3840x1050 room: the strip is its fixed %.0f px, the rail grew to %.0f (cap %.0f), the detail panel is the %.0f it asked for"
+			% [HudProductionVocab.STRIP_WIDE_WIDTH, rail.size.x, HudProductionVocab.RAIL_MAX_WIDTH, detail.size.x],
+		is_equal_approx(strip.size.x, HudProductionVocab.STRIP_WIDE_WIDTH)
+			and rail.size.x > HudProductionVocab.RAIL_WIDTH and rail.size.x <= HudProductionVocab.RAIL_MAX_WIDTH + 0.01
+			and is_equal_approx(detail.size.x, 600.0))
+	h._assert_hud("3840x1050 room: open map on the right of the detail panel (%.0f px)" % [PLAYER_ROOM_WIDTH - 2.0 * HudProductionVocab.EDGE_MARGIN - detail.end.x],
+		detail.end.x < PLAYER_ROOM_WIDTH - 2.0 * HudProductionVocab.EDGE_MARGIN - 1.0)
+	var asked_other := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)), 900.0)
+	h._assert_hud("…and the detail panel's left edge, the strip and the rail do not move with the width the view asks for",
+		is_equal_approx((asked_other["detail"] as Rect2).position.x, detail.position.x)
+			and is_equal_approx((asked_other["strip"] as Rect2).position.x, strip.position.x)
+			and is_equal_approx((asked_other["rail"] as Rect2).size.x, rail.size.x))
+	# No jump where the group begins: the room just under it and just over it lay out the same detail edge.
+	var group_min := HudProductionVocab.RAIL_WIDTH + HudProductionVocab.STRIP_WIDE_WIDTH + HudProductionVocab.DETAIL_WIDTH + 2.0 * gap + 2.0 * HudProductionVocab.EDGE_MARGIN
+	var under := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(group_min - 1.0, 900.0)))
+	var over := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(group_min, 900.0)))
+	h._assert_hud("the group begins without a jump (detail edge %.1f -> %.1f, strip %.1f -> %.1f)"
+			% [(under["detail"] as Rect2).position.x, (over["detail"] as Rect2).position.x,
+				(under["strip"] as Rect2).position.x, (over["strip"] as Rect2).position.x],
+		absf((under["detail"] as Rect2).position.x - (over["detail"] as Rect2).position.x) <= 1.5
+			and absf((under["strip"] as Rect2).position.x - (over["strip"] as Rect2).position.x) <= 1.5
+			and not bool(under["group"]) and bool(over["group"]))
+	h._assert_hud("the three do not overlap in the group", not rail.intersects(detail) and not strip.intersects(rail) and not strip.intersects(detail))
 
 # ---- the marks' model ----------------------------------------------------------------------------------
 
@@ -520,9 +526,12 @@ func _assert_group_is_clean(tag: String) -> void:
 	var rects := _rects()
 	var stage: Rect2 = h._hud.stage().stage_rect()
 	var inside := true
+	var outside: Array[String] = []
 	for key in rects:
+		if not stage.grow(EDGE_EPSILON).encloses(rects[key]):
+			outside.append("%s %s vs stage %s" % [key, rects[key], stage])
 		inside = inside and stage.grow(EDGE_EPSILON).encloses(rects[key])
-	h._assert_hud("%s: every panel is inside the stage's room" % tag, inside and not rects.is_empty())
+	h._assert_hud("%s: every panel is inside the stage's room %s" % [tag, outside], inside and not rects.is_empty())
 	var names := rects.keys()
 	var clear := true
 	for i in range(names.size()):
@@ -906,76 +915,164 @@ func _save_at_sizes(tag: String, scrolled: Node = null) -> void:
 	h._canvas_size = original
 	await h._settle()
 
-## **THE WIDE WINDOW** — the player's 3840x1050 with the band dock on the left. The panels' REAL rects, the rail's column
-## count, and the place view's two columns, then the good, the Make picker and the whole-people list in frames.
+## Widest empty stretch between neighbouring things in any row of the detail panel — text extents for a label (its
+## box may be wider than its words), the box for everything else; a bare spacer counts as emptiness.
+var _void_where: String = ""
+
+func _row_words(row: Node) -> String:
+	var words: Array[String] = []
+	for node in row.find_children("*", "Label", true, false):
+		words.append((node as Label).text.left(14))
+	for node in row.find_children("*", "Button", true, false):
+		words.append("[%s]" % (node as Button).text.left(10))
+	return "/".join(words.slice(0, 5))
+
+func _largest_row_void(root: Node) -> float:
+	var widest := 0.0
+	_void_where = ""
+	for node in root.find_children("*", "HBoxContainer", true, false):
+		var row := node as HBoxContainer
+		if not row.is_visible_in_tree():
+			continue
+		var spans: Array = []
+		for child_node in row.get_children():
+			var child := child_node as Control
+			if child == null or not child.visible or child.size.x <= 0.0:
+				continue
+			if child.get_class() == "Control" and child.get_child_count() == 0:
+				continue
+			var width := child.size.x
+			if child is Label and (child as Label).autowrap_mode == TextServer.AUTOWRAP_OFF:
+				var label := child as Label
+				width = minf(width, label.get_theme_font("font").get_string_size(label.text,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x)
+			spans.append(Vector2(child.get_global_rect().position.x, width))
+		spans.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+		for i in range(1, spans.size()):
+			var void_here := (spans[i] as Vector2).x - ((spans[i - 1] as Vector2).x + (spans[i - 1] as Vector2).y)
+			if void_here > widest:
+				widest = void_here
+				_void_where = _row_words(row)
+	return widest
+
+var _wide_left: float = -1.0
+
+## What a view in the group arrangement must satisfy: `PANEL_GAP` each side of the strip, equal tops, one fixed left
+## edge for the detail panel across every view, a width within the view's own maximum, no overlap, and no row with a
+## void wider than `MAX_ROW_VOID`.
+func _wide_view_claims(tag: String, max_width: float) -> void:
+	var rects := _rects()
+	var rail: Rect2 = rects["rail"]
+	var strip: Rect2 = rects["strip"]
+	var detail: Rect2 = rects["detail"]
+	var gap := HudProductionVocab.PANEL_GAP
+	h._assert_hud("%s: rail, strip and detail are one group, %.0f px between each (%.1f, %.1f), tops equal"
+			% [tag, gap, strip.position.x - rail.end.x, detail.position.x - strip.end.x],
+		absf(strip.position.x - rail.end.x - gap) < EDGE_EPSILON and absf(detail.position.x - strip.end.x - gap) < EDGE_EPSILON
+			and absf(rail.position.y - strip.position.y) < EDGE_EPSILON and absf(rail.position.y - detail.position.y) < EDGE_EPSILON
+			and not rail.intersects(detail) and not strip.intersects(detail) and not strip.intersects(rail))
+	if _wide_left < 0.0:
+		_wide_left = detail.position.x
+	h._assert_hud("%s: the detail panel's left edge is the same x as in every other view (%.1f vs %.1f)" % [tag, detail.position.x, _wide_left],
+		absf(detail.position.x - _wide_left) < EDGE_EPSILON)
+	h._assert_hud("%s: the panel is no wider than its view needs (%.0f of at most %.0f)" % [tag, detail.size.x, max_width],
+		detail.size.x <= max_width + EDGE_EPSILON)
+	var gapmax := _largest_row_void(_controller()._detail_panel)
+	h._assert_hud("%s: no row has a void wider than %.0f px (widest %.0f in %s)" % [tag, HudProductionVocab.MAX_ROW_VOID, gapmax, _void_where],
+		gapmax <= HudProductionVocab.MAX_ROW_VOID)
+
+## **THE WIDE WINDOW** — the player's 3840x1050 with the band dock on the left: every view in the group arrangement.
 func _wide_states() -> void:
+	_wide_left = -1.0
+	var controller: ProductionController = h._hud.production()
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	h._hud.set_reserved_inset(RESERVER_LEFT, SIDE_LEFT, RESERVED_LEFT_WIDTH)
 	h._canvas_size = Vector2i(3840, 1050)
+	var good_max := ProductionController._panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
+	var place_one := ProductionController._panel_width_for(1, HudProductionVocab.PLACE_COLUMN_WIDTH)
+	var place_two := ProductionController._panel_width_for(2, HudProductionVocab.PLACE_COLUMN_WIDTH)
+	var list_one := ProductionController._panel_width_for(1, HudProductionVocab.LIST_CARD_WIDTH)
+	var list_two := ProductionController._panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
 	var band := FixturesProduction.busy_band(_fx)
 	var entity := int(band.get("entity", -1))
 	_feed([band], FixturesProduction.three_basket_book(_fx))
-	h._hud.production()._set_scope(ProductionScope.of_band(entity))
-	h._hud.production()._picked = ""
-	h._hud.production()._on_place_opened(entity)
+	controller._return = {}
+	controller._set_scope(ProductionScope.of_band(entity))
+	controller._picked = ""
+	controller._on_place_opened(entity)
 	await h._settle()
 	await h._settle()
 	var rects := _rects()
 	var rail: Rect2 = rects["rail"]
-	var detail: Rect2 = rects["detail"]
-	var gap := detail.position.x - rail.end.x
-	h._assert_hud("wide window: both panels are wider than nominal and under their caps (rail %.0f, detail %.0f)" % [rail.size.x, detail.size.x],
-		rail.size.x > HudProductionVocab.RAIL_WIDTH and rail.size.x <= HudProductionVocab.RAIL_MAX_WIDTH + EDGE_EPSILON
-			and detail.size.x > HudProductionVocab.DETAIL_WIDTH and detail.size.x <= HudProductionVocab.DETAIL_MAX_WIDTH + EDGE_EPSILON)
-	h._assert_hud("wide window: %.0f px of map between the panels, they do not overlap the strip or each other" % gap,
-		gap >= HudProductionVocab.MAP_GAP_WIDE - EDGE_EPSILON and not rail.intersects(detail)
-			and not (rects["strip"] as Rect2).intersects(rail) and not (rects["strip"] as Rect2).intersects(detail))
 	_assert_group_is_clean("wide window")
 	var grids := _controller().rail().find_children("*", "GridContainer", true, false)
 	var columns := (grids[0] as GridContainer).columns if not grids.is_empty() else 0
 	h._assert_hud("wide window: the rail's tile grid follows its width (%d columns at %.0f px)" % [columns, rail.size.x],
-		columns > HudProductionVocab.TILE_COLUMNS and columns == ProductionRail.columns_for(rail.size.x))
+		columns > HudProductionVocab.TILE_COLUMNS_MIN and columns == ProductionRail.columns_for(rail.size.x))
 	var view := _controller().place_view()
 	var box := _by_meta(view, HudCraftingVocab.KIT_ORDER_BOX_META, CraftingFixtures.KIT_ORDER_ID)
 	var outfit := _by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, CraftingFixtures.KIT_STALKING)
 	h._assert_hud("wide window: the bench's orders and the kits sit side by side",
-		box != null and outfit != null and outfit.get_global_rect().position.x >= box.get_global_rect().end.x - EDGE_EPSILON)
-	h._assert_hud("wide window: the panel holds its content (%.0f px tall, no taller than its room)" % detail.size.y,
-		detail.end.y <= (h.get_viewport().get_visible_rect().end.y) + EDGE_EPSILON)
+		box != null and outfit != null and view.is_split() and outfit.get_global_rect().position.x >= box.get_global_rect().end.x - EDGE_EPSILON)
+	_wide_view_claims("wide place (bench and kits)", place_two)
 	await h._save("production_wide_place")
 	await _press(_by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, CraftingFixtures.KIT_STALKING))
+	_wide_view_claims("wide place with the kit picker open", place_two)
 	await h._save("production_wide_kit_picker")
-	h._hud.production()._on_back_requested()
+	controller._on_back_requested()
 
 	var one := _fx._crafting_band()
 	one["entity"] = FIRST_ENTITY
 	BandFx.with_band_id(one)
 	FixturesProduction.with_three_basket_recipes(_fx, one)
 	_feed([one], FixturesProduction.three_basket_book(_fx))
-	h._hud.production()._set_scope(ProductionScope.of_band(FIRST_ENTITY))
-	h._hud.production()._picked = ""
-	h._hud.production()._on_good_picked(PICKED_GOOD)
+	controller._set_scope(ProductionScope.of_band(FIRST_ENTITY))
+	controller._picked = ""
+	controller._on_good_picked(PICKED_GOOD)
 	await h._settle()
 	await h._settle()
 	var good_view := _controller().good_view()
 	var make := _by_meta(good_view, HudCraftingVocab.PICKER_START_META, "Baskets")
-	h._assert_hud("wide window: the good view is two columns (Held on the left, Make on the right)",
-		make != null and good_view.get_children().any(func(c: Node) -> bool: return c is HBoxContainer)
-			and make.get_global_rect().position.x > good_view.get_global_rect().get_center().x - EDGE_EPSILON)
+	h._assert_hud("wide window: the good view is ONE column, with the Make picker open",
+		make != null and good_view.find_children("*", "HBoxContainer", false, false).size() <= 1 \
+			and not good_view.get_children().any(func(c: Node) -> bool: return c is HBoxContainer and c.get_child_count() == 2 and c.get_child(0) is VBoxContainer))
+	_wide_view_claims("wide good with the Make picker", good_max)
 	await h._save("production_wide_good")
 
 	var many := _bands(WHOLE_PEOPLE_BANDS, true)
 	_feed(many)
-	h._hud.production()._set_scope(ProductionScope.whole())
-	h._hud.production()._picked = ""
-	h._hud.production()._on_back_requested()
+	controller._picked = ""
+	controller._open_entity = -1
+	controller._set_scope(ProductionScope.whole())
 	await h._settle()
 	await h._settle()
 	var list := _controller().bench_list()
 	var grids_in_list := list.find_children("*", "GridContainer", true, false)
-	h._assert_hud("wide window: the whole-people bench list runs two across",
+	h._assert_hud("wide window: 28 bands — the benches list runs two across (%d grids, visible %s, %s columns)" % [grids_in_list.size(), list.visible, (grids_in_list[0] as GridContainer).columns if not grids_in_list.is_empty() else -1],
 		list.visible and grids_in_list.size() == 1 and (grids_in_list[0] as GridContainer).columns == 2)
+	_wide_view_claims("wide benches list (28 bands)", list_two)
 	await h._save("production_wide_whole_benches")
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	await h._settle()
+	var make_button := _by_meta(_controller().good_view(), HudCraftingVocab.MAKE_BUTTON_META, FIRST_ENTITY)
+	if make_button != null:
+		await _press(make_button)
+	_wide_view_claims("wide good, several bands, Make picker open", good_max)
+	await h._save("production_wide_good_benches")
+	controller._picked = ""
+	controller._set_scope(ProductionScope.whole())
+	_feed(_bands(3, true))
+	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
+	await h._settle()
+	await h._settle()
+	var small_grids := _controller().bench_list().find_children("*", "GridContainer", true, false)
+	h._assert_hud("wide window: 3 bands — one column of cards", small_grids.size() == 1 and (small_grids[0] as GridContainer).columns == 1)
+	var three := _bands(3, true)
+	h._assert_hud("wide window: every card names its band",
+		three.all(func(b: Dictionary) -> bool: return _find_text(_controller().bench_list(), TribeRoster.band_label(b))))
+	_wide_view_claims("wide benches list (3 bands)", list_one)
+	await h._save("production_wide_list_3")
 	h._hud.set_reserved_inset(RESERVER_LEFT, SIDE_LEFT, 0.0)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
@@ -984,9 +1081,12 @@ func _wide_states() -> void:
 
 func _back_link(root: Node) -> Button:
 	for node in root.find_children("*", "Button", true, false):
-		if (node as Button).text.begins_with("◂ "):
+		if (node as Button).has_meta(HudProductionVocab.BACK_META):
 			return node as Button
 	return null
+
+func _back_name(button: Button) -> String:
+	return String(button.get_meta(HudProductionVocab.BACK_META)) if button != null else "none"
 
 func _first_label_text(root: Node) -> String:
 	var labels := root.find_children("*", "Label", true, false)
@@ -1048,8 +1148,8 @@ func _navigation_states() -> void:
 		band_baskets != whole_baskets and float(ProductionModel.good_in(ProductionModel.rail_groups(
 			_controller()._members_for_harness(), _controller()._book), PICKED_GOOD)["held"]) == band_baskets)
 	var link := _back_link(place)
-	h._assert_hud("…and the place has a back link naming the list it came from (%s)" % [link.text if link != null else "none"],
-		link != null and link.text == HudProductionVocab.BACK_FORMAT % ProductionScope.whole_label())
+	h._assert_hud("…and the place has a back link naming the list it came from (%s)" % [_back_name(link)],
+		link != null and _back_name(link) == ProductionScope.whole_label())
 	await h._save("production_nav_place_from_list")
 	await _press(link)
 	h._assert_hud("the back link restores the scope and the benches list",
@@ -1061,12 +1161,12 @@ func _navigation_states() -> void:
 	await h._settle()
 	var good_link := _back_link(_controller().good_view())
 	h._assert_hud("the good view has a back link naming the list it covers",
-		good_link != null and good_link.text == HudProductionVocab.BACK_FORMAT % ProductionScope.whole_label())
+		good_link != null and _back_name(good_link) == ProductionScope.whole_label())
 	controller._on_place_opened(entity)
 	await h._settle()
 	link = _back_link(_controller().place_view())
 	h._assert_hud("a place opened from a good links back to the good by name",
-		link != null and link.text.begins_with("◂ ") and link.text.contains("Baskets"))
+		link != null and _back_name(link).contains("Baskets"))
 	await _press(link)
 	h._assert_hud("…and pressing it restores the scope AND the picked good",
 		ProductionScope.kind_of(_controller().scope()) == ProductionScope.KIND_WHOLE
@@ -1080,19 +1180,19 @@ func _navigation_states() -> void:
 	await h._settle()
 	link = _back_link(_controller().place_view())
 	h._assert_hud("a band in a tribe links up to its tribe",
-		link != null and link.text == HudProductionVocab.BACK_FORMAT % ProductionScope.name_of(ProductionScope.of_tribe(TRIBE_ID), _controller()._bands()))
+		link != null and _back_name(link) == ProductionScope.name_of(ProductionScope.of_tribe(TRIBE_ID), _controller()._bands()))
 	await _press(link)
 	h._assert_hud("…pressing it shows the tribe's benches list", ProductionScope.is_tribe(_controller().scope()) and _controller().bench_list().visible)
 	controller._set_scope(ProductionScope.of_band(entity))
 	await h._settle()
 	link = _back_link(_controller().place_view())
 	h._assert_hud("a band outside any tribe links up to the faction",
-		link != null and link.text == HudProductionVocab.BACK_FORMAT % ProductionScope.whole_label())
+		link != null and _back_name(link) == ProductionScope.whole_label())
 	controller._on_good_picked(PICKED_GOOD)
 	await h._settle()
 	link = _back_link(_controller().good_view())
 	h._assert_hud("a good in one band's scope links back to that band's place",
-		link != null and link.text == HudProductionVocab.BACK_FORMAT % TribeRoster.band_label(bands[4]))
+		link != null and _back_name(link) == TribeRoster.band_label(bands[4]))
 	await _press(link)
 	h._assert_hud("…and pressing it shows the place", _controller().place_view().visible and _controller().picked_good() == "")
 
@@ -1155,6 +1255,201 @@ func _navigation_states() -> void:
 				artless.append(String(good["id"]))
 	h._assert_hud("every good on the rail has art (missing: %s)" % [artless], artless.is_empty())
 	FactionNames.reset()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+# ---- a good's benches rows, and the chief chip ------------------------------------------------------------
+
+func _cell_of(row: Node, cell: String) -> Control:
+	for node in row.find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.GOOD_CELL_META) and node.get_meta(HudProductionVocab.GOOD_CELL_META) == cell:
+			return node as Control
+	return null
+
+func _good_row_states() -> void:
+	var controller: ProductionController = h._hud.production()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	h._canvas_size = Vector2i(3840, 1050)
+	# One band making the picked good, two busy with other things, one idle (`_band`'s four states).
+	var bands := _bands(4)
+	_feed(bands)
+	controller._return = {}
+	controller._picked = ""
+	controller._open_entity = -1
+	controller._set_scope(ProductionScope.whole())
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	await h._settle()
+	var view := _controller().good_view()
+	var rows: Array[Control] = []
+	for node in view.find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.GOOD_ROW_META):
+			rows.append(node as Control)
+	h._assert_hud("a good's benches: one row per band (%d)" % rows.size(), rows.size() == 4)
+	var order_of_entities: Array = []
+	for row in rows:
+		order_of_entities.append(int(row.get_meta(HudProductionVocab.GOOD_ROW_META)))
+	h._assert_hud("…making this good first, then busy with another, then idle (%s)" % [order_of_entities],
+		order_of_entities == [FIRST_ENTITY, FIRST_ENTITY + 1, FIRST_ENTITY + 2, FIRST_ENTITY + 3])
+	var doing: Array[String] = []
+	for row in rows:
+		doing.append((_cell_of(row, HudProductionVocab.CELL_DOING) as Label).text)
+	h._assert_hud("…the words say Making N / Busy with <order> / Idle (%s)" % [doing],
+		doing[0].begins_with("Making ") and doing[1].begins_with("Busy with ")
+			and doing[2].begins_with("Busy with ") and doing[3] == HudProductionVocab.STATE_IDLE)
+	var bars: Array[bool] = []
+	var rates: Array[String] = []
+	for row in rows:
+		bars.append(_cell_of(row, HudProductionVocab.CELL_BAR).get_child_count() > 0)
+		rates.append((_cell_of(row, HudProductionVocab.CELL_RATE) as Label).text)
+	h._assert_hud("…only the band making it has a bar (%s) and a rate (%s)" % [bars, rates],
+		bars == [true, false, false, false] and rates[0].begins_with("+") and rates[1] == "" and rates[3] == "")
+	var aligned := true
+	for cell in [HudProductionVocab.CELL_DOT, HudProductionVocab.CELL_NAME, HudProductionVocab.CELL_DOING,
+			HudProductionVocab.CELL_BAR, HudProductionVocab.CELL_RATE]:
+		var x := _cell_of(rows[0], cell).get_global_rect().position.x
+		for row in rows:
+			aligned = aligned and absf(_cell_of(row, cell).get_global_rect().position.x - x) < 0.5
+	h._assert_hud("…every column starts at the same x in every row", aligned)
+	h._assert_hud("the good's total rate stands beside Held, and Made per turn is gone",
+		_by_meta_any(view, HudProductionVocab.HELD_RATE_META) != null and not _find_text(view, "Made per turn"))
+	await h._save("production_good_rows")
+
+func _by_meta_any(root: Node, key: String) -> Control:
+	for node in root.find_children("*", "Control", true, false):
+		if node.has_meta(key):
+			return node as Control
+	return null
+
+## `by_chief` and `auto` chips on the place view's orders: Chief wins, Auto otherwise, neither when absent.
+func _chief_chip_states() -> void:
+	var controller: ProductionController = h._hud.production()
+	var band := _fx._queued_band()
+	var orders: Array = (band["bench"] as Dictionary)["orders"]
+	(orders[0] as Dictionary)["by_chief"] = true
+	(orders[0] as Dictionary)["auto"] = true
+	(orders[1] as Dictionary)["auto"] = true
+	(orders[1] as Dictionary).erase("by_chief")
+	(orders[2] as Dictionary)["auto"] = false
+	_feed([band])
+	controller._return = {}
+	controller._picked = ""
+	controller._set_scope(ProductionScope.of_band(int(band["entity"])))
+	await h._settle()
+	var view := _controller().place_view()
+	var chief := _by_meta(view, HudCraftingVocab.ORDER_CHIEF_TAG_META, 0)
+	h._assert_hud("an order its chief queued wears Chief, with the chief's hover",
+		chief != null and chief.tooltip_text == HudProductionVocab.CHIEF_TAG_TOOLTIP
+			and _find_text(chief, HudProductionVocab.CHIEF_TAG_TEXT))
+	h._assert_hud("…and not Auto, though the order is also auto",
+		_by_meta(view, HudCraftingVocab.ORDER_AUTO_TAG_META, 0) == null)
+	var auto_chip := _by_meta(view, HudCraftingVocab.ORDER_AUTO_TAG_META, 1)
+	h._assert_hud("an auto order with no chief wears Auto", auto_chip != null and _find_text(auto_chip, HudCraftingVocab.AUTO_TAG_TEXT)
+		and _by_meta(view, HudCraftingVocab.ORDER_CHIEF_TAG_META, 1) == null)
+	h._assert_hud("an order with neither key wears neither chip",
+		_by_meta(view, HudCraftingVocab.ORDER_AUTO_TAG_META, 2) == null and _by_meta(view, HudCraftingVocab.ORDER_CHIEF_TAG_META, 2) == null)
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+# ---- the type scale: nothing in the three panels is drawn small -----------------------------------------
+
+## Every visible Label, Button and RichTextLabel under `root` whose EFFECTIVE font size (theme lookup, overrides
+## included) is under `MIN_FONT_SIZE`, as "Class 'text' size".
+func _small_text_in(root: Node) -> Array[String]:
+	var found: Array[String] = []
+	for node in root.find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree():
+			continue
+		var size := -1
+		var text := ""
+		if control is RichTextLabel:
+			size = control.get_theme_font_size("normal_font_size")
+			text = (control as RichTextLabel).get_parsed_text()
+		elif control is Label:
+			size = control.get_theme_font_size("font_size")
+			text = (control as Label).text
+		elif control is Button:
+			size = control.get_theme_font_size("font_size")
+			text = (control as Button).text
+		if size >= 0 and text.strip_edges() != "" and size < HudProductionVocab.MIN_FONT_SIZE:
+			found.append("%s '%s' %d" % [control.get_class(), text.left(24), size])
+	return found
+
+## Tiles whose name was cut: more lines than the tile allows, or a word wider than its label (broken mid-word).
+func _clipped_tiles() -> Array[String]:
+	var clipped: Array[String] = []
+	for grid in _controller().rail().find_children("*", "GridContainer", true, false):
+		for tile in grid.get_children():
+			for node in tile.find_children("*", "Label", true, false):
+				var label := node as Label
+				if label.max_lines_visible <= 0:
+					continue
+				var font := label.get_theme_font("font")
+				var size := label.get_theme_font_size("font_size")
+				var widest := 0.0
+				for word in label.text.split(" "):
+					widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+				if label.get_line_count() > label.max_lines_visible or widest > label.size.x + EDGE_EPSILON:
+					clipped.append("%s (%d lines, word %.0f of %.0f)" % [label.text, label.get_line_count(), widest, label.size.x])
+	return clipped
+
+func _sweep(tag: String) -> void:
+	await h._settle()
+	await h._settle()
+	var small := _small_text_in(_controller()._room)
+	h._assert_hud("%s: nothing is drawn under %d px (%s)" % [tag, HudProductionVocab.MIN_FONT_SIZE, small.slice(0, 4)], small.is_empty())
+	var clipped := _clipped_tiles()
+	h._assert_hud("%s: no rail tile name is clipped (%s)" % [tag, clipped.slice(0, 3)], clipped.is_empty())
+
+func _type_scale_states() -> void:
+	var controller: ProductionController = h._hud.production()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	var band := FixturesProduction.busy_band(_fx)
+	var entity := int(band.get("entity", -1))
+	for size in WINDOW_SIZES:
+		var tag := "%dx%d" % [int(size.x), int(size.y)]
+		h._canvas_size = Vector2i(int(size.x), int(size.y))
+		_feed([band], FixturesProduction.three_basket_book(_fx))
+		controller._return = {}
+		controller._picked = ""
+		controller._set_scope(ProductionScope.of_band(entity))
+		await _sweep("%s place view" % tag)
+		await _press(_by_meta(_controller().place_view(), HudCraftingVocab.ORDER_PRIORITY_LINK_META, 0))
+		await _sweep("%s place view with a priority picker open" % tag)
+		await _press(_by_meta(_controller().place_view(), HudCraftingVocab.ORDER_PRIORITY_LINK_META, 0))
+		await _press(_by_meta(_controller().place_view(), HudCraftingVocab.KIT_MAKE_BUTTON_META, CraftingFixtures.KIT_STALKING))
+		await _sweep("%s kit picker" % tag)
+		await h._save("production_type_place_%s" % tag)
+		var one := _fx._crafting_band()
+		one["entity"] = FIRST_ENTITY
+		BandFx.with_band_id(one)
+		FixturesProduction.with_three_basket_recipes(_fx, one)
+		_feed([one], FixturesProduction.three_basket_book(_fx))
+		controller._set_scope(ProductionScope.of_band(FIRST_ENTITY))
+		controller._on_good_picked(PICKED_GOOD)
+		await _sweep("%s good view with the Make picker" % tag)
+		await h._save("production_type_good_%s" % tag)
+		_feed(_bands(WHOLE_PEOPLE_BANDS, true))
+		controller._picked = ""
+		controller._set_scope(ProductionScope.whole())
+		await _sweep("%s benches list" % tag)
+		await h._save("production_type_list_%s" % tag)
+		controller._on_good_picked(PICKED_GOOD)
+		await _sweep("%s good view with benches rows" % tag)
+		await h._save("production_type_benches_%s" % tag)
+		controller._on_place_opened(FIRST_ENTITY + 1)
+		await _sweep("%s place from the list" % tag)
+		var back := _back_link(_controller().place_view())
+		h._assert_hud("%s: the back control is a button at least %.0f px tall (%.0f)" % [tag, HudProductionVocab.BACK_MIN_HEIGHT,
+			back.size.y if back != null else 0.0], back != null and back.size.y >= HudProductionVocab.BACK_MIN_HEIGHT - EDGE_EPSILON)
+		var words_width: float = back.get_theme_font("font").get_string_size(back.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			back.get_theme_font_size("font_size")).x if back != null else 0.0
+		h._assert_hud("%s: the back button's border wraps its arrow and its whole name (%.0f px of words in %.0f)" % [tag,
+			words_width, back.size.x if back != null else 0.0],
+			back != null and back.text.contains(_back_name(back)) and words_width > 0.0 and back.size.x > words_width)
+		await h._save("production_type_back_%s" % tag)
+		controller._return = {}
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
 

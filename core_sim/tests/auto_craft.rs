@@ -213,6 +213,7 @@ fn a_player_order_on_the_queue_means_auto_adds_nothing() {
 
 /// The shipped baskets recipe.
 const BASKETS_RECIPE_ID: &str = "baskets";
+const CLUBS_RECIPE_ID: &str = "clubs";
 
 /// **TURNING AUTO OFF CLEARS THE SKIPPED SET AND LEAVES THE ORDERS ALONE.**
 #[test]
@@ -595,4 +596,126 @@ fn a_builds_gear_is_queued_while_another_auto_order_waits_for_crafters() {
         queued_items(&app, band),
         vec![BASKETS.to_string(), HOES.to_string()]
     );
+}
+
+// ---- Who queued an order: the chief, the Auto switch or the player (`BenchOrder::by_chief`) ----
+
+/// Gear units the chief's fixture orders ask for, and a smaller lack the resize cases cut to.
+const CHIEF_LACK: u32 = 4;
+const CHIEF_LACK_AFTER: u32 = 2;
+
+/// The chief asks the bench for `lack` baskets, the way `queue_chief_gear_orders` does for one item.
+fn chief_orders_baskets(app: &mut App, band: Entity, lack: u32) -> bool {
+    let recipes = app.world.resource::<RecipesConfigHandle>().get();
+    let row = recipes
+        .recipe(BASKETS_RECIPE_ID)
+        .and_then(|recipe| recipe.row_key().map(str::to_string))
+        .expect("baskets make a row");
+    let mut bench = app.world.get_mut::<BandBench>(band).expect("bench");
+    core_sim::auto_craft::ensure_gear_order(&mut bench, &recipes, &row, BASKETS_RECIPE_ID, lack)
+}
+
+/// **THE CHIEF'S GEAR ORDER IS AUTO AND BY THE CHIEF, WITH THE BAND'S SWITCH OFF.**
+#[test]
+fn a_chiefs_gear_order_is_auto_and_by_chief_with_the_switch_off() {
+    let (mut app, band) = world();
+    auto_bench(&mut app, band, STANDING_CREW);
+    assert!(
+        !bench(&app, band).auto,
+        "LIVENESS: the band's switch is off"
+    );
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK));
+    let order = &bench(&app, band).orders[0];
+    assert!(order.auto && order.by_chief);
+}
+
+/// **AN AUTO-SWITCH ORDER IS AUTO, NOT THE CHIEF'S; A PLAYER'S ORDER IS NEITHER.**
+#[test]
+fn the_fills_order_is_not_the_chiefs_and_the_players_is_neither() {
+    let (mut app, band) = world();
+    clubs_short_baskets_makeable(&mut app, band);
+    set_auto_craft(&mut app.world, band, true);
+    turn(&mut app);
+    let orders = &bench(&app, band).orders;
+    assert!(!orders.is_empty(), "LIVENESS: the fill queued something");
+    assert!(orders.iter().all(|o| o.auto && !o.by_chief));
+    let player = BenchOrder::new(CLUBS, 1);
+    assert!(!player.auto && !player.by_chief);
+}
+
+/// **AN ORDER KEEPS THE ORIGIN IT WAS CREATED WITH**, through the other's resize and the fill's top-up.
+#[test]
+fn an_order_keeps_its_origin_through_resize_and_fill() {
+    let (mut app, band) = world();
+    clubs_short_baskets_makeable(&mut app, band);
+    // The chief's order, then resized smaller by the chief: still his.
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK));
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK_AFTER));
+    assert_eq!(bench(&app, band).orders[0].count, CHIEF_LACK_AFTER);
+    // The Auto fill runs over it (top-up or a new order): his stays his.
+    set_auto_craft(&mut app.world, band, true);
+    turn(&mut app);
+    assert!(bench(&app, band).orders[0].by_chief);
+    // An order the fill created, resized by the chief: still the fill's.
+    let mut fills = bench(&app, band).clone();
+    fills.orders.clear();
+    fills.enqueue_auto(BASKETS_RECIPE_ID, CHIEF_LACK);
+    *app.world.get_mut::<BandBench>(band).expect("bench") = fills;
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK_AFTER));
+    let order = &bench(&app, band).orders[0];
+    assert_eq!(
+        order.count, CHIEF_LACK_AFTER,
+        "LIVENESS: the chief resized it"
+    );
+    assert!(order.auto && !order.by_chief);
+}
+
+/// **`by_chief` SURVIVES A SAVE AND A LOAD, AND REACHES THE PUBLISHED SNAPSHOT.**
+#[test]
+fn by_chief_survives_a_save_and_reaches_the_snapshot() {
+    let (mut app, band) = world();
+    auto_bench(&mut app, band, STANDING_CREW);
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK));
+    app.world
+        .get_mut::<BandBench>(band)
+        .expect("bench")
+        .enqueue_auto(CLUBS_RECIPE_ID, 1);
+    let band_id = *app.world.get::<core_sim::BandId>(band).expect("band id");
+    let blob = core_sim::save::encode_save(&app.world).expect("the world encodes");
+    let (mut loaded, _) = core_sim::save::load_save(&blob).expect("the save loads");
+    let mut restored = loaded
+        .world
+        .query::<(&core_sim::BandId, &core_sim::BandBench)>();
+    let (_, after) = restored
+        .iter(&loaded.world)
+        .find(|(id, _)| **id == band_id)
+        .expect("the band came back");
+    assert_eq!(
+        after.orders.iter().map(|o| o.by_chief).collect::<Vec<_>>(),
+        vec![true, false]
+    );
+
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let published: Vec<bool> = snapshot
+        .populations
+        .iter()
+        .flat_map(|cohort| cohort.bench.orders.iter())
+        .map(|order| order.by_chief)
+        .collect();
+    assert_eq!(published, vec![true, false]);
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let decoded = sim_schema::decode_snapshot_flatbuffer(&bytes).expect("decodes");
+    let wire: Vec<bool> = decoded
+        .populations
+        .iter()
+        .flat_map(|cohort| cohort.bench.orders.iter())
+        .map(|order| order.by_chief)
+        .collect();
+    assert_eq!(wire, vec![true, false]);
 }

@@ -2,7 +2,7 @@ class_name ProductionColumns
 extends RefCounted
 
 ## **TWO COLUMNS, SIDE BY SIDE, EACH TOP ALIGNED** — what a detail view builds once its panel is at least
-## `DETAIL_TWO_COLUMN_WIDTH` wide. The views hand over the controls of each column; narrower, they add
+## wide enough for two (the place view, when it has both sides). The views hand over the controls of each column; narrower, they add
 ## the same controls to themselves in one stack, so every control exists in both shapes.
 
 ## Add a row holding `left` and `right` (arrays of controls) to `parent`, equal widths.

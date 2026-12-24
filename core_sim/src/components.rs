@@ -5958,12 +5958,19 @@ pub struct BenchOrder {
     /// boundary (`advance_crafting` clears it), so never persisted.
     #[serde(skip)]
     pub lent_to_hunt: u32,
-    /// **WHETHER AUTO-CRAFT QUEUED THIS ORDER** ([`BandBench::auto`]) rather than the player. Set
-    /// only by `auto_craft::auto_craft_fill`; every player-queued order (a suggestion's Queue, the
+    /// **WHETHER THE BAND'S OWN SIMS QUEUED THIS ORDER** rather than the player: auto-craft
+    /// (`auto_craft::auto_craft_fill`, gated by [`BandBench::auto`]) or the chief queueing the gear
+    /// his crews lack (`auto_craft::ensure_gear_order`, which runs with the band's switch off too;
+    /// [`Self::by_chief`] tells the two apart). Every player-queued order (a suggestion's Queue, the
     /// ledger's Make, `bench_enqueue`) is `false`. It is what makes an order skippable
-    /// (`bench_auto_skip` is valid only on an auto head) and is otherwise an ordinary order: it can
-    /// be counted, raised or removed like any other.
+    /// (`bench_auto_skip` is valid only on an auto head) and sorts it behind the player's; it is
+    /// otherwise an ordinary order: it can be counted, raised or removed like any other.
     pub auto: bool,
+    /// **WHETHER THE CHIEF QUEUED THIS ORDER**: set only where `ensure_gear_order` creates one, and
+    /// always with [`Self::auto`] true. An order keeps the origin it was created with - the fill
+    /// topping up a chief's order leaves it his, the chief resizing a fill's order leaves it the
+    /// fill's.
+    pub by_chief: bool,
     /// **THE KIT ORDER THIS ORDER IS A PART OF** ([`KitOrder::id`]); [`NOT_A_KIT_PART`] (`0`) for a
     /// plain order. The parts of one kit order stay contiguous on the queue
     /// ([`BandBench::enqueue_kit`]); every queue editor that moves or removes orders keeps that, and
@@ -6026,6 +6033,7 @@ impl BenchOrder {
             crew_cap: 0,
             lent_to_hunt: 0,
             auto: false,
+            by_chief: false,
             kit_order: NOT_A_KIT_PART,
         }
     }
@@ -6200,6 +6208,15 @@ impl BandBench {
     pub fn enqueue_auto(&mut self, recipe_id: &str, count: u32) {
         let mut order = BenchOrder::new(recipe_id, count);
         order.auto = true;
+        self.orders.push(order);
+    }
+
+    /// **Add the order THE CHIEF chose** (the gear his crews lack): [`Self::enqueue_auto`] with the
+    /// order also tagged [`BenchOrder::by_chief`].
+    pub fn enqueue_by_chief(&mut self, recipe_id: &str, count: u32) {
+        let mut order = BenchOrder::new(recipe_id, count);
+        order.auto = true;
+        order.by_chief = true;
         self.orders.push(order);
     }
 

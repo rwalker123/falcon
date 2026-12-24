@@ -2,8 +2,7 @@ class_name ProductionBenchListView
 extends VBoxContainer
 
 ## **THE DETAIL PANEL'S BENCHES LIST** — what the right panel shows when several benches are in scope and
-## no good is picked: every bench, one row each (state dot, name, split bar of its orders, what it is
-## making now), so a whole-people scope always has a right panel. Tribe and city scopes use the same list,
+## no good is picked: every bench, one card each (name, crew, orders), so a whole-people scope always has a right panel. Tribe and city scopes use the same list,
 ## and a bench making something FOR THE TRIBE wears a tag, with the tribe view's own lines under it
 ## ("x ×n — making" and "— needed", which are the sim's `for_tribe` figures);
 ## a bench with nothing for the tribe gets no line saying so.
@@ -11,7 +10,7 @@ extends VBoxContainer
 
 signal place_opened(entity: int)
 
-## The panel is wide enough for two columns (`DETAIL_TWO_COLUMN_WIDTH`); the controller sets it before a render.
+## More bands than one column holds, and the room for two; the controller sets it before a render.
 var two_columns: bool = false
 
 func _init() -> void:

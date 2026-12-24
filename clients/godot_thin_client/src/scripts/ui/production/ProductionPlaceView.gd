@@ -28,8 +28,10 @@ var _priority_order: int = HudProductionVocab.NO_ORDER
 ## The suggestion whose recipe picker is open (an item id, `""` for none) and the recipe lit in it.
 var _picker_item: String = ""
 var _picker_choice: String = ""
-## The panel is wide enough for two columns (`DETAIL_TWO_COLUMN_WIDTH`); the controller sets it before a render.
+## The panel has the room for two columns; the controller sets it before a render. Two columns are drawn only when
+## the bench has both a bench side and kits (`is_split`).
 var two_columns: bool = false
+var _split: bool = false
 ## The herd-id → species label seam, handed in by the controller (a pen build names its species).
 var herd_label_for_id: Callable = Callable()
 ## The kit whose picker is open (`""` for none), how many kits it would make, the recipe the player lit per
@@ -49,7 +51,7 @@ func _init() -> void:
 func render(band: Dictionary, spare: int, back_label: String, book: ProductionBook) -> void:
 	_clear()
 	if back_label != "":
-		add_child(ProductionWidgets.link(HudProductionVocab.BACK_FORMAT % back_label,
+		add_child(ProductionWidgets.back_button(back_label,
 			func() -> void: back_requested.emit()))
 	add_child(ProductionWidgets.label(TribeRoster.band_label(band), HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
 	var left: Array = [_bench(band, spare, book)]
@@ -60,12 +62,17 @@ func render(band: Dictionary, spare: int, back_label: String, book: ProductionBo
 	var kits := _kits(band, book)
 	if kits != null:
 		right.append(kits)
-	if two_columns and not right.is_empty():
+	_split = two_columns and not right.is_empty()
+	if _split:
 		# The bench and what to make next on the left, the kits beside them.
 		ProductionColumns.add_two_up(self, left, right)
 	else:
 		for control in left + right:
 			add_child(control)
+
+## True when the last render drew the bench and the kits side by side.
+func is_split() -> bool:
+	return _split
 
 func _clear() -> void:
 	for child in get_children():
@@ -169,9 +176,9 @@ func _header_line(orders: Array, bench: Dictionary, spare: int) -> Control:
 		crafters,
 		HudCraftingVocab.BENCH_CRAFTER_NOUN_ONE if crafters == 1 else HudCraftingVocab.BENCH_CRAFTER_NOUN_MANY,
 		spare], HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.custom_minimum_size = Vector2.ZERO
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return line
 
 static func _crew_of(order: Dictionary) -> int:
@@ -190,7 +197,7 @@ func _order_row(index: int, order: Dictionary, bench: Dictionary, band: Dictiona
 	head.add_child(ProductionWidgets.state_dot(ProductionStates.state_of_order(order)))
 	var name_label := ProductionWidgets.label(_order_name(order, book), HudProductionVocab.BODY_FONT_SIZE,
 		HudStyle.INK_DIM if part_of_kit else HudStyle.INK)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.custom_minimum_size = Vector2(HudProductionVocab.NAME_COLUMN_WIDTH, 0.0)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(name_label)
@@ -198,8 +205,17 @@ func _order_row(index: int, order: Dictionary, bench: Dictionary, band: Dictiona
 		maxi(count - made, 0), TribeRoster.is_ward(band))
 	if mark != "":
 		head.add_child(ProductionWidgets.label(mark, HudCraftingVocab.FOR_TRIBE_MARK_FONT_SIZE, HudStyle.INK_DIM))
-	if bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)):
-		head.add_child(ProductionWidgets.chip(HudCraftingVocab.AUTO_TAG_TEXT, HudStyle.WARN))
+	# The chief's own orders wear "Chief"; the bench's auto-craft ones wear "Auto". `by_chief` reads false when absent.
+	if bool(order.get(HudCraftingVocab.ORDER_BY_CHIEF_KEY, false)):
+		var chief := ProductionWidgets.chip(HudProductionVocab.CHIEF_TAG_TEXT, HudStyle.WARN)
+		chief.mouse_filter = Control.MOUSE_FILTER_STOP
+		chief.tooltip_text = HudProductionVocab.CHIEF_TAG_TOOLTIP
+		chief.set_meta(HudCraftingVocab.ORDER_CHIEF_TAG_META, index)
+		head.add_child(chief)
+	elif bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)):
+		var auto_chip := ProductionWidgets.chip(HudCraftingVocab.AUTO_TAG_TEXT, HudStyle.WARN)
+		auto_chip.set_meta(HudCraftingVocab.ORDER_AUTO_TAG_META, index)
+		head.add_child(auto_chip)
 	head.add_child(_stepper(index, count, made))
 	wrap.add_child(head)
 	if not part_of_kit:
@@ -259,15 +275,16 @@ func _order_row(index: int, order: Dictionary, bench: Dictionary, band: Dictiona
 			holder.add_theme_constant_override("margin_top", HudCraftingVocab.AUTO_SKIP_TOP_MARGIN)
 			var skip := HudWidgets.build_inline_link(HudCraftingVocab.AUTO_SKIP_LINK, HudStyle.WARN,
 				func() -> void: auto_skip_requested.emit())
+			ProductionWidgets.raise_to_floor(skip)
 			skip.set_meta(HudCraftingVocab.AUTO_SKIP_META, true)
 			skip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			holder.add_child(skip)
 			wrap.add_child(holder)
 		if _priority_order == index:
-			wrap.add_child(HudWidgets.build_work_priority_picker(func(level: String) -> void:
+			wrap.add_child(ProductionWidgets.raise_to_floor(HudWidgets.build_work_priority_picker(func(level: String) -> void:
 				_priority_order = HudProductionVocab.NO_ORDER
 				priority_requested.emit(index, HudWorkVocab.work_priority_of(level)),
-				HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL))))
+				HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL)))))
 	var pad := MarginContainer.new()
 	pad.add_theme_constant_override("margin_top", HudProductionVocab.PLACE_ROW_PADDING_V)
 	pad.add_theme_constant_override("margin_bottom", HudProductionVocab.PLACE_ROW_PADDING_V)
@@ -315,6 +332,7 @@ func _priority_link(index: int, order: Dictionary) -> Control:
 		func() -> void:
 			_priority_order = HudProductionVocab.NO_ORDER if _priority_order == index else index
 			view_changed.emit())
+	ProductionWidgets.raise_to_floor(link)
 	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var tip_lines: Array = [HudWorkVocab.WORK_PRIORITY_HINT]
 	if level == HudWorkVocab.WORK_PRIORITY_HIGH:
@@ -337,6 +355,7 @@ func _crew_bar(order: Dictionary, book: ProductionBook) -> Control:
 	var bar := CrewSplitMarks.build(0, at_tool, by_hand, _tool_name(tool_id, book), 0, false, 0, room)
 	bar.custom_minimum_size.x = maxf(bar.custom_minimum_size.x, HudCraftingVocab.ORDER_CREW_BAR_WIDTH)
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bar.align_start = true
 	return bar
 
 ## The bench tool's on-screen name — the display name of the recipe that makes it, lower-cased.
@@ -479,7 +498,7 @@ func _kit_order_box(kit_order: int, orders: Array, bench: Dictionary, band: Dict
 			toggle.call())
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.custom_minimum_size.x = HudProductionVocab.WORDS_COLUMN_WIDTH
 	var title_line := HBoxContainer.new()
 	title_line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var status := ProductionWidgets.label(status_text.to_upper(), HudCraftingVocab.ORDER_STATUS_FONT_SIZE, status_ink)
@@ -532,7 +551,7 @@ func _kit_part_row(index: int, order: Dictionary, book: ProductionBook) -> Contr
 	indent.custom_minimum_size = Vector2(HudCraftingVocab.KIT_ORDER_PART_INDENT, 0.0)
 	row.add_child(indent)
 	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.custom_minimum_size.x = HudProductionVocab.WORDS_COLUMN_WIDTH - HudCraftingVocab.KIT_ORDER_PART_INDENT
 	words.add_theme_constant_override("separation", 0)
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", HudCraftingVocab.KIT_ORDER_PART_STATUS_MARGIN)
@@ -622,7 +641,7 @@ func _suggestion_row(suggestion: Dictionary, band: Dictionary, offers: Array, sk
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.custom_minimum_size.x = HudProductionVocab.WORDS_COLUMN_WIDTH
 	var title_line := HBoxContainer.new()
 	title_line.add_theme_constant_override("separation", HudCraftingVocab.FOR_TRIBE_MARK_SEPARATION)
 	var title := ProductionWidgets.label(HudCraftingVocab.SUGGESTION_TITLE_FORMAT % [

@@ -1,7 +1,7 @@
 class_name ProductionWidgets
 extends RefCounted
 
-## **THE SMALL WIDGETS the Production panels share** — a good's tile, a chip, a state dot, a split bar,
+## **THE SMALL WIDGETS the Production panels share** — a good's tile, a chip, a state dot, a progress bar,
 ## a caption and a text link. All-`static`, each returning a ready `Control`; none holds state and none
 ## knows a good by name. Built on `HudStyle`, so the palette swap reaches them.
 
@@ -55,6 +55,18 @@ static func state_dot(state: StringName) -> Control:
 	dot.mouse_filter = Control.MOUSE_FILTER_STOP
 	return dot
 
+## A filled dim dot — a bench busy with something else: not a state colour, since it says nothing about THIS good.
+static func neutral_dot() -> Control:
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(HudProductionVocab.STATE_DOT_SIZE, HudProductionVocab.STATE_DOT_SIZE)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = HudStyle.INK_FAINT
+	box.set_corner_radius_all(int(HudProductionVocab.STATE_DOT_SIZE))
+	dot.add_theme_stylebox_override("panel", box)
+	dot.mouse_filter = Control.MOUSE_FILTER_PASS
+	return dot
+
 ## **A GOOD'S ART** — the game's own mark for it where one exists (`HudSprites`, by the good's id then its
 ## singular), else `null` and the tile stays text. Nothing is generated or invented here.
 static func icon_for(good_id: String) -> Texture2D:
@@ -83,42 +95,6 @@ static func hover_row(content: Control, on_press: Callable) -> Control:
 				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			row.accept_event()
 			on_press.call_deferred())
-	return row
-
-## A small swatch + words entry for a key under a bar.
-static func key_entry(color: Color, text: String) -> Control:
-	var entry := HBoxContainer.new()
-	entry.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	var swatch := ColorRect.new()
-	swatch.color = color
-	swatch.custom_minimum_size = Vector2(HudProductionVocab.KEY_SWATCH_SIZE, HudProductionVocab.KEY_SWATCH_SIZE)
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	entry.add_child(swatch)
-	entry.add_child(label(text, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
-	return entry
-
-## **A SPLIT BAR** — one segment per `{amount, color, tooltip}`, wide in proportion to its amount, the
-## words riding each segment's hover. An all-zero set draws nothing.
-static func split_bar(parts: Array) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", int(HudProductionVocab.SPLIT_BAR_GAP))
-	row.custom_minimum_size = Vector2(0.0, HudProductionVocab.BAR_HEIGHT)
-	for part_variant in parts:
-		var part: Dictionary = part_variant
-		var amount := float(part[HudProductionVocab.AMOUNT])
-		if amount <= 0.0:
-			continue
-		var segment := Panel.new()
-		var box := StyleBoxFlat.new()
-		box.bg_color = part[HudProductionVocab.COLOR]
-		box.set_corner_radius_all(int(HudProductionVocab.BAR_HEIGHT * 0.5))
-		segment.add_theme_stylebox_override("panel", box)
-		segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		segment.size_flags_stretch_ratio = amount
-		segment.custom_minimum_size = Vector2(HudProductionVocab.BAR_HEIGHT, HudProductionVocab.BAR_HEIGHT)
-		segment.tooltip_text = String(part.get(HudProductionVocab.TOOLTIP, ""))
-		segment.mouse_filter = Control.MOUSE_FILTER_STOP if segment.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
-		row.add_child(segment)
 	return row
 
 ## **A GOOD'S TILE** — its name, what the scope holds, and `+n` a turn when something makes it. The picked
@@ -200,6 +176,36 @@ static func link(text: String, on_press: Callable, tooltip: String = "") -> Butt
 	HudStyle.apply_link_button(button)
 	button.pressed.connect(on_press)
 	return button
+
+## **THE BACK BUTTON** — a ghost button across the top of the detail panel: the switcher's arrow, then the name at
+## `NAME_FONT_SIZE`, with a clear border and a hover. The arrow is its own label a size up so it is at least as tall as
+## the capitals beside it. The name is on the button's `BACK_META` for a harness.
+static func back_button(name_text: String, on_press: Callable) -> Button:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(0.0, HudProductionVocab.BACK_MIN_HEIGHT)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# The words are the button's OWN text, so its border always wraps them: a row of labels measured before it
+	# is in the tree reports too little width and the name spills out of the box.
+	button.text = HudProductionVocab.BACK_FORMAT % name_text
+	button.add_theme_font_size_override("font_size", HudProductionVocab.NAME_FONT_SIZE)
+	HudStyle.apply_button(button, "ghost")
+	button.set_meta(HudProductionVocab.BACK_META, name_text)
+	button.pressed.connect(on_press)
+	return button
+
+## **A SHARED WIDGET'S TEXT, RAISED TO THE OVERLAY'S FLOOR** — the work-priority picker and the inline links come
+## from `HudWidgets` and draw at the band panel's smaller sizes; inside these panels nothing reads below
+## `MIN_FONT_SIZE`. Returns `root` for chaining.
+static func raise_to_floor(root: Control) -> Control:
+	var nodes: Array = root.find_children("*", "Control", true, false)
+	nodes.append(root)
+	for node in nodes:
+		if (node is Label or node is Button) \
+				and (node as Control).get_theme_font_size("font_size") < HudProductionVocab.MIN_FONT_SIZE:
+			(node as Control).add_theme_font_size_override("font_size", HudProductionVocab.SMALL_FONT_SIZE)
+	return root
 
 ## A trimmed amount: `12`, `3.5`, never `3.50`.
 static func amount_text(value: float) -> String:

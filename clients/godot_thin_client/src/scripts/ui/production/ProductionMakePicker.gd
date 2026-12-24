@@ -99,9 +99,6 @@ static func build(item_name: String, offers: Array, book: ProductionBook, choice
 		footer.add_child(face)
 		footer.add_child(ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "",
 			func() -> void: on_count.call(count + 1)))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(spacer)
 	if on_cancel.is_valid():
 		var cancel := Button.new()
 		cancel.text = HudCraftingVocab.PICKER_CANCEL

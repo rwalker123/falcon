@@ -1381,6 +1381,7 @@ fn create_bench_orders<'a>(
                     blockedSeverity: Some(blocked_severity),
                     shortToFinish: Some(short_to_finish),
                     auto: order.auto,
+                    byChief: order.by_chief,
                     kitOrder: order.kit_order,
                     // Mapped rather than cast: the wire puts the DEFAULT at `0` while the shedding
                     // order runs Low -> Normal -> High.
@@ -1874,6 +1875,7 @@ fn decode_bench(bench: fb::BenchState<'_>) -> Result<BenchState, DecodeError> {
                             blocked_severity: text(order.blockedSeverity()),
                             short_to_finish: decode_shortfalls(order.shortToFinish()),
                             auto: order.auto(),
+                            by_chief: order.byChief(),
                             kit_order: order.kitOrder(),
                             priority: to_state_source_priority(order.priority())?,
                             crew_at_tool: order.crewAtTool(),

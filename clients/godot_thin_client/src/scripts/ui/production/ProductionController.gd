@@ -78,6 +78,8 @@ var _good_view: ProductionGoodView = null
 var _place_view: ProductionPlaceView = null
 var _bench_list: ProductionBenchListView = null
 var _last_rects: Dictionary = {}
+## The width the shown detail view asks for (group arrangement), 0 for none.
+var _detail_want: float = 0.0
 ## The step the detail panel's back link takes; set by `_back_for` on every render.
 var _back_action: Callable = Callable()
 ## Where a place was opened from, one level: `{scope, picked, label}`, or `{}`.
@@ -385,7 +387,7 @@ func render() -> void:
 	_scope = ProductionScope.normalize(_scope, bands)
 	var members := _members(bands)
 	_layout()
-	_sync_widths()
+	_sync_widths(members)
 	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members))
 
 	var groups := ProductionModel.rail_groups(members, _book)
@@ -413,8 +415,9 @@ func render() -> void:
 	else:
 		has_detail = false
 	_detail_panel.visible = has_detail
-	_detail_panel.refit()
+	_detail_want = _want_for_view()
 	_layout()
+	_detail_panel.refit()
 	_push_focus(members, shown_band)
 
 ## **THE BACK LINK**: where the detail panel drilled in from, as its label (`""` for none), with the step
@@ -460,25 +463,47 @@ func refit() -> void:
 		return
 	_room.visible = _stage == null or _stage.is_empty()
 	_layout()
-	# A width that crossed a column count or the two-column threshold re-flows its content, in place.
-	if _sync_widths():
+	# A width that crossed a column count or a view's two-column threshold re-flows its content, in place.
+	if _sync_widths(_members(_bands())):
 		render()
 
+## The card chrome and scroll gutter a detail panel's width spends outside its content.
+static func _chrome_width() -> float:
+	return HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
+
+## The panel width for `columns` columns of `column_width` content.
+static func _panel_width_for(columns: int, column_width: float) -> float:
+	return _chrome_width() + column_width * columns + HudProductionVocab.COLUMN_SEPARATION * (columns - 1)
+
 ## Hand the panels' widths to what lays out by them. True when that changed a column count or a view's
-## shape, so the caller must re-render.
-func _sync_widths() -> bool:
+## shape, so the caller must re-render. Two columns exist only in the group arrangement, where the detail
+## room is wider than a one-column view; a bench's two columns are decided later, on whether it has both sides.
+func _sync_widths(members: Array) -> bool:
 	if _last_rects.is_empty():
 		return false
 	var rail_w: float = (_last_rects[ProductionLayout.KEY_RAIL] as Rect2).size.x
-	var wide: bool = (_last_rects[ProductionLayout.KEY_DETAIL] as Rect2).size.x \
-		>= HudProductionVocab.DETAIL_TWO_COLUMN_WIDTH
+	var room_w: float = (_last_rects[ProductionLayout.KEY_DETAIL_ROOM] as Rect2).size.x
+	var grouped: bool = bool(_last_rects[ProductionLayout.KEY_GROUP])
+	var place_two: bool = grouped and room_w >= _panel_width_for(2, HudProductionVocab.PLACE_COLUMN_WIDTH)
+	var list_two: bool = grouped and members.size() > HudProductionVocab.LIST_ONE_COLUMN_BANDS \
+		and room_w >= _panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
 	var changed := ProductionRail.columns_for(rail_w) != ProductionRail.columns_for(_rail.panel_width) \
-		or wide != _place_view.two_columns
+		or place_two != _place_view.two_columns or list_two != _bench_list.two_columns
 	_rail.panel_width = rail_w
-	_good_view.two_columns = wide
-	_place_view.two_columns = wide
-	_bench_list.two_columns = wide
+	_place_view.two_columns = place_two
+	_bench_list.two_columns = list_two
 	return changed
+
+## The detail panel's own width for the view it shows (the group arrangement only): one column of content for
+## a good, a bench's column or two when it has both sides, the cards' one or two.
+func _want_for_view() -> float:
+	if _good_view.visible:
+		return _panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
+	if _place_view.visible:
+		return _panel_width_for(2 if _place_view.is_split() else 1, HudProductionVocab.PLACE_COLUMN_WIDTH)
+	if _bench_list.visible:
+		return _panel_width_for(2 if _bench_list.two_columns else 1, HudProductionVocab.LIST_CARD_WIDTH)
+	return 0.0
 
 func _layout() -> void:
 	var rect := _stage.stage_rect() if _stage != null else Rect2()
@@ -488,7 +513,7 @@ func _layout() -> void:
 	var origin := parent.get_global_rect().position if parent != null else Vector2.ZERO
 	_room.position = rect.position - origin
 	_room.size = rect.size
-	_last_rects = ProductionLayout.compute(Rect2(Vector2.ZERO, rect.size))
+	_last_rects = ProductionLayout.compute(Rect2(Vector2.ZERO, rect.size), _detail_want)
 	var strip_rect: Rect2 = _last_rects[ProductionLayout.KEY_STRIP]
 	_strip.position = strip_rect.position
 	_strip.custom_minimum_size = strip_rect.size

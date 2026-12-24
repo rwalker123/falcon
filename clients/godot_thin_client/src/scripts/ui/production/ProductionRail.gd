@@ -17,12 +17,12 @@ func _init() -> void:
 ## The panel's width, handed in by the controller: the tile grid is as many columns as it holds.
 var panel_width: float = HudProductionVocab.RAIL_WIDTH
 
-## How many tile columns a rail `width` wide holds — never fewer than the nominal rail's.
+## How many tile columns a rail `width` wide holds — never fewer than `TILE_COLUMNS_MIN`.
 static func columns_for(width: float) -> int:
 	var chrome := HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
 	var step := HudProductionVocab.TILE_MIN_WIDTH + HudProductionVocab.TILE_SEPARATION
 	var fit := int(floorf((width - chrome + HudProductionVocab.TILE_SEPARATION) / step))
-	return maxi(fit, HudProductionVocab.TILE_COLUMNS)
+	return maxi(fit, HudProductionVocab.TILE_COLUMNS_MIN)
 
 ## `groups` is `ProductionModel.rail_groups`; `picked` the open good's key (`""` for none).
 func render(groups: Array, picked: String, title: String = "") -> void:

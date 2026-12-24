@@ -41,12 +41,8 @@ static func build(band: Dictionary, book: ProductionBook, on_open: Callable, tag
 
 static func _head(band: Dictionary) -> Control:
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	head.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	var name_label := ProductionWidgets.label(TribeRoster.band_label(band), HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.clip_text = true
-	name_label.custom_minimum_size = Vector2.ZERO
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(_ignore(name_label))
 	var crew := int(((band.get(HudCraftingVocab.BAND_BENCH_KEY, {}) as Dictionary)).get(HudCraftingVocab.BENCH_WORKERS_KEY, 0))
 	head.add_child(_ignore(ProductionWidgets.label(
@@ -60,14 +56,13 @@ static func _order_line(order: Dictionary, book: ProductionBook) -> Control:
 	line.add_child(_ignore(ProductionWidgets.state_dot(ProductionStates.state_of_order(order))))
 	var name_label := ProductionWidgets.label(ProductionBenchRows.order_name(order, book),
 		HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
-	name_label.custom_minimum_size = Vector2.ZERO
+	name_label.custom_minimum_size = Vector2(HudProductionVocab.NAME_COLUMN_WIDTH, 0.0)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	line.add_child(_ignore(name_label))
 	var bar := ProductionWidgets.bar(ProductionBenchRows.progress_fraction(order), HudStyle.SIGNAL, HudProductionVocab.BAR_HEIGHT)
 	bar.custom_minimum_size.x = HudProductionVocab.CARD_BAR_WIDTH
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.tooltip_text = ProductionBenchRows.progress_tooltip(order, book)
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -78,7 +73,6 @@ static func _idle_line(on_open: Callable) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var idle := ProductionWidgets.label(HudProductionVocab.STATE_IDLE, HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK_DIM)
-	idle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(_ignore(idle))
 	var button := Button.new()
 	button.text = HudProductionVocab.CARD_MAKE_SOMETHING

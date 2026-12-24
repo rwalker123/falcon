@@ -35,10 +35,11 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 	else:
 		row.add_child(ProductionWidgets.label(ProductionScope.name_of(scope, bands),
 			HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(spacer)
+	if bands.size() <= 1:
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
 
 	row.add_child(ProductionWidgets.label(
 		(HudProductionVocab.BENCHES_ONE if benches == 1 else HudProductionVocab.BENCHES_MANY) % benches,
@@ -51,18 +52,17 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 	close.text = HudProductionVocab.CLOSE_GLYPH
 	close.tooltip_text = HudProductionVocab.CLOSE_TOOLTIP
 	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", HudProductionVocab.STRIP_GLYPH_FONT_SIZE)
 	close.custom_minimum_size = Vector2(HudProductionVocab.STRIP_BUTTON_SIZE, HudProductionVocab.STRIP_BUTTON_SIZE)
 	HudStyle.apply_button(close, "ghost")
 	close.pressed.connect(func() -> void: close_requested.emit())
 	row.add_child(close)
 
 func _walker(glyph: String, tip: String, delta: int) -> Button:
-	var button := Button.new()
-	button.text = glyph
-	button.tooltip_text = tip
-	button.focus_mode = Control.FOCUS_NONE
+	# The band panel switcher's own button and glyph, drawn a step larger to match the strip's text.
+	var button := BandCityPanel.make_icon_button(glyph, tip)
 	button.custom_minimum_size = Vector2(HudProductionVocab.STRIP_BUTTON_SIZE, HudProductionVocab.STRIP_BUTTON_SIZE)
-	HudStyle.apply_button(button, "ghost")
+	button.add_theme_font_size_override("font_size", HudProductionVocab.STRIP_GLYPH_FONT_SIZE)
 	button.pressed.connect(func() -> void: walked.emit(delta))
 	return button
 
@@ -83,8 +83,9 @@ func _scope_picker(bands: Array, scope: Dictionary, fold_open: bool) -> OptionBu
 			"on_pick": func() -> void: fold_toggled.emit()})
 	var picker := HudWidgets.build_option_picker(picks, selected, ProductionScope.name_of(scope, bands),
 		HudProductionVocab.SCOPE_TOOLTIP)
-	picker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	picker.custom_minimum_size.x = HudProductionVocab.SCOPE_PICKER_WIDTH
+	# The scope picker takes what the strip has left, so the strip's counts sit tight beside it.
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.custom_minimum_size.x = HudProductionVocab.SCOPE_PICKER_MIN_WIDTH
 	var popup := picker.get_popup()
 	for i in range(entries.size()):
 		var indent := int((entries[i] as Dictionary)[ProductionScope.KEY_INDENT])

@@ -36,7 +36,7 @@ static func _row(need: Dictionary, band: Dictionary, book: ProductionBook, open:
 	row.set_meta(HudCraftingVocab.KIT_ROW_META, kit_id)
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.custom_minimum_size.x = HudProductionVocab.WORDS_COLUMN_WIDTH
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	head.add_child(ProductionWidgets.label(ProductionKits.kit_name(need), HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK))
@@ -117,7 +117,7 @@ static func _picker(need: Dictionary, band: Dictionary, book: ProductionBook, ki
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 		var item_label := ProductionWidgets.label(String(entry["name"]), HudCraftingVocab.KIT_PICKER_CELL_FONT_SIZE, HudStyle.INK)
-		item_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		item_label.custom_minimum_size = Vector2(HudProductionVocab.NAME_COLUMN_WIDTH, 0.0)
 		line.add_child(item_label)
 		var owned_label := ProductionWidgets.label(HudProductionVocab.OWNED_FORMAT % (HudCraftingVocab.OWNED_COUNT_FORMAT % int(entry["owned"])),
 			HudCraftingVocab.KIT_PICKER_CELL_FONT_SIZE, HudStyle.INK_DIM)
@@ -148,9 +148,6 @@ static func _picker(need: Dictionary, band: Dictionary, book: ProductionBook, ki
 	column.add_child(message)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(spacer)
 	var cancel := Button.new()
 	cancel.text = HudCraftingVocab.PICKER_CANCEL
 	cancel.focus_mode = Control.FOCUS_NONE

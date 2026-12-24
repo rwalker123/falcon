@@ -67,6 +67,13 @@ mod tests {
                             auto: false,
                             ..Default::default()
                         },
+                        BenchOrderState {
+                            recipe_id: "spear".to_string(),
+                            count: 3,
+                            auto: true,
+                            by_chief: true,
+                            ..Default::default()
+                        },
                     ],
                     ..Default::default()
                 },
@@ -89,8 +96,17 @@ mod tests {
                 .iter()
                 .map(|order| order.auto)
                 .collect::<Vec<_>>(),
-            vec![true, false],
+            vec![true, false, true],
             "each order's own tag, not one value for the queue"
+        );
+        assert_eq!(
+            bench
+                .orders
+                .iter()
+                .map(|order| order.by_chief)
+                .collect::<Vec<_>>(),
+            vec![false, false, true],
+            "the chief's order is told from the Auto fill's"
         );
     }
 

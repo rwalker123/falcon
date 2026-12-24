@@ -273,7 +273,7 @@ fn fill_idle_bench(
 }
 
 /// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
-/// it needs, queued through the same `enqueue_auto` the fill uses: no order on the item's row queues one for `lack`; an
+/// it needs, queued as an auto order tagged `by_chief` (the only caller is the chief): no order on the item's row queues one for `lack`; an
 /// auto order that is no kit part is sized to owe exactly `lack` (grown or cut, never under its items in flight); a player's order or a kit part is left alone
 /// (the row is theirs, as in [`auto_pick`]). Returns whether the bench changed.
 pub fn ensure_gear_order(
@@ -292,7 +292,7 @@ pub fn ensure_gear_order(
     match on_row {
         None if lack == 0 => false,
         None => {
-            bench.enqueue_auto(recipe_id, lack);
+            bench.enqueue_by_chief(recipe_id, lack);
             true
         }
         Some(index) => {

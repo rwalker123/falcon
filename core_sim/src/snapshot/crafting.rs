@@ -624,6 +624,7 @@ fn bench_orders(
                     .map(|rows| shortfall_states(rows))
                     .unwrap_or_default(),
                 auto: order.auto,
+                by_chief: order.by_chief,
                 kit_order: order.kit_order,
                 priority: published_bench_priority(order.priority),
                 crew_at_tool: order.crew.at_tool,

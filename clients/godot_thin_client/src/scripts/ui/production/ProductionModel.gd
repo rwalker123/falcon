@@ -311,20 +311,6 @@ static func _add_flow(table: Dictionary, key: String, entity: int, amount: float
 	var places: Dictionary = row[HudProductionVocab.PLACES]
 	places[entity] = float(places.get(entity, 0.0)) + amount
 
-## `[{entity, name, amount}]` — who in the scope makes the good, largest first, for the split bar.
-static func made_by_place(good_key: String, members: Array, book: ProductionBook) -> Array[Dictionary]:
-	var places: Dictionary = (flows(members, book).get(good_key, {}) as Dictionary).get(HudProductionVocab.PLACES, {})
-	var out: Array[Dictionary] = []
-	for band in members:
-		var entity := int((band as Dictionary).get("entity", ProductionScope.NO_ENTITY))
-		if float(places.get(entity, 0.0)) > 0.0:
-			out.append({HudProductionVocab.ENTITY: entity,
-				HudProductionVocab.NAME: TribeRoster.band_label(band),
-				HudProductionVocab.AMOUNT: float(places[entity])})
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a[HudProductionVocab.AMOUNT]) > float(b[HudProductionVocab.AMOUNT]))
-	return out
-
 # ---- places --------------------------------------------------------------------------------------
 
 ## **THE PLACES IN SCOPE, THOSE MAKING THE GOOD FIRST** — `[{entity, name, state, rate, making}]`. `state`
@@ -339,7 +325,7 @@ static func benches_for(good_key: String, members: Array, book: ProductionBook) 
 		var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
 		var orders: Array = []
 		for order in ProductionStates.orders_of(band):
-			if order is Dictionary and _order_makes(order, good_key, book):
+			if order is Dictionary and order_makes(order, good_key, book):
 				orders.append(order)
 		var row := {
 			HudProductionVocab.ENTITY: entity,
@@ -354,7 +340,7 @@ static func benches_for(good_key: String, members: Array, book: ProductionBook) 
 	making.append_array(rest)
 	return making
 
-static func _order_makes(order: Dictionary, good_key: String, book: ProductionBook) -> bool:
+static func order_makes(order: Dictionary, good_key: String, book: ProductionBook) -> bool:
 	for output in book.outputs_of(String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, ""))):
 		if String(output[HudProductionVocab.KEY]) == good_key:
 			return true
@@ -365,7 +351,7 @@ static func making_entities(good_key: String, bands: Array, book: ProductionBook
 	var out: Array[int] = []
 	for band in bands:
 		for order in ProductionStates.orders_of(band):
-			if order is Dictionary and _order_makes(order, good_key, book):
+			if order is Dictionary and order_makes(order, good_key, book):
 				out.append(int((band as Dictionary).get("entity", ProductionScope.NO_ENTITY)))
 				break
 	return out

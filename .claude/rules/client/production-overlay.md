@@ -67,7 +67,7 @@ the one disable is an item with no queueable recipe.
   bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch.
 - **Rail** (`ProductionRail`): every good the scope has a tile for under the ledger's own heads. It opens with
   the scope's name at the detail panel's title size and a "Goods on hand" line (both scroll with it). The tile grid
-  is as many columns as the rail's width holds at `TILE_MIN_WIDTH` (three at the nominal 330, six at the cap);
+  is as many columns as the rail's width holds at `TILE_MIN_WIDTH` (three at the nominal width, more as it grows);
   `ProductionController._sync_widths` hands the width in and re-renders when a resize crosses a column count.
 - **Detail panel** is one of three views. The **good view** (what the scope holds, what it makes each turn and
   where, what it is made from, which places could make it; the role line and a bench tool's benefit come from
@@ -78,14 +78,33 @@ the one disable is an item with no queueable recipe.
   grid one column wide at nominal and two at the wide width. A card lists up to `CARD_MAX_ORDERS` orders with the
   place view's progress bar (`ProductionBenchRows.progress_fraction`), then "+N more"; an idle band's card says
   Idle and its "Make something" button opens that band's place.
-- **Widths are three stages** (`ProductionLayout`). Nominal 330 / 460 on any room that holds both with
-  `MAP_GAP_MIN`; narrower rooms shrink them to their floors; a room holding nominal plus `MAP_GAP_WIDE` (900) of
-  map grows both inward, continuously, in proportion to the room each has under `RAIL_MAX_WIDTH` (700) and
-  `DETAIL_MAX_WIDTH` (960), so rooms under that threshold lay out exactly as before. The strip keeps its max
-  width, centred over the map. A detail panel at least `DETAIL_TWO_COLUMN_WIDTH` wide lays its views out in two
-  columns (`ProductionColumns`): the place view puts the bench and Make next on the left and the kits on the
-  right; the good view puts Held and Made from left, Make, Made per turn and Benches right; the benches list
-  runs its cards two across. The controller sets each view's `two_columns` before rendering.
+- **Widths and placement** (`ProductionLayout.compute(room, detail_want)`, pure rect arithmetic; its header
+  comment is the long form). Two arrangements. **Group** (a wide room, at least `RAIL_WIDTH + STRIP_WIDE_WIDTH +
+  DETAIL_WIDTH + 2 * PANEL_GAP`): rail from the room's left edge, strip directly right of it, detail directly right
+  of the strip, tops aligned, `PANEL_GAP` between each. The detail's left edge is a function of the room only and
+  never moves between views; it grows rightward to the width its content asks for, up to a per-view maximum, and
+  the rest is open map. The rail grows toward `RAIL_MAX_WIDTH` only once the detail room is full. **Edge-anchored**
+  (nominal and narrow rooms): the pre-group formula, rail and detail against the room's edges with `MAP_GAP_MIN`
+  between, shrinking to their floors; it never overlaps.
+- **A detail view asks for its own width** (`ProductionController._want_for_view`): the good view is one column
+  (`GOOD_CONTENT_WIDTH`); the place view lays out two columns (`PLACE_COLUMN_WIDTH` each, `ProductionColumns`) only
+  when it has both a bench side and kits, otherwise one; the benches list is one card column up to
+  `LIST_ONE_COLUMN_BANDS` bands, two beyond. `_sync_widths` re-renders when a column count or a view's two-column
+  flag changes. Rows are tight: fixed-width name/words columns, with only text-bearing header lines and idle
+  words expanding (a label with no width wraps a character per line); the harness bounds the largest horizontal
+  void in any detail row at `MAX_ROW_VOID`.
+- **The good view's Benches section ("Who's making it")** is one row per band with fixed columns: dot | band |
+  what it is doing | bar | rate | Make. Order is making this good, then busy with something else, then idle;
+  words are "Making N" / "Busy with <order>" (+ " +N more") / "Idle". A band busy elsewhere gets a dim dot and no bar
+  or rate; a blocked order's sim reason shows under its row. There is no "Made per turn" section: the good's total
+  rate stands beside Held ("+X a turn", `HELD_RATE_META`, nothing at zero). A one-band scope keeps the section only
+  when that band has orders for the good.
+- **Type scale**: nothing in the three panels draws under `MIN_FONT_SIZE` (13); the vocab names title 22, name 16,
+  body 15, small 14, caption 13. Shared widgets built elsewhere at smaller sizes (priority picker, inline links) go
+  through `ProductionWidgets.raise_to_floor`. The back control is a ghost button (`ProductionWidgets.back_button`)
+  of at least `BACK_MIN_HEIGHT`, arrow larger than the name.
+- **An order the chief queued** (`by_chief` true) wears a "Chief" chip, else "Auto" when `auto`; an absent key reads
+  false.
 - **All three panels describe one place.** Opening a bench (from the list or a good's benches) makes it the
   scope, so strip, rail and detail switch together, and the previous scope, picked good and a label are kept one
   level in `_return`. The back link (`_back_for`) restores that exactly; the good view links to the list it
@@ -173,7 +192,7 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionGoodView.gd` | The detail panel's good view |
 | `ProductionPlaceView.gd` | The detail panel's place view: bench, Make next, kits; emits the verb signals |
 | `ProductionBenchRows.gd` / `ProductionBenchListView.gd` / `ProductionBenchCard.gd` | The shared bench-row helpers (state bar, order name and progress), the benches list with its heading and tribe lines, and one band's card |
-| `ProductionColumns.gd` | The two-up column row the wide detail views build |
+| `ProductionColumns.gd` | The two-up column row the place view builds when it has both a bench side and kits |
 | `ProductionMakePicker.gd` | The recipe choice and count |
 | `ProductionKits.gd` / `ProductionKitSection.gd` | The kit arithmetic and the kits section |
 | `ProductionSuggestionText.gd` | The words of a Make next row |

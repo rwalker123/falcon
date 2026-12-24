@@ -59,6 +59,11 @@ const BENCH_AUTO_KEY := "auto"
 const BENCH_AUTO_SKIPPED_KEY := "auto_skipped"
 ## An order's own `auto` flag — queued by the switch rather than by the player.
 const ORDER_AUTO_KEY := "auto"
+## An order the band's chief queued (a bool; absent reads false).
+const ORDER_BY_CHIEF_KEY := "by_chief"
+## Metas the order chips wear, for a harness.
+const ORDER_CHIEF_TAG_META := "crafting_order_chief_tag"
+const ORDER_AUTO_TAG_META := "crafting_order_auto_tag"
 const BENCH_AUTO_CAPTION := "Auto"
 const BENCH_AUTO_TOOLTIP := "Keep the bench working down Make next"
 const AUTO_TAG_TEXT := "Auto"
@@ -77,8 +82,8 @@ const BENCH_AUTO_SWITCH_META := "crafting_bench_auto_switch"
 const AUTO_SKIP_META := "crafting_auto_skip"
 ## The pill switch: a track with a knob inset by `AUTO_SWITCH_INSET`, the knob sliding to the far end
 ## when on. Sizes follow the prototype (30x15 track, 11px knob); the caption is the Made/Crafters one.
-const AUTO_SWITCH_TRACK_SIZE := Vector2(30.0, 15.0)
-const AUTO_SWITCH_KNOB_SIZE := 11.0
+const AUTO_SWITCH_TRACK_SIZE := Vector2(40.0, 20.0)
+const AUTO_SWITCH_KNOB_SIZE := 16.0
 const AUTO_SWITCH_INSET := 1.0
 const AUTO_SWITCH_BORDER := 1
 ## How far toward the ground the amber darkens for the on-track fill and the tag's edge.
@@ -499,7 +504,7 @@ const SUGGESTION_FOR_TRIBE_COUNT_KEY := "for_tribe_count"
 const ORDER_FOR_TRIBE_KEY := "for_tribe"
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"
-const FOR_TRIBE_MARK_FONT_SIZE := 11
+const FOR_TRIBE_MARK_FONT_SIZE := 14
 const FOR_TRIBE_MARK_SEPARATION := 0
 
 const FOR_CITY_ALL_MARK := " — for the city"
@@ -705,28 +710,28 @@ const COLUMN_MIN_SCALE := 0.45
 const COMPACT_ITEM_MIN_WIDTH := 90.0
 
 ## The width an order row's crew bar claims, so every row's progress bar starts at one x.
-const ORDER_CREW_BAR_WIDTH := 96.0
+const ORDER_CREW_BAR_WIDTH := 110.0
 const ROW_SEPARATION := 4
 const GROUP_HEAD_TOP_MARGIN := 14
 const SECTION_SEPARATION := 22
 
-const TITLE_FONT_SIZE := 12
-const ZONE_HEAD_FONT_SIZE := 10
-const CRAFT_TRACK_FONT_SIZE := 10
-const CHIP_FONT_SIZE := 10
-const ORDER_STATUS_FONT_SIZE := 10
-const ORDER_COUNT_WIDTH := 40.0
-const QUEUE_BUTTON_SIZE := 22.0
-const CREW_COUNT_FONT_SIZE := 18
-const CREW_CAPTION_FONT_SIZE := 10
-const COLUMN_HEAD_FONT_SIZE := 10
+const TITLE_FONT_SIZE := 15
+const ZONE_HEAD_FONT_SIZE := 13
+const CRAFT_TRACK_FONT_SIZE := 13
+const CHIP_FONT_SIZE := 13
+const ORDER_STATUS_FONT_SIZE := 13
+const ORDER_COUNT_WIDTH := 52.0
+const QUEUE_BUTTON_SIZE := 30.0
+const CREW_COUNT_FONT_SIZE := 22
+const CREW_CAPTION_FONT_SIZE := 13
+const COLUMN_HEAD_FONT_SIZE := 13
 ## The `×3` beside the chip — the count is the number the eye goes to, so it reads a size up from the
 ## grade chip rather than matching it.
-const OWNED_COUNT_FONT_SIZE := 13
-const ACTION_FONT_SIZE := 12
-const GROUP_HEAD_FONT_SIZE := 10
-const PICKER_HEADING_FONT_SIZE := 13
-const PICKER_OPTION_FONT_SIZE := 12
+const OWNED_COUNT_FONT_SIZE := 16
+const ACTION_FONT_SIZE := 15
+const GROUP_HEAD_FONT_SIZE := 13
+const PICKER_HEADING_FONT_SIZE := 16
+const PICKER_OPTION_FONT_SIZE := 15
 
 ## The picker's inner padding, the vertical gap between its lines, and the width of its recipe-name
 ## column (the radio's own face) — fixed, so the summaries line up down the picker.
@@ -970,8 +975,8 @@ const KIT_ORDER_REMOVE_META := "crafting_kit_order_remove"
 const KIT_ORDER_PART_META := "crafting_kit_order_part"
 const KIT_ORDER_PART_STATUS_META := "crafting_kit_order_part_status"
 
-const KIT_PICKER_CELL_FONT_SIZE := 12
-const KIT_PICKER_COST_FONT_SIZE := 11
+const KIT_PICKER_CELL_FONT_SIZE := 15
+const KIT_PICKER_COST_FONT_SIZE := 14
 const KIT_PICKER_RADIO_SEPARATION := 12
 const KIT_ORDER_BOX_BORDER_WIDTH := 1
 const KIT_ORDER_BOX_CORNER_RADIUS := 6
@@ -979,8 +984,8 @@ const KIT_ORDER_BOX_PADDING_H := 4
 const KIT_ORDER_BOX_PADDING_V := 3
 const KIT_ORDER_BAR_HEIGHT := 3.0
 const KIT_ORDER_PART_INDENT := 30.0
-const KIT_ORDER_FOLD_FONT_SIZE := 16
-const KIT_ORDER_FOLD_WIDTH := 22.0
+const KIT_ORDER_FOLD_FONT_SIZE := 20
+const KIT_ORDER_FOLD_WIDTH := 28.0
 const KIT_ORDER_PART_STATUS_MARGIN := 6
 ## An `output_per_pass` of nothing is read as one unit a pass, so the passes arithmetic divides by something.
 const KIT_DEFAULT_OUTPUT_PER_PASS := 1.0

@@ -6,9 +6,9 @@ extends VBoxContainer
 ## tile picks that good, a place row opens that place. An empty section is absent.
 ##
 ## Held is today's material-rail content (a material's lots with their trait chips and its craft track)
-## or an item's count by grade; made per turn is a split bar by place with the words on each segment's
-## hover; made from is the suggested recipe's inputs, each held against needed; benches list the places
-## in scope, those making the good first, each with its state and rate.
+## or an item's count by grade, with the good's rate per turn beside it; made from is the suggested recipe's
+## inputs, each held against needed; "Who's making it" lists the places in scope, those making the good first,
+## then busy, then idle, each row about THIS good.
 
 signal good_picked(key: String)
 signal place_opened(entity: int)
@@ -26,9 +26,6 @@ var _make_entity: int = ProductionScope.NO_ENTITY
 var _make_choice: String = ""
 var _make_count: int = HudCraftingVocab.MAKE_ORDER_COUNT
 
-## The panel is wide enough for two columns (`DETAIL_TWO_COLUMN_WIDTH`); the controller sets it before a render.
-var two_columns: bool = false
-
 func _init() -> void:
 	name = "ProductionGoodView"
 	add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
@@ -44,25 +41,17 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 		_make_choice = ""
 		_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
 	if back_label != "":
-		add_child(ProductionWidgets.link(HudProductionVocab.BACK_FORMAT % back_label,
+		add_child(ProductionWidgets.back_button(back_label,
 			func() -> void: back_requested.emit()))
 	add_child(_title(good, book))
 	var held := _held_section(good, members, book)
 	var make: Control = null
 	if members.size() == 1:
 		make = _make_single(good, members[0], book)
-	var made := _made_section(good, members, book)
 	var from := _from_section(good, members, book)
 	var benches := _benches_section(good, members, book)
-	if two_columns:
-		# Left: what the scope holds and what it is made from. Right: Make, where it is made, who could.
-		var left := _present([held, from])
-		var right := _present([make, made, benches])
-		if not left.is_empty() and not right.is_empty():
-			ProductionColumns.add_two_up(self, left, right)
-			return
-	# One stack, in the order the sections read down a narrow panel.
-	for section in _present([held, make, made, from, benches]):
+	# ONE column, in the order the sections read down the panel.
+	for section in _present([held, make, from, benches]):
 		add_child(section)
 
 static func _present(sections: Array) -> Array:
@@ -123,8 +112,22 @@ func _held_section(good: Dictionary, members: Array, book: ProductionBook) -> Co
 		none.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		rows.insert(0, none)
 	var section := _section(HudProductionVocab.SECTION_HELD)
-	for row in rows:
-		section.add_child(row)
+	# The good's total per turn stands beside what is held, in the healthy ink; nothing at zero.
+	var total := float((ProductionModel.flows(members, book).get(String(good[HudProductionVocab.GOOD_KEY]), {}) as Dictionary)
+		.get(HudProductionVocab.TOTAL, 0.0))
+	for index in range(rows.size()):
+		if index == 0 and total > 0.0:
+			var first := HBoxContainer.new()
+			first.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
+			first.add_child(rows[0])
+			var rate := ProductionWidgets.label(HudProductionVocab.PER_TURN_LONG_FORMAT % ProductionWidgets.amount_text(total),
+				HudProductionVocab.NAME_FONT_SIZE, HudStyle.HEALTHY)
+			rate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			rate.set_meta(HudProductionVocab.HELD_RATE_META, true)
+			first.add_child(rate)
+			section.add_child(first)
+		else:
+			section.add_child(rows[index])
 	return section
 
 func _grade_line(line: Dictionary, book: ProductionBook) -> Control:
@@ -190,45 +193,6 @@ func _craft_track(craft_id: String, book: ProductionBook) -> Control:
 
 # ---- made per turn ---------------------------------------------------------------------------------
 
-func _made_section(good: Dictionary, members: Array, book: ProductionBook) -> Control:
-	var places := ProductionModel.made_by_place(String(good[HudProductionVocab.GOOD_KEY]), members, book)
-	if places.is_empty():
-		return null
-	var total := 0.0
-	for place in places:
-		total += float(place[HudProductionVocab.AMOUNT])
-	# Shades of ONE hue, largest first: the top places by name, everything else folded into "others".
-	var shown: Array[Dictionary] = []
-	var others := 0.0
-	for i in range(places.size()):
-		if i < HudProductionVocab.SPLIT_TOP_PLACES:
-			shown.append(places[i])
-		else:
-			others += float(places[i][HudProductionVocab.AMOUNT])
-	if others > 0.0:
-		shown.append({HudProductionVocab.NAME: HudProductionVocab.OTHERS_LABEL, HudProductionVocab.AMOUNT: others})
-	var parts: Array = []
-	var key_row := HFlowContainer.new()
-	key_row.add_theme_constant_override("h_separation", HudProductionVocab.SECTION_SEPARATION)
-	for i in range(shown.size()):
-		var place: Dictionary = shown[i]
-		var shade := HudStyle.SIGNAL.lerp(HudStyle.GROUND, minf(float(i) * HudProductionVocab.SPLIT_SHADE_STEP, 1.0))
-		var rate_words: String = HudProductionVocab.PER_TURN_LONG_FORMAT % ProductionWidgets.amount_text(float(place[HudProductionVocab.AMOUNT]))
-		parts.append({
-			HudProductionVocab.AMOUNT: float(place[HudProductionVocab.AMOUNT]),
-			HudProductionVocab.COLOR: shade,
-			HudProductionVocab.TOOLTIP: "%s  %s" % [String(place[HudProductionVocab.NAME]), rate_words],
-		})
-		key_row.add_child(ProductionWidgets.key_entry(shade, "%s %s" % [String(place[HudProductionVocab.NAME]),
-			ProductionWidgets.amount_text(float(place[HudProductionVocab.AMOUNT]))]))
-	var section := _section(HudProductionVocab.SECTION_MADE)
-	section.add_child(ProductionWidgets.label(
-		HudProductionVocab.PER_TURN_LONG_FORMAT % ProductionWidgets.amount_text(total),
-		HudProductionVocab.NAME_FONT_SIZE, HudStyle.HEALTHY))
-	section.add_child(ProductionWidgets.split_bar(parts))
-	section.add_child(key_row)
-	return section
-
 # ---- made from -------------------------------------------------------------------------------------
 
 func _from_section(good: Dictionary, members: Array, book: ProductionBook) -> Control:
@@ -278,34 +242,60 @@ func _benches_section(good: Dictionary, members: Array, book: ProductionBook) ->
 	var by_entity := {}
 	for band in members:
 		by_entity[int((band as Dictionary).get("entity", ProductionScope.NO_ENTITY))] = band
-	var section := _section(HudProductionVocab.SECTION_BENCHES)
+	# Making this good first, then busy with something else, then idle.
+	var making: Array = []
+	var busy: Array = []
+	var idle: Array = []
+	var good_key := String(good[HudProductionVocab.GOOD_KEY])
 	for row_variant in rows:
 		var row: Dictionary = row_variant
+		var band: Dictionary = by_entity[int(row[HudProductionVocab.ENTITY])]
+		var here: Array = []
+		var other: Array = []
+		for order in ProductionStates.orders_of(band):
+			if order is Dictionary:
+				(here if ProductionModel.order_makes(order, good_key, book) else other).append(order)
+		var entry := {"row": row, "band": band, "here": here, "other": other}
+		(making if not here.is_empty() else (busy if not other.is_empty() else idle)).append(entry)
+	# One band: Held and Make already say what it holds and can make, so the section stays only to show its
+	# orders for the good (their count and progress), and goes when it has none.
+	if members.size() == 1 and making.is_empty():
+		return null
+	var section := _section(HudProductionVocab.SECTION_BENCHES)
+	for entry_variant in making + busy + idle:
+		var entry: Dictionary = entry_variant
+		var row: Dictionary = entry["row"]
 		var entity := int(row[HudProductionVocab.ENTITY])
-		var rate := float(row[HudProductionVocab.AMOUNT])
-		var bench_row := ProductionBenchRows.row(by_entity[entity],
-			StringName(row[HudProductionVocab.STATE]),
-			HudProductionVocab.PER_TURN_LONG_FORMAT % ProductionWidgets.amount_text(rate) if rate > 0.0 else "",
-			func() -> void: place_opened.emit(entity))
+		var band: Dictionary = entry["band"]
+		var bench_row := ProductionBenchRows.good_row(band, entry["here"], entry["other"],
+			float(row[HudProductionVocab.AMOUNT]), book, func() -> void: place_opened.emit(entity))
 		if members.size() == 1:
 			section.add_child(bench_row)
 			continue
-		# Several bands: each bench carries Make, which opens the one picker inline for THAT band.
+		# Several bands: each bench carries Make, which opens the one picker inline for THAT band. The Make
+		# column is a fixed slot, so the rows without one line up with the rows that have one.
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-		bench_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bench_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		line.add_child(bench_row)
-		var offers := ProductionMakePicker.offers_for(by_entity[entity], String(good[HudProductionVocab.GOOD_ID]), book)
+		var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
 		var makeable := ProductionMakePicker.any_queueable(offers)
+		var slot := Control.new()
+		slot.custom_minimum_size = Vector2(HudProductionVocab.MAKE_SLOT_WIDTH, 0.0)
+		slot.size_flags_horizontal = Control.SIZE_SHRINK_END
+		line.add_child(slot)
 		if makeable:
-			line.add_child(_make_button(offers, entity))
+			var button := _make_button(offers, entity)
+			button.custom_minimum_size.x = HudProductionVocab.MAKE_SLOT_WIDTH
+			line.remove_child(slot)
+			slot.queue_free()
+			line.add_child(button)
 		section.add_child(line)
-		# The sim's reason takes the row's full width under it: beside the row it would share what the name,
-		# the bar and the rate leave, which is a letter or two.
+		# The sim's reason takes the row's full width under it.
 		if not makeable and not offers.is_empty():
 			section.add_child(_refusal_label(offers))
 		if _make_entity == entity:
-			section.add_child(_picker(good, by_entity[entity], entity, book, true))
+			section.add_child(_picker(good, band, entity, book, true))
 	return section
 
 # ---- making ------------------------------------------------------------------------------------------
