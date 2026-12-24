@@ -45,7 +45,10 @@ const TOAST_FAIL_TEXT := "Report FAILED - see the console"
 
 ## How often the open (or most recent) thread is checked for a new Claude reply.
 const POLL_SECONDS := 1.0
+## The top-right button is up whenever the panel is closed, so the thread can always be reopened without
+## starting a new message; it reads `BADGE_IDLE_TEXT`, or `BADGE_TEXT` while a reply is unseen.
 const BADGE_TEXT := "Claude replied - click to open"
+const BADGE_IDLE_TEXT := "Claude"
 const BADGE_MARGIN := 12.0
 const BADGE_FONT_SIZE := 13
 
@@ -181,8 +184,8 @@ func _ready() -> void:
 	add_child(_runner)
 	_badge = Button.new()
 	_badge.name = "ReplyBadge"
-	_badge.text = BADGE_TEXT
-	_badge.visible = false
+	_badge.text = BADGE_IDLE_TEXT
+	_badge.visible = true
 	_badge.add_theme_font_size_override("font_size", BADGE_FONT_SIZE)
 	_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -217,6 +220,12 @@ func open_panel() -> void:
 func close_panel() -> void:
 	_panel.visible = false
 	_note_seen()
+	_show_badge(false)
+
+## Up whenever the panel is closed; `unseen` picks the reply wording.
+func _show_badge(unseen: bool) -> void:
+	_badge.text = BADGE_TEXT if unseen else BADGE_IDLE_TEXT
+	_badge.visible = true
 
 func _note_seen() -> void:
 	var dir := _watched_thread()
@@ -250,7 +259,7 @@ func poll() -> void:
 		_refresh_panel()
 		_seen_claude[dir] = highest
 	elif highest > int(_seen_claude[dir]):
-		_badge.visible = true
+		_show_badge(true)
 
 ## Run a step script the developer asked for. Writes `NNN-run.json`, `NNN-run-end.png`, any `NNN-ui.json`, then
 ## an automatic developer message so the watching session wakes with the outcome.

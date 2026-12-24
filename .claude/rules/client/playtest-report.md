@@ -66,8 +66,11 @@ only when a playtest starts, which is why it is not here.
   field has focus or the pause menu is open. The chat field is the one text field F1 must reach, so
   `PlaytestReport._input` reads it there (`is_bare_key`). Esc and Ctrl/Cmd+Enter are taken in `_input`, which
   runs before `Main._unhandled_input`'s `escape_claimant` chain; an open panel's Esc closes the panel first.
-- **Polling**: a 1 s Timer watches the open thread (else the newest one). A reply landing while the panel is
-  closed raises the badge; a thread already on disk at startup counts as read.
+- **Polling**: a 1 s Timer watches the open thread (else the newest one). The top-right badge is up whenever
+  the panel is closed, so the thread reopens without a new message; a reply landing while it is closed
+  changes its wording to "Claude replied"; a thread already on disk at startup counts as read.
+- **The panel ends above the turn orb** (`PlaytestChatPanel.ORB_CLEARANCE`, from `TurnOrb.CLUSTER_HEIGHT`),
+  so End Turn stays clickable with the chat open.
 
 ## Step scripts: the game drives itself, on the developer's click
 
