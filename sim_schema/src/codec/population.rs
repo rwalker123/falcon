@@ -280,6 +280,7 @@ fn create_populations<'a>(
                         foodFixed: window.food_fixed,
                         workKitWants: Some(work_kit_wants),
                         parentWorkKitWants: Some(parent_work_kit_wants),
+                        goodsAllowance: window.goods_allowance,
                     },
                 )
             });
@@ -1828,6 +1829,7 @@ fn decode_loadout_window(
         food_fixed: window.foodFixed(),
         work_kit_wants: decode_work_kit_wants(window.workKitWants())?,
         parent_work_kit_wants: decode_work_kit_wants(window.parentWorkKitWants())?,
+        goods_allowance: window.goodsAllowance(),
     })
 }
 

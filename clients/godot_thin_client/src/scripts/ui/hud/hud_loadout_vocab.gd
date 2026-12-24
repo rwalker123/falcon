@@ -77,6 +77,10 @@ const CARRY_CAPACITY_KEY := "carry_capacity"
 const FOOD_SHARE_KEY := "food_share"
 const FOOD_CARRIED_KEY := "food_carried"
 const FOOD_FIXED_KEY := "food_fixed"
+## ⛔ **THE GOODS ALLOWANCE THE SERVER REFUSES AN ORDER ABOVE** (`OverCarry`), in load, on every
+## window: a turn-one band's opening allowance (opening_goods_per_worker x workers, capped by its carry
+## room), or a take's whole carry. `carry_capacity` stays the bar's width and the room food fills.
+const GOODS_ALLOWANCE_KEY := "goods_allowance"
 ## ⛔ **WHICH OF THE TWO WINDOWS THIS IS — where the gear comes from.** `GRANT_PARENT_BAND_ID` means
 ## the picks MINT. Anything else is the id of the band this take is drawn FROM: the picks MOVE gear
 ## out of that band's ledger, and each row is also capped by the two supplies below.

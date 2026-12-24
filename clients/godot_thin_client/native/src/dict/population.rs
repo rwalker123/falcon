@@ -2643,6 +2643,8 @@ fn loadout_window_to_dict(window: fb::BandLoadoutWindowState<'_>) -> VarDictiona
     let _ = dict.insert("food_share", f64::from(window.foodShare()));
     let _ = dict.insert("food_carried", f64::from(window.foodCarried()));
     let _ = dict.insert("food_fixed", window.foodFixed());
+    // THE GOODS ALLOWANCE the server refuses an order above, on every window kind.
+    let _ = dict.insert("goods_allowance", f64::from(window.goodsAllowance()));
     // THE ACCEPTED ALLOCATION — the rows this band's last accepted order named, and **what a card
     // opens on**. Empty only for a grant window nobody has ordered against yet.
     //

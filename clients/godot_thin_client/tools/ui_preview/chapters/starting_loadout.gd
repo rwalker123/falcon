@@ -437,6 +437,7 @@ func run(harness) -> void:
 	await _a_refused_order_resets_the_picks()
 	await _the_card_prints_whole_numbers()
 	await _a_splinters_food_is_not_unspent_room()
+	await _a_turn_one_splinter_is_capped_by_its_allowance()
 	await _kits_short_for_assigned_work()
 	await _outfit_for_my_work()
 	await _take_bars()
@@ -1222,6 +1223,7 @@ func _fractional_adopt_band(larder: float) -> Dictionary:
 	var band := _adopt_band(true)
 	var window: Dictionary = band[HudLoadoutVocab.WINDOW_KEY]
 	window[HudLoadoutVocab.CARRY_CAPACITY_KEY] = WHOLE_CARRY
+	window[HudLoadoutVocab.GOODS_ALLOWANCE_KEY] = WHOLE_CARRY - larder
 	window[HudLoadoutVocab.FOOD_SHARE_KEY] = larder
 	window[HudLoadoutVocab.FOOD_CARRIED_KEY] = larder
 	window[HudLoadoutVocab.FOOD_FIXED_KEY] = true
@@ -1268,12 +1270,44 @@ func _a_splinters_food_is_not_unspent_room() -> void:
 		String(row.get("label", "")) == HudLoadoutVocab.ATTENTION_LABEL_UNSPENT
 			and String(row.get("detail", "")).ends_with(FOOD_SPLINTER_ROOMY_FACT))
 
+## ⛔ **A TURN-ONE SPLINTER IS CAPPED BY ITS ALLOWANCE, NOT ITS CARRY.** The window's carry is the
+## food fixture's 35 but the sim only lets it mint `goods_allowance` of goods, the figure `OverCarry`
+## refuses on. Paired: with goods one under the allowance the material `+` is live, at the allowance it
+## is disabled while the carry still has room — a card gating on the carry leaves it live and the sim
+## refuses the order.
+const ALLOWANCE_SPLINTER_ALLOWANCE := 13.0
+const ALLOWANCE_SPLINTER_GOODS_BELOW := 12
+const ALLOWANCE_SPLINTER_GOODS_AT := 13
+
+func _allowance_splinter_band(goods: int) -> Dictionary:
+	var band := _food_splinter_band(goods)
+	(band[HudLoadoutVocab.WINDOW_KEY] as Dictionary)[HudLoadoutVocab.GOODS_ALLOWANCE_KEY] = ALLOWANCE_SPLINTER_ALLOWANCE
+	return band
+
+func _a_turn_one_splinter_is_capped_by_its_allowance() -> void:
+	h._hud.update_band_alerts([_grant_band(), _allowance_splinter_band(ALLOWANCE_SPLINTER_GOODS_BELOW)])
+	await h._settle()
+	_controller().open_band(_band_id(FOOD_SPLINTER_ENTITY))
+	await h._settle()
+	var plus := _plus_button(HudLoadoutVocab.MATERIAL_ROW_META, PICKABLE[0])
+	h._assert_hud("loadout/allowance — one good under the allowance, the `+` is live (room %.1f)"
+			% _controller().carry_left(),
+		plus != null and not plus.disabled and _controller().carry_capacity() > ALLOWANCE_SPLINTER_ALLOWANCE)
+	h._hud.update_band_alerts([_grant_band(), _allowance_splinter_band(ALLOWANCE_SPLINTER_GOODS_AT)])
+	await h._settle()
+	plus = _plus_button(HudLoadoutVocab.MATERIAL_ROW_META, PICKABLE[0])
+	h._assert_hud("loadout/allowance — at the allowance (%.0f of a %.0f carry) the `+` is disabled; goods room reads `%s`"
+			% [ALLOWANCE_SPLINTER_ALLOWANCE, _controller().carry_capacity(), _meter_label_text()],
+		plus != null and plus.disabled)
+	await h._save("starting_loadout_allowance_splinter")
+
 ## A GRANT window on a splinter: its food yields to its goods (`food_fixed` false), the window's food
 ## carried being the room its goods leave, capped by the share — what the sim answers.
 func _food_splinter_band(goods: int) -> Dictionary:
 	return _band(FOOD_SPLINTER_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: FOOD_SPLINTER_CARRY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: FOOD_SPLINTER_CARRY,
 		HudLoadoutVocab.FOOD_SHARE_KEY: FOOD_SPLINTER_SHARE,
 		HudLoadoutVocab.FOOD_CARRIED_KEY: minf(FOOD_SPLINTER_SHARE,
 			FOOD_SPLINTER_CARRY - goods * MATERIAL_CARRY_WEIGHT),
@@ -1293,6 +1327,7 @@ func _adopt_band(refit: bool) -> Dictionary:
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: ADOPT_REFIT_CARRY_CAPACITY if refit \
 			else ADOPT_CARRY_CAPACITY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: ADOPT_REFIT_CARRY_CAPACITY if refit else ADOPT_CARRY_CAPACITY,
 		HudLoadoutVocab.PARENT_BAND_ID_KEY: HudLoadoutVocab.GRANT_PARENT_BAND_ID,
 		HudLoadoutVocab.WINDOW_KITS_KEY: [
 			{HudLoadoutVocab.KIT_DEFAULT_ID_KEY: KIT_STALKING,
@@ -2117,6 +2152,7 @@ func _grant_band() -> Dictionary:
 		# The WHOLE carry, its larder FIXED inside it — the opening band, and the parent whose grant is
 		# still open after the split below, are both this window.
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: GRANT_WHOLE_CARRY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: CARRY_CAPACITY,
 		HudLoadoutVocab.FOOD_SHARE_KEY: GRANT_FOOD,
 		HudLoadoutVocab.FOOD_CARRIED_KEY: GRANT_FOOD,
 		HudLoadoutVocab.FOOD_FIXED_KEY: true,
@@ -2164,6 +2200,7 @@ func _splinter_band(food_carried: float = -1.0) -> Dictionary:
 	return _band(SPLINTER_BAND_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: TAKE_CARRY_CAPACITY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: TAKE_CARRY_CAPACITY,
 		HudLoadoutVocab.FOOD_SHARE_KEY: TAKE_FOOD_SHARE,
 		HudLoadoutVocab.FOOD_CARRIED_KEY: food_carried,
 		HudLoadoutVocab.FOOD_FIXED_KEY: false,
@@ -2196,6 +2233,7 @@ func _over_budget_band() -> Dictionary:
 	return _band(OVER_BAND_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: OVER_CARRY_CAPACITY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: OVER_CARRY_CAPACITY,
 		HudLoadoutVocab.PARENT_BAND_ID_KEY: HudLoadoutVocab.GRANT_PARENT_BAND_ID,
 		HudLoadoutVocab.WINDOW_KITS_KEY: [
 			{HudLoadoutVocab.KIT_DEFAULT_ID_KEY: KIT_STALKING,
@@ -2468,6 +2506,7 @@ func _bars_band(carry: float, baskets: int) -> Dictionary:
 	return _band(BARS_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: carry,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: carry,
 		HudLoadoutVocab.FOOD_SHARE_KEY: BARS_FOOD_SHARE,
 		HudLoadoutVocab.FOOD_CARRIED_KEY: clampf(carry - float(BARS_STALKING * KIT_STALKING_ITEMS
 			+ BARS_GATHERING + BARS_HIDE + BARS_FIBRE), 0.0, BARS_FOOD_SHARE),

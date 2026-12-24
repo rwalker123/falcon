@@ -114,8 +114,10 @@ actually free, `carry − goods − food`. The food is the last entry of the leg
 *"Take fewer tools to bring more food."* this replaced read as an error (playtest), and a meter that
 said `22.3 / 53.3 carry left` while food filled exactly that 22.3 said the pack had room it did not.
 
-The goods allowance the `+` and the over state read is `_goods_allowance`: `carry − food_carried` on
-a fixed larder, the whole carry on a splinter — the same cap the sim's `OverCarry` refuses above.
+The goods allowance the `+` and the over state read is `_goods_allowance`: the window's published
+`goods_allowance` (`GOODS_ALLOWANCE_KEY`), the same cap the sim's `OverCarry` refuses above. It is not
+the carry — a turn-one splinter's allowance is below its carry — and there is no client-side fallback,
+so every hand-built window in the harnesses carries one.
 
 ⛔ **WHERE N COMES FROM** (`food_brought_of`). The sim re-resolves the food on every accepted order and
 the food is a function of the goods load alone, so:

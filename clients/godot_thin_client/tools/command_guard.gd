@@ -415,6 +415,7 @@ func _outfitting_band_fixture() -> Dictionary:
 	band["loadout_window"] = {
 		"open": true,
 		"carry_capacity": LOADOUT_CARRY_CAPACITY,
+		"goods_allowance": LOADOUT_CARRY_CAPACITY,
 		"parent_band_id": 0,
 		"kits": [{"kit_id": LOADOUT_KIT_ID, "count": LOADOUT_KIT_COUNT}],
 		"materials": [{"material_id": LOADOUT_MATERIALS[0], "units": LOADOUT_UNITS}],

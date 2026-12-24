@@ -3332,6 +3332,11 @@ pub struct BandLoadoutWindowState {
     /// kits the parent keeps after the take. Empty on a grant window. Appended last.
     #[serde(default)]
     pub parent_work_kit_wants: Vec<WorkKitWantState>,
+    /// **The goods allowance the server refuses an order above** (`OverCarry`), in food-unit load:
+    /// a turn-one band's opening allowance, or a take's whole carry. The one figure a client draws
+    /// its goods room and gates a `+` on. Appended last.
+    #[serde(default)]
+    pub goods_allowance: f32,
 }
 
 /// One row of [`BandLoadoutWindowState::work_kit_wants`].

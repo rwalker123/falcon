@@ -189,6 +189,8 @@ const BAND_FOOD_SHARE := "food_share"
 const BAND_FOOD_CARRIED := "food_carried"
 ## Whether the band's larder counts against its carry without yielding to goods (see the vocab key).
 const BAND_FOOD_FIXED := "food_fixed"
+## The goods allowance the server refuses above; absent on a hand-built preview band.
+const BAND_GOODS_ALLOWANCE := "goods_allowance"
 ## `[{kit, count}]` the band's work wants, High to Low then nearest (`HudLoadoutVocab.WORK_KIT_WANTS_KEY`).
 const BAND_WORK_WANTS := "work_wants"
 ## …and the PARENT band's own, same shape — read by the outfit note and the pill. Empty on a grant window.
@@ -375,6 +377,7 @@ func _ingest_window(band_id: int, window: Dictionary, names: Dictionary) -> void
 	state[BAND_FOOD_SHARE] = float(window.get(HudLoadoutVocab.FOOD_SHARE_KEY, 0.0))
 	state[BAND_FOOD_CARRIED] = float(window.get(HudLoadoutVocab.FOOD_CARRIED_KEY, 0.0))
 	state[BAND_FOOD_FIXED] = bool(window.get(HudLoadoutVocab.FOOD_FIXED_KEY, false))
+	state[BAND_GOODS_ALLOWANCE] = float(window.get(HudLoadoutVocab.GOODS_ALLOWANCE_KEY, 0.0))
 	state[BAND_WORK_WANTS] = _want_rows(window.get(HudLoadoutVocab.WORK_KIT_WANTS_KEY, []))
 	state[BAND_PARENT_WORK_WANTS] = _want_rows(
 		window.get(HudLoadoutVocab.PARENT_WORK_KIT_WANTS_KEY, []))
@@ -779,14 +782,12 @@ func _food_payload(band: Dictionary) -> Dictionary:
 func _food_is_fixed(band: Dictionary) -> bool:
 	return bool(band.get(BAND_FOOD_FIXED, false))
 
-## ⛔ **THE GOODS ALLOWANCE — the cap the server refuses an order above.** A fixed larder counts
-## against the carry without yielding, so its goods get `carry_capacity − food_carried`; a splinter's
-## food fills what its goods leave, so its goods get the whole carry. Every `+` gate and the over
-## state read this, never the carry itself.
+## ⛔ **THE GOODS ALLOWANCE — the cap the server refuses an order above.** The wire's `goods_allowance`
+## is the cap on every window (a turn-one grant's opening allowance, a splinter's, a take's whole
+## carry); it is NOT the carry, which only the carry bar and the food preview read. Every `+` gate
+## and the over state read this.
 func _goods_allowance(band: Dictionary) -> float:
-	if _food_is_fixed(band):
-		return _carry_of(band) - float(band.get(BAND_FOOD_CARRIED, 0.0))
-	return _carry_of(band)
+	return float(band.get(BAND_GOODS_ALLOWANCE, 0.0))
 
 ## ⛔ **WHAT THE SPLIT BRINGS: THE WIRE'S, EXCEPT WHERE THE CARD IS AHEAD OF IT.** The sim re-resolves
 ## the food on every accepted order, and the food is a function of the goods LOAD alone — so while the

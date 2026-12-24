@@ -339,11 +339,12 @@ impl LoadoutWindow {
     /// **The goods load an order may weigh** — what `OverCarry` refuses above.
     ///
     /// A **take** (a parent's, a later split): the whole carry when the food yields to goods, the
-    /// carry less the fixed larder mass when it is fixed. Game start is not a carry, so a **grant**
-    /// with a fixed larder mints against the *opening allowance* instead (a turn-one splinter,
-    /// whose food yields to goods, keeps the whole carry) — `opening_goods_per_worker × workers`, capped
-    /// by that same carry room (`carry − fixed larder`), whichever is smaller. The grant's workers
-    /// are `carry ÷ the porter's lift` (its carry is struck as `workers × lift`, live for the opening
+    /// carry less the fixed larder mass when it is fixed. Game start is not a carry, so every
+    /// **grant** mints against the *opening allowance* — `opening_goods_per_worker × workers`,
+    /// capped by its carry room, whichever is smaller. The room is the carry less the fixed larder
+    /// for the opening band and a granting parent, and the whole carry for a turn-one splinter
+    /// (its food yields to goods and fills what they leave). The grant's workers are
+    /// `carry ÷ the porter's lift` (its carry is struck as `workers × lift`, live for the opening
     /// band and a granting parent, struck at `asked` for a splinter), so the allowance is linear in
     /// workers and the two halves of a turn-one split add up to the parent's before it.
     pub fn goods_allowance(&self, people: &WindowPeople, carry_cfg: &CarryConfig) -> Scalar {
@@ -354,13 +355,11 @@ impl LoadoutWindow {
             carry
         };
         match self.supply {
-            // Only a FIXED-larder grant (the opening band, a granting parent) is capped by the
-            // allowance. A turn-one splinter's food yields to goods, so its goods may use the
-            // whole carry; its DEFAULT outfit is what is fitted to the allowance.
-            LoadoutSupply::Grant { .. } if self.food_is_fixed() => {
-                room.min(opening_goods_allowance(carry, carry_cfg))
-            }
-            LoadoutSupply::Grant { .. } | LoadoutSupply::Parent { .. } => room,
+            // Every GRANT (the opening band, a granting parent, a turn-one splinter) mints against
+            // the opening allowance for its workers, never above its carry room: a splinter's room
+            // is its whole carry (its food yields), a fixed larder's is the carry less the larder.
+            LoadoutSupply::Grant { .. } => room.min(opening_goods_allowance(carry, carry_cfg)),
+            LoadoutSupply::Parent { .. } => room,
         }
     }
 

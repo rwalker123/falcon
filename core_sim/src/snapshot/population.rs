@@ -4352,6 +4352,8 @@ pub(crate) fn band_loadout_windows<'a>(
                 // so the goods room every reader takes (`carryCapacity − foodCarried`) is the
                 // opening allowance. A splinter publishes its true carry (its goods may use all
                 // of it, food yields), matching `OverCarry` exactly.
+                goods_allowance: window_people
+                    .map_or(0.0, |people| window.goods_allowance(people, carry).to_f32()),
                 carry_capacity: window_people.map_or_else(
                     || window.supply.struck_carry().unwrap_or_default().to_f32(),
                     |people| match window.supply {

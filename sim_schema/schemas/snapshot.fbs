@@ -2174,6 +2174,12 @@ table BandLoadoutWindowState {
   // the parent's own work wants beside how many it keeps after the take. Same row shape. Empty on a
   // grant window and when the parent's work wants no kit.
   parentWorkKitWants:[WorkKitWant];
+  // THE GOODS ALLOWANCE THE SERVER REFUSES AN ORDER ABOVE (`OverCarry`), in food-unit load (appended
+  // last). It is the one figure for every window, so a client draws its goods room and gates a `+`
+  // on it without a rule per window kind: a turn-one band's opening allowance (`opening_goods_per_worker`
+  // x workers, capped by its carry room), or a take's whole carry. `carryCapacity` stays the whole
+  // carry, the width of the carry bar and the room food fills.
+  goodsAllowance:float = 0;
 }
 
 // One cap row: how many units of `id` this take may claim. `id` is an `equipment.json` item id on
