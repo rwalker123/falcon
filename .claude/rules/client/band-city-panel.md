@@ -6218,18 +6218,20 @@ its own epsilon (0.005) and a two-decimal format.
   last report) and what WE think of them (live). Each is a word cut from the PUBLISHED cuts
   (`goodwill.cuts`: below `wary_below` wary, above `friendly_above` friendly), so the client restates no
   threshold. **A people with no row has no word, never a default neutral.** Wary is amber beside the
-  sentence it explains. The hover gives the sentence (`as of turn N` for theirs) and the non-zero
+  sentence it explains. The hover gives the sentence (theirs names the turn it was heard: `They felt
+  friendly toward us on turn N.`) and the non-zero
   components in words, signed, strongest first (`+0.8 gifts`, `-0.4 a broken treaty`, `+0.2 a road
   between us`); numbers never stand on the row.
-- **Line 2** is the treaty in force in words (`Road rights · Hospitality · Agreed trade: 2.0 flint for
+- **Line 2** is the two words (above); a people with no published word has no such line.
+- **Line 3** is the treaty in force in words (`Road rights · Hospitality · Agreed trade: 2.0 flint for
   5.0 food`) with `In force since turn N` on its hover, or `No treaty`. Then the strip.
 - **The strip**: `Propose a treaty` · `End treaty` (only where a treaty stands; it confirms, and the prompt
-  says it is a breach that costs their goodwill) · the hospitality toggle (`Welcome` / `Turned away`).
+  says they will like you less and trust your word much less) · the hospitality toggle (`Welcome` / `Turned away`).
   **The hospitality state is the sim's, never guessed**: a hospitality term of a treaty in force wins,
   else the people's override row, else the general `hospitality` (`PeoplesDiplomacy.hospitality_state`;
   the hover says which of the three is speaking). **Turning away a people whose treaty holds
-  hospitality ends that treaty**, so it confirms with the same breach warning (`Turning %s away ends
-  your treaty with them…`, button `Turn them away`); every other flip fires on the press. Sent
+  hospitality ends that treaty**, so it confirms with the same warning (`Turning %s away ends
+  your treaty.…`, button `Turn them away`); every other flip fires on the press. Sent
   `set_hospitality <f> open|closed <other>`.
 - **The treaty sheet** (`HudDealingsVocab.COMPOSE_MISSION_TREATY`, off the action bar, the answer
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /

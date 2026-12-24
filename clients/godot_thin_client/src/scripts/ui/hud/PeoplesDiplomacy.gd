@@ -135,14 +135,15 @@ static func _regard_cell(goodwill: Dictionary, cuts: Dictionary, theirs: bool) -
 	cell.set_meta(HudDealingsVocab.PEOPLE_GOODWILL_META, "known" if theirs else "own")
 	var headline := HudDealingsVocab.THEY_TOOLTIP_FORMAT % [word, int(goodwill.get("reported_turn", 0))] \
 		if theirs else HudDealingsVocab.WE_TOOLTIP_FORMAT % word
-	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.reason_lines(goodwill)))
+	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.reason_lines(goodwill),
+		HudDealingsVocab.GOODWILL_REASONS_NONE))
 	return cell
 
-## A hover: the sentence, then `Because of:` and the reasons, or the line saying nothing has moved it.
-static func _reasons_tooltip(headline: String, reasons: PackedStringArray) -> String:
+## A hover: the sentence, then `Because of:` and the reasons, or `none_line`, the line saying nothing has moved it.
+static func _reasons_tooltip(headline: String, reasons: PackedStringArray, none_line: String) -> String:
 	var lines := PackedStringArray([headline])
 	if reasons.is_empty():
-		lines.append(HudDealingsVocab.REASONS_NONE)
+		lines.append(none_line)
 	else:
 		lines.append(HudDealingsVocab.REASONS_HEAD)
 		lines.append_array(reasons)
@@ -177,7 +178,8 @@ static func _word_cell(goodwill: Dictionary, cuts: Dictionary, ours: bool) -> La
 	cell.set_meta(HudDealingsVocab.PEOPLE_WORD_META, "known" if ours else "own")
 	var headline := HudDealingsVocab.OUR_WORD_TOOLTIP_FORMAT % [word, int(goodwill.get("reported_turn", 0))] \
 		if ours else HudDealingsVocab.THEIR_WORD_TOOLTIP_FORMAT % word
-	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.word_reason_lines(goodwill)))
+	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.word_reason_lines(goodwill),
+		HudDealingsVocab.WORD_REASONS_NONE))
 	return cell
 
 ## Doubted in amber, trusted healthy, untested dim.

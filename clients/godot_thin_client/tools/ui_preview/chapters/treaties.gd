@@ -221,7 +221,10 @@ func _word_states(brack: Control, thorn: Control, moor: Control) -> void:
 			and t_theirs.tooltip_text.contains("-0.03 unpaid shipments")
 			and t_theirs.tooltip_text.find("a broken treaty") < t_theirs.tooltip_text.find("unpaid shipments"))
 	h._assert_hud("word: a row with no reason says nothing has moved it",
-		m_theirs != null and m_theirs.tooltip_text.contains(HudDealingsVocab.REASONS_NONE))
+		m_theirs != null and m_theirs.tooltip_text.contains(HudDealingsVocab.WORD_REASONS_NONE))
+	var m_regard := _cell(moor, "own")
+	h._assert_hud("goodwill: a row with no reason says there are no strong feelings yet",
+		m_regard != null and m_regard.tooltip_text.contains(HudDealingsVocab.GOODWILL_REASONS_NONE))
 
 # ---- (b) END TREATY, THE BORDER TOGGLE, AND THEIR CONFIRMS ----------------------------------------
 
