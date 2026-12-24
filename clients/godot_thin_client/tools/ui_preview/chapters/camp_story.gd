@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 251
+const EXPECTED_CHECKPOINTS := 255
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -1264,6 +1264,19 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 		HudCampStoryVocab.troop_status(fell, 4) == "Broken · 9 fell last turn"
 		and HudCampStoryVocab.troop_status(fell, 3) == "Broken · 9 fell this turn"
 		and HudCampStoryVocab.troop_status(fell, 5) == "Broken · 9 fell on turn 2")
+	# A guard defending the camp it stands in carries the camp's battle.
+	var guard := {"id": 8, "status": "home", "kind": "guard", "level": 0, "battle": 5, "warriors": 10, "wounded": 2,
+		"fallen_last_battle": 1, "strength_last_battle": 10, "has_battle": false, "last_battle_turn": 0, "routed": false}
+	h._assert_hud("troops: a guard in a fight that goes on reads 'Defending the camp · 1 fallen'",
+		HudArmyVocab.shows_troops(guard, 9) and HudCampStoryVocab.troop_status(guard, 9) == "Defending the camp · 1 fallen")
+	h._assert_hud("troops: a guard defending its camp can still be sent at an army", ArmyTree.can_attack([], guard))
+	guard.merge({"has_battle": true, "last_battle_turn": 8}, true)
+	h._assert_hud("troops: the turn the fight ends the guard reads 'Held the camp · 1 fell this turn'",
+		HudCampStoryVocab.troop_status(guard, 9) == "Held the camp · 1 fell this turn")
+	guard.merge({"fallen_last_battle": 0, "routed": true}, true)
+	h._assert_hud("troops: a guard that broke with nobody killed reads 'Broken · 2 wounded', and is not 'gone home'",
+		HudCampStoryVocab.troop_status(guard, 9) == "Broken · 2 wounded"
+		and HudCampStoryVocab.broken_tip(guard) == HudCampStoryVocab.TROOP_BROKEN_HOME_TIP)
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)

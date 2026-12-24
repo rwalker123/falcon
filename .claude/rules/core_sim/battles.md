@@ -364,7 +364,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `ArmySection.stationWalks: [StationWalkState { fromBand, toBand, turns }]` lists every ordered pair of distinct member
   bands of each guard the viewer owns, timed by `station_walk_turns`.
   `ArmySection.attackWalks: [AttackWalkState { unit, enemyUnit, turns }]` (native key `attack_walks`, `[{unit,
-  enemy_unit, turns}]`) is one row per (the viewer's level-0 unit that holds a fit soldier, `warriors` above `wounded`, and is in no battle) x (sighted
+  enemy_unit, turns}]`) is one row per (the viewer's level-0 unit that holds a fit soldier, `warriors` above `wounded`, and is in no battle away from home) x (sighted
   army `inSight` now, the set `unit_attack` accepts). `turns` is `army::attack_walk_turns` (`station_walk_turns` at
   `band_move_tiles_per_turn`) from the unit's published `x`/`y` (its party's tile away, its walk's position walking,
   its station camp at home) to the army's present tile: an estimate, since the army moves. The client states no
@@ -814,6 +814,15 @@ order carries the **hex**, never the point, so renaming or removing a point late
   fielded, its `BattleGroup.start_count`, set by `record_last_battle` alone, so a refill or a want change never moves it;
   the client's troop bar is that battle, not today's standing) and `breakPoint`. `UnitState.wounded` counts the
   unit's wounded warriors (see "Wounds").
+- **A unit defending the camp it stands in reads the camp's battle** (#1049). Its soldiers fight pooled in the Army group,
+  whose `unit` is `None`, so `Battle.defenders: Vec<(UnitId, heads)>` (`Force::units`, `garrison::units_at`; set when the
+  battle opens, against a pack or a march; `SAVE_FORMAT_VERSION` 119) is what ties the two. `Battle::defending_units` lists
+  the ones still standing at the camp with what each fielded and its share of the group's dead (`split_whole` by heads).
+  `unit_battle_readings` gives them the group's battle, morale, tiredness and `routed` (not on a `carried` battle), and
+  `record_defenders_battle` stamps `last_battle` when the battle ends. While any unit is in a battle, `fallenLastBattle` /
+  `strengthLastBattle` are that battle's figures so far; `lastBattleTurn` / `hasBattle` move only when it settles, which is
+  how the client tells *Defending the camp* from *Held the camp* (`HudCampStoryVocab.is_defending`). A defending unit has
+  status `home` and may still be sent (`is_sender`, `ArmyTree.can_attack`). Its battle orders stay on the camp's army row.
 - **`UnitState.leftHomeTurn`** is the tick the unit's current (or latest) trip away began: `Unit.left_home_turn`, stamped
   once in `army::march::launch_party` when `march` is set (the earliest non-home state, so assembling or mustering at camp
   counts), unchanged while away and kept once home; `0` = never left. A battle was fought on this trip when

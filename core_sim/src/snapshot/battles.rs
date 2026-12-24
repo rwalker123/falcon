@@ -44,33 +44,53 @@ pub(crate) struct UnitInBattle {
     pub morale: f32,
     pub fatigue: f32,
     pub routed: bool,
+    /// What the unit fielded in this battle and how many of them have died in it, so far.
+    pub fielded: u32,
+    pub fallen: u32,
 }
 
 /// **Each unit's reading of the battle it fights in**, keyed by unit. Morale is `1 - loss share / break
-/// point` (the engine's own `break_point`), clamped to `0..=1`.
+/// point` (the engine's own `break_point`), clamped to `0..=1`. A unit defending the camp it stands in
+/// has no group of its own: it reads the camp's Army group, which its soldiers are part of, until the
+/// battle has settled and been published once.
 pub(crate) fn unit_battle_readings(
     battles: &Battles,
+    oob: &OrderOfBattle,
     config: &BattleConfig,
 ) -> BTreeMap<UnitId, UnitInBattle> {
     let mut out = BTreeMap::new();
     for battle in battles.by_id.values() {
-        for group in &battle.groups {
-            let Some(unit) = group.unit else { continue };
+        let reading = |group: &BattleGroup, fielded: u32, fallen: u32| {
             let point = break_point(group, config);
             let morale = if point > 0.0 {
                 (STEADY_MORALE - group.loss_share() / point).clamp(0.0, STEADY_MORALE)
             } else {
                 STEADY_MORALE
             };
-            out.insert(
-                unit,
-                UnitInBattle {
-                    battle: battle.id.0,
-                    morale,
-                    fatigue: group.mean_tiredness(),
-                    routed: group.broken,
-                },
-            );
+            UnitInBattle {
+                battle: battle.id.0,
+                morale,
+                fatigue: group.mean_tiredness(),
+                routed: group.broken,
+                fielded,
+                fallen,
+            }
+        };
+        for group in &battle.groups {
+            let Some(unit) = group.unit else { continue };
+            let fielded = group.start_count.round() as u32;
+            out.insert(unit, reading(group, fielded, group.killed.round() as u32));
+        }
+        if battle.carried {
+            continue;
+        }
+        if let Some(army) = battle.group(GroupKind::Army) {
+            for defender in battle.defending_units(oob) {
+                out.insert(
+                    defender.unit,
+                    reading(army, defender.fielded, defender.fallen),
+                );
+            }
         }
     }
     out

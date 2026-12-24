@@ -15,11 +15,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 
-use super::garrison::{deployment, force_at, Force, Homes};
+use super::garrison::{deployment, force_at, units_at, Force, Homes};
 use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
 use super::surprise::{is_surprised, WorldView};
-use super::unit_battle::{resolve_unit_battles, PartyParts, UnitPass};
+use super::unit_battle::{record_defenders_battle, resolve_unit_battles, PartyParts, UnitPass};
 use super::witness::{file_witness_lines, WitnessWorld};
 use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
 use crate::army::{MarchPhase, OrderOfBattle, UnitOrders};
@@ -474,7 +474,9 @@ pub(super) fn garrison_of(
             })
             .unwrap_or_default()
     };
-    force_at(camp, &deployed, &weapons_of)
+    let mut force = force_at(camp, &deployed, &weapons_of);
+    force.units = units_at(camp, oob, &homes);
+    force
 }
 
 /// **A band's skill belongs to the band that raised the soldiers.** Each band settles its army
@@ -892,6 +894,7 @@ pub fn resolve_battles(
             let id = battles.begin(band_id, herd.id.clone(), tick, groups);
             if let Some(opened) = battles.by_id.get_mut(&id) {
                 opened.surprise.defence = surprised;
+                opened.defenders = force.units.clone();
             }
             let battle = &battles.by_id[&id];
             event_log.push(line(
@@ -935,6 +938,9 @@ pub fn resolve_battles(
                 band_id,
                 &mut event_log,
             );
+            if let Some(tree) = army.as_deref_mut() {
+                record_defenders_battle(tick, battle, tree);
+            }
             continue;
         };
         let Some(def) = fauna.species_by_display(&herds.herds[herd_index].species) else {
@@ -1096,6 +1102,9 @@ pub fn resolve_battles(
                 band_id,
                 &mut event_log,
             );
+            if let Some(tree) = army.as_deref_mut() {
+                record_defenders_battle(tick, battle, tree);
+            }
             // Whichever side won, the pack is done at this camp: a sniff-and-leave pack goes away and
             // a routed one runs off. It takes its ordinary map move away from the camp this turn.
             let herd = &mut herds.herds[herd_index];

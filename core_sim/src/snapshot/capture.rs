@@ -4983,6 +4983,7 @@ pub fn capture_snapshot(
                     .map(|battles| {
                         crate::snapshot::battles::unit_battle_readings(
                             battles,
+                            oob,
                             &combat_config.battle,
                         )
                     })

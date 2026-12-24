@@ -134,6 +134,7 @@ pub(super) fn resolve_recon_skirmishes(
             hidden_wounded: 0.0,
             hidden_lost_this_turn: 0.0,
             carried: false,
+            defenders: Vec::new(),
         };
         let ctx = RoundContext {
             bodies: Bodies {

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use super::muster::Weapon;
 use super::GroupKind;
-use crate::army::OrderOfBattle;
+use crate::army::{OrderOfBattle, UnitId};
 use crate::components::BandId;
 
 /// Every band's Warrior row and the part of it able to fight (wounded warriors are out).
@@ -55,11 +55,8 @@ pub fn deployment(oob: Option<&OrderOfBattle>, homes: &Homes) -> Deployment {
             out.entry(home).or_default().push((home, fighting));
             continue;
         }
-        let mut left = fighting;
         let mut at: BTreeMap<BandId, u32> = BTreeMap::new();
-        for id in squads {
-            let dealt = actuals.get(&id).copied().unwrap_or(0).min(left);
-            left -= dealt;
+        for (id, dealt) in deal_fighting(&squads, actuals, fighting) {
             if let Some(station) = tree.get(id).and_then(|unit| unit.stands_at()) {
                 *at.entry(station).or_default() += dealt;
             }
@@ -69,6 +66,42 @@ pub fn deployment(oob: Option<&OrderOfBattle>, homes: &Homes) -> Deployment {
         }
     }
     out
+}
+
+/// A home band's `fighting` soldiers dealt to its `squads` in order, each up to what it stands.
+fn deal_fighting(
+    squads: &[UnitId],
+    actuals: &BTreeMap<UnitId, u32>,
+    fighting: u32,
+) -> Vec<(UnitId, u32)> {
+    let mut left = fighting;
+    squads
+        .iter()
+        .map(|id| {
+            let dealt = actuals.get(id).copied().unwrap_or(0).min(left);
+            left -= dealt;
+            (*id, dealt)
+        })
+        .collect()
+}
+
+/// **The units standing in `camp` and the fighting heads each brings**, in unit-id order: the same
+/// deal [`deployment`] sums by home. A unit with nobody fit is not listed.
+pub fn units_at(camp: BandId, oob: Option<&OrderOfBattle>, homes: &Homes) -> Vec<(UnitId, u32)> {
+    let Some(tree) = oob else {
+        return Vec::new();
+    };
+    let actuals = tree.squad_actuals(&homes.row);
+    let mut units: Vec<(UnitId, u32)> = homes
+        .fighting
+        .iter()
+        .flat_map(|(home, fighting)| deal_fighting(&tree.home_squads(*home), &actuals, *fighting))
+        .filter(|(id, heads)| {
+            *heads > 0 && tree.get(*id).and_then(|unit| unit.stands_at()) == Some(camp)
+        })
+        .collect();
+    units.sort_unstable();
+    units
 }
 
 /// **What one camp fields**: the soldiers standing there, the weapons they carry from their home
@@ -83,6 +116,9 @@ pub struct Force {
     pub weapons: Vec<Weapon>,
     /// Item -> `(source band, units)` over every tier.
     pub origin: BTreeMap<String, Vec<(BandId, f32)>>,
+    /// The units those soldiers belong to and the heads each brings ([`units_at`]); empty for a camp
+    /// whose soldiers are in no unit.
+    pub units: Vec<(UnitId, u32)>,
 }
 
 /// Take `take` whole units off `list` after skipping `skip`, in list order.
@@ -155,6 +191,7 @@ pub fn force_at(
         parts,
         weapons: merged.into_values().collect(),
         origin,
+        units: Vec::new(),
     }
 }
 

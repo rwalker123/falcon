@@ -1088,3 +1088,32 @@ fn a_camp_battle_records_the_one_count_on_the_cohort() {
     assert_eq!(record.militia_killed, sum(&[Militia], |g| g.killed) as u32);
     assert!(record.killed + record.wounded > 0, "the camp bled");
 }
+
+/// **A pack's raid is on the record of the guard that met it** (#1049).
+#[test]
+fn a_guard_that_met_a_pack_keeps_the_battle_on_its_record() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    let band = commandable_band(&mut app, tile, 30, 30);
+    arm_with_clubs(&mut app, band, 30);
+    found_a_tribe(&mut app);
+    let guard = home_unit(&mut app).id;
+    app.world
+        .resource_mut::<core_sim::army::OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .expect("the guard")
+        .warriors = 30;
+    app.world.run_system_once(resolve_battles);
+    let battle = the_battle(&app);
+    assert!(battle.outcome.is_some(), "fixture: a settled battle");
+    let army = battle.group(GroupKind::Army).expect("an army group");
+    let last = app
+        .world
+        .resource::<core_sim::army::OrderOfBattle>()
+        .get(guard)
+        .and_then(|unit| unit.last_battle)
+        .expect("the guard fought");
+    assert_eq!(last.strength, army.start_count as u32);
+    assert_eq!(last.fallen, army.killed as u32);
+}

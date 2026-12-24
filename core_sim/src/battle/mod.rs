@@ -36,7 +36,7 @@ pub use system::{
     pack_pursuit, record_last_camp_battle, resolve_battles, BattleConfigs, CampKit,
 };
 
-use crate::army::UnitId;
+use crate::army::{OrderOfBattle, UnitId};
 use crate::combat::DamageLedger;
 use crate::components::BandId;
 use crate::orders::FactionId;
@@ -400,6 +400,19 @@ pub struct Battle {
     /// whose camp is still occupied reaches that turn; a carried battle is published as it settled
     /// and nothing credits, witnesses or fights it again.
     pub carried: bool,
+    /// **The units whose soldiers make up the camp's Army group**, with the heads each fielded when
+    /// the battle opened. The group pools them, so this is the only record of who defended.
+    pub defenders: Vec<(UnitId, u32)>,
+}
+
+/// One defending unit's part in a camp battle ([`Battle::defending_units`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DefendingUnit {
+    pub unit: UnitId,
+    /// Whole soldiers it fielded.
+    pub fielded: u32,
+    /// Its share of the Army group's dead, whole, by heads.
+    pub fallen: u32,
 }
 
 /// One group's ledger after a round (a [`Battle::round_log`] row).
@@ -452,6 +465,28 @@ impl Surprise {
 pub const SURPRISE_ROUND: u32 = 1;
 
 impl Battle {
+    /// **Each unit defending the camp from its station**, with what it fielded and lost so far. A
+    /// unit that has since left the camp is not listed; its share of the dead stays its own.
+    pub fn defending_units(&self, oob: &OrderOfBattle) -> Vec<DefendingUnit> {
+        let (Some(camp), Some(army)) = (self.site.camp(), self.group(GroupKind::Army)) else {
+            return Vec::new();
+        };
+        let heads: Vec<u32> = self.defenders.iter().map(|(_, heads)| *heads).collect();
+        let fallen = garrison::split_whole(army.killed.round() as u32, &heads);
+        self.defenders
+            .iter()
+            .zip(fallen)
+            .filter(|((unit, _), _)| {
+                oob.get(*unit).and_then(|found| found.stands_at()) == Some(camp)
+            })
+            .map(|((unit, fielded), fallen)| DefendingUnit {
+                unit: *unit,
+                fielded: *fielded,
+                fallen,
+            })
+            .collect()
+    }
+
     /// The group of `kind`, if the battle has one.
     pub fn group(&self, kind: GroupKind) -> Option<&BattleGroup> {
         self.groups.iter().find(|g| g.kind == kind)
@@ -528,6 +563,7 @@ impl Battles {
                 hidden_wounded: 0.0,
                 hidden_lost_this_turn: 0.0,
                 carried: false,
+                defenders: Vec::new(),
             },
         );
         id

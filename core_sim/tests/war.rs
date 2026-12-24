@@ -2667,3 +2667,45 @@ fn a_kept_battle_survives_a_checkpoint_mid_wait() {
     assert_eq!(*rig.app.world.resource::<Battles>(), before);
     assert!(rival_camp_battle(&mut rig).is_some());
 }
+
+/// The rival camp's guard, as the rival's own people see it.
+fn rival_guard_row(rig: &mut Rig) -> UnitState {
+    frame_for(&mut rig.app, RIVAL)
+        .army
+        .into_iter()
+        .find(|row| row.kind == "guard" || row.kind == "squad")
+        .expect("the rival's guard")
+}
+
+/// **A guard that defends its own camp shows the battle in the order of battle** (#1049): the fight
+/// while it goes on, and what it cost once it ends, though its soldiers fight pooled in the camp's
+/// Army group.
+#[test]
+fn a_guard_defending_its_camp_reads_the_battle_and_its_result() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let before = rival_guard_row(&mut rig);
+    assert!(!before.has_battle && before.battle == 0);
+    fight_at_the_camp(&mut rig);
+    for _ in 0..MAX_TURNS {
+        let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle");
+        let army = battle.group(GroupKind::Army).expect("an army group");
+        let row = rival_guard_row(&mut rig);
+        assert_eq!(row.status, "home");
+        assert_eq!(row.battle, battle.id.0, "the guard is in the camp's battle");
+        assert_eq!(row.routed, army.broken);
+        assert_eq!(row.strength_last_battle, army.start_count as u32);
+        assert_eq!(row.fallen_last_battle, army.killed as u32);
+        assert_eq!(row.has_battle, battle.outcome.is_some());
+        if battle.outcome.is_some() {
+            assert_eq!(
+                row.last_battle_turn,
+                battle.round_log.last().expect("rounds").turn
+            );
+            return;
+        }
+        run_turn(&mut rig.app);
+    }
+    panic!("the battle never settled");
+}

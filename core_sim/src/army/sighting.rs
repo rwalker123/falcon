@@ -400,7 +400,9 @@ pub fn advance_sightings(
     let in_battle = reads
         .battles
         .as_deref()
-        .map(|battles| crate::snapshot::battles::unit_battle_readings(battles, &combat_cfg.battle))
+        .map(|battles| {
+            crate::snapshot::battles::unit_battle_readings(battles, &oob, &combat_cfg.battle)
+        })
         .unwrap_or_default();
     let tiredness_of = |unit: UnitId| in_battle.get(&unit).map_or(0.0, |f| f.fatigue);
 

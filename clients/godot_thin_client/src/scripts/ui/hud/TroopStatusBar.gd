@@ -35,7 +35,7 @@ static func build(unit: Dictionary, current_turn: int) -> Control:
 	mark.custom_minimum_size = Vector2(HudCampStoryVocab.TROOP_MARK_WIDTH, 0.0)
 	mark.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
 	mark.add_theme_color_override("font_color", HudStyle.DANGER)
-	HudWidgets.set_label_tooltip(mark, HudCampStoryVocab.TROOP_BROKEN_TIP if broken else "")
+	HudWidgets.set_label_tooltip(mark, HudCampStoryVocab.broken_tip(unit) if broken else "")
 	row.add_child(mark)
 	column.add_child(row)
 	var words := HudCampStoryVocab.troop_status(unit, current_turn)

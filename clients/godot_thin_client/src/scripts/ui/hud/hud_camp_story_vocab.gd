@@ -406,12 +406,19 @@ const MILITIA_SETTING_TOOLTIP := "Open the band, where its militia is set."
 
 const TROOP_BROKEN_MARK := "✕"
 const TROOP_BROKEN_TIP := "Broken: too many lost to hold. Gone home to rebuild."
+const TROOP_BROKEN_HOME_TIP := "Broken: too many lost to hold."
 const TROOP_TIP_WOUNDED_FORMAT := " %d are wounded and out of the fight while they heal."
 const TROOP_TIP_FORMAT := "%s: %d soldiers last battle. Blue still standing, red fallen (%d standing, %d fallen). The white tick is where it breaks."
 const TROOP_TIP_NO_BATTLE_FORMAT := "%s: %d standing of a full roll of %d. The white tick is where it breaks."
 const TROOP_LEGEND := ["■ standing", "■ fallen", "■ wounded", "| breaks here"]
 const TROOP_STATUS_BROKEN_ALL_FORMAT := "Broken · all %d fell %s"
 const TROOP_STATUS_BROKEN_SOME_FORMAT := "Broken · %d fell %s"
+## A break that killed nobody says who was hurt instead of "0 fell".
+const TROOP_STATUS_BROKEN_WOUNDED_FORMAT := "Broken · %d wounded"
+## A unit defending its camp in a battle that goes on.
+const TROOP_STATUS_BROKEN_FIGHTING_FORMAT := "Broken · %d fallen"
+const TROOP_STATUS_DEFENDING := "Defending the camp"
+const TROOP_STATUS_FALLEN_FORMAT := "%d fallen"
 const TROOP_STATUS_HELD := "Held the camp"
 const TROOP_STATUS_GATES := "At the gates"
 const TROOP_STATUS_CAMP := "At the camp"
@@ -526,6 +533,20 @@ static func when_phrase(battle_turn: int, current_turn: int) -> String:
 		return TROOP_WHEN_LAST_TURN
 	return TROOP_WHEN_ON_TURN_FORMAT % battle_turn
 
+## Whether a unit defending its camp is still in the fight: in a battle that did not settle on the turn just played (the
+## sim stamps `last_battle_turn` only when a battle settles).
+static func is_defending(unit: Dictionary, current_turn: int) -> bool:
+	if not HudArmyVocab.in_battle(unit) \
+			or String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)) != HudArmyVocab.STATUS_HOME:
+		return false
+	return not bool(unit.get(UNIT_HAS_BATTLE_KEY, false)) \
+		or int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) + HudArmyVocab.TROOP_RESULT_TURNS_AFTER != current_turn
+
+## The tooltip on a broken unit's cross: only a unit that was away goes home.
+static func broken_tip(unit: Dictionary) -> String:
+	var home := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)) == HudArmyVocab.STATUS_HOME
+	return TROOP_BROKEN_HOME_TIP if home else TROOP_BROKEN_TIP
+
 ## The status line for a unit's troop bar, in words (`""` when there is nothing to say yet). `current_turn` is the HUD's
 ## turn (`HudBandLaborState.current_turn`), which the battle's turn is told against.
 static func troop_status(unit: Dictionary, current_turn: int) -> String:
@@ -533,12 +554,20 @@ static func troop_status(unit: Dictionary, current_turn: int) -> String:
 	var fallen := int(unit.get(UNIT_FALLEN_KEY, 0))
 	var when := when_phrase(int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)), current_turn)
 	var had_battle := bool(unit.get(UNIT_HAS_BATTLE_KEY, false))
+	var defending := is_defending(unit, current_turn)
 	if bool(unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false)):
 		var full := troop_full(unit)
+		var wounded := int(unit.get(UNIT_WOUNDED_KEY, 0))
+		if fallen <= 0 and wounded > 0:
+			return TROOP_STATUS_BROKEN_WOUNDED_FORMAT % wounded
+		if defending:
+			return TROOP_STATUS_BROKEN_FIGHTING_FORMAT % fallen
 		if had_battle:
 			return (TROOP_STATUS_BROKEN_ALL_FORMAT % [fallen, when]) if fallen >= full and full > 0 \
 				else (TROOP_STATUS_BROKEN_SOME_FORMAT % [fallen, when])
 		return TROOP_BROKEN_TIP
+	if defending:
+		return TROOP_STATUS_DEFENDING + (" · " + TROOP_STATUS_FALLEN_FORMAT % fallen if fallen > 0 else "")
 	if status == HudArmyVocab.STATUS_AT_GATES:
 		return TROOP_STATUS_GATES
 	if had_battle and fallen > 0:

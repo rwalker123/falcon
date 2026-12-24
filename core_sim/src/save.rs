@@ -213,7 +213,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 116 | A camp's settled battle outlives its turn while the camp is occupied: `Battle` gained `carried` (set once it has outlived its settling turn, so nothing credits or witnesses it twice); a version-115 blob lacks it |
 /// | 117 | The trip stamp: `Unit` gained `left_home_turn` (the tick its current trip away began); a version-116 blob lacks it |
 /// | 118 | Hospitality rename (#1061): the per-people "Open Borders" setting is now Hospitality — `SimState::border_policies` (`FactionBorderPolicies`) became `hospitality` (`FactionHospitality`), and the treaty term `open_borders` (`TreatyTerms`, a saved treaty) became `hospitality`; serialized field names changed, so an older save is rejected. |
-pub const SAVE_FORMAT_VERSION: u32 = 118;
+/// | 119 | A guard's battle in the order of battle (#1049): `Battle` gained `defenders` (the units whose soldiers make up the camp's Army group, and the heads each fielded); a version-118 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 119;
 
 /// gzip level for the payload document.
 ///
