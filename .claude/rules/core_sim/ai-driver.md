@@ -1307,7 +1307,9 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   clears the floor is **accepted with an empty return** (the reason says it is a gift) — a gift brings
   nothing back, and the sim refuses a return on one. Only an offer (`terms` `"offer"`, or empty) is priced:
   it is **accepted** and the AI names a return: the target load is
-  `dealings.return_fairness × worth(cargo)`, the return filled from the goods its band holds the most
+  `dealings.return_fairness × trade_factor × worth(cargo)`, where `trade_factor = max(1 + goodwill,
+  dealings.hostile_trade_factor)` is the one function every trade answer uses (no opinion makes a trade
+  impossible: a lopsided enough deal overcomes bad goodwill, and a gift is unaffected), the return filled from the goods its band holds the most
   **load** of first (surplus by load, not by count, so 30 hay at half weight loses to 20 bone), each good
   taken `min(held, load still owed ÷ weight, party carry still free ÷ weight)` and rounded **down** to a
   hundredth (`AMOUNT_STEPS_PER_UNIT` — an `f32` that crossed the wire must not exceed what the band
@@ -1318,7 +1320,7 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   band's echo — the sender's pack is the sender's to compute and is not on the AI's frame, so a people
   that has learned `travois` and a people that has not carry the same 12 per worker (travois lifts sleds and baskets, not people), and an over-cap return
   is a refused answer (the sim's own check stands as the authority).
-- **A proposal or a counter** (stage 4) is accepted when `worth_received × (1 + goodwill_toward_sender)
+- **A proposal or a counter** (stage 4) is accepted when `worth_received × trade_factor
   >= worth_given`, else refused; accept on a proposal carries no `returned` (the terms are written).
   Legs are the shipper's point of view: the AI is the consignee (it receives `goods_sent`, gives
   `goods_asked`) unless `shipper_band` is its own band (a counter of its own proposal), when they read
@@ -1326,13 +1328,14 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   failure. **No AI counters or proposes yet.**
 - **A treaty proposal** (`kind == "treaty_proposal"`, the full terms asked for) is **accepted iff the
   AI's own live goodwill toward the proposer (`snapshot.own_goodwill`, `0` where it holds none) is at
-  least `dealings.treaty_goodwill`**, else refused. The terms are not weighed — a people that likes you
+  least `dealings.treaty_goodwill` AND its word record of the proposer (the same row's `word_total`,
+  `0` where none) is at least `dealings.treaty_word`**, else refused. The terms are not weighed — a people that likes you
   enough takes road rights, hospitality and agreed trade as written. The AI never counters a treaty,
   proposes one, sends an envoy or ends one. Unit-tested at both sides of the threshold
   (`a_treaty_proposal_is_accepted_at_the_goodwill_threshold_and_refused_below_it`).
 - **`reason` carries the numbers**, so `decisions.jsonl` shows what the AI judged: an offer's
   `cargo worth W to us; fairness F -> return load L of T (party cap C, runway Rt >= floor): return …`,
-  a proposal's `worth received R x (1 + goodwill G) = X >= worth given V: accept`.
+  a proposal's `worth received R x trade factor F (goodwill G) = X >= worth given V: accept`.
 
 Unit-tested beside the rule (`specialists/dealings.rs`): the return sized from the biggest holding, a
 good already held discounting the cargo's worth, surplus by load, a return spilling into the next good,
@@ -1572,6 +1575,8 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `dealings.food_runway_floor_turns` | `Dealings` | a band under this runway names no food in a return; shipped **10**; finite, `>= 0` (distinct from `food.runway_floor_turns`, the alarm) |
 | `dealings.want_floor` | `Dealings` (an offer) | the share of a cargo's full load that its worth to this people must reach to be taken at all; under it (or an empty cargo) the offer is refused outright and no return is priced; shipped **0.1**; a fraction in `0..=1`, `0` takes everything |
 | `dealings.treaty_goodwill` | `Dealings` (a treaty proposal) | the goodwill needed toward a proposer to accept a treaty, on the `-1..=+1` scale; shipped **0.2**; the answer is accept at or above it, refuse below |
+| `dealings.treaty_word` | `Dealings` (a treaty proposal) | the lowest word total toward a proposer a treaty is accepted at, on the `-1..=+1` scale; shipped **-0.2**; a people never dealt with reads 0 and passes |
+| `dealings.hostile_trade_factor` | `Dealings` (a trade) | the floor of `trade_factor = max(1 + goodwill, this)`, so even goodwill -1 trades at this share of an even deal; shipped **0.25**; in `(0, 1]` |
 
 | Difficulty key | Consumer | Effect |
 |---|---|---|

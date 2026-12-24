@@ -394,8 +394,8 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 ##     number it explains), line 2 what it says, then `Accept · Refuse · Counter` (`Take it · Reject it`
 ##     on a reply);
 ##   * outgoing -- line 1 `→ Ashfell · Brackwater` with what was sent clipped at the right end, line 2
-##     `Awaiting their answer · 1 turn left`. **A reply this band named** puts its turns left on line 1
-##     and the sentence it exists to say (`Waiting on … party to take your return of …`) on line 2.
+##     `Waiting for their answer · 1 turn left`. **A reply this band named** puts its turns left on line 1
+##     and the sentence it exists to say (`Waiting for … to say yes to your …`) on line 2.
 ## Every line is one line, clipped with an ellipsis, so a row cannot wrap to a third; the hover carries
 ## the whole sentence.
 static func _build_row(dealing: Dictionary, band_labor: HudBandLaborState, band_id: int,

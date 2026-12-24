@@ -61,8 +61,9 @@ Food spoils, faster or slower depending on how it is kept. Storage makes it last
 Production is a map overlay. Turn it on by pressing **⚒** on a band's action bar (press it again to turn it off), by pressing **⚒** on a tribe's page, or by choosing **Production** from the **◐** menu. Every bench is outlined on the map, and three panels open: a strip along the top, a list of goods, and a detail panel.
 
 - **The top strip** names whose production you are looking at: your entire faction, a tribe, or one band. Walk between them with the arrows or pick from the list.
-- **The goods list** is titled with whose production it shows. It lists every material and item, what you hold and what is made each turn. Pick a good to see where it is made and what it is made from, and press **Make** to choose a recipe and how many.
+- **The goods list** is titled with whose production it shows. It lists every material and item, what you hold and what is made each turn. Pick a good to see what it is made from and which bands are making it, busy with something else or idle, and press **Make** to choose a recipe and how many.
 - **The benches list** shows one card for each band: its crafters, what it is making and how far along, or **Idle** with a **Make something** button. Press a card to open that bench; the link at the top of the panel takes you back. On a wide window the three panels sit together and the detail panel grows to fit what it shows.
+- **Who asked for it.** An order marked **Chief** was queued by the band's chief to equip a crew. One marked **Auto** came from the bench's Auto switch. An order with no mark is yours.
 - **A bench** shows what it is making, what to make next, and its kits. **Make next** suggests what to build. **Outfit** makes a whole kit as one order.
 
 **Made materials.** Some recipes make a material instead of gear. Tan hide into **leather**, twist fibre into **cord**, and cut wood into **timber**. A made material keeps the quality of what went in, so good hide makes good leather. Working by hand caps it at good; only a tool can make it excellent.

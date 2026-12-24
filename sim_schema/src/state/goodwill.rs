@@ -20,6 +20,12 @@ pub struct GoodwillState {
     pub total: f32,
     /// The turn the opinion was observed — when the party was in contact, not when it got home.
     pub reported_turn: u64,
+    /// The people's word (`docs/plan_borders.md`, "A people's word"): how far that people trusts the
+    /// other's promises, as its reasons (`kept` >= 0, `broken` and `unpaid` <= 0) and their sum.
+    pub word_kept: f32,
+    pub word_broken: f32,
+    pub word_unpaid: f32,
+    pub word_total: f32,
 }
 
 /// **The word cuts**, published once so the client never restates them: below `wary_below` reads
@@ -28,4 +34,8 @@ pub struct GoodwillState {
 pub struct GoodwillCutsState {
     pub wary_below: f32,
     pub friendly_above: f32,
+    /// A word below this reads doubted.
+    pub word_doubted_below: f32,
+    /// A word above this reads trusted.
+    pub word_trusted_above: f32,
 }

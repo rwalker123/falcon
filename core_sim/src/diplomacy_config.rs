@@ -51,6 +51,7 @@ pub struct DiplomacyConfig {
     _comment: Option<String>,
     pub offers: OffersConfig,
     pub goodwill: GoodwillConfig,
+    pub word: WordConfig,
     pub roads: DiplomacyRoadsConfig,
     pub history: HistoryConfig,
 }
@@ -116,6 +117,27 @@ pub struct GoodwillConfig {
     pub friendly_above: f32,
 }
 
+/// How far one people trusts another's promises (`crate::word`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WordConfig {
+    /// Proportional fade toward zero each turn, a fraction in `0..=1`.
+    pub fade_per_turn: f32,
+    /// Word gained per turn a treaty stands, each way, into `kept`; finite, `>= 0`.
+    pub kept_per_turn: f32,
+    /// The most `kept` can reach, a fraction in `0..=1`.
+    pub kept_cap: f32,
+    /// The drop a breach costs the breaker's word, a fraction in `0..=1`.
+    pub broken_treaty: f32,
+    /// The drop a shipment its receiver agreed to pay for but could not pay costs the receiver's
+    /// word, a fraction in `0..=1`.
+    pub unpaid_trade: f32,
+    /// A word below this reads *doubted*.
+    pub doubted_below: f32,
+    /// A word above this reads *trusted*.
+    pub trusted_above: f32,
+}
+
 /// What a foreigner's walk over a built road is worth (read by the treaty slice).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -178,6 +200,10 @@ impl DiplomacyConfig {
         for (field, value) in [
             ("goodwill.fade_per_turn", goodwill.fade_per_turn),
             ("goodwill.broken_treaty", goodwill.broken_treaty),
+            ("word.fade_per_turn", self.word.fade_per_turn),
+            ("word.kept_cap", self.word.kept_cap),
+            ("word.broken_treaty", self.word.broken_treaty),
+            ("word.unpaid_trade", self.word.unpaid_trade),
             ("roads.foreign_road_share", self.roads.foreign_road_share),
         ] {
             require_fraction(field, value)?;
@@ -190,6 +216,7 @@ impl DiplomacyConfig {
             ),
             ("goodwill.per_link", goodwill.per_link),
             ("goodwill.per_term", goodwill.per_term),
+            ("word.kept_per_turn", self.word.kept_per_turn),
         ] {
             if !value.is_finite() || value < 0.0 {
                 return Err(DiplomacyConfigError::Invalid {
@@ -201,6 +228,8 @@ impl DiplomacyConfig {
         for (field, value) in [
             ("goodwill.wary_below", goodwill.wary_below),
             ("goodwill.friendly_above", goodwill.friendly_above),
+            ("word.doubted_below", self.word.doubted_below),
+            ("word.trusted_above", self.word.trusted_above),
         ] {
             if !value.is_finite() || !(GOODWILL_FLOOR..=GOODWILL_CEILING).contains(&value) {
                 return Err(DiplomacyConfigError::Invalid {
@@ -218,6 +247,15 @@ impl DiplomacyConfig {
                 reason: format!(
                     "must not exceed goodwill.friendly_above ({} > {})",
                     goodwill.wary_below, goodwill.friendly_above
+                ),
+            });
+        }
+        if self.word.doubted_below > self.word.trusted_above {
+            return Err(DiplomacyConfigError::Invalid {
+                field: "word.doubted_below".to_string(),
+                reason: format!(
+                    "must not exceed word.trusted_above ({} > {})",
+                    self.word.doubted_below, self.word.trusted_above
                 ),
             });
         }
@@ -335,8 +373,29 @@ mod tests {
         assert_eq!(config.goodwill.broken_treaty, 0.5);
         assert_eq!(config.goodwill.wary_below, -0.2);
         assert_eq!(config.goodwill.friendly_above, 0.2);
+        assert_eq!(config.word.fade_per_turn, 0.002);
+        assert_eq!(config.word.kept_per_turn, 0.004);
+        assert_eq!(config.word.kept_cap, 0.2);
+        assert_eq!(config.word.broken_treaty, 0.5);
+        assert_eq!(config.word.unpaid_trade, 0.05);
+        assert_eq!(config.word.doubted_below, -0.2);
+        assert_eq!(config.word.trusted_above, 0.1);
         assert_eq!(config.roads.foreign_road_share, 0.9);
         assert_eq!(config.history.trade_history_len, 100);
+    }
+
+    #[test]
+    fn a_word_lever_out_of_range_is_refused() {
+        for key in ["fade_per_turn", "kept_cap", "broken_treaty", "unpaid_trade"] {
+            let err = with(|v| v["word"][key] = serde_json::json!(1.5))
+                .expect_err("a fraction past 1 must not load");
+            assert!(err.contains(&format!("word.{key}")), "{err}");
+        }
+        assert!(with(|v| v["word"]["kept_per_turn"] = serde_json::json!(-0.1)).is_err());
+        assert!(with(|v| v["word"]["doubted_below"] = serde_json::json!(-1.5)).is_err());
+        let err = with(|v| v["word"]["doubted_below"] = serde_json::json!(0.5))
+            .expect_err("the cuts must be ordered");
+        assert!(err.contains("word.doubted_below"), "{err}");
     }
 
     #[test]

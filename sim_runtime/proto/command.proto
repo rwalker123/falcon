@@ -874,6 +874,9 @@ enum ConfigOverrideKind {
   // Control, how firmly a people holds each hex (docs/plan_borders.md) - the five term weights and
   // the presence, heritage, influence and force levers. Append-only.
   CONFIG_OVERRIDE_KIND_CONTROL = 17;
+  // Early diplomacy (docs/plan_early_diplomacy.md) - staged for a people's word levers (#1062).
+  // Append-only.
+  CONFIG_OVERRIDE_KIND_DIPLOMACY = 18;
 }
 
 // Stage a config-tuning override that takes effect at the NEXT new_game — `build_headless_app`

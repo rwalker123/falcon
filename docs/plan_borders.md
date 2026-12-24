@@ -195,6 +195,14 @@ is really a bribe"). **A people's word** is a separate record per pair: promises
 claims backed and abandoned, forced questions dodged. It fades slowly if at all, and gifts do not
 buy it back. Goodwill says how they feel about you; their word says how far you can trust them.
 
+**As built (#1062).** `PeoplesWord` holds, per ordered pair, three components. Kept grows each turn a
+treaty stands (up to a cap). Broken is a treaty ended by its breaker. Unpaid is a shipment whose
+payment its receiver could not make when it arrived. The word is the sum and sits in `-1..=+1`.
+It fades far more slowly than goodwill, and a gift moves goodwill only. A breach or an unpaid
+shipment is known to both peoples at once. The AI takes a treaty only from a people whose word is
+not doubted, and trades follow goodwill: a lopsided deal in its favour overcomes bad goodwill. The
+mechanism and levers are in `diplomacy.md` → "A people's word".
+
 ### Why a rival honours a claim
 
 Four reasons, weighed the same by the AI and shown to the player:
@@ -333,7 +341,7 @@ carries its own AI half.
 | Slice | Issue | Needs first |
 |---|---|---|
 | The demand, with pay to stay | #844 | — |
-| A people's word | #1062 | — |
+| A people's word (done) | #1062 | — |
 | Control, computed with no view of its own | #1063 | — |
 | Rename "Open Borders" to Hospitality (done) | #1061 | — |
 | Boundary stones and the three states | #1064 | #1063, #1061, #917 (AI peoples reach a city), #1088, #1090 |
@@ -363,7 +371,7 @@ carries its own AI half.
   information media. Borders reads them; logistics owns them. A holder in contested land counts as
   Use for whoever keeps it, so building one there presses a frontier claim.
 - **Goodwill and treaties** — `diplomacy.md`. A treaty breach already costs goodwill
-  (`goodwill.broken_treaty`); a people's word is new.
+  (`goodwill.broken_treaty`) and now also the breaker's word (`word.broken_treaty`).
 
 
 ## Proposed decisions, not yet agreed

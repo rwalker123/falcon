@@ -6,15 +6,19 @@ extends RefCounted
 ## Peoples tab and its wide-shell section. All-`static`, stateless -- the roster idiom
 ## (`ConnectionsRoster`, `DealingsRoster`): the model is a parameter, the actions are Callables.
 ##
-## A block is two lines and an action strip:
+## A block is two or three lines and an action strip:
 ##   * line 1 `Brackfolk ……… They: friendly · We: wary` -- the people's name, then what THEY think of us
 ##     (the last report, never live) and what WE think of them (live). Each is a word cut from the
 ##     PUBLISHED cuts (`goodwill.cuts`), so the client never restates a threshold; the numbers and their
 ##     reasons ride the hover. **A people with no row has no word** -- never a default neutral, which
 ##     would state an opinion nobody reported;
-##   * line 2 the treaty in force in words, or `No treaty`;
+##   * line 2 (only where the sim published a word) `Their word: trusted    Our word: doubted`, two columns -- whether
+##     promises were kept (#1062), a record apart from goodwill. Their word is the `own` row's (can we
+##     trust them), ours the `known` row's (do they trust us), each cut from the published `word_*` cuts.
+##     A missing row or cuts gives no cell, and no cells no line; the reasons ride the hover;
+##   * line 3 the treaty in force in words, or `No treaty`;
 ##   * the strip `Propose a treaty · End treaty · Welcome`.
-## Every line is one line, clipped with an ellipsis, so a block cannot wrap into a third; the hover
+## Every line is one line, clipped with an ellipsis, so no line can wrap into another; the hover
 ## carries the whole sentence.
 ##
 ## **WHO IS LISTED** is `HudBandLaborState.known_peoples`: every faction named by a goodwill row, a
@@ -99,6 +103,10 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 		head.add_child(ours)
 	row.add_child(head)
 
+	var word_line := _word_line(band_labor, cuts, faction)
+	if word_line != null:
+		row.add_child(word_line)
+
 	var terms_text := HudDealingsVocab.TREATY_NONE
 	var terms_tip := HudDealingsVocab.TREATY_NONE
 	var terms_ink := HudStyle.INK_FAINT
@@ -127,15 +135,61 @@ static func _regard_cell(goodwill: Dictionary, cuts: Dictionary, theirs: bool) -
 	cell.set_meta(HudDealingsVocab.PEOPLE_GOODWILL_META, "known" if theirs else "own")
 	var headline := HudDealingsVocab.THEY_TOOLTIP_FORMAT % [word, int(goodwill.get("reported_turn", 0))] \
 		if theirs else HudDealingsVocab.WE_TOOLTIP_FORMAT % word
-	var reasons := HudDealingsVocab.reason_lines(goodwill)
+	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.reason_lines(goodwill),
+		HudDealingsVocab.GOODWILL_REASONS_NONE))
+	return cell
+
+## A hover: the sentence, then `Because of:` and the reasons, or `none_line`, the line saying nothing has moved it.
+static func _reasons_tooltip(headline: String, reasons: PackedStringArray, none_line: String) -> String:
 	var lines := PackedStringArray([headline])
 	if reasons.is_empty():
-		lines.append(HudDealingsVocab.REASONS_NONE)
+		lines.append(none_line)
 	else:
 		lines.append(HudDealingsVocab.REASONS_HEAD)
 		lines.append_array(reasons)
-	HudWidgets.set_label_tooltip(cell, "\n".join(lines))
+	return "\n".join(lines)
+
+## The word line, or `null` when neither row carries a word. THEIR word is the `own` row's, OUR word is the
+## `known` row's -- never the other way round. Each cell clips, so the line cannot widen the panel.
+static func _word_line(band_labor: HudBandLaborState, cuts: Dictionary, faction: int) -> HBoxContainer:
+	var theirs := _word_cell(band_labor.goodwill_row("own", faction), cuts, false)
+	var ours := _word_cell(band_labor.goodwill_row("known", faction), cuts, true)
+	if theirs == null and ours == null:
+		return null
+	var line := HBoxContainer.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
+	if theirs != null:
+		line.add_child(theirs)
+	if ours != null:
+		line.add_child(ours)
+	return line
+
+## One word cell (`Their word: trusted`), or `null` where there is no row or no cuts. `ours` marks the
+## `known` row (what they hold of OUR word); otherwise it is the `own` row (their word to us).
+static func _word_cell(goodwill: Dictionary, cuts: Dictionary, ours: bool) -> Label:
+	if goodwill.is_empty():
+		return null
+	var word := HudDealingsVocab.word_word(float(goodwill.get("word_total", 0.0)), cuts)
+	if word == "":
+		return null
+	var cell := _line_label((HudDealingsVocab.OUR_WORD_FORMAT if ours else HudDealingsVocab.THEIR_WORD_FORMAT) % word,
+		_trust_ink(word), HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+	cell.set_meta(HudDealingsVocab.PEOPLE_WORD_META, "known" if ours else "own")
+	var headline := HudDealingsVocab.OUR_WORD_TOOLTIP_FORMAT % [word, int(goodwill.get("reported_turn", 0))] \
+		if ours else HudDealingsVocab.THEIR_WORD_TOOLTIP_FORMAT % word
+	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.word_reason_lines(goodwill),
+		HudDealingsVocab.WORD_REASONS_NONE))
 	return cell
+
+## Doubted in amber, trusted healthy, untested dim.
+static func _trust_ink(word: String) -> Color:
+	match word:
+		HudDealingsVocab.WORD_DOUBTED:
+			return HudStyle.WARN
+		HudDealingsVocab.WORD_TRUSTED:
+			return HudStyle.HEALTHY
+	return HudStyle.INK_DIM
 
 ## Wary in amber beside the sentence it explains, friendly healthy, neutral dim.
 static func _word_ink(word: String) -> Color:

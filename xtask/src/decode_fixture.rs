@@ -282,7 +282,7 @@ struct WholeSectionWitnesses {
     /// delta path that handled repeated fields and forgot the scalars would still be caught.
     equipment_config_json: bool,
     /// The three **diplomacy** whole sections — `dealings`, `goodwill` (with its own-opinion twin
-    /// and the cuts) and `treaties` (with the standing links). Each rides a section converter of
+    /// but WITHOUT the cuts) and `treaties` (WITHOUT the standing links). Each rides a section converter of
     /// its own, so a delta path that merged one and forgot another is caught only by carrying all
     /// three. Delta 1 REPLACES them with visibly different rows (a dealing fewer, so "replaced
     /// whole" is told from "patched by id"); delta 2 states none, so their survival there is the
@@ -559,8 +559,10 @@ fn build_planned_delta(
         treaties,
         goodwill,
         own_goodwill,
-        goodwill_cuts: witnesses.diplomacy.then(|| snapshot.goodwill_cuts.clone()),
-        standing_links: witnesses.diplomacy.then(|| snapshot.standing_links.clone()),
+        // The cuts and the standing links are LEFT OUT while their sections move, which is what the
+        // sim sends in play: the decoder must keep the parts a moving section does not restate.
+        goodwill_cuts: None,
+        standing_links: None,
         trade_history,
         command_events,
         command_events_retention_turns: Some(plan.retention_turns),

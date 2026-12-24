@@ -131,7 +131,7 @@ const ROW_BUSY_FORMAT := "Busy with %s"
 const ROW_MORE_FORMAT := " +%d more"
 ## The chip on an order its chief queued, and its hover.
 const CHIEF_TAG_TEXT := "Chief"
-const CHIEF_TAG_TOOLTIP := "Your chief queued this for his crews"
+const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
 ## The benches list's sub-heading: "3 bands · 1 working".
 const BANDS_COUNT_ONE := "%d band"
 const BANDS_COUNT_MANY := "%d bands"

@@ -1261,6 +1261,83 @@
           "hint": "The share of a stationed unit's hold the six hexes beside its camp take."
         }
       ]
+    },
+    {
+      "kind": "diplomacy",
+      "label": "Diplomacy",
+      "env_var": "DIPLOMACY_CONFIG_PATH",
+      "params": [
+        {
+          "pointer": "/word/fade_per_turn",
+          "label": "Word fade",
+          "type": "float",
+          "min": 0,
+          "max": 0.05,
+          "step": 0.001,
+          "default": 0.002,
+          "hint": "How fast a people's record of promises kept, broken and unpaid fades each turn. Low: grudges and trust last a long time. High: they are forgotten quickly."
+        },
+        {
+          "pointer": "/word/kept_per_turn",
+          "label": "Trust gained per turn",
+          "type": "float",
+          "min": 0,
+          "max": 0.02,
+          "step": 0.001,
+          "default": 0.004,
+          "hint": "How much each people's trust in the other grows every turn a treaty stands. High: trust builds fast."
+        },
+        {
+          "pointer": "/word/kept_cap",
+          "label": "Trust cap",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.2,
+          "hint": "The most trust standing treaties can build up. Low: even a long peace never outweighs a breach."
+        },
+        {
+          "pointer": "/word/broken_treaty",
+          "label": "Breach cost",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "How far a people's word falls with the other when it ends a treaty. High: one breach is not forgiven soon."
+        },
+        {
+          "pointer": "/word/unpaid_trade",
+          "label": "Unpaid trade cost",
+          "type": "float",
+          "min": 0,
+          "max": 0.5,
+          "step": 0.01,
+          "default": 0.05,
+          "hint": "How far a people's word falls when it agreed to pay for goods and could not when they arrived."
+        },
+        {
+          "pointer": "/word/doubted_below",
+          "label": "Doubted below",
+          "type": "float",
+          "min": -1,
+          "max": 1,
+          "step": 0.05,
+          "default": -0.2,
+          "hint": "A people whose word is under this reads as doubted."
+        },
+        {
+          "pointer": "/word/trusted_above",
+          "label": "Trusted above",
+          "type": "float",
+          "min": -1,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.1,
+          "hint": "A people whose word is over this reads as trusted."
+        }
+      ]
     }
   ]
 }
