@@ -664,6 +664,7 @@ fn the_frame_carries_the_viewers_known_goodwill_and_the_word_cuts() {
             exchanges: 0.1,
             ..Default::default()
         },
+        word: core_sim::WordEntry::default(),
         turn: 7,
     };
     app.world
@@ -814,6 +815,7 @@ fn goodwill_and_known_goodwill_round_trip_a_checkpoint() {
                 gifts: 0.2,
                 ..Default::default()
             },
+            word: core_sim::WordEntry::default(),
             turn: 11,
         },
     );

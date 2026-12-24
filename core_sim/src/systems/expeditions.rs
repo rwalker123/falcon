@@ -213,6 +213,9 @@ pub struct ExpeditionDealings<'w> {
     /// **What peoples think of each other** — read when a party sights a foreign band, so the
     /// opinion it will carry home is the one standing at that sighting.
     pub goodwill: Option<ResMut<'w, crate::goodwill::Goodwill>>,
+    /// **How far peoples trust each other's promises** — read beside the opinion when a party
+    /// sights a foreign band, and written when an agreed payment cannot be made.
+    pub word: Option<ResMut<'w, crate::word::PeoplesWord>>,
     /// **Who a party's home band already holds a tie with** — a *stranger* is a band of another
     /// people the home band holds no live tie with (stage 1 of early diplomacy).
     pub connections: Option<Res<'w, crate::connections::ConnectionLedger>>,
@@ -247,6 +250,38 @@ impl ExpeditionDealings<'_> {
                     .offers
                     .offer_wait_turns
             }
+        }
+    }
+}
+
+impl ExpeditionDealings<'_> {
+    /// **A people that agreed to pay for a shipment could not pay when it arrived**: `unpaid_trade`
+    /// off the shipper's word of the receiver, learned by both peoples at once. Goodwill does not
+    /// move. A same-people shipment never counts (the seam drops a self-pair).
+    fn unpaid_shipment(&mut self, shipper: FactionId, receiver: FactionId, turn: u64) {
+        let amount = match self.config.as_deref() {
+            Some(handle) => handle.get().word.unpaid_trade,
+            None => {
+                crate::diplomacy_config::DiplomacyConfig::builtin()
+                    .word
+                    .unpaid_trade
+            }
+        };
+        if let (Some(word), Some(goodwill), Some(known)) = (
+            self.word.as_deref_mut(),
+            self.goodwill.as_deref(),
+            self.known_goodwill.as_deref_mut(),
+        ) {
+            crate::word::witness(
+                word,
+                goodwill,
+                known,
+                shipper,
+                receiver,
+                crate::word::WordSource::Unpaid,
+                -amount,
+                turn,
+            );
         }
     }
 }
@@ -456,6 +491,7 @@ fn settle_agreed_trade(
             arrival.entity.to_bits(),
         );
         dealings.record(&facts, crate::trade_history::TradeEnd::Failed);
+        dealings.unpaid_shipment(arrival.faction, arrival.receiver, arrival.current_turn);
         expedition.phase = ExpeditionPhase::Returning;
         return;
     }
@@ -634,6 +670,8 @@ fn settle_treaty_bundles(
             arrival.entity.to_bits(),
         );
         dealings.record(&facts, crate::trade_history::TradeEnd::Failed);
+        // One shipment, however many bundles it covered.
+        dealings.unpaid_shipment(arrival.faction, arrival.receiver, arrival.current_turn);
         pour(&mut covered, &mut expedition.unpaid_return);
         return true;
     }
@@ -1856,8 +1894,9 @@ pub fn advance_expeditions(
                         }
                         // **What that people thinks of ours, at this sighting** — carried home
                         // with the rest of the party's news.
-                        if let (Some(goodwill), Some(&(subject_entity, _))) = (
+                        if let (Some(goodwill), Some(word), Some(&(subject_entity, _))) = (
                             configs.dealings.goodwill.as_deref(),
+                            configs.dealings.word.as_deref(),
                             resident_positions.get(subject),
                         ) {
                             if let Ok((_, subject_cohort, ..)) = bands.get(subject_entity) {
@@ -1865,10 +1904,13 @@ pub fn advance_expeditions(
                                 if other != faction {
                                     expedition.goodwill_news.insert(
                                         other,
-                                        crate::goodwill::GoodwillNews {
-                                            components: goodwill.get(other, faction),
-                                            turn: current_turn,
-                                        },
+                                        crate::goodwill::GoodwillNews::of(
+                                            goodwill,
+                                            word,
+                                            other,
+                                            faction,
+                                            current_turn,
+                                        ),
                                     );
                                 }
                             }

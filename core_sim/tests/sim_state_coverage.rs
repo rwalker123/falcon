@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 70] = [
+const SIM_STATE_RESOURCES: [&str; 71] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -106,6 +106,9 @@ const SIM_STATE_RESOURCES: [&str; 70] = [
     // — credits accumulate over turns and nothing rebuilds them.
     "Goodwill",
     "KnownGoodwill",
+    // How far each people trusts each other's promises, as its reasons — word accumulates over
+    // turns and nothing rebuilds it.
+    "PeoplesWord",
     // The treaties in force: a standing promise between two peoples, put back whole by a restore.
     "Treaties",
     // Every people's past trades: the feed keeps twenty turns, so this is the only record of an older

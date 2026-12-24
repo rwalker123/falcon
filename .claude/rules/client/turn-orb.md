@@ -589,8 +589,8 @@ map and the orb cannot disagree about which ground kills.
 **A pending item addressed to the player is an attention row**, because the answer window is ONE turn and
 the orb is the only surface that reaches the player on the turn it opens.
 `AttentionController.build_dealing_attention` makes one row per RECEIVING band
-(`HudDealingsVocab.ATTENTION_KIND_DEALING`): `A people awaits your answer` (or `N peoples await your
-answer` when several wait on that band), detail `<their people> · <band>`, `warn`, **not `blocking`**
+(`HudDealingsVocab.ATTENTION_KIND_DEALING`): `A people is waiting for your answer` (or `N peoples are waiting for
+your answer` when several wait on that band), detail `<their people> · <band>`, `warn`, **not `blocking`**
 (silence is the sim's refusal, and the orb's job is to say what walking away costs, not to hold the turn).
 It is **non-locating** and carries its band as `ATTENTION_PANEL_SUBJECT`; the kind is on
 `ATTENTION_KINDS_WITH_A_PANEL`, so it wears `Open ▸`. Capped at `ATTENTION_MAX_ROWS` (3) with an overflow

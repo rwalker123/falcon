@@ -157,10 +157,10 @@ func ingest_events(events_variant: Variant) -> void:
 				or HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_RECON_TOKEN) != "1" \
 				or HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_SCATTERED_TOKEN) != "1":
 			continue
-		var unit := int(HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_UNIT_TOKEN))
-		if _recon_scattered.has(unit) or not _answer_for(HudStageVocab.ID_CAMP_WARNING, unit).is_empty():
+		var unit := int(HudEventVocab.detail_token(detail, HudCampStoryVocab.EVENT_FOLLOWED_TOKEN))
+		if unit == 0 or _recon_scattered.has(unit) or not _answer_for(HudStageVocab.ID_CAMP_WARNING, unit).is_empty():
 			continue
-		_recon_scattered[unit] = true
+		_recon_scattered[unit] = _turn
 		changed = true
 	if changed:
 		refresh()
@@ -387,6 +387,11 @@ func _prune_answers() -> void:
 	for unit in _ignored.keys():
 		if not gates_armies.has(unit) and _answer_for(HudStageVocab.ID_CAMP_WARNING, int(unit)).is_empty():
 			_ignored.erase(unit)
+	# The news of a scattered recon party goes stale with the approach it was sent to watch.
+	for unit in _recon_scattered.keys():
+		if not HudCampStoryVocab.is_closing(_find_army(int(unit)), _fought) \
+				and _turn > int(_recon_scattered[unit]) + HudCampStoryVocab.RECON_NEWS_GRACE_TURNS:
+			_recon_scattered.erase(unit)
 
 ## A warning's answer stands for its army until the situation changes: the army left the list, reached the gates, stopped
 ## closing on a camp (the `closing_armies` rule without the waved-off filter), or, for recon, the party following it is

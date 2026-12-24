@@ -1505,6 +1505,20 @@ fn a_sighted_recon_party_is_chased_and_scattered_and_its_follow_ends() {
     let expedition = rig.app.world.get::<Expedition>(scout).unwrap();
     assert!(expedition.scout_pack.follow.is_none(), "the follow ended");
     assert_eq!(expedition.phase, ExpeditionPhase::Returning, "routed home");
+    // The scouts' people are told which army the party was following, which need not be the one that
+    // caught it; the chaser's people are not.
+    let token = format!("followed={}", rig.mine.0);
+    let log = rig.app.world.resource::<core_sim::CommandEventLog>();
+    let told = |people| {
+        log.iter()
+            .filter(|e| e.faction == people)
+            .filter_map(|e| e.detail.as_deref())
+            .filter(|d| d.starts_with("recon=1"))
+            .map(|d| d.split(' ').any(|t| t == token))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(told(RIVAL), vec![true]);
+    assert_eq!(told(PLAYER), vec![false]);
 }
 
 /// Turns enough for a chase at one hex a turn to have caught a recon party that could be caught.

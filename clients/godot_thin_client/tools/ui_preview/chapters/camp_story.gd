@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 257
+const EXPECTED_CHECKPOINTS := 260
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -609,9 +609,16 @@ func _warning_answers_stand(story: CampStoryController, camp: Dictionary, band_i
 		and story.threat_card() != null)
 	h._assert_hud("standing: with no word of a catch the card gives no reason",
 		story.threat_card().find_child("News", true, false) == null)
+	# Army 900 caught the party; the warning is about the army it was following.
 	var caught := [{"kind": HudEventVocab.KIND_BATTLE_ENDED, "tick": turn - 1, "faction": HudConst.PLAYER_FACTION_ID,
 		"label": "An army caught your recon party and scattered it",
-		"detail": "recon=1 unit=%d field=16,10 scattered=1" % StoryFx.ENEMY_UNIT}]
+		"detail": "recon=1 unit=900 field=16,10 scattered=1 followed=%d" % StoryFx.ENEMY_UNIT}]
+	var other: Dictionary = (caught[0] as Dictionary).duplicate()
+	other["detail"] = "recon=1 unit=%d field=16,10 scattered=1 followed=900" % StoryFx.ENEMY_UNIT
+	story.ingest_events([other])
+	await h._settle()
+	h._assert_hud("standing: an army that caught recon sent after another army is not given its reason",
+		story.threat_card().find_child("News", true, false) == null)
 	story.ingest_events(caught)
 	await h._settle()
 	var news := story.threat_card().find_child("News", true, false) as Label
@@ -623,7 +630,22 @@ func _warning_answers_stand(story: CampStoryController, camp: Dictionary, band_i
 	story._on_scouts()
 	story.ingest_events(caught)
 	h._assert_hud("standing: answering spends the reason, and the same row again does not bring it back",
-		story._recon_scattered.is_empty())
+		not story._recon_scattered.has(StoryFx.ENEMY_UNIT))
+	# News of an army that then stops closing is held a turn, and forgotten after.
+	story._recon_scattered[StoryFx.ENEMY_UNIT] = turn
+	var halted: Array = StoryFx.sighted(band_id, 3, false)
+	(halted[0] as Dictionary)["toward_band_name"] = ""
+	story._turn = turn + 1
+	story._sighted = halted
+	story._prune_answers()
+	var held: bool = story._recon_scattered.has(StoryFx.ENEMY_UNIT)
+	story._turn = turn + 2
+	story._prune_answers()
+	h._assert_hud("standing: the reason outlives a one-turn halt and is forgotten after it",
+		held and not story._recon_scattered.has(StoryFx.ENEMY_UNIT))
+	story._turn = turn
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	story._on_scouts()
 	story.change_answer(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT)
 	await h._settle()
 	# They mean no harm, then the army stops closing on the camp, then closes again.
@@ -1268,6 +1290,16 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	h._assert_hud("troops: a guard in a fight that goes on reads 'Defending the camp · 1 fallen'",
 		HudArmyVocab.shows_troops(guard, 9) and HudCampStoryVocab.troop_status(guard, 9) == "Defending the camp · 1 fallen")
 	h._assert_hud("troops: a guard defending its camp can still be sent at an army", ArmyTree.can_attack([], guard))
+	# A marching unit in its second battle: the turn on the wire is still the first one's.
+	var again := {"status": "engaged", "battle": 6, "has_battle": true, "last_battle_turn": 3, "left_home_turn": 1,
+		"fallen_last_battle": 2, "strength_last_battle": 10, "soldiers_want": 10, "warriors": 8, "routed": false}
+	var fighting := HudCampStoryVocab.troop_status(again, 9)
+	again["fallen_last_battle"] = 0
+	var unhurt := HudCampStoryVocab.troop_status(again, 9)
+	again.merge({"fallen_last_battle": 2, "routed": true}, true)
+	h._assert_hud("troops: a unit in a new fight never tells it with the old battle's turn ('%s', '%s', '%s')"
+		% [fighting, unhurt, HudCampStoryVocab.troop_status(again, 9)],
+		fighting == "2 fallen" and unhurt == "" and HudCampStoryVocab.troop_status(again, 9) == "Broken · 2 fallen")
 	guard.merge({"has_battle": true, "last_battle_turn": 8}, true)
 	h._assert_hud("troops: the turn the fight ends the guard reads 'Held the camp · 1 fell this turn'",
 		HudCampStoryVocab.troop_status(guard, 9) == "Held the camp · 1 fell this turn")

@@ -240,7 +240,10 @@ const CHOICE_SUBS := {
 const RECON_SCATTERED := "Your recon party was scattered."
 const EVENT_RECON_TOKEN := "recon"
 const EVENT_SCATTERED_TOKEN := "scattered"
-const EVENT_UNIT_TOKEN := "unit"
+## The army the party was following, whichever army caught it (`unit=`): the warning that asks again is about this one.
+const EVENT_FOLLOWED_TOKEN := "followed"
+## Turns the news outlives an army that is not closing: one that stops to scatter the party closes again the turn after.
+const RECON_NEWS_GRACE_TURNS := 1
 ## CALL FOR HELP: a link on both cards that opens the order of battle in help mode for the camp. It answers nothing,
 ## except on the gates card with Hold selected, where it confirms Hold too.
 const HELP_LINK := "Call for help →"
@@ -537,10 +540,8 @@ static func when_phrase(battle_turn: int, current_turn: int) -> String:
 ## Whether a unit defending its camp is still in the fight: in a battle that did not settle on the turn just played (the
 ## sim stamps `last_battle_turn` only when a battle settles).
 static func is_defending(unit: Dictionary, current_turn: int) -> bool:
-	if not HudArmyVocab.in_battle(unit) \
-			or String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)) != HudArmyVocab.STATUS_HOME:
-		return false
-	return not HudArmyVocab.battle_just_ended(unit, current_turn)
+	return HudArmyVocab.battle_goes_on(unit, current_turn) \
+		and String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)) == HudArmyVocab.STATUS_HOME
 
 ## How many of the dead of the battle that just ended the levy has already replaced. Counted only for a unit back at its
 ## full want: short of it, `N of M soldiers` and the levy note already say so.
@@ -563,18 +564,22 @@ static func troop_status(unit: Dictionary, current_turn: int) -> String:
 	var fallen := int(unit.get(UNIT_FALLEN_KEY, 0))
 	var when := when_phrase(int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)), current_turn)
 	var had_battle := bool(unit.get(UNIT_HAS_BATTLE_KEY, false))
-	var defending := is_defending(unit, current_turn)
+	var goes_on := HudArmyVocab.battle_goes_on(unit, current_turn)
 	if bool(unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false)):
 		var full := troop_full(unit)
 		var wounded := int(unit.get(UNIT_WOUNDED_KEY, 0))
 		if fallen <= 0 and wounded > 0:
 			return TROOP_STATUS_BROKEN_WOUNDED_FORMAT % wounded
-		if defending or not had_battle:
+		if goes_on or not had_battle:
 			return TROOP_STATUS_BROKEN_FIGHTING_FORMAT % fallen if fallen > 0 else TROOP_STATUS_BROKEN
 		return (TROOP_STATUS_BROKEN_ALL_FORMAT % [fallen, when]) if fallen >= full and full > 0 \
 			else (TROOP_STATUS_BROKEN_SOME_FORMAT % [fallen, when])
-	if defending:
-		return TROOP_STATUS_DEFENDING + (" · " + TROOP_STATUS_FALLEN_FORMAT % fallen if fallen > 0 else "")
+	if goes_on:
+		# This fight's dead so far, never with a turn: the turn on the wire is the battle before it.
+		var so_far := TROOP_STATUS_FALLEN_FORMAT % fallen if fallen > 0 else ""
+		if not is_defending(unit, current_turn):
+			return so_far
+		return TROOP_STATUS_DEFENDING + (" · " + so_far if so_far != "" else "")
 	if status == HudArmyVocab.STATUS_AT_GATES:
 		return TROOP_STATUS_GATES
 	if had_battle and fallen > 0:

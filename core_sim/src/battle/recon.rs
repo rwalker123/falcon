@@ -68,17 +68,23 @@ pub(super) fn resolve_recon_skirmishes(
         let Some(&recon) = pass.recon_parties.get(&id) else {
             continue;
         };
-        let (recon_faction, recon_tile, scouts) = {
+        let (recon_faction, recon_tile, scouts, followed) = {
             let Ok((_, expedition, cohort, _)) = parties.get_mut(recon) else {
                 continue;
             };
-            if expedition.scout_pack.follow.is_none() {
+            let Some(follow) = expedition.scout_pack.follow.as_ref() else {
                 continue;
-            }
+            };
+            let followed = follow.unit;
             let Ok(tile) = tiles.get(cohort.current_tile) else {
                 continue;
             };
-            (cohort.faction, tile.position, cohort.fight_pool() as f32)
+            (
+                cohort.faction,
+                tile.position,
+                cohort.fight_pool() as f32,
+                followed,
+            )
         };
         if recon_faction == chaser.faction
             || hex_distance_wrapped(recon_tile, chaser.tile, pass.grid.width, pass.grid.wrap)
@@ -193,14 +199,22 @@ pub(super) fn resolve_recon_skirmishes(
                 "Your recon party was caught by an army and fought it off",
             )
         };
-        for (people, label) in [(chaser.faction, own_line), (recon_faction, their_line)] {
+        // Only the recon party's own people are told which army it was following.
+        for (people, label, told) in [
+            (chaser.faction, own_line, String::new()),
+            (
+                recon_faction,
+                their_line,
+                format!(" followed={}", followed.0),
+            ),
+        ] {
             event_log.push(attacker_line(
                 pass.tick,
                 CommandEventKind::BattleEnded,
                 people,
                 label.to_string(),
                 format!(
-                    "recon=1 unit={} field={},{} scattered={}",
+                    "recon=1 unit={} field={},{} scattered={}{told}",
                     chaser.unit.0, chaser.tile.x, chaser.tile.y, scattered as u8
                 ),
             ));

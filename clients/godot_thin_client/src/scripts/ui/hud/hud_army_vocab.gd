@@ -843,11 +843,15 @@ static func battle_just_ended(unit: Dictionary, current_turn: int) -> bool:
 	return bool(unit.get(UNIT_HAS_BATTLE_KEY, false)) \
 		and int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) + TROOP_RESULT_TURNS_AFTER == current_turn
 
+## Whether the unit's battle goes on. Until it settles, `last_battle_turn` still names the battle BEFORE it, while the
+## fallen are this one's.
+static func battle_goes_on(unit: Dictionary, current_turn: int) -> bool:
+	return in_battle(unit) and not awaits_victory(unit) and not battle_just_ended(unit, current_turn)
+
 ## Whether the unit is still in the fight, so its morale and tiredness there mean something: in a battle that goes on, and
 ## not broken out of it.
 static func is_fighting(unit: Dictionary, current_turn: int) -> bool:
-	return in_battle(unit) and not bool(unit.get(UNIT_ROUTED_KEY, false)) and not awaits_victory(unit) \
-		and not battle_just_ended(unit, current_turn)
+	return battle_goes_on(unit, current_turn) and not bool(unit.get(UNIT_ROUTED_KEY, false))
 
 ## Whether a box carries the troop bar and readout lines: in a battle now, or with one fought (its fallen and wounded
 ## still tell the player something).

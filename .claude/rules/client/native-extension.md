@@ -792,7 +792,11 @@ signal. Reading it as one republished empty `known` / `own` rows and an empty `c
 the client's opinion of every people, and named both sections in `changed_sections` every turn. The delta
 path therefore merges part by part over the held dict (`goodwill_delta_dict` / `treaties_delta_dict` in
 `dict/dealings.rs`): `None` when no part rode the delta, otherwise the held dict with exactly the parts that
-did ride replaced. `decode_guard`'s diplomacy witnesses found it.
+did ride replaced. **The held dict is `cache.dict`, never `frame.dict`**: the frame is this delta alone, so a
+merge read from it starts from nothing and empties the parts the delta left out (the cuts, which ride only
+the first frame, and with them every feeling and word on the Peoples tab; the standing links when a treaty
+forms). Delta 1 of the guard's fixture moves both sections WITHOUT their cuts and links, and the guard compares
+those by value, since an emptied dict still has its key.
 
 ## Settlement stage and tribe closeness (#176)
 

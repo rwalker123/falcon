@@ -140,8 +140,8 @@ const CARGO_TERM_FORMAT := "%.1f %s"
 
 ## The Trade tab's middle section: what crossed this band's store this turn.
 const THIS_TURN_HEAD := "This turn"
-const EMPTY_HEAD := "Nothing crossed this turn."
-const EMPTY_BODY := "Camps pool when one is short of what another holds; shipments appear here the turn they land or leave."
+const EMPTY_HEAD := "Nothing came in or went out this turn."
+const EMPTY_BODY := "Your camps share goods when one runs short. Shipments show here the turn they arrive or leave."
 
 # ---- THE OVERFLOW PANEL ----------------------------------------------------------------------------
 const CAMPS_TITLE := "The pooling network"
@@ -152,11 +152,11 @@ const ROUTE_TITLE_IN := "Imports this turn"
 const ROUTE_TITLE_OUT := "Exports this turn"
 const THIS_BAND_WORD := "this band"
 const VIA_FORMAT := "via %s"
-const LOST_IN_TRANSIT := "lost in transit — friction"
+const LOST_IN_TRANSIT := "lost on the way"
 
 # ---- THE LINK RUNG ---------------------------------------------------------------------------------
 const OPEN_GROUND_WORD := "open ground"
-const OPEN_GROUND_TIP := "within the free reach, no road — pools at full friction"
+const OPEN_GROUND_TIP := "Close enough to share without a road, but more is lost on the way"
 const RUNG_HOLDS_FORMAT := "holds a link to %s"
 const RUNG_FRICTION_FORMAT := "friction ×%.2f"
 ## The icon a rung draws, keyed on the rung id's own name (the part after the branch's `route:`).

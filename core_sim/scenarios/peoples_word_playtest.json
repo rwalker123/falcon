@@ -1,0 +1,500 @@
+{
+  "name": "peoples_word_playtest",
+  "opening": false,
+  "note": "The people's word. You are a band of 60 at (13, 11); the rival, a peaceful forager band of 40, camps four hexes east at (17, 11). A kept dirt road joins the camps, so offers and proposals travel at once. Both bands open fed and fully at work (no idle hand), and word is earned 0.02 a turn under treaty here (shipped 0.004), so trust reads in about six turns. You hold hide, fibre and bone the rival has none of, and plenty of stone and wood to give. 1) Send a trade party with an offer (hide, fibre, bone) and note the return the rival names; decline it. 2) Send gifts (stone and wood) until the rival's goodwill passes 0.2, then propose a treaty with road rights: it accepts. 3) Let the treaty stand until both peoples' word reads trusted. 4) End the treaty: your word reads doubted at once. 5) Send the same offer again: the return is smaller. 6) Gift the goodwill back above 0.2 and propose again: the rival refuses on your word alone.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 1,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "messengers",
+        "cultivation",
+        "seed_selection",
+        "worked_land",
+        "woodcraft",
+        "roadbuilding"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              13,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              9
+            ]
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "militia": 0,
+          "at": [
+            13,
+            11
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.25,
+            "working": 0.65,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 300
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "tillage": 30,
+              "roadbuilding": 10
+            },
+            "items": {},
+            "materials": {
+              "hide": 60,
+              "bone": 30,
+              "fibre": 60,
+              "stone": 80,
+              "wood": 80
+            }
+          }
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 12,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 14,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 13,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 14,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 12,
+            "target_y": 9,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "hunt",
+            "workers": 0,
+            "fauna_id": "boar",
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "hunt",
+            "workers": 0,
+            "fauna_id": "sheep",
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "roadwork",
+            "workers": 0,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        }
+      ],
+      "roads": [
+        {
+          "at": [
+            13,
+            11
+          ],
+          "rung": "dirt_road",
+          "keeper": "home"
+        },
+        {
+          "at": [
+            14,
+            11
+          ],
+          "rung": "dirt_road",
+          "keeper": "home"
+        },
+        {
+          "at": [
+            15,
+            11
+          ],
+          "rung": "dirt_road",
+          "keeper": "home"
+        },
+        {
+          "at": [
+            16,
+            11
+          ],
+          "rung": "dirt_road",
+          "keeper": "home"
+        },
+        {
+          "at": [
+            17,
+            11
+          ],
+          "rung": "dirt_road",
+          "keeper": "home"
+        }
+      ],
+      "pens": [],
+      "bench": []
+    },
+    {
+      "faction": 1,
+      "knowledge": [
+        "messengers",
+        "cultivation",
+        "seed_selection",
+        "worked_land",
+        "woodcraft",
+        "roadbuilding"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              17,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              18,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              18,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              18,
+              11
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              16,
+              12
+            ]
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "rival",
+          "militia": 0,
+          "at": [
+            17,
+            11
+          ],
+          "size": 40,
+          "ages": {
+            "children": 0.25,
+            "working": 0.65,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 300
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "tillage": 30
+            },
+            "items": {},
+            "materials": {}
+          }
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 17,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 18,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 18,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 18,
+            "target_y": 11,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 16,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "hunt",
+            "workers": 0,
+            "fauna_id": "fowl",
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "hunt",
+            "workers": 0,
+            "fauna_id": "rabbit",
+            "take_species": [],
+            "move_with_herd": false
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [],
+  "herds": [
+    {
+      "id": "fowl",
+      "species": "fowl",
+      "at": [
+        16,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "boar",
+      "species": "boar",
+      "at": [
+        11,
+        9
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "aurochs",
+      "species": "aurochs",
+      "at": [
+        19,
+        13
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep2",
+      "species": "wild_sheep",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "rabbit",
+      "species": "rabbit",
+      "at": [
+        15,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep",
+      "species": "wild_sheep",
+      "at": [
+        11,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    }
+  ],
+  "deposits": [],
+  "config": {
+    "diplomacy": {
+      "word": {
+        "kept_per_turn": 0.02
+      }
+    },
+    "leadership": {
+      "practice_threshold": 1000000.0
+    }
+  },
+  "rivals": [
+    {
+      "faction": 1,
+      "profile": "forager",
+      "difficulty": "hard"
+    }
+  ]
+}

@@ -252,20 +252,24 @@ learns of it on return. A road-carried answer lands at once.
 amendment both sides accepted is not a breach.
 
 **Ending one is a command**, `end_treaty <faction> <other faction>`, taking effect at once. It is a
-breach, and costs the breaker the goodwill drop in §2.
+breach, and costs the breaker the goodwill drop in §2 and much of its word (`plan_borders.md` → "A
+people's word").
 
 ## 4. The AI
 
 An AI people answers every pending item by command on its turn, exactly as a human does (`TurnQueue`):
 
 - **An offer or proposal** is accepted when what it receives is worth more to it than what it gives,
-  both measured by §2's worth function against its own holdings, with its goodwill toward the sender
-  added to the received side.
+  both measured by §2's worth function against its own holdings. What it receives is first multiplied
+  by its **trade factor**, `max(1 + goodwill, hostile_trade_factor)` (opening floor **0.25**): a people on
+  bad terms wants more for the same goods, and a generous enough deal is still taken. Its word record
+  of the sender plays no part in a trade.
 - **A stage-1/2 return** is named from its surplus — goods it holds most of relative to need — sized
   so its worth to the sender, as far as the AI can judge from what the sender carried, matches the
-  cargo's worth to the AI.
+  cargo's worth to the AI times the same trade factor.
 - **A treaty proposal** is accepted when its goodwill toward the proposer is at or above
-  `treaty_goodwill` (opening value **0.2**, the friendly line).
+  `treaty_goodwill` (opening value **0.2**, the friendly line) **and** its record of the proposer's word
+  is at or above `treaty_word` (opening value **-0.2**, the doubted line).
 
 **The AI's levers are AI tuning, so they live in `sim_ai/data/ai_profiles.json`**, per seat, on the
 other side of the socket (`factions.md` → "AI tuning is not a start-profile field") — never in the

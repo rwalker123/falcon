@@ -200,7 +200,8 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   and not broken; the `Near breaking` chip has the same gate. **A unit that broke is "Broken" everywhere**, never
   "Routed": the header repeats the box's own line (`DETAIL_BATTLE_LINE_NAME`, `HudCampStoryVocab.troop_status`). The levy
   refills a guard the turn it bleeds, so the soldiers row adds `N replaced from the bands` (`HudCampStoryVocab.replaced`,
-  only for a unit back at its full want). The troop line says when in words
+  only for a unit back at its full want). While a battle goes on (`battle_goes_on`) the line gives its dead
+  so far with no turn (`2 fallen`): `last_battle_turn` still names the battle before it. The troop line says when in words
   (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`. A Squad's count in the detail column reads `<standing> of <want>` beside `soldiers` only while it is SHORT (want above standing), else the count alone (the chart box draws the fill bar instead); −/+ move the want, held optimistically by the controller (`_pending_wants`) until a snapshot carries it. Between a − press and the frame where the extras go back to work the want is below the standing, so a `N of M` there read `5 of 4`; the − / + sit at the row's right end behind an expanding spacer, so no width change in the count or strength moves them under the pointer. The troop bar is the last battle alone: its length is `strength_last_battle` (what the unit fielded), split into survived (`strength − fallen`, less the wounded), fallen and wounded, so neither a want change nor a refill redraws it.
 - `SoldierFillBar` (all-`static`, `ui/hud/`) is the chart box's soldier count (#1052): a thin continuous bar measured
   against `max(soldiers_want, warriors)`, so it never overflows and a Ten and a Hundred read alike. Left to right it is
@@ -413,8 +414,10 @@ One fight puts up ONE surface, `BattlePanel`, and every figure in it is one coun
 
 A warning answered with recon asks again once the party is gone; when an army caught it, the card opens with *Your recon
 party was scattered.* (`M_NEWS`, node `News`). `CampStoryController.ingest_events` reads the `battle_ended` row's `recon=1
-unit=<army> scattered=1` tokens. The row arrives after the roster that spent the answer, so it re-renders the card; the
-next answer about that army spends it.
+scattered=1 followed=<army>` tokens and keys the news on the FOLLOWED army, since another one (`unit=`) may have caught
+the party. The row arrives after the roster that spent the answer, so it re-renders the card; the next answer about that
+army spends it. It is also dropped once that army is not closing, after `RECON_NEWS_GRACE_TURNS`: an army that stops to
+scatter the party does not close that turn.
 
 ### Hold and Call for help (#1049)
 

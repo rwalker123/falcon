@@ -5643,7 +5643,7 @@ arm rows opened. A strip-height body simply flows on into the next column (`trad
 the tab reads `even`. A section with nothing in it is not drawn, heading included — Local exchange with
 no moving good, Trade route with no shipment, an Imports or Exports sub-head with no shipment that way.
 A turn with neither (including one whose pooled piles all net even) is the empty turn
-(`TradeLedger.has_trade` is false): the network line and *"Nothing crossed this turn."* The camps list
+(`TradeLedger.has_trade` is false): the network line and *"Nothing came in or went out this turn."* The camps list
 scoped to a good is the roster, not the tab: it still lists every camp, the even ones included, with its
 `sat even` count.
 
@@ -5711,7 +5711,7 @@ The camps list: this band first, its direct links (rung as icon + word, link dis
 the published road slice of `ladder_rungs`), then the relay camps — `via <first hop>` on the shortest chain
 (BFS over every member's own `pooling_links`, ties on the hop's link distance then name) and the
 plain hex distance. Scoped to a good: each camp's net of it off its own pooled crossings, this band
-first, movers by `|net|`, then the even ones, and a `lost in transit — friction` row that is
+first, movers by `|net|`, then the even ones, and a `lost on the way` row that is
 `-(Σ nets)` — the column does not sum to zero.
 
 The hover card (`TradeHoverCard`) is a plain `PanelContainer` on the work inspector's layer rather
@@ -6067,7 +6067,7 @@ block of the same head on the Peoples tab (below). Both are built by `DealingsRo
   *Incoming* (the band is the receiver): `← Brackfolk · Brackwater ……… 1 turn left` (the window in
   `WARN` amber beside the number it explains: **`1` means answer this turn or silence refuses it**),
   then what it says, then `Accept · Refuse · Counter`. *Outgoing*: `→ Brackfolk · Brackwater` with what
-  was sent clipped at the right end, then `Awaiting their answer · 1 turn left`, no actions.
+  was sent clipped at the right end, then `Waiting for their answer · 1 turn left`, no actions.
   **Incoming sorts first, ids ascending** (the sim's ids are monotonic, so the order is a pure function
   of the rows).
 - **Who** is the other people's published name (`FactionMark.faction_name`) and the other band through
@@ -6094,9 +6094,9 @@ block of the same head on the Peoples tab (below). Both are built by `DealingsRo
   - *incoming*: `<band> would give back <return> for your <cargo>`, the turns-left text, and exactly
     two buttons, **`Take it`** (sends `answer_dealing <f> <id> accept` with NO return list) and
     **`Reject it`** (sends `refuse`). No counter and no return sheet: `_on_dealing_accept_pressed` sends
-    at once for every kind but an offer. The receipts differ (`Took the return.` / `Walked home with
-    the cargo.`, selected by the `reply` flag `_emit_dealing_answer` stamps on the payload);
-  - *outgoing* (the band that named the return): `Waiting on <band>'s party to take your return of
+    at once for every kind but an offer. The receipts differ (`You agreed to the trade.` / `You said no. Your
+    people are bringing the goods home.`, selected by the `reply` flag `_emit_dealing_answer` stamps on the payload);
+  - *outgoing* (the band that named the return): `Waiting for <band> to say yes to your
     <return>`, with its turns left on line 1, no action.
 - **The tab badge** is how many TRADE items wait on this band's answer (hot) and otherwise how many it
   waits on, nothing at none (`DealingsRoster.badge`).
@@ -6157,7 +6157,8 @@ sheet opened closes it (`refresh_dealings`).
   read through `HudBandLaborState.standing_link_between`): greyed with its reason otherwise, and dropped
   back to a gift if the published row disappears (`_settle_trade_mode`). The link is never computed here.
   Propose mode splits the sheet into `You give` (the shipment's own picker) and `You ask for` (the leg
-  editor) and sends `propose_trade`.
+  editor) and sends `propose_trade`. The send is greyed until the ask names something; the give side may
+  be empty (a request), and goods for nothing are Gift's.
 - **The scout sheet** gains an optional pack (the shipment's own picker, `Pack for strangers`) and the
   strangers order Keep / Give / Offer (`_build_strangers_row`, default keep). Give and offer with an empty
   pack are refused on the sheet with their reason. `TargetingController.send_expedition_to` carries both on
@@ -6203,6 +6204,13 @@ Trade tab row wears a faint `(traded away)` / `(traded for)` from `HudTradeVocab
 block ABOVE the ties list, in the same scroll: it is bounded by the number of peoples, so it needs no tab of
 its own, and the ties list under its `Bands we know` label stays the unbounded one).
 
+**A people's word (#1062) is a third line of the block**, between the regard line and the treaty line:
+`Their word: trusted` and `Our word: doubted` as two half-width columns, in the treaty line's small font, clipped. Direction
+is the trap: the `own` goodwill row's `word_total` is THEIR word to us, the `known` row's is OUR word to them.
+The words are cut from the published `word_doubted_below` / `word_trusted_above`; a missing row or cut gives no
+cell and no cells no line. The word reasons are small, so `reason_lines`'s sibling `word_reason_lines` carries
+its own epsilon (0.005) and a two-decimal format.
+
 - **Who is listed** is `HudBandLaborState.known_peoples`: every faction named by a goodwill row (either
   direction), a treaty, a standing link or a dealing, plus the policy's hospitality overrides and the foreign
   bands in sight; ascending by faction id. A people the wire never mentioned is not a row.
@@ -6210,18 +6218,20 @@ its own, and the ties list under its `Bands we know` label stays the unbounded o
   last report) and what WE think of them (live). Each is a word cut from the PUBLISHED cuts
   (`goodwill.cuts`: below `wary_below` wary, above `friendly_above` friendly), so the client restates no
   threshold. **A people with no row has no word, never a default neutral.** Wary is amber beside the
-  sentence it explains. The hover gives the sentence (`as of turn N` for theirs) and the non-zero
+  sentence it explains. The hover gives the sentence (theirs names the turn it was heard: `They felt
+  friendly toward us on turn N.`) and the non-zero
   components in words, signed, strongest first (`+0.8 gifts`, `-0.4 a broken treaty`, `+0.2 a road
   between us`); numbers never stand on the row.
-- **Line 2** is the treaty in force in words (`Road rights · Hospitality · Agreed trade: 2.0 flint for
+- **Line 2** is the two words (above); a people with no published word has no such line.
+- **Line 3** is the treaty in force in words (`Road rights · Hospitality · Agreed trade: 2.0 flint for
   5.0 food`) with `In force since turn N` on its hover, or `No treaty`. Then the strip.
 - **The strip**: `Propose a treaty` · `End treaty` (only where a treaty stands; it confirms, and the prompt
-  says it is a breach that costs their goodwill) · the hospitality toggle (`Welcome` / `Turned away`).
+  says they will like you less and trust your word much less) · the hospitality toggle (`Welcome` / `Turned away`).
   **The hospitality state is the sim's, never guessed**: a hospitality term of a treaty in force wins,
   else the people's override row, else the general `hospitality` (`PeoplesDiplomacy.hospitality_state`;
   the hover says which of the three is speaking). **Turning away a people whose treaty holds
-  hospitality ends that treaty**, so it confirms with the same breach warning (`Turning %s away ends
-  your treaty with them…`, button `Turn them away`); every other flip fires on the press. Sent
+  hospitality ends that treaty**, so it confirms with the same warning (`Turning %s away ends
+  your treaty.…`, button `Turn them away`); every other flip fires on the press. Sent
   `set_hospitality <f> open|closed <other>`.
 - **The treaty sheet** (`HudDealingsVocab.COMPOSE_MISSION_TREATY`, off the action bar, the answer
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /

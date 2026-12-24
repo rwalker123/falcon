@@ -3885,7 +3885,7 @@ throwaway test, and all parse).
   wait on the band, hot. `dealings_reply` drives the reply row: an incoming reply reads `<band> would give
   back <return> for your <cargo>` with `Take it` / `Reject it` and no counter, pressing them sends the
   bare `answer_dealing 0 16 accept` / `refuse` with their own receipts, and the outgoing one reads
-  `Waiting on <band>'s party to take your return of <return>` with no action. `dealings_history` scrolls
+  `Waiting for <band> to say yes to your <return>` with no action. `dealings_history` scrolls
   the tab to its foot and asserts every record of THIS band newest first (another band's is absent), the
   outcome words and inks, `gave … · got …` against `offered … for …` with an empty side left out, the
   same-people record read from both ends, and that a history-only frame refills the list in place (same
@@ -3933,9 +3933,9 @@ Frames and what only each can say:
 
 | frame | claim |
 |---|---|
-| `treaties_peoples` | three people blocks ascending; `They: friendly` / `They: wary` (amber) / no `They:` at all for the people nobody reported on; the treaty in words; `End treaty` only where a treaty stands; the hospitality toggle in its three sources (treaty, override, default); every block two lines of copy |
+| `treaties_peoples` | three people blocks ascending; `They: friendly` / `They: wary` (amber) / no `They:` at all for the people nobody reported on; the treaty in words; `End treaty` only where a treaty stands; the hospitality toggle in its three sources (treaty, override, default); `Their word` / `Our word` between the two; every block three lines of copy |
 | `treaties_peoples_hover` | a **real engine tooltip** over a `They:` word, with the reasons in words, strongest first. The harness freezes `Engine.time_scale` at 0, and the tooltip delay is a scaled timer, so the chapter thaws the clock for the hover on a timer that ignores the scale (a plain timer would hang the run) and freezes it again |
-| `treaties_end_confirm` / `_hospitality_breach_confirm` | the two confirms, each saying it is a breach that costs their goodwill; confirming sends `end_treaty 0 1` / `set_hospitality 0 closed 1`; cancelling sends nothing; a plain flip asks nothing |
+| `treaties_end_confirm` / `_hospitality_breach_confirm` | the two confirms, each saying they will like you less and trust your word much less; confirming sends `end_treaty 0 1` / `set_hospitality 0 closed 1`; cancelling sends nothing; a plain flip asks nothing |
 | `treaties_sheet_road` / `_road_filled` | the treaty sheet over a published standing link: Propose greyed with no term (the reason in amber beside it), a bundle that carries nothing greys it too, then `propose_treaty 0 <band> <dest> road_rights bundle give … ask …` |
 | `treaties_sheet_envoy` / `_envoy_filled` | no road: the sheet names the band the envoy walks to, the party stepper, `send_envoy 0 <band> 2 <dest> road_rights hospitality` |
 | `treaties_sheet_no_target` | no band of theirs known (Moorfolk's tie is parked): the send is greyed with its reason in amber |
