@@ -215,9 +215,8 @@ const STRIP_WIDE_WIDTH := 660.0
 ## Content widths (inside the card chrome) the detail views are sized to, in the wide stage: the good view's one
 ## column, one column of the bench, one column of the benches list's cards. Two columns add `COLUMN_SEPARATION`.
 const GOOD_CONTENT_WIDTH := 560.0
-const PLACE_COLUMN_WIDTH := 450.0
-## The place view's right column, the kits' status: no wider than its rows need.
-const KITS_COLUMN_WIDTH := 300.0
+## The place view is ONE column of rows; this is the widest content it asks for.
+const PLACE_ROW_WIDTH := 780.0
 const LIST_CARD_WIDTH := 460.0
 ## Up to this many bands the benches list is one column of cards; beyond it, two when the room allows.
 const LIST_ONE_COLUMN_BANDS := 6
@@ -225,8 +224,6 @@ const LIST_ONE_COLUMN_BANDS := 6
 const MAX_ROW_VOID := 200.0
 ## The column an order's or kit's name takes, so what follows it lines up row to row.
 const NAME_COLUMN_WIDTH := 170.0
-## The words column of a kit row, a suggestion and a kit order: fixed, so the button after it lines up.
-const WORDS_COLUMN_WIDTH := 290.0
 ## A good-page bench row's fixed columns (name, what it is doing).
 const ROW_NAME_WIDTH := 120.0
 const ROW_DOING_WIDTH := 160.0
@@ -318,3 +315,69 @@ const RING_PICKED_INSET := 1.08
 const RING_OPEN_INSET := 1.2
 const RING_WIDTH := 3.0
 const RING_PICKED_ALPHA := 0.8
+
+
+# ---- the one order row (a band's bench: orders, kit orders and parts, Make next, kits in use) -------------
+## A closed row's height, the same for every kind of row.
+const ORDER_ROW_HEIGHT := 40.0
+## Gap between the rows of the list; the rows carry their own height.
+const ORDER_LIST_SEPARATION := 1
+## The fixed columns, left to right: caret | dot | icon | name | bar | count | status | up | remove.
+const ROW_CARET_WIDTH := 14.0
+const ROW_ICON_SIZE := 24.0
+const ROW_BAR_WIDTH := 80.0
+const ROW_COUNT_WIDTH := 56.0
+## The ↑ and ✕ slots, each wide enough that one Make button (Make next) fills the pair.
+const ROW_BUTTON_SLOT := 40.0
+## The name column at each width level, and the least the status text keeps at that level.
+const ROW_NAME_FULL := 170.0
+const ROW_NAME_NO_BAR := 150.0
+const ROW_NAME_COMPACT := 90.0
+const ROW_STATUS_FULL := 110.0
+const ROW_STATUS_NO_BAR := 100.0
+const ROW_STATUS_COMPACT := 60.0
+## A part of a kit indents its name by this much; every other column stays where it is.
+const ROW_PART_INDENT := 18.0
+## The width levels, widest first: all columns; no bar; no bar and no icon.
+const ROW_LEVEL_FULL := 0
+const ROW_LEVEL_NO_BAR := 1
+const ROW_LEVEL_COMPACT := 2
+## Cells of a row, for a harness to read each column's x by name.
+const ROW_CELL_META := "production_row_cell"
+const ROW_KEY_META := "production_row_key"
+const CELL_CARET := "caret"
+const CELL_ICON := "icon"
+const CELL_STATUS := "status"
+const CELL_UP := "up"
+const CELL_REMOVE := "remove"
+const CELL_COUNT := "count"
+## The status when an order has nothing to say: unblocked, no rate yet.
+const ROW_STATUS_QUEUED := "Queued"
+## A time left, in the status column ("done in ≈3 turns" rides the hover).
+const ROW_TURNS_FORMAT := "≈%d turns"
+const ROW_TURNS_ONE := "≈1 turn"
+## `made of total`, on every row.
+const ROW_COUNT_FORMAT := "%d of %d"
+## A kit's blocked part: `Spears: Short 1.2 bone`.
+const ROW_PART_REASON_FORMAT := "%s: %s"
+const ROW_CARET_OPEN := "▾"
+const ROW_CARET_CLOSED := "▸"
+const ROW_CARET_TOOLTIP := "Show or hide the details."
+## An open order's labelled lines.
+const DETAIL_HOW_MANY := "How many"
+const DETAIL_PRIORITY := "Priority"
+const DETAIL_CRAFTERS := "Crafters"
+const DETAIL_GRADE := "Grade"
+const DETAIL_RECIPE := "Recipe"
+const DETAIL_LABEL_WIDTH := 80.0
+const DETAIL_CREW_AT_TOOL_FORMAT := "%d at the %s"
+const DETAIL_CREW_BY_HAND_FORMAT := "%d by hand"
+const DETAIL_CREW_NONE := "None yet"
+const DETAIL_CREW_SEPARATOR := " · "
+## Kit parts' rows: what a part offers when opened.
+const DETAIL_INDENT_COLUMNS := 2
+## The bench heading, one line: `The bench · 16 crafters · 72 spare`; the compact form drops the caption.
+const BENCH_LINE_FORMAT := "%s · %d %s · %d spare"
+const BENCH_LINE_COMPACT_FORMAT := "%d %s · %d spare"
+const BENCH_RUNNING_FORMAT := "%d of %d %s running"
+const PLACE_HEAD_META := "production_place_head"

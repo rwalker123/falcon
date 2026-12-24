@@ -216,6 +216,7 @@ func request_close() -> void:
 ## World reset: nothing about the old world's scope survives.
 func reset() -> void:
 	_close_make()
+	_place_view.reset_state()
 	_return = {}
 	_scope = ProductionScope.whole()
 	_picked = ""
@@ -498,11 +499,6 @@ func refit() -> void:
 static func _chrome_width() -> float:
 	return HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
 
-## The panel width of a bench with its kits beside it: the bench column and the narrower status column.
-static func _place_split_width() -> float:
-	return _chrome_width() + HudProductionVocab.PLACE_COLUMN_WIDTH + HudProductionVocab.KITS_COLUMN_WIDTH \
-		+ HudProductionVocab.COLUMN_SEPARATION
-
 ## The panel width for `columns` columns of `column_width` content.
 static func _panel_width_for(columns: int, column_width: float) -> float:
 	return _chrome_width() + column_width * columns + HudProductionVocab.COLUMN_SEPARATION * (columns - 1)
@@ -516,13 +512,14 @@ func _sync_widths(members: Array) -> bool:
 	var rail_w: float = (_last_rects[ProductionLayout.KEY_RAIL] as Rect2).size.x
 	var room_w: float = (_last_rects[ProductionLayout.KEY_DETAIL_ROOM] as Rect2).size.x
 	var grouped: bool = bool(_last_rects[ProductionLayout.KEY_GROUP])
-	var place_two: bool = grouped and room_w >= _place_split_width()
+	var detail_w: float = (_last_rects[ProductionLayout.KEY_DETAIL] as Rect2).size.x
+	var place_level := ProductionOrderRow.level_for(detail_w - _chrome_width())
 	var list_two: bool = grouped and members.size() > HudProductionVocab.LIST_ONE_COLUMN_BANDS \
 		and room_w >= _panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
 	var changed := ProductionRail.columns_for(rail_w) != ProductionRail.columns_for(_rail.panel_width) \
-		or place_two != _place_view.two_columns or list_two != _bench_list.two_columns
+		or place_level != _place_view.level or list_two != _bench_list.two_columns
 	_rail.panel_width = rail_w
-	_place_view.two_columns = place_two
+	_place_view.level = place_level
 	_bench_list.two_columns = list_two
 	return changed
 
@@ -534,7 +531,7 @@ func _want_for_view() -> float:
 	if _make_view.visible:
 		return _panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
 	if _place_view.visible:
-		return _place_split_width() if _place_view.is_split() else _panel_width_for(1, HudProductionVocab.PLACE_COLUMN_WIDTH)
+		return _panel_width_for(1, HudProductionVocab.PLACE_ROW_WIDTH)
 	if _bench_list.visible:
 		return _panel_width_for(2 if _bench_list.two_columns else 1, HudProductionVocab.LIST_CARD_WIDTH)
 	return 0.0

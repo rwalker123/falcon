@@ -158,7 +158,7 @@ static func _kit_entry(need: Dictionary, band: Dictionary, book: ProductionBook)
 		"held": HudProductionVocab.KIT_TILE_HELD_FORMAT % [int(state["people_equipped"]), int(state["people_total"])] \
 			if used else HudProductionVocab.KIT_TILE_HELD_NONE,
 		"sub": "" if used else HudProductionVocab.KIT_TILE_NOT_USED,
-		"icon": _kit_icon(kit_id, need),
+		"icon": kit_icon(kit_id, need),
 		"can": bool(plan["startable"]),
 		"reason": reason,
 		"severity": severity,
@@ -166,7 +166,7 @@ static func _kit_entry(need: Dictionary, band: Dictionary, book: ProductionBook)
 	}
 
 ## The kit's own mark where it has one, else its job's, else the generic satchel (the outfitting card's order).
-static func _kit_icon(kit_id: String, need: Dictionary) -> Texture2D:
+static func kit_icon(kit_id: String, need: Dictionary) -> Texture2D:
 	var mark := HudSprites.for_mark_optional(String(HudLoadoutVocab.KIT_MARKS.get(kit_id, "")))
 	if mark != null:
 		return mark

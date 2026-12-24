@@ -90,7 +90,6 @@ const AUTO_SWITCH_BORDER := 1
 const AUTO_AMBER_DARKEN := 0.45
 ## Alpha of a skipped suggestion's name and consequence line.
 const AUTO_SKIPPED_DIM_ALPHA := 0.5
-const AUTO_SKIP_TOP_MARGIN := 4
 
 ## **THE QUEUE** (`BenchState.orders`, `docs/plan_crafting_and_materials.md` §7 → "The queue") — every
 ## order on the bench, HEAD FIRST, `[]` on an idle bench. An order's INDEX in this array is the `order`
@@ -342,11 +341,6 @@ const GROUP_HEADS := {
 	GROUP_STOCK: "Materials",
 }
 
-## **EVERY HEAD FOLDS**, and the caret is what says which way. A folded group keeps its head and
-## hides its rows, so the ledger can be narrowed to the one group being worked on without losing the
-## way back.
-const GROUP_HEAD_CARET_OPEN := "▾"
-const GROUP_HEAD_CARET_FOLDED := "▸"
 
 # ---- the words ----------------------------------------------------------------------------------
 const CLOSE_GLYPH := "✕"
@@ -386,16 +380,10 @@ const BENCH_SUB_SEPARATOR := " · "
 ## `Teaching Weaving — every one finished teaches it.` — crafting is the FOURTH TEACHER.
 const BENCH_TEACH_FORMAT := "Teaching %s — every one finished teaches it."
 ## **THE HEADER LINE** — `R of M orders running · C crafters · S spare`.
-const BENCH_HEADER_FORMAT := "%d of %d %s running · %d %s · %d spare"
 const BENCH_ORDER_NOUN_ONE := "order"
 const BENCH_ORDER_NOUN_MANY := "orders"
 const BENCH_CRAFTER_NOUN_ONE := "crafter"
 const BENCH_CRAFTER_NOUN_MANY := "crafters"
-## `Priority: Normal` — the order's own rank link, over the work inspector's three faces.
-const ORDER_PRIORITY_FORMAT := "Priority: %s"
-## What High does for a WORKABLE bench order: the sim gives it one crafter ahead of the food rows' hold crews.
-## Appended to the link's hover (after `HudWorkVocab.WORK_PRIORITY_HINT`) when the order is High.
-const ORDER_PRIORITY_HIGH_TIP := "High: takes a crafter ahead of the food rows' hold crews."
 ## `3.2 set aside` and `2 lent to the hunt`, the sub line's trailing clauses.
 const ORDER_SET_ASIDE_FORMAT := "%s set aside"
 const ORDER_LENT_FORMAT := "%d lent to the hunt"
@@ -411,7 +399,6 @@ const ORDER_NAME_META := "crafting_order_name"
 const ORDER_CREW_BAR_META := "crafting_order_crew_bar"
 const ORDER_PRIORITY_META := "crafting_order_priority"
 const ORDER_PRIORITY_LINK_META := "crafting_order_priority_link"
-const RAIL_SET_ASIDE_META := "crafting_rail_set_aside"
 
 ## **MAKE ADDS AN ORDER OF ONE** (`bench_enqueue … count 1`) to the back of the queue — onto an empty
 ## bench it is the job at once. It stays live on a row whose recipe is already queued or being worked:
@@ -453,9 +440,6 @@ const LEDGER_STOCK_ROW_KEY_FORMAT := "recipe:%s"
 ## How a row's Make button is found by IDENTITY, valued the row key — a face search finds every Make
 ## on the ledger, and the picker's claims are about ONE row's button.
 
-const ORDER_STATUS_QUEUED := "Queued"
-## An order the bench is SKIPPING because it cannot draw — its reason sits under its name.
-const ORDER_STATUS_WAITING := "Waiting"
 ## A queued order's name. The worked order's is the sim's `BenchState.displayName` verbatim; any other
 ## publishes no name, so it is the recipe book's `display_name` with the recipe's `label` — the sim's
 ## own `RecipeDef::full_name` shape (`Spears (Flint)`), so the two cannot read differently.
@@ -718,7 +702,6 @@ const TITLE_FONT_SIZE := 15
 const ZONE_HEAD_FONT_SIZE := 13
 const CRAFT_TRACK_FONT_SIZE := 13
 const CHIP_FONT_SIZE := 13
-const ORDER_STATUS_FONT_SIZE := 13
 const ORDER_COUNT_WIDTH := 52.0
 const QUEUE_BUTTON_SIZE := 30.0
 const CREW_COUNT_FONT_SIZE := 22
@@ -902,9 +885,6 @@ const KIT_MULTI_JOB_WORDS := {"noun": "workers", "one": "worker"}
 const KIT_JOB_NOUN_KEY := "noun"
 const KIT_JOB_ONE_KEY := "one"
 
-const KIT_OWNED_FORMAT := "%d of %d"
-const KIT_OWNED_CHIP := "equipped"
-const KIT_NONE_EQUIPPED := "None equipped"
 ## `<g> <noun|one> without <item>`, the first item with a gap nobody has queued.
 ## The item's OWN name is a label (`Sled 5 short`), never a noun to be counted: display names are
 ## mixed singular and plural (Sled, Crook, Baskets, Hoes) and no pluraliser is built.
@@ -934,19 +914,10 @@ const KIT_COUNT_MIN := 1
 
 # -- the grouped queue box
 const KIT_ORDER_TITLE_FORMAT := "%s ×%d"
-const KIT_ORDER_PROGRESS_FORMAT := "%d of %d made"
-const KIT_ORDER_PART_FORMAT := "%s %d/%d"
-const KIT_ORDER_PART_SEPARATOR := " · "
-const ORDER_STATUS_WORKING := "Working"
 const KIT_ORDER_RAISE_TOOLTIP := "Move the whole kit up one place."
 const KIT_ORDER_REMOVE_TOOLTIP := "Take the whole kit off the bench — items already made stay in the store"
-const KIT_ORDER_FOLD_TOOLTIP := "Show or hide the kit's parts."
 
 # -- how a harness reaches them
-const KIT_ROW_META := "crafting_kit_row"
-const KIT_MAKE_BUTTON_META := "crafting_kit_make"
-const KIT_OWNED_META := "crafting_kit_owned"
-const KIT_REASON_META := "crafting_kit_reason"
 const KIT_PICKER_META := "crafting_kit_picker"
 const KIT_PICKER_FACE_META := "crafting_kit_picker_people"
 const KIT_PICKER_MINUS_META := "crafting_kit_picker_minus"
@@ -962,28 +933,13 @@ const KIT_PICKER_START_META := "crafting_kit_picker_start"
 const KIT_PICKER_CANCEL_META := "crafting_kit_picker_cancel"
 ## Valued the kit order id.
 const KIT_ORDER_BOX_META := "crafting_kit_order_box"
-const KIT_ORDER_STATUS_META := "crafting_kit_order_status"
-const KIT_ORDER_TITLE_META := "crafting_kit_order_title"
-const KIT_ORDER_PROGRESS_META := "crafting_kit_order_progress"
-const KIT_ORDER_SUMMARY_META := "crafting_kit_order_summary"
-const KIT_ORDER_FOLD_META := "crafting_kit_order_fold"
 const KIT_ORDER_RAISE_META := "crafting_kit_order_raise"
 const KIT_ORDER_REMOVE_META := "crafting_kit_order_remove"
 ## Valued the part's ORDER index.
 const KIT_ORDER_PART_META := "crafting_kit_order_part"
-const KIT_ORDER_PART_STATUS_META := "crafting_kit_order_part_status"
 
 const KIT_PICKER_CELL_FONT_SIZE := 15
 const KIT_PICKER_COST_FONT_SIZE := 14
 const KIT_PICKER_RADIO_SEPARATION := 12
-const KIT_ORDER_BOX_BORDER_WIDTH := 1
-const KIT_ORDER_BOX_CORNER_RADIUS := 6
-const KIT_ORDER_BOX_PADDING_H := 4
-const KIT_ORDER_BOX_PADDING_V := 3
-const KIT_ORDER_BAR_HEIGHT := 3.0
-const KIT_ORDER_PART_INDENT := 30.0
-const KIT_ORDER_FOLD_FONT_SIZE := 20
-const KIT_ORDER_FOLD_WIDTH := 28.0
-const KIT_ORDER_PART_STATUS_MARGIN := 6
 ## An `output_per_pass` of nothing is read as one unit a pass, so the passes arithmetic divides by something.
 const KIT_DEFAULT_OUTPUT_PER_PASS := 1.0

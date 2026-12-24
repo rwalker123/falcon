@@ -1,0 +1,245 @@
+class_name ProductionOrderRow
+extends RefCounted
+
+## **THE ONE ROW of a band's bench** — an order, a kit order, a part of a kit, a Make-next suggestion and a kit in
+## use are all drawn by `line`, one closed line in fixed columns that align down the whole list:
+##
+##   caret | state dot | icon | name (+ chips) | bar | `made of total` | status | up | remove
+##
+## A column a row has nothing for keeps its slot, so no column ever shifts. All-`static`; the callers hand in a
+## `spec` Dictionary and the width `level` (`level_for`): narrow panels drop the bar first, then the icon, never the
+## name, the count, the status or the buttons.
+##
+## `spec` keys (all optional): `key` (the row's identity, for a harness), `caret` (`CARET_*`), `dot` (a
+## `ProductionStates` state), `icon` (Texture2D), `name`, `name_ink`, `indent`, `chips` (Array of Control),
+## `name_tip`, `bar` (0..1, absent = no bar), `bar_ink`, `bar_tip`, `count`, `status`, `status_ink`, `status_tip`,
+## `up` / `remove` (a ready Button, absent = an empty slot), `action` (one Control standing in for both button
+## slots), `dim` (alpha).
+
+const CARET_NONE := 0
+const CARET_CLOSED := 1
+const CARET_OPEN := 2
+
+## The widest set of columns whose fixed parts and least status fit `width`; the narrowest when none does.
+static func level_for(width: float) -> int:
+	for level in [HudProductionVocab.ROW_LEVEL_FULL, HudProductionVocab.ROW_LEVEL_NO_BAR]:
+		if width >= min_width(level):
+			return level
+	return HudProductionVocab.ROW_LEVEL_COMPACT
+
+static func name_width(level: int) -> float:
+	match level:
+		HudProductionVocab.ROW_LEVEL_FULL:
+			return HudProductionVocab.ROW_NAME_FULL
+		HudProductionVocab.ROW_LEVEL_NO_BAR:
+			return HudProductionVocab.ROW_NAME_NO_BAR
+	return HudProductionVocab.ROW_NAME_COMPACT
+
+static func status_min(level: int) -> float:
+	match level:
+		HudProductionVocab.ROW_LEVEL_FULL:
+			return HudProductionVocab.ROW_STATUS_FULL
+		HudProductionVocab.ROW_LEVEL_NO_BAR:
+			return HudProductionVocab.ROW_STATUS_NO_BAR
+	return HudProductionVocab.ROW_STATUS_COMPACT
+
+static func has_bar(level: int) -> bool:
+	return level == HudProductionVocab.ROW_LEVEL_FULL
+
+static func has_icon(level: int) -> bool:
+	return level != HudProductionVocab.ROW_LEVEL_COMPACT
+
+## The content width a level needs.
+static func min_width(level: int) -> float:
+	var widths: Array[float] = [HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_SIZE,
+		name_width(level), HudProductionVocab.ROW_COUNT_WIDTH, status_min(level),
+		HudProductionVocab.ROW_BUTTON_SLOT, HudProductionVocab.ROW_BUTTON_SLOT]
+	if has_icon(level):
+		widths.append(HudProductionVocab.ROW_ICON_SIZE)
+	if has_bar(level):
+		widths.append(HudProductionVocab.ROW_BAR_WIDTH)
+	var total := 0.0
+	for width in widths:
+		total += width
+	return total + float(widths.size() - 1) * float(HudProductionVocab.ROW_SEPARATION)
+
+## The width the buttons' two slots (and an `action`) take together.
+static func action_width() -> float:
+	return HudProductionVocab.ROW_BUTTON_SLOT * 2.0 + float(HudProductionVocab.ROW_SEPARATION)
+
+## The closed row. `on_press` (invalid = a row that does not open) is called when the row, not one of its buttons,
+## is pressed.
+static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	row.custom_minimum_size.y = HudProductionVocab.ORDER_ROW_HEIGHT
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(_caret(int(spec.get("caret", CARET_NONE))))
+	row.add_child(_dot(spec.get("dot", &"")))
+	if has_icon(level):
+		row.add_child(_icon(spec.get("icon", null)))
+	row.add_child(_name(spec, level))
+	if has_bar(level):
+		row.add_child(_bar(spec))
+	row.add_child(_count(String(spec.get("count", ""))))
+	row.add_child(_status(spec))
+	if spec.has("action"):
+		var slot := _slot(HudProductionVocab.CELL_UP, action_width(), spec["action"])
+		slot.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_UP)
+		row.add_child(slot)
+	else:
+		row.add_child(_slot(HudProductionVocab.CELL_UP, HudProductionVocab.ROW_BUTTON_SLOT, spec.get("up", null)))
+		row.add_child(_slot(HudProductionVocab.CELL_REMOVE, HudProductionVocab.ROW_BUTTON_SLOT, spec.get("remove", null)))
+	var dim := float(spec.get("dim", 1.0))
+	if dim < 1.0:
+		row.modulate.a = dim
+	var shown: Control = row
+	if on_press.is_valid():
+		shown = ProductionWidgets.hover_row(row, on_press)
+		shown.tooltip_text = String(spec.get("row_tip", ""))
+	shown.set_meta(HudProductionVocab.ROW_KEY_META, String(spec.get("key", "")))
+	return shown
+
+## A fixed-width cell. The content sits centred in it and never moves the columns after it.
+static func _slot(cell: String, width: float, content: Variant) -> Control:
+	var slot := CenterContainer.new()
+	slot.custom_minimum_size = Vector2(width, 0.0)
+	slot.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	slot.size_flags_vertical = Control.SIZE_FILL
+	slot.mouse_filter = Control.MOUSE_FILTER_PASS
+	slot.set_meta(HudProductionVocab.ROW_CELL_META, cell)
+	if content is Control:
+		slot.add_child(content)
+	return slot
+
+static func _caret(state: int) -> Control:
+	var mark: Control = null
+	if state != CARET_NONE:
+		mark = ProductionWidgets.label(
+			HudProductionVocab.ROW_CARET_OPEN if state == CARET_OPEN else HudProductionVocab.ROW_CARET_CLOSED,
+			HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK_DIM)
+		mark.mouse_filter = Control.MOUSE_FILTER_PASS
+		mark.tooltip_text = HudProductionVocab.ROW_CARET_TOOLTIP
+	return _slot(HudProductionVocab.CELL_CARET, HudProductionVocab.ROW_CARET_WIDTH, mark)
+
+static func _dot(state: Variant) -> Control:
+	var dot: Control = null
+	if state is StringName and state != &"":
+		dot = ProductionWidgets.state_dot(state)
+		dot.mouse_filter = Control.MOUSE_FILTER_PASS
+	return _slot(HudProductionVocab.CELL_DOT, HudProductionVocab.STATE_DOT_SIZE, dot)
+
+static func _icon(texture: Variant) -> Control:
+	var art: Control = null
+	if texture is Texture2D:
+		var rect := TextureRect.new()
+		rect.texture = texture
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.custom_minimum_size = Vector2.ONE * HudProductionVocab.ROW_ICON_SIZE
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art = rect
+	return _slot(HudProductionVocab.CELL_ICON, HudProductionVocab.ROW_ICON_SIZE, art)
+
+## The name and its chips, clipped to a fixed column.
+static func _name(spec: Dictionary, level: int) -> Control:
+	var cell := Control.new()
+	cell.custom_minimum_size = Vector2(name_width(level), 0.0)
+	cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cell.size_flags_vertical = Control.SIZE_FILL
+	cell.clip_contents = true
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.tooltip_text = String(spec.get("name_tip", ""))
+	cell.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_NAME)
+	var inner := HBoxContainer.new()
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inner.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	inner.mouse_filter = Control.MOUSE_FILTER_PASS
+	var indent := float(spec.get("indent", 0.0))
+	if indent > 0.0:
+		var pad := Control.new()
+		pad.custom_minimum_size = Vector2(indent, 0.0)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(pad)
+	var words := ProductionWidgets.label(String(spec.get("name", "")), HudProductionVocab.BODY_FONT_SIZE,
+		spec.get("name_ink", HudStyle.INK))
+	words.clip_text = true
+	words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.custom_minimum_size = Vector2.ZERO
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_PASS
+	words.tooltip_text = String(spec.get("name_tip", ""))
+	inner.add_child(words)
+	for chip in spec.get("chips", []):
+		(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		inner.add_child(chip)
+	cell.add_child(inner)
+	return cell
+
+static func _bar(spec: Dictionary) -> Control:
+	var content: Control = null
+	if spec.has("bar"):
+		var bar := ProductionWidgets.bar(float(spec["bar"]), spec.get("bar_ink", HudStyle.SIGNAL), HudProductionVocab.BAR_HEIGHT)
+		bar.custom_minimum_size.x = HudProductionVocab.ROW_BAR_WIDTH
+		bar.mouse_filter = Control.MOUSE_FILTER_PASS
+		bar.tooltip_text = String(spec.get("bar_tip", ""))
+		content = bar
+	return _slot(HudProductionVocab.CELL_BAR, HudProductionVocab.ROW_BAR_WIDTH, content)
+
+static func _count(text: String) -> Control:
+	var label: Control = null
+	if text != "":
+		var words := ProductionWidgets.label(text, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK)
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label = words
+	return _slot(HudProductionVocab.CELL_COUNT, HudProductionVocab.ROW_COUNT_WIDTH, label)
+
+## The status text: takes what the fixed columns leave, trimmed with an ellipsis, in full on the hover.
+static func _status(spec: Dictionary) -> Control:
+	var words := ProductionWidgets.label(String(spec.get("status", "")), HudProductionVocab.SMALL_FONT_SIZE,
+		spec.get("status_ink", HudStyle.INK_DIM))
+	words.clip_text = true
+	words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.custom_minimum_size = Vector2.ZERO
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_FILL
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_PASS
+	words.tooltip_text = String(spec.get("status_tip", spec.get("status", "")))
+	words.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_STATUS)
+	return words
+
+# ---- the words an order's status column carries ----------------------------------------------------------------
+
+## `{text, ink, tip}` — the sim's refusal verbatim in its severity's ink when blocked, else the time left (quiet),
+## else `Queued`. The hover is the full sentence.
+static func order_status(order: Dictionary) -> Dictionary:
+	var blocked := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
+	if blocked != "":
+		var ink: Color = HudCraftingVocab.REASON_COLORS.get(
+			String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")), HudCraftingVocab.REASON_COLOR_QUIET)
+		return {"text": blocked, "ink": ink, "tip": _with_forecast(blocked, order)}
+	var turns := turns_left(order)
+	if turns > 0:
+		var full := HudCraftingVocab.ORDER_ESTIMATE_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
+			else HudCraftingVocab.ORDER_ESTIMATE_FORMAT % turns
+		return {"text": turns_text(turns), "ink": HudStyle.INK_DIM, "tip": _with_forecast(full, order)}
+	return {"text": HudProductionVocab.ROW_STATUS_QUEUED, "ink": HudStyle.INK_DIM,
+		"tip": _with_forecast(HudProductionVocab.ROW_STATUS_QUEUED, order)}
+
+## Turns left at the published rate; 0 when the order has no rate.
+static func turns_left(order: Dictionary) -> int:
+	var rate := float(order.get(HudCraftingVocab.ORDER_RATE_PER_TURN_KEY, 0.0))
+	if rate <= 0.0:
+		return 0
+	var remaining := ProductionBenchRows.work_total(order) - float(order.get(HudCraftingVocab.ORDER_PROGRESS_KEY, 0.0))
+	return maxi(int(ceilf(remaining / rate)), HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS)
+
+static func turns_text(turns: int) -> String:
+	return HudProductionVocab.ROW_TURNS_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
+		else HudProductionVocab.ROW_TURNS_FORMAT % turns
+
+static func _with_forecast(text: String, order: Dictionary) -> String:
+	var forecast := ProductionSuggestionText.shortfall_text(order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []))
+	return text if forecast == "" else HudCraftingVocab.ORDER_TOOLTIP_LINE_JOIN.join(PackedStringArray([text, forecast]))

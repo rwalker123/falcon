@@ -1,63 +1,12 @@
 class_name ProductionKitSection
 extends RefCounted
 
-## **THE KITS SECTION OF A PLACE, STATUS ONLY** — one row per kit this band USES (people assigned, or some
-## equipped): its name, how many of those people are equipped and the sim's reading of what it is short (or
-## `All N <noun> equipped`). No buttons: making a kit is the Make list's job (`ProductionMakeListView`), whose
-## kit step is `picker` below — `Make how many <Kit>s?` with a `− N +` stepper, then per item what the band
+## **THE KIT STEP OF THE MAKE LIST** (`ProductionMakeListView`) — `picker` below: `Make how many <Kit>s?` with a
+## `− N +` stepper, then per item what the band
 ## owns, how many this order makes and the recipe it would use, and a footer that states the exact arithmetic
 ## of Make. All-`static`; the Make list owns the VIEW state (`kits`, `picks`).
 ##
 ## `callbacks` for `picker`: `count(n)`, `pick(item_id, recipe_id)`, `start(kit_id, kits, recipe_ids)`, `cancel()`.
-
-## The kits whose row shows: those with people on them or some equipped.
-static func used_needs(band: Dictionary, book: ProductionBook) -> Array:
-	var used: Array = []
-	for need_variant in ProductionKits.needs_of(band):
-		var state := ProductionKits.state_of(need_variant, band, book)
-		if int(state["people_total"]) > 0 or int(state["people_equipped"]) > 0:
-			used.append(need_variant)
-	return used
-
-static func build(band: Dictionary, book: ProductionBook) -> Control:
-	var needs := used_needs(band, book)
-	if needs.is_empty():
-		return null
-	var section := VBoxContainer.new()
-	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	section.add_child(ProductionWidgets.cap(HudProductionVocab.SECTION_KITS))
-	for need_variant in needs:
-		section.add_child(_row(need_variant, band, book))
-	return section
-
-## **A STATUS ROW** — the kit's name, who is equipped and the sim's reading of what it is short.
-static func _row(need: Dictionary, band: Dictionary, book: ProductionBook) -> Control:
-	var kit_id := String(need.get(HudCraftingVocab.KIT_NEED_KIT_ID_KEY, ""))
-	var state := ProductionKits.state_of(need, band, book)
-	var words := VBoxContainer.new()
-	words.add_theme_constant_override("separation", 0)
-	words.set_meta(HudCraftingVocab.KIT_ROW_META, kit_id)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	head.add_child(ProductionWidgets.label(ProductionKits.kit_name(need), HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK))
-	var people_total := int(state["people_total"])
-	var people_equipped := int(state["people_equipped"])
-	var owned := HBoxContainer.new()
-	owned.set_meta(HudCraftingVocab.KIT_OWNED_META, kit_id)
-	if people_equipped > 0:
-		owned.add_child(ProductionWidgets.label(HudCraftingVocab.KIT_OWNED_FORMAT % [people_equipped, people_total],
-			HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK))
-		owned.add_child(ProductionWidgets.chip(HudCraftingVocab.KIT_OWNED_CHIP, HudCraftingVocab.OWNED_GRADE_MID_COLOR))
-	elif bool(state["in_use"]) and people_total > 0:
-		owned.add_child(ProductionWidgets.chip(HudCraftingVocab.KIT_NONE_EQUIPPED, HudStyle.DANGER))
-	head.add_child(owned)
-	words.add_child(head)
-	var reason := String(state["reason"])
-	if reason != HudCraftingVocab.KIT_REASON_NOT_IN_USE and reason != "":
-		var why := ProductionWidgets.note(reason, state["reason_ink"])
-		why.set_meta(HudCraftingVocab.KIT_REASON_META, kit_id)
-		words.add_child(why)
-	return words
 
 static func picker(need: Dictionary, band: Dictionary, book: ProductionBook, kits: int, picks: Dictionary,
 		callbacks: Dictionary) -> Control:
