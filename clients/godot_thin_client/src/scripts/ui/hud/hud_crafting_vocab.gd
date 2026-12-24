@@ -452,7 +452,6 @@ const LEDGER_MATERIAL_ROW_KEY_FORMAT := "material:%s"
 const LEDGER_STOCK_ROW_KEY_FORMAT := "recipe:%s"
 ## How a row's Make button is found by IDENTITY, valued the row key — a face search finds every Make
 ## on the ledger, and the picker's claims are about ONE row's button.
-const MAKE_BUTTON_META := "crafting_make_button"
 
 const ORDER_STATUS_QUEUED := "Queued"
 ## An order the bench is SKIPPING because it cannot draw — its reason sits under its name.
@@ -526,7 +525,7 @@ const SUGGESTION_WORK_FORMAT := "+%s work a turn"
 ## one, else this word.
 const SUGGESTION_WITHOUT_FORMAT := "%s %s without"
 const SUGGESTION_WORKER_NOUN := "workers"
-const SUGGESTION_QUEUE_LABEL := "Queue"
+const SUGGESTION_QUEUE_LABEL := "Make"
 ## The subhead over the coming-up-only rows, drawn only when at least one exists.
 const SUGGESTIONS_COMING_UP_HEAD := "Coming up"
 ## A coming-up row's second line: `wear out in ~4 turns` (turns rounded up), singular at one.
@@ -926,7 +925,6 @@ const KIT_PICKER_SHORT_PART_FORMAT := "%s %s"
 const KIT_PICKER_SHORT_SEPARATOR := " · "
 const KIT_PICKER_QUEUES_FORMAT := "Queues %d items as one kit order"
 const KIT_PICKER_QUEUES_ONE_FORMAT := "Queues %d item as one kit order"
-const KIT_PICKER_OPEN_LABEL := "Close"
 ## A shortage under this reads as `0.0` at the display's one decimal, so it is not drawn as one.
 const KIT_SHORT_EPSILON := 0.05
 const KIT_PICKER_COUNT_DECREMENT := "−"

@@ -7,8 +7,9 @@ extends VBoxContainer
 ##
 ## Held is today's material-rail content (a material's lots with their trait chips and its craft track)
 ## or an item's count by grade, with the good's rate per turn beside it; made from is the suggested recipe's
-## inputs, each held against needed; "Who's making it" lists the places in scope, those making the good first,
-## then busy, then idle, each row about THIS good.
+## inputs, each held against needed; "Who's making it" lists only the places with an order for THIS good (absent
+## when none). Make: one band in scope shows the recipe picker under Held; several bands show one Make button
+## there, which opens the band picker (`ProductionBandPicker`) inline.
 
 signal good_picked(key: String)
 signal place_opened(entity: int)
@@ -18,28 +19,51 @@ signal make_requested(entity: int, recipe_id: String, count: int)
 signal view_changed
 ## The back link was pressed (the controller knows where it goes).
 signal back_requested
+## The picker's list was resized: the panel holding this view fits its height again.
+signal fit_requested
 
-## VIEW state carried across the per-snapshot rebuild: the good the picker was opened for, the bench whose
-## picker is open (several-band scope; one at a time), the recipe lit in it and the half-set count.
+## VIEW state carried across the per-snapshot rebuild: the good the picker was opened for, the recipe lit in the
+## one-band picker and its half-set count; for the band picker whether it is open, the ticked bands, its count
+## and its list's scroll position. The good or the scope changing resets all of it.
 var _make_good: String = ""
-var _make_entity: int = ProductionScope.NO_ENTITY
+var _scope_key: String = ""
 var _make_choice: String = ""
 var _make_count: int = HudCraftingVocab.MAKE_ORDER_COUNT
+var _bands_open: bool = false
+var _bands_ticks: Dictionary = {}
+var _bands_count: int = HudCraftingVocab.MAKE_ORDER_COUNT
+var _bands_scroll: int = 0
+## How many rows the picker's list shows, fitted to the room after layout; and whether the picker was just
+## opened, so the panel scrolls to its footer once (never again: the player's own scroll is not fought).
+var _bands_rows: int = HudProductionVocab.BAND_VISIBLE_ROWS
+var _reveal_footer: bool = false
+## What the panel's content may use of height, asked after layout (set by the controller).
+var room_height: Callable = Callable()
+## What the last render held, so a press evaluates against the newest snapshot.
+var _members: Array = []
+var _book: ProductionBook = null
+var _good_id: String = ""
+var _good_key: String = ""
 
 func _init() -> void:
 	name = "ProductionGoodView"
 	add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-func render(good: Dictionary, members: Array, book: ProductionBook, back_label: String = "") -> void:
+func render(good: Dictionary, members: Array, book: ProductionBook, back_label: String = "", scope_key: String = "") -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	if String(good[HudProductionVocab.GOOD_KEY]) != _make_good:
+	if String(good[HudProductionVocab.GOOD_KEY]) != _make_good or scope_key != _scope_key:
 		_make_good = String(good[HudProductionVocab.GOOD_KEY])
-		_make_entity = ProductionScope.NO_ENTITY
+		_scope_key = scope_key
 		_make_choice = ""
 		_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
+		_close_band_picker()
+	_members = members
+	_book = book
+	_good_id = String(good[HudProductionVocab.GOOD_ID])
+	_good_key = String(good[HudProductionVocab.GOOD_KEY])
 	if back_label != "":
 		add_child(ProductionWidgets.back_button(back_label,
 			func() -> void: back_requested.emit()))
@@ -48,11 +72,15 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 	var make: Control = null
 	if members.size() == 1:
 		make = _make_single(good, members[0], book)
+	else:
+		make = _make_several(good, members, book)
 	var from := _from_section(good, members, book)
 	var benches := _benches_section(good, members, book)
 	# ONE column, in the order the sections read down the panel.
 	for section in _present([held, make, from, benches]):
 		add_child(section)
+	if _bands_open:
+		_fit_picker.call_deferred()
 
 static func _present(sections: Array) -> Array:
 	var out: Array = []
@@ -237,65 +265,25 @@ func _output_amount(good: Dictionary, book: ProductionBook) -> float:
 
 func _benches_section(good: Dictionary, members: Array, book: ProductionBook) -> Control:
 	var rows := ProductionModel.benches_for(String(good[HudProductionVocab.GOOD_KEY]), members, book)
-	if rows.is_empty():
-		return null
 	var by_entity := {}
 	for band in members:
 		by_entity[int((band as Dictionary).get("entity", ProductionScope.NO_ENTITY))] = band
-	# Making this good first, then busy with something else, then idle.
-	var making: Array = []
-	var busy: Array = []
-	var idle: Array = []
 	var good_key := String(good[HudProductionVocab.GOOD_KEY])
+	var section: VBoxContainer = null
 	for row_variant in rows:
 		var row: Dictionary = row_variant
-		var band: Dictionary = by_entity[int(row[HudProductionVocab.ENTITY])]
-		var here: Array = []
-		var other: Array = []
-		for order in ProductionStates.orders_of(band):
-			if order is Dictionary:
-				(here if ProductionModel.order_makes(order, good_key, book) else other).append(order)
-		var entry := {"row": row, "band": band, "here": here, "other": other}
-		(making if not here.is_empty() else (busy if not other.is_empty() else idle)).append(entry)
-	# One band: Held and Make already say what it holds and can make, so the section stays only to show its
-	# orders for the good (their count and progress), and goes when it has none.
-	if members.size() == 1 and making.is_empty():
-		return null
-	var section := _section(HudProductionVocab.SECTION_BENCHES)
-	for entry_variant in making + busy + idle:
-		var entry: Dictionary = entry_variant
-		var row: Dictionary = entry["row"]
 		var entity := int(row[HudProductionVocab.ENTITY])
-		var band: Dictionary = entry["band"]
-		var bench_row := ProductionBenchRows.good_row(band, entry["here"], entry["other"],
-			float(row[HudProductionVocab.AMOUNT]), book, func() -> void: place_opened.emit(entity))
-		if members.size() == 1:
-			section.add_child(bench_row)
+		var band: Dictionary = by_entity[entity]
+		var here: Array = []
+		for order in ProductionStates.orders_of(band):
+			if order is Dictionary and ProductionModel.order_makes(order, good_key, book):
+				here.append(order)
+		if here.is_empty():
 			continue
-		# Several bands: each bench carries Make, which opens the one picker inline for THAT band. The Make
-		# column is a fixed slot, so the rows without one line up with the rows that have one.
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-		bench_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		line.add_child(bench_row)
-		var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
-		var makeable := ProductionMakePicker.any_queueable(offers)
-		var slot := Control.new()
-		slot.custom_minimum_size = Vector2(HudProductionVocab.MAKE_SLOT_WIDTH, 0.0)
-		slot.size_flags_horizontal = Control.SIZE_SHRINK_END
-		line.add_child(slot)
-		if makeable:
-			var button := _make_button(offers, entity)
-			button.custom_minimum_size.x = HudProductionVocab.MAKE_SLOT_WIDTH
-			line.remove_child(slot)
-			slot.queue_free()
-			line.add_child(button)
-		section.add_child(line)
-		# The sim's reason takes the row's full width under it.
-		if not makeable and not offers.is_empty():
-			section.add_child(_refusal_label(offers))
-		if _make_entity == entity:
-			section.add_child(_picker(good, band, entity, book, true))
+		if section == null:
+			section = _section(HudProductionVocab.SECTION_BENCHES)
+		section.add_child(ProductionBenchRows.good_row(band, here, float(row[HudProductionVocab.AMOUNT]), book,
+			func() -> void: place_opened.emit(entity)))
 	return section
 
 # ---- making ------------------------------------------------------------------------------------------
@@ -309,26 +297,132 @@ func _make_single(good: Dictionary, band: Dictionary, book: ProductionBook) -> C
 	var section := _section(HudProductionVocab.SECTION_MAKE)
 	var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
 	if ProductionMakePicker.any_queueable(offers):
-		section.add_child(_picker(good, band, entity, book, false))
+		section.add_child(_picker(good, band, entity, book))
 	else:
 		section.add_child(_refusal_label(offers))
 	return section
 
-## Make on a bench row, opening the one picker inline for that band.
-func _make_button(offers: Array, entity: int) -> Button:
+## Several bands: ONE Make under Held for the whole scope. Absent when no band has an offer for the good; the
+## sim's reason in its place when none can queue it; else a button that opens the band picker inline.
+func _make_several(good: Dictionary, members: Array, book: ProductionBook) -> Control:
+	var entries := ProductionBandPicker.entries(members, String(good[HudProductionVocab.GOOD_ID]),
+		String(good[HudProductionVocab.GOOD_KEY]), book)
+	if entries.is_empty():
+		return null
+	var section := VBoxContainer.new()
+	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	if not ProductionBandPicker.any_can(entries):
+		_close_band_picker()
+		section.add_child(_refusal_label((entries[0] as Dictionary)["offers"]))
+		return section
+	if not _bands_open:
+		section.add_child(_make_button())
+		return section
+	# A snapshot never re-ticks what the player unticked: only bands that left or can no longer queue are dropped.
+	_bands_ticks = ProductionBandPicker.pruned(entries, _bands_ticks)
+	section.add_child(ProductionBandPicker.build(String(good[HudProductionVocab.GOOD_NAME]), entries, _bands_ticks,
+		_bands_count, _bands_scroll, _bands_rows,
+		func(entity: int) -> void:
+			if _bands_ticks.has(entity):
+				_bands_ticks.erase(entity)
+			else:
+				_bands_ticks[entity] = true
+			view_changed.emit(),
+		func() -> void:
+			_bands_ticks = ProductionBandPicker.with_all_idle(entries, _bands_ticks)
+			view_changed.emit(),
+		func(count: int) -> void:
+			_bands_count = count
+			view_changed.emit(),
+		func(value: int) -> void: _bands_scroll = value,
+		_start_band_make,
+		func() -> void:
+			_close_band_picker()
+			view_changed.emit()))
+	return section
+
+func _make_button() -> Button:
 	var button := Button.new()
 	button.text = HudProductionVocab.MAKE_LABEL
 	button.focus_mode = Control.FOCUS_NONE
-	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	button.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
 	HudStyle.apply_button(button, "primary")
-	button.set_meta(HudCraftingVocab.MAKE_BUTTON_META, entity)
+	button.set_meta(HudProductionVocab.BAND_MAKE_META, true)
 	button.pressed.connect(func() -> void:
-		_make_entity = ProductionScope.NO_ENTITY if _make_entity == entity else entity
-		_make_choice = ProductionMakePicker.default_choice(offers)
-		_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
+		var entries := ProductionBandPicker.entries(_members, _good_id, _good_key, _book)
+		_bands_open = true
+		_bands_ticks = ProductionBandPicker.default_ticks(entries)
+		_bands_count = HudCraftingVocab.MAKE_ORDER_COUNT
+		_bands_scroll = 0
+		_bands_rows = HudProductionVocab.BAND_VISIBLE_ROWS
+		_reveal_footer = true
 		view_changed.emit())
 	return button
+
+## **FIT THE PICKER'S LIST TO THE ROOM** once layout has settled: as many rows as leave the whole footer inside
+## the panel, between `BAND_MIN_VISIBLE_ROWS` and `BAND_VISIBLE_ROWS`. When even the least does not fit, the
+## panel scrolls to the footer, once, as the picker opens.
+func _fit_picker() -> void:
+	if not _bands_open or not is_inside_tree() or not room_height.is_valid():
+		return
+	await get_tree().process_frame
+	if not _bands_open or not is_inside_tree():
+		return
+	var holder: ScrollContainer = null
+	var footer: Control = null
+	for node in find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.BAND_LIST_META):
+			holder = node as ScrollContainer
+		elif node.has_meta(HudProductionVocab.BAND_FOOTER_META):
+			footer = node as Control
+	if footer == null:
+		return
+	if holder != null:
+		var picker_pad := float(HudCraftingVocab.PICKER_PADDING_V + HudCraftingVocab.PICKER_BORDER_WIDTH)
+		var footer_bottom := footer.global_position.y + footer.size.y - global_position.y + picker_pad
+		var fixed := footer_bottom - holder.size.y
+		var rows := clampi(int(floor((float(room_height.call()) - fixed) / HudProductionVocab.BAND_ROW_HEIGHT)),
+			HudProductionVocab.BAND_MIN_VISIBLE_ROWS, HudProductionVocab.BAND_VISIBLE_ROWS)
+		if rows != _bands_rows:
+			_bands_rows = rows
+			var list := holder.get_child(0) as Control
+			var entry_count := list.get_child_count()
+			holder.custom_minimum_size.y = ProductionBandPicker.rows_height(entry_count, rows, list.get_combined_minimum_size().y)
+			fit_requested.emit()
+			await get_tree().process_frame
+			await get_tree().process_frame
+	if _reveal_footer and is_inside_tree():
+		_reveal_footer = false
+		var scroller: Node = footer.get_parent()
+		while scroller != null and not (scroller is ScrollContainer):
+			scroller = scroller.get_parent()
+		if scroller != null:
+			(scroller as ScrollContainer).ensure_control_visible(footer)
+
+## Leaving the good view (another page, no good picked) forgets an open picker, its ticks and its count.
+func reset_make() -> void:
+	_close_band_picker()
+	_make_good = ""
+
+func _close_band_picker() -> void:
+	_bands_open = false
+	_bands_ticks = {}
+	_bands_count = HudCraftingVocab.MAKE_ORDER_COUNT
+	_bands_scroll = 0
+
+## Make on every ticked band, in scope order, each with ITS recipe choice as the offers stand now; a band that
+## can no longer queue it is skipped. `count` is items, as an order's count is.
+func _start_band_make() -> void:
+	var count := _bands_count
+	var ticked := _bands_ticks.duplicate()
+	var entries := ProductionBandPicker.entries(_members, _good_id, _good_key, _book)
+	_close_band_picker()
+	for entry in entries:
+		var entity := int((entry as Dictionary)["entity"])
+		if ticked.has(entity) and bool((entry as Dictionary)["can"]) and String((entry as Dictionary)["recipe"]) != "":
+			make_requested.emit(entity, String((entry as Dictionary)["recipe"]), count)
+	view_changed.emit()
 
 func _refusal_label(offers: Array) -> Label:
 	var offer := ProductionMakePicker.refusal_of(offers)
@@ -340,7 +434,7 @@ func _refusal_label(offers: Array) -> Label:
 	label.custom_minimum_size = Vector2.ZERO
 	return label
 
-func _picker(good: Dictionary, band: Dictionary, entity: int, book: ProductionBook, closable: bool) -> Control:
+func _picker(good: Dictionary, band: Dictionary, entity: int, book: ProductionBook) -> Control:
 	var offers := ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book)
 	if not ProductionMakePicker.choice_is_queueable(offers, _make_choice):
 		_make_choice = ProductionMakePicker.default_choice(offers)
@@ -353,15 +447,11 @@ func _picker(good: Dictionary, band: Dictionary, entity: int, book: ProductionBo
 		func() -> void:
 			var chosen := _make_choice
 			var count := _make_count
-			if closable:
-				_make_entity = ProductionScope.NO_ENTITY
 			_make_count = HudCraftingVocab.MAKE_ORDER_COUNT
 			if chosen != "":
 				make_requested.emit(entity, chosen, count)
 			view_changed.emit(),
-		(func() -> void:
-			_make_entity = ProductionScope.NO_ENTITY
-			view_changed.emit()) if closable else Callable(),
+		Callable(),
 		HudProductionVocab.MAKE_LABEL)
 
 func _section(title: String) -> VBoxContainer:

@@ -9,6 +9,8 @@ extends VBoxContainer
 
 
 signal place_opened(entity: int)
+## An idle card's "Make something": that band's "What to make" page.
+signal make_opened(entity: int)
 
 ## More bands than one column holds, and the room for two; the controller sets it before a render.
 var two_columns: bool = false
@@ -67,7 +69,8 @@ func _card(band: Dictionary, tribe_scope: bool, book: ProductionBook) -> Control
 		lines = _tribe_lines(band)
 		if for_tribe > 0 or not lines.is_empty():
 			tag = HudProductionVocab.FOR_TRIBE_TAG_CITY if TribeRoster.is_ward(band) else HudProductionVocab.FOR_TRIBE_TAG
-	return ProductionBenchCard.build(band, book, func() -> void: place_opened.emit(entity), tag, lines)
+	return ProductionBenchCard.build(band, book, func() -> void: place_opened.emit(entity), tag, lines,
+		func() -> void: make_opened.emit(entity))
 
 ## One line per (item, state): `making` from the queued orders, `needed` from the suggestions. Every figure is
 ## the sim's (`for_tribe` on an order, `for_tribe_count` on a suggestion).

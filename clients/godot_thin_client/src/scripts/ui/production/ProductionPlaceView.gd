@@ -19,7 +19,8 @@ signal auto_requested(on: bool)
 signal auto_skip_requested
 signal kit_remove_requested(kit_order: int)
 signal kit_raise_requested(kit_order: int)
-signal kit_enqueue_requested(kit_id: String, kits: int, recipe_ids: Array)
+## The bench's Make was pressed: the controller opens the band's "What to make" page.
+signal make_list_requested
 ## A picker opened or closed: the controller re-renders against the band it already holds.
 signal view_changed
 
@@ -34,11 +35,8 @@ var two_columns: bool = false
 var _split: bool = false
 ## The herd-id → species label seam, handed in by the controller (a pen build names its species).
 var herd_label_for_id: Callable = Callable()
-## The kit whose picker is open (`""` for none), how many kits it would make, the recipe the player lit per
-## item, and which kit orders have their parts unfolded.
-var _kit_open: String = ""
-var _kit_count: int = HudCraftingVocab.KIT_COUNT_MIN
-var _kit_picks: Dictionary = {}
+
+## Which kit orders have their parts unfolded.
 var _kit_unfolded: Dictionary = {}
 
 func _init() -> void:
@@ -65,7 +63,7 @@ func render(band: Dictionary, spare: int, back_label: String, book: ProductionBo
 	_split = two_columns and not right.is_empty()
 	if _split:
 		# The bench and what to make next on the left, the kits beside them.
-		ProductionColumns.add_two_up(self, left, right)
+		ProductionColumns.add_two_up(self, left, right, HudProductionVocab.KITS_COLUMN_WIDTH)
 	else:
 		for control in left + right:
 			add_child(control)
@@ -86,7 +84,7 @@ func _bench(band: Dictionary, spare: int, book: ProductionBook) -> Control:
 	var orders: Array = ProductionStates.orders_of(band)
 	var section := VBoxContainer.new()
 	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	section.add_child(ProductionWidgets.cap(HudCraftingVocab.BENCH_HEAD))
+	section.add_child(_bench_head(band))
 	var well := PanelContainer.new()
 	well.add_theme_stylebox_override("panel", HudStyle.readout_stylebox())
 	var top := HBoxContainer.new()
@@ -129,6 +127,25 @@ func _bench(band: Dictionary, spare: int, book: ProductionBook) -> Control:
 			boxed[kit_order] = true
 			section.add_child(_kit_order_box(kit_order, orders, bench, band, book))
 	return section
+
+## The bench's caption with its one Make button on the right, there whenever the band can make anything.
+func _bench_head(band: Dictionary) -> Control:
+	var cap := ProductionWidgets.cap(HudCraftingVocab.BENCH_HEAD)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if band.get(HudCraftingVocab.BAND_CRAFT_OFFERS_KEY, []).is_empty() and ProductionKits.needs_of(band).is_empty():
+		return cap
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	head.add_child(cap)
+	var button := Button.new()
+	button.text = HudProductionVocab.MAKE_LABEL
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
+	HudStyle.apply_button(button, "primary")
+	button.set_meta(HudProductionVocab.PLACE_MAKE_META, true)
+	button.pressed.connect(func() -> void: make_list_requested.emit())
+	head.add_child(button)
+	return head
 
 ## `2.2 set aside for the bench` (Σ amounts), its per-material split on the hover. Absent when nothing is.
 func _set_aside_line(bench: Dictionary) -> Control:
@@ -742,34 +759,6 @@ func _picker_still_valid(band: Dictionary, suggestions: Array, book: ProductionB
 
 # ---- kits ------------------------------------------------------------------------------------------
 
-## The band's kits, folded to one row each. Absent when the band has none to order.
+## The kits this band uses, status only. Absent when it uses none.
 func _kits(band: Dictionary, book: ProductionBook) -> Control:
-	var callbacks := {
-		"toggle": func(kit_id: String) -> void:
-			_kit_open = "" if _kit_open == kit_id else kit_id
-			_kit_count = HudCraftingVocab.KIT_COUNT_MIN
-			_kit_picks = {}
-			view_changed.emit(),
-		"count": func(count: int) -> void:
-			_kit_count = maxi(count, HudCraftingVocab.KIT_COUNT_MIN)
-			view_changed.emit(),
-		"pick": func(item_id: String, recipe_id: String) -> void:
-			_kit_picks[item_id] = recipe_id
-			view_changed.emit(),
-		"start": func(kit_id: String, kits: int, recipe_ids: Array) -> void:
-			_reset_kit_picker()
-			if not recipe_ids.is_empty():
-				kit_enqueue_requested.emit(kit_id, kits, recipe_ids)
-			view_changed.emit(),
-		"cancel": func() -> void:
-			_reset_kit_picker()
-			view_changed.emit(),
-	}
-	if _kit_open != "" and ProductionKits.need_in(band, _kit_open).is_empty():
-		_reset_kit_picker()
-	return ProductionKitSection.build(band, book, _kit_open, _kit_count, _kit_picks, callbacks)
-
-func _reset_kit_picker() -> void:
-	_kit_open = ""
-	_kit_count = HudCraftingVocab.KIT_COUNT_MIN
-	_kit_picks = {}
+	return ProductionKitSection.build(band, book)

@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 328
+const EXPECTED_CHECKPOINTS := 425
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -32,7 +32,10 @@ const RESERVER_BOTTOM := &"production_preview_bottom"
 const RESERVED_LEFT_WIDTH := 495.0
 const RESERVED_BOTTOM_HEIGHT := 260.0
 ## Rounding slack on the containment claims.
+const TextEntryFocus := preload("res://src/scripts/TextEntryFocus.gd")
 const EDGE_EPSILON := 0.5
+## How many extra goods the Make page's large-list frame stages (the page must hold 60+ tiles).
+const LARGE_ENTRY_COUNT := 64
 ## The window sizes the layout claims are made at: the small laptop, the common desktop and the
 ## ultrawide the player actually uses.
 const WINDOW_SIZES: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080), Vector2(3840, 1050)]
@@ -74,8 +77,10 @@ func run(harness) -> void:
 	await _wide_states()
 	await _navigation_states()
 	await _good_row_states()
+	await _band_picker_states()
 	await _chief_chip_states()
 	await _type_scale_states()
+	await _make_list_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -721,10 +726,11 @@ func _kit_and_make_states() -> void:
 	h._hud.update_band_alerts([band])
 	h._hud.production()._on_place_opened(entity)
 	await h._settle()
-	var view := _controller().place_view()
+	var view: Control = _controller().place_view()
 	var kit := CraftingFixtures.KIT_STALKING
-	h._assert_hud("kits — the kit's folded row and its Outfit are drawn",
-		_by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, kit) != null)
+	h._assert_hud("kits — the used kit shows as a status row, and the bench has ONE Make",
+		_by_meta(view, HudCraftingVocab.KIT_ROW_META, kit) != null
+			and _count_meta(view, HudProductionVocab.PLACE_MAKE_META) == 1 and not _find_text(view, "Outfit"))
 	h._assert_hud("kits — the kit order is ONE box, folded, with its status word and its parts summed",
 		_by_meta(view, HudCraftingVocab.KIT_ORDER_BOX_META, CraftingFixtures.KIT_ORDER_ID) != null
 			and _by_meta(view, HudCraftingVocab.KIT_ORDER_SUMMARY_META, CraftingFixtures.KIT_ORDER_ID) != null
@@ -746,8 +752,10 @@ func _kit_and_make_states() -> void:
 	h._assert_hud("kits — pressing the kit box's title (not its caret) folds it back to the summary",
 		_by_meta(view, HudCraftingVocab.KIT_ORDER_SUMMARY_META, CraftingFixtures.KIT_ORDER_ID) != null)
 
-	await _press(_by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, kit))
-	h._assert_hud("kits — Outfit opens the picker at one kit, its − dead (a dead button is not pressable by meta)",
+	await _open_make_list()
+	await _open_tile("kit:" + kit)
+	view = _controller().make_view()
+	h._assert_hud("kits — Make, then the kit's tile, opens the picker at one kit, its − dead (a dead button is not pressable by meta)",
 		_by_meta(view, HudCraftingVocab.KIT_PICKER_META, kit) != null
 			and _by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 1) != null
 			and _by_meta(view, HudCraftingVocab.KIT_PICKER_MINUS_META, kit) == null)
@@ -761,10 +769,14 @@ func _kit_and_make_states() -> void:
 		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
 	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_RADIO_META, CraftingFixtures.SLED_FRAMED_RECIPE))
 	await _save_at_sizes("production_kit_picker", view)
-	lines = await _lines_from(_by_meta(view, HudCraftingVocab.KIT_PICKER_START_META, kit))
-	h._assert_hud("kits — Start sends ONE kit order: 3 kits, one recipe per item (%s)" % [lines],
+	view = _controller().make_view()
+	var start_button := _by_meta(view, HudCraftingVocab.KIT_PICKER_START_META, kit) as Button
+	h._assert_hud("kits — the start button reads Make", start_button != null and start_button.text == HudProductionVocab.MAKE_LABEL)
+	lines = await _lines_from(start_button)
+	h._assert_hud("kits — Make sends ONE kit order: 3 kits, one recipe per item (%s)" % [lines],
 		lines == ["bench_enqueue_kit %d %d kit %s kits 3 recipe spears_flint recipe sled_framed" % [faction, band_id, kit]])
-	h._assert_hud("kits — …and closes the picker", _by_meta(view, HudCraftingVocab.KIT_PICKER_META, kit) == null)
+	h._assert_hud("kits — …and returns to the band's page", not _controller().make_view().visible and _controller().place_view().visible)
+	view = _controller().place_view()
 
 	# The good view: one band's Make sits under Held, with a recipe comparison.
 	var one := _fx._crafting_band()
@@ -785,7 +797,7 @@ func _kit_and_make_states() -> void:
 	h._assert_hud("make — Make queues the chosen recipe on that band (%s)" % [make_lines],
 		make_lines.size() == 1 and String(make_lines[0]).begins_with("bench_enqueue %d %d recipe " % [faction, int(one["band_id"])]))
 
-	# Several benches: each row carries Make; one picker open at a time; a refusal shows in place.
+	# Several benches: ONE Make under Held opens the band picker; a band that cannot shows the sim's reason in it.
 	var many := _bands(28)
 	var refused := many[8] as Dictionary
 	var refused_offers: Array = refused["craft_offers"]
@@ -798,17 +810,12 @@ func _kit_and_make_states() -> void:
 	h._hud.production()._picked = ""
 	h._hud.production()._on_good_picked(PICKED_GOOD)
 	await h._settle()
-	var first_entity := int((many[0] as Dictionary)["entity"])
-	var second_entity := int((many[4] as Dictionary)["entity"])
-	await _press(_by_meta(good_view, HudCraftingVocab.MAKE_BUTTON_META, first_entity))
-	await _press(_by_meta(good_view, HudCraftingVocab.MAKE_BUTTON_META, second_entity))
-	var open_pickers := 0
-	for node in good_view.find_children("*", "Button", true, false):
-		if (node as Button).has_meta(HudCraftingVocab.PICKER_START_META):
-			open_pickers += 1
-	h._assert_hud("make — several benches: opening a second Make closes the first (%d open)" % open_pickers,
-		open_pickers == 1)
-	h._assert_hud("make — a bench that cannot make it shows the sim's reason in place of Make",
+	await _press(_by_meta_any(good_view, HudProductionVocab.BAND_MAKE_META))
+	await h._settle()
+	var open_pickers := good_view.find_children("*", "PanelContainer", true, false).filter(
+		func(n: Node) -> bool: return n.has_meta(HudProductionVocab.BAND_PICKER_META)).size()
+	h._assert_hud("make — several benches: Make opens ONE band picker (%d open)" % open_pickers, open_pickers == 1)
+	h._assert_hud("make — a bench that cannot make it shows the sim's reason in its row",
 		_find_text(good_view, "Needs a loom"))
 	await _save_at_sizes("production_good_28_make")
 
@@ -990,7 +997,7 @@ func _wide_states() -> void:
 	h._canvas_size = Vector2i(3840, 1050)
 	var good_max := ProductionController._panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
 	var place_one := ProductionController._panel_width_for(1, HudProductionVocab.PLACE_COLUMN_WIDTH)
-	var place_two := ProductionController._panel_width_for(2, HudProductionVocab.PLACE_COLUMN_WIDTH)
+	var place_two := ProductionController._place_split_width()
 	var list_one := ProductionController._panel_width_for(1, HudProductionVocab.LIST_CARD_WIDTH)
 	var list_two := ProductionController._panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
 	var band := FixturesProduction.busy_band(_fx)
@@ -1011,13 +1018,16 @@ func _wide_states() -> void:
 		columns > HudProductionVocab.TILE_COLUMNS_MIN and columns == ProductionRail.columns_for(rail.size.x))
 	var view := _controller().place_view()
 	var box := _by_meta(view, HudCraftingVocab.KIT_ORDER_BOX_META, CraftingFixtures.KIT_ORDER_ID)
-	var outfit := _by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, CraftingFixtures.KIT_STALKING)
+	var kit_row := _by_meta(view, HudCraftingVocab.KIT_ROW_META, CraftingFixtures.KIT_STALKING)
 	h._assert_hud("wide window: the bench's orders and the kits sit side by side",
-		box != null and outfit != null and view.is_split() and outfit.get_global_rect().position.x >= box.get_global_rect().end.x - EDGE_EPSILON)
+		box != null and kit_row != null and view.is_split() and kit_row.get_global_rect().position.x >= box.get_global_rect().end.x - EDGE_EPSILON)
 	_wide_view_claims("wide place (bench and kits)", place_two)
 	await h._save("production_wide_place")
-	await _press(_by_meta(view, HudCraftingVocab.KIT_MAKE_BUTTON_META, CraftingFixtures.KIT_STALKING))
-	_wide_view_claims("wide place with the kit picker open", place_two)
+	await _open_make_list()
+	_wide_view_claims("wide make list", good_max)
+	await h._save("production_wide_make_list")
+	await _open_tile("kit:" + CraftingFixtures.KIT_STALKING)
+	_wide_view_claims("wide make list with the kit step open", good_max)
 	await h._save("production_wide_kit_picker")
 	controller._on_back_requested()
 
@@ -1055,7 +1065,7 @@ func _wide_states() -> void:
 	controller._on_good_picked(PICKED_GOOD)
 	await h._settle()
 	await h._settle()
-	var make_button := _by_meta(_controller().good_view(), HudCraftingVocab.MAKE_BUTTON_META, FIRST_ENTITY)
+	var make_button := _by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META)
 	if make_button != null:
 		await _press(make_button)
 	_wide_view_claims("wide good, several bands, Make picker open", good_max)
@@ -1219,8 +1229,22 @@ func _navigation_states() -> void:
 	var make := _by_meta(_controller().bench_list(), HudProductionVocab.CARD_MAKE_META, true)
 	h._assert_hud("an idle band's card carries a 'Make something' button", make != null and make.text == HudProductionVocab.CARD_MAKE_SOMETHING)
 	await _press(make)
-	h._assert_hud("…and it opens that band's place",
-		_controller().place_view().visible and ProductionScope.entity_of(_controller().scope()) == idle_entity)
+	var list_name := ProductionScope.name_of(ProductionScope.whole(), _controller()._bands())
+	h._assert_hud("…and it opens that band's What to make page",
+		_controller().make_view().visible and not _controller().place_view().visible
+			and ProductionScope.entity_of(_controller().scope()) == idle_entity)
+	h._assert_hud("…whose back button names the benches list (%s)" % _back_name(_back_link(_controller().make_view())),
+		_back_name(_back_link(_controller().make_view())) == list_name)
+	await _press(_back_link(_controller().make_view()))
+	h._assert_hud("…and Back returns to the benches list", _controller().bench_list().visible and not _controller().make_view().visible)
+	await _press(_by_meta(_controller().bench_list(), HudProductionVocab.CARD_MAKE_META, true))
+	await _open_tile("baskets")
+	var card_start := _by_meta(_controller().make_view(), HudCraftingVocab.PICKER_START_META, "Baskets") as Button
+	await _press(card_start)
+	await h._settle()
+	h._assert_hud("…and Make from there lands on the band's page",
+		_controller().place_view().visible and not _controller().make_view().visible
+			and ProductionScope.entity_of(_controller().scope()) == idle_entity)
 
 	# one band: no link anywhere.
 	_feed(_bands(1))
@@ -1260,6 +1284,28 @@ func _navigation_states() -> void:
 
 # ---- a good's benches rows, and the chief chip ------------------------------------------------------------
 
+func _count_meta(root: Node, key: String) -> int:
+	var count := 0
+	for node in root.find_children("*", "Control", true, false):
+		if (node as Control).has_meta(key) and (node as Control).is_visible_in_tree():
+			count += 1
+	return count
+
+## Press the bench's one Make and let the Make page render.
+func _open_make_list() -> void:
+	await _press(_by_meta_any(_controller().place_view(), HudProductionVocab.PLACE_MAKE_META))
+	await h._settle()
+
+func _tile_of(key: String) -> Control:
+	for node in _controller().make_view().find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.MAKE_TILE_META) and node.get_meta(HudProductionVocab.MAKE_TILE_META) == key:
+			return node as Control
+	return null
+
+func _open_tile(key: String) -> void:
+	await _press(_tile_of(key))
+	await h._settle()
+
 func _cell_of(row: Node, cell: String) -> Control:
 	for node in row.find_children("*", "Control", true, false):
 		if node.has_meta(HudProductionVocab.GOOD_CELL_META) and node.get_meta(HudProductionVocab.GOOD_CELL_META) == cell:
@@ -1270,8 +1316,8 @@ func _good_row_states() -> void:
 	var controller: ProductionController = h._hud.production()
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	h._canvas_size = Vector2i(3840, 1050)
-	# One band making the picked good, two busy with other things, one idle (`_band`'s four states).
-	var bands := _bands(4)
+	# `_band`'s four states: 0 and 4 make baskets, 1 and 2 are busy with other things, 3 is idle.
+	var bands := _bands(5)
 	_feed(bands)
 	controller._return = {}
 	controller._picked = ""
@@ -1285,25 +1331,18 @@ func _good_row_states() -> void:
 	for node in view.find_children("*", "Control", true, false):
 		if node.has_meta(HudProductionVocab.GOOD_ROW_META):
 			rows.append(node as Control)
-	h._assert_hud("a good's benches: one row per band (%d)" % rows.size(), rows.size() == 4)
-	var order_of_entities: Array = []
+	var entities: Array = []
 	for row in rows:
-		order_of_entities.append(int(row.get_meta(HudProductionVocab.GOOD_ROW_META)))
-	h._assert_hud("…making this good first, then busy with another, then idle (%s)" % [order_of_entities],
-		order_of_entities == [FIRST_ENTITY, FIRST_ENTITY + 1, FIRST_ENTITY + 2, FIRST_ENTITY + 3])
+		entities.append(int(row.get_meta(HudProductionVocab.GOOD_ROW_META)))
+	h._assert_hud("who's making it: only the bands with an order for the good (%s)" % [entities],
+		entities == [FIRST_ENTITY, FIRST_ENTITY + 4])
+	h._assert_hud("…no busy or idle band is named in the section",
+		not _find_text(view, "Busy with") and not _find_text(view, HudProductionVocab.STATE_IDLE))
+	h._assert_hud("…and no row carries a Make button", _find_button_with_text(rows[0], HudProductionVocab.MAKE_LABEL) == null)
 	var doing: Array[String] = []
 	for row in rows:
 		doing.append((_cell_of(row, HudProductionVocab.CELL_DOING) as Label).text)
-	h._assert_hud("…the words say Making N / Busy with <order> / Idle (%s)" % [doing],
-		doing[0].begins_with("Making ") and doing[1].begins_with("Busy with ")
-			and doing[2].begins_with("Busy with ") and doing[3] == HudProductionVocab.STATE_IDLE)
-	var bars: Array[bool] = []
-	var rates: Array[String] = []
-	for row in rows:
-		bars.append(_cell_of(row, HudProductionVocab.CELL_BAR).get_child_count() > 0)
-		rates.append((_cell_of(row, HudProductionVocab.CELL_RATE) as Label).text)
-	h._assert_hud("…only the band making it has a bar (%s) and a rate (%s)" % [bars, rates],
-		bars == [true, false, false, false] and rates[0].begins_with("+") and rates[1] == "" and rates[3] == "")
+	h._assert_hud("…the words say Making N (%s)" % [doing], doing[0].begins_with("Making ") and doing[1].begins_with("Making "))
 	var aligned := true
 	for cell in [HudProductionVocab.CELL_DOT, HudProductionVocab.CELL_NAME, HudProductionVocab.CELL_DOING,
 			HudProductionVocab.CELL_BAR, HudProductionVocab.CELL_RATE]:
@@ -1313,7 +1352,434 @@ func _good_row_states() -> void:
 	h._assert_hud("…every column starts at the same x in every row", aligned)
 	h._assert_hud("the good's total rate stands beside Held, and Made per turn is gone",
 		_by_meta_any(view, HudProductionVocab.HELD_RATE_META) != null and not _find_text(view, "Made per turn"))
+	h._assert_hud("one Make stands directly under the Held section",
+		_make_follows_held(view))
 	await h._save("production_good_rows")
+	# Nobody making it: the section is absent; the Make button stays.
+	_feed([_bands(4)[1], _bands(4)[2], _bands(4)[3]])
+	controller._set_scope(ProductionScope.whole())
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("nobody making it: no 'Who's making it' section",
+		not _find_text(view, HudProductionVocab.SECTION_BENCHES.to_upper()) and not _find_text(view, HudProductionVocab.SECTION_BENCHES))
+	h._assert_hud("…and Make is still there", _by_meta_any(view, HudProductionVocab.BAND_MAKE_META) != null)
+
+## The Make button's holder is the very next child of the view after the Held section.
+func _make_follows_held(view: Node) -> bool:
+	var kids := view.get_children()
+	for i in range(kids.size() - 1):
+		if _find_text(kids[i], HudProductionVocab.SECTION_HELD.to_upper()) \
+				and _by_meta_any(kids[i + 1], HudProductionVocab.BAND_MAKE_META) != null:
+			return true
+	return false
+
+# ---- the band picker: one Make for several bands --------------------------------------------------------
+
+func _picker_rows(view: Node) -> Array[Control]:
+	var rows: Array[Control] = []
+	for node in view.find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.BAND_ROW_META):
+			rows.append(node as Control)
+	return rows
+
+func _row_of(view: Node, entity: int) -> Control:
+	for row in _picker_rows(view):
+		if int(row.get_meta(HudProductionVocab.BAND_ROW_META)) == entity:
+			return row
+	return null
+
+func _ticked(view: Node) -> Array:
+	var out: Array = []
+	for row in _picker_rows(view):
+		var boxes := row.find_children("*", "CheckBox", true, false)
+		if not boxes.is_empty() and (boxes[0] as CheckBox).button_pressed:
+			out.append(int(row.get_meta(HudProductionVocab.BAND_ROW_META)))
+	return out
+
+func _button_text(root: Node, text: String) -> Button:
+	for node in root.find_children("*", "Button", true, false):
+		if (node as Button).text == text and (node as Button).is_visible_in_tree():
+			return node as Button
+	return null
+
+func _picker_total_text(view: Node) -> String:
+	for node in view.find_children("*", "Label", true, false):
+		var text := (node as Label).text
+		if text.ends_with("in all"):
+			return text
+	return ""
+
+func _band_picker_states() -> void:
+	var controller: ProductionController = h._hud.production()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	h._canvas_size = Vector2i(3840, 1050)
+	# Scope order: 0 and 4 make baskets, 1, 2, 5, 6 are busy with other things, 3 and 7 idle; 6 cannot make it.
+	var bands := _bands(8)
+	var loom := bands[6] as Dictionary
+	for offer in loom["craft_offers"]:
+		if String((offer as Dictionary).get("output_item_id", "")) == PICKED_GOOD:
+			(offer as Dictionary)["queueable"] = false
+			(offer as Dictionary)["reason"] = "Needs a loom to weave the reed"
+	_feed(bands)
+	controller._return = {}
+	controller._picked = ""
+	controller._open_entity = -1
+	controller._set_scope(ProductionScope.whole())
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	await h._settle()
+	var view := _controller().good_view()
+	var made: Array = []
+	view.make_requested.connect(func(entity: int, recipe: String, count: int) -> void: made.append([entity, recipe, count]))
+	h._assert_hud("band picker: closed, the view shows one Make button and no picker",
+		_by_meta_any(view, HudProductionVocab.BAND_MAKE_META) != null and _by_meta_any(view, HudProductionVocab.BAND_PICKER_META) == null)
+	await _press(_by_meta_any(view, HudProductionVocab.BAND_MAKE_META))
+	await h._settle()
+	view = _controller().good_view()
+	var order: Array = []
+	for row in _picker_rows(view):
+		order.append(int(row.get_meta(HudProductionVocab.BAND_ROW_META)) - FIRST_ENTITY)
+	h._assert_hud("band picker: idle, then making it, then busy, then cannot (%s)" % [order], order == [3, 7, 0, 4, 1, 2, 5, 6])
+	h._assert_hud("band picker: opens with the first idle band ticked (%s)" % [_ticked(view)], _ticked(view) == [FIRST_ENTITY + 3])
+	var states: Array = []
+	for row in _picker_rows(view):
+		states.append((row.find_children("*", "Label", true, false).back() as Label).text)
+	h._assert_hud("band picker: each row says Idle / Making N / Busy with X (%s)" % [states],
+		states[0] == "Idle" and String(states[2]).begins_with("Making ") and String(states[4]).begins_with("Busy with "))
+	var cannot := _row_of(view, FIRST_ENTITY + 6)
+	var box := cannot.find_children("*", "CheckBox", true, false)[0] as CheckBox
+	h._assert_hud("band picker: a band that cannot make it is disabled and shows the sim's reason",
+		box.disabled and _find_text(cannot, "Needs a loom to weave the reed") and cannot.tooltip_text == "Needs a loom to weave the reed")
+	var all_idle := _by_meta_any(view, HudProductionVocab.BAND_ALL_IDLE_META)
+	h._assert_hud("band picker: All idle is offered with two idle bands", all_idle != null)
+	await _press(_row_of(view, FIRST_ENTITY + 4))
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: pressing a row ticks it (%s)" % [_ticked(view)], _ticked(view) == [FIRST_ENTITY + 3, FIRST_ENTITY + 4])
+	await _press(_by_meta_any(view, HudProductionVocab.BAND_ALL_IDLE_META))
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: All idle ticks every idle band and leaves other ticks alone (%s)" % [_ticked(view)],
+		_ticked(view) == [FIRST_ENTITY + 3, FIRST_ENTITY + 7, FIRST_ENTITY + 4])
+	await _press(_row_of(view, FIRST_ENTITY + 7))
+	await h._settle()
+	# A snapshot arrives: the unticked band stays unticked, the ticks stay.
+	_feed(bands)
+	controller.render()
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: a snapshot keeps the ticks and does not re-tick an unticked band (%s)" % [_ticked(view)],
+		_ticked(view) == [FIRST_ENTITY + 3, FIRST_ENTITY + 4])
+	await _press(_button_text(view, HudCraftingVocab.ORDER_COUNT_INCREMENT))
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: the total reads 'N each · M in all' (%s)" % _picker_total_text(view),
+		_picker_total_text(view) == "2 each · 4 in all")
+	await h._save("production_band_picker")
+	var picker := _by_meta_any(view, HudProductionVocab.BAND_PICKER_META)
+	var inside := true
+	for row in _picker_rows(view):
+		inside = inside and picker.get_global_rect().grow(EDGE_EPSILON).encloses(row.get_global_rect())
+	h._assert_hud("band picker: no row spills out of the picker", inside)
+	var small := _small_text_in(view)
+	h._assert_hud("band picker: no text under the floor (%s)" % [small.slice(0, 3)], small.is_empty())
+	await _press(_by_meta_any(view, HudProductionVocab.BAND_START_META))
+	await h._settle()
+	var expected: Array = []
+	for entity in [FIRST_ENTITY + 3, FIRST_ENTITY + 4]:
+		expected.append([entity, ProductionMakePicker.default_choice(ProductionMakePicker.offers_for(
+			bands[entity - FIRST_ENTITY], PICKED_GOOD, _controller()._book)), 2])
+	h._assert_hud("band picker: Make sends one order per ticked band, with its own recipe and the count (%s)" % [made],
+		made == expected and not (made[0][1] as String).is_empty())
+	view = _controller().good_view()
+	h._assert_hud("band picker: after Make it closes and the count resets",
+		_by_meta_any(view, HudProductionVocab.BAND_PICKER_META) == null and _by_meta_any(view, HudProductionVocab.BAND_MAKE_META) != null)
+	await _press(_by_meta_any(view, HudProductionVocab.BAND_MAKE_META))
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: reopened, the count is back to 1 and one band is ticked (%s)" % _picker_total_text(view),
+		_picker_total_text(view) == "1 in all" and _ticked(view).size() == 1)
+	await _press(_row_of(view, FIRST_ENTITY + 3))
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: Make is disabled with nothing ticked",
+		_ticked(view).is_empty() and _by_meta_any(view, HudProductionVocab.BAND_START_META).disabled)
+	await _press(_button_text(view, HudCraftingVocab.PICKER_CANCEL))
+	await h._settle()
+	view = _controller().good_view()
+	h._assert_hud("band picker: Cancel closes it", _by_meta_any(view, HudProductionVocab.BAND_PICKER_META) == null)
+	# Changing the scope resets it.
+	await _press(_by_meta_any(view, HudProductionVocab.BAND_MAKE_META))
+	await h._settle()
+	controller._set_scope(ProductionScope.of_band(FIRST_ENTITY))
+	controller._set_scope(ProductionScope.whole())
+	await h._settle()
+	h._assert_hud("band picker: a scope change closes it",
+		_by_meta_any(_controller().good_view(), HudProductionVocab.BAND_PICKER_META) == null
+			and _by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META) != null)
+	# No band has an offer for a good nobody can make: no Make at all.
+	controller._on_good_picked("material:fibre")
+	await h._settle()
+	h._assert_hud("band picker: a good no band has an offer for shows no Make",
+		_by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META) == null)
+	# Every band refuses: the sim's reason stands in place of the button.
+	var refusing := _bands(3)
+	for band in refusing:
+		for offer in (band as Dictionary)["craft_offers"]:
+			if String((offer as Dictionary).get("output_item_id", "")) == PICKED_GOOD:
+				(offer as Dictionary)["queueable"] = false
+				(offer as Dictionary)["reason"] = "Needs a loom to weave the reed"
+	_feed(refusing)
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	h._assert_hud("band picker: when no band can queue it the sim's reason shows and there is no button",
+		_by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META) == null
+			and _find_text(_controller().good_view(), "Needs a loom to weave the reed"))
+	await _picker_at_70()
+	for size in WINDOW_SIZES:
+		h._canvas_size = Vector2i(int(size.x), int(size.y))
+		_feed(bands)
+		controller._set_scope(ProductionScope.whole())
+		controller._on_good_picked(PICKED_GOOD)
+		await h._settle()
+		await _press(_by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META))
+		for _i in range(3):
+			await h._settle()
+		var footer_rect: Rect2 = _by_meta_any(_controller().good_view(), HudProductionVocab.BAND_FOOTER_META).get_global_rect()
+		h._assert_hud("%dx%d, 8 bands: the whole Make footer is inside the visible panel (%s in %s)" % [int(size.x), int(size.y), footer_rect, _rects()["detail"]],
+			(_rects()["detail"] as Rect2).grow(EDGE_EPSILON).encloses(footer_rect))
+		await _sweep("%dx%d band picker" % [int(size.x), int(size.y)])
+		await h._save("production_band_picker_%dx%d" % [int(size.x), int(size.y)])
+		controller._on_good_picked(PICKED_GOOD)
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+## 70 bands: the rows scroll inside the picker, the footer stays in reach, and the scroll position survives a rebuild.
+func _picker_at_70() -> void:
+	var controller: ProductionController = h._hud.production()
+	for size in WINDOW_SIZES:
+		var tag := "%dx%d" % [int(size.x), int(size.y)]
+		h._canvas_size = Vector2i(int(size.x), int(size.y))
+		var many := _bands(70)
+		_feed(many)
+		controller._return = {}
+		controller._set_scope(ProductionScope.whole())
+		controller._picked = ""
+		controller._on_good_picked(PICKED_GOOD)
+		await h._settle()
+		await _press(_by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META))
+		for _i in range(4):
+			await h._settle()
+		var view := _controller().good_view()
+		var start := _by_meta_any(view, HudProductionVocab.BAND_START_META)
+		var detail: Rect2 = _rects()["detail"]
+		h._assert_hud("%s, 70 bands: the whole Make footer is inside the visible panel (%s in %s)" % [tag, start.get_global_rect(), detail],
+			start != null and detail.grow(EDGE_EPSILON).encloses(start.get_global_rect())
+				and detail.grow(EDGE_EPSILON).encloses(_by_meta_any(view, HudProductionVocab.BAND_FOOTER_META).get_global_rect()))
+		var scrolls := view.find_children("*", "ScrollContainer", true, false)
+		var holder: ScrollContainer = null
+		for node in scrolls:
+			if (node as ScrollContainer).custom_minimum_size.y > 0.0:
+				holder = node as ScrollContainer
+		var shown_rows := holder.custom_minimum_size.y / HudProductionVocab.BAND_ROW_HEIGHT if holder != null else 0.0
+		h._assert_hud("%s, 70 bands: the rows sit in an inner scroll of %.0f rows, between %d and %d" % [tag, shown_rows,
+			HudProductionVocab.BAND_MIN_VISIBLE_ROWS, HudProductionVocab.BAND_VISIBLE_ROWS],
+			holder != null and shown_rows >= HudProductionVocab.BAND_MIN_VISIBLE_ROWS
+				and shown_rows <= HudProductionVocab.BAND_VISIBLE_ROWS and is_equal_approx(shown_rows, roundf(shown_rows)))
+		if holder != null:
+			holder.scroll_vertical = int(HudProductionVocab.BAND_ROW_HEIGHT) * 5
+			await h._settle()
+			_feed(many)
+			controller.render()
+			await h._settle()
+			await h._settle()
+			for node in _controller().good_view().find_children("*", "ScrollContainer", true, false):
+				if (node as ScrollContainer).custom_minimum_size.y > 0.0:
+					holder = node as ScrollContainer
+			h._assert_hud("%s, 70 bands: the scroll position survives a rebuild (%d)" % [tag, holder.scroll_vertical],
+				holder.scroll_vertical == int(HudProductionVocab.BAND_ROW_HEIGHT) * 5)
+		await h._save("production_band_picker_70_%s" % tag)
+		controller._on_good_picked(PICKED_GOOD)
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
+
+# ---- the band's "What to make" page ----------------------------------------------------------------------
+
+func _group_heads() -> Array:
+	var heads: Array = []
+	for node in _controller().make_view().find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.MAKE_GROUP_META):
+			heads.append(String(node.get_meta(HudProductionVocab.MAKE_GROUP_META)))
+	return heads
+
+func _tile_keys_in(head: String) -> Array:
+	for node in _controller().make_view().find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.MAKE_GROUP_META) and node.get_meta(HudProductionVocab.MAKE_GROUP_META) == head:
+			var keys: Array = []
+			for tile in node.find_children("*", "Control", true, false):
+				if tile.has_meta(HudProductionVocab.MAKE_TILE_META):
+					keys.append(String(tile.get_meta(HudProductionVocab.MAKE_TILE_META)))
+			return keys
+	return []
+
+func _all_tile_keys() -> Array:
+	var keys: Array = []
+	for node in _controller().make_view().find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.MAKE_TILE_META):
+			keys.append(String(node.get_meta(HudProductionVocab.MAKE_TILE_META)))
+	return keys
+
+func _type_into_search(text: String) -> void:
+	var field := _controller().make_view().search_field()
+	field.grab_focus()
+	field.text = text
+	field.caret_column = text.length()
+	field.text_changed.emit(text)
+	await h._settle()
+
+func _make_list_states() -> void:
+	var controller: ProductionController = h._hud.production()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	h._canvas_size = Vector2i(1280, 720)
+	var band := FixturesProduction.busy_band(_fx)
+	var greyed := _fx._crafting_band()
+	for offer in band["craft_offers"]:
+		if String((offer as Dictionary).get("output_item_id", "")) == "sled":
+			(offer as Dictionary)["queueable"] = false
+			(offer as Dictionary)["reason"] = "Needs the tanning craft"
+	_feed([band], FixturesProduction.three_basket_book(_fx))
+	controller._return = {}
+	controller._picked = ""
+	controller._set_scope(ProductionScope.of_band(int(band["entity"])))
+	await h._settle()
+	var place := _controller().place_view()
+	h._assert_hud("make page: the band's page has ONE Make and no Outfit anywhere",
+		_count_meta(place, HudProductionVocab.PLACE_MAKE_META) == 1 and not _find_text(place, "Outfit"))
+	var kit_rows := 0
+	for node in place.find_children("*", "Control", true, false):
+		if node.has_meta(HudCraftingVocab.KIT_ROW_META):
+			kit_rows += 1
+	var used := ProductionKitSection.used_needs(band, controller._book).size()
+	h._assert_hud("make page: the Kits section shows only the kits in use (%d rows, %d used of %d)" % [kit_rows, used,
+		ProductionKits.needs_of(band).size()], kit_rows == used and used < ProductionKits.needs_of(band).size())
+	var queue_texts: Array[String] = []
+	for node in place.find_children("*", "Button", true, false):
+		if (node as Button).has_meta(HudCraftingVocab.SUGGESTION_QUEUE_META):
+			queue_texts.append((node as Button).text)
+	h._assert_hud("make page: Make next's button says Make (%s)" % [queue_texts],
+		not queue_texts.is_empty() and queue_texts.all(func(t: String) -> bool: return t == HudProductionVocab.MAKE_LABEL))
+	await _open_make_list()
+	var view := _controller().make_view()
+	h._assert_hud("make page: Make opens What to make, the back button names the band",
+		view.visible and not _controller().place_view().visible
+			and _back_name(_back_link(view)) == TribeRoster.band_label(band))
+	var heads := _group_heads()
+	h._assert_hud("make page: groups run Kits, Gear, Bench tools, Materials (%s)" % [heads],
+		heads == [HudProductionVocab.SECTION_KITS, "Gear", "Bench tools", "Materials"])
+	var keys := _all_tile_keys()
+	h._assert_hud("make page: Cordage (made) is listed and Wood (raw, no recipe) is not (%d tiles)" % keys.size(),
+		keys.has("material:cordage") and not keys.has("material:wood") and not keys.has("material:stone"))
+	var order_ok := true
+	for head in heads:
+		var seen_greyed := false
+		for key in _tile_keys_in(head):
+			var tile := _tile_of(key)
+			var greyed_now := tile.modulate.a < 1.0
+			if seen_greyed and not greyed_now:
+				order_ok = false
+			seen_greyed = seen_greyed or greyed_now
+	h._assert_hud("make page: in each group what the band can make comes first, the rest greyed", order_ok)
+	var sled_tile := _tile_of("sled")
+	h._assert_hud("make page: a greyed tile carries the sim's reason as its hover",
+		sled_tile != null and sled_tile.modulate.a < 1.0 and sled_tile.tooltip_text == "Needs the tanning craft")
+	var kit_tile := _tile_of("kit:" + CraftingFixtures.KIT_STALKING)
+	h._assert_hud("make page: a kit is a tile with its people ('N of M')",
+		kit_tile != null and _find_text(kit_tile, " of "))
+	var icon_ok := true
+	for node in kit_tile.find_children("*", "TextureRect", true, false):
+		icon_ok = icon_ok and (node as TextureRect).texture != null
+	h._assert_hud("make page: the kit tile has art", kit_tile.find_children("*", "TextureRect", true, false).size() == 1 and icon_ok)
+	await _open_tile("sled")
+	h._assert_hud("make page: pressing a greyed tile shows the reason in place of the picker",
+		_find_text(_controller().make_view(), "Needs the tanning craft")
+			and _by_meta_any(_controller().make_view(), HudCraftingVocab.PICKER_META) == null)
+	await _press(_back_link(_controller().make_view()))
+	# search: filters, keeps focus/caret across a snapshot, Esc releases.
+	await _type_into_search("bas")
+	var field := _controller().make_view().search_field()
+	keys = _all_tile_keys()
+	h._assert_hud("make page: search filters by name, case-insensitive (%s)" % [keys], keys.has("baskets") and not keys.has("spears"))
+	h._assert_hud("make page: typing in the search field is text entry (the arbiter's input)",
+		TextEntryFocus.held_in(h.get_viewport()))
+	_feed([band], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	h._assert_hud("make page: a snapshot keeps the field, its text, its caret and its focus",
+		_controller().make_view().search_field() == field and field.has_focus() and field.text == "bas" and field.caret_column == 3)
+	await _type_into_search("zzz")
+	h._assert_hud("make page: a search with no match shows one short line", _find_text(_controller().make_view(), HudProductionVocab.MAKE_NO_MATCH)
+		and _all_tile_keys().is_empty())
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	field.gui_input.emit(esc)
+	h._assert_hud("make page: Esc in the field hands the keyboard back", not field.has_focus() and not TextEntryFocus.held_in(h.get_viewport()))
+	await _type_into_search("")
+	# scroll and search survive a step.
+	await _type_into_search("e")
+	var scroller := _controller().make_view()._scroller()
+	scroller.scroll_vertical = scroller.get_v_scroll_bar().max_value if scroller.get_v_scroll_bar().max_value > 0 else 0
+	await h._settle()
+	var scrolled := scroller.scroll_vertical
+	await _open_tile(_all_tile_keys().back())
+	await _press(_back_link(_controller().make_view()))
+	for _i in range(3):
+		await h._settle()
+	h._assert_hud("make page: Back from a step keeps the search (%s) and the scroll (%d of %d)" % [field.text, scroller.scroll_vertical, scrolled],
+		field.text == "e" and scroller.scroll_vertical == scrolled)
+	await _type_into_search("")
+	# a good's step: the picker, Make sends the order and returns to the band's page.
+	await _open_tile("baskets")
+	var start := _by_meta(_controller().make_view(), HudCraftingVocab.PICKER_START_META, "Baskets") as Button
+	h._assert_hud("make page: a good's step is the recipe picker and its start reads Make", start != null and start.text == "Make")
+	await _save_at_sizes("production_make_good_step")
+	start = _by_meta(_controller().make_view(), HudCraftingVocab.PICKER_START_META, "Baskets") as Button
+	var lines: Array = await _lines_from(start)
+	var faction := HudConst.PLAYER_FACTION_ID
+	h._assert_hud("make page: Make sends exactly one enqueue for the chosen recipe (%s)" % [lines],
+		lines.size() == 1 and String(lines[0]).begins_with("bench_enqueue %d %d recipe " % [faction, int(band["band_id"])]))
+	h._assert_hud("make page: …and returns to the band's page", _controller().place_view().visible and not _controller().make_view().visible)
+	# 60+ entries.
+	var big := FixturesProduction.busy_band(_fx)
+	var offers: Array = big["craft_offers"]
+	var template: Dictionary = offers[0]
+	for i in range(LARGE_ENTRY_COUNT):
+		var extra := template.duplicate(true)
+		extra["output_item_id"] = "item_%d" % i
+		extra["display_name"] = "Gear number %d" % i
+		extra["recipe_id"] = "recipe_item_%d" % i
+		extra["suggested"] = true
+		offers.append(extra)
+	_feed([big], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await _open_make_list()
+	var tiles := _all_tile_keys()
+	var detail: Rect2 = _rects()["detail"]
+	var spill := false
+	for key in tiles:
+		var rect := _tile_of(key).get_global_rect()
+		spill = spill or rect.end.x > detail.end.x + EDGE_EPSILON
+	h._assert_hud("make page: %d entries wrap inside the panel and the page scrolls" % tiles.size(),
+		tiles.size() >= LARGE_ENTRY_COUNT and not spill
+			and _controller().make_view()._scroller().get_v_scroll_bar().max_value > 0.0)
+	var small := _small_text_in(_controller().make_view())
+	h._assert_hud("make page: nothing under the font floor (%s)" % [small.slice(0, 3)], small.is_empty())
+	await _save_at_sizes("production_make_list_60")
+	controller._close_make()
+	_feed([band], FixturesProduction.three_basket_book(_fx))
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._settle()
 
 func _by_meta_any(root: Node, key: String) -> Control:
 	for node in root.find_children("*", "Control", true, false):
@@ -1418,8 +1884,15 @@ func _type_scale_states() -> void:
 		await _press(_by_meta(_controller().place_view(), HudCraftingVocab.ORDER_PRIORITY_LINK_META, 0))
 		await _sweep("%s place view with a priority picker open" % tag)
 		await _press(_by_meta(_controller().place_view(), HudCraftingVocab.ORDER_PRIORITY_LINK_META, 0))
-		await _press(_by_meta(_controller().place_view(), HudCraftingVocab.KIT_MAKE_BUTTON_META, CraftingFixtures.KIT_STALKING))
+		await _open_make_list()
+		await _sweep("%s make list" % tag)
+		await h._save("production_type_make_list_%s" % tag)
+		await _open_tile("kit:" + CraftingFixtures.KIT_STALKING)
 		await _sweep("%s kit picker" % tag)
+		await h._save("production_type_kit_step_%s" % tag)
+		controller._close_make()
+		controller.render()
+		await h._settle()
 		await h._save("production_type_place_%s" % tag)
 		var one := _fx._crafting_band()
 		one["entity"] = FIRST_ENTITY

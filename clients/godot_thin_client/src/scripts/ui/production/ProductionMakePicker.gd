@@ -91,14 +91,7 @@ static func build(item_name: String, offers: Array, book: ProductionBook, choice
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	if stepped:
-		footer.add_child(ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
-			func() -> void: on_count.call(maxi(count - 1, 1))))
-		var face := ProductionWidgets.label(str(count), HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
-		face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		face.custom_minimum_size = Vector2(HudCraftingVocab.ORDER_COUNT_WIDTH, 0.0)
-		footer.add_child(face)
-		footer.add_child(ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "",
-			func() -> void: on_count.call(count + 1)))
+		footer.add_child(stepper(count, on_count))
 	if on_cancel.is_valid():
 		var cancel := Button.new()
 		cancel.text = HudCraftingVocab.PICKER_CANCEL
@@ -121,6 +114,20 @@ static func build(item_name: String, offers: Array, book: ProductionBook, choice
 	if several:
 		column.add_child(ProductionWidgets.note(HudCraftingVocab.PICKER_LOCK_NOTE, HudStyle.INK_FAINT))
 	return box
+
+## `− 3 +`: the count stepper both pickers' footers share. Never below one.
+static func stepper(count: int, on_count: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	row.add_child(ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
+		func() -> void: on_count.call(maxi(count - 1, 1))))
+	var face := ProductionWidgets.label(str(count), HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
+	face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	face.custom_minimum_size = Vector2(HudCraftingVocab.ORDER_COUNT_WIDTH, 0.0)
+	row.add_child(face)
+	row.add_child(ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "",
+		func() -> void: on_count.call(count + 1)))
+	return row
 
 static func _option(offer: Dictionary, group: ButtonGroup, book: ProductionBook, choice: String,
 		on_choose: Callable, choosable: bool, attributed: bool) -> Control:

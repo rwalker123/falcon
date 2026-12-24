@@ -81,6 +81,10 @@ func set_rect(rect: Rect2) -> void:
 	_apply_width(rect.size.x)
 	_schedule_fit()
 
+## The tallest this panel can be now, its card's chrome taken off: what its content may use before it scrolls.
+func content_ceiling() -> float:
+	return minf(max_height, _height_ceiling()) - HudStyle.card_stylebox().get_minimum_size().y
+
 func _schedule_fit() -> void:
 	if _fit_pending or not is_inside_tree():
 		return

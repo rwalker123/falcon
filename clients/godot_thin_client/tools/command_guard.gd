@@ -341,7 +341,7 @@ func _drive_bench_kit_orders() -> void:
 	if crafting == null:
 		_fail("bench kit orders: the Production overlay did not open on the fixture band")
 		return
-	crafting.kit_enqueue_requested.emit(BENCH_KIT_ID, BENCH_KIT_COUNT,
+	_hud.production().make_view().kit_enqueue_requested.emit(BENCH_KIT_ID, BENCH_KIT_COUNT,
 		[BENCH_KIT_SPEARS_RECIPE, BENCH_KIT_SLED_RECIPE])
 	crafting.kit_remove_requested.emit(BENCH_KIT_ORDER_ID)
 	crafting.kit_raise_requested.emit(BENCH_KIT_ORDER_ID)

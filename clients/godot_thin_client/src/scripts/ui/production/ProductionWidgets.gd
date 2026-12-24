@@ -55,18 +55,6 @@ static func state_dot(state: StringName) -> Control:
 	dot.mouse_filter = Control.MOUSE_FILTER_STOP
 	return dot
 
-## A filled dim dot — a bench busy with something else: not a state colour, since it says nothing about THIS good.
-static func neutral_dot() -> Control:
-	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(HudProductionVocab.STATE_DOT_SIZE, HudProductionVocab.STATE_DOT_SIZE)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var box := StyleBoxFlat.new()
-	box.bg_color = HudStyle.INK_FAINT
-	box.set_corner_radius_all(int(HudProductionVocab.STATE_DOT_SIZE))
-	dot.add_theme_stylebox_override("panel", box)
-	dot.mouse_filter = Control.MOUSE_FILTER_PASS
-	return dot
-
 ## **A GOOD'S ART** — the game's own mark for it where one exists (`HudSprites`, by the good's id then its
 ## singular), else `null` and the tile stays text. Nothing is generated or invented here.
 static func icon_for(good_id: String) -> Texture2D:

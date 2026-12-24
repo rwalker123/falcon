@@ -3,18 +3,19 @@ extends RefCounted
 
 ## **ONE BENCH CARD, the benches list's unit** — the band's name, its crew, and each order it is running or
 ## holding (state dot, name, the same progress bar the place view draws), up to `CARD_MAX_ORDERS` and then
-## "+N more". An idle band's card says so and carries a button into that band's place view. The whole card
+## "+N more". An idle band's card says so and carries a Make button into that band's "What to make" page. The whole card
 ## opens the place, as the bare row did; the for-the-tribe tag and its lines ride under the orders.
 ##
 ## All-`static`; every figure is handed in.
 
-static func build(band: Dictionary, book: ProductionBook, on_open: Callable, tag: String, lines: Array) -> Control:
+static func build(band: Dictionary, book: ProductionBook, on_open: Callable, tag: String, lines: Array,
+		on_make: Callable) -> Control:
 	var orders := ProductionStates.orders_of(band)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	column.add_child(_head(band))
 	if orders.is_empty():
-		column.add_child(_idle_line(on_open))
+		column.add_child(_idle_line(on_make))
 	else:
 		var shown := mini(orders.size(), HudProductionVocab.CARD_MAX_ORDERS)
 		for index in shown:

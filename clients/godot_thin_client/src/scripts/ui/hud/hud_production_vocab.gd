@@ -84,7 +84,49 @@ const SECTION_HELD := "Held"
 const SECTION_FROM := "Made from"
 const SECTION_BENCHES := "Who's making it"
 const SECTION_MAKE := "Make"
-const OUTFIT_LABEL := "Outfit"
+## **THE BAND PICKER** (a good's Make in a scope of several bands): its metas, copy and size.
+const BAND_MAKE_META := "production_band_make"
+const BAND_PICKER_META := "production_band_picker"
+const BAND_ROW_META := "production_band_row"
+const BAND_ALL_IDLE_META := "production_band_all_idle"
+const BAND_START_META := "production_band_start"
+const BAND_CANCEL_META := "production_band_cancel"
+const BAND_HEADING_FORMAT := "Bands to make %s"
+const BAND_ALL_IDLE_LABEL := "All idle"
+const BAND_TOTAL_EACH_FORMAT := "%d each · %d in all"
+const BAND_TOTAL_ALL_FORMAT := "%d in all"
+const BAND_RECIPE_TIP_FORMAT := "Makes it with %s"
+## Rows the picker shows before its list scrolls, the least height of one row, and the widest a name column grows.
+const BAND_VISIBLE_ROWS := 8
+## The fewest rows the picker's list shows, however short the room (the panel scrolls to its footer instead).
+const BAND_MIN_VISIBLE_ROWS := 3
+const BAND_LIST_META := "production_band_list"
+const BAND_FOOTER_META := "production_band_footer"
+const BAND_ROW_HEIGHT := 30.0
+const BAND_NAME_MAX_WIDTH := 200.0
+## The picker's order: idle bands, bands already making the good, bands busy with something else, bands that cannot.
+const BAND_GROUP_IDLE := 0
+const BAND_GROUP_MAKING := 1
+const BAND_GROUP_BUSY := 2
+const BAND_GROUP_CANNOT := 3
+## **THE MAKE LIST** (a band's "What to make" page): its words, metas and look.
+const MAKE_LIST_TITLE := "What to make"
+const MAKE_SEARCH_PLACEHOLDER := "Search"
+const MAKE_NO_MATCH := "Nothing matches"
+const PLACE_MAKE_META := "production_place_make"
+const MAKE_SEARCH_META := "production_make_search"
+const MAKE_TILE_META := "production_make_tile"
+const MAKE_STEP_META := "production_make_step"
+const MAKE_GROUP_META := "production_make_group"
+## A kit's tile: how many of its people are equipped out of those it is for, a dash and "Not used" when
+## nothing claims it.
+const KIT_TILE_HELD_FORMAT := "%d of %d"
+const KIT_TILE_HELD_NONE := "–"
+const KIT_TILE_NOT_USED := "Not used"
+const KIND_KIT := "kit"
+const KIT_KEY_PREFIX := "kit:"
+## What a tile the band cannot make now is dimmed to.
+const MAKE_GREYED_ALPHA := 0.45
 ## How many of an item a kit order makes, in the picker.
 const MAKE_COUNT_FORMAT := "make ×%d"
 const MAKE_LABEL := "Make"
@@ -125,7 +167,6 @@ const CELL_DOING := "doing"
 const CELL_BAR := "bar"
 const CELL_RATE := "rate"
 const ROW_RATE_WIDTH := 84.0
-const MAKE_SLOT_WIDTH := 68.0
 const ROW_MAKING_FORMAT := "Making %d"
 const ROW_BUSY_FORMAT := "Busy with %s"
 const ROW_MORE_FORMAT := " +%d more"
@@ -175,6 +216,8 @@ const STRIP_WIDE_WIDTH := 660.0
 ## column, one column of the bench, one column of the benches list's cards. Two columns add `COLUMN_SEPARATION`.
 const GOOD_CONTENT_WIDTH := 560.0
 const PLACE_COLUMN_WIDTH := 450.0
+## The place view's right column, the kits' status: no wider than its rows need.
+const KITS_COLUMN_WIDTH := 300.0
 const LIST_CARD_WIDTH := 460.0
 ## Up to this many bands the benches list is one column of cards; beyond it, two when the room allows.
 const LIST_ONE_COLUMN_BANDS := 6

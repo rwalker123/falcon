@@ -6,53 +6,44 @@ extends RefCounted
 ## All-`static`. Every figure is handed in; nothing here reads a model.
 
 ## **ONE BENCH ROW ON A GOOD'S PAGE — every cell is about THAT good.** Columns, aligned down the section:
-## state dot | band name | what the bench is doing | progress bar | rate. The band's orders for the good give
-## the worst state among THEM, "Making N" (items still to make), the same progress bar the band cards draw
-## (summed over those orders) and the per-turn rate. A band making none of it but busy wears a dim neutral dot
-## and "Busy with <first order>"; a band with nothing queued wears the hollow ring and "Idle". The sim's own
-## refusal rides under the row. Pressing the row opens that place.
+## state dot | band name | what the bench is doing | progress bar | rate. Only bands with an order for the good
+## get a row: the dot is the worst state among THEM, the words "Making N" (items still to make), the bar the
+## same progress the band cards draw (summed over those orders) and the per-turn rate. The sim's own refusal
+## rides under the row. Pressing the row opens that place.
 ##
-## `here` are the band's orders for the good, `other` its remaining orders; both are published dictionaries.
-static func good_row(band: Dictionary, here: Array, other: Array, rate: float, book: ProductionBook,
+## `here` are the band's orders for the good, published dictionaries.
+static func good_row(band: Dictionary, here: Array, rate: float, book: ProductionBook,
 		on_open: Callable) -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	line.alignment = BoxContainer.ALIGNMENT_BEGIN
-	var making := not here.is_empty()
-	var dot: Control
-	if making:
-		dot = ProductionWidgets.state_dot(ProductionStates.worst_of(here))
-	elif not other.is_empty():
-		dot = ProductionWidgets.neutral_dot()
-	else:
-		dot = ProductionWidgets.state_dot(ProductionStates.IDLE)
+	var dot := ProductionWidgets.state_dot(ProductionStates.worst_of(here))
 	var dot_slot := _slot(HudProductionVocab.STATE_DOT_SIZE)
 	dot_slot.add_child(dot)
 	dot_slot.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_DOT)
 	line.add_child(dot_slot)
 	var name_label := _cell(TribeRoster.band_label(band), HudProductionVocab.BODY_FONT_SIZE,
-		HudStyle.INK if making else HudStyle.INK_DIM)
+		HudStyle.INK)
 	name_label.custom_minimum_size = Vector2(HudProductionVocab.ROW_NAME_WIDTH, 0.0)
 	name_label.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_NAME)
 	line.add_child(name_label)
-	var doing := _cell(_doing_text(here, other, book), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM)
+	var doing := _cell(doing_text(here, [], book), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM)
 	doing.custom_minimum_size = Vector2(HudProductionVocab.ROW_DOING_WIDTH, 0.0)
 	doing.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_DOING)
 	line.add_child(doing)
 	var bar_slot := _slot(HudProductionVocab.MINI_BAR_WIDTH)
-	if making:
-		var bar := ProductionWidgets.bar(_progress_of(here), HudStyle.SIGNAL, HudProductionVocab.BAR_HEIGHT)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.mouse_filter = Control.MOUSE_FILTER_PASS
-		bar.tooltip_text = progress_tooltip(here[0], book)
-		bar_slot.add_child(bar)
+	var bar := ProductionWidgets.bar(_progress_of(here), HudStyle.SIGNAL, HudProductionVocab.BAR_HEIGHT)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	bar.tooltip_text = progress_tooltip(here[0], book)
+	bar_slot.add_child(bar)
 	bar_slot.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_BAR)
 	line.add_child(bar_slot)
 	var rate_label := _cell(HudProductionVocab.PER_TURN_LONG_FORMAT % ProductionWidgets.amount_text(rate) \
-		if making and rate > 0.0 else "", HudProductionVocab.SMALL_FONT_SIZE, HudStyle.HEALTHY)
+		if rate > 0.0 else "", HudProductionVocab.SMALL_FONT_SIZE, HudStyle.HEALTHY)
 	rate_label.custom_minimum_size = Vector2(HudProductionVocab.ROW_RATE_WIDTH, 0.0)
 	rate_label.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_RATE)
 	line.add_child(rate_label)
@@ -89,8 +80,9 @@ static func _cell(text: String, size: int, ink: Color) -> Label:
 	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return cell
 
-## "Making 6" (items still to make), "Busy with Sled +1 more", or "Idle".
-static func _doing_text(here: Array, other: Array, book: ProductionBook) -> String:
+## "Making 6" (items still to make), "Busy with Sled +1 more", or "Idle". `here` are a band's orders for the
+## good, `other` its remaining orders.
+static func doing_text(here: Array, other: Array, book: ProductionBook) -> String:
 	if not here.is_empty():
 		var left := 0
 		for order in here:

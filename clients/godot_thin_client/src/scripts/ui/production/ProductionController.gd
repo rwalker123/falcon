@@ -77,6 +77,11 @@ var _rail: ProductionRail = null
 var _good_view: ProductionGoodView = null
 var _place_view: ProductionPlaceView = null
 var _bench_list: ProductionBenchListView = null
+var _make_view: ProductionMakeListView = null
+## A band's "What to make" page is open: for which band, and whether it was reached from a benches-list card.
+var _make_open: bool = false
+var _make_entity: int = NO_ENTITY
+var _make_from_card: bool = false
 var _last_rects: Dictionary = {}
 ## The width the shown detail view asks for (group arrangement), 0 for none.
 var _detail_want: float = 0.0
@@ -126,10 +131,13 @@ func _build_panels() -> void:
 	_good_view.place_opened.connect(_on_place_opened)
 	_good_view.make_requested.connect(_on_make)
 	_good_view.view_changed.connect(render)
+	_good_view.fit_requested.connect(_detail_panel.refit)
+	_good_view.room_height = _detail_panel.content_ceiling
 	_good_view.back_requested.connect(_on_back_requested)
 	holder.add_child(_good_view)
 	_bench_list = ProductionBenchListView.new()
 	_bench_list.place_opened.connect(_on_place_opened)
+	_bench_list.make_opened.connect(_on_make_opened_from_card)
 	holder.add_child(_bench_list)
 	_place_view = ProductionPlaceView.new()
 	_place_view.back_requested.connect(_on_back_requested)
@@ -141,10 +149,17 @@ func _build_panels() -> void:
 	_place_view.priority_requested.connect(_on_priority)
 	_place_view.auto_requested.connect(_on_auto)
 	_place_view.auto_skip_requested.connect(_on_auto_skip)
-	_place_view.kit_enqueue_requested.connect(_on_kit_enqueue)
+	_place_view.make_list_requested.connect(_on_make_list_requested)
 	_place_view.kit_remove_requested.connect(_on_kit_remove)
 	_place_view.kit_raise_requested.connect(_on_kit_raise)
 	holder.add_child(_place_view)
+	_make_view = ProductionMakeListView.new()
+	_make_view.back_requested.connect(_on_back_requested)
+	_make_view.enqueue_requested.connect(_on_enqueue)
+	_make_view.kit_enqueue_requested.connect(_on_kit_enqueue)
+	_make_view.finished.connect(_on_make_finished)
+	_make_view.fit_requested.connect(_detail_panel.refit)
+	holder.add_child(_make_view)
 	_detail_panel.mount(holder)
 
 # ---- the one switch ---------------------------------------------------------------------------------
@@ -159,6 +174,7 @@ func note_channel(key: String) -> void:
 		_open_on_selection()
 	else:
 		_open_entity = NO_ENTITY
+		_close_make()
 		focus_changed.emit([], NO_ENTITY)
 	render()
 
@@ -199,6 +215,7 @@ func request_close() -> void:
 
 ## World reset: nothing about the old world's scope survives.
 func reset() -> void:
+	_close_make()
 	_return = {}
 	_scope = ProductionScope.whole()
 	_picked = ""
@@ -401,19 +418,29 @@ func render() -> void:
 	_good_view.visible = false
 	_place_view.visible = false
 	_bench_list.visible = false
-	if not shown_band.is_empty():
+	var make_shown := false
+	if _make_open and (shown_band.is_empty() or int(shown_band.get("entity", NO_ENTITY)) != _make_entity):
+		_close_make()
+	if not shown_band.is_empty() and _make_open:
+		make_shown = true
+		_make_view.content_width = HudProductionVocab.GOOD_CONTENT_WIDTH
+		_make_view.render(shown_band, _book, _make_back(bands, groups, shown_band))
+	elif not shown_band.is_empty():
 		_place_view.visible = true
 		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book)
 	elif _open_entity == NO_ENTITY and _picked != "":
 		_good_view.visible = true
-		_good_view.render(ProductionModel.good_in(groups, _picked), members, _book, _back_for(bands, groups, {}))
+		_good_view.render(ProductionModel.good_in(groups, _picked), members, _book, _back_for(bands, groups, {}), str(_scope))
 	elif not members.is_empty():
+		_good_view.reset_make()
 		# Several benches, no good picked: the benches themselves (tribe and city scopes tag the ones
 		# making something for the tribe).
 		_bench_list.visible = true
 		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book, ProductionScope.name_of(_scope, bands))
 	else:
 		has_detail = false
+	# Set once, never false-then-true: a hide would take the search field's focus with it.
+	_make_view.visible = make_shown
 	_detail_panel.visible = has_detail
 	_detail_want = _want_for_view()
 	_layout()
@@ -471,6 +498,11 @@ func refit() -> void:
 static func _chrome_width() -> float:
 	return HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
 
+## The panel width of a bench with its kits beside it: the bench column and the narrower status column.
+static func _place_split_width() -> float:
+	return _chrome_width() + HudProductionVocab.PLACE_COLUMN_WIDTH + HudProductionVocab.KITS_COLUMN_WIDTH \
+		+ HudProductionVocab.COLUMN_SEPARATION
+
 ## The panel width for `columns` columns of `column_width` content.
 static func _panel_width_for(columns: int, column_width: float) -> float:
 	return _chrome_width() + column_width * columns + HudProductionVocab.COLUMN_SEPARATION * (columns - 1)
@@ -484,7 +516,7 @@ func _sync_widths(members: Array) -> bool:
 	var rail_w: float = (_last_rects[ProductionLayout.KEY_RAIL] as Rect2).size.x
 	var room_w: float = (_last_rects[ProductionLayout.KEY_DETAIL_ROOM] as Rect2).size.x
 	var grouped: bool = bool(_last_rects[ProductionLayout.KEY_GROUP])
-	var place_two: bool = grouped and room_w >= _panel_width_for(2, HudProductionVocab.PLACE_COLUMN_WIDTH)
+	var place_two: bool = grouped and room_w >= _place_split_width()
 	var list_two: bool = grouped and members.size() > HudProductionVocab.LIST_ONE_COLUMN_BANDS \
 		and room_w >= _panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
 	var changed := ProductionRail.columns_for(rail_w) != ProductionRail.columns_for(_rail.panel_width) \
@@ -499,8 +531,10 @@ func _sync_widths(members: Array) -> bool:
 func _want_for_view() -> float:
 	if _good_view.visible:
 		return _panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
+	if _make_view.visible:
+		return _panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
 	if _place_view.visible:
-		return _panel_width_for(2 if _place_view.is_split() else 1, HudProductionVocab.PLACE_COLUMN_WIDTH)
+		return _place_split_width() if _place_view.is_split() else _panel_width_for(1, HudProductionVocab.PLACE_COLUMN_WIDTH)
 	if _bench_list.visible:
 		return _panel_width_for(2 if _bench_list.two_columns else 1, HudProductionVocab.LIST_CARD_WIDTH)
 	return 0.0
@@ -562,6 +596,51 @@ func _on_place_opened(entity: int) -> void:
 	_open_entity = entity
 	render()
 
+## **THE MAKE PAGE'S BACK**: from a benches-list card it returns to that list (the place's own return); from a
+## band's page it returns to the band's page. Either way the page is closed first.
+func _make_back(bands: Array, groups: Array, shown_band: Dictionary) -> String:
+	if _make_from_card and not _return.is_empty():
+		var inner_label := _back_for(bands, groups, shown_band)
+		var inner := _back_action
+		_back_action = func() -> void:
+			_close_make()
+			inner.call()
+		return inner_label
+	_back_action = func() -> void: _close_make()
+	return TribeRoster.band_label(shown_band)
+
+## Make on a band's bench: that band's "What to make" page.
+func _on_make_list_requested() -> void:
+	var bands := _bands()
+	var shown := _shown_band(bands)
+	if shown.is_empty():
+		return
+	_open_make(int(shown.get("entity", NO_ENTITY)), false)
+
+## An idle card's "Make something": open the band's place, then straight onto its Make page.
+func _on_make_opened_from_card(entity: int) -> void:
+	_on_place_opened(entity)
+	_open_make(entity, true)
+
+func _open_make(entity: int, from_card: bool) -> void:
+	_make_view.reset()
+	_make_open = true
+	_make_entity = entity
+	_make_from_card = from_card
+	render()
+
+func _close_make() -> void:
+	_make_open = false
+	_make_entity = NO_ENTITY
+	_make_from_card = false
+	if _make_view != null:
+		_make_view.reset()
+
+## An order went out from the Make page: back to the band's page, where it shows.
+func _on_make_finished() -> void:
+	_close_make()
+	render()
+
 func _on_back_requested() -> void:
 	if _back_action.is_valid():
 		_back_action.call()
@@ -603,6 +682,9 @@ func strip() -> ProductionStrip:
 
 func bench_list() -> ProductionBenchListView:
 	return _bench_list
+
+func make_view() -> ProductionMakeListView:
+	return _make_view
 
 func place_view() -> ProductionPlaceView:
 	return _place_view

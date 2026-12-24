@@ -50,8 +50,8 @@ a danger.
 ## THE QUEUE GATE IS `queueable`, NOT `available`
 
 Anything the band knows how to make may be queued. `queueable` (every required craft learned — the server's
-own enqueue test) gates Make, a suggestion's Queue and the picker's radios; `available` (a pass can run now)
-gates nothing. A queueable-but-short suggestion has a live Queue and a muted `shortfalls` line; the refusal
+own enqueue test) gates Make, a suggestion's Make and the picker's radios; `available` (a pass can run now)
+gates nothing. A queueable-but-short suggestion has a live Make and a muted `shortfalls` line; the refusal
 under a disabled button is for an unlearned craft only. Need never caps an order or disables a kit's Start;
 the one disable is an item with no queueable recipe.
 
@@ -72,12 +72,12 @@ the one disable is an item with no queueable recipe.
 - **Detail panel** is one of three views. The **good view** (what the scope holds, what it makes each turn and
   where, what it is made from, which places could make it; the role line and a bench tool's benefit come from
   `ProductionRoles`, joined out of published fields — a join that finds nothing renders no line). The **place
-  view** (one band's bench: the header line, the queue, kit orders, Make next, kits; the bench is on top).
+  view** (one band's bench: the header line, the queue, kit orders, Make next, the kits in use as status; the bench is on top).
   The **benches list** for a scope of several benches with no good picked: the scope's name, "N bands · M working"
   (bands with an order in the working state), then one `ProductionBenchCard` per band (busy first, then idle) in a
   grid one column wide at nominal and two at the wide width. A card lists up to `CARD_MAX_ORDERS` orders with the
   place view's progress bar (`ProductionBenchRows.progress_fraction`), then "+N more"; an idle band's card says
-  Idle and its "Make something" button opens that band's place.
+  Idle and its "Make something" button opens that band's What to make page.
 - **Widths and placement** (`ProductionLayout.compute(room, detail_want)`, pure rect arithmetic; its header
   comment is the long form). Two arrangements. **Group** (a wide room, at least `RAIL_WIDTH + STRIP_WIDE_WIDTH +
   DETAIL_WIDTH + 2 * PANEL_GAP`): rail from the room's left edge, strip directly right of it, detail directly right
@@ -87,18 +87,39 @@ the one disable is an item with no queueable recipe.
   (nominal and narrow rooms): the pre-group formula, rail and detail against the room's edges with `MAP_GAP_MIN`
   between, shrinking to their floors; it never overlaps.
 - **A detail view asks for its own width** (`ProductionController._want_for_view`): the good view is one column
-  (`GOOD_CONTENT_WIDTH`); the place view lays out two columns (`PLACE_COLUMN_WIDTH` each, `ProductionColumns`) only
-  when it has both a bench side and kits, otherwise one; the benches list is one card column up to
+  (`GOOD_CONTENT_WIDTH`); the place view lays out two columns (the bench's `PLACE_COLUMN_WIDTH` and the kits'
+  status column at `KITS_COLUMN_WIDTH`, `ProductionColumns`) only when it has both a bench side and kits in use,
+  otherwise one; the Make page is one column like the good view; the benches list is one card column up to
   `LIST_ONE_COLUMN_BANDS` bands, two beyond. `_sync_widths` re-renders when a column count or a view's two-column
   flag changes. Rows are tight: fixed-width name/words columns, with only text-bearing header lines and idle
   words expanding (a label with no width wraps a character per line); the harness bounds the largest horizontal
   void in any detail row at `MAX_ROW_VOID`.
-- **The good view's Benches section ("Who's making it")** is one row per band with fixed columns: dot | band |
-  what it is doing | bar | rate | Make. Order is making this good, then busy with something else, then idle;
-  words are "Making N" / "Busy with <order>" (+ " +N more") / "Idle". A band busy elsewhere gets a dim dot and no bar
-  or rate; a blocked order's sim reason shows under its row. There is no "Made per turn" section: the good's total
-  rate stands beside Held ("+X a turn", `HELD_RATE_META`, nothing at zero). A one-band scope keeps the section only
-  when that band has orders for the good.
+- **The good view's "Who's making it"** lists only the bands with an order for the good: dot | band | "Making N" |
+  bar | rate, a blocked order's sim reason under its row. No busy or idle band appears, no row carries Make, and
+  the section is absent when nobody is making it. There is no "Made per turn" section: the good's total rate
+  stands beside Held ("+X a turn", `HELD_RATE_META`, nothing at zero).
+- **Make on the good view** (`ProductionGoodView`). One band in scope: the recipe picker stands under Held, always
+  open (`_make_single`). Several bands: ONE Make button directly under Held, for the whole scope. It is absent when
+  no band has an offer for the good; when offers exist but none can be queued the sim's reason takes its place.
+  Pressing it opens the band picker (`ProductionBandPicker`) in that spot.
+- **The band picker**: one tick row per band with an offer, checkbox + name + state in quiet ink ("Idle", "Busy
+  with Spears +1 more", "Making 5"; the words come from `ProductionBenchRows.doing_text`), ordered idle, making it,
+  busy, then the bands that cannot make it (disabled, the sim's reason verbatim in place of the state and as the
+  tooltip), scope order within a group. The whole row toggles. Where an item has several recipes the row's tooltip
+  names the one that band will use. It opens with the first idle band ticked, else the first that can make it;
+  "All idle" (two or more idle bands can) adds every idle band to the ticks. "All idle" sits on the heading line's
+  right side. After layout (`_fit_picker`, deferred) the list shows between `BAND_MIN_VISIBLE_ROWS` (3) and
+  `BAND_VISIBLE_ROWS` (8) rows, as many as leave the whole footer inside the panel's content ceiling
+  (`ProductionPanel.content_ceiling`); the rest scrolls inside the list. On open the panel scrolls once to the
+  footer (`_reveal_footer`), and `fit_requested` makes the panel refit. The footer is the shared count stepper
+  (`ProductionMakePicker.stepper`), "N each · M in all" ("N in all" at one tick), Cancel and Make (disabled with
+  nothing ticked). The count is items per band, as an order's `count` is.
+- **Picker state is view state** on `ProductionGoodView`: open flag, ticked entities, count and scroll position
+  survive the per-snapshot rebuild; a rebuild drops only bands that left the scope or can no longer queue the
+  good, and never re-ticks one the player unticked. A change of good or scope (the controller passes
+  `str(_scope)`), or leaving the good view, resets it. Make emits `make_requested` once per ticked band in scope
+  order, each with that band's `ProductionMakePicker.default_choice` evaluated at press time; a band that can no
+  longer queue is skipped; then the picker closes and the count resets.
 - **Type scale**: nothing in the three panels draws under `MIN_FONT_SIZE` (13); the vocab names title 22, name 16,
   body 15, small 14, caption 13. Shared widgets built elsewhere at smaller sizes (priority picker, inline links) go
   through `ProductionWidgets.raise_to_floor`. The back control is a ghost button (`ProductionWidgets.back_button`)
@@ -136,10 +157,29 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
 
 ## Make, and what to make next
 
-- **Make** on a good sends `count 1`; on several recipes it opens the Make picker (`ProductionMakePicker`):
-  one radio line per recipe (label, cost, what it makes / lasts / grades), a count stepper where wanted,
-  `Cancel` / `Start`. The recipe cannot change once the build starts. In the good view one band gets Make
-  under Held; several bands get a Make per bench row.
+- **One Make on a band's page** sits on the bench caption, there whenever the band has any offer or kit need.
+  It opens the band's **What to make** page (`ProductionMakeListView`, a page of the detail panel, not an
+  inline box). No kit row has a button and no "Outfit" word exists in Production.
+- **What to make** opens with a search field (name, case-insensitive), then Kits, Gear, Bench tools and
+  Materials: the goods rail's own tiles, icons and in-group order (`ProductionModel.rail_groups` over this
+  one band), with a kit as a tile too ("7 of 7" where in use, "Not used" otherwise, the kit's own mark else its
+  job's). Only what some recipe or kit can produce is listed, so a raw material with no recipe is absent. In
+  each group what the band can make now comes first and the rest are greyed, the sim's reason on hover; pressing
+  a greyed tile opens its step with that reason in place of the picker. Empty groups are absent; no match shows
+  one line.
+- **The make step** is on the same page: a good gets `ProductionMakePicker` (recipe, count, Make), a kit gets
+  `ProductionKitSection.picker` (how many, per-part recipes, Make). Back returns to the list with its search
+  and the panel's scroll kept; Make sends the order and `finished` returns the controller to the band's page.
+  From an idle card the page's back returns to the benches list. State is view state on the page; a different
+  band, a picked good, a scope change or the overlay closing resets it (`ProductionController._close_make`).
+- **The search field is never rebuilt**: it is a permanent child of the page and a snapshot re-renders only the
+  header and body around it, so text, caret and focus survive. It is a `LineEdit`, so `TextEntryFocus` holds
+  the keyboard while it has focus; Esc in it releases focus and is spent there, and hiding the page releases it.
+  The controller sets the page's visibility once per render, never hide-then-show, which would drop the focus.
+- **A good's Make** sends `count 1` by default; several recipes show the picker's radio lines (label, cost,
+  what it makes / lasts / grades), a count stepper and `Cancel` / `Make`. The recipe cannot change once the
+  build starts. In the good view one band gets the picker under Held; several bands get one Make under Held
+  that opens the band picker.
 - **Suggestions** are the sim's `craft_suggestions`, ranked by who is going without; the words are
   `ProductionSuggestionText` (consequence line, per-source hover, coming-up forecast). `IDLE MEANS IDLE`: the
   header's `S spare` is the figure the labor UI tells the player.
@@ -150,7 +190,7 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
   skipped the suggestion, and the dimmed suggestion.
 - **A whole kit is one bench order** (#780): `ProductionKits` is the picker's arithmetic (passes =
   `ceil(N / output_per_pass)`, need against `materials_free`, exact, one decimal) and `ProductionKitSection`
-  its rows. A kit order is ONE box (WORKING / WAITING / QUEUED, `<Kit> ×N`, progress, parts summed while
+  its status rows and the kit step. A kit order is ONE box (WORKING / WAITING / QUEUED, `<Kit> ×N`, progress, parts summed while
   folded, the whole kit's ↑ and ✕); the whole head row is the fold target. A kit row reads **claims**, not
   headcounts (`claimed` / `short` / `have` / `queued`): `Not used`, `<Item> N short, Q coming`, or
   `All N <noun> equipped`.
@@ -193,8 +233,10 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionPlaceView.gd` | The detail panel's place view: bench, Make next, kits; emits the verb signals |
 | `ProductionBenchRows.gd` / `ProductionBenchListView.gd` / `ProductionBenchCard.gd` | The shared bench-row helpers (state bar, order name and progress), the benches list with its heading and tribe lines, and one band's card |
 | `ProductionColumns.gd` | The two-up column row the place view builds when it has both a bench side and kits |
-| `ProductionMakePicker.gd` | The recipe choice and count |
-| `ProductionKits.gd` / `ProductionKitSection.gd` | The kit arithmetic and the kits section |
+| `ProductionMakePicker.gd` | The recipe choice and count, and the count stepper both pickers share |
+| `ProductionBandPicker.gd` | The band picker: tick rows per band, All idle, footer; all-static, the good view owns its state |
+| `ProductionKits.gd` / `ProductionKitSection.gd` | The kit arithmetic; the kits-in-use status rows and the kit step's picker |
+| `ProductionMakeListView.gd` | The band's What to make page: search, grouped tiles, the make step; the search field is never rebuilt |
 | `ProductionSuggestionText.gd` | The words of a Make next row |
 | `ProductionWidgets.gd` | Tile, chip, state dot, split bar, caption and link |
 | `ui/hud/hud_production_vocab.gd` | `HudProductionVocab`: the overlay's words, launcher glyph and tooltip, geometry |

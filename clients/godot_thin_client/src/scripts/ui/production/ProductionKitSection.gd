@@ -1,42 +1,42 @@
 class_name ProductionKitSection
 extends RefCounted
 
-## **THE KITS SECTION OF A PLACE** — one folded row per kit (its name, what it is short, `Outfit`), and the
-## open kit's picker directly under its row: `Make how many <Kit>s?` with a `− N +` stepper, then per item
-## what the band owns, how many this order makes and the recipe it would use, and a footer that states the
-## exact arithmetic of Start. All-`static`; the place view owns the VIEW state (`open_kit`, `count`, `picks`)
-## and hands it back each render, so a snapshot never eats a half-set count.
+## **THE KITS SECTION OF A PLACE, STATUS ONLY** — one row per kit this band USES (people assigned, or some
+## equipped): its name, how many of those people are equipped and the sim's reading of what it is short (or
+## `All N <noun> equipped`). No buttons: making a kit is the Make list's job (`ProductionMakeListView`), whose
+## kit step is `picker` below — `Make how many <Kit>s?` with a `− N +` stepper, then per item what the band
+## owns, how many this order makes and the recipe it would use, and a footer that states the exact arithmetic
+## of Make. All-`static`; the Make list owns the VIEW state (`kits`, `picks`).
 ##
-## `callbacks`: `toggle(kit_id)`, `count(n)`, `pick(item_id, recipe_id)`, `start(kit_id, kits, recipe_ids)`,
-## `cancel()`.
+## `callbacks` for `picker`: `count(n)`, `pick(item_id, recipe_id)`, `start(kit_id, kits, recipe_ids)`, `cancel()`.
 
-static func build(band: Dictionary, book: ProductionBook, open_kit: String, kits: int, picks: Dictionary,
-		callbacks: Dictionary) -> Control:
-	var needs := ProductionKits.needs_of(band)
+## The kits whose row shows: those with people on them or some equipped.
+static func used_needs(band: Dictionary, book: ProductionBook) -> Array:
+	var used: Array = []
+	for need_variant in ProductionKits.needs_of(band):
+		var state := ProductionKits.state_of(need_variant, band, book)
+		if int(state["people_total"]) > 0 or int(state["people_equipped"]) > 0:
+			used.append(need_variant)
+	return used
+
+static func build(band: Dictionary, book: ProductionBook) -> Control:
+	var needs := used_needs(band, book)
 	if needs.is_empty():
 		return null
 	var section := VBoxContainer.new()
 	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	section.add_child(ProductionWidgets.cap(HudProductionVocab.SECTION_KITS))
 	for need_variant in needs:
-		var need: Dictionary = need_variant
-		var kit_id := String(need.get(HudCraftingVocab.KIT_NEED_KIT_ID_KEY, ""))
-		section.add_child(_row(need, band, book, kit_id == open_kit, callbacks))
-		if kit_id == open_kit:
-			section.add_child(_picker(need, band, book, kits, picks, callbacks))
+		section.add_child(_row(need_variant, band, book))
 	return section
 
-## **A FOLDED ROW** — the kit's name, the sim's reading of what it is short (or `All N <noun> equipped`),
-## and `Outfit`, which opens the picker. A kit nothing claims has no second line: there is nothing to say.
-static func _row(need: Dictionary, band: Dictionary, book: ProductionBook, open: bool, callbacks: Dictionary) -> Control:
+## **A STATUS ROW** — the kit's name, who is equipped and the sim's reading of what it is short.
+static func _row(need: Dictionary, band: Dictionary, book: ProductionBook) -> Control:
 	var kit_id := String(need.get(HudCraftingVocab.KIT_NEED_KIT_ID_KEY, ""))
 	var state := ProductionKits.state_of(need, band, book)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	row.set_meta(HudCraftingVocab.KIT_ROW_META, kit_id)
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 0)
-	words.custom_minimum_size.x = HudProductionVocab.WORDS_COLUMN_WIDTH
+	words.set_meta(HudCraftingVocab.KIT_ROW_META, kit_id)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	head.add_child(ProductionWidgets.label(ProductionKits.kit_name(need), HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK))
@@ -57,19 +57,9 @@ static func _row(need: Dictionary, band: Dictionary, book: ProductionBook, open:
 		var why := ProductionWidgets.note(reason, state["reason_ink"])
 		why.set_meta(HudCraftingVocab.KIT_REASON_META, kit_id)
 		words.add_child(why)
-	row.add_child(words)
-	var button := Button.new()
-	button.text = HudCraftingVocab.KIT_PICKER_OPEN_LABEL if open else HudProductionVocab.OUTFIT_LABEL
-	button.focus_mode = Control.FOCUS_NONE
-	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
-	HudStyle.apply_button(button, "primary")
-	button.set_meta(HudCraftingVocab.KIT_MAKE_BUTTON_META, kit_id)
-	button.pressed.connect(func() -> void: (callbacks["toggle"] as Callable).call(kit_id))
-	row.add_child(button)
-	return row
+	return words
 
-static func _picker(need: Dictionary, band: Dictionary, book: ProductionBook, kits: int, picks: Dictionary,
+static func picker(need: Dictionary, band: Dictionary, book: ProductionBook, kits: int, picks: Dictionary,
 		callbacks: Dictionary) -> Control:
 	var kit_id := String(need.get(HudCraftingVocab.KIT_NEED_KIT_ID_KEY, ""))
 	var plan := ProductionKits.plan(need, band, book, kits, picks)
@@ -157,7 +147,7 @@ static func _picker(need: Dictionary, band: Dictionary, book: ProductionBook, ki
 	cancel.pressed.connect(func() -> void: (callbacks["cancel"] as Callable).call())
 	footer.add_child(cancel)
 	var start := Button.new()
-	start.text = HudCraftingVocab.PICKER_START
+	start.text = HudProductionVocab.MAKE_LABEL
 	start.focus_mode = Control.FOCUS_NONE
 	start.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
 	HudStyle.apply_button(start, "primary")
