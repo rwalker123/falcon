@@ -39,12 +39,20 @@ const PARTY_MEAL_TEACHES_NO_STORAGE: u32 = u32::MAX;
 #[derive(Resource, Debug, Clone, Default)]
 pub struct PartyMoves(pub BTreeMap<Entity, (UVec2, UVec2, u32)>);
 
+/// **The units that walked this turn**, rewritten by every [`advance_war`]. A unit that spent its turn
+/// walking does not also attack a recon party (`battle::recon`). Derived within the turn, never saved.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct MarchedThisTurn(pub std::collections::BTreeSet<UnitId>);
+
 /// **How near a march halts to its target**: a march on a camp halts `war.standoff_radius` hexes
-/// from it (the larger of that and `assault_radius`) when `war.standoff_turns > 0`; a chase, or a
+/// from it (the larger of that and `assault_radius`) when `war.standoff_turns > 0`; a chase of a recon
+/// party halts within `contact_radius`, where it can attack without walking; a chase of an army, or a
 /// march with no standoff, halts at `assault_radius`. The `bool` is whether the halt is at the gates.
 fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32, bool) {
     if target.band().is_some() && war.standoff_turns > 0 {
         (war.standoff_radius.max(war.assault_radius), true)
+    } else if matches!(target, MarchTarget::Recon { .. }) {
+        (war.contact_radius.max(war.assault_radius), false)
     } else {
         (war.assault_radius, false)
     }
@@ -418,6 +426,13 @@ pub fn advance_war(world: &mut World) {
         }
     }
     stop_at_contact(world, &parties, &steps, &battle.war, grid);
+    world.insert_resource(MarchedThisTurn(
+        steps
+            .iter()
+            .filter(|step| step.hexes > 0)
+            .map(|step| step.unit)
+            .collect(),
+    ));
     let tick = world.resource::<crate::resources::SimulationTick>().0;
     announce_at_gates(world, &parties, tick);
     settle_folded_units(world, &live);

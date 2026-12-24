@@ -214,7 +214,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 117 | The trip stamp: `Unit` gained `left_home_turn` (the tick its current trip away began); a version-116 blob lacks it |
 /// | 118 | Hospitality rename (#1061): the per-people "Open Borders" setting is now Hospitality — `SimState::border_policies` (`FactionBorderPolicies`) became `hospitality` (`FactionHospitality`), and the treaty term `open_borders` (`TreatyTerms`, a saved treaty) became `hospitality`; serialized field names changed, so an older save is rejected. |
 /// | 119 | A people's word (#1062): `SimState` gained `peoples_word` (`PeoplesWord`, each people's trust in each other's promises as per-reason components), and `GoodwillNews` gained `word` (the word a carried opinion reports); a version-118 blob lacks both |
-pub const SAVE_FORMAT_VERSION: u32 = 119;
+/// | 120 | A guard's battle in the order of battle (#1049): `Battle` gained `defenders` (the units whose soldiers make up the camp's Army group, and the heads each fielded); a version-119 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 120;
 
 /// gzip level for the payload document.
 ///

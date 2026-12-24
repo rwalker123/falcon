@@ -52,6 +52,8 @@ pub(super) struct UnitPass<'a> {
     pub visibility: Option<&'a crate::visibility::VisibilityLedger>,
     /// Every detached party by its durable id (a recon party is chased by it).
     pub recon_parties: &'a BTreeMap<BandId, Entity>,
+    /// The units that walked this turn (`war::MarchedThisTurn`): they attack no recon party.
+    pub marched: &'a std::collections::BTreeSet<UnitId>,
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.
@@ -300,6 +302,7 @@ pub(super) fn resolve_unit_battles(
             );
             if let Some(opened) = battles.by_id.get_mut(&id) {
                 opened.surprise.defence = surprised;
+                opened.defenders = force.units.clone();
             }
             for unit in joining.iter().chain(&reliefs) {
                 if let Some(march) = oob.units.get_mut(unit).and_then(|u| u.march.as_mut()) {
@@ -472,6 +475,7 @@ fn fight_camp(
             camp_id,
             event_log,
         );
+        record_defenders_battle(tick, battle, oob);
         return;
     }
     let militia_standing = battle
@@ -772,6 +776,21 @@ pub(super) fn record_last_battle(tick: u64, battle: &Battle, oob: &mut OrderOfBa
             fallen: group.killed.round() as u32,
             strength: group.start_count.round() as u32,
         });
+    }
+    record_defenders_battle(tick, battle, oob);
+}
+
+/// **The same record for each unit that defended the camp from its station**: the camp's Army group
+/// pools their soldiers, so each takes its share ([`Battle::defending_units`]).
+pub(super) fn record_defenders_battle(tick: u64, battle: &Battle, oob: &mut OrderOfBattle) {
+    for defender in battle.defending_units(oob) {
+        if let Some(unit) = oob.units.get_mut(&defender.unit) {
+            unit.last_battle = Some(crate::army::LastBattle {
+                turn: tick,
+                fallen: defender.fallen,
+                strength: defender.fielded,
+            });
+        }
     }
 }
 

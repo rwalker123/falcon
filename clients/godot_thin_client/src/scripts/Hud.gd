@@ -1021,6 +1021,8 @@ func _ready() -> void:
     _camp_story.unanswered_gates_changed.connect(func(rows: Array) -> void: _turnorb.set_gates_attention(rows))
     _camp_story.own_force_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
     _camp_story.help_requested.connect(func(request: Dictionary) -> void: _order_of_battle.open_help(request))
+    _turnorb.answer_help_requested.connect(
+        func(surface_id: String, subject: int) -> void: _camp_story.call_for_help(surface_id, subject))
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
         if surface_id == HudStageVocab.ID_BATTLE:
             _battles.reopen(subject)
@@ -2907,6 +2909,7 @@ func _load_ui_balance_config() -> void:
 func ingest_command_events(events_variant: Variant) -> void:
     _telling.ingest_events(events_variant)
     _aftermath.ingest_events(events_variant)
+    _camp_story.ingest_events(events_variant)
     # The opening card reads the same beats — only tick 0's, once per world.
     _opening.ingest_command_events(events_variant)
     # **AND THE ATTENTION MODEL TAKES THE BUILD HAND-OFFS OFF THE SAME ARRAY**

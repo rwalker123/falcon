@@ -677,6 +677,12 @@ A pending question (`TurnOrbController` asks the stage for the fork; `CampStoryC
 
 **An answered row** is a green check, the title, `You chose: <answer>` and `Change ▸`. It has no section heading, is not counted in the badge, does not block, and is cleared when the turn changes. `TurnOrb.set_answered(rows)` draws it and `answer_change_requested(kind, subject)` is its button. Two kinds: `answered_decision` (the fork, from a pending fork whose wire key `answered_choice` is not empty; answering no longer removes the fork, the sim keeps it until the turn resolves) and `answered_camp:<surface id>` (`TurnOrbController.set_camp_answered`, fed by `CampStoryController.answers_changed`). `Change` reopens the card on the stage with the answer on record outlined (`HudStyle.outline_button`); a changed fork answer sends `answer_fork` again.
 
+**An answered row can carry one link of its own, drawn under it** (`_answered_block`, node `AnsweredLink`): the row's
+`ANSWERED_LINK_TEXT` / `ANSWERED_LINK_TOOLTIP` keys, pressed as `answer_link_requested(kind, subject)`. It sits below
+the row, not in it, because the row's texts clip and a second action beside `Change ▸` would cut them. Its one user is
+the camp story's *Call for help →* (`HudCampStoryVocab.HELP_ANSWERS`: Hold, Send out, recon), relayed as
+`TurnOrbController.answer_help_requested(surface_id, subject)` to `CampStoryController.call_for_help`.
+
 ## The battle caption (#850)
 
 While a camp has an army at its gates the orb carries a caption chip, `End turn · battle at <camp>` (`TurnOrbController.set_battle_caption`, fed by `CampStoryController.end_turn_caption_changed`). The orb is not a text button, so the caption is a chip beside it: to the orb disc's LEFT, vertically centred on it, `HudCampStoryVocab.CHIP_ORB_GAP` clear of it (the popover opens ABOVE the disc, so that side is free). `TurnOrbController._place_battle_caption` reads the live rect from `TurnOrb.orb_rect()` and re-runs on the orb's resize, the viewport's `size_changed` and the chip's own resize, so it follows a window or interface-scale change; there is no screen-corner constant (a fixed bottom offset once floated it mid-screen on a wide window). What a battle cost is on its battle panel, the one battle surface.

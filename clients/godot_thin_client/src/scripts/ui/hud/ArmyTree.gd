@@ -333,9 +333,10 @@ static func can_attack(_units: Array, unit: Dictionary) -> bool:
 		return false
 	if not holds_soldiers(unit) and kind_of(unit) != HudArmyVocab.KIND_WAR_PARTY:
 		return false
-	if int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0:
-		return false
 	var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
+	# A unit defending its own camp carries that battle too, and the sim sends it (`is_sender`, `snapshot/army.rs`).
+	if int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0 and status != HudArmyVocab.STATUS_HOME:
+		return false
 	return [HudArmyVocab.STATUS_HOME, HudArmyVocab.STATUS_MARCHING, HudArmyVocab.STATUS_ARRIVED,
 		HudArmyVocab.STATUS_RETURNING, HudArmyVocab.STATUS_ASSEMBLING, HudArmyVocab.STATUS_MUSTERING].has(status)
 

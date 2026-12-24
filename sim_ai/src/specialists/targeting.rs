@@ -34,6 +34,9 @@ pub fn any_unit_away(view: &SeatView) -> bool {
         .any(|unit| is_sendable(unit) && unit.status != STATUS_HOME)
 }
 
+/// `SightedArmyState::kind` of a recon party: seen, but not an army.
+pub const KIND_SCOUTS: &str = "scouts";
+
 /// Whether a sendable unit is away on a march against `band` (`UnitState.target_band`): a unit
 /// away chasing an army (`target_unit`) or against another band is not on this attack.
 pub fn any_unit_away_on(view: &SeatView, band: u64) -> bool {

@@ -134,12 +134,13 @@ pub(crate) fn station_walk_states(
 }
 
 /// Whether a published unit row is one `unit_attack` can be sent for: a level-0 unit that holds a
-/// fit soldier (warriors above its wounded) and is in no battle.
+/// fit soldier (warriors above its wounded) and is in no battle away from home. A unit defending its
+/// camp may be sent, as `unit_attack` accepts it.
 fn is_sender(unit: &UnitState) -> bool {
     unit.level == 0
         && unit.kind != kind_word(UnitKind::Root)
         && unit.warriors > unit.wounded
-        && unit.battle == 0
+        && (unit.battle == 0 || unit.status == HOME_STATUS)
 }
 
 /// **Every walk from one of the viewer's units to one army in sight now.** `units` are the viewer's own
@@ -418,11 +419,17 @@ pub(crate) fn unit_states(
                 routed: fight.is_some_and(|f| f.routed),
                 x: at.x,
                 y: at.y,
-                fallen_last_battle: unit.last_battle.map_or(0, |last| last.fallen),
+                fallen_last_battle: fight.map_or_else(
+                    || unit.last_battle.map_or(0, |last| last.fallen),
+                    |f| f.fallen,
+                ),
                 last_battle_turn: unit.last_battle.map_or(0, |last| last.turn),
                 left_home_turn: unit.left_home_turn,
                 has_battle: unit.last_battle.is_some(),
-                strength_last_battle: unit.last_battle.map_or(0, |last| last.strength),
+                strength_last_battle: fight.map_or_else(
+                    || unit.last_battle.map_or(0, |last| last.strength),
+                    |f| f.fielded,
+                ),
                 break_point: card_break_point(
                     orders.defence_share,
                     oob.soldiers_of(unit.id, &actuals) as f32,

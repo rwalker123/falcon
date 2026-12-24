@@ -13,13 +13,11 @@
 //!   either ending starts the `tuning.attack_rest_turns` rest.
 
 use crate::geometry::Tile;
-use crate::specialists::targeting::{any_unit_away_on, estimated_size, Targeting};
+use crate::specialists::targeting::{any_unit_away_on, estimated_size, Targeting, KIND_SCOUTS};
 use crate::view::{band_tile, SeatView};
 
 /// `SightedArmyState::status` of an army standing at a camp's gates (`army/mod.rs`).
 const STATUS_AT_GATES: &str = "at_gates";
-/// `SightedArmyState::kind` of a recon party: seen, but not an army.
-const KIND_SCOUTS: &str = "scouts";
 /// `BattleState::attacker_kind` of a foreign unit (the other kind is a herd's pack).
 const ATTACKER_UNIT: &str = "unit";
 

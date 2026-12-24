@@ -20,7 +20,8 @@ signal choice_selected(choice: String)
 signal choice_confirmed(choice: String)
 ## The card's ✕: the stage's "‹ Not now" for this question.
 signal not_now_requested
-## The "Call for help →" link: the order of battle opens in help mode for this camp. It answers nothing.
+## "Call for help →": the order of battle opens in help mode for this camp. It answers nothing, except with Hold
+## selected at the gates, where the controller confirms Hold too.
 signal help_requested
 ## The link to the player's own force: the order of battle opens on this unit.
 signal own_force_requested(unit_id: int)
@@ -42,6 +43,8 @@ const M_ARMY_UNIT := "army_unit"
 const M_SCOUTS_DONE := "scouts_done"
 const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
+## What happened that made the warning ask again, first on the card; "" or absent draws nothing.
+const M_NEWS := "news"
 const M_CHOICE := "choice"
 const M_CHOICE_SUBS := "choice_subs"
 ## The answers offered (ids, in order) and each one's title; the send-out title names the force it sends.
@@ -128,6 +131,9 @@ func render(model: Dictionary) -> void:
 	not_now.pressed.connect(func() -> void: not_now_requested.emit())
 	header.add_child(not_now)
 	column.add_child(header)
+	var news := String(model.get(M_NEWS, ""))
+	if news != "":
+		column.add_child(_label(news, HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.DANGER, "News", true))
 	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
 		"Headline", true))
 	var army_unit := int(model.get(M_ARMY_UNIT, 0))
@@ -162,11 +168,17 @@ func _build_see_army(unit: int) -> Control:
 	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return link
 
-## "Call for help →": a link like `OwnForce`. It opens the order of battle in help mode and answers nothing.
+## "Call for help →": a link like `OwnForce` that opens the order of battle in help mode. With Hold selected at the gates it
+## is a full button beside Confirm, since it confirms Hold as well.
 func _build_help_link(model: Dictionary) -> Button:
+	var text := HudCampStoryVocab.HELP_LINK_DONE if bool(model.get(M_HELP_ANSWERED, false)) else HudCampStoryVocab.HELP_LINK
+	if _mode == MODE_GATES and String(model.get(M_CHOICE, "")) == HudCampStoryVocab.CHOICE_HOLD:
+		var button := _button("CallForHelp", text, "ghost", HudCampStoryVocab.HELP_HOLD_TOOLTIP)
+		button.pressed.connect(func() -> void: help_requested.emit())
+		return button
 	var link := Button.new()
 	link.name = "CallForHelp"
-	link.text = HudCampStoryVocab.HELP_LINK_DONE if bool(model.get(M_HELP_ANSWERED, false)) else HudCampStoryVocab.HELP_LINK
+	link.text = text
 	link.tooltip_text = HudCampStoryVocab.HELP_LINK_TOOLTIP
 	link.flat = true
 	link.focus_mode = Control.FOCUS_NONE
@@ -336,10 +348,14 @@ func _build_confirm_row(model: Dictionary) -> Control:
 		link.add_theme_color_override("font_color", HudStyle.SIGNAL)
 		link.pressed.connect(func() -> void: own_force_requested.emit(force_unit))
 		row.add_child(link)
-	if bool(model.get(M_HELP_OFFERED, false)):
-		row.add_child(_build_help_link(model))
-	row.add_child(spacer)
 	var picked := String(model.get(M_CHOICE, ""))
+	var help: Button = _build_help_link(model) if bool(model.get(M_HELP_OFFERED, false)) else null
+	var help_confirms := picked == HudCampStoryVocab.CHOICE_HOLD
+	if help != null and not help_confirms:
+		row.add_child(help)
+	row.add_child(spacer)
+	if help != null and help_confirms:
+		row.add_child(help)
 	var can_confirm := picked != ""
 	var confirm := _button("Confirm", HudCampStoryVocab.CONFIRM_TEXT, "primary",
 		HudCampStoryVocab.CONFIRM_TOOLTIP if can_confirm else HudCampStoryVocab.CONFIRM_NEEDS_PICK_TOOLTIP)

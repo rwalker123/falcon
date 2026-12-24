@@ -1213,6 +1213,9 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
   1))`. One attack a turn (the best unit/army pair); a Squad at home that also has a band to march on
   gets the higher-scoring of the march and the attack. An army at the gates is answered the same way,
   by a home Squad; there is no sally.
+- **Scouts do not draw a march off.** A unit away with a `target_band` and not `returning` is never bid at a
+  `kind == "scouts"` row (`best_army`): scouts step back from an army at its own pace, so a chase would only lead it off
+  its road. A unit at home or on its way home may still be sent at them, and real armies are weighed as before.
 - **Several camps muster.** The attack bid takes every other home unit that would pick the same army, so a
   war can start from two camps at once. When the group stands in two or more different camps each
   `unit_attack` carries `muster=` the tile of the camp nearest the army (`muster_tile`; ties to the lowest

@@ -64,6 +64,9 @@ signal proposal_action_requested(payload: Dictionary)
 ## Carries the row's `kind` (which names the producer) and its `HudAttentionVocab.ATTENTION_PANEL_SUBJECT`.
 signal answer_change_requested(kind: String, subject: int)
 
+## An answered row's own link was pressed (`HudAttentionVocab.ANSWERED_LINK_TEXT`), carrying the same `kind` and subject.
+signal answer_link_requested(kind: String, subject: int)
+
 ## What a row carries when its producer named no subject — every producer but the outfitting picker,
 ## whose panel has one window per band. `0` is "no band" throughout this client.
 const PANEL_SUBJECT_NONE := 0
@@ -576,8 +579,8 @@ func set_attention(entries: Array) -> void:
 	if _popover_open:
 		# If the registry emptied while the popover was open, there is nothing left
 		# to triage — close it rather than rebuild an empty reasons list (an empty
-		# popover has no purpose, and the orb face now advances directly instead).
-		if _entries.is_empty():
+		# popover has no purpose, and the orb face now advances directly instead). Answered rows still give it one.
+		if _entries.is_empty() and _answered.is_empty():
 			_close_popover()
 		else:
 			_rebuild_popover()
@@ -1159,7 +1162,7 @@ func _build_popover() -> PanelContainer:
 			body.add_child(_reason_block(entry))
 		# No section heading: the check and `Change ▸` say what these rows are.
 		for row in _answered:
-			body.add_child(_answered_row(row))
+			body.add_child(_answered_block(row))
 	body.add_child(_popover_footer())
 	return panel
 
@@ -1212,6 +1215,31 @@ func _all_clear_block() -> Control:
 	margin.add_theme_constant_override("margin_bottom", 18)
 	margin.add_child(box)
 	return margin
+
+## One answered entry: its row, and under it the row's own link when it carries one (its text starts at the row's text).
+func _answered_block(row: Dictionary) -> Control:
+	var answered := _answered_row(row)
+	var text := String(row.get(HudAttentionVocab.ANSWERED_LINK_TEXT, ""))
+	if text == "":
+		return answered
+	var kind := String(row.get("kind", ""))
+	var subject := int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, PANEL_SUBJECT_NONE))
+	var link := HudWidgets.build_inline_link(text, HudStyle.SIGNAL, func() -> void:
+		answer_link_requested.emit(kind, subject)
+		_close_popover())
+	link.name = "AnsweredLink"
+	# The size of the row's own `Change ▸`, not the small section type the shared link wears.
+	link.remove_theme_font_size_override("font_size")
+	link.tooltip_text = String(row.get(HudAttentionVocab.ANSWERED_LINK_TOOLTIP, ""))
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var indent := MarginContainer.new()
+	indent.add_theme_constant_override("margin_left", ROW_H_PADDING + ROW_ICON_SIZE + ROW_SEPARATION)
+	indent.add_child(link)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	box.add_child(answered)
+	box.add_child(indent)
+	return box
 
 ## One ANSWERED row: a green check, the question, `You chose: <answer>` and `Change ▸`.
 func _answered_row(row: Dictionary) -> Control:

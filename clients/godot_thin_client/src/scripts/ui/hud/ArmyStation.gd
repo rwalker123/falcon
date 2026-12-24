@@ -118,16 +118,36 @@ static func units_text(count: int) -> String:
 	return HudArmyVocab.STATION_UNIT_ONE if count == 1 else HudArmyVocab.STATION_UNIT_MANY_FORMAT % count
 
 ## The amber line under the Stationed at row while anything under the unit walks, else "".
-static func walking_line(units: Array, id: int, bands: Dictionary) -> String:
+## `threatened` (`{band_id: true}`, `threatened_camps`) turns it into an answer to that camp's call.
+static func walking_line(units: Array, id: int, bands: Dictionary, threatened: Dictionary = {}) -> String:
 	var under := leaves(units, id)
-	var walking := under.filter(func(leaf: Dictionary) -> bool: return is_walking(leaf))
+	var walking := walkers(units, id)
 	if walking.is_empty():
 		return ""
+	var dest := destination(walking[0])
+	var answers := threatened.has(dest) and walking.all(func(leaf: Dictionary) -> bool: return destination(leaf) == dest)
 	if under.size() == 1:
-		var leaf: Dictionary = under[0]
-		return HudArmyVocab.STATION_WALK_ONE_FORMAT % [band_label(bands, destination(leaf)),
-			turns_text(int(leaf.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))]
+		return (HudArmyVocab.STATION_ANSWER_ONE_FORMAT if answers else HudArmyVocab.STATION_WALKING_SHORT_FORMAT) % [
+			band_label(bands, dest), turns_text(int((walking[0] as Dictionary).get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))]
+	if answers:
+		return HudArmyVocab.STATION_ANSWER_MANY_FORMAT % [units_text(walking.size()), band_label(bands, dest)]
 	return HudArmyVocab.STATION_WALK_MANY_FORMAT % units_text(walking.size())
+
+## The leaves under `id` that walk to a new station.
+static func walkers(units: Array, id: int) -> Array:
+	return leaves(units, id).filter(func(leaf: Dictionary) -> bool: return is_walking(leaf))
+
+## The viewer's camps with a sighted army heading for them or at their gates, `{band_id: true}`.
+static func threatened_camps(sighted: Array, bands: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for army in sighted:
+		if HudCampStoryVocab.is_closing(army):
+			out[int((army as Dictionary).get(HudCampStoryVocab.SIGHTED_TOWARD_BAND_KEY, 0))] = true
+	for army in HudCampStoryVocab.gates_armies(sighted):
+		var camp := HudCampStoryVocab.camp_near(army, bands)
+		if not camp.is_empty():
+			out[int(camp.get("band_id", 0))] = true
+	return out
 
 ## `Walking to Millstone · 2 turns` for one walking leaf, the band named from `labels` (`{band_id: String}`), else `Band <id>`.
 static func walking_short(leaf: Dictionary, labels: Dictionary) -> String:
