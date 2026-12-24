@@ -892,9 +892,6 @@ func _kit_rows(band: Dictionary) -> Array:
 			continue
 		var count := int(picks.get(kit_id, 0))
 		var uses_text := _joined_labels(uses, HudLoadoutVocab.KIT_USES_SEPARATOR, true)
-		var unit_load := _kit_unit_load(kit_id)
-		# **WHAT ONE MORE COSTS, always** — `carry_text` below, drawn as its own label at the end of the
-		# uses line so the row stays at two lines of copy and a long line cannot trim it.
 		var can_add := _kit_ceiling(band, kit_id) > count
 		var supply_bound := take and _take_kit_ceiling(band, kit_id) <= count
 		var row := {
@@ -907,7 +904,6 @@ func _kit_rows(band: Dictionary) -> Array:
 			"jobs_text": _joined_labels(entry.get(HudLoadoutVocab.KIT_JOBS_KEY, []),
 				HudLoadoutVocab.KIT_JOBS_SEPARATOR, false),
 			"uses_text": uses_text,
-			"carry_text": HudLoadoutVocab.KIT_CARRY_COST_FORMAT % HudLoadoutVocab.weight_text(unit_load),
 			"count": count,
 			"want": _kit_want(band, kit_id),
 			"can_add": can_add,
@@ -1030,10 +1026,8 @@ func _material_rows(band: Dictionary) -> Array:
 			"label": label,
 			"color": HudLoadoutVocab.swatch_color(index),
 			"units": units,
-			# This row's share of the carry bar, and what one more unit costs — always said.
+			# This row's share of the carry bar.
 			"load": float(units) * MaterialCarry.weight_of(material_id),
-			"carry_text": HudLoadoutVocab.CARRY_COST_FORMAT \
-				% HudLoadoutVocab.weight_text(MaterialCarry.weight_of(material_id)),
 			"can_add": can_add,
 		}
 		if take:

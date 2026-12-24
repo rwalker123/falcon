@@ -197,13 +197,6 @@ const START_REST_FORMAT := "/ %s left"
 ## The meter's legend, right-aligned over the bar: what each segment of it weighs.
 const METER_KITS_FORMAT := "Kits %s"
 const METER_RESOURCES_FORMAT := "Resources %s"
-## …what ONE more of a row costs in that currency, ALWAYS said — weight 1 included, since a row that
-## hides it leaves the player guessing which rows are light. One format on both columns, under the
-## row's name: a material's second line is `CARRY_COST_FORMAT`, a kit's ends with it. The number
-## goes through `weight_text`. ⛔ **A kit's weight is its own label beside the clipping `jobs · items`
-## label, never a tail of it**: a long job list is trimmed with an ellipsis and the weight must not be.
-const CARRY_COST_FORMAT := "%s carry"
-const KIT_CARRY_COST_FORMAT := " · " + CARRY_COST_FORMAT
 ## ⛔ **THE FOOD IS THE BAR'S OWN SEGMENT, AND THIS IS ITS LEGEND ENTRY** — one line under the bar, in
 ## the quiet ink, beside a swatch of `FOOD_SEGMENT_COLOR`. A fixed larder states its mass, so the
 ## opening band's card says why its goods room is smaller than its carry. A splinter states what it
@@ -283,7 +276,6 @@ const OUTFIT_BUTTON_META := &"loadout_outfit_button"
 const OUTFIT_SHORT_META := &"loadout_outfit_short"
 const PARENT_CHIP_META := &"loadout_parent_chip"
 const CARRY_FREE_META := &"loadout_carry_free"
-const KIT_WEIGHT_META := &"loadout_kit_weight"
 const CARRY_REST_META := &"loadout_carry_rest"
 const FOOD_CLAUSE_META := &"loadout_food_clause"
 const HOLD_BAR_META := &"loadout_hold_bar"
@@ -651,10 +643,6 @@ static func material_label(material_id: String) -> String:
 ## The tolerance keeps float noise (`11.99999`) on the integer it means.
 static func whole_free(amount: float) -> String:
 	return "%d" % int(floorf(amount + CARRY_EPSILON))
-
-## A material's per-unit weight as it reads under a row: one decimal at most, no trailing `.0`.
-static func weight_text(weight: float) -> String:
-	return ("%.1f" % weight).trim_suffix(".0")
 
 static func whole_cost(amount: float) -> String:
 	return "%d" % int(ceilf(amount - CARRY_EPSILON))

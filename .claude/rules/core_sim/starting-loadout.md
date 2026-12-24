@@ -82,22 +82,27 @@ min(2.6 × 17.8 workers, carry − larder) ≈ 46 (`carry.opening_goods_per_work
 > lift`, which is `band_carry_workers`). A **take** (turn two on) is a real carry and is unchanged: the
 > whole carry at 12 per worker.
 >
-> **A turn-one SPLINTER is capped by its own allowance.** Every grant window mints against
-> `opening_goods_per_worker × its workers`, never above its carry room
-> (`LoadoutWindow::goods_allowance`): the opening band's and a granting parent's room is the carry
-> less the fixed larder, a splinter's is its whole carry (its food is not fixed: it yields to goods and
-> fills what they leave). A splinter is refused `OverCarry` above its allowance, with `capacity` = the
-> allowance. Its default outfit is fitted to the same allowance (`split_default_outfit_within`). The
-> allowance is linear in workers, so the parent's plus each splinter's sum to the parent's before the
-> split (`split_loadout::a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents_before_it`;
+> **A turn-one SPLINTER is a fixed-larder Grant, exactly like the parent.** Turn one has its own carry for
+> every band: goods up to `opening_goods_per_worker × its workers` (`LoadoutWindow::goods_allowance`,
+> never above carry less the larder it holds) plus a FIXED larder. The splinter's food is its
+> proportional share of the parent's larder (`SplitDowry`), loaded at once and not traded for goods
+> (`resolve_split_food` holds it to the splinter's true carry less its allowance; at the shipped numbers
+> that cap does not bind: 19.4 of food against 56.4 of room for a 6-worker splinter). `food_is_fixed()` is
+> true on every Grant window and false on a take. A splinter is refused `OverCarry` above its allowance
+> (`capacity` = the allowance). Its default outfit is fitted to the same allowance
+> (`split_default_outfit_within`). Allowance and larder are both linear in workers, so the parent's and
+> each splinter's sum to the parent's before the split
+> (`split_loadout::a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents_before_it`;
 > `a_turn_one_splinter_is_refused_above_its_allowance`;
-> `two_turn_one_splits_mint_no_more_goods_than_the_parents_allowance_before`). A take (turn two on)
-> ignores the allowance: the whole carry at 12 per worker.
+> `two_turn_one_splits_mint_no_more_goods_than_the_parents_allowance_before`;
+> `after_two_turn_one_splits_every_band_publishes_allowance_plus_a_fixed_larder`).
+> **A take (turn two on) is unchanged**: the whole carry at 12 per worker, food that fills the room its
+> goods leave (`a_turn_two_split_still_publishes_the_take_rule`).
 >
-> **The wire carries the cap in `goodsAllowance`**, on every window: the figure `OverCarry` refuses on,
-> which the card draws as its goods room and gates a `+` on (`StartingLoadoutController._goods_allowance`).
-> `carryCapacity` is the band's whole carry on a splinter (the bar's width and the room its food fills);
-> a fixed-larder grant still publishes `allowance + food held`.
+> **The wire carries it with no client rule per band.** Every Grant window publishes
+> `carryCapacity = goods allowance + food held` and `foodFixed = true`, so `carryCapacity − foodCarried`
+> is the allowance, which `goodsAllowance` also states. A take publishes its whole carry,
+> `foodFixed = false` and `goodsAllowance = carryCapacity`.
 
 > **The larder was once free, and that was wrong.** With the starting larder outside the budget, the
 > opening band minted 136 of goods and then stood **over its own carry** on turn one (playtest: a
@@ -112,7 +117,7 @@ that scaled with the workers leaving.
 
 | the parent's window | what the split does | the splinter's window |
 |---|---|---|
-| still **grants** (`LoadoutWindow::grants()` — open, and a `Grant`) | **recomputes the grant, and moves NOTHING physical** | a `Grant` of its own struck at `carry_capacity(asked)` — exactly the take arm's carry; its goods are capped by its own opening allowance (see "game start is not a carry"). The goods are minted from it; the food that fills the rest moves off the parent's larder. The parent's grant is **recomputed, not partitioned**: its own live carry less its own (fixed) larder, re-fitted by `rebalance_partitioned_grant` when its outfit no longer fits. The two carries add up to the parent's carry before the split by construction (both are linear in workers), which is the invariant the old ratio partition guarded (`split_loadout::a_turn_one_splits_two_carries_add_up_to_the_parents_before_it`). |
+| still **grants** (`LoadoutWindow::grants()` — open, and a `Grant`) | **recomputes the grant, and moves NOTHING physical** | a `Grant` of its own struck at `carry_capacity(asked)` — exactly the take arm's carry; its goods are capped by its own opening allowance and its food is a fixed share of the parent's larder (see "game start is not a carry"). The goods are minted from it; the food that fills the rest moves off the parent's larder. The parent's grant is **recomputed, not partitioned**: its own live carry less its own (fixed) larder, re-fitted by `rebalance_partitioned_grant` when its outfit no longer fits. The two carries add up to the parent's carry before the split by construction (both are linear in workers), which is the invariant the old ratio partition guarded (`split_loadout::a_turn_one_splits_two_carries_add_up_to_the_parents_before_it`). |
 | does not (closed, or already a take) | **moves goods** — there is no grant left to partition | a `Parent` take whose `carry_budget` is the **whole carry**, `carry_capacity(asked)`. It is also capped by what the parent can supply (see below). |
 
 **Goods load first on both arms, and food fills the room left.** The window records the splinter's

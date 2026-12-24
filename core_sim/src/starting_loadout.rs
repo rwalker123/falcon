@@ -165,6 +165,10 @@ pub struct LoadoutWindow {
 /// more, never past the proportional share recorded here. Food and hay scale together, in the
 /// share's own proportion.
 ///
+/// **That is a TAKE's food (turn two on).** A turn-one splinter's window is a fixed-larder Grant: it
+/// takes its whole share at once, held to its carry less its opening allowance, and the food does not
+/// move with its goods ([`LoadoutWindow::food_is_fixed`]).
+///
 /// The food is always **physical** — it moves between the parent's larder and the splinter's on
 /// both arms — while a grant's goods are minted; that is still "a grant split pays once".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,12 +324,13 @@ impl LoadoutWindow {
         }
     }
 
-    /// **Whether this band's food is FIXED rather than yielding to its goods** — true on a window
-    /// with no [`SplitDowry`] (the opening band, and it stays true for a granting parent after its
-    /// splits). A fixed larder counts against the carry and the goods get what it leaves; a
-    /// splinter's food fills what its goods leave instead.
+    /// **Whether this band's food is FIXED rather than yielding to its goods** — true on every
+    /// GRANT window: the opening band's larder, a granting parent's, and a turn-one splinter's
+    /// proportional share of its parent's larder. Game start has its own carry (an allowance for
+    /// goods plus the larder it holds), so the food counts against the carry and is not traded for
+    /// goods. Only a TAKE (turn two on) fills the room its goods leave.
     pub fn food_is_fixed(&self) -> bool {
-        self.dowry.is_none()
+        self.dowry.is_none() || matches!(self.supply, LoadoutSupply::Grant { .. })
     }
 
     /// **The band's whole carry**, goods and food together — the window's struck carry, or the
@@ -338,15 +343,13 @@ impl LoadoutWindow {
 
     /// **The goods load an order may weigh** — what `OverCarry` refuses above.
     ///
-    /// A **take** (a parent's, a later split): the whole carry when the food yields to goods, the
-    /// carry less the fixed larder mass when it is fixed. Game start is not a carry, so every
-    /// **grant** mints against the *opening allowance* — `opening_goods_per_worker × workers`,
-    /// capped by its carry room, whichever is smaller. The room is the carry less the fixed larder
-    /// for the opening band and a granting parent, and the whole carry for a turn-one splinter
-    /// (its food yields to goods and fills what they leave). The grant's workers are
+    /// A **take** (turn two on): the whole carry. Game start is not a carry, so every **grant**
+    /// (the opening band, a granting parent, a turn-one splinter) mints against the *opening
+    /// allowance* — `opening_goods_per_worker × workers`, capped by its carry room (the carry less
+    /// the fixed larder it holds), whichever is smaller. The grant's workers are
     /// `carry ÷ the porter's lift` (its carry is struck as `workers × lift`, live for the opening
     /// band and a granting parent, struck at `asked` for a splinter), so the allowance is linear in
-    /// workers and the two halves of a turn-one split add up to the parent's before it.
+    /// workers and the halves of a turn-one split add up to the parent's before it.
     pub fn goods_allowance(&self, people: &WindowPeople, carry_cfg: &CarryConfig) -> Scalar {
         let carry = self.carry(people, carry_cfg);
         let room = if self.food_is_fixed() {
@@ -356,8 +359,8 @@ impl LoadoutWindow {
         };
         match self.supply {
             // Every GRANT (the opening band, a granting parent, a turn-one splinter) mints against
-            // the opening allowance for its workers, never above its carry room: a splinter's room
-            // is its whole carry (its food yields), a fixed larder's is the carry less the larder.
+            // the opening allowance for its workers, never above its carry room (the carry less its
+            // fixed larder).
             LoadoutSupply::Grant { .. } => room.min(opening_goods_allowance(carry, carry_cfg)),
             LoadoutSupply::Parent { .. } => room,
         }
@@ -733,7 +736,7 @@ pub fn outfit_opening_bands(world: &mut World) {
             .iter()
             .filter(|(_, window)| {
                 window.grants()
-                    && window.food_is_fixed()
+                    && window.dowry.is_none()
                     && window.kits.is_empty()
                     && window.materials.is_empty()
             })
@@ -1447,7 +1450,13 @@ pub(crate) fn resolve_split_food(world: &mut World, band: BandId, goods_load: Sc
         return;
     };
     let share = dowry.share_mass(&carry_cfg);
-    let room = (carry - goods_load).max(scalar_zero());
+    // A TAKE's food fills the room its goods leave. A GRANT splinter's is fixed: it takes its share
+    // whatever its goods, held to the carry its opening allowance leaves.
+    let room = if window.food_is_fixed() {
+        (carry - opening_goods_allowance(carry, &carry_cfg)).max(scalar_zero())
+    } else {
+        (carry - goods_load).max(scalar_zero())
+    };
     let (food_target, fodder_target) = if room >= share {
         (dowry.food_share, dowry.fodder_share)
     } else {

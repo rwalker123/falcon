@@ -61,12 +61,9 @@ load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that 
   drop. That matches the sim, whose `OverCarry` refuses an order only when its load is above the
   allowance AND above what the band already holds — so an over-full band steps down one removal at a
   time.
-- **Every row says what one more costs, weight 1 included, in one format under its name.** A kit's
-  second line ends `· 2 carry` (`KIT_CARRY_COST_FORMAT`, composed from `CARRY_COST_FORMAT`); a
-  material row has the same dim second line reading just `1.5 carry` (`CARRY_COST_FORMAT`, in the
-  kit line's `INK_FAINT` / `KIT_SUB_FONT_SIZE`). The number goes through `weight_text`. There is no
-  `each`, and no obviousness gate: a row that hid weight 1 left the player guessing which rows are
-  light (a playtest read hide as weightless).
+- **No row states a weight.** A kit's second line is its jobs and items, a material row is its name
+  and stepper; a `N carry` note per row read as noise in playtest ("what is this stuff?"), so the
+  carry lives on the meter and its legend alone.
 - **The ceiling is float arithmetic with a tolerance** (`_carry_fits`, `CARRY_EPSILON`), so `3 × 0.1`
   fits `0.3`; a weightless unit never binds (`CARRY_UNBOUNDED`).
 

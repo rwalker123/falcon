@@ -934,7 +934,7 @@ fn open_splinter_loadout_window(
             // A parent whose larder is fixed reads its own carry live; a parent that is itself a
             // splinter keeps a struck carry, recomputed to what its remaining workers carry.
             if let Some(window) = loadout.window_mut(parent_band) {
-                let carry_budget = (!window.food_is_fixed()).then_some(carry.parent_carry_after);
+                let carry_budget = window.dowry.is_some().then_some(carry.parent_carry_after);
                 window.supply = LoadoutSupply::Grant { carry_budget };
             }
             // **The rows open empty and are filled by an APPLY, not by an assignment** — the

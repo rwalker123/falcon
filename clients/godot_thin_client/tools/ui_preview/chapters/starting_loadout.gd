@@ -114,11 +114,6 @@ const KIT_GATHERING_ITEMS := 1
 ## The opening load: 4×2 + 4×2 + 4×1 items and 28 units — spelled as the sum the server weighs.
 const DEFAULT_LOAD := (DEFAULT_STALKING * KIT_STALKING_ITEMS + DEFAULT_TRAPPING * KIT_TRAPPING_ITEMS
 	+ DEFAULT_GATHERING * KIT_GATHERING_ITEMS) * ITEM_CARRY_WEIGHT + DEFAULTS_TOTAL * MATERIAL_CARRY_WEIGHT
-## ⛔ **WHAT ONE MORE `big_game` COSTS, SAID ON ITS ROW** — a kit that puts two items in hands weighs
-## 2, which is not obvious. A LITERAL, the needle rule: a needle composed through the format under test
-## moves with it. The one-item `gathering` row must carry no such clause.
-const KIT_CARRY_COST_NEEDLE := "· 2 carry"
-const KIT_CARRY_ONE_NEEDLE := "· 1 carry"
 
 ## **THE GATED BENCH TOOL, PRESENT IN THE RECIPE BOOK AND ABSENT FROM `craftable_recipe_ids`.** It is
 ## the whole reason the list of ids is published: a client that filtered on anything else — a refusal
@@ -436,7 +431,7 @@ func run(harness) -> void:
 	await _two_presses_do_not_flicker_back()
 	await _a_refused_order_resets_the_picks()
 	await _the_card_prints_whole_numbers()
-	await _a_splinters_food_is_not_unspent_room()
+	await _a_takes_food_is_not_unspent_room()
 	await _a_turn_one_splinter_is_capped_by_its_allowance()
 	await _kits_short_for_assigned_work()
 	await _outfit_for_my_work()
@@ -498,34 +493,17 @@ func _assert_the_kits_the_band_holds() -> void:
 	h._assert_hud("loadout — the opening band's larder is the bar's food segment, `%s` (got `%s`)"
 			% [GRANT_FOOD_LINE, Q.label_containing(_panel(), FOOD_LINE_NEEDLE)],
 		_food_line_text() == GRANT_FOOD_LINE)
-	# ⛔ **WHAT ONE MORE COSTS IS ON EVERY ROW, weight 1 included** — a two-item kit ends `· 2 carry`,
-	# a one-item kit `· 1 carry`, and a material's second line reads `N carry`, never `each`.
+	# ⛔ **NO ROW CARRIES A WEIGHT NOTE** (playtest: "what is this stuff?") — a kit's second line is its
+	# jobs and items, a material's row is its name; the carry lives on the meter and its legend only.
 	var stalking := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
 	var gathering := _row_node(HudLoadoutVocab.KIT_ROW_META, KIT_GATHERING)
-	h._assert_hud("loadout — the two-item %s row says what one more weighs (`%s`)"
-			% [KIT_STALKING, KIT_CARRY_COST_NEEDLE],
-		Q.has_label_containing(stalking, KIT_CARRY_COST_NEEDLE))
-	h._assert_hud("loadout — …and the one-item %s row says `%s`" % [KIT_GATHERING, KIT_CARRY_ONE_NEEDLE],
-		gathering != null and Q.has_label_containing(gathering, KIT_CARRY_ONE_NEEDLE))
 	var hide_material := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "hide")
-	var fibre_material := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "fibre")
-	h._assert_hud("loadout — a weight-1 material (hide) shows `1 carry` under its name",
-		hide_material != null and Q.has_label_containing(hide_material, "1 carry"))
 	var wood_material := _row_node(HudLoadoutVocab.MATERIAL_ROW_META, "wood")
-	h._assert_hud("loadout — a heavy one shows its real weight (wood `2.4 carry`), and none says `each`",
-		fibre_material != null and wood_material != null
-			and Q.has_label_containing(wood_material, "2.4 carry")
-			and not Q.has_label_containing(_panel(), "carry each"))
-	# ⛔ **THE WEIGHT IS NEVER THE PART THAT GETS CUT**: the longest kit line trims its jobs, not this.
-	var paving_weight := Q.find_meta_node(_row_node(HudLoadoutVocab.KIT_ROW_META, "paving"),
-		HudLoadoutVocab.KIT_WEIGHT_META) as Label
-	var paving_row := _row_node(HudLoadoutVocab.KIT_ROW_META, "paving")
-	h._assert_hud("loadout — the Paving kit's weight label is whole and inside its row (`%s`)"
-			% (paving_weight.text if paving_weight != null else ""),
-		paving_weight != null and paving_row != null
-			and paving_weight.text.ends_with("carry")
-			and paving_weight.size.x >= paving_weight.get_minimum_size().x - 0.5
-			and paving_row.get_global_rect().encloses(paving_weight.get_global_rect()))
+	h._assert_hud("loadout — no kit row or material row says `carry`",
+		stalking != null and gathering != null and hide_material != null and wood_material != null
+			and not Q.has_label_containing(stalking, "carry") and not Q.has_label_containing(gathering, "carry")
+			and not Q.has_label_containing(hide_material, "carry")
+			and not Q.has_label_containing(wood_material, "carry"))
 	# ⛔ **A KIT WEARS ITS OWN MARK, NOT ITS JOB'S** (#1133 playtest): both hunting kits are job `hunt`,
 	# and by job alone Trapping drew Stalking's bow. The pair is the claim — Trapping wears `trap.png`
 	# AND Stalking still wears the bow, so a table that renamed every hunt kit's face fails one half.
@@ -1229,49 +1207,47 @@ func _fractional_adopt_band(larder: float) -> Dictionary:
 	window[HudLoadoutVocab.FOOD_FIXED_KEY] = true
 	return band
 
-## ⛔ **A SPLINTER'S FOOD IS NOT UNSPENT ROOM** — reported from play: two splinters reading
-## `0 / 35 left` and `Food 22 of 22` while the orb said *"22 unspent"*. A GRANT window on a
-## band whose food is NOT fixed (a splinter of a band whose grant was still open), staged twice on one
-## band: full (13 goods + 22 food = 35) must read OUTFITTED with no "unspent", and genuinely
-## roomy (5 goods + 22 food, 8 free) must still read *"8 unspent"* beside a meter reading 8 —
-## the pair, since either half alone passes on an arm that always or never fires.
+## ⛔ **A TAKE'S FOOD IS NOT UNSPENT ROOM** — reported from play: two splinters reading
+## `0 / 35 left` and `Food 22 of 22` while the orb said *"22 unspent"*. A take window (a turn-2 split,
+## food NOT fixed), staged twice: full (13 goods + 22 food = 35) and roomy (5 goods + 22 food, 8 free).
+## Both read the take's own meter (`N / 35 carry left`) and neither orb row says "unspent" — a take's
+## gear already moved, so the orb never asks the player to spend more.
 const FOOD_SPLINTER_ENTITY := 6205
 const FOOD_SPLINTER_CARRY := 35.0
 const FOOD_SPLINTER_SHARE := 22.0
 const FOOD_SPLINTER_FULL_GOODS := 13
 const FOOD_SPLINTER_ROOMY_GOODS := 5
-const FOOD_SPLINTER_FULL_METER := "0 / 35 left"
-const FOOD_SPLINTER_ROOMY_METER := "8 / 35 left"
-const FOOD_SPLINTER_ROOMY_FACT := "8 unspent"
+const FOOD_SPLINTER_FULL_METER := "0 / 35 carry left"
+const FOOD_SPLINTER_ROOMY_METER := "8 / 35 carry left"
 const CARRY_UNSPENT_NEEDLE := "unspent"
 
-func _a_splinters_food_is_not_unspent_room() -> void:
-	h._hud.update_band_alerts([_grant_band(), _food_splinter_band(FOOD_SPLINTER_FULL_GOODS)])
+func _a_takes_food_is_not_unspent_room() -> void:
+	h._hud.update_band_alerts([_grant_band(), _take_food_band(FOOD_SPLINTER_FULL_GOODS)])
 	await h._settle()
 	_controller().open_band(_band_id(FOOD_SPLINTER_ENTITY))
 	await h._settle()
-	h._assert_hud("loadout/splinter food — the full card reads `%s` (got `%s`)"
+	h._assert_hud("loadout/take food — the full card reads `%s` (got `%s`)"
 			% [FOOD_SPLINTER_FULL_METER, _meter_label_text()],
 		_meter_label_text() == FOOD_SPLINTER_FULL_METER)
 	var row := _band_attention_row(_band_id(FOOD_SPLINTER_ENTITY))
-	h._assert_hud("loadout/splinter food — …and the orb calls it `%s`, never unspent (`%s` / `%s`)"
+	h._assert_hud("loadout/take food — …and the orb calls it `%s`, never unspent (`%s` / `%s`)"
 			% [HudLoadoutVocab.ATTENTION_LABEL_READY, row.get("label", ""), row.get("detail", "")],
 		String(row.get("label", "")) == HudLoadoutVocab.ATTENTION_LABEL_READY
 			and not String(row.get("detail", "")).contains(CARRY_UNSPENT_NEEDLE))
 	await h._save("starting_loadout_splinter_food_full")
-	h._hud.update_band_alerts([_grant_band(), _food_splinter_band(FOOD_SPLINTER_ROOMY_GOODS)])
+	h._hud.update_band_alerts([_grant_band(), _take_food_band(FOOD_SPLINTER_ROOMY_GOODS)])
 	await h._settle()
-	h._assert_hud("loadout/splinter food — the roomy card reads `%s` (got `%s`)"
+	h._assert_hud("loadout/take food — the roomy card reads `%s` (got `%s`)"
 			% [FOOD_SPLINTER_ROOMY_METER, _meter_label_text()],
 		_meter_label_text() == FOOD_SPLINTER_ROOMY_METER)
 	row = _band_attention_row(_band_id(FOOD_SPLINTER_ENTITY))
-	h._assert_hud("loadout/splinter food — …and the orb says `%s`, the meter's own figure (`%s` / `%s`)"
-			% [FOOD_SPLINTER_ROOMY_FACT, row.get("label", ""), row.get("detail", "")],
-		String(row.get("label", "")) == HudLoadoutVocab.ATTENTION_LABEL_UNSPENT
-			and String(row.get("detail", "")).ends_with(FOOD_SPLINTER_ROOMY_FACT))
+	h._assert_hud("loadout/take food — …and a take is never `unspent`: its orb row stays `%s` (`%s` / `%s`)"
+			% [HudLoadoutVocab.ATTENTION_LABEL_READY, row.get("label", ""), row.get("detail", "")],
+		String(row.get("label", "")) == HudLoadoutVocab.ATTENTION_LABEL_READY
+			and not String(row.get("detail", "")).contains(CARRY_UNSPENT_NEEDLE))
 
 ## ⛔ **A TURN-ONE SPLINTER IS CAPPED BY ITS ALLOWANCE, NOT ITS CARRY.** The window's carry is the
-## food fixture's 35 but the sim only lets it mint `goods_allowance` of goods, the figure `OverCarry`
+## allowance plus its fixed larder (13 + 22 = 35) but the sim only lets it mint `goods_allowance` of goods, the figure `OverCarry`
 ## refuses on. Paired: with goods one under the allowance the material `+` is live, at the allowance it
 ## is disabled while the carry still has room — a card gating on the carry leaves it live and the sim
 ## refuses the order.
@@ -1279,13 +1255,8 @@ const ALLOWANCE_SPLINTER_ALLOWANCE := 13.0
 const ALLOWANCE_SPLINTER_GOODS_BELOW := 12
 const ALLOWANCE_SPLINTER_GOODS_AT := 13
 
-func _allowance_splinter_band(goods: int) -> Dictionary:
-	var band := _food_splinter_band(goods)
-	(band[HudLoadoutVocab.WINDOW_KEY] as Dictionary)[HudLoadoutVocab.GOODS_ALLOWANCE_KEY] = ALLOWANCE_SPLINTER_ALLOWANCE
-	return band
-
 func _a_turn_one_splinter_is_capped_by_its_allowance() -> void:
-	h._hud.update_band_alerts([_grant_band(), _allowance_splinter_band(ALLOWANCE_SPLINTER_GOODS_BELOW)])
+	h._hud.update_band_alerts([_grant_band(), _turn_one_splinter_band(ALLOWANCE_SPLINTER_GOODS_BELOW)])
 	await h._settle()
 	_controller().open_band(_band_id(FOOD_SPLINTER_ENTITY))
 	await h._settle()
@@ -1293,7 +1264,7 @@ func _a_turn_one_splinter_is_capped_by_its_allowance() -> void:
 	h._assert_hud("loadout/allowance — one good under the allowance, the `+` is live (room %.1f)"
 			% _controller().carry_left(),
 		plus != null and not plus.disabled and _controller().carry_capacity() > ALLOWANCE_SPLINTER_ALLOWANCE)
-	h._hud.update_band_alerts([_grant_band(), _allowance_splinter_band(ALLOWANCE_SPLINTER_GOODS_AT)])
+	h._hud.update_band_alerts([_grant_band(), _turn_one_splinter_band(ALLOWANCE_SPLINTER_GOODS_AT)])
 	await h._settle()
 	plus = _plus_button(HudLoadoutVocab.MATERIAL_ROW_META, PICKABLE[0])
 	h._assert_hud("loadout/allowance — at the allowance (%.0f of a %.0f carry) the `+` is disabled; goods room reads `%s`"
@@ -1301,9 +1272,10 @@ func _a_turn_one_splinter_is_capped_by_its_allowance() -> void:
 		plus != null and plus.disabled)
 	await h._save("starting_loadout_allowance_splinter")
 
-## A GRANT window on a splinter: its food yields to its goods (`food_fixed` false), the window's food
-## carried being the room its goods leave, capped by the share — what the sim answers.
-func _food_splinter_band(goods: int) -> Dictionary:
+## A TAKE window (a split from turn 2 on, so it names its parent): the splinter's food yields to its
+## goods (`food_fixed` false), the window's food carried being the room its goods leave, capped by the
+## share — what the sim answers. A take's goods allowance is its whole carry.
+func _take_food_band(goods: int) -> Dictionary:
 	return _band(FOOD_SPLINTER_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: FOOD_SPLINTER_CARRY,
@@ -1312,6 +1284,27 @@ func _food_splinter_band(goods: int) -> Dictionary:
 		HudLoadoutVocab.FOOD_CARRIED_KEY: minf(FOOD_SPLINTER_SHARE,
 			FOOD_SPLINTER_CARRY - goods * MATERIAL_CARRY_WEIGHT),
 		HudLoadoutVocab.FOOD_FIXED_KEY: false,
+		HudLoadoutVocab.PARENT_BAND_ID_KEY: _band_id(HOME_BAND_ENTITY),
+		HudLoadoutVocab.WINDOW_KITS_KEY: [],
+		HudLoadoutVocab.WINDOW_MATERIALS_KEY: [
+			{HudLoadoutVocab.MATERIAL_DEFAULT_ID_KEY: PICKABLE[0],
+				HudLoadoutVocab.MATERIAL_DEFAULT_UNITS_KEY: goods},
+		],
+		# A take draws on what the home band holds: more of the one material than the card can carry.
+		HudLoadoutVocab.PARENT_ITEM_SUPPLY_KEY: [],
+		HudLoadoutVocab.PARENT_MATERIAL_SUPPLY_KEY: [_supply(PICKABLE[0], int(FOOD_SPLINTER_CARRY))],
+	})
+
+## A TURN-ONE splinter's window as the wire now publishes it: its larder is FIXED, and the carry is
+## the goods allowance plus the food held. It names no parent (a grant mints; nothing moves off a band).
+func _turn_one_splinter_band(goods: int) -> Dictionary:
+	return _band(FOOD_SPLINTER_ENTITY, {
+		HudLoadoutVocab.OPEN_KEY: true,
+		HudLoadoutVocab.CARRY_CAPACITY_KEY: ALLOWANCE_SPLINTER_ALLOWANCE + FOOD_SPLINTER_SHARE,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: ALLOWANCE_SPLINTER_ALLOWANCE,
+		HudLoadoutVocab.FOOD_SHARE_KEY: FOOD_SPLINTER_SHARE,
+		HudLoadoutVocab.FOOD_CARRIED_KEY: FOOD_SPLINTER_SHARE,
+		HudLoadoutVocab.FOOD_FIXED_KEY: true,
 		HudLoadoutVocab.PARENT_BAND_ID_KEY: HudLoadoutVocab.GRANT_PARENT_BAND_ID,
 		HudLoadoutVocab.WINDOW_KITS_KEY: [],
 		HudLoadoutVocab.WINDOW_MATERIALS_KEY: [
@@ -2352,7 +2345,7 @@ func _kit_short_assignments(short: bool) -> Array:
 		SourceForecast.ASSIGNMENT_KIT_TOE_KEY: lines}]
 
 func _kit_short_band(open: bool, short: bool) -> Dictionary:
-	var band := _food_splinter_band(FOOD_SPLINTER_FULL_GOODS)
+	var band := _take_food_band(FOOD_SPLINTER_FULL_GOODS)
 	band["entity"] = KIT_SHORT_ENTITY
 	band = BandFx.with_band_id(band)
 	(band[HudLoadoutVocab.WINDOW_KEY] as Dictionary)[HudLoadoutVocab.OPEN_KEY] = open
