@@ -540,6 +540,305 @@ type SupplyBands<'w, 's> = Query<
     With<ResidentBand>,
 >;
 
+/// **WHAT THE LINK RULE READS** - every input of [`form_links`], by reference, so the turn's system
+/// (off its params) and a command's rebuild ([`rebuild_supply_links`], off the world) run one rule.
+pub struct LinkInputs<'a> {
+    pub cfg: &'a crate::supply_network_config::SupplyNetworkConfig,
+    pub ladder: &'a crate::intensification::LadderConfig,
+    pub ledger: &'a ConnectionLedger,
+    pub roads: &'a crate::routes::RoadRegistry,
+    pub treaties: &'a crate::treaties::Treaties,
+    pub foreign: crate::routes::ForeignRoads,
+    pub discovery: Option<&'a crate::resources::DiscoveryProgressLedger>,
+    pub tribes: Option<&'a crate::tribe::TribeRegistry>,
+    pub width: u32,
+    pub height: u32,
+    pub wrap: bool,
+}
+
+/// **THE LINK RULE, once**: clear `membership` and rebuild every link, network id and span from
+/// `nodes`. Touches nothing but `membership` - the miscount reset and the books stay in
+/// [`balance_supply_networks`].
+fn form_links(
+    inputs: &LinkInputs<'_>,
+    mut nodes: Vec<Node>,
+    membership: &mut SupplyNetworkMembership,
+) {
+    let LinkInputs {
+        cfg,
+        ladder,
+        ledger,
+        roads,
+        treaties,
+        foreign,
+        discovery,
+        tribes,
+        width,
+        height,
+        wrap,
+    } = *inputs;
+    membership.clear();
+    if nodes.len() < 2 {
+        return;
+    }
+    // Deterministic node order for the union-find and all downstream iteration.
+    nodes.sort_by_key(|node| node.entity.to_bits());
+
+    // Union nodes that are linked ([`tie_is_live`]) *and* of one people ([`pools_freely`])
+    // into supply networks. Rather than an O(n²) all-pairs scan, bin nodes into a spatial hash of
+    // `cell_size`-tile cells (cell_size = reach, so any two nodes within reach fall in the same or
+    // an adjacent cell), then compare each node only against candidates in its neighbouring cells.
+    // **The bin key is position alone**: the bins are geometry, and both the tie and the link
+    // policy are pair predicates, so a foreign neighbour only ever widens the candidate net — which
+    // is negligible at band counts.
+    //
+    // ⛔ **THE NEIGHBOURHOOD MUST BE A SUPERSET OF WHAT THE DISTANCE TEST ACCEPTS**, or pairs are
+    // dropped silently. It is, and for the same reason `hex_range_tiles` may scan a bounding box:
+    // every hex step changes the offset column and row by at most 1 (`HEX_NEIGHBOR_OFFSETS`), so a
+    // node `reach` hex steps away is within `reach` columns and `reach` rows — the *same* offset
+    // box the retired squared-Euclidean test implied (`dx² + dy² <= reach²` also gives
+    // `|dx|, |dy| <= reach`). A delta of at most `cell_size` moves a floor-division cell index by at
+    // most one, so ±1 cells cover it, and the ±2 in x below still covers the runt seam cell.
+    // Changing the metric therefore did not change the required neighbourhood at all.
+    //
+    // ⛔ **AND THAT IS WHY THE CELL IS SIZED BY THE ROUTE PAYOFF TOO.** The distance test below
+    // accepts a pair out to `max(reach_tiles, path_reach_tiles(..))`, so a road holding a link open
+    // at 16 tiles against a cell size of 3 would drop long routed pairs **silently** — it fails as
+    // *some long roads just don't work*, with nothing erroring anywhere.
+    // `routes::max_route_reach_tiles` is the seam that answers it, so retuning a rung's reach moves
+    // the neighbourhood with it and no call site moves.
+    let count = nodes.len();
+    let mut parent: Vec<usize> = (0..count).collect();
+
+    let widest_route_reach = crate::routes::max_route_reach_tiles(ladder);
+    // The bins must cover the widest free reach any people holds, messengers' included.
+    let cell_size = cfg
+        .reach_tiles
+        .max(cfg.reach_tiles_with_messengers)
+        .max(cfg.reach_tiles_in_tribe)
+        .max(widest_route_reach)
+        .max(1);
+    let messengers: BTreeSet<FactionId> = discovery
+        .map(|ledger| {
+            nodes
+                .iter()
+                .map(|node| node.faction)
+                .filter(|faction| {
+                    crate::messengers::knows_messengers(ledger, *faction, &ladder.knowledge)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let num_cells_x = width.div_ceil(cell_size).max(1) as i32;
+    let cell_of =
+        |pos: UVec2| -> (i32, i32) { ((pos.x / cell_size) as i32, (pos.y / cell_size) as i32) };
+    let mut bins: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for (idx, node) in nodes.iter().enumerate() {
+        let (cx, cy) = cell_of(node.pos);
+        bins.entry((cx, cy)).or_default().push(idx);
+    }
+    // With horizontal wrap, a runt seam cell (when width isn't a multiple of cell_size) can leave
+    // two within-reach nodes two cells apart across the seam, so search ±2 in x (folded into range)
+    // when wrapping, ±1 otherwise. y never wraps.
+    let x_offsets: &[i32] = if wrap {
+        &[-2, -1, 0, 1, 2]
+    } else {
+        &[-1, 0, 1]
+    };
+    let mut links: Vec<(usize, usize)> = Vec::new();
+    for i in 0..count {
+        let (cx, cy) = cell_of(nodes[i].pos);
+        let mut seen_cells: BTreeSet<(i32, i32)> = BTreeSet::new();
+        for &dcy in &[-1, 0, 1] {
+            for &dcx in x_offsets {
+                let ncx = if wrap {
+                    (cx + dcx).rem_euclid(num_cells_x)
+                } else {
+                    cx + dcx
+                };
+                let ncy = cy + dcy;
+                if !seen_cells.insert((ncx, ncy)) {
+                    continue; // wrap folding can repeat a cell on tiny maps
+                }
+                let Some(candidates) = bins.get(&(ncx, ncy)) else {
+                    continue;
+                };
+                for &j in candidates {
+                    if j <= i {
+                        continue; // each unordered pair once; also skips self
+                    }
+                    if bands_link(
+                        roads,
+                        &crate::routes::RoadAccess {
+                            walker: crate::routes::Walker::new(nodes[i].faction, treaties),
+                            foreign,
+                        },
+                        ledger,
+                        &nodes[i].end(),
+                        &nodes[j].end(),
+                        // Both nodes are one people here (`bands_link` short-circuits otherwise).
+                        {
+                            let free = cfg.pooling_reach(messengers.contains(&nodes[i].faction));
+                            if tribes.is_some_and(|registry| {
+                                registry.share_a_tribe(nodes[i].band, nodes[j].band)
+                            }) {
+                                cfg.tribe_pooling_reach(free)
+                            } else {
+                                free
+                            }
+                        },
+                        widest_route_reach,
+                        width,
+                        height,
+                        wrap,
+                    ) {
+                        // **THE LINKS THEMSELVES, kept for the per-link reading below.** A road's
+                        // payoff is derived from *the tiles a journey crosses*, so a link's rung
+                        // is read off its own run rather than off whatever roads its members
+                        // happen to be camped on.
+                        links.push((i, j));
+                        let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                        if a != b {
+                            parent[a] = b;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..count {
+        let root = find(&mut parent, i);
+        components.entry(root).or_default().push(i);
+    }
+
+    // **Each link read ONCE off the tiles between its camps** — the rung and distance each end
+    // publishes. One trace per link.
+    let links: Vec<LinkReading> = links
+        .into_iter()
+        .map(|(i, j)| {
+            let path =
+                crate::routes::trace_path(nodes[i].pos, nodes[j].pos, width, height, wrap, roads);
+            LinkReading {
+                ends: (i, j),
+                distance_tiles: hex_distance_wrapped(nodes[i].pos, nodes[j].pos, width, wrap),
+                rung: crate::routes::path_lesson_rung(roads, &path),
+            }
+        })
+        .collect();
+    // **Every link is published from BOTH ends**, and each band's span is its component's longest
+    // link — so a chain A–B–C reports the same span at A as at C, the figure a player reads as
+    // "within N tiles" for the network they are in.
+    let mut component_span: HashMap<usize, u32> = HashMap::new();
+    for link in &links {
+        let (i, j) = link.ends;
+        for (me, other) in [(i, j), (j, i)] {
+            membership
+                .links
+                .entry(nodes[me].entity)
+                .or_default()
+                .push(PoolingLink {
+                    band: nodes[other].band,
+                    distance_tiles: link.distance_tiles,
+                    rung: link.rung,
+                });
+        }
+        let root = find(&mut parent, i);
+        let span = component_span.entry(root).or_default();
+        *span = (*span).max(link.distance_tiles);
+    }
+    for band_links in membership.links.values_mut() {
+        band_links.sort_by_key(|link| link.band);
+    }
+    for (root, members) in &components {
+        let Some(&span) = component_span.get(root) else {
+            continue;
+        };
+        for &m in members {
+            membership.span_tiles.insert(nodes[m].entity, span);
+        }
+    }
+
+    // Assign each multi-band component a stable id (BTreeMap root order → deterministic), then
+    // record `entity → id` for its members so the snapshot can group bands by network. Singletons
+    // get no entry and read 0.
+    let mut next_network_id = FIRST_NETWORK_ID;
+    for members in components.values() {
+        if members.len() < MIN_NETWORK_MEMBERS {
+            continue;
+        }
+        let network_id = next_network_id;
+        next_network_id += 1;
+        for &m in members {
+            membership.networks.insert(nodes[m].entity, network_id);
+        }
+    }
+}
+
+/// **THE LINKS, REBUILT NOW** - a band split off this turn stands on its parent's hex under a
+/// full tie, and the turn's own pass would not link them until End Turn. Runs the one link rule
+/// ([`form_links`]) off the world and writes only the membership; a world without the link
+/// inputs (a hand-rolled one) is left as it is.
+pub fn rebuild_supply_links(world: &mut World) {
+    let (Some(config), Some(ladder), Some(tile_registry), Some(sim_config)) = (
+        world.get_resource::<SupplyNetworkConfigHandle>(),
+        world.get_resource::<crate::intensification::LadderConfigHandle>(),
+        world.get_resource::<TileRegistry>(),
+        world.get_resource::<SimulationConfig>(),
+    ) else {
+        return;
+    };
+    let cfg = config.get();
+    let ladder = ladder.get();
+    let (width, height) = (tile_registry.width, tile_registry.height);
+    let wrap = sim_config.map_topology.wrap_horizontal;
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut query =
+        world.query_filtered::<(Entity, &PopulationCohort, Option<&BandId>), With<ResidentBand>>();
+    for (entity, cohort, band) in query.iter(world) {
+        let (Some(tile), Some(&band)) = (world.get::<Tile>(cohort.current_tile), band) else {
+            continue;
+        };
+        nodes.push(Node {
+            entity,
+            band,
+            faction: cohort.faction,
+            pos: tile.position,
+        });
+    }
+    world.resource_scope(|world, mut membership: Mut<SupplyNetworkMembership>| {
+        let (Some(ledger), Some(roads)) = (
+            world.get_resource::<ConnectionLedger>(),
+            world.get_resource::<crate::routes::RoadRegistry>(),
+        ) else {
+            return;
+        };
+        let foreign = crate::routes::foreign_roads(
+            world.get_resource::<crate::diplomacy_config::DiplomacyConfigHandle>(),
+            &ladder,
+        );
+        form_links(
+            &LinkInputs {
+                cfg: &cfg,
+                ladder: &ladder,
+                ledger,
+                roads,
+                treaties: world
+                    .get_resource::<crate::treaties::Treaties>()
+                    .unwrap_or(&crate::treaties::NO_TREATIES),
+                foreign,
+                discovery: world.get_resource::<crate::resources::DiscoveryProgressLedger>(),
+                tribes: world.get_resource::<crate::tribe::TribeRegistry>(),
+                width,
+                height,
+                wrap,
+            },
+            nodes,
+            &mut membership,
+        );
+    });
+}
+
 // Every parameter is a distinct world resource or query this pass genuinely reads — the ECS's own
 // signature, not a call site anyone types. It crossed the threshold when the route branch added the
 // road ledger and the traffic log; the repo's convention for that is this allow, as on
@@ -639,209 +938,23 @@ pub fn balance_supply_networks(
             pos: tile.position,
         });
     }
-    if nodes.len() < 2 {
-        // No network forms, but a granary is still on the books.
-        open_books(
-            books,
-            &cfg.management,
-            granaries.clone(),
-            &BTreeMap::new(),
-            discovery.as_deref(),
-            &ladder.knowledge,
-        );
-        return;
-    }
-    // Deterministic node order for the union-find and all downstream iteration.
-    nodes.sort_by_key(|node| node.entity.to_bits());
-
-    // Union nodes that are linked ([`tie_is_live`]) *and* of one people ([`pools_freely`])
-    // into supply networks. Rather than an O(n²) all-pairs scan, bin nodes into a spatial hash of
-    // `cell_size`-tile cells (cell_size = reach, so any two nodes within reach fall in the same or
-    // an adjacent cell), then compare each node only against candidates in its neighbouring cells.
-    // **The bin key is position alone**: the bins are geometry, and both the tie and the link
-    // policy are pair predicates, so a foreign neighbour only ever widens the candidate net — which
-    // is negligible at band counts.
-    //
-    // ⛔ **THE NEIGHBOURHOOD MUST BE A SUPERSET OF WHAT THE DISTANCE TEST ACCEPTS**, or pairs are
-    // dropped silently. It is, and for the same reason `hex_range_tiles` may scan a bounding box:
-    // every hex step changes the offset column and row by at most 1 (`HEX_NEIGHBOR_OFFSETS`), so a
-    // node `reach` hex steps away is within `reach` columns and `reach` rows — the *same* offset
-    // box the retired squared-Euclidean test implied (`dx² + dy² <= reach²` also gives
-    // `|dx|, |dy| <= reach`). A delta of at most `cell_size` moves a floor-division cell index by at
-    // most one, so ±1 cells cover it, and the ±2 in x below still covers the runt seam cell.
-    // Changing the metric therefore did not change the required neighbourhood at all.
-    //
-    // ⛔ **AND THAT IS WHY THE CELL IS SIZED BY THE ROUTE PAYOFF TOO.** The distance test below
-    // accepts a pair out to `max(reach_tiles, path_reach_tiles(..))`, so a road holding a link open
-    // at 16 tiles against a cell size of 3 would drop long routed pairs **silently** — it fails as
-    // *some long roads just don't work*, with nothing erroring anywhere.
-    // `routes::max_route_reach_tiles` is the seam that answers it, so retuning a rung's reach moves
-    // the neighbourhood with it and no call site moves.
-    let count = nodes.len();
-    let mut parent: Vec<usize> = (0..count).collect();
-
-    let widest_route_reach = crate::routes::max_route_reach_tiles(&ladder);
-    // The bins must cover the widest free reach any people holds, messengers' included.
-    let cell_size = cfg
-        .reach_tiles
-        .max(cfg.reach_tiles_with_messengers)
-        .max(cfg.reach_tiles_in_tribe)
-        .max(widest_route_reach)
-        .max(1);
-    let messengers: BTreeSet<FactionId> = discovery
-        .as_deref()
-        .map(|ledger| {
-            nodes
-                .iter()
-                .map(|node| node.faction)
-                .filter(|faction| {
-                    crate::messengers::knows_messengers(ledger, *faction, &ladder.knowledge)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let num_cells_x = width.div_ceil(cell_size).max(1) as i32;
-    let cell_of =
-        |pos: UVec2| -> (i32, i32) { ((pos.x / cell_size) as i32, (pos.y / cell_size) as i32) };
-    let mut bins: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-    for (idx, node) in nodes.iter().enumerate() {
-        let (cx, cy) = cell_of(node.pos);
-        bins.entry((cx, cy)).or_default().push(idx);
-    }
-    // With horizontal wrap, a runt seam cell (when width isn't a multiple of cell_size) can leave
-    // two within-reach nodes two cells apart across the seam, so search ±2 in x (folded into range)
-    // when wrapping, ±1 otherwise. y never wraps.
-    let x_offsets: &[i32] = if wrap {
-        &[-2, -1, 0, 1, 2]
-    } else {
-        &[-1, 0, 1]
-    };
-    let mut links: Vec<(usize, usize)> = Vec::new();
-    for i in 0..count {
-        let (cx, cy) = cell_of(nodes[i].pos);
-        let mut seen_cells: BTreeSet<(i32, i32)> = BTreeSet::new();
-        for &dcy in &[-1, 0, 1] {
-            for &dcx in x_offsets {
-                let ncx = if wrap {
-                    (cx + dcx).rem_euclid(num_cells_x)
-                } else {
-                    cx + dcx
-                };
-                let ncy = cy + dcy;
-                if !seen_cells.insert((ncx, ncy)) {
-                    continue; // wrap folding can repeat a cell on tiny maps
-                }
-                let Some(candidates) = bins.get(&(ncx, ncy)) else {
-                    continue;
-                };
-                for &j in candidates {
-                    if j <= i {
-                        continue; // each unordered pair once; also skips self
-                    }
-                    if bands_link(
-                        &roads,
-                        &rights.access(nodes[i].faction, foreign),
-                        &ledger,
-                        &nodes[i].end(),
-                        &nodes[j].end(),
-                        // Both nodes are one people here (`bands_link` short-circuits otherwise).
-                        {
-                            let free = cfg.pooling_reach(messengers.contains(&nodes[i].faction));
-                            if tribes.as_deref().is_some_and(|registry| {
-                                registry.share_a_tribe(nodes[i].band, nodes[j].band)
-                            }) {
-                                cfg.tribe_pooling_reach(free)
-                            } else {
-                                free
-                            }
-                        },
-                        widest_route_reach,
-                        width,
-                        height,
-                        wrap,
-                    ) {
-                        // **THE LINKS THEMSELVES, kept for the per-link reading below.** A road's
-                        // payoff is derived from *the tiles a journey crosses*, so a link's rung
-                        // is read off its own run rather than off whatever roads its members
-                        // happen to be camped on.
-                        links.push((i, j));
-                        let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-                        if a != b {
-                            parent[a] = b;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for i in 0..count {
-        let root = find(&mut parent, i);
-        components.entry(root).or_default().push(i);
-    }
-
-    // **Each link read ONCE off the tiles between its camps** — the rung and distance each end
-    // publishes. One trace per link.
-    let links: Vec<LinkReading> = links
-        .into_iter()
-        .map(|(i, j)| {
-            let path =
-                crate::routes::trace_path(nodes[i].pos, nodes[j].pos, width, height, wrap, &roads);
-            LinkReading {
-                ends: (i, j),
-                distance_tiles: hex_distance_wrapped(nodes[i].pos, nodes[j].pos, width, wrap),
-                rung: crate::routes::path_lesson_rung(&roads, &path),
-            }
-        })
-        .collect();
-    // **Every link is published from BOTH ends**, and each band's span is its component's longest
-    // link — so a chain A–B–C reports the same span at A as at C, the figure a player reads as
-    // "within N tiles" for the network they are in.
-    let mut component_span: HashMap<usize, u32> = HashMap::new();
-    for link in &links {
-        let (i, j) = link.ends;
-        for (me, other) in [(i, j), (j, i)] {
-            membership
-                .links
-                .entry(nodes[me].entity)
-                .or_default()
-                .push(PoolingLink {
-                    band: nodes[other].band,
-                    distance_tiles: link.distance_tiles,
-                    rung: link.rung,
-                });
-        }
-        let root = find(&mut parent, i);
-        let span = component_span.entry(root).or_default();
-        *span = (*span).max(link.distance_tiles);
-    }
-    for band_links in membership.links.values_mut() {
-        band_links.sort_by_key(|link| link.band);
-    }
-    for (root, members) in &components {
-        let Some(&span) = component_span.get(root) else {
-            continue;
-        };
-        for &m in members {
-            membership.span_tiles.insert(nodes[m].entity, span);
-        }
-    }
-
-    // Assign each multi-band component a stable id (BTreeMap root order → deterministic), then
-    // record `entity → id` for its members so the snapshot can group bands by network. Singletons
-    // get no entry and read 0.
-    let mut next_network_id = FIRST_NETWORK_ID;
-    for members in components.values() {
-        if members.len() < MIN_NETWORK_MEMBERS {
-            continue;
-        }
-        let network_id = next_network_id;
-        next_network_id += 1;
-        for &m in members {
-            membership.networks.insert(nodes[m].entity, network_id);
-        }
-    }
-
+    form_links(
+        &LinkInputs {
+            cfg: &cfg,
+            ladder: &ladder,
+            ledger: &ledger,
+            roads: &roads,
+            treaties: rights.treaties(),
+            foreign,
+            discovery: discovery.as_deref(),
+            tribes: tribes.as_deref(),
+            width,
+            height,
+            wrap,
+        },
+        nodes,
+        &mut membership,
+    );
     // **The books open here with no routes counted**; the logistics pass (`logistics_pass`) counts
     // the links its deliveries crossed once it has planned them, and re-strikes the reading.
     open_books(

@@ -96,28 +96,65 @@ pub fn bench_output_per_turn(
     made
 }
 
-/// **THE UNITS OF EACH ITEM A BAND'S WORKERS NEED** — `Σ required` over the band's tool-shortfall
-/// lines ([`band_tool_shortfall_lines`]), per item. `take_rows` are the take rows' kit lines
-/// `(row, item, required, filled)`.
+/// **THE UNITS OF EACH ITEM A BAND'S WORKERS NEED** - what its work would use against an unlimited
+/// shelf (`plan_units`, [`crate::staffing::WorkKitNeed::item_units`]), not what the crews seated this
+/// turn happen to hold. The plan covers the standing rows and the keepers; the settled tool lines
+/// ([`band_tool_shortfall_lines`]) stay as a floor for them (a line the plan does not see is still
+/// need), and a declared build's line (levied builds included) is added on top, since the plan
+/// stages no builders. `take_rows` are the take rows' kit lines `(row, item, required, filled)`.
 pub fn kit_hands<'a>(
     allocation: &LaborAllocation,
     levied: &crate::tribe_levy::LeviedBuilds,
     take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
     equipment: &EquipmentConfig,
+    plan_units: &BTreeMap<String, u32>,
 ) -> BTreeMap<String, f32> {
-    let mut hands: BTreeMap<String, f32> = BTreeMap::new();
+    let mut hands: BTreeMap<String, f32> = plan_units
+        .iter()
+        .map(|(item, units)| (item.clone(), *units as f32))
+        .collect();
+    let mut settled: BTreeMap<String, f32> = BTreeMap::new();
+    let mut builds: BTreeMap<String, f32> = BTreeMap::new();
     for line in band_tool_shortfall_lines(allocation, levied, take_rows, equipment) {
-        *hands.entry(line.item).or_default() += line.required;
+        let into = if matches!(
+            line.source,
+            crate::craft_suggestions::SupplySource::Build { .. }
+        ) {
+            &mut builds
+        } else {
+            &mut settled
+        };
+        *into.entry(line.item).or_default() += line.required;
+    }
+    for (item, required) in settled {
+        let held = hands.entry(item).or_default();
+        *held = held.max(required);
+    }
+    for (item, required) in builds {
+        *hands.entry(item).or_default() += required;
     }
     hands
 }
 
-/// **A BAND'S HANDS, STRUCK OFF THE WORLD** — the take rows' gear settled on the claims, exactly as
-/// auto-craft's suggestions read it.
+/// **A BAND'S HANDS, STRUCK OFF THE WORLD** - the work's plan ([`crate::staffing::band_work_kit_need`])
+/// beside the take rows' gear settled on the claims, exactly as auto-craft's suggestions read it.
 pub fn world_hands(
     world: &World,
     band: Entity,
     equipment: &EquipmentConfig,
+) -> BTreeMap<String, f32> {
+    let plan_units = crate::staffing::band_work_kit_need(world, band)
+        .map(|need| need.item_units)
+        .unwrap_or_default();
+    world_hands_over(world, band, equipment, &plan_units)
+}
+
+/// [`world_hands`] over a plan the caller already ran.
+pub fn world_hands_over(
+    world: &World,
+    band: Entity,
+    equipment: &EquipmentConfig,
+    plan_units: &BTreeMap<String, u32>,
 ) -> BTreeMap<String, f32> {
     let (Some(cohort), Some(allocation)) = (
         world.get::<PopulationCohort>(band),
@@ -138,7 +175,7 @@ pub fn world_hands(
             .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
     });
     let levied = crate::auto_craft::levied_builds_of(world, band);
-    kit_hands(allocation, &levied, take_rows, equipment)
+    kit_hands(allocation, &levied, take_rows, equipment, plan_units)
 }
 
 /// What a band makes of a material per turn: every row's yield of it.
@@ -599,6 +636,7 @@ pub fn advance_logistics(world: &mut World) {
         .iter(world)
         .collect();
     let mut books: Vec<Book> = Vec::new();
+    let mut planned: Vec<(BandId, BTreeMap<String, u32>)> = Vec::new();
     for entity in bands {
         let Some(cohort) = world.get::<PopulationCohort>(entity) else {
             continue;
@@ -608,7 +646,11 @@ pub fn advance_logistics(world: &mut World) {
         };
         let id = *world.get::<BandId>(entity).expect("filtered on BandId");
         let has_leader = crate::staffing::band_has_a_leader(world, entity);
-        let hands = world_hands(world, entity, &equipment);
+        let plan_units = crate::staffing::band_work_kit_need(world, entity)
+            .map(|need| need.item_units)
+            .unwrap_or_default();
+        let hands = world_hands_over(world, entity, &equipment, &plan_units);
+        planned.push((id, plan_units));
         let wear = crate::auto_craft::band_wear(world, entity, &equipment);
         let facts = BandFacts {
             cohort,
@@ -634,6 +676,12 @@ pub fn advance_logistics(world: &mut World) {
             carry_left: carry::band_carry_capacity(cohort, &carry).to_f32(),
             carry,
         });
+    }
+    // The figure the snapshot's stores rows read, struck once with the one the asks are filled from.
+    if let Some(mut store) = world.get_resource_mut::<crate::staffing::WorkKitHands>() {
+        for (id, units) in planned {
+            store.set(id, units);
+        }
     }
     books.sort_by_key(|b| b.id);
     let index: BTreeMap<BandId, usize> = books.iter().enumerate().map(|(i, b)| (b.id, i)).collect();

@@ -292,7 +292,7 @@ const WORLD_STATIC_RESOURCES: [&str; 17] = [
 ];
 
 /// Infrastructure, session-scoped, or not understood. The last three are the honest ones.
-const NOT_SIM_STATE_RESOURCES: [(&str, &str); 14] = [
+const NOT_SIM_STATE_RESOURCES: [(&str, &str); 15] = [
     (
         "WorldgenHerdRoster",
         "what `spawn_initial_herds` made, kept for the scenario export to find a worldgen herd that \
@@ -303,6 +303,12 @@ const NOT_SIM_STATE_RESOURCES: [(&str, &str); 14] = [
         "WorkKitWants",
         "the kit an open outfitting window's work wants - re-derived from the band's rows at every \
          restaff and every recapture, so a restore needs nothing saved",
+    ),
+    (
+        "WorkKitHands",
+        "the units of each item every band's work would use against an unlimited shelf - derived from \
+         the band's rows by the logistics pass each turn and at every recapture, so a restore needs \
+         nothing saved",
     ),
     (
         "FloraQuoteCache",

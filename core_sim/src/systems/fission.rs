@@ -825,6 +825,10 @@ pub fn split_band_from_parent_with(
         .get::<PopulationCohort>(child_entity)
         .map(|cohort| cohort.stores.get(crate::components::FOOD))
         .unwrap_or_else(scalar_zero);
+    // **THE PAIR LINKS NOW**, not at the turn's link pass: the full tie written above and the shared
+    // hex hold a link by the turn's own rule, and the capture after the command publishes it, so
+    // the parent is in reach of its splinter before End Turn.
+    crate::supply::rebuild_supply_links(world);
 
     Ok(SplitBand {
         band,

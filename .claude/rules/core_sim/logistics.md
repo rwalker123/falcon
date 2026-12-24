@@ -27,7 +27,22 @@ moves goods.
 - `band_goods` (`logistics_pass.rs`) is the one function the pass AND the snapshot's `storeRows` read:
   food use is the forward demand (`snapshot::population::band_food_rates`), fodder use is
   `max(need, drain)`, material use is `material_draw`, kit use is wear / starting durability. A kit's
-  hands come from `kit_hands` (the take rows' settled kit lines, as auto-craft reads them).
+  hands come from `kit_hands`: **what the band's work would use against an unlimited shelf** — the
+  per-item units of `staffing::work_kit_plan(..).item_units` (the leader plan, or the leaderless plan for a
+  band with no leader, picked by `staffing::band_work_kit_need`, the one function the outfitting window's
+  `refresh_band_work_kit_wants` also reads) — not the crews the deal seats at the current kit. The settled
+  take/keeping tool lines stay as a per-item floor (`max`), and a declared build's line (levied builds
+  included) is added, since the plan stages no builders. The pass strikes the plan once per band per turn
+  and stores it in `WorkKitHands` (derived, not saved; refreshed at every recapture) for the snapshot's
+  `storeRows`, so the row and the ask read one figure.
+
+## Links
+
+`supply::form_links` is the one link rule: `balance_supply_networks` calls it each turn, and
+`supply::rebuild_supply_links` calls it off the world at the end of `split_band_from_parent_with`, so a
+band split off this turn (same hex, a full tie) is linked to its parent before End Turn — the capture
+publishes the link and `supply_move` / `supply_fill` accept it. The rebuild writes the membership only: no
+`last_food_miscounted` reset, no books.
 
 ## The pass
 

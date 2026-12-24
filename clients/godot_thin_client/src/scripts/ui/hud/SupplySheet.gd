@@ -376,7 +376,12 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	var fill_one := Button.new()
 	fill_one.text = HudStoresVocab.FILL_GOOD_FORMAT % HudStoresVocab.good_label(_good, _names)
 	fill_one.focus_mode = Control.FOCUS_NONE
-	fill_one.disabled = _good == ""
+	var supplying := _mode == SupplyPlan.MODE_SUPPLY
+	var fill_one_empty := _good != "" and _plan(subject, _good).is_empty()
+	fill_one.disabled = _good == "" or fill_one_empty
+	if fill_one_empty:
+		fill_one.tooltip_text = (HudStoresVocab.FILL_NO_GIVER_FORMAT if supplying else HudStoresVocab.FILL_NO_TAKER_FORMAT) \
+			% HudStoresVocab.good_label(_good, _names)
 	HudStyle.apply_button(fill_one, "ghost")
 	fill_one.set_meta("supply_fill_good", true)
 	fill_one.pressed.connect(func() -> void:
@@ -386,7 +391,16 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	var fill_all := Button.new()
 	fill_all.text = HudStoresVocab.FILL_ALL
 	fill_all.focus_mode = Control.FOCUS_NONE
-	fill_all.disabled = left.is_empty()
+	var fill_all_empty := false
+	if not left.is_empty():
+		fill_all_empty = true
+		for r in left:
+			if not _plan(subject, String((r as Dictionary).get("good", ""))).is_empty():
+				fill_all_empty = false
+				break
+	fill_all.disabled = left.is_empty() or fill_all_empty
+	if fill_all_empty:
+		fill_all.tooltip_text = HudStoresVocab.FILL_ALL_NO_GIVER if supplying else HudStoresVocab.FILL_ALL_NO_TAKER
 	HudStyle.apply_button(fill_all, "ghost")
 	fill_all.set_meta("supply_fill_all", true)
 	fill_all.pressed.connect(func() -> void:

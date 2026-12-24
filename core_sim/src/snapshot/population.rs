@@ -1556,6 +1556,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// [`band_loadout_windows`] — `None` for a band with nothing to outfit, which is every band on
     /// every turn after the windows shut.
     pub(crate) loadout_window: Option<BandLoadoutWindowState>,
+    /// **What the band's work would use of each item** against an unlimited shelf
+    /// ([`crate::staffing::WorkKitHands`]) - the kit need the stores rows quote.
+    pub(crate) work_kit_units: BTreeMap<String, u32>,
     /// **The band's belief-anchor reach region** — every tile it could stand on and still count as
     /// near its anchor, resolved at capture by [`crate::supply::WalkReach::region_around`], the same
     /// walk test the culture morale term reads. Empty with no anchor.
@@ -2161,6 +2164,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         craft_inputs,
         build_sources,
         loadout_window,
+        work_kit_units,
         heart,
         culture_pressures,
         mut band_orders,
@@ -3321,8 +3325,13 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                         .iter()
                         .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
                 });
-            let hands =
-                crate::logistics_pass::kit_hands(alloc, &levied, take_rows, craft_inputs.equipment);
+            let hands = crate::logistics_pass::kit_hands(
+                alloc,
+                &levied,
+                take_rows,
+                craft_inputs.equipment,
+                &work_kit_units,
+            );
             crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
                     cohort,
@@ -4642,6 +4651,7 @@ mod tests {
             reach: ReachReadout::default(),
             // No world, so no outfitting window either.
             loadout_window: None,
+            work_kit_units: BTreeMap::new(),
             heart: None,
             culture_pressures: Vec::new(),
             band_orders: Vec::new(),

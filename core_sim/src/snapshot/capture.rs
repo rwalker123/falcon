@@ -60,6 +60,8 @@ pub struct SnapshotContext<'w> {
     pub starting_loadout: Option<Res<'w, crate::starting_loadout::StartingLoadout>>,
     /// The kit each open outfitting window's work wants. `Option` for the same reason.
     pub work_kit_wants: Option<Res<'w, crate::staffing::WorkKitWants>>,
+    /// The units of each item every band's work would use - the stores rows' kit need.
+    pub work_kit_hands: Option<Res<'w, crate::staffing::WorkKitHands>>,
     /// Each people's Hospitality setting — published as the viewer's own row only. `Option` for the
     /// same reason as the two above.
     pub hospitality: Option<Res<'w, crate::resources::FactionHospitality>>,
@@ -2915,6 +2917,7 @@ pub fn capture_snapshot(
         active_profile,
         starting_loadout,
         work_kit_wants,
+        work_kit_hands,
         hospitality,
         treaties,
         pending_dealings,
@@ -3958,6 +3961,11 @@ pub fn capture_snapshot(
                         loadout_window: band_id
                             .and_then(|band| loadout_windows.get(&band.0))
                             .cloned(),
+                        // What this band's work would use of each item, as the pass last struck it.
+                        work_kit_units: band_id
+                            .zip(work_kit_hands.as_deref())
+                            .map(|(band, hands)| hands.of(*band))
+                            .unwrap_or_default(),
                         heart: band_id.and_then(|band| {
                             hearts.as_deref().and_then(|ledger| ledger.reading(*band))
                         }),

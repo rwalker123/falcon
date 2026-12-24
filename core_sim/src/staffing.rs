@@ -2112,6 +2112,10 @@ pub struct KitWant {
 #[derive(Debug, Clone, Default)]
 pub struct WorkKitPlan {
     pub wants: Vec<KitWant>,
+    /// Units of each equipment ITEM the crews of the run arm (`units_for` per row, summed over the
+    /// rows using the item, the scout row included) - what the band's work would use against an
+    /// unlimited shelf, the figure logistics reads a kit's need from.
+    pub item_units: BTreeMap<String, u32>,
     /// Every staffed row's crew (keepers and steady heads) in the unlimited-shelf run - the crews the
     /// wants are read off - keyed by its target.
     pub crews: Vec<(LaborTarget, StaffedCrew)>,
@@ -2167,6 +2171,7 @@ pub fn work_kit_plan<'a>(
         allocation.food_short,
     );
     let mut wants: BTreeMap<String, KitWant> = BTreeMap::new();
+    let mut item_units: BTreeMap<String, u32> = BTreeMap::new();
     // The Scout row wants one kit per kitted scout its range needs, ranked at its own Priority.
     if let Some(row) = allocation
         .assignments
@@ -2180,6 +2185,9 @@ pub fn work_kit_plan<'a>(
             .map(|(_, people)| units_for(scout.kitted, *people))
             .max()
             .unwrap_or(NOBODY);
+        for (item, people) in &inputs.scouts.kit_items {
+            *item_units.entry(item.to_string()).or_default() += units_for(scout.kitted, *people);
+        }
         if kits_needed > NOBODY {
             let kit = row.kit_choice(equipment);
             let want = wants
@@ -2196,6 +2204,9 @@ pub fn work_kit_plan<'a>(
         }
     }
     for ((row, kit), crew) in inputs.rows.iter().zip(&inputs.kits).zip(&staffed) {
+        for (item, people) in &row.kit_items {
+            *item_units.entry(item.to_string()).or_default() += units_for(crew.kitted, *people);
+        }
         let kits_needed = row
             .kit_items
             .iter()
@@ -2226,6 +2237,7 @@ pub fn work_kit_plan<'a>(
     });
     WorkKitPlan {
         wants,
+        item_units,
         crews: inputs.targets.into_iter().zip(staffed).collect(),
     }
 }
@@ -4143,6 +4155,58 @@ pub fn wants_are_needed(windows: &crate::starting_loadout::StartingLoadout, id: 
             .any(|(_, window)| window.open && window.supply.parent() == Some(id))
 }
 
+/// **WHAT A BAND'S WORK WOULD USE AGAINST AN UNLIMITED SHELF** - the one figure the outfitting
+/// window's wants and logistics' kit need are both read from. [`KitWant`]s are whole kits in picker
+/// order; `item_units` is the units of each item.
+#[derive(Debug, Clone, Default)]
+pub struct WorkKitNeed {
+    pub wants: Vec<KitWant>,
+    pub item_units: BTreeMap<String, u32>,
+}
+
+/// The band's [`WorkKitNeed`], from the plan its leadership selects: the chief's staffing plan, or
+/// the leaderless one for a band with no leader. `None` where the band has no cohort or allocation.
+pub fn band_work_kit_need(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+) -> Option<WorkKitNeed> {
+    if band_has_a_leader(world, band) {
+        with_band_staffing(
+            world,
+            band,
+            |staffing_world, allocation, _, pool, available| {
+                let plan = work_kit_plan(staffing_world, allocation, pool, available);
+                WorkKitNeed {
+                    wants: plan.wants,
+                    item_units: plan.item_units,
+                }
+            },
+        )
+    } else {
+        crate::leaderless_staffing::work_kit_need(world, band)
+    }
+}
+
+/// **UNITS OF EACH ITEM EVERY BAND'S WORK WOULD USE** ([`WorkKitNeed::item_units`]), per band -
+/// derived, never saved. Written by the logistics pass each turn and by every recapture, so the
+/// snapshot's stores rows read the same figure the pass fills asks from.
+#[derive(bevy::prelude::Resource, Debug, Clone, Default)]
+pub struct WorkKitHands {
+    by_band: BTreeMap<BandId, BTreeMap<String, u32>>,
+}
+
+impl WorkKitHands {
+    /// What `band`'s work would use, per item; empty when unknown.
+    pub fn of(&self, band: BandId) -> BTreeMap<String, u32> {
+        self.by_band.get(&band).cloned().unwrap_or_default()
+    }
+
+    /// Record `band`'s figure.
+    pub fn set(&mut self, band: BandId, units: BTreeMap<String, u32>) {
+        self.by_band.insert(band, units);
+    }
+}
+
 /// Recompute one band's wants while it needs them (`wants_are_needed`); drop them otherwise.
 pub fn refresh_band_work_kit_wants(world: &mut bevy::prelude::World, band: bevy::prelude::Entity) {
     let Some(id) = world.get::<BandId>(band).copied() else {
@@ -4151,16 +4215,8 @@ pub fn refresh_band_work_kit_wants(world: &mut bevy::prelude::World, band: bevy:
     let open = world
         .get_resource::<crate::starting_loadout::StartingLoadout>()
         .is_some_and(|windows| wants_are_needed(windows, id));
-    let wants = if open && !band_has_a_leader(world, band) {
-        crate::leaderless_staffing::work_kit_wants(world, band)
-    } else if open {
-        with_band_staffing(
-            world,
-            band,
-            |staffing_world, allocation, _, pool, available| {
-                work_kit_plan(staffing_world, allocation, pool, available).wants
-            },
-        )
+    let wants = if open {
+        band_work_kit_need(world, band).map(|need| need.wants)
     } else {
         None
     };
@@ -4173,6 +4229,25 @@ pub fn refresh_band_work_kit_wants(world: &mut bevy::prelude::World, band: bevy:
         }
         _ => {
             store.by_band.remove(&id);
+        }
+    }
+}
+
+/// Recompute [`WorkKitHands`] for every band that has a plan.
+pub fn refresh_work_kit_hands(world: &mut bevy::prelude::World) {
+    if !world.contains_resource::<WorkKitHands>() {
+        return;
+    }
+    let bands: Vec<(bevy::prelude::Entity, BandId)> = world
+        .query::<(bevy::prelude::Entity, &BandId)>()
+        .iter(world)
+        .map(|(entity, id)| (entity, *id))
+        .collect();
+    for (entity, id) in bands {
+        if let Some(need) = band_work_kit_need(world, entity) {
+            world
+                .resource_mut::<WorkKitHands>()
+                .set(id, need.item_units);
         }
     }
 }
@@ -4197,6 +4272,7 @@ pub fn unlimited_shelf_crews(
 
 /// Recompute every open window's wants - the recapture hook.
 pub fn refresh_work_kit_wants(world: &mut bevy::prelude::World) {
+    refresh_work_kit_hands(world);
     if !world.contains_resource::<WorkKitWants>() {
         return;
     }

@@ -1258,6 +1258,7 @@ pub fn build_headless_app() -> App {
         // fresh world has `stamp_starting_loadout` open it.
         .init_resource::<starting_loadout::StartingLoadout>()
         .init_resource::<staffing::WorkKitWants>()
+        .init_resource::<staffing::WorkKitHands>()
         .insert_resource(snapshot_history)
         .insert_resource(snapshot::SnapshotCaptureMode::default())
         // **Who the world publishes a frame to.** Empty at boot: a world with no claimed seat

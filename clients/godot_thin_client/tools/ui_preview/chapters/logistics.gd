@@ -190,6 +190,19 @@ func run(harness) -> void:
 	h._assert_hud("Move sends supply_move per giver (got %s)" % str(_sent), not _sent.is_empty()
 		and String(_sent[0]["verb"]) == "supply_move" and MAIN_SCRIPT.format_supply_command(_sent[0]).get("line", "").begins_with("supply_move 0 "))
 
+	# Nobody in reach can give: both Fill buttons are disabled and say why.
+	h._hud._supply.close_sheet()
+	sheet.open(int(roster[0].get("band_id", -1)), SupplyController.MODE_SUPPLY, "food", [roster[0]])
+	await h._settle()
+	var lone_fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
+	var lone_all: Button = _find_all_meta(sheet, "supply_fill_all")[0]
+	h._assert_hud("Fill <good> is disabled with nobody to give, and says why (`%s`)" % lone_fill.tooltip_text,
+		lone_fill.disabled and lone_fill.tooltip_text.begins_with("No band in reach has"))
+	h._assert_hud("Fill every need is disabled with nobody to give, and says why",
+		lone_all.disabled and lone_all.tooltip_text == HudStoresVocab.FILL_ALL_NO_GIVER)
+	await h._save("supply_sheet_nobody_to_give")
+	h._hud._supply.close_sheet()
+
 	# ---- THE ORB ------------------------------------------------------------------------------------------------
 	panel.set_dock(SIDE_LEFT)
 	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)

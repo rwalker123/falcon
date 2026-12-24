@@ -2477,6 +2477,10 @@ pub const UNLIMITED_SHELF_UNITS: u32 = 1 << 20;
 #[derive(Debug, Clone, Default)]
 pub struct WorkKitPlan {
     pub wants: Vec<KitWant>,
+    /// Units of each equipment ITEM the crews of the run arm (`units_for` per row, summed over the
+    /// rows using the item, the scout row included) - what the band's work would use against an
+    /// unlimited shelf, the figure logistics reads a kit's need from.
+    pub item_units: BTreeMap<String, u32>,
     /// Every staffed row's keepers and hold and reach crews (passes 1 and 2) in the unlimited-shelf
     /// run - the crews the wants are read off - keyed by its target.
     pub crews: Vec<(LaborTarget, StaffedCrew)>,
@@ -2530,6 +2534,7 @@ pub fn work_kit_plan<'a>(
         &inputs.scouts,
     );
     let mut wants: BTreeMap<String, KitWant> = BTreeMap::new();
+    let mut item_units: BTreeMap<String, u32> = BTreeMap::new();
     // The Scout row wants one kit per kitted scout its range needs, ranked at its own Priority.
     if let Some(row) = allocation
         .assignments
@@ -2543,6 +2548,9 @@ pub fn work_kit_plan<'a>(
             .map(|(_, people)| units_for(scout.kitted, *people))
             .max()
             .unwrap_or(NOBODY);
+        for (item, people) in &inputs.scouts.kit_items {
+            *item_units.entry(item.to_string()).or_default() += units_for(scout.kitted, *people);
+        }
         if kits_needed > NOBODY {
             let kit = row.kit_choice(equipment);
             let want = wants
@@ -2559,6 +2567,9 @@ pub fn work_kit_plan<'a>(
         }
     }
     for ((row, kit), crew) in inputs.rows.iter().zip(&inputs.kits).zip(&staffed) {
+        for (item, people) in &row.kit_items {
+            *item_units.entry(item.to_string()).or_default() += units_for(crew.kitted, *people);
+        }
         let kits_needed = row
             .kit_items
             .iter()
@@ -2589,6 +2600,7 @@ pub fn work_kit_plan<'a>(
     });
     WorkKitPlan {
         wants,
+        item_units,
         crews: inputs.targets.into_iter().zip(staffed).collect(),
     }
 }
@@ -3862,17 +3874,22 @@ fn restaff_band_inner(
     crate::staffing::refresh_band_work_kit_wants(world, band);
 }
 
-/// **WHAT THE WORK OF A BAND WITH NO LEADER WANTS IN KITS** (the outfitting window's wants), read off the same
-/// `work_kit_plan` main read; `crate::staffing::refresh_band_work_kit_wants` stores it.
-pub(crate) fn work_kit_wants(
+/// **WHAT THE WORK OF A BAND WITH NO LEADER WANTS IN KITS** (the outfitting window's wants, and the
+/// units of each item), read off the same `work_kit_plan` main read;
+/// `crate::staffing::band_work_kit_need` picks between the two plans.
+pub(crate) fn work_kit_need(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
-) -> Option<Vec<KitWant>> {
+) -> Option<crate::staffing::WorkKitNeed> {
     with_band_staffing(
         world,
         band,
         |staffing_world, allocation, _, pool, available| {
-            work_kit_plan(staffing_world, allocation, pool, available).wants
+            let plan = work_kit_plan(staffing_world, allocation, pool, available);
+            crate::staffing::WorkKitNeed {
+                wants: plan.wants,
+                item_units: plan.item_units,
+            }
         },
     )
 }

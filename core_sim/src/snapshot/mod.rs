@@ -1575,6 +1575,7 @@ mod tests {
             reach: Default::default(),
             // No world, so no outfitting window either.
             loadout_window: None,
+            work_kit_units: std::collections::BTreeMap::new(),
             heart: None,
             culture_pressures: Vec::new(),
             band_orders: Vec::new(),
