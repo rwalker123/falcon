@@ -18,7 +18,12 @@ moves goods.
 ## The figures (`logistics.rs`, pure)
 
 - `forecast = stock + net x look_ahead_turns`; `short = ceil(use x safety - forecast)` on the raw
-  (possibly negative) forecast. A kit is short `ceil(hands - forecast)`.
+  (possibly negative) forecast. A kit is short `ceil(hands - forecast)`, but its forecast is **not**
+  `net x look`: it is stock, less the whole items that BREAK within the look-ahead
+  (`BandEquipment::breaking_within` - the ledger's own wear step run on a clone, one turn's wear at a
+  time, so a worn item is still in hand until its durability runs out), plus bench output x look.
+  `GoodInputs.breaking` carries it; the stores row's `forecast` and a kit's `giveable` burn use it.
+  `runout` stays on the fractional `net`.
 - Urgency: Hungry (food runout <= `starving_turns`, or stock under a turn's use), Slipping, Routine.
 - Status, first match wins: Hungry, Short, BelowGoal, Spare, Unused, Falling, KeptUp.
 - `giveable`: a leader keeps its goal (a kit `max(goal, hands)`) plus `max(0, -net x look)`; to a Hungry

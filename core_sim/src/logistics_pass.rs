@@ -242,7 +242,8 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                     net: f32,
                     hands: f32,
                     safety: f32,
-                    workers_per_unit: f32| {
+                    workers_per_unit: f32,
+                    breaking: f32| {
         let goal = goal(good, group, use_per_turn, hands);
         goods.push(forecast_good(
             GoodInputs {
@@ -253,6 +254,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                 use_per_turn,
                 net,
                 hands,
+                breaking,
                 safety_turns: safety,
                 has_leader: *has_leader,
                 goal_units: goal.map(|g| g.0),
@@ -277,6 +279,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         0.0,
         cfg.safety_turns.food,
         1.0,
+        0.0,
     );
     // Fodder.
     let fodder_stock = cohort.stores.get(FODDER).to_f32();
@@ -297,6 +300,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             0.0,
             cfg.safety_turns.fodder,
             1.0,
+            0.0,
         );
     }
     // Materials: whatever is held, drawn, ordered or given a goal.
@@ -341,6 +345,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             0.0,
             cfg.safety_turns.material,
             1.0,
+            0.0,
         );
     }
     // Kit: every item held, wanted, or given a goal.
@@ -362,7 +367,10 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             continue;
         };
         let durability = def.default_tier().starting_durability.max(f32::EPSILON);
-        let wear_units = wear.wear_rate(&item) / durability;
+        let wear_rate = wear.wear_rate(&item);
+        let wear_units = wear_rate / durability;
+        let breaking =
+            wear.breaking_within(&item, wear_rate, cfg.look_ahead_turns, cfgs.equipment) as f32;
         push(
             &item,
             GoodGroup::Kit,
@@ -373,6 +381,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             hands.get(&item).copied().unwrap_or(0.0),
             0.0,
             def.workers_per_unit as f32,
+            breaking,
         );
     }
     goods

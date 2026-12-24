@@ -5462,6 +5462,27 @@ impl BandEquipment {
             .unwrap_or(0)
     }
 
+    /// **Whole units of `item` that BREAK over `turns` turns of `wear_per_turn` condition** — the
+    /// items a band will actually lose over a look-ahead, as opposed to the fractional wear every
+    /// unit in hand carries. A worn unit is still in hand until its durability runs out.
+    ///
+    /// It is read off the ledger's own consumption step ([`Self::charge_condition`]) run on a
+    /// clone, one turn's wear at a time, so the units counted are exactly the ones real wear would retire: the most worn
+    /// batch first, a crossing retiring a unit and starting the next. The real ledger is untouched.
+    pub fn breaking_within(
+        &self,
+        item: &str,
+        wear_per_turn: f32,
+        turns: u32,
+        config: &crate::equipment_config::EquipmentConfig,
+    ) -> u32 {
+        let mut after = self.clone();
+        for _ in 0..turns {
+            after.charge_condition(config, item, wear_per_turn);
+        }
+        self.count_of(item).saturating_sub(after.count_of(item))
+    }
+
     /// **The batch actually in use** — the **most worn** one that still has condition, earliest on a
     /// tie.
     ///
@@ -11389,6 +11410,31 @@ mod tests {
             .collect();
         ledger.restore_batches(MOVED_ITEM, rows);
         ledger
+    }
+
+    /// **A worn unit is still in hand: only units whose life runs out inside the look-ahead break.**
+    /// Six units at 4 condition spent each, wearing a fraction a turn, lose none over 5 turns; one
+    /// with less life left than 5 turns of wear is the only one lost.
+    #[test]
+    fn breaking_within_counts_only_the_units_that_run_out() {
+        let config = crate::equipment_config::EquipmentConfig::builtin();
+        let per_turn = 0.5;
+        let turns = 5;
+        let healthy = ledger_of(&[(6, 4.0)]);
+        assert_eq!(
+            healthy.breaking_within(MOVED_ITEM, per_turn, turns, &config),
+            0
+        );
+        let one_going = ledger_of(&[(5, 4.0), (1, 69.0)]);
+        assert_eq!(
+            one_going.breaking_within(MOVED_ITEM, per_turn, turns, &config),
+            1
+        );
+        assert_eq!(
+            one_going.count_of(MOVED_ITEM),
+            6,
+            "the real ledger is not charged"
+        );
     }
 
     /// ⛔ **THE FRESHEST UNITS LEAVE, AND THE PARENT KEEPS THE WORN ONES.**

@@ -133,6 +133,9 @@ pub struct GoodInputs {
     pub net: f32,
     /// A kit's hands: the units the band's workers need of it. `0` for any other good.
     pub hands: f32,
+    /// A kit's whole units that BREAK within the look-ahead at the band's current wear rate
+    /// ([`crate::components::BandEquipment::breaking_within`]). `0` for any other good.
+    pub breaking: f32,
     /// The safety buffer for this good, in turns of use.
     pub safety_turns: f32,
     /// Whether the band has a chief or an elders' council. Only a leader band has a goal and asks.
@@ -200,10 +203,22 @@ pub fn runout_turns(stock: f32, net: f32) -> Option<f32> {
     Some((stock / -net).max(0.0))
 }
 
+/// **THE STOCK LEFT AT THE LOOK-AHEAD'S END.** A kit loses only the whole items that break (a worn
+/// item is still in hand until its durability runs out) and gains what its benches make; anything
+/// else is [`raw_forecast`]. `use_per_turn` is a kit's wear, so `net + use_per_turn` is its output.
+fn look_stock(inputs: &GoodInputs, cfg: &LogisticsConfig) -> f32 {
+    if inputs.is_kit() {
+        let made = inputs.net + inputs.use_per_turn;
+        inputs.stock - inputs.breaking + made * cfg.look_ahead_turns as f32
+    } else {
+        raw_forecast(inputs.stock, inputs.net, cfg.look_ahead_turns)
+    }
+}
+
 /// **WHAT A BAND IS SHORT OF**, in whole units, by the end of the look-ahead. A kit is short of the
 /// hands it will go without; anything else of the safety buffer it will not hold.
 pub fn shortfall(inputs: &GoodInputs, cfg: &LogisticsConfig) -> u32 {
-    let forecast = raw_forecast(inputs.stock, inputs.net, cfg.look_ahead_turns);
+    let forecast = look_stock(inputs, cfg);
     let wanted = if inputs.is_kit() {
         inputs.hands
     } else {
@@ -243,7 +258,11 @@ pub fn urgency_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Urg
 ///
 /// Whole units, floored. `stock` is passed so the pass can ask again after earlier gives.
 pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &LogisticsConfig) -> u32 {
-    let burn = (-inputs.net * cfg.look_ahead_turns as f32).max(0.0);
+    let burn = if inputs.is_kit() {
+        inputs.breaking
+    } else {
+        (-inputs.net * cfg.look_ahead_turns as f32).max(0.0)
+    };
     let hold = if inputs.has_leader {
         if asker == Urgency::Hungry && !inputs.is_kit() {
             inputs.use_per_turn * inputs.safety_turns
@@ -273,7 +292,7 @@ pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &Logistics
 
 /// **ONE GOOD, FORECAST** — the whole row.
 pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
-    let forecast = raw_forecast(inputs.stock, inputs.net, cfg.look_ahead_turns).max(0.0);
+    let forecast = look_stock(&inputs, cfg).max(0.0);
     let runout = runout_turns(inputs.stock, inputs.net);
     let short = shortfall(&inputs, cfg);
     let urgency = urgency_of(&inputs, short, cfg);
@@ -476,6 +495,7 @@ mod tests {
             use_per_turn,
             net,
             hands: 0.0,
+            breaking: 0.0,
             safety_turns: 2.0,
             has_leader: leader,
             goal_units: leader.then_some(0.0),
@@ -551,6 +571,7 @@ mod tests {
             use_per_turn: wear,
             net: -wear,
             hands,
+            breaking: (wear * cfg().look_ahead_turns as f32).floor(),
             safety_turns: 0.0,
             has_leader: false,
             goal_units: None,
@@ -570,6 +591,25 @@ mod tests {
         assert_eq!(figures.status, StoreStatus::Short);
         assert_eq!(figures.people_without, 8.0);
         assert_eq!(figures.urgency, Urgency::Slipping);
+    }
+
+    /// **Fractional wear is not a missing item** (the playtest's "short 1" on six baskets for six
+    /// hands, all at 96%): nothing breaks inside the look-ahead, so the band is not short. One unit
+    /// breaking inside it is short by one.
+    #[test]
+    fn a_worn_kit_is_short_only_of_what_breaks() {
+        let mut worn = kit(6.0, 6.0, 0.0192);
+        worn.breaking = 0.0;
+        let figures = forecast_good(worn, &cfg());
+        assert_eq!(figures.short, 0);
+        assert_ne!(figures.status, StoreStatus::Short);
+        assert_eq!(figures.people_without, 0.0);
+        assert_eq!(figures.forecast, 6.0);
+        let mut breaking = kit(6.0, 6.0, 0.0192);
+        breaking.breaking = 1.0;
+        let figures = forecast_good(breaking, &cfg());
+        assert_eq!(figures.short, 1);
+        assert_eq!(figures.status, StoreStatus::Short);
     }
 
     /// Kit in hands is never given: a leaderless holder of 6 with 6 hands gives nothing, with 8
