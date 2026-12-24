@@ -35,6 +35,7 @@ use crate::{
     orders::FactionId,
     resources::{CommandEventEntry, CommandEventKind, CommandEventLog, SimulationTick},
     scalar::{scalar_zero, Scalar},
+    word::{PeoplesWord, WordSource},
 };
 
 /// One standing exchange: a shipment carrying `sent` is paid `returned` on arrival.
@@ -295,23 +296,55 @@ impl Treaties {
 // Ending
 // ------------------------------------------------------------------------------------------------
 
+/// What a breach costs the breaker: the drop in the other people's goodwill
+/// (`goodwill.broken_treaty`) and in its trust of the breaker's word (`word.broken_treaty`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BreachCost {
+    pub goodwill: f32,
+    pub word: f32,
+}
+
+impl BreachCost {
+    /// The costs the diplomacy config sets.
+    pub fn of(config: &crate::diplomacy_config::DiplomacyConfig) -> Self {
+        Self {
+            goodwill: config.goodwill.broken_treaty,
+            word: config.word.broken_treaty,
+        }
+    }
+}
+
 /// **Break a treaty: remove it at once and cost the breaker.** The other people's goodwill toward
-/// the breaker takes `-broken_treaty` into the `breach` component (the breaker's own opinion of the
-/// other does not move). Both peoples are told. Returns the treaty that ended, `None` when there was
+/// the breaker takes `-goodwill.broken_treaty` into the `breach` component and its word of the
+/// breaker `-word.broken_treaty` into `broken` (the breaker's own opinion and word of the other do
+/// not move; amending a treaty and a silent dissolution never come here). Both peoples are told. Returns the treaty that ended, `None` when there was
 /// none (and nothing moved).
 #[allow(clippy::too_many_arguments)] // the three ledgers it writes, the clock, both peoples and why
 pub fn end_treaty(
     treaties: &mut Treaties,
     goodwill: &mut Goodwill,
+    word: &mut PeoplesWord,
+    known: &mut crate::goodwill::KnownGoodwill,
     log: &mut CommandEventLog,
     tick: u64,
     breaker: FactionId,
     other: FactionId,
-    broken_treaty: f32,
+    cost: BreachCost,
     reason: &'static str,
 ) -> Option<Treaty> {
     let ended = treaties.end(breaker, other)?;
-    goodwill.credit(other, breaker, GoodwillSource::Breach, -broken_treaty);
+    goodwill.credit(other, breaker, GoodwillSource::Breach, -cost.goodwill);
+    // The word drops too, and both peoples were there: each learns it at once.
+    crate::word::witness(
+        word,
+        goodwill,
+        known,
+        other,
+        breaker,
+        WordSource::Broken,
+        -cost.word,
+        tick,
+    );
     for (told, partner, line) in [
         (
             breaker,
@@ -504,24 +537,27 @@ pub fn credit_treaty_goodwill(
     config: Res<crate::diplomacy_config::DiplomacyConfigHandle>,
     treaties: Res<Treaties>,
     mut goodwill: ResMut<Goodwill>,
+    mut word: ResMut<PeoplesWord>,
     mut known: ResMut<crate::goodwill::KnownGoodwill>,
 ) {
     if treaties.is_empty() {
         return;
     }
-    let per_term = config.get().goodwill.per_term;
+    let config = config.get();
+    let per_term = config.goodwill.per_term;
     for (a, b, treaty) in treaties.iter() {
         let credit = per_term * treaty.terms().term_count() as f32;
         goodwill.credit(a, b, GoodwillSource::Treaty, credit);
         goodwill.credit(b, a, GoodwillSource::Treaty, credit);
+        // A turn a treaty stands is a turn each people kept its word: once per pair per turn
+        // however many terms it holds, before the news below is read.
+        word.credit_kept(a, b, config.word.kept_per_turn, config.word.kept_cap);
+        word.credit_kept(b, a, config.word.kept_per_turn, config.word.kept_cap);
         for (viewer, other) in [(a, b), (b, a)] {
             known.record(
                 viewer,
                 other,
-                crate::goodwill::GoodwillNews {
-                    components: goodwill.get(other, viewer),
-                    turn: tick.0,
-                },
+                crate::goodwill::GoodwillNews::of(&goodwill, &word, other, viewer, tick.0),
             );
         }
     }
@@ -675,15 +711,23 @@ mod tests {
             1,
         );
         let mut goodwill = Goodwill::default();
+        let mut word = PeoplesWord::default();
+        let mut known = crate::goodwill::KnownGoodwill::default();
         let mut log = CommandEventLog::default();
+        let cost = BreachCost {
+            goodwill: 0.5,
+            word: 0.4,
+        };
         let ended = end_treaty(
             &mut treaties,
             &mut goodwill,
+            &mut word,
+            &mut known,
             &mut log,
             2,
             FactionId(0),
             FactionId(1),
-            0.5,
+            cost,
             "ended",
         );
         assert!(ended.is_some());
@@ -693,18 +737,34 @@ mod tests {
             "the other people thinks worse of the breaker"
         );
         assert_eq!(goodwill.get(FactionId(0), FactionId(1)).breach, 0.0);
+        assert!(
+            (word.get(FactionId(1), FactionId(0)).broken + 0.4).abs() < 1e-6,
+            "the other people trusts the breaker's word less"
+        );
+        assert_eq!(word.get(FactionId(0), FactionId(1)), Default::default());
+        // Both peoples were there: both hold the news, this turn.
+        for (viewer, other) in [(0, 1), (1, 0)] {
+            let news = known
+                .get(FactionId(viewer), FactionId(other))
+                .expect("the breach is known to both");
+            assert_eq!(news.turn, 2);
+        }
         // Nothing to end: nothing moves.
+        let before = word.clone();
         assert!(end_treaty(
             &mut treaties,
             &mut goodwill,
+            &mut word,
+            &mut known,
             &mut log,
             3,
             FactionId(0),
             FactionId(1),
-            0.5,
+            cost,
             "ended"
         )
         .is_none());
+        assert_eq!(word, before);
     }
 
     #[test]

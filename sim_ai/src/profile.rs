@@ -199,6 +199,15 @@ pub struct DealingsLevers {
     /// Consumed by the treaty answer (a later slice; nothing reads it yet): the goodwill this people
     /// needs toward a proposer to accept a treaty, on the `-1..=+1` goodwill scale.
     pub treaty_goodwill: f32,
+    /// Consumed by the treaty answer: the lowest word (the total of this people's own record of the
+    /// proposer's kept, broken and unpaid promises, `-1..=+1`) it accepts a treaty from. A treaty
+    /// needs `treaty_goodwill` AND this; a people never dealt with reads `0`.
+    pub treaty_word: f32,
+    /// Consumed by `Dealings` on a trade (an offer's return, a proposal or a counter): the least a
+    /// trade is ever worth to this people, as a share of an even one. The factor on a trade is
+    /// `max(1 + goodwill, this)`, so no opinion makes a trade impossible; a lopsided enough deal
+    /// still clears a hostile people. In `(0, 1]`.
+    pub hostile_trade_factor: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -571,6 +580,18 @@ impl AiProfiles {
                     "profile `{id}`: dealings.treaty_goodwill = {treaty} is not on the goodwill scale {GOODWILL_MIN}..={GOODWILL_MAX}"
                 ));
             }
+            let treaty_word = profile.dealings.treaty_word;
+            if !treaty_word.is_finite() || !(GOODWILL_MIN..=GOODWILL_MAX).contains(&treaty_word) {
+                return invalid(format!(
+                    "profile `{id}`: dealings.treaty_word = {treaty_word} is not on the word scale {GOODWILL_MIN}..={GOODWILL_MAX}"
+                ));
+            }
+            let hostile = profile.dealings.hostile_trade_factor;
+            if !hostile.is_finite() || hostile <= 0.0 || hostile > 1.0 {
+                return invalid(format!(
+                    "profile `{id}`: dealings.hostile_trade_factor = {hostile} is not in (0, 1]"
+                ));
+            }
         }
         for (id, difficulty) in &self.difficulties {
             if difficulty.selection_top_k < ARGMAX_TOP_K {
@@ -691,6 +712,9 @@ mod tests {
             ("want_floor", 1.5),
             ("want_floor", -0.1),
             ("treaty_goodwill", 1.5),
+            ("treaty_word", -1.5),
+            ("hostile_trade_factor", 0.0),
+            ("hostile_trade_factor", 1.5),
         ] {
             let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
             document["profiles"]["forager"]["dealings"][key] = serde_json::json!(value);

@@ -2,7 +2,7 @@ extends RefCounted
 
 ## EARLY DIPLOMACY, THE CLIENT'S HALF (issue #233, slice C1) — the merged Trade tab's waiting list and
 ## history (the Dealings tab is gone), the Peoples tab's treaty proposals, the answer sheet they open, the trade sheet's gift / offer / propose modes, the scout sheet's pack and strangers order,
-## the faction page's gift toggle, the orb's "a people awaits your answer" row, and the event dock's
+## the faction page's gift toggle, the orb's "a people is waiting for your answer" row, and the event dock's
 ## dealing and treaty lines.
 ##
 ## One chapter of the `ui_preview` state walk, run in the order `ui_preview.gd`'s `CHAPTERS` lists it.
@@ -235,7 +235,7 @@ func _tab_states(panel: BandCityPanel) -> void:
 	h._assert_hud("dealings: …what is carried, per account and per material with its reading, never summed",
 		offer_text.contains("12.0 food") and offer_text.contains("4.0 hide (tough: fair, supple: good)"))
 	h._assert_hud("dealings: …that it names no return",
-		offer_text.contains("you name what comes back"))
+		offer_text.contains("what will you give?"))
 	h._assert_hud("dealings: …and the window in amber beside the number it explains",
 		offer_text.contains(HudDealingsVocab.TURNS_LEFT_ONE)
 			and _find_label(offer, HudDealingsVocab.TURNS_LEFT_ONE).get_theme_color("font_color") == HudStyle.WARN)
@@ -256,7 +256,7 @@ func _tab_states(panel: BandCityPanel) -> void:
 	var outgoing := _row(rows, OFFER_OUT)
 	var out_text := _text_of(outgoing)
 	h._assert_hud("dealings: an outgoing item waits: \"awaiting their answer · N turns left\" (\"%s\")" % out_text.left(80),
-		out_text.contains("Awaiting their answer · 1 turn left"))
+		out_text.contains("Waiting for their answer · 1 turn left"))
 	h._assert_hud("dealings: …and offers no action", _action(outgoing, HudDealingsVocab.ANSWER_ACCEPT) == null)
 	h._assert_hud("dealings: every row is two lines of copy (the strip, where there is one, is controls)",
 		_copy_lines(offer) == 2 and _copy_lines(outgoing) == 2)
@@ -401,7 +401,7 @@ func _gift_states(panel: BandCityPanel) -> void:
 	var incoming := _row(rows, GIFT_IN)
 	var in_text := _text_of(incoming)
 	h._assert_hud("gift: an incoming gift reads as a gift, not an offer (\"%s\")" % in_text.left(70),
-		in_text.contains("They send %.1f food as a gift" % GIFT_FOOD) and not in_text.contains("you name what comes back"))
+		in_text.contains("They send %.1f food as a gift" % GIFT_FOOD) and not in_text.contains("what will you give?"))
 	var accept := _action(incoming, HudDealingsVocab.ANSWER_ACCEPT)
 	h._assert_hud("gift: …it offers Accept and Refuse and NO counter",
 		accept != null and _action(incoming, HudDealingsVocab.ANSWER_REFUSE) != null
@@ -410,8 +410,8 @@ func _gift_states(panel: BandCityPanel) -> void:
 	var outgoing := _row(rows, GIFT_OUT)
 	var out_text := _text_of(outgoing)
 	h._assert_hud("gift: the band's own waiting gift reads `You gave …`, awaiting their answer (\"%s\")" % out_text.left(70),
-		out_text.contains("You gave %.1f hide" % GIFT_HIDE) and out_text.contains("Awaiting their answer")
-			and not out_text.contains("they name what comes back"))
+		out_text.contains("You gave %.1f hide" % GIFT_HIDE) and out_text.contains("Waiting for their answer")
+			and not out_text.contains("You offered"))
 	await h._save("dealings_gift_rows")
 	_commands.clear()
 	if accept != null:
@@ -486,8 +486,8 @@ func _reply_states(panel: BandCityPanel) -> void:
 	h._assert_hud("reply: …in two lines of copy", _copy_lines(incoming) == 2)
 	var outgoing := _row(rows, REPLY_OUT)
 	var out_text := _text_of(outgoing)
-	h._assert_hud("reply: the one this band named waits: \"Waiting on <band>'s party to take your return of <return>\" (\"%s\")" % out_text.left(100),
-		out_text.contains("Waiting on %s's party to take your return of 10.0 food" % THORN_NAME))
+	h._assert_hud("reply: the one this band named waits: \"Waiting for <band> to say yes to your <return>\" (\"%s\")" % out_text.left(100),
+		out_text.contains("Waiting for %s to say yes to your 10.0 food" % THORN_NAME))
 	h._assert_hud("reply: …offers no action, in two lines",
 		_action(outgoing, HudDealingsVocab.ANSWER_ACCEPT) == null and _copy_lines(outgoing) == 2)
 	await h._save("dealings_reply")
@@ -512,7 +512,7 @@ func _reply_states(panel: BandCityPanel) -> void:
 			String(built.get("line", "")) == "answer_dealing 0 %d refuse" % REPLY_IN)
 		h._assert_hud("reply: …whose receipt says the party walked home",
 			String(built.get("message", "")) == HudDealingsVocab.ANSWER_MESSAGE_WALK_HOME)
-	# Take the offer's own receipts unchanged: an ordinary refuse is still "Refused the dealing."
+	# Take the offer's own receipts unchanged: an ordinary refuse is still "You said no."
 	var ordinary := MAIN_SCRIPT.format_answer_dealing({"dealing_id": 3, "answer": "refuse"})
 	h._assert_hud("reply: …and an ordinary refuse keeps its own receipt",
 		String(ordinary.get("message", "")) == HudDealingsVocab.ANSWER_MESSAGE_REFUSE)
@@ -915,6 +915,10 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 	h._assert_hud("trade: …the ask list starts empty and says what to do",
 		sheet.contains(HudDealingsVocab.TRADE_ASK_EMPTY))
 	var blocked := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	h._assert_hud("trade: …and Propose trade is greyed with its reason until something is asked for",
+		blocked != null and blocked.disabled
+			and blocked.text == HudDealingsVocab.TRADE_PROPOSE_BUTTON
+			and sheet.contains(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK))
 	await h._save("dealings_trade_propose")
 	# Name an ask through the editor's menu, then step it up.
 	_add_leg_good(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + "flint")
@@ -1089,7 +1093,7 @@ func _orb_states() -> void:
 	await h._save("dealings_orb")
 	var popover_rows := Q.turn_orb_popover_rows(h._hud.turn_orb)
 	var shown := popover_rows.filter(func(r: Dictionary) -> bool:
-		return String(r.get("label", "")).contains("await your answer"))
+		return String(r.get("label", "")).contains("are waiting for your answer"))
 	h._assert_hud("orb: the popover shows the row with an `Open` affordance (%d)" % shown.size(),
 		shown.size() == 1 and not String(shown[0].get("jump", "")).is_empty())
 	h._hud.turn_orb.toggle_popover()

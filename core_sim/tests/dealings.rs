@@ -968,6 +968,14 @@ fn an_answer_that_cannot_be_honoured_is_refused_and_nothing_moves() {
         )
         .expect_err("an impossible return is refused");
         assert!(!reason.is_empty(), "a refusal carries a reason");
+        assert!(
+            scene
+                .app
+                .world
+                .resource::<core_sim::PeoplesWord>()
+                .is_empty(),
+            "a refused answer is nobody's broken promise"
+        );
         assert_eq!(pending(&scene.app), book_before, "{returned:?}: book moved");
         assert!((band_food(&scene.app, scene.receiver) - receiver_food).abs() < 1e-6);
         assert!(
@@ -1626,6 +1634,48 @@ fn a_reply_whose_party_has_gone_is_withdrawn() {
     assert_eq!(sender_view[0].outcome, "withdrawn");
 }
 
+/// The word `holder` keeps of `about`.
+fn word(app: &App, holder: FactionId, about: FactionId) -> core_sim::WordEntry {
+    app.world
+        .resource::<core_sim::PeoplesWord>()
+        .get(holder, about)
+}
+
+/// What an unpaid shipment costs, off the shipped config.
+fn unpaid_cost(app: &App) -> f32 {
+    app.world
+        .resource::<core_sim::DiplomacyConfigHandle>()
+        .get()
+        .word
+        .unpaid_trade
+}
+
+/// **A shipper's word of the short people fell by `unpaid_trade`; the short people's word of the
+/// shipper and every goodwill did not move; both peoples already know it, this very turn.**
+fn assert_unpaid_once(app: &App, shipper: FactionId, short: FactionId) {
+    let entry = word(app, shipper, short);
+    assert!(
+        (entry.unpaid + unpaid_cost(app)).abs() < 1e-6,
+        "once per failed shipment: {entry:?}"
+    );
+    assert_eq!(entry.broken, 0.0);
+    assert_eq!(entry.kept, 0.0);
+    assert_eq!(word(app, short, shipper), Default::default());
+    let tick = app.world.resource::<core_sim::SimulationTick>().0;
+    let known = app.world.resource::<core_sim::KnownGoodwill>();
+    for (viewer, other) in [(shipper, short), (short, shipper)] {
+        let news = known
+            .get(viewer, other)
+            .unwrap_or_else(|| panic!("{viewer:?} knows of {other:?}"));
+        assert!(news.turn <= tick && news.turn + 1 >= tick, "fresh news");
+    }
+    let shippers_view = known.get(short, shipper).expect("the short people knows");
+    assert!(
+        (shippers_view.word.unpaid + unpaid_cost(app)).abs() < 1e-6,
+        "the short people is told what the shipper now holds of it"
+    );
+}
+
 /// **The receiver spending the return before the take fails the exchange** (`receiver_short`):
 /// nothing moves, no goodwill, the party walks home with its cargo, and both peoples are told.
 #[test]
@@ -1670,6 +1720,7 @@ fn the_receiver_spending_the_return_before_the_take_fails_it() {
         assert_eq!(told.len(), 1, "{people:?}: {told:?}");
         assert!(told[0].contains("reason=receiver_short"), "{}", told[0]);
     }
+    assert_unpaid_once(&scene.app, SENDER_PEOPLE, RECEIVER_PEOPLE);
     let sender_view = history_seen_by(&mut scene.app, SENDER_PEOPLE);
     assert_eq!(sender_view[0].outcome, "failed");
     let rows = run_home(&mut scene, party);

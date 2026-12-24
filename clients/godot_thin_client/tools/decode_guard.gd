@@ -467,7 +467,9 @@ func _diplomacy_probe(frame: Dictionary) -> Dictionary:
 		"known_total": float(known[0].get("total", 0.0)) if not known.is_empty() else 0.0,
 		"own_total": float(own[0].get("total", 0.0)) if not own.is_empty() else 0.0,
 		"treaty_formed": int(treaty_rows[0].get("formed_turn", -1)) if not treaty_rows.is_empty() else -1,
-		"has_cuts": goodwill.has("cuts"),
+		# Compared by VALUE: an emptied cuts dict still has its key, and blanks every word on the Peoples tab.
+		"cuts": Dictionary(goodwill.get("cuts", {})).duplicate(),
+		"standing_links": Array(treaties.get("standing_links", [])).size(),
 		"dealing_has_party_band": (not dealings.is_empty()) and (dealings[0] as Dictionary).has("party_band"),
 		"herd_has_owner": _first_herd_has_owner(frame),
 		"dealing_has_terms": (not dealings.is_empty()) and (dealings[0] as Dictionary).has("terms"),
@@ -484,7 +486,8 @@ func _assert_diplomacy_witnesses(baseline: Dictionary, frame1: Dictionary, frame
 		_die("the decoded herd rows carry no `has_owner` / `owner` / `builder_band` keys: the client names another people's taming on them.")
 	if not bool(before["dealing_has_party_band"]):
 		_die("the decoded dealing rows carry no `party_band` key: the client joins a dealing to its party on it.")
-	if int(before["dealing_count"]) == 0 or int(before["treaty_formed"]) < 0 or not bool(before["has_cuts"]):
+	if int(before["dealing_count"]) == 0 or int(before["treaty_formed"]) < 0 \
+			or Dictionary(before["cuts"]).is_empty() or int(before["standing_links"]) == 0:
 		_die("the baseline carries no diplomacy rows (%s), so the delta witnesses below would compare against nothing." % str(before))
 		return false
 	var changed1: PackedStringArray = frame1.get(CHANGED_SECTIONS_KEY, PackedStringArray())
@@ -509,8 +512,13 @@ func _assert_diplomacy_witnesses(baseline: Dictionary, frame1: Dictionary, frame
 		if after_2[probe] != after_1[probe]:
 			_die("`%s` reads %s after delta 2 but delta 1 set it to %s; delta 2 carries no diplomacy section, so an unchanged section must stay as the frame before it left it." % [probe, str(after_2[probe]), str(after_1[probe])])
 			return false
-	if int(after_2["dealing_count"]) != int(after_1["dealing_count"]) or not bool(after_2["has_cuts"]):
-		_die("delta 2 lost delta 1's dealings or the goodwill cuts (%s vs %s)." % [str(after_2), str(after_1)])
+	for kept in ["cuts", "standing_links"]:
+		for after in [after_1, after_2]:
+			if after[kept] != before[kept]:
+				_die("`%s` reads %s after a delta that did not carry it; the baseline set it to %s, and a section that moves in part must keep the rest." % [kept, str(after[kept]), str(before[kept])])
+				return false
+	if int(after_2["dealing_count"]) != int(after_1["dealing_count"]):
+		_die("delta 2 lost delta 1's dealings (%s vs %s)." % [str(after_2), str(after_1)])
 		return false
 	print("decode_guard: diplomacy sections replaced whole by delta 1 (%d -> %d dealings) and kept intact through delta 2" % [int(before["dealing_count"]), int(after_1["dealing_count"])])
 	return true

@@ -5,7 +5,7 @@
 //!
 //! - **An offer** (a party arrived with goods and waits) is accepted, and the AI names the return:
 //!   goods from its **surplus** — what its receiving band holds the most of, by load — sized so the
-//!   return's load is `return_fairness × worth(cargo)`, the cargo's worth to the AI by the sim's own
+//!   return's load is `return_fairness × trade_factor × worth(cargo)`, the cargo's worth to the AI by the sim's own
 //!   formula (`sim_runtime::worth`) on the AI's own holdings. The sender is assumed to hold none of
 //!   what it is given back, so the return counts at its full load. Never food while the band's
 //!   runway is under `food_runway_floor_turns`; never more than the party can carry home
@@ -18,12 +18,12 @@
 //!   — it already holds plenty of what is offered — or the cargo is empty, the answer is a refusal
 //!   and no return is named. The return's pricing is untouched.
 //! - **A proposal or a counter** (the terms are written: what the shipper sends, what it asks back)
-//!   is accepted when `worth_received × (1 + goodwill_toward_sender) >= worth_given`, the worth to
+//!   is accepted when `worth_received × trade_factor >= worth_given`, `trade_factor = max(1 + goodwill, dealings.hostile_trade_factor)`, the worth to
 //!   the AI of each leg on its own holdings; otherwise refused. No AI counters yet. A leg the AI
 //!   cannot cover from its band's holdings is refused rather than accepted into a failed answer.
 //! - **A treaty proposal** (`docs/plan_early_diplomacy.md` §3, the terms asked for) is accepted
-//!   when this people's own goodwill toward the proposer is at least `dealings.treaty_goodwill`,
-//!   refused otherwise. The terms are not weighed: a people that likes you enough takes road
+//!   when this people's own goodwill toward the proposer is at least `dealings.treaty_goodwill`
+//!   AND its word record of the proposer is at least `dealings.treaty_word`, refused otherwise. The terms are not weighed: a people that likes you enough takes road
 //!   rights, hospitality and agreed trade as written. No AI counters, proposes or ends a treaty.
 //!
 //! **A duty, not a bid.** An answer spends no worker and claims no row, band or move, so it is a
@@ -312,6 +312,24 @@ impl Dealings {
             .map_or(0.0, |row| row.total)
     }
 
+    /// This people's record of `other`'s kept, broken and unpaid promises (the row's `word_total`),
+    /// `0` where it holds none.
+    fn word_toward(view: &SeatView, other: u32) -> f32 {
+        view.snapshot
+            .own_goodwill
+            .iter()
+            .find(|row| row.other_faction == other)
+            .map_or(0.0, |row| row.word_total)
+    }
+
+    /// **What a trade is worth to this people, against an even one**: `max(1 + goodwill, floor)`.
+    /// One function for every trade answer, so an offer's return and a proposal's verdict cannot
+    /// disagree; the floor (`dealings.hostile_trade_factor`) is why no opinion makes a trade
+    /// impossible.
+    fn trade_factor(&self, goodwill: f32) -> f32 {
+        (1.0 + goodwill).max(self.levers.hostile_trade_factor)
+    }
+
     fn answer(&self, view: &SeatView, dealing: &DealingState) -> Option<Proposal> {
         let band = view
             .own_bands(self.faction)
@@ -319,7 +337,7 @@ impl Dealings {
         let held = Bundle::held_by(band);
         let weights = Weights::of(band, view);
         let (reply, reason) = match dealing.kind.as_str() {
-            KIND_OFFER => self.answer_offer(dealing, band, &held, &weights),
+            KIND_OFFER => self.answer_offer(view, dealing, band, &held, &weights),
             KIND_PROPOSAL | KIND_COUNTER => self.answer_terms(view, dealing, &held, &weights),
             KIND_TREATY_PROPOSAL => self.answer_treaty(view, dealing),
             _ => return None,
@@ -342,6 +360,7 @@ impl Dealings {
 
     fn answer_offer(
         &self,
+        view: &SeatView,
         dealing: &DealingState,
         band: &PopulationCohortState,
         held: &Bundle,
@@ -383,7 +402,9 @@ impl Dealings {
                 reason,
             );
         }
-        let target = self.levers.return_fairness * cargo_worth;
+        let goodwill = Self::goodwill_toward(view, dealing.sender_faction);
+        let factor = self.trade_factor(goodwill);
+        let target = self.levers.return_fairness * factor * cargo_worth;
         let cap = dealing.party_workers as f32 * band.carry_per_worker;
         let allow_food = band.turns_of_food >= self.levers.food_runway_floor_turns;
         let returned = size_return(held, weights, target, cap, allow_food);
@@ -401,11 +422,14 @@ impl Dealings {
             })
             .sum();
         let reason = format!(
-            "offer {}: cargo worth {:.3} to us; fairness {:.2} -> return load {:.3} of {:.3} \
+            "offer {}: cargo worth {:.3} to us; fairness {:.2} x trade factor {:.2} (goodwill {:+.3}) \
+             -> return load {:.3} of {:.3} \
              (party cap {:.2}, runway {:.1}t {} floor {:.1}t): return {}",
             dealing.id,
             cargo_worth,
             self.levers.return_fairness,
+            factor,
+            goodwill,
             load,
             target,
             cap,
@@ -421,14 +445,20 @@ impl Dealings {
     /// `dealings.treaty_goodwill`**, and refused otherwise.
     fn answer_treaty(&self, view: &SeatView, dealing: &DealingState) -> (DealingReply, String) {
         let goodwill = Self::goodwill_toward(view, dealing.sender_faction);
-        let accept = goodwill >= self.levers.treaty_goodwill;
+        let word = Self::word_toward(view, dealing.sender_faction);
+        let trusted = goodwill >= self.levers.treaty_goodwill;
+        let kept = word >= self.levers.treaty_word;
+        let accept = trusted && kept;
         let reason = format!(
-            "treaty proposal {}: goodwill toward faction {} {:+.3} {} threshold {:+.3}: {}",
+            "treaty proposal {}: goodwill toward faction {} {:+.3} {} threshold {:+.3}, word {:+.3} {} threshold {:+.3}: {}",
             dealing.id,
             dealing.sender_faction,
             goodwill,
-            if accept { ">=" } else { "<" },
+            if trusted { ">=" } else { "<" },
             self.levers.treaty_goodwill,
+            word,
+            if kept { ">=" } else { "<" },
+            self.levers.treaty_word,
             if accept { "accept" } else { "refuse" },
         );
         let reply = if accept {
@@ -462,15 +492,17 @@ impl Dealings {
         let goodwill = Self::goodwill_toward(view, dealing.sender_faction);
         let worth_received = worth_of(&received, held, weights);
         let worth_given = worth_of(&given, held, weights);
-        let weighed = worth_received * (1.0 + goodwill);
+        let factor = self.trade_factor(goodwill);
+        let weighed = worth_received * factor;
         let covered = covers(held, &given);
         let accept =
             covered && weighed >= worth_given && !(received.is_empty() && given.is_empty());
         let reason = format!(
-            "{} {}: worth received {:.3} x (1 + goodwill {:+.3}) = {:.3} {} worth given {:.3}{}: {}",
+            "{} {}: worth received {:.3} x trade factor {:.2} (goodwill {:+.3}) = {:.3} {} worth given {:.3}{}: {}",
             dealing.kind,
             dealing.id,
             worth_received,
+            factor,
             goodwill,
             weighed,
             if weighed >= worth_given { ">=" } else { "<" },
@@ -540,6 +572,8 @@ mod tests {
             food_runway_floor_turns: 10.0,
             want_floor: WANT_FLOOR,
             treaty_goodwill: 0.2,
+            treaty_word: -0.2,
+            hostile_trade_factor: 0.25,
         }
     }
 
@@ -663,6 +697,16 @@ mod tests {
     }
 
     fn view(band: PopulationCohortState, dealings: Vec<DealingState>, goodwill: f32) -> SeatView {
+        view_with_word(band, dealings, goodwill, 0.0)
+    }
+
+    /// As [`view`], with this people's word record of the sender too.
+    fn view_with_word(
+        band: PopulationCohortState,
+        dealings: Vec<DealingState>,
+        goodwill: f32,
+        word: f32,
+    ) -> SeatView {
         let mut snapshot = WorldSnapshot::default();
         snapshot.populations.push(band);
         snapshot.dealings = dealings;
@@ -674,10 +718,11 @@ mod tests {
                 ..Default::default()
             })
             .collect();
-        if goodwill != 0.0 {
+        if goodwill != 0.0 || word != 0.0 {
             snapshot.own_goodwill.push(GoodwillState {
                 other_faction: SENDER,
                 total: goodwill,
+                word_total: word,
                 ..Default::default()
             });
         }
@@ -904,6 +949,89 @@ mod tests {
             )
             .proposals;
         assert!(returned(&proposals[0]).is_empty());
+    }
+
+    /// A treaty needs the goodwill AND a word at or above `treaty_word`: high goodwill with a
+    /// broken word is refused, the edge is inclusive, and a people never dealt with passes.
+    #[test]
+    fn a_treaty_needs_the_word_as_well_as_the_goodwill() {
+        let reply_for = |goodwill: f32, word: f32| {
+            let band = ai_band(40.0, 0.0, &[], 30.0);
+            let view = view_with_word(band, vec![a_treaty_proposal(6)], goodwill, word);
+            reply_of(&propose(&view)[0]).clone()
+        };
+        let accept = DealingReply::Accept {
+            returned: Vec::new(),
+        };
+        assert_eq!(reply_for(0.9, 0.0), accept);
+        assert_eq!(reply_for(0.9, -0.2), accept, "the word edge accepts");
+        assert_eq!(reply_for(0.9, -0.21), DealingReply::Refuse);
+        assert_eq!(reply_for(1.0, -0.6), DealingReply::Refuse);
+        assert_eq!(reply_for(0.19, 0.2), DealingReply::Refuse);
+        let band = ai_band(40.0, 0.0, &[], 30.0);
+        let view = view_with_word(band, vec![a_treaty_proposal(6)], 0.9, -0.5);
+        let reason = &propose(&view)[0].reason;
+        assert!(reason.contains("word -0.500"), "{reason}");
+        assert!(reason.contains("goodwill"), "{reason}");
+    }
+
+    /// No opinion makes a trade impossible: at goodwill -1 the factor is the floor, so a deal worth
+    /// four times its ask is taken and an even one is refused; the word plays no part.
+    #[test]
+    fn a_hostile_people_still_takes_a_lopsided_trade() {
+        let band = ai_band(10.0, 0.0, &[], 50.0);
+        let ask = goods(4.0, 0.0, &[]);
+        let held = Bundle::held_by(&band);
+        let weights = Weights::of(&band, &view(band.clone(), Vec::new(), 0.0));
+        let given_worth = worth_of(&Bundle::of_goods(&ask), &held, &weights);
+        let hide_worth = |hide: f32| {
+            worth_of(
+                &Bundle::of_goods(&goods(0.0, 0.0, &[("hide", hide)])),
+                &held,
+                &weights,
+            )
+        };
+        // The hide whose worth is exactly 4x the ask (hide is worth its amount to a band with none).
+        let rich = a_proposal(
+            11,
+            goods(0.0, 0.0, &[("hide", given_worth * 4.0 + 0.01)]),
+            ask.clone(),
+        );
+        assert!(hide_worth(given_worth * 4.0 + 0.01) * 0.25 >= given_worth);
+        let taken = propose(&view_with_word(band.clone(), vec![rich], -1.0, -1.0));
+        assert_eq!(
+            *reply_of(&taken[0]),
+            DealingReply::Accept {
+                returned: Vec::new()
+            }
+        );
+        assert!(
+            taken[0].reason.contains("trade factor 0.25"),
+            "{}",
+            taken[0].reason
+        );
+        let even = a_proposal(12, goods(0.0, 0.0, &[("hide", given_worth)]), ask);
+        let refused = propose(&view(band, vec![even], -1.0));
+        assert_eq!(*reply_of(&refused[0]), DealingReply::Refuse);
+    }
+
+    /// The return an offer names shrinks on bad terms and grows on good ones, down to the floor.
+    #[test]
+    fn an_offers_return_follows_the_goodwill() {
+        let load_at = |goodwill: f32| {
+            let band = ai_band(40.0, 0.0, &[], 50.0);
+            let offer = an_offer(5, goods(0.0, 0.0, &[("hide", 4.0)]), 3);
+            let proposals = propose(&view(band, vec![offer], goodwill));
+            load_of(returned(&proposals[0]))
+        };
+        let even = load_at(0.0);
+        assert!(even > 0.0);
+        assert!((load_at(-0.5) - 0.5 * even).abs() < 0.02);
+        assert!((load_at(0.5) - 1.5 * even).abs() < 0.02);
+        assert!(
+            (load_at(-1.0) - 0.25 * even).abs() < 0.02,
+            "the floor holds at -1"
+        );
     }
 
     /// A proposal is accepted when what it receives, weighted by its goodwill toward the sender,

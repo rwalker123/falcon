@@ -1394,6 +1394,14 @@ pub(super) fn export_unexpressed(world: &World, notes: &mut Vec<String>) {
             ));
         }
     }
+    if let Some(word) = world.get_resource::<crate::word::PeoplesWord>() {
+        if !word.is_empty() {
+            notes.push(format!(
+                "{} word record(s) between peoples are not exported",
+                word.len()
+            ));
+        }
+    }
     if let Some(improvements) = world.get_resource::<TileImprovementRegistry>() {
         if !improvements.is_empty() || !improvements.bands().is_empty() {
             notes.push(format!(

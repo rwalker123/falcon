@@ -880,6 +880,48 @@ fn an_agreed_party_settles_on_arrival_and_the_return_comes_home() {
     assert!((record.goods_in.materials[0].1.to_f32() - ASK_HIDE).abs() < EPSILON);
 }
 
+/// The word `holder` keeps of `about`.
+fn word(app: &App, holder: FactionId, about: FactionId) -> core_sim::WordEntry {
+    app.world
+        .resource::<core_sim::PeoplesWord>()
+        .get(holder, about)
+}
+
+/// What an unpaid shipment costs, off the shipped config.
+fn unpaid_cost(app: &App) -> f32 {
+    app.world
+        .resource::<core_sim::DiplomacyConfigHandle>()
+        .get()
+        .word
+        .unpaid_trade
+}
+
+/// **A shipper's word of the short people fell by `unpaid_trade`; the short people's word of the
+/// shipper and every goodwill did not move; both peoples already know it, this very turn.**
+fn assert_unpaid_once(app: &App, shipper: FactionId, short: FactionId) {
+    let entry = word(app, shipper, short);
+    assert!(
+        (entry.unpaid + unpaid_cost(app)).abs() < 1e-6,
+        "once per failed shipment: {entry:?}"
+    );
+    assert_eq!(entry.broken, 0.0);
+    assert_eq!(entry.kept, 0.0);
+    assert_eq!(word(app, short, shipper), Default::default());
+    let tick = app.world.resource::<SimulationTick>().0;
+    let known = app.world.resource::<KnownGoodwill>();
+    for (viewer, other) in [(shipper, short), (short, shipper)] {
+        let news = known
+            .get(viewer, other)
+            .unwrap_or_else(|| panic!("{viewer:?} knows of {other:?}"));
+        assert!(news.turn <= tick && news.turn + 1 >= tick, "fresh news");
+    }
+    let shippers_view = known.get(short, shipper).expect("the short people knows");
+    assert!(
+        (shippers_view.word.unpaid + unpaid_cost(app)).abs() < 1e-6,
+        "the short people is told what the shipper now holds of it"
+    );
+}
+
 /// **A receiver that no longer holds the agreed return fails the exchange**: nothing lands, nothing
 /// is drawn, no goodwill moves, and the party walks home with its cargo.
 #[test]
@@ -934,6 +976,7 @@ fn a_receiver_short_of_the_return_fails_the_exchange_and_the_cargo_goes_home() {
             && goodwill(&scene.app, RECEIVER_PEOPLE, SENDER_PEOPLE).gifts == 0.0,
         "a failed exchange moves no goodwill"
     );
+    assert_unpaid_once(&scene.app, SENDER_PEOPLE, RECEIVER_PEOPLE);
     // The cargo is still the party's and comes home as a shipment that never landed.
     let mut returned = 0.0;
     assert!(run_until(&mut scene.app, |app| {
@@ -1055,6 +1098,14 @@ fn an_answer_that_cannot_be_honoured_is_refused_and_the_book_is_untouched() {
         pending(&scene.app),
         before,
         "every refusal left the book as it stood"
+    );
+    assert!(
+        scene
+            .app
+            .world
+            .resource::<core_sim::PeoplesWord>()
+            .is_empty(),
+        "an answer refused at answering time is nobody's broken promise"
     );
 }
 
