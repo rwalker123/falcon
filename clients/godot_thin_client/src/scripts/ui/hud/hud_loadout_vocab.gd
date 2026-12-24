@@ -238,6 +238,8 @@ const OUTFIT_LABEL := "Outfit for my work"
 const OUTFIT_TOOLTIP := "Set every kit to what your band's work wants, high-priority work first."
 const OUTFIT_TOOLTIP_NO_WANTS := "Your band's work wants no kit."
 const OUTFIT_TOOLTIP_MATCHED := "Your kits already match what your work wants."
+## Every kit the work wants is held at or above its want: the button would only take kits away.
+const OUTFIT_TOOLTIP_COVERED := "Every job has its kit."
 ## ⛔ **THE NOTE SAYS WHICH CAP STOPPED THE WANT** — one amber row with a triangle at the top of the
 ## kits column, drawn only while some wanted kit is under its want and cannot add. The home band's
 ## supply wins when both caps bind (on different kits); a grant window only ever has the carry.
@@ -643,6 +645,20 @@ static func material_label(material_id: String) -> String:
 ## The tolerance keeps float noise (`11.99999`) on the integer it means.
 static func whole_free(amount: float) -> String:
 	return "%d" % int(floorf(amount + CARRY_EPSILON))
+
+## The step free ROOM is printed in once less than one whole unit is left and something still fits.
+## A material weighs a fraction (fibre 0.4), so "0 left" beside a `+` that still adds reads as broken.
+const FREE_ROOM_FRACTION_STEP := 0.1
+
+## ⛔ **FREE ROOM, AS THE CARD PRINTS IT — "0" MEANS NOTHING FITS.** From one unit up it is whole and
+## floored, like `whole_free`. Below one unit it reads `0` while even `lightest_unit` (the lightest
+## thing a `+` can add) does not fit, so a 0.2 remainder with nothing to spend it on stays `0`; once
+## something does fit it floors to `FREE_ROOM_FRACTION_STEP`, so `0.5` sits beside a `+` that adds fibre.
+static func free_room(amount: float, lightest_unit: float) -> String:
+	if amount >= 1.0 - CARRY_EPSILON or amount + CARRY_EPSILON < lightest_unit:
+		return whole_free(amount)
+	var steps := int(floorf((amount + CARRY_EPSILON) / FREE_ROOM_FRACTION_STEP))
+	return "%.1f" % (float(steps) * FREE_ROOM_FRACTION_STEP)
 
 static func whole_cost(amount: float) -> String:
 	return "%d" % int(ceilf(amount - CARRY_EPSILON))

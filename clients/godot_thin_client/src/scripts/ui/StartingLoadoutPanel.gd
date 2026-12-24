@@ -120,6 +120,8 @@ const CARRY_KIT_LOAD := "kit_load"
 const CARRY_FOOD_LOAD := "food_load"
 ## The free room, signed — `StartingLoadoutController._free_room`, the same figure the orb reads.
 const CARRY_FREE := "free"
+## The lightest thing a `+` can add — what decides whether a remainder under one unit is printed.
+const CARRY_LIGHTEST := "lightest"
 ## ⛔ **THE SPLIT'S FOOD** — `{brought, share}` in load, or `{}` on a window that brings none. Drawn as
 ## one plain line under the meter, plus one amber hint while `brought` is under `share`: two lines at
 ## most, and the controller has already chosen between the wire's figure and the order's preview.
@@ -944,7 +946,8 @@ func _carry_meter(carry: Dictionary, materials: Array, food: Dictionary) -> Cont
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", HudLoadoutVocab.ROW_SEPARATION)
-	var free := _caption(HudLoadoutVocab.whole_free(remaining), HudStyle.INK,
+	var free := _caption(HudLoadoutVocab.free_room(remaining,
+		float(carry.get(CARRY_LIGHTEST, 0.0))), HudStyle.INK,
 		HudLoadoutVocab.FREE_FONT_SIZE)
 	free.set_meta(HudLoadoutVocab.CARRY_FREE_META, true)
 	top.add_child(free)

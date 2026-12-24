@@ -761,6 +761,7 @@ func render() -> void:
 			StartingLoadoutPanel.CARRY_KIT_LOAD: _kit_load(band),
 			StartingLoadoutPanel.CARRY_FOOD_LOAD: food_brought_of(band),
 			StartingLoadoutPanel.CARRY_FREE: _free_room(band),
+			StartingLoadoutPanel.CARRY_LIGHTEST: _cheapest_unit_load(),
 		},
 		StartingLoadoutPanel.PAYLOAD_FOOD: _food_payload(band),
 		StartingLoadoutPanel.PAYLOAD_REFUSAL: _refusal_text(band),
@@ -1422,7 +1423,8 @@ func _grant_detail(band: Dictionary) -> String:
 	if _grant_is_complete(band):
 		return HudLoadoutVocab.ATTENTION_DETAIL_READY
 	return HudLoadoutVocab.ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT \
-		% HudLoadoutVocab.whole_free(maxf(_free_room(band), 0.0))
+		% HudLoadoutVocab.free_room(maxf(_free_room(band), 0.0),
+			_cheapest_unit_load())
 
 ## A TAKE's detail: what has been taken. **It named the home band until the row named its OWN**, which
 ## was the only way two identically-worded rows could be told apart; the subject's name does that job
@@ -1597,11 +1599,28 @@ func _outfit_payload(band: Dictionary, kit_rows: Array) -> Dictionary:
 	elif plan["picks"] == band[BAND_KIT_PICKS]:
 		enabled = false
 		tooltip = HudLoadoutVocab.OUTFIT_TOOLTIP_MATCHED
+	elif _wants_covered(band):
+		enabled = false
+		tooltip = HudLoadoutVocab.OUTFIT_TOOLTIP_COVERED
 	return {
 		StartingLoadoutPanel.OUTFIT_ENABLED: enabled,
 		StartingLoadoutPanel.OUTFIT_TOOLTIP: tooltip,
 		StartingLoadoutPanel.OUTFIT_NOTE: _outfit_note(band, kit_rows),
 	}
+
+## ⛔ **EVERY JOB HAS ITS KIT** — each kit the work wants is held at or above its want. The button
+## sets kits to the want exactly, so here it could only take kits away; it greys out rather than read
+## as "not fully outfitted". A kit the work does not want never counts against this.
+func _wants_covered(band: Dictionary) -> bool:
+	var held: Dictionary = band[BAND_KIT_PICKS]
+	for want_variant in band.get(BAND_WORK_WANTS, []):
+		var want: Dictionary = want_variant
+		var kit_id := String(want.get(HudLoadoutVocab.WANT_KIT_KEY, ""))
+		if _kit_uses(kit_id).is_empty():
+			continue
+		if int(held.get(kit_id, 0)) < int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0)):
+			return false
+	return true
 
 ## ⛔ **WHICH CAP STOPPED A WANT, as one sentence — or `""` when none did.** Only a kit the work wants
 ## whose count is under its want and whose `+` is shut counts. The home band's supply wins when both

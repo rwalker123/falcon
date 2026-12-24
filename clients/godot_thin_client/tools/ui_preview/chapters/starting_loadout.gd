@@ -1170,6 +1170,10 @@ const WHOLE_OVER_BY := 1.0
 const WHOLE_METER := "0 / 125 left"
 const WHOLE_METER_OVER := "0 / 125 left"
 const WHOLE_FOOD_LINE := "Food 115"
+## Over the lightest material's weight and under one unit: the meter prints it, floored to a tenth.
+const FRACTION_FREE := 0.55
+const FRACTION_LIGHTEST := 0.4
+const FRACTION_TEXT := "0.5"
 ## The adopt band's re-fitted allocation, weighed as the server weighs it.
 const ADOPT_REFIT_LOAD := (ADOPT_REFIT_BIG_GAME * KIT_STALKING_ITEMS
 		+ ADOPT_REFIT_GATHERING * KIT_GATHERING_ITEMS) * ITEM_CARRY_WEIGHT \
@@ -1195,6 +1199,15 @@ func _the_card_prints_whole_numbers() -> void:
 	h._assert_hud("loadout/whole — 0.8 over reads `%s` in the calm ink, never negative (got `%s`)"
 			% [WHOLE_METER_OVER, _meter_label_text()],
 		_meter_label_text() == WHOLE_METER_OVER and _meter_label_color() != HudStyle.WARN)
+	# ⛔ **"0" MEANS NOTHING FITS.** Reported from play: `0 / 35 left` while fibre (0.4) still added.
+	# This chapter weighs every material at 1, so the meter itself never holds a sub-unit remainder a
+	# `+` fits; the rule is asked directly, at the shipped fibre weight.
+	h._assert_hud("loadout/whole — a remainder the lightest unit fits prints `%s` (got `%s`)"
+			% [FRACTION_TEXT, HudLoadoutVocab.free_room(FRACTION_FREE, FRACTION_LIGHTEST)],
+		HudLoadoutVocab.free_room(FRACTION_FREE, FRACTION_LIGHTEST) == FRACTION_TEXT)
+	h._assert_hud("loadout/whole — a remainder nothing fits prints `0` (got `%s`)"
+			% HudLoadoutVocab.free_room(WHOLE_FREE, FRACTION_LIGHTEST),
+		HudLoadoutVocab.free_room(WHOLE_FREE, FRACTION_LIGHTEST) == "0")
 
 ## The adopt band at its re-fitted allocation, with a fractional WHOLE carry and a FIXED larder.
 func _fractional_adopt_band(larder: float) -> Dictionary:
@@ -2410,6 +2423,8 @@ const WANTS_ENTITY := 6401
 ## (calm) and no `trapping` at all (no line).
 const WANT_BIG_GAME := 5
 const WANT_GATHERING := 4
+## Under the gathering kits held after the fill, so every want is covered with one to spare.
+const WANT_COVERED_GATHERING := WANT_GATHERING - 1
 ## The over-carry wants: 20 + 8 + 6 items against the 32 the goods allowance leaves once the 28
 ## material units are priced, so the last kit in the order gets the partial 2 of its 3.
 const WANT_OVER_BIG_GAME := 10
@@ -2800,6 +2815,15 @@ func _outfit_for_my_work() -> void:
 		_want_line(KIT_STALKING) != null
 			and _want_line(KIT_STALKING).get_theme_color("font_color") != HudStyle.WARN)
 	await h._save("starting_loadout_wants_filled")
+
+	# ⛔ **EVERY JOB HAS ITS KIT, WITH MORE HELD** — reported from play: the button stayed lit over a
+	# band holding more harvesting kits than its work wants, and read as "not fully outfitted". Held
+	# at or above every want, the button greys out even though the picks differ from the plan.
+	await _show_wants([_want(KIT_GATHERING, WANT_COVERED_GATHERING, "normal")])
+	h._assert_hud("loadout/wants — held above every want, the button is greyed out (%s)"
+			% (_outfit_button().tooltip_text if _outfit_button() != null else "no button"),
+		_outfit_button() != null and _outfit_button().disabled
+			and _outfit_button().tooltip_text == HudLoadoutVocab.OUTFIT_TOOLTIP_COVERED)
 
 	# The work wants more than the carry holds: High first, the partial lands on the last kit.
 	var over: Array = [
