@@ -195,9 +195,12 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   it shows while `current_turn <= last_battle_turn + TROOP_RESULT_TURNS_AFTER` (1). `ArmyLayout.compute` takes the turn
   too, so a chart with no box showing a bar goes back to the plain box height. The in-battle morale readout is unchanged.
   Harness: `chapters/army_fill_bar.gd` (`_last_battle_bar`).
-- `UnitBattleReadout.build(unit)` is the morale bar, `Tired N%` and `Routed` mark shown on chart boxes
-  and the selected-unit header whenever `battle != 0`. A box that carries the troop bar drops the `Routed` word
-  (its ✕ and `Broken · …` line say it); the header, which has neither, keeps it. The troop line says when in words
+- `UnitBattleReadout.build(unit, current_turn)` is the morale bar and `Tired N%` shown on chart boxes and the
+  selected-unit header only while `HudArmyVocab.is_fighting`: in a battle that has not just ended (`battle_just_ended`)
+  and not broken; the `Near breaking` chip has the same gate. **A unit that broke is "Broken" everywhere**, never
+  "Routed": the header repeats the box's own line (`DETAIL_BATTLE_LINE_NAME`, `HudCampStoryVocab.troop_status`). The levy
+  refills a guard the turn it bleeds, so the soldiers row adds `N replaced from the bands` (`HudCampStoryVocab.replaced`,
+  only for a unit back at its full want). The troop line says when in words
   (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`. A Squad's count in the detail column reads `<standing> of <want>` beside `soldiers` only while it is SHORT (want above standing), else the count alone (the chart box draws the fill bar instead); −/+ move the want, held optimistically by the controller (`_pending_wants`) until a snapshot carries it. Between a − press and the frame where the extras go back to work the want is below the standing, so a `N of M` there read `5 of 4`; the − / + sit at the row's right end behind an expanding spacer, so no width change in the count or strength moves them under the pointer. The troop bar is the last battle alone: its length is `strength_last_battle` (what the unit fielded), split into survived (`strength − fallen`, less the wounded), fallen and wounded, so neither a want change nor a refill redraws it.
 - `SoldierFillBar` (all-`static`, `ui/hud/`) is the chart box's soldier count (#1052): a thin continuous bar measured
   against `max(soldiers_want, warriors)`, so it never overflows and a Ten and a Hundred read alike. Left to right it is

@@ -1,23 +1,23 @@
 extends HBoxContainer
 class_name UnitBattleReadout
 
-## **A UNIT IN A BATTLE, IN ONE SMALL ROW** (`docs/plan_battles.md`): its group's morale as a thin bar, its
-## tiredness as a word and, once the group has broken, "Routed". Drawn on every order-of-battle box and on
-## the selected unit's header while the unit's `battle` is non-zero; a unit out of battle gets nothing.
-## It reads the unit dict's `morale` / `fatigue` / `routed` as the sim sent them and derives nothing.
+## **A UNIT IN A BATTLE, IN ONE SMALL ROW** (`docs/plan_battles.md`): its group's morale as a thin bar and its
+## tiredness as a word. Drawn on every order-of-battle box and on the selected unit's header while the unit is still
+## fighting (`HudArmyVocab.is_fighting`); any other unit gets nothing. It reads the unit dict's `morale` / `fatigue` as
+## the sim sent them and derives nothing.
 
 const NAME := "BattleReadout"
 
-## The row for `unit`, or null when the unit is not in a battle.
-static func build(unit: Dictionary, show_routed: bool = true) -> Control:
-	if not HudArmyVocab.in_battle(unit):
+## The row for `unit`, or null when the unit is not fighting: once its battle has ended or it has broken, the troop
+## status line says how it stands.
+static func build(unit: Dictionary, current_turn: int) -> Control:
+	if not HudArmyVocab.is_fighting(unit, current_turn):
 		return null
 	var row := UnitBattleReadout.new()
 	row.name = NAME
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", HudArmyVocab.READOUT_SEPARATION)
 	var morale := clampf(float(unit.get(HudArmyVocab.UNIT_MORALE_KEY, 1.0)), 0.0, 1.0)
-	var routed := bool(unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false))
 	var bar := MoraleBar.new()
 	bar.name = "MoraleBar"
 	bar.share = morale
@@ -36,14 +36,6 @@ static func build(unit: Dictionary, show_routed: bool = true) -> Control:
 	tired.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	HudWidgets.set_label_tooltip(tired, HudArmyVocab.READOUT_FATIGUE_TOOLTIP)
 	row.add_child(tired)
-	if routed and show_routed:
-		var mark := Label.new()
-		mark.name = "RoutedMark"
-		mark.text = HudArmyVocab.READOUT_ROUTED_TEXT
-		mark.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
-		mark.add_theme_color_override("font_color", HudStyle.DANGER)
-		HudWidgets.set_label_tooltip(mark, HudArmyVocab.READOUT_ROUTED_TOOLTIP)
-		row.add_child(mark)
 	return row
 
 ## The thin morale bar: full on the left while the group holds, empty when it breaks.

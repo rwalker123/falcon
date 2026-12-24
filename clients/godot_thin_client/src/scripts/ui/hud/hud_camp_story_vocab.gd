@@ -416,6 +416,7 @@ const TROOP_STATUS_BROKEN_SOME_FORMAT := "Broken · %d fell %s"
 ## A break that killed nobody says who was hurt instead of "0 fell".
 const TROOP_STATUS_BROKEN_WOUNDED_FORMAT := "Broken · %d wounded"
 ## A unit defending its camp in a battle that goes on.
+const TROOP_STATUS_BROKEN := "Broken"
 const TROOP_STATUS_BROKEN_FIGHTING_FORMAT := "Broken · %d fallen"
 const TROOP_STATUS_DEFENDING := "Defending the camp"
 const TROOP_STATUS_FALLEN_FORMAT := "%d fallen"
@@ -539,8 +540,16 @@ static func is_defending(unit: Dictionary, current_turn: int) -> bool:
 	if not HudArmyVocab.in_battle(unit) \
 			or String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)) != HudArmyVocab.STATUS_HOME:
 		return false
-	return not bool(unit.get(UNIT_HAS_BATTLE_KEY, false)) \
-		or int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) + HudArmyVocab.TROOP_RESULT_TURNS_AFTER != current_turn
+	return not HudArmyVocab.battle_just_ended(unit, current_turn)
+
+## How many of the dead of the battle that just ended the levy has already replaced. Counted only for a unit back at its
+## full want: short of it, `N of M soldiers` and the levy note already say so.
+static func replaced(unit: Dictionary, current_turn: int) -> int:
+	var standing := int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	if HudArmyVocab.is_away(unit) or not HudArmyVocab.battle_just_ended(unit, current_turn) \
+			or standing < int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)):
+		return 0
+	return clampi(standing - troop_survived(unit), 0, maxi(int(unit.get(UNIT_FALLEN_KEY, 0)), 0))
 
 ## The tooltip on a broken unit's cross: only a unit that was away goes home.
 static func broken_tip(unit: Dictionary) -> String:
@@ -560,12 +569,10 @@ static func troop_status(unit: Dictionary, current_turn: int) -> String:
 		var wounded := int(unit.get(UNIT_WOUNDED_KEY, 0))
 		if fallen <= 0 and wounded > 0:
 			return TROOP_STATUS_BROKEN_WOUNDED_FORMAT % wounded
-		if defending:
-			return TROOP_STATUS_BROKEN_FIGHTING_FORMAT % fallen
-		if had_battle:
-			return (TROOP_STATUS_BROKEN_ALL_FORMAT % [fallen, when]) if fallen >= full and full > 0 \
-				else (TROOP_STATUS_BROKEN_SOME_FORMAT % [fallen, when])
-		return TROOP_BROKEN_TIP
+		if defending or not had_battle:
+			return TROOP_STATUS_BROKEN_FIGHTING_FORMAT % fallen if fallen > 0 else TROOP_STATUS_BROKEN
+		return (TROOP_STATUS_BROKEN_ALL_FORMAT % [fallen, when]) if fallen >= full and full > 0 \
+			else (TROOP_STATUS_BROKEN_SOME_FORMAT % [fallen, when])
 	if defending:
 		return TROOP_STATUS_DEFENDING + (" · " + TROOP_STATUS_FALLEN_FORMAT % fallen if fallen > 0 else "")
 	if status == HudArmyVocab.STATUS_AT_GATES:

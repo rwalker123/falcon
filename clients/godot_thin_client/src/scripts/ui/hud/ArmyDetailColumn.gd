@@ -35,7 +35,7 @@ var _units: Array = []
 var _unit: Dictionary = {}
 var _model: Dictionary = {}
 
-## `model`: `units`, `unit`, `tab`, `item_names`, `bands`, `chooser`, `menu_open`, `renaming`, `draft`, `leader_open`.
+## `model`: `units`, `unit`, `turn`, `tab`, `item_names`, `bands`, `chooser`, `menu_open`, `renaming`, `draft`, `leader_open`.
 func build(model: Dictionary) -> void:
 	_model = model
 	_units = model.get("units", [])
@@ -74,12 +74,15 @@ func build(model: Dictionary) -> void:
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
 	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
-		"battle": model.get("battle", {})})
+		"battle": model.get("battle", {}), "turn": _turn()})
 	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	add_child(body)
+
+func _turn() -> int:
+	return int(_model.get("turn", 0))
 
 func _id() -> int:
 	return ArmyTree.id_of(_unit)
@@ -141,7 +144,15 @@ func _build_header() -> Control:
 		var fill := SoldierFillBar.build(_unit)
 		if fill != null:
 			column.add_child(fill)
-	var readout := UnitBattleReadout.build(_unit)
+	if HudArmyVocab.shows_troops(_unit, _turn()):
+		var words := HudCampStoryVocab.troop_status(_unit, _turn())
+		if words != "":
+			var broken := bool(_unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false))
+			var line := _label(words, HudStyle.DANGER if broken else HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+			line.name = HudArmyVocab.DETAIL_BATTLE_LINE_NAME
+			HudWidgets.set_label_tooltip(line, HudCampStoryVocab.troop_tip(_unit))
+			column.add_child(line)
+	var readout := UnitBattleReadout.build(_unit, _turn())
 	if readout != null:
 		column.add_child(readout)
 	row.add_child(column)
@@ -245,6 +256,11 @@ func _build_soldiers_block() -> Control:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 0)
 	block.add_child(_build_soldiers_row())
+	var replaced := HudCampStoryVocab.replaced(_unit, _turn()) if ArmyTree.holds_soldiers(_unit) else 0
+	if replaced > 0:
+		var refilled := _label(HudArmyVocab.SOLDIERS_REPLACED_FORMAT % replaced, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+		refilled.name = HudArmyVocab.SOLDIERS_REPLACED_NAME
+		block.add_child(refilled)
 	if not SoldierFillBar.is_empty_unit(_unit):
 		block.add_child(_build_readiness())
 	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
@@ -262,7 +278,7 @@ func _build_readiness() -> Control:
 	var warnings: Array = []
 	if ArmyReport.is_out_of_supply(_unit):
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_HUNGRY, "tip": HudArmyVocab.READINESS_CHIP_HUNGRY_TIP})
-	if bool(_unit.get(HudArmyVocab.UNIT_NEAR_BREAKING_KEY, false)):
+	if bool(_unit.get(HudArmyVocab.UNIT_NEAR_BREAKING_KEY, false)) and HudArmyVocab.is_fighting(_unit, _turn()):
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING,
 			"tip": HudArmyVocab.near_breaking_tip()})
 	var block := ReadinessBlock.build({

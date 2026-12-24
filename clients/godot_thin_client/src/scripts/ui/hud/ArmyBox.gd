@@ -125,8 +125,7 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit, current_turn) else null
 	if troops != null:
 		column.add_child(troops)
-	# The cross and the `Broken` line already say it broke, so the readout drops its own `Routed` word here.
-	var readout := UnitBattleReadout.build(unit, troops == null)
+	var readout := UnitBattleReadout.build(unit, current_turn)
 	if readout != null:
 		column.add_child(readout)
 	if tick != "":

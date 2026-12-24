@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 255
+const EXPECTED_CHECKPOINTS := 257
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -1254,8 +1254,6 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	h._assert_hud("troops: the box lines read 'Broken · all N fell last turn' and 'Held the camp · 4 fell this turn' (%s)"
 		% str(lines), lines.has("Broken · all %d fell last turn" % StoryFx.HOME_WARRIORS)
 		and lines.has("Held the camp · 4 fell this turn"))
-	h._assert_hud("troops: a broken box carries the cross and no 'Routed' word beside the bar",
-		panel.find_children("RoutedMark", "", true, false).is_empty())
 	var fell := {"has_battle": true, "routed": true, "fallen_last_battle": 9, "strength_last_battle": 12, "soldiers_want": 12, "last_battle_turn": 2,
 		"warriors": 3, "status": "home"}
 	h._assert_hud("troops: a battle three turns back reads 'Broken · 9 fell on turn 2'",
@@ -1277,6 +1275,21 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	h._assert_hud("troops: a guard that broke with nobody killed reads 'Broken · 2 wounded', and is not 'gone home'",
 		HudCampStoryVocab.troop_status(guard, 9) == "Broken · 2 wounded"
 		and HudCampStoryVocab.broken_tip(guard) == HudCampStoryVocab.TROOP_BROKEN_HOME_TIP)
+	# The whole detail column, on the guard that broke and was refilled the same turn: one word, one count of the dead.
+	guard.merge({"fallen_last_battle": 7, "soldiers_want": 10, "near_breaking": true, "fatigue": 0.15, "name": "Rushford tribe Guard"}, true)
+	var column := ArmyDetailColumn.new()
+	h.add_child(column)
+	column.build({"units": [guard], "unit": guard, "turn": 9})
+	var said: Array = []
+	for label in column.find_children("*", "Label", true, false):
+		said.append((label as Label).text)
+	h._assert_hud("troops: the detail column says 'Broken · 7 fell this turn' and '7 replaced from the bands' (%s)" % str(said),
+		said.has("Broken · 7 fell this turn") and said.has("7 replaced from the bands"))
+	h._assert_hud("troops: it never says Routed or Near breaking, nor the fight's tiredness, once the unit has broken",
+		not said.has("Routed") and not said.has(HudArmyVocab.READINESS_CHIP_NEAR_BREAKING) and not said.has("Tired 15%"))
+	column.queue_free()
+	guard["warriors"] = 6
+	h._assert_hud("troops: a guard still short of its want claims no replacements", HudCampStoryVocab.replaced(guard, 9) == 0)
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)
