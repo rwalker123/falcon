@@ -112,7 +112,7 @@ needs a one-time approval in System Settings ▸ Privacy & Security).
 One-time setup:
 
 ```bash
-rustup target add x86_64-pc-windows-msvc
+rustup target add x86_64-pc-windows-msvc   # run inside the repo: it adds to the pinned toolchain
 cargo install cargo-xwin        # downloads the Windows CRT/SDK on first build
 brew install llvm               # provides lld (the MSVC-ABI linker)
 # + Godot 4.7 Windows export templates (see "Export templates" below)

@@ -93,10 +93,9 @@ jobs:
         sudo mv flatc /usr/local/bin/flatc
         sudo chmod +x /usr/local/bin/flatc
         rm flatc.zip
-    - name: Install stable toolchain
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        components: rustfmt, clippy
+    - name: Install the pinned Rust toolchain
+      # The version and components come from rust-toolchain.toml.
+      run: rustup toolchain install
     # ⛔ THE SHARED KEY IS WHAT LETS A PR START WARM. A PR run may restore caches saved on
     # `main`, but only under the same key — and rust-cache's default key is the job id. No run on
     # `main` is a `pr-build`, so with the default every PR found "No cache found" and compiled all
@@ -174,8 +173,9 @@ jobs:
         sudo mv flatc /usr/local/bin/flatc
         sudo chmod +x /usr/local/bin/flatc
         rm flatc.zip
-    - name: Install stable toolchain
-      uses: dtolnay/rust-toolchain@stable
+    - name: Install the pinned Rust toolchain
+      # The version and components come from rust-toolchain.toml.
+      run: rustup toolchain install
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
       with:
@@ -224,11 +224,9 @@ jobs:
         sudo mv flatc /usr/local/bin/flatc
         sudo chmod +x /usr/local/bin/flatc
         rm flatc.zip
-    - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@master
-      with:
-        toolchain: stable
-        components: rustfmt, clippy
+    - name: Install the pinned Rust toolchain
+      # The version and components come from rust-toolchain.toml.
+      run: rustup toolchain install
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
       with:
