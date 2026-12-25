@@ -188,8 +188,8 @@ fn coast_land_elev_by_shelf(
         }
     }
 
-    let shelf_mean = (shelf_n > 0).then(|| shelf_sum / shelf_n as f64);
-    let deep_mean = (deep_n > 0).then(|| deep_sum / deep_n as f64);
+    let shelf_mean = (shelf_n > 0).then_some(shelf_sum / shelf_n as f64);
+    let deep_mean = (deep_n > 0).then_some(deep_sum / deep_n as f64);
     (shelf_mean, deep_mean)
 }
 

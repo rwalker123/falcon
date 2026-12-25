@@ -28,80 +28,6 @@ struct CommandEndpoint {
     port: u16,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use std::time::Duration;
-
-    #[test]
-    fn script_state_round_trip() {
-        let manager = ScriptManager::new();
-        let manifest = ScriptManifest {
-            id: "demo.logger".to_string(),
-            version: "0.1.0".to_string(),
-            entry: "./script.js".to_string(),
-            capabilities: vec![
-                "telemetry.subscribe".to_string(),
-                "storage.session".to_string(),
-            ],
-            subscriptions: vec!["world.snapshot".to_string()],
-            description: None,
-            author: None,
-            config: None,
-            manifest_path: Some(
-                "res://addons/shared_scripts/demo_logger/manifest.json".to_string(),
-            ),
-        };
-
-        let source = r#"
-            const registrations = {
-              onEvent: "onEvent",
-              subscriptions: ["world.snapshot"]
-            };
-            host.register(registrations);
-
-            function onEvent(topic, payload) {
-              if (host.sessionSet) {
-                host.sessionSet("last", payload ?? {});
-              }
-            }
-        "#
-        .to_string();
-
-        let script_id = manager
-            .spawn_script(manifest.clone(), source)
-            .expect("script should spawn");
-
-        std::thread::sleep(Duration::from_millis(20));
-        let states = manager.snapshot_states();
-        assert_eq!(states.len(), 1);
-        let state = &states[0];
-        assert_eq!(state.manifest.id, manifest.id);
-        assert_eq!(
-            state.manifest.manifest_path.as_deref(),
-            manifest.manifest_path.as_deref()
-        );
-        assert!(state
-            .subscriptions
-            .iter()
-            .any(|topic| topic == "world.snapshot"));
-
-        let mut updated_state = state.clone();
-        updated_state.session = json!({"turn": 42});
-        manager
-            .apply_state(script_id, &updated_state)
-            .expect("state should apply");
-        std::thread::sleep(Duration::from_millis(5));
-        let session = manager
-            .snapshot_session(script_id)
-            .expect("session snapshot");
-        assert_eq!(session, json!({"turn": 42}));
-
-        manager.shutdown(script_id);
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum LogLevel {
     Trace,
@@ -1195,3 +1121,77 @@ pub fn manifest_to_json(manifest: &ScriptManifest) -> JsonValue {
 }
 
 pub use ScriptManager as Manager;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::time::Duration;
+
+    #[test]
+    fn script_state_round_trip() {
+        let manager = ScriptManager::new();
+        let manifest = ScriptManifest {
+            id: "demo.logger".to_string(),
+            version: "0.1.0".to_string(),
+            entry: "./script.js".to_string(),
+            capabilities: vec![
+                "telemetry.subscribe".to_string(),
+                "storage.session".to_string(),
+            ],
+            subscriptions: vec!["world.snapshot".to_string()],
+            description: None,
+            author: None,
+            config: None,
+            manifest_path: Some(
+                "res://addons/shared_scripts/demo_logger/manifest.json".to_string(),
+            ),
+        };
+
+        let source = r#"
+            const registrations = {
+              onEvent: "onEvent",
+              subscriptions: ["world.snapshot"]
+            };
+            host.register(registrations);
+
+            function onEvent(topic, payload) {
+              if (host.sessionSet) {
+                host.sessionSet("last", payload ?? {});
+              }
+            }
+        "#
+        .to_string();
+
+        let script_id = manager
+            .spawn_script(manifest.clone(), source)
+            .expect("script should spawn");
+
+        std::thread::sleep(Duration::from_millis(20));
+        let states = manager.snapshot_states();
+        assert_eq!(states.len(), 1);
+        let state = &states[0];
+        assert_eq!(state.manifest.id, manifest.id);
+        assert_eq!(
+            state.manifest.manifest_path.as_deref(),
+            manifest.manifest_path.as_deref()
+        );
+        assert!(state
+            .subscriptions
+            .iter()
+            .any(|topic| topic == "world.snapshot"));
+
+        let mut updated_state = state.clone();
+        updated_state.session = json!({"turn": 42});
+        manager
+            .apply_state(script_id, &updated_state)
+            .expect("state should apply");
+        std::thread::sleep(Duration::from_millis(5));
+        let session = manager
+            .snapshot_session(script_id)
+            .expect("session snapshot");
+        assert_eq!(session, json!({"turn": 42}));
+
+        manager.shutdown(script_id);
+    }
+}

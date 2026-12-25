@@ -466,7 +466,7 @@ impl SeatMemory {
                 // `per_worker_yield` is a rate *up to* it: twelve hands on a plateau of two bring
                 // home what two bring home, so dividing the take by twelve reads as a sixth of the
                 // forecast and declares a perfectly good herd dead.
-                let per_worker = (useful > 0).then(|| row.actual_yield / useful as f32);
+                let per_worker = (useful > 0).then_some(row.actual_yield / useful as f32);
                 self.realized.insert(
                     key,
                     Realized {
