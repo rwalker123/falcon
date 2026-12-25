@@ -7241,6 +7241,9 @@ table GoodwillState {
   wordBroken:float;
   wordUnpaid:float;
   wordTotal:float;
+  // Appended (docs/plan_warn_off.md): the reasons a demand it complied with and an attack cost.
+  demanded:float;
+  attacked:float;
 }
 
 // THE WORD CUTS - published once so the client never restates them: below `waryBelow` reads wary,

@@ -209,6 +209,9 @@ pub struct ExpeditionConfigs<'w> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct ExpeditionDealings<'w> {
     pub pending: Option<ResMut<'w, crate::dealings::PendingDealings>>,
+    /// **Who is at war**: a party that arrives at a people its own is hostile to, carrying anything
+    /// but a gift, walks home instead of posting.
+    pub hostilities: Option<Res<'w, crate::hostility::Hostilities>>,
     pub config: Option<Res<'w, crate::diplomacy_config::DiplomacyConfigHandle>>,
     /// **What peoples think of each other** — read when a party sights a foreign band, so the
     /// opinion it will carry home is the one standing at that sighting.
@@ -2645,7 +2648,21 @@ pub fn advance_expeditions(
                                 }
                                 _ => None,
                             };
-                            if let Some(proposed) = envoy_errand {
+                            let hostile_arrival = receiver_faction.is_some_and(|receiver| {
+                                !matches!(
+                                    mission.shipment_terms(),
+                                    Some(ShipmentTerms::Gift | ShipmentTerms::Returned) | None
+                                ) && configs
+                                    .dealings
+                                    .hostilities
+                                    .as_deref()
+                                    .is_some_and(|found| found.is_hostile(faction, receiver))
+                            });
+                            if hostile_arrival {
+                                // **A war closed the camp's door**: nothing is posted, the party
+                                // walks home with whatever it carried.
+                                expedition.phase = ExpeditionPhase::Returning;
+                            } else if let Some(proposed) = envoy_errand {
                                 // **An envoy posts its treaty proposal and waits in the camp** for
                                 // the answer. A world without the book (or a party without ids)
                                 // turns for home with nothing to say.

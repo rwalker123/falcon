@@ -26,6 +26,10 @@ pub struct GoodwillState {
     pub word_broken: f32,
     pub word_unpaid: f32,
     pub word_total: f32,
+    /// What the other people thinks less of the holder for a demand it complied with (<= 0).
+    pub demanded: f32,
+    /// What the other people thinks less of the holder for an attack (<= 0).
+    pub attacked: f32,
 }
 
 /// **The word cuts**, published once so the client never restates them: below `wary_below` reads

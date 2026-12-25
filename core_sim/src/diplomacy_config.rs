@@ -39,6 +39,10 @@ const NO_ROAD_CLEARS_FLOOR: u32 = u32::MAX;
 /// The lowest `history.trade_history_len` that keeps anything: at `0` every record would drop the
 /// moment it was written.
 const MIN_TRADE_HISTORY_LEN: u32 = 1;
+/// A stay contract of no turns would end the turn it began.
+const MIN_STAY_TURNS: u32 = 1;
+/// A hostility that cools after no turns would end the turn it began.
+const MIN_COOL_TURNS: u32 = 1;
 /// Goodwill runs `-1..=+1`; the word cuts are measured on that scale.
 const GOODWILL_FLOOR: f32 = -1.0;
 const GOODWILL_CEILING: f32 = 1.0;
@@ -52,6 +56,8 @@ pub struct DiplomacyConfig {
     pub offers: OffersConfig,
     pub goodwill: GoodwillConfig,
     pub word: WordConfig,
+    pub stay: StayConfig,
+    pub hostility: HostilityConfig,
     pub roads: DiplomacyRoadsConfig,
     pub history: HistoryConfig,
 }
@@ -111,10 +117,32 @@ pub struct GoodwillConfig {
     pub per_term: f32,
     /// The drop a breach costs, a fraction in `0..=1`.
     pub broken_treaty: f32,
+    /// What a people that leaves a source on demand thinks less of the demander; a fraction in
+    /// `0..=1`.
+    pub complied_demand: f32,
+    /// What each scatter or camp attack costs the attacker with the attacked; a fraction in
+    /// `0..=1`.
+    pub attack: f32,
     /// Goodwill below this reads *wary*.
     pub wary_below: f32,
     /// Goodwill above this reads *friendly*.
     pub friendly_above: f32,
+}
+
+/// Pay-to-stay contracts (`docs/plan_warn_off.md` §2).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StayConfig {
+    /// The turns a pay-to-stay offer opens at; at least 1.
+    pub default_turns: u32,
+}
+
+/// Hostility between two peoples (`crate::hostility`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostilityConfig {
+    /// Turns without an attack before a hostility whose starting leader is gone cools; at least 1.
+    pub cool_turns: u32,
 }
 
 /// How far one people trusts another's promises (`crate::word`).
@@ -181,6 +209,18 @@ impl DiplomacyConfig {
                 reason: format!("must be at least {MIN_TRADE_HISTORY_LEN}"),
             });
         }
+        if self.stay.default_turns < MIN_STAY_TURNS {
+            return Err(DiplomacyConfigError::Invalid {
+                field: "stay.default_turns".to_string(),
+                reason: format!("must be at least {MIN_STAY_TURNS}"),
+            });
+        }
+        if self.hostility.cool_turns < MIN_COOL_TURNS {
+            return Err(DiplomacyConfigError::Invalid {
+                field: "hostility.cool_turns".to_string(),
+                reason: format!("must be at least {MIN_COOL_TURNS}"),
+            });
+        }
         let builtin = LadderConfig::builtin();
         let first_built = first_built_rung(&builtin).rung_id();
         match RungId::from_str(&self.offers.standing_link_min_rung) {
@@ -200,6 +240,8 @@ impl DiplomacyConfig {
         for (field, value) in [
             ("goodwill.fade_per_turn", goodwill.fade_per_turn),
             ("goodwill.broken_treaty", goodwill.broken_treaty),
+            ("goodwill.complied_demand", goodwill.complied_demand),
+            ("goodwill.attack", goodwill.attack),
             ("word.fade_per_turn", self.word.fade_per_turn),
             ("word.kept_cap", self.word.kept_cap),
             ("word.broken_treaty", self.word.broken_treaty),

@@ -1904,6 +1904,9 @@ pub enum CommandEventKind {
     /// informational line per onlooker the turn the battle settles, no band on it. Appended after
     /// [`Self::CampWithdrawn`].
     BattleWitnessed,
+    /// **Two peoples became hostile, or stopped being** (`hostility`): one line per people,
+    /// `status=opened|cooled|peace`. Appended after [`Self::BattleWitnessed`].
+    Hostility,
 }
 
 impl CommandEventKind {
@@ -1978,6 +1981,7 @@ impl CommandEventKind {
             CommandEventKind::PredatorSighted => "predator_sighted",
             CommandEventKind::PredatorClosing => "predator_closing",
             CommandEventKind::BattleWitnessed => "battle_witnessed",
+            CommandEventKind::Hostility => "hostility",
         }
     }
 }

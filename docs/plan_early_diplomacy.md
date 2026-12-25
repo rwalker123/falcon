@@ -331,6 +331,7 @@ version. `Expedition` gains the scout pack, its order and the envoy's proposal; 
 
 ## See Also
 
+- `docs/plan_warn_off.md` — demands, pay to stay and hostility between peoples (#844)
 - `docs/plan_contact_and_logistics.md` — the substrate, and "Settled by #546" for the exchange design
 - `.claude/rules/core_sim/connections.md` — the connection primitive and the keystone
 - `.claude/rules/core_sim/routes.md` — what a rung buys, and the seams the road penalty enters through

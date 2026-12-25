@@ -29,6 +29,8 @@ fn create_rows<'a>(
                     wordBroken: row.word_broken,
                     wordUnpaid: row.word_unpaid,
                     wordTotal: row.word_total,
+                    demanded: row.demanded,
+                    attacked: row.attacked,
                 },
             )
         })
@@ -141,5 +143,7 @@ fn decode_row(row: fb::GoodwillState<'_>) -> GoodwillState {
         word_broken: row.wordBroken(),
         word_unpaid: row.wordUnpaid(),
         word_total: row.wordTotal(),
+        demanded: row.demanded(),
+        attacked: row.attacked(),
     }
 }

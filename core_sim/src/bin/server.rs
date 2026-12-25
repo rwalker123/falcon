@@ -5725,6 +5725,18 @@ fn launch_trade_party(
     ) else {
         return false;
     };
+    // **A war forbids everything but a gift** (offers, agreed trades and envoys).
+    if !matches!(terms, core_sim::ShipmentTerms::Gift) {
+        if let Err(reason) = core_sim::dealings::check_not_hostile(
+            &app.world,
+            faction,
+            shipment.destination_faction,
+            VERB,
+        ) {
+            emit_command_failure(app, CommandEventKind::Treaty, faction, reason);
+            return false;
+        }
+    }
 
     // --- everything above refused without drawing; from here the band is debited ---------------
     let band_pos = app
@@ -10057,6 +10069,7 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::PredatorSighted => "Predator sighted",
         CommandEventKind::PredatorClosing => "Predator closing",
         CommandEventKind::BattleWitnessed => "Battle witnessed",
+        CommandEventKind::Hostility => "Hostility",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -11480,7 +11493,13 @@ fn handle_send_envoy(
             VERB,
         )
         .and_then(|gate| {
-            core_sim::dealings::check_not_own_people(faction, gate.destination_faction, VERB)
+            core_sim::dealings::check_not_own_people(faction, gate.destination_faction, VERB)?;
+            core_sim::dealings::check_not_hostile(
+                &app.world,
+                faction,
+                gate.destination_faction,
+                VERB,
+            )
         })
     });
     if let Err(reason) = checked {

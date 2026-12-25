@@ -1041,6 +1041,20 @@ fn party_entity(world: &mut World, party: BandId) -> Option<Entity> {
         .map(|(entity, _)| entity)
 }
 
+/// **Refuse a dealing that a war between the two peoples forbids** (an offer, a trade or treaty
+/// proposal, an envoy). A gift and a peace never ask. Names the verb, as every gate here does.
+pub fn check_not_hostile(
+    world: &World,
+    faction: FactionId,
+    other: FactionId,
+    verb: &str,
+) -> Result<(), String> {
+    match crate::hostility::refusal_while_hostile(world, faction, other) {
+        Some(reason) => Err(format!("{verb}: {reason}")),
+        None => Ok(()),
+    }
+}
+
 /// `offers.offer_wait_turns` — the installed config's, else the builtin's.
 fn offer_wait_turns(world: &World) -> u32 {
     match world.get_resource::<crate::diplomacy_config::DiplomacyConfigHandle>() {
@@ -2373,6 +2387,7 @@ pub fn propose_trade(
         ));
     }
     let gate = check_destination(world, faction, home, destination.0, PROPOSE_VERB)?;
+    check_not_hostile(world, faction, gate.destination_faction, PROPOSE_VERB)?;
     if !bands_have_standing_link(world, home_band, gate.destination_band) {
         return Err(format!(
             "{PROPOSE_VERB}: no standing link to band {} — a kept road must run the whole way \
@@ -3092,6 +3107,12 @@ pub fn propose_treaty(
     check_treaty_terms_named(&terms, PROPOSE_TREATY_VERB)?;
     let gate = check_destination(world, faction, home, destination.0, PROPOSE_TREATY_VERB)?;
     check_not_own_people(faction, gate.destination_faction, PROPOSE_TREATY_VERB)?;
+    check_not_hostile(
+        world,
+        faction,
+        gate.destination_faction,
+        PROPOSE_TREATY_VERB,
+    )?;
     if !bands_have_standing_link(world, home_band, gate.destination_band) {
         return Err(format!(
             "{PROPOSE_TREATY_VERB}: no standing link to band {} — a kept road must run the whole \
@@ -3154,6 +3175,70 @@ pub fn check_not_own_people(
         ));
     }
     Ok(())
+}
+
+/// **Withdraw every pending dealing between two peoples**, in either direction (`hostility`: they
+/// have turned hostile). Each leaves the book as a withdrawal; a party standing in the camp for it
+/// walks home by the ordinary path (`Expedition::after_dealing`), carrying its own cargo. The two
+/// peoples are told through the withdrawn feed lines every other withdrawal writes.
+pub fn withdraw_between(world: &mut World, a: FactionId, b: FactionId) {
+    let now = world.resource::<SimulationTick>().0;
+    let ids: Vec<DealingId> = match world.get_resource::<PendingDealings>() {
+        Some(pending) => pending
+            .iter()
+            .filter(|dealing| {
+                (dealing.sender_faction == a && dealing.receiver_faction == b)
+                    || (dealing.sender_faction == b && dealing.receiver_faction == a)
+            })
+            .map(|dealing| dealing.id)
+            .collect(),
+        None => return,
+    };
+    for id in ids {
+        let Some(dealing) = world.resource_mut::<PendingDealings>().remove(id) else {
+            continue;
+        };
+        if let Some(party) = dealing.party {
+            let mut parties = world.query::<(&BandId, &mut Expedition)>();
+            if let Some((_, mut expedition)) = parties.iter_mut(world).find(|(band, expedition)| {
+                **band == party && expedition.phase == ExpeditionPhase::AwaitingOrders
+            }) {
+                if dealing.kind.is_treaty() {
+                    set_envoy_outcome(&mut expedition, EnvoyOutcome::Expired);
+                }
+                expedition.after_dealing();
+            }
+        }
+        let ends = DealingEnds::of(&dealing);
+        if let Some(mut log) = world.get_resource_mut::<CommandEventLog>() {
+            if dealing.kind.is_treaty() {
+                let terms = dealing
+                    .treaty
+                    .as_ref()
+                    .map(|proposal| proposal.terms.clone())
+                    .unwrap_or_default();
+                push_treaty_resolution_events(
+                    &mut log,
+                    now,
+                    id,
+                    &ends,
+                    TreatyStatus::Withdrawn,
+                    &terms,
+                    false,
+                );
+            } else {
+                push_resolution_events(
+                    &mut log,
+                    now,
+                    id,
+                    dealing.kind,
+                    &ends,
+                    &Resolution::Withdrawn,
+                );
+            }
+        }
+        record_dealing_end(world, &dealing, now, TradeEnd::Withdrawn);
+    }
 }
 
 #[cfg(test)]
