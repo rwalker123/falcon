@@ -127,7 +127,8 @@ official Windows builds — the most compatible target for the GDExtension.
 
 ### macOS (native, on a Mac)
 
-Needs Rust stable, `flatc` on `PATH`, and Godot 4.7 with the macOS export
+Needs the Rust version pinned in `rust-toolchain.toml` (the first `cargo` command
+in the repo installs it), `flatc` on `PATH`, and Godot 4.7 with the macOS export
 templates. Then:
 
 ```bash

@@ -231,7 +231,7 @@ func _right_column(subject: Dictionary) -> Control:
 	if _good == "":
 		return column
 	var row := HudStoresVocab.row_of(subject, _good)
-	var label := HudStoresVocab.good_label(_good, _names)
+	var label := HudStoresVocab.many_label(_good, _names, _count_names)
 	var name := HudFormat.band_name(subject)
 	var short := int(row.get("short", 0))
 	var head := ""
@@ -381,14 +381,14 @@ func _footer(subject: Dictionary, left: Array) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudStoresVocab.SHEET_SEPARATION)
 	var fill_one := Button.new()
-	fill_one.text = HudStoresVocab.FILL_GOOD_FORMAT % HudStoresVocab.good_label(_good, _names)
+	fill_one.text = HudStoresVocab.FILL_GOOD_FORMAT % HudStoresVocab.many_label(_good, _names, _count_names)
 	fill_one.focus_mode = Control.FOCUS_NONE
 	var supplying := _mode == SupplyPlan.MODE_SUPPLY
 	var fill_one_empty := _good != "" and _plan(subject, _good).is_empty()
 	fill_one.disabled = _good == "" or fill_one_empty
 	if fill_one_empty:
 		fill_one.tooltip_text = (HudStoresVocab.FILL_NO_GIVER_FORMAT if supplying else HudStoresVocab.FILL_NO_TAKER_FORMAT) \
-			% HudStoresVocab.good_label(_good, _names)
+			% HudStoresVocab.many_label(_good, _names, _count_names)
 	HudStyle.apply_button(fill_one, "ghost")
 	fill_one.set_meta("supply_fill_good", true)
 	fill_one.pressed.connect(func() -> void:

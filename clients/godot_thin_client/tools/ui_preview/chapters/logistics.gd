@@ -236,6 +236,30 @@ func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
 	], [_link(TARNSIDE, 3)])
 	return [tarnside, brightwater]
 
+## The sheet's un-counted mentions (TAKE head, Fill button, its tooltip) read the plural, not the roster's heading word.
+func _sheet_plural_cases() -> void:
+	h._hud._supply.set_item_names({"sled": "Sled"})
+	h._hud._supply.set_item_count_names({"sled": {HudStoresVocab.COUNT_NAME_ONE: "sled", HudStoresVocab.COUNT_NAME_MANY: "sleds"}})
+	var sled_band := _band(TARNSIDE, "Tarnside", "", [
+		_good("sled", "kit", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 2, 1, 1),
+		_good("hide", "material", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 3, 1, 1),
+	], [])
+	var sheet: SupplySheet = h._hud._supply.sheet()
+	sheet.open(TARNSIDE, SupplyController.MODE_SUPPLY, "sled", [sled_band])
+	await h._settle()
+	var texts := _texts(sheet)
+	h._assert_hud("sheet: the take head reads the plural (TAKE SLEDS FROM)", texts.contains("TAKE SLEDS FROM"))
+	h._assert_hud("sheet: the head counts the item (Tarnside is short of 2 sleds)", texts.contains("Tarnside is short of 2 sleds"))
+	var fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
+	h._assert_hud("sheet: the Fill button reads the plural (`%s`)" % fill.text, fill.text == "Fill sleds")
+	h._assert_hud("sheet: the no-giver tooltip reads the plural (`%s`)" % fill.tooltip_text,
+		fill.tooltip_text == HudStoresVocab.FILL_NO_GIVER_FORMAT % "sleds")
+	sheet.open(TARNSIDE, SupplyController.MODE_SUPPLY, "hide", [sled_band])
+	await h._settle()
+	var hide_fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
+	h._assert_hud("sheet: a material keeps its plain word (`%s`)" % hide_fill.text, hide_fill.text == "Fill hide")
+	h._hud._supply.close_sheet()
+
 func _short_actions(roster: Array) -> Array:
 	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
 	for row in h._hud._supply.attention_rows():
@@ -305,6 +329,7 @@ func _short_row_cases() -> void:
 	h._assert_hud("...and not while a button shows (got '%s')" % giver_detail,
 		giver_detail != "" and not giver_detail.contains(BONE_REASON))
 	# Pressing Craft emits the band the controller looked up, not a re-derivation.
+	await _sheet_plural_cases()
 	h._hud._supply.refresh(both_roster, {"answer_for_me": false}, TURN)
 	var got: Array = []
 	h._hud._supply.craft_requested.connect(func(band: Dictionary) -> void: got.append(band))
