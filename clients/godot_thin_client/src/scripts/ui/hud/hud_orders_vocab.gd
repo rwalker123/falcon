@@ -74,9 +74,9 @@ const KIT_ITEM_SEPARATOR := ", "
 const KIT_TIP_ROW_FORMAT := "%s needs %s"                      # "Tended Patch (29, 24) needs 3 hoes"
 const KIT_TIP_BENCH_LINE := "Open the bench in Production"
 
-const LINE_TURNS_FORMAT := "· %s · keep %s"
+const LINE_TURNS_FORMAT := "· %s"
 const LINE_RELEASED_FORMAT := "· %s"
-const LINE_MATERIAL_FORMAT := "· %s on hand · keep %d"
+const LINE_MATERIAL_FORMAT := "· %s on hand"
 const TURNS_ONE := "%d turn"
 const TURNS_MANY := "%d turns"
 const HANDS_ONE := "%d hand"
@@ -122,6 +122,11 @@ const LIMIT_TIP_HANDS := "The band has no more hands to send."
 const LIMIT_TIP_KIT_FORMAT := "Hands are free, but the band has no more %s to give them."
 const LIMIT_TIP_LAND := "More hands would not bring in more: the sites in reach give no more than this."
 const STATE_AT_TARGET := "At target"
+## The goal the order works toward is the Stores tab's (#1075): the state names it and the value links there.
+const ORDER_GOAL_LINK_META := &"band_order_goal_link"
+const STATE_HOLD_LEAD := "Holding at"
+const STATE_REFILL_LEAD := "Refilling · back to"
+const GOAL_LINK_TIP := "Set the goal on the Stores tab"
 const STATE_REFILL_ETA_FORMAT := "Refilling · back to %s in ≈%s"
 const STATE_REFILL_FORMAT := "Refilling · back to %s"
 const TONE_PLAIN := &"plain"
@@ -200,15 +205,7 @@ const CHIEF_BOX_TAG := "Chief's order"
 const CHIEF_KEEPS_MATERIAL_FORMAT := "%s %s on hand"           # "Orrin keeps stone on hand"
 const CHIEF_KEEPS_FOOD_FORMAT := "%s the band fed"             # "Orrin keeps the band fed"
 const CHIEF_KEEPS_FODDER_FORMAT := "%s the herds fed"
-const KEEP_ON_HAND_LABEL := "Keep on hand"
-const KEEP_WORD := "keep"
 const PRIORITY_LABEL := "Priority"
-const KEEP_LESS_TIP_FORMAT := "Keep less %s"
-const KEEP_MORE_TIP_FORMAT := "Keep more %s"
-const KEEP_LESS_FOOD_TIP := "Keep fewer turns of %s"
-const KEEP_MORE_FOOD_TIP := "Keep more turns of %s"
-const STEPPER_TURNS_FORMAT := "%d turns"
-const KEEP_STEP := 1
 const KEEP_MIN := 1
 
 const CREW_NOUNS := {"stone": "diggers", "wood": "foresters"}
@@ -507,11 +504,40 @@ static func have_text(order: Dictionary) -> String:
 static func released_line_text(order: Dictionary) -> String:
     return LINE_RELEASED_FORMAT % have_text(order)
 
-## `· 12 turns · keep 20 turns` / `· 12.4 on hand · keep 30`.
+## `· 12 turns` / `· 12.4 on hand` -- the goal is not on this line any more, it is the state's link (Stores owns it).
 static func line_text(order: Dictionary) -> String:
     if is_turns_kind(String(order.get("kind", ""))):
-        return LINE_TURNS_FORMAT % [have_text(order), target_text(order)]
-    return LINE_MATERIAL_FORMAT % ["%.1f" % float(order.get("on_hand", 0.0)), int(order.get("target", 0))]
+        return LINE_TURNS_FORMAT % have_text(order)
+    return LINE_MATERIAL_FORMAT % ("%.1f" % float(order.get("on_hand", 0.0)))
+
+## The goal as the state line words it: the Stores row's `goal_value` (turns for food and fodder, units otherwise), else the
+## order's own target.
+## The order with its `target` replaced by the Stores row's goal (when the row carries one), so every reading of
+## "at target" / "refilling to" uses the same number the goal link prints.
+static func with_goal(band: Dictionary, order: Dictionary) -> Dictionary:
+    var row := HudStoresVocab.row_of(band, String(order.get("kind", "")))
+    if row.is_empty() or int(row.get("goal_value", 0)) <= 0:
+        return order
+    var goaled := order.duplicate()
+    goaled["target"] = int(row["goal_value"])
+    return goaled
+
+static func goal_text(band: Dictionary, order: Dictionary) -> String:
+    var row := HudStoresVocab.row_of(band, String(order.get("kind", "")))
+    if not row.is_empty() and int(row.get("goal_value", 0)) > 0:
+        var value := int(row["goal_value"])
+        return turns(value) if is_turns_kind(String(order.get("kind", ""))) else str(value)
+    return target_text(order)
+
+## Split a refill / at-target state into `{lead, tail}` around the goal value, or `{}` for any other state (a warning
+## state names no goal): `Refilling · back to` + goal + ` in ≈3 turns`, `Holding at` + goal.
+static func goal_state_parts(order: Dictionary, state_text: String) -> Dictionary:
+    if state_text == STATE_AT_TARGET:
+        return {"lead": STATE_HOLD_LEAD, "tail": ""}
+    if state_text.begins_with(STATE_REFILL_LEAD):
+        var rest := state_text.trim_prefix(STATE_REFILL_LEAD + " " + target_text(order))
+        return {"lead": STATE_REFILL_LEAD, "tail": rest}
+    return {}
 
 ## Whole turns until the order is back at its target, rounded up, or `-1` when the take does not
 ## outrun the draw (so there is no honest figure).

@@ -36,6 +36,7 @@ use crate::{
     intensification::{LadderConfig, BUILTIN_INTENSIFICATION_LADDER},
     labor_config::{LaborConfig, BUILTIN_LABOR_CONFIG},
     leadership_config::{LeadershipConfig, BUILTIN_LEADERSHIP_CONFIG},
+    logistics_config::{LogisticsConfig, BUILTIN_LOGISTICS_CONFIG},
     materials_config::{MaterialsConfig, BUILTIN_MATERIALS_CONFIG},
     mobility_config::{MobilityConfig, BUILTIN_MOBILITY_CONFIG},
     recipes_config::{RecipesConfig, BUILTIN_RECIPES_CONFIG},
@@ -182,6 +183,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             builtin_json: BUILTIN_INTENSIFICATION_LADDER,
             validate: validate_ladder,
         },
+        ConfigOverrideKind::Logistics => ConfigKindSpec {
+            kind,
+            env_var: "LOGISTICS_CONFIG_PATH",
+            default_rel_path: "src/data/logistics_config.json",
+            builtin_json: BUILTIN_LOGISTICS_CONFIG,
+            validate: validate_logistics,
+        },
         ConfigOverrideKind::SettlementStage => ConfigKindSpec {
             kind,
             env_var: "SETTLEMENT_STAGE_CONFIG_PATH",
@@ -206,6 +214,12 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
     }
 }
 
+/// A logistics candidate: parse, then the levers' own ranges.
+fn validate_logistics(json: &str) -> Result<(), String> {
+    let config = LogisticsConfig::from_json_str(json).map_err(|err| err.to_string())?;
+    config.validate().map_err(|err| err.to_string())
+}
+
 /// A connections candidate: parse, then the messengers values' own ordering rules.
 fn validate_connections(json: &str) -> Result<(), String> {
     let config = ConnectionsConfig::from_json_str(json).map_err(|err| err.to_string())?;
@@ -213,7 +227,7 @@ fn validate_connections(json: &str) -> Result<(), String> {
 }
 
 /// **A supply-network candidate, proved against the ladder that would load beside it.** The free
-/// pooling reach of a people that knows messengers must stay below the trail rung's
+/// link reach of a people that knows messengers must stay below the trail rung's
 /// `holds_link_to_tiles`: `build_headless_app` panics on a violation, so a staged patch that broke it
 /// would kill the server at the next New Game. The check reads the ladder's CURRENT effective JSON
 /// (a staged ladder override included), the same text a rebuild would load.

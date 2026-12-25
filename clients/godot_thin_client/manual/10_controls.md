@@ -39,13 +39,14 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 1. a Workbench tile pick
 2. the opening card (moves on to outfitting)
 3. a work sheet
-4. choosing a target for an order
-5. an order sheet
-6. the work inspector
-7. an open knowledge entry
-8. a screen or question on the stage: one step **Back** (see below)
-9. the Production overlay
-10. otherwise, opens or closes the menu
+4. the Supply sheet
+5. choosing a target for an order
+6. an order sheet
+7. the work inspector
+8. an open knowledge entry
+9. a screen or question on the stage: one step **Back** (see below)
+10. the Production overlay
+11. otherwise, opens or closes the menu
 
 ## The stage and Back
 

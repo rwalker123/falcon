@@ -394,8 +394,13 @@ const STATION_KEY_TEXT := "Stationed at"
 const STATION_BUTTON_NAME := "StationButton"
 const STATION_BUTTON_TEXT := "Station…"
 const STATION_BUTTON_TOOLTIP := "Choose the band this unit defends.\nIt walks there and defends no band on the way."
-const STATION_WALK_ONE_FORMAT := "Walking to %s · arrives in %s. It defends no band on the way."
-const STATION_WALK_MANY_FORMAT := "%s under it walking to a new station."
+## The amber line while a unit walks, and its wording when an army threatens the camp it walks to: it answers that call.
+const STATION_ANSWER_ONE_FORMAT := "Answering %s's call · %s"
+const STATION_WALK_MANY_FORMAT := "%s under it walking to a new station"
+const STATION_ANSWER_MANY_FORMAT := "%s under it answering %s's call"
+const TURN_BACK_NAME := "TurnBack"
+const TURN_BACK_TEXT := "Turn back"
+const TURN_BACK_TOOLTIP := "Cancel the walk.\nIt stands again at the band it set out from."
 ## A walking unit's row on a hex (the tile card's hover): `Walking to Millstone · 2 turns`.
 const STATION_WALKING_SHORT_FORMAT := "Walking to %s · %s"
 const STATION_WALKING_JOIN := "; "
@@ -449,7 +454,7 @@ const SEND_LEAVE_NAME := "SendLeave"
 const SEND_TICK_NAME := "SendTick"
 const SEND_LEAVE_TEXT := "✕"
 const SEND_LEAVE_ATTACK_TOOLTIP := "Stop choosing who attacks."
-const SEND_LEAVE_HELP_TOOLTIP := "Stop choosing who stands at this camp."
+const SEND_LEAVE_HELP_TOOLTIP := "Close without sending anyone."
 const SEND_ATTACK_TITLE_FORMAT := "Attack · %s"
 const SEND_HELP_TITLE_FORMAT := "Call for help · %s"
 const SEND_COUNT_FORMAT := "· %s"
@@ -514,8 +519,6 @@ const GUARD_WALKING_MANY_FORMAT := "%d units walking to a new station"
 const READOUT_MORALE_TOOLTIP_FORMAT := "Morale %d%% — a group breaks and runs when it reaches 0."
 const READOUT_FATIGUE_FORMAT := "Tired %d%%"
 const READOUT_FATIGUE_TOOLTIP := "Tiredness — tired fighters land fewer blows and are easier to hit."
-const READOUT_ROUTED_TEXT := "Routed"
-const READOUT_ROUTED_TOOLTIP := "Its formation broke: it has left the fight."
 const READOUT_PERCENT_SCALE := 100
 ## Morale draws amber under this share.
 const READOUT_MORALE_WARN_SHARE := 0.4
@@ -707,6 +710,8 @@ const DETAIL_PORTRAIT_NAME := "HeaderPortrait"
 const DETAIL_PORTRAIT_SIZE := 40.0
 const DETAIL_NAME_FONT_SIZE := 15
 const DETAIL_NAME_NAME := "HeaderName"
+## The box's own battle line, repeated under the selected unit's name.
+const DETAIL_BATTLE_LINE_NAME := "DetailBattleLine"
 const DETAIL_SUB_NAME := "HeaderSub"
 const DETAIL_SUBLINE_GUARD_FORMAT := "Guard · %s %s"
 const DETAIL_SUBLINE_FORMAT := "%s %s"
@@ -745,6 +750,9 @@ const EMPTY_SYMBOL_ALPHA := 0.4
 const BOX_BORDER_EMPTY := 2
 const SOLDIERS_COUNT_OF_FORMAT := "%d of %d"
 const SOLDIERS_LEVY_NOTE := "More come from the bands each turn, as the levy allows."
+## The levy refills a guard on the turn it lost soldiers, so its count alone hides the dead.
+const SOLDIERS_REPLACED_FORMAT := "%d replaced from the bands"
+const SOLDIERS_REPLACED_NAME := "SoldiersReplaced"
 const SOLDIERS_LEVY_NOTE_NAME := "LevyNote"
 const SOLDIERS_LESS_NAME := "SoldiersLess"
 const SOLDIERS_MORE_NAME := "SoldiersMore"
@@ -828,6 +836,22 @@ static func status_tag(unit: Dictionary, home_name: String = "") -> String:
 ## Whether the unit is in a battle (the wire's `battle`, 0 for none).
 static func in_battle(unit: Dictionary) -> bool:
 	return int(unit.get(UNIT_BATTLE_KEY, NO_BATTLE)) != NO_BATTLE
+
+## Whether the unit's battle ended on the turn just played: the sim stamps `last_battle_turn` only when a battle settles,
+## and the settled battle is still on the wire for that one frame.
+static func battle_just_ended(unit: Dictionary, current_turn: int) -> bool:
+	return bool(unit.get(UNIT_HAS_BATTLE_KEY, false)) \
+		and int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)) + TROOP_RESULT_TURNS_AFTER == current_turn
+
+## Whether the unit's battle goes on. Until it settles, `last_battle_turn` still names the battle BEFORE it, while the
+## fallen are this one's.
+static func battle_goes_on(unit: Dictionary, current_turn: int) -> bool:
+	return in_battle(unit) and not awaits_victory(unit) and not battle_just_ended(unit, current_turn)
+
+## Whether the unit is still in the fight, so its morale and tiredness there mean something: in a battle that goes on, and
+## not broken out of it.
+static func is_fighting(unit: Dictionary, current_turn: int) -> bool:
+	return battle_goes_on(unit, current_turn) and not bool(unit.get(UNIT_ROUTED_KEY, false))
 
 ## Whether a box carries the troop bar and readout lines: in a battle now, or with one fought (its fallen and wounded
 ## still tell the player something).

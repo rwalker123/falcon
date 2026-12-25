@@ -432,7 +432,6 @@ func _oxenford_band() -> Dictionary:
 	band["food_shortfall"] = 0.0
 	band["food_spoiled"] = 0.0
 	band["food_left_behind"] = 0.0
-	band["pooling_steady_net"] = 0.0
 	band[DetailFormat.TRANSFER_LOCAL_RECEIVED_TURN_KEY] = OXENFORD_LOCAL_IN
 	band[HudTradeVocab.CROSSINGS_KEY] = [
 		BandFx.transfer_crossing(HudTradeVocab.COMMODITY_FOOD, HudTradeVocab.DIRECTION_IN,

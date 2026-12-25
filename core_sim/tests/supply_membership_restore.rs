@@ -89,7 +89,7 @@ fn memberships(app: &mut App) -> BTreeMap<BandId, BandSupplyMembership> {
         .collect()
 }
 
-/// A world whose starting band has split into a co-located pair that has pooled — a live
+/// A world whose starting band has split into a co-located pair that has linked — a live
 /// multi-band network, which is the state worth losing.
 fn a_world_with_a_network() -> App {
     let mut app = spawn_world();

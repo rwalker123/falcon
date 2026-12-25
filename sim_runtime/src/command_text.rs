@@ -285,6 +285,36 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "band_order <faction_id> <band_id> <kind> set <target> high|normal|low | band_order <faction_id> <band_id> <kind> release [<x> <y> | <herd_id>] | band_order <faction_id> <band_id> <kind> claim [<x> <y> | <herd_id>]",
     },
     CommandVerbHelp {
+        verb: "supply_move",
+        aliases: &[],
+        summary: "MOVE GOODS BETWEEN TWO OF YOUR BANDS IN REACH (#1075): queues `<amount>` units of `<good>` (`provisions`, `fodder`, a material id or an equipment item id) from one band to the other for this turn's logistics pass, carried by the sender's porters. From a band with no leader: up to its stock. From a band with a leader: up to what its rule lets it give (it keeps its goal, a kit its hands, and what it will burn through the look-ahead). Refused for a band that is not yours, bands not in reach of each other, or a good the sender has none to give of.",
+        usage: "supply_move <faction_id> <from_band> <to_band> <good> <amount>",
+    },
+    CommandVerbHelp {
+        verb: "supply_fill",
+        aliases: &[],
+        summary: "COVER A BAND'S SHORT GOODS (#1075): plans and queues moves from your bands in reach, closest first, each up to what it would give at the asker's urgency - for every good the band is short of, or only `<good>`. Refused for a named good the band is not short of.",
+        usage: "supply_fill <faction_id> <to_band> [<good>]",
+    },
+    CommandVerbHelp {
+        verb: "supply_not_now",
+        aliases: &[],
+        summary: "NOT NOW on a chief's open ask (#1075): hides it for the Workbench lever `logistics.not_now_turns` turns; it shows again if its urgency worsens or its shortfall grows.",
+        usage: "supply_not_now <faction_id> <asker_band> <good>",
+    },
+    CommandVerbHelp {
+        verb: "supply_answer_for_me",
+        aliases: &[],
+        summary: "ANSWER FOR ME (#1075): while on, chiefs' open asks are answered from your leaderless bands by the leaderless give rule. AI factions start with it on, the human faction off.",
+        usage: "supply_answer_for_me <faction_id> on|off",
+    },
+    CommandVerbHelp {
+        verb: "band_goal",
+        aliases: &[],
+        summary: "SET A LEADER BAND'S GOAL for one good (#1075): turns of use for `provisions` and `fodder`, units for a material or an equipment item. A good with a band order sets the order's target. Refused for a band with no leader.",
+        usage: "band_goal <faction_id> <band_id> <good> <value>",
+    },
+    CommandVerbHelp {
         verb: "approve_proposal",
         aliases: &[],
         summary: "APPROVE THE CHIEF'S BUILD PROPOSAL for a band: when a band with a leader has idle hands the chief proposes one build (the band's published `chiefProposals` row). Approving re-checks it, declares the build exactly as `build <verb>` would and raises the keep order for any material it is short of, in one step. Refused for a band with no proposal or one that is no longer possible.",
@@ -1651,6 +1681,64 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             Ok(CommandPayload::ApproveProposal {
                 faction_id: parse_u32(faction_str, "approve_proposal faction")?,
                 band_id: parse_u64(band_str, "approve_proposal band")?,
+            })
+        }
+        // **LOGISTICS (#1075)**
+        "supply_move" => {
+            let faction = next_arg(&mut parts, "faction_id")?;
+            let from = next_arg(&mut parts, "from_band")?;
+            let to = next_arg(&mut parts, "to_band")?;
+            let good = next_arg(&mut parts, "good")?;
+            let amount = next_arg(&mut parts, "amount")?;
+            Ok(CommandPayload::SupplyMove {
+                faction_id: parse_u32(faction, "supply_move faction")?,
+                from_band: parse_u64(from, "supply_move from")?,
+                to_band: parse_u64(to, "supply_move to")?,
+                good: good.to_owned(),
+                amount: parse_u32(amount, "supply_move amount")?,
+            })
+        }
+        "supply_fill" => {
+            let faction = next_arg(&mut parts, "faction_id")?;
+            let to = next_arg(&mut parts, "to_band")?;
+            Ok(CommandPayload::SupplyFill {
+                faction_id: parse_u32(faction, "supply_fill faction")?,
+                to_band: parse_u64(to, "supply_fill band")?,
+                good: parts.next().map(str::to_owned),
+            })
+        }
+        "supply_not_now" => {
+            let faction = next_arg(&mut parts, "faction_id")?;
+            let band = next_arg(&mut parts, "band_id")?;
+            let good = next_arg(&mut parts, "good")?;
+            Ok(CommandPayload::SupplyNotNow {
+                faction_id: parse_u32(faction, "supply_not_now faction")?,
+                band_id: parse_u64(band, "supply_not_now band")?,
+                good: good.to_owned(),
+            })
+        }
+        "supply_answer_for_me" => {
+            let faction = next_arg(&mut parts, "faction_id")?;
+            let on = match next_arg(&mut parts, "on|off")? {
+                "on" => true,
+                "off" => false,
+                other => return Err(CommandParseError::UnexpectedToken(other.to_string())),
+            };
+            Ok(CommandPayload::SupplyAnswerForMe {
+                faction_id: parse_u32(faction, "supply_answer_for_me faction")?,
+                on,
+            })
+        }
+        "band_goal" => {
+            let faction = next_arg(&mut parts, "faction_id")?;
+            let band = next_arg(&mut parts, "band_id")?;
+            let good = next_arg(&mut parts, "good")?;
+            let value = next_arg(&mut parts, "value")?;
+            Ok(CommandPayload::BandGoal {
+                faction_id: parse_u32(faction, "band_goal faction")?,
+                band_id: parse_u64(band, "band_goal band")?,
+                good: good.to_owned(),
+                value: parse_u32(value, "band_goal value")?,
             })
         }
         "defer_proposal" => {
@@ -3595,6 +3683,14 @@ fn push_muster_token(line: &mut String, muster: Option<(u32, u32)>) {
     }
 }
 
+/// The next whitespace token, or the missing-argument error naming it.
+fn next_arg<'a>(
+    parts: &mut impl Iterator<Item = &'a str>,
+    name: &'static str,
+) -> Result<&'a str, CommandParseError> {
+    parts.next().ok_or(CommandParseError::MissingArgument(name))
+}
+
 fn parse_u32(value: &str, context: &'static str) -> Result<u32, CommandParseError> {
     value
         .parse::<u32>()
@@ -3830,6 +3926,36 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             faction_id,
             band_id,
         } => format!("approve_proposal {faction_id} {band_id}"),
+        CommandPayload::SupplyMove {
+            faction_id,
+            from_band,
+            to_band,
+            good,
+            amount,
+        } => format!("supply_move {faction_id} {from_band} {to_band} {good} {amount}"),
+        CommandPayload::SupplyFill {
+            faction_id,
+            to_band,
+            good,
+        } => match good {
+            Some(good) => format!("supply_fill {faction_id} {to_band} {good}"),
+            None => format!("supply_fill {faction_id} {to_band}"),
+        },
+        CommandPayload::SupplyNotNow {
+            faction_id,
+            band_id,
+            good,
+        } => format!("supply_not_now {faction_id} {band_id} {good}"),
+        CommandPayload::SupplyAnswerForMe { faction_id, on } => format!(
+            "supply_answer_for_me {faction_id} {}",
+            if *on { "on" } else { "off" }
+        ),
+        CommandPayload::BandGoal {
+            faction_id,
+            band_id,
+            good,
+            value,
+        } => format!("band_goal {faction_id} {band_id} {good} {value}"),
         CommandPayload::DeferProposal {
             faction_id,
             band_id,
@@ -7278,6 +7404,93 @@ mod tests {
         );
         assert!(matches!(
             parse_command_line("tribe_work 0 904"),
+            Err(CommandParseError::MissingArgument(_))
+        ));
+    }
+
+    /// **The logistics verbs (#1075) round-trip** text -> payload -> text -> protobuf -> payload.
+    #[test]
+    fn the_logistics_verbs_round_trip() {
+        let cases = [
+            (
+                "supply_move 0 904 905 provisions 12",
+                CommandPayload::SupplyMove {
+                    faction_id: 0,
+                    from_band: 904,
+                    to_band: 905,
+                    good: "provisions".into(),
+                    amount: 12,
+                },
+            ),
+            (
+                "supply_fill 0 905",
+                CommandPayload::SupplyFill {
+                    faction_id: 0,
+                    to_band: 905,
+                    good: None,
+                },
+            ),
+            (
+                "supply_fill 0 905 hide",
+                CommandPayload::SupplyFill {
+                    faction_id: 0,
+                    to_band: 905,
+                    good: Some("hide".into()),
+                },
+            ),
+            (
+                "supply_not_now 0 905 fodder",
+                CommandPayload::SupplyNotNow {
+                    faction_id: 0,
+                    band_id: 905,
+                    good: "fodder".into(),
+                },
+            ),
+            (
+                "supply_answer_for_me 1 on",
+                CommandPayload::SupplyAnswerForMe {
+                    faction_id: 1,
+                    on: true,
+                },
+            ),
+            (
+                "supply_answer_for_me 1 off",
+                CommandPayload::SupplyAnswerForMe {
+                    faction_id: 1,
+                    on: false,
+                },
+            ),
+            (
+                "band_goal 0 904 food 10",
+                CommandPayload::BandGoal {
+                    faction_id: 0,
+                    band_id: 904,
+                    good: "food".into(),
+                    value: 10,
+                },
+            ),
+        ];
+        for (line, expected) in cases {
+            let parsed = parse_command_line(line).unwrap();
+            assert_eq!(parsed, expected, "{line}");
+            assert_eq!(render_command_line(&parsed), line, "{line}");
+            let envelope = crate::CommandEnvelope {
+                payload: parsed,
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect("encodes");
+            assert_eq!(
+                crate::CommandEnvelope::decode(bytes.as_slice()).expect("decodes"),
+                envelope,
+                "{line}"
+            );
+        }
+        assert!(matches!(
+            parse_command_line("supply_answer_for_me 1 maybe"),
+            Err(CommandParseError::UnexpectedToken(_))
+        ));
+        assert!(matches!(
+            parse_command_line("supply_move 0 904 905 provisions"),
             Err(CommandParseError::MissingArgument(_))
         ));
     }

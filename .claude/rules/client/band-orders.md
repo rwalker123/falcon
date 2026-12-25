@@ -43,7 +43,7 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   group. Then one line per order in a FIXED order -- Food, Fodder, then
   the materials in wire order (`HudOrdersVocab.shown_orders` ranks them, so the sheets agree; every
   order the wire holds is shown, fodder included with or without `has_consumers`, because chief rows are filed under it by kind) -- each with a ▸/▾ caret, icon, name (opens the order's
-  sheet), `· 12 turns · keep 20 turns` or `· 12.4 on hand · keep 30`, the state, the order's Priority
+  sheet), `· 12 turns` or `· 12.4 on hand` (no keep figure: the goal lives on the Stores tab, #1075), the state, the order's Priority
   chip, the crew number over a three-way bar (keeps up / refills / short, tooltip carries the numbers).
   **Every order is FOLDED by default**: collapsed shows that line alone. The open state is
   `BandOrdersController.is_open` / `toggle_fold`, keyed `band_id|kind|part` for the session only (never
@@ -193,7 +193,7 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 | `ui/hud/hud_orders_vocab.gd` | `HudOrdersVocab`: every word of the arc, the wire readers, `state_of`, `eta_turns`, `summary_of`, `by_product_rows`. |
 | `ui/hud/BandOrdersController.gd` | The sends, the row lookups (`side_of`, `order_for_source`) and the order-sheet request. |
 | `ui/hud/BandOrdersView.gd` | The Work tab group, its line, crew bar, `Also` line and legend. A line's icon is art (`order_texture`: `HudSprites` food / wood / stone, the crop-role bale for Fodder), its glyph the fallback; an Also coming in line draws `hide` / `bone` / `fibre` the same way. |
-| `ui/hud/BandOrdersSheets.gd` | The chief's sheet sections: chief box, Keep stepper, material / Food / Fodder bodies, the strips. |
+| `ui/hud/BandOrdersSheets.gd` | The chief's sheet sections: chief box, material / Food / Fodder bodies, the strips. |
 | `tools/band_panel_orders.gd` | `band_panel_preview`'s Work tab states for the group. |
 | `tools/ui_preview/chapters/band_orders.gd` | The sheet states, each button pressed and its `band_order` line compared. |
 
@@ -207,3 +207,4 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 - A player row's offer picks the fodder order when the row's `fodder_yield` exceeds its food yield, else
   the food order.
 - On screen the word is **fodder** everywhere; `Hay Meadow` and `hay grass` stay as plant and place names.
+| `ui/hud/BandOrdersView.gd` (goal state) | The refill / at-target state names the goal: `Refilling · back to <goal> in ≈3 turns` / `Holding at <goal>`, the goal an underlined `LinkButton` that calls `BandOrdersController.open_stores()` (-> `stores_requested` -> `BandPanelController.show_stores_tab`). The keep stepper is gone from the sheets; the goal value is read from the Stores row (`HudOrdersVocab.goal_text`), so a goal is set by dragging its handle on Stores. |

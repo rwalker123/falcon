@@ -29,11 +29,11 @@ block adds the one number that joins them and no second counter.
 
 `advance_band_independence` runs in the Population chain **after `advance_population_migration` and
 `advance_party_defection`**, so every band's people is final for the turn and its grievance is this
-turn's. It reads the contact ledger as the previous Visibility stage left it — the supply network's
-arrangement.
+turn's. It reads the contact ledger as the previous Visibility stage left it — as the supply
+network's link pass does.
 
 - **Groups.** Per people, its `ResidentBand`s with a `BandId` are joined wherever
-  `ConnectionLedger::tie_is_live(a, b)` holds — undirected, the pooling rule's reading. Expeditions
+  `ConnectionLedger::tie_is_live(a, b)` holds — undirected, the supply link rule's reading. Expeditions
   are never members.
   The grouping is `lineage::tie_joined_groups`, **shared with the breeding ceiling**
   (`resolve_breeding_ceilings` groups a people's bands into breeding populations with the same

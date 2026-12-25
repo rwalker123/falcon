@@ -636,6 +636,47 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         }
     }
     let _ = dict.insert("band_orders", &band_orders);
+    // LOGISTICS (L1, #1075), own bands only. `store_rows`: one row per good the band holds or wants,
+    // forecast (`StoreRowState`); `open_asks`: a leader band's asks the pass could not fill.
+    let mut store_rows = VarArray::new();
+    if let Some(rows) = cohort.storeRows() {
+        for row in rows.iter() {
+            let mut entry = VarDictionary::new();
+            let _ = entry.insert("good", row.good().unwrap_or(""));
+            let _ = entry.insert("group", row.group().unwrap_or(""));
+            let _ = entry.insert("stock", f64::from(row.stock()));
+            let _ = entry.insert("use", f64::from(row.usePerTurn()));
+            let _ = entry.insert("net", f64::from(row.net()));
+            let _ = entry.insert("forecast", f64::from(row.forecast()));
+            let _ = entry.insert("runout", f64::from(row.runout()));
+            let _ = entry.insert("goal", f64::from(row.goal()));
+            let _ = entry.insert("goal_turns", row.goalTurns());
+            let _ = entry.insert("goal_value", i64::from(row.goalValue()));
+            let _ = entry.insert("hands", f64::from(row.hands()));
+            let _ = entry.insert("short", i64::from(row.short()));
+            let _ = entry.insert("status", i64::from(row.status()));
+            let _ = entry.insert("urgency", i64::from(row.urgency()));
+            let _ = entry.insert("give_hungry", i64::from(row.giveHungry()));
+            let _ = entry.insert("give_slipping", i64::from(row.giveSlipping()));
+            let _ = entry.insert("give_routine", i64::from(row.giveRoutine()));
+            let _ = entry.insert("people_without", f64::from(row.peopleWithout()));
+            store_rows.push(&entry.to_variant());
+        }
+    }
+    let _ = dict.insert("store_rows", &store_rows);
+    let mut open_asks = VarArray::new();
+    if let Some(rows) = cohort.openAsks() {
+        for row in rows.iter() {
+            let mut entry = VarDictionary::new();
+            let _ = entry.insert("good", row.good().unwrap_or(""));
+            let _ = entry.insert("want", i64::from(row.want()));
+            let _ = entry.insert("urgency", i64::from(row.urgency()));
+            let _ = entry.insert("runout", f64::from(row.runout()));
+            let _ = entry.insert("snoozed_until", row.snoozedUntil());
+            open_asks.push(&entry.to_variant());
+        }
+    }
+    let _ = dict.insert("open_asks", &open_asks);
     //   transfer_received / transfer_sent — FOOD THAT CROSSED BETWEEN BANDS (arc #527), the last two
     //                  terms of the ledger identity
     //                    larder_delta == food_income − food_consumption
@@ -2522,8 +2563,6 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "food_in_stores_in_reach",
         f64::from(cohort.foodInStoresInReach()),
     );
-    // The steady pooling term of the food runway (food per turn, signed; 0 in no network).
-    let _ = dict.insert("pooling_steady_net", f64::from(cohort.poolingSteadyNet()));
     let _ = dict.insert(
         "long_move_leaves_food",
         f64::from(cohort.longMoveLeavesFood()),
@@ -2608,6 +2647,8 @@ fn loadout_window_to_dict(window: fb::BandLoadoutWindowState<'_>) -> VarDictiona
     let _ = dict.insert("food_share", f64::from(window.foodShare()));
     let _ = dict.insert("food_carried", f64::from(window.foodCarried()));
     let _ = dict.insert("food_fixed", window.foodFixed());
+    // THE GOODS ALLOWANCE the server refuses an order above, on every window kind.
+    let _ = dict.insert("goods_allowance", f64::from(window.goodsAllowance()));
     // THE ACCEPTED ALLOCATION — the rows this band's last accepted order named, and **what a card
     // opens on**. Empty only for a grant window nobody has ordered against yet.
     //

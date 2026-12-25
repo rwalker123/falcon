@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 67
+const EXPECTED_CHECKPOINTS := 77
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -64,7 +64,8 @@ func _feed() -> void:
 	for spec in BANDS:
 		var band := BandFx.band_fixture()
 		band.merge({"name": spec["name"], "id": spec["name"], "band_id": spec["band_id"], "entity": 9000 + int(spec["band_id"]),
-			"tribe_id": TRIBE, "tribe_name": "Rushford people", "militia": spec["militia"], "stationed_soldiers": 0}, true)
+			"tribe_id": TRIBE, "tribe_name": "Rushford people", "militia": spec["militia"], "stationed_soldiers": 0,
+			"camp_strength": 0, "guard_strength": 0}, true)
 		bands.append(band)
 	h._hud.update_band_alerts(bands)
 	h._hud.update_army(_units())
@@ -152,8 +153,8 @@ func _detail(oob) -> void:
 	oob.select_unit(PLATOON_TWO)
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("stations: a container with a walker says `1 unit under it walking to a new station.` (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
-		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "1 unit under it walking to a new station.")
+	h._assert_hud("stations: a container with a walker says `1 unit under it walking to a new station` (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
+		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "1 unit under it walking to a new station")
 	oob.select_unit(SQUAD_FIVE)
 	await h._settle()
 	view = oob.view_node()
@@ -161,8 +162,35 @@ func _detail(oob) -> void:
 		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Rushford")
 	var line := _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME)
 	h._assert_hud("stations: and its amber line names the band and the turns (got '%s')" % line,
-		line == "Walking to Duskmere · arrives in 1 turn. It defends no band on the way.")
+		line == "Walking to Duskmere · 1 turn")
 	await h._save("stations_detail_walking")
+	# An army heading for Duskmere: the same walk answers its call, on the Squad and on the container above it.
+	h._hud.update_sighted_armies([{"unit": 900, "status": "marching", "in_sight": true, "toward_band": DUSKMERE,
+		"toward_band_name": "Duskmere", "x": 0, "y": 0}])
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("stations: walking to a threatened camp reads as answering its call (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
+		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "Answering Duskmere's call · 1 turn")
+	await h._save("stations_detail_answering")
+	sent.clear()
+	(view.find_child(HudArmyVocab.TURN_BACK_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("stations: Turn back stations the walker at the band it set out from",
+		sent.size() == 1 and String(MAIN_SCRIPT.format_unit_order(sent[0]).get("line", "")) == "unit_station 0 %d %d" % [SQUAD_FIVE, RUSHFORD])
+	sent.clear()
+	oob.select_unit(PLATOON_TWO)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("stations: a container says it too (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
+		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "1 unit under it answering Duskmere's call")
+	(view.find_child(HudArmyVocab.TURN_BACK_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("stations: and turns back only the walker under it",
+		sent.size() == 1 and int(sent[0][HudArmyVocab.PAYLOAD_UNIT]) == SQUAD_FIVE)
+	h._hud.update_sighted_armies([])
+	h._hud.stage().withdraw(HudStageVocab.ID_CAMP_WARNING)
+	oob.select_unit(SQUAD_FIVE)
+	await h._settle()
 	var tile_rows: Array = oob.armies_at(0, 0)
 	h._assert_hud("stations: the tile card's row for a hex holding a walker names where it is bound (got '%s')" % [tile_rows[0].get("status", "") if not tile_rows.is_empty() else "none"],
 		not tile_rows.is_empty() and String(tile_rows[0].get("status", "")) == "Walking to Duskmere · 1 turn")
@@ -375,7 +403,9 @@ func _help_mode(oob) -> void:
 	var lines: Array = sent.map(func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_unit_order(p).get("line", "")))
 	h._assert_hud("help mode: one press sends one `unit_station` per ticked unit (%s)" % [lines],
 		lines == ["unit_station 0 %d %d" % [SQUAD_ONE, MILLSTONE], "unit_station 0 %d %d" % [SQUAD_TWO, MILLSTONE]])
-	h._assert_hud("help mode: the mode stays on and the picks are spent", not oob.help().is_empty() and oob.send_picks().is_empty() and oob.is_open())
+	h._assert_hud("help mode: sending closes the view and spends the picks", oob.help().is_empty() and oob.send_picks().is_empty() and not oob.is_open())
+	oob.open_help(request)
+	await h._settle()
 	# A parent ticks every leaf under it that can still go.
 	_press(oob.view_node(), PLATOON_TWO)
 	await h._settle()
@@ -416,13 +446,15 @@ func _help_mode(oob) -> void:
 	view = oob.view_node()
 	(view.find_child(HudArmyVocab.SEND_LEAVE_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
-	view = oob.view_node()
+	h._assert_hud("help mode: ✕ closes the view, clears the picks and sends nobody",
+		oob.help().is_empty() and oob.send_picks().is_empty() and not oob.is_open() and sent.size() == 2)
 	# The help fixture stands units elsewhere (a place mark is drawn from where a unit stands against its parent), so the
 	# normal-open node set is compared against the normal fixture again.
 	h._hud.update_army(_units())
+	oob.open_view(PLATOON_ONE)
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("help mode: ✕ leaves it, clears the picks; the view stays open with no send node and the normal node set",
+	h._assert_hud("help mode: a normal open after ✕ has no send node and the normal node set",
 		oob.help().is_empty() and oob.send_picks().is_empty() and oob.is_open() and _help_nodes(view) == 0
 		and _node_names(view) == normal_all and _node_names(view.detail()) == normal_detail)
 	await h._save("oob_after_help")
@@ -439,9 +471,7 @@ func _help_mode(oob) -> void:
 	await h._settle()
 	oob.escape()
 	await h._settle()
-	h._assert_hud("help mode: Esc leaves the mode first and the view stays open", oob.is_open() and oob.help().is_empty())
-	h._assert_hud("help mode: with no inner step left Esc is the stage's Back, which closes the view",
-		not oob.has_escape_step() and h._hud.stage().back() and not oob.is_open())
+	h._assert_hud("help mode: Esc closes the view like the ✕", not oob.is_open() and oob.help().is_empty())
 	await h._settle()
 	oob.open_view(PLATOON_ONE)
 	await h._settle()

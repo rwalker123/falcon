@@ -413,7 +413,7 @@ fn stand_at(app: &mut App, n: u64, at: UVec2) {
         .current_tile = tile;
 }
 
-/// Far kin: two tiles this far apart are well past the supply network's free pooling reach.
+/// Far kin: two tiles this far apart are well past the supply network's free link reach.
 const FAR_KIN_TILES: u32 = 8;
 
 #[test]

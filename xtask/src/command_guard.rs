@@ -430,6 +430,13 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // for that band, so both name it (the orb sends them with the band's durable id).
         CommandPayload::ApproveProposal { band_id, .. } => Some(*band_id),
         CommandPayload::DeferProposal { band_id, .. } => Some(*band_id),
+        // **LOGISTICS (#1075)**: a goal and a snooze are a band's; a move names two bands and is
+        // addressed by the SENDER; a fill by the band it covers.
+        CommandPayload::BandGoal { band_id, .. } | CommandPayload::SupplyNotNow { band_id, .. } => {
+            Some(*band_id)
+        }
+        CommandPayload::SupplyMove { from_band, .. } => Some(*from_band),
+        CommandPayload::SupplyFill { to_band, .. } => Some(*to_band),
         // …and so does a queued build's BUILD MARK: the settlement it ranks is that band's own tools
         // and stores (`docs/plan_site_crews.md` §2.4), so its handle is required for the same reason.
         // …and the BENCH's rank names a band too, and requires it: a bench belongs to exactly one

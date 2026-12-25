@@ -225,6 +225,39 @@ const OFFER_MAKES_KEY := "makes"
 ## How long one fresh unit at this recipe's tier lasts, in the item's own wear quantum — `175 blows`.
 ## `""` on a material output.
 const OFFER_LASTS_KEY := "lasts"
+## `available` = one pass can run from stock NOW. Read by `can_make` alone (the turn orb's Craft ›). Whether the player
+## MAY QUEUE is `queueable`, which materials and tools do not gate.
+const OFFER_AVAILABLE_KEY := "available"
+## The band's craft offers that make `good` (a store row names kit goods by item id, materials by material id).
+## Evaluated on call and reads only the band dict, so the leaf stays cycle-safe.
+static func offers_for(band: Dictionary, good: String) -> Array:
+	var out: Array = []
+	if good == "":
+		return out
+	for offer_variant in band.get(BAND_CRAFT_OFFERS_KEY, []) as Array:
+		var offer: Dictionary = offer_variant
+		if String(offer.get(OFFER_OUTPUT_ITEM_ID_KEY, "")) == good \
+				or String(offer.get(OFFER_OUTPUT_MATERIAL_ID_KEY, "")) == good:
+			out.append(offer)
+	return out
+
+## Can the band make `good` itself now? The sim's `available`: one item can be drawn from stock now.
+static func can_make(band: Dictionary, good: String) -> bool:
+	for offer_variant in offers_for(band, good):
+		if bool((offer_variant as Dictionary).get(OFFER_AVAILABLE_KEY, false)):
+			return true
+	return false
+
+## The sim's reason on the suggested offer for `good`, else the first offer's, else "".
+static func make_reason(band: Dictionary, good: String) -> String:
+	var offers := offers_for(band, good)
+	if offers.is_empty():
+		return ""
+	for offer_variant in offers:
+		if bool((offer_variant as Dictionary).get(OFFER_SUGGESTED_KEY, false)):
+			return String((offer_variant as Dictionary).get(OFFER_REASON_KEY, ""))
+	return String((offers[0] as Dictionary).get(OFFER_REASON_KEY, ""))
+
 ## **EXACTLY ONE offer per row is `true`, and the SIM picks it**: the recipe this band last started
 ## for the item if it is available now, else the first available, else the last started, else the
 ## first in book order. The row's Costs cell and its refusal line both come from it,

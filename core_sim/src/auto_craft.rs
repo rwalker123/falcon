@@ -575,7 +575,7 @@ fn hunt_turn_pass(
 
 /// **The builds this band's tribe levies it for**, the capture's own reading
 /// (`tribe_levy::band_levied_builds`); empty for a band in no tribe or a world with none.
-fn levied_builds_of(world: &World, band: Entity) -> crate::tribe_levy::LeviedBuilds {
+pub(crate) fn levied_builds_of(world: &World, band: Entity) -> crate::tribe_levy::LeviedBuilds {
     let (Some(registry), Some(ladder), Some(id)) = (
         world.get_resource::<crate::tribe::TribeRegistry>(),
         world.get_resource::<LadderConfigHandle>(),
@@ -587,7 +587,7 @@ fn levied_builds_of(world: &World, band: Entity) -> crate::tribe_levy::LeviedBui
 }
 
 /// The band's kit ledger — a band with none reads as start-stocked, as the snapshot's does.
-fn band_wear(world: &World, band: Entity, equipment: &EquipmentConfig) -> BandEquipment {
+pub(crate) fn band_wear(world: &World, band: Entity, equipment: &EquipmentConfig) -> BandEquipment {
     world
         .get::<BandEquipment>(band)
         .cloned()

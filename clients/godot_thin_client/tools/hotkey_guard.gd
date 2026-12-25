@@ -55,13 +55,19 @@ const NEUTRAL_INPUT_MEMBERS := [
 	"set_use_accumulated_input", "action_press", "action_release",
 ]
 
-## **THE THREE ALLOWED EXCEPTIONS**, each with the reason it is one. `site` is `<file stem>.<func>`,
+## **THE ALLOWED EXCEPTIONS**, each with the reason it is one. `site` is `<file stem>.<func>`,
 ## the same spelling the registry's `SITE_*` constants use.
 const EXCEPTIONS := [
 	{
 		"site": "HarvestFloorChart._handle_key",
 		"pattern": "keycode",
 		"reason": "a Control's own `_gui_input`: the arrows/Home/End that drive the floor dial only "
+			+ "ever reach it while it holds focus, so it is scoped by the GUI pass, not by the arbiter",
+	},
+	{
+		"site": "StoreRowView._handle_key",
+		"pattern": "keycode",
+		"reason": "a Control's own `_gui_input`: the arrows that nudge a leader row's goal handle only "
 			+ "ever reach it while it holds focus, so it is scoped by the GUI pass, not by the arbiter",
 	},
 	{

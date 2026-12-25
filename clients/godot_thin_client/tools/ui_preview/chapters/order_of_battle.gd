@@ -448,7 +448,8 @@ func _unit_header(oob) -> void:
 			# The marching squad is out of food (`in_supply` false) and near breaking, half-fit, wounded and tired.
 			unit["food_turns"] = 0
 			unit["in_supply"] = false
-			units[i] = ArmyFx.readied(unit, 0.55, "worn", 3, 0.2, true)
+			# The sim says near breaking only of a unit in a battle.
+			units[i] = ArmyFx.in_battle(ArmyFx.readied(unit, 0.55, "worn", 3, 0.2, true), 7, 0.3, 0.2, false)
 	h._hud.update_army(units)
 	h._hud.update_army_learning(ArmyFx.learning())
 	oob.open_view(5)

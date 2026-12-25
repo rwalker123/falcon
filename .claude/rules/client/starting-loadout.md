@@ -61,12 +61,9 @@ load = item_carry_weight × Σ EXPANDED item units + Σ (material units × that 
   drop. That matches the sim, whose `OverCarry` refuses an order only when its load is above the
   allowance AND above what the band already holds — so an over-full band steps down one removal at a
   time.
-- **Every row says what one more costs, weight 1 included, in one format under its name.** A kit's
-  second line ends `· 2 carry` (`KIT_CARRY_COST_FORMAT`, composed from `CARRY_COST_FORMAT`); a
-  material row has the same dim second line reading just `1.5 carry` (`CARRY_COST_FORMAT`, in the
-  kit line's `INK_FAINT` / `KIT_SUB_FONT_SIZE`). The number goes through `weight_text`. There is no
-  `each`, and no obviousness gate: a row that hid weight 1 left the player guessing which rows are
-  light (a playtest read hide as weightless).
+- **No row states a weight.** A kit's second line is its jobs and items, a material row is its name
+  and stepper; a `N carry` note per row read as noise in playtest ("what is this stuff?"), so the
+  carry lives on the meter and its legend alone.
 - **The ceiling is float arithmetic with a tolerance** (`_carry_fits`, `CARRY_EPSILON`), so `3 × 0.1`
   fits `0.3`; a weightless unit never binds (`CARRY_UNBOUNDED`).
 
@@ -90,7 +87,11 @@ reads the goods allowance on purpose — on a splinter `+` trades food for goods
 
 Display only: the `+` enablement and the over state compare the unrounded values. Free room
 **floors** (`whole_free` — the meter never offers more than the bar shows; 0.2 free reads `0`, and
-the meter's own floor at zero makes 0.8 over read `0` too); totals and a fixed larder **round to
+the meter's own floor at zero makes 0.8 over read `0` too). **Below one unit, `0` means nothing
+fits:** the meter and the orb's unspent line print free room through `free_room(amount, lightest_unit)`,
+which reads `0` while the lightest thing a `+` can add (`_cheapest_unit_load`, sent as `CARRY_LIGHTEST`)
+does not fit, and otherwise floors to a tenth — fibre weighs 0.4, so `0.5` sits beside a `+` that adds
+it, where `0` did in play; totals and a fixed larder **round to
 nearest** (`whole_amount` — 124.9 → 125); a row's cost **rounds up** (`whole_cost`); a splinter's food brought floors and its share
 rounds, and the "fewer tools" clause follows the printed pair, so it never reads `26 of 26 · fewer
 tools…`. Pinned by `_the_card_prints_whole_numbers` (frame `starting_loadout_whole_numbers`).
@@ -114,8 +115,10 @@ actually free, `carry − goods − food`. The food is the last entry of the leg
 *"Take fewer tools to bring more food."* this replaced read as an error (playtest), and a meter that
 said `22.3 / 53.3 carry left` while food filled exactly that 22.3 said the pack had room it did not.
 
-The goods allowance the `+` and the over state read is `_goods_allowance`: `carry − food_carried` on
-a fixed larder, the whole carry on a splinter — the same cap the sim's `OverCarry` refuses above.
+The goods allowance the `+` and the over state read is `_goods_allowance`: the window's published
+`goods_allowance` (`GOODS_ALLOWANCE_KEY`), the same cap the sim's `OverCarry` refuses above. It is not
+the carry — a turn-one splinter's allowance is below its carry — and there is no client-side fallback,
+so every hand-built window in the harnesses carries one.
 
 ⛔ **WHERE N COMES FROM** (`food_brought_of`). The sim re-resolves the food on every accepted order and
 the food is a function of the goods load alone, so:
@@ -821,7 +824,9 @@ went 0.20 → 0.25 and 0.17 → 0.25 against their own `SIGNAL`).
 
 - **Each kit row** the work wants carries `work wants N` beside its stepper (`WORK_WANT_FORMAT`) — `HudStyle.WARN` while the row's pick is below N, `INK_DIM` once it matches or exceeds. A kit the work does not want has no line.
 - **The button** (`OUTFIT_LABEL`, ghost) heads the kits column. `StartingLoadoutController._outfit_plan` walks the wants in wire order and gives each `min(want, _kit_ceiling)`, pricing every kit against the ones already placed — the same ceiling a stepper press meets, so the ONE carry meter (and a take's per-item supply) is the only clamp and the kit that hits the cap gets a partial count, those after it 0. Every kit not wanted becomes 0; materials are untouched. The result goes out as ONE order through `_send_order`, like a press, with the pre-press allocation as the rollback handle.
-- **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`). The amber note (`OUTFIT_NOTE`, see the take bars) now reports a shut `+` on a wanted kit, not the plan. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
+- **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`), or every wanted kit is held at or above
+  its want (`OUTFIT_TOOLTIP_COVERED`, `_wants_covered`) — there the button could only take kits away, and
+  lit it read as "not fully outfitted" in play. The amber note (`OUTFIT_NOTE`, see the take bars) now reports a shut `+` on a wanted kit, not the plan. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
 - Works on grant and take windows alike. Wants for a kit not in the roster are skipped.
 
 ## Wire and command

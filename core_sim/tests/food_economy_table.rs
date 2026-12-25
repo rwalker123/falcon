@@ -1164,7 +1164,7 @@ fn animal_build_work(herd: &Herd, rung: RungId, shipped: &Shipped) -> f32 {
 /// source's own published conversion rate. `None` where that rate is zero: an inedible quarry's food
 /// column is honestly `0` and inverting it would be `0/0`.
 fn biomass_behind(food: f32, provisions_per_biomass: f32) -> Option<f32> {
-    (provisions_per_biomass > 0.0).then(|| food / provisions_per_biomass)
+    (provisions_per_biomass > 0.0).then_some(food / provisions_per_biomass)
 }
 
 /// **How much of a worker's carry the take actually filled** — the cheapest test of whether the
@@ -3324,7 +3324,7 @@ fn hide_worker_turns(hurdles: &HurdleBill, crew: u32, shipped: &Shipped) -> Opti
         .provisions_per_biomass;
     let biomass_per_turn = biomass_behind(food, per_biomass)?;
     let hide_per_turn = biomass_per_turn * hide_per_biomass(shipped);
-    (hide_per_turn > 0.0).then(|| hide_needed / hide_per_turn * crew as f32)
+    (hide_per_turn > 0.0).then_some(hide_needed / hide_per_turn * crew as f32)
 }
 
 /// **SECTION H.** Returns the bills for the liveness guards.

@@ -58,13 +58,13 @@ pub struct RouteState {
     /// **Is this road lighting its own tile right now** — the resolved answer, because a client
     /// cannot re-derive *"is the bill met"*. The fog it lifts is its **keeper's**.
     pub grants_sight: bool,
-    /// The fraction of the base pooling friction a haul over **this tile** pays; `1.0` = no help. A
+    /// **Retired:** the fraction of the base friction a haul over **this tile** paid; `1.0` = no help. No friction is charged since the pooling retired (L1, #1075), so nothing reads it, but the rung still publishes it. A
     /// journey's saving is the **mean** of its tiles' readings, so a partly-roaded run pays partly.
     pub friction_multiplier: f32,
-    /// How far this tile's rung holds a pooling link open, in tiles. A journey's reach is the
+    /// How far this tile's rung holds a supply link open, in tiles. A journey's reach is the
     /// **weakest** tile it crosses — one gap breaks the run. **Live**: `supply::balance_supply_networks`
-    /// pools a pair within `max(reach_tiles, path_reach_tiles(..))`, so a road is what lets two camps
-    /// pool at a distance where they simply cannot without one.
+    /// links a pair within `max(reach_tiles, path_reach_tiles(..))`, so a road is what lets two camps
+    /// link at a distance where they simply cannot without one.
     pub holds_link_to_tiles: u32,
     /// **WHY THE POOL IS STUCK ON THIS TILE**, `""` when it is not — the same `BuildGate` vocabulary
     /// `ForagePatchState::build_blocked_reason` uses, one branch over.

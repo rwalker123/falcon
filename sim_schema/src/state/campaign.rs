@@ -194,6 +194,9 @@ pub struct FactionPolicyState {
     /// hospitality treaty term beats the override.
     #[serde(default)]
     pub hospitality_overrides: Vec<HospitalityOverrideState>,
+    /// **Logistics (L1, #1075)**: whether `supply_answer_for_me` is on for this people.
+    #[serde(default)]
+    pub answer_for_me: bool,
 }
 
 /// One per-people Hospitality override.

@@ -1261,7 +1261,7 @@ already read `self.build.as_ref()` and every other reader was already borrowing.
   the build**, never a fresh availability probe.
 - **A STORE HOLDING DUST IS EMPTY** (`components::MATERIAL_DUST_UNITS`, `0.00001`). A material store is
   fixed-point micro-units, and a debit rounded through `f32` can leave one micro-unit (`0.000001`)
-  that pooling then parks on a band. Read as stock it paid a build a sliver: coverage `1e-6 / wanted`
+  that a later move then parks on a band. Read as stock it paid a build a sliver: coverage `1e-6 / wanted`
   and a countdown of millions of turns (2,101,109 on a live pen) in place of "no hurdles". Two seams
   close it: every `LocalStore` debit (`take_material`, `take_material_batches`, `take_material_batch`)
   removes a batch it leaves under the line, and `settle_scarce_material_store` (the only entry to the

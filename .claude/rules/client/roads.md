@@ -337,10 +337,10 @@ exists to create is invisible — §4.9 item 12's *"a tax, not a ladder"* trap, 
 the wire. It is the one row on the card that states a PAYOFF, which is why it is tinted rather than
 left in plain ink beside the bill below it.
 
-**`Buys:` was a key doing no work** — *40% less loss* already reads as a benefit, and the label only
+**`Buys:` was a key doing no work** — a benefit already reads as one, and the label only
 narrowed the column the sentence had to live in. It then became a second line under the `Road` value, which made
 the door row two lines tall and pushed its pill out of the flush-right column; **the `Road` row now states the rung
-alone and the loss figure LEADS ITS HOVER** (`road_lines` registers `bonus_value` then `bonus_tooltip`, joined, ahead
+alone and the payoff LEADS ITS HOVER** (`road_lines` registers `bonus_tooltip`, ahead
 of any hover the row already had, on `row_tooltips[ROAD_ROW]`). No payoff row is emitted for a road.
 
 > #### ⛔ THE KEY IS A BLANK, NOT ABSENT, AND THAT IS STRUCTURAL
@@ -354,11 +354,12 @@ of any hover the row already had, on `row_tooltips[ROAD_ROW]`). No payoff row is
 > `bonus_value_hex()`, which **takes no value**: the row is emitted only where the rung buys
 > something, so there is no second reading to fork on.
 
-Three clauses, each off a published field:
+Two clauses, each off a published field:
 
-- **the friction it saves**, as the percentage of the base loss it takes off. `friction_multiplier`
-  is the fraction of that loss a bound network pays, so `0.6` renders as *40% less lost between
-  bands* — a presentation of the published multiplier, never a re-derivation of a sim answer.
+- **NO LOSS CLAUSE.** The rung's `friction_multiplier` stays in config and on the wire, but since Logistics L1
+  retired pooling nothing in the sim reads it (a delivery loses nothing in transit), so the former *N% less loss*
+  clause promised an effect that does not exist and is gone from the card, the hover and the rung catalog. Lanes
+  (#1076) may bring transit loss back, and the clause with it.
 - **whether it is lighting its tiles**, off the RESOLVED `grants_sight`, because a client cannot
   re-derive *"is the bill met"* (that is a comparison against the stamped basis with the sim's own
   epsilon). Its other half is said out loud: a built road whose bill is unpaid reads *dark until its
@@ -366,9 +367,9 @@ Three clauses, each off a published field:
   would read as a rung that never lit anything. Gated on the shortfall rather than on "unlit",
   because the PATH lights nothing even with its (interpolated) bill paid in full.
 - **the link span, and it is a LIVE effect as of slice 13b.** `balance_supply_networks` forms a
-  pooling link at `distance <= max(reach_tiles, the weakest tile of the run)`, so *links camps up to N
-  tiles apart* states something the player can act on: two camps too far apart to share a larder can
-  be joined by a road. The line was authored a slice before the sim consumed the field, and its
+  supply link at `distance <= max(reach_tiles, the weakest tile of the run)`, so *links camps up to N
+  tiles apart* states something the player can act on: two camps too far apart to deliver to each
+  other can be joined by a road. The line was authored a slice before the sim consumed the field, and its
   wording was chosen to survive that — it says what the rung **does**, never when it starts doing it,
   so the tense did not have to move when the sim caught up. **Keep it tense-neutral**: a rung's payoff
   is published from the config, so a new rung's line has to read correctly with no client edit.
@@ -376,7 +377,7 @@ Three clauses, each off a published field:
 **A rung buying nothing on every axis RENDERS NO ROW**, which is both free rungs. It used to say so in
 words — `nothing — a path the animals made`, in dim ink — and that sentence was **factually wrong, not
 merely wordy**: it asserted an ORIGIN as the rung's meaning. A path is a rung a tile HOLDS, worn
-in by any of three kinds of traffic — bands pooling food over the same ground, people on the move
+in by any of three kinds of traffic — deliveries between linked camps over the same ground, people on the move
 (bands, scouts, hunt parties, shipments), or a migratory herd's Migrate legs (issue #215) — and a
 sentence naming one cause is false of the others. The row's absence states the
 same fact — both of the floor's terms are at their own neutral — and cannot state a false one beside
@@ -1241,7 +1242,7 @@ while the panel node is reused because a Window is expensive.
 ### The words
 
 `buys`, `lost between bands` / `lost hauling`, `lights its tiles` and `links N tiles out` are retired
-from every road surface, row and hover alike. What the branch says now is **`40% less loss`**,
+from every road surface, row and hover alike. What the branch says now is
 **`you can see along it`** and **`links camps up to 10 tiles apart`** — and a payoff needs no label,
 because a benefit already reads as one.
 

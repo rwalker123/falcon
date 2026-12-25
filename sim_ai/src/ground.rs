@@ -13,8 +13,8 @@
 //! floors decide `k_max` — chosen to feed the most people, each site's value counted once. The
 //! covering is greedy maximum coverage (Nemhauser, Wolsey & Fisher 1978) followed by a Teitz–Bart
 //! (1968) interchange pass, with two preferences on top: the band's own hex is kept when it is
-//! within `stay_tolerance` of the best, and a candidate within the supply-pooling reach of a hex
-//! already chosen is weighed up by `pooling_weight`.
+//! within `stay_tolerance` of the best, and a candidate within the supply link reach of a hex
+//! already chosen (the lever keeps the name `pooling_weight` from the retired pooling) is weighed up by `pooling_weight`.
 //!
 //! **The classification** ([`Reading::classify`], [`StartKind`]) asks the same covering at four
 //! bounds — the hex the band stands on, the near ring, the far ring, everything discovered — and
@@ -52,7 +52,7 @@ pub struct GroundLevers {
     /// `land.pooling_weight`: a candidate within `split_search_tiles` of a hex already chosen has
     /// its value multiplied by `1 + this`.
     pub pooling_weight: f32,
-    /// `food.split_search_tiles`: the near ring, the supply-pooling reach.
+    /// `food.split_search_tiles`: the near ring, the supply link reach.
     pub split_search_tiles: u32,
     /// `food.split_reach_tiles`: the far ring.
     pub split_reach_tiles: u32,
@@ -1073,7 +1073,7 @@ mod tests {
         assert_eq!(shape.bands.len(), 1, "2.5 people is not a band: {shape:?}");
     }
 
-    /// The band stands on its 3.0 site and keeps it. Two more sites: one within the pooling
+    /// The band stands on its 3.0 site and keeps it. Two more sites: one within the supply link
     /// reach of the first band worth 1.5, one beyond it worth 1.8. Weighed up by a quarter the
     /// pooled one (1.875) wins the second band; with no weight the richer far one does.
     #[test]

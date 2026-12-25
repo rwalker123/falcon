@@ -4931,6 +4931,7 @@
   "faction_policies": [
     {
       "accept_own_gifts": true,
+      "answer_for_me": false,
       "faction": 15,
       "hospitality": false,
       "hospitality_overrides": [
@@ -4954,6 +4955,7 @@
     },
     {
       "accept_own_gifts": false,
+      "answer_for_me": true,
       "faction": 120,
       "hospitality": true,
       "hospitality_overrides": [
@@ -4977,8 +4979,9 @@
     },
     {
       "accept_own_gifts": false,
+      "answer_for_me": true,
       "faction": 49,
-      "hospitality": true,
+      "hospitality": false,
       "hospitality_overrides": [
         {
           "open": true,
@@ -5000,8 +5003,9 @@
     },
     {
       "accept_own_gifts": false,
+      "answer_for_me": true,
       "faction": 130,
-      "hospitality": true,
+      "hospitality": false,
       "hospitality_overrides": [
         {
           "open": true,
@@ -18948,6 +18952,7 @@
         "food_carried": 43.009998,
         "food_fixed": true,
         "food_share": 94.739998,
+        "goods_allowance": 101.989998,
         "kits": [
           {
             "count": 145,
@@ -19264,6 +19269,36 @@
       "morale_war": 0.000173,
       "move_ferry_reach_tiles": 132,
       "name": "populations[0].name",
+      "open_asks": [
+        {
+          "good": "populations[0].open_asks[0].good",
+          "runout": 47.259998,
+          "snoozed_until": 36,
+          "urgency": 10,
+          "want": 25
+        },
+        {
+          "good": "populations[0].open_asks[1].good",
+          "runout": 67.400002,
+          "snoozed_until": 7,
+          "urgency": 121,
+          "want": 172
+        },
+        {
+          "good": "populations[0].open_asks[2].good",
+          "runout": 61.540001,
+          "snoozed_until": 178,
+          "urgency": 60,
+          "want": 71
+        },
+        {
+          "good": "populations[0].open_asks[3].good",
+          "runout": 106.5,
+          "snoozed_until": 133,
+          "urgency": 43,
+          "want": 194
+        }
+      ],
       "orders_carried_out": 82.110001,
       "output_multiplier": 0.000001,
       "pack_closing": true,
@@ -19312,7 +19347,6 @@
           "rung_id": "populations[0].pooling_links[3].rung_id"
         }
       ],
-      "pooling_steady_net": 52.119999,
       "predators_kept_off": 77,
       "roadwork_demand": 58.639999,
       "roadwork_shortfall": 109.0,
@@ -19405,6 +19439,88 @@
           "material_on_hand": 14.24,
           "rung": "populations[0].storage_saves[3].rung",
           "tile_kept": false
+        }
+      ],
+      "store_rows": [
+        {
+          "forecast": 5.35,
+          "give_hungry": 24,
+          "give_routine": 35,
+          "give_slipping": 189,
+          "goal": 25.84,
+          "goal_turns": true,
+          "goal_value": 102,
+          "good": "populations[0].store_rows[0].good",
+          "group": "populations[0].store_rows[0].group",
+          "hands": 13.27,
+          "net": 14.69,
+          "people_without": 10.18,
+          "runout": 30.1,
+          "short": 187,
+          "status": 147,
+          "stock": 8.38,
+          "urgency": 148,
+          "use": 68.239998
+        },
+        {
+          "forecast": 52.669998,
+          "give_hungry": 135,
+          "give_routine": 74,
+          "give_slipping": 162,
+          "goal": 62.98,
+          "goal_turns": false,
+          "goal_value": 11,
+          "good": "populations[0].store_rows[1].good",
+          "group": "populations[0].store_rows[1].group",
+          "hands": 86.760002,
+          "net": 102.900002,
+          "people_without": 49.400002,
+          "runout": 48.040001,
+          "short": 88,
+          "status": 170,
+          "stock": 95.440002,
+          "urgency": 147,
+          "use": 48.959999
+        },
+        {
+          "forecast": 30.83,
+          "give_hungry": 22,
+          "give_routine": 165,
+          "give_slipping": 195,
+          "goal": 10.43,
+          "goal_turns": false,
+          "goal_value": 64,
+          "good": "populations[0].store_rows[2].good",
+          "group": "populations[0].store_rows[2].group",
+          "hands": 33.110001,
+          "net": 20.16,
+          "people_without": 10.88,
+          "runout": 101.300003,
+          "short": 197,
+          "status": 141,
+          "stock": 36.84,
+          "urgency": 114,
+          "use": 78.150002
+        },
+        {
+          "forecast": 105.120003,
+          "give_hungry": 53,
+          "give_routine": 92,
+          "give_slipping": 72,
+          "goal": 85.489998,
+          "goal_turns": false,
+          "goal_value": 45,
+          "good": "populations[0].store_rows[3].good",
+          "group": "populations[0].store_rows[3].group",
+          "hands": 82.419998,
+          "net": 102.589996,
+          "people_without": 105.75,
+          "runout": 8.94,
+          "short": 162,
+          "status": 100,
+          "stock": 43.630001,
+          "urgency": 25,
+          "use": 90.620003
         }
       ],
       "stores": {
@@ -23955,6 +24071,36 @@
       "morale_war": 0.000016,
       "move_ferry_reach_tiles": 145,
       "name": "populations[1].name",
+      "open_asks": [
+        {
+          "good": "populations[1].open_asks[0].good",
+          "runout": 56.43,
+          "snoozed_until": 157,
+          "urgency": 43,
+          "want": 2
+        },
+        {
+          "good": "populations[1].open_asks[1].good",
+          "runout": 3.19,
+          "snoozed_until": 74,
+          "urgency": 92,
+          "want": 55
+        },
+        {
+          "good": "populations[1].open_asks[2].good",
+          "runout": 12.89,
+          "snoozed_until": 63,
+          "urgency": 81,
+          "want": 68
+        },
+        {
+          "good": "populations[1].open_asks[3].good",
+          "runout": 28.17,
+          "snoozed_until": 172,
+          "urgency": 130,
+          "want": 97
+        }
+      ],
       "orders_carried_out": 61.57,
       "output_multiplier": 0.000118,
       "pack_closing": true,
@@ -24003,7 +24149,6 @@
           "rung_id": "populations[1].pooling_links[3].rung_id"
         }
       ],
-      "pooling_steady_net": 20.84,
       "predators_kept_off": 80,
       "roadwork_demand": 67.360001,
       "roadwork_shortfall": 58.630001,
@@ -24096,6 +24241,88 @@
           "material_on_hand": 28.18,
           "rung": "populations[1].storage_saves[3].rung",
           "tile_kept": false
+        }
+      ],
+      "store_rows": [
+        {
+          "forecast": 48.560001,
+          "give_hungry": 59,
+          "give_routine": 78,
+          "give_slipping": 62,
+          "goal": 4.37,
+          "goal_turns": true,
+          "goal_value": 127,
+          "good": "populations[1].store_rows[0].good",
+          "group": "populations[1].store_rows[0].group",
+          "hands": 53.599998,
+          "net": 38.68,
+          "people_without": 53.650002,
+          "runout": 61.099998,
+          "short": 196,
+          "status": 14,
+          "stock": 48.450001,
+          "urgency": 47,
+          "use": 91.75
+        },
+        {
+          "forecast": 43.759998,
+          "give_hungry": 124,
+          "give_routine": 151,
+          "give_slipping": 121,
+          "goal": 0.81,
+          "goal_turns": false,
+          "goal_value": 66,
+          "good": "populations[1].store_rows[1].good",
+          "group": "populations[1].store_rows[1].group",
+          "hands": 23.23,
+          "net": 101.610001,
+          "people_without": 33.080002,
+          "runout": 57.32,
+          "short": 79,
+          "status": 95,
+          "stock": 39.5,
+          "urgency": 168,
+          "use": 91.940002
+        },
+        {
+          "forecast": 22.09,
+          "give_hungry": 113,
+          "give_routine": 176,
+          "give_slipping": 92,
+          "goal": 35.400002,
+          "goal_turns": false,
+          "goal_value": 57,
+          "good": "populations[1].store_rows[2].good",
+          "group": "populations[1].store_rows[2].group",
+          "hands": 45.84,
+          "net": 61.459999,
+          "people_without": 49.049999,
+          "runout": 98.410004,
+          "short": 166,
+          "status": 192,
+          "stock": 75.139999,
+          "urgency": 133,
+          "use": 47.349998
+        },
+        {
+          "forecast": 5.53,
+          "give_hungry": 122,
+          "give_routine": 81,
+          "give_slipping": 7,
+          "goal": 101.830002,
+          "goal_turns": false,
+          "goal_value": 108,
+          "good": "populations[1].store_rows[3].good",
+          "group": "populations[1].store_rows[3].group",
+          "hands": 90.629997,
+          "net": 2.19,
+          "people_without": 74.879997,
+          "runout": 92.800003,
+          "short": 9,
+          "status": 137,
+          "stock": 18.18,
+          "urgency": 70,
+          "use": 50.32
         }
       ],
       "stores": {
@@ -28459,6 +28686,7 @@
         "food_carried": 83.400002,
         "food_fixed": false,
         "food_share": 6.23,
+        "goods_allowance": 57.779999,
         "kits": [
           {
             "count": 159,
@@ -28775,6 +29003,36 @@
       "morale_war": 0.000139,
       "move_ferry_reach_tiles": 66,
       "name": "populations[2].name",
+      "open_asks": [
+        {
+          "good": "populations[2].open_asks[0].good",
+          "runout": 82.110001,
+          "snoozed_until": 186,
+          "urgency": 164,
+          "want": 183
+        },
+        {
+          "good": "populations[2].open_asks[1].good",
+          "runout": 51.93,
+          "snoozed_until": 181,
+          "urgency": 171,
+          "want": 26
+        },
+        {
+          "good": "populations[2].open_asks[2].good",
+          "runout": 98.489998,
+          "snoozed_until": 108,
+          "urgency": 162,
+          "want": 161
+        },
+        {
+          "good": "populations[2].open_asks[3].good",
+          "runout": 111.290001,
+          "snoozed_until": 7,
+          "urgency": 137,
+          "want": 20
+        }
+      ],
       "orders_carried_out": 71.419998,
       "output_multiplier": 0.000051,
       "pack_closing": false,
@@ -28823,7 +29081,6 @@
           "rung_id": "populations[2].pooling_links[3].rung_id"
         }
       ],
-      "pooling_steady_net": 59.580002,
       "predators_kept_off": 71,
       "roadwork_demand": 39.720001,
       "roadwork_shortfall": 86.629997,
@@ -28916,6 +29173,88 @@
           "material_on_hand": 36.619999,
           "rung": "populations[2].storage_saves[3].rung",
           "tile_kept": false
+        }
+      ],
+      "store_rows": [
+        {
+          "forecast": 6.68,
+          "give_hungry": 6,
+          "give_routine": 77,
+          "give_slipping": 35,
+          "goal": 98.720001,
+          "goal_turns": true,
+          "goal_value": 168,
+          "good": "populations[2].store_rows[0].good",
+          "group": "populations[2].store_rows[0].group",
+          "hands": 71.279999,
+          "net": 10.51,
+          "people_without": 87.269997,
+          "runout": 111.949997,
+          "short": 69,
+          "status": 61,
+          "stock": 5.87,
+          "urgency": 130,
+          "use": 71.18
+        },
+        {
+          "forecast": 110.93,
+          "give_hungry": 45,
+          "give_routine": 108,
+          "give_slipping": 168,
+          "goal": 73.720001,
+          "goal_turns": false,
+          "goal_value": 85,
+          "good": "populations[2].store_rows[1].good",
+          "group": "populations[2].store_rows[1].group",
+          "hands": 26.309999,
+          "net": 84.279999,
+          "people_without": 103.459999,
+          "runout": 46.869999,
+          "short": 194,
+          "status": 116,
+          "stock": 64.32,
+          "urgency": 161,
+          "use": 85.669998
+        },
+        {
+          "forecast": 63.799999,
+          "give_hungry": 72,
+          "give_routine": 187,
+          "give_slipping": 69,
+          "goal": 22.790001,
+          "goal_turns": false,
+          "goal_value": 70,
+          "good": "populations[2].store_rows[2].good",
+          "group": "populations[2].store_rows[2].group",
+          "hands": 80.519997,
+          "net": 29.74,
+          "people_without": 36.709999,
+          "runout": 1.51,
+          "short": 3,
+          "status": 67,
+          "stock": 81.629997,
+          "urgency": 44,
+          "use": 10.45
+        },
+        {
+          "forecast": 27.459999,
+          "give_hungry": 31,
+          "give_routine": 34,
+          "give_slipping": 162,
+          "goal": 99.93,
+          "goal_turns": false,
+          "goal_value": 123,
+          "good": "populations[2].store_rows[3].good",
+          "group": "populations[2].store_rows[3].group",
+          "hands": 34.189999,
+          "net": 72.07,
+          "people_without": 111.410004,
+          "runout": 8.99,
+          "short": 104,
+          "status": 90,
+          "stock": 103.150002,
+          "urgency": 195,
+          "use": 56.75
         }
       ],
       "stores": {
@@ -33466,6 +33805,36 @@
       "morale_war": 0.00003,
       "move_ferry_reach_tiles": 31,
       "name": "populations[3].name",
+      "open_asks": [
+        {
+          "good": "populations[3].open_asks[0].good",
+          "runout": 32.5,
+          "snoozed_until": 115,
+          "urgency": 21,
+          "want": 32
+        },
+        {
+          "good": "populations[3].open_asks[1].good",
+          "runout": 55.23,
+          "snoozed_until": 40,
+          "urgency": 110,
+          "want": 189
+        },
+        {
+          "good": "populations[3].open_asks[2].good",
+          "runout": 24.75,
+          "snoozed_until": 145,
+          "urgency": 63,
+          "want": 158
+        },
+        {
+          "good": "populations[3].open_asks[3].good",
+          "runout": 104.269997,
+          "snoozed_until": 174,
+          "urgency": 24,
+          "want": 195
+        }
+      ],
       "orders_carried_out": 81.75,
       "output_multiplier": 0.000128,
       "pack_closing": false,
@@ -33514,7 +33883,6 @@
           "rung_id": "populations[3].pooling_links[3].rung_id"
         }
       ],
-      "pooling_steady_net": 57.57,
       "predators_kept_off": 170,
       "roadwork_demand": 106.57,
       "roadwork_shortfall": 64.580002,
@@ -33607,6 +33975,88 @@
           "material_on_hand": 33.25,
           "rung": "populations[3].storage_saves[3].rung",
           "tile_kept": false
+        }
+      ],
+      "store_rows": [
+        {
+          "forecast": 49.669998,
+          "give_hungry": 33,
+          "give_routine": 56,
+          "give_slipping": 28,
+          "goal": 103.279999,
+          "goal_turns": true,
+          "goal_value": 193,
+          "good": "populations[3].store_rows[0].good",
+          "group": "populations[3].store_rows[0].group",
+          "hands": 68.099998,
+          "net": 30.5,
+          "people_without": 37.27,
+          "runout": 52.610001,
+          "short": 30,
+          "status": 56,
+          "stock": 67.220001,
+          "urgency": 53,
+          "use": 102.949997
+        },
+        {
+          "forecast": 3.59,
+          "give_hungry": 82,
+          "give_routine": 65,
+          "give_slipping": 39,
+          "goal": 7.39,
+          "goal_turns": false,
+          "goal_value": 12,
+          "good": "populations[3].store_rows[1].good",
+          "group": "populations[3].store_rows[1].group",
+          "hands": 79.589996,
+          "net": 87.889999,
+          "people_without": 91.580002,
+          "runout": 33.439999,
+          "short": 161,
+          "status": 153,
+          "stock": 65.639999,
+          "urgency": 110,
+          "use": 10.88
+        },
+        {
+          "forecast": 19.16,
+          "give_hungry": 91,
+          "give_routine": 38,
+          "give_slipping": 22,
+          "goal": 17.49,
+          "goal_turns": false,
+          "goal_value": 191,
+          "good": "populations[3].store_rows[2].good",
+          "group": "populations[3].store_rows[2].group",
+          "hands": 81.919998,
+          "net": 65.379997,
+          "people_without": 40.59,
+          "runout": 58.880001,
+          "short": 52,
+          "status": 190,
+          "stock": 103.790001,
+          "urgency": 63,
+          "use": 43.990002
+        },
+        {
+          "forecast": 10.74,
+          "give_hungry": 156,
+          "give_routine": 47,
+          "give_slipping": 105,
+          "goal": 91.330002,
+          "goal_turns": false,
+          "goal_value": 122,
+          "good": "populations[3].store_rows[3].good",
+          "group": "populations[3].store_rows[3].group",
+          "hands": 51.549999,
+          "net": 15.81,
+          "people_without": 5.34,
+          "runout": 71.459999,
+          "short": 87,
+          "status": 111,
+          "stock": 1.86,
+          "urgency": 168,
+          "use": 23.559999
         }
       ],
       "stores": {

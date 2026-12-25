@@ -1221,7 +1221,7 @@ fn receive_hay(app: &mut App, band: Entity, amount: f32) {
     publish_the_turns_transfers(app);
 }
 
-/// The mirror: hay pooled AWAY to a shorter neighbour.
+/// The mirror: hay sent AWAY to a shorter neighbour.
 fn send_hay(app: &mut App, band: Entity, amount: f32) {
     app.world
         .get_mut::<PopulationCohort>(band)
@@ -1255,27 +1255,22 @@ fn a_band_draining_its_hay(app: &mut App) -> Entity {
     band
 }
 
-/// ⛔ **A POOLED STORE IS NOT A DRAINING STORE, AND THE RUNWAY HAS TO SAY WHICH.**
+/// ⛔ **DELIVERED HAY IS STOCK, NEVER A PER-TURN RATE.** The fodder runway is read the way the food
+/// runway is: a delivery between linked camps (`logistics_pass`) lands in the store, so the runway
+/// sees it once, as a bigger (or smaller) `fodderStore` — and projects nothing forward from it.
+/// Reading one delivery as standing income is the mistake arc #527 refused on the food side.
 ///
-/// Hay pools between linked camps every turn — `balance_supply_networks` walks a band's whole store
-/// and `FODDER` is an ordinary key in it — but the published runway was `store ÷ (pens' draw −
-/// Fields' harvest)` and knew nothing about the crossing. So a band on the receiving end watched its
-/// hay RISE under a runway counting down, and the band feeding it got a runway that was too
-/// generous by exactly what it gave away.
-///
-/// Three worlds, identical but for what crossed: one on its own, one topped up by a neighbour, one
-/// pooling hay away. The middle arm is pinned to the closed form `store ÷ (need − income − local
-/// net)` so it cannot pass on a term that merely moved in the right direction.
-///
-/// **It is the `local` arm that counts, and only that arm** — pooling is a rate two camps keep up
-/// every turn. Its `route` twin is an event and is not a term at all; see
-/// [`a_route_crossing_is_an_event_and_never_moves_the_runway`].
+/// Three worlds, identical but for what crossed: one on its own, one handed hay, one sending hay
+/// away. The runway of each is pinned to the closed form `store ÷ (need − income)` on its own
+/// post-crossing store, so it cannot pass on a term that merely moved in the right direction. The
+/// received store is larger and the sent one smaller, so the runways order the same way — by stock.
 #[test]
-fn the_fodder_runway_counts_the_hay_that_crossed() {
+fn the_fodder_runway_reads_delivered_hay_as_stock_and_projects_no_rate() {
     let mut alone = a_world();
     let alone_band = a_band_draining_its_hay(&mut alone);
     resolve_and_publish(&mut alone);
-    let (alone_need, alone_income, alone_runway, _) = published_band_ledger(&alone, alone_band);
+    let (alone_need, alone_income, alone_runway, alone_store) =
+        published_band_ledger(&alone, alone_band);
 
     let mut topped_up = a_world();
     let topped_band = a_band_draining_its_hay(&mut topped_up);
@@ -1284,11 +1279,11 @@ fn the_fodder_runway_counts_the_hay_that_crossed() {
     let (topped_need, topped_income, topped_runway, topped_store) =
         published_band_ledger(&topped_up, topped_band);
 
-    let mut pooled_away = a_world();
-    let pooled_band = a_band_draining_its_hay(&mut pooled_away);
-    send_hay(&mut pooled_away, pooled_band, A_NEIGHBOURS_SHARE);
-    resolve_and_publish(&mut pooled_away);
-    let (_, _, pooled_runway, _) = published_band_ledger(&pooled_away, pooled_band);
+    let mut sent_away = a_world();
+    let sent_band = a_band_draining_its_hay(&mut sent_away);
+    send_hay(&mut sent_away, sent_band, A_NEIGHBOURS_SHARE);
+    resolve_and_publish(&mut sent_away);
+    let (_, _, sent_runway, sent_store) = published_band_ledger(&sent_away, sent_band);
 
     assert!(
         alone_need > 0.0 && alone_income.abs() < EPSILON && alone_runway < NOT_FOOD_LIMITED_TURNS,
@@ -1300,48 +1295,25 @@ fn the_fodder_runway_counts_the_hay_that_crossed() {
         "the pens are identical, so the NEED must not move — {topped_need} vs {alone_need}"
     );
     assert!(
-        topped_runway > alone_runway,
-        "hay arriving every turn makes the store last LONGER: {topped_runway} vs {alone_runway}"
+        topped_store > alone_store && sent_store < alone_store,
+        "the delivery raises the store and the send lowers it: {topped_store} / {alone_store} / \
+         {sent_store}"
     );
     assert!(
-        pooled_runway < alone_runway,
-        "and hay pooled away makes it run out SOONER: {pooled_runway} vs {alone_runway}"
+        topped_income.abs() < EPSILON,
+        "a delivery is not income — the published income stays {topped_income}"
     );
 
-    let expected = topped_store / (topped_need - topped_income - A_NEIGHBOURS_SHARE);
+    let expected_topped = topped_store / (topped_need - topped_income);
     assert!(
-        (topped_runway - expected).abs() < EPSILON,
-        "the runway is the store over the net of every term, the crossing included: published \
-         {topped_runway} vs {expected}"
+        (topped_runway - expected_topped).abs() < EPSILON,
+        "the runway is the post-delivery store over the unchanged net drain, with no crossing \
+         term: published {topped_runway} vs {expected_topped}"
     );
-}
-
-/// ⛔ **A STORE THAT IS RISING PUBLISHES NO COUNTDOWN.** The limit case of the arm above, and the
-/// reading a player could see was wrong without doing any arithmetic: a neighbour hands over more
-/// hay than the pens draw, the store climbs turn on turn, and the row still said *N turns left*.
-///
-/// It resolves to the larder's own no-drain sentinel — the same ∞ a band with no pens publishes, and
-/// deliberately not a second phrasing for *"a neighbour is covering me"*.
-#[test]
-fn a_hay_store_a_neighbour_is_filling_publishes_the_no_drain_sentinel() {
-    let mut app = a_world();
-    let band = a_band_draining_its_hay(&mut app);
-    receive_hay(&mut app, band, A_GENEROUS_NEIGHBOURS_SHARE);
-    resolve_and_publish(&mut app);
-
-    let (need, income, runway, store) = published_band_ledger(&app, band);
+    let expected_sent = sent_store / (topped_need - topped_income);
     assert!(
-        need > 0.0 && need < A_GENEROUS_NEIGHBOURS_SHARE,
-        "the fixture's pens really do owe hay, and less than what arrives (need {need})"
-    );
-    assert!(
-        income.abs() < EPSILON,
-        "and the band grows none of its own, so the crossing is the only credit ({income})"
-    );
-    assert_eq!(
-        runway, NOT_FOOD_LIMITED_TURNS,
-        "nothing is emptying a store of {store} that gains {A_GENEROUS_NEIGHBOURS_SHARE} a turn \
-         against a draw of {need}, so the runway is the larder's own ∞ sentinel"
+        (sent_runway - expected_sent).abs() < EPSILON,
+        "and a send shortens it by the stock alone: published {sent_runway} vs {expected_sent}"
     );
 }
 
@@ -1364,9 +1336,8 @@ fn take_delivery_of_hay(app: &mut App, band: Entity, amount: f32) {
     publish_the_turns_transfers(app);
 }
 
-/// ⛔ **A ROUTE CROSSING IS AN EVENT, SO IT IS NOT A TERM OF THE RUNWAY** — the other half of the
-/// rule its `local` twin above states. A neighbour standing alongside pools **every turn** for as
-/// long as both camps stay there, which is a rate a forecast should project; a shipment lands
+/// ⛔ **A ROUTE CROSSING IS AN EVENT, SO IT IS NOT A TERM OF THE RUNWAY** — the route
+/// twin of the rule the test above states (no crossing is a term). A delivery lands
 /// **once**, and reading one delivery as a standing per-turn credit is the mistake arc #527 refused
 /// on the food side.
 ///

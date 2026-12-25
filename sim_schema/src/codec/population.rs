@@ -18,11 +18,11 @@ use crate::state::population::{
     DrawnInputState, EquipmentBatchState, GenerationState, HarvestTaskState, HeldStoreState,
     KeepRaiseState, KeepingMealState, KeepingSpoilState, KitItemConditionState, KitNeedItemState,
     KitNeedRecipeState, KitNeedState, KitToeLineState, LaborAssignmentState, MaterialAmountState,
-    MaterialBatchState, MaterialShortfallState, PoolCrewLineState, PoolToeLineState,
+    MaterialBatchState, MaterialShortfallState, OpenAskState, PoolCrewLineState, PoolToeLineState,
     PoolingLinkState, PopulationCohortState, PopulationDemographicsState, ScoutTaskState,
     SettlementProgressState, SettlementStageViewState, SourcePriorityState, StorageSaveState,
-    TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState,
-    WorkKitWantState,
+    StoreRowState, TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState,
+    TribeWorkState, WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -280,6 +280,7 @@ fn create_populations<'a>(
                         foodFixed: window.food_fixed,
                         workKitWants: Some(work_kit_wants),
                         parentWorkKitWants: Some(parent_work_kit_wants),
+                        goodsAllowance: window.goods_allowance,
                     },
                 )
             });
@@ -640,10 +641,12 @@ fn create_populations<'a>(
                     .collect();
                 Some(builder.create_vector(&rows))
             };
-            // **WHAT CROSSED THIS BAND'S STORE, BY CAUSE, and ITS OWN POOLING LINKS** — nested
+            // **WHAT CROSSED THIS BAND'S STORE, BY CAUSE, and ITS OWN SUPPLY LINKS (`pooling_links`)** — nested
             // vectors, built before the parent table like the one above.
             let transfer_crossings = create_transfer_crossings(builder, &cohort.transfer_crossings);
             let pooling_links = create_pooling_links(builder, &cohort.pooling_links);
+            let store_rows = create_store_rows(builder, &cohort.store_rows);
+            let open_asks = create_open_asks(builder, &cohort.open_asks);
             // **What each offered kit grants THIS band** — the resolved answer, so the client does no
             // tier stepping. Nested vector, built before the parent table like the one above.
             let kit_tiers = {
@@ -1167,7 +1170,7 @@ fn create_populations<'a>(
                     // WHAT EACH KEEPING POOL DID NOT USE — appended last. The sim's own reading,
                     // struck after the bare-hand top-up; a client must not derive it.
                     poolCrew: pool_crew,
-                    // THE CAUSE-KEYED CROSSINGS, THE BAND'S OWN POOLING LINKS AND ITS NETWORK'S
+                    // THE CAUSE-KEYED CROSSINGS, THE BAND'S OWN SUPPLY LINKS (`poolingLinks`) AND ITS NETWORK'S
                     // SPAN — appended last (issue #731).
                     transferCrossings: Some(transfer_crossings),
                     poolingLinks: Some(pooling_links),
@@ -1260,7 +1263,6 @@ fn create_populations<'a>(
                     foodIntoStore: cohort.food_into_store,
                     foodFromStore: cohort.food_from_store,
                     foodInStoresInReach: cohort.food_in_stores_in_reach,
-                    poolingSteadyNet: cohort.pooling_steady_net,
                     bandOrders: Some(band_orders),
                     moraleLeadership: cohort.morale_leadership,
                     spoilAhead: Some(spoil_ahead),
@@ -1324,6 +1326,8 @@ fn create_populations<'a>(
                     packClosing: cohort.pack_closing,
                     materialStorePanelsBuild: Some(material_store_panels_build),
                     materialStorePanelsUpkeep: Some(material_store_panels_upkeep),
+                    storeRows: Some(store_rows),
+                    openAsks: Some(open_asks),
                 },
             )
         })
@@ -1827,6 +1831,7 @@ fn decode_loadout_window(
         food_fixed: window.foodFixed(),
         work_kit_wants: decode_work_kit_wants(window.workKitWants())?,
         parent_work_kit_wants: decode_work_kit_wants(window.parentWorkKitWants())?,
+        goods_allowance: window.goodsAllowance(),
     })
 }
 
@@ -2072,6 +2077,33 @@ fn decode_population(
         pack_closing: cohort.packClosing(),
         material_store_panels_build: decode_material_payoffs(cohort.materialStorePanelsBuild()),
         material_store_panels_upkeep: decode_material_payoffs(cohort.materialStorePanelsUpkeep()),
+        store_rows: map_rows(cohort.storeRows(), |row| StoreRowState {
+            good: text(row.good()),
+            group: text(row.group()),
+            stock: row.stock(),
+            use_per_turn: row.usePerTurn(),
+            net: row.net(),
+            forecast: row.forecast(),
+            runout: row.runout(),
+            goal: row.goal(),
+            goal_turns: row.goalTurns(),
+            goal_value: row.goalValue(),
+            hands: row.hands(),
+            short: row.short(),
+            status: row.status(),
+            urgency: row.urgency(),
+            give_hungry: row.giveHungry(),
+            give_slipping: row.giveSlipping(),
+            give_routine: row.giveRoutine(),
+            people_without: row.peopleWithout(),
+        }),
+        open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
+            good: text(row.good()),
+            want: row.want(),
+            urgency: row.urgency(),
+            runout: row.runout(),
+            snoozed_until: row.snoozedUntil(),
+        }),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),
@@ -2487,7 +2519,6 @@ fn decode_population(
         food_into_store: cohort.foodIntoStore(),
         food_from_store: cohort.foodFromStore(),
         food_in_stores_in_reach: cohort.foodInStoresInReach(),
-        pooling_steady_net: cohort.poolingSteadyNet(),
         band_orders: map_rows(cohort.bandOrders(), |row| BandOrderState {
             kind: text(row.kind()),
             target: row.target(),
@@ -2894,6 +2925,68 @@ fn create_culture_pressures<'a>(
                     phase: row.phase,
                     close: row.close,
                     turnsToNext: row.turns_to_next,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+/// `PopulationCohortState.storeRows`.
+fn create_store_rows<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[StoreRowState],
+) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::StoreRowState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let good = builder.shared_string(&row.good);
+            let group = builder.shared_string(&row.group);
+            fb::StoreRowState::create(
+                builder,
+                &fb::StoreRowStateArgs {
+                    good: Some(good),
+                    group: Some(group),
+                    stock: row.stock,
+                    usePerTurn: row.use_per_turn,
+                    net: row.net,
+                    forecast: row.forecast,
+                    runout: row.runout,
+                    goal: row.goal,
+                    goalTurns: row.goal_turns,
+                    goalValue: row.goal_value,
+                    hands: row.hands,
+                    short: row.short,
+                    status: row.status,
+                    urgency: row.urgency,
+                    giveHungry: row.give_hungry,
+                    giveSlipping: row.give_slipping,
+                    giveRoutine: row.give_routine,
+                    peopleWithout: row.people_without,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+/// `PopulationCohortState.openAsks`.
+fn create_open_asks<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[OpenAskState],
+) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::OpenAskState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let good = builder.shared_string(&row.good);
+            fb::OpenAskState::create(
+                builder,
+                &fb::OpenAskStateArgs {
+                    good: Some(good),
+                    want: row.want,
+                    urgency: row.urgency,
+                    runout: row.runout,
+                    snoozedUntil: row.snoozed_until,
                 },
             )
         })

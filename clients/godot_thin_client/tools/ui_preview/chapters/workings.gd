@@ -92,7 +92,7 @@ const STONE_STOCK := 2100.0
 ## `0.14` is the meter Ray's own card read (`Path · 14% to trail`), so the frame states the readout he
 ## was looking at when he asked for the row to move.
 ##
-## **IT HELPS NOBODY AND OWES NOBODY, DELIBERATELY.** At `ROAD_FRICTION_NO_HELP` the block emits no
+## **IT HELPS NOBODY AND OWES NOBODY, DELIBERATELY.** At the neutral friction (`1.0`) the block emits no
 ## payoff row and with a zero bill no `Upkeep` or `Reverting` row either, so the road is exactly ONE
 ## line — which is what lets these frames assert *the road is the LAST line* by index rather than by
 ## a tail-scan whose own correctness would need arguing. The road block's other four rows are already
@@ -2248,7 +2248,7 @@ func _worn_path() -> Dictionary:
 		"has_neglect_grace": false,
 		"neglect_grace_remaining": 0,
 		"grants_sight": false,
-		"friction_multiplier": HudRouteVocab.ROAD_FRICTION_NO_HELP,
+		"friction_multiplier": 1.0,
 		"holds_link_to_tiles": HudRouteVocab.ROAD_LINK_NONE,
 		"build_material_demand": 0.0,
 		"build_material_supplied": 0.0,

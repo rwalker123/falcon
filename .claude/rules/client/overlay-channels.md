@@ -889,10 +889,10 @@ not part of that set and still draws.
   connected-path idiom of `_unwrapped_path_points`); a row with `seen == false` draws no outline, trail,
   dot or mark.
 - **Trade rides the same overlay** (`WorkTradeModel`, built in `BandOverlayRenderer` beside `build_kinds`).
-  Local exchange: one link per `pooling_links` partner the map shows (never one to a camp it cannot place),
-  `HudStyle.TRADE`; direction is the selected band's own net per good (`TradeLedger.moving_goods`) because
-  pooling is anonymous — a good netted in flows toward the camp, one netted out flows away, no link gets an
-  amount. Every good flows in every state, in its own colour. Trade parties (`expedition_mission == trade`,
+  Local exchange: one link per `pooling_links` partner (the supply links' wire name) the map shows (never
+  one to a camp it cannot place), `HudStyle.TRADE`; direction is the selected band's own net per good
+  (`TradeLedger.moving_goods`) — a good netted in flows toward the camp, one netted out flows away, no
+  link gets an amount. Every good flows in every state, in its own colour. Trade parties (`expedition_mission == trade`,
   `home_band_entity` = the band) draw a dashed camp → party → destination trail carrying their
   `expedition_cargo_*` accounts, flowing home when `returning`. The chip is the kind `trade`
   (`HudWorkTrailsVocab.KIND_TRADE`); its hands are the parties' `size`, so only a party adds a ring slice.

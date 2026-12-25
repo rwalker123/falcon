@@ -564,8 +564,8 @@ fn a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents
     );
     assert_eq!(
         grant_of(&app, split.band),
-        child_carry,
-        "a splinter's food yields to goods, so its goods cap is its WHOLE carry"
+        splinter_default_allowance,
+        "a turn-one splinter's goods cap is its own opening allowance, below its carry"
     );
     assert!(
         allocated(&app, split.band) + child_food <= child_carry,
@@ -614,15 +614,15 @@ fn a_turn_one_splits_parent_allowance_and_splinter_default_add_up_to_the_parents
     );
 }
 
-/// ⛔ **A TURN-ONE SPLINTER IS NOT CAPPED BY THE OPENING ALLOWANCE — ONLY BY ITS WHOLE CARRY.**
+/// ⛔ **A TURN-ONE SPLINTER IS A FIXED-LARDER GRANT, CAPPED BY ITS OWN OPENING ALLOWANCE.**
 ///
-/// Its food yields to goods, so the player may spend past the allowance (its default outfit is
-/// fitted to it) at the cost of food, and is refused only above the carry. **And the card agrees
-/// with the sim**: the published `carryCapacity` is the true carry, so the client's rule
-/// (`carryCapacity` less nothing on a splinter) is exactly what `OverCarry` refuses on. This is the
-/// playtest case: the card let a `+` through and the sim refused "13.1 against 13.0".
+/// Game start is not a carry: the splinter's picks MINT, so its goods may weigh at most
+/// `opening_goods_per_worker × its workers`, and its food is its fixed share of the parent's larder.
+/// **The card agrees with the sim**: it publishes `carryCapacity = allowance + food held` like the
+/// parent, and `goodsAllowance` is the figure `OverCarry` refuses on, so no `+` is offered that the
+/// sim refuses.
 #[test]
-fn a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_carry() {
+fn a_turn_one_splinter_is_refused_above_its_allowance() {
     let mut app = world_on_the_build_turn();
     let (parent, _) = home_band(&mut app);
     set_workers(&mut app, parent, CHAIN_WORKERS);
@@ -638,18 +638,26 @@ fn a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_ca
          {allowance} against {carry}"
     );
 
-    // The published numbers: the carry is the TRUE carry, and what the client may order is the
-    // whole of it - the sim's own goods cap.
     let published = published_window(&mut app, split.band);
-    assert_eq!(
-        published.carry_capacity,
-        carry.to_f32(),
-        "a splinter publishes its true carry, no allowance folded in"
+    assert!(published.food_fixed, "a turn-one splinter's food is fixed");
+    assert!(
+        (published.carry_capacity - (allowance.to_f32() + published.food_carried)).abs() < 0.01,
+        "it publishes allowance + food held, like the parent: {published:?}"
+    );
+    assert!(
+        (published.carry_capacity - published.food_carried - published.goods_allowance).abs()
+            < 0.01,
+        "carryCapacity - foodCarried is the goods allowance"
     );
     assert_eq!(
-        Scalar::from_f32(published.carry_capacity),
+        Scalar::from_f32(published.goods_allowance),
         grant_of(&app, split.band),
         "the card's goods room equals the sim's goods cap, so a client-accepted order is accepted"
+    );
+    assert_eq!(
+        Scalar::from_f32(published.goods_allowance),
+        allowance,
+        "and that cap is the splinter's own opening allowance"
     );
 
     let per_kit = order_load(
@@ -658,36 +666,87 @@ fn a_turn_one_splinter_may_exceed_its_allowance_and_is_refused_only_above_its_ca
         &big_game_items(1),
         &BTreeMap::new(),
     );
-    let past_allowance = (allowance.raw() / per_kit.raw()) as u32 + 1;
-    let at_carry = (carry.raw() / per_kit.raw()) as u32;
+    let at_allowance = (allowance.raw() / per_kit.raw()) as u32;
     assert!(
-        per_kit.raw() * i64::from(past_allowance) > allowance.raw() && past_allowance <= at_carry,
-        "**LIVENESS**: a whole-kit order must sit between the allowance and the carry"
+        at_allowance >= 1 && per_kit.raw() * i64::from(at_allowance + 1) > allowance.raw(),
+        "**LIVENESS**: a whole-kit order must fit the allowance with one kit more over it"
     );
-    let food_before = food_mass_of(&app, child);
     apply_starting_loadout(
         &mut app.world,
         PLAYER,
         split.band,
-        &kits(&[(BIG_GAME, past_allowance)]),
+        &kits(&[(BIG_GAME, at_allowance)]),
         &[],
     )
-    .expect("a splinter may take more goods than its allowance, at the cost of food");
-    assert_eq!(count_of(&app, child, SPEARS), past_allowance);
-    assert!(
-        food_mass_of(&app, child) <= food_before,
-        "more goods never bring more food"
-    );
+    .expect("an order within the allowance is accepted");
+    assert_eq!(count_of(&app, child, SPEARS), at_allowance);
 
     let over = apply_starting_loadout(
         &mut app.world,
         PLAYER,
         split.band,
-        &kits(&[(BIG_GAME, at_carry + 1)]),
+        &kits(&[(BIG_GAME, at_allowance + 1)]),
         &[],
     )
-    .expect_err("above its whole carry it is refused");
-    assert!(matches!(over, LoadoutRejection::OverCarry { capacity, .. } if capacity == carry));
+    .expect_err("above its allowance it is refused");
+    assert!(matches!(over, LoadoutRejection::OverCarry { capacity, .. } if capacity == allowance));
+}
+
+/// ⛔ **TWO TURN-ONE SPLITS MINT NO MORE GOODS THAN THE PARENT'S ALLOWANCE BEFORE THEM** - read off
+/// the encoded frame the cards are drawn from. Before the cap a splinter's picks minted against its
+/// whole carry, so two splits stacked about 120 goods on the parent's own.
+#[test]
+fn two_turn_one_splits_mint_no_more_goods_than_the_parents_allowance_before() {
+    let mut app = world_on_the_build_turn();
+    let (parent, parent_band) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    let before = published_window(&mut app, parent_band).goods_allowance;
+    assert!(
+        before > 0.0,
+        "**LIVENESS**: the opening band publishes a real allowance"
+    );
+
+    let first = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the first split is admitted");
+    let second = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the second split is admitted");
+
+    // Max out each card: every band orders as many whole kits as its published allowance admits.
+    let per_kit = order_load(
+        &carry_cfg(&app),
+        &materials_cfg(),
+        &big_game_items(1),
+        &BTreeMap::new(),
+    );
+    let mut allowances = 0.0_f32;
+    let mut minted = 0.0_f32;
+    for band in [parent_band, first.band, second.band] {
+        let window = published_window(&mut app, band);
+        allowances += window.goods_allowance;
+        let fits = (Scalar::from_f32(window.goods_allowance).raw() / per_kit.raw()) as u32;
+        apply_starting_loadout(
+            &mut app.world,
+            PLAYER,
+            band,
+            &kits(&[(BIG_GAME, fits)]),
+            &[],
+        )
+        .expect("an order within the published allowance is accepted");
+        let held = published_window(&mut app, band);
+        assert!(
+            held.load(&app) <= Scalar::from_f32(held.goods_allowance),
+            "a band's published picks weigh no more than its published allowance"
+        );
+        minted += held.load(&app).to_f32();
+    }
+    assert!(
+        (allowances - before).abs() < 0.1,
+        "the three allowances add up to the parent's before the splits: {allowances} vs {before}"
+    );
+    assert!(
+        minted <= before + 0.1,
+        "the three bands mint {minted} of goods against the parent's {before} before the splits"
+    );
 }
 
 /// `big_game × count`, expanded — a spear and a sled per kit.
@@ -1438,6 +1497,8 @@ fn a_split_leaves_an_uncommanded_parent_inside_its_reduced_budget() {
 struct PublishedWindow {
     open: bool,
     carry_capacity: f32,
+    goods_allowance: f32,
+    food_fixed: bool,
     food_share: f32,
     food_carried: f32,
     parent_band_id: u64,
@@ -1492,6 +1553,8 @@ fn published_window(app: &mut App, band: BandId) -> PublishedWindow {
     PublishedWindow {
         open: window.open(),
         carry_capacity: window.carryCapacity(),
+        goods_allowance: window.goodsAllowance(),
+        food_fixed: window.foodFixed(),
         food_share: window.foodShare(),
         food_carried: window.foodCarried(),
         parent_band_id: window.parentBandId(),
@@ -1578,7 +1641,7 @@ fn a_turn_one_splinter_is_created_already_holding_its_own_default() {
          and this test proves nothing: {window:?}"
     );
     assert_eq!(
-        window.carry_capacity,
+        window.goods_allowance,
         grant_of(&app, split.band).to_f32(),
         "the published cap is the one the server refuses on"
     );
@@ -2782,5 +2845,100 @@ fn a_take_window_publishes_the_parents_own_work_wants_and_a_grant_window_publish
             .and_then(|window| window.supply.parent()),
         Some(parent_band),
         "fixture: the child's window is a take on the parent"
+    );
+}
+
+/// ⛔ **ON TURN ONE EVERY BAND READS ALIKE: ALLOWANCE + A FIXED LARDER.** After two turn-one splits,
+/// off the encoded frame, each band publishes `carryCapacity - foodCarried == goodsAllowance` with
+/// `foodFixed`, the three larders sum to the parent's before the splits and the three allowances sum
+/// to the parent's allowance before them.
+#[test]
+fn after_two_turn_one_splits_every_band_publishes_allowance_plus_a_fixed_larder() {
+    let mut app = world_on_the_build_turn();
+    let (parent, parent_band) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    let before = published_window(&mut app, parent_band);
+    let larder_before = food_mass_of(&app, parent);
+    assert!(
+        larder_before > Scalar::zero() && before.goods_allowance > 0.0,
+        "**LIVENESS**: the parent holds a larder and an allowance"
+    );
+
+    let first = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the first split is admitted");
+    let second = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the second split is admitted");
+
+    let mut allowances = 0.0_f32;
+    let mut food = Scalar::zero();
+    for (label, band) in [
+        ("parent", parent_band),
+        ("first", first.band),
+        ("second", second.band),
+    ] {
+        let window = published_window(&mut app, band);
+        let entity = entity_for_band(&mut app, band);
+        let held = food_mass_of(&app, entity);
+        assert!(window.food_fixed, "{label}: foodFixed");
+        assert!(
+            (window.carry_capacity - window.food_carried - window.goods_allowance).abs() < 0.01,
+            "{label}: carryCapacity - foodCarried == goodsAllowance: {window:?}"
+        );
+        assert!(
+            (window.food_carried - held.to_f32()).abs() < 0.01,
+            "{label}: the food it publishes is the food it holds"
+        );
+        allowances += window.goods_allowance;
+        food += held;
+    }
+    assert!(
+        (allowances - before.goods_allowance).abs() < 0.1,
+        "allowances sum to the parent's before: {allowances} vs {}",
+        before.goods_allowance
+    );
+    assert!(
+        (food.raw() - larder_before.raw()).abs() <= 8,
+        "larders sum to the parent's before: {food} vs {larder_before}"
+    );
+}
+
+/// ⛔ **A TAKE (A SPLIT FROM TURN TWO ON) IS UNCHANGED**: the whole carry at the porter's lift, food
+/// that yields to goods, and the goods allowance is the whole carry.
+#[test]
+fn a_turn_two_split_still_publishes_the_take_rule() {
+    let mut app = world_on_the_build_turn();
+    run_turn(&mut app);
+    let (parent, parent_band) = home_band(&mut app);
+    set_workers(&mut app, parent, CHAIN_WORKERS);
+    restock_the_fixture_band(&mut app, parent, FULL_GEAR_SHARE);
+    assert!(
+        !app.world.resource::<StartingLoadout>().is_open(parent_band),
+        "fixture: the parent's window is closed, so a split is a take"
+    );
+    let asked = 6;
+    let split = split_band_from_parent(&mut app.world, parent, asked, &permissive_settle())
+        .expect("the split is admitted");
+    let window = published_window(&mut app, split.band);
+    let carry = carry_capacity(asked, &carry_cfg(&app));
+    assert_ne!(
+        window.parent_band_id, 0,
+        "**LIVENESS**: this is a take window"
+    );
+    assert_eq!(
+        window.carry_capacity,
+        carry.to_f32(),
+        "the whole carry, 12 a worker"
+    );
+    assert!(!window.food_fixed, "a take's food yields to goods");
+    assert_eq!(
+        window.goods_allowance, window.carry_capacity,
+        "a take's goods allowance is the whole carry"
+    );
+    let goods = window.load(&app).to_f32();
+    let expected_food = window.food_share.min(carry.to_f32() - goods);
+    assert!(
+        (window.food_carried - expected_food).abs() < 0.05,
+        "food fills the room the goods leave: {} vs min(share, carry - goods) = {expected_food}",
+        window.food_carried
     );
 }

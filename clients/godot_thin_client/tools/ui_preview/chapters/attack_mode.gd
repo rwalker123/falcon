@@ -368,6 +368,9 @@ func _muster_chooser(oob) -> void:
 	await h._settle()
 	h._assert_hud("muster no bleed: help mode carries no picker", _picker(oob.view_node()) == null and not oob.help().is_empty())
 	oob.leave_send()
+	# Leaving help mode closes the view.
+	oob.open_view()
+	await h._settle()
 	(oob.view_node().find_child("Recall", true, false) as Button).pressed.emit()
 	await h._settle()
 	h._assert_hud("muster no bleed: the recall chooser carries no picker", _picker(oob.view_node()) == null and not oob.chooser().is_empty())

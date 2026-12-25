@@ -357,13 +357,13 @@ func _close_and_stage_states() -> void:
 	await h._settle()
 	h._assert_hud("choosing it again brings them back", _controller().is_showing())
 	h._assert_hud("Esc with the overlay open (and nothing more transient) is the production step",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, true)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, true)
 			== MAIN_SCRIPT.ESC_PRODUCTION)
 	h._assert_hud("…a stage surface outranks it",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true, false, true)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true, false, false, true)
 			== MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._assert_hud("…and with it closed Esc is the pause menu",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, false)
 			== MAIN_SCRIPT.ESC_PAUSE)
 	h._assert_hud("the HUD answers the Esc probe by name", h._hud.has_method("is_production_open") and h._hud.is_production_open())
 	h._hud.close_production()
@@ -886,6 +886,10 @@ func _launcher_states() -> void:
 	h._hud.production_open_requested.connect(counter)
 	h._hud.production().launch(band, false)
 	h._assert_hud("launch: a kit clause on a closed overlay asks it to open", asks.size() == 1)
+	# The turn orb's Craft › goes through the HUD's own relay to the same opener.
+	asks.clear()
+	h._hud._supply.craft_requested.emit(band)
+	h._assert_hud("launch: the orb's Craft › on a closed overlay asks it to open", asks.size() == 1)
 	h._hud.production_open_requested.disconnect(counter)
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	await h._settle()
@@ -893,6 +897,10 @@ func _launcher_states() -> void:
 	h._hud.production().launch(band, false)
 	h._assert_hud("launch: a kit clause on an open overlay never closes it",
 		_close_requests == closes and _controller().is_open())
+	h._hud._supply.craft_requested.emit(band)
+	h._assert_hud("launch: the orb's Craft › on an open overlay stays on that band and never closes it",
+		_close_requests == closes and _controller().is_open()
+			and ProductionScope.entity_of(_controller().scope()) == int(band.get("entity", -1)))
 	_set_channel("")
 	await h._settle()
 

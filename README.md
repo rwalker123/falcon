@@ -56,7 +56,7 @@ pip install pre-commit  # or use your system package manager
 pre-commit install
 ```
 
-The hooks run `cargo fmt` and `cargo clippy` before each commit. You can execute them manually with:
+The hooks run `cargo fmt` and `cargo clippy` before each commit that has a Rust-related file in it, and skip both otherwise. You can execute them manually with:
 
 ```bash
 pre-commit run --all-files
@@ -96,6 +96,8 @@ cargo xtask command spawn_crisis --archetype plague_bloom --faction 0
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
    ```
    - Choose the default install when prompted.
+   - The repo pins its Rust version in `rust-toolchain.toml`; the first `cargo` command inside
+     the repo installs that version. To move the repo to a newer Rust, change that file.
 3. Reload your shell or source the environment updates:
    ```bash
    source "$HOME/.cargo/env"

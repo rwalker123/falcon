@@ -430,6 +430,7 @@ fn create_faction_policies<'a>(
                     hospitality: state.hospitality,
                     acceptOwnGifts: state.accept_own_gifts,
                     hospitalityOverrides: Some(hospitality_overrides),
+                    answerForMe: state.answer_for_me,
                 },
             )
         })
@@ -719,6 +720,7 @@ fn decode_faction_policy(state: fb::FactionPolicyState<'_>) -> FactionPolicyStat
                 open: row.open(),
             }
         }),
+        answer_for_me: state.answerForMe(),
     }
 }
 

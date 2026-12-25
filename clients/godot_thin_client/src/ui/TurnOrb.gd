@@ -60,13 +60,24 @@ signal panel_requested(kind: String, subject: int)
 ## the entry's own proposal block through without reading what a proposal means.
 signal proposal_action_requested(payload: Dictionary)
 
+## A button on a SUPPLY block (Logistics L1, #1075) was pressed, or the `Answer chiefs' asks for me` box was flipped: the
+## block's own payload, passed through unread (`SupplyController.on_orb_action` knows what it means).
+signal supply_action_requested(payload: Dictionary)
+
 ## An ANSWERED row was activated (`Change ▸`): the question it names reopens on the stage with its answer outlined.
 ## Carries the row's `kind` (which names the producer) and its `HudAttentionVocab.ATTENTION_PANEL_SUBJECT`.
 signal answer_change_requested(kind: String, subject: int)
 
+## An answered row's own link was pressed (`HudAttentionVocab.ANSWERED_LINK_TEXT`), carrying the same `kind` and subject.
+signal answer_link_requested(kind: String, subject: int)
+
 ## What a row carries when its producer named no subject — every producer but the outfitting picker,
 ## whose panel has one window per band. `0` is "no band" throughout this client.
 const PANEL_SUBJECT_NONE := 0
+## One good's dot in a supply block.
+const SUPPLY_DOT_SIZE := 8.0
+const SUPPLY_CARD_BORDER := 1
+const SUPPLY_CARD_RADIUS := 4
 
 # ---- severity model --------------------------------------------------------
 ## **SATISFIED, and it is the BOTTOM of the ladder rather than a kind of `info`.** `info` means
@@ -151,6 +162,8 @@ const KIND_ICON := {
 	# Label branch then inks WARN like its neighbours. Drawing it would have spent a file on the one
 	# mark #249's own rule says to leave as text.
 	KIND_LOSING_POPULATION: "▼",
+	HudStoresVocab.KIND_SHORT: "▼",
+	HudStoresVocab.KIND_ASK: "?",
 	KIND_FOOD_FALLING: "▼",
 	KIND_LOW_YIELD: "🛠",
 	KIND_SPOILING: "🏺",
@@ -576,8 +589,8 @@ func set_attention(entries: Array) -> void:
 	if _popover_open:
 		# If the registry emptied while the popover was open, there is nothing left
 		# to triage — close it rather than rebuild an empty reasons list (an empty
-		# popover has no purpose, and the orb face now advances directly instead).
-		if _entries.is_empty():
+		# popover has no purpose, and the orb face now advances directly instead). Answered rows still give it one.
+		if _entries.is_empty() and _answered.is_empty():
 			_close_popover()
 		else:
 			_rebuild_popover()
@@ -1140,6 +1153,86 @@ func _position_popover() -> void:
 	var ph := _popover.size.y
 	_popover.global_position = Vector2(orb_rect.end.x - pw, orb_rect.position.y - ph - POPOVER_GAP)
 
+## The `Answer chiefs' asks for me` box: shown while the faction has a leader band; `checked` is the faction's policy.
+var _supply_option_visible := false
+var _supply_option_checked := false
+
+func set_supply_option(is_visible: bool, checked: bool) -> void:
+	if _supply_option_visible == is_visible and _supply_option_checked == checked:
+		return
+	_supply_option_visible = is_visible
+	_supply_option_checked = checked
+	if _popover_open:
+		_rebuild_popover()
+
+## The border round a supply row, its dots and its buttons: they are one card.
+func _supply_card_stylebox() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = HudStyle.LINE_SOFT
+	sb.set_border_width_all(SUPPLY_CARD_BORDER)
+	sb.set_corner_radius_all(SUPPLY_CARD_RADIUS)
+	return sb
+
+## A supply row's block: its good dots, then its buttons. The orb only draws what `entry["supply"]` lists.
+func _supply_block(supply: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.content_margin_left = ROW_H_PADDING + SEV_STRIPE_WIDTH
+	sb.content_margin_right = ROW_H_PADDING
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = PROPOSAL_BLOCK_PADDING
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.set_meta("supply_block", true)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", ROW_SEPARATION)
+	panel.add_child(line)
+	var dots := HBoxContainer.new()
+	dots.add_theme_constant_override("separation", 3)
+	dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for dot_color in supply.get("dots", []) as Array:
+		var dot := ColorRect.new()
+		dot.color = dot_color as Color
+		dot.custom_minimum_size = Vector2(SUPPLY_DOT_SIZE, SUPPLY_DOT_SIZE)
+		dots.add_child(dot)
+	line.add_child(dots)
+	for action in supply.get("actions", []) as Array:
+		var button := Button.new()
+		button.text = String((action as Dictionary).get("label", ""))
+		button.tooltip_text = String((action as Dictionary).get("tip", ""))
+		button.focus_mode = Control.FOCUS_NONE
+		HudStyle.apply_button(button, String((action as Dictionary).get("variant", "ghost")))
+		var payload: Dictionary = (action as Dictionary).get("payload", {})
+		button.set_meta("supply_action", String(payload.get("action", "")))
+		button.pressed.connect(_on_supply_pressed.bind(payload))
+		line.add_child(button)
+	return panel
+
+func _on_supply_pressed(payload: Dictionary) -> void:
+	supply_action_requested.emit(payload)
+	_close_popover()
+
+## The standing-answer box under the rows.
+func _supply_option_block() -> Control:
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", ROW_H_PADDING)
+	margin.add_theme_constant_override("margin_right", ROW_H_PADDING)
+	margin.add_theme_constant_override("margin_top", PROPOSAL_BLOCK_PADDING)
+	var box := CheckBox.new()
+	box.text = HudStoresVocab.ORB_ANSWER_LABEL
+	box.tooltip_text = HudStoresVocab.ORB_ANSWER_TIP
+	box.button_pressed = _supply_option_checked
+	box.focus_mode = Control.FOCUS_NONE
+	HudStyle.apply_checkbox(box)
+	box.set_meta("supply_answer_box", true)
+	box.toggled.connect(func(on: bool) -> void:
+		_supply_option_checked = on
+		supply_action_requested.emit({"action": "answer_for_me", "on": on}))
+	margin.add_child(box)
+	return margin
+
 func _build_popover() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", HudStyle.card_stylebox())
@@ -1159,7 +1252,9 @@ func _build_popover() -> PanelContainer:
 			body.add_child(_reason_block(entry))
 		# No section heading: the check and `Change ▸` say what these rows are.
 		for row in _answered:
-			body.add_child(_answered_row(row))
+			body.add_child(_answered_block(row))
+	if _supply_option_visible:
+		body.add_child(_supply_option_block())
 	body.add_child(_popover_footer())
 	return panel
 
@@ -1212,6 +1307,31 @@ func _all_clear_block() -> Control:
 	margin.add_theme_constant_override("margin_bottom", 18)
 	margin.add_child(box)
 	return margin
+
+## One answered entry: its row, and under it the row's own link when it carries one (its text starts at the row's text).
+func _answered_block(row: Dictionary) -> Control:
+	var answered := _answered_row(row)
+	var text := String(row.get(HudAttentionVocab.ANSWERED_LINK_TEXT, ""))
+	if text == "":
+		return answered
+	var kind := String(row.get("kind", ""))
+	var subject := int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, PANEL_SUBJECT_NONE))
+	var link := HudWidgets.build_inline_link(text, HudStyle.SIGNAL, func() -> void:
+		answer_link_requested.emit(kind, subject)
+		_close_popover())
+	link.name = "AnsweredLink"
+	# The size of the row's own `Change ▸`, not the small section type the shared link wears.
+	link.remove_theme_font_size_override("font_size")
+	link.tooltip_text = String(row.get(HudAttentionVocab.ANSWERED_LINK_TOOLTIP, ""))
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var indent := MarginContainer.new()
+	indent.add_theme_constant_override("margin_left", ROW_H_PADDING + ROW_ICON_SIZE + ROW_SEPARATION)
+	indent.add_child(link)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	box.add_child(answered)
+	box.add_child(indent)
+	return box
 
 ## One ANSWERED row: a green check, the question, `You chose: <answer>` and `Change ▸`.
 func _answered_row(row: Dictionary) -> Control:
@@ -1274,6 +1394,20 @@ func _answered_row(row: Dictionary) -> Control:
 ## One entry: its row, and under it the chief's proposal block when the entry carries one.
 func _reason_block(entry: Variant) -> Control:
 	var row := _reason_row(entry)
+	var supply: Variant = (entry as Dictionary).get(HudStoresVocab.ORB_SUPPLY_KEY, null)
+	if supply is Dictionary:
+		var supply_box := VBoxContainer.new()
+		supply_box.add_theme_constant_override("separation", 0)
+		# ONE bordered card: the row's own border is dropped so the card draws the only one.
+		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+			row.add_theme_stylebox_override(state, HudStyle.empty_stylebox())
+		supply_box.add_child(row)
+		supply_box.add_child(_supply_block(supply as Dictionary))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _supply_card_stylebox())
+		card.set_meta("supply_card", true)
+		card.add_child(supply_box)
+		return card
 	var proposal: Variant = (entry as Dictionary).get(HudAttentionVocab.ATTENTION_PROPOSAL, null)
 	if not (proposal is Dictionary):
 		return row

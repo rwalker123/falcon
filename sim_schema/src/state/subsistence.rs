@@ -162,7 +162,7 @@ pub struct SedentarizationState {
     /// Granaries on the books.
     #[serde(default)]
     pub books_granaries: u32,
-    /// Routes on the books (pooling links that shipped this turn).
+    /// Routes on the books (supply links a delivery crossed this turn).
     #[serde(default)]
     pub books_routes: u32,
     /// The share of food a shipment or granary deposit loses to the miscount.
@@ -2354,10 +2354,10 @@ pub struct LadderRungState {
     /// What one bare-handed worker banks per turn (the sim's rate, read never assumed).
     #[serde(default)]
     pub build_work_per_worker_turn: f32,
-    /// Road payoff: the fraction of base pooling friction a haul pays (1.0 = no help).
+    /// Road payoff (retired, nothing reads it since L1 #1075): the fraction of base friction a haul paid (1.0 = no help).
     #[serde(default = "default_friction_multiplier")]
     pub friction_multiplier: f32,
-    /// Road payoff: how far a tile at the rung holds a pooling link open.
+    /// Road payoff: how far a tile at the rung holds a supply link open.
     #[serde(default)]
     pub holds_link_to_tiles: u32,
     /// Road payoff: whether a road at the rung lights its tile.

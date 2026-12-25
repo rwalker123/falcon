@@ -120,11 +120,10 @@ fn split_off(app: &mut App, parent: Entity) -> (Entity, BandId) {
 /// - It is the arc's central claim under test. Faction is a property of the endpoint, never a
 ///   branch, so a shipment to strangers must work **by construction** — every delivery assertion in
 ///   this file is therefore a cross-faction delivery, and that is what makes #458 nearly free.
-/// - It takes `balance_supply_networks` out of the picture. That system pools **same-faction** bands
-///   within reach, so a shipment landing in a co-located band of one's own faction is immediately
+/// - It takes `balance_supply_networks` out of the picture. That system links **same-faction** bands
+///   within reach (a delivery may then cross), and under the retired per-capita pooling a shipment landing in a co-located band of one's own faction was immediately
 ///   re-equalised back toward the sender: the first cut of this test watched 3.0 hide arrive and
-///   read 0.75 a moment later. The shipment is not what changed — the pooling is a separate and
-///   correct mechanism — but it makes *"did the shipment land here"* unanswerable.
+///   read 0.75 a moment later. The shipment is not what changed, but a linked pair makes *"did the shipment land here"* unanswerable.
 const FOREIGN_FACTION: core_sim::FactionId = core_sim::FactionId(9);
 
 fn make_foreign(app: &mut App, band: Entity) {

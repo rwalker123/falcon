@@ -339,15 +339,11 @@ pub struct LaborConfigs<'w> {
     pub extraction: Res<'w, crate::extraction_config::ExtractionConfigHandle>,
     /// **The logistics reach** — read for how far a road widens it, which is how much of a work
     /// party's walk a road takes away (`crate::work_party::resolve_walk`). Read here rather than
-    /// re-stated so what a road does for a caravan and what it does for pooling are one reading.
+    /// re-stated so what a road does for a caravan and what it does for a supply link are one reading.
     pub supply_network: Res<'w, crate::supply_network_config::SupplyNetworkConfigHandle>,
     /// **The tribes** (#862): a member band's staffing deals its tribe's levy from a budget
     /// (`staffing::LevyPlan`). `Option`: a hand-built test world installs none.
     pub tribes: Option<Res<'w, crate::tribe::TribeRegistry>>,
-    /// **This turn's supply networks** - what the steady pooling term the hunting need clock reads
-    /// is struck over ([`crate::snapshot::pooling_steady_nets`]).
-    /// `Option`: a hand-built test world that never installed it has no networks.
-    pub supply_membership: Option<Res<'w, crate::supply::SupplyNetworkMembership>>,
     /// **Whose feet are on a road** — the treaties and the foreign-road share a party's walk is
     /// read through ([`crate::routes::road_reach_for`]).
     pub rights: crate::routes::RoadRights<'w>,
@@ -3881,7 +3877,7 @@ pub fn bill_and_stock_roads(
 /// was shed leaves the loop early, and it still owes what its roads cost.
 ///
 /// **`band` is the keeper's durable id.** A cohort with no `BandId` is not a band the route layer
-/// knows — exactly as `balance_supply_networks` refuses one as a pooling endpoint — so the caller
+/// knows — exactly as `balance_supply_networks` refuses one as a link endpoint — so the caller
 /// skips it: a keeper *is* a `BandId`, and an anonymous cohort has nothing to claim with.
 ///
 /// **The cohort is read-only.** A paved road's standing stone is drawn by [`bill_and_stock_roads`]
@@ -6379,18 +6375,6 @@ pub fn advance_labor_allocation(
         .map(|parts| (parts.4.map_or(u64::MAX, |id| id.0), parts.0))
         .collect();
     band_order.sort_unstable();
-    // **EVERY NETWORKED BAND'S STEADY POOLING TERM**, struck once over the whole network before any
-    // band is paid - the need clock's runway reads it, as the published runway does, so a
-    // neighbour's lumpy turn neither fires nor delays a hunt.
-    let no_networks = crate::supply::SupplyNetworkMembership::default();
-    let pooling_steady = crate::snapshot::pooling_steady_nets(
-        cohorts
-            .iter()
-            .map(|parts| (parts.0, parts.1, Some(parts.2))),
-        configs.supply_membership.as_deref().unwrap_or(&no_networks),
-        &demographics_cfg,
-        &supply_cfg,
-    );
     // **EVERY BAND'S HOLDINGS ON THE TAKE SOURCES** (`source_holders`): a chief never lists a source
     // another band of his people holds, and a band later in band order sees the rows an earlier
     // band's chief just made (refreshed below after each band's managing passes).
@@ -7032,7 +7016,6 @@ pub fn advance_labor_allocation(
                         &cohort,
                         &allocation,
                         &demographics_cfg,
-                        pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
                     ),
                     levy: band_id.and_then(|id| {
                         crate::tribe_levy::levy_plan(
@@ -12492,7 +12475,6 @@ pub fn advance_labor_allocation(
                         false,
                         herd,
                         &fauna,
-                        pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
                     );
                     let kit = row.kit_choice(&equipment_cfg);
                     let other_rows = allocation.rows_excluding_source(
@@ -14726,7 +14708,7 @@ pub(crate) fn weighted_leavers(
 /// bands themselves, bundled so the system stays well inside Bevy's argument budget.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct MigrationGates<'w> {
-    /// The route ladder and the pooling reach — the two terms of the road bonus a migration's reach
+    /// The route ladder and the free link reach — the two terms of the road bonus a migration's reach
     /// is extended by (`supply::free_pooling_reach_tiles − reach_tiles`, the work party's seam). The
     /// roads themselves are read through [`BandFlipFollowers::roads`], which already holds them.
     pub ladder: Res<'w, LadderConfigHandle>,

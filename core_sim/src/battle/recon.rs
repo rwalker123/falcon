@@ -1,7 +1,7 @@
 //! **A recon party that an army catches** (`docs/plan_battles.md` -> "Scouts and wounds";
 //! `.claude/rules/core_sim/battles.md` -> "Recon parties"). A scout party following an army is a
 //! small bare-handed group that does not stand: when a unit marching on it (a `MarchTarget::Recon`)
-//! comes within `war.contact_radius`, the two fight one turn's rounds on a transient battle that is
+//! stands within `war.contact_radius` **without having walked this turn**, the two fight one turn's rounds on a transient battle that is
 //! never stored. The party breaks at `war.scout_break_share` of its start headcount; a broken party
 //! turns home and its follow ends. Deaths and wounds land on both cohorts as in any field battle.
 
@@ -53,6 +53,10 @@ pub(super) fn resolve_recon_skirmishes(
     let radius = combat.war.contact_radius;
     let mut placed = BTreeSet::new();
     for chaser in chasers {
+        // Walking up to the party was the unit's turn: the party gets its own step first.
+        if pass.marched.contains(&chaser.unit) {
+            continue;
+        }
         let Some(MarchTarget::Recon { party: id, .. }) = oob
             .units
             .get(&chaser.unit)
@@ -64,17 +68,23 @@ pub(super) fn resolve_recon_skirmishes(
         let Some(&recon) = pass.recon_parties.get(&id) else {
             continue;
         };
-        let (recon_faction, recon_tile, scouts) = {
+        let (recon_faction, recon_tile, scouts, followed) = {
             let Ok((_, expedition, cohort, _)) = parties.get_mut(recon) else {
                 continue;
             };
-            if expedition.scout_pack.follow.is_none() {
+            let Some(follow) = expedition.scout_pack.follow.as_ref() else {
                 continue;
-            }
+            };
+            let followed = follow.unit;
             let Ok(tile) = tiles.get(cohort.current_tile) else {
                 continue;
             };
-            (cohort.faction, tile.position, cohort.fight_pool() as f32)
+            (
+                cohort.faction,
+                tile.position,
+                cohort.fight_pool() as f32,
+                followed,
+            )
         };
         if recon_faction == chaser.faction
             || hex_distance_wrapped(recon_tile, chaser.tile, pass.grid.width, pass.grid.wrap)
@@ -130,6 +140,7 @@ pub(super) fn resolve_recon_skirmishes(
             hidden_wounded: 0.0,
             hidden_lost_this_turn: 0.0,
             carried: false,
+            defenders: Vec::new(),
         };
         let ctx = RoundContext {
             bodies: Bodies {
@@ -188,14 +199,22 @@ pub(super) fn resolve_recon_skirmishes(
                 "Your recon party was caught by an army and fought it off",
             )
         };
-        for (people, label) in [(chaser.faction, own_line), (recon_faction, their_line)] {
+        // Only the recon party's own people are told which army it was following.
+        for (people, label, told) in [
+            (chaser.faction, own_line, String::new()),
+            (
+                recon_faction,
+                their_line,
+                format!(" followed={}", followed.0),
+            ),
+        ] {
             event_log.push(attacker_line(
                 pass.tick,
                 CommandEventKind::BattleEnded,
                 people,
                 label.to_string(),
                 format!(
-                    "recon=1 unit={} field={},{} scattered={}",
+                    "recon=1 unit={} field={},{} scattered={}{told}",
                     chaser.unit.0, chaser.tile.x, chaser.tile.y, scattered as u8
                 ),
             ));

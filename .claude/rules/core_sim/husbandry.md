@@ -1472,8 +1472,8 @@ land, a hay field, or a shipment — not a menu conversion.
 
 > #### The two accounts have IDENTICAL LOGISTICS, and always should have
 >
-> Separate currencies say nothing about how either one *moves*. Both accounts pool between connected
-> same-faction bands through `balance_supply_networks` (`core_sim/src/supply.rs`), and since #590
+> Separate currencies say nothing about how either one *moves*. Both accounts are delivered between
+> linked same-faction bands by the logistics pass (`logistics.md`), and since #590
 > both also ride a party-carried shipment: **hay is trade cargo exactly like food is**, on its own
 > pack-space weight because a hay unit is worth less feeding than a food unit. The weight's
 > derivation lives with the cargo model in

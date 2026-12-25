@@ -625,7 +625,7 @@ destination (`walkable_destination`, shared with the breeding shed), a defecting
 Road rights change how a **foreigner's walk** reads a kept road — see `routes.md` → "A foreigner's
 walk reads a share of a built road". They are read by every walk that goes through
 `routes::path_reach_tiles` (work parties' walks, the unhappy trickle's reach, the culture term and
-belief relay, supply pooling) with the walking people's treaties. A standing link is unchanged: a
+belief relay, the supply link test) with the walking people's treaties. A standing link is unchanged: a
 foreign kept road is still a kept road.
 
 ### Agreed trade

@@ -60,6 +60,8 @@ pub struct SnapshotContext<'w> {
     pub starting_loadout: Option<Res<'w, crate::starting_loadout::StartingLoadout>>,
     /// The kit each open outfitting window's work wants. `Option` for the same reason.
     pub work_kit_wants: Option<Res<'w, crate::staffing::WorkKitWants>>,
+    /// The units of each item every band's work would use - the stores rows' kit need.
+    pub work_kit_hands: Option<Res<'w, crate::staffing::WorkKitHands>>,
     /// Each people's Hospitality setting — published as the viewer's own row only. `Option` for the
     /// same reason as the two above.
     pub hospitality: Option<Res<'w, crate::resources::FactionHospitality>>,
@@ -204,6 +206,10 @@ pub struct SnapshotContext<'w> {
     /// ([`crate::carry::move_ferry_reach_tiles`]), echoed on every cohort. `Option` so a
     /// hand-rolled capture world that never installed it reads the builtin.
     pub supply_network: Option<Res<'w, crate::supply_network_config::SupplyNetworkConfigHandle>>,
+    /// The logistics levers and the open asks of the last pass (L1). `Option`: a hand-built world has none.
+    pub logistics_config: Option<Res<'w, crate::logistics_config::LogisticsConfigHandle>>,
+    pub logistics_state: Option<Res<'w, crate::logistics::LogisticsState>>,
+    pub factions: Option<Res<'w, crate::orders::FactionRegistry>>,
     /// Every band's standing toward its people's heart (`systems::independence`), published on its
     /// cohort row. `Option` so a hand-rolled capture world that never installed it publishes no
     /// reading.
@@ -2913,6 +2919,7 @@ pub fn capture_snapshot(
         active_profile,
         starting_loadout,
         work_kit_wants,
+        work_kit_hands,
         hospitality,
         treaties,
         pending_dealings,
@@ -2971,6 +2978,9 @@ pub fn capture_snapshot(
         cities,
         supply_membership,
         supply_network,
+        logistics_config,
+        logistics_state,
+        factions,
         hearts,
         culture_pressure,
         culture_config,
@@ -3295,6 +3305,10 @@ pub fn capture_snapshot(
         // surfaced per-band so the client reads them off the selected band. Populated for EVERY cohort
         // (the outfit UI lives on the resident-band panel, not on the expedition).
         let expedition_cfg = expedition.get();
+        let logistics_cfg = logistics_config
+            .as_deref()
+            .map(|handle| handle.get())
+            .unwrap_or_default();
         let supply_network_cfg = supply_network
             .as_deref()
             .map(|handle| handle.get())
@@ -3548,17 +3562,6 @@ pub fn capture_snapshot(
                     weight.max(crate::forage::NO_FORAGE_SEASON)
                 })
         };
-        // **The steady pooling term of every networked band**, resolved once over the whole
-        // network (a band's share of its network's net needs the other members' terms).
-        let pooling_steady = crate::snapshot::population::pooling_steady_nets(
-            populations
-                .iter()
-                .filter(|(_, _, _, _, expedition, ..)| expedition.is_none())
-                .map(|(entity, cohort, allocation, ..)| (entity, cohort, allocation)),
-            &supply_membership,
-            &demographics_config,
-            &supply_network_cfg,
-        );
         // **What each of the viewer's camps fields**: the soldiers standing there wherever their home
         // is, armed from their home shelves (`battle::garrison`), the army the Warrior card previews.
         let garrisons: std::collections::BTreeMap<BandId, crate::battle::garrison::Force> = {
@@ -3924,7 +3927,6 @@ pub fn capture_snapshot(
                         demographics: &demographics_config,
                         wellbeing: &wellbeing_config,
                         supply_membership: &supply_membership,
-                        pooling_steady: pooling_steady.get(&entity).copied().unwrap_or(0.0),
                         band_names: &band_names,
                         work_range: band_work_range,
                         pack_watch: crate::snapshot::population::PackWatch::of(
@@ -3962,9 +3964,35 @@ pub fn capture_snapshot(
                         loadout_window: band_id
                             .and_then(|band| loadout_windows.get(&band.0))
                             .cloned(),
+                        // What this band's work would use of each item, as the pass last struck it.
+                        work_kit_units: band_id
+                            .zip(work_kit_hands.as_deref())
+                            .map(|(band, hands)| hands.of(*band))
+                            .unwrap_or_default(),
                         heart: band_id.and_then(|band| {
                             hearts.as_deref().and_then(|ledger| ledger.reading(*band))
                         }),
+                        logistics: &logistics_cfg,
+                        open_asks: if expedition.is_none()
+                            && leadership.is_some_and(|l| l.leader.is_some())
+                            && cohort.faction == viewer
+                        {
+                            band_id
+                                .zip(logistics_state.as_deref())
+                                .map(|(band, state)| {
+                                    state
+                                        .open_asks
+                                        .get(&viewer)
+                                        .into_iter()
+                                        .flatten()
+                                        .filter(|ask| ask.band == *band)
+                                        .map(crate::logistics_pass::open_ask_state)
+                                        .collect()
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            Vec::new()
+                        },
                         band_improvements: band_id
                             .map(|band| {
                                 crate::snapshot::population::band_improvement_rows(
@@ -4986,6 +5014,7 @@ pub fn capture_snapshot(
                     .map(|battles| {
                         crate::snapshot::battles::unit_battle_readings(
                             battles,
+                            oob,
                             &combat_config.battle,
                         )
                     })
@@ -5219,6 +5248,14 @@ pub fn capture_snapshot(
                 .as_deref()
                 .map(|policies| policies.default_open(viewer))
                 .unwrap_or(true),
+            answer_for_me: logistics_state
+                .as_deref()
+                .and_then(|state| state.answer_for_me.get(&viewer).copied())
+                .unwrap_or_else(|| {
+                    factions
+                        .as_deref()
+                        .is_some_and(|registry| registry.is_ai(viewer))
+                }),
             accept_own_gifts: hospitality
                 .as_deref()
                 .map(|policies| policies.accepts_own_gifts(viewer))

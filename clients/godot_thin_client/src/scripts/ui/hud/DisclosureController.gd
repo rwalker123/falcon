@@ -265,7 +265,7 @@ func food_breakdown_lines(band: Dictionary) -> Array[String]:
     # happens whether they look or not. That generic pair is retired — the wire carries the four
     # link-kind terms on every band — so there is one rendering of a crossing, not two.
     # **BELOW A THIN RULE, because they are not in the headline.** The rows above sum to the headline
-    # `/turn` (`band_net_food`); pooling is lumpy and a shipment is one-off, so the `⇄` rows are
+    # `/turn` (`band_net_food`); a delivery is lumpy and a shipment is one-off, so the `⇄` rows are
     # itemized apart from it. The rule is shown whenever any row sits below it.
     # **THE RULE MEANS ONE THING: everything above it sums to the headline.** So the band's OWN parties'
     # rows (a haul brought home, the rations a party launched with, a defector's pack — issue #731,
@@ -320,7 +320,7 @@ func _link_transfer_lines(band: Dictionary) -> Array[String]:
 ## **THE POPOVER STILL ACCOUNTS FOR THE WHOLE LARDER CHANGE.** The crossings summed per link equal the
 ## arm by construction (`LaborAllocation::book_crossing`), and the Route arm is exactly shipments
 ## (out, in and returned) + party home + party rations + a defected party's pack — so this row plus
-## `_party_transfer_rows`' three is the retired whole-arm row, split four ways. `⇄ Local exchange` keeps the whole Local arm (pooling and a
+## `_party_transfer_rows`' three is the retired whole-arm row, split four ways. `⇄ Local exchange` keeps the whole Local arm (deliveries and a
 ## split's dowry), unchanged.
 func _shipment_net(band: Dictionary, commodity: String) -> float:
     return TradeLedger.cause_net(band, commodity, HudTradeVocab.SHIPMENT_CAUSES)

@@ -24,14 +24,16 @@ var _unit: Dictionary = {}
 var _item_names: Dictionary = {}
 ## `{id, group}` of this unit's live battle group, or `{}`.
 var _battle: Dictionary = {}
+var _turn := 0
 
-## `model`: `units`, `unit` (the selected one), `tab`, `item_names`.
+## `model`: `units`, `unit` (the selected one), `turn`, `tab`, `item_names`.
 func build(model: Dictionary) -> void:
 	_units = model.get("units", [])
 	_by_id = ArmyTree.index(_units)
 	_unit = model.get("unit", {})
 	_item_names = model.get("item_names", {})
 	_battle = model.get("battle", {})
+	_turn = int(model.get("turn", 0))
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	if String(model.get("tab", HudArmyVocab.TAB_ORDERS)) == HudArmyVocab.TAB_EQUIPMENT:
@@ -374,7 +376,7 @@ func _build_away_block() -> void:
 	supply.mouse_filter = Control.MOUSE_FILTER_PASS
 	supply_row.add_child(supply)
 	box.add_child(supply_row)
-	var readout := UnitBattleReadout.build(_unit)
+	var readout := UnitBattleReadout.build(_unit, _turn)
 	if readout != null:
 		box.add_child(readout)
 	if HudArmyVocab.awaits_victory(_unit):

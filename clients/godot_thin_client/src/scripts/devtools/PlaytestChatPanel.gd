@@ -11,6 +11,9 @@ extends PanelContainer
 const WIDTH_FRACTION := 0.33
 const MAX_WIDTH := 560.0
 const MARGIN := 10
+## The panel ends this far above the window's bottom edge: the turn orb's cluster plus a gap, so the orb
+## in the bottom-right corner stays clickable while the chat is open.
+const ORB_CLEARANCE := TurnOrb.CLUSTER_HEIGHT + float(MARGIN)
 const GAP := 8
 const NOTE_MIN_HEIGHT := 64.0
 const THUMB_MAX_WIDTH := 220.0
@@ -60,6 +63,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	anchor_left = 1.0
+	offset_bottom = -ORB_CLEARANCE
 	add_theme_stylebox_override("panel", HudStyle.card_stylebox())
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:

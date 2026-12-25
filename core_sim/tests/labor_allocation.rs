@@ -275,7 +275,7 @@ fn a_local_row_takes_no_party_and_its_whole_take_reaches_the_larder() {
 ///
 /// Both bands are of one faction and both open **empty**, so a credit landing in the wrong larder
 /// cannot be mistaken for something either band grew. `balance_supply_networks` is deliberately not
-/// run: what is pinned here is where the take is *credited*, before any pooling gets a say.
+/// run: what is pinned here is where the take is *credited*, before any delivery gets a say.
 #[test]
 fn a_partys_take_is_credited_to_its_home_band_not_to_the_band_beside_it() {
     let mut app = spawn_world();

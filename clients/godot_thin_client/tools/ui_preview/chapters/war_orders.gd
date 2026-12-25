@@ -100,20 +100,22 @@ func _order_of_battle() -> void:
 	h._assert_hud("war: fatigue is stated as a percent",
 		_text_of(panel, "FatigueText") == HudArmyVocab.READOUT_FATIGUE_FORMAT % FIGHTING_FATIGUE_PERCENT)
 	var shown := panel.find_child("Unit_%d" % FIGHTING_UNIT, true, false)
-	h._assert_hud("war: an unbroken unit is not marked Routed",
-		shown != null and shown.find_child("RoutedMark", true, false) == null)
+	h._assert_hud("war: an unbroken unit is not marked broken", shown != null
+		and (shown.find_child("BrokenMark", true, false) as Label).text == "")
 	await h._save("war_unit_in_battle")
 	oob.select_unit(ROUTED_UNIT)
 	await h._settle()
-	h._assert_hud("war: a broken unit's detail header (no cross there) keeps the Routed mark",
-		panel.find_child("RoutedMark", true, false) != null)
+	var routed_line := _text_of(panel, HudArmyVocab.DETAIL_BATTLE_LINE_NAME)
+	h._assert_hud("war: a broken unit's detail header says Broken, in the box's own words ('%s')" % routed_line,
+		routed_line.begins_with("Broken") and panel.find_child("DetailHeader", true, false).find_child("BattleReadout", true, false) == null)
 	var routed_box := panel.find_child("Unit_%d" % ROUTED_UNIT, true, false)
-	h._assert_hud("war: its box says Broken with the cross and drops the Routed word when it has a troop bar",
-		routed_box != null and (routed_box.find_child("TroopBar", true, false) == null
-		or routed_box.find_child("RoutedMark", true, false) == null))
+	h._assert_hud("war: its box says the same with the cross, and shows no morale or tiredness", routed_box != null
+		and _text_of(routed_box, "TroopStatusLine") == routed_line
+		and (routed_box.find_child("BrokenMark", true, false) as Label).text == HudCampStoryVocab.TROOP_BROKEN_MARK
+		and routed_box.find_child("BattleReadout", true, false) == null)
 	var boxes := panel.find_children("BattleReadout", "", true, false)
-	h._assert_hud("war: every unit in a battle shows the readout on its box (and the header) - %d found" % boxes.size(),
-		boxes.size() >= 3)
+	h._assert_hud("war: every unit still fighting shows the readout on its box - %d found" % boxes.size(),
+		boxes.size() >= 1)
 	var home_box := panel.find_child("Unit_%d" % ArmyFx.HOME, true, false)
 	h._assert_hud("war: a unit out of battle shows no readout",
 		home_box != null and home_box.find_child("BattleReadout", true, false) == null)

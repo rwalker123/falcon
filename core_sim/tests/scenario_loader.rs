@@ -2215,8 +2215,8 @@ const WRITING_BOOKS_PLAYTEST: &str = include_str!("../scenarios/writing_books_pl
 const WRITING_BOOKS_PLAYTEST_TURNS: u32 = 30;
 
 /// **THE WRITING PLAYTEST GOES OVER ITS BOOKS, BLEEDS, AND LEARNS ITS WAY OUT** (#712): three
-/// granaries and the pooling links between four kin bands put more on the books than the room
-/// without writing, so pooled food is miscounted from the first turns; the traffic teaches writing.
+/// granaries and the supply links deliveries cross between four kin bands put more on the books than the room
+/// without writing, so delivered food is miscounted from the first turns; the traffic teaches writing.
 #[test]
 fn the_writing_playtest_goes_over_its_books_and_learns_writing() {
     let (mut app, _) = load(WRITING_BOOKS_PLAYTEST).expect("the writing playtest loads");
