@@ -20,7 +20,7 @@ static var active_group: String = ""
 static func reset_memory() -> void:
 	active_group = ""
 
-var _tabs: HBoxContainer = HBoxContainer.new()
+var _tabs: HBoxContainer = ProductionWidgets.tab_row()
 var _groups: Array = []
 var _picked: String = ""
 ## The picked good the tab was last made to follow: a tab follows a CHANGE of pick, never a re-render of the same one.
@@ -31,7 +31,6 @@ func _init() -> void:
 	add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_tabs.name = "ProductionGoodsTabs"
-	_tabs.add_theme_constant_override("separation", HudProductionVocab.GOODS_TAB_SEPARATION)
 
 func tabs() -> HBoxContainer:
 	return _tabs
@@ -77,7 +76,7 @@ func _rebuild() -> void:
 	for group_variant in _groups:
 		var group: Dictionary = group_variant
 		var id := String(group[HudProductionVocab.GROUP])
-		_tabs.add_child(_tab(id, String(group[HudProductionVocab.HEAD]), id == shown))
+		_tabs.add_child(ProductionWidgets.tab(id, String(group[HudProductionVocab.HEAD]), id == shown, _choose.bind(id)))
 		tallest = maxi(tallest, (group[HudProductionVocab.GOODS] as Array).size())
 		if id != shown:
 			continue
@@ -97,35 +96,6 @@ static func _height_of(count: int) -> float:
 	if rows <= 0:
 		return 0.0
 	return rows * HudProductionVocab.GOODS_TILE_HEIGHT + (rows - 1) * HudProductionVocab.TILE_SEPARATION
-
-## One tab, drawn as the Band panel's are: plain text, the accent and an underline while it is the open one.
-func _tab(id: String, words: String, active: bool) -> Control:
-	var tab := PanelContainer.new()
-	tab.name = "Tab_%s" % id
-	tab.set_meta(HudProductionVocab.GOODS_TAB_META, id)
-	tab.mouse_filter = Control.MOUSE_FILTER_STOP
-	tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	box.content_margin_left = HudProductionVocab.GOODS_TAB_PADDING_H
-	box.content_margin_right = HudProductionVocab.GOODS_TAB_PADDING_H
-	box.content_margin_top = HudProductionVocab.GOODS_TAB_PADDING_V
-	box.content_margin_bottom = HudProductionVocab.GOODS_TAB_PADDING_V
-	if active:
-		box.border_width_bottom = HudProductionVocab.GOODS_TAB_UNDERLINE
-		box.border_color = HudStyle.SIGNAL
-	tab.add_theme_stylebox_override("panel", box)
-	var text := ProductionWidgets.label(words, HudProductionVocab.GOODS_TAB_FONT_SIZE,
-		HudStyle.SIGNAL if active else HudStyle.INK_FAINT)
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab.add_child(text)
-	tab.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
-				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-			# Consumed first: choosing rebuilds the tabs, freeing this one mid-dispatch.
-			tab.accept_event()
-			_choose.call_deferred(id))
-	return tab
 
 func _choose(id: String) -> void:
 	if id == shown_group():

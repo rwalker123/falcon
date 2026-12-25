@@ -92,6 +92,7 @@ func run(harness) -> void:
 	await _chief_chip_states()
 	await _type_scale_states()
 	await _make_list_states()
+	await _make_tab_states()
 	await _order_row_states()
 	await _priority_group_states()
 	await _one_menu_states()
@@ -1342,7 +1343,35 @@ func _tile_of(key: String) -> Control:
 			return node as Control
 	return null
 
+## Press the What to make tab for `head` unless it is the lit one already.
+func _show_make_tab(head: String) -> void:
+	var view := _controller().make_view()
+	for tab in view.tabs().get_children():
+		if String(tab.get_meta(HudProductionVocab.TAB_META)) == head:
+			await _press(tab as Control)
+			return
+
+## The group head whose entries hold `key`, over every group of the page's band.
+func _head_of_key(key: String) -> String:
+	var view := _controller().make_view()
+	for group in ProductionMakeListView.groups_of(view._band, view._book):
+		for entry in (group as Dictionary)["entries"]:
+			if String((entry as Dictionary)["key"]) == key:
+				return String((group as Dictionary)[HudProductionVocab.HEAD])
+	return ""
+
+## Every tile key the page offers, whatever tab shows (the groups' own entries).
+func _every_tile_key() -> Array:
+	var keys: Array = []
+	var view := _controller().make_view()
+	for group in ProductionMakeListView.groups_of(view._band, view._book):
+		for entry in (group as Dictionary)["entries"]:
+			keys.append(String((entry as Dictionary)["key"]))
+	return keys
+
 func _open_tile(key: String) -> void:
+	if _tile_of(key) == null:
+		await _show_make_tab(_head_of_key(key))
 	await _press(_tile_of(key))
 	await h._settle()
 
@@ -1659,12 +1688,12 @@ func _picker_at_70() -> void:
 
 func _group_heads() -> Array:
 	var heads: Array = []
-	for node in _controller().make_view().find_children("*", "Control", true, false):
-		if node.has_meta(HudProductionVocab.MAKE_GROUP_META):
-			heads.append(String(node.get_meta(HudProductionVocab.MAKE_GROUP_META)))
+	for tab in _controller().make_view().tabs().get_children():
+		heads.append(String(tab.get_meta(HudProductionVocab.TAB_META)))
 	return heads
 
 func _tile_keys_in(head: String) -> Array:
+	await _show_make_tab(head)
 	for node in _controller().make_view().find_children("*", "Control", true, false):
 		if node.has_meta(HudProductionVocab.MAKE_GROUP_META) and node.get_meta(HudProductionVocab.MAKE_GROUP_META) == head:
 			var keys: Array = []
@@ -1687,6 +1716,111 @@ func _type_into_search(text: String) -> void:
 	field.text = text
 	field.caret_column = text.length()
 	field.text_changed.emit(text)
+	await h._settle()
+
+func _tab_lit(tab: Node) -> bool:
+	return ((tab as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom > 0
+
+func _lit_make_tabs() -> Array:
+	var lit: Array = []
+	for tab in _controller().make_view().tabs().get_children():
+		if _tab_lit(tab):
+			lit.append(String(tab.get_meta(HudProductionVocab.TAB_META)))
+	return lit
+
+## Every shown tile key belongs to `head`'s group, and `head`'s group has no other keys missing.
+func _shows_only(head: String) -> bool:
+	var view := _controller().make_view()
+	for group in ProductionMakeListView.groups_of(view._band, view._book):
+		if String((group as Dictionary)[HudProductionVocab.HEAD]) == head:
+			var expected: Array = []
+			for entry in (group as Dictionary)["entries"]:
+				expected.append(String((entry as Dictionary)["key"]))
+			var shown := _all_tile_keys()
+			shown.sort()
+			expected.sort()
+			return shown == expected
+	return false
+
+## **THE WHAT TO MAKE PAGE'S TABS** — Kits, Gear, Bench tools, Materials; search looks through all of them.
+func _make_tab_states() -> void:
+	var controller: ProductionController = h._hud.production()
+	var band := FixturesProduction.busy_band(_fx)
+	var kit_key := "kit:" + CraftingFixtures.KIT_STALKING
+	for size in [Vector2i(3840, 1050), Vector2i(1280, 720)]:
+		var tag := "%dx%d" % [size.x, size.y]
+		_set_channel(OverlayChannels.PRODUCTION_KEY)
+		h._canvas_size = size
+		ProductionMakeListView.reset_memory()
+		_feed([band], FixturesProduction.three_basket_book(_fx))
+		controller._return = {}
+		controller._picked = ""
+		controller._close_make()
+		controller._set_scope(ProductionScope.of_band(int(band["entity"])))
+		await h._settle()
+		await _open_make_list()
+		var view := controller.make_view()
+		var field := view.search_field()
+		h._assert_hud("make tabs %s: Kits, Gear, Bench tools, Materials, Kits lit first (%s)" % [tag, _group_heads()],
+			_group_heads() == [HudProductionVocab.SECTION_KITS, "Gear", "Bench tools", "Materials"]
+				and _lit_make_tabs() == [HudProductionVocab.SECTION_KITS] and _shows_only(HudProductionVocab.SECTION_KITS))
+		h._assert_hud("make tabs %s: the tab row sits under the search field" % tag,
+			view.tabs().get_global_rect().position.y >= field.get_global_rect().end.y - EDGE_EPSILON
+				and _group_heads().size() == view.tabs().get_child_count())
+		await h._save("production_make_tabs_%s_kits" % tag)
+		var card_height: float = _menu().size.y
+		await _show_make_tab("Gear")
+		h._assert_hud("make tabs %s: pressing Gear shows only Gear's tiles, no caption, card height unchanged (%.0f vs %.0f)" % [tag, card_height, _menu().size.y],
+			_lit_make_tabs() == ["Gear"] and _shows_only("Gear") and not _find_text(view, "GEAR")
+				and absf(_menu().size.y - card_height) < EDGE_EPSILON and not _all_tile_keys().has(kit_key))
+		await h._save("production_make_tabs_%s_gear" % tag)
+		await _show_make_tab("Materials")
+		h._assert_hud("make tabs %s: Materials shows its own keys only, card height unchanged" % tag,
+			_shows_only("Materials") and absf(_menu().size.y - card_height) < EDGE_EPSILON)
+		await _show_make_tab("Gear")
+		# search looks through every group, with captions and no tab lit
+		await _type_into_search("a")
+		var found := _all_tile_keys()
+		var kit_found := false
+		var material_found := false
+		for key in found:
+			kit_found = kit_found or String(key).begins_with("kit:")
+			material_found = material_found or String(key).begins_with("material:")
+		h._assert_hud("make tabs %s: search on Gear finds a kit and a material, under captions, with no tab lit (%d found)" % [tag, found.size()],
+			kit_found and material_found and _lit_make_tabs().is_empty() and _group_heads().size() == 4 and _find_text(view, "MATERIALS"))
+		await h._save("production_make_tabs_%s_search" % tag)
+		await _type_into_search("")
+		h._assert_hud("make tabs %s: clearing the search returns to Gear" % tag, _lit_make_tabs() == ["Gear"] and _shows_only("Gear"))
+		await _type_into_search("a")
+		await _show_make_tab("Materials")
+		h._assert_hud("make tabs %s: a tab press clears the search and shows that tab" % tag,
+			field.text == "" and _lit_make_tabs() == ["Materials"] and _shows_only("Materials"))
+		# remembered across close and open
+		_set_channel("")
+		await h._settle()
+		_set_channel(OverlayChannels.PRODUCTION_KEY)
+		await h._settle()
+		controller._set_scope(ProductionScope.of_band(int(band["entity"])))
+		await h._settle()
+		await _open_make_list()
+		h._assert_hud("make tabs %s: the tab survives closing and opening the overlay" % tag, _lit_make_tabs() == ["Materials"])
+		# Back from a step keeps the tab
+		var material_key := String(_all_tile_keys()[0])
+		await _open_tile(material_key)
+		h._assert_hud("make tabs %s: a step hides the tabs" % tag, not view.tabs().visible)
+		await _press(_back_link(view))
+		for _i in range(3):
+			await h._settle()
+		h._assert_hud("make tabs %s: Back from a step returns to the same tab" % tag, _lit_make_tabs() == ["Materials"] and _shows_only("Materials"))
+		# a group this band lacks shows the first without forgetting the choice
+		ProductionMakeListView.active_tab = "Nowhere"
+		controller.render()
+		await h._settle()
+		h._assert_hud("make tabs %s: a missing group shows the first tab and keeps the choice" % tag,
+			_lit_make_tabs() == [HudProductionVocab.SECTION_KITS] and ProductionMakeListView.active_tab == "Nowhere")
+		ProductionMakeListView.reset_memory()
+		controller._close_make()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
 
 func _make_list_states() -> void:
@@ -1723,22 +1857,24 @@ func _make_list_states() -> void:
 	var heads := _group_heads()
 	h._assert_hud("make page: groups run Kits, Gear, Bench tools, Materials (%s)" % [heads],
 		heads == [HudProductionVocab.SECTION_KITS, "Gear", "Bench tools", "Materials"])
-	var keys := _all_tile_keys()
+	var keys := _every_tile_key()
 	h._assert_hud("make page: Cordage (made) is listed and Wood (raw, no recipe) is not (%d tiles)" % keys.size(),
 		keys.has("material:cordage") and not keys.has("material:wood") and not keys.has("material:stone"))
 	var order_ok := true
 	for head in heads:
 		var seen_greyed := false
-		for key in _tile_keys_in(head):
+		for key in await _tile_keys_in(head):
 			var tile := _tile_of(key)
 			var greyed_now := tile.modulate.a < 1.0
 			if seen_greyed and not greyed_now:
 				order_ok = false
 			seen_greyed = seen_greyed or greyed_now
 	h._assert_hud("make page: in each group what the band can make comes first, the rest greyed", order_ok)
+	await _show_make_tab("Gear")
 	var sled_tile := _tile_of("sled")
 	h._assert_hud("make page: a greyed tile carries the sim's reason as its hover",
 		sled_tile != null and sled_tile.modulate.a < 1.0 and sled_tile.tooltip_text == "Needs the tanning craft")
+	await _show_make_tab(HudProductionVocab.SECTION_KITS)
 	var kit_tile := _tile_of("kit:" + CraftingFixtures.KIT_STALKING)
 	h._assert_hud("make page: a kit is a tile with its people ('N of M')",
 		kit_tile != null and _find_text(kit_tile, " of "))
@@ -1815,6 +1951,7 @@ func _make_list_states() -> void:
 	_feed([big], FixturesProduction.three_basket_book(_fx))
 	controller.render()
 	await _open_make_list()
+	await _show_make_tab("Gear")
 	var tiles := _all_tile_keys()
 	var detail: Rect2 = _detail_rect()
 	var spill := false
@@ -2623,7 +2760,7 @@ func _title_label(section: String) -> Label:
 
 func _goods_tab(group: String) -> Control:
 	for tab in _controller().rail().tabs().get_children():
-		if String(tab.get_meta(HudProductionVocab.GOODS_TAB_META)) == group:
+		if String(tab.get_meta(HudProductionVocab.TAB_META)) == group:
 			return tab as Control
 	return null
 

@@ -72,8 +72,8 @@ const CRAFTERS_MANY := "%d crafters"
 ## The marks those two counts wear in place of the noun (`ProductionWidgets.count_mark`); the words are the hover.
 const BENCH_MARK := "bench"
 const CRAFTER_MARK := "crafter"
-const COUNT_MARK_SIZE := 20.0
-const COUNT_MARK_SMALL_SIZE := 16.0
+const COUNT_MARK_SIZE := 26.0
+const COUNT_MARK_SMALL_SIZE := 20.0
 const COUNT_MARK_GAP := 4
 const COUNT_MARK_META := "production_count_mark"
 const CLOSE_GLYPH := "✕"
@@ -121,6 +121,9 @@ const BAND_GROUP_BUSY := 2
 const BAND_GROUP_CANNOT := 3
 ## **THE MAKE LIST** (a band's "What to make" page): its words, metas and look.
 const MAKE_LIST_TITLE := "What to make"
+## Every tile on the What to make page is this tall, so a tab's height is rows times it and the page can be as tall as
+## its tallest tab: room for the art, a name of two lines, the count and the kit tile's "not used" line.
+const MAKE_TILE_HEIGHT := 112.0
 const MAKE_SEARCH_PLACEHOLDER := "Search"
 const MAKE_NO_MATCH := "Nothing matches"
 const PLACE_MAKE_META := "production_place_make"
@@ -477,13 +480,13 @@ const GOODS_RULE_WIDTH := 1.0
 ## Clear space on EACH side of the hairline, so neither column touches it.
 const GOODS_RULE_GAP := 12
 const GOODS_RULE_ALPHA := 0.5
-## The tabs' text, at this menu's body size.
-const GOODS_TAB_FONT_SIZE := 13
-const GOODS_TAB_PADDING_H := 4
-const GOODS_TAB_PADDING_V := 5
-const GOODS_TAB_UNDERLINE := 2
-const GOODS_TAB_SEPARATION := 8
-const GOODS_TAB_META := "production_goods_tab"
+## The tabs' text, at this menu's body size: Goods on hand's tabs and the What to make page's (`ProductionWidgets.tab`).
+const TAB_FONT_SIZE := 13
+const TAB_PADDING_H := 4
+const TAB_PADDING_V := 5
+const TAB_UNDERLINE := 2
+const TAB_SEPARATION := 8
+const TAB_META := "production_tab"
 ## A tile's hover: the name, then what is held, then the rate.
 const GOODS_TIP_HELD_FORMAT := "%s on hand"
 const GOODS_TIP_RATE_FORMAT := "%s a turn"

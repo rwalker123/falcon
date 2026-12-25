@@ -381,7 +381,6 @@ const CLOSE_TOOLTIP := "Close"
 const CYCLE_PREV_GLYPH := "◀"
 const CYCLE_NEXT_GLYPH := "▶"
 
-const BENCH_HEAD := "The bench"
 ## The craft track on a material group's header: the meter, then the craft's own name, then how far
 ## along it is. `known` is a WORD rather than 100%, because a learned craft is not a fuller meter.
 const CRAFT_TRACK_FORMAT := "%s %s · %s"

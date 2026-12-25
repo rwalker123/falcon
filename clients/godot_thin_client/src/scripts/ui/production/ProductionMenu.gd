@@ -27,6 +27,7 @@ static var goods_open: bool = true
 static func reset_memory() -> void:
 	goods_open = true
 	ProductionRail.reset_memory()
+	ProductionMakeListView.reset_memory()
 
 var _card: PanelContainer = null
 var _column: VBoxContainer = null

@@ -89,7 +89,8 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   has none. Marks are untinted, `SCOPE_ICON_HEAD` in headings and `SCOPE_ICON_ROW` elsewhere: the section headings,
   the scope picker's face and entries, the back button, the bench cards and the band tick list.
 - **Benches and crafters are counted by their marks** (`ProductionWidgets.count_mark`: art, figure, the whole phrase
-  on the hover) in the bar, the bench heading and the cards. `bench` is not `carpenters_bench`, a good of its own,
+  on the hover): both in the bar, the crafter mark alone on a band page's heading line and on the cards (a band has
+  one bench). The marks draw at `COUNT_MARK_SIZE` (26) and `COUNT_MARK_SMALL_SIZE` (20). `bench` is not `carpenters_bench`, a good of its own,
   and `crafter` is not `workers`, the digger every other job wears.
 - **Scope** (`ProductionScope`, a small Dictionary): the whole people, a tribe (a city is its tribe's entry, as
   `TribePicker` lists it) or one band. The bar's dropdown lists exactly `TribePicker`'s entries with the
@@ -180,8 +181,9 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
 
 The sim staffs every order each turn from the idle hands, highest priority first, so the overlay never
 proposes a crew: there is no crew verb and no Crafters stepper. The heading is ONE line,
-`[bench] [crafter] C  S spare` (C = `bench.workers`, S the labor UI's `people_idle`), with the Auto switch
-and the one Make button on its right; `R of M orders running` and the set-aside total ride its hover. Narrow
+`[crafter] C  S spare` (C = `bench.workers`, S the labor UI's `people_idle`), with the Auto switch
+and the one Make button on its right; `R of M orders running` and the set-aside total ride its hover. A band has
+one bench, so the line carries no bench mark. Narrow
 panels drop the caption, never wrap.
 
 ## ONE ROW DESIGN for everything on the bench (`ProductionOrderRow`)
@@ -270,13 +272,21 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
   It opens the band's **What to make** page (`ProductionMakeListView`, a page of the bench section, not an
   inline box). No kit row has a button and no "Outfit" word exists in Production.
 - **What to make** opens with a search field (name, case-insensitive; `ui/SearchGlyph.gd` draws the magnifying
-  glass at its right end while it is empty, where the clear button then stands), then Kits, Gear, Bench tools and
-  Materials: the goods rail's own tiles, icons and in-group order (`ProductionModel.rail_groups` over this
-  one band), with a kit as a tile too ("7 of 7" where in use, "Not used" otherwise, the kit's own mark else its
-  job's). Only what some recipe or kit can produce is listed, so a raw material with no recipe is absent. In
-  each group what the band can make now comes first and the rest are greyed, the sim's reason on hover; pressing
-  a greyed tile opens its step with that reason in place of the picker. Empty groups are absent; no match shows
-  one line.
+  glass at its right end while it is empty, where the clear button then stands), then a row of tabs, Kits, Gear,
+  Bench tools and Materials, drawn by the same `ProductionWidgets.tab` as Goods on hand's. Only the open tab's tiles
+  show, without the group caption, and tiles keep their names: the goods rail's own icons and in-group order
+  (`ProductionModel.rail_groups` over this one band), with a kit as a tile too ("7 of 7" where in use, "Not used"
+  otherwise, the kit's own mark else its job's). Only what some recipe or kit can produce is listed, so a raw
+  material with no recipe is absent. In each tab what the band can make now comes first and the rest are greyed,
+  the sim's reason on hover; pressing a greyed tile opens its step with that reason in place of the picker. A
+  group with nothing in it has no tab; no match shows one line.
+- **The tab is remembered for the session** (`ProductionMakeListView.active_tab`, separate from the goods tab; a
+  group this band lacks shows the first tab without forgetting the choice). **Search looks through every group**:
+  while the field has text every match shows under its group's caption with no tab lit, and clearing it returns to
+  the tab; pressing a tab clears the search and shows that tab. The search field is never rebuilt, so it keeps focus
+  while typing. While not searching the body is as tall as the tallest tab (every tile is `MAKE_TILE_HEIGHT`, rows
+  from the page's width), so a tab switch never resizes the card. The tabs sit in the bench body's one scroll, so
+  they scroll with the page. Back from a step keeps the tab.
 - **The make step** is on the same page: a good gets `ProductionMakePicker` (recipe, count, Make), a kit gets
   `ProductionKitSection.picker` (how many, per-part recipes, Make). Back returns to the list with its search
   and the panel's scroll kept; Make sends the order and `finished` returns the controller to the band's page.

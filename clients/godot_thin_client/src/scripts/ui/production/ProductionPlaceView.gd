@@ -214,14 +214,12 @@ func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudProductionVocab.BENCH_MARK), "",
-		HudProductionVocab.COUNT_MARK_SIZE, HudProductionVocab.NAME_FONT_SIZE))
 	line.add_child(ProductionWidgets.crafters_mark(crafters, HudProductionVocab.COUNT_MARK_SIZE,
 		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
 	line.add_child(ProductionWidgets.label(HudProductionVocab.BENCH_SPARE_FORMAT % spare,
 		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tip: Array[String] = [HudCraftingVocab.BENCH_HEAD]
+	var tip: Array[String] = []
 	if not orders.is_empty():
 		tip.append(HudProductionVocab.BENCH_RUNNING_FORMAT % [running, orders.size(),
 			HudCraftingVocab.BENCH_ORDER_NOUN_ONE if orders.size() == 1 else HudCraftingVocab.BENCH_ORDER_NOUN_MANY])

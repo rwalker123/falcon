@@ -2,12 +2,18 @@ class_name ProductionMakeListView
 extends VBoxContainer
 
 ## **THE DETAIL PANEL'S "WHAT TO MAKE" PAGE** — everything one band can make, as tiles: a search field first,
-## then Kits, Gear, Bench tools and Materials (the goods rail's own groups, tiles and in-group order, over
-## this band's own holdings). Only what some recipe or kit can produce is listed, so a raw material with no
-## recipe is absent. Within a group what the band can make now comes first and the rest follow greyed, the
+## then a row of tabs, Kits, Gear, Bench tools and Materials (the goods rail's own groups, tiles and in-group
+## order, over this band's own holdings; a group with nothing in it has no tab). Only the open tab's tiles show,
+## without the group's caption; the open tab is remembered for the session (`active_tab`). Only what some recipe or
+## kit can produce is listed, so a raw material with no recipe is absent. Within a group what the band can make now comes first and the rest follow greyed, the
 ## sim's reason on hover. Pressing a tile opens its make step on the same page: a good's recipe picker, a kit's
 ## picker, or, for a greyed tile, the reason in place of the picker. Back returns to the list with its search
 ## and scroll kept; Make sends the order and asks the controller to return to the band's page.
+##
+## **SEARCH LOOKS THROUGH EVERY GROUP.** While the field has text every match shows under its group's caption and no
+## tab is lit; clearing it returns to the tab, and pressing a tab clears the search and shows that tab. The body is as
+## tall as the tallest tab while not searching (every tile is `MAKE_TILE_HEIGHT`), so switching tabs never resizes the
+## card. The tabs sit in this view, so they scroll with the page.
 ##
 ## **THE SEARCH FIELD IS NEVER REBUILT.** It is a child of this view for good: a snapshot re-renders the header
 ## and the body around it, so its text, caret and focus survive. Typing in it is the arbiter's `OWNER_TEXT_ENTRY`
@@ -41,8 +47,15 @@ var _picks: Dictionary = {}
 ## The panel's scroll offset when a step opened, put back when it closes.
 var _list_scroll: int = 0
 
+## The open tab, by group head, for the session (`reset_memory` for a harness). `""` is none chosen yet.
+static var active_tab: String = ""
+
+static func reset_memory() -> void:
+	active_tab = ""
+
 var _header: VBoxContainer = null
 var _search: LineEdit = null
+var _tabs: HBoxContainer = ProductionWidgets.tab_row()
 var _body: VBoxContainer = null
 ## The width the tile grid has to wrap in, handed in by the controller.
 var content_width: float = HudProductionVocab.GOOD_CONTENT_WIDTH
@@ -66,6 +79,8 @@ func _init() -> void:
 		_render_body())
 	_search.gui_input.connect(_on_search_input)
 	add_child(_search)
+	_tabs.name = "ProductionMakeTabs"
+	add_child(_tabs)
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	add_child(_body)
@@ -101,6 +116,21 @@ func is_step_open() -> bool:
 
 func search_field() -> LineEdit:
 	return _search
+
+func tabs() -> HBoxContainer:
+	return _tabs
+
+## Whether the search has text: every group shows, no tab lit.
+func is_searching() -> bool:
+	return _search_text.strip_edges() != ""
+
+## The tab whose tiles show: the player's choice, else the first group. A choice this band has no group for shows the
+## first and is kept.
+func shown_tab(groups: Array) -> String:
+	for group in groups:
+		if String((group as Dictionary)[HudProductionVocab.HEAD]) == active_tab:
+			return active_tab
+	return String((groups[0] as Dictionary)[HudProductionVocab.HEAD]) if not groups.is_empty() else ""
 
 func _close_step_state() -> void:
 	_step_key = ""
@@ -246,18 +276,29 @@ func _render_body() -> void:
 
 func _render_body_content() -> void:
 	_search.visible = _step_key == ""
+	_tabs.visible = _step_key == ""
 	_clear(_body)
+	_body.custom_minimum_size.y = 0.0
 	if _step_key != "":
 		var entry := _entry_for(_step_key)
 		if entry.is_empty():
 			_close_step_state()
 			_render_header()
 			_search.visible = true
+			_tabs.visible = true
 		else:
 			_body.add_child(_step(entry))
 			return
+	var groups := groups_of(_band, _book)
+	var searching := is_searching()
+	var open_tab := shown_tab(groups)
+	_render_tabs(groups, "" if searching else open_tab)
+	_body.custom_minimum_size.y = 0.0 if searching else _tallest_tab(groups)
 	var shown := 0
-	for group in groups_of(_band, _book):
+	for group in groups:
+		var head := String(group[HudProductionVocab.HEAD])
+		if not searching and head != open_tab:
+			continue
 		var tiles: Array = []
 		for entry in group["entries"]:
 			if matches(entry, _search_text):
@@ -265,15 +306,45 @@ func _render_body_content() -> void:
 		if tiles.is_empty():
 			continue
 		shown += tiles.size()
-		_body.add_child(_group(String(group[HudProductionVocab.HEAD]), tiles))
+		_body.add_child(_group(head, tiles, searching))
 	if shown == 0:
 		_body.add_child(ProductionWidgets.note(HudProductionVocab.MAKE_NO_MATCH))
 
-func _group(head: String, entries: Array) -> Control:
+## One tab per group; `lit` is the open one (`""` while searching).
+func _render_tabs(groups: Array, lit: String) -> void:
+	_clear(_tabs)
+	for group in groups:
+		var head := String((group as Dictionary)[HudProductionVocab.HEAD])
+		_tabs.add_child(ProductionWidgets.tab(head, head, head == lit, _choose_tab.bind(head)))
+
+## A tab was pressed: it clears the search and shows that tab.
+func _choose_tab(head: String) -> void:
+	active_tab = head
+	if _search_text != "":
+		_search_text = ""
+		_search.text = ""
+		_search.release_focus()
+	_render_body()
+
+## The height of the tallest tab's tiles: rows of `MAKE_TILE_HEIGHT` as the page's width wraps them.
+func _tallest_tab(groups: Array) -> float:
+	var width := custom_minimum_size.x if custom_minimum_size.x > 0.0 else content_width
+	var step := HudProductionVocab.TILE_MIN_WIDTH + HudProductionVocab.TILE_SEPARATION
+	var columns := maxi(int(floorf((width + HudProductionVocab.TILE_SEPARATION) / step)), 1)
+	var most := 0
+	for group in groups:
+		most = maxi(most, ((group as Dictionary)["entries"] as Array).size())
+	var rows := ceili(float(most) / float(columns))
+	if rows <= 0:
+		return 0.0
+	return rows * HudProductionVocab.MAKE_TILE_HEIGHT + (rows - 1) * HudProductionVocab.TILE_SEPARATION
+
+func _group(head: String, entries: Array, captioned: bool) -> Control:
 	var section := VBoxContainer.new()
 	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	section.set_meta(HudProductionVocab.MAKE_GROUP_META, head)
-	section.add_child(ProductionWidgets.cap(head))
+	if captioned:
+		section.add_child(ProductionWidgets.cap(head))
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", HudProductionVocab.TILE_SEPARATION)
 	flow.add_theme_constant_override("v_separation", HudProductionVocab.TILE_SEPARATION)
@@ -289,7 +360,7 @@ func _tile(entry: Dictionary) -> Control:
 		String(entry["name"]) if can else String(entry["reason"]),
 		func() -> void: _open_step.call_deferred(key),
 		HudStyle.INK, entry["icon"], String(entry["sub"]))
-	tile.custom_minimum_size.x = HudProductionVocab.TILE_MIN_WIDTH
+	tile.custom_minimum_size = Vector2(HudProductionVocab.TILE_MIN_WIDTH, HudProductionVocab.MAKE_TILE_HEIGHT)
 	tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tile.set_meta(HudProductionVocab.MAKE_TILE_META, key)
 	if not can:
