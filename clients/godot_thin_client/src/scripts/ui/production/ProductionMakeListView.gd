@@ -59,6 +59,7 @@ func _init() -> void:
 	_search.clear_button_enabled = true
 	_search.add_theme_font_size_override("font_size", HudProductionVocab.BODY_FONT_SIZE)
 	HudStyle.apply_line_edit(_search)
+	SearchGlyph.attach(_search)
 	_search.set_meta(HudProductionVocab.MAKE_SEARCH_META, true)
 	_search.text_changed.connect(func(text: String) -> void:
 		_search_text = text

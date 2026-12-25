@@ -32,9 +32,7 @@ static func entries(bands: Array, fold_open: bool) -> Array[Dictionary]:
 				out.append({ENTRY_LABEL: TribeRoster.band_label(ward), ENTRY_KIND: ENTRY_KIND_BAND,
 					ENTRY_ENTITY: int((ward as Dictionary).get("entity", -1)), ENTRY_INDENT: 0})
 			continue
-		var label := HudTribeVocab.CITY_LABEL_FORMAT % String(subject[TribeRoster.SUBJECT_NAME]) if is_city \
-			else String(subject[TribeRoster.SUBJECT_NAME])
-		out.append({ENTRY_LABEL: label, ENTRY_KIND: ENTRY_KIND_TRIBE,
+		out.append({ENTRY_LABEL: subject_label(subject), ENTRY_KIND: ENTRY_KIND_TRIBE,
 			ENTRY_TRIBE_ID: tribe_id, ENTRY_INDENT: 0})
 		if not fold_open:
 			continue
@@ -43,6 +41,11 @@ static func entries(bands: Array, fold_open: bool) -> Array[Dictionary]:
 				ENTRY_ENTITY: int((member as Dictionary).get("entity", -1)),
 				ENTRY_INDENT: HudTribeVocab.PICKER_MEMBER_INDENT})
 	return out
+
+## A tribe's or city's name as every list prints it.
+static func subject_label(subject: Dictionary) -> String:
+	var shown := String(subject[TribeRoster.SUBJECT_NAME])
+	return HudTribeVocab.CITY_LABEL_FORMAT % shown if String(subject[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY else shown
 
 static func has_tribe(bands: Array) -> bool:
 	for band in bands:

@@ -30,7 +30,6 @@ static func picker(need: Dictionary, band: Dictionary, book: ProductionBook, kit
 	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var question := ProductionWidgets.label(HudCraftingVocab.KIT_PICKER_HEADING_FORMAT % ProductionKits.kit_name(need, kit_id),
 		HudCraftingVocab.PICKER_HEADING_FONT_SIZE, HudStyle.INK)
-	question.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(question)
 	var minus := ProductionWidgets.glyph_button(HudCraftingVocab.KIT_PICKER_COUNT_DECREMENT, "",
 		func() -> void: (callbacks["count"] as Callable).call(maxi(kits - 1, HudCraftingVocab.KIT_COUNT_MIN)))

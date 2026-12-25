@@ -139,6 +139,7 @@ func _build_panels() -> void:
 	_bench_list = ProductionBenchListView.new()
 	_bench_list.place_opened.connect(_on_place_opened)
 	_bench_list.make_opened.connect(_on_make_opened_from_card)
+	_bench_list.tribe_opened.connect(func(tribe_id: int) -> void: _set_scope(ProductionScope.of_tribe(tribe_id)))
 	holder.add_child(_bench_list)
 	_place_view = ProductionPlaceView.new()
 	_place_view.back_requested.connect(_on_back_requested)
@@ -470,7 +471,7 @@ func render() -> void:
 		# Several benches, no good picked: the benches themselves (tribe and city scopes tag the ones
 		# making something for the tribe).
 		_bench_list.visible = true
-		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book)
+		_bench_list.render(members, _scope, _book)
 	# Set once, never false-then-true: a hide would take the search field's focus with it.
 	_make_view.visible = make_shown
 	_set_heading(heading_text, heading_mark)

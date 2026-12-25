@@ -100,7 +100,10 @@ detail panels it replaced are gone, with their widths and arrangements.
   `ProductionRoles`, joined out of published fields — a join that finds nothing renders no line). The **place
   view** (one band's bench in ONE column: the queue with kit orders, then Make next; no Kits section). The
   **benches list** for a scope of several benches with no good picked: "N bands · M working" (bands with an order
-  in the working state), then one `ProductionBenchCard` per band (busy first, then idle) in one column. A card lists
+  in the working state), then one `ProductionBenchCard` per band (busy first, then idle) in one column. In the
+  whole scope the cards stand under their tribes, built from the same `TribeRoster.subjects` walk as the bar's
+  picker so the two list the same units: a heading per tribe or city (mark, name, its own counts) that scopes to it,
+  its cards set in by `TRIBE_MEMBER_INDENT`, then the bands in no tribe. A tribe scope is one flat list. A card lists
   up to `CARD_MAX_ORDERS` orders with the place view's progress bar (`ProductionBenchRows.progress_fraction`), then
   "+N more"; an idle band's card says Idle and its "Make something" button opens that band's What to make page.
   The **What to make** page.
@@ -133,8 +136,9 @@ detail panels it replaced are gone, with their widths and arrangements.
   `str(_scope)`), or leaving the good view, resets it. Make emits `make_requested` once per ticked band in scope
   order, each with that band's `ProductionMakePicker.default_choice` evaluated at press time; a band that can no
   longer queue is skipped; then the picker closes and the count resets.
-- **Type scale**: nothing in the menu draws under `MIN_FONT_SIZE` (13); the vocab names title 22, name 16,
-  body 15, small 14, caption 13. Shared widgets built elsewhere at smaller sizes (priority picker, inline links) go
+- **Type scale**: nothing in the menu draws under `MIN_FONT_SIZE` (11); the vocab names title 16, name 14,
+  body 13, small 12, caption 11, a tile's count 15: the Band panel's scale, one step up for the titles. Carets and
+  the bar's arrows are glyphs that render small for their size and keep larger ones. Shared widgets built elsewhere at smaller sizes (priority picker, inline links) go
   through `ProductionWidgets.raise_to_floor`. The back control is a ghost button (`ProductionWidgets.back_button`)
   of at least `BACK_MIN_HEIGHT`, arrow larger than the name.
 - **An order the chief queued** (`by_chief` true) wears a "Chief" chip, else "Auto" when `auto`; an absent key reads
@@ -243,7 +247,8 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
 - **One Make on a band's page** sits on the bench caption, there whenever the band has any offer or kit need.
   It opens the band's **What to make** page (`ProductionMakeListView`, a page of the bench section, not an
   inline box). No kit row has a button and no "Outfit" word exists in Production.
-- **What to make** opens with a search field (name, case-insensitive), then Kits, Gear, Bench tools and
+- **What to make** opens with a search field (name, case-insensitive; `ui/SearchGlyph.gd` draws the magnifying
+  glass at its right end while it is empty, where the clear button then stands), then Kits, Gear, Bench tools and
   Materials: the goods rail's own tiles, icons and in-group order (`ProductionModel.rail_groups` over this
   one band), with a kit as a tile too ("7 of 7" where in use, "Not used" otherwise, the kit's own mark else its
   job's). Only what some recipe or kit can produce is listed, so a raw material with no recipe is absent. In

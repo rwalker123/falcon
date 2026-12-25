@@ -152,7 +152,7 @@ const ROW_PHRASE_WIDTH := 130.0
 ## The picker/strip glyph buttons draw their arrows at this size (the band panel's switcher draws 13 in a 24 box).
 const STRIP_GLYPH_FONT_SIZE := 16
 ## The least font size anything drawn in the three panels may have.
-const MIN_FONT_SIZE := 13
+const MIN_FONT_SIZE := 11
 ## Fewest tile columns a narrow rail is cut to.
 const TILE_COLUMNS_MIN := 2
 ## A bench row on a good's page: the share of the row the name and the doing words take, the fixed rate column,
@@ -232,6 +232,13 @@ const TILE_MIN_WIDTH := 112.0
 const CARD_MAX_ORDERS := 3
 ## Meta key an idle card's button wears, for a harness.
 const CARD_MAKE_META := "card_make"
+## Meta keys a bench card wears (its band's entity) and a tribe's heading in the benches list (its tribe id).
+const BENCH_CARD_META := "production_bench_card"
+const TRIBE_HEAD_META := "production_tribe_head"
+const TRIBE_HEAD_TOOLTIP := "Show this tribe"
+## How far a tribe's cards sit in from its heading, and the space above each heading.
+const TRIBE_MEMBER_INDENT := 20
+const TRIBE_GROUP_SEPARATION := 10
 const CARD_PADDING := 10
 const CARD_BORDER_ALPHA := 0.5
 const CARD_FILL_ALPHA := 0.3
@@ -247,29 +254,31 @@ const ROW_HOVER_ALPHA := 0.16
 const ROW_CORNER_RADIUS := 4
 const HOLLOW_DOT_BORDER := 1
 const TILE_COLUMNS := 3
-const TILE_MIN_HEIGHT := 88.0
+const TILE_MIN_HEIGHT := 76.0
 const TILE_SEPARATION := 6
-const TILE_NAME_FONT_SIZE := 14
+const TILE_NAME_FONT_SIZE := 12
 ## Lines a tile's name may take before it is cut.
 const TILE_NAME_MAX_LINES := 2
-const TILE_HELD_FONT_SIZE := 19
-const TILE_RATE_FONT_SIZE := 13
+const TILE_HELD_FONT_SIZE := 15
+const TILE_RATE_FONT_SIZE := 11
 const TILE_CORNER_RADIUS := 6
 const TILE_BORDER_WIDTH := 1
 const TILE_PICKED_BORDER_WIDTH := 2
 const TILE_PADDING_H := 4
-const TILE_PADDING_V := 8
-const GROUP_HEAD_FONT_SIZE := 13
+const TILE_PADDING_V := 6
+const GROUP_HEAD_FONT_SIZE := 11
 const GROUP_HEAD_TOP_MARGIN := 10
 const PANEL_PADDING := 12
 const SECTION_SEPARATION := 14
 const ROW_SEPARATION := 6
-const TITLE_FONT_SIZE := 22
-const NAME_FONT_SIZE := 16
-const BODY_FONT_SIZE := 15
-const SMALL_FONT_SIZE := 14
-const CAP_FONT_SIZE := 13
-const STRIP_FONT_SIZE := 16
+## THE TEXT SCALE sits beside the Band panel's (12-13 px rows, 14-15 px titles), one step up for the section titles.
+## The carets and the strip's arrows are glyphs that render small for their size, so they keep their own larger sizes.
+const TITLE_FONT_SIZE := 16
+const NAME_FONT_SIZE := 14
+const BODY_FONT_SIZE := 13
+const SMALL_FONT_SIZE := 12
+const CAP_FONT_SIZE := 11
+const STRIP_FONT_SIZE := 14
 const STRIP_SEPARATION := 8
 const STRIP_BUTTON_SIZE := 32.0
 const BAR_HEIGHT := 10.0
@@ -278,7 +287,7 @@ const INPUT_TILE_WIDTH := 120.0
 const PLACE_ROW_PADDING_V := 5
 ## No order's rank picker open.
 const NO_ORDER := -1
-const CHIP_FONT_SIZE := 13
+const CHIP_FONT_SIZE := 11
 ## The faint share a rest-state tile border is drawn at.
 const TILE_BORDER_ALPHA := 0.55
 const TILE_FILL_ALPHA := 0.45
@@ -303,7 +312,7 @@ const RING_PICKED_ALPHA := 0.8
 
 # ---- the one order row (a band's bench: orders, kit orders and parts, Make next, kits in use) -------------
 ## A closed row's height, the same for every kind of row.
-const ORDER_ROW_HEIGHT := 40.0
+const ORDER_ROW_HEIGHT := 36.0
 ## Gap between the rows of the list; the rows carry their own height.
 const ORDER_LIST_SEPARATION := 1
 ## The fixed columns, left to right: caret | dot | icon | name | bar | count | status | up | remove.
@@ -424,7 +433,7 @@ const SECTION_GOODS := "goods"
 const SECTION_BENCH := "bench"
 const SECTION_HEAD_META := "production_section_head"
 const SECTION_BODY_META := "production_section_body"
-const SECTION_HEAD_HEIGHT := 38.0
+const SECTION_HEAD_HEIGHT := 32.0
 const GOODS_HEAD_TEXT := "Goods on hand"
 ## Goods takes its natural height, at most this share of what the bodies have between them.
 const GOODS_BODY_MAX_SHARE := 0.5
@@ -432,7 +441,7 @@ const GOODS_BODY_MAX_SHARE := 0.5
 ## at a time.
 const BENCH_BODY_MIN_ROWS := 4
 ## A scope's mark: in a section heading, and in a row, a picker entry or a back button.
-const SCOPE_ICON_HEAD := 22.0
+const SCOPE_ICON_HEAD := 20.0
 const SCOPE_ICON_ROW := 18.0
 const SCOPE_ICON_META := "production_scope_icon"
 ## A stage glyph drawn in place of missing art is this share of the mark's box.
@@ -443,6 +452,6 @@ const SECTION_CARET_META := "production_section_caret"
 const SECTION_TITLE_META := "production_section_title"
 ## The gap between the menu's parts (bar, headings, bodies).
 const MENU_SEPARATION := 6
-## A section caret is drawn larger than the bench rows' (24) to stand beside the 22 px heading, and kept in full ink open or closed.
+## A section caret is drawn larger than the bench rows' (24) so it reads beside the section title, and kept in full ink open or closed.
 const SECTION_CARET_FONT_SIZE := 32
 const SECTION_CARET_WIDTH := 28.0

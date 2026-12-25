@@ -520,7 +520,7 @@ const SUGGESTION_FOR_TRIBE_COUNT_KEY := "for_tribe_count"
 const ORDER_FOR_TRIBE_KEY := "for_tribe"
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"
-const FOR_TRIBE_MARK_FONT_SIZE := 14
+const FOR_TRIBE_MARK_FONT_SIZE := 12
 const FOR_TRIBE_MARK_SEPARATION := 0
 
 const FOR_CITY_ALL_MARK := " — for the city"
@@ -731,22 +731,22 @@ const ROW_SEPARATION := 4
 const GROUP_HEAD_TOP_MARGIN := 14
 const SECTION_SEPARATION := 22
 
-const TITLE_FONT_SIZE := 15
-const ZONE_HEAD_FONT_SIZE := 13
-const CRAFT_TRACK_FONT_SIZE := 13
-const CHIP_FONT_SIZE := 13
+const TITLE_FONT_SIZE := 14
+const ZONE_HEAD_FONT_SIZE := 11
+const CRAFT_TRACK_FONT_SIZE := 11
+const CHIP_FONT_SIZE := 11
 const ORDER_COUNT_WIDTH := 52.0
 const QUEUE_BUTTON_SIZE := 30.0
-const CREW_COUNT_FONT_SIZE := 22
-const CREW_CAPTION_FONT_SIZE := 13
-const COLUMN_HEAD_FONT_SIZE := 13
+const CREW_COUNT_FONT_SIZE := 16
+const CREW_CAPTION_FONT_SIZE := 11
+const COLUMN_HEAD_FONT_SIZE := 11
 ## The `×3` beside the chip — the count is the number the eye goes to, so it reads a size up from the
 ## grade chip rather than matching it.
-const OWNED_COUNT_FONT_SIZE := 16
-const ACTION_FONT_SIZE := 15
-const GROUP_HEAD_FONT_SIZE := 13
-const PICKER_HEADING_FONT_SIZE := 16
-const PICKER_OPTION_FONT_SIZE := 15
+const OWNED_COUNT_FONT_SIZE := 14
+const ACTION_FONT_SIZE := 13
+const GROUP_HEAD_FONT_SIZE := 11
+const PICKER_HEADING_FONT_SIZE := 14
+const PICKER_OPTION_FONT_SIZE := 13
 
 ## The picker's inner padding, the vertical gap between its lines, and the width of its recipe-name
 ## column (the radio's own face) — fixed, so the summaries line up down the picker.
@@ -972,8 +972,8 @@ const KIT_ORDER_REMOVE_META := "crafting_kit_order_remove"
 ## Valued the part's ORDER index.
 const KIT_ORDER_PART_META := "crafting_kit_order_part"
 
-const KIT_PICKER_CELL_FONT_SIZE := 15
-const KIT_PICKER_COST_FONT_SIZE := 14
+const KIT_PICKER_CELL_FONT_SIZE := 13
+const KIT_PICKER_COST_FONT_SIZE := 12
 const KIT_PICKER_RADIO_SEPARATION := 12
 ## An `output_per_pass` of nothing is read as one unit a pass, so the passes arithmetic divides by something.
 const KIT_DEFAULT_OUTPUT_PER_PASS := 1.0

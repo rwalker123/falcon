@@ -278,7 +278,8 @@ func _whole_people_states() -> void:
 	h._hud.production()._picked = ""
 	await h._settle()
 	h._assert_hud("whole people, no good picked: the right panel lists the benches (%d rows)" % WHOLE_PEOPLE_BANDS,
-		_controller().bench_list().visible and _controller().bench_list().find_children("*", "GridContainer", true, false)[0].get_child_count() == WHOLE_PEOPLE_BANDS)
+		_controller().bench_list().visible and _count_cards() == WHOLE_PEOPLE_BANDS)
+	await _tribe_group_claims(bands)
 	h._assert_hud("…and a whole-people list carries no for-the-tribe tag", not _find_text(_controller().bench_list(), HudProductionVocab.FOR_TRIBE_TAG))
 	await h._save("production_whole_benches")
 	h._hud.production()._on_good_picked(PICKED_GOOD)
@@ -309,6 +310,49 @@ func _whole_people_states() -> void:
 		await h._save("production_scope_dropdown")
 		picker.get_popup().hide()
 		await h._settle()
+
+# ---- the benches list under its tribes ----------------------------------------------------------------
+
+func _cards_of(root: Node) -> Array:
+	return root.find_children("*", "Control", true, false).filter(func(node: Node) -> bool:
+		return node.has_meta(HudProductionVocab.BENCH_CARD_META))
+
+func _count_cards() -> int:
+	return _cards_of(_controller().bench_list()).size()
+
+## No card shares a line with another.
+func _cards_in_one_column() -> bool:
+	var foot := -INF
+	for card in _cards_of(_controller().bench_list()):
+		var rect := (card as Control).get_global_rect()
+		if rect.position.y < foot:
+			return false
+		foot = rect.end.y
+	return true
+
+## The whole people's list matches the bar's picker: a heading per tribe, its members under it, lone bands after.
+func _tribe_group_claims(bands: Array) -> void:
+	var list := _controller().bench_list()
+	var head := _by_meta(list, HudProductionVocab.TRIBE_HEAD_META, TRIBE_ID)
+	h._assert_hud("benches list: one heading for the one tribe, with its name, its chief and its own counts",
+		_count_meta(list, HudProductionVocab.TRIBE_HEAD_META) == 1 and head != null and _find_text(head, TRIBE_NAME)
+			and _marks_in(head).size() == 1 and _find_text(head, ProductionBenchListView.summary_text(bands.slice(0, TRIBE_BANDS))))
+	var group := head.get_parent()
+	var inside: Array = _cards_of(group).map(func(card: Node) -> int: return int(card.get_meta(HudProductionVocab.BENCH_CARD_META)))
+	inside.sort()
+	h._assert_hud("benches list: exactly the tribe's bands stand under it (%s)" % [inside],
+		inside == range(FIRST_ENTITY, FIRST_ENTITY + TRIBE_BANDS))
+	var member := _cards_of(group)[0] as Control
+	var lone := _by_meta(list, HudProductionVocab.BENCH_CARD_META, FIRST_ENTITY + TRIBE_BANDS)
+	h._assert_hud("benches list: a member is set in from its heading; a lone band is not, and comes after",
+		is_equal_approx(member.get_global_rect().position.x, head.get_global_rect().position.x + HudProductionVocab.TRIBE_MEMBER_INDENT)
+			and is_equal_approx(lone.get_global_rect().position.x, head.get_global_rect().position.x)
+			and lone.get_global_rect().position.y > (group as Control).get_global_rect().end.y)
+	await _press(head)
+	h._assert_hud("benches list: pressing the heading scopes to that tribe",
+		ProductionScope.same(_controller().scope(), ProductionScope.of_tribe(TRIBE_ID)))
+	_controller()._set_scope(ProductionScope.whole())
+	await h._settle()
 
 # ---- the real window sizes ------------------------------------------------------------------------------
 
@@ -1048,9 +1092,8 @@ func _wide_states() -> void:
 	await h._settle()
 	await h._settle()
 	var list := _controller().bench_list()
-	var grids_in_list := list.find_children("*", "GridContainer", true, false)
-	h._assert_hud("wide window: 28 bands — the benches list is one column of cards (%d grids, visible %s)" % [grids_in_list.size(), list.visible],
-		list.visible and grids_in_list.size() == 1 and (grids_in_list[0] as GridContainer).columns == 1)
+	h._assert_hud("wide window: 28 bands — the benches list is one column of cards (%d, visible %s)" % [_count_cards(), list.visible],
+		list.visible and _count_cards() == WHOLE_PEOPLE_BANDS and _cards_in_one_column())
 	_wide_view_claims("wide benches list (28 bands)")
 	await h._save("production_wide_whole_benches")
 	controller._on_good_picked(PICKED_GOOD)
@@ -1067,8 +1110,8 @@ func _wide_states() -> void:
 	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
 	await h._settle()
 	await h._settle()
-	var small_grids := _controller().bench_list().find_children("*", "GridContainer", true, false)
-	h._assert_hud("wide window: 3 bands — one column of cards", small_grids.size() == 1 and (small_grids[0] as GridContainer).columns == 1)
+	h._assert_hud("wide window: 3 bands — one column of cards", _count_cards() == 3 and _cards_in_one_column())
+	h._assert_hud("a tribe's own list carries no tribe heading", _count_meta(_controller().bench_list(), HudProductionVocab.TRIBE_HEAD_META) == 0)
 	var three := _bands(3, true)
 	h._assert_hud("wide window: every card names its band",
 		three.all(func(b: Dictionary) -> bool: return _find_text(_controller().bench_list(), TribeRoster.band_label(b))))
@@ -1251,7 +1294,7 @@ func _navigation_states() -> void:
 	_feed(_bands(20, true))
 	controller._set_scope(ProductionScope.whole())
 	await h._settle()
-	h._assert_hud("20 bands: one card each, busy first", _controller().bench_list().find_children("*", "GridContainer", true, false)[0].get_child_count() == 20)
+	h._assert_hud("20 bands: one card each, busy first", _count_cards() == 20)
 	await _save_at_sizes("production_list_20")
 
 	# the full-roster rail: every good has art.
@@ -1697,8 +1740,13 @@ func _make_list_states() -> void:
 		_find_text(_controller().make_view(), "Needs the tanning craft")
 			and _by_meta_any(_controller().make_view(), HudCraftingVocab.PICKER_META) == null)
 	await _press(_back_link(_controller().make_view()))
+	var glass := _controller().make_view().search_field().get_node("SearchGlyph") as Control
+	h._assert_hud("make page: the empty search field shows a magnifying glass inside its right end",
+		glass.is_visible_in_tree() and _controller().make_view().search_field().get_global_rect().encloses(glass.get_global_rect())
+			and glass.get_global_rect().get_center().x > _controller().make_view().search_field().get_global_rect().get_center().x)
 	# search: filters, keeps focus/caret across a snapshot, Esc releases.
 	await _type_into_search("bas")
+	h._assert_hud("make page: with text the glass gives way to the field's clear button", not glass.visible)
 	var field := _controller().make_view().search_field()
 	keys = _all_tile_keys()
 	h._assert_hud("make page: search filters by name, case-insensitive (%s)" % [keys], keys.has("baskets") and not keys.has("spears"))
@@ -2329,8 +2377,10 @@ func _priority_group_states() -> void:
 	sled_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
 	var open_block := _block_of(kit_row)
 	part_row = _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) as Control
-	await _drag_begin(_press_point(sled_row), part_row.get_global_rect().get_center())
-	await _drag_over(part_row.get_global_rect().get_center())
+	# The first part's top edge, so the pointer is clearly nearer the block's top than its foot.
+	var over_part := Vector2(part_row.get_global_rect().get_center().x, part_row.get_global_rect().position.y + 2.0)
+	await _drag_begin(_press_point(sled_row), over_part)
+	await _drag_over(over_part)
 	line = _drop_line(view)
 	var line_y := line.get_global_rect().get_center().y
 	var block_rect := open_block.get_global_rect()
