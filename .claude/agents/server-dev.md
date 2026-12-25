@@ -1,7 +1,7 @@
 ---
 name: server-dev
 model: sonnet
-description: Implements server-side (Rust / core_sim / sim_runtime / sim_schema) code changes in the Falcon workspace. Give it a scoped, well-specified task — new system, bug fix, config wiring, schema change — and it edits the code, self-verifies with fmt+clippy+tests, and returns a terse summary (files touched, what changed, verification result, decisions/questions). Its value is keeping the read/edit/build/test churn out of the orchestrator's context. NOT for open-ended design — hand it a decided spec.
+description: Implements server-side (Rust / core_sim / sim_runtime / sim_schema) code changes in the Falcon workspace. Give it a scoped, well-specified task — new system, bug fix, config wiring, schema change — and it edits the code, self-verifies with fmt+clippy+the tests covering its change, and returns a terse summary (files touched, what changed, verification result, decisions/questions). Its value is keeping the read/edit/build/test churn out of the orchestrator's context. NOT for open-ended design — hand it a decided spec.
 tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 
@@ -51,8 +51,33 @@ before returning; if you cannot, report the exact error.
 ```bash
 cargo fmt
 cargo clippy -p core_sim --all-targets -- -D warnings   # widen -p to touched crates
-cargo test -p core_sim                                   # + any other crate you changed
+cargo nextest run -p core_sim --lib --bins --test fauna_hunt --test hunt_fight   # the tests covering YOUR change
 ```
+
+**Run only the tests that cover the code you changed, never the whole `core_sim` suite or the
+workspace.** The full suite runs once per PR, at the start of the `review-pr` skill. To choose:
+
+- The unit tests of every crate whose `src/` you changed; they take seconds. Which flag selects them
+  depends on the crate:
+  - `core_sim`: `--lib --bins`. The command handlers' ~300 unit tests live in the `server` binary
+    (`src/bin/server.rs`), and `--lib` alone skips them without a word.
+  - `sim_ai`, `xtask`, `launcher`: `--bins`. They have no library, and `--lib` is an error there.
+  - Any other crate: `--lib`.
+- One `--test <file>` for each integration test file that covers the change. Find them from the
+  owning arc's row in the routing table in `core_sim/CLAUDE.md`, and by grepping `core_sim/tests/`
+  and `integration_tests/tests/` for the functions, components, config keys and commands you
+  touched. Include any test file you added or edited.
+- Another crate's tests are a second command: `cargo nextest run -p integration_tests --test <file>`.
+
+**Pick files with `--test`, not with a name filter.** `cargo nextest run -p core_sim some_name`
+still builds and links all ~250 test binaries before it runs the few that match.
+
+Two things nextest does not do for you:
+- It skips doc-tests. If you added or changed a code example in a doc comment, also run
+  `cargo test -p <crate> --doc`.
+- It does not rebuild `sim_ai` for `core_sim`'s tests. Those that start the AI process
+  (`grep -lE 'sim_ai_binary|\.play\(\)' core_sim/tests/*.rs`) run whatever `sim_ai` is already in `target/`, so
+  run `cargo build -p sim_ai` before them or they may test an old one.
 
 For a schema/FlatBuffers change also run:
 ```bash
@@ -68,7 +93,8 @@ Return only this, tersely:
 - **Task** — one line restating what you implemented.
 - **Files changed** — `path — what & why`, one per line.
 - **Config** — any `src/data/*.json` lever added/changed, with its default.
-- **Verify** — fmt/clippy/test results (e.g. `clippy clean; 142 tests pass`).
+- **Verify** — fmt/clippy/test results (e.g. `clippy clean; 142 tests pass`), and
+  which test files you ran.
   If something failed and you couldn't fix it, the exact error.
 - **Decisions / follow-ups** — assumptions you made, anything the caller must
   decide, or client-side work that remains.
