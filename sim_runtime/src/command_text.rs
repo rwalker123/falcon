@@ -341,7 +341,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_order_count",
         aliases: &[],
-        summary: "Set the count of one order on a band's bench queue. 'order' is its place in the queue, 0 being the head. Refused for a count of 0, or a count at or below what the order has already made - that would finish it; use 'bench_remove' to stop an order. Refused on an order the band's chief queued - he sizes it; queue one of your own to make more.",
+        summary: "Set the count of one order on a band's bench queue. 'order' is its place in the queue, 0 being the head. Refused for a count of 0, or a count at or below what the order has already made - that would finish it; use 'bench_remove' to stop an order. Refused on an order the band's chief or its Auto switch queued - they size it; queue one of your own to make more.",
         usage: "bench_order_count <faction_id> <band_id> order <index> count <n>",
     },
     CommandVerbHelp {

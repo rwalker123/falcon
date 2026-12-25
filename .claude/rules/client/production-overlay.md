@@ -161,7 +161,8 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   hover "The chief sets this count", and it has no X (the slot stays empty). Priority, the up arrow, open and close
   and drag stay. He sizes his order to exactly the gear his jobs lack on every restaff, so an edited count was undone
   at once and a removed order came straight back; a player who wants more starts an order of their own, which is a
-  separate row. The sim refuses the count and remove verbs for such an order.
+  separate row. The sim refuses the count and remove verbs for such an order. **An Auto order's count is plain text
+  too** ("Auto sets this count"), since the fill and the chief both re-size it, but it keeps its X.
 - **The whole menu describes one place.** Opening a bench (from the list or a good's benches) makes it the
   scope, so the bar, the goods and the bench section switch together, and the previous scope, picked good, a label
   and its mark are kept one level in `_return`. The back link (`_back_for`) restores that exactly; the good view links to the list it

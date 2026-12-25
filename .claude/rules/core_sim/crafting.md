@@ -1650,7 +1650,8 @@ the gear his jobs lack, so an edited count was undone at once and a removed orde
 `BandBench::set_order_count` and `remove_order` refuse a `by_chief` order (`BenchQueueError::ChiefsOrder`); its
 priority and place are still the player's. A player who wants more queues an order of their own, which stands apart,
 and `ensure_gear_order` finds the auto order on the item's row wherever it stands, so a player's order ahead of the
-chief's never freezes his. Pinned by
+chief's never freezes his. An Auto fill's order refuses a count too (`BenchQueueError::AutoOrder`), because the fill
+tops it up and the chief re-sizes it, but it can be removed. Pinned by
 `tests/auto_craft.rs::{the_player_cannot_count_or_remove_the_chiefs_order,the_chief_sizes_his_own_order_behind_a_players_for_the_same_item}`.
 
 - **It adds ONE order only when the bench has room** (`auto_craft::bench_has_room`): every workable order

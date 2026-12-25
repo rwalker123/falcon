@@ -5973,8 +5973,9 @@ pub struct BenchOrder {
     /// [`Self::by_chief`] tells the two apart). Every player-queued order (a suggestion's Queue, the
     /// ledger's Make, `bench_enqueue`) is `false`. It is what makes an order skippable
     /// (`bench_auto_skip` is valid only on an auto head) and sorts it behind the player's; it is
-    /// otherwise an ordinary order: it can be counted, raised or removed like any other, unless it is
-    /// the chief's ([`Self::by_chief`]).
+    /// otherwise an ordinary order, raised and moved like any other. Its count is the sims' to set
+    /// ([`BenchQueueError::AutoOrder`]), and it can be removed unless it is the chief's
+    /// ([`Self::by_chief`]).
     pub auto: bool,
     /// **WHETHER THE CHIEF QUEUED THIS ORDER**: set only where `ensure_gear_order` creates one, and
     /// always with [`Self::auto`] true. An order keeps the origin it was created with - the fill
@@ -6138,6 +6139,9 @@ pub enum BenchQueueError {
     /// The order is the chief's ([`BenchOrder::by_chief`]): he sizes it to the gear his jobs lack, so
     /// its count and its removal are not the player's.
     ChiefsOrder,
+    /// The order is the Auto fill's ([`BenchOrder::auto`]): the fill and the chief re-size it, so its
+    /// count is not the player's. It can be removed.
+    AutoOrder,
 }
 
 /// **A band's crafting bench — ONE BENCH, ONE QUEUE, every workable order worked in parallel.**
@@ -6273,7 +6277,8 @@ impl BandBench {
 
     /// **Change one order's count.** Refused below [`MIN_ORDER_COUNT`], and at or below what the
     /// order has already made — an edit that would finish the order is a removal, which has its own
-    /// verb (and its own warning about the pile). Refused on the chief's order, which he sizes.
+    /// verb (and its own warning about the pile). Refused on an order the
+    /// band's own sims queued (the chief's, the Auto fill's): they size it.
     pub fn set_order_count(&mut self, index: usize, count: u32) -> Result<(), BenchQueueError> {
         let len = self.orders.len();
         let order = self
@@ -6288,6 +6293,9 @@ impl BandBench {
         }
         if order.by_chief {
             return Err(BenchQueueError::ChiefsOrder);
+        }
+        if order.auto {
+            return Err(BenchQueueError::AutoOrder);
         }
         if count <= order.made {
             return Err(BenchQueueError::CountAtOrBelowMade { made: order.made });

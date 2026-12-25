@@ -3016,12 +3016,17 @@ func _chief_chip_states() -> void:
 		_by_meta(view, HudCraftingVocab.ORDER_AUTO_TAG_META, 2) == null and _by_meta(view, HudCraftingVocab.ORDER_CHIEF_TAG_META, 2) == null)
 	# The chief sizes his own order: plain count, no - + and no X; the player's own order keeps all three.
 	var chief_row := _row_at(view, band, 0)
-	var own_row := _row_at(view, band, 1)
+	var own_row := _row_at(view, band, 2)
+	h._assert_hud("an Auto order has no - + either, says who sets its count, and keeps its X",
+		_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 1) == null and _by_meta_dead(view, HudCraftingVocab.ORDER_DECREMENT_META, 1) == null
+			and _by_meta(view, HudCraftingVocab.ORDER_REMOVE_META, 1) != null
+			and (_row_cell(_row_at(view, band, 1), HudProductionVocab.CELL_COUNT).find_children("*", "Label", true, false)[0] as Label).tooltip_text
+				== HudProductionVocab.AUTO_COUNT_TOOLTIP)
 	h._assert_hud("a chief's order has no - + and no X; the player's own order has all three",
 		_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 0) == null and _by_meta_dead(view, HudCraftingVocab.ORDER_DECREMENT_META, 0) == null
 			and _by_meta(view, HudCraftingVocab.ORDER_REMOVE_META, 0) == null
-			and _by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 1) != null and _by_meta_dead(view, HudCraftingVocab.ORDER_DECREMENT_META, 1) != null
-			and _by_meta(view, HudCraftingVocab.ORDER_REMOVE_META, 1) != null)
+			and _by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 2) != null
+			and _by_meta(view, HudCraftingVocab.ORDER_REMOVE_META, 2) != null)
 	var chief_count := _row_cell(chief_row, HudProductionVocab.CELL_COUNT)
 	var own_count := _row_cell(own_row, HudProductionVocab.CELL_COUNT)
 	var chief_words := chief_count.find_children("*", "Label", true, false)[0] as Label

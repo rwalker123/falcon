@@ -181,9 +181,10 @@ const ROW_BUSY_FORMAT := "Busy with %s"
 const ROW_MORE_FORMAT := " +%d more"
 ## The chip on an order its chief queued, and its hover.
 const CHIEF_TAG_TEXT := "Chief"
-## The count of an order the chief queued is plain words: he sizes it, and a hover says so.
-const CHIEF_COUNT_TOOLTIP := "The chief sets this count"
 const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
+## The count of an order the chief or Auto queued is plain text, and its hover says who sets it.
+const CHIEF_COUNT_TOOLTIP := "The chief sets this count"
+const AUTO_COUNT_TOOLTIP := "Auto sets this count"
 ## The benches list's sub-heading: "3 bands · 1 working".
 const BANDS_COUNT_ONE := "%d band"
 const BANDS_COUNT_MANY := "%d bands"

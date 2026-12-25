@@ -689,6 +689,13 @@ fn the_player_cannot_count_or_remove_the_chiefs_order() {
     assert_eq!(live, before, "a refused edit changes nothing");
     assert_eq!(live.set_order_count(1, CHIEF_LACK + 1), Ok(()));
     assert!(live.remove_order(1).is_ok());
+    // The Auto fill's order: its count is the band's too, but it can be removed.
+    live.enqueue_auto(BASKETS_RECIPE_ID, CHIEF_LACK);
+    assert_eq!(
+        live.set_order_count(1, CHIEF_LACK + 1),
+        Err(BenchQueueError::AutoOrder)
+    );
+    assert!(live.remove_order(1).is_ok());
 }
 
 /// **A PLAYER'S ORDER FOR THE SAME GEAR NEVER FREEZES THE CHIEF'S**, whichever stands first in the queue.

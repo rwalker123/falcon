@@ -7101,6 +7101,10 @@ fn bench_queue_refusal(verb: &str, band_label: &str, order: u32, error: BenchQue
             "{verb}: order {order} is the chief's, sized to the gear his jobs lack - queue an order \
              of your own to make more."
         ),
+        BenchQueueError::AutoOrder => format!(
+            "{verb}: order {order} was queued by the band's Auto switch, which sets its count - \
+             queue an order of your own to make more."
+        ),
         BenchQueueError::EmptyKitOrder => format!(
             "{verb}: a kit order needs at least one part with a count of {MIN_ORDER_COUNT} or \
              more."

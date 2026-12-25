@@ -471,11 +471,13 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		"status": status["text"], "status_ink": status["ink"], "status_tip": status["tip"],
 	}
 	if not is_part:
-		# The chief sizes his own order (and puts it back if it is removed), so its count is plain words with no
-		# - or + and it has no X; the up arrow, the priority and the drag stay.
+		# The band's own sims size what they queued, so an Auto or Chief order's count is plain text with no - or +.
+		# The chief also puts his back if it is removed, so his has no X. The up arrow, the priority and the drag stay.
 		var by_chief := bool(order.get(HudCraftingVocab.ORDER_BY_CHIEF_KEY, false))
 		if by_chief:
 			spec["count_tip"] = HudProductionVocab.CHIEF_COUNT_TOOLTIP
+		elif bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)):
+			spec["count_tip"] = HudProductionVocab.AUTO_COUNT_TOOLTIP
 		else:
 			var buttons := _order_stepper(index, count, made)
 			spec["minus"] = buttons["minus"]
