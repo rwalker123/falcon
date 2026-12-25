@@ -1066,6 +1066,8 @@ func _ready() -> void:
     # bench has no open-at-item seam, so it opens as the header's `⚒` does.
     _bandorders.crafting_requested.connect(
         func(band: Dictionary) -> void: _crafting.open_for(band))
+    # The orb's Craft › opens the bench on that band (open, never toggle: a second press must not close it).
+    _supply.craft_requested.connect(func(band: Dictionary) -> void: _crafting.open_for(band))
     # The knowledge screen, on the same room and the same launch idiom. It takes `_topbar` as well,
     # that cluster being where the player-faction filter over the intensification vector lives.
     _knowledge = KnowledgePanelController.new()
@@ -1828,6 +1830,7 @@ func update_equipment_config(config_json: Variant) -> void:
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
+    _supply.set_item_count_names(_loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
 
 ## Open / close the OPENING LOADOUT picker. Reached BY NAME from the preview harnesses, which stand

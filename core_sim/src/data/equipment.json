@@ -13,6 +13,8 @@
   "items": {
     "axe": {
       "display_name": "Axes",
+      "singular_name": "axe",
+      "plural_name": "axes",
       "wear": [
         {
           "per": "deposit_taken",
@@ -56,6 +58,8 @@
     },
     "wedges": {
       "display_name": "Quarrying wedges",
+      "singular_name": "quarrying wedge",
+      "plural_name": "quarrying wedges",
       "wear": [
         {
           "per": "deposit_taken",
@@ -80,6 +84,8 @@
     },
     "spears": {
       "display_name": "Spears",
+      "singular_name": "spear",
+      "plural_name": "spears",
       "wield": {
         "warrior": { "attack": 20.0, "defense": 2.8, "full_strength": 2.0, "crowd_falloff": 0.3 },
         "militia": { "attack": 12.0, "defense": 2.8, "full_strength": 2.0, "crowd_falloff": 0.3 }
@@ -125,6 +131,8 @@
     },
     "sled": {
       "display_name": "Sled",
+      "singular_name": "sled",
+      "plural_name": "sleds",
       "wear": [
         {
           "per": "biomass_hauled",
@@ -189,6 +197,8 @@
     },
     "baskets": {
       "display_name": "Baskets",
+      "singular_name": "basket",
+      "plural_name": "baskets",
       "wear": [
         {
           "per": "biomass_gathered",
@@ -215,6 +225,8 @@
     },
     "traps": {
       "display_name": "Traps",
+      "singular_name": "trap",
+      "plural_name": "traps",
       "wear": [
         {
           "per": "strike",
@@ -258,6 +270,8 @@
     },
     "crook": {
       "display_name": "Crook",
+      "singular_name": "crook",
+      "plural_name": "crooks",
       "wear": [
         {
           "per": "build_progress",
@@ -285,6 +299,8 @@
     },
     "hoes": {
       "display_name": "Hoes",
+      "singular_name": "hoe",
+      "plural_name": "hoes",
       "wear": [
         {
           "per": "build_progress",
@@ -323,6 +339,8 @@
     },
     "earthmoving": {
       "display_name": "Earthmoving tools",
+      "singular_name": "earthmoving tool",
+      "plural_name": "earthmoving tools",
       "wear": [
         {
           "per": "build_progress",
@@ -351,6 +369,8 @@
     },
     "stone_dressing": {
       "display_name": "Stone-dressing tools",
+      "singular_name": "stone-dressing tool",
+      "plural_name": "stone-dressing tools",
       "wear": [
         {
           "per": "build_progress",
@@ -385,6 +405,8 @@
     },
     "wayfinding": {
       "display_name": "Wayfinding gear",
+      "singular_name": "set of wayfinding gear",
+      "plural_name": "sets of wayfinding gear",
       "wear": [
         {
           "per": "tile_revealed",
@@ -411,6 +433,8 @@
     },
     "clubs": {
       "display_name": "Clubs",
+      "singular_name": "club",
+      "plural_name": "clubs",
       "wield": {
         "warrior": { "attack": 6.0, "defense": 2.0, "full_strength": 2.0, "crowd_falloff": 0.6 },
         "militia": { "attack": 3.0, "defense": 1.5, "full_strength": 2.0, "crowd_falloff": 0.6 }
@@ -447,6 +471,8 @@
     },
     "tanning_frame": {
       "display_name": "Tanning frame",
+      "singular_name": "tanning frame",
+      "plural_name": "tanning frames",
       "wear": [
         {
           "per": "item_crafted",
@@ -478,6 +504,8 @@
     },
     "loom": {
       "display_name": "Loom",
+      "singular_name": "loom",
+      "plural_name": "looms",
       "wear": [
         {
           "per": "item_crafted",
@@ -509,6 +537,8 @@
     },
     "bone_awl": {
       "display_name": "Bone awl",
+      "singular_name": "bone awl",
+      "plural_name": "bone awls",
       "wear": [
         {
           "per": "item_crafted",
@@ -540,6 +570,8 @@
     },
     "billet": {
       "display_name": "Antler billet",
+      "singular_name": "antler billet",
+      "plural_name": "antler billets",
       "wear": [
         {
           "per": "item_crafted",
@@ -571,6 +603,8 @@
     },
     "carpenters_bench": {
       "display_name": "Carpenter's bench",
+      "singular_name": "carpenter's bench",
+      "plural_name": "carpenter's benches",
       "wear": [
         {
           "per": "item_crafted",

@@ -133,6 +133,9 @@ const CONFIG_KITS_KEY := "kits"
 const CONFIG_ITEMS_KEY := "items"
 const KIT_ID_KEY := "id"
 const KIT_DISPLAY_NAME_KEY := "display_name"
+## An item's lower-case noun for a count: "spear" for one, "spears" for many (written per item in `equipment.json`).
+const ITEM_SINGULAR_NAME_KEY := "singular_name"
+const ITEM_PLURAL_NAME_KEY := "plural_name"
 const KIT_JOBS_KEY := "jobs"
 ## The equipment ids a kit grants, one unit of each per kit. **A kit whose `uses` is EMPTY is the
 ## `none` kit** — the roster's "carry nothing" entry, which is what the picker excludes rather than

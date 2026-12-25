@@ -44,6 +44,14 @@ static func candidates(subject: Dictionary, good: String, others: Array, mode: S
 		return int(a["distance"]) < int(b["distance"]))
 	return out
 
+## Can a band in reach give `good` to `subject`? The sheet's own test: some supply-mode candidate in reach with a cap above zero.
+static func has_giver(subject: Dictionary, good: String, others: Array) -> bool:
+	for entry_variant in candidates(subject, good, others, MODE_SUPPLY):
+		var entry: Dictionary = entry_variant
+		if bool(entry["in_reach"]) and int(entry["cap"]) > 0:
+			return true
+	return false
+
 ## Closest first (then the larger cap), the order a fill takes from.
 static func closest_first(entries: Array) -> Array:
 	var copy := entries.duplicate()

@@ -196,6 +196,9 @@ const ORB_HUNGRY_FORMAT := "%s goes hungry next turn"
 const ORB_RUNS_OUT_FORMAT := "%s runs out of %s in %d turns"
 const ORB_KIT_SHORT_FORMAT := "%s is short of %s"
 const ORB_SUB_FORMAT := "Short %d %s"
+## The sim's own reason for the worst short good, said when neither button shows (crafting panel's words).
+const ORB_SUB_REASON_FORMAT := " · %s"
+const ORB_CRAFT_BUTTON := "Craft ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
 const ORB_ASK_ONE_FORMAT := "%s asks for %d %s"
 const ORB_ASK_MANY_FORMAT := "%s asks for %d goods"
@@ -306,6 +309,25 @@ static func good_label(good: String, names: Dictionary = {}) -> String:
     if names.has(good):
         return String(names[good]).to_lower()
     return good.replace("_", " ")
+
+## The count at which an item reads in the singular ("1 spear").
+const SINGULAR_COUNT := 1
+const COUNT_NAME_ONE := "one"
+const COUNT_NAME_MANY := "many"
+
+## A counted phrase's noun: the item's singular for one, its plural otherwise. A good with no entry (a material,
+## food, fodder: a mass noun) keeps `good_label`.
+static func count_label(good: String, count: int, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    if count_names.has(good):
+        var entry: Dictionary = count_names[good]
+        return String(entry[COUNT_NAME_ONE] if count == SINGULAR_COUNT else entry[COUNT_NAME_MANY])
+    return good_label(good, names)
+
+## An un-counted mention ("is short of spears"): the plural, else `good_label`.
+static func many_label(good: String, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    if count_names.has(good):
+        return String((count_names[good] as Dictionary)[COUNT_NAME_MANY])
+    return good_label(good, names)
 
 static func good_title(good: String, names: Dictionary = {}) -> String:
     var label := good_label(good, names)

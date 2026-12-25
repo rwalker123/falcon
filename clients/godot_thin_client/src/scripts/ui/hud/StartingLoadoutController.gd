@@ -355,6 +355,22 @@ func item_display_names() -> Dictionary:
 					HudLoadoutVocab.KIT_DISPLAY_NAME_KEY, ""))
 	return names
 
+## `{item_id: {"one": singular, "many": plural}}` for the counted nouns ("1 spear", "2 spears"). An item missing
+## either name is skipped: the sim refuses such an item, so there is nothing to dress up.
+func item_count_names() -> Dictionary:
+	var names := {}
+	var items: Variant = _equipment_config.get(HudLoadoutVocab.CONFIG_ITEMS_KEY, {})
+	if items is Dictionary:
+		for id in (items as Dictionary).keys():
+			var entry: Variant = (items as Dictionary)[id]
+			if not (entry is Dictionary):
+				continue
+			var one := String((entry as Dictionary).get(HudLoadoutVocab.ITEM_SINGULAR_NAME_KEY, ""))
+			var many := String((entry as Dictionary).get(HudLoadoutVocab.ITEM_PLURAL_NAME_KEY, ""))
+			if one != "" and many != "":
+				names[String(id)] = {HudStoresVocab.COUNT_NAME_ONE: one, HudStoresVocab.COUNT_NAME_MANY: many}
+	return names
+
 ## The recipe book — the ONE source of a recipe's input costs and work value. The picker never
 ## re-derives a cost from anywhere else.
 func set_recipes(recipes: Variant) -> void:

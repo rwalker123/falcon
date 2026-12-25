@@ -96,6 +96,8 @@ cargo xtask command spawn_crisis --archetype plague_bloom --faction 0
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
    ```
    - Choose the default install when prompted.
+   - The repo pins its Rust version in `rust-toolchain.toml`; the first `cargo` command inside
+     the repo installs that version. To move the repo to a newer Rust, change that file.
 3. Reload your shell or source the environment updates:
    ```bash
    source "$HOME/.cargo/env"
