@@ -68,6 +68,13 @@ If you changed FlatBuffers consumption, first:
 cargo build -p shadow_scale_flatbuffers && cargo xtask godot-build
 ```
 
+If you changed Rust in the native extension (`clients/godot_thin_client/native/`), also run its
+unit tests and the doc-link check. The commit hook runs neither:
+```bash
+cargo nextest run -p shadow_scale_godot --lib
+cargo xtask doc-guard
+```
+
 ### 2. ui_preview harness (render gate — you CAN see the HUD)
 
 A dev-only scene (`res://tools/ui_preview.tscn`, driven by
@@ -157,7 +164,7 @@ Return only this, tersely:
 
 - **Task** — one line restating what you implemented.
 - **Files changed** — `path — what & why`, one per line.
-- **Verify** — godot-build result + which preview states you rendered and what
+- **Verify** — godot-build result, the native tests and doc-guard if you ran them, + which preview states you rendered and what
   you saw (e.g. `godot-build OK; band.png + food_tile.png render correctly`). If
   the harness hung, say which states rendered before it did.
 - **Decisions / follow-ups** — assumptions, anything the caller must decide, or

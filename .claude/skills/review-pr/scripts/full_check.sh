@@ -47,11 +47,14 @@ step() {
     failed=1
     echo "FAIL $name ($((SECONDS - start))s) — full output: $PWD/$log"
     # A compiler or rustdoc error names its file on the next line (`  --> path:line`), so that line
-    # is printed with it. Repeats are dropped: nextest lists each failing test twice.
+    # is printed with it. Repeats are dropped, because nextest lists each failing test twice; a
+    # repeat is the same message at the same place, since one message can be true of two files.
     awk -v pattern="$pattern" '
-      $0 ~ pattern { if (!seen[$0]++) { print; after_match = 1 }; next }
-      after_match && /^ +--> / { print }
-      { after_match = 0 }
+      function flush() { if (held != "" && !seen[held]++) print held; held = "" }
+      held != "" && /^ +--> / { held = held "\n" $0; flush(); next }
+      { flush() }
+      $0 ~ pattern { held = $0 }
+      END { flush() }
     ' "$log" | head -n "$MAX_FAILURE_LINES"
   fi
 }

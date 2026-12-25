@@ -51,13 +51,18 @@ before returning; if you cannot, report the exact error.
 ```bash
 cargo fmt
 cargo clippy -p core_sim --all-targets -- -D warnings   # widen -p to touched crates
-cargo nextest run -p core_sim --lib --test fauna_hunt --test hunt_fight   # the tests covering YOUR change
+cargo nextest run -p core_sim --lib --bins --test fauna_hunt --test hunt_fight   # the tests covering YOUR change
 ```
 
 **Run only the tests that cover the code you changed, never the whole `core_sim` suite or the
 workspace.** The full suite runs once per PR, at the start of the `review-pr` skill. To choose:
 
-- `--lib` whenever you changed a crate's `src/`: its unit tests take seconds.
+- The unit tests of every crate whose `src/` you changed; they take seconds. Which flag selects them
+  depends on the crate:
+  - `core_sim`: `--lib --bins`. The command handlers' ~300 unit tests live in the `server` binary
+    (`src/bin/server.rs`), and `--lib` alone skips them without a word.
+  - `sim_ai`, `xtask`, `launcher`: `--bins`. They have no library, and `--lib` is an error there.
+  - Any other crate: `--lib`.
 - One `--test <file>` for each integration test file that covers the change. Find them from the
   owning arc's row in the routing table in `core_sim/CLAUDE.md`, and by grepping `core_sim/tests/`
   and `integration_tests/tests/` for the functions, components, config keys and commands you
@@ -71,7 +76,7 @@ Two things nextest does not do for you:
 - It skips doc-tests. If you added or changed a code example in a doc comment, also run
   `cargo test -p <crate> --doc`.
 - It does not rebuild `sim_ai` for `core_sim`'s tests. Those that start the AI process
-  (`grep -l sim_ai_binary core_sim/tests/*.rs`) run whatever `sim_ai` is already in `target/`, so
+  (`grep -lE 'sim_ai_binary|\.play\(\)' core_sim/tests/*.rs`) run whatever `sim_ai` is already in `target/`, so
   run `cargo build -p sim_ai` before them or they may test an old one.
 
 For a schema/FlatBuffers change also run:

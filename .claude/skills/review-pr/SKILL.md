@@ -192,7 +192,9 @@ for its area. Both agents self-verify before returning:
   failure the full check found, that includes the test that failed. If a
   `.fbs` schema changed, regenerate first (`cargo build -p
   shadow_scale_flatbuffers`, then `rustfmt` the generated file).
-- `client-dev`: `cargo xtask godot-build` + the ui_preview PNG harness.
+- `client-dev`: `cargo xtask godot-build` + the ui_preview PNG harness. For a fix in the
+  native extension's Rust, also its unit tests, including any the full check found
+  failing, and `cargo xtask doc-guard` (both commands are in its agent definition).
 
 Never silence clippy with `#[allow(...)]` just to pass — fix the underlying
 issue. Each agent returns a terse summary (files touched, fix per finding,
