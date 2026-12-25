@@ -15,9 +15,10 @@ use core_sim::auto_craft::{
 };
 use core_sim::{
     advance_crafting, build_test_app, scalar_from_f32, BandBench, BandEquipment, BandLeader,
-    BandLeadership, BenchOrder, BuildSource, DiscoveryProgressLedger, DrawnInputs, DrawnMaterial,
-    ItemInFlight, KeepingIssue, LaborAllocation, LadderConfigHandle, LeaderKind, MaterialDraw,
-    MaterialsConfigHandle, PopulationCohort, RecipesConfigHandle, ResidentBand, Scalar,
+    BandLeadership, BenchOrder, BenchQueueError, BuildSource, DiscoveryProgressLedger, DrawnInputs,
+    DrawnMaterial, ItemInFlight, KeepingIssue, LaborAllocation, LadderConfigHandle, LeaderKind,
+    MaterialDraw, MaterialsConfigHandle, PopulationCohort, RecipesConfigHandle, ResidentBand,
+    Scalar,
 };
 use std::collections::BTreeMap;
 
@@ -668,6 +669,47 @@ fn an_order_keeps_its_origin_through_resize_and_fill() {
         "LIVENESS: the chief resized it"
     );
     assert!(order.auto && !order.by_chief);
+}
+
+/// **THE CHIEF'S ORDER IS HIS TO SIZE**: the player can neither change its count nor remove it, and can do both to an
+/// order of their own for the same recipe.
+#[test]
+fn the_player_cannot_count_or_remove_the_chiefs_order() {
+    let (mut app, band) = world();
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK));
+    let mut live = bench(&app, band).clone();
+    live.enqueue(BASKETS_RECIPE_ID, CHIEF_LACK);
+    assert_eq!(live.orders.len(), 2, "LIVENESS: the two stand apart");
+    let before = live.clone();
+    assert_eq!(
+        live.set_order_count(0, CHIEF_LACK + 1),
+        Err(BenchQueueError::ChiefsOrder)
+    );
+    assert_eq!(live.remove_order(0), Err(BenchQueueError::ChiefsOrder));
+    assert_eq!(live, before, "a refused edit changes nothing");
+    assert_eq!(live.set_order_count(1, CHIEF_LACK + 1), Ok(()));
+    assert!(live.remove_order(1).is_ok());
+}
+
+/// **A PLAYER'S ORDER FOR THE SAME GEAR NEVER FREEZES THE CHIEF'S**, whichever stands first in the queue.
+#[test]
+fn the_chief_sizes_his_own_order_behind_a_players_for_the_same_item() {
+    let (mut app, band) = world();
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK));
+    {
+        let mut live = app.world.get_mut::<BandBench>(band).expect("bench");
+        live.enqueue(BASKETS_RECIPE_ID, CHIEF_LACK);
+        live.queue_player_orders_first();
+    }
+    assert!(
+        !bench(&app, band).orders[0].by_chief,
+        "LIVENESS: the player's stands first"
+    );
+    assert!(chief_orders_baskets(&mut app, band, CHIEF_LACK_AFTER));
+    let orders = &bench(&app, band).orders;
+    assert_eq!(orders.len(), 2);
+    assert_eq!(orders[0].count, CHIEF_LACK, "the player's is untouched");
+    assert_eq!(orders[1].count, CHIEF_LACK_AFTER);
 }
 
 /// **`by_chief` SURVIVES A SAVE AND A LOAD, AND REACHES THE PUBLISHED SNAPSHOT.**

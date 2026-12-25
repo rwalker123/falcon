@@ -5973,12 +5973,14 @@ pub struct BenchOrder {
     /// [`Self::by_chief`] tells the two apart). Every player-queued order (a suggestion's Queue, the
     /// ledger's Make, `bench_enqueue`) is `false`. It is what makes an order skippable
     /// (`bench_auto_skip` is valid only on an auto head) and sorts it behind the player's; it is
-    /// otherwise an ordinary order: it can be counted, raised or removed like any other.
+    /// otherwise an ordinary order: it can be counted, raised or removed like any other, unless it is
+    /// the chief's ([`Self::by_chief`]).
     pub auto: bool,
     /// **WHETHER THE CHIEF QUEUED THIS ORDER**: set only where `ensure_gear_order` creates one, and
     /// always with [`Self::auto`] true. An order keeps the origin it was created with - the fill
     /// topping up a chief's order leaves it his, the chief resizing a fill's order leaves it the
-    /// fill's.
+    /// fill's. The player cannot change its count or remove it ([`BenchQueueError::ChiefsOrder`]):
+    /// the chief re-sizes and re-queues it on every restaff. Its priority and place are the player's.
     pub by_chief: bool,
     /// **THE KIT ORDER THIS ORDER IS A PART OF** ([`KitOrder::id`]); [`NOT_A_KIT_PART`] (`0`) for a
     /// plain order. The parts of one kit order stay contiguous on the queue
@@ -6133,6 +6135,9 @@ pub enum BenchQueueError {
     KitCountAtOrBelowMade { made: u32 },
     /// A kit part's own count cannot be changed - the kit's count rules its parts.
     KitPartCountLocked,
+    /// The order is the chief's ([`BenchOrder::by_chief`]): he sizes it to the gear his jobs lack, so
+    /// its count and its removal are not the player's.
+    ChiefsOrder,
 }
 
 /// **A band's crafting bench — ONE BENCH, ONE QUEUE, every workable order worked in parallel.**
@@ -6268,7 +6273,7 @@ impl BandBench {
 
     /// **Change one order's count.** Refused below [`MIN_ORDER_COUNT`], and at or below what the
     /// order has already made — an edit that would finish the order is a removal, which has its own
-    /// verb (and its own warning about the pile).
+    /// verb (and its own warning about the pile). Refused on the chief's order, which he sizes.
     pub fn set_order_count(&mut self, index: usize, count: u32) -> Result<(), BenchQueueError> {
         let len = self.orders.len();
         let order = self
@@ -6280,6 +6285,9 @@ impl BandBench {
         }
         if order.kit_order != NOT_A_KIT_PART {
             return Err(BenchQueueError::KitPartCountLocked);
+        }
+        if order.by_chief {
+            return Err(BenchQueueError::ChiefsOrder);
         }
         if count <= order.made {
             return Err(BenchQueueError::CountAtOrBelowMade { made: order.made });
@@ -6294,12 +6302,15 @@ impl BandBench {
     /// (`BenchOrder.drawnInputs`).
     ///
     /// **[`Self::last_started`] and [`Self::finished`] survive it**: the choice is the band's, and
-    /// finished items are already made.
+    /// finished items are already made. Refused on the chief's order, which he would queue again.
     pub fn remove_order(&mut self, index: usize) -> Result<BenchOrder, BenchQueueError> {
-        if index >= self.orders.len() {
-            return Err(BenchQueueError::NoSuchOrder {
-                len: self.orders.len(),
-            });
+        let len = self.orders.len();
+        let order = self
+            .orders
+            .get(index)
+            .ok_or(BenchQueueError::NoSuchOrder { len })?;
+        if order.by_chief {
+            return Err(BenchQueueError::ChiefsOrder);
         }
         let removed = self.orders.remove(index);
         if removed.kit_order != NOT_A_KIT_PART {

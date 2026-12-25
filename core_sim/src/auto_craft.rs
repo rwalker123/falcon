@@ -275,7 +275,8 @@ fn fill_idle_bench(
 /// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
 /// it needs, queued as an auto order tagged `by_chief` (the only caller is the chief): no order on the item's row queues one for `lack`; an
 /// auto order that is no kit part is sized to owe exactly `lack` (grown or cut, never under its items in flight); a player's order or a kit part is left alone
-/// (the row is theirs, as in [`auto_pick`]). Returns whether the bench changed.
+/// (the row is theirs, as in [`auto_pick`]). A row holding both a player's order and an auto one is sized by the auto
+/// one, wherever each stands in the queue. Returns whether the bench changed.
 pub fn ensure_gear_order(
     bench: &mut BandBench,
     recipes: &RecipesConfig,
@@ -283,12 +284,20 @@ pub fn ensure_gear_order(
     recipe_id: &str,
     lack: u32,
 ) -> bool {
-    let on_row = bench.orders.iter().position(|order| {
+    let makes_item = |order: &crate::components::BenchOrder| {
         recipes
             .recipe(&order.recipe_id)
             .and_then(|recipe| recipe.row_key())
             == Some(item)
-    });
+    };
+    let is_sized_here = |order: &crate::components::BenchOrder| {
+        order.auto && order.kit_order == crate::components::NOT_A_KIT_PART
+    };
+    let on_row = bench
+        .orders
+        .iter()
+        .position(|order| makes_item(order) && is_sized_here(order))
+        .or_else(|| bench.orders.iter().position(makes_item));
     match on_row {
         None if lack == 0 => false,
         None => {
@@ -297,7 +306,7 @@ pub fn ensure_gear_order(
         }
         Some(index) => {
             let order = &mut bench.orders[index];
-            if !order.auto || order.kit_order != crate::components::NOT_A_KIT_PART {
+            if !is_sized_here(order) {
                 return false;
             }
             // **Sized to the kit the jobs lack NOW, in both directions**: the order owes exactly `lack` more items
