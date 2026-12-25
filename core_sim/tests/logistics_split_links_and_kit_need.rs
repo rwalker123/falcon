@@ -171,6 +171,30 @@ fn a_band_split_this_turn_is_linked_to_its_parent_before_end_turn() {
     assert!(refused.is_err(), "out of reach, the move is refused");
 }
 
+/// A fill to a band with no pooling link at all is refused, naming the reach; with a link it is
+/// taken (even when nobody can spare).
+#[test]
+fn a_fill_to_an_unlinked_band_is_refused_and_a_linked_one_is_taken() {
+    let mut app = build_test_app();
+    app.update();
+    let (parent, parent_id) = home_band(&mut app);
+    let refused =
+        core_sim::logistics_commands::apply_supply_fill(&mut app.world, PLAYER, parent_id, None);
+    let message = refused.expect_err("a lone band has nobody in reach");
+    assert!(message.contains("within reach"), "got: {message}");
+
+    let split = split_band_from_parent(
+        &mut app.world,
+        parent,
+        SPLINTER_WORKERS,
+        &permissive_settle(),
+    )
+    .expect("the split is admitted");
+    let taken =
+        core_sim::logistics_commands::apply_supply_fill(&mut app.world, PLAYER, split.band, None);
+    assert!(taken.is_ok(), "a linked band's fill is taken: {taken:?}");
+}
+
 /// The Stillwater shape: a leaderless splinter of six workers on two hunts, with no spears, beside a
 /// linked band that holds them. Returns `(parent id, child id)`.
 fn stillwater(app: &mut App) -> (BandId, BandId) {

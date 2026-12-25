@@ -25,7 +25,7 @@ use crate::{
     labor_config::LaborConfig,
     logistics::{
         forecast_good, giveable, goal_for, is_turns_kind, priority_order, Ask, GoodFigures,
-        GoodGroup, GoodInputs, LogisticsState, OpenAsk,
+        GoodGroup, GoodInputs, LogisticsState, OpenAsk, QueuedKind, Urgency,
     },
     logistics_config::{LogisticsConfig, LogisticsConfigHandle},
     orders::{FactionId, FactionRegistry},
@@ -543,6 +543,33 @@ impl Plan {
         units
     }
 
+    /// A queued move held to what the giver can spare *now*: a fill from any giver, and a move from
+    /// a giver with a leader, gives no more than [`giveable`] (at the urgency of the receiver's
+    /// need) of the stock its book holds after the moves already carried; a move from a leaderless
+    /// giver is capped by stock alone (in `plan`).
+    fn queued_cap(
+        &self,
+        from: usize,
+        to: usize,
+        kind: QueuedKind,
+        good: &str,
+        want: u32,
+        cfg: &LogisticsConfig,
+    ) -> u32 {
+        let giver = &self.books[from];
+        let Some(held) = giver.goods.get(good) else {
+            return want;
+        };
+        if !giver.has_leader && kind == QueuedKind::Move {
+            return want;
+        }
+        let urgency = self.books[to]
+            .goods
+            .get(good)
+            .map_or(Urgency::Routine, |f| f.urgency);
+        want.min(giveable(&held.inputs, giver.stock(good), urgency, cfg))
+    }
+
     /// The givers in reach of `to`, closest first. `leaders` picks chief bands or leaderless ones.
     fn givers(&self, to: usize, leaders: bool) -> Vec<usize> {
         let me = &self.books[to];
@@ -627,18 +654,6 @@ pub fn advance_logistics(world: &mut World) {
         recipes: &recipes,
         materials: &materials,
     };
-    let (width, wrap) = {
-        let reg = world.resource::<crate::resources::TileRegistry>();
-        (
-            reg.width,
-            world
-                .resource::<crate::resources::SimulationConfig>()
-                .map_topology
-                .wrap_horizontal,
-        )
-    };
-    let _ = (width, wrap);
-
     // 1. The books.
     let bands: Vec<Entity> = world
         .query_filtered::<Entity, (With<ResidentBand>, With<BandId>)>()
@@ -725,7 +740,8 @@ pub fn advance_logistics(world: &mut World) {
         {
             continue;
         }
-        plan.plan(from, to, &queued.good, queued.amount);
+        let amount = plan.queued_cap(from, to, queued.kind, &queued.good, queued.amount, &cfg);
+        plan.plan(from, to, &queued.good, amount);
     }
 
     // 3. Chief asks, filled by chiefs in reach, closest first.
@@ -1007,4 +1023,128 @@ pub fn camp_distance(world: &World, a: Entity, b: Entity) -> Option<u32> {
         .map_topology
         .wrap_horizontal;
     Some(hex_distance_wrapped(pa, pb, reg.width, wrap))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::components::FOOD;
+    use crate::logistics::forecast_good;
+
+    fn larder(stock: f32, leader: bool) -> GoodInputs {
+        GoodInputs {
+            good: FOOD.to_string(),
+            group: GoodGroup::Food,
+            is_larder: true,
+            stock,
+            use_per_turn: 5.0,
+            net: 0.0,
+            hands: 0.0,
+            breaking: 0.0,
+            safety_turns: 2.0,
+            has_leader: leader,
+            goal_units: leader.then_some(50.0),
+            goal_in_turns: false,
+            goal_value: 0,
+            workers_per_unit: 1.0,
+            people: 20.0,
+        }
+    }
+
+    fn book(id: u64, stock: f32, leader: bool, cfg: &LogisticsConfig) -> Book {
+        let figures = forecast_good(larder(stock, leader), cfg);
+        Book {
+            entity: Entity::from_raw(id as u32),
+            id: BandId(id),
+            faction: FactionId(0),
+            pos: UVec2::new(id as u32, 0),
+            has_leader: leader,
+            goods: BTreeMap::from([(FOOD.to_string(), figures)]),
+            moved: BTreeMap::new(),
+            carry_left: 1000.0,
+            carry: crate::expedition_config::ExpeditionConfig::builtin()
+                .carry
+                .clone(),
+        }
+    }
+
+    /// Two queued moves from one chief, each inside what it can spare alone, together past it: the
+    /// first is carried whole, the second is trimmed to what is still spare, and the chief ends at
+    /// or above the goal it keeps.
+    #[test]
+    fn two_queued_moves_from_one_giver_cannot_drain_it_past_giveable() {
+        let cfg = LogisticsConfig::builtin().as_ref().clone();
+        let books = vec![
+            book(1, 100.0, true, &cfg),
+            book(2, 0.0, false, &cfg),
+            book(3, 0.0, false, &cfg),
+        ];
+        let spare = giveable(
+            &books[0].goods[FOOD].inputs,
+            100.0,
+            books[1].goods[FOOD].urgency,
+            &cfg,
+        );
+        assert!(spare > 1, "the fixture's chief has something to spare");
+        let first = spare - 1;
+        let mut plan = Plan {
+            index: books.iter().enumerate().map(|(i, b)| (b.id, i)).collect(),
+            books,
+            links: BTreeMap::new(),
+            moves: Vec::new(),
+            delivered: BTreeMap::new(),
+            materials: crate::materials_config::MaterialsConfig::builtin(),
+        };
+        let mut carried = Vec::new();
+        for (to, want) in [(1, first), (2, first)] {
+            let amount = plan.queued_cap(0, to, QueuedKind::Move, FOOD, want, &cfg);
+            carried.push(plan.plan(0, to, FOOD, amount));
+        }
+        assert_eq!(carried[0], first, "the first move is carried whole");
+        assert_eq!(carried[1], 1, "the second gets only what is still spare");
+        assert_eq!(plan.books[0].stock(FOOD), 100.0 - spare as f32);
+    }
+
+    fn plan_of(books: Vec<Book>) -> Plan {
+        Plan {
+            index: books.iter().enumerate().map(|(i, b)| (b.id, i)).collect(),
+            books,
+            links: BTreeMap::new(),
+            moves: Vec::new(),
+            delivered: BTreeMap::new(),
+            materials: crate::materials_config::MaterialsConfig::builtin(),
+        }
+    }
+
+    /// Two queued fills from one leaderless giver, together past what it can spare: the second is
+    /// trimmed. A leaderless MOVE may still send up to its stock.
+    #[test]
+    fn leaderless_fills_are_capped_by_giveable_but_a_leaderless_move_may_send_its_stock() {
+        let cfg = LogisticsConfig::builtin().as_ref().clone();
+        let books = vec![
+            book(1, 100.0, false, &cfg),
+            book(2, 0.0, false, &cfg),
+            book(3, 0.0, false, &cfg),
+        ];
+        let spare = giveable(
+            &books[0].goods[FOOD].inputs,
+            100.0,
+            books[1].goods[FOOD].urgency,
+            &cfg,
+        );
+        assert!(spare > 1 && spare < 100, "the giver keeps a buffer");
+        let first = spare - 1;
+        let mut plan = plan_of(books);
+        let mut carried = Vec::new();
+        for to in [1, 2] {
+            let amount = plan.queued_cap(0, to, QueuedKind::Fill, FOOD, first, &cfg);
+            carried.push(plan.plan(0, to, FOOD, amount));
+        }
+        assert_eq!(carried, vec![first, 1], "the second fill is trimmed");
+
+        let books = vec![book(1, 100.0, false, &cfg), book(2, 0.0, false, &cfg)];
+        let mut plan = plan_of(books);
+        let amount = plan.queued_cap(0, 1, QueuedKind::Move, FOOD, 100, &cfg);
+        assert_eq!(plan.plan(0, 1, FOOD, amount), 100, "a move sends the stock");
+    }
 }

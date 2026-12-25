@@ -1134,6 +1134,24 @@ shuffle's lesson — and the departure memory refuses the one move the margin ca
 the tile whose reading is a forecast rather than the rate the band is realizing now. Neither guard
 alone closed it; a tile can out-pay by the whole margin on a forecast the band's own arrival will
 disprove.
+- *rejoin* (`Land::rejoin`) — an own resident band walks back within logistics reach of help. **A new walk starts only
+  when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
+  predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)
+  `cluster_take_sustained(here, working_age).total < food_need` (the ground it stands on cannot feed it at the
+  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / BAND_MOVE_TILES_PER_TURN)`,
+  is at most `turns_of_food` (a walking band earns nothing). The helper is the nearest other own resident band that is
+  not short of food (ties to the lower band id); the target is the discovered, walkable, foreign-free tile nearest the
+  hungry band within `LINK_REACH_TILES` (3) of the helper's tile (`geometry` distance, wrapped; ties to the lower
+  `(x, y)`). The snapshot carries no link-reach lever (`supplyNetworkSpanTiles` is the span a network formed at), so the
+  constant restates `supply_network_config.json` `reach_tiles` and
+  `land::tests::the_link_reach_matches_the_shipped_config` pins it by `include_str!`. `move_band` under
+  `land:move:<band>` with `Memo::Rejoin`, scored at `MOVE_ALL_SCORE` with the reason `rejoin: no band in reach and food
+  short; walking to x,y beside band M`; while it fires *better ground* proposes nothing for the band, so one
+  `land:move` goes out. **Once started** it persists through the move-target memory: `SeatMemory::is_rejoining` marks a
+  target set under `Memo::Rejoin` (cleared on arrival, by a later `Memo::Move`, and by `forget_after`), and a marked
+  target still standable and within reach of a fed own band is re-proposed each turn, with conditions 2-4 not
+  re-checked, until arrival or until the band has a link or is no longer short. A *better ground* target is never
+  continued as a rejoin. Not subject to the `left_from` guard. Silent with no fed own band.
 - *room* — for an expansionist people (`modifiers.expansionist`), a band above `land.split_size` standing on ground the faction owns
   proposes `split_band` with half its workers. `land:split:<band>`.
 

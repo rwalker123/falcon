@@ -9,7 +9,7 @@ use bevy::prelude::*;
 
 use crate::{
     components::{BandId, LaborAllocation, PopulationCohort, ResidentBand, FODDER, FOOD},
-    logistics::{giveable, GoodFigures, LogisticsState, QueuedMove, Snooze, Urgency},
+    logistics::{giveable, GoodFigures, LogisticsState, QueuedKind, QueuedMove, Snooze, Urgency},
     logistics_config::LogisticsConfigHandle,
     logistics_pass::{band_goods, order_kind, world_hands, BandFacts, FigureConfigs},
     orders::FactionId,
@@ -154,6 +154,7 @@ pub fn apply_supply_move(
         .resource_mut::<LogisticsState>()
         .queued
         .push(QueuedMove {
+            kind: QueuedKind::Move,
             faction,
             from,
             to,
@@ -173,6 +174,13 @@ pub fn apply_supply_fill(
     good: Option<&str>,
 ) -> Result<u32, String> {
     let taker = own_band(world, faction, to)?;
+    if world
+        .resource::<SupplyNetworkMembership>()
+        .pooling_links_of(taker.entity)
+        .is_empty()
+    {
+        return Err(format!("No band is within reach of band {}.", to.0));
+    }
     let cfg = world.resource::<LogisticsConfigHandle>().get();
     let mut short: Vec<GoodFigures> = world_band_goods(world, taker.entity)
         .into_values()
@@ -238,6 +246,7 @@ pub fn apply_supply_fill(
                 .resource_mut::<LogisticsState>()
                 .queued
                 .push(QueuedMove {
+                    kind: QueuedKind::Fill,
                     faction,
                     from: *id,
                     to,

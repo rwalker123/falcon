@@ -598,6 +598,7 @@ impl UtilityBrain {
                 faction,
                 profile.land,
                 profile.modifiers.expansionist,
+                profile.food.runway_floor_turns,
             )));
         }
         // A duty, always on: the seat answers every dealing addressed to its people.

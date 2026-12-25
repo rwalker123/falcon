@@ -193,6 +193,8 @@ impl Specialist for Supply {
         let mut short: Vec<(&PopulationCohortState, (u8, f32))> = view
             .own_bands(self.faction)
             .filter(|band| band.leader_kind == NO_LEADER)
+            // A band with nobody in reach cannot be filled: the server refuses the verb.
+            .filter(|band| !band.pooling_links.is_empty())
             .filter_map(|band| Self::urgency_of(band).map(|urgency| (band, urgency)))
             .collect();
         short.sort_by(|a, b| {
@@ -312,13 +314,29 @@ mod tests {
             .proposals
     }
 
+    /// The band with one link to a neighbour (the id is a stand-in: the fill only needs a link).
+    fn linked(mut band: PopulationCohortState) -> PopulationCohortState {
+        band.pooling_links = vec![PoolingLinkState {
+            band_id: band.band_id + 1,
+            distance_tiles: 1,
+            rung_id: String::new(),
+        }];
+        band
+    }
+
+    #[test]
+    fn a_short_band_with_nobody_in_reach_is_not_filled() {
+        let proposals = run(vec![band(1, NO_LEADER, vec![row(9, URGENCY_HUNGRY, 1.0)])]);
+        assert!(proposals.is_empty());
+    }
+
     #[test]
     fn a_short_leaderless_band_is_filled_most_urgent_first() {
         let proposals = run(vec![
-            band(1, NO_LEADER, vec![row(5, 2, NO_RUNOUT)]),
-            band(2, NO_LEADER, vec![row(9, URGENCY_HUNGRY, 1.0)]),
+            linked(band(1, NO_LEADER, vec![row(5, 2, NO_RUNOUT)])),
+            linked(band(2, NO_LEADER, vec![row(9, URGENCY_HUNGRY, 1.0)])),
             band(3, CHIEF_KIND, vec![row(9, URGENCY_HUNGRY, 1.0)]),
-            band(4, NO_LEADER, vec![row(0, URGENCY_HUNGRY, 1.0)]),
+            linked(band(4, NO_LEADER, vec![row(0, URGENCY_HUNGRY, 1.0)])),
         ]);
         let intents: Vec<&str> = proposals.iter().map(|p| p.intent.as_str()).collect();
         assert_eq!(intents, vec!["supply:fill:2", "supply:fill:1"]);

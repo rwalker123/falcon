@@ -19,12 +19,19 @@
 //!   a `move_target` and its near-ring covering does not feed the population, the move is toward
 //!   that target, scored above any in-view gain, whatever the runway is doing — the whole band
 //!   walks to ground that feeds it rather than splitting toward ground that does not.
+//! - *rejoin* — an own band short of food with no pooling link (nobody in logistics reach) walks to
+//!   the nearest discovered, walkable, unoccupied tile within the link reach of the nearest fed own
+//!   band, scored at [`MOVE_ALL_SCORE`] so it outranks *better ground*; it persists until arrival
+//!   while the band is still unlinked. See [`Land::rejoin`].
 //! - *room* — under `Expand`, a band above `land.split_size` on ground the faction owns proposes
 //!   `split_band` with half its workers.
 
 use sim_runtime::{CommandPayload, PopulationCohortState};
 
-use super::food::{cluster_take, foreign_band_at, is_walkable, ClusterTake, IsDead};
+use super::food::{
+    cluster_take, cluster_take_sustained, foreign_band_at, is_walkable, short_of_food, ClusterTake,
+    IsDead,
+};
 use super::{
     intent_key, Cost, Memo, Proposal, Proposals, Specialist, SpecialistId, SPECIALIST_LAND,
 };
@@ -33,7 +40,7 @@ use crate::geometry::Tile;
 use crate::ground::{BandGround, GroundReadings, StartKind};
 use crate::orchestrator::{Alarm, AlarmKind, Plan};
 use crate::profile::LandFloors;
-use crate::view::{band_tile, SeatMemory, SeatView};
+use crate::view::{band_tile, SeatMemory, SeatView, BAND_MOVE_TILES_PER_TURN};
 
 /// The standing scout role (`assign_labor <faction> <band> scout <tiles>`: a range past the local range).
 pub const ROLE_SCOUT: &str = "scout";
@@ -49,6 +56,13 @@ const REASON_BLIND: &str = "few known tiles";
 const REASON_BETTER_GROUND: &str = "better ground in view";
 const REASON_MOVE_ALL: &str = "move everyone";
 const REASON_ROOM: &str = "room to split";
+const REASON_REJOIN: &str = "rejoin";
+/// **The logistics link reach, in hex steps** (`supply_network_config.json` → `reach_tiles`): two
+/// bands within it pool and can be filled from one another. The snapshot echoes only the span a
+/// network actually formed at, never the lever, and this crate cannot link the server's config, so
+/// it is restated here and pinned to the shipped file by `config_pins`. The free reach, not the
+/// messenger or tribe reach: a walk that ends inside it is linked whatever the people know.
+const LINK_REACH_TILES: u32 = 3;
 /// **The score of the reading's move-everyone move**: *better ground*'s own
 /// score is the gain as a fraction of the target's take, always under one, so a whole-band move
 /// the reading asked for outranks any in-view gain.
@@ -72,15 +86,125 @@ pub struct Land {
     /// `modifiers.expansionist`: only an expansionist people splits a large band onto new ground
     /// (*room*).
     expansionist: bool,
+    /// `food.runway_floor_turns`: a band under it is short of food (`short_of_food`), the reading
+    /// *rejoin* fires on.
+    runway_floor_turns: f32,
 }
 
 impl Land {
-    pub fn new(faction: u32, floors: LandFloors, expansionist: bool) -> Self {
+    pub fn new(
+        faction: u32,
+        floors: LandFloors,
+        expansionist: bool,
+        runway_floor_turns: f32,
+    ) -> Self {
         Self {
             faction,
             floors,
             expansionist,
+            runway_floor_turns,
         }
+    }
+
+    /// Whether `tile` is somewhere a band may be walked to: discovered, walkable, under no
+    /// foreign band — *better ground*'s own exclusions.
+    fn standable(&self, view: &SeatView, tile: Tile) -> bool {
+        view.is_discovered(tile)
+            && is_walkable(view, tile)
+            && !foreign_band_at(view, self.faction, tile)
+    }
+
+    /// **Rejoin**: a short band with no pooling link walks back within logistics reach of help.
+    /// The helper is the nearest other own resident band that is not short of food (ties to the
+    /// lower id); the target is the standable tile nearest the band within [`LINK_REACH_TILES`]
+    /// of the helper's tile (ties to the lower `(x, y)`).
+    ///
+    /// **A new walk starts only when all hold**: the band is short of food with no link; its
+    /// food income is under its need (a positive net is recovering); the ground it stands on
+    /// cannot feed it at the sustained take (`cluster_take_sustained(here, working_age)` under
+    /// `food_need`); and the walk, at [`BAND_MOVE_TILES_PER_TURN`], is no longer than its
+    /// `turns_of_food` (a walking band earns nothing). **Once started** a target the memory holds
+    /// *under a rejoin* ([`SeatMemory::is_rejoining`]) is kept, with none of the last three
+    /// re-checked, while the band is still unlinked and short, the target still standable and
+    /// within reach of a fed own band. Scored at [`MOVE_ALL_SCORE`]; silent with no fed own band.
+    pub fn rejoin(
+        &self,
+        view: &SeatView,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> Option<Proposal> {
+        if !band.pooling_links.is_empty() || !short_of_food(band, self.runway_floor_turns) {
+            return None;
+        }
+        let grid = view.grid();
+        let here = band_tile(band);
+        let fed: Vec<&PopulationCohortState> = view
+            .own_bands(self.faction)
+            .filter(|other| {
+                other.band_id != band.band_id && !short_of_food(other, self.runway_floor_turns)
+            })
+            .collect();
+        let beside = |tile: Tile| {
+            fed.iter()
+                .filter(|other| grid.distance(band_tile(other), tile) <= LINK_REACH_TILES)
+                .min_by_key(|other| (grid.distance(band_tile(other), tile), other.band_id))
+                .map(|other| other.band_id)
+        };
+        let held = memory
+            .is_rejoining(band.band_id)
+            .then(|| memory.move_target(band.band_id))
+            .flatten()
+            .filter(|target| self.standable(view, *target))
+            .and_then(|target| beside(target).map(|helper| (target, helper)));
+        let (target, helper) = match held {
+            Some(held) => held,
+            None => {
+                if band.food_income >= band.food_need {
+                    return None;
+                }
+                let sustained = cluster_take_sustained(view, memory, band, here, band.working_age);
+                if sustained.total >= band.food_need {
+                    return None;
+                }
+                let helper = fed
+                    .iter()
+                    .min_by_key(|other| (grid.distance(here, band_tile(other)), other.band_id))?;
+                let target = grid
+                    .disk(band_tile(helper), LINK_REACH_TILES)
+                    .into_iter()
+                    .filter(|tile| *tile != here && self.standable(view, *tile))
+                    .min_by_key(|tile| (grid.distance(here, *tile), tile.y, tile.x))?;
+                let walk = grid
+                    .distance(here, target)
+                    .div_ceil(BAND_MOVE_TILES_PER_TURN);
+                if walk as f32 > band.turns_of_food {
+                    return None;
+                }
+                (target, helper.band_id)
+            }
+        };
+        let commands = vec![CommandPayload::MoveBand {
+            faction_id: self.faction,
+            band_id: Some(band.band_id),
+            target_x: target.x,
+            target_y: target.y,
+        }];
+        Some(Proposal {
+            cost: Cost::claimed(0, band.band_id, &commands),
+            commands,
+            intent: intent_key(SPECIALIST_LAND, INTENT_MOVE, band.band_id),
+            score: MOVE_ALL_SCORE,
+            reason: format!(
+                "{REASON_REJOIN}: no band in reach and food short; walking to {},{} beside band {helper}",
+                target.x, target.y
+            ),
+            memo: Some(Memo::Rejoin {
+                band: band.band_id,
+                target,
+                from: here,
+            }),
+            standing: false,
+        })
     }
 
     /// **What the band would take standing on `tile`**: its whole working-age crew dealt across
@@ -446,8 +570,16 @@ impl Specialist for Land {
         for band in view.own_bands(self.faction) {
             out.demands.extend(self.outfit_demands(view, memory, band));
             out.proposals.extend(self.blind(view, memory, band));
-            out.proposals
-                .extend(self.better_ground(view, memory, band, ground.get(&band.band_id)));
+            // Rejoin outranks *better ground* and shares its intent: while it fires, only it goes out.
+            match self.rejoin(view, memory, band) {
+                Some(rejoin) => out.proposals.push(rejoin),
+                None => out.proposals.extend(self.better_ground(
+                    view,
+                    memory,
+                    band,
+                    ground.get(&band.band_id),
+                )),
+            }
             out.proposals.extend(self.room(view, plan, band));
         }
         out
@@ -467,7 +599,12 @@ mod tests {
 
     fn land(profile: &str) -> Land {
         let profile = AiProfiles::builtin().profile(profile).unwrap().clone();
-        Land::new(FACTION, profile.land, profile.modifiers.expansionist)
+        Land::new(
+            FACTION,
+            profile.land,
+            profile.modifiers.expansionist,
+            profile.food.runway_floor_turns,
+        )
     }
 
     fn plan() -> Plan {
@@ -1127,9 +1264,14 @@ mod tests {
         ));
         assert_eq!(proposal.cost.workers, 8);
         assert!(
-            Land::new(FACTION, specialist.floors, false)
-                .room(&view, &plan(), own_band(&view))
-                .is_none(),
+            Land::new(
+                FACTION,
+                specialist.floors,
+                false,
+                specialist.runway_floor_turns
+            )
+            .room(&view, &plan(), own_band(&view))
+            .is_none(),
             "a people that holds what it has does not split for room"
         );
         assert!(
@@ -1311,6 +1453,204 @@ mod tests {
             grid.distance(target, EAST) <= WORK_RANGE && grid.distance(target, west) > WORK_RANGE,
             "the best rate, not the most biomass: {}",
             proposal.reason
+        );
+    }
+
+    /// **The *rejoin* fixture**: a 24-wide wrapped raster, everything discovered and walkable, the
+    /// fixture band `HERE` short of food with no link, and a fed own band `HELPER_GAP` hexes east
+    /// on the same row.
+    const HELPER_GAP: u32 = 7;
+    const HELPER: u64 = 7002;
+    const WIDE: u32 = 24;
+
+    fn rejoin_view(with_link: bool, helper_fed: bool, helper_present: bool) -> SeatView {
+        let mut view = bare();
+        let template = view.snapshot.tiles[0].clone();
+        view.snapshot.visibility_raster.width = WIDE;
+        view.snapshot.visibility_raster.samples = vec![
+            crate::view::VISIBILITY_DISCOVERED;
+            (WIDE * view.snapshot.visibility_raster.height)
+                as usize
+        ];
+        view.snapshot.tiles = (0..WIDE * view.snapshot.visibility_raster.height)
+            .map(|index| sim_runtime::TileState {
+                x: index % WIDE,
+                y: index / WIDE,
+                terrain_tags: TerrainTags::empty(),
+                ..template.clone()
+            })
+            .collect();
+        let floor = AiProfiles::builtin()
+            .profile("forager")
+            .unwrap()
+            .food
+            .runway_floor_turns;
+        view.snapshot.populations[0].turns_of_food = floor - 1.0;
+        if with_link {
+            view.snapshot.populations[0].pooling_links = vec![sim_runtime::PoolingLinkState {
+                band_id: HELPER,
+                distance_tiles: 1,
+                rung_id: String::new(),
+            }];
+        }
+        if helper_present {
+            let mut helper = view.snapshot.populations[0].clone();
+            helper.band_id = HELPER;
+            helper.current_x = HERE.x + HELPER_GAP;
+            helper.turns_of_food = if helper_fed { floor + 1.0 } else { floor - 1.0 };
+            helper.pooling_links = Vec::new();
+            view.snapshot.populations.push(helper);
+        }
+        view
+    }
+
+    fn rejoin_of(view: &SeatView, memory: &SeatMemory) -> Option<Proposal> {
+        land("forager").rejoin(view, memory, own_band(view))
+    }
+
+    #[test]
+    fn a_short_unlinked_band_walks_to_within_reach_of_a_fed_band() {
+        let view = rejoin_view(false, true, true);
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        let proposal = rejoin_of(&view, &memory).expect("rejoin fires");
+        let target = move_target(&proposal);
+        let grid = view.grid();
+        let helper_at = Tile::new(HERE.x + HELPER_GAP, HERE.y);
+        assert!(grid.distance(target, helper_at) <= LINK_REACH_TILES);
+        assert_eq!(
+            grid.distance(HERE, target),
+            HELPER_GAP - LINK_REACH_TILES,
+            "the nearest tile to the hungry band that is in reach"
+        );
+        assert_eq!(proposal.intent, "land:move:7001");
+        assert!((proposal.score - MOVE_ALL_SCORE).abs() < 1e-6);
+        assert!(proposal
+            .reason
+            .starts_with("rejoin: no band in reach and food short; walking to"));
+        assert!(proposal.reason.ends_with("beside band 7002"));
+        // Only one land:move goes out for the band, and it is the rejoin.
+        let out = land("forager").propose(
+            &view,
+            &plan(),
+            &memory,
+            &crate::ground::GroundReadings::new(),
+        );
+        let moves: Vec<&Proposal> = out
+            .proposals
+            .iter()
+            .filter(|p| p.intent == "land:move:7001")
+            .collect();
+        assert_eq!(moves.len(), 1);
+        assert!(moves[0].reason.starts_with("rejoin"));
+    }
+
+    #[test]
+    fn a_band_with_a_positive_net_stays_where_it_is() {
+        let mut view = rejoin_view(false, true, true);
+        view.snapshot.populations[0].food_income = view.snapshot.populations[0].food_need;
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&view, &memory).is_none());
+    }
+
+    #[test]
+    fn a_band_whose_ground_feeds_it_sustained_stays_where_it_is() {
+        let mut view = rejoin_view(false, true, true);
+        add_site(&mut view, HERE, 10.0, 100.0);
+        view.snapshot
+            .forage_patches
+            .last_mut()
+            .unwrap()
+            .regrowth_samples = vec![100.0];
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&view, &memory).is_none());
+    }
+
+    #[test]
+    fn a_band_that_cannot_eat_for_the_whole_walk_stays_where_it_is() {
+        let mut view = rejoin_view(false, true, true);
+        let band = &mut view.snapshot.populations[0];
+        band.turns_of_food = (HELPER_GAP - LINK_REACH_TILES) as f32 - 1.0;
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&view, &memory).is_none());
+        view.snapshot.populations[0].turns_of_food = (HELPER_GAP - LINK_REACH_TILES) as f32;
+        assert!(
+            rejoin_of(&view, &memory).is_some(),
+            "exactly the walk is enough"
+        );
+    }
+
+    /// A walk once started goes on without the three gates (the runway falls as it walks), but
+    /// only a target the memory holds under a rejoin; a better-ground target is not continued.
+    #[test]
+    fn a_started_rejoin_continues_but_a_better_ground_target_is_not_one() {
+        let mut view = rejoin_view(false, true, true);
+        let started = rejoin_of(
+            &view,
+            &SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW),
+        )
+        .expect("rejoin starts");
+        let target = move_target(&started);
+        // The walk is under way: the band is now positive-net and cannot feed the whole walk.
+        view.snapshot.populations[0].food_income = view.snapshot.populations[0].food_need;
+        view.snapshot.populations[0].turns_of_food = 1.0;
+        let mut memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        memory.record_choices(TICK, [(started.intent.clone(), started.memo)].into_iter());
+        assert!(memory.is_rejoining(BAND));
+        let continued = rejoin_of(&view, &memory).expect("a started walk goes on");
+        assert_eq!(move_target(&continued), target);
+
+        let mut memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        memory.record_choices(
+            TICK,
+            [(
+                started.intent.clone(),
+                Some(Memo::Move {
+                    band: BAND,
+                    target,
+                    from: HERE,
+                }),
+            )]
+            .into_iter(),
+        );
+        assert!(!memory.is_rejoining(BAND));
+        assert!(
+            rejoin_of(&view, &memory).is_none(),
+            "a better-ground target within reach is not continued as a rejoin"
+        );
+    }
+
+    #[test]
+    fn a_linked_band_does_not_rejoin() {
+        let view = rejoin_view(true, true, true);
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&view, &memory).is_none());
+    }
+
+    #[test]
+    fn a_fed_isolated_band_does_not_rejoin() {
+        let mut view = rejoin_view(false, true, true);
+        view.snapshot.populations[0].turns_of_food = 1000.0;
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&view, &memory).is_none());
+    }
+
+    #[test]
+    fn with_no_fed_own_band_there_is_no_rejoin() {
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&rejoin_view(false, true, false), &memory).is_none());
+        assert!(rejoin_of(&rejoin_view(false, false, true), &memory).is_none());
+    }
+
+    /// The reach restated here is the server's shipped `reach_tiles`.
+    #[test]
+    fn the_link_reach_matches_the_shipped_config() {
+        const SUPPLY_NETWORK: &str =
+            include_str!("../../../core_sim/src/data/supply_network_config.json");
+        let parsed: serde_json::Value = serde_json::from_str(SUPPLY_NETWORK).expect("parses");
+        assert_eq!(
+            parsed["reach_tiles"].as_u64(),
+            Some(u64::from(LINK_REACH_TILES)),
+            "supply_network_config.json `reach_tiles`"
         );
     }
 

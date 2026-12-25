@@ -28,6 +28,7 @@ moves goods.
 - Status, first match wins: Hungry, Short, BelowGoal, Spare, Unused, Falling, KeptUp.
 - `giveable`: a leader keeps its goal (a kit `max(goal, hands)`) plus `max(0, -net x look)`; to a Hungry
   asker a leader keeps only `use x safety`. A leaderless giver keeps `(kit ? hands : use x safety) + burn`.
+- The pass re-caps every queued move at carry time (`QueuedMove.kind`, `QueuedKind::{Fill, Move}`) by `giveable` (at the receiver's urgency) of the stock the Book then holds: a fill for every giver, a move only from a leader giver, so two queued gives from one giver cannot take more than it can spare. A move from a leaderless giver stays capped by stock alone.
 - Asks are ordered Hungry first, then people going without, then urgency, runout, camp position, band id (a band number never decides who is served: two camps swapping numbers serve alike).
 - `band_goods` (`logistics_pass.rs`) is the one function the pass AND the snapshot's `storeRows` read:
   food use is the forward demand (`snapshot::population::band_food_rates`), fodder use is
@@ -76,8 +77,8 @@ carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 1
 
 ## AI
 
-`sim_ai` `Supply` duty: each own leaderless band with a short good gets one `supply_fill` per turn, most
-urgent first. Chiefs' asks need no code (answer-for-me is on for AI factions). The same duty **levels
+`sim_ai` `Supply` duty: each own leaderless band with a short good **and at least one pooling link** gets one `supply_fill` per turn, most
+urgent first (`apply_supply_fill` refuses a band with no link: "no band is within reach"). Chiefs' asks need no code (answer-for-me is on for AI factions). The same duty **levels
 food per head** (stands in for the retired pooling, `supply.level_food_per_head`): per network of directly
 linked own bands, each band's target is `network food x its people / network people`; receivers (any band,
 largest per-head deficit first) are filled by directly linked leaderless givers (nearest, then lowest id)

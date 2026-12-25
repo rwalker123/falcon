@@ -442,9 +442,18 @@ pub struct Snooze {
     pub short: u32,
 }
 
-/// A `supply_move` the player queued for this turn's pass.
+/// Which verb queued a move: a `supply_fill` (every giver gives no more than [`giveable`]) or a
+/// `supply_move` (a leaderless giver may send up to its stock).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum QueuedKind {
+    Fill,
+    Move,
+}
+
+/// A `supply_move` or `supply_fill` the player queued for this turn's pass.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedMove {
+    pub kind: QueuedKind,
     pub faction: FactionId,
     pub from: BandId,
     pub to: BandId,

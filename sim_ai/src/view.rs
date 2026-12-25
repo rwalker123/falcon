@@ -362,6 +362,9 @@ pub struct SeatMemory {
     /// Bands still walking toward a move target, and the intent the move was accepted under —
     /// whichever specialist proposed it ([`Memo::Move`]).
     move_targets: BTreeMap<u64, (Tile, String)>,
+    /// The bands whose standing move target was set by *rejoin* ([`Memo::Rejoin`]); a subset of
+    /// `move_targets`, cleared on arrival, by a later move of another rule, and by `forget_after`.
+    rejoining: BTreeSet<u64>,
     /// The own bands the last observed frame carried, so a band not among them is *new*.
     known_bands: BTreeSet<u64>,
     /// Splits accepted and not yet matched to a child, by parent band — **several per parent**
@@ -503,6 +506,9 @@ impl SeatMemory {
             view.band(*band_id)
                 .is_some_and(|cohort| band_tile(cohort) != *target)
         });
+        let walking = &self.move_targets;
+        self.rejoining
+            .retain(|band_id| walking.contains_key(band_id));
     }
 
     /// **What `row` was forecast to take this turn, and the window that forecast is trusted
@@ -956,6 +962,12 @@ impl SeatMemory {
                 Some(Memo::Move { band, target, from }) => {
                     self.move_targets.insert(band, (target, intent.clone()));
                     self.left_from.insert(band, (from, tick));
+                    self.rejoining.remove(&band);
+                }
+                Some(Memo::Rejoin { band, target, from }) => {
+                    self.move_targets.insert(band, (target, intent.clone()));
+                    self.left_from.insert(band, (from, tick));
+                    self.rejoining.insert(band);
                 }
                 Some(Memo::Split {
                     band,
@@ -1006,6 +1018,11 @@ impl SeatMemory {
             .map(|(sum, count)| sum / *count as f32)
     }
 
+    /// Whether the band's standing move target was set by *rejoin*.
+    pub fn is_rejoining(&self, band_id: u64) -> bool {
+        self.rejoining.contains(&band_id)
+    }
+
     pub fn move_target(&self, band_id: u64) -> Option<Tile> {
         self.move_targets.get(&band_id).map(|(target, _)| *target)
     }
@@ -1051,6 +1068,7 @@ impl SeatMemory {
         }
         self.alarms.retain(|alarm| alarm.since_tick <= tick);
         self.move_targets.clear();
+        self.rejoining.clear();
         self.previous_runway.clear();
         self.realized.clear();
         self.realized_by_kind.clear();

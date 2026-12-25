@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 
-use core_sim::logistics::{LogisticsState, QueuedMove, Snooze};
+use core_sim::logistics::{LogisticsState, QueuedKind, QueuedMove, Snooze};
 use core_sim::save::{encode_save, load_save};
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
@@ -41,6 +41,7 @@ fn a_world_with_logistics_set() -> App {
             short: 4,
         });
         state.queued.push(QueuedMove {
+            kind: QueuedKind::Move,
             faction: FACTION,
             from: BandId(1),
             to: BandId(2),

@@ -250,6 +250,9 @@ pub enum Memo {
     /// `from` is where the band stands as the move is accepted — the tile it departs, which
     /// *better ground* will not walk it back onto while the memory holds it.
     Move { band: u64, target: Tile, from: Tile },
+    /// A move set by *rejoin* (`Land::rejoin`): remembered like [`Memo::Move`], and also marked as
+    /// a rejoin so only a rejoin target is continued as one.
+    Rejoin { band: u64, target: Tile, from: Tile },
     Split {
         band: u64,
         target: Tile,
