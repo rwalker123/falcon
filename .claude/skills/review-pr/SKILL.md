@@ -38,6 +38,10 @@ gate, and lightweight GitHub API calls in the orchestrator:
 - **Fixes** (edit code, then fmt/clippy/test or godot-build) → **`server-dev`**
   (Rust) and **`client-dev`** (Godot/GDScript) agents, which self-verify and
   return terse summaries.
+- **The full check** (every workspace test, the doc-tests, the doc-link guard) →
+  `scripts/full_check.sh`, run once in the background by the orchestrator. It
+  writes the build and test output to log files and prints a line per step, so it
+  costs no context.
 - **The orchestrator** does everything in between: presents the report, gets the
   user's approval, and performs the GitHub side-effects (inline comments,
   replies, thread resolution, `eyes` reactions). These are small JSON calls,
@@ -45,7 +49,8 @@ gate, and lightweight GitHub API calls in the orchestrator:
 
 The orchestrator must **not** read source files for analysis itself, and must
 **not** run the fmt/clippy/test/build loop itself — that is what the agents are
-for. Its own tool use should be limited to `gh` API calls and dispatching agents.
+for. Its own tool use should be limited to `gh` API calls, the one
+`full_check.sh` run, and dispatching agents.
 
 **The two agent briefs live in `references/`, not here**, for the same reason:
 they are written for the agents, and the orchestrator only needs to hand over a
@@ -88,9 +93,21 @@ findings about code the PR doesn't contain and misses the code it does. Offer
 `gh pr checkout {PR_NUMBER}` or a worktree — but never switch branches yourself;
 this repo's branch topology is the user's call (see the root `CLAUDE.md`).
 
-## Step 2: Delegate the review to two `general-purpose` agents, in parallel
+## Step 2: Start the full check, and delegate the review to two agents, in parallel
 
-Spawn **both agents in a single message** so they run concurrently (each needs
+**Every review starts the full check, whether or not there turn out to be findings
+to fix.** The coder agents ran only the tests covering their own change, so this is
+the first time the whole workspace is tested for this PR. Start it with
+`run_in_background: true`, in the same message that spawns the two agents:
+
+```bash
+.claude/skills/review-pr/scripts/full_check.sh
+```
+
+It runs **once per review**: it is not run again after the fixes, because marking the
+PR ready starts the full CI run on the fixed commit.
+
+Spawn **both `general-purpose` agents in a single message** so they run concurrently (each needs
 Bash for `gh` plus Read/Grep). Hand each one:
 
 - the **PR number**, **repo slug**, and **HEAD SHA** from Step 1;
@@ -112,6 +129,13 @@ renumbers on merge** (Step 3). Do not ask either agent to guess an offset — th
 run in parallel and neither knows the other's count.
 
 ## Step 3: Present the merged report and get approval (orchestrator)
+
+**Wait for the full check to finish before presenting the report.** Its result belongs in
+the report, and a fix agent editing files while it runs would change what it is testing.
+State the result in one line (`Full check: 5292 tests, doc-tests and doc links pass`). Add
+each failure it printed to the merged manifest as a local finding: `"source": "local"`,
+`"severity": "Critical"`, `"assessment": "fix-needed"`, with the failing test or the dead
+link as its title.
 
 **Concatenate the two manifests into one and renumber `n` sequentially across the
 merged list.** Both agents number from 1, so the raw manifests collide — two #1s
@@ -158,7 +182,9 @@ and local review alike — and dispatch in parallel:
 Give each agent the specific findings (file, line, description, the fix intent)
 for its area. Both agents self-verify before returning:
 - `server-dev`: `cargo fmt --all` + `cargo clippy --workspace --all-targets
-  --all-features -- -D warnings` + `cargo test --workspace --locked`. If a
+  --all-features -- -D warnings` + `cargo xtask doc-guard` + the tests covering
+  each fix, chosen as its agent definition says — **not** the whole workspace. For a
+  failure the full check found, that includes the test that failed. If a
   `.fbs` schema changed, regenerate first (`cargo build -p
   shadow_scale_flatbuffers`, then `rustfmt` the generated file).
 - `client-dev`: `cargo xtask godot-build` + the ui_preview PNG harness.
@@ -250,9 +276,10 @@ register lets those skipped runs land on the commit *after* the real ones, and t
 box then reads "All checks have passed — N skipped" while the real build is still running,
 and keeps reading it if that build fails. The script's header says how the wait is bounded.
 
-- **Nothing to fix, or every fix declined** → no commit; mark ready straight away.
+- **Nothing to fix, or every fix declined** → no commit; mark ready straight away, provided
+  the full check passed.
 - **The run stopped on a problem** (a fix agent failed, the commit or push failed, a
-  question is open for the user) → leave the PR a draft. Marking ready is the signal that
+  full-check failure was left unfixed, a question is open for the user) → leave the PR a draft. Marking ready is the signal that
   the review is finished.
 
 ## Important notes
@@ -260,7 +287,7 @@ and keeps reading it if that build fails. The script's header says how the wait 
 - NEVER resolve threads or reply to comments without explicit user approval —
   present the full report FIRST and wait for direction.
 - The orchestrator does not read source for analysis or run the build/test loop —
-  those are delegated (Steps 2 and 4). If you catch yourself reading files to
+  those are delegated (Steps 2 and 4); `full_check.sh` is the one exception. If you catch yourself reading files to
   assess a finding or to review the diff, stop and let the agents do it. The same
   applies to the agent briefs in `references/`: hand over the path, don't read
   them in.

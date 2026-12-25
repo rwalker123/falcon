@@ -56,7 +56,7 @@ pip install pre-commit  # or use your system package manager
 pre-commit install
 ```
 
-The hooks run `cargo fmt` and `cargo clippy` before each commit. You can execute them manually with:
+The hooks run `cargo fmt` and `cargo clippy` before each commit that has a Rust-related file in it, and skip both otherwise. You can execute them manually with:
 
 ```bash
 pre-commit run --all-files

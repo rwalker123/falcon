@@ -1,4 +1,5 @@
-# cargo-nextest profiles. CI runs `cargo nextest run --profile ci` (.github/workflows/rust.yml);
+# cargo-nextest profiles. CI runs `cargo nextest run --profile ci` (.github/workflows/rust.yml),
+# and so does the review-pr skill's full run (.claude/skills/review-pr/scripts/full_check.sh);
 # a bare `cargo nextest run` locally uses `default`.
 
 [profile.ci]

@@ -1,22 +1,17 @@
 repos:
   - repo: local
     hooks:
+      # `--if-staged` skips both Rust checks when the commit has no Rust-related file; what counts
+      # as one is in the script. The doc-link check (`cargo xtask doc-guard`) is not a hook: the
+      # review-pr skill runs it once per PR, beside the full test suite, and CI runs it again.
       - id: cargo-fmt
         name: cargo fmt
-        entry: scripts/pre-commit-rust.sh fmt
+        entry: scripts/pre-commit-rust.sh fmt --if-staged
         language: system
         pass_filenames: false
       - id: cargo-clippy
         name: cargo clippy
-        entry: scripts/pre-commit-rust.sh clippy
-        language: system
-        pass_filenames: false
-      # `rustdoc::broken_intra_doc_links` is warn-by-default and nothing on the critical path built
-      # docs at all, so 112 doc comments accumulated pointers to items the reader cannot reach
-      # (issue #623). A reviewer caught one of them by eye. ~14s warm, next to clippy's minutes.
-      - id: doc-guard
-        name: rustdoc link guard
-        entry: scripts/pre-commit-rust.sh doc
+        entry: scripts/pre-commit-rust.sh clippy --if-staged
         language: system
         pass_filenames: false
       # A hub's banner and routing blurb are GENERATED from scripts/hub_*.md, so an edit made in
