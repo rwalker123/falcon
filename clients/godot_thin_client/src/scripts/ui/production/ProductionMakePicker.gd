@@ -1,9 +1,9 @@
 class_name ProductionMakePicker
 extends RefCounted
 
-## **THE MAKE PICKER** — today's recipe choice, drawn at the detail panel's width: one radio line per recipe
-## (its label, what it costs, and what it makes / lasts / grades) under a heading, a count stepper where the
-## caller wants one, and `Cancel` / `Start`. The recipe cannot be changed once the build starts, which is why
+## **THE MAKE PICKER** — one item's box (`ProductionRecipeRows`: its art and name over one row per recipe, each
+## with what it costs and what it makes / lasts / grades), under a count stepper where the caller wants one, and over
+## `Cancel` / `Start`. The recipe cannot be changed once the build starts, which is why
 ## the choice is made here and not afterwards.
 ##
 ## All-`static`. The caller owns the VIEW state (`choice`, `count`) so it survives a snapshot rebuild and
@@ -57,27 +57,24 @@ static func choice_is_queueable(offers: Array, recipe_id: String) -> bool:
 	return false
 
 ## `item_name` heads it; `choice` is the lit radio; `count` shows in the stepper when `stepped`.
+## `icon` and `have` (the held figure, "" = the caller already shows it) head the box.
 ## `on_choose(recipe_id)`, `on_count(new_count)`, `on_start()` and `on_cancel()` are the caller's.
 static func build(item_name: String, offers: Array, book: ProductionBook, choice: String, count: int,
 		stepped: bool, on_choose: Callable, on_count: Callable, on_start: Callable, on_cancel: Callable,
-		start_label: String = HudCraftingVocab.PICKER_START) -> Control:
+		start_label: String = HudCraftingVocab.PICKER_START, icon: Texture2D = null, have: String = "") -> Control:
 	var box := PanelContainer.new()
-	var style := HudStyle.readout_stylebox()
-	style.border_color = HudStyle.SIGNAL_DEEP
-	style.set_border_width_all(HudCraftingVocab.PICKER_BORDER_WIDTH)
-	style.content_margin_left = HudCraftingVocab.PICKER_PADDING_H
-	style.content_margin_right = HudCraftingVocab.PICKER_PADDING_H
-	style.content_margin_top = HudCraftingVocab.PICKER_PADDING_V
-	style.content_margin_bottom = HudCraftingVocab.PICKER_PADDING_V
-	box.add_theme_stylebox_override("panel", style)
+	box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	box.set_meta(HudCraftingVocab.PICKER_META, item_name)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", HudCraftingVocab.PICKER_LINE_SEPARATION)
+	column.add_theme_constant_override("separation", HudProductionVocab.RECIPE_HEAD_SEPARATION)
 	box.add_child(column)
 	var several := offers.size() > 1
-	if several:
-		column.add_child(ProductionWidgets.label(HudCraftingVocab.PICKER_HEADING_FORMAT % item_name,
-			HudCraftingVocab.PICKER_HEADING_FONT_SIZE, HudStyle.INK))
+	if stepped:
+		var ask := HBoxContainer.new()
+		ask.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+		ask.add_child(ProductionWidgets.label(HudProductionVocab.MAKE_HOW_MANY, HudCraftingVocab.PICKER_HEADING_FONT_SIZE, HudStyle.INK))
+		ask.add_child(stepper(count, on_count))
+		column.add_child(ask)
 	# The owned-at-tier figure sits beside each recipe only when some offer attributes its units: the sim
 	# publishes -1 on every offer of an item whose recipes all make the same tier.
 	var attributed := false
@@ -86,12 +83,17 @@ static func build(item_name: String, offers: Array, book: ProductionBook, choice
 				HudCraftingVocab.OWNED_AT_TIER_UNATTRIBUTED)) != HudCraftingVocab.OWNED_AT_TIER_UNATTRIBUTED:
 			attributed = true
 	var group := ButtonGroup.new()
+	var rows: Array = []
+	var columns := ProductionRecipeRows.columns_of(offers.map(func(offer: Dictionary) -> Array: return _costs(offer, book)))
 	for offer_variant in offers:
-		column.add_child(_option(offer_variant, group, book, choice, on_choose, several, attributed))
+		rows.append(_option(offer_variant, group, book, columns, choice, on_choose, several, attributed))
+	var facts := PackedStringArray([HudProductionVocab.MAKE_COUNT_FORMAT % count])
+	if have != "":
+		facts.insert(0, HudProductionVocab.OWNED_FORMAT % have)
+	column.add_child(ProductionRecipeRows.item_box(icon, item_name,
+		ProductionWidgets.label(HudProductionVocab.COUNT_JOIN.join(facts), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM), rows))
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	if stepped:
-		footer.add_child(stepper(count, on_count))
 	if on_cancel.is_valid():
 		var cancel := Button.new()
 		cancel.text = HudCraftingVocab.PICKER_CANCEL
@@ -129,21 +131,18 @@ static func stepper(count: int, on_count: Callable) -> Control:
 		func() -> void: on_count.call(count + 1)))
 	return row
 
-static func _option(offer: Dictionary, group: ButtonGroup, book: ProductionBook, choice: String,
+static func _option(offer: Dictionary, group: ButtonGroup, book: ProductionBook, columns: Dictionary, choice: String,
 		on_choose: Callable, choosable: bool, attributed: bool) -> Control:
 	var recipe_id := String(offer.get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, ""))
 	var queueable := bool(offer.get(HudCraftingVocab.OFFER_QUEUEABLE_KEY, false))
-	var wrap := VBoxContainer.new()
-	wrap.add_theme_constant_override("separation", 0)
-	var radio := CheckBox.new()
-	radio.text = String(offer.get(HudCraftingVocab.OFFER_RECIPE_LABEL_KEY, recipe_id))
+	var label := String(offer.get(HudCraftingVocab.OFFER_RECIPE_LABEL_KEY, recipe_id))
+	var costs := _costs(offer, book)
+	var detail := _detail(offer, queueable, attributed)
 	if not choosable:
 		# One recipe has nothing to choose between: its label is a plain line, never a lone radio.
-		var only := ProductionWidgets.label(radio.text, HudCraftingVocab.PICKER_OPTION_FONT_SIZE, HudStyle.INK)
-		if radio.text != "":
-			wrap.add_child(only)
-		radio.free()
-		return _finish_option(wrap, offer, book, queueable, attributed)
+		return ProductionRecipeRows.row(null, label, costs, columns, detail)
+	var radio := CheckBox.new()
+	radio.text = label
 	radio.button_group = group
 	radio.focus_mode = Control.FOCUS_NONE
 	radio.add_theme_font_size_override("font_size", HudCraftingVocab.PICKER_OPTION_FONT_SIZE)
@@ -155,55 +154,41 @@ static func _option(offer: Dictionary, group: ButtonGroup, book: ProductionBook,
 	radio.toggled.connect(func(on: bool) -> void:
 		if on:
 			on_choose.call(recipe_id))
-	wrap.add_child(radio)
-	return _finish_option(wrap, offer, book, queueable, attributed)
+	return ProductionRecipeRows.row(radio, "", costs, columns, detail)
 
-static func _finish_option(wrap: VBoxContainer, offer: Dictionary, book: ProductionBook, queueable: bool,
-		attributed: bool) -> Control:
-	var cost := _cost_flow(offer, book)
-	if cost != null:
-		wrap.add_child(cost)
+## What the recipe makes, or the sim's reason it cannot be queued, and the units owned at its tier; null for none.
+static func _detail(offer: Dictionary, queueable: bool, attributed: bool) -> Control:
 	var summary_text := _summary(offer) if queueable else String(offer.get(HudCraftingVocab.OFFER_REASON_KEY, ""))
 	var ink: Color = HudStyle.INK_FAINT if queueable else HudCraftingVocab.REASON_COLORS.get(
 		String(offer.get(HudCraftingVocab.OFFER_SEVERITY_KEY, "")), HudCraftingVocab.REASON_COLOR_QUIET)
 	if attributed:
 		var owned := int(offer.get(HudCraftingVocab.OFFER_OWNED_AT_TIER_KEY, HudCraftingVocab.OWNED_AT_TIER_UNATTRIBUTED))
-		var owned_text := HudCraftingVocab.OWNED_COUNT_FORMAT % owned if owned > 0 else HudCraftingVocab.RECIPES_OWNED_NONE
+		var owned_text := str(maxi(owned, 0))
 		summary_text = HudCraftingVocab.PICKER_SUMMARY_SEPARATOR.join(PackedStringArray(
 			[summary_text, HudProductionVocab.OWNED_FORMAT % owned_text])) if summary_text != "" \
 			else HudProductionVocab.OWNED_FORMAT % owned_text
-	if summary_text != "":
-		wrap.add_child(ProductionWidgets.note(summary_text, ink))
-	return wrap
+	return ProductionWidgets.note(summary_text, ink) if summary_text != "" else null
 
-## `4 wood · 0.5 hide` — a short material in danger ink, at the shortfall's `required` where one is published.
-static func _cost_flow(offer: Dictionary, book: ProductionBook) -> Control:
+## The recipe's inputs as `ProductionRecipeRows` costs: a short material marked, at the shortfall's `required` where one
+## is published.
+static func _costs(offer: Dictionary, book: ProductionBook) -> Array:
 	var recipe := book.recipe(String(offer.get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")))
-	var inputs: Array = recipe.get(HudCraftingVocab.RECIPE_INPUTS_KEY, [])
-	if inputs.is_empty():
-		return null
 	var shortfalls := {}
 	for row in offer.get(HudCraftingVocab.OFFER_SHORTFALLS_KEY, []):
 		if row is Dictionary:
 			shortfalls[String((row as Dictionary).get(HudCraftingVocab.SHORTFALL_MATERIAL_ID_KEY, ""))] = row
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 0)
-	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for index in range(inputs.size()):
-		if not (inputs[index] is Dictionary):
+	var costs: Array = []
+	for input in recipe.get(HudCraftingVocab.RECIPE_INPUTS_KEY, []):
+		if not (input is Dictionary):
 			continue
-		var input: Dictionary = inputs[index]
-		var material_id := String(input.get(HudCraftingVocab.RECIPE_INPUT_MATERIAL_ID_KEY, ""))
-		var amount := float(input.get(HudCraftingVocab.RECIPE_INPUT_AMOUNT_KEY, 0.0))
+		var material_id := String((input as Dictionary).get(HudCraftingVocab.RECIPE_INPUT_MATERIAL_ID_KEY, ""))
+		var amount := float((input as Dictionary).get(HudCraftingVocab.RECIPE_INPUT_AMOUNT_KEY, 0.0))
 		var short: bool = shortfalls.has(material_id)
 		if short:
 			amount = float((shortfalls[material_id] as Dictionary).get(HudCraftingVocab.SHORTFALL_REQUIRED_KEY, amount))
-		var text := HudCraftingVocab.COST_CLAUSE_FORMAT % [ProductionWidgets.amount_text(amount), material_id]
-		if index < inputs.size() - 1:
-			text += HudCraftingVocab.COST_SEPARATOR
-		flow.add_child(ProductionWidgets.label(text, HudProductionVocab.SMALL_FONT_SIZE,
-			HudStyle.DANGER if short else HudStyle.INK_DIM))
-	return flow
+		costs.append({ProductionRecipeRows.COST_MATERIAL: material_id, ProductionRecipeRows.COST_AMOUNT: amount,
+			ProductionRecipeRows.COST_SHORT: short})
+	return costs
 
 ## `<grade> · <makes> · lasts <lasts>`, each clause present only when the sim published it.
 static func _summary(offer: Dictionary) -> String:

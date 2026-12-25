@@ -111,7 +111,8 @@ of chosen. Measured on the Production overlay's Make picker: the disabled unlit 
 and the lit one read as empty. So `_radio_indicator` rasterises the indicator at the stock 16px — an
 outlined ring, plus a filled dot when lit — `SIGNAL` lit, `INK_DIM` unlit, `INK_FAINT` for both
 disabled twins. The face takes `apply_checkbox`'s inks. Its four rasters are nulled in
-`apply_palette` with the checkbox's. The one caller is `ProductionMakePicker`.
+`apply_palette` with the checkbox's. The callers are `ProductionMakePicker` and
+`ProductionKitSection`.
 
 ## The modal dialog (`HudStyle.apply_dialog`)
 

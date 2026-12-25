@@ -222,7 +222,16 @@ static func raise_to_floor(root: Control) -> Control:
 
 ## A trimmed amount: `12`, `3.5`, never `3.50`.
 static func amount_text(value: float) -> String:
-	return DetailFormat.format_trimmed(value, HudProductionVocab.AMOUNT_DECIMALS)
+	var text := DetailFormat.format_trimmed(value, HudProductionVocab.AMOUNT_DECIMALS)
+	if value <= 0.0 or float(text) > 0.0:
+		return text
+	text = DetailFormat.format_trimmed(value, HudProductionVocab.AMOUNT_FINE_DECIMALS)
+	return text if float(text) > 0.0 else HudProductionVocab.AMOUNT_LEAST_TEXT
+
+## A shortage at the sim's one decimal (`6.0`), or `amount_text`'s finer figure where that would read `0.0`.
+static func short_text(value: float) -> String:
+	var text := String.num(value, HudCraftingVocab.SHORTFALL_DECIMALS)
+	return amount_text(value) if value > 0.0 and is_zero_approx(float(text)) else text
 
 ## A horizontal meter: `fraction` of the track filled in `color`.
 static func bar(fraction: float, color: Color, height: float) -> Control:

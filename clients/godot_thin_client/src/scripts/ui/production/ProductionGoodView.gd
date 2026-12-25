@@ -453,7 +453,8 @@ func _picker(good: Dictionary, band: Dictionary, entity: int, book: ProductionBo
 				make_requested.emit(entity, chosen, count)
 			view_changed.emit(),
 		Callable(),
-		HudProductionVocab.MAKE_LABEL)
+		HudProductionVocab.MAKE_LABEL,
+		ProductionWidgets.icon_for(String(good[HudProductionVocab.GOOD_ID])))
 
 func _section(title: String) -> VBoxContainer:
 	var section := VBoxContainer.new()

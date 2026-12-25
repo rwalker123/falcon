@@ -802,7 +802,11 @@ func _kit_and_make_states() -> void:
 	await h._settle()
 	h._assert_hud("kits — a refresh keeps the open picker and its count",
 		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
-	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_RADIO_META, CraftingFixtures.SLED_FRAMED_RECIPE))
+	await _click_recipe_row(_by_meta(view, HudCraftingVocab.KIT_PICKER_RADIO_META, CraftingFixtures.SLED_FRAMED_RECIPE))
+	var framed := _by_meta(view, HudCraftingVocab.KIT_PICKER_RADIO_META, CraftingFixtures.SLED_FRAMED_RECIPE) as CheckBox
+	h._assert_hud("kits — a click on a recipe's cost, not only its radio, picks that recipe",
+		framed != null and framed.button_pressed)
+	_recipe_cost_claims("kits", view)
 	await _save_at_sizes("production_kit_picker", view)
 	view = _controller().make_view()
 	var start_button := _by_meta(view, HudCraftingVocab.KIT_PICKER_START_META, kit) as Button
@@ -825,6 +829,7 @@ func _kit_and_make_states() -> void:
 	var good_view := _controller().good_view()
 	var make := _by_meta(good_view, HudCraftingVocab.PICKER_START_META, "Baskets")
 	h._assert_hud("make — one band: the picker sits directly on the good view with a Make start", make != null)
+	_recipe_cost_claims("make", good_view)
 	await _save_at_sizes("production_make_three_recipes")
 	# A save at another width re-flows the view, so the Make held before it is a freed node.
 	make = _by_meta(good_view, HudCraftingVocab.PICKER_START_META, "Baskets")
@@ -2929,6 +2934,49 @@ func _type_scale_states() -> void:
 		controller._return = {}
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
+
+## Click the first cost in the row `radio` stands in, as a mouse does: the row picks, the radio is not touched.
+func _click_recipe_row(radio: Control) -> void:
+	var row: Node = radio
+	while row != null and row.find_children("*", "Control", true, false).filter(
+			func(n: Node) -> bool: return n.has_meta(HudProductionVocab.RECIPE_COST_META)).is_empty():
+		row = row.get_parent()
+	await _press(_by_meta_any(row, HudProductionVocab.RECIPE_COST_META))
+
+## Every recipe cost under `root` carries its material's art and a figure that is not zero, and within one item's box
+## a material keeps one column, shares it with no other, and no recipe's costs wrap.
+func _recipe_cost_claims(label: String, root: Node) -> void:
+	var cells := root.find_children("*", "Control", true, false).filter(
+		func(n: Node) -> bool: return n.has_meta(HudProductionVocab.RECIPE_COST_META) and (n as Control).is_visible_in_tree())
+	var bare: Array[String] = []
+	var columns := {}
+	var astray: Array[String] = []
+	for cell in cells:
+		var material := String((cell as Node).get_meta(HudProductionVocab.RECIPE_COST_META))
+		var texts := (cell as Node).find_children("*", "Label", true, false)
+		if (cell as Node).find_children("*", "TextureRect", true, false).is_empty() \
+				or (texts[0] as Label).text.begins_with(HudProductionVocab.HELD_ZERO + " "):
+			bare.append(material)
+		var box: Node = (cell as Node).get_parent()
+		while box != null and not box.has_meta(HudProductionVocab.RECIPE_BOX_META):
+			box = box.get_parent()
+		var by_material: Dictionary = columns.get_or_add(box, {})
+		var edge := roundi((cell as Control).global_position.x)
+		var above := ((cell as Control).get_parent() as Control).global_position.y
+		if int(by_material.get_or_add(material, edge)) != edge or not is_equal_approx((cell as Control).global_position.y, above):
+			astray.append(material)
+	for box in columns:
+		var edges := {}
+		for edge in (columns[box] as Dictionary).values():
+			edges[edge] = true
+		if edges.size() != (columns[box] as Dictionary).size():
+			astray.append(String((box as Node).get_meta(HudProductionVocab.RECIPE_BOX_META)))
+	h._assert_hud("%s — every recipe cost (%d) has its material's art and a figure above zero (%s)" % [label, cells.size(), bare],
+		not cells.is_empty() and bare.is_empty())
+	h._assert_hud("%s — each material keeps its own column down an item's recipes (%s)" % [label, astray], astray.is_empty())
+	h._assert_hud("%s — a small amount keeps its figure: 0.04 reads %s" % [label, ProductionWidgets.amount_text(0.04)],
+		ProductionWidgets.amount_text(0.04) == "0.04" and ProductionWidgets.amount_text(2.5) == "2.5"
+			and ProductionWidgets.amount_text(0.0) == HudProductionVocab.HELD_ZERO)
 
 func _by_meta(root: Node, key: String, value: Variant) -> Control:
 	for child in root.get_children():

@@ -747,7 +747,7 @@ func _suggestions(band: Dictionary, book: ProductionBook) -> Control:
 		var offers := ProductionMakePicker.offers_for(band, item_id, book)
 		section.add_child(_suggestion_row(suggestion, band, offers, skipped.has(item_id), book))
 		if _picker_item == item_id:
-			section.add_child(_recipe_picker(ProductionSuggestionText.item_name(item_id, offers), offers,
+			section.add_child(_recipe_picker(item_id, ProductionSuggestionText.item_name(item_id, offers), offers,
 				int(suggestion.get(HudCraftingVocab.SUGGESTION_COUNT_KEY, 0)), book))
 	return section
 
@@ -861,7 +861,7 @@ func _queue_button(item_id: String, count: int, offers: Array) -> Control:
 			view_changed.emit())
 	return button
 
-func _recipe_picker(item_name: String, offers: Array, count: int, book: ProductionBook) -> Control:
+func _recipe_picker(item_id: String, item_name: String, offers: Array, count: int, book: ProductionBook) -> Control:
 	if not ProductionMakePicker.choice_is_queueable(offers, _picker_choice):
 		_picker_choice = ProductionMakePicker.default_choice(offers)
 	return ProductionMakePicker.build(item_name, offers, book, _picker_choice, count, false,
@@ -875,7 +875,8 @@ func _recipe_picker(item_name: String, offers: Array, count: int, book: Producti
 			view_changed.emit(),
 		func() -> void:
 			_picker_item = ""
-			view_changed.emit())
+			view_changed.emit(),
+		HudCraftingVocab.PICKER_START, ProductionWidgets.icon_for(item_id))
 
 ## The picker's suggestion must still be published and still have several recipes to choose between.
 func _picker_still_valid(band: Dictionary, suggestions: Array, book: ProductionBook) -> bool:

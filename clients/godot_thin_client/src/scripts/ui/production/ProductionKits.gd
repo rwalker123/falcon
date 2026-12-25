@@ -117,6 +117,11 @@ static func input_pairs(inputs: Variant) -> Array:
 			pairs.append([material, amount])
 	return pairs
 
+## How many times a recipe runs to make `count` of its item.
+static func passes_for(count: int, output_per_pass: float) -> int:
+	var yielded := output_per_pass if output_per_pass > 0.0 else float(HudCraftingVocab.KIT_DEFAULT_OUTPUT_PER_PASS)
+	return ceili(float(count) / yielded)
+
 ## An item's offers and the suggested one, as the picker and the row read them.
 static func offers_of(band: Dictionary, item_id: String, book: ProductionBook) -> Array:
 	return ProductionMakePicker.offers_for(band, item_id, book)
@@ -188,10 +193,7 @@ static func plan(need: Dictionary, band: Dictionary, book: ProductionBook, kits:
 			for choice in choices:
 				if String((choice as Dictionary)["recipe_id"]) != chosen:
 					continue
-				var yielded := float((choice as Dictionary)["output_per_pass"])
-				if yielded <= 0.0:
-					yielded = HudCraftingVocab.KIT_DEFAULT_OUTPUT_PER_PASS
-				var passes := ceili(float(kits) / yielded)
+				var passes := passes_for(kits, float((choice as Dictionary)["output_per_pass"]))
 				for pair in (choice as Dictionary)["inputs"]:
 					var material := String((pair as Array)[0])
 					if not needed.has(material):

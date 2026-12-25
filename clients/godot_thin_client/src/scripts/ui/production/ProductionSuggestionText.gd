@@ -208,7 +208,7 @@ static func shortfall_text(rows: Variant, tail_format: String = "", count: int =
 		if row_variant is Dictionary:
 			var row: Dictionary = row_variant
 			parts.append(HudCraftingVocab.SHORTFALL_PART_FORMAT % [
-				String.num(float(row.get(HudCraftingVocab.SHORTFALL_SHORT_KEY, 0.0)), HudCraftingVocab.SHORTFALL_DECIMALS),
+				ProductionWidgets.short_text(float(row.get(HudCraftingVocab.SHORTFALL_SHORT_KEY, 0.0))),
 				String(row.get(HudCraftingVocab.SHORTFALL_MATERIAL_ID_KEY, ""))])
 	if parts.is_empty():
 		return ""

@@ -76,10 +76,13 @@ const CLOSE_TOOLTIP := "Close production"
 const PER_TURN_FORMAT := "+%s"
 const PER_TURN_LONG_FORMAT := "+%s a turn"
 const AMOUNT_DECIMALS := 1
+## An amount that would round to nothing at one decimal is given this many, and under the last of those reads as less than it.
+const AMOUNT_FINE_DECIMALS := 2
+const AMOUNT_LEAST_TEXT := "<0.01"
 const HELD_ZERO := "0"
 
 ## A recipe line's owned-at-this-tier figure in the Make picker.
-const OWNED_FORMAT := "owned %s"
+const OWNED_FORMAT := "have %s"
 const SECTION_HELD := "Held"
 const SECTION_FROM := "Made from"
 const SECTION_BENCHES := "Who's making it"
@@ -128,7 +131,8 @@ const KIT_KEY_PREFIX := "kit:"
 ## What a tile the band cannot make now is dimmed to.
 const MAKE_GREYED_ALPHA := 0.45
 ## How many of an item a kit order makes, in the picker.
-const MAKE_COUNT_FORMAT := "make ×%d"
+const MAKE_COUNT_FORMAT := "make %d"
+const MAKE_HOW_MANY := "Make how many?"
 const MAKE_LABEL := "Make"
 const SECTION_SUGGESTED := HudCraftingVocab.SUGGESTIONS_HEAD
 ## Width kept clear along a scrolling panel's right edge for its scroll bar.
@@ -232,6 +236,21 @@ const TILE_MIN_WIDTH := 112.0
 const CARD_MAX_ORDERS := 3
 ## Meta key an idle card's button wears, for a harness.
 const CARD_MAKE_META := "card_make"
+## The recipe rows (`ProductionRecipeRows`): the label column, the narrowest a material's column gets, and the art.
+const RECIPE_LABEL_WIDTH := 88.0
+const RECIPE_COST_MIN_WIDTH := 72.0
+const RECIPE_COST_SEPARATION := 8
+const RECIPE_COST_ICON_SIZE := 18.0
+const RECIPE_COST_ICON_GAP := 4
+const RECIPE_ITEM_ICON_SIZE := 30.0
+const RECIPE_BOX_PADDING := 10
+const RECIPE_HEAD_SEPARATION := 10
+const RECIPE_ROW_SEPARATION := 4
+const RECIPE_ROW_PADDING_H := 8
+const RECIPE_ROW_PADDING_V := 4
+const RECIPE_CHOSEN_ALPHA := 0.14
+const RECIPE_BOX_META := "production_recipe_box"
+const RECIPE_COST_META := "production_recipe_cost"
 ## Meta keys a bench card wears (its band's entity) and a tribe's heading in the benches list (its tribe id).
 const BENCH_CARD_META := "production_bench_card"
 const TRIBE_HEAD_META := "production_tribe_head"

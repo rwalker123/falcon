@@ -440,14 +440,8 @@ const MAKE_LABEL := "Make"
 ## The count Make's order carries — ONE item; the queued row's `− n +` is how it asks for more.
 const MAKE_ORDER_COUNT := 1
 
-## A recipe's Owned cell when the band holds none at that tier. A dash, like the ledger's own empty
-## cell, because `0` is a real count and the column is otherwise a column of `×n`.
-const RECIPES_OWNED_NONE := "—"
-
-## **THE MAKE PICKER** — opened by Make on a row with more than one recipe, inside the ledger and
-## directly under that row. The heading names the item; each line is one recipe as a radio, its cost,
-## and either what it makes or why it cannot be made.
-const PICKER_HEADING_FORMAT := "Make %s with which recipe?"
+## **THE MAKE PICKER** (`ProductionMakePicker`): one row per recipe, its cost, and either what it makes or why it
+## cannot be made.
 ## A buildable recipe's summary: the grade chip's word (omitted when the recipe resolves none), what
 ## it makes, and how long it lasts.
 const PICKER_SUMMARY_SEPARATOR := " · "
@@ -826,7 +820,6 @@ const ROLE_STOCK_NO_CRAFT_FORMAT := "Worst %s spent first"
 
 ## The cost cell's per-material clause: the amount, then the material.
 const COST_CLAUSE_FORMAT := "%s %s"
-const COST_SEPARATOR := " · "
 ## **WHAT A PASS YIELDS, ON ITS OWN LINE UNDER WHAT IT COSTS** — `4 wood · 0.5 hide` and then
 ## `→ 1 hurdles` beneath it. It sits in the cost cell rather than in the Owned cell because
 ## `inputs → output` is what an arrow means: alone in a cell, with nothing on its left, `→ 1 hurdles`
@@ -956,10 +949,8 @@ const KIT_PICKER_META := "crafting_kit_picker"
 const KIT_PICKER_FACE_META := "crafting_kit_picker_people"
 const KIT_PICKER_MINUS_META := "crafting_kit_picker_minus"
 const KIT_PICKER_PLUS_META := "crafting_kit_picker_plus"
-## Valued the item id: the MAKE cell and the OWNED cell of one item's row.
+## Valued the item id: the `have N · make N` line of one item's box.
 const KIT_PICKER_MAKE_META := "crafting_kit_picker_make"
-const KIT_PICKER_OWNED_META := "crafting_kit_picker_owned"
-const KIT_PICKER_RECIPE_CELL_META := "crafting_kit_picker_recipe_cell"
 ## Valued the recipe id: one radio.
 const KIT_PICKER_RADIO_META := "crafting_kit_picker_radio"
 const KIT_PICKER_MESSAGE_META := "crafting_kit_picker_message"
@@ -972,8 +963,5 @@ const KIT_ORDER_REMOVE_META := "crafting_kit_order_remove"
 ## Valued the part's ORDER index.
 const KIT_ORDER_PART_META := "crafting_kit_order_part"
 
-const KIT_PICKER_CELL_FONT_SIZE := 13
-const KIT_PICKER_COST_FONT_SIZE := 12
-const KIT_PICKER_RADIO_SEPARATION := 12
 ## An `output_per_pass` of nothing is read as one unit a pass, so the passes arithmetic divides by something.
 const KIT_DEFAULT_OUTPUT_PER_PASS := 1.0

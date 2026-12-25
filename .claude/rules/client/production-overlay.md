@@ -264,8 +264,15 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
   header and body around it, so text, caret and focus survive. It is a `LineEdit`, so `TextEntryFocus` holds
   the keyboard while it has focus; Esc in it releases focus and is spent there, and hiding the page releases it.
   The controller sets the page's visibility once per render, never hide-then-show, which would drop the focus.
-- **A good's Make** sends `count 1` by default; several recipes show the picker's radio lines (label, cost,
-  what it makes / lasts / grades), a count stepper and `Cancel` / `Make`. The recipe cannot change once the
+- **Both pickers draw one item the same way** (`ProductionRecipeRows`): a box with the item's art, name and
+  `have N · make N`, over one full-width row per recipe. The whole row is the press target and the chosen one is
+  lit; an item with one recipe shows its cost and nothing to choose. A cost is the material's art, amount and name,
+  red when the band is short of it. **Each material keeps one column down an item's recipes**, as wide as its own
+  longest figure, because the widest items take five materials between their recipes and fixed cells would wrap.
+- **An amount never rounds to nothing**: `ProductionWidgets.amount_text` is one decimal, two where one would read
+  `0`, and `<0.01` below that (a trap takes 0.05 bone).
+- **A good's Make** sends `count 1` by default; several recipes show the picker's rows (label, cost,
+  what it makes / lasts / grades), under a count stepper and over `Cancel` / `Make`. The recipe cannot change once the
   build starts. In the good view one band gets the picker under Held; several bands get one Make under Held
   that opens the band picker.
 - **Suggestions** are the sim's `craft_suggestions`, ranked by who is going without; the words are
@@ -322,6 +329,7 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionBenchGroups.gd` / `ProductionGrip.gd` | The priority-grouped list and its drag and drop (target, line, autoscroll, Esc); the drag grip |
 | `ProductionBenchRows.gd` / `ProductionBenchListView.gd` / `ProductionBenchCard.gd` | The shared bench-row helpers (state bar, order name and progress), the benches list with its heading and tribe lines, and one band's card |
 | `ProductionMakePicker.gd` | The recipe choice and count, and the count stepper both pickers share |
+| `ProductionRecipeRows.gd` | One item's box and its recipe rows, shared by the good picker and the kit step; owns the cost columns |
 | `ProductionBandPicker.gd` | The band picker: tick rows per band, All idle, footer; all-static, the good view owns its state |
 | `ProductionKits.gd` / `ProductionKitSection.gd` | The kit arithmetic; the kit step's picker |
 | `ProductionMakeListView.gd` | The band's What to make page: search, grouped tiles, the make step; the search field is never rebuilt |

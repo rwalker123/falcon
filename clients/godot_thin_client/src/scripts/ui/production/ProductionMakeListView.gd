@@ -355,7 +355,7 @@ func _good_picker(entry: Dictionary) -> Control:
 				enqueue_requested.emit(chosen, count)
 				finished.emit(),
 		func() -> void: _on_back(),
-		HudProductionVocab.MAKE_LABEL)
+		HudProductionVocab.MAKE_LABEL, entry["icon"], String(entry["held"]))
 
 func _kit_picker(kit_id: String) -> Control:
 	var need := ProductionKits.need_in(_band, kit_id)
