@@ -809,7 +809,7 @@ fired and what the ledger said. The rules, in `propose` order:
   share of the larder and of the band's consumption (`crew / working_age`), no income but the
   site's Best-floor series for that crew (`floor_income`, the room above the floor front-loaded
   then the regrowth), projected over the horizon, must `survives`. **Two rings**: a feasible site
-  within `food.split_search_tiles` (the supply-pooling reach) always beats one beyond it, out to
+  within `food.split_search_tiles` (the supply link reach) always beats one beyond it, out to
   `food.split_reach_tiles`; within a ring the child's projected net income ranks, nearer first on
   a tie. `split_band <crew>`, with `Memo::Split { target }`. **Budget-free**: the proposal is
   `Cost::claimed(0, …)` — a split moves people out of the band, it is not labor churn against
@@ -1134,6 +1134,24 @@ shuffle's lesson — and the departure memory refuses the one move the margin ca
 the tile whose reading is a forecast rather than the rate the band is realizing now. Neither guard
 alone closed it; a tile can out-pay by the whole margin on a forecast the band's own arrival will
 disprove.
+- *rejoin* (`Land::rejoin`) — an own resident band walks back within logistics reach of help. **A new walk starts only
+  when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
+  predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)
+  `cluster_take_sustained(here, working_age).total < food_need` (the ground it stands on cannot feed it at the
+  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / BAND_MOVE_TILES_PER_TURN)`,
+  is at most `turns_of_food` (a walking band earns nothing). The helper is the nearest other own resident band that is
+  not short of food (ties to the lower band id); the target is the discovered, walkable, foreign-free tile nearest the
+  hungry band within `LINK_REACH_TILES` (3) of the helper's tile (`geometry` distance, wrapped; ties to the lower
+  `(x, y)`). The snapshot carries no link-reach lever (`supplyNetworkSpanTiles` is the span a network formed at), so the
+  constant restates `supply_network_config.json` `reach_tiles` and
+  `land::tests::the_link_reach_matches_the_shipped_config` pins it by `include_str!`. `move_band` under
+  `land:move:<band>` with `Memo::Rejoin`, scored at `MOVE_ALL_SCORE` with the reason `rejoin: no band in reach and food
+  short; walking to x,y beside band M`; while it fires *better ground* proposes nothing for the band, so one
+  `land:move` goes out. **Once started** it persists through the move-target memory: `SeatMemory::is_rejoining` marks a
+  target set under `Memo::Rejoin` (cleared on arrival, by a later `Memo::Move`, and by `forget_after`), and a marked
+  target still standable and within reach of a fed own band is re-proposed each turn, with conditions 2-4 not
+  re-checked, until arrival or until the band has a link or is no longer short. A *better ground* target is never
+  continued as a rejoin. Not subject to the `left_from` guard. Silent with no fed own band.
 - *room* — for an expansionist people (`modifiers.expansionist`), a band above `land.split_size` standing on ground the faction owns
   proposes `split_band` with half its workers. `land:split:<band>`.
 
@@ -1243,6 +1261,15 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
   `tests/war_playtest_scenario.rs` drives the same seat over real sockets.
 - Opening values for every lever are playtest levers; the bench seat (`forager`) never raids, so the
   ratchet does not move on war until a threat reaches it.
+
+### `Supply` (`specialists/supply.rs`)
+
+Always-on duty, every proposal `standing` with an empty `Cost`. `supply:fill:<band>` asks the server to fill a
+short leaderless band. `supply:level:<to_band>` is the levelling that replaced the retired pooling
+(`logistics.md` -> AI): per component of directly linked own bands (union-find over `pooling_links`), target
+= component food x band people / component people; receivers by largest per-head deficit, givers only
+leaderless bands directly linked to the receiver (nearest link, then lowest id), `floor(min(excess, deficit))`
+units of food per `supply_move`, skipped under `supply.level_min_units`. One proposal per receiver carries its moves.
 
 ### `Craft` (`specialists/craft.rs`)
 
@@ -1562,7 +1589,7 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `food.poor_yield_fraction` | `Food` | the share of its forecast a row must realize over its window not to be dead |
 | `food.runway_gain_fraction` | `Food` | the per-worker gain *negative income* must buy before it empties a merely lowest row |
 | `food.projection_horizon_turns` | `Food` (the ledger) | how far ahead a band's stock is projected, and the longest payoff *upgrade the ground* waits for |
-| `food.split_search_tiles` | `Food` | *split to feed*'s **near ring** — how far from a band a site is looked for first (the supply-pooling reach) |
+| `food.split_search_tiles` | `Food` | *split to feed*'s **near ring** — how far from a band a site is looked for first (the supply link reach) |
 | `food.split_reach_tiles` | `Food` | *split to feed*'s **far ring** — the furthest a site is looked for when the near ring has nothing feasible; validated `≥ split_search_tiles` |
 | `food.split_settle_turns` | `SeatMemory`, `Food` | turns a pending split waits for its child; turns after birth a child is exempt from *feed while moving* |
 | `food.near_positive_fraction` | `Food` | how far under the net-income goal *spare hands into hunts* still fires |
@@ -1580,6 +1607,8 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `dealings.treaty_goodwill` | `Dealings` (a treaty proposal) | the goodwill needed toward a proposer to accept a treaty, on the `-1..=+1` scale; shipped **0.2**; the answer is accept at or above it, refuse below |
 | `dealings.treaty_word` | `Dealings` (a treaty proposal) | the lowest word total toward a proposer a treaty is accepted at, on the `-1..=+1` scale; shipped **-0.2**; a people never dealt with reads 0 and passes |
 | `dealings.hostile_trade_factor` | `Dealings` (a trade) | the floor of `trade_factor = max(1 + goodwill, this)`, so even goodwill -1 trades at this share of an even deal; shipped **0.25**; in `(0, 1]` |
+| `supply.level_food_per_head` | `Supply` | whether the seat levels food per head across its linked own bands each turn; shipped **true** |
+| `supply.level_min_units` | `Supply` | the smallest levelling move, whole units; shipped **1**; `>= 1` |
 
 | Difficulty key | Consumer | Effect |
 |---|---|---|
@@ -2274,10 +2303,8 @@ decision path.
     hunt crews' `realized_yield` (the steady average the band's Food row and breakdown sum, not
     `food_income`, which is this turn's take); net is income minus need, rot, miscount and food
     left behind (`DetailFormat.band_net_food`); the runway is `turns_of_food`, worded as the
-    client's `food_turns_text`. That runway walks the per-source arrival schedules and the band's
-    standing `pooling_steady_net`, neither of which is in the net, so the report prints the
-    pooling term on its own line: a band fed by its supply network reads a runway its own net
-    does not explain (the client's Food row shows the same gap).
+    client's `food_turns_text`. That runway walks the per-source arrival schedules, which the net
+    does not carry, so a runway can run longer or shorter than the net alone implies.
   - **Player words.** Rung and build names come from the frame's own `ladder_rungs` roster
     (label, with the verb: "Tended patch (Cultivate)"). The work-row words ("Foraging",
     "Hunting", the deposit's material for an extract row) are a small table in `help_digest.rs`,

@@ -252,7 +252,8 @@ fodder runway as a drain.
 player chose by splitting, and its place is the split's own announcement and the new band's panel.
 
 **The dowry takes the `TransferLink::Local` arm.** A splinter is camped where its parent is and
-nothing carried the food anywhere — the same *standing together* crossing pooling is, and not the
+nothing carried the food anywhere — the same *standing together* crossing a delivery between linked
+camps is, and not the
 `route` arm a party's pack takes.
 
 **A split is a command, so it lands *between* two captures** — inside the interval a client's
@@ -347,7 +348,7 @@ nothing.
 
 ## What the new band silently joins
 
-**`ResidentBand` is a membership switch, not a label.** Supply pooling, sedentarization, migration,
+**`ResidentBand` is a membership switch, not a label.** The supply links, sedentarization, migration,
 demographics, startup seeding, herd drift and the default-band command pickers all query
 `With<ResidentBand>`, so the new band joins every one of them on the turn it is formed — with
 `age_turns` at 0, stores that are a fraction of its parent's, and a position **identical** to its
@@ -364,7 +365,7 @@ parent's.
   band; without it the next turn's heart pass, which runs before that turn's sight sweep, would read
   the splinter as cut off and tell the player they had lost touch with it (`independence.md`).
 - **Two bands on one tile** is the normal post-split state until the player moves one. Per-hex
-  crowding, supply pooling and the work-range overlap all see it.
+  crowding, the supply links and the work-range overlap all see it.
 - A band formed by a split **can split again** — the command gates the source on `ResidentBand` — so
   the parent floor has to hold for a band that was itself formed fifteen turns ago.
 

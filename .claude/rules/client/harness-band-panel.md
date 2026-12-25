@@ -2195,7 +2195,7 @@ sections now (waiting on an answer, this turn, history) and has no SHORT tier, s
 from is scrolled into view first (`_reveal`) and the strip-height body (`trade_tab_short`) asserts the
 full tier inside a scroll that overflows. The claims a frame cannot make: which causes reached the tab,
 the badge rule (the dealings badge, so none with nothing waiting), the three sections in order, the
-relay's first hop, the friction row, the 1190 threshold with no Trade flank, the wide section carrying
+relay's first hop, the 1190 threshold with no Trade flank, the wide section carrying
 the merged sections with the treaty proposal in the Peoples section and no Dealings section under
 Parties, and `_assert_scroll_only_where_sanctioned` across both shells (the page's one scroll, and no scroll inside the
 tab). The frames are listed in

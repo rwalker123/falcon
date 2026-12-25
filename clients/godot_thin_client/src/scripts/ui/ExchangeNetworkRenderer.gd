@@ -12,17 +12,16 @@ extends RefCounted
 ##
 ## | mark | from | says |
 ## |---|---|---|
-## | a gold glow between two camps | each band's `pooling_links` | these two pool — weight/brightness by the link's RUNG (open ground faint, a kept road stronger) |
-## | a ring on a camp | its `pooled` food crossings this turn | gold = gave more than it took, cool = took more than it gave, none = about even |
+## | a gold glow between two camps | each band's `pooling_links` | these two are in reach (goods move only by explicit deliveries) — weight/brightness by the link's RUNG (open ground faint, a kept road stronger) |
+## | a ring on a camp | its local-exchange (`delivered`) food crossings this turn | gold = gave more than it took, cool = took more than it gave, none = about even |
 ## | a dashed arrow | this turn's `shipment_*` crossings | a trade party carried goods from this camp to that one |
 ##
-## ⛔ **A LOCAL LINE HAS NO ARROWHEAD, AND MUST NOT GROW ONE.** Pooling is an anonymous pool
-## (`core_sim/src/supply.rs` `balance_commodity`): every camp above its fair share pays in, every camp
-## below draws out, and there is no fact of the form "A's grain went to B". A line with an arrow would
-## assert a pairing the sim never decided. Each camp's OWN net is exact, so direction lives on the
-## node — the ring — and only a shipment, which names both ends, gets an arrow.
+## ⛔ **A LOCAL LINE HAS NO ARROWHEAD, AND MUST NOT GROW ONE.** The line is REACH — two camps that may
+## deliver to each other — not a flow: goods move only by explicit deliveries (the Supply sheet, a chief's
+## asks, answer-for-me), none per link per turn is drawn here. Each camp's OWN net is exact, so direction
+## lives on the node — the ring — and only a shipment, which names both ends, gets an arrow.
 ##
-## **Player's own camps only for the network**, exactly as the retired chain was — the pool is
+## **Player's own camps only for the network**, exactly as the retired chain was — the local network is
 ## single-faction by construction. A shipment arrow may point at ANOTHER people's camp, so its far
 ## end goes through `_view._unit_hidden_by_fog`: no arrow to a camp the player cannot see.
 ##
@@ -30,7 +29,7 @@ extends RefCounted
 ## runs INTO a token rather than across it; the arrow is inset by the ring's radius at both ends so
 ## its head lands outside the receiving token instead of under it.
 
-# ---- LOCAL EXCHANGE — the undirected pooling lines -----------------------------------------------
+# ---- LOCAL EXCHANGE — the undirected supply-link lines -----------------------------------------------
 ## **A GOLD GLOW, TWO STROKES PER LINK** — a wide, faint `HudStyle.TRADE` HALO underneath and a thin,
 ## brighter `TRADE` CORE on top. Gold because the map already spends blue on rivers and brown on
 ## roads: drawn in loam's pale-blue `SIGNAL`, these links read as rivers in play. The halo is what
@@ -63,13 +62,13 @@ const ROUTE_WIDTH := 2.0
 const ROUTE_OPACITY := 0.75
 const ROUTE_SELECTED_OPACITY := 1.0
 ## A dark CASING under the route arrow (`HudStyle.GROUND`), this much wider than the shaft — what
-## lifts a light ink off light terrain, and what makes a route read bolder than a pooling line, which
+## lifts a light ink off light terrain, and what makes a route read bolder than a supply-link line, which
 ## has none. Under the head too, grown by the same amount.
 const ROUTE_CASING_EXTRA_WIDTH := 2.0
 const ROUTE_CASING_OPACITY := 0.55
 ## The casing head is longer than the ink head by the casing's margin on BOTH its tip and its base.
 const ROUTE_CASING_HEAD_GROWTH := 2.0 * ROUTE_CASING_EXTRA_WIDTH
-## Dash length along the shaft, in pixels — dashed so a route never reads as a pooling line.
+## Dash length along the shaft, in pixels — dashed so a route never reads as a supply-link line.
 const ROUTE_DASH := 6.0
 ## The arrowhead's length, as a fraction of the hex radius, with a floor so it stays a head at far zoom.
 const ROUTE_ARROWHEAD_FACTOR := 0.30
@@ -95,7 +94,7 @@ const MIN_SEGMENT_LENGTH := 0.5
 ## The marks one frame draws, keyed by what they are — each a list of Dictionaries naming BANDS
 ## (never pixels), so a harness can assert which links, arrows and rings the layer chose without
 ## reading a frame.
-##   `MARKS_LINKS`  — `{a, b, rung_id, selected}` per undirected pooling pair, deduped
+##   `MARKS_LINKS`  — `{a, b, rung_id, selected}` per undirected supply-link pair, deduped
 ##   `MARKS_ARROWS` — `{sender, receiver, party_id, selected}` per shipment, deduped by party
 ##   `MARKS_RINGS`  — `{band, net, giver}` per ringed camp
 const MARKS_LINKS := "links"
@@ -176,8 +175,8 @@ func _center_of(unit: Dictionary, radius: float, origin: Vector2) -> Vector2:
 func _is_wrap_artifact(a: Vector2, b: Vector2) -> bool:
 	return _view._wrap_horizontal and absf(a.x - b.x) > _view.last_map_size.x * WRAP_SKIP_FRACTION
 
-## Each pooling pair ONCE — `a–b` and `b–a` are the same link, and both bands list it. Both ends must
-## be the player's own visible camps; the pool is single-faction, so that is every real link.
+## Each supply-link pair ONCE — `a–b` and `b–a` are the same link, and both bands list it. Both ends must
+## be the player's own visible camps; the local network is single-faction, so that is every real link.
 func _collect_local_links(by_band: Dictionary, selected_band: int) -> Array:
 	var out: Array = []
 	var seen: Dictionary = {}
@@ -283,11 +282,11 @@ func _draw_route_arrow(from: Vector2, to: Vector2, selected: bool, radius: float
 
 ## One ring per occupied tile, on the tile's ACTIVE band — the one `BandMarkerRenderer` draws as the
 ## full-brightness top card (the selected band when it is here, else the first in snapshot order) —
-## so the ring always describes the camp the stack is showing. Only a player camp in a pooling
-## network is ringed, and only when its net `pooled` food this turn does not read `even`
-## (`HudTradeVocab.EVEN_FLOOR`, the Trade tab's own dead band). Out of the pool (a negative net) is a
+## so the ring always describes the camp the stack is showing. Only a player camp in a supply
+## network is ringed, and only when its net local-exchange food this turn does not read `even`
+## (`HudTradeVocab.EVEN_FLOOR`, the Trade tab's own dead band). Out of the camp (a negative net) is a
 ## giver — `HudStyle.TRADE`, the links' own gold, so the layer tells ONE story: gold is goods flowing
-## out. Into it is a taker — cool, `HudStyle.READY`. **Not `SIGNAL` for the cool side**: `SIGNAL` is
+## out. Into it (a positive net) is a taker — cool, `HudStyle.READY`. **Not `SIGNAL` for the cool side**: `SIGNAL` is
 ## cream on ember, orange on kiln and pale blue on loam, while `READY` is blue or teal on all four and
 ## sits clear of every theme's `TRADE` gold. **Not `WARN` for the giver**: sharing food is not a
 ## warning.
@@ -310,7 +309,7 @@ func _collect_rings() -> Array:
 		var band_id := TradeLedger.band_id_of(unit)
 		if band_id == HudConst.NO_BAND_ID:
 			continue
-		var net := TradeLedger.cause_net(unit, HudTradeVocab.COMMODITY_FOOD, [HudTradeVocab.CAUSE_POOLED])
+		var net := TradeLedger.cause_net(unit, HudTradeVocab.COMMODITY_FOOD, HudTradeVocab.LOCAL_CAUSES)
 		if TradeLedger.is_even(net):
 			continue
 		out.append({MARK_BAND: band_id, MARK_NET: net, MARK_GIVER: net < 0.0})

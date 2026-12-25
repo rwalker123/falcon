@@ -1,11 +1,9 @@
-//! Data-driven tuning for the supply network — the per-faction logistics layer that auto-balances
-//! each band's local goods store with nearby bands every turn.
+//! Data-driven tuning for the supply network — which bands of one people are linked, and the books
+//! a people's management keeps.
 //!
-//! Loaded from `data/supply_network_config.json`. Bands (and, later, populated tiles / storage
-//! pits) within `reach_tiles` hex steps of each other form a connected supply network that redistributes
-//! stored goods toward a per-capita balance, moving at most `throughput_per_turn` per node and
-//! losing `friction` of each transfer in transit. Early game this is tiny-reach, near-free sharing
-//! between neighbors; the same knobs scale to settlements/cities later. Mirrors the
+//! Loaded from `data/supply_network_config.json`. Bands within `reach_tiles` hex steps of each other
+//! form a connected supply network; goods move over its links by the logistics pass
+//! ([`crate::logistics_pass`], tuned by `data/logistics_config.json`), not here. Mirrors the
 //! `sedentarization_config.rs` / `fauna_config.rs` loader (baked-in builtin + optional file/env
 //! override).
 
@@ -33,10 +31,10 @@ pub struct SupplyNetworkConfig {
     /// Two *connected* nodes (a live tie in [`crate::connections::ConnectionLedger`], either
     /// direction) are linked when within it; beyond it a link needs a route to hold it open, and
     /// goods move by a shipment.
-    /// Whether a link's two ends then pool for free is a separate, same-faction policy —
+    /// Whether a delivery may then cross a link is a separate, same-faction policy —
     /// [`crate::supply::balance_supply_networks`].
     pub reach_tiles: u32,
-    /// **The free pooling reach of a people that knows `messengers`** (`docs/plan_far_kin.md` §3),
+    /// **The free link reach of a people that knows `messengers`** (`docs/plan_far_kin.md` §3),
     /// in hex steps - the VALUE the stat takes once the people knows the lesson, not a multiplier.
     /// Read ONLY by [`crate::supply::balance_supply_networks`]' link test for a pair of that people
     /// (links are same-people gated already). [`crate::supply::WalkReach`], the work party's local
@@ -47,46 +45,13 @@ pub struct SupplyNetworkConfig {
     /// the ladder is in scope): at or past a trail's reach messengers would link every far pair for
     /// free and the founding-walk trail would add nothing.
     pub reach_tiles_with_messengers: u32,
-    /// **The free pooling reach of a pair of bands in one tribe** (`docs/plan_labor_at_scale.md`,
+    /// **The free link reach of a pair of bands in one tribe** (`docs/plan_labor_at_scale.md`,
     /// "A tribe levies its bands"), in hex steps - the value the stat takes, never a multiplier. A
     /// same-tribe pair links out to `max(its free reach otherwise, this)`; roads still widen it.
     /// Read ONLY by [`crate::supply::balance_supply_networks`]' link test. Validated
     /// `reach_tiles_with_messengers <= this` ([`SupplyNetworkConfig::validate`]) and `this <` the
     /// trail rung's `holds_link_to_tiles` ([`SupplyNetworkConfig::validate_against_trail`]).
     pub reach_tiles_in_tribe: u32,
-    /// Max quantity of a single commodity a node may send or receive per turn (how *fast* a
-    /// network equalizes; reach and the tie decide *who* is linked).
-    pub throughput_per_turn: f32,
-    /// Fraction of each transfer lost in transit (`0` = frictionless, `1` = nothing arrives).
-    pub friction: f32,
-    /// ⛔ **THE DEAD-BAND, AS A FRACTION OF THE NODE'S OWN PER-CAPITA FAIR SHARE** — never an
-    /// absolute quantity, and never a fraction of what the *network* holds. A node whose move is
-    /// smaller than `this × its fair share` is skipped so a balanced network doesn't churn.
-    ///
-    /// **It is relative because one balancer serves commodities three orders of magnitude apart.**
-    /// The lever was an absolute `0.5` from the food-only original, and materials then inherited it
-    /// unexamined: food is held in the hundreds, where `0.5` is the noise floor it was chosen to be,
-    /// while a material is held in single units **and pools per `(material, rating)`** — bone alone
-    /// lands in eight distinct rating piles across the shipped fauna roster. On a pile of `0.75` a
-    /// `0.5` floor is not a dead-band, it is a wall: the balancer computed the move and dropped it,
-    /// every turn, silently. A neighbour's bone could not reach a band that had none.
-    ///
-    /// **The fair share is the denominator because it is what the move is measured against.** A
-    /// node ships or asks for the gap between its store and its per-capita share, so scaling the
-    /// threshold to `Σ stores` would let it grow with member count while the gap it gates does not
-    /// — twelve camps at the stock two camps hold per head would have to clear a bar six times
-    /// higher for the same shortfall. Against the fair share the lever is **member-count free by
-    /// construction**: twelve equal camps and two equal camps at the same per-capita stock resolve
-    /// the identical dead-band.
-    ///
-    /// **`0.0025` is chosen to leave food where it is**, not as a fresh tuning judgement: it
-    /// reproduces the retired absolute `0.5` exactly on the case that floor was calibrated against
-    /// — two camps holding `400` food between them have a fair share of `200`, and
-    /// `200 × 0.0025 = 0.5`. On a sub-unit pile it follows the pile down: a `0.75` bone stock split
-    /// two ways is a `0.375` fair share and a `0.00094` threshold, some **400× smaller than the
-    /// `0.375` move it would have to block**, so it cannot wall one — and it rises again with the
-    /// pile, which is the point.
-    pub min_transfer_fraction: f32,
     /// **THE BOOKS - what writing lifts** (`docs/plan_civilization_steps.md` -> "Writing"): a
     /// people's management capacity over the things that hold goods in nobody's hands.
     pub management: ManagementConfig,
@@ -161,9 +126,6 @@ impl Default for SupplyNetworkConfig {
             reach_tiles: 3,
             reach_tiles_with_messengers: 4,
             reach_tiles_in_tribe: 5,
-            throughput_per_turn: 50.0,
-            friction: 0.05,
-            min_transfer_fraction: 0.0025,
             management: ManagementConfig::default(),
         }
     }
@@ -192,7 +154,7 @@ impl SupplyNetworkConfig {
         Ok(config)
     }
 
-    /// **The free pooling reach for a pair of a people that does (or does not) know `messengers`** -
+    /// **The free link reach for a pair of a people that does (or does not) know `messengers`** -
     /// the value the stat takes, per the field docs above.
     pub fn pooling_reach(&self, knows_messengers: bool) -> u32 {
         if knows_messengers {
@@ -202,14 +164,14 @@ impl SupplyNetworkConfig {
         }
     }
 
-    /// **The free pooling reach of a pair in one tribe**: the larger of the pair's reach without a
+    /// **The free link reach of a pair in one tribe**: the larger of the pair's reach without a
     /// tribe (`free_reach`) and `reach_tiles_in_tribe`.
     pub fn tribe_pooling_reach(&self, free_reach: u32) -> u32 {
         free_reach.max(self.reach_tiles_in_tribe)
     }
 
     /// **THE BAND'S LOCAL RANGE - the fence on the sites its chief picks** (`work-party.md`, "Closest
-    /// site first"): the free pooling reach of the band's people ([`Self::pooling_reach`]), widened to
+    /// site first"): the free link reach of the band's people ([`Self::pooling_reach`]), widened to
     /// the tribe's where the band is in one ([`Self::tribe_pooling_reach`]). No lever of its own.
     pub fn local_range(&self, knows_messengers: bool, in_tribe: bool) -> u32 {
         let free = self.pooling_reach(knows_messengers);
@@ -390,20 +352,11 @@ mod tests {
             config.reach_tiles >= 1,
             "reach must connect at least neighbors"
         );
-        assert!(config.throughput_per_turn > 0.0);
         config.validate().expect("the shipped reaches are ordered");
         assert_eq!(config.pooling_reach(false), config.reach_tiles);
         assert_eq!(
             config.pooling_reach(true),
             config.reach_tiles_with_messengers
-        );
-        assert!(
-            (0.0..=1.0).contains(&config.friction),
-            "friction is a fraction in [0, 1]"
-        );
-        assert!(
-            (0.0..=1.0).contains(&config.min_transfer_fraction),
-            "the dead-band is a fraction of the node's own fair share, not a quantity"
         );
     }
 

@@ -491,6 +491,40 @@ pub enum CommandPayload {
         faction_id: u32,
         band_id: u64,
     },
+    /// **Queue a goods move between two bands of one faction in reach** (#1075,
+    /// `supply_move <faction> <from> <to> <good> <amount>`).
+    SupplyMove {
+        faction_id: u32,
+        from_band: u64,
+        to_band: u64,
+        good: String,
+        amount: u32,
+    },
+    /// **Queue moves covering a band's short goods** (`supply_fill <faction> <to> [<good>]`).
+    SupplyFill {
+        faction_id: u32,
+        to_band: u64,
+        good: Option<String>,
+    },
+    /// **Snooze a chief's open ask** (`supply_not_now <faction> <asker> <good>`).
+    SupplyNotNow {
+        faction_id: u32,
+        band_id: u64,
+        good: String,
+    },
+    /// **Answer chiefs' open asks from the faction's leaderless bands** (`supply_answer_for_me
+    /// <faction> on|off`).
+    SupplyAnswerForMe {
+        faction_id: u32,
+        on: bool,
+    },
+    /// **A leader band's goal for one good** (`band_goal <faction> <band> <good> <value>`).
+    BandGoal {
+        faction_id: u32,
+        band_id: u64,
+        good: String,
+        value: u32,
+    },
     /// **"Not now" on a proposed build** (`defer_proposal <faction> <band> <build-key>`).
     DeferProposal {
         faction_id: u32,
@@ -2054,7 +2088,7 @@ pub enum ConfigOverrideKind {
     /// The turn pipeline (`turn_pipeline_config.json`) - staged for the population block's
     /// `attrition_morale_tolerance` and `fresh_water_morale_bonus`.
     TurnPipeline,
-    /// The supply network (`supply_network_config.json`) - staged for the free pooling reach of a
+    /// The supply network (`supply_network_config.json`) - staged for the free link reach of a
     /// people that knows messengers.
     SupplyNetwork,
     /// The connection primitive (`connections_config.json`) - staged for the messengers relay depth
@@ -2071,6 +2105,8 @@ pub enum ConfigOverrideKind {
     Control,
     /// Early diplomacy (`diplomacy_config.json`) - staged for a people's word levers (#1062).
     Diplomacy,
+    /// The logistics pass (`logistics_config.json`) - look-ahead, safety buffers and goal defaults.
+    Logistics,
 }
 
 impl ConfigOverrideKind {
@@ -2095,6 +2131,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::SettlementStage,
         ConfigOverrideKind::Control,
         ConfigOverrideKind::Diplomacy,
+        ConfigOverrideKind::Logistics,
     ];
 
     /// The wire spelling, shared with the client's `tuning_manifest.json` `kind` field.
@@ -2118,6 +2155,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::SettlementStage => "settlement_stage",
             ConfigOverrideKind::Control => "control",
             ConfigOverrideKind::Diplomacy => "diplomacy",
+            ConfigOverrideKind::Logistics => "logistics",
         }
     }
 
@@ -2546,6 +2584,54 @@ impl CommandEnvelope {
             } => pb::command_envelope::Command::ApproveProposal(pb::ApproveProposalCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
+            }),
+            CommandPayload::SupplyMove {
+                faction_id,
+                from_band,
+                to_band,
+                good,
+                amount,
+            } => pb::command_envelope::Command::SupplyMove(pb::SupplyMoveCommand {
+                faction_id: *faction_id,
+                from_band: *from_band,
+                to_band: *to_band,
+                good: good.clone(),
+                amount: *amount,
+            }),
+            CommandPayload::SupplyFill {
+                faction_id,
+                to_band,
+                good,
+            } => pb::command_envelope::Command::SupplyFill(pb::SupplyFillCommand {
+                faction_id: *faction_id,
+                to_band: *to_band,
+                good: good.clone(),
+            }),
+            CommandPayload::SupplyNotNow {
+                faction_id,
+                band_id,
+                good,
+            } => pb::command_envelope::Command::SupplyNotNow(pb::SupplyNotNowCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                good: good.clone(),
+            }),
+            CommandPayload::SupplyAnswerForMe { faction_id, on } => {
+                pb::command_envelope::Command::SupplyAnswerForMe(pb::SupplyAnswerForMeCommand {
+                    faction_id: *faction_id,
+                    on: *on,
+                })
+            }
+            CommandPayload::BandGoal {
+                faction_id,
+                band_id,
+                good,
+                value,
+            } => pb::command_envelope::Command::BandGoal(pb::BandGoalCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                good: good.clone(),
+                value: *value,
             }),
             CommandPayload::DeferProposal {
                 faction_id,
@@ -3646,6 +3732,35 @@ impl CommandEnvelope {
                     band_id: cmd.band_id,
                 }
             }
+            pb::command_envelope::Command::SupplyMove(cmd) => CommandPayload::SupplyMove {
+                faction_id: cmd.faction_id,
+                from_band: cmd.from_band,
+                to_band: cmd.to_band,
+                good: cmd.good,
+                amount: cmd.amount,
+            },
+            pb::command_envelope::Command::SupplyFill(cmd) => CommandPayload::SupplyFill {
+                faction_id: cmd.faction_id,
+                to_band: cmd.to_band,
+                good: cmd.good,
+            },
+            pb::command_envelope::Command::SupplyNotNow(cmd) => CommandPayload::SupplyNotNow {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                good: cmd.good,
+            },
+            pb::command_envelope::Command::SupplyAnswerForMe(cmd) => {
+                CommandPayload::SupplyAnswerForMe {
+                    faction_id: cmd.faction_id,
+                    on: cmd.on,
+                }
+            }
+            pb::command_envelope::Command::BandGoal(cmd) => CommandPayload::BandGoal {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                good: cmd.good,
+                value: cmd.value,
+            },
             pb::command_envelope::Command::DeferProposal(cmd) => CommandPayload::DeferProposal {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
@@ -4720,6 +4835,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::SettlementStage => pb::ConfigOverrideKind::SettlementStage,
         ConfigOverrideKind::Control => pb::ConfigOverrideKind::Control,
         ConfigOverrideKind::Diplomacy => pb::ConfigOverrideKind::Diplomacy,
+        ConfigOverrideKind::Logistics => pb::ConfigOverrideKind::Logistics,
     }
 }
 
@@ -4745,6 +4861,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
         Ok(pb::ConfigOverrideKind::SettlementStage) => Ok(ConfigOverrideKind::SettlementStage),
         Ok(pb::ConfigOverrideKind::Control) => Ok(ConfigOverrideKind::Control),
         Ok(pb::ConfigOverrideKind::Diplomacy) => Ok(ConfigOverrideKind::Diplomacy),
+        Ok(pb::ConfigOverrideKind::Logistics) => Ok(ConfigOverrideKind::Logistics),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",
             value,

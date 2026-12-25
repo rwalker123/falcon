@@ -96,7 +96,7 @@ fn standing(app: &App, band: BandId) -> Option<(String, Vec<String>)> {
 const MOST_HANDS_PAST_THE_POOL: u32 = 40;
 /// The hands the band is first given, to read what its committed rows' steady crews and bench take.
 const HANDS_TO_READ_THE_POOL: f32 = 80.0;
-/// Turns the town is run before the offer is read, for the bands' pooled stores to settle.
+/// Turns the town is run before the offer is read, for the bands' stores (and the deliveries between them) to settle.
 const TURNS_FOR_THE_STORES_TO_SETTLE: u32 = 3;
 /// Turns after the approval a build must still hold its full builder crew.
 const TURNS_A_BUILD_STAYS_CREWED: u32 = 3;
@@ -123,10 +123,10 @@ fn spent_pool(app: &mut App, entity: Entity) -> u32 {
         + bench.map_or(0, core_sim::BandBench::crew_total)
 }
 
-/// The wild town run until its bands' pooled stores and yields settle, with `band` holding its spent pool plus
+/// The wild town run until its bands' stores and yields settle, with `band` holding its spent pool plus
 /// `extra` hands and the chief's offer standing. Also returns the spent pool.
 ///
-/// **The town is settled first because a band's stores move between bands every turn** (supply pooling) and its
+/// **The town is settled first because a band's stores can move between bands every turn** (a logistics delivery) and its
 /// rows' yields are rewritten by the turn: an offer read on a freshly restaged band is dealt against stores and
 /// yields the first turn then changes, which no offer gate can foresee.
 fn spent_town(band: BandId, extra: u32) -> (App, Entity, u32) {

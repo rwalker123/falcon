@@ -10,18 +10,16 @@ class_name FoodOutlookChart
 ## re-derives no yield and no ecology.
 ##
 ## The walk, per turn i of the horizon — **MEAL BEFORE INCOME**, the sim's order:
-##     food += standing_net                       (pooling settles in Logistics, ahead of the meal)
 ##     short = food < drain                        (the meal cannot be covered: the band goes hungry)
 ##     food = max(0, food − drain) + Σ arrival_schedule[i] over the band's sources
-## with `drain` (the people's NEED, `food_need` — not what they ate) and `standing_net` (the band's STEADY pooling term, signed —
-## `DetailFormat.band_pooling_steady_net`) held FLAT across the projection — this is a "if nothing
+## with `drain` (the people's NEED, `food_need` — not what they ate) held FLAT across the projection — this is a "if nothing
 ## changes" readout, not a forecast of the player's future decisions.
 ##
 ## **IT IS THE SIM'S RUNWAY WALK, TERM FOR TERM** (`snapshot::population::larder_runway_turns`,
 ## `MealOrder::BeforeIncome`), so the marker lands on the turn `turnsOfFood` beside it names: the FIRST
 ## turn whose meal comes up short, which on a hand-to-mouth band is this coming one. The order is
-## POOL → check the meal → eat → the arrival lands, on EVERY turn including the first: pooled food
-## settles ahead of the meal, so a larder below one meal that pooling tops up is fed. ⛔ It walked income-before-meal and drained by what was EATEN until the
+## check the meal → eat → the arrival lands, on EVERY turn including the first: an arrival that is
+## already due settles ahead of the meal, so a larder below one meal that it tops up is fed. ⛔ It walked income-before-meal and drained by what was EATEN until the
 ## hand-to-mouth fix, which drew a comfortable rising line over a band that starved every turn. The sim's second arm —
 ## the smooth `larder / net_drain` when the walk never empties within the horizon — has no mark here:
 ## a chart whose larder does not empty draws no marker at all.
@@ -71,10 +69,9 @@ func _init() -> void:
 
 ## Compose + store the projection. `start_food` is the band's current larder (provisions),
 ## `arrivals[i]` the merged food landing i+1 turns from now, `drain` the flat per-turn NEED
-## (`food_need`), `standing_net` the flat per-turn pooled food net (signed; the sim's `standing_net`).
+## (`food_need`).
 ## `current_turn` labels the empty marker (`UNKNOWN_TURN` → relative).
-func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: float, current_turn: int,
-		standing_net: float = 0.0) -> void:
+func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: float, current_turn: int) -> void:
 	_arrivals = arrivals
 	_current_turn = current_turn
 	_empty_index = NO_EMPTY_TURN
@@ -82,12 +79,11 @@ func set_projection(start_food: float, arrivals: PackedFloat32Array, drain: floa
 	# Point 0 is NOW (before any arrival), so point i+1 is the larder after turn i resolves.
 	var food: float = maxf(start_food, 0.0)
 	_series.push_back(food)
-	# ⛔ **NO EARLY EXIT AHEAD OF POOLING.** Pooled food settles BEFORE the meal, so a receiver whose
-	# own larder is below one meal (larder 3, need 5, pooled +4) is FED next turn. The first iteration
-	# below already asks the question in the right order — pool, then check the meal — so the retired
-	# "larder below one meal marks turn 1" shortcut, which ran ahead of pooling, is simply gone.
+	# ⛔ **NO EARLY EXIT AHEAD OF THE ARRIVAL.** Food arriving settles BEFORE the meal, so a receiver whose
+	# own larder is below one meal (larder 3, need 5, arrival +4) is FED next turn. The first iteration
+	# below already asks the question in the right order — arrival, then check the meal — so the retired
+	# "larder below one meal marks turn 1" shortcut, which ran ahead of the arrival, is simply gone.
 	for i in range(arrivals.size()):
-		food += standing_net
 		var short := food < drain
 		food = maxf(food - drain, 0.0) + arrivals[i]
 		_series.push_back(food)

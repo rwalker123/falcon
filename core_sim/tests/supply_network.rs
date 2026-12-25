@@ -1,9 +1,10 @@
 //! Supply network integration: bands of one people within `reach_tiles` that hold a **live
-//! connection** balance their stores, so a fed band feeds an empty neighbour — but a band beyond
-//! reach, one nobody has met, or one of another people is on its own. World setup mirrors
+//! connection** can deliver goods to one another (Logistics L1, #1075 — the per-capita pooling this
+//! file once pinned is retired), so a fed band feeds an empty neighbour when a move is queued — but a
+//! band beyond reach, one nobody has met, or one of another people is refused. World setup mirrors
 //! `sedentarization.rs`.
 //!
-//! **Every fixture here seeds its own ties.** The pooling gate is `ConnectionLedger`, and these
+//! **Every fixture here seeds its own ties.** The link gate is `ConnectionLedger`, and these
 //! tests run `balance_supply_networks` on its own rather than a whole turn, so no sight sweep ever
 //! runs to record a contact for them.
 
@@ -16,20 +17,21 @@ use bevy::prelude::Entity;
 use bevy::MinimalPlugins;
 
 use core_sim::{
-    balance_supply_networks, scalar_from_f32, scalar_zero, spawn_initial_world, BandId, BandKey,
-    ConnectionKey, ConnectionLedger, ConnectionsConfig, CultureManager, DiscoveryProgressLedger,
-    FactionId, FactionInventory, GenerationId, GenerationRegistry, LaborAllocation, LocalStore,
-    MapPresets, MapPresetsHandle, MoraleCause, PopulationCohort, ResidentBand, Scalar, Sighting,
-    SimulationConfig, SimulationTick, SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle,
-    StartLocation, StartProfileKnowledgeTags, StartProfileKnowledgeTagsHandle,
-    SupplyNetworkConfigHandle, SupplyNetworkMembership, Tile, TileRegistry, TransferCause,
-    TransferDirection, TransferLedger, TransferLink, FODDER, FOOD, FULL_TIE, NO_TIE,
+    balance_supply_networks, scalar_from_f32, scalar_zero, spawn_initial_world, BandEquipment,
+    BandId, BandKey, ConnectionKey, ConnectionLedger, ConnectionsConfig, CultureManager,
+    DiscoveryProgressLedger, FactionId, FactionInventory, GenerationId, GenerationRegistry,
+    LaborAllocation, LocalStore, MapPresets, MapPresetsHandle, MoraleCause, PopulationCohort,
+    ResidentBand, Scalar, Sighting, SimulationConfig, SimulationTick, SnapshotOverlaysConfig,
+    SnapshotOverlaysConfigHandle, StartLocation, StartProfileKnowledgeTags,
+    StartProfileKnowledgeTagsHandle, SupplyNetworkConfigHandle, SupplyNetworkMembership, Tile,
+    TileRegistry, TransferCause, TransferDirection, TransferLedger, TransferLink, FODDER, FOOD,
+    FULL_TIE, NO_TIE,
 };
 
 /// A distinct faction for the test bands so they never network with the spawned starting bands —
 /// which no seeded tie names either, so both halves of the union gate keep them apart.
 const TEST_FACTION: FactionId = FactionId(7);
-/// **Another people**, for the one fixture about pooling across a faction line.
+/// **Another people**, for the one fixture about delivering across a faction line.
 const FOREIGN_FACTION: FactionId = FactionId(8);
 const BAND_POP: u32 = 100;
 
@@ -76,13 +78,12 @@ fn spawn_world() -> App {
         .insert_resource(SupplyNetworkConfigHandle::default());
     app.world
         .insert_resource(SupplyNetworkMembership::default());
-    // The pooling gate. Empty until a fixture seeds a tie — which is the shipped turn-1 state.
+    // The link gate. Empty until a fixture seeds a tie — which is the shipped turn-1 state.
     app.world.insert_resource(ConnectionLedger::default());
     // **The roads and this turn's traffic.** Empty, which is the shipped turn-1 state and the
     // reading that makes every assertion in this file a statement about the UNROUTED network: with
-    // no road on the tiles between any two camps, `supply::component_friction` answers
-    // `FRICTION_UNCHANGED` and the pooling numbers below are exactly the ones they were before the
-    // route branch existed.
+    // no road on the tiles between any two camps, every link reads at the free reach, exactly as it
+    // did before the route branch existed.
     app.world.insert_resource(core_sim::RoadRegistry::default());
     app.world
         .insert_resource(core_sim::TileImprovementRegistry::default());
@@ -95,17 +96,65 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::LadderConfigHandle::default());
 
+    // The logistics pass's own levers and books (L1, #1075).
+    app.world
+        .insert_resource(core_sim::LogisticsConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::logistics::LogisticsState::default());
+    app.world
+        .insert_resource(core_sim::EquipmentConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::DemographicsConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::ExpeditionConfigHandle::default());
+    app.world.init_resource::<core_sim::FactionBooks>();
+
     app.add_systems(bevy::app::Startup, spawn_initial_world);
     app.update();
     app
 }
+
+/// **One logistics turn**: form the links, queue each `(from, to, good, amount)` move as the player's
+/// `supply_move` would (a refused move is ignored: the assertions read what moved), then run the pass.
+fn settle(app: &mut App, moves: &[(Entity, Entity, &str, u32)]) {
+    app.world.run_system_once(balance_supply_networks);
+    for (from, to, good, amount) in moves {
+        let (from_id, to_id) = (band_id(app, *from), band_id(app, *to));
+        let faction = app
+            .world
+            .get::<PopulationCohort>(*from)
+            .expect("the sender")
+            .faction;
+        let _ = core_sim::logistics_commands::apply_supply_move(
+            &mut app.world,
+            faction,
+            from_id,
+            to_id,
+            good,
+            *amount,
+        );
+    }
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+}
+
+/// What a test fed band sends: a share of its larder.
+const SENT_FOOD: u32 = 500;
+/// And a share of its hay.
+const SENT_HAY: u32 = 300;
+/// The chain fixture's deliveries: food down the chain, then hide in both ratings.
+const CHAIN_FOOD_TO_MIDDLING: u32 = 400;
+const CHAIN_FOOD_TO_POOR: u32 = 200;
+const CHAIN_HIDE_TO_MIDDLING: u32 = 30;
+const CHAIN_SUPPLE_TO_MIDDLING: u32 = 15;
 
 /// Spawn a test band of `BAND_POP` working-age people on the tile at `(x, y)` carrying `food`.
 fn spawn_band(app: &mut App, x: u32, y: u32, food: i64) -> Entity {
     spawn_band_of(app, x, y, food, TEST_FACTION)
 }
 
-/// The same, for a named people — the pooling policy asks which one a band belongs to.
+/// The same, for a named people — the link policy asks which one a band belongs to.
 fn spawn_band_of(app: &mut App, x: u32, y: u32, food: i64, faction: FactionId) -> Entity {
     let tile = app
         .world
@@ -258,7 +307,7 @@ fn nearby_bands_share_food() {
     let empty = spawn_band(&mut app, cx + 2, cy, 0);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert!(
         food_of(&app, empty) > 0.0,
@@ -281,12 +330,12 @@ fn nearby_bands_share_food() {
     );
 }
 
-/// **Pooled food keeps its keeping classes** (#706). The sender gives the proportional mix of what
-/// it holds, the receiver gets that mix, and friction takes every class alike — so each class's
+/// **Delivered food keeps its keeping classes** (#706). The sender gives the proportional mix of what
+/// it holds, the receiver gets that mix, and a delivery takes every class alike — so each class's
 /// share of what arrived is its share of what was sent, and the sender's remaining larder keeps its
 /// own proportions.
 #[test]
-fn pooled_food_keeps_its_composition() {
+fn delivered_food_keeps_its_composition() {
     const FLESH: &str = "flesh";
     const DRY: &str = "dry";
     const FLESH_HELD: i64 = 300;
@@ -308,7 +357,7 @@ fn pooled_food_keeps_its_composition() {
     }
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     let food = |band: Entity| {
         app.world
@@ -356,7 +405,7 @@ fn seam_bands_share_food() {
     let empty = spawn_band(&mut app, 1, cy, 0);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert!(
         food_of(&app, empty) > 0.0,
@@ -387,7 +436,7 @@ fn seam_bands_beyond_reach_do_not_share() {
     let empty = spawn_band(&mut app, 5, cy, 0);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, empty),
@@ -475,7 +524,7 @@ fn bands_a_hex_diagonal_apart_pool_though_euclidean_would_reject() {
     assert_hex_apart(&app, fed, empty, reach);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert!(
         food_of(&app, empty) > 0.0,
@@ -493,7 +542,7 @@ fn bands_a_hex_diagonal_apart_pool_though_euclidean_would_reject() {
 }
 
 /// **The boundary still bites.** One hex step further out — `reach_tiles + 1` — and the same pair
-/// pools nothing. Paired with the fixture above, because "everything pools" also passes that one.
+/// delivers nothing. Paired with the fixture above, because "everything links" also passes that one.
 #[test]
 fn bands_one_hex_step_beyond_reach_do_not_pool() {
     let mut app = spawn_world();
@@ -509,7 +558,7 @@ fn bands_one_hex_step_beyond_reach_do_not_pool() {
     assert_hex_apart(&app, fed, empty, reach + 1);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, empty),
@@ -527,7 +576,7 @@ fn bands_one_hex_step_beyond_reach_do_not_pool() {
 }
 
 /// **The seam is judged by the same metric.** The diagonal pair again, straddling the wrap: exactly
-/// `reach_tiles` hex steps apart across the seam, Euclidean-further, and it pools. Guards the
+/// `reach_tiles` hex steps apart across the seam, Euclidean-further, and it links. Guards the
 /// spatial hash's wrap folding against the widened test — its bins are still a superset.
 #[test]
 fn seam_bands_a_hex_diagonal_apart_pool() {
@@ -548,7 +597,7 @@ fn seam_bands_a_hex_diagonal_apart_pool() {
     assert_hex_apart(&app, fed, empty, reach);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert!(
         food_of(&app, empty) > 0.0,
@@ -584,7 +633,7 @@ fn seam_bands_one_hex_step_beyond_reach_do_not_pool() {
     assert_hex_apart(&app, fed, empty, reach + 1);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, empty),
@@ -608,7 +657,7 @@ fn distant_bands_do_not_share() {
     let empty = spawn_band(&mut app, cx + 10, cy, 0);
     seed_mutual_tie(&mut app, fed, empty);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, empty),
@@ -645,7 +694,7 @@ fn bands_within_reach_with_no_tie_do_not_share() {
     let empty = spawn_band(&mut app, cx + 2, cy, 0);
     // Deliberately no `seed_mutual_tie` — this is the world's first turn, before any sight sweep.
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, empty),
@@ -674,7 +723,7 @@ fn bands_of_different_factions_do_not_share() {
     let stranger = spawn_band_of(&mut app, cx + 2, cy, 0, FOREIGN_FACTION);
     seed_mutual_tie(&mut app, fed, stranger);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, stranger, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, stranger),
@@ -729,7 +778,7 @@ fn a_parked_tie_does_not_share() {
         );
     }
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert_eq!(
         food_of(&app, empty),
@@ -739,7 +788,7 @@ fn a_parked_tie_does_not_share() {
     assert_eq!(food_of(&app, fed), 1_000.0);
 }
 
-/// **One live direction is enough.** Pooling is one undirected mechanism; requiring both edges
+/// **One live direction is enough.** A link is one undirected thing; requiring both edges
 /// would make the commonest traffic in the game wait on two independent sight sweeps agreeing.
 #[test]
 fn one_live_direction_is_enough_to_share() {
@@ -764,7 +813,7 @@ fn one_live_direction_is_enough_to_share() {
         "the reverse edge must genuinely be absent"
     );
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     assert!(
         food_of(&app, empty) > 0.0,
@@ -774,19 +823,14 @@ fn one_live_direction_is_enough_to_share() {
     assert!(food_of(&app, fed) < 1_000.0);
 }
 
-/// **The no-regression pin.** Three connected bands with unequal opening food *and* two ratings of
-/// one material: the post-transfer stores must match, to the last unit, what the proximity-derived
-/// balancer produced before the network was re-founded on the connection primitive.
-///
-/// The literals below are the **pre-refactor values**, captured by running this fixture against the
-/// implicit-edge implementation. Nothing about the balancing math, the per-rating pass or the
-/// throughput/friction/dead-band levers changed — only which pairs are edges — so a drift here is a
-/// regression, not a re-tune.
+/// **A chain of ties delivers.** Three connected bands with unequal opening food *and* two ratings of
+/// one material: each queued move lands exactly, link by link, over a network the connection
+/// primitive founded. (This pinned the per-capita pooling's literals before Logistics L1, #1075.)
 ///
 /// **Paired with a liveness assertion**, because "the two runs agree" is also what a mechanism that
 /// has gone entirely dead reports.
 #[test]
-fn a_connected_network_moves_exactly_what_the_proximity_network_moved() {
+fn a_connected_network_delivers_exactly_what_was_queued() {
     /// The bands' opening larders. Unequal by design: the balancer has a large move to make.
     const RICH_FOOD: i64 = 1_200;
     const MIDDLING_FOOD: i64 = 300;
@@ -820,41 +864,58 @@ fn a_connected_network_moves_exactly_what_the_proximity_network_moved() {
     seed_mutual_tie(&mut app, rich, middling);
     seed_mutual_tie(&mut app, middling, poor);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(
+        &mut app,
+        &[
+            (rich, middling, FOOD, CHAIN_FOOD_TO_MIDDLING),
+            (middling, poor, FOOD, CHAIN_FOOD_TO_POOR),
+            (rich, middling, HIDE, CHAIN_HIDE_TO_MIDDLING),
+            (poor, middling, HIDE, CHAIN_SUPPLE_TO_MIDDLING),
+        ],
+    );
 
-    // Per commodity: the rich band ships one throughput's worth, and the two short bands split the
-    // arrivals in proportion to how short each is, less friction.
-    let expected_food = [(rich, 1_150.0), (middling, 323.750_03), (poor, 23.75)];
+    // Food moves exactly what was queued, link by link (a delivery has no friction: the carry cap
+    // is its only cost).
+    let expected_food = [
+        (rich, RICH_FOOD as f32 - CHAIN_FOOD_TO_MIDDLING as f32),
+        (
+            middling,
+            MIDDLING_FOOD as f32 + CHAIN_FOOD_TO_MIDDLING as f32 - CHAIN_FOOD_TO_POOR as f32,
+        ),
+        (poor, CHAIN_FOOD_TO_POOR as f32),
+    ];
     for (band, expected) in expected_food {
         let held = food_of(&app, band);
         assert!(
             (held - expected).abs() < EPSILON,
-            "food must match the pre-refactor value: got {held}, expected {expected}"
+            "food must match the queued deliveries: got {held}, expected {expected}"
         );
     }
 
-    // Per material rating, each balanced as its own commodity — the stiff pile pools one way, the
-    // supple pile the other, and neither is ever averaged into the other.
-    let expected_stiff = [(rich, 40.0), (middling, 29.558_79), (poor, 27.941_162)];
-    for (band, expected) in expected_stiff {
-        let held = hide_of(&app, band, &stiff);
-        assert!(
-            (held - expected).abs() < EPSILON,
-            "the stiff rating must match the pre-refactor value: got {held}, expected {expected}"
-        );
-    }
-    let expected_supple = [
-        (rich, 12.666_673),
-        (middling, 12.666_673),
-        (poor, 13.333_32),
-    ];
-    for (band, expected) in expected_supple {
-        let held = hide_of(&app, band, &supple);
-        assert!(
-            (held - expected).abs() < EPSILON,
-            "the supple rating must match the pre-refactor value: got {held}, expected {expected}"
-        );
-    }
+    // Each hide rating is its own commodity: the stiff pile travels down the chain, the supple one
+    // back up it, and the total of each rating is conserved (never averaged into the other).
+    let total = |rating: &BandKey| -> f32 {
+        [rich, middling, poor]
+            .iter()
+            .map(|&band| hide_of(&app, band, rating))
+            .sum()
+    };
+    assert!(
+        (total(&stiff) - (RICH_HIDE + MIDDLING_HIDE)).abs() < EPSILON,
+        "the stiff hide is conserved"
+    );
+    assert!(
+        (total(&supple) - OTHER_RATING_HIDE).abs() < EPSILON,
+        "the supple hide is conserved"
+    );
+    assert!(
+        (hide_of(&app, rich, &stiff) - (RICH_HIDE - CHAIN_HIDE_TO_MIDDLING as f32)).abs() < EPSILON,
+        "the rich band sent its stiff hide down the chain"
+    );
+    assert!(
+        (hide_of(&app, middling, &supple) - CHAIN_SUPPLE_TO_MIDDLING as f32).abs() < EPSILON,
+        "the poor band's supple hide reached the middle band"
+    );
 
     // **Liveness.** Every assertion above also passes on a balancer that has stopped balancing and
     // a fixture whose baseline was captured from the same dead code, so the magnitudes have to be
@@ -862,8 +923,8 @@ fn a_connected_network_moves_exactly_what_the_proximity_network_moved() {
     assert!(
         (food_of(&app, rich) - RICH_FOOD as f32).abs() > EPSILON
             && food_of(&app, poor) > EPSILON
-            && hide_of(&app, poor, &stiff) > EPSILON
-            && hide_of(&app, rich, &supple) > EPSILON,
+            && hide_of(&app, middling, &supple) > EPSILON
+            && hide_of(&app, middling, &stiff) < MIDDLING_HIDE + RICH_HIDE,
         "the pin must sit on a network that genuinely moved food AND both hide ratings"
     );
 
@@ -900,7 +961,7 @@ fn attach_allocation(app: &mut App, band: Entity) {
         .insert(LaborAllocation::default());
 }
 
-/// Stock a band's `FODDER` store, the account this pass has always pooled and never counted.
+/// Stock a band's `FODDER` store, the account the per-capita pooling once moved and a delivery moves now.
 fn stock_hay(app: &mut App, band: Entity, hay: f32) {
     app.world
         .get_mut::<PopulationCohort>(band)
@@ -928,9 +989,9 @@ fn ledgers_of(app: &App, band: Entity) -> (TransferLedger, TransferLedger) {
     )
 }
 
-/// ⛔ **POOLING IS THE `local` ARM, AND IT COUNTS HAY WHERE IT COUNTS GRAIN.**
+/// ⛔ **A DELIVERY IS THE `local` ARM, AND IT COUNTS HAY WHERE IT COUNTS GRAIN.**
 ///
-/// The balancer walks a band's whole store, so `FODDER` has always pooled exactly as `FOOD` does —
+/// A delivery walks a band's whole store, so `FODDER` crosses exactly as `FOOD` does —
 /// and until issue #548 only the food half was booked, which is why a receiving band's hay rose with
 /// nothing in the fodder account to say where it had come from.
 ///
@@ -940,7 +1001,7 @@ fn ledgers_of(app: &App, band: Entity) -> (TransferLedger, TransferLedger) {
 /// booking that counted the wrong side or double-counted fails on the comparison and not on a
 /// baseline.
 #[test]
-fn pooling_books_both_accounts_on_the_local_arm() {
+fn delivering_books_both_accounts_on_the_local_arm() {
     let mut app = spawn_world();
     let (w, h) = {
         let reg = app.world.resource::<TileRegistry>();
@@ -956,7 +1017,13 @@ fn pooling_books_both_accounts_on_the_local_arm() {
 
     let (food_before, hay_before) = (food_of(&app, fed), hay_of(&app, fed));
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(
+        &mut app,
+        &[
+            (fed, empty, FOOD, SENT_FOOD),
+            (fed, empty, FODDER, SENT_HAY),
+        ],
+    );
 
     let food_moved = food_before - food_of(&app, fed);
     let hay_moved = hay_before - hay_of(&app, fed);
@@ -1039,14 +1106,14 @@ fn a_chain_holding_two_ratings(app: &mut App) -> (Entity, Entity, Entity, BandKe
     (rich, middling, poor, stiff, supple)
 }
 
-/// ⛔ **A POOLED MATERIAL IS BOOKED PER RATING, AND A POOLED ROW NEVER NAMES ANYBODY.**
+/// ⛔ **A DELIVERED MATERIAL IS BOOKED PER RATING, AND A DELIVERED ROW NAMES THE OTHER BAND.**
 ///
-/// The balancer already runs once per `(material, rating)`; the crossings list keeps that grain, so
+/// A delivery moves once per `(material, rating)`; the crossings list keeps that grain, so
 /// each rating's rows net to exactly that rating's change in the band's store and two ratings are
-/// never one row. Every row the pass writes is `Pooled`, local, and carries **no counterparty and no
-/// party** — the pot is anonymous, and that is the invariant this pins.
+/// never one row. Every row the pass writes is `Delivered`, local, and names the counterparty (and
+/// no party) — the retired `Pooled` row's pot was anonymous, and this is the invariant that replaced it.
 #[test]
-fn pooled_material_crossings_are_booked_per_rating_and_never_name_a_counterparty() {
+fn delivered_material_crossings_are_booked_per_rating_and_name_the_counterparty() {
     let mut app = spawn_world();
     let (rich, middling, poor, stiff, supple) = a_chain_holding_two_ratings(&mut app);
     let before: Vec<(Entity, f32, f32)> = [rich, middling, poor]
@@ -1060,7 +1127,13 @@ fn pooled_material_crossings_are_booked_per_rating_and_never_name_a_counterparty
         })
         .collect();
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(
+        &mut app,
+        &[
+            (rich, middling, HIDE, CHAIN_HIDE_TO_MIDDLING),
+            (poor, middling, HIDE, CHAIN_SUPPLE_TO_MIDDLING),
+        ],
+    );
 
     let mut rows_seen = 0;
     for (band, stiff_before, supple_before) in before {
@@ -1071,14 +1144,13 @@ fn pooled_material_crossings_are_booked_per_rating_and_never_name_a_counterparty
         for crossing in &allocation.last_transfer_crossings {
             rows_seen += 1;
             assert_eq!(
-                (
-                    crossing.cause,
-                    crossing.link,
-                    crossing.counterparty,
-                    crossing.party
-                ),
-                (TransferCause::Pooled, TransferLink::Local, None, None),
-                "a pooled row is local and names nobody: {crossing:?}"
+                (crossing.cause, crossing.link, crossing.party),
+                (TransferCause::Delivered, TransferLink::Local, None),
+                "a delivered row is local and names no party: {crossing:?}"
+            );
+            assert!(
+                crossing.counterparty.is_some(),
+                "a delivered row names the other band: {crossing:?}"
             );
         }
         for (rating, held_before) in [(&stiff, stiff_before), (&supple, supple_before)] {
@@ -1108,37 +1180,140 @@ fn pooled_material_crossings_are_booked_per_rating_and_never_name_a_counterparty
             }
         }
     }
-    // Liveness: the poor band both received the stiff hide and gave up its supple one, so it holds
-    // one row per rating — exactly the case a scalar total would have folded into one.
-    let poor_rows = &app
-        .world
-        .get::<LaborAllocation>(poor)
-        .expect("an allocation")
-        .last_transfer_crossings;
-    for (rating, direction) in [
-        (&stiff, TransferDirection::In),
-        (&supple, TransferDirection::Out),
+    // Liveness: the middle band received BOTH ratings (one row per rating, exactly the case a scalar
+    // total would have folded into one) and the poor band gave its supple hide up.
+    let rows_of = |band: Entity| {
+        app.world
+            .get::<LaborAllocation>(band)
+            .expect("an allocation")
+            .last_transfer_crossings
+            .clone()
+    };
+    let middling_rows = rows_of(middling);
+    let poor_rows = rows_of(poor);
+    for (rows, rating, direction) in [
+        (&middling_rows, &stiff, TransferDirection::In),
+        (&middling_rows, &supple, TransferDirection::In),
+        (&poor_rows, &supple, TransferDirection::Out),
     ] {
         assert!(
-            poor_rows.iter().any(|crossing| crossing.commodity == HIDE
+            rows.iter().any(|crossing| crossing.commodity == HIDE
                 && crossing.rating == *rating
                 && crossing.direction == direction
                 && crossing.amount > LEDGER_EPSILON),
-            "liveness: the poor band's {rating:?} hide moved {direction:?}: {poor_rows:?}"
+            "liveness: a {rating:?} hide moved {direction:?}: {rows:?}"
         );
     }
     assert!(rows_seen > 0, "liveness: the pass booked something");
 }
 
+/// An equipment item the kit test moves, and how many: a shipped `equipment.json` id and tier.
+const AXE: &str = "axe";
+const AXE_TIER: &str = "flint";
+const AXES_HELD: u32 = 4;
+const AXES_SENT: u32 = 3;
+
+/// ⛔ **A DELIVERED KIT IS BOOKED LIKE ANY OTHER GOOD.** Food, fodder and materials book a
+/// `Delivered` row on both bands naming the other one; a kit move did not, so the Trade tab and the
+/// Stores chip never saw it. Each side's row is keyed by the item id, carries no rating, and nets to
+/// that side's change in item count; and neither food ledger arm moves.
+#[test]
+fn a_delivered_kit_books_a_row_on_both_bands_naming_the_other() {
+    let mut app = spawn_world();
+    let (w, h) = {
+        let reg = app.world.resource::<TileRegistry>();
+        (reg.width, reg.height)
+    };
+    let (cx, cy) = (w / 4, h / 2);
+    let giver = spawn_band(&mut app, cx, cy, FED_FOOD);
+    let taker = spawn_band(&mut app, cx + 2, cy, FED_FOOD);
+    attach_allocation(&mut app, giver);
+    attach_allocation(&mut app, taker);
+    seed_mutual_tie(&mut app, giver, taker);
+    let mut kit = BandEquipment::default();
+    kit.stock(AXE, AXES_HELD, AXE_TIER, None);
+    app.world.entity_mut(giver).insert(kit);
+    app.world.entity_mut(taker).insert(BandEquipment::default());
+
+    settle(&mut app, &[(giver, taker, AXE, AXES_SENT)]);
+
+    let count = |band: Entity| {
+        app.world
+            .get::<BandEquipment>(band)
+            .map(|kit| kit.count_of(AXE))
+            .unwrap_or(0)
+    };
+    let received = count(taker);
+    assert!(received > 0, "liveness: the pass moved axes");
+    assert_eq!(
+        count(giver),
+        AXES_HELD - received,
+        "what left the giver arrived"
+    );
+
+    for (band, other, direction) in [
+        (giver, taker, TransferDirection::Out),
+        (taker, giver, TransferDirection::In),
+    ] {
+        let allocation = app
+            .world
+            .get::<LaborAllocation>(band)
+            .expect("the fixture attached an allocation");
+        let rows: Vec<_> = allocation
+            .last_transfer_crossings
+            .iter()
+            .filter(|crossing| crossing.commodity == AXE)
+            .collect();
+        assert_eq!(rows.len(), 1, "one axe row per side: {rows:?}");
+        let row = rows[0];
+        assert_eq!(
+            (row.cause, row.link, row.direction, row.party),
+            (
+                TransferCause::Delivered,
+                TransferLink::Local,
+                direction,
+                None
+            ),
+            "a delivered kit row: {row:?}"
+        );
+        assert_eq!(
+            row.counterparty.map(|c| c.band),
+            Some(band_id(&app, other)),
+            "the row names the other band"
+        );
+        assert!(
+            row.rating == BandKey::default() && row.readings.is_empty(),
+            "a kit row carries no rating: {row:?}"
+        );
+        assert!(
+            (row.amount - received as f32).abs() < LEDGER_EPSILON,
+            "the row is the count moved: {} vs {received}",
+            row.amount
+        );
+        let food = allocation.last_food_transfers;
+        assert!(
+            food.local_sent.abs() < LEDGER_EPSILON && food.local_received.abs() < LEDGER_EPSILON,
+            "a kit move touches no food arm: {food:?}"
+        );
+    }
+}
+
 /// **For food and hay the rows ARE the ledger, split finer.** Summed per direction they equal the
 /// local arms of each account exactly, because one call writes both.
 #[test]
-fn pooled_goods_crossings_sum_to_the_ledger_arms() {
+fn delivered_goods_crossings_sum_to_the_ledger_arms() {
     let mut app = spawn_world();
     let (rich, middling, poor, _, _) = a_chain_holding_two_ratings(&mut app);
     stock_hay(&mut app, rich, FED_HAY);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(
+        &mut app,
+        &[
+            (rich, middling, FOOD, SENT_FOOD),
+            (rich, middling, FODDER, SENT_HAY),
+            (middling, poor, FOOD, CHAIN_FOOD_TO_POOR),
+        ],
+    );
 
     for band in [rich, middling, poor] {
         let allocation = app
@@ -1243,7 +1418,7 @@ fn pooling_links_are_per_band_and_the_span_is_the_networks_longest_link() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// #712 - the books: a pooling route is on the books only when it shipped, and a people over room
+// #712 - the books: a supply link is on the books only when a delivery crossed it, and a people over room
 // loses a share of what it sends.
 // ---------------------------------------------------------------------------------------------
 
@@ -1274,14 +1449,15 @@ fn fed_and_empty(app: &mut App) -> (Entity, Entity) {
 }
 
 #[test]
-fn pooled_food_over_room_charges_the_sender_with_the_miscount_and_the_identity_holds() {
+fn delivered_food_over_room_charges_the_sender_with_the_miscount_and_the_identity_holds() {
     let mut app = spawn_world();
     // Room of nothing: the one shipping route is already over room.
     stage_books(&mut app, 0, 9);
     let (fed, empty) = fed_and_empty(&mut app);
     let before = food_of(&app, fed);
 
-    app.world.run_system_once(balance_supply_networks);
+    let (fed, empty) = (fed, empty);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
 
     let reading = app
         .world
@@ -1325,7 +1501,7 @@ fn a_link_counts_on_the_books_only_when_something_shipped() {
     let b = spawn_band(&mut app, cx + 2, cy, 1_000);
     seed_mutual_tie(&mut app, a, b);
 
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[]);
 
     let books = app.world.resource::<core_sim::FactionBooks>();
     assert_eq!(
@@ -1352,8 +1528,8 @@ fn knowing_writing_lifts_the_room_from_three_to_nine() {
     // One shipping route, a room of nothing without writing: over room. With writing the same
     // route sits inside room 9.
     stage_books(&mut app, 0, 9);
-    let (_fed, _empty) = fed_and_empty(&mut app);
-    app.world.run_system_once(balance_supply_networks);
+    let (fed, empty) = fed_and_empty(&mut app);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
     let without = app
         .world
         .resource::<core_sim::FactionBooks>()
@@ -1368,7 +1544,7 @@ fn knowing_writing_lifts_the_room_from_three_to_nine() {
             core_sim::WRITING_DISCOVERY_ID,
             Scalar::from_i64(1),
         );
-    app.world.run_system_once(balance_supply_networks);
+    settle(&mut app, &[(fed, empty, FOOD, SENT_FOOD)]);
     let with = app
         .world
         .resource::<core_sim::FactionBooks>()

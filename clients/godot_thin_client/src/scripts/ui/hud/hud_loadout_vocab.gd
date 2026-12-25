@@ -77,6 +77,10 @@ const CARRY_CAPACITY_KEY := "carry_capacity"
 const FOOD_SHARE_KEY := "food_share"
 const FOOD_CARRIED_KEY := "food_carried"
 const FOOD_FIXED_KEY := "food_fixed"
+## ⛔ **THE GOODS ALLOWANCE THE SERVER REFUSES AN ORDER ABOVE** (`OverCarry`), in load, on every
+## window: a turn-one band's opening allowance (opening_goods_per_worker x workers, capped by its carry
+## room), or a take's whole carry. `carry_capacity` stays the bar's width and the room food fills.
+const GOODS_ALLOWANCE_KEY := "goods_allowance"
 ## ⛔ **WHICH OF THE TWO WINDOWS THIS IS — where the gear comes from.** `GRANT_PARENT_BAND_ID` means
 ## the picks MINT. Anything else is the id of the band this take is drawn FROM: the picks MOVE gear
 ## out of that band's ledger, and each row is also capped by the two supplies below.
@@ -193,13 +197,6 @@ const START_REST_FORMAT := "/ %s left"
 ## The meter's legend, right-aligned over the bar: what each segment of it weighs.
 const METER_KITS_FORMAT := "Kits %s"
 const METER_RESOURCES_FORMAT := "Resources %s"
-## …what ONE more of a row costs in that currency, ALWAYS said — weight 1 included, since a row that
-## hides it leaves the player guessing which rows are light. One format on both columns, under the
-## row's name: a material's second line is `CARRY_COST_FORMAT`, a kit's ends with it. The number
-## goes through `weight_text`. ⛔ **A kit's weight is its own label beside the clipping `jobs · items`
-## label, never a tail of it**: a long job list is trimmed with an ellipsis and the weight must not be.
-const CARRY_COST_FORMAT := "%s carry"
-const KIT_CARRY_COST_FORMAT := " · " + CARRY_COST_FORMAT
 ## ⛔ **THE FOOD IS THE BAR'S OWN SEGMENT, AND THIS IS ITS LEGEND ENTRY** — one line under the bar, in
 ## the quiet ink, beside a swatch of `FOOD_SEGMENT_COLOR`. A fixed larder states its mass, so the
 ## opening band's card says why its goods room is smaller than its carry. A splinter states what it
@@ -241,6 +238,8 @@ const OUTFIT_LABEL := "Outfit for my work"
 const OUTFIT_TOOLTIP := "Set every kit to what your band's work wants, high-priority work first."
 const OUTFIT_TOOLTIP_NO_WANTS := "Your band's work wants no kit."
 const OUTFIT_TOOLTIP_MATCHED := "Your kits already match what your work wants."
+## Every kit the work wants is held at or above its want: the button would only take kits away.
+const OUTFIT_TOOLTIP_COVERED := "Every job has its kit."
 ## ⛔ **THE NOTE SAYS WHICH CAP STOPPED THE WANT** — one amber row with a triangle at the top of the
 ## kits column, drawn only while some wanted kit is under its want and cannot add. The home band's
 ## supply wins when both caps bind (on different kits); a grant window only ever has the carry.
@@ -279,7 +278,6 @@ const OUTFIT_BUTTON_META := &"loadout_outfit_button"
 const OUTFIT_SHORT_META := &"loadout_outfit_short"
 const PARENT_CHIP_META := &"loadout_parent_chip"
 const CARRY_FREE_META := &"loadout_carry_free"
-const KIT_WEIGHT_META := &"loadout_kit_weight"
 const CARRY_REST_META := &"loadout_carry_rest"
 const FOOD_CLAUSE_META := &"loadout_food_clause"
 const HOLD_BAR_META := &"loadout_hold_bar"
@@ -648,9 +646,19 @@ static func material_label(material_id: String) -> String:
 static func whole_free(amount: float) -> String:
 	return "%d" % int(floorf(amount + CARRY_EPSILON))
 
-## A material's per-unit weight as it reads under a row: one decimal at most, no trailing `.0`.
-static func weight_text(weight: float) -> String:
-	return ("%.1f" % weight).trim_suffix(".0")
+## The step free ROOM is printed in once less than one whole unit is left and something still fits.
+## A material weighs a fraction (fibre 0.4), so "0 left" beside a `+` that still adds reads as broken.
+const FREE_ROOM_FRACTION_STEP := 0.1
+
+## ⛔ **FREE ROOM, AS THE CARD PRINTS IT — "0" MEANS NOTHING FITS.** From one unit up it is whole and
+## floored, like `whole_free`. Below one unit it reads `0` while even `lightest_unit` (the lightest
+## thing a `+` can add) does not fit, so a 0.2 remainder with nothing to spend it on stays `0`; once
+## something does fit it floors to `FREE_ROOM_FRACTION_STEP`, so `0.5` sits beside a `+` that adds fibre.
+static func free_room(amount: float, lightest_unit: float) -> String:
+	if amount >= 1.0 - CARRY_EPSILON or amount + CARRY_EPSILON < lightest_unit:
+		return whole_free(amount)
+	var steps := int(floorf((amount + CARRY_EPSILON) / FREE_ROOM_FRACTION_STEP))
+	return "%.1f" % (float(steps) * FREE_ROOM_FRACTION_STEP)
 
 static func whole_cost(amount: float) -> String:
 	return "%d" % int(ceilf(amount - CARRY_EPSILON))

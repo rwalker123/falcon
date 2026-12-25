@@ -82,8 +82,10 @@ exists to prevent.
   best stock on the first thing they make. A partial take leaves the batch's readings untouched (an
   average does not move when a uniform part of it is removed) and an emptied batch is pruned, so two
   stores holding the same materials still compare equal.
-- **`take_material_batch(material, band, amount)`** is the supply network's move: the rating is
-  already named, so nothing re-sorts.
+- **`take_material_batches(material, amount)`** is a delivery's and a shipment's draw: it peels the
+  amount off in the store's own band-key order, splitting the last batch, and each draw keeps its
+  batch's readings. **`take_material_batch(material, band, amount)`** withdraws from one named batch,
+  so nothing re-sorts.
 - **`material_total`** is a sum over batches, never a cached field.
 
 `BTreeMap` on both levels, for the reason `BandEquipment` is one: the checkpoint and any published
@@ -94,21 +96,13 @@ batch map — amounts *and* exact readings — rides both directions with no per
 `materials::material_batches_survive_a_checkpoint_round_trip`, which wipes the store between capture
 and restore so "nothing happened" cannot pass.
 
-## Pooling runs per RATING, never per material
+## A delivery moves per RATING, never per material
 
-`balance_supply_networks` is commodity-generic over `goods`; for materials it runs
-`balance_commodity` once per **`(material id, band key)`** pair (`supply::MaterialKey`). So the
-balancer never sees two ratings of one material as the same commodity, and pooling can never average
-a mammoth hide into a hare pelt.
-
-What moves keeps its exact characteristics: a sender's remainder is untouched, and the shipped half
-arrives carrying the **senders' own amount-weighted reading** — one rating's worth of readings, which
-the receiver then merges by the store's ordinary rule. Resolved off the same opening snapshot every
-other flow reads, before any delta is applied.
-
-Cost is one balancer run per rating rather than per material. That is the price of "not all hide is
-the same", and it is bounded by how many *ratings* a network actually holds, not by how many batches
-ever existed.
+A delivery between bands (`logistics_pass`, `logistics.md`) draws a material through
+`take_material_batches`, so each rating leaves as its own batch with its exact readings, is
+deposited at the receiver by the store's ordinary merge rule, and is booked as its own
+`(material, rating)` crossing on both bands. Nothing averages a mammoth hide into a hare pelt on the
+way.
 
 ## Where a take credits it
 

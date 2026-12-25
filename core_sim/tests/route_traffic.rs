@@ -13,7 +13,7 @@
 //!   `forage::advance_cultivation` and `fauna::advance_husbandry` already run on. **A test that
 //!   expects a decay on the turn the keepers left is wrong about the arrangement, not the code.**
 //!
-//! The harness mirrors `supply_network.rs`, which owns the pooling half of this fixture shape.
+//! The harness mirrors `supply_network.rs`, which owns the link half of this fixture shape.
 
 use core_sim::shipped;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -111,9 +111,51 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::CommandEventLog::default());
 
+    // The logistics pass's levers and books (L1, #1075).
+    app.world
+        .insert_resource(core_sim::LogisticsConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::logistics::LogisticsState::default());
+    app.world
+        .insert_resource(core_sim::DemographicsConfigHandle::default());
+    app.world.init_resource::<core_sim::FactionBooks>();
+
     app.add_systems(bevy::app::Startup, spawn_initial_world);
     app.update();
     app
+}
+
+/// What a fed camp sends a poorer linked camp each turn (the standing traffic this file measures).
+const STANDING_DELIVERY: u32 = 50;
+
+/// **Queue the deliveries that wear a link in** (the retired pooling made this traffic on its own): every band sends each poorer linked
+/// band a share of its larder, as a player's `supply_move` would (a move to a band out of reach is
+/// refused, which is exactly what the reach tests below rely on).
+fn queue_standing_deliveries(app: &mut App) {
+    let bands: Vec<(Entity, BandId, f32)> = {
+        let mut query = app
+            .world
+            .query_filtered::<(Entity, &BandId), With<ResidentBand>>();
+        let found: Vec<(Entity, BandId)> = query.iter(&app.world).map(|(e, id)| (e, *id)).collect();
+        found
+            .into_iter()
+            .map(|(entity, id)| (entity, id, food_of(app, entity)))
+            .collect()
+    };
+    for (_, from_id, from_food) in &bands {
+        for (_, to_id, to_food) in &bands {
+            if from_food > to_food {
+                let _ = core_sim::logistics_commands::apply_supply_move(
+                    &mut app.world,
+                    TEST_FACTION,
+                    *from_id,
+                    *to_id,
+                    FOOD,
+                    STANDING_DELIVERY,
+                );
+            }
+        }
+    }
 }
 
 fn spawn_band(app: &mut App, (x, y): (u32, u32), food: i64) -> Entity {
@@ -290,10 +332,12 @@ fn pay_road_keepers(
 ///
 /// ⛔ **`advance_band_movement` IS ON THE POPULATION SIDE OF THE LINE**, which is what makes a
 /// march's one-turn lag visible in a fixture: the journey it records is drained by the **next**
-/// turn's `advance_roads`, while a pooling link recorded by `balance_supply_networks` is drained by
+/// turn's `advance_roads`, while a link a delivery crossed (recorded by `logistics_pass::advance_logistics`) is drained by
 /// the same turn's. Running it in Logistics would hide the lag the arrangement really has.
 fn resolve_turn(app: &mut App) {
     app.world.run_system_once(balance_supply_networks);
+    queue_standing_deliveries(app);
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
     app.world.run_system_once(advance_roads);
     app.world.run_system_once(credit_route_lessons);
     app.world.run_system_once(advance_band_movement);
@@ -307,6 +351,22 @@ fn resolve_turn(app: &mut App) {
     // up.
     app.world.run_system_once(bill_and_stock_roads);
     app.world.run_system_once(pay_road_keepers);
+}
+
+/// The larder a camp that keeps its link walked opens each turn with (deliveries wear the trail, so a
+/// connection nobody sends anything over is not walked: L1, #1075).
+const WALKED_LINK_LARDER: i64 = 100;
+
+/// Resolve `turns` turns with each `(sender, receiver)` pair's larders reset, so a delivery crosses
+/// the link every turn.
+fn resolve_walked_turns(app: &mut App, pairs: &[(Entity, Entity)], turns: u32) {
+    for _ in 0..turns {
+        for (from, to) in pairs {
+            set_food(app, *from, WALKED_LINK_LARDER);
+            set_food(app, *to, 0);
+        }
+        resolve_turn(app);
+    }
 }
 
 fn resolve_turns(app: &mut App, turns: u32) {
@@ -473,7 +533,7 @@ fn tiles_between(app: &App, a: Entity, b: Entity) -> Vec<UVec2> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// TRAFFIC — the free floor, worn in by the pooling that was already happening
+// TRAFFIC — the free floor, worn in by the traffic that was already happening
 // ---------------------------------------------------------------------------------------------
 
 /// ⛔ **THE HEADLINE: NOBODY ORDERS A TRAIL.** Two camps that have shared a larder for a few dozen
@@ -504,7 +564,7 @@ fn two_camps_that_pool_wear_a_trail_between_them_with_nobody_ordering_it() {
     }
     assert!(
         food_of(&app, b) > 0.0,
-        "precondition: the two camps really are pooling — the traffic this measures"
+        "precondition: the two camps really are delivering — the traffic this measures"
     );
 
     for tile in &run {
@@ -653,102 +713,9 @@ fn a_trail_nobody_walks_fades_and_one_still_walked_does_not() {
 // THE PAYOFF — derived from the tiles a journey crosses
 // ---------------------------------------------------------------------------------------------
 
-/// ⛔ **A KEPT ROAD DELIVERS MORE, AND AN UNROUTED NETWORK IS UNTOUCHED.** The friction payoff, read
-/// as the **mean** over the tiles between the two camps.
-///
-/// The unrouted half is the guarantee the whole branch rests on — *"an unrouted pair pools exactly as
-/// it does today, at exactly today's friction"* — and it is what makes the routed half a measurement
-/// rather than a number.
-#[test]
-fn a_kept_road_delivers_more_and_an_unrouted_network_is_untouched() {
-    const STARTING_FOOD: i64 = 200;
-
-    let delivered = |roaded: bool| -> f32 {
-        let mut app = spawn_world();
-        let (a, b) = two_neighbouring_camps(&mut app);
-        if roaded {
-            let run = tiles_between(&app, a, b);
-            let id = band_id(&app, a);
-            for tile in &run {
-                seat_a_dirt_road(&mut app, *tile, Some(id));
-            }
-            let wanted: u32 = run
-                .iter()
-                .map(|tile| keepers_the_bill_wants(&app, *tile))
-                .sum();
-            staff_roadwork(&mut app, a, wanted);
-            // One turn so the keeping is stamped and paid — `grants_sight` gates the payoff on the
-            // PAID bill, so an unpaid road buys nothing.
-            resolve_turn(&mut app);
-            for tile in &run {
-                assert!(
-                    road_at(&app, *tile).grants_sight(),
-                    "precondition: every tile of the run is built and kept ({tile:?})"
-                );
-            }
-        }
-        set_food(&mut app, a, STARTING_FOOD);
-        set_food(&mut app, b, 0);
-        resolve_turn(&mut app);
-        food_of(&app, b)
-    };
-
-    let unrouted = delivered(false);
-    let routed = delivered(true);
-    assert!(
-        unrouted > 0.0,
-        "precondition: the unrouted pair really does pool"
-    );
-    assert!(
-        routed > unrouted,
-        "a kept road spills less of what crosses it: {routed} against {unrouted}"
-    );
-}
-
-/// ⛔ **A ROAD OFF THE RUN BUYS THAT NETWORK NOTHING** — the negative control, and the replacement
-/// for the retired *"only one camp stands on it"* rule.
-///
-/// The payoff is derived from **the tiles between the two camps**, so a road somewhere else is not a
-/// road this pooling uses. ⚠ **On its own this passes with the whole friction term ripped out**, so
-/// it is only worth anything paired with the test above it.
-#[test]
-fn a_road_off_the_run_between_two_camps_buys_that_network_nothing() {
-    const STARTING_FOOD: i64 = 200;
-
-    let mut bare = spawn_world();
-    let (a, b) = two_neighbouring_camps(&mut bare);
-    set_food(&mut bare, a, STARTING_FOOD);
-    set_food(&mut bare, b, 0);
-    resolve_turn(&mut bare);
-    let unrouted = food_of(&bare, b);
-
-    let mut aside = spawn_world();
-    let (a, b) = two_neighbouring_camps(&mut aside);
-    let run = tiles_between(&aside, a, b);
-    let elsewhere = UVec2::new(CAMP_A.0, CAMP_A.1 + 4);
-    assert!(
-        !run.contains(&elsewhere),
-        "precondition: the road really is off the run"
-    );
-    let id = band_id(&aside, a);
-    seat_a_dirt_road(&mut aside, elsewhere, Some(id));
-    let wanted = keepers_the_bill_wants(&aside, elsewhere);
-    staff_roadwork(&mut aside, a, wanted);
-    resolve_turn(&mut aside);
-    assert!(
-        road_at(&aside, elsewhere).grants_sight(),
-        "precondition: the road aside IS kept — it simply is not on the way"
-    );
-    set_food(&mut aside, a, STARTING_FOOD);
-    set_food(&mut aside, b, 0);
-    resolve_turn(&mut aside);
-
-    assert!(
-        (food_of(&aside, b) - unrouted).abs() < 1.0e-3,
-        "a road nobody's journey crosses buys that network nothing: {} against {unrouted}",
-        food_of(&aside, b)
-    );
-}
+// (Retired with the per-capita pooling, Logistics L1 #1075: a kept road's *friction discount* and the
+// negative control that paired it. A delivery has no friction; a road still holds a link open past the
+// free reach, which the tests below pin.)
 
 // ---------------------------------------------------------------------------------------------
 // THE KEEPING — one keeper per tile, and the case the whole model exists for
@@ -768,7 +735,7 @@ fn a_road_off_the_run_between_two_camps_buys_that_network_nothing() {
 #[test]
 fn two_bands_each_keep_half_the_tiles_between_them_and_each_pays_only_for_its_own_half() {
     let mut app = spawn_world();
-    // Far enough apart that they do not pool — this is a fixture about keeping, and pooling traffic
+    // Far enough apart that they do not link — this is a fixture about keeping, and delivery traffic
     // would wear extra tiles into it.
     let west = spawn_band(&mut app, (8, 10), 100);
     let east = spawn_band(&mut app, (14, 10), 100);
@@ -1140,7 +1107,7 @@ fn the_at_risk_rung_is_the_newest_rung_carrying_work() {
 /// the arrangement, not a defect: the log has exactly one drain, so nothing is lost and nothing
 /// doubles — which is what the third turn below measures, with the band standing still.
 ///
-/// One band, so nothing pools: what is measured is the **march** and nothing else.
+/// One band, so no link forms: what is measured is the **march** and nothing else.
 #[test]
 fn a_marching_band_wears_its_journey_in_on_the_next_turn_and_banks_it_once() {
     let mut app = spawn_world();
@@ -1329,7 +1296,7 @@ fn a_wholly_trailed_run_holds_a_link_open_beyond_the_free_reach() {
     );
 }
 
-/// **NO EARLY-GAME REGRESSION** — a pair inside `reach_tiles` with no roads anywhere pools exactly as
+/// **NO EARLY-GAME REGRESSION** — a pair inside `reach_tiles` with no roads anywhere links exactly as
 /// it always did. The reach test is purely additive, and this is the half that says so.
 #[test]
 fn a_pair_inside_the_free_reach_pools_with_no_roads_at_all() {
@@ -1366,9 +1333,9 @@ fn shipped_supply() -> core_sim::SupplyNetworkConfig {
     (*SupplyNetworkConfigHandle::default().get()).clone()
 }
 
-/// **MESSENGERS WIDENS POOLING AND ONLY POOLING** (`docs/plan_far_kin.md` §3): a pair one tile past
-/// the shipped free reach pools only once its people knows messengers, and the same pair one tile
-/// past the messengers reach does not pool even then. The liveness half is the same pair, the same
+/// **MESSENGERS WIDENS THE LINK AND ONLY THE LINK** (`docs/plan_far_kin.md` §3): a pair one tile past
+/// the shipped free reach links only once its people knows messengers, and the same pair one tile
+/// past the messengers reach does not link even then. The liveness half is the same pair, the same
 /// distance, with the lesson learned.
 #[test]
 fn a_pair_just_past_the_free_reach_pools_only_with_messengers() {
@@ -1410,7 +1377,7 @@ fn a_pair_just_past_the_free_reach_pools_only_with_messengers() {
     );
 }
 
-/// **A TRIBE'S FREE POOLING REACH** (#862): a pair of bands in one tribe links out to
+/// **A TRIBE'S FREE LINK REACH** (#862): a pair of bands in one tribe links out to
 /// `reach_tiles_in_tribe`; a pair in no tribe at that distance does not, and a tribe pair one tile
 /// past it does not either without a road.
 #[test]
@@ -1696,14 +1663,15 @@ fn one_connection_teaches_roadbuilding_on_exactly_the_lesson_turn() {
         "precondition: `grade` is refused — the faction has not learned to build a road"
     );
 
-    resolve_turns(&mut app, turn - 1);
+    let pairs = &[(a, b)];
+    resolve_walked_turns(&mut app, pairs, turn - 1);
     assert!(
         !knows_roadbuilding(&app, &ladder),
         "not yet known after {} turns: {}",
         turn - 1,
         progress(&app, ROADBUILDING_DISCOVERY_ID)
     );
-    resolve_turn(&mut app);
+    resolve_walked_turns(&mut app, pairs, 1);
     assert!(
         knows_roadbuilding(&app, &ladder),
         "known on turn {turn}: {}",
@@ -1756,14 +1724,15 @@ fn two_connections_teach_roadbuilding_in_half_the_turns() {
         "two connections learn in half the turns one does"
     );
 
-    resolve_turns(&mut app, turn - 1);
+    let pairs = &[(a, b), (c, d)];
+    resolve_walked_turns(&mut app, pairs, turn - 1);
     assert!(
         !knows_roadbuilding(&app, &ladder),
         "not yet known after {} turns: {}",
         turn - 1,
         progress(&app, ROADBUILDING_DISCOVERY_ID)
     );
-    resolve_turn(&mut app);
+    resolve_walked_turns(&mut app, pairs, 1);
     assert!(
         knows_roadbuilding(&app, &ladder),
         "known on turn {turn}: {}",
@@ -1772,7 +1741,7 @@ fn two_connections_teach_roadbuilding_in_half_the_turns() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// THE RUNG A POOLING LINK IS HELD ON (issue #731)
+// THE RUNG A SUPPLY LINK IS HELD ON (issue #731)
 // ---------------------------------------------------------------------------------------------
 
 /// ⛔ **A LINK PUBLISHES THE RUNG HOLDING ITS RUN — THE WEAKEST TILE, AND NONE OVER A GAP.**

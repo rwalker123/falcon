@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 71] = [
+const SIM_STATE_RESOURCES: [&str; 72] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -164,7 +164,7 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
     "MobilityScore",
     // **The roads.** A road is in the ground and outlives the bands that wore it in, so nothing
     // rebuilds one — a restore that dropped this would hand back a world whose roads had never been
-    // walked, with every band's pooling silently back at the unrouted friction.
+    // walked, with every band's links silently back at the unrouted reach.
     "RoadRegistry",
     // **The tile-kind improvements.** Like a road, an improvement is in the ground and its keeper and
     // position are facts nothing can recompute, so a restore that dropped this would hand back a
@@ -212,6 +212,10 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
     // deposits. A load publishes its first frame with no turn in between, so it rides `SimState`
     // (`readings` and `on_books`; the within-turn `touched` scratch restores empty).
     "FactionBooks",
+    // **The logistics state (#1075)**: answer-for-me, the snoozed asks and the queued moves steer later
+    // turns; the open asks are re-derived every pass but published, so the first frame after a load
+    // needs them. All Entity-free (bands are named by `BandId`).
+    "LogisticsState",
     // Previous-turn positions, so `calculate_visibility` can sweep the corridor a band crossed.
     "VisibilitySweepTracker",
 ];
@@ -292,7 +296,7 @@ const WORLD_STATIC_RESOURCES: [&str; 17] = [
 ];
 
 /// Infrastructure, session-scoped, or not understood. The last three are the honest ones.
-const NOT_SIM_STATE_RESOURCES: [(&str, &str); 14] = [
+const NOT_SIM_STATE_RESOURCES: [(&str, &str); 15] = [
     (
         "WorldgenHerdRoster",
         "what `spawn_initial_herds` made, kept for the scenario export to find a worldgen herd that \
@@ -303,6 +307,12 @@ const NOT_SIM_STATE_RESOURCES: [(&str, &str); 14] = [
         "WorkKitWants",
         "the kit an open outfitting window's work wants - re-derived from the band's rows at every \
          restaff and every recapture, so a restore needs nothing saved",
+    ),
+    (
+        "WorkKitHands",
+        "the units of each item every band's work would use against an unlimited shelf - derived from \
+         the band's rows by the logistics pass each turn and at every recapture, so a restore needs \
+         nothing saved",
     ),
     (
         "FloraQuoteCache",
@@ -423,7 +433,7 @@ const CONFIG_RESOURCES: [&str; 52] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 35] = [
+const CONFIG_RESOURCES_CONT: [&str; 37] = [
     "ArmyConfigHandle",
     "ArmyConfigMetadata",
     "DiplomacyConfigHandle",
@@ -442,6 +452,8 @@ const CONFIG_RESOURCES_CONT: [&str; 35] = [
     "EquipmentConfigMetadata",
     "ExtractionConfigHandle",
     "ExtractionConfigMetadata",
+    "LogisticsConfigHandle",
+    "LogisticsConfigMetadata",
     "MaterialsConfigHandle",
     "MaterialsConfigMetadata",
     "RecipesConfigHandle",

@@ -1501,8 +1501,8 @@ pub struct PopulationCohortState {
     pub roadwork_supplied: f32,
     #[serde(default)]
     pub roadwork_shortfall: f32,
-    /// **FOOD THAT CROSSED IN FROM A BAND STANDING ALONGSIDE, THIS TURN** — supply-network pooling
-    /// (`core_sim::supply::balance_supply_networks`) and the dowry a fission hands its splinter.
+    /// **FOOD THAT CROSSED IN FROM A BAND STANDING ALONGSIDE, THIS TURN** — a logistics delivery
+    /// (`core_sim::logistics_pass::advance_logistics`; the retired supply-network pooling wrote this arm too) and the dowry a fission hands its splinter.
     /// Nothing travelled: the goods were simply on the other side of the camp.
     ///
     /// One of **eight** figures that split [`Self::transfer_received_turn`] /
@@ -1536,8 +1536,8 @@ pub struct PopulationCohortState {
     /// fodder twin of [`Self::transfer_local_received_turn`], on the same split and the same
     /// per-turn basis.
     ///
-    /// **Hay has always pooled**: the balancer walks a band's whole store and fodder is an ordinary
-    /// key in it. Until these four nothing counted it, so [`Self::fodder_store`] rose on a receiving
+    /// **Hay crosses like grain**: a delivery moves any commodity in the store and fodder is an ordinary
+    /// key in it (the retired pooling walked the whole store the same way). Until these four nothing counted it, so [`Self::fodder_store`] rose on a receiving
     /// band with only *grown* and *eaten* to explain it. [`Self::turns_of_fodder`] nets **this pair**
     /// in — a local crossing is a standing rate two camps keep up every turn — and deliberately not
     /// the route pair below, which is a one-off event.
@@ -1976,10 +1976,6 @@ pub struct PopulationCohortState {
     /// fertility reserve beside the larder. Appended last.
     #[serde(default)]
     pub food_in_stores_in_reach: f32,
-    /// **The steady pooling term of the food runway**, food per turn, signed: the band's share of
-    /// its network's net less its own net, `0` in no network. Appended last.
-    #[serde(default)]
-    pub pooling_steady_net: f32,
     /// **Keep-on-hand orders** (#874): one row per mined material this people has discovered any
     /// deposit of or holds a nonzero target for. Own bands only. Appended last.
     #[serde(default)]
@@ -2164,6 +2160,51 @@ pub struct PopulationCohortState {
     /// The same, counted on the axis the standing UPKEEP counts the material by.
     #[serde(default)]
     pub material_store_panels_upkeep: Vec<MaterialPayoff>,
+    /// **Logistics (L1, #1075)**: one row per good the band holds or wants, forecast. Own bands only.
+    #[serde(default)]
+    pub store_rows: Vec<StoreRowState>,
+    /// A leader band's asks the pass could not fill this turn. Own bands only.
+    #[serde(default)]
+    pub open_asks: Vec<OpenAskState>,
+}
+
+/// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of
+/// [`PopulationCohortState::store_rows`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct StoreRowState {
+    pub good: String,
+    /// `"food"`, `"material"` or `"kit"`.
+    pub group: String,
+    pub stock: f32,
+    pub use_per_turn: f32,
+    pub net: f32,
+    pub forecast: f32,
+    /// Turns until it runs out while falling; `-1` = not falling.
+    pub runout: f32,
+    /// A leader band's goal in units; `0` = none.
+    pub goal: f32,
+    pub goal_turns: bool,
+    pub goal_value: u32,
+    pub hands: f32,
+    pub short: u32,
+    pub status: u8,
+    pub urgency: u8,
+    pub give_hungry: u32,
+    pub give_slipping: u32,
+    pub give_routine: u32,
+    pub people_without: f32,
+}
+
+/// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct OpenAskState {
+    pub good: String,
+    pub want: u32,
+    pub urgency: u8,
+    /// Turns until it runs out while falling; `-1` = not falling.
+    pub runout: f32,
+    /// The turn a "Not now" hides it until; `-1` = not snoozed.
+    pub snoozed_until: i64,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).
@@ -2631,12 +2672,12 @@ pub struct TransferCrossingState {
     pub direction: u8,
     /// `0` = local, `1` = route — always the cause's own link.
     pub link: u8,
-    /// `0` pooled, `1` dowry_out, `2` dowry_in, `3` shipment_out, `4` shipment_in, `5` party_home,
+    /// `0` pooled (retired, L1 #1075: nothing writes it), `1` dowry_out, `2` dowry_in, `3` shipment_out, `4` shipment_in, `5` party_home,
     /// `6` party_provisions, `7` shipment_returned (a shipment's undelivered cargo coming home,
     /// naming the destination its `shipment_out` named), `8` party_defected (another people's party
     /// joined this band with what it carried, naming the band it was sent out from), `9` exchange_out,
     /// `10` exchange_in, `11` plunder (a winning unit's raid out of the camp it won). ⛔ A pooled row
-    /// never names a counterparty.
+    /// (old saves only) never names a counterparty; a `delivered` row (code 12) names both ends.
     pub cause: u8,
     /// The other band's `band_id`, `0` = none.
     pub counterparty_band_id: u64,
@@ -2650,7 +2691,7 @@ pub struct TransferCrossingState {
     pub amount: f32,
 }
 
-/// **ONE SUPPLY-NETWORK LINK OF ONE BAND** — a row of [`PopulationCohortState::pooling_links`].
+/// **ONE SUPPLY-NETWORK LINK OF ONE BAND** — a row of [`PopulationCohortState::pooling_links`] (name kept from the retired pooling).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct PoolingLinkState {
     /// The band at the other end.
@@ -3291,6 +3332,11 @@ pub struct BandLoadoutWindowState {
     /// kits the parent keeps after the take. Empty on a grant window. Appended last.
     #[serde(default)]
     pub parent_work_kit_wants: Vec<WorkKitWantState>,
+    /// **The goods allowance the server refuses an order above** (`OverCarry`), in food-unit load:
+    /// a turn-one band's opening allowance, or a take's whole carry. The one figure a client draws
+    /// its goods room and gates a `+` on. Appended last.
+    #[serde(default)]
+    pub goods_allowance: f32,
 }
 
 /// One row of [`BandLoadoutWindowState::work_kit_wants`].

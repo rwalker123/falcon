@@ -2,7 +2,7 @@
 //!
 //! The merge rule and worst-first withdrawal are pinned as unit tests on `LocalStore` itself
 //! (`components.rs`); what needs a world is everything the store cannot see on its own: that a real
-//! take credits materials off what came **home**, that pooling between bands never averages one
+//! take credits materials off what came **home**, that a delivery between bands never averages one
 //! rating into another, and that a checkpoint carries the batches back verbatim.
 
 use bevy::app::App;
@@ -34,16 +34,18 @@ const LEAVE_IT_ALL: f32 = 1.0;
 const TAKE_IT_ALL: f32 = 0.0;
 
 const HIDE: &str = "hide";
+/// The hide each band delivers to the other.
+const DELIVERED_HIDE: u32 = 40;
 const TOUGHNESS: &str = "toughness";
 const SUPPLENESS: &str = "suppleness";
 
-/// The faction the pooling bands belong to. It does **not** isolate them — faction is a property of
-/// the endpoint and never a branch in the balancer — what keeps them off the spawned starting bands
+/// The faction the delivering bands belong to. It does **not** isolate them — faction is a property of
+/// the endpoint and never a branch in the link pass — what keeps them off the spawned starting bands
 /// is that no tie is ever seeded to one.
 const TEST_FACTION: FactionId = FactionId(7);
 const BAND_POP: u32 = 100;
 
-/// The two pooling bands' ids, well clear of anything `spawn_initial_world` allocates so a seeded
+/// The two delivering bands' ids, well clear of anything `spawn_initial_world` allocates so a seeded
 /// tie cannot name a starting band by accident.
 const STIFF_BAND: BandId = BandId(9_001);
 const SUPPLE_BAND: BandId = BandId(9_002);
@@ -309,7 +311,7 @@ fn a_hunt_banks_the_hide_it_hauls_home_and_a_hunt_that_takes_nothing_banks_none(
 
 /// Spawn a band at `(x, y)` holding one hide batch at `band_key`, reading `(tough, supple)`.
 ///
-/// `band` is its [`BandId`] — the endpoint identity the pooling gate reads. A cohort without one
+/// `band` is its [`BandId`] — the endpoint identity the link gate reads. A cohort without one
 /// never joins a supply network.
 #[allow(clippy::too_many_arguments)]
 fn spawn_hide_band(
@@ -346,10 +348,10 @@ fn spawn_hide_band(
 }
 
 /// A live, mutual, full-strength tie between two bands — what standing beside each other for a few
-/// turns leaves behind, and what the pooling pass requires before it will move anything.
+/// turns leaves behind, and what the link pass requires before a delivery may cross.
 fn seed_mutual_tie(app: &mut App, a: BandId, b: BandId) {
     const SEEDED_ON_TURN: u64 = 0;
-    /// Clock 1 is not read by pooling, so the remembered position is immaterial here.
+    /// Clock 1 is not read by the link pass, so the remembered position is immaterial here.
     const SOMEWHERE: bevy::math::UVec2 = bevy::math::UVec2::ZERO;
 
     let cfg = ConnectionsConfig::default();
@@ -382,33 +384,35 @@ fn hide_at(app: &App, band: Entity, key: &BandKey) -> Option<(Scalar, f32, f32)>
         })
 }
 
-/// **Pooling moves a material WITH its characteristics, and never averages one rating into
+/// **A delivery moves a material WITH its characteristics, and never averages one rating into
 /// another.**
 ///
+/// (Logistics L1, #1075: goods move by delivery; the per-capita pooling this once pinned is retired.)
+///
 /// Two neighbouring bands, each holding one hide batch of the *opposite* rating: a mammoth-grade
-/// hide (`tough` high, `supple` low) and a hare-grade one. The balancer runs per rating, so each
+/// hide (`tough` high, `supple` low) and a hare-grade one. A delivery moves per rating, so each
 /// band should end up holding **both** batches, each still reading exactly what it read before.
 ///
 /// Three assertions, and each kills a different wrong implementation: the amounts moved at all (a
-/// no-op balancer), both ratings survive as separate batches (a scalar pool would leave one), and
-/// the readings are unmoved (a pool that averaged them would land both on the midpoint).
+/// no-op delivery), both ratings survive as separate batches (a scalar pool would leave one), and
+/// the readings are unmoved (a delivery that averaged them would land both on the midpoint).
 #[test]
-fn pooling_a_material_between_bands_preserves_its_characteristics() {
+fn delivering_a_material_between_bands_preserves_its_characteristics() {
     let mut app = base_world();
     app.world
         .insert_resource(SupplyNetworkConfigHandle::default());
     app.world
         .insert_resource(SupplyNetworkMembership::default());
-    // The pooling gate: bands pool only where the ledger holds a live tie between them.
+    // The link gate: bands link only where the ledger holds a live tie between them.
     app.world.insert_resource(ConnectionLedger::default());
     // The route branch's two resources. Both empty, which is the shipped turn-1 state: with no road
-    // bound to the component, the pooling below is the unrouted reading it has always been.
+    // bound to the component, the link below is the unrouted reading it has always been.
     app.world.insert_resource(core_sim::RoadRegistry::default());
     app.world
         .insert_resource(core_sim::TileImprovementRegistry::default());
     app.world
         .insert_resource(core_sim::RouteTrafficLog::default());
-    // And the ladder the pooling reads the route payoff's own numbers off — the widest reach any
+    // And the ladder the link pass reads the route payoff's own numbers off — the widest reach any
     // rung holds open, which sizes the spatial bins, and the rate a recorded link banks.
     app.world.insert_resource(LadderConfigHandle::default());
 
@@ -445,16 +449,44 @@ fn pooling_a_material_between_bands_preserves_its_characteristics() {
     seed_mutual_tie(&mut app, STIFF_BAND, SUPPLE_BAND);
 
     app.world.run_system_once(balance_supply_networks);
+    // Logistics L1 (#1075): goods move by delivery. Each band sends the other a share of
+    // its hide (leaderless bands give up to their stock).
+    app.world
+        .insert_resource(core_sim::LogisticsConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::logistics::LogisticsState::default());
+    app.world
+        .insert_resource(core_sim::EquipmentConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::DemographicsConfigHandle::default());
+    app.world.insert_resource(LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::ExpeditionConfigHandle::default());
+    app.world.init_resource::<core_sim::writing::FactionBooks>();
+    for (from, to) in [(STIFF_BAND, SUPPLE_BAND), (SUPPLE_BAND, STIFF_BAND)] {
+        core_sim::logistics_commands::apply_supply_move(
+            &mut app.world,
+            TEST_FACTION,
+            from,
+            to,
+            HIDE,
+            DELIVERED_HIDE,
+        )
+        .expect("the move is queued");
+    }
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
 
     for (holder, name) in [
         (stiff, "the stiff-hide band"),
         (soft, "the supple-hide band"),
     ] {
         let (tough_amount, tough_reading, tough_supple) = hide_at(&app, holder, &tough_key)
-            .unwrap_or_else(|| panic!("{name} should hold some of the stiff rating after pooling"));
+            .unwrap_or_else(|| {
+                panic!("{name} should hold some of the stiff rating after the delivery")
+            });
         let (supple_amount, supple_tough, supple_reading) = hide_at(&app, holder, &supple_key)
             .unwrap_or_else(|| {
-                panic!("{name} should hold some of the supple rating after pooling")
+                panic!("{name} should hold some of the supple rating after the delivery")
             });
         assert!(
             tough_amount > scalar_zero() && supple_amount > scalar_zero(),

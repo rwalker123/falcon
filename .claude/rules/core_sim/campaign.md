@@ -37,7 +37,7 @@ paths:
 | `src/data/mobility_config.json` | Mobility Score tuning (strict: required fields, unknown keys refused, no hand `Default`): EMA `smoothing` (**0.95**, in `[0, 1)`), input `weights` (`skills` **0.5**, `distance` **0.5**, finite and `>= 0`), and `references.hexes_per_turn` (**1.0**, `> 0`, equal to `labor_config.json` `band_move_tiles_per_turn` so a band walking every turn at full pace saturates). OPENING VALUES, playtest levers; stageable in the Workbench as the `mobility` kind, env override `MOBILITY_CONFIG_PATH` |
 | `src/data/demographics_config.json` | Demographic population tuning: `initial_distribution` (children/working/elders split), `consumption` (per-capita food draw + per-bracket factors), `startup` (`food_reserve_days` seeded into each band's larder + `well_fed_morale_bonus`), **`keeping`** (how food keeps, #706 — `classes`, each `{ id, shelf_life_turns }`: **`flesh` 4.0**, **`fresh_plant` 8.0**, **`dry` 60.0**; `startup_class` **`dry`**, the class the opening reserve is seeded into; `plant_fallback_class` **`fresh_plant`** / `kill_fallback_class` **`flesh`**, where a take's food lands when no species says; **`preservation`** (#708, a list of `{ rung, class, shelf_life_turns }` — the value a class's shelf life takes while a band holds that store rung: `camp_stores:drying_rack` flesh **20** and fresh_plant **30**, `food_stores:storage_pit` dry **120**, PLAYTEST DIALS; see "What a store buys" below); **`fixed_stores`** (#709, a list of `{ rung, capacity }` — a tile store's capacity in food units, `food_stores:storage_pit` **400**, ≈150 people × 20 turns, a PLAYTEST DIAL; see "A storage pit is its band's second larder" below). Validated at parse — unique ids, finite positive shelf lives, every named class present — and every fauna/flora species' `keeping` is reconciled against it at boot; see "Food spoils by keeping class" below), `births` (`birth_rate` + the `reserve` stock factor (`bonus`/`saturation_turns`) + the `trend` flow factor (`surplus_gain`/`surplus_saturation`/`deficit_penalty`/`deficit_saturation`); morale-independent), `maturation_rate`/`aging_rate`/`elder_mortality_rate`, `scarcity` (starvation + per-bracket vulnerability, deficit-capped), `lineage.founding_lines` (`L`, **8**, a `NonZeroU16` so `0` is a parse error — how many founding lines a starting band holds; see "Founding lines" below), `lineage.people_per_line` (`K`, **19**, a `NonZeroU16` — how many people one line carries before births stop; an isolated starting band ceilings at `L × K` = 152, pinned above the shipped `band_size` by `demographics_config::tests::the_shipped_starting_band_opens_below_its_breeding_ceiling`; see "The breeding ceiling" below), `lineage.free_breeding_at` (**500** PEOPLE, a `NonZeroU32` — the head-count at which a people breeds freely for good: a people is latched into `FreeBreedingPeoples`, and no population of it is capped again, in the pre-pass of the turn a breeding population opens at it or its own ceiling is at least it and its uncapped births carry it there (that turn's births are uncapped, so the head-count can pass it); before the latch the effective ceiling is `min(shared ceiling, free_breeding_at)`; pinned above the shipped `L × K` by `demographics_config::tests::the_shipped_lone_band_ceiling_sits_below_the_free_breeding_size`, so a lone band opens capped; see "The breeding ceiling" below), `lineage.shed_share` (**0.25**, an `f32` validated in `(0, 1]` at parse: the share of a breeding population's excess over its ceiling that leaves each turn, a PLAYTEST DIAL; see "Shedding above the ceiling" below), `cold` and `heat` (the two temperature tails — `onset_temp` / `mortality_scale` / `max_mortality` plus each tail's own `child_vulnerability` 1.25 / `working_vulnerability` 1.0 / `elder_vulnerability` 1.5, a different ordering from `scarcity`'s; see “The cold/heat death model is PUBLISHED” below for why the two tails differ in all three parameters and why both are calibrated ahead of the map's current range). **This file is the SOLE source of demographics tuning** (#350): `demographics_config.rs` has no hand-written `Default` impls — `DemographicsConfig::default()` parses the builtin JSON, and every field is required with `deny_unknown_fields`, so a missing or unknown key is a parse error rather than a silent fallback to a second set of numbers that can drift (it did: `per_capita_draw` was 0.03 in Rust against 0.16 here). Do not re-add `#[serde(default)]` — the root `Default` parses through serde, so a container-level default would make it recurse. **The loader is strict to match**, and that strictness is no longer demographics-specific: it now lives in the shared `config_load.rs` seam and applies to every boot config (see `.claude/rules/core_sim/config-loading.md`). Strictness without a loud loader would only move the silent substitution one layer out — the whole file instead of one key |
 | `src/data/start_profiles.json` | Campaign initialization. Per profile: `food_modules`, `victory_modes_enabled` (AI tuning is per seat and lives in `sim_ai/data/ai_profiles.json`, not here) and a required, ordered **`archetypes`** array — one entry per kind of people (shipped: `major`, `minor`; `factions.md` → "Start archetypes"). Each archetype carries `id`, `display_label`, `min_separation`, `default_count` and the per-people opening: `starting_units` (`kind`/`count`/`band_size` — major 30, minor 12), `starting_knowledge_tags`, `inventory` — plus the **required** `opening_loadout` block (the minor's is the major's with `kit_defaults` empty; the figures below are the major's): `pickable_materials` (`bone`, `fibre`, `hide`, `wood`, `stone` — the picker's list, in the order it is drawn), `material_defaults` (`bone 2` / `fibre 12` / `hide 6`) and **`kit_defaults`** (`big_game 5` / `trapping 5` / `gathering 7` — one kit per hand on the shipped 30-person band). Together they are the **opening band's** default outfit (load 47 against its ≈ 47 goods allowance), APPLIED after the world-build meal, not suggested; a splinter's default is `split_default_outfit`, not these. ⛔ **There is no budget in this file**: what a band may outfit is its CARRY less its larder (`.claude/rules/core_sim/band-carry.md`), and the retired `material_points` key is **refused at load**, not ignored (`start_profile::the_retired_material_points_key_is_refused`). `StartProfiles::validate_against_materials` rejects a pickable or default naming a material the roster does not carry, and `validate_against_equipment` rejects a `kit_defaults` key the equipment roster does not carry **or one whose `uses` is empty** — both run from `build_headless_app`. Defaults over the band's allowance are fitted at apply (`fit_to_carry`, materials cut before tools); the full rules are `starting-loadout.md` |
-| `src/data/supply_network_config.json` | Supply-network tuning: `reach_tiles` (connection radius, in **hex steps**), `reach_tiles_in_tribe` (**5**: the free pooling reach of a pair of bands in one tribe, a value not a multiplier), `reach_tiles_with_messengers` (**4**: the free pooling reach of a people that knows `messengers` — a value, not a multiplier; see the Supply Network section below; staged by the Workbench kind `supply_network`, proto 13, env `SUPPLY_NETWORK_CONFIG_PATH`, validated against the trail's reach at the edit), `throughput_per_turn` (max goods moved per node/turn), `friction` (fraction lost in transit), `min_transfer_fraction` (the dead-band, as a fraction of the node's own per-capita fair share of that commodity — see "The dead-band is RELATIVE, because one balancer serves food and a bone pile" below) |
+| `src/data/supply_network_config.json` | Supply-network tuning: `reach_tiles` (connection radius, in **hex steps**), `reach_tiles_in_tribe` (**5**: the free link reach of a pair of bands in one tribe, a value not a multiplier), `reach_tiles_with_messengers` (**4**: the free link reach of a people that knows `messengers` — a value, not a multiplier; see the Supply Network section below; staged by the Workbench kind `supply_network`, proto 13, env `SUPPLY_NETWORK_CONFIG_PATH`, validated against the trail's reach at the edit) (the retired pooling's `throughput_per_turn`, `friction` and `min_transfer_fraction` levers are gone; goods move by `logistics_config.json`, see `logistics.md`) |
 | `src/data/wellbeing_config.json` | Civilization Wellbeing tuning: `discontent` (`content_morale`/`floor_morale` productivity curve, `grievance_gain`/`grievance_decay`/`trapped_multiplier`), `productivity` (`floor_mult`, `discontent_weight`), `migration` (own morale-scaled onset: `morale_threshold`, `max_rate`, `base_reach`, `attractive_morale`, `min_morale_gap`, `dependent_weight`), `independence` (`grievance_threshold` — see `independence.md`), `culture` (the near / far from the ancestors morale term: `near_bonus`, `away_drag`, `belief_half_saturation` — key table in `belief.md`), `cohesion` (`base_ceiling`, `belief_lift`, `belief_half_saturation`, `drag` — table in `belief.md`), `leadership` (`popularity_per_met_order`, `strain_per_falling_order`, `starvation_strain`, `starvation_full_at`, `egalitarian_sensitivity`, `drift_per_met_order` — table in `leadership.md`) |
 ## Scenario section
 
@@ -417,8 +417,9 @@ scale). Provisions **left `FactionInventory` entirely**: labor income (forage + 
 owner's bands) income now credit the acting band's local `stores` (food under the `FOOD` key). At Startup
 (`seed_cohort_demographics`) each band is seeded with `startup.food_reserve_days` turns of its own
 demand (`food_demand`, shared with the consumption path) plus a well-fed morale bonus — no faction
-provisions grant to distribute. Bands **share** via the supply network (below); storage-pit
-distribution is a later addition. Starvation is deficit-capped (a 10% shortfall kills at most 10%)
+provisions grant to distribute. Bands **share** by delivery between linked camps (the supply network
+below, `logistics.md`); a storage pit is its owner's second larder ("A storage pit is its band's second
+larder" below). Starvation is deficit-capped (a 10% shortfall kills at most 10%)
 so a dry larder bleeds down over several turns rather than in one.
 
 Each band's goods live in a `LocalStore` (`components.rs`) — a commodity-keyed bag held on
@@ -480,7 +481,7 @@ party coming home, a band merging) can eat it. Engine: `core_sim/src/spoilage.rs
   { age, stored, amount }]` map, lots oldest first, equal ages and larder times merged. `add` lands a lot at age 0;
   `add_aged` lands one that was carried (a caravan pack lands aged by its walk). **Every take removes
   the oldest lot of a class first**; a proportional move (`proportional`, `split`, so a dowry, a
-  pool, a shed, a launch larder) scales every lot by the same factor, so the moving share keeps its
+  delivery, a shed, a launch larder) scales every lot by the same factor, so the moving share keeps its
   ages; `merge` keeps the incoming ages. A class the keeping table does not carry is never aged: it
   stays one age-0 lot. The generic
   `add` / `set` / `take` **panic on `FOOD`**, so no site can make classless food: food enters through
@@ -510,9 +511,8 @@ party coming home, a band merging) can eat it. Engine: `core_sim/src/spoilage.rs
 - **The opening reserve is seeded into `startup_class`** (`dry`, 60 turns), which outlasts the
   20-turn reserve, so a new band does not lose it on turn one.
 - **Composition is conserved through every move**: a fission dowry divides the larder class by class
-  on the worker share; supply pooling sends each sender's proportional mix and pays each receiver the
-  proportional mix of what its network's senders gave (friction is a share of that pot, so it takes
-  every class alike); a party's launch larder, trade cargo, a delivery, a fold-back
+  on the worker share; a delivery between bands moves a proportional mix of the sender's larder; a
+  party's launch larder, trade cargo, a delivery, a fold-back
   and a provision cost all move a proportional mix.
 - **A detached party's pack carries its composition but does not rot in this slice.** The larder
   rot is `With<ResidentBand>`; the pack keeps its lots and ages and lands home in the band's larder,
@@ -568,10 +568,9 @@ Surplus spoilage belongs to the band and its storage, never to a hunt row. Engin
 
 Design of record: `docs/plan_civilization_steps.md` → "The storage pit is its band's second larder".
 Engine: `core_sim/src/fixed_store.rs`. **A store belongs to whoever built it**, and it is NOT a
-supply-network node: pooling evens food out per person, so a node with no people would be emptied
-into its neighbours every turn, and every level above the band (a chief's food order, a tribe's
-shared works and its "who comes first", a city's rations, a nation's stores) needs a store with an
-owner. Sharing between bands goes through the owner's larder and ordinary pooling.
+supply-network node: every level above the band (a chief's food order, a tribe's shared works and
+its "who comes first", a city's rations, a nation's stores) needs a store with an owner. Sharing
+between bands goes through the owner's larder and an ordinary delivery (`logistics.md`).
 
 - **State on the `TileImprovement`**: `owner: Option<BandId>`, `contents: FoodMix` (aged lots, as a
   larder) and the per-turn `spoiled_this_turn`. An improvement is a store when it holds a rung at or
@@ -613,7 +612,7 @@ owner. Sharing between bands goes through the owner's larder and ordinary poolin
     teach no storage.
   - `deposit_into_stores` (`.after(advance_labor_allocation)`, before `sedentarization_tick`): the
     larder's lots of a stored class with larder clock `stored == 0` (this turn's arrivals: takes,
-    landed packs; pooled food and the opening reserve have been aged by the rot pass) move into the
+    landed packs; delivered food and the opening reserve have been aged by the rot pass) move into the
     owned stores in reach up to each one's room; the rest stays. A drawn lot has been aged by then,
     so food cannot ping-pong. A dowry or fold-back landing between the rot pass and the deposit
     counts as an arrival too.
@@ -661,7 +660,7 @@ larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehin
 ```
 
 `foodMiscounted` is the food the books lose this turn (#712, "Books" below): a granary deposit's
-miscount lands on the depositing band, and a pooling shipment's on the sending band.
+miscount lands on the depositing band, and a delivery's on the sending band.
 
 `foodSpoiled` keeps its meaning (what rotted this turn); the larder part is now paid at expiry. A
 rotten caravan pack is **credited as income when it lands and debited as spoilage the same turn**,
@@ -1006,22 +1005,22 @@ latch; the per-line share and the scatter bound), `lineage::tests` (the per-line
 capped turn's attribution).
 
 ### Supply Network (logistics from turn 0)
+
 Bands are small logistics nodes: `balance_supply_networks` (`supply.rs`, `TurnStage::Logistics`,
 before Population consumes) joins **linked bands of one people** into **supply networks** (union-find
-connected components) and each turn moves every commodity toward a **population-weighted per-capita
-balance** across the network. Transfers are **throughput-limited** (`throughput_per_turn` per node)
-and lose `friction` in transit; moves below the dead-band are dropped. So a gatherer band
-automatically feeds a scout band it's near (you can specialize labor), while a band beyond reach, one
-nobody has met, or one belonging to another people lives off its own larder. Throughput decides *how fast*, friction the leak — "free neighbor
-sharing" is just the high-throughput/low-friction limit. The per-commodity math is the pure,
-unit-tested `balance_commodity`. Config: `supply_network_config.json`.
+connected components), publishes each band's links and the network membership, and opens the books
+(below). **It moves nothing.** Goods cross a link only by **delivery** — a player's queued move, a
+chief's ask another band fills, answer-for-me — in `logistics_pass::advance_logistics`, which runs
+after it in the same stage (`logistics.md`). A band beyond reach, one nobody has met, or one belonging
+to another people has no link and gets no delivery. L1 (#1075) retired the per-capita pooling that
+used to equalize every commodity across a network each turn. Config: `supply_network_config.json`.
 
 > #### The link is a rider on a CONNECTION, and both halves of the rule are load-bearing
 >
 > **The pair test is ONE function, `supply::bands_link`** (same people, `link_holds`, a live tie), called by
-> `balance_supply_networks` for pooling and by `city::Linker` for a city's ward set, so what pools and
-> what a ward may share cannot drift apart. The caller passes the pair's free reach
-> (`SupplyNetworkConfig::local_range`); pooling's behaviour is unchanged.
+> `balance_supply_networks` for the supply links and by `city::Linker` for a city's ward set, so what
+> links and what a ward may share cannot drift apart. The caller passes the pair's free reach
+> (`SupplyNetworkConfig::local_range`).
 >
 > **An undirected logistics link exists between two resident bands iff both hold** (`supply::tie_is_live`,
 > arc #527 §Q4):
@@ -1048,16 +1047,16 @@ unit-tested `balance_commodity`. Config: `supply_network_config.json`.
 > requires `reach_tiles_in_tribe <` the trail's `holds_link_to_tiles`; the bins are sized by it. See
 > `leadership.md` -> "A tribe levies its bands".
 >
-> **Rule 1 is measured in hex steps, which widened pooling at the diagonals.** It was
+> **Rule 1 is measured in hex steps, which widened the link at the diagonals.** It was
 > `wrapped_distance_sq(a, b) <= reach_tiles²` — squared Euclidean on odd-r *offset* coordinates —
 > making the supply network the only reach in the sim not measured the way `band_work_range`, the
 > hunt leash and a predator's prey-sensing disk are. Euclidean on offset coords is **stricter than
 > it reads**: two camps at `(53,15)` and `(56,14)` are exactly 3 hex steps apart, but score
 > `3² + 1² = 10` against a threshold of `9`, so at the shipped `reach_tiles: 3` they were excluded
-> by one unit — no pooling, no supply-link line, and (because the automatic pooling link is the only
-> road traffic that exists) no road could ever form between them. Moving to hex distance is a
-> **gameplay change**, not a refactor: every band's pooling reach grows at the diagonals and
-> `reach_tiles: 3` finally means three hexes.
+> by one unit — no link, no supply-link line, and (because the link was then the only road traffic
+> that existed) no road could ever form between them. Moving to hex distance was a **gameplay
+> change**, not a refactor: every band's link reach grew at the diagonals and `reach_tiles: 3`
+> finally means three hexes.
 >
 > **The spatial-hash neighbourhood is unchanged by the metric.** The union bins nodes into
 > `cell_size`-wide cells and compares only against neighbouring cells (±1 in y, ±2 in x across the
@@ -1078,100 +1077,43 @@ unit-tested `balance_commodity`. Config: `supply_network_config.json`.
 > route ladder something to attach a route to.
 >
 > **`reach_tiles` stopped meaning "who shares" and now means "the distance at which a link holds
-> itself for free".** It has to stay: without it two bands that once met would pool across the whole
+> itself for free".** It has to stay: without it two bands that once met would link across the whole
 > map, which is exactly the distant-splinter case a shipment exists to serve. **Beyond it, a road is
-> what holds the link open** — and that is purely additive: a pair inside `reach_tiles` pools exactly
+> what holds the link open** — and that is purely additive: a pair inside `reach_tiles` links exactly
 > as it always did.
 >
 > **Either direction, not both.** A connection is directed — *who found whom* — and whether a rider
-> requires mutuality is the rider's business. Pooling is one undirected mechanism, and requiring both
-> edges would make the commonest traffic in the game depend on two independent sight sweeps agreeing
-> on the same turn.
+> requires mutuality is the rider's business. A supply link is undirected, and requiring both edges
+> would make every delivery between two camps depend on two independent sight sweeps agreeing on the
+> same turn.
 >
-> **A parked tie does not pool**: `strength == NO_TIE` is the keystone's *"at zero nothing flows"*.
+> **A parked tie forms no link**: `strength == NO_TIE` is the keystone's *"at zero nothing flows"*.
 > **A cohort with no `BandId` is never even a node** — it has no identity to tie, so it cannot be an
 > endpoint.
 >
-> **The LINK is faction-blind; the POOLING POLICY is same-faction** (`supply::pools_freely`). Whether
-> two bands have a logistics link asks nothing about faction — that is the arc's edge, and the
-> connection primitive's *"no faction on the edge"* discipline governs it. What the balancer does
-> over that link is this rider's own policy, and free per-capita equalization is a same-faction
-> affordance: a parent band feeding the splinter it just calved has one interest at both ends, while
-> the same move between two peoples is your larder draining into a stranger's because they camped
-> nearby. Cross-faction exchange is a **shipment** (#517) or a **priced exchange** (#546) — never free
-> equalization, which would otherwise become an accidental default the day #513 lands.
+> **The connection is faction-blind; the SUPPLY LINK is same-faction** (`supply::pools_freely`, the
+> name kept from the retired pooling). Whether two bands hold a connection asks nothing about faction
+> — that is the arc's edge, and the connection primitive's *"no faction on the edge"* discipline
+> governs it. Whether a supply link rides it is this rider's own policy, and a free delivery between
+> camps is a same-faction affordance: a parent band feeding the splinter it just calved has one
+> interest at both ends, while the same move between two peoples is your larder draining into a
+> stranger's because they camped nearby. Cross-faction exchange is a **shipment** (#517) or a
+> **priced exchange** (#546).
 >
 > **The faction test gates the UNION, not a post-hoc partition of a built component**, and that is
 > the non-obvious part. Partitioning components afterwards would let bands A and C of one people —
-> each within reach of a foreign band B, neither within reach of the other — share a component and
-> pool *through* B, relaying goods across a stranger's camp. Gating the union reproduces exactly the
+> each within reach of a foreign band B, neither within reach of the other — share a network
+> *through* B, across a stranger's camp. Gating the union reproduces exactly the
 > pairing the proximity-only network had. The spatial bins stay keyed on **position alone**: they are
 > geometry, and a foreign neighbour merely widens the candidate net.
 >
 > **The ledger is read one stage EARLY, and that is accepted.** `advance_connections` runs later the
 > same turn in `TurnStage::Visibility`, so the pass sees the previous turn's contacts, and on the
-> world's first turn the ledger is empty and nothing pools at all. It is self-correcting: bands open
+> world's first turn the ledger is empty and no link forms at all. It is self-correcting: bands open
 > with `startup.food_reserve_days` of their own food, and two bands inside `reach_tiles` see each
 > other every turn, pinning the tie at `FULL_TIE` from turn 2 on. The stages are not reordered and
 > supply does not seed the ledger — a second producer of contact that no sight sweep agrees with is
 > the drift `connections.md` exists to prevent.
->
-> The pre-refactor pooling numbers are pinned as literals by
-> `supply_network::a_connected_network_moves_exactly_what_the_proximity_network_moved`, paired with a
-> liveness assertion because "two runs agree" is also what a dead mechanism reports.
-
-> #### The dead-band is RELATIVE, because one balancer serves food and a bone pile
->
-> `min_transfer_fraction` (0.0025) drops a move smaller than **that fraction of the node's own
-> per-capita fair share** of that commodity. It is not a quantity, and the distinction is the whole
-> of the lever.
->
-> ⛔ **THE DENOMINATOR IS THE FAIR SHARE, NOT THE NETWORK'S TOTAL, AND THAT IS NOT A DETAIL.** The
-> threshold is compared against a **per-node** move, so denominating it in `Σ stores` made it grow
-> linearly with member count while a node's share stayed put: two camps holding 200 food each
-> resolved `0.4`, twelve camps holding 200 each resolved `2.4`, and a band `2.0` short of its share
-> was zeroed out of both `sends` and `wants` and got nothing — worse than the absolute floor it
-> replaced, on exactly the large networks the relative form exists to serve. Against the fair share
-> both cases resolve `0.5`, by construction.
->
-> The dial was an absolute `min_transfer: 0.5` from the food-only original and never moved; when
-> materials were given to the same balancer they inherited it unexamined. **Food is held in the
-> hundreds**, where `0.5` is the noise floor it was chosen to be. **A material is held in single
-> units and pools per `(material, rating)`** — bone is rated on `density` × `length`, and the shipped
-> fauna roster spreads it over **eight distinct rating piles**, so a band holding three bone from four
-> species holds four piles of under one unit each, balanced independently.
->
-> On a pile of `0.75` an absolute `0.5` floor is not a dead-band, it is a **wall**: per-capita
-> equalization computes a `0.375` move and the floor drops it, every turn, in silence. The symptom
-> from play was a band blocked on bone for hoes while the camp three hexes away held some — and
-> because materials then had no transfer account at all, nothing on the glass could say so. They
-> have one now, per rating: see "The cause key and the crossings list".
->
-> **`0.0025` is calibrated to leave food where it was**, not as a fresh tuning judgement: two camps
-> holding 400 food between them have a fair share of 200, and `200 × 0.0025` is exactly the retired
-> `0.5`. On a `0.75` bone pile the same dial resolves `0.00094` — **some 400× smaller than the
-> `0.375` move it would have to block**, so it cannot wall one, and it rises with the pile, which is
-> the point. (It is emphatically *not* "below the `Scalar` quantum": `Scalar::SCALE` is `1_000_000`,
-> so `0.00094` is ~940 quanta and a perfectly live comparison.) All three halves are pinned —
-> `supply::tests::the_shipped_fraction_still_damps_churn_at_food_scale`,
-> `a_sub_unit_material_pile_pools_where_the_absolute_floor_walled_it` (which asserts the same stores
-> under both dials, so the claim stays comparative) and the member-count case above.
->
-> ⛔ **EQUALIZING A MATERIAL CAN TAKE A BAND *BELOW* A RECIPE THRESHOLD IT WAS ABOVE**, and the
-> retired floor was hiding that by accident. A recipe's gate is `pass_is_affordable`
-> (`systems/crafting.rs`), which reads `LocalStore::material_total` — **summed across every rating
-> batch**, so fragmentation across the eight bone piles never blocked a craft and a `0.375` arrival
-> genuinely can be what makes a pass affordable. What *can* block one is the equalization itself:
-> band A holding `1.2` bone beside band B holding `0.3` used to keep its `1.2`, because the `0.45`
-> move fell under the absolute floor; now it ships, both land near `0.74`, and **neither can make the
-> hoe either of them could have made**. Concentration is what a whole-unit recipe needs and pooling
-> is what destroys it.
->
-> **That is a consequence to know, not a bug to engineer around.** It is inherent to per-capita
-> equalization; the floor only masked it inside a `0`–`0.5` window, and re-introducing a
-> craftability guard would make the balancer read a recipe's demand. Getting a whole bone to a
-> particular band is a **shipment** (#517) — an explicit act — and the decision the shipment exists
-> to be is exactly what a demand-aware balancer would delete.
 
 Each turn the same pass also records **network membership** in the `SupplyNetworkMembership`
 resource (`entity → id`, cleared and rebuilt every turn): each connected component with ≥ 2 bands
@@ -1199,56 +1141,23 @@ with the most workers in the band's `LaborAllocation`). Both are computed at cap
 > It is resolved the way that chart resolves it (`snapshot::population::larder_runway_turns`), so
 > they cannot disagree by a turn or two on the same panel: (0) **the meal comes before the take**
 > (`MealOrder::BeforeIncome`, `meal_first_runway`) — `simulate_population` eats `min(need, larder)`
-> after pooling has settled (Logistics) and before `advance_labor_allocation` credits the turn's
+> after the logistics pass has moved goods (`logistics.md`) and before `advance_labor_allocation` credits the turn's
 > income, and the answer is **the meals the store covers before the first it cannot, plus the
 > fraction of that one it can** (`k + available_k / need`), so a store that cannot cover the next
-> meal even after pooling reads under one turn; (1) walk the larder forward over the **merged
-> per-source `arrivals` schedules** in that order — pooled net, meal check, arrival; (2) it survives
+> meal reads under one turn; (1) walk the larder forward over the **merged
+> per-source `arrivals` schedules** in that order — meal check, arrival; (2) it survives
 > the horizon (or **no
 > source was projected at all** — an empty schedule is *no data*, never a famine): fall back to the
 > smooth arm on the **steady** income (Σ per-source `realized`, computed locally at capture — see
-> the retirement note below) — **meal first here too**: with `net = need − income − pooled` the
-> first short meal is `k = ⌊(larder + pooled − need) / net⌋ + 1`, not `larder / net`, and it is
-> pinned against a brute-force walk (`snapshot::population::tests::{the_smooth_arm_counts_meals_eaten_before_the_income_lands,
-> pooling_feeds_the_next_meal_before_the_runway_calls_it_short}`) — capped at the sentinel; (3)
+> the retirement note below) — **meal first here too**: with `net = need − income` the
+> first short meal is `k = ⌊(larder − need) / net⌋ + 1`, not `larder / net`, and it is
+> pinned against a brute-force walk (`snapshot::population::tests::the_smooth_arm_counts_meals_eaten_before_the_income_lands`) — capped at the sentinel; (3)
 > `net_drain <= 0` (net-positive): the `999.0` **not-food-limited** sentinel, which the client
 > renders as ∞.
 >
-> **Income includes the STEADY POOLING term, not this turn's pooled crossing**
-> (`snapshot::population::pooling_steady_nets`, published as `PopulationCohortState.poolingSteadyNet`,
-> native key `pooling_steady_net`). Pooling keeps per-capita larders level across a supply network, so
-> in steady state each band lives on its **share** of the network's net rather than on its own:
->
-> ```text
-> pooling_steady = share x network_net - own_net
-> share          = the band's balancing weight (cohort.total(), what balance_supply_networks weights by)
->                  / the sum of the network's members' weights
-> net            = steady income (the runway's Σ realized over standing_yields, need rows left out) - demand
-> ```
->
-> It is clamped in magnitude to `supply_network_config.throughput_per_turn` and an inflow is cut by
-> `friction` (the receiver gets `1 - friction` of what is shipped). It enters both arms as a standing
-> per-turn rate - added to every turn of the arrival walk and to the steady income in the smooth arm -
-> signed and otherwise unclamped, so a band that feeds its neighbours drains faster, a band they feed
-> lasts longer, and income plus the term covering demand is the sentinel as before. A band in no
-> network has no entry and reads `0`.
->
-> **Why not this turn's crossing** (the earlier basis, `pooled_food_net`): a neighbour's whole-animal
-> kill swings one turn's pooling by several food while the network's drain is steady - a band read a
-> 4-turn runway after pooling out 4.59 in one turn, when the whole network was losing about 1.3 a
-> turn. A band fed by its neighbours (own income below demand, network in surplus) still reads fed,
-> because its term is the share of a surplus. **Membership is a per-turn resource**
-> (`SupplyNetworkMembership`), so the term is a capture pre-pass over every member of a network (the
-> share needs the other members' nets), computed from the same per-band terms the runway uses; a
-> recapture republishes the same value. The hunting need clock (`kill_turns_of_food`,
-> `hunt_by_need`) reads the same steady term — `systems::labor` runs the `pooling_steady_nets`
-> pre-pass for it — so the clock and the runway agree on one basis. The fodder runway keeps its own
-> reading (`local_net()` folded into its income). **A dowry is still not a term** (a split's one-off). Pinned by
-> `snapshot::population::tests::{the_steady_pooling_term_shortens_the_runway_out_and_lengthens_it_in,
-> a_turns_pooled_crossing_does_not_move_the_runway, a_band_fed_by_its_pool_reports_the_not_food_limited_sentinel}`
-> and, on the encoded frame, `integration_tests/tests/pooling_steady_runway.rs` (a neighbour's lumpy
-> turn moves no runway and the three bands agree; a band fed by its neighbours reads the sentinel; a
-> lone band reads `0`).
+> **Income is the band's own.** Goods another band sends arrive as stock through the logistics pass
+> (`logistics.md`), so the runway carries no standing transfer rate, and the hunting need clock
+> (`kill_turns_of_food`) reads the same terms. **A dowry is not a term** (a split's one-off).
 >
 > **The drain is NEED — the forward `food_demand`** (what the people must eat), never
 > `last_food_consumption`: the actual debit is `0` before a band's first turn and falls short of
@@ -1385,18 +1294,19 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > (the summed `received()` / `sent()` of `LaborAllocation::last_food_transfers`, arc #527). Every other term is
 > about *this* band: what its own workers produced, what its own people ate, what its own raid cost
 > it. Food that **moves between larders** therefore fits nowhere in it, and three
-> things move food between larders: `balance_supply_networks`, every turn since turn one; a **trade
+> things move food between larders: a **delivery** between linked camps (`logistics_pass`,
+> `logistics.md`); a **trade
 > expedition** carrying a shipment (`.claude/rules/core_sim/expeditions.md` → "A shipment is a party
 > that walks it"); and a **band split** handing the new band its share of the parent's stores
 > (`.claude/rules/core_sim/fission.md` → "The dowry is a transfer, and it is booked as one").
 >
-> **The supply-network half was a pre-existing hole, and it is measured rather than asserted.** The
-> two sibling ledger tests each stand up a *single* band, so no network forms
-> (`MIN_NETWORK_MEMBERS` is 2) and the identity was never exercised against a transfer at all;
+> **The between-camps half is measured rather than asserted.** The two sibling ledger tests each
+> stand up a *single* band, so no network forms (`MIN_NETWORK_MEMBERS` is 2) and the identity was
+> never exercised against a transfer at all;
 > `transfer_food_ledger::the_pre_transfer_identity_is_short_by_exactly_the_move` reproduces the gap
 > and shows it is exactly the move, on both bands, in opposite directions.
 >
-> **One pair of terms for every producer, not one pair per producer.** A supply-network move, a
+> **One pair of terms for every producer, not one pair per producer.** A delivery, a
 > shipment landing, an expedition's launch draw and a party's pack coming home are one fact — *food
 > that crossed between bands outside income and consumption* — and minting a term per mechanism is
 > how a ledger acquires five fields that answer one question. **Two named magnitudes rather than one
@@ -1405,14 +1315,14 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 >
 > **BUT THE PLAYER ASKS ONE QUESTION FINER THAN THAT — *what moved it*** (issue #548). The split is
 > `TransferLink`, two arms and no third: **`local`** is bands standing together with nothing
-> travelling (`balance_supply_networks`, and a fission's dowry), **`route`** is an expedition party
+> travelling (a logistics delivery, and a fission's dowry), **`route`** is an expedition party
 > carrying it (a shipment's launch draw and its delivery, a hunt's drop-off, a fold-back on the way
 > home). The link names the **vehicle, not the errand**, which is why a hunting party's homecoming is
 > `route`. Published per turn as `transfer{Local,Route}{Received,Sent}Turn`, and **exhaustive by
 > construction**: every writer books through one `TransferLedger` that has no unclassified arm, so
 > `local + route` is exactly the pair above in each direction — pinned by
 > `transfer_food_ledger::both_accounts_state_which_link_moved_the_goods`, on a turn where one band
-> both pools and takes delivery. There are deliberately no accumulating twins of the eight: the
+> both takes a local delivery and a shipment. There are deliberately no accumulating twins of the eight: the
 > identity is closed by the summed pair, and the split is a readout.
 >
 > **The window is the SNAPSHOT window, not the turn.** Unlike the other four terms this pair has
@@ -1440,19 +1350,19 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > `transfer_food_ledger::a_recapture_still_publishes_the_turns_transfers`, which drives the recapture
 > path itself — a second `capture_snapshot` does not reproduce it.
 >
-> **Food only — for the IDENTITY.** Materials cross between bands too — the network pools them per
+> **Food only — for the IDENTITY.** Materials cross between bands too — a delivery moves them per
 > rating, a shipment carries them — and there is deliberately **no materials identity** and no
 > material ledger arm: a scalar total of hide and bone is the retired trade axis under a new name.
 > What materials do have is **crossings**, one row per rating — see the callout below.
 >
 > **FODDER KEEPS THE SAME FOUR ARMS AND CLOSES NOTHING** (`LaborAllocation::last_fodder_transfers`,
-> wire `fodderTransfer{Local,Route}{Received,Sent}Turn`). Hay pools exactly as grain does — the
-> balancer walks a band's whole store — and until #548 nothing counted it, so a receiving band's
+> wire `fodderTransfer{Local,Route}{Received,Sent}Turn`). Hay crosses between camps by delivery
+> exactly as grain does, and until #548 nothing counted a crossing of it, so a receiving band's
 > `fodderStore` rose with only *grown* and *eaten* to explain it. What the account buys is the rows
 > that name the **link kind** the hay crossed — `⇄ Local exchange` / `⇄ Trade route` — and the
-> **runway**, which nets the **`local`** arm in and deliberately not
-> the `route` one (`yield-forecast.md` → "Local crossings are a rate and count; route crossings are
-> events and do not"); it is not a second reconciliation identity. **Its `route` arm is live**: a
+> **runway**, which nets **neither** arm: hay another band sends arrives as stock, so
+> `turnsOfFodder` reads it in the store (`yield-forecast.md` → "Delivered hay is stock, never a rate");
+> it is not a second reconciliation identity. **Its `route` arm is live**: a
 > shipment's manifest takes a `fodder` line (issue #590), so a party carries bales between camps.
 >
 > #### The cause key and the crossings list — WHY it crossed, beneath the four arms (issue #731)
@@ -1464,7 +1374,8 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 >
 > | Cause | Link | Counterparty | Writer |
 > |---|---|---|---|
-> | `Pooled` | local | **none** | `balance_supply_networks` — food, fodder, and each material rating |
+> | `Pooled` | local | **none** | retired (L1, #1075) — nothing writes it; old saves and the wire keep the code |
+> | `Delivered` (code 12) | local | the other band | `logistics_pass::advance_logistics` — a delivery, booked on both bands |
 > | `DowryOut` / `DowryIn` | local | the other half of the split | `systems::fission` (`fission.md`) |
 > | `ShipmentOut` | route | the destination | the trade launch — **the cargo only** (`expeditions.md`) |
 > | `ShipmentIn` | route | the sender (the party's home band) | a shipment landing |
@@ -1484,27 +1395,25 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > one way either is written**: for `FOOD` / `FODDER` it credits or debits the ledger arm *and* merges
 > the row, in one call, so the rows summed per `(link, direction)` equal the arms by construction. A
 > material has no arm and books its row alone. Pinned on real turns off the encoded envelope by
-> `transfer_food_ledger::the_crossings_add_up_to_the_ledger_on_a_pooling_and_shipping_turn` and its
-> dowry and recapture siblings.
+> `transfer_food_ledger::the_crossings_add_up_to_the_ledger_on_a_pooling_and_shipping_turn` (a
+> delivery and a shipment on one turn, despite the name) and its dowry and recapture siblings.
 >
-> **The food runway reads the rows**: its income term includes this turn's `Pooled` food net, and no
-> other cause (see "`turnsOfFood` is `larder / net drain`").
+> **The food runway reads no crossing**: a delivery lands as stock, so the runway sees it in the
+> larder (see "`turnsOfFood` is `larder / net drain`").
 >
 > **Rows merge by key** — everything but the amount (a material row's exact reading blends on the
-> store's own amount-weighted rule) — so a band that pools every turn holds one `Pooled` row per good
-> and direction, not one per pass. The window, the reset (`reset_transfer_ledger`) and the per-turn
+> store's own amount-weighted rule) — so two deliveries of one good between the same two bands in a
+> window are one row per direction, not two. The window, the reset (`reset_transfer_ledger`) and the per-turn
 > twin (`PopulationCohort::last_turn_transfer_crossings`, copied by `publish_turn_transfers`) are the
 > ledger's own, for the ledger's reason: a recapture must not blank the rows.
 >
-> ⛔ **A `Pooled` ROW NEVER NAMES A COUNTERPARTY — AN INVARIANT, NOT AN OMISSION.** The balancer moves
-> each commodity toward one per-capita share across the whole component, so a receiver is paid out
-> of a pot every surplus member put into: there is no "who gave it" to name, and naming one would
-> invent a pairing the balancer never made. Pinned by
-> `supply_network::pooled_material_crossings_are_booked_per_rating_and_never_name_a_counterparty`.
+> **A `Delivered` row always names the other band**, on both ends: a delivery has one sender and one
+> receiver. (The retired `Pooled` row named none, because the balancer paid every receiver out of one
+> pot.)
 >
-> **Materials pool per rating, and are booked per rating.** The pooling loop's material branch books
-> each member's signed delta per `(material, rating)` as its own row — a send at the sender's own
-> batch reading, an arrival at the senders' blended one — never summed across ratings or materials.
+> **Materials move per rating, and are booked per rating.** A delivered material is drawn as the
+> sender's own batches (`take_material_batches`), each deposited at its own reading and booked as its
+> own `(material, rating)` row on both bands — never summed across ratings or materials.
 >
 > **`party` is the carrying party's `BandId`** — the id that party's own cohort row publishes while it
 > is on the map, and the key a client groups one shipment's goods under. Two parties from one band
@@ -1520,14 +1429,14 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > `"provisions"`. Serialized with the allocation and the cohort, so a save round-trips
 > (`SAVE_FORMAT_VERSION` 12).
 
-> #### A band's own pooling links, and the span its network formed at
+> #### A band's own supply links, and the span its network formed at
 >
 > `balance_supply_networks` reads each link **once** off the tiles between its camps (`trace_path`):
-> the friction its roads buy, which the component's friction still takes the best of, and the
-> **rung holding the run** — `routes::path_lesson_rung`, the weakest tile and `None` where any tile has
+> its distance and the **rung holding the run** — `routes::path_lesson_rung`, the weakest tile and `None` where any tile has
 > no kept road, the same reading a connection's lesson takes. Every link is recorded from **both**
 > ends on `SupplyNetworkMembership` (`pooling_links_of`), so each band publishes its own direct links
-> — a chain is not a clique — as `PopulationCohortState.poolingLinks` (`{bandId, distanceTiles,
+> — a chain is not a clique — as `PopulationCohortState.poolingLinks` (the wire name kept from the
+> retired pooling; `{bandId, distanceTiles,
 > rungId}`, `rungId` the `LadderRungState.rungKey`, `""` for none). What a rung buys is on the rung
 > table and is not repeated per link.
 >
@@ -1611,17 +1520,16 @@ the per-source `perWorkerYield` + policy ceilings the client uses to show an exp
 worker stepper *before* the player commits — is the "Pre-commit Yield Forecast" section below, which
 shares the take path's yield helpers so forecast == actual.
 
-This is the general mechanism the arc scales: raise reach/throughput for settlements/cities. The
+This is the general mechanism the arc scales: raise reach for settlements/cities. The
 cross-faction half is no longer a "trade policy on the supply network" — that framing died with the
 `TradeLink` slice it assumed. `docs/plan_contact_and_logistics.md` §Q4 **re-founded this network on
 the primitive**: proximity produces a *connection*, a logistics link is a *rider* on one, and over a
-short distance it is cheap enough to hold itself — so two bands standing near each other behave
-exactly as they did before, by construction (the pre-refactor numbers are pinned as literals). The
-cross-faction half is a **shipment or a priced exchange**, because what a rider *does* over a link is
-its own policy and free equalization is a same-faction one. What holds a link open *beyond*
+short distance it is cheap enough to hold itself. The cross-faction half is a **shipment or a priced
+exchange**, because what a rider *does* over a link is its own policy and a free delivery is a
+same-faction one. What holds a link open *beyond*
 `reach_tiles` is a **route** (`routes::path_reach_tiles`, read by `supply::link_holds`), and that
 state belongs to the route ladder — there is deliberately no `LogisticsLink` component or resource. See "The link is a rider on a CONNECTION" above. A storage pit is deliberately NOT a node here ("A storage pit is its band's second
-larder"): with population as the balancing weight a peopleless node's fair share is zero. The
+larder"): a store has an owner, and its food crosses to another band only through that owner. The
 connected-components pass does not define a settlement: a settlement is a tribe or a lone band ("Settlements: derived clusters" below).
 
 ### Books — writing caps how much a people can keep track of (#712)
@@ -1633,14 +1541,13 @@ loss in `fixed_store.rs`. Config: `supply_network_config.json` → `management`:
 (**`food_stores:granary`**, a ladder rung id checked at boot by `validate_against_ladder`).
 
 - **On the books**: each fixed store of the faction whose held rung is at or above `books_from_rung`
-  (a pit is not), plus every pooling link of a supply network that shipped a nonzero amount of any
-  commodity this turn. The count is per network, not per link: the balancer pays receivers from a
-  shared pot, so which link carried the goods is not known, and a link whose two camps traded
-  nothing still counts when its network shipped.
+  (a pit is not), plus every supply link a delivery crossed this turn, each link once. The books open
+  in `balance_supply_networks` with no routes and `logistics_pass::advance_logistics` re-strikes the
+  reading once its deliveries are planned.
   A work party's haul is not on the books. `FactionBooks` is rebuilt each turn but is checkpoint state (`SimState::books`): the snapshot publishes it and a save load publishes its first frame with no turn in between, so filed as derived a world over its books loaded reading all zeros. `readings` and `on_books` ride; the within-turn `touched` scratch restores empty (cleared by `begin_turn`, read only by `credit_writing_practice` after the deposits). Guard: `tests/books_restore.rs`.
 - **Miscount**: `kept = granaries + routes`; `miscount_fraction = miscount_share × max(0, kept − room) / kept`,
-  room 3, or 9 once the people knows `writing`. Food only: the sender loses the fraction on a pooled
-  shipment, a granary deposit stores the rest (`last_food_miscounted`). Pit deposits never lose.
+  room 3, or 9 once the people knows `writing`. Food only: the sender loses the fraction on a food
+  delivery, a granary deposit stores the rest (`last_food_miscounted`). Pit deposits never lose.
 - **The lesson**: `writing` (standalone, branch `records`, area `lore`, discovery id 2027) is practised
   once per people per turn by traffic through the books, faster while over room. The Telling's
   `written` medium gates on it (`telling.md`).
@@ -1838,7 +1745,7 @@ Extension seams are present and empty — future factors/consequences slot in wi
   is `hex_distance − road_bonus <= base_reach`** (4 hex steps), tested by `supply::WalkReach` — the
   one road-aware walk test, shared with the culture morale term (`belief.md`): the road bonus is
   `supply::free_pooling_reach_tiles − supply_network_config.reach_tiles`, the one seam the work
-  party's walk (`work-party.md` → "The walk") and band pooling already read, so a road between two
+  party's walk (`work-party.md` → "The walk") and the supply link test already read, so a road between two
   camps brings them into each other's reach exactly as it shortens a caravan's walk. Roads are the
   sim's only distance-shortener; there is no movement-tech factor. The path is traced only for a pair
   past plain reach and within `base_reach + (max_route_reach_tiles − reach_tiles)`, so a game with no

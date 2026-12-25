@@ -1667,13 +1667,9 @@ table PopulationCohortState {
   foodIntoStore:float = 0;
   foodFromStore:float = 0;
   foodInStoresInReach:float = 0;
-  // THE STEADY POOLING TERM of the food runway (food per turn, signed): what pooling adds to this
-  // band's own net (steady income - demand) once the network has levelled per-capita larders -
-  // share * network_net - own_net, share being the band's balancing weight over the network's,
-  // clamped to the network throughput and cut by friction on an inflow. 0 for a band in no network.
-  // `turnsOfFood` and the FOOD OUTLOOK chart read it instead of this turn's lumpy pooled crossing.
-  // Own bands only: a foreign (redacted) row carries the default.
-  poolingSteadyNet:float = 0;
+  // RETIRED (L1, #1075): the per-capita pooling it described no longer runs. The slot is kept
+  // (`deprecated`) so every later field keeps its id; nothing writes or reads it.
+  poolingSteadyNet:float = 0 (deprecated);
   // --- BAND ORDERS (appended last, #860) ---
   // One row per order the band's chief keeps or the player took back (stone today). Published only
   // for a band with a leader. Own bands only: a foreign (redacted) row carries the default (empty).
@@ -1849,6 +1845,58 @@ table PopulationCohortState {
   // the material and `materialStore` otherwise. Appended last.
   materialStorePanelsBuild:[MaterialPayoff];
   materialStorePanelsUpkeep:[MaterialPayoff];
+  // --- LOGISTICS (L1, #1075, appended last) ---
+  // One row per good the band holds or wants: food, fodder, every material, every equipment item. Own
+  // bands only: a foreign (redacted) row carries the default (empty).
+  storeRows:[StoreRowState];
+  // A LEADER band's asks the pass could not fill this turn (own bands only; empty for a leaderless one).
+  openAsks:[OpenAskState];
+}
+
+// ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
+// `forecast = stock + net x look_ahead_turns` (floored at 0); `short` is what the band lacks by the end
+// of the look-ahead; `give*` is what the band would give an asker at each urgency, so a client can cap a
+// stepper without re-deriving the rule.
+table StoreRowState {
+  good:string;
+  // "food" (food and fodder), "material" or "kit".
+  group:string;
+  stock:float = 0;
+  usePerTurn:float = 0;
+  net:float = 0;
+  forecast:float = 0;
+  // Turns until the stock hits 0 while falling; -1 = not falling.
+  runout:float = -1;
+  // A leader band's goal in units; 0 = none (a leaderless band has no goal).
+  goal:float = 0;
+  // Whether the goal is stated in turns of use (food, fodder) rather than units.
+  goalTurns:bool = false;
+  // The goal as stored and as `band_goal` takes it: turns or units.
+  goalValue:uint = 0;
+  // A kit's hands: units its workers need.
+  hands:float = 0;
+  short:uint = 0;
+  // 0 hungry, 1 short, 2 below goal, 3 spare, 4 unused, 5 falling, 6 kept up.
+  status:ubyte = 6;
+  // 0 going hungry, 1 slipping, 2 routine.
+  urgency:ubyte = 2;
+  giveHungry:uint = 0;
+  giveSlipping:uint = 0;
+  giveRoutine:uint = 0;
+  // People who go without while the good is short (the priority input).
+  peopleWithout:float = 0;
+}
+
+// ONE OPEN ASK of a leader band - a row of `PopulationCohortState.openAsks`.
+table OpenAskState {
+  good:string;
+  want:uint = 0;
+  // 0 going hungry, 1 slipping, 2 routine.
+  urgency:ubyte = 2;
+  // Turns until the good runs out; -1 = not falling.
+  runout:float = -1;
+  // The turn a "Not now" hides it until; -1 = not snoozed.
+  snoozedUntil:long = -1;
 }
 
 
@@ -2126,6 +2174,12 @@ table BandLoadoutWindowState {
   // the parent's own work wants beside how many it keeps after the take. Same row shape. Empty on a
   // grant window and when the parent's work wants no kit.
   parentWorkKitWants:[WorkKitWant];
+  // THE GOODS ALLOWANCE THE SERVER REFUSES AN ORDER ABOVE (`OverCarry`), in food-unit load (appended
+  // last). It is the one figure for every window, so a client draws its goods room and gates a `+`
+  // on it without a rule per window kind: a turn-one band's opening allowance (`opening_goods_per_worker`
+  // x workers, capped by its carry room), or a take's whole carry. `carryCapacity` stays the whole
+  // carry, the width of the carry bar and the room food fills.
+  goodsAllowance:float = 0;
 }
 
 // One cap row: how many units of `id` this take may claim. `id` is an `equipment.json` item id on
@@ -6330,6 +6384,9 @@ table FactionPolicyState {
   acceptOwnGifts:bool = true;
   // The viewer's per-people overrides of `hospitality`, in the other people's id order. Appended.
   hospitalityOverrides:[HospitalityOverrideState];
+  // LOGISTICS (L1, #1075): whether `supply_answer_for_me` is on - the pass answers chiefs' open asks
+  // from this people's leaderless bands. On by default for an AI faction, off for a human one. Appended.
+  answerForMe:bool = false;
 }
 
 // A faction's NAME - what its people call themselves. WORLD-VISIBLE: every faction's row rides every
@@ -7682,7 +7739,8 @@ table TreatySection {
 // ONE GOOD THAT CROSSED A BAND'S STORE, BY CAUSE - a row of `PopulationCohortState.transferCrossings`.
 // Appended last (append-only discipline).
 table TransferCrossingState {
-  // The store key: "provisions" (FOOD), "fodder", or a `materials.json` material id.
+  // The store key: "provisions" (FOOD), "fodder", a `materials.json` material id, or an
+  // `equipment.json` item id (a delivered kit, no readings).
   commodity:string;
   // The pile's rating, for a material: the exact amount-weighted reading of what crossed, per axis,
   // in the material's declared axis order - the `MaterialBatchState.readings` shape. Empty for

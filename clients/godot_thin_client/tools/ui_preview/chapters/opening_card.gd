@@ -264,6 +264,7 @@ func _grant_band(open: bool) -> Dictionary:
 	return _band(GRANT_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: open,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: CARRY_CAPACITY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: CARRY_CAPACITY - OPENING_LARDER,
 		HudLoadoutVocab.FOOD_SHARE_KEY: OPENING_LARDER,
 		HudLoadoutVocab.FOOD_CARRIED_KEY: OPENING_LARDER,
 		HudLoadoutVocab.FOOD_FIXED_KEY: true,
@@ -287,6 +288,7 @@ func _splinter_band() -> Dictionary:
 	return _band(SPLINTER_ENTITY, {
 		HudLoadoutVocab.OPEN_KEY: true,
 		HudLoadoutVocab.CARRY_CAPACITY_KEY: SPLINTER_CARRY_CAPACITY,
+		HudLoadoutVocab.GOODS_ALLOWANCE_KEY: SPLINTER_CARRY_CAPACITY,
 		HudLoadoutVocab.PARENT_BAND_ID_KEY: _band_id(GRANT_ENTITY),
 		HudLoadoutVocab.WINDOW_KITS_KEY: [],
 		HudLoadoutVocab.WINDOW_MATERIALS_KEY: [],

@@ -51,7 +51,7 @@ const SENDER_HAYLOFT: f32 = 240.0;
 /// Food the sending band opens with, so its people are not starving while the test runs.
 const SENDER_LARDER: f32 = 400.0;
 /// The faction the *destination* belongs to. A different one, deliberately: it keeps the supply
-/// network — which pools same-faction bands, hay included — out of a test about a shipment.
+/// network — which links same-faction bands, so a delivery may carry hay between them — out of a test about a shipment.
 const FOREIGN_FACTION: core_sim::FactionId = core_sim::FactionId(9);
 /// How far the undelivered fixture puts the destination from the sender — well past the comm range
 /// a delivery and a fold-back are gated on, so the party spends real turns on the road.
@@ -74,7 +74,7 @@ struct Rows {
     hay_route_received: f32,
     /// `fodderTransferRouteSentTurn` — hay a party carried away.
     hay_route_sent: f32,
-    /// `fodderTransferLocalReceivedTurn` — hay the supply network pooled in. Read so the tests can
+    /// `fodderTransferLocalReceivedTurn` — hay a delivery between linked camps brought in. Read so the tests can
     /// state that a shipment books on the *route* arm and not on this one.
     hay_local_received: f32,
     food_income: f32,
@@ -205,8 +205,8 @@ fn position_of(app: &bevy::prelude::App, band: Entity) -> bevy::math::UVec2 {
 }
 
 /// **A sender and a FOREIGN destination**, the pair a shipment crosses between. The foreign faction
-/// keeps `balance_supply_networks` — which pools hay on the *local* arm — out of a test about the
-/// route arm, so a non-zero route figure below cannot be pooling under another name.
+/// keeps `balance_supply_networks` — whose links a hay delivery crosses on the *local* arm — out of a test about the
+/// route arm, so a non-zero route figure below cannot be a delivery under another name.
 ///
 /// One published turn stands between the split and the measurement: the split books its own dowry
 /// into the transfer counters, and `reset_transfer_ledger` clears them at the end of a turn, so what
@@ -372,7 +372,8 @@ fn walk_away(
 /// 1. the destination's **hay store** rises by the shipment, and its `fodderTransferRouteReceived`
 ///    row states it — the arm that read `0` on every frame before issue #590;
 /// 2. the arrival books on the **route** arm rather than the `local` one — a shipment is an event, a
-///    pooling neighbour is a rate, and the runway counts only the second;
+///    neighbour's standing exchange (the retired pooling) was a rate, and the runway counts only the second (it
+///    still counts the `local` arm, so a one-off delivery reads as a rate there);
 /// 3. the **food identity is untouched**: `transferReceived` does not see the bale, and the
 ///    destination's food ledger still reconciles across the same turn.
 #[test]

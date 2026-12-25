@@ -42,7 +42,7 @@
 //!
 //! **This replaced a porter fraction and a friction term**, both of which were numbers somebody
 //! picked. Distance is paid in walking now, so no FRACTION is lost in transit on top — that would
-//! count it twice. Friction still governs band-to-band pooling, untouched.
+//! count it twice. The supply network's friction went with the per-capita pooling (L1, #1075); a delivery between bands loses nothing in transit either.
 //!
 //! # WHAT THE WALK DOES COST: FOOD THAT DOES NOT KEEP THAT LONG (#706)
 //!
@@ -1351,7 +1351,7 @@ pub fn party_begins_past(labor: &LaborConfig) -> u32 {
 ///
 /// Measured from the **apron**, never from the band's hex and never from the supply network's
 /// `reach_tiles`: an 8-hex source walks `8 − 2 = 6` each way and `12` for the round trip. The road
-/// bonus is how far a road between the endpoints widens the free pooling reach, so a road that
+/// bonus is how far a road between the endpoints widens the free link reach, so a road that
 /// covers the whole run takes the walk to zero.
 pub fn walk_tiles(distance: u32, band_work_range: u32, road_bonus: u32) -> u32 {
     distance
@@ -1373,9 +1373,9 @@ pub fn walk_turns(walk_tiles: u32, tiles_per_turn: u32) -> u32 {
 /// turn, the assign-time seed and the compose-sheet query all read, so the three cannot quote a
 /// posting three different distances.
 ///
-/// The road bonus reads [`crate::supply::free_pooling_reach_tiles`] — the seam two camps pool
-/// through — less the unwidened `reach_tiles`, so what a road does for a caravan and what it does
-/// for pooling are one reading of one road. **`access` says whose feet are on it**: the band's own
+/// The road bonus reads [`crate::supply::free_pooling_reach_tiles`] — the seam two camps link
+/// through (the name kept from the retired pooling) — less the unwidened `reach_tiles`, so what a road does for a caravan and what it does
+/// for a supply link are one reading of one road. **`access` says whose feet are on it**: the band's own
 /// people read a foreign kept road at a share of its rung unless a road-rights treaty joins them
 /// ([`crate::routes::road_reach_for`]).
 #[allow(clippy::too_many_arguments)] // the geometry and the three config blocks it reads
@@ -2573,7 +2573,7 @@ mod tests {
 
     /// ⛔ **A ROAD SHORTENS THE WALK, AND ONE THAT COVERS THE RUN ENDS IT** — through the supply
     /// network's own `free_pooling_reach_tiles`, over a real road registry, so what a road does for
-    /// a caravan and what it does for pooling are one reading of one road.
+    /// a caravan and what it does for a supply link are one reading of one road.
     #[test]
     fn a_road_shortens_the_walk_and_one_covering_the_run_takes_it_to_zero() {
         use crate::intensification::LadderConfig;
@@ -2634,7 +2634,7 @@ mod tests {
     /// IT WHOLE** — read through `resolve_walk`, the real seam a work party's posting, the assign-time
     /// seed and the compose query all walk through. A road covering the run takes the keeper's own
     /// people's walk to zero; the same road under a foreigner's feet is worth only `max(trail,
-    /// floor(share × reach))` of the pooling reach.
+    /// floor(share × reach))` of the free link reach.
     #[test]
     fn a_foreign_road_shortens_the_walk_by_its_share_and_road_rights_make_it_whole() {
         use crate::intensification::LadderConfig;

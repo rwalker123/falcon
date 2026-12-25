@@ -133,7 +133,7 @@ to the plain word, losing the caret and the click with it.
   (`_food_flow_present` / `_selected_band_food_turns` / `_disclosure_state`) lives at the top
   of `_unit_summary_lines`, NOT inside `_band_food_line` — the skipped call must not leave the
   previous render's caret or food-runway tint behind;
-  (3) `ExchangeNetworkRenderer` draws each player band's pooling links, its giver/taker ring and this
+  (3) `ExchangeNetworkRenderer` draws each player band's supply links, its giver/taker ring and this
   turn's shipment arrows (`map-renderers.md` → "The exchange network").
   **Band food flow on the Food line** (snapshot `PopulationCohortState.foodIncome`/`foodConsumption`,
   decoded as `food_income`/`food_consumption`, flowed onto the
@@ -1218,13 +1218,13 @@ eat) and `food_shortfall` (need − eaten, never negative). `food_consumption` i
   need is visible; the card says the rest. A fed band shows `Consumed` alone.
 - **`food_is_concerning` is true on a shortfall**, so the caret tints WARN on a hand-to-mouth band.
 - **The FOOD OUTLOOK chart walks MEAL FIRST** (`FoodOutlookChart.set_projection`, drained by
-  `food_need`): every turn — the first included — pools, checks the meal against the POOLED larder,
-  eats, then lands the arrival — `snapshot::population::larder_runway_turns`' `MealOrder::BeforeIncome`,
+  `food_need`): every turn — the first included — checks the meal against the larder, eats, then
+  lands the arrival — `snapshot::population::larder_runway_turns`' `MealOrder::BeforeIncome`,
   term for term, so its marker is the first meal that comes up short. The sim's `meal_first_runway`
   answers `k + max(available_k, 0) / need` for that meal `k` (0-based), so `turns_of_food`'s whole part
-  is the chart's marker index (`empty_turn()` = `k + 1`, counted from now). ⛔ There is no "larder below one meal" shortcut ahead of pooling: pooled food
-  settles before the meal, so a receiver whose own larder is short (larder 3, need 5, pooled +4) is
-  fed. `band_panel_food_pooled_receiver` pins it (no turn-1 marker, no `starving` alert).
+  is the chart's marker index (`empty_turn()` = `k + 1`, counted from now). There is no "larder below
+  one meal" shortcut: the first iteration asks the meal question itself. Food another band delivers
+  is already in the larder the walk starts from (`logistics.md`); the walk carries no transfer term.
   A hand-to-mouth band's line dips to zero on its hungry turns. `band_panel_trade_tab`'s `_sim_runway`
   transcription walks the same order.
 - **Frames**: `band_panel_preview`'s `band_panel_food_hand_to_mouth` (larder 3, need 3.6, income 4.2 in
@@ -1248,8 +1248,8 @@ not count is itemized BELOW a thin rule (`DetailFormat.BREAKDOWN_DIVIDER_LINE`, 
 `detail_bbcode` as a dim dashed run indented like the rows, no words, no footer): the band's own
 parties' rows (`Brought home`, `Party rations`, `Joined from another people`), then `⇄ Local exchange`
 and `⇄ Trade route`. (An `[hr]` was tried and dropped: the engine draws it inline, so it either
-vanished or pushed the next row's text to its right.) Pooling is lumpy: a neighbour's whole-animal kill swings it
-by several food a turn, and a headline that counted it read Oxenford as importing `+2.71 /turn`
+vanished or pushed the next row's text to its right.) A crossing is lumpy: a neighbour's delivery or
+whole-animal kill swings it by several food a turn, and a headline that counted it read Oxenford as importing `+2.71 /turn`
 (rows Gathered +0.90, Hunted +1.80, Consumed -2.72, `⇄ Local exchange` +2.74) when it was breaking
 even at -0.02. `DisclosureController.food_breakdown_lines` shows the rule whenever any row sits below it.
 `ui_preview`'s `supply_food_headline_sums` asserts the rows above the divider sum to the rendered
@@ -1260,17 +1260,15 @@ headline, `supply_food_party_rows` asserts the three party/route rows all sit be
 (the Food caret's WARN) and the faction page (`FactionRollup` — the summed Food line and each band's
 drill row), all on the one steady basis.
 
-**One gap between the rows and the sim's runway remains, by construction.** The `(N turns)` runway
-beside the rate is the sim's `turnsOfFood`, whose walk carries the band's STEADY pooling term
-(`PopulationCohortState.poolingSteadyNet`, decoded as `pooling_steady_net`, read through
-`DetailFormat.band_pooling_steady_net`): its share of its supply network's steady net minus its own
-steady net, `0` in no network. So the runway can run longer or shorter than the headline alone
-implies, by that term. (The fodder runway, `turnsOfFodder`, includes the local arm's whole net.)
-The FOOD OUTLOOK chart (`FoodOutlookChart.set_projection`) adds `pooling_steady_net` to every step
-of its walk — the sim's `standing_net` in `larder_runway_turns` — so its empty marker lands on the
-turn `turnsOfFood` names; the chart has no mark for the sim's smooth arm (a walk that never empties
-draws no marker). `band_pooled_food_net` (this turn's `pooled` crossings) remains the reader of what
-crossed this turn — the Trade tab's figures — and feeds neither the headline nor the chart.
+**The runway and the headline share a basis.** The `(N turns)` runway beside the rate is the sim's
+`turnsOfFood`, a walk of the larder over the band's own arrival schedules; goods another band sends
+arrive as stock (`.claude/rules/core_sim/logistics.md`), not as a standing rate, so no term sits
+outside the rows. (The fodder runway, `turnsOfFodder`, reads no crossing either: delivered hay is stock.) The FOOD
+OUTLOOK chart (`FoodOutlookChart.set_projection`) makes the same walk, so its empty marker lands on
+the turn `turnsOfFood` names; the chart has no mark for the sim's smooth arm (a walk that never
+empties draws no marker). `band_pooled_food_net` (this turn's Local crossings on provisions, which
+include `Delivered`) is the reader of what crossed this turn — the Trade tab's figures — and feeds
+neither the headline nor the chart.
 
 A shipment is bounded only by the manifest the player builds — up to the whole larder. A band with income 6 and
 consumption 5 that sends 40 would print `-39.0` in DANGER red, then `+1.0` the next frame, which is
@@ -1299,7 +1297,7 @@ why a shipment is not in the rate.
   transfer loses its net line and its whole breakdown — the rows are what the gate is protecting. It
   reads the **per-turn** pair for the same reason the rows do: a gate on the accumulating pair goes
   false on a refreshed frame while the rows it protects still have values.
-- **FOOD ONLY.** Materials cross between bands as well (the network pools them per rating, a shipment
+- **FOOD ONLY.** Materials cross between bands as well (a delivery moves them per rating, a shipment
   carries them) and there is deliberately no materials identity: a material's account is the batch
   store, and a scalar total of hide and bone is the retired trade axis under a new name.
 
@@ -1314,8 +1312,8 @@ client's fallback font and renders as an invisible gap** — no tofu box, nothin
 the silent-failure class `Typography.gd` was retired for; `⇄` comes from the Arrows block the ▸/◀/▲▼
 carets already draw from.
 
-**Frames:** `trade_food_ledger` (a band carrying both terms; its headline carries the pooled one and
-not the shipment) and `trade_food_transfers` (the same row OPENED, which is the only state that can say the two
+**Frames:** `trade_food_ledger` (a band carrying both terms; its headline carries neither the local
+crossing nor the shipment) and `trade_food_transfers` (the same row OPENED, which is the only state that can say the two
 terms are itemized at all — the headline says nothing about them by design).
 
 **The command-refreshed frame is PNG-LESS and is asserted as a PAIR with them** (`chapters/trade.gd`):
@@ -1468,17 +1466,17 @@ what replaced the faction row's `⚠ N bands` → *which band* drill-down.
 
 ## WHICH LINK THE GOODS CROSSED — the two transfer rows (issue #548)
 
-`balance_supply_networks` moves goods between the player's own camps every turn, and a shipment moves
+A delivery (`logistics.md`) moves goods between the player's own linked camps, and a shipment moves
 more of them; before this arc the Food popover said only `⇄ From other bands` and the Fodder popover
 said nothing at all. **The row names the KIND OF LINK the goods crossed**, and there are exactly two:
 
 | label | what it is |
 |---|---|
-| `⇄ Local exchange` | `balance_supply_networks` — the automatic balancing between camps within reach of one another. Nobody orders it and nobody built it |
+| `⇄ Local exchange` | a delivery between linked camps (cause `delivered`) or a split's dowry — goods handed between camps within reach of one another, by the player's Supply sheet, a chief's ask or answer-for-me |
 | `⇄ Trade route` | a shipment: a party landing cargo, or the cargo one loads when it launches. **This one the player did** |
 
-That distinction is the whole readout, and it is what a player can act on — one of the two is a thing
-they built, and the other happens whether they look or not.
+That distinction is the whole readout, and it is what a player can act on — one of the two is a party
+on the road, and the other is a hand-over between neighbouring camps.
 
 ⛔ **A POPOVER ROW NAMES THE LINK AND NEVER THE COUNTERPARTY.** Bands carry real names (issue #615),
 but a name is variable-length, and the counterparty version of these rows dragged a whole
@@ -1487,9 +1485,7 @@ overflow, a `neighbors` fallback) purely to stop a vitals-width row wrapping. **
 cannot wrap**, and all of that machinery came out with them. The counterparty is named where there is
 room for it: the band dock's Trade tab (`band-city-panel.md` → "The Trade tab").
 
-⛔ **AND NOTHING SAYS "POOLED".** One anonymous pot is how `balance_commodity` is implemented, not
-what happens in the world: each camp holds its own stores and hands some of them to a short neighbor.
-⛔ **And it is "neighbor"** — the copy is US-spelled.
+⛔ **The copy says "neighbor"** — it is US-spelled.
 
 ⛔ **NO PROSE, ANYWHERE.** No mechanism sentence, no radius, no range warning, no footer. A first cut
 carried all four and the verdict was *"how many useless words can you put in a panel"*. The rows are
@@ -1516,10 +1512,9 @@ floor and is omitted, like every other flow in this ledger.
 sim publishes what it counted; the readout decides what to show. Splitting the two decisions costs
 nothing and leaves both figures available to any surface that later wants the gross pair.
 
-**THE LOCAL PAIR NEVER CANCELS ANYWAY.** `balance_commodity` puts a node in `sends` or in `wants` for
-a given commodity, never both, so at most one of that pair is non-zero on a turn. Nothing
-special-cases it: a shape that holds because of an invariant one module away breaks silently when that
-invariant moves, and the cost of not exploiting it is a subtraction against zero.
+**THE LOCAL PAIR CAN CANCEL.** A camp can both send one delivery and take another in a turn, so both
+halves of the local pair can be non-zero; the net row shows what is left, and a turn whose local
+arrivals and departures cancel shows no `⇄ Local exchange` row, as the rule above says.
 
 **ONE CONSTANT PER LABEL, READ BY BOTH LEDGERS.** `DetailFormat.TRANSFER_LABEL_LOCAL` /
 `TRANSFER_LABEL_ROUTE` — the fodder popover uses those very strings rather than a copy. Two accounts
@@ -1547,7 +1542,7 @@ So both popovers read the per-cause `transfer_crossings` list (`TradeLedger.caus
 | `Party rations` | `party_provisions` (▼) | below the rule on the food account |
 | `Joined from another people` | `party_defected` (▲) — another people's defecting party folding its pack into this band (issue #512) | below the rule on the food account |
 
-`⇄ Local exchange` still reads the whole Local arm off the four link terms — pooling AND a split's
+`⇄ Local exchange` still reads the whole Local arm off the four link terms — deliveries AND a split's
 dowry — unchanged. **The popover still accounts for the whole larder change**: the crossings summed
 per `(link, direction)` equal the arms by construction (`LaborAllocation::book_crossing`,
 `.claude/rules/core_sim/campaign.md` → "The cause key and the crossings list"), so the four route
@@ -1577,25 +1572,17 @@ the defect issue #517 fixed on the generic pair and which must not be reintroduc
 There are deliberately no accumulating twins of the eight: the larder identity stays closed by
 `transfer_received` / `transfer_sent`.
 
-### `band_net_fodder` IS ON THE RUNWAY'S BASIS, AND THE LOCAL ARM IS WHAT PUTS IT THERE
+### `band_net_fodder` NETS NO CROSSING, AND NEITHER DOES THE SIM'S `turnsOfFodder`
 
-`DetailFormat.band_net_fodder` is `fodder_income − fodder_need + (fodder_transfer_local_received_turn
-− fodder_transfer_local_sent_turn)`. The sim's `turnsOfFodder` reads
-`fodder_store ÷ (drain − income − net local crossings)`, so the rate and the runway compute the same
-way; without the local arm a band whose hay is rising because a neighbour feeds it showed a
-*lengthening* runway beside a *negative* rate, on one row. This is not an internal figure — it tints
-the `Fodder:` caret through `fodder_is_concerning`, and `FactionRollup` prints it as a signed
-per-turn number — so the disagreement was on screen twice.
+`DetailFormat.band_net_fodder` is `fodder_income − fodder_need`, a signed per-turn figure that tints the
+`Fodder:` caret through `fodder_is_concerning` and that `FactionRollup` prints. The sim's
+`turnsOfFodder` is `fodder_store ÷ (drain − income)` with no crossing term (`yield-forecast.md` →
+"Delivered hay is stock, never a rate"): delivered hay lands in `fodder_store`, so the runway and the
+caret both see it as stock. The turn's local and route crossings are still itemized as `⇄` rows in
+the Fodder popover, but are summed into no rate.
 
-⛔ **LOCAL ONLY, NEVER ROUTE.** The rule the sim states and this matches exactly: **local crossings
-are a rate and count; route crossings are events and do not.** Two camps within reach pool every turn
-for as long as they stay there, so projecting that forward is what a forecast is for; a shipment lands
-once, and annualising one delivery into a standing per-turn rate is the mistake arc #527 refused.
-There is deliberately no method on either side that nets both arms.
-
-⛔ **THE FOOD ACCOUNT IS NOT ON THIS BASIS.** `band_net_food` excludes transfers entirely, by arc
-#527's decision recorded above — the two larders answering the same question differently is that
-decision's consequence, not a drift to be reconciled.
+⛔ **THE FOOD ACCOUNT IS ON THE SAME BASIS.** `band_net_food` likewise excludes transfers (arc #527,
+recorded above), so the two larders answer the same question the same way.
 
 **The fodder keys are separate from the food ones on purpose**: hay and grain cross the same links on
 the same turn in different amounts, and a ledger reading the other account's figure would look

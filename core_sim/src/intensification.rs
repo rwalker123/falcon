@@ -2842,22 +2842,24 @@ pub const NO_DEPOSIT_REACHED: f32 = 0.0;
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RungRoutePayoff {
-    /// **HOW FAR THIS ROAD HOLDS A POOLING LINK OPEN, in tiles.** A logistics link forms within
+    /// **HOW FAR THIS ROAD HOLDS A SUPPLY LINK OPEN, in tiles** (field name kept from the retired pooling). A logistics link forms within
     /// `SupplyNetworkConfig::reach_tiles` **or** where a road of this rung spans it.
     ///
     /// **A capability, not a discount** — and the top rungs' whole point. Without a road two bands six
-    /// tiles apart cannot pool at all; with a dirt road they can. `reach_tiles`' own shipped doc says
+    /// tiles apart cannot link at all; with a dirt road they can. `reach_tiles`' own shipped doc says
     /// so: *"beyond it a link needs a route to hold it open"*.
     ///
     /// **`0` on the path is a live reading, not a parked dial**: a path holds nothing open, which is
     /// exactly what makes that rung free.
     pub holds_link_to_tiles: u32,
-    /// **WHAT FRACTION OF THE BASE FRICTION A ROUTED LINK PAYS** — multiplies
-    /// `SupplyNetworkConfig::friction`. `1.0` = no help.
+    /// **RETIRED: WHAT FRACTION OF THE BASE FRICTION A ROUTED LINK PAYS.** Still parsed and
+    /// validated, but nothing multiplies a friction by it: the friction it scaled
+    /// (`SupplyNetworkConfig::friction`) went with the per-capita pooling (L1, #1075) and a delivery
+    /// loses nothing in transit. `1.0` = no help.
     ///
-    /// It exists because [`Self::holds_link_to_tiles`] pays **nothing** to a road between two
-    /// neighbours already inside `reach_tiles` — the commonest road in the game, worn in by their own
-    /// pooling — and a road that buys nothing is not a rung.
+    /// It was there because [`Self::holds_link_to_tiles`] pays **nothing** to a road between two
+    /// neighbours already inside `reach_tiles` — the commonest road in the game, worn in by the
+    /// deliveries between them — and a road that buys nothing is not a rung.
     ///
     /// Validated finite and in `0.0..=1.0`: above `1.0` a road would make a haul *worse*, which is not
     /// a rung on this ladder.
@@ -3095,7 +3097,7 @@ impl RungDef {
     /// The multiplier is the same currency read the branch's own way. On the food webs
     /// [`learn_multiplier`] is *how hard you are pressing the source*; on the route branch it is
     /// **how far the connection runs** — a longer connection is a bigger lesson, in proportion,
-    /// which is what makes local pooling teach roadbuilding slowly and a long haul teach it fast.
+    /// which is what makes a short local delivery teach roadbuilding slowly and a long haul teach it fast.
     /// Passing a floor this branch does not have would be inventing a number nobody chose, exactly
     /// as `systems::labor::credit_managed_rung_lesson` states its own reading rather than
     /// pretending to have one.
@@ -3737,7 +3739,7 @@ pub struct LadderKnowledge {
     /// 80. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
     pub messengers_lesson_per_tile: f32,
     /// **What each thing on the books that carried traffic this turn is worth toward the writing
-    /// lesson, in PRACTICE UNITS** (`writing.rs`): a pooling link that shipped goods, or a granary
+    /// lesson, in PRACTICE UNITS** (`writing.rs`): a supply link a delivery crossed, or a granary
     /// on the books with a deposit or a draw. Credited once per people per turn through
     /// [`Self::ledger_credit`]. At `0.5` against a `writing` cost of `40`, two things in use take
     /// 40 turns. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
@@ -3804,16 +3806,18 @@ impl LadderKnowledge {
 /// by a crew, so *how fast does this branch climb* belongs beside the rungs it climbs.
 #[derive(Debug, Clone, Deserialize)]
 pub struct RouteTraffic {
-    /// **WHAT ONE TURN OF A LIVE POOLING LINK BANKS, PER TILE OF ROAD**, in the same work units
-    /// `RungBuild::work_cost` is quoted in.
+    /// **WHAT ONE TURN OF A LINK A DELIVERY CROSSED BANKS, PER TILE OF ROAD**, in the same work units
+    /// `RungBuild::work_cost` is quoted in. (`logistics_pass::advance_logistics` records it once per
+    /// link per turn a delivery crosses; a link no goods cross banks nothing. Field name kept from
+    /// the retired pooling.)
     ///
     /// ⛔ **IT IS THE LINK, NOT THE TONNAGE — and that is a correction to the design.** §4.13 first
     /// specified this as **mass-tiles**, quantity moved × distance. That is wrong for the commonest
-    /// road in the game: `balance_supply_networks` drops sub-dead-band moves so a **balanced**
-    /// network ships nothing, and a mass-driven rate would have two neighbouring camps who have shared
-    /// a larder for thirty turns wear **no path at all** — precisely the case #532 says must not be
-    /// the one that produces no trail. A trail between two camps forms because they are neighbours
-    /// who walk to each other, not because of what they happened to be carrying.
+    /// road in the game: a mass-driven rate would have two neighbouring camps whose deliveries
+    /// are small wear **almost no path at all** — precisely the case #532 says must not be the one
+    /// that produces no trail. A trail between two camps forms because they are neighbours who walk
+    /// to each other, not because of what they happened to be carrying. (The link is a link only on
+    /// a turn a delivery crosses it; the rate does not scale with what the delivery carried.)
     ///
     /// **Per tile**, so a longer link banks proportionally more work into the longer road it needs —
     /// which keeps the pace of a road roughly independent of its length, in the same way the span
@@ -3830,19 +3834,18 @@ pub struct RouteTraffic {
     /// things that move, and a shipment is people"* — and, since issue #215, migratory herds).
     /// [`Self::work_per_link_tile_per_turn`] is the **link** lever, this is the **people** lever and
     /// [`Self::work_per_herd_tile`] is the **herd** lever: a link is not a headcount — two camps
-    /// pooling a larder are a *standing fact*, so its rate is per link per turn — while a march
+    /// delivering to each other are a *standing fact*, so its rate is per link per turn — while a march
     /// **is** people, so its rate is per worker.
     ///
     /// **There is no lever for shipments and there must not be.** A trade shipment is a
     /// `PopulationCohort` carrying a `BandTravel` exactly as a band, a scout and a hunt party are, and
     /// `crate::systems::advance_band_movement` is the single system that steps all of them — so one
     /// hook fills both of §4.13's remaining traffic rows. **And no mass term**:
-    /// `balance_supply_networks` drops sub-dead-band moves, so a mass-driven rate is the error
-    /// §4.13a ① already corrected.
+    /// a mass-driven rate is the error §4.13a ① already corrected.
     ///
     /// Validated finite and `> 0`, beside its sibling. **Opening value chosen for shape, not
-    /// balance** — a 10-worker band's single pass puts `0.5` on a tile against a live pooling link's
-    /// `0.35` a turn. **PLAYTEST DIAL, step 13e owns it.**
+    /// balance** — a 10-worker band's single pass puts `0.5` on a tile against a link a delivery crossed
+    /// at `0.35` a turn. **PLAYTEST DIAL, step 13e owns it.**
     pub work_per_worker_tile: f32,
 
     /// **WHAT A MIGRATORY HERD WEARS IN, PER TILE CROSSED ON A `Migrate` LEG, PER HERD** — the same

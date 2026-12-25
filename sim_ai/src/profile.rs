@@ -76,7 +76,7 @@ pub struct FoodFloors {
     /// payoff *upgrade the ground* will wait for.
     pub projection_horizon_turns: u32,
     /// *Split to feed*: the **near ring** — how far from the band, in hex steps, a site for a new
-    /// band is looked for first (the supply-pooling reach). A feasible site here always beats one
+    /// band is looked for first (the supply link reach). A feasible site here always beats one
     /// in the far ring.
     pub split_search_tiles: u32,
     /// *Split to feed*: the **far ring** — the furthest, in hex steps, a site is looked for when
@@ -173,7 +173,7 @@ pub struct LandFloors {
     /// its value is within this fraction of the best hex's, and a "move everyone" target must
     /// beat the first planned band by more than it. A fraction, `≥ 0`.
     pub stay_tolerance: f32,
-    /// The land reading: a candidate hex within `food.split_search_tiles` (the supply-pooling
+    /// The land reading: a candidate hex within `food.split_search_tiles` (the supply link
     /// reach) of a hex already chosen has its value multiplied by `1 + this`. `≥ 0`.
     pub pooling_weight: f32,
 }
@@ -210,6 +210,19 @@ pub struct DealingsLevers {
     pub hostile_trade_factor: f32,
 }
 
+/// Consumed by `Supply`: the duty that stands in for the retired pooling (#1075) — levelling the
+/// larder per head across the seat's own linked bands, with `supply_move`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SupplyLevers {
+    /// Consumed by `Supply`: each turn, move food between directly linked own bands until every
+    /// band of a linked network holds the same food per head (a led band is never a giver).
+    pub level_food_per_head: bool,
+    /// Consumed by `Supply`: the smallest move, in whole units, the levelling bothers to send.
+    /// `>= 1`.
+    pub level_min_units: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiProfile {
@@ -226,6 +239,8 @@ pub struct AiProfile {
     pub land: LandFloors,
     /// Consumed by `Dealings`.
     pub dealings: DealingsLevers,
+    /// Consumed by `Supply`.
+    pub supply: SupplyLevers,
 }
 
 /// How long one `decide` may take. Well inside the server's `seat_turn_timeout_seconds` (120 s):
@@ -590,6 +605,11 @@ impl AiProfiles {
             if !hostile.is_finite() || hostile <= 0.0 || hostile > 1.0 {
                 return invalid(format!(
                     "profile `{id}`: dealings.hostile_trade_factor = {hostile} is not in (0, 1]"
+                ));
+            }
+            if profile.supply.level_min_units == 0 {
+                return invalid(format!(
+                    "profile `{id}`: supply.level_min_units = 0 is not a whole unit of at least 1"
                 ));
             }
         }
