@@ -5996,9 +5996,31 @@ pub struct KitOrder {
     pub kit_id: String,
     /// How many kits the player ordered (one unit of each item of the kit per kit).
     pub kits: u32,
-    /// Items the order's **finished** parts made. A part still on the queue reports its own
-    /// [`BenchOrder::made`]; a removed part's items are not counted here.
-    pub done: u32,
+    /// **The kit's parts**, in the order they stand on the queue, one per item of the kit. A part
+    /// removed with `bench_remove` leaves this list, so a later count change never brings it back.
+    pub parts: Vec<KitPart>,
+}
+
+impl KitOrder {
+    /// **Items the order's FINISHED parts made** - the wire's `BenchKitOrder.done`. A part still on
+    /// the queue reports its own [`BenchOrder::made`].
+    pub fn done(&self) -> u32 {
+        self.parts.iter().map(|part| part.finished_made).sum()
+    }
+}
+
+/// **ONE PART OF A [`KitOrder`]**: the recipe that makes the item, and what the part made once it
+/// finished and left the queue. A part still on the queue holds `0` here (its own
+/// [`BenchOrder::made`] is the count); a finished part is off the queue and holds its tally, so a
+/// raised kit count can put it back with that `made` carried over and never double count it.
+///
+/// **Persisted** with its [`KitOrder`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KitPart {
+    /// The recipe the part's [`BenchOrder`] runs; one per part, since two parts never make one item.
+    pub recipe_id: String,
+    /// What the part made when it finished and left the queue; `0` while it is on the queue.
+    pub finished_made: u32,
 }
 
 /// **THE SMALLEST COUNT AN ORDER MAY CARRY** — one item. An order of zero is not an order.
@@ -6094,6 +6116,11 @@ pub enum BenchQueueError {
     NoSuchKitOrder { id: u32 },
     /// A kit order with no part to queue (every count was zero, or none were given).
     EmptyKitOrder,
+    /// A kit count at or below the whole kits already made (the lowest `made` across the parts,
+    /// finished ones included) - the edit would finish the order. Carries those kits made.
+    KitCountAtOrBelowMade { made: u32 },
+    /// A kit part's own count cannot be changed - the kit's count rules its parts.
+    KitPartCountLocked,
 }
 
 /// **A band's crafting bench — ONE BENCH, ONE QUEUE, every workable order worked in parallel.**
@@ -6239,6 +6266,9 @@ impl BandBench {
         if count < MIN_ORDER_COUNT {
             return Err(BenchQueueError::CountTooSmall);
         }
+        if order.kit_order != NOT_A_KIT_PART {
+            return Err(BenchQueueError::KitPartCountLocked);
+        }
         if count <= order.made {
             return Err(BenchQueueError::CountAtOrBelowMade { made: order.made });
         }
@@ -6260,6 +6290,15 @@ impl BandBench {
             });
         }
         let removed = self.orders.remove(index);
+        if removed.kit_order != NOT_A_KIT_PART {
+            if let Some(kit) = self
+                .kit_orders
+                .iter_mut()
+                .find(|kit| kit.id == removed.kit_order)
+            {
+                kit.parts.retain(|part| part.recipe_id != removed.recipe_id);
+            }
+        }
         self.prune_kit_orders();
         Ok(removed)
     }
@@ -6283,18 +6322,102 @@ impl BandBench {
         }
         self.next_kit_order = self.next_kit_order.saturating_add(ONE_KIT_ORDER);
         let id = self.next_kit_order;
+        let mut kit_parts = Vec::with_capacity(parts.len());
         for (recipe_id, count) in parts {
             let mut order = BenchOrder::new(&recipe_id, count);
             order.kit_order = id;
             self.orders.push(order);
+            kit_parts.push(KitPart {
+                recipe_id,
+                finished_made: NOTHING_MADE,
+            });
         }
         self.kit_orders.push(KitOrder {
             id,
             kit_id: kit_id.to_string(),
             kits,
-            done: NOTHING_MADE,
+            parts: kit_parts,
         });
         Ok(id)
+    }
+
+    /// **WHOLE KITS A KIT ORDER HAS MADE**: the lowest `made` across its parts, a finished part
+    /// counting what it made. `None` when no kit order has that id.
+    pub fn kits_made(&self, id: u32) -> Option<u32> {
+        let kit = self.kit_orders.iter().find(|kit| kit.id == id)?;
+        kit.parts
+            .iter()
+            .map(|part| {
+                self.orders
+                    .iter()
+                    .find(|order| order.kit_order == id && order.recipe_id == part.recipe_id)
+                    .map_or(part.finished_made, |order| order.made)
+            })
+            .min()
+    }
+
+    /// **CHANGE A KIT ORDER'S COUNT AS A WHOLE**: `kits` and every part's target become `count`.
+    ///
+    /// - A part on the queue with `made < count` takes `count`.
+    /// - A part on the queue with `made >= count` is finished: it leaves the queue (returned, still
+    ///   holding its items in flight, for the caller to hand to [`BenchOrder::return_set_aside`]) and
+    ///   its `made` stays on the kit.
+    /// - A part that finished earlier with `made < count` goes back on the queue inside the kit's
+    ///   block, in the kit's part order, with its `made` carried over and the block's priority.
+    ///
+    /// Refused below [`MIN_ORDER_COUNT`], and at or below the whole kits already made (that would
+    /// finish the order - removing it is how an order is stopped).
+    pub fn set_kit_count(
+        &mut self,
+        id: u32,
+        count: u32,
+    ) -> Result<Vec<BenchOrder>, BenchQueueError> {
+        let (start, end) = self
+            .kit_block(id)
+            .ok_or(BenchQueueError::NoSuchKitOrder { id })?;
+        if count < MIN_ORDER_COUNT {
+            return Err(BenchQueueError::CountTooSmall);
+        }
+        let made = self.kits_made(id).unwrap_or(NOTHING_MADE);
+        if count <= made {
+            return Err(BenchQueueError::KitCountAtOrBelowMade { made });
+        }
+        let priority = self.orders[start].priority;
+        let mut block: Vec<BenchOrder> = self.orders.drain(start..end).collect();
+        let kit_index = self
+            .kit_orders
+            .iter()
+            .position(|kit| kit.id == id)
+            .ok_or(BenchQueueError::NoSuchKitOrder { id })?;
+        let mut rebuilt = Vec::with_capacity(block.len());
+        let mut finished = Vec::new();
+        for part in &mut self.kit_orders[kit_index].parts {
+            let queued = block
+                .iter()
+                .position(|order| order.recipe_id == part.recipe_id)
+                .map(|at| block.remove(at));
+            let was_queued = queued.is_some();
+            let mut order = queued.unwrap_or_else(|| {
+                let mut order = BenchOrder::new(&part.recipe_id, count);
+                order.made = part.finished_made;
+                order.kit_order = id;
+                order.priority = priority;
+                order
+            });
+            if order.made >= count {
+                part.finished_made = order.made;
+                if was_queued {
+                    finished.push(order);
+                }
+                continue;
+            }
+            part.finished_made = NOTHING_MADE;
+            order.count = count;
+            rebuilt.push(order);
+        }
+        self.orders.splice(start..start, rebuilt);
+        self.kit_orders[kit_index].kits = count;
+        Ok(finished)
     }
 
     /// **Drop every [`KitOrder`] no order carries any more** (finished or removed). The one helper
@@ -6402,12 +6525,14 @@ impl BandBench {
                 continue;
             }
             let finished = self.orders.remove(index);
-            if let Some(kit) = self
+            if let Some(part) = self
                 .kit_orders
                 .iter_mut()
-                .find(|kit| finished.kit_order != NOT_A_KIT_PART && kit.id == finished.kit_order)
+                .filter(|kit| finished.kit_order != NOT_A_KIT_PART && kit.id == finished.kit_order)
+                .flat_map(|kit| kit.parts.iter_mut())
+                .find(|part| part.recipe_id == finished.recipe_id)
             {
-                kit.done = kit.done.saturating_add(finished.made);
+                part.finished_made = finished.made;
             }
         }
         self.prune_kit_orders();
@@ -11843,7 +11968,16 @@ mod tests {
                 id: 1,
                 kit_id: KIT.to_string(),
                 kits: KIT_COUNT,
-                done: 0
+                parts: vec![
+                    KitPart {
+                        recipe_id: "spears".to_string(),
+                        finished_made: 0
+                    },
+                    KitPart {
+                        recipe_id: "sled".to_string(),
+                        finished_made: 0
+                    }
+                ],
             }]
         );
         assert_eq!(
@@ -11988,7 +12122,8 @@ mod tests {
             .unwrap();
         assert!(!finish_one(&mut bench, 0), "one of two spears");
         assert_eq!(
-            bench.kit_orders[0].done, 0,
+            bench.kit_orders[0].done(),
+            0,
             "an unfinished part reports its own made"
         );
         assert!(
@@ -11996,7 +12131,8 @@ mod tests {
             "the spears part is done and leaves"
         );
         assert_eq!(
-            bench.kit_orders[0].done, 2,
+            bench.kit_orders[0].done(),
+            2,
             "the finished part's made is banked"
         );
         assert_eq!(queue_shape(&bench), ["sled#1"]);
@@ -12014,5 +12150,156 @@ mod tests {
         assert_eq!(bench.kit_orders.len(), 1, "one part still carries the id");
         bench.remove_order(0).unwrap();
         assert!(bench.kit_orders.is_empty());
+    }
+
+    /// A one-item pile on the order at `index`, as a turn leaves one in flight.
+    fn put_pile(bench: &mut BandBench, index: usize) {
+        bench.orders[index].items.push(ItemInFlight {
+            progress: scalar_zero(),
+            drawn: DrawnInputs {
+                reading: None,
+                grade: None,
+                withdrawn: Vec::new(),
+                at_tool: false,
+                quality_ceiling: 0.0,
+            },
+        });
+    }
+
+    fn counts(bench: &BandBench) -> Vec<(String, u32, u32)> {
+        bench
+            .orders
+            .iter()
+            .map(|o| (o.recipe_id.clone(), o.count, o.made))
+            .collect()
+    }
+
+    /// **A kit count sets `kits` and every part's target, raising or lowering it, parts part made.**
+    #[test]
+    fn a_kit_count_raises_and_lowers_every_part() {
+        let mut bench = BandBench::default();
+        bench.enqueue("plain", 1);
+        bench
+            .enqueue_kit(KIT, 4, parts(&[("spears", 4), ("sled", 4)]))
+            .unwrap();
+        bench.orders[1].made = 2;
+        assert!(bench.set_kit_count(1, 7).unwrap().is_empty());
+        assert_eq!(
+            counts(&bench),
+            [
+                ("plain".into(), 1, 0),
+                ("spears".into(), 7, 2),
+                ("sled".into(), 7, 0)
+            ]
+        );
+        assert_eq!(bench.kit_orders[0].kits, 7);
+        assert!(bench.set_kit_count(1, 3).unwrap().is_empty());
+        assert_eq!(bench.orders[1].count, 3);
+        assert_eq!(bench.orders[2].count, 3);
+        assert_eq!(bench.kit_orders[0].kits, 3);
+    }
+
+    /// **A part finished by lowering leaves the queue, hands back its pile, and keeps its made.**
+    #[test]
+    fn lowering_the_count_finishes_a_part_and_returns_its_pile() {
+        let mut bench = BandBench::default();
+        bench
+            .enqueue_kit(KIT, 5, parts(&[("spears", 5), ("sled", 5)]))
+            .unwrap();
+        bench.orders[0].made = 3;
+        put_pile(&mut bench, 0);
+        let finished = bench.set_kit_count(1, 3).expect("sled has made 0");
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].recipe_id, "spears");
+        assert_eq!(finished[0].items.len(), 1, "the pile is handed back whole");
+        assert_eq!(queue_shape(&bench), ["sled#1"]);
+        assert_eq!(bench.kit_orders[0].parts[0].finished_made, 3);
+        assert_eq!(bench.kit_orders[0].done(), 3);
+        assert_eq!(bench.kits_made(1), Some(0));
+    }
+
+    /// **A part that finished earlier goes back inside the block, in part order, made carried over,
+    /// counted once.**
+    #[test]
+    fn raising_the_count_requeues_a_finished_part_without_double_counting() {
+        let mut bench = BandBench::default();
+        bench
+            .enqueue_kit(KIT, 2, parts(&[("spears", 2), ("sled", 2), ("basket", 2)]))
+            .unwrap();
+        bench.enqueue("plain", 1);
+        bench.set_priority(0, SourcePriority::High).unwrap();
+        assert!(!finish_one(&mut bench, 0));
+        assert!(finish_one(&mut bench, 0), "spears done after two");
+        assert_eq!(queue_shape(&bench), ["sled#1", "basket#1", "plain"]);
+        assert_eq!(bench.kit_orders[0].done(), 2);
+        bench.set_kit_count(1, 5).unwrap();
+        assert_eq!(
+            queue_shape(&bench),
+            ["spears#1", "sled#1", "basket#1", "plain"],
+            "back in the kit's part order, still contiguous"
+        );
+        assert_eq!(bench.orders[0].made, 2, "made carried over");
+        assert_eq!(bench.orders[0].count, 5);
+        assert_eq!(bench.orders[0].priority, SourcePriority::High);
+        assert_eq!(bench.kit_orders[0].done(), 0, "no longer a finished part");
+        assert_eq!(bench.kits_made(1), Some(0));
+    }
+
+    /// **The refusals, each with its reason.**
+    #[test]
+    fn a_kit_count_is_refused_with_a_reason() {
+        let mut bench = BandBench::default();
+        bench
+            .enqueue_kit(KIT, 4, parts(&[("spears", 4), ("sled", 4)]))
+            .unwrap();
+        assert_eq!(
+            bench.set_kit_count(9, 5),
+            Err(BenchQueueError::NoSuchKitOrder { id: 9 })
+        );
+        assert_eq!(
+            bench.set_kit_count(1, 0),
+            Err(BenchQueueError::CountTooSmall)
+        );
+        bench.orders[0].made = 3;
+        bench.orders[1].made = 2;
+        assert_eq!(
+            bench.set_kit_count(1, 2),
+            Err(BenchQueueError::KitCountAtOrBelowMade { made: 2 })
+        );
+        assert_eq!(
+            bench.set_order_count(0, 9),
+            Err(BenchQueueError::KitPartCountLocked)
+        );
+        assert_eq!(counts(&bench)[0].1, 4, "a refusal changes nothing");
+    }
+
+    /// **A part removed singly leaves the kit's parts; a later count change does not bring it back.**
+    #[test]
+    fn a_removed_part_stays_removed_through_a_count_change() {
+        let mut bench = BandBench::default();
+        bench
+            .enqueue_kit(KIT, 2, parts(&[("spears", 2), ("sled", 2)]))
+            .unwrap();
+        bench.remove_order(0).unwrap();
+        assert_eq!(bench.kit_orders[0].parts.len(), 1);
+        bench.set_kit_count(1, 6).unwrap();
+        assert_eq!(queue_shape(&bench), ["sled#1"]);
+    }
+
+    /// **`kits_made` is the lowest made across the parts, finished ones included; the kit order is
+    /// still pruned when its last part finishes.**
+    #[test]
+    fn kits_made_is_the_lowest_part_and_a_done_kit_is_pruned() {
+        let mut bench = BandBench::default();
+        bench
+            .enqueue_kit(KIT, 2, parts(&[("spears", 2), ("sled", 2)]))
+            .unwrap();
+        bench.orders[1].made = 1;
+        assert!(!finish_one(&mut bench, 0));
+        assert!(finish_one(&mut bench, 0));
+        assert_eq!(bench.kits_made(1), Some(1));
+        assert!(finish_one(&mut bench, 0));
+        assert!(bench.kit_orders.is_empty());
+        assert_eq!(bench.kits_made(1), None);
     }
 }

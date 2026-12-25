@@ -323,21 +323,34 @@ const ORDER_ROW_HEIGHT := 40.0
 ## Gap between the rows of the list; the rows carry their own height.
 const ORDER_LIST_SEPARATION := 1
 ## The fixed columns, left to right: caret | dot | icon | name | bar | count | status | up | remove.
-const ROW_CARET_WIDTH := 14.0
+const ROW_CARET_WIDTH := 18.0
+## The caret is drawn at least as big as the body text reads (the small glyph renders tiny at body size).
+const ROW_CARET_FONT_SIZE := 24
 const ROW_ICON_SIZE := 24.0
 const ROW_BAR_WIDTH := 80.0
-const ROW_COUNT_WIDTH := 56.0
+## The count column holds `- 0 of 13 +`: a stepper on every order row.
+const ROW_COUNT_WIDTH := 108.0
+const ROW_STEPPER_BUTTON := 24.0
+const ROW_STEPPER_SEPARATION := 2
 ## The ↑ and ✕ slots, each wide enough that one Make button (Make next) fills the pair.
 const ROW_BUTTON_SLOT := 40.0
+## At the narrowest level the ↑ and ✕ slots and the gaps between columns tighten (the status text gives way first).
+const ROW_BUTTON_SLOT_COMPACT := 36.0
+const ROW_SEPARATION_COMPACT := 3
 ## The name column at each width level, and the least the status text keeps at that level.
 const ROW_NAME_FULL := 170.0
-const ROW_NAME_NO_BAR := 150.0
-const ROW_NAME_COMPACT := 90.0
+const ROW_NAME_NO_BAR := 130.0
+const ROW_NAME_COMPACT := 66.0
 const ROW_STATUS_FULL := 110.0
-const ROW_STATUS_NO_BAR := 100.0
-const ROW_STATUS_COMPACT := 60.0
+const ROW_STATUS_NO_BAR := 80.0
+const ROW_STATUS_COMPACT := 24.0
 ## A part of a kit indents its name by this much; every other column stays where it is.
-const ROW_PART_INDENT := 18.0
+## A part of a kit shifts as a WHOLE row by this much, taken out of its name column; a thin guide line runs down
+## the left of the parts.
+const ROW_PART_INDENT := 28.0
+const ROW_GUIDE_WIDTH := 2.0
+## How much heavier the open row's name is drawn.
+const ROW_OPEN_EMBOLDEN := 0.6
 ## The width levels, widest first: all columns; no bar; no bar and no icon.
 const ROW_LEVEL_FULL := 0
 const ROW_LEVEL_NO_BAR := 1
@@ -346,6 +359,7 @@ const ROW_LEVEL_COMPACT := 2
 const ROW_CELL_META := "production_row_cell"
 const ROW_KEY_META := "production_row_key"
 const CELL_CARET := "caret"
+const CELL_GUIDE := "guide"
 const CELL_ICON := "icon"
 const CELL_STATUS := "status"
 const CELL_UP := "up"
@@ -364,7 +378,6 @@ const ROW_CARET_OPEN := "▾"
 const ROW_CARET_CLOSED := "▸"
 const ROW_CARET_TOOLTIP := "Show or hide the details."
 ## An open order's labelled lines.
-const DETAIL_HOW_MANY := "How many"
 const DETAIL_PRIORITY := "Priority"
 const DETAIL_CRAFTERS := "Crafters"
 const DETAIL_GRADE := "Grade"
@@ -381,3 +394,14 @@ const BENCH_LINE_FORMAT := "%s · %d %s · %d spare"
 const BENCH_LINE_COMPACT_FORMAT := "%d %s · %d spare"
 const BENCH_RUNNING_FORMAT := "%d of %d %s running"
 const PLACE_HEAD_META := "production_place_head"
+
+## The block an open row and what it reveals sit in: a lighter wash, a coloured left edge, space above and below.
+const OPEN_BLOCK_FILL_ALPHA := 0.09
+const OPEN_BLOCK_EDGE_WIDTH := 3
+const OPEN_BLOCK_PAD_V := 4
+const OPEN_BLOCK_META := "production_open_block"
+## The stepper's buttons on a kit row (whole kits), by kit order.
+const KIT_COUNT_MINUS_META := "production_kit_count_minus"
+const KIT_COUNT_PLUS_META := "production_kit_count_plus"
+const KIT_COUNT_FLOOR_TOOLTIP := "Kits already made stay; this is the fewest it can ask for."
+const KIT_COUNT_TOOLTIP := "How many kits this order asks for."

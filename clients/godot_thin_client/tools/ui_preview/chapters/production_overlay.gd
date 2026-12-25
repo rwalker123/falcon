@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 501
+const EXPECTED_CHECKPOINTS := 535
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -1819,7 +1819,7 @@ func _mixed_band() -> Dictionary:
 	orders.append_array([part_a, part_b, _fx._order("crook", 1, 0, 0.0, false),
 		_fx._order(CraftingFixtures.BASKETS_REED_RECIPE, 2, 0, 0.0, false, "", "", {"rate_per_turn": ROW_FIXTURE_RATE, "crew_by_hand": 1})])
 	var records: Array = bench["kit_orders"]
-	records.append({"id": SECOND_KIT_ORDER, "kit_id": second_kit, "kits": 1, "done": 0})
+	records.append({"id": SECOND_KIT_ORDER, "kit_id": second_kit, "kits": 1, "done": 0, "kits_made": 0})
 	return band
 
 func _row_cell(row: Node, cell: String) -> Control:
@@ -1916,42 +1916,119 @@ func _order_row_states() -> void:
 			h._assert_hud("%s rows: eleven closed orders fit without scrolling (range %.0f of page %.0f)" % [tag, bar.max_value, bar.page],
 				bar.max_value - bar.page <= EDGE_EPSILON)
 		await h._save("production_rows_closed_%s" % tag)
-		# open and close, one at a time
+		# the count column: a stepper on every order row, kit rows in whole kits
+		var steppers_ok := true
+		for row_key in [keys[0], keys[3], keys[4], kit_key, kit2_key]:
+			var count_cell := _row_cell(_by_meta(view, HudProductionVocab.ROW_KEY_META, row_key), HudProductionVocab.CELL_COUNT)
+			steppers_ok = steppers_ok and count_cell != null and count_cell.find_children("*", "Button", true, false).size() == 2
+		h._assert_hud("%s rows: every item and kit row carries a count stepper (- 0 of N +)" % tag, steppers_ok)
+		h._assert_hud("%s rows: a kit's count is whole kits made of kits (%s)" % [tag, _count_text(kit_row)],
+			_count_text(kit_row) == "%d of %d" % [CraftingFixtures.KIT_ORDER_KITS_MADE, CraftingFixtures.KIT_ORDER_KITS])
+		var floor_minus := _by_meta_dead(view, HudCraftingVocab.ORDER_DECREMENT_META, 3) as Button
+		var kit2_minus := _by_meta_dead(view, HudProductionVocab.KIT_COUNT_MINUS_META, SECOND_KIT_ORDER) as Button
+		var kit1_minus := _by_meta_dead(view, HudProductionVocab.KIT_COUNT_MINUS_META, CraftingFixtures.KIT_ORDER_ID) as Button
+		h._assert_hud("%s rows: minus is dead at made + 1 (item) and at kits_made + 1 (kit), with the floor tooltip" % tag,
+			floor_minus.disabled and floor_minus.tooltip_text == HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP
+				and kit2_minus.disabled and kit2_minus.tooltip_text == HudProductionVocab.KIT_COUNT_FLOOR_TOOLTIP
+				and not kit1_minus.disabled)
+		if tag == "1920x1080":
+			var lines: Array = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4))
+			h._assert_hud("%s rows: a closed item's + sends exactly one bench_order_count (%s)" % [tag, lines],
+				lines == ["bench_order_count %d %d order 4 count 3" % [faction, band_id]])
+			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_DECREMENT_META, 6))
+			h._assert_hud("%s rows: a closed item's - sends one count lower (%s)" % [tag, lines],
+				lines == ["bench_order_count %d %d order 6 count 2" % [faction, band_id]])
+			lines = await _lines_from(_by_meta(view, HudProductionVocab.KIT_COUNT_PLUS_META, CraftingFixtures.KIT_ORDER_ID))
+			h._assert_hud("%s rows: a kit's + sends bench_kit_count one kit higher (%s)" % [tag, lines],
+				lines == ["bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, CraftingFixtures.KIT_ORDER_ID,
+					CraftingFixtures.KIT_ORDER_KITS + 1]])
+			lines = await _lines_from(_by_meta(view, HudProductionVocab.KIT_COUNT_MINUS_META, CraftingFixtures.KIT_ORDER_ID))
+			h._assert_hud("%s rows: a kit's - sends one kit lower (%s)" % [tag, lines],
+				lines == ["bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, CraftingFixtures.KIT_ORDER_ID,
+					CraftingFixtures.KIT_ORDER_KITS - 1]])
+			h._assert_hud("%s rows: pressing a stepper did not open or close any row" % tag, _open_row_key(view) == "")
+		# open and close, one at a time, in one lighter block with a coloured left edge
+		h._assert_hud("%s rows: with nothing open there is no open block" % tag, _count_meta(view, HudProductionVocab.OPEN_BLOCK_META) == 0)
 		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[4]))
-		h._assert_hud("%s rows: pressing a row opens it in place" % tag,
-			_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4) != null and _rung(view, HudWorkVocab.WORK_PRIORITY_HIGH) != null)
+		var open_block := _open_block(view)
+		h._assert_hud("%s rows: pressing a row opens it in place, in one block (%s)" % [tag, _open_row_key(view)],
+			_open_row_key(view) == keys[4] and _rung(view, HudWorkVocab.WORK_PRIORITY_HIGH) != null
+				and _count_meta(view, HudProductionVocab.OPEN_BLOCK_META) == 1 and not _find_text(view, "How many"))
+		var box := open_block.get_theme_stylebox("panel") as StyleBoxFlat
+		h._assert_hud("%s rows: the open block has a lighter wash and a coloured left edge" % tag,
+			box.bg_color.a > 0.0 and box.border_color == HudStyle.SIGNAL and box.border_width_left == HudProductionVocab.OPEN_BLOCK_EDGE_WIDTH
+				and box.content_margin_top > 0.0 and box.content_margin_bottom > 0.0)
+		var open_row := _by_meta(open_block, HudProductionVocab.ROW_KEY_META, keys[4]) as Control
+		var caret := _row_cell(open_row, HudProductionVocab.CELL_CARET).get_child(0) as Label
+		var closed_caret := _row_cell(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]), HudProductionVocab.CELL_CARET).get_child(0) as Label
+		h._assert_hud("%s rows: the caret is large and turns down when open" % tag,
+			caret.text == HudProductionVocab.ROW_CARET_OPEN and closed_caret.text == HudProductionVocab.ROW_CARET_CLOSED
+				and caret.get_theme_font_size("font_size") >= HudProductionVocab.BODY_FONT_SIZE)
+		var open_name := _row_cell(open_row, HudProductionVocab.CELL_NAME).find_children("*", "Label", true, false)[0] as Label
+		h._assert_hud("%s rows: the open row's name is heavier" % tag, open_name.get_theme_font("font") is FontVariation)
 		await h._save("production_rows_open_item_%s" % tag)
 		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]))
 		h._assert_hud("%s rows: opening another closes the first (one at a time)" % tag,
-			_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 5) != null and _by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4) == null)
+			_open_row_key(view) == keys[5] and _count_meta(view, HudProductionVocab.OPEN_BLOCK_META) == 1)
 		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]))
-		h._assert_hud("%s rows: pressing the open row closes it" % tag, _by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 5) == null)
-		# a kit opens to its parts as the same rows
+		h._assert_hud("%s rows: pressing the open row closes it" % tag, _open_row_key(view) == "")
+		# a kit opens to its parts: whole rows shifted right, a guide down their left, all in the kit's block
 		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
 		item_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control
 		kit_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
 		var part_row := _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) as Control
 		var blocked_part := _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX + 1) as Control
-		h._assert_hud("%s rows: an open kit's parts use the same columns as the item and kit rows" % tag,
-			part_row != null and blocked_part != null and _columns_agree(item_row, part_row)
-				and _columns_agree(kit_row, part_row) and _columns_agree(item_row, blocked_part)
-				and absf(part_row.size.y - item_row.size.y) < EDGE_EPSILON)
-		h._assert_hud("%s rows: a part has no ↑ or ✕ but keeps their slots" % tag,
+		var kit_block := _open_block(view)
+		h._assert_hud("%s rows: the open kit's block holds the kit row and its parts, and only those" % tag,
+			kit_block != null and kit_block.is_ancestor_of(part_row) and kit_block.is_ancestor_of(blocked_part)
+				and kit_block.is_ancestor_of(kit_row) and not kit_block.is_ancestor_of(item_row))
+		var xs_item := _cell_xs(item_row)
+		var xs_part := _cell_xs(part_row)
+		var shifted := true
+		for cell in ["caret", "dot", "name"]:
+			shifted = shifted and absf(float(xs_part[cell]) - float(xs_item[cell]) - HudProductionVocab.ROW_PART_INDENT) < EDGE_EPSILON
+		if xs_item.has("icon"):
+			shifted = shifted and absf(float(xs_part["icon"]) - float(xs_item["icon"]) - HudProductionVocab.ROW_PART_INDENT) < EDGE_EPSILON
+		var aligned := true
+		for cell in ["bar", "count", "status", "up", "remove"]:
+			if xs_item.has(cell):
+				aligned = aligned and absf(float(xs_part[cell]) - float(xs_item[cell])) < EDGE_EPSILON
+		h._assert_hud("%s rows: a part shifts as a WHOLE row (caret, dot, icon, name by %.0f px) and the other columns stay put" % [tag, HudProductionVocab.ROW_PART_INDENT],
+			shifted and aligned and absf(part_row.size.y - item_row.size.y) < EDGE_EPSILON)
+		var guide_a := _row_cell(part_row, HudProductionVocab.CELL_GUIDE)
+		var guide_b := _row_cell(blocked_part, HudProductionVocab.CELL_GUIDE)
+		h._assert_hud("%s rows: a thin guide line runs down the parts, joined row to row" % tag,
+			guide_a != null and guide_b != null and guide_a.get_child_count() == 1
+				and absf((guide_a.get_child(0) as ColorRect).size.x - HudProductionVocab.ROW_GUIDE_WIDTH) < EDGE_EPSILON
+				and absf(guide_b.get_global_rect().position.y - guide_a.get_global_rect().end.y) <= float(HudProductionVocab.ORDER_LIST_SEPARATION) + EDGE_EPSILON)
+		h._assert_hud("%s rows: a part shows plain text (%s), no stepper, no caret, ↑ and ✕ slots kept" % [tag, _count_text(part_row)],
 			_row_cell(part_row, HudProductionVocab.CELL_UP) != null and _row_cell(part_row, HudProductionVocab.CELL_REMOVE) != null
-				and part_row.find_children("*", "Button", true, false).is_empty())
-		h._assert_hud("%s rows: a blocked part shows the sim's reason (%s)" % [tag, _status_of(blocked_part)],
-			_status_of(blocked_part) == CraftingFixtures.KIT_ORDER_SLED_REASON)
+				and part_row.find_children("*", "Button", true, false).is_empty()
+				and _row_cell(part_row, HudProductionVocab.CELL_CARET).get_child_count() == 0
+				and _count_text(part_row) == "%d of %d" % [CraftingFixtures.KIT_ORDER_SPEARS_MADE, CraftingFixtures.KIT_ORDER_SPEARS_COUNT])
+		h._assert_hud("%s rows: a blocked part shows the sim's reason (%s), in full on its hover" % [tag, _status_of(blocked_part)],
+			_status_of(blocked_part) == CraftingFixtures.KIT_ORDER_SLED_REASON
+				and (_row_cell(blocked_part, HudProductionVocab.CELL_STATUS) as Label).tooltip_text.begins_with(CraftingFixtures.KIT_ORDER_SLED_REASON))
 		await h._save("production_rows_open_kit_%s" % tag)
 		await _press(part_row)
-		h._assert_hud("%s rows: a part opens to its own stepper and nothing more" % tag,
-			_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) != null
-				and _rung(view, HudWorkVocab.WORK_PRIORITY_HIGH) == null)
-		if tag == "1280x720":
-			var lines: Array = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, CraftingFixtures.KIT_PART_SPEARS_INDEX))
-			h._assert_hud("%s rows: a part's + asks for one more of that part (%s)" % [tag, lines],
-				lines == ["bench_order_count %d %d order %d count %d" % [faction, band_id, CraftingFixtures.KIT_PART_SPEARS_INDEX,
-					CraftingFixtures.KIT_ORDER_SPEARS_COUNT + 1]])
+		h._assert_hud("%s rows: pressing a part opens nothing" % tag,
+			_open_row_key(view) == kit_key and _count_meta(view, HudProductionVocab.OPEN_BLOCK_META) == 1 and _rung(view, HudWorkVocab.WORK_PRIORITY_HIGH) == null)
 		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+		h._assert_hud("%s rows: pressing the open kit closes it, parts gone" % tag,
+			_open_row_key(view) == "" and _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) == null)
+	# a kit with whole kits already made: the minus floor sits above 1
+	var floored := _mixed_band()
+	for record in (floored["bench"] as Dictionary)["kit_orders"]:
+		if int(record["id"]) == CraftingFixtures.KIT_ORDER_ID:
+			record["kits_made"] = CraftingFixtures.KIT_ORDER_KITS - 1
+	_feed([floored], FixturesProduction.three_basket_book(_fx))
+	controller._set_scope(ProductionScope.of_band(entity))
+	await h._settle()
+	var floored_view := _controller().place_view()
+	var floored_minus := _by_meta_dead(floored_view, HudProductionVocab.KIT_COUNT_MINUS_META, CraftingFixtures.KIT_ORDER_ID)
+	var floored_plus := _by_meta_dead(floored_view, HudProductionVocab.KIT_COUNT_PLUS_META, CraftingFixtures.KIT_ORDER_ID)
+	h._assert_hud("rows: a kit with %d of %d made has its minus dead (floor above 1) and its plus live" % [CraftingFixtures.KIT_ORDER_KITS - 1, CraftingFixtures.KIT_ORDER_KITS],
+		floored_minus != null and floored_minus.disabled and floored_plus != null and not floored_plus.disabled)
 	# the open row follows its order, survives a snapshot, and resets with the band
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	_feed([band], FixturesProduction.three_basket_book(_fx))
@@ -1962,8 +2039,7 @@ func _order_row_states() -> void:
 	_feed([band], FixturesProduction.three_basket_book(_fx))
 	controller.render()
 	await h._settle()
-	h._assert_hud("rows: an open row survives a snapshot",
-		_by_meta(view2, HudCraftingVocab.ORDER_INCREMENT_META, 4) != null)
+	h._assert_hud("rows: an open row survives a snapshot", _open_row_key(view2) == keys[4])
 	var raised := _mixed_band()
 	var moved: Array = (raised["bench"] as Dictionary)["orders"]
 	var swap: Variant = moved[3]
@@ -1973,18 +2049,38 @@ func _order_row_states() -> void:
 	controller.render()
 	await h._settle()
 	h._assert_hud("rows: after a raise moves the order up, the open row is still that order (now index 3)",
-		_by_meta(view2, HudCraftingVocab.ORDER_INCREMENT_META, 3) != null and _by_meta(view2, HudCraftingVocab.ORDER_INCREMENT_META, 4) == null)
+		_open_row_key(view2) == keys[4] and _by_meta(_open_block(view2), HudCraftingVocab.ORDER_INCREMENT_META, 3) != null)
 	var other := _band(1)
 	_feed([raised, other], FixturesProduction.three_basket_book(_fx))
 	controller._set_scope(ProductionScope.of_band(int(other["entity"])))
 	await h._settle()
 	controller._set_scope(ProductionScope.of_band(entity))
 	await h._settle()
-	h._assert_hud("rows: a scope change resets which row is open",
-		_by_meta(view2, HudCraftingVocab.ORDER_INCREMENT_META, 3) == null and _by_meta(view2, HudCraftingVocab.ORDER_INCREMENT_META, 4) == null)
+	h._assert_hud("rows: a scope change resets which row is open", _open_row_key(view2) == "")
 	_feed([band], FixturesProduction.three_basket_book(_fx))
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
+
+## The block an open row sits in (null when none is open).
+func _open_block(view: Node) -> Control:
+	for node in view.find_children("*", "PanelContainer", true, false):
+		if node.has_meta(HudProductionVocab.OPEN_BLOCK_META):
+			return node as Control
+	return null
+
+## The identity key of the one open row, or "".
+func _open_row_key(view: Node) -> String:
+	var block := _open_block(view)
+	if block == null:
+		return ""
+	var row := _by_meta_any(block, HudProductionVocab.ROW_KEY_META)
+	return String(row.get_meta(HudProductionVocab.ROW_KEY_META)) if row != null else ""
+
+func _count_text(row: Node) -> String:
+	var cell := _row_cell(row, HudProductionVocab.CELL_COUNT)
+	for node in cell.find_children("*", "Label", true, false):
+		return (node as Label).text
+	return ""
 
 func _by_meta_any(root: Node, key: String) -> Control:
 	for node in root.find_children("*", "Control", true, false):
@@ -2142,6 +2238,13 @@ func _by_meta(root: Node, key: String, value: Variant) -> Control:
 			return found
 	return null
 
+## Like `_by_meta`, but a DEAD button is found too (the floor checks look for exactly those).
+func _by_meta_dead(root: Node, key: String, value: Variant) -> Button:
+	for node in root.find_children("*", "Button", true, false):
+		if node.has_meta(key) and node.get_meta(key) == value:
+			return node as Button
+	return null
+
 func _rung(root: Node, level: String) -> Control:
 	return _by_meta(root, HudWorkVocab.WORK_PRIORITY_RUNG_META, level)
 
@@ -2180,6 +2283,7 @@ func _lines_from(control: Control) -> Array:
 		["bench_enqueue_kit_requested", MAIN_SCRIPT.format_bench_enqueue_kit],
 		["bench_remove_kit_requested", MAIN_SCRIPT.format_bench_remove_kit],
 		["bench_raise_kit_requested", MAIN_SCRIPT.format_bench_raise_kit],
+		["bench_kit_count_requested", MAIN_SCRIPT.format_bench_kit_count],
 	]
 	for pair in pairs:
 		var formatter: Callable = pair[1]

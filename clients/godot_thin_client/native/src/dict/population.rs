@@ -1823,6 +1823,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = row.insert("kit_id", kit.kitId().unwrap_or(""));
             let _ = row.insert("kits", i64::from(kit.kits()));
             let _ = row.insert("done", i64::from(kit.done()));
+            // WHOLE KITS MADE: the lowest `made` across the parts, finished parts included.
+            let _ = row.insert("kits_made", i64::from(kit.kitsMade()));
             kit_orders.push(&row.to_variant());
         }
     }

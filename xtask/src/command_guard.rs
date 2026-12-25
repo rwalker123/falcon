@@ -444,6 +444,7 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::BenchEnqueueKit { band_id, .. }
         | CommandPayload::BenchRemoveKit { band_id, .. }
         | CommandPayload::BenchRaiseKit { band_id, .. }
+        | CommandPayload::BenchKitCount { band_id, .. }
         | CommandPayload::BenchAuto { band_id, .. }
         // …and the two battle verbs: the Warrior card and a battle's groups belong to one camp.
         | CommandPayload::WarriorSettings { band_id, .. }

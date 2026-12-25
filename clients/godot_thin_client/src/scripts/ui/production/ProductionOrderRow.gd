@@ -49,11 +49,20 @@ static func has_bar(level: int) -> bool:
 static func has_icon(level: int) -> bool:
 	return level != HudProductionVocab.ROW_LEVEL_COMPACT
 
+static func separation(level: int) -> int:
+	return HudProductionVocab.ROW_SEPARATION_COMPACT if level == HudProductionVocab.ROW_LEVEL_COMPACT \
+		else HudProductionVocab.ROW_SEPARATION
+
+## The width of the ↑ slot and of the ✕ slot.
+static func button_slot(level: int) -> float:
+	return HudProductionVocab.ROW_BUTTON_SLOT_COMPACT if level == HudProductionVocab.ROW_LEVEL_COMPACT \
+		else HudProductionVocab.ROW_BUTTON_SLOT
+
 ## The content width a level needs.
 static func min_width(level: int) -> float:
 	var widths: Array[float] = [HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_SIZE,
 		name_width(level), HudProductionVocab.ROW_COUNT_WIDTH, status_min(level),
-		HudProductionVocab.ROW_BUTTON_SLOT, HudProductionVocab.ROW_BUTTON_SLOT]
+		button_slot(level), button_slot(level)]
 	if has_icon(level):
 		widths.append(HudProductionVocab.ROW_ICON_SIZE)
 	if has_bar(level):
@@ -61,35 +70,38 @@ static func min_width(level: int) -> float:
 	var total := 0.0
 	for width in widths:
 		total += width
-	return total + float(widths.size() - 1) * float(HudProductionVocab.ROW_SEPARATION)
+	return total + float(widths.size() - 1) * float(separation(level))
 
 ## The width the buttons' two slots (and an `action`) take together.
-static func action_width() -> float:
-	return HudProductionVocab.ROW_BUTTON_SLOT * 2.0 + float(HudProductionVocab.ROW_SEPARATION)
+static func action_width(level: int) -> float:
+	return button_slot(level) * 2.0 + float(separation(level))
 
 ## The closed row. `on_press` (invalid = a row that does not open) is called when the row, not one of its buttons,
-## is pressed.
+## is pressed. A spec with `part` true is a part of a kit: the WHOLE row shifts right by `ROW_PART_INDENT`, taken
+## out of the name column, with a guide line down the left.
 static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	row.add_theme_constant_override("separation", separation(level))
 	row.custom_minimum_size.y = HudProductionVocab.ORDER_ROW_HEIGHT
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var part := bool(spec.get("part", false))
+	if part:
+		row.add_child(_guide(separation(level)))
 	row.add_child(_caret(int(spec.get("caret", CARET_NONE))))
 	row.add_child(_dot(spec.get("dot", &"")))
 	if has_icon(level):
 		row.add_child(_icon(spec.get("icon", null)))
-	row.add_child(_name(spec, level))
+	row.add_child(_name(spec, level, part))
 	if has_bar(level):
 		row.add_child(_bar(spec))
-	row.add_child(_count(String(spec.get("count", ""))))
+	row.add_child(_count(spec))
 	row.add_child(_status(spec))
 	if spec.has("action"):
-		var slot := _slot(HudProductionVocab.CELL_UP, action_width(), spec["action"])
-		slot.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_UP)
+		var slot := _slot(HudProductionVocab.CELL_UP, action_width(level), spec["action"])
 		row.add_child(slot)
 	else:
-		row.add_child(_slot(HudProductionVocab.CELL_UP, HudProductionVocab.ROW_BUTTON_SLOT, spec.get("up", null)))
-		row.add_child(_slot(HudProductionVocab.CELL_REMOVE, HudProductionVocab.ROW_BUTTON_SLOT, spec.get("remove", null)))
+		row.add_child(_slot(HudProductionVocab.CELL_UP, button_slot(level), spec.get("up", null)))
+		row.add_child(_slot(HudProductionVocab.CELL_REMOVE, button_slot(level), spec.get("remove", null)))
 	var dim := float(spec.get("dim", 1.0))
 	if dim < 1.0:
 		row.modulate.a = dim
@@ -99,6 +111,45 @@ static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
 		shown.tooltip_text = String(spec.get("row_tip", ""))
 	shown.set_meta(HudProductionVocab.ROW_KEY_META, String(spec.get("key", "")))
 	return shown
+
+## The leading cell of a part's row: the indent, with the guide line down its middle so neighbouring parts and
+## their kit read as one joined run.
+static func _guide(gap: int) -> Control:
+	var cell := Control.new()
+	# The row's gap after it makes up the rest of the indent.
+	cell.custom_minimum_size = Vector2(HudProductionVocab.ROW_PART_INDENT - float(gap), 0.0)
+	cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cell.size_flags_vertical = Control.SIZE_FILL
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_GUIDE)
+	var guide := ColorRect.new()
+	guide.color = HudStyle.LINE
+	guide.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	guide.offset_left = HudProductionVocab.ROW_CARET_WIDTH * 0.5
+	guide.offset_right = guide.offset_left + HudProductionVocab.ROW_GUIDE_WIDTH
+	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(guide)
+	return cell
+
+## **THE BLOCK AN OPEN ROW SITS IN**, and everything it reveals: a lighter wash and a coloured left edge, with a
+## little space above and below. A closed row goes through the same box with the wash and edge clear and no
+## space, so every row's content keeps one x.
+static func block(content: Control, open: bool) -> Control:
+	var panel := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(HudStyle.SIGNAL, HudProductionVocab.OPEN_BLOCK_FILL_ALPHA) if open else Color(0.0, 0.0, 0.0, 0.0)
+	box.border_color = HudStyle.SIGNAL if open else Color(0.0, 0.0, 0.0, 0.0)
+	box.border_width_left = HudProductionVocab.OPEN_BLOCK_EDGE_WIDTH
+	# The edge is drawn over the row's own left gutter, so it takes no layout room and every column keeps its x.
+	box.content_margin_left = 0.0
+	box.content_margin_top = float(HudProductionVocab.OPEN_BLOCK_PAD_V) if open else 0.0
+	box.content_margin_bottom = float(HudProductionVocab.OPEN_BLOCK_PAD_V) if open else 0.0
+	panel.add_theme_stylebox_override("panel", box)
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.add_child(content)
+	if open:
+		panel.set_meta(HudProductionVocab.OPEN_BLOCK_META, true)
+	return panel
 
 ## A fixed-width cell. The content sits centred in it and never moves the columns after it.
 static func _slot(cell: String, width: float, content: Variant) -> Control:
@@ -117,7 +168,7 @@ static func _caret(state: int) -> Control:
 	if state != CARET_NONE:
 		mark = ProductionWidgets.label(
 			HudProductionVocab.ROW_CARET_OPEN if state == CARET_OPEN else HudProductionVocab.ROW_CARET_CLOSED,
-			HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK_DIM)
+			HudProductionVocab.ROW_CARET_FONT_SIZE, HudStyle.INK if state == CARET_OPEN else HudStyle.INK_DIM)
 		mark.mouse_filter = Control.MOUSE_FILTER_PASS
 		mark.tooltip_text = HudProductionVocab.ROW_CARET_TOOLTIP
 	return _slot(HudProductionVocab.CELL_CARET, HudProductionVocab.ROW_CARET_WIDTH, mark)
@@ -142,9 +193,11 @@ static func _icon(texture: Variant) -> Control:
 	return _slot(HudProductionVocab.CELL_ICON, HudProductionVocab.ROW_ICON_SIZE, art)
 
 ## The name and its chips, clipped to a fixed column.
-static func _name(spec: Dictionary, level: int) -> Control:
+static func _name(spec: Dictionary, level: int, part: bool) -> Control:
 	var cell := Control.new()
-	cell.custom_minimum_size = Vector2(name_width(level), 0.0)
+	# A part's indent is taken out of the name column, so every column after it stays where it is.
+	var width := name_width(level) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
+	cell.custom_minimum_size = Vector2(width, 0.0)
 	cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	cell.size_flags_vertical = Control.SIZE_FILL
 	cell.clip_contents = true
@@ -153,14 +206,8 @@ static func _name(spec: Dictionary, level: int) -> Control:
 	cell.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_NAME)
 	var inner := HBoxContainer.new()
 	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	inner.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	inner.add_theme_constant_override("separation", separation(level))
 	inner.mouse_filter = Control.MOUSE_FILTER_PASS
-	var indent := float(spec.get("indent", 0.0))
-	if indent > 0.0:
-		var pad := Control.new()
-		pad.custom_minimum_size = Vector2(indent, 0.0)
-		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(pad)
 	var words := ProductionWidgets.label(String(spec.get("name", "")), HudProductionVocab.BODY_FONT_SIZE,
 		spec.get("name_ink", HudStyle.INK))
 	words.clip_text = true
@@ -170,6 +217,12 @@ static func _name(spec: Dictionary, level: int) -> Control:
 	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_PASS
 	words.tooltip_text = String(spec.get("name_tip", ""))
+	if bool(spec.get("open", false)):
+		# The open row's name reads heavier.
+		var heavy := FontVariation.new()
+		heavy.base_font = words.get_theme_font("font")
+		heavy.variation_embolden = HudProductionVocab.ROW_OPEN_EMBOLDEN
+		words.add_theme_font_override("font", heavy)
 	inner.add_child(words)
 	for chip in spec.get("chips", []):
 		(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -187,13 +240,27 @@ static func _bar(spec: Dictionary) -> Control:
 		content = bar
 	return _slot(HudProductionVocab.CELL_BAR, HudProductionVocab.ROW_BAR_WIDTH, content)
 
-static func _count(text: String) -> Control:
-	var label: Control = null
+## The count: `- 0 of 13 +` when the spec carries a stepper (`minus`, `plus` buttons), else the plain `0 of 3`.
+static func _count(spec: Dictionary) -> Control:
+	var text := String(spec.get("count", ""))
+	var content: Control = null
 	if text != "":
 		var words := ProductionWidgets.label(text, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK)
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label = words
-	return _slot(HudProductionVocab.CELL_COUNT, HudProductionVocab.ROW_COUNT_WIDTH, label)
+		if spec.has("plus"):
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", HudProductionVocab.ROW_STEPPER_SEPARATION)
+			line.mouse_filter = Control.MOUSE_FILTER_PASS
+			line.add_child(spec["minus"])
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(words)
+			line.add_child(spec["plus"])
+			content = line
+		else:
+			content = words
+	var slot := _slot(HudProductionVocab.CELL_COUNT, HudProductionVocab.ROW_COUNT_WIDTH, content)
+	return slot
 
 ## The status text: takes what the fixed columns leave, trimmed with an ellipsis, in full on the hover.
 static func _status(spec: Dictionary) -> Control:

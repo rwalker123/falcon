@@ -7049,6 +7049,14 @@ fn bench_queue_refusal(verb: &str, band_label: &str, order: u32, error: BenchQue
         BenchQueueError::NoSuchKitOrder { id } => {
             format!("{verb}: {band_label} has no kit order {id} on its bench queue.")
         }
+        BenchQueueError::KitCountAtOrBelowMade { made } => format!(
+            "{verb}: kit order {order} has already made {made} whole kit(s) - a count of {made} or \
+             fewer would finish it; remove the kit order to stop it."
+        ),
+        BenchQueueError::KitPartCountLocked => format!(
+            "{verb}: order {order} is part of a kit order - change the kit's count with \
+             bench_kit_count."
+        ),
         BenchQueueError::EmptyKitOrder => format!(
             "{verb}: a kit order needs at least one part with a count of {MIN_ORDER_COUNT} or \
              more."
@@ -7063,6 +7071,8 @@ enum BenchKitEdit {
     Remove,
     /// `bench_raise_kit … kit_order <id>`.
     Raise,
+    /// `bench_kit_count … kit_order <id> count <n>`.
+    Count(u32),
 }
 
 impl BenchKitEdit {
@@ -7070,6 +7080,7 @@ impl BenchKitEdit {
         match self {
             BenchKitEdit::Remove => "bench_remove_kit",
             BenchKitEdit::Raise => "bench_raise_kit",
+            BenchKitEdit::Count(_) => "bench_kit_count",
         }
     }
 }
@@ -7165,6 +7176,23 @@ fn handle_bench_kit_edit(
                     format!(
                         "status=applied action={verb} kit_order={kit_order} kit={kit_id} \
                          parts={parts} piles_returned={spent}"
+                    ),
+                )
+            }),
+            BenchKitEdit::Count(count) => bench.set_kit_count(kit_order, count).map(|finished| {
+                let ended: Vec<String> =
+                    finished.iter().map(|part| part.recipe_id.clone()).collect();
+                let piles = finished
+                    .iter()
+                    .filter(|part| !part.items.is_empty())
+                    .count();
+                returned = finished;
+                (
+                    format!("{}: the {kit_id} kit order is now x{count}", band.label),
+                    format!(
+                        "status=applied action={verb} kit_order={kit_order} kit={kit_id} \
+                         count={count} finished={} piles_returned={piles}",
+                        ended.join(",")
                     ),
                 )
             }),
@@ -9613,6 +9641,17 @@ fn command_from_payload(
             band_id: Some(band_id),
             kit_order,
             edit: BenchKitEdit::Remove,
+        }),
+        ProtoCommandPayload::BenchKitCount {
+            faction_id,
+            band_id,
+            kit_order,
+            count,
+        } => Some(Command::BenchKitEdit {
+            faction: FactionId(faction_id),
+            band_id: Some(band_id),
+            kit_order,
+            edit: BenchKitEdit::Count(count),
         }),
         ProtoCommandPayload::BenchRaiseKit {
             faction_id,
@@ -24583,6 +24622,57 @@ mod tests {
         handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Remove);
         let bench = the_bench(&app, band);
         assert!(bench.orders.is_empty() && bench.kit_orders.is_empty());
+    }
+
+    /// **`bench_kit_count` CHANGES THE WHOLE KIT AND SAYS WHY WHEN IT REFUSES; A SINGLE PART'S COUNT
+    /// IS REFUSED WITH A POINTER TO IT.**
+    #[test]
+    fn a_kit_count_changes_the_whole_kit_and_refuses_with_a_reason() {
+        const STALKING: &str = "big_game";
+        const KITS: u32 = 3;
+        const RAISED: u32 = 8;
+        const MADE: u32 = 2;
+        let mut app = build_test_app();
+        app.update();
+        let faction = FactionId(0);
+        let band = first_resident_band(&mut app);
+        handle_bench_enqueue_kit(
+            &mut app,
+            faction,
+            None,
+            STALKING,
+            KITS,
+            &ids(&[BENCH_IDLE_RECIPE, "spears"]),
+        );
+        assert_eq!(the_bench(&app, band).orders.len(), 2, "LIVENESS: queued");
+
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Count(RAISED));
+        let bench = the_bench(&app, band);
+        assert!(bench.orders.iter().all(|order| order.count == RAISED));
+        assert_eq!(bench.kit_orders[0].kits, RAISED);
+
+        handle_bench_queue_edit(
+            &mut app,
+            faction,
+            None,
+            HEAD,
+            BenchQueueEdit::Count(RAISED + 1),
+        );
+        assert!(
+            craft_event_mentions(&app, "bench_kit_count"),
+            "a part's own count is refused, naming the kit verb"
+        );
+        assert_eq!(the_bench(&app, band).orders[0].count, RAISED);
+
+        handle_bench_kit_edit(&mut app, faction, None, 9, BenchKitEdit::Count(RAISED));
+        assert!(craft_event_mentions(&app, "no kit order 9"));
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Count(0));
+        assert!(craft_event_mentions(&app, "at least"));
+        app.world.get_mut::<BandBench>(band).expect("bench").orders[0].made = MADE;
+        app.world.get_mut::<BandBench>(band).expect("bench").orders[1].made = MADE;
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Count(MADE));
+        assert!(craft_event_mentions(&app, "would finish it"));
+        assert_eq!(the_bench(&app, band).kit_orders[0].kits, RAISED);
     }
 
     /// **QUEUEING AN ORDER RECORDS WHICH OF THE ITEM'S RECIPES THE BAND CHOSE — and emptying the

@@ -974,6 +974,17 @@ message BenchRaiseKitCommand {
   uint32 kit_order = 3;
 }
 
+// CHANGE A WHOLE KIT ORDER'S COUNT: `kits` and every part's target become `count`. A part that has
+// made that many leaves the queue (its set-aside piles go back to the store); a part that finished
+// earlier with fewer goes back on the queue inside the kit. Refused for an unknown kit order, a
+// count below 1, and a count at or below the whole kits already made.
+message BenchKitCountCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  uint32 kit_order = 3;
+  uint32 count = 4;
+}
+
 // Mark one band's CRAFTING BENCH with the player's own rank - `high` | `normal` | `low`.
 //
 // The bench's own verb rather than a `work_priority` token, because every other bench command
@@ -2143,5 +2154,7 @@ message CommandEnvelope {
     BattleOrderCommand battle_order = 108;
     // 108 is held by `battle_order`, so the order-of-battle verbs take 109 (append-only).
     UnitOrderCommand unit_order = 109;
+    // 109 is held by `unit_order`, so the whole-kit count takes 110 (append-only).
+    BenchKitCountCommand bench_kit_count = 110;
   }
 }

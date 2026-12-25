@@ -215,7 +215,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 118 | Hospitality rename (#1061): the per-people "Open Borders" setting is now Hospitality — `SimState::border_policies` (`FactionBorderPolicies`) became `hospitality` (`FactionHospitality`), and the treaty term `open_borders` (`TreatyTerms`, a saved treaty) became `hospitality`; serialized field names changed, so an older save is rejected. |
 /// | 119 | A people's word (#1062): `SimState` gained `peoples_word` (`PeoplesWord`, each people's trust in each other's promises as per-reason components), and `GoodwillNews` gained `word` (the word a carried opinion reports); a version-118 blob lacks both |
 /// | 120 | The chief's orders are told from the Auto fill's: `BenchOrder` gained `by_chief` (set where the chief queues the gear his crews lack, always with `auto`), which the wire publishes as `BenchOrder.byChief`. The bench rides `BandRecord::bench`, so a version-119 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 120;
+/// | 121 | A kit order's count is the whole kit's: `KitOrder` lost `done` for `parts` (`KitPart { recipe_id, finished_made }`, one per item of the kit, what a finished and off-queue part made), so a raised kit count can put a finished part back with its `made`; `done` on the wire (`BenchKitOrder.done`) is their sum, and `BenchKitOrder.kitsMade` is the lowest made across the parts. The bench rides `BandRecord::bench`, so a version-120 blob does not decode |
+pub const SAVE_FORMAT_VERSION: u32 = 121;
 
 /// gzip level for the payload document.
 ///

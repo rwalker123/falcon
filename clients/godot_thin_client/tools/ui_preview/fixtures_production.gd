@@ -40,7 +40,8 @@ static func busy_band(fx) -> Dictionary:
 	bench["orders"] = [basket, spears_part, sled_part, traps, clubs, sled, hands]
 	bench["workers"] = CraftingFixtures.BENCH_CREW + CraftingFixtures.BENCH_SPEARS_CREW
 	bench["kit_orders"] = [{"id": CraftingFixtures.KIT_ORDER_ID, "kit_id": CraftingFixtures.KIT_STALKING,
-		"kits": CraftingFixtures.KIT_ORDER_KITS, "done": CraftingFixtures.KIT_ORDER_DONE}]
+		"kits": CraftingFixtures.KIT_ORDER_KITS, "done": CraftingFixtures.KIT_ORDER_DONE,
+		"kits_made": CraftingFixtures.KIT_ORDER_KITS_MADE}]
 	band["bench"] = bench
 	return band
 

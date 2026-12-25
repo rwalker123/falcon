@@ -218,6 +218,9 @@ signal bench_remove_kit_requested(payload: Dictionary)
 ## Emitted when a kit order's box ↑ is pressed. Payload keys: { faction, band_id, kit_order }. Main formats
 ## `bench_raise_kit <faction> <band> kit_order <id>`. RELAYED from `ProductionController`.
 signal bench_raise_kit_requested(payload: Dictionary)
+## Emitted when a kit row's − or + is pressed. Payload keys: { faction, band_id, kit_order, count } (whole kits).
+## Main formats `bench_kit_count <faction> <band> kit_order <id> count <n>`. RELAYED from `ProductionController`.
+signal bench_kit_count_requested(payload: Dictionary)
 ## Emitted on EVERY stepper press on the OPENING LOADOUT picker (issue #629) — the card holds no
 ## draft and defers no order. Payload keys:
 ## { faction, band_id, kits: [{id, count}], materials: [{id, units}], revert_kits, revert_materials }.
@@ -961,6 +964,8 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: bench_remove_kit_requested.emit(payload))
     _production.bench_raise_kit_requested.connect(
         func(payload: Dictionary) -> void: bench_raise_kit_requested.emit(payload))
+    _production.bench_kit_count_requested.connect(
+        func(payload: Dictionary) -> void: bench_kit_count_requested.emit(payload))
     _bandpanel.production_requested.connect(
         func(band: Dictionary) -> void: _production.launch(band))
     _battles = BattleController.new()

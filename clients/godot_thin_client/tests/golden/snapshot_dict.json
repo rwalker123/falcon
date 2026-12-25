@@ -15240,25 +15240,29 @@
             "done": 52,
             "id": 171,
             "kit_id": "populations[0].bench.kit_orders[0].kit_id",
-            "kits": 143
+            "kits": 143,
+            "kits_made": 79
           },
           {
             "done": 113,
             "id": 102,
             "kit_id": "populations[0].bench.kit_orders[1].kit_id",
-            "kits": 46
+            "kits": 46,
+            "kits_made": 100
           },
           {
             "done": 150,
             "id": 101,
             "kit_id": "populations[0].bench.kit_orders[2].kit_id",
-            "kits": 65
+            "kits": 65,
+            "kits_made": 57
           },
           {
             "done": 11,
             "id": 200,
             "kit_id": "populations[0].bench.kit_orders[3].kit_id",
-            "kits": 152
+            "kits": 152,
+            "kits_made": 102
           }
         ],
         "lent_to_hunt": 43,
@@ -20035,25 +20039,29 @@
             "done": 65,
             "id": 94,
             "kit_id": "populations[1].bench.kit_orders[0].kit_id",
-            "kits": 78
+            "kits": 78,
+            "kits_made": 172
           },
           {
             "done": 188,
             "id": 179,
             "kit_id": "populations[1].bench.kit_orders[1].kit_id",
-            "kits": 15
+            "kits": 15,
+            "kits_made": 175
           },
           {
             "done": 163,
             "id": 40,
             "kit_id": "populations[1].bench.kit_orders[2].kit_id",
-            "kits": 24
+            "kits": 24,
+            "kits_made": 110
           },
           {
             "done": 94,
             "id": 85,
             "kit_id": "populations[1].bench.kit_orders[3].kit_id",
-            "kits": 17
+            "kits": 17,
+            "kits_made": 153
           }
         ],
         "lent_to_hunt": 170,
@@ -24743,25 +24751,29 @@
             "done": 118,
             "id": 61,
             "kit_id": "populations[2].bench.kit_orders[0].kit_id",
-            "kits": 169
+            "kits": 169,
+            "kits_made": 65
           },
           {
             "done": 195,
             "id": 88,
             "kit_id": "populations[2].bench.kit_orders[1].kit_id",
-            "kits": 144
+            "kits": 144,
+            "kits_made": 166
           },
           {
             "done": 172,
             "id": 35,
             "kit_id": "populations[2].bench.kit_orders[2].kit_id",
-            "kits": 47
+            "kits": 47,
+            "kits_made": 119
           },
           {
             "done": 153,
             "id": 46,
             "kit_id": "populations[2].bench.kit_orders[3].kit_id",
-            "kits": 14
+            "kits": 14,
+            "kits_made": 44
           }
         ],
         "lent_to_hunt": 137,
@@ -29538,25 +29550,29 @@
             "done": 163,
             "id": 184,
             "kit_id": "populations[3].bench.kit_orders[0].kit_id",
-            "kits": 88
+            "kits": 88,
+            "kits_made": 46
           },
           {
             "done": 86,
             "id": 85,
             "kit_id": "populations[3].bench.kit_orders[1].kit_id",
-            "kits": 1
+            "kits": 1,
+            "kits_made": 1
           },
           {
             "done": 65,
             "id": 86,
             "kit_id": "populations[3].bench.kit_orders[2].kit_id",
-            "kits": 182
+            "kits": 182,
+            "kits_made": 60
           },
           {
             "done": 4,
             "id": 155,
             "kit_id": "populations[3].bench.kit_orders[3].kit_id",
-            "kits": 95
+            "kits": 95,
+            "kits_made": 23
           }
         ],
         "lent_to_hunt": 184,

@@ -164,11 +164,21 @@ says the state in the map legend's words and colours.
   × part fraction) / total`; count = made of total; status = the first part blocked at danger, named
   (`Spears: Short 1.2 bone`), else the longest part estimate when every unfinished part has a rate, else
   `Queued`. ↑ and ✕ act on the whole kit.
+- **The count column is a stepper on every order row**: `- 0 of 13 +`. Its buttons act without opening or closing
+  the row. An item's `−` is dead at `made + 1` (floor tooltip), as the order's ✕ is what stops one. A kit row
+  counts WHOLE kits, `kits_made` of `kits` (the name carries no `×N`), and its `−` is dead when `kits - 1 <=
+  kits_made`; its buttons send `bench_kit_count <faction> <band> kit_order <id> count <n>`. The bar stays the
+  fine-grained work fraction. At the narrow levels the stepper stays and the status text trims first.
 - **Pressing a row** (not its buttons) opens it in place, one at a time, and pressing again closes it. An open
-  item shows How many (the stepper), Priority (Low / Normal / High direct, no link press), Crafters (the crew
-  marks with words), the grade, the recipe label, what is set aside and lent to a hunt, the full reason and Skip
-  where it applies. An open kit shows its parts as the same rows, name indented, no ↑ or ✕; a part opens to its
-  own stepper and reason and nothing else, which is all the server accepts for a part.
+  item shows Priority (Low / Normal / High direct, no link press), Crafters (the crew marks with words), the
+  grade, the recipe label, what is set aside and lent to a hunt, the full reason and Skip where it applies. An
+  open kit shows its parts as whole rows shifted right by `ROW_PART_INDENT` (caret, dot, icon and name; the
+  indent comes out of the name column so every later column keeps its x) with a thin guide line down their left.
+  A part shows `0 of 3` as plain text with no stepper, no caret and nothing to open (the server refuses a count
+  on a part); its full reason is on the status hover.
+- **The open row and what it reveals sit in ONE block** (`ProductionOrderRow.block`): a lighter wash, a coloured
+  left edge drawn over the row's gutter (it takes no layout room), and a little space above and below. The caret
+  is drawn at `ROW_CARET_FONT_SIZE` and turns down; the open row's name is emboldened.
 - **Open state follows the order, not its index** (`ProductionPlaceView._order_keys`: a kit order is its id, a
   loose order its recipe and which of that recipe's orders it is), survives snapshots, and resets when the band
   changes.
@@ -220,7 +230,7 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
   skipped the suggestion, and the dimmed suggestion.
 - **A whole kit is one bench order** (#780): `ProductionKits` is the picker's arithmetic (passes =
   `ceil(N / output_per_pass)`, need against `materials_free`, exact, one decimal) and `ProductionKitSection`
-  the kit step's picker. A kit order is ONE row like an item's (`<Kit> ×N`, the whole kit's ↑ and ✕), opening to its parts.
+  the kit step's picker. A kit order is ONE row like an item's (`<Kit>`, a whole-kit stepper, the whole kit's ↑ and ✕), opening to its parts.
   A kit's `N of M` on the What to make tile reads **claims**, not headcounts (`claimed` / `short` / `have` /
   `queued`): `Not used`, `<Item> N short, Q coming`, or `All N <noun> equipped`.
 - **"For the tribe"** (#864): `HudCraftingVocab.for_tribe_mark(n, total)` words how much of a line is the

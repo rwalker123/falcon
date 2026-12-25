@@ -1544,7 +1544,7 @@ kits at once.
 
 **The grouping is queue structure, not a second queue.** A kit order is the ordinary `BenchOrder`s
 for its items, appended contiguously and each tagged `BenchOrder::kit_order` (the id; `0` =
-`NOT_A_KIT_PART`), plus one `KitOrder { id, kit_id, kits, done }` on `BandBench::kit_orders`
+`NOT_A_KIT_PART`), plus one `KitOrder { id, kit_id, kits, parts }` (`parts`: one `KitPart { recipe_id, finished_made }` per item) on `BandBench::kit_orders`
 (`next_kit_order` counts ids ever issued, so ids start at 1 and are never reused). Everything the bench
 already does — the per-order items and the forecast — is untouched; a part is
 worked like any order.
@@ -1563,9 +1563,12 @@ worked like any order.
 - **One helper drops a `KitOrder`**: `prune_kit_orders` retains only the kit orders some order still
   carries, and `remove_order`, `remove_kit` and `retire_done_orders` all call it. A kit order is
   therefore never left without parts and never outlives them, however the last one went.
-- `retire_done_orders` banks a finished part's `made` into its `KitOrder::done` before the part leaves
+- `retire_done_orders` stores a finished part's `made` on its `KitPart::finished_made` before the part leaves
   (`finish_item` counts each item into `made` as it completes); a part still queued reports its own
-  `made` (the grouped box's progress is `done` + the live parts').
+  `made`. The wire's `BenchKitOrder.done` is `KitOrder::done()`, the sum of the `finished_made`s (the
+  grouped box's progress is `done` + the live parts'), and `BenchKitOrder.kitsMade` is
+  `BandBench::kits_made`: the lowest made across the parts, finished ones included. A part removed with
+  `bench_remove` leaves `parts`, so a count change never brings it back.
 - **Auto-craft queues at the END** of the queue, behind any kit block, so it never interleaves with one.
 - **Persisted** (`BandRecord::bench`; `SAVE_FORMAT_VERSION` 44).
 
@@ -1577,6 +1580,11 @@ guard):
 | `bench_enqueue_kit <f> <b> kit <id> kits <n> recipe <id> [recipe <id> …]` | queues `n` of every item of the kit (one recipe named per item) as one kit order; each part writes `last_started`, as `bench_enqueue` does; the crew is untouched | the kit is unknown or carries nothing (`none`); `n` is below 1; a recipe fails `command_seam::bench_recipe_check` (the same predicate `bench_enqueue` uses); a recipe's output item is not one the kit `uses`; two recipes make the same item; an item of the kit has no recipe. **Fails whole** — nothing queues on any failure |
 | `bench_remove_kit <f> <b> kit_order <id>` | removes every part | no such kit order |
 | `bench_raise_kit <f> <b> kit_order <id>` | raises the whole block | no such kit order; already at the head |
+| `bench_kit_count <f> <b> kit_order <id> count <n>` (proto 110) | `BandBench::set_kit_count`: `kits` and every part's target become `n`. A queued part with `made < n` takes `n`; one with `made >= n` finishes and leaves the queue (its set-aside piles go back through `return_set_aside`, its made stays on the kit); a part that finished earlier with `made < n` goes back inside the block in the kit's part order with its `made` carried and the block's priority | no such kit order; `n` below 1; `n` at or below the whole kits already made (that would finish the order: `bench_remove_kit` stops it) |
+
+**A kit's count is the kit's, never one part's**: `bench_order_count` on a kit part is refused
+(`KitPartCountLocked`) with a pointer to `bench_kit_count`. The rival AI never queues a kit order
+(`sim_ai` sends no `bench_enqueue_kit`), so it has no use for the verb.
 
 **The order is a COUNT OF KITS the player chooses, and nothing nets it down.** One kit is one unit of
 each item in the kit's `uses`, so each part's count is `kits` (items, as `BenchOrder::count` always
@@ -1792,7 +1800,7 @@ replay, when the faction's `knowledge` is already seeded. **The first replay ref
 (`factions[i].bench[k]: <the handler's sentence>`), because a later entry may depend on an earlier one.
 
 **The verbs that edit a queue are not entries** (`bench_order_count`, `bench_remove_order`,
-`bench_raise_order`, `bench_remove_kit`, `bench_raise_kit`, `bench_priority`, `bench_auto`,
+`bench_raise_order`, `bench_remove_kit`, `bench_raise_kit`, `bench_kit_count`, `bench_priority`, `bench_auto`,
 `bench_auto_skip`). A
 scenario states the queue it wants.
 

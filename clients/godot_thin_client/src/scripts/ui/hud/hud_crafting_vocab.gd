@@ -859,6 +859,8 @@ const BENCH_KIT_ORDERS_KEY := "kit_orders"
 const KIT_ORDER_ID_KEY := "id"
 const KIT_ORDER_KIT_ID_KEY := "kit_id"
 const KIT_ORDER_KITS_KEY := "kits"
+## Whole kits finished, beside `kits`.
+const KIT_ORDER_KITS_MADE_KEY := "kits_made"
 ## Items its FINISHED parts made; a part still on the queue reports its own `made`.
 const KIT_ORDER_DONE_KEY := "done"
 const ORDER_KIT_ORDER_KEY := "kit_order"
@@ -913,7 +915,6 @@ const KIT_PICKER_COUNT_INCREMENT := "+"
 const KIT_COUNT_MIN := 1
 
 # -- the grouped queue box
-const KIT_ORDER_TITLE_FORMAT := "%s ×%d"
 const KIT_ORDER_RAISE_TOOLTIP := "Move the whole kit up one place."
 const KIT_ORDER_REMOVE_TOOLTIP := "Take the whole kit off the bench — items already made stay in the store"
 

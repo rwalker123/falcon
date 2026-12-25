@@ -5601,6 +5601,9 @@ table BenchKitOrder {
   kitId:string;
   kits:uint;
   done:uint;
+  // WHOLE KITS MADE: the lowest `made` across the kit's parts, a finished part counting what it
+  // made. Appended last.
+  kitsMade:uint = 0;
 }
 
 // ONE SUGGESTION — an item the band's consumers are short of, and how many to make.

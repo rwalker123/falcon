@@ -1427,6 +1427,7 @@ fn create_bench_kit_orders<'a>(
                     kitId: Some(kit_id),
                     kits: kit.kits,
                     done: kit.done,
+                    kitsMade: kit.kits_made,
                 },
             )
         })
@@ -1906,6 +1907,7 @@ fn decode_bench(bench: fb::BenchState<'_>) -> Result<BenchState, DecodeError> {
             kit_id: text(kit.kitId()),
             kits: kit.kits(),
             done: kit.done(),
+            kits_made: kit.kitsMade(),
         }),
         set_aside: decode_drawn_inputs(bench.setAside()),
         auto_wait_reason: text(bench.autoWaitReason()),

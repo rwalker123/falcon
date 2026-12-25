@@ -668,6 +668,9 @@ const KIT_ORDER_ID := 1
 const KIT_ORDER_DONE := 1
 
 const KIT_ORDER_KITS := 3
+## Whole kits finished on that order: the server publishes the LOWEST made across the parts, and the sled
+## part has made none.
+const KIT_ORDER_KITS_MADE := 0
 
 const KIT_ORDER_SPEARS_COUNT := 3
 
@@ -782,7 +785,7 @@ func _kit_queue_band(worked_on_kit: bool) -> Dictionary:
 			_kit_part(SLED_FRAMED_RECIPE, KIT_ORDER_SLED_COUNT, 0, 0.0, false, KIT_ORDER_SLED_REASON),
 			plain_tail]
 	bench["kit_orders"] = [{"id": KIT_ORDER_ID, "kit_id": KIT_STALKING, "kits": KIT_ORDER_KITS,
-		"done": KIT_ORDER_DONE}]
+		"done": KIT_ORDER_DONE, "kits_made": KIT_ORDER_KITS_MADE}]
 	band["bench"] = bench
 	return band
 

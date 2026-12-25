@@ -345,6 +345,7 @@ func _drive_bench_kit_orders() -> void:
 		[BENCH_KIT_SPEARS_RECIPE, BENCH_KIT_SLED_RECIPE])
 	crafting.kit_remove_requested.emit(BENCH_KIT_ORDER_ID)
 	crafting.kit_raise_requested.emit(BENCH_KIT_ORDER_ID)
+	crafting.kit_count_changed.emit(BENCH_KIT_ORDER_ID, BENCH_KIT_COUNT)
 	await _settle()
 	_hud.production().note_channel("")
 	var faction := HudConst.PLAYER_FACTION_ID
@@ -361,6 +362,12 @@ func _drive_bench_kit_orders() -> void:
 	if not MAIN_SCRIPT.format_bench_raise_kit({"faction": faction, "band_id": BAND_ID,
 			"kit_order": 0}).is_empty():
 		_fail("bench_raise_kit: a line was built for kit order 0, which is no kit order")
+	if not MAIN_SCRIPT.format_bench_kit_count({"faction": faction, "band_id": BAND_ID,
+			"kit_order": BENCH_KIT_ORDER_ID, "count": 0}).is_empty():
+		_fail("bench_kit_count: a line was built for ZERO kits")
+	if not MAIN_SCRIPT.format_bench_kit_count({"faction": faction, "band_id": BAND_ID,
+			"kit_order": 0, "count": BENCH_KIT_COUNT}).is_empty():
+		_fail("bench_kit_count: a line was built for kit order 0, which is no kit order")
 
 ## The kit the order is for, how many kits, and the one recipe per kit item.
 const BENCH_KIT_ID := "big_game"
@@ -1102,6 +1109,8 @@ func _connect_recorders() -> void:
 		_record("bench_remove_kit", p, MAIN_SCRIPT.format_bench_remove_kit(p)))
 	_hud.bench_raise_kit_requested.connect(func(p: Dictionary) -> void:
 		_record("bench_raise_kit", p, MAIN_SCRIPT.format_bench_raise_kit(p)))
+	_hud.bench_kit_count_requested.connect(func(p: Dictionary) -> void:
+		_record("bench_kit_count", p, MAIN_SCRIPT.format_bench_kit_count(p)))
 	# **THE SHIPMENT RECORDS ITS PILES BESIDE ITS LINE.** They are the only thing the emitted amounts
 	# mean anything against, and they are stated in the sim's own TICKS so the comparison is exact —
 	# see the header. The cargo ids are the sender's own store keys, which is what the parser rebuilds.
@@ -1574,6 +1583,7 @@ const EXPECTED_KINDS := {
 	"bench_enqueue_kit": 1,
 	"bench_remove_kit": 1,
 	"bench_raise_kit": 1,
+	"bench_kit_count": 1,
 	# ONE EACH — the chief's proposal answered from the orb: Approve (band only) and Not now (band + build key).
 	"approve_proposal": 1,
 	"defer_proposal": 1,

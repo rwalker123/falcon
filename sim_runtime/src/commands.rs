@@ -584,6 +584,13 @@ pub enum CommandPayload {
         band_id: u64,
         kit_order: u32,
     },
+    /// **Change a whole kit order's count** - `kits` and every part's target become `count`.
+    BenchKitCount {
+        faction_id: u32,
+        band_id: u64,
+        kit_order: u32,
+        count: u32,
+    },
     /// **Move a whole kit order up** over the unit directly ahead of it.
     BenchRaiseKit {
         faction_id: u32,
@@ -2733,6 +2740,17 @@ impl CommandEnvelope {
                 band_id: *band_id,
                 kit_order: *kit_order,
             }),
+            CommandPayload::BenchKitCount {
+                faction_id,
+                band_id,
+                kit_order,
+                count,
+            } => pb::command_envelope::Command::BenchKitCount(pb::BenchKitCountCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                kit_order: *kit_order,
+                count: *count,
+            }),
             CommandPayload::BenchRaiseKit {
                 faction_id,
                 band_id,
@@ -3761,6 +3779,12 @@ impl CommandEnvelope {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
                 kit_order: cmd.kit_order,
+            },
+            pb::command_envelope::Command::BenchKitCount(cmd) => CommandPayload::BenchKitCount {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                kit_order: cmd.kit_order,
+                count: cmd.count,
             },
             pb::command_envelope::Command::BenchRaiseKit(cmd) => CommandPayload::BenchRaiseKit {
                 faction_id: cmd.faction_id,

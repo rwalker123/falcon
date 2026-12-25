@@ -175,6 +175,7 @@ mod tests {
                         kit_id: "big_game".to_string(),
                         kits: 6,
                         done: 2,
+                        kits_made: 1,
                     }],
                     ..Default::default()
                 },

@@ -50,6 +50,8 @@ signal bench_enqueue_kit_requested(payload: Dictionary)
 signal bench_remove_kit_requested(payload: Dictionary)
 ## `bench_raise_kit … kit_order <id>` — { faction, band_id, kit_order }.
 signal bench_raise_kit_requested(payload: Dictionary)
+## `bench_kit_count … kit_order <id> count <n>` — { faction, band_id, kit_order, count }.
+signal bench_kit_count_requested(payload: Dictionary)
 
 const NO_ENTITY := -1
 const ROOM_NAME := "ProductionRoom"
@@ -152,6 +154,7 @@ func _build_panels() -> void:
 	_place_view.make_list_requested.connect(_on_make_list_requested)
 	_place_view.kit_remove_requested.connect(_on_kit_remove)
 	_place_view.kit_raise_requested.connect(_on_kit_raise)
+	_place_view.kit_count_changed.connect(_on_kit_count)
 	holder.add_child(_place_view)
 	_make_view = ProductionMakeListView.new()
 	_make_view.back_requested.connect(_on_back_requested)
@@ -392,6 +395,14 @@ func _on_kit_raise(kit_order: int) -> void:
 	var payload := _addressed({"kit_order": kit_order})
 	if not payload.is_empty():
 		bench_raise_kit_requested.emit(payload)
+
+## How many whole kits a kit order asks for.
+func _on_kit_count(kit_order: int, count: int) -> void:
+	if kit_order < 1 or count < 1:
+		return
+	var payload := _addressed({"kit_order": kit_order, "count": count})
+	if not payload.is_empty():
+		bench_kit_count_requested.emit(payload)
 
 # ---- rendering -------------------------------------------------------------------------------------
 

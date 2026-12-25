@@ -344,6 +344,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "bench_raise_kit <faction_id> <band_id> kit_order <id>",
     },
     CommandVerbHelp {
+        verb: "bench_kit_count",
+        aliases: &[],
+        summary: "Change a whole kit order's count: 'count' kits, and every part follows it. A part on the queue that has made at least 'count' is finished and leaves the queue (the materials it set aside go back to the store, its made stays on the kit); a part that finished earlier with fewer goes back on the queue inside the kit. Refused for an unknown kit order, a count below 1, or a count at or below the whole kits already made (the lowest made across the parts) - that would finish the order; use 'bench_remove_kit' to stop it. A single part's count cannot be set ('bench_order_count' refuses it).",
+        usage: "bench_kit_count <faction_id> <band_id> kit_order <id> count <n>",
+    },
+    CommandVerbHelp {
         verb: "set_starting_loadout",
         aliases: &[],
         summary: "OUTFIT ONE BAND, the ONE source of gear and material - a spawning band owns nothing at all. EVERY BAND GETS A WINDOW, not just the one that spawned: a band that splits hands its splinter one, pre-filled with the proportional share the split already gives its people and food. A window stays open until the turn advances, and an order REPLACES the last one rather than adding to it. WHAT A PICK COSTS DEPENDS ON THE BAND'S WINDOW. A grant window MINTS: one KIT per working-age hand (derived from the band, never configured) and the start profile's material points, one point per unit. A window a split opened on a parent with no grant left MOVES: the gear comes out of the parent's own ledger and the cap is what the parent can supply. Every item a named kit uses lands 'count' times, so two kits sharing an item ADD. Anything unspent when the turn advances is forfeited. It fails CLOSED and WHOLE: a closed window, an unknown kit, a kit that carries nothing, a material the profile does not offer, a repeated line, a budget overspent, a pick the home band cannot cover, or a revision that would strand a take a further split already moved rejects the entire order and changes nothing.",
@@ -1889,6 +1895,28 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 kit_id,
                 kits: parse_u32(&kits, "bench_enqueue_kit kits")?,
                 recipes,
+            })
+        }
+        "bench_kit_count" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let mut tail: Vec<&str> = parts.collect();
+            let kit_order = take_named_token(&mut tail, "kit_order", "bench_kit_count kit order")?
+                .ok_or(CommandParseError::MissingArgument("kit_order"))?;
+            let count = take_named_token(&mut tail, "count", "bench_kit_count count")?
+                .ok_or(CommandParseError::MissingArgument("count"))?;
+            if let Some(extra) = tail.first() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::BenchKitCount {
+                faction_id: parse_u32(faction_str, "bench_kit_count faction")?,
+                band_id: parse_u64(band_str, "bench_kit_count band_id")?,
+                kit_order: parse_u32(&kit_order, "bench_kit_count kit order")?,
+                count: parse_u32(&count, "bench_kit_count count")?,
             })
         }
         verb @ ("bench_remove_kit" | "bench_raise_kit") => {
@@ -6445,6 +6473,15 @@ mod tests {
                     faction_id: 1,
                     band_id: 7,
                     kit_order: 3,
+                },
+            ),
+            (
+                "bench_kit_count 1 7 kit_order 3 count 9",
+                CommandPayload::BenchKitCount {
+                    faction_id: 1,
+                    band_id: 7,
+                    kit_order: 3,
+                    count: 9,
                 },
             ),
             (

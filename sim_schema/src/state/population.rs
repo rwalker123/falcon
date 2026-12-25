@@ -2426,6 +2426,9 @@ pub struct BenchKitOrderState {
     pub kits: u32,
     /// Items its finished parts made.
     pub done: u32,
+    /// Whole kits made: the lowest `made` across its parts, finished ones included.
+    #[serde(default)]
+    pub kits_made: u32,
 }
 
 /// **ONE PEOPLE PULLING ONE BAND** — a row of [`PopulationCohortState::culture_pressures`].

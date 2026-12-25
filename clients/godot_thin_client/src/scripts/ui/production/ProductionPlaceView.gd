@@ -22,15 +22,16 @@ signal auto_requested(on: bool)
 signal auto_skip_requested
 signal kit_remove_requested(kit_order: int)
 signal kit_raise_requested(kit_order: int)
+## How many whole kits a kit order asks for.
+signal kit_count_changed(kit_order: int, count: int)
 ## The bench's Make was pressed: the controller opens the band's "What to make" page.
 signal make_list_requested
 ## A picker or a row opened or closed: the controller re-renders against the band it already holds.
 signal view_changed
 
 ## VIEW state carried across the per-snapshot rebuild. An open row follows its ORDER (`_order_keys`), never its
-## index: `_open_key` is the one open row, `_open_part` the one open part inside an open kit.
+## index: `_open_key` is the one open row (an item, or a kit with its parts).
 var _open_key: String = ""
-var _open_part: String = ""
 ## The band the open state belongs to; another band (a scope or page change) resets it.
 var _open_entity: int = ProductionScope.NO_ENTITY
 ## The suggestion whose recipe picker is open (an item id, `""` for none) and the recipe lit in it.
@@ -49,7 +50,6 @@ func _init() -> void:
 ## Forget which row is open (a scope or page change).
 func reset_state() -> void:
 	_open_key = ""
-	_open_part = ""
 	_open_entity = ProductionScope.NO_ENTITY
 
 ## A band's place. `back_label` names the good it was opened from (`""` for none); `spare` is the idle
@@ -59,7 +59,6 @@ func render(band: Dictionary, spare: int, back_label: String, book: ProductionBo
 	var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
 	if entity != _open_entity:
 		_open_key = ""
-		_open_part = ""
 		_open_entity = entity
 	if back_label != "":
 		add_child(ProductionWidgets.back_button(back_label,
@@ -174,14 +173,9 @@ func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int)
 
 # ---- one row design --------------------------------------------------------------------------------
 
-## Press on a row: open it, or close it when it is the open one. A part toggles inside its kit.
+## Press on a row: open it, or close it when it is the open one.
 func _toggle_top(key: String) -> void:
 	_open_key = "" if _open_key == key else key
-	_open_part = ""
-	view_changed.emit()
-
-func _toggle_part(key: String) -> void:
-	_open_part = "" if _open_part == key else key
 	view_changed.emit()
 
 ## A button for a row's ↑ or ✕ slot.
@@ -241,17 +235,22 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 			HudWorkVocab.work_priority_ink(rank))
 		rank_chip.set_meta(HudCraftingVocab.ORDER_PRIORITY_LINK_META, index)
 		chips.append(rank_chip)
+	var is_part := part_of != HudCraftingVocab.NO_KIT_ORDER
 	var spec := {
-		"key": key, "caret": _caret_of(open), "dot": ProductionStates.state_of_order(order),
+		"key": key, "caret": ProductionOrderRow.CARET_NONE if is_part else _caret_of(open),
+		"dot": ProductionStates.state_of_order(order), "open": open, "part": is_part,
 		"icon": _order_icon(order, book), "name": ProductionBenchRows.order_name(order, book),
-		"name_ink": HudStyle.INK_DIM if part_of != HudCraftingVocab.NO_KIT_ORDER else HudStyle.INK,
-		"indent": HudProductionVocab.ROW_PART_INDENT if part_of != HudCraftingVocab.NO_KIT_ORDER else 0.0,
+		"name_ink": HudStyle.INK_DIM if is_part else HudStyle.INK,
+		"name_tip": status["tip"] if is_part else "",
 		"chips": chips, "bar": ProductionBenchRows.progress_fraction(order), "bar_ink": HudStyle.SIGNAL,
 		"bar_tip": ProductionBenchRows.progress_tooltip(order, book),
 		"count": HudProductionVocab.ROW_COUNT_FORMAT % [made, count],
 		"status": status["text"], "status_ink": status["ink"], "status_tip": status["tip"],
 	}
-	if part_of == HudCraftingVocab.NO_KIT_ORDER:
+	if not is_part:
+		var buttons := _order_stepper(index, count, made)
+		spec["minus"] = buttons["minus"]
+		spec["plus"] = buttons["plus"]
 		if index != HudCraftingVocab.ORDER_HEAD_INDEX:
 			spec["up"] = _up_button(HudCraftingVocab.ORDER_RAISE_TOOLTIP, HudCraftingVocab.ORDER_RAISE_META, index,
 				func() -> void: order_raise_requested.emit(index))
@@ -260,17 +259,47 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 			HudCraftingVocab.ORDER_REMOVE_META, index, func() -> void: order_remove_requested.emit(index))
 	return spec
 
+## A stepper button for a row's count column.
+func _step_button(glyph: String, tooltip: String, on_press: Callable) -> Button:
+	var button := ProductionWidgets.glyph_button(glyph, tooltip, on_press)
+	button.custom_minimum_size = Vector2.ONE * HudProductionVocab.ROW_STEPPER_BUTTON
+	return button
+
+## `−` and `+` for one order, addressing it by its published index. `−` is dead at `made + 1`: a count at or
+## below `made` would finish the order, and stopping one is the ✕'s job.
+func _order_stepper(index: int, count: int, made: int) -> Dictionary:
+	var minus := _step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
+		func() -> void: order_count_changed.emit(index, count - 1))
+	minus.disabled = count - 1 <= made
+	minus.tooltip_text = HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP if minus.disabled else HudCraftingVocab.ORDER_COUNT_TOOLTIP
+	minus.set_meta(HudCraftingVocab.ORDER_DECREMENT_META, index)
+	var plus := _step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP,
+		func() -> void: order_count_changed.emit(index, count + 1))
+	plus.set_meta(HudCraftingVocab.ORDER_INCREMENT_META, index)
+	return {"minus": minus, "plus": plus}
+
+## `−` and `+` for a kit order, in WHOLE kits. `−` is dead when it would ask for no more than are made.
+func _kit_stepper(kit_order: int, kits: int, kits_made: int) -> Dictionary:
+	var minus := _step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
+		func() -> void: kit_count_changed.emit(kit_order, kits - 1))
+	minus.disabled = kits - 1 <= kits_made
+	minus.tooltip_text = HudProductionVocab.KIT_COUNT_FLOOR_TOOLTIP if minus.disabled else HudProductionVocab.KIT_COUNT_TOOLTIP
+	minus.set_meta(HudProductionVocab.KIT_COUNT_MINUS_META, kit_order)
+	var plus := _step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudProductionVocab.KIT_COUNT_TOOLTIP,
+		func() -> void: kit_count_changed.emit(kit_order, kits + 1))
+	plus.set_meta(HudProductionVocab.KIT_COUNT_PLUS_META, kit_order)
+	return {"minus": minus, "plus": plus}
+
 func _item_block(index: int, order: Dictionary, key: String, bench: Dictionary, band: Dictionary,
 		book: ProductionBook) -> Control:
 	var open := _open_key == key
-	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	var row := ProductionOrderRow.line(_order_spec(index, order, key, band, book, open,
-		HudCraftingVocab.NO_KIT_ORDER), level, func() -> void: _toggle_top(key))
-	block.add_child(row)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
+	column.add_child(ProductionOrderRow.line(_order_spec(index, order, key, band, book, open,
+		HudCraftingVocab.NO_KIT_ORDER), level, func() -> void: _toggle_top(key)))
 	if open:
-		block.add_child(_indented(_item_detail(index, order, bench, book, true)))
-	return block
+		column.add_child(_indented(_item_detail(index, order, bench, book)))
+	return ProductionOrderRow.block(column, open)
 
 ## The open part of an order or kit part, set in under the row by the caret and dot columns.
 func _indented(content: Control) -> Control:
@@ -299,47 +328,42 @@ func _detail_text(caption: String, text: String, ink: Color = HudStyle.INK) -> C
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return _detail_line(caption, words)
 
-## **WHAT AN OPEN ITEM SHOWS** — how many (the stepper), the priority choice, who is crafting, the grade, what is
-## set aside, what is lent to a hunt, the full reason, and Skip where it applies. `full` is false for a kit's part,
-## which offers only what it always has: its stepper and its reason.
-func _item_detail(index: int, order: Dictionary, bench: Dictionary, book: ProductionBook, full: bool) -> Control:
+## **WHAT AN OPEN ITEM SHOWS** — the priority choice, who is crafting, the grade, what is
+## set aside, what is lent to a hunt, the full reason, and Skip where it applies. How many is the row's own stepper.
+func _item_detail(index: int, order: Dictionary, bench: Dictionary, book: ProductionBook) -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	var count := int(order.get(HudCraftingVocab.ORDER_COUNT_KEY, 0))
-	var made := int(order.get(HudCraftingVocab.ORDER_MADE_KEY, 0))
-	column.add_child(_detail_line(HudProductionVocab.DETAIL_HOW_MANY, _stepper(index, count, made)))
-	if full:
-		var picker := ProductionWidgets.raise_to_floor(HudWidgets.build_work_priority_picker(func(level_pick: String) -> void:
-			priority_requested.emit(index, HudWorkVocab.work_priority_of(level_pick)),
-			HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL)),
-			false))
-		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.add_child(_detail_line(HudProductionVocab.DETAIL_PRIORITY, picker))
-		var crew := HBoxContainer.new()
-		crew.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-		crew.add_child(_crew_bar(order, book))
-		var crew_words := ProductionWidgets.label(_crew_words(order, book), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK)
-		crew_words.clip_text = true
-		crew_words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		crew_words.custom_minimum_size = Vector2.ZERO
-		crew_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		crew.add_child(crew_words)
-		column.add_child(_detail_line(HudProductionVocab.DETAIL_CRAFTERS, crew))
-		var grade := String(order.get(HudCraftingVocab.ORDER_OUTPUT_GRADE_KEY, ""))
-		if grade != "":
-			column.add_child(_detail_text(HudProductionVocab.DETAIL_GRADE, grade))
-		var recipe := book.recipe(String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, "")))
-		var label := String(recipe.get(HudCraftingVocab.RECIPE_LABEL_KEY, ""))
-		if label != "":
-			column.add_child(_detail_text(HudProductionVocab.DETAIL_RECIPE, label))
-		var aside := _drawn_total(order.get(HudCraftingVocab.ORDER_DRAWN_INPUTS_KEY, []))
-		if aside > 0.0:
-			column.add_child(ProductionWidgets.label(HudCraftingVocab.ORDER_SET_ASIDE_FORMAT % ProductionWidgets.amount_text(aside),
-				HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
-		var lent := int(order.get(HudCraftingVocab.ORDER_LENT_TO_HUNT_KEY, 0))
-		if lent > 0:
-			column.add_child(ProductionWidgets.label(HudCraftingVocab.ORDER_LENT_FORMAT % lent,
-				HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	var picker := ProductionWidgets.raise_to_floor(HudWidgets.build_work_priority_picker(func(level_pick: String) -> void:
+		priority_requested.emit(index, HudWorkVocab.work_priority_of(level_pick)),
+		HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL)),
+		false))
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(_detail_line(HudProductionVocab.DETAIL_PRIORITY, picker))
+	var crew := HBoxContainer.new()
+	crew.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	crew.add_child(_crew_bar(order, book))
+	var crew_words := ProductionWidgets.label(_crew_words(order, book), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK)
+	crew_words.clip_text = true
+	crew_words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	crew_words.custom_minimum_size = Vector2.ZERO
+	crew_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crew.add_child(crew_words)
+	column.add_child(_detail_line(HudProductionVocab.DETAIL_CRAFTERS, crew))
+	var grade := String(order.get(HudCraftingVocab.ORDER_OUTPUT_GRADE_KEY, ""))
+	if grade != "":
+		column.add_child(_detail_text(HudProductionVocab.DETAIL_GRADE, grade))
+	var recipe := book.recipe(String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, "")))
+	var label := String(recipe.get(HudCraftingVocab.RECIPE_LABEL_KEY, ""))
+	if label != "":
+		column.add_child(_detail_text(HudProductionVocab.DETAIL_RECIPE, label))
+	var aside := _drawn_total(order.get(HudCraftingVocab.ORDER_DRAWN_INPUTS_KEY, []))
+	if aside > 0.0:
+		column.add_child(ProductionWidgets.label(HudCraftingVocab.ORDER_SET_ASIDE_FORMAT % ProductionWidgets.amount_text(aside),
+			HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	var lent := int(order.get(HudCraftingVocab.ORDER_LENT_TO_HUNT_KEY, 0))
+	if lent > 0:
+		column.add_child(ProductionWidgets.label(HudCraftingVocab.ORDER_LENT_FORMAT % lent,
+			HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	var status := ProductionOrderRow.order_status(order)
 	var blocked := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
 	if blocked != "":
@@ -351,7 +375,7 @@ func _item_detail(index: int, order: Dictionary, bench: Dictionary, book: Produc
 		var forecast_label := ProductionWidgets.note(forecast, HudStyle.INK_FAINT)
 		forecast_label.set_meta(HudCraftingVocab.ORDER_SHORT_TO_FINISH_META, index)
 		column.add_child(forecast_label)
-	if full and _skip_applies(index, order, bench):
+	if _skip_applies(index, order, bench):
 		# The amber underlined link, as the bench has always drawn it.
 		var skip := HudWidgets.build_inline_link(HudCraftingVocab.AUTO_SKIP_LINK, HudStyle.WARN,
 			func() -> void: auto_skip_requested.emit())
@@ -433,12 +457,14 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 	var key := _kit_key(kit_order)
 	var open := _open_key == key
 	var kit_name := ProductionKits.kit_name(need, kit_id)
+	var kits := int(record.get(HudCraftingVocab.KIT_ORDER_KITS_KEY, 0))
+	var kits_made := int(record.get(HudCraftingVocab.KIT_ORDER_KITS_MADE_KEY, 0))
+	var buttons := _kit_stepper(kit_order, kits, kits_made)
 	var spec := {
-		"key": key, "caret": _caret_of(open), "dot": dot,
-		"icon": ProductionMakeListView.kit_icon(kit_id, need),
-		"name": HudCraftingVocab.KIT_ORDER_TITLE_FORMAT % [kit_name, int(record.get(HudCraftingVocab.KIT_ORDER_KITS_KEY, 0))],
+		"key": key, "caret": _caret_of(open), "dot": dot, "open": open,
+		"icon": ProductionMakeListView.kit_icon(kit_id, need), "name": kit_name,
 		"bar": clampf(work_done / float(total), 0.0, 1.0) if total > 0 else 0.0, "bar_ink": HudStyle.SIGNAL,
-		"count": HudProductionVocab.ROW_COUNT_FORMAT % [made, total],
+		"count": HudProductionVocab.ROW_COUNT_FORMAT % [kits_made, kits], "minus": buttons["minus"], "plus": buttons["plus"],
 		"status": status_text, "status_ink": status_ink, "status_tip": status_text,
 	}
 	var first_index: int = part_indices[0] if not part_indices.is_empty() else 0
@@ -447,29 +473,23 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 			kit_order, func() -> void: kit_raise_requested.emit(kit_order))
 	spec["remove"] = _remove_button(HudCraftingVocab.KIT_ORDER_REMOVE_TOOLTIP, HudCraftingVocab.KIT_ORDER_REMOVE_META,
 		kit_order, func() -> void: kit_remove_requested.emit(kit_order))
-	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	block.set_meta(HudCraftingVocab.KIT_ORDER_BOX_META, kit_order)
-	block.add_child(ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key)))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
+	column.add_child(ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key)))
 	if open:
 		for index in part_indices:
-			block.add_child(_part_block(kit_order, index, orders[index], keys[index], band, bench, book))
+			column.add_child(_part_row(kit_order, index, orders[index], keys[index], band, book))
+	var block := ProductionOrderRow.block(column, open)
+	block.set_meta(HudCraftingVocab.KIT_ORDER_BOX_META, kit_order)
 	return block
 
-## One part of an open kit: the same row, indented in its name, no ↑ and no ✕ (their slots stay), opening to its
-## own stepper and reason.
-func _part_block(kit_order: int, index: int, order: Dictionary, key: String, band: Dictionary, bench: Dictionary,
+## One part of an open kit: the same row, shifted right as a whole with a guide line down its left, its count
+## as plain text, no ↑ or ✕ (their slots stay) and nothing to open: its full reason is on the hover.
+func _part_row(kit_order: int, index: int, order: Dictionary, key: String, band: Dictionary,
 		book: ProductionBook) -> Control:
-	var open := _open_part == key
-	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	var row := ProductionOrderRow.line(_order_spec(index, order, key, band, book, open, kit_order),
-		level, func() -> void: _toggle_part(key))
+	var row := ProductionOrderRow.line(_order_spec(index, order, key, band, book, false, kit_order), level, Callable())
 	row.set_meta(HudCraftingVocab.KIT_ORDER_PART_META, index)
-	block.add_child(row)
-	if open:
-		block.add_child(_indented(_item_detail(index, order, bench, book, false)))
-	return block
+	return row
 
 # ---- suggestions -----------------------------------------------------------------------------------
 
@@ -552,29 +572,6 @@ func _suggestion_row(suggestion: Dictionary, band: Dictionary, offers: Array, sk
 	}
 	var row := ProductionOrderRow.line(spec, level, Callable())
 	row.set_meta(HudCraftingVocab.SUGGESTION_META, item_id)
-	return row
-
-## `− made/count +` on one order, addressing it by its published index. `−` is dead at `made + 1`: a count at
-## or below `made` would finish the order, and stopping one is the ✕'s job.
-func _stepper(index: int, count: int, made: int) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 0)
-	var minus := ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
-		func() -> void: order_count_changed.emit(index, count - 1))
-	minus.disabled = count - 1 <= made
-	minus.tooltip_text = HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP if minus.disabled else HudCraftingVocab.ORDER_COUNT_TOOLTIP
-	minus.set_meta(HudCraftingVocab.ORDER_DECREMENT_META, index)
-	row.add_child(minus)
-	var face := ProductionWidgets.label(HudCraftingVocab.ORDER_MADE_OF_COUNT_FORMAT % [made, count],
-		HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
-	face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	face.custom_minimum_size = Vector2(HudCraftingVocab.ORDER_COUNT_WIDTH, 0.0)
-	HudWidgets.set_label_tooltip(face, HudCraftingVocab.ORDER_COUNT_TOOLTIP)
-	row.add_child(face)
-	var plus := ProductionWidgets.glyph_button(HudCraftingVocab.ORDER_COUNT_INCREMENT,
-		HudCraftingVocab.ORDER_COUNT_TOOLTIP, func() -> void: order_count_changed.emit(index, count + 1))
-	plus.set_meta(HudCraftingVocab.ORDER_INCREMENT_META, index)
-	row.add_child(plus)
 	return row
 
 ## **SKIP LIVES ON A WAITING AUTO HEAD** only when what stops it is a shortage (`danger`): the server's skip

@@ -788,7 +788,8 @@ fn published_kit_orders(bench: &BandBench) -> Vec<BenchKitOrderState> {
             id: kit.id,
             kit_id: kit.kit_id.clone(),
             kits: kit.kits,
-            done: kit.done,
+            done: kit.done(),
+            kits_made: bench.kits_made(kit.id).unwrap_or_default(),
         })
         .collect()
 }

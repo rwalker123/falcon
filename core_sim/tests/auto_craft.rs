@@ -719,3 +719,132 @@ fn by_chief_survives_a_save_and_reaches_the_snapshot() {
         .collect();
     assert_eq!(wire, vec![true, false]);
 }
+
+// ---- A kit order's count is the whole kit's (`BandBench::set_kit_count`) ----
+
+const KIT_COUNT_START: u32 = 5;
+const KIT_COUNT_LOWERED: u32 = 3;
+const KIT_COUNT_RAISED: u32 = 9;
+/// What the kit's first part had made when the count is lowered to finish it.
+const KIT_PART_MADE: u32 = 3;
+
+/// A band with a two-part kit order (baskets, clubs) of `KIT_COUNT_START`, the baskets part holding one
+/// item in flight with `SET_ASIDE` hide drawn.
+fn kit_bench(app: &mut App, band: Entity) -> u32 {
+    skippable_head_holding(app, band, SET_ASIDE);
+    let held = {
+        let mut bench = app.world.get_mut::<BandBench>(band).expect("bench");
+        let pile = bench.orders.pop().expect("the staged head").items;
+        bench.auto = false;
+        let id = bench
+            .enqueue_kit(
+                "big_game",
+                KIT_COUNT_START,
+                vec![
+                    (BASKETS_RECIPE_ID.to_string(), KIT_COUNT_START),
+                    (CLUBS_RECIPE_ID.to_string(), KIT_COUNT_START),
+                ],
+            )
+            .expect("a kit order queues");
+        bench.orders[0].items = pile;
+        bench.orders[0].made = KIT_PART_MADE;
+        id
+    };
+    held
+}
+
+/// **LOWERING THE COUNT FINISHES A PART AND ITS SET-ASIDE GOES BACK EXACTLY; RAISING IT PUTS THE PART
+/// BACK WITH ITS MADE.**
+#[test]
+fn a_kit_count_finishes_a_part_returning_its_pile_and_raising_requeues_it() {
+    let (mut app, band) = world();
+    let id = kit_bench(&mut app, band);
+    let before = hide_total(&app, band);
+    let finished = app
+        .world
+        .get_mut::<BandBench>(band)
+        .expect("bench")
+        .set_kit_count(id, KIT_COUNT_LOWERED)
+        .expect("the clubs part has made nothing");
+    assert_eq!(finished.len(), 1, "LIVENESS: the baskets part finished");
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(band).expect("cohort");
+        for mut order in finished {
+            order.return_set_aside(&mut cohort.stores);
+        }
+    }
+    assert_eq!(
+        hide_total(&app, band),
+        before + scalar_from_f32(SET_ASIDE),
+        "exactly the set-aside hide came back"
+    );
+    assert_eq!(
+        queued_items(&app, band).len(),
+        1,
+        "only the clubs part is left"
+    );
+    app.world
+        .get_mut::<BandBench>(band)
+        .expect("bench")
+        .set_kit_count(id, KIT_COUNT_RAISED)
+        .expect("raised");
+    let bench = bench(&app, band);
+    assert_eq!(
+        bench
+            .orders
+            .iter()
+            .map(|o| (o.recipe_id.as_str(), o.count, o.made, o.kit_order))
+            .collect::<Vec<_>>(),
+        vec![
+            (BASKETS_RECIPE_ID, KIT_COUNT_RAISED, KIT_PART_MADE, id),
+            (CLUBS_RECIPE_ID, KIT_COUNT_RAISED, 0, id)
+        ],
+        "back first in the kit's part order, made carried, counted once"
+    );
+}
+
+/// **THE PARTS AND `kits_made` SURVIVE A SAVE, AND `kitsMade` REACHES THE WIRE.**
+#[test]
+fn kit_parts_survive_a_save_and_kits_made_reaches_the_wire() {
+    let (mut app, band) = world();
+    let id = kit_bench(&mut app, band);
+    app.world
+        .get_mut::<BandBench>(band)
+        .expect("bench")
+        .set_kit_count(id, KIT_COUNT_LOWERED)
+        .expect("lowered");
+    let band_id = *app.world.get::<core_sim::BandId>(band).expect("band id");
+    let before = bench(&app, band).clone();
+    assert_eq!(before.kit_orders[0].parts[0].finished_made, KIT_PART_MADE);
+
+    let blob = core_sim::save::encode_save(&app.world).expect("the world encodes");
+    let (mut loaded, _) = core_sim::save::load_save(&blob).expect("the save loads");
+    let mut restored = loaded
+        .world
+        .query::<(&core_sim::BandId, &core_sim::BandBench)>();
+    let (_, after) = restored
+        .iter(&loaded.world)
+        .find(|(id, _)| **id == band_id)
+        .expect("the band came back");
+    assert_eq!(after.kit_orders, before.kit_orders);
+
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let decoded = sim_schema::decode_snapshot_flatbuffer(&bytes).expect("decodes");
+    let kit = decoded
+        .populations
+        .iter()
+        .flat_map(|cohort| cohort.bench.kit_orders.iter())
+        .next()
+        .expect("the kit order is published");
+    assert_eq!(
+        (kit.kits, kit.done, kit.kits_made),
+        (KIT_COUNT_LOWERED, KIT_PART_MADE, 0)
+    );
+}

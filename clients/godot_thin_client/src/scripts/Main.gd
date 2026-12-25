@@ -490,6 +490,8 @@ func _ready() -> void:
             hud.connect("bench_remove_kit_requested", Callable(self, "_on_hud_bench_remove_kit"))
         if hud.has_signal("bench_raise_kit_requested") and not hud.is_connected("bench_raise_kit_requested", Callable(self, "_on_hud_bench_raise_kit")):
             hud.connect("bench_raise_kit_requested", Callable(self, "_on_hud_bench_raise_kit"))
+        if hud.has_signal("bench_kit_count_requested") and not hud.is_connected("bench_kit_count_requested", Callable(self, "_on_hud_bench_kit_count")):
+            hud.connect("bench_kit_count_requested", Callable(self, "_on_hud_bench_kit_count"))
         if hud.has_signal("set_starting_loadout_requested") and not hud.is_connected("set_starting_loadout_requested", Callable(self, "_on_hud_set_starting_loadout")):
             hud.connect("set_starting_loadout_requested", Callable(self, "_on_hud_set_starting_loadout"))
         if hud.has_signal("answer_fork_requested") and not hud.is_connected("answer_fork_requested", Callable(self, "_on_hud_answer_fork")):
@@ -2710,6 +2712,20 @@ static func format_bench_raise_kit(payload: Dictionary) -> Dictionary:
         "message": "Moved a whole kit up the bench.",
     }
 
+## **`bench_kit_count <faction_id> <band_id> kit_order <id> count <n>`** — change how many whole kits a kit
+## order asks for. The kit row's `−` is dead at `kits_made + 1`, so no line is built for a count below one.
+static func format_bench_kit_count(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var kit_order := int(payload.get("kit_order", 0))
+    var count := int(payload.get("count", 0))
+    if band_id == HudConst.NO_BAND_ID or kit_order < 1 or count < 1:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    return {
+        "line": "bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, kit_order, count],
+        "message": "The kit order is now for %d." % count,
+    }
+
 ## **RETIRED — `abandon_improvement` and its builder** (`docs/plan_standing_upkeep.md` §2.4). It
 ## existed to clear an assignment's STORED improvement, back when that field was the commitment; the
 ## build verb is DERIVED from the meter now, so there is no stored authority left to clear and a
@@ -3441,6 +3457,10 @@ func _on_hud_bench_remove_kit(payload: Dictionary) -> void:
 
 func _on_hud_bench_raise_kit(payload: Dictionary) -> void:
     _send_formatted_command(format_bench_raise_kit(payload))
+
+## Change how many whole kits one kit order asks for.
+func _on_hud_bench_kit_count(payload: Dictionary) -> void:
+    _send_formatted_command(format_bench_kit_count(payload))
 
 ## Compose one band's outfitting order — emitted on every stepper press, the card deferring nothing.
 ##
