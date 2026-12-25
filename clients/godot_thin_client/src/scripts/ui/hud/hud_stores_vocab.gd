@@ -310,6 +310,25 @@ static func good_label(good: String, names: Dictionary = {}) -> String:
         return String(names[good]).to_lower()
     return good.replace("_", " ")
 
+## The count at which an item reads in the singular ("1 spear").
+const SINGULAR_COUNT := 1
+const COUNT_NAME_ONE := "one"
+const COUNT_NAME_MANY := "many"
+
+## A counted phrase's noun: the item's singular for one, its plural otherwise. A good with no entry (a material,
+## food, fodder: a mass noun) keeps `good_label`.
+static func count_label(good: String, count: int, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    if count_names.has(good):
+        var entry: Dictionary = count_names[good]
+        return String(entry[COUNT_NAME_ONE] if count == SINGULAR_COUNT else entry[COUNT_NAME_MANY])
+    return good_label(good, names)
+
+## An un-counted mention ("is short of spears"): the plural, else `good_label`.
+static func many_label(good: String, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    if count_names.has(good):
+        return String((count_names[good] as Dictionary)[COUNT_NAME_MANY])
+    return good_label(good, names)
+
 static func good_title(good: String, names: Dictionary = {}) -> String:
     var label := good_label(good, names)
     return label.substr(0, 1).to_upper() + label.substr(1)

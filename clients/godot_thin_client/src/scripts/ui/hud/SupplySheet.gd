@@ -17,6 +17,7 @@ var _good := ""
 var _amounts: Dictionary = {}
 var _bands: Array = []
 var _names: Dictionary = {}
+var _count_names: Dictionary = {}
 var _card: PanelContainer = null
 
 func _ready() -> void:
@@ -39,6 +40,9 @@ func amounts() -> Dictionary:
 
 func set_names(names: Dictionary) -> void:
 	_names = names
+
+func set_count_names(count_names: Dictionary) -> void:
+	_count_names = count_names
 
 ## Open on `band_id` in `mode`, on `good` (`""` = the first of the left list). `bands`: every own band dict.
 func open(band_id: int, mode: String, good_id: String, bands: Array) -> void:
@@ -229,17 +233,20 @@ func _right_column(subject: Dictionary) -> Control:
 	var row := HudStoresVocab.row_of(subject, _good)
 	var label := HudStoresVocab.good_label(_good, _names)
 	var name := HudFormat.band_name(subject)
+	var short := int(row.get("short", 0))
 	var head := ""
 	if _mode == SupplyPlan.MODE_SEND:
-		head = HudStoresVocab.HEAD_SEND_FORMAT % [name, int(row.get("give_routine", 0)), label]
+		var spare := int(row.get("give_routine", 0))
+		head = HudStoresVocab.HEAD_SEND_FORMAT % [name, spare, HudStoresVocab.count_label(_good, spare, _names, _count_names)]
 	elif HudStoresVocab.is_hungry(row):
-		head = HudStoresVocab.HEAD_HUNGRY_FORMAT % [name, int(row.get("short", 0)), label]
+		head = HudStoresVocab.HEAD_HUNGRY_FORMAT % [name, short, HudStoresVocab.count_label(_good, short, _names, _count_names)]
 	elif HudStoresVocab.is_short(row):
 		var runout := float(row.get("runout", HudStoresVocab.NO_RUNOUT))
-		head = (HudStoresVocab.HEAD_SHORT_FORMAT % [name, int(row.get("short", 0)), label, int(ceilf(runout))]) \
-			if runout >= 0.0 else HudStoresVocab.HEAD_SHORT_NO_RUNOUT_FORMAT % [name, int(row.get("short", 0)), label]
+		var short_label := HudStoresVocab.count_label(_good, short, _names, _count_names)
+		head = (HudStoresVocab.HEAD_SHORT_FORMAT % [name, short, short_label, int(ceilf(runout))]) \
+			if runout >= 0.0 else HudStoresVocab.HEAD_SHORT_NO_RUNOUT_FORMAT % [name, short, short_label]
 	else:
-		head = HudStoresVocab.HEAD_COVERED_FORMAT % [name, label]
+		head = HudStoresVocab.HEAD_COVERED_FORMAT % [name, HudStoresVocab.many_label(_good, _names, _count_names)]
 	var head_label := _label(head, HudStoresVocab.BODY_FONT_SIZE + 1, HudStoresVocab.status_color(row)
 		if _mode == SupplyPlan.MODE_SUPPLY else HudStyle.INK, true)
 	head_label.set_meta("supply_head", head)

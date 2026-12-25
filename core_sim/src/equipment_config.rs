@@ -851,6 +851,15 @@ pub struct ItemDefinition {
     /// `label` (*Bone*, *Flint*) that distinguishes it from its siblings, and the item owns the name
     /// they share.
     pub display_name: String,
+    /// **What a player calls ONE of this item mid-sentence** - *spear*, *sled*, *set of wayfinding
+    /// gear*. Lower case except where English needs a capital. Required and non-blank (`validate`).
+    /// `display_name` stays the heading name; this and [`Self::plural_name`] are the counted forms
+    /// a sentence uses ("Short 1 spear"), written out per item because the roster mixes singular
+    /// and plural headings and has irregular plurals, so no rule can derive them.
+    pub singular_name: String,
+    /// **What a player calls SEVERAL of this item** - *spears*, *carpenter's benches*, *sets of
+    /// wayfinding gear*. Required and non-blank; see [`Self::singular_name`] for why it is data.
+    pub plural_name: String,
     /// **Every quantum this item is worn by, and what one use of each costs it.** Non-empty, and no
     /// quantum may appear twice. **Shared across tiers** — how fast a thing is used up is a property
     /// of the job, not of what it is made from; how long it survives that use is the tier's
@@ -4007,6 +4016,19 @@ impl EquipmentConfig {
                     ),
                 });
             }
+            for (field, value) in [
+                ("singular_name", &item.singular_name),
+                ("plural_name", &item.plural_name),
+            ] {
+                if value.trim().is_empty() {
+                    return Err(EquipmentConfigError::InvalidRoster {
+                        reason: format!(
+                            "item '{id}' has a blank {field} - sentences that count the item \
+                             read it, and it cannot be derived from display_name"
+                        ),
+                    });
+                }
+            }
             Self::validate_wear(id, item)?;
             Self::validate_effect_layer(&format!("items.{id}.effects"), id, &item.effects)?;
             Self::validate_tiers(id, item)?;
@@ -6544,6 +6566,23 @@ mod tests {
         );
     }
 
+    /// **The counted forms are required too** - a blank one would put an empty noun into
+    /// "Short 2 ..." and no rule can rebuild it from `display_name`.
+    #[test]
+    fn validate_rejects_an_item_with_a_blank_counted_name() {
+        for field in ["singular_name", "plural_name"] {
+            let mut json: serde_json::Value =
+                serde_json::from_str(BUILTIN_EQUIPMENT_CONFIG).expect("the builtin parses");
+            json["items"]["spears"][field] = serde_json::json!("  ");
+            let err = EquipmentConfig::from_json_str(&json.to_string())
+                .expect_err("a blank counted name must be rejected");
+            assert!(
+                matches!(&err, EquipmentConfigError::InvalidRoster { reason } if reason.contains(&format!("blank {field}"))),
+                "got {err}"
+            );
+        }
+    }
+
     /// **THE WEAR WINDOW HOLDS AT LEAST ONE TURN** (#778) - zero would record nothing and the
     /// forecast would silently never fire. Paired with the shipped window, which loads.
     #[test]
@@ -6724,8 +6763,8 @@ mod tests {
         let json = format!(
             r#"{{
             "items": {{
-                "spears": {{ "display_name": "spears", "wear": [{{ "per": "strike", "amount": 0.4 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}]}}] }},
-                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}]}}] }}
+                "spears": {{ "display_name": "spears", "singular_name": "spear", "plural_name": "spears", "wear": [{{ "per": "strike", "amount": 0.4 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}]}}] }},
+                "sled": {{ "display_name": "sled", "singular_name": "sled", "plural_name": "sleds", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}]}}] }}
             }},
             {ROSTER_JSON}
         }}"#
@@ -6744,9 +6783,9 @@ mod tests {
         format!(
             r#"{{
             "items": {{
-                "spears": {{ "display_name": "spears", "wear": [{{ "per": "strike", "amount": {spear_wear} }}], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}] }}] }},
-                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": {sled_wear} }}], "effects": [], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}] }}] }},
-                "baskets": {{ "display_name": "baskets", "wear": [{{ "per": "biomass_gathered", "amount": 0.04 }}], "effects": [{{ "stat": "forage_carry", "unequipped": 1.6 }}], "tiers": [{{"id": "flint", "starting_durability": {basket_durability}, "effects": []}}] }}
+                "spears": {{ "display_name": "spears", "singular_name": "spear", "plural_name": "spears", "wear": [{{ "per": "strike", "amount": {spear_wear} }}], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}] }}] }},
+                "sled": {{ "display_name": "sled", "singular_name": "sled", "plural_name": "sleds", "wear": [{{ "per": "biomass_hauled", "amount": {sled_wear} }}], "effects": [], "tiers": [{{ "id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}] }}] }},
+                "baskets": {{ "display_name": "baskets", "singular_name": "basket", "plural_name": "baskets", "wear": [{{ "per": "biomass_gathered", "amount": 0.04 }}], "effects": [{{ "stat": "forage_carry", "unequipped": 1.6 }}], "tiers": [{{"id": "flint", "starting_durability": {basket_durability}, "effects": []}}] }}
             }},
             {ROSTER_JSON}
         }}"#
@@ -6979,9 +7018,9 @@ mod tests {
         format!(
             r#"{{
             "items": {{
-                "spears": {{ "display_name": "spears", "wear": [{{ "per": "strike", "amount": 0.4 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}]}}] }},
-                "sled": {{ "display_name": "sled", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}]}}] }},
-                "baskets": {{ "display_name": "baskets", "wear": [{{ "per": "biomass_gathered", "amount": 0.04 }}], "effects": [{{ "stat": "forage_carry", "unequipped": 1.6 }}], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": []}}] }}
+                "spears": {{ "display_name": "spears", "singular_name": "spear", "plural_name": "spears", "wear": [{{ "per": "strike", "amount": 0.4 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{ "stat": "attack", "equipped": 20.0 }}]}}] }},
+                "sled": {{ "display_name": "sled", "singular_name": "sled", "plural_name": "sleds", "wear": [{{ "per": "biomass_hauled", "amount": 0.02 }}], "effects": [], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": [{{"stat": "deposit_take", "equipped": 0.3, "branch": "forestry", "rung": "forestry:deadfall"}}]}}] }},
+                "baskets": {{ "display_name": "baskets", "singular_name": "basket", "plural_name": "baskets", "wear": [{{ "per": "biomass_gathered", "amount": 0.04 }}], "effects": [{{ "stat": "forage_carry", "unequipped": 1.6 }}], "tiers": [{{"id": "flint", "starting_durability": 100.0, "effects": []}}] }}
             }},
             {roster}
         }}"#
@@ -7005,8 +7044,8 @@ mod tests {
         // first, which is a different check.
         let json = r#"{
             "items": {
-                "spears": { "display_name": "spears", "wear": [{ "per": "strike", "amount": 0.4 }], "effects": [], "tiers": [{"id": "flint", "starting_durability": 100.0, "effects": [{ "stat": "attack", "equipped": 20.0 }]}] },
-                "snares": { "display_name": "snares", "wear": [{ "per": "strike", "amount": 0.2 }], "effects": [], "tiers": [{"id": "flint", "starting_durability": 100.0, "effects": [{ "stat": "attack", "equipped": 20.0, "max_body_mass": 1.0 }]}] }
+                "spears": { "display_name": "spears", "singular_name": "spear", "plural_name": "spears", "wear": [{ "per": "strike", "amount": 0.4 }], "effects": [], "tiers": [{"id": "flint", "starting_durability": 100.0, "effects": [{ "stat": "attack", "equipped": 20.0 }]}] },
+                "snares": { "display_name": "snares", "singular_name": "snare", "plural_name": "snares", "wear": [{ "per": "strike", "amount": 0.2 }], "effects": [], "tiers": [{"id": "flint", "starting_durability": 100.0, "effects": [{ "stat": "attack", "equipped": 20.0, "max_body_mass": 1.0 }]}] }
             },
             "kits": [
                 { "id": "big_game", "display_name": "A", "jobs": ["hunt", "forage"], "uses": ["spears"] },

@@ -225,9 +225,9 @@ func run(harness) -> void:
 	await _short_row_cases()
 
 ## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
-func _spear_band(craftable: bool, giver: bool) -> Array:
+func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
 	var tarnside := _band(TARNSIDE, "Tarnside", "", [
-		_good("spear", "kit", 1.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0, 3.0, 2, 1, 1),
+		_good("spear", "kit", 1.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0, 3.0, short, 1, 1),
 	], [_link(BRIGHTWATER, 3)], {"craft_offers": [{
 		"recipe_id": "spear_bone", "output_item_id": "spear", "output_material_id": "", "available": craftable,
 		"suggested": true, "reason": "" if craftable else BONE_REASON}]})
@@ -246,7 +246,17 @@ func _short_actions(roster: Array) -> Array:
 func _labels(actions: Array) -> Array:
 	return actions.map(func(a): return String((a as Dictionary)["label"]))
 
+## The orb's short row (title, detail) for a roster, read after a refresh.
+func _short_row_text(roster: Array) -> Dictionary:
+	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
+			return {"title": String(row["label"]), "detail": String(row["detail"])}
+	return {}
+
 func _short_row_cases() -> void:
+	# The item's counted nouns reach the controller through the real setter, as Hud.gd does from the loadout.
+	h._hud._supply.set_item_count_names({"spear": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
 	var craft_only := _short_actions(_spear_band(true, false))
 	h._assert_hud("craftable only: one Craft > button, primary (got %s)" % str(_labels(craft_only)),
 		_labels(craft_only) == [HudStoresVocab.ORB_CRAFT_BUTTON] and String(craft_only[0]["variant"]) == "primary")
@@ -273,7 +283,19 @@ func _short_row_cases() -> void:
 		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
 			detail = String(row["detail"])
 	h._assert_hud("...the detail carries the sim's reason (got '%s')" % detail,
-		detail == "Short 2 spears · %s" % BONE_REASON or detail == "Short 2 spear · %s" % BONE_REASON)
+		detail == "Short 2 spears · %s" % BONE_REASON)
+	var many_row := _short_row_text(_spear_band(false, false))
+	h._assert_hud("a band short 2 is 'short of spears' (got '%s')" % many_row.get("title", ""),
+		String(many_row.get("title", "")) == "Tarnside is short of spears")
+	var one_row := _short_row_text(_spear_band(false, false, 1))
+	h._assert_hud("a band short 1 reads 'Short 1 spear' (got '%s')" % one_row.get("detail", ""),
+		String(one_row.get("detail", "")).begins_with("Short 1 spear · "))
+	var hide_band := _band(TARNSIDE, "Tarnside", "", [
+		_good("hide", "material", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 3, 1, 1),
+	], [])
+	var hide_row := _short_row_text([hide_band])
+	h._assert_hud("a material keeps its plain word (got '%s' / '%s')" % [hide_row.get("title", ""), hide_row.get("detail", "")],
+		String(hide_row.get("title", "")) == "Tarnside is short of hide" and String(hide_row.get("detail", "")).begins_with("Short 3 hide"))
 	# The reason rides only when no button shows: the giver-only band's offer carries one too.
 	h._hud._supply.refresh(_spear_band(false, true), {"answer_for_me": false}, TURN)
 	var giver_detail := ""

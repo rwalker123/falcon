@@ -36,6 +36,8 @@ var _bands: Array = []
 var _policy: Dictionary = {}
 var _turn := 0
 var _names: Dictionary = {}
+## `{item_id: {"one", "many"}}`: the counted nouns ("Short 1 spear", "Short 2 spears").
+var _count_names: Dictionary = {}
 
 ## `popover_host`: a Callable returning the Control the sheet is parented into (`HudLayer.popover_layer`).
 func setup(popover_host: Callable, orb: TurnOrbController) -> void:
@@ -48,6 +50,11 @@ func set_item_names(names: Dictionary) -> void:
 	_names = names
 	if _sheet != null:
 		_sheet.set_names(names)
+
+func set_item_count_names(count_names: Dictionary) -> void:
+	_count_names = count_names
+	if _sheet != null:
+		_sheet.set_count_names(count_names)
 
 ## One snapshot: the player's own bands (no parties), the faction's policy and the turn.
 func refresh(player_bands: Array, policy: Dictionary, turn: int) -> void:
@@ -87,6 +94,7 @@ func sheet() -> SupplySheet:
 	if _sheet == null:
 		_sheet = SupplySheet.new()
 		_sheet.set_names(_names)
+		_sheet.set_count_names(_count_names)
 		_sheet.move_requested.connect(_on_sheet_move)
 		var host: Node = _popover_host.call() if _popover_host.is_valid() else null
 		if host != null:
@@ -190,7 +198,7 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	var worst: Dictionary = short[0]
 	var name := HudFormat.band_name(band)
 	var good := String(worst.get("good", ""))
-	var label := HudStoresVocab.good_label(good, _names)
+	var label := HudStoresVocab.many_label(good, _names, _count_names)
 	var runout := int(ceilf(float(worst.get("runout", 0.0))))
 	var title := ""
 	if good == HudStoresVocab.GOOD_FOOD and HudStoresVocab.is_hungry(worst):
@@ -216,7 +224,8 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	if supply_good != "":
 		actions.append(_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET,
 			{"band_id": band_id, "good": supply_good}))
-	var detail := HudStoresVocab.ORB_SUB_FORMAT % [int(worst.get("short", 0)), label]
+	var short_count := int(worst.get("short", 0))
+	var detail := HudStoresVocab.ORB_SUB_FORMAT % [short_count, HudStoresVocab.count_label(good, short_count, _names, _count_names)]
 	if actions.is_empty():
 		var reason := HudCraftingVocab.make_reason(band, good)
 		if reason != "":
@@ -233,8 +242,9 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	var first: Dictionary = asks[0]
 	var who := HudOrdersVocab.who(band)
 	var good := String(first.get("good", ""))
-	var label := HudStoresVocab.good_label(good, _names)
-	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [who, int(first.get("want", 0)), label]) if asks.size() == 1 \
+	var label := HudStoresVocab.many_label(good, _names, _count_names)
+	var want := int(first.get("want", 0))
+	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [who, want, HudStoresVocab.count_label(good, want, _names, _count_names)]) if asks.size() == 1 \
 		else HudStoresVocab.ORB_ASK_MANY_FORMAT % [who, asks.size()]
 	var runout := float(first.get("runout", HudStoresVocab.NO_RUNOUT))
 	var band_name := HudFormat.band_name(band)
