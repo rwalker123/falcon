@@ -503,6 +503,18 @@ message CityOrderCommand {
   string focus = 4;
 }
 
+// ASSIGN A LEADER TO A POST (#956): a leader of the faction takes a band's or a tribe's post (exactly
+// one of `band_id` / `tribe_id`). The post's holder goes to the pool; a band post the chosen leader
+// leaves is taken by `fill_leader_id` if named, else by the pool's most experienced leader. Refused with
+// a sentence on the feed; a refusal changes nothing.
+message AssignLeaderCommand {
+  uint32 faction_id = 1;
+  uint64 leader_id = 2;
+  optional uint64 band_id = 3;
+  optional uint64 tribe_id = 4;
+  optional uint64 fill_leader_id = 5;
+}
+
 // Travel a band toward a target tile at band_move_tiles_per_turn/turn.
 message MoveBandCommand {
   uint32 faction_id = 1;
@@ -2143,5 +2155,7 @@ message CommandEnvelope {
     BattleOrderCommand battle_order = 108;
     // 108 is held by `battle_order`, so the order-of-battle verbs take 109 (append-only).
     UnitOrderCommand unit_order = 109;
+    // 109 is held by `unit_order`, so the leader assignment takes 110 (append-only).
+    AssignLeaderCommand assign_leader = 110;
   }
 }

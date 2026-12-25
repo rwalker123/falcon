@@ -29,6 +29,7 @@ use crate::{
     connections::ConnectionLedger,
     demographics_config::DemographicsConfigHandle,
     intensification::{LadderConfig, LadderConfigHandle},
+    leaders::LeaderId,
     leadership::{BandLeader, BandLeadership, LeaderKind},
     leadership_config::LeadershipConfigHandle,
     orders::FactionId,
@@ -90,25 +91,48 @@ impl CityLeaderKind {
     }
 }
 
-/// The person a city follows: the seat ward's own leader, promoted.
+/// The person a city follows: its tribe's leader (acting included), or a lone band's own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityLeader {
+    pub id: LeaderId,
     pub name: String,
     pub kind: CityLeaderKind,
     /// The turn this person became the city's leader.
     pub since_turn: u64,
-    /// The seat band whose leader this is.
+    /// The seat band the city is led from.
     pub band: BandId,
 }
 
 impl CityLeader {
-    fn promote(from: BandId, leader: &BandLeader, turn: u64) -> Self {
-        Self {
-            name: leader.name.clone(),
-            kind: CityLeaderKind::promoted_from(leader.kind),
-            since_turn: turn,
-            band: from,
-        }
+    /// Who leads a city seated on `seat`: the tribe's leader where the city stands on a tribe, else
+    /// the seat band's own. `standing` keeps the turn an unchanged person took the city.
+    fn of(
+        seat: BandId,
+        tribe: Option<&crate::tribe::Tribe>,
+        seat_leader: Option<&BandLeader>,
+        standing: Option<&CityLeader>,
+        turn: u64,
+    ) -> Option<Self> {
+        let (id, name, kind) = match tribe {
+            Some(tribe) => (
+                tribe.leader.id,
+                tribe.leader.name.clone(),
+                tribe.leader.kind.band_kind(),
+            ),
+            None => {
+                let leader = seat_leader?;
+                (leader.id, leader.name.clone(), leader.kind)
+            }
+        };
+        Some(Self {
+            id,
+            name,
+            kind: CityLeaderKind::promoted_from(kind),
+            since_turn: standing
+                .filter(|held| held.id == id)
+                .map_or(turn, |held| held.since_turn),
+            band: seat,
+        })
     }
 }
 
@@ -515,7 +539,7 @@ fn seat_of<'a, 'b>(
     tribe: Option<&crate::tribe::Tribe>,
 ) -> Option<(BandId, &'a BandLeader)> {
     let led = tribe.and_then(|tribe| {
-        let band = tribe.leader.band;
+        let band = tribe.seat;
         wards
             .clone()
             .into_iter()
@@ -530,6 +554,33 @@ fn seat_of<'a, 'b>(
             .flatten()
     });
     led.or_else(|| largest_chiefed(wards, views))
+}
+
+/// **Re-read every standing city's Mayor** after a command moved leaders between turns.
+pub fn sync_mayors(world: &mut World) {
+    let turn = world.resource::<SimulationTick>().0;
+    let mut query = world.query::<(&BandId, &BandLeadership)>();
+    let leaders: BTreeMap<BandId, BandLeader> = query
+        .iter(world)
+        .filter_map(|(band, leadership)| Some((*band, leadership.leader.clone()?)))
+        .collect();
+    let Some(mut registry) = world.remove_resource::<CityRegistry>() else {
+        return;
+    };
+    let tribes = world.resource::<TribeRegistry>();
+    for city in registry.cities.values_mut() {
+        let tribe = city.tribe.and_then(|tribe| tribes.get(tribe));
+        if let Some(mayor) = CityLeader::of(
+            city.seat,
+            tribe,
+            leaders.get(&city.seat),
+            Some(&city.mayor),
+            turn,
+        ) {
+            city.mayor = mayor;
+        }
+    }
+    world.insert_resource(registry);
 }
 
 fn city_entry(
@@ -637,8 +688,9 @@ pub fn advance_cities(
         city.wards = chosen;
         city.focus.retain(|band, _| city.wards.contains(band));
         city.seat = seat;
-        if city.mayor.band != seat || city.mayor.name != leader.name {
-            city.mayor = CityLeader::promote(seat, leader, turn);
+        let tribe = inputs.tribes.tribe_of(seat);
+        if let Some(mayor) = CityLeader::of(seat, tribe, Some(leader), Some(&city.mayor), turn) {
+            city.mayor = mayor;
         }
         city.ward_tiles = city
             .wards
@@ -650,7 +702,7 @@ pub fn advance_cities(
             .iter()
             .map(|band| (*band, views[band].size))
             .collect();
-        city.tribe = inputs.tribes.tribe_of(seat).map(|tribe| tribe.id);
+        city.tribe = tribe.map(|tribe| tribe.id);
         let ward_inputs = settlement::inputs_over(
             city.wards.iter().copied(),
             &readings,
@@ -717,6 +769,15 @@ pub fn advance_cities(
                     .to_string()
             })
             .unwrap_or_else(|| views[&seat].name.clone());
+        let Some(mayor) = CityLeader::of(
+            seat,
+            candidate.tribe.and_then(|tribe| inputs.tribes.get(tribe)),
+            Some(leader),
+            None,
+            turn,
+        ) else {
+            continue;
+        };
         let id = registry.allocate();
         let city = City {
             id,
@@ -735,7 +796,7 @@ pub fn advance_cities(
                 .iter()
                 .map(|band| (*band, views[band].size))
                 .collect(),
-            mayor: CityLeader::promote(seat, leader, turn),
+            mayor,
             since_turn: turn,
             failing_turns: 0,
             stage: city_index as u32,

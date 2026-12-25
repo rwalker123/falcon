@@ -2164,6 +2164,27 @@ pub struct PopulationCohortState {
     /// The same, counted on the axis the standing UPKEEP counts the material by.
     #[serde(default)]
     pub material_store_panels_upkeep: Vec<MaterialPayoff>,
+    /// The holder of this band's post (`0` none). Own bands only. Appended last.
+    #[serde(default)]
+    pub leader_id: u64,
+    /// How many leaders the band has earned. Appended last.
+    #[serde(default)]
+    pub leaders_earned: u32,
+    /// Who leads the band's tribe (`0` in no tribe). Appended last.
+    #[serde(default)]
+    pub tribe_leader_id: u64,
+    /// Whether that is a member-band leader standing in. Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting: bool,
+    /// Turns before the stand-in is made leader for good (`0` with a settled leader). Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting_turns_left: u32,
+    /// The tribe's own leadership bank. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_practice: f32,
+    /// The price of the tribe's next leader. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_threshold: f32,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

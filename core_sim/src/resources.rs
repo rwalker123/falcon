@@ -1904,6 +1904,10 @@ pub enum CommandEventKind {
     /// informational line per onlooker the turn the battle settles, no band on it. Appended after
     /// [`Self::CampWithdrawn`].
     BattleWitnessed,
+    /// A later leader earned by a band or a tribe joined the pool (#956).
+    LeaderRose,
+    /// A leader took a post, or began acting for a tribe (#956).
+    LeaderPosted,
 }
 
 impl CommandEventKind {
@@ -1978,6 +1982,8 @@ impl CommandEventKind {
             CommandEventKind::PredatorSighted => "predator_sighted",
             CommandEventKind::PredatorClosing => "predator_closing",
             CommandEventKind::BattleWitnessed => "battle_witnessed",
+            CommandEventKind::LeaderRose => "leader_rose",
+            CommandEventKind::LeaderPosted => "leader_posted",
         }
     }
 }

@@ -151,6 +151,7 @@ impl WorldSnapshot {
             trade_history,
             battles,
             army,
+            leaders,
             sighted_armies,
             occupations,
             army_learning,
@@ -308,6 +309,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.trade_history, trade_history);
         replace_if_some(&mut self.battles, battles);
         replace_if_some(&mut self.army, army);
+        replace_if_some(&mut self.leaders, leaders);
         replace_if_some(&mut self.sighted_armies, sighted_armies);
         replace_if_some(&mut self.occupations, occupations);
         replace_if_some(&mut self.army_learning, army_learning);
@@ -642,6 +644,7 @@ mod tests {
         delta.trade_history = Some(Vec::new());
         delta.battles = Some(Vec::new());
         delta.army = Some(Vec::new());
+        delta.leaders = Some(Vec::new());
         delta.sighted_armies = Some(Vec::new());
         delta.occupations = Some(Vec::new());
         delta.army_learning = Some(crate::state::army::ArmyLearningState::default());

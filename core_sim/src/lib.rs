@@ -87,6 +87,7 @@ mod labor_config;
 pub mod ladder_ids;
 pub mod land_warning;
 mod leader_names;
+pub mod leaders;
 mod leadership;
 mod leadership_config;
 mod lineage;
@@ -472,9 +473,13 @@ pub use leader_names::{
     load_leader_names_from_env, LeaderNameCatalog, LeaderNameCatalogHandle,
     LeaderNameCatalogMetadata, LeaderNamesError, BUILTIN_LEADER_NAMES, LEADER_NAME_SALT,
 };
+pub use leaders::{
+    check_agreement as check_leader_agreement, give_band_leader, Leader, LeaderHome, LeaderId,
+    LeaderPost, LeaderRegistry, LeaderSpecialty,
+};
 pub use leadership::{
-    advance_leadership, judge_leader, BandLeader, BandLeadership, LeaderKind, LEADER_KIND_CHIEF,
-    LEADER_KIND_ELDER_COUNCIL, LEADER_KIND_NONE,
+    advance_leadership, judge_leader, leader_threshold, BandLeader, BandLeadership, LeaderKind,
+    LEADER_KIND_CHIEF, LEADER_KIND_ELDER_COUNCIL, LEADER_KIND_NONE,
 };
 pub use leadership_config::{
     load_leadership_config_from_env, LeadershipConfig, LeadershipConfigHandle,
@@ -1202,6 +1207,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(connections::ConnectionLedger::default())
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
+        .insert_resource(leaders::LeaderRegistry::default())
         .insert_resource(settlement::SettlementStages::default())
         .insert_resource(city::CityRegistry::default())
         .insert_resource(systems::HeartLedger::default())

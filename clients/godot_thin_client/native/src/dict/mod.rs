@@ -12,6 +12,7 @@ pub(crate) mod deposits;
 pub(crate) mod economy;
 pub(crate) mod governance;
 pub(crate) mod knowledge;
+pub(crate) mod leaders;
 pub(crate) mod map;
 pub(crate) mod population;
 pub(crate) mod routes;

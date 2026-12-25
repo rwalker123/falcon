@@ -1849,6 +1849,45 @@ table PopulationCohortState {
   // the material and `materialStore` otherwise. Appended last.
   materialStorePanelsBuild:[MaterialPayoff];
   materialStorePanelsUpkeep:[MaterialPayoff];
+  // ONE LEADER POOL (#956), appended last; own bands only, a foreign band carries the defaults.
+  // `leaderId` is the holder of this band's post (0 none); `leadersEarned` how many leaders the band
+  // has earned (0: it cannot be given one). `leadershipThreshold` is the NEXT leader's price.
+  leaderId:ulong = 0;
+  leadersEarned:uint = 0;
+  // The band's tribe (all defaults in no tribe): who leads it, whether that is a member-band leader
+  // standing in until the player chooses, the turns before the stand-in is made leader for good, and
+  // the tribe's own leadership bank against its next leader's price.
+  tribeLeaderId:ulong = 0;
+  tribeLeaderActing:bool = false;
+  tribeLeaderActingTurnsLeft:uint = 0;
+  tribeLeadershipPractice:float = 0;
+  tribeLeadershipThreshold:float = 0;
+}
+
+// ONE LEADER of the viewer's own people (#956).
+table LeaderState {
+  id:ulong = 0;
+  name:string;
+  specialty:string;
+  specialtyWord:string;
+  // Total experience across specialties, and the civic part of it.
+  experience:float = 0;
+  civicExperience:float = 0;
+  // Where the leader was earned: 1 band, 2 tribe, 3 city.
+  homeKind:ubyte = 0;
+  homeId:ulong = 0;
+  homeName:string;
+  // The post held: 0 the pool, 1 a band, 2 a tribe. `sinceTurn` is when it was taken (0 in the pool).
+  postKind:ubyte = 0;
+  postId:ulong = 0;
+  postName:string;
+  earnedTurn:ulong = 0;
+  sinceTurn:ulong = 0;
+}
+
+// Viewer-scoped: every leader of the viewer's people, in id order. The whole list.
+table LeaderSection {
+  leaders:[LeaderState];
 }
 
 
@@ -7864,6 +7903,8 @@ table WorldSnapshot {
   battles:BattlesSection;
   // The viewer's own army's order of battle, appended after battles: viewer-scoped.
   army:ArmySection;
+  // The viewer's people's leaders, appended after army: viewer-scoped.
+  leaders:LeaderSection;
 }
 
 table WorldDelta {
@@ -7895,6 +7936,8 @@ table WorldDelta {
   battles:BattlesSection;
   // Mirrors `WorldSnapshot.army`; the whole list is re-sent when it changes.
   army:ArmySection;
+  // Mirrors `WorldSnapshot.leaders`; the whole list is re-sent when it changes.
+  leaders:LeaderSection;
 }
 
 union SnapshotPayload {

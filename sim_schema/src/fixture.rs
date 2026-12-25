@@ -1164,6 +1164,10 @@ fn seed_snapshot() -> WorldSnapshot {
     // The viewer's naming ladder, a repeated string field the guard cannot exercise empty.
     s.army_learning.ladder = vec![String::new(); 2];
 
+    // --- leaders ---------------------------------------------------------
+    // The viewer's people's leaders.
+    s.leaders = rows();
+
     // --- goodwill --------------------------------------------------------
     // What other peoples are known to think of the viewer's; the cuts are a single table, saturated
     // with the rest.

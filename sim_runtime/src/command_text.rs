@@ -3,7 +3,8 @@ use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 use crate::commands::{
-    BandOrderAction, BandOrderRow, CityOrderAction, TribeOrderAction, UnitOrderAction,
+    BandOrderAction, BandOrderRow, CityOrderAction, LeaderPostTarget, TribeOrderAction,
+    UnitOrderAction,
 };
 
 /// Describes a runtime command verb, its aliases, and usage hint.
@@ -414,6 +415,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "MOVE A UNIT under another unit one size up in the same guard. Never under itself or its own sub-unit.",
         usage: "unit_move <faction_id> <unit_id> <new_parent_unit_id>",
+    },
+    CommandVerbHelp {
+        verb: "assign_leader",
+        aliases: &[],
+        summary: "PUT A LEADER IN A POST: a band's or a tribe's. The post's holder goes to the pool. A band the chosen leader leaves takes `fill=<leader_id>` (a leader in the pool, the one just displaced included), else the pool's most experienced leader, else a new untried one. A tribe whose leader leaves is led by a stand-in again. Refused for a band that has never earned a leader.",
+        usage: "assign_leader <faction_id> <leader_id> band=<band_id>|tribe=<tribe_id> [fill=<leader_id>]",
     },
     CommandVerbHelp {
         verb: "unit_station",
@@ -1598,6 +1605,42 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 faction_id: parse_u32(faction_str, "city_join faction")?,
                 band_id: parse_u64(band_str, "city_join band")?,
                 action: CityOrderAction::Join,
+            })
+        }
+        // **ASSIGN A LEADER** (#956):
+        // `assign_leader <f> <leader_id> band=<id>|tribe=<id> [fill=<leader_id>]`.
+        "assign_leader" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let leader_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("leader_id"))?;
+            let post = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band=<id>|tribe=<id>"))?;
+            let target = match post.split_once('=') {
+                Some(("band", id)) => LeaderPostTarget::Band(parse_u64(id, "assign_leader band")?),
+                Some(("tribe", id)) => {
+                    LeaderPostTarget::Tribe(parse_u64(id, "assign_leader tribe")?)
+                }
+                _ => return Err(CommandParseError::UnexpectedToken(post.to_string())),
+            };
+            let fill = match parts.next() {
+                None => None,
+                Some(token) => match token.split_once('=') {
+                    Some(("fill", id)) => Some(parse_u64(id, "assign_leader fill")?),
+                    _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
+                },
+            };
+            if let Some(extra) = parts.next() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::AssignLeader {
+                faction_id: parse_u32(faction_str, "assign_leader faction")?,
+                leader_id: parse_u64(leader_str, "assign_leader leader")?,
+                target,
+                fill,
             })
         }
         // **THE TRIBE LEADER'S PROPOSAL** (#863) - `tribe_proposal <f> <b> approve|defer <key>`.
@@ -3753,6 +3796,22 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             CityOrderAction::Join => format!("city_join {faction_id} {band_id}"),
         },
+        CommandPayload::AssignLeader {
+            faction_id,
+            leader_id,
+            target,
+            fill,
+        } => {
+            let post = match target {
+                LeaderPostTarget::Band(band) => format!("band={band}"),
+                LeaderPostTarget::Tribe(tribe) => format!("tribe={tribe}"),
+            };
+            let mut line = format!("assign_leader {faction_id} {leader_id} {post}");
+            if let Some(fill) = fill {
+                line.push_str(&format!(" fill={fill}"));
+            }
+            line
+        }
         CommandPayload::ApproveProposal {
             faction_id,
             band_id,
@@ -7086,6 +7145,53 @@ mod tests {
             "battle_order 1 7 army charge",
             "battle_order 1 7 army hold extra",
             "battle_order 1 7 army hold pursue=maybe",
+        ] {
+            assert!(parse_command_line(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn assign_leader_parses_renders_back_and_round_trips_the_proto() {
+        use crate::commands::{CommandEnvelope, LeaderPostTarget};
+        let cases = [
+            (
+                "assign_leader 0 7 band=904",
+                LeaderPostTarget::Band(904),
+                None,
+            ),
+            (
+                "assign_leader 0 7 tribe=2",
+                LeaderPostTarget::Tribe(2),
+                None,
+            ),
+            (
+                "assign_leader 0 7 tribe=2 fill=9",
+                LeaderPostTarget::Tribe(2),
+                Some(9),
+            ),
+        ];
+        for (line, target, fill) in cases {
+            let expected = CommandPayload::AssignLeader {
+                faction_id: 0,
+                leader_id: 7,
+                target,
+                fill,
+            };
+            let parsed = parse_command_line(line).expect(line);
+            assert_eq!(parsed, expected, "{line}");
+            assert_eq!(render_command_line(&parsed), line, "{line}");
+            let envelope = CommandEnvelope {
+                payload: parsed,
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect(line);
+            let decoded = CommandEnvelope::decode(&bytes).expect(line);
+            assert_eq!(decoded.payload, expected, "{line}");
+        }
+        for line in [
+            "assign_leader 0 7",
+            "assign_leader 0 7 city=1",
+            "assign_leader 0 7 band=904 9",
         ] {
             assert!(parse_command_line(line).is_err(), "{line}");
         }

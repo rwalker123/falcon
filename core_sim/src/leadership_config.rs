@@ -24,9 +24,13 @@ pub const BUILTIN_LEADERSHIP_CONFIG: &str = include_str!("data/leadership_config
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeadershipConfig {
-    /// The practice a band must bank before it accepts a leader.
+    /// The practice a place's first leader costs.
     pub practice_threshold: f64,
-    /// Practice one finished Cultivate, Sow, Tame or Corral build adds (`RungDef::directed_work`).
+    /// Each leader already earned raises the next one's cost by this share of the threshold.
+    pub practice_growth_per_leader: f64,
+    /// Turns a member-band leader acts for a tribe before being made its leader for good.
+    pub acting_leader_turns: u32,
+    /// Practice one finished Cultivate, Sow, Tame, Corral, storage or monument build adds (`RungDef::directed_work`).
     pub practice_per_directed_build: f64,
     /// Practice a commanded band split adds to EACH of the two bands.
     pub practice_per_split: f64,
@@ -153,6 +157,13 @@ impl LeadershipConfig {
                 return Err(format!("{name} must be finite and >= 0, got {value}"));
             }
         }
+        // Zero growth is a flat price; a negative one would make later leaders cheaper than free.
+        let growth = self.practice_growth_per_leader;
+        if !(growth.is_finite() && growth >= 0.0) {
+            return Err(format!(
+                "practice_growth_per_leader must be finite and >= 0, got {growth}"
+            ));
+        }
         // The share of an order carried out past the reach: zero would refuse the order, and more
         // than one would make over-reaching pay.
         let efficiency = self.over_reach_efficiency;
@@ -179,6 +190,7 @@ impl LeadershipConfig {
             ));
         }
         for (name, value) in [
+            ("acting_leader_turns", self.acting_leader_turns),
             ("city_decay_grace_turns", self.city_decay_grace_turns),
             ("city_join_offer_turns", self.city_join_offer_turns),
             ("city_join_auto_turns", self.city_join_auto_turns),
@@ -355,6 +367,17 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_negative_growth_and_a_zero_acting_wait_are_refused() {
+        assert!(
+            LeadershipConfig::from_json_str(&with("practice_growth_per_leader", -0.5)).is_err()
+        );
+        assert!(LeadershipConfig::from_json_str(&with("practice_growth_per_leader", 0.0)).is_ok());
+        let mut json: serde_json::Value = serde_json::from_str(BUILTIN_LEADERSHIP_CONFIG).unwrap();
+        json["acting_leader_turns"] = serde_json::json!(0);
+        assert!(LeadershipConfig::from_json_str(&json.to_string()).is_err());
     }
 
     #[test]

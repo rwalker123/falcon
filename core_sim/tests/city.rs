@@ -141,7 +141,7 @@ fn a_city_forms_with_every_band_a_ward_and_the_tribe_leader_as_mayor() {
         city.mayor.name, tribe.leader.name,
         "the mayor is the tribe's leader"
     );
-    assert_eq!(city.seat, tribe.leader.band);
+    assert_eq!(city.seat, tribe.seat);
     assert_eq!(
         format!("{} tribe", city.name),
         tribe.name,

@@ -18,11 +18,11 @@ use core_sim::tribe_levy::{
 };
 use core_sim::{
     advance_tribes, points_per_turn, publish_baseline_snapshot, reconcile_band_culture_layers,
-    BandId, BandLeader, BandLeadership, BandName, BranchId, BuildCrew, BuildJob, BuildSource,
-    ConnectionKey, ConnectionLedger, CultureManager, CultureOwner, FactionId, FoundingLines,
-    LaborAllocation, LaborTarget, LeaderKind, LeadershipConfigHandle, LevyCeiling,
-    PopulationCohort, ResidentBand, RungId, Sighting, SimulationConfig, SimulationTick,
-    SnapshotHistory, Tile, TileImprovementRegistry, TribeId, TribeRegistry, CULTURE_TRAIT_AXES,
+    BandId, BandLeadership, BandName, BranchId, BuildCrew, BuildJob, BuildSource, ConnectionKey,
+    ConnectionLedger, CultureManager, CultureOwner, FactionId, FoundingLines, LaborAllocation,
+    LaborTarget, LeaderKind, LeadershipConfigHandle, LevyCeiling, PopulationCohort, ResidentBand,
+    RungId, Sighting, SimulationConfig, SimulationTick, SnapshotHistory, Tile,
+    TileImprovementRegistry, TribeId, TribeRegistry, CULTURE_TRAIT_AXES,
 };
 
 const TEST_BAND_BASE: u64 = 9_000;
@@ -70,17 +70,17 @@ fn member(app: &mut App, n: u64, size: u32, origin: u64) -> Entity {
             ResidentBand,
             id(n),
             BandName(format!("Test{n}")),
-            BandLeadership {
-                leader: Some(BandLeader {
-                    name: format!("Chief{n}"),
-                    kind: LeaderKind::Chief,
-                    since_turn: 1,
-                }),
-                ..BandLeadership::default()
-            },
+            BandLeadership::default(),
             LaborAllocation::default(),
         ))
         .id();
+    core_sim::give_band_leader(
+        &mut app.world,
+        entity,
+        Some(&format!("Chief{n}")),
+        LeaderKind::Chief,
+        1,
+    );
     app.world.run_system_once(reconcile_band_culture_layers);
     let mut culture = app.world.resource_mut::<CultureManager>();
     let layer = culture

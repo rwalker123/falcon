@@ -10,9 +10,9 @@ use bevy::prelude::*;
 use core_sim::army::orders::apply_unit_resize;
 use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind};
 use core_sim::{
-    found_scenario_tribe, split_band_from_parent, BandId, BandLeader, BandLeadership, FactionId,
-    LaborAllocation, LaborAssignment, LaborTarget, LeaderKind, PopulationCohort, SettleConfig,
-    SourcePriority, TribeId,
+    found_scenario_tribe, split_band_from_parent, BandId, FactionId, LaborAllocation,
+    LaborAssignment, LaborTarget, LeaderKind, PopulationCohort, SettleConfig, SourcePriority,
+    TribeId,
 };
 
 /// Workers the kin band is founded with: few, so the parent stays the tribe's largest band.
@@ -50,13 +50,7 @@ pub fn found_tribe(world: &mut World, faction: FactionId, parent: Entity, at: UV
     };
     let kin = split_band_from_parent(world, parent, KIN_FOUNDERS, &settle)
         .expect("the parent splits a kin band");
-    if let Some(mut leadership) = world.get_mut::<BandLeadership>(parent) {
-        leadership.leader = Some(BandLeader {
-            name: "Orrin".to_owned(),
-            kind: LeaderKind::Chief,
-            since_turn: 0,
-        });
-    }
+    core_sim::give_band_leader(world, parent, Some("Orrin"), LeaderKind::Chief, 0);
     let members: BTreeSet<BandId> = [parent_id, kin.band].into_iter().collect();
     let tribe = found_scenario_tribe(world, faction, &members, at).expect("the tribe is founded");
     sync_order_of_battle_world(world);

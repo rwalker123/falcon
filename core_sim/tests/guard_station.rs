@@ -575,17 +575,13 @@ fn a_mixed_garrison_battle_trains_both_origin_bands() {
             .stores
             .add_food("dry", Scalar::from_f32(HOME_WORKERS * FOOD_PER_WORKER));
     }
-    if let Some(mut leadership) = rig
-        .app
-        .world
-        .get_mut::<core_sim::BandLeadership>(kin_entity)
-    {
-        leadership.leader = Some(core_sim::BandLeader {
-            name: "Tamsin".to_owned(),
-            kind: core_sim::LeaderKind::Chief,
-            since_turn: 0,
-        });
-    }
+    core_sim::give_band_leader(
+        &mut rig.app.world,
+        kin_entity,
+        Some("Tamsin"),
+        core_sim::LeaderKind::Chief,
+        0,
+    );
     let kin_squad = {
         let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
         let mut squad = oob.units[&guard].clone();

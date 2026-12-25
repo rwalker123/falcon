@@ -340,7 +340,7 @@ fn a_band_the_file_gives_a_leader_holds_one_made_the_way_emergence_makes_it() {
         .world
         .resource::<LeaderNameCatalogHandle>()
         .get()
-        .name_for_band(seed, band);
+        .name_for_leader(seed, leader.id);
     assert_eq!(leader.name, name, "name per the catalog");
     let emerged = app
         .world

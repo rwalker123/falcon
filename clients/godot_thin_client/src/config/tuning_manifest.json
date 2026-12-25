@@ -740,7 +740,27 @@
           "max": 40,
           "step": 1,
           "default": 10.0,
-          "hint": "How many points a band must bank before it accepts a chief (or an elders' council). Once it has one it keeps it and the points stop counting."
+          "hint": "How many points a band's first chief (or elders' council) costs. It keeps earning afterwards, and later leaders join the pool."
+        },
+        {
+          "pointer": "/practice_growth_per_leader",
+          "label": "Each later leader costs more",
+          "type": "float",
+          "min": 0,
+          "max": 4,
+          "step": 0.25,
+          "default": 1.0,
+          "hint": "Each leader a band or tribe has earned raises the next one's price by this share of the first price. At 1 the prices run 10, 20, 30."
+        },
+        {
+          "pointer": "/acting_leader_turns",
+          "label": "Turns a stand-in leads a tribe",
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 5,
+          "hint": "A new tribe, or one that lost its leader, is led by its most experienced band leader until you choose. After this many turns that leader takes the post for good."
         },
         {
           "pointer": "/practice_per_directed_build",

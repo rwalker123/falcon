@@ -176,6 +176,13 @@ pub enum CityOrderAction {
     Join,
 }
 
+/// **The post an [`CommandPayload::AssignLeader`] names.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaderPostTarget {
+    Band(u64),
+    Tribe(u64),
+}
+
 /// Supported command payloads.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -485,6 +492,14 @@ pub enum CommandPayload {
         faction_id: u32,
         band_id: u64,
         action: CityOrderAction,
+    },
+    /// **Put a leader in a band's or a tribe's post** (#956;
+    /// `assign_leader <faction> <leader_id> band=<id>|tribe=<id> [fill=<leader_id>]`).
+    AssignLeader {
+        faction_id: u32,
+        leader_id: u64,
+        target: LeaderPostTarget,
+        fill: Option<u64>,
     },
     /// **Approve the chief's build proposal** for one band (`approve_proposal <faction> <band>`).
     ApproveProposal {
@@ -2606,6 +2621,24 @@ impl CommandEnvelope {
                 }
                 pb::command_envelope::Command::TribeOrder(cmd)
             }
+            CommandPayload::AssignLeader {
+                faction_id,
+                leader_id,
+                target,
+                fill,
+            } => {
+                let (band_id, tribe_id) = match *target {
+                    LeaderPostTarget::Band(band) => (Some(band), None),
+                    LeaderPostTarget::Tribe(tribe) => (None, Some(tribe)),
+                };
+                pb::command_envelope::Command::AssignLeader(pb::AssignLeaderCommand {
+                    faction_id: *faction_id,
+                    leader_id: *leader_id,
+                    band_id,
+                    tribe_id,
+                    fill_leader_id: *fill,
+                })
+            }
             CommandPayload::CityOrder {
                 faction_id,
                 band_id,
@@ -3680,6 +3713,21 @@ impl CommandEnvelope {
                         })
                     }
                 },
+            },
+            pb::command_envelope::Command::AssignLeader(cmd) => CommandPayload::AssignLeader {
+                faction_id: cmd.faction_id,
+                leader_id: cmd.leader_id,
+                target: match (cmd.band_id, cmd.tribe_id) {
+                    (Some(band), None) => LeaderPostTarget::Band(band),
+                    (None, Some(tribe)) => LeaderPostTarget::Tribe(tribe),
+                    _ => {
+                        return Err(CommandDecodeError::InvalidEnum {
+                            field: "AssignLeaderCommand.post",
+                            value: 0,
+                        })
+                    }
+                },
+                fill: cmd.fill_leader_id,
             },
             pb::command_envelope::Command::CityOrder(cmd) => CommandPayload::CityOrder {
                 faction_id: cmd.faction_id,

@@ -2,11 +2,11 @@
 //! chief emerges: work that needs an organiser"). Rationale: `.claude/rules/core_sim/leadership.md`.
 //!
 //! Every resident band carries a [`BandLeadership`]: practice banked **per source** and, once the
-//! band has accepted one, a [`BandLeader`]. A band banks points by doing things that logically need
+//! band has earned one, the [`BandLeader`] view of whoever holds its post. A band banks points by doing things that logically need
 //! someone organising them -- finishing a Cultivate or a Tame, splitting in two on command, walking
-//! after a herd, growing into a larger settlement stage. When the sum reaches
-//! `leadership_config.json -> practice_threshold` and the band has no leader,
-//! [`advance_leadership`] gives it one -- once, permanently, and the bar then freezes.
+//! after a herd, growing into a larger settlement stage. When the sum reaches the next leader's
+//! threshold ([`leader_threshold`]), [`advance_leadership`] raises one: the band's first takes its
+//! post, every later one joins its people's pool (`crate::leaders`). The band goes on earning.
 //!
 //! **The kind is fixed at emergence** by the sign of the band's own culture on the
 //! `HierarchicalEgalitarian` axis: below zero a [`LeaderKind::Chief`], at or above it (ties go
@@ -23,15 +23,14 @@ use crate::{
     food_orders::{OrderReadings, OrderVerdict},
     intensification::LadderConfigHandle,
     intensification::RungDef,
-    leader_names::LeaderNameCatalogHandle,
+    leaders::{self, LeaderHome, LeaderId, LeaderParams, LeaderSpecialty, NewLeader},
     leadership_config::{LeadershipConfig, LeadershipConfigHandle},
     mobility::HerdFollowSteps,
-    resources::{
-        CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
-    },
+    resources::{CommandEventEntry, CommandEventKind, CommandEventLog, SimulationTick},
     scalar::{scalar_from_f32, Scalar},
     settlement,
     settlement_stage_config::SettlementStageConfigHandle,
+    systems::band_label,
     tile_improvement::TileImprovementRegistry,
     wellbeing_config::{LeadershipMoraleConfig, WellbeingConfigHandle},
 };
@@ -84,21 +83,27 @@ impl LeaderKind {
     }
 }
 
-/// The person a band follows. A council also has a named person -- its speaker -- in `name`.
+/// The band's view of whoever holds its post. A council also has a named person -- its speaker --
+/// in `name`. `kind` belongs to the post: every later holder keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BandLeader {
+    pub id: LeaderId,
     pub name: String,
     pub kind: LeaderKind,
-    /// The turn the leader emerged.
+    /// The turn this person took the post.
     pub since_turn: u64,
 }
 
-/// **A band's need for a leader, banked per source, and the leader it earned.** Spawned (default)
-/// on every resident band. State, not derived: the practice is banked across turns and the leader is
-/// permanent. Nothing accrues once a leader exists (the bar freezes where it stood).
+/// The practice the next leader costs a place that has already earned `earned`.
+pub fn leader_threshold(config: &LeadershipConfig, earned: u32) -> f64 {
+    config.practice_threshold * (1.0 + config.practice_growth_per_leader * f64::from(earned))
+}
+
+/// **A band's need for a leader, banked per source, and the holder of its post.** Spawned (default)
+/// on every resident band. State, not derived: the practice is banked across turns.
 #[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BandLeadership {
-    /// From finished Cultivate, Sow, Tame and Corral builds (`RungDef::directed_work`).
+    /// From finished Cultivate, Sow, Tame, Corral, storage and monument builds (`RungDef::directed_work`).
     pub from_builds: f64,
     /// From commanded band splits, credited to both bands.
     pub from_splits: f64,
@@ -109,83 +114,88 @@ pub struct BandLeadership {
     /// The highest settlement stage index already paid for (0 = the first stage, never paid). A band
     /// that shrinks and regrows is not paid again.
     pub stages_paid: u32,
+    /// How many leaders this band has earned. `0`: it cannot be given one.
+    pub leaders_earned: u32,
+    /// The turn the band's first leader emerged.
+    pub first_leader_turn: Option<u64>,
+    /// Points earned since the post's holder was last given their experience.
+    pub unposted_experience: f64,
+    /// Points earned for the band's TRIBE by finished tribe works, not yet in the tribe's bank.
+    pub pending_tribe_practice: f64,
+    /// Written only by `crate::leaders`.
     pub leader: Option<BandLeader>,
 }
 
 impl BandLeadership {
-    /// Total banked, the figure compared with `practice_threshold`.
+    /// Total banked, the figure compared with the next leader's threshold.
     pub fn practice(&self) -> f64 {
         self.from_builds + self.from_splits + self.from_herd + self.from_stages
     }
 
-    fn open(&self) -> bool {
-        self.leader.is_none()
+    /// The practice the band's next leader costs.
+    pub fn threshold(&self, config: &LeadershipConfig) -> f64 {
+        leader_threshold(config, self.leaders_earned)
+    }
+
+    /// Points earned by the band are also experience for whoever holds its post.
+    fn experience(&mut self, points: f64) {
+        if self.leader.is_some() {
+            self.unposted_experience += points;
+        }
     }
 
     /// A finished build of `rung` counts if the rung is flagged `directed_work`.
     pub fn credit_directed_build(&mut self, config: &LeadershipConfig, rung: &RungDef) {
-        if self.open() && rung.directed_work {
+        if rung.directed_work {
             self.from_builds += config.practice_per_directed_build;
+            self.experience(config.practice_per_directed_build);
         }
     }
 
     /// A commanded split: called once for the parent and once for the new band.
     pub fn credit_split(&mut self, config: &LeadershipConfig) {
-        if self.open() {
-            self.from_splits += config.practice_per_split;
-        }
+        self.from_splits += config.practice_per_split;
+        self.experience(config.practice_per_split);
     }
 
     /// `hexes` stepped this turn while following a herd.
     pub fn credit_herd_hexes(&mut self, config: &LeadershipConfig, hexes: u32) {
-        if self.open() {
-            self.from_herd += f64::from(hexes) * config.practice_per_herd_hex;
-        }
+        let points = f64::from(hexes) * config.practice_per_herd_hex;
+        self.from_herd += points;
+        self.experience(points);
     }
 
     /// The band now stands in settlement stage `stage_index`; each stage above the highest already
     /// paid is paid, so reaching two at once pays both and regrowing pays nothing.
     pub fn credit_stages(&mut self, config: &LeadershipConfig, stage_index: u32) {
-        if self.open() && stage_index > self.stages_paid {
-            self.from_stages +=
+        if stage_index > self.stages_paid {
+            let points =
                 f64::from(stage_index - self.stages_paid) * config.practice_per_stage_reached;
+            self.from_stages += points;
+            self.experience(points);
             self.stages_paid = stage_index;
         }
     }
 
-    /// Whether the band has banked enough practice and has no leader yet.
-    fn ready(&self, config: &LeadershipConfig) -> bool {
-        self.open() && self.practice() >= config.practice_threshold
+    /// Whether the band has banked enough practice for its next leader.
+    pub fn ready(&self, config: &LeadershipConfig) -> bool {
+        self.practice() >= self.threshold(config)
     }
 
-    /// Give the band its leader if it is ready. `axis_value` is the band's own
-    /// `HierarchicalEgalitarian` reading; `name` is only evaluated on emergence. Returns the new
-    /// leader (a copy) when one emerged.
-    pub fn emerge(
-        &mut self,
-        config: &LeadershipConfig,
-        axis_value: f32,
-        turn: u64,
-        name: impl FnOnce() -> String,
-    ) -> Option<BandLeader> {
+    /// **Pay for the next leader**: when ready, the threshold comes out of the bank (each source
+    /// keeps its share of the remainder), `leaders_earned` rises, and the points paid are returned.
+    pub fn earn(&mut self, config: &LeadershipConfig) -> Option<f64> {
         if !self.ready(config) {
             return None;
         }
-        Some(self.appoint(axis_value, turn, name()))
-    }
-
-    /// **Make the band's leader**: the kind is the band's own `HierarchicalEgalitarian` reading's
-    /// ([`LeaderKind::for_axis_value`]), `since_turn` is `turn`, and the practice bar is left where it
-    /// stands. The one body [`Self::emerge`] (after its `ready` check) and a scenario's `leader` setter
-    /// both run, so the setter cannot write a leader the game's own rules would not make.
-    pub fn appoint(&mut self, axis_value: f32, turn: u64, name: String) -> BandLeader {
-        let leader = BandLeader {
-            name,
-            kind: LeaderKind::for_axis_value(axis_value),
-            since_turn: turn,
-        };
-        self.leader = Some(leader.clone());
-        leader
+        let paid = self.threshold(config);
+        let kept = (self.practice() - paid) / self.practice();
+        self.from_builds *= kept;
+        self.from_splits *= kept;
+        self.from_herd *= kept;
+        self.from_stages *= kept;
+        self.leaders_earned += 1;
+        Some(paid)
     }
 }
 
@@ -413,8 +423,7 @@ type LeadershipBandItems = (
 pub fn advance_leadership(
     tick: Res<SimulationTick>,
     config: Res<LeadershipConfigHandle>,
-    names: Res<LeaderNameCatalogHandle>,
-    sim_config: Res<SimulationConfig>,
+    mut people: LeaderParams,
     stage_config: Res<SettlementStageConfigHandle>,
     ladder: Res<LadderConfigHandle>,
     demographics: Res<DemographicsConfigHandle>,
@@ -440,43 +449,83 @@ pub fn advance_leadership(
         &ladder,
         &demographics.keeping,
     );
-    let mut open: Vec<_> = bands
-        .iter_mut()
-        .filter(|(_, _, leadership, _, _)| leadership.leader.is_none())
+    // Bands that ended or changed hands since the last pass take their holders with them.
+    let peoples = bands
+        .iter()
+        .map(|(band, cohort, ..)| (*band, cohort.faction))
         .collect();
-    open.sort_by_key(|(band, _, _, _, _)| **band);
-    for (band, cohort, leadership, _, _) in open.iter_mut() {
+    let (registry, naming) = people.split();
+    leaders::reconcile(registry, &peoples);
+    let mut ordered: Vec<_> = bands.iter_mut().collect();
+    ordered.sort_by_key(|(band, _, _, _, _)| **band);
+    for (band, cohort, leadership, _, _) in ordered.iter_mut() {
         if let Some(steps) = follow_steps.as_deref() {
             leadership.credit_herd_hexes(&config, steps.hexes_of(**band));
         }
-        // The band's OWN stage as of this turn (read over itself, never the tribe's: a band in a
-        // tribe has the tribe's leader).
+        // The band's OWN stage as of this turn (read over itself, never the tribe's).
         if let Some(reading) = readings.get(*band) {
             let index = settlement::band_stage(reading, &belief, &ladder, &stage_config);
             leadership.credit_stages(&config, index);
         }
+        leaders::flush_experience(registry, leadership);
         if !leadership.ready(&config) {
             continue;
         }
+        if leadership.leader.is_some() {
+            // A later leader joins the pool.
+            let Some(paid) = leadership.earn(&config) else {
+                continue;
+            };
+            let id = registry.mint(
+                naming,
+                NewLeader {
+                    faction: cohort.faction,
+                    specialty: LeaderSpecialty::Civic,
+                    home: LeaderHome::Band(**band),
+                    experience: paid,
+                    turn: tick.0,
+                },
+            );
+            if let Some(leader) = registry.get(id) {
+                event_log.push(leaders::risen_entry(
+                    tick.0,
+                    leader,
+                    &band_label(**band),
+                    **band,
+                    format!("band={}", band.0),
+                ));
+            }
+            continue;
+        }
+        // The first one's post takes its kind from the band's culture, so a band with no layer yet
+        // waits rather than reading a default.
         let Some(layer) = culture.band_layer_by_owner(CultureOwner::from_band(**band)) else {
             continue;
         };
         let axis_value =
             layer.traits.values()[CultureTraitAxis::HierarchicalEgalitarian.index()].to_f32();
-        let emerged = leadership.emerge(&config, axis_value, tick.0, || {
-            names.catalog().name_for_band(sim_config.map_seed, **band)
-        });
-        if let Some(leader) = emerged {
-            event_log.push(emergence_entry_in(
-                tick.0,
-                cohort.faction,
-                **band,
-                &leader,
-                cities.city_of(**band).map(|city| city.id),
-            ));
-        }
+        let Some(paid) = leadership.earn(&config) else {
+            continue;
+        };
+        let leader = leaders::raise_first_band_leader(
+            registry,
+            naming,
+            leadership,
+            **band,
+            cohort.faction,
+            axis_value,
+            paid,
+            tick.0,
+        );
+        event_log.push(emergence_entry_in(
+            tick.0,
+            cohort.faction,
+            **band,
+            &leader,
+            cities.city_of(**band).map(|city| city.id),
+        ));
     }
-    drop(open);
+    drop(ordered);
     apply_delivery_drift(
         wellbeing.get().leadership.drift_per_met_order,
         &mut culture,
@@ -626,23 +675,20 @@ mod tests {
     }
 
     #[test]
-    fn a_leader_emerges_once_at_the_threshold_and_never_again() {
+    fn each_leader_costs_more_and_takes_its_threshold_out_of_the_bank() {
         let config = config();
         let mut leadership = BandLeadership::default();
-        assert!(leadership
-            .emerge(&config, -1.0, 1, || "Orrin".into())
-            .is_none());
+        assert_eq!(leadership.earn(&config), None);
         leadership = banked(config.practice_threshold);
-        let leader = leadership
-            .emerge(&config, -1.0, 5, || "Orrin".into())
-            .expect("threshold reached");
-        assert_eq!(leader.kind, LeaderKind::Chief);
-        assert_eq!(leader.since_turn, 5);
-        // The axis flipping later does not re-make or flip it.
-        assert!(leadership
-            .emerge(&config, 1.0, 9, || "Hale".into())
-            .is_none());
-        assert_eq!(leadership.leader, Some(leader));
+        leadership.from_splits = config.practice_per_split;
+        assert_eq!(leadership.earn(&config), Some(config.practice_threshold));
+        assert!((leadership.practice() - config.practice_per_split).abs() < 1e-9);
+        assert_eq!(leadership.leaders_earned, 1);
+        assert_eq!(
+            leadership.threshold(&config),
+            config.practice_threshold * (1.0 + config.practice_growth_per_leader)
+        );
+        assert_eq!(leadership.earn(&config), None);
     }
 
     #[test]
@@ -696,7 +742,15 @@ mod tests {
             leadership.credit_directed_build(&config, rung);
             leadership.practice()
         };
-        for verb in ["cultivate", "sow", "tame", "corral"] {
+        for verb in [
+            "cultivate",
+            "sow",
+            "tame",
+            "corral",
+            "dig",
+            "store",
+            "raise",
+        ] {
             assert_eq!(credited(verb), config.practice_per_directed_build, "{verb}");
         }
         for verb in ["grade", "pave", "fell", "coppice", "quarry"] {
@@ -705,14 +759,15 @@ mod tests {
     }
 
     #[test]
-    fn nothing_accrues_once_there_is_a_leader() {
+    fn a_led_band_keeps_earning_toward_its_next_leader() {
         let config = config();
         let mut leadership = banked(config.practice_threshold);
-        leadership.emerge(&config, 0.0, 1, || "Orrin".into());
-        let frozen = leadership.clone();
+        assert!(leadership.earn(&config).is_some());
         leadership.credit_split(&config);
         leadership.credit_herd_hexes(&config, 9);
-        leadership.credit_stages(&config, 2);
-        assert_eq!(leadership, frozen);
+        assert_eq!(
+            leadership.practice(),
+            config.practice_per_split + 9.0 * config.practice_per_herd_hex
+        );
     }
 }

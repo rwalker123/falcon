@@ -1724,6 +1724,12 @@ enum Command {
         action: sim_runtime::CityOrderAction,
     },
     /// **A tribe's order** (#862), addressed by a member band. See `handle_tribe_order`.
+    AssignLeader {
+        faction: FactionId,
+        leader_id: u64,
+        target: sim_runtime::LeaderPostTarget,
+        fill: Option<u64>,
+    },
     TribeOrder {
         faction: FactionId,
         band_id: u64,
@@ -8259,6 +8265,50 @@ fn handle_tribe_order(
     }
 }
 
+/// **`assign_leader`** (#956): put a leader in a band's or a tribe's post
+/// (`core_sim::leaders::assign_leader`). Echoes on the feed; a refusal goes out as a command failure
+/// carrying its sentence, and changes nothing.
+fn handle_assign_leader(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    leader_id: u64,
+    target: sim_runtime::LeaderPostTarget,
+    fill: Option<u64>,
+) {
+    use core_sim::{leaders::assign_leader, LeaderId, LeaderPost, TribeId};
+    let (post, band) = match target {
+        sim_runtime::LeaderPostTarget::Band(band) => {
+            (LeaderPost::Band(BandId(band)), Some(BandId(band)))
+        }
+        sim_runtime::LeaderPostTarget::Tribe(tribe) => (LeaderPost::Tribe(TribeId(tribe)), None),
+    };
+    let tick = app.world.resource::<SimulationTick>().0;
+    match assign_leader(
+        &mut app.world,
+        faction,
+        LeaderId(leader_id),
+        post,
+        fill.map(LeaderId),
+    ) {
+        Ok(label) => {
+            // A tribe's offer names its leader.
+            core_sim::tribe_proposals::refresh_tribe_proposals(&mut app.world);
+            push_band_event(
+                app,
+                tick,
+                CommandEventKind::LeaderPosted,
+                faction,
+                band,
+                label,
+                Some(format!("status=applied leader={leader_id}")),
+            );
+        }
+        Err(refusal) => {
+            emit_command_failure(app, CommandEventKind::LeaderPosted, faction, refusal.0)
+        }
+    }
+}
+
 /// **A CITY'S ORDER** (#865) - `city_focus <faction> <band> <focus>` | `city_join <faction> <band>`.
 /// Echoes on the band's feed; a refusal goes out as a command failure naming its token.
 fn handle_city_order(
@@ -9447,6 +9497,17 @@ fn command_from_payload(
             band_id,
             action,
         }),
+        ProtoCommandPayload::AssignLeader {
+            faction_id,
+            leader_id,
+            target,
+            fill,
+        } => Some(Command::AssignLeader {
+            faction: FactionId(faction_id),
+            leader_id,
+            target,
+            fill,
+        }),
         ProtoCommandPayload::TribeOrder {
             faction_id,
             band_id,
@@ -9958,6 +10019,8 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::PredatorSighted => "Predator sighted",
         CommandEventKind::PredatorClosing => "Predator closing",
         CommandEventKind::BattleWitnessed => "Battle witnessed",
+        CommandEventKind::LeaderRose => "Leader risen",
+        CommandEventKind::LeaderPosted => "Leader assignment",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -10263,6 +10326,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::StopLabor { faction, .. } => Some((*faction, "stop_labor")),
         Command::BandOrder { faction, .. } => Some((*faction, "band_order")),
         Command::TribeOrder { faction, .. } => Some((*faction, "tribe_order")),
+        Command::AssignLeader { faction, .. } => Some((*faction, "assign_leader")),
         Command::CityOrder { faction, .. } => Some((*faction, "city_order")),
         Command::ApproveProposal { faction, .. } => Some((*faction, "approve_proposal")),
         Command::DeferProposal { faction, .. } => Some((*faction, "defer_proposal")),
@@ -10806,6 +10870,14 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             action,
         } => {
             handle_tribe_order(app, faction, band_id, action);
+        }
+        Command::AssignLeader {
+            faction,
+            leader_id,
+            target,
+            fill,
+        } => {
+            handle_assign_leader(app, faction, leader_id, target, fill);
         }
         Command::CityOrder {
             faction,
@@ -15273,14 +15345,16 @@ mod tests {
             .clear_materials();
         app.world
             .entity_mut(entity)
-            .insert(core_sim::BandLeadership {
-                leader: chief.then(|| core_sim::BandLeader {
-                    name: "Orrin".to_string(),
-                    kind: core_sim::LeaderKind::Chief,
-                    since_turn: 0,
-                }),
-                ..Default::default()
-            });
+            .insert(core_sim::BandLeadership::default());
+        if chief {
+            core_sim::give_band_leader(
+                &mut app.world,
+                entity,
+                Some("Orrin"),
+                core_sim::LeaderKind::Chief,
+                0,
+            );
+        }
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         (app, faction, band)
     }
@@ -29217,14 +29291,13 @@ mod tests {
             .is_empty());
 
         // A chief arrives; the managing pass (any restaff) gives him the stone at its opening target.
-        app.world.entity_mut(band).insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Ash"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
         send_command_line(&mut app, "band_order 0 7 hide set 10 normal");
         assert!(extraction_failure_contains(&app, "takes no order"));
         send_command_line(&mut app, "band_order 0 7 stone set 0 normal");
@@ -29318,14 +29391,13 @@ mod tests {
         let tile = seed_deposit_grid(&mut app, sim_runtime::TerrainType::AlpineMountain);
         let band = spawn_idle_band(&mut app, faction, tile);
         app.world.entity_mut(band).insert(BandId(7));
-        app.world.entity_mut(band).insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Ash"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
         send_command_line(&mut app, "band_order 0 7 stone set 60 high");
         let at = {
             let allocation = app.world.get::<LaborAllocation>(band).unwrap();
@@ -29411,14 +29483,13 @@ mod tests {
             query.iter(&app.world).next().expect("a band")
         };
         let band_id = app.world.get::<BandId>(band).expect("a band id").0;
-        app.world.entity_mut(band).insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Ash"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
         {
             // Hands enough that the chief's head budget lists a second source.
             let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
@@ -29503,6 +29574,7 @@ mod tests {
         let keeper = core_sim::keep_on_hand::Keeper::of(
             Some(&core_sim::BandLeadership {
                 leader: Some(core_sim::BandLeader {
+                    id: core_sim::LeaderId(1),
                     name: "Ismay".to_string(),
                     kind: core_sim::LeaderKind::ElderCouncil,
                     since_turn: 0,
@@ -32522,11 +32594,15 @@ mod tests {
                 faction,
                 name: "Test tribe".to_string(),
                 members: [band, BandId(u64::MAX)].into_iter().collect(),
+                seat: band,
+                practice: 0.0,
+                leaders_earned: 0,
                 leader: core_sim::TribeLeader {
+                    id: core_sim::LeaderId(1),
                     name: "Orrin".to_string(),
                     kind: core_sim::TribeLeaderKind::ParamountChief,
                     since_turn: 1,
-                    band,
+                    acting: false,
                 },
                 since_turn: 1,
                 works: Vec::new(),

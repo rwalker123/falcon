@@ -11,11 +11,9 @@
 //! default path falls back to the builtin, anything else that is there and wrong is a boot panic.
 //! **The list is CONTENT, not tuning.**
 //!
-//! **How a band's leader is named.** The permutation is seeded by the map seed and the leader
-//! salt; the *index* into it is the band's id. A band's leader therefore never depends on how many
-//! leaders have emerged or in what order, and (the shuffle being a permutation) two bands of one
-//! world never share a name until the pool is exhausted, after which the cycle suffix keeps them
-//! apart. Rationale: `.claude/rules/core_sim/leadership.md`.
+//! **How a leader is named.** The permutation is seeded by the map seed and the leader salt; the
+//! *index* into it is the leader's id. The shuffle being a permutation, two people of one world
+//! never share a name until the pool is exhausted, after which the cycle suffix keeps them apart. Rationale: `.claude/rules/core_sim/leadership.md`.
 
 use std::{
     fs, io,
@@ -28,9 +26,9 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use crate::band_names::{permuted_name, validate_name_pool, NamePoolFault};
-use crate::components::BandId;
 use crate::config_load::{load_config_from_env, ConfigLoadError};
 use crate::hashing::splitmix64;
+use crate::leaders::LeaderId;
 
 pub const BUILTIN_LEADER_NAMES: &str = include_str!("data/leader_names.json");
 
@@ -87,14 +85,14 @@ impl LeaderNameCatalog {
         self.names.is_empty()
     }
 
-    /// The name of the leader `band` gets under `map_seed`.
+    /// The name of leader `leader` under `map_seed`.
     ///
-    /// **Deterministic**: the same map seed and band always spell the same name, so a save, a
-    /// reload and a replay agree. **Injective in the band id** up to the pool's length, and past it
+    /// **Deterministic**: the same map seed and id always spell the same name, so a save, a
+    /// reload and a replay agree. **Injective in the leader id** up to the pool's length, and past it
     /// by the cycle suffix, for the reason [`permuted_name`] gives.
-    pub fn name_for_band(&self, map_seed: u64, band: BandId) -> String {
+    pub fn name_for_leader(&self, map_seed: u64, leader: LeaderId) -> String {
         let seed = splitmix64(map_seed ^ LEADER_NAME_SALT);
-        permuted_name(&self.names, seed, band.0 as usize)
+        permuted_name(&self.names, seed, leader.0 as usize)
     }
 }
 
@@ -110,7 +108,7 @@ pub enum LeaderNamesError {
     Parse(#[from] serde_json::Error),
     #[error("leader name catalog is empty; every leader would emerge nameless")]
     Empty,
-    #[error("leader name catalog repeats {0:?}; two bands' leaders would share a name")]
+    #[error("leader name catalog repeats {0:?}; two leaders would share a name")]
     Duplicate(String),
 }
 
@@ -215,12 +213,12 @@ mod tests {
     }
 
     #[test]
-    fn a_band_resolves_the_same_name_every_time_and_bands_differ() {
+    fn a_leader_resolves_the_same_name_every_time_and_leaders_differ() {
         let catalog = LeaderNameCatalog::builtin();
-        let first = catalog.name_for_band(TEST_MAP_SEED, BandId(7));
-        assert_eq!(first, catalog.name_for_band(TEST_MAP_SEED, BandId(7)));
+        let first = catalog.name_for_leader(TEST_MAP_SEED, LeaderId(7));
+        assert_eq!(first, catalog.name_for_leader(TEST_MAP_SEED, LeaderId(7)));
         let names: HashSet<String> = (0..catalog.len() as u64)
-            .map(|band| catalog.name_for_band(TEST_MAP_SEED, BandId(band)))
+            .map(|id| catalog.name_for_leader(TEST_MAP_SEED, LeaderId(id)))
             .collect();
         assert_eq!(
             names.len(),
@@ -233,10 +231,10 @@ mod tests {
     fn a_different_map_seed_permutes_differently() {
         let catalog = LeaderNameCatalog::builtin();
         let a: Vec<String> = (0..catalog.len() as u64)
-            .map(|band| catalog.name_for_band(TEST_MAP_SEED, BandId(band)))
+            .map(|id| catalog.name_for_leader(TEST_MAP_SEED, LeaderId(id)))
             .collect();
         let b: Vec<String> = (0..catalog.len() as u64)
-            .map(|band| catalog.name_for_band(TEST_MAP_SEED ^ 1, BandId(band)))
+            .map(|id| catalog.name_for_leader(TEST_MAP_SEED ^ 1, LeaderId(id)))
             .collect();
         assert_ne!(a, b);
     }

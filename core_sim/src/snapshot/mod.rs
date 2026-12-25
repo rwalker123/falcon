@@ -41,9 +41,9 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, MusterPointState,
-    MusterWalkState, OccupationState, SightedArmyState, StandingLinkState, StationWalkState,
-    TradeRecordState, TreatyState, UnitState,
+    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, LeaderState,
+    MusterPointState, MusterWalkState, OccupationState, SightedArmyState, StandingLinkState,
+    StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -129,6 +129,7 @@ mod flora_quotes;
 mod goodwill;
 mod governance;
 mod knowledge;
+mod leaders;
 mod map;
 pub(crate) mod population;
 mod publish;
@@ -1206,6 +1207,7 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1309,6 +1311,7 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1407,6 +1410,7 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),

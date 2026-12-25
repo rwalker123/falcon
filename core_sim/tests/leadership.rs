@@ -139,7 +139,7 @@ fn crossing_the_threshold_makes_exactly_one_named_leader() {
         app.world
             .resource::<LeaderNameCatalogHandle>()
             .catalog()
-            .name_for_band(map_seed, id),
+            .name_for_leader(map_seed, leader.id),
         "the name is the catalog's, deterministic in the map seed and the band"
     );
 
@@ -407,29 +407,46 @@ fn a_settlement_stage_pays_once_and_a_shrink_and_regrow_does_not_repay() {
 
     set_size(&mut app, size_of(2));
     run_leadership(&mut app);
+    // The third stage pays once more, which reaches the price of a leader: the price comes out of
+    // the bank.
+    let price = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .practice_threshold;
     assert_eq!(
-        paid(&app),
-        2.0 * per_stage,
-        "the third stage pays once more"
+        app.world
+            .get::<BandLeadership>(band)
+            .unwrap()
+            .leaders_earned,
+        1
     );
+    assert_eq!(paid(&app), 2.0 * per_stage - price);
 }
 
-/// **A leader freezes the bar**, so the figure the client draws stops where it stood.
+/// **A led band keeps earning** toward its next leader.
 #[test]
-fn practice_is_frozen_once_there_is_a_leader() {
+fn a_led_band_keeps_earning() {
     let mut app = spawn_world();
     let (band, id) = a_band(&mut app);
     set_axis(&mut app, id, -LEANING);
     bank_the_threshold(&mut app, band);
     run_leadership(&mut app);
-    let frozen = app.world.get::<BandLeadership>(band).unwrap().clone();
-    assert!(frozen.leader.is_some());
+    let led = app.world.get::<BandLeadership>(band).unwrap().clone();
+    assert!(led.leader.is_some());
 
     app.world
         .resource_mut::<core_sim::HerdFollowSteps>()
         .record(id, 5);
     run_leadership(&mut app);
-    assert_eq!(app.world.get::<BandLeadership>(band), Some(&frozen));
+    let after = app.world.get::<BandLeadership>(band).unwrap();
+    let per_hex = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .practice_per_herd_hex;
+    assert_eq!(after.from_herd, led.from_herd + 5.0 * per_hex);
+    assert_eq!(after.leader, led.leader);
 }
 
 /// **The per-source fields on the ENCODED row sum to `leadershipPractice`**, and the threshold is
@@ -446,7 +463,7 @@ fn the_per_source_fields_sum_to_the_practice_on_the_encoded_row() {
         from_herd: 2.0,
         from_stages: 0.5,
         stages_paid: NO_STAGE_CREDIT,
-        leader: None,
+        ..BandLeadership::default()
     });
     core_sim::recapture_snapshot_in_place(&mut app.world);
 

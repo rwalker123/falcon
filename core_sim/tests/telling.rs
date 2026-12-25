@@ -173,16 +173,19 @@ fn give_a_band_a_leader(
     let since_turn = app.world.resource::<core_sim::SimulationTick>().0;
     app.world.entity_mut(band).insert(core_sim::BandLeadership {
         leader: Some(core_sim::BandLeader {
+            id: core_sim::LeaderId(1),
             name: name.to_string(),
             kind,
             since_turn,
         }),
+        leaders_earned: 1,
+        first_leader_turn: Some(since_turn),
         ..core_sim::BandLeadership::default()
     });
 }
 
 /// **A chief emerging fires the chief beat the turn it appears, dressed in the leader's name** --
-/// and only that turn: the signal reads the leader's `since_turn`, so a standing leader is not news.
+/// and only that turn: the signal reads the band's `first_leader_turn`, so a standing leader is not news.
 #[test]
 fn a_chief_emerging_fires_the_chief_beat_with_the_leaders_name() {
     let mut app = spawn_world();

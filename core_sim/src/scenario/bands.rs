@@ -26,6 +26,7 @@ use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle};
 use crate::goodwill::Goodwill;
 use crate::intensification::{knows, LadderConfigHandle};
 use crate::leader_names::LeaderNameCatalogHandle;
+use crate::leaders::{self, LeaderNaming, LeaderRegistry};
 use crate::leadership::{emergence_entry, BandLeadership};
 use crate::leadership_config::LeadershipConfigHandle;
 use crate::materials_config::{MaterialsConfigHandle, READING_MAX, READING_MIN};
@@ -790,9 +791,13 @@ pub(super) fn export_ids(world: &World, notes: &mut Vec<String>) -> ExportIds {
     ids
 }
 
+/// A scenario leader was handed out, not earned by any practice.
+const UNTRIED_EXPERIENCE: f64 = 0.0;
+
 /// **The `leader` setter**: each band the file says holds a leader is given one through
-/// [`BandLeadership::appoint`], the body emergence runs, so the kind is the band's own
-/// `HierarchicalEgalitarian` reading's and the name is the catalog's for the band. A band that already
+/// [`leaders::raise_first_band_leader`], the body emergence runs, so the kind is the band's own
+/// `HierarchicalEgalitarian` reading's and the person is a real one in the registry, with no
+/// experience. A band that already
 /// has one (the build turn can make one) is left alone, and the practice bar is not touched. A band
 /// with no culture layer yet is refused: there is no axis to read, and nothing is defaulted. The same
 /// `LeaderEmerged` feed line emergence writes is pushed.
@@ -836,7 +841,7 @@ pub(super) fn apply_leaders(
             else {
                 continue;
             };
-            let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) else {
+            let Some(leadership) = world.get::<BandLeadership>(entity) else {
                 refusals.push(ScenarioRefusal::new(
                     path,
                     "the band carries no leadership record",
@@ -846,7 +851,22 @@ pub(super) fn apply_leaders(
             if leadership.leader.is_some() {
                 continue;
             }
-            let leader = leadership.appoint(axis, tick, names.name_for_band(map_seed, band));
+            let mut leadership = leadership.clone();
+            leadership.leaders_earned = leadership.leaders_earned.max(1);
+            let leader = leaders::raise_first_band_leader(
+                &mut world.resource_mut::<LeaderRegistry>(),
+                LeaderNaming {
+                    catalog: &names,
+                    map_seed,
+                },
+                &mut leadership,
+                band,
+                faction_setup.faction,
+                axis,
+                UNTRIED_EXPERIENCE,
+                tick,
+            );
+            world.entity_mut(entity).insert(leadership);
             world
                 .resource_mut::<CommandEventLog>()
                 .push(emergence_entry(tick, faction_setup.faction, band, &leader));

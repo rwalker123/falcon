@@ -233,8 +233,11 @@ fn emerged_this_turn(sources: &SignalSources<'_>, kind: LeaderKind) -> f64 {
     sources
         .bands
         .iter()
-        .filter_map(|band| band.leadership.and_then(|l| l.leader.as_ref()))
-        .filter(|leader| leader.kind == kind && leader.since_turn == sources.tick.0)
+        .filter_map(|band| band.leadership)
+        // A band's FIRST leader only: a post changing hands is not a band getting a leader.
+        .filter(|l| l.first_leader_turn == Some(sources.tick.0))
+        .filter_map(|l| l.leader.as_ref())
+        .filter(|leader| leader.kind == kind)
         .count() as f64
 }
 

@@ -215,7 +215,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 118 | Hospitality rename (#1061): the per-people "Open Borders" setting is now Hospitality — `SimState::border_policies` (`FactionBorderPolicies`) became `hospitality` (`FactionHospitality`), and the treaty term `open_borders` (`TreatyTerms`, a saved treaty) became `hospitality`; serialized field names changed, so an older save is rejected. |
 /// | 119 | A people's word (#1062): `SimState` gained `peoples_word` (`PeoplesWord`, each people's trust in each other's promises as per-reason components), and `GoodwillNews` gained `word` (the word a carried opinion reports); a version-118 blob lacks both |
 /// | 120 | A guard's battle in the order of battle (#1049): `Battle` gained `defenders` (the units whose soldiers make up the camp's Army group, and the heads each fielded); a version-119 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 120;
+/// | 121 | One leader pool (#956): `SimState` gained `leaders` (`LeaderRegistry`); `BandLeadership` gained `leaders_earned`, `first_leader_turn`, `unposted_experience` and `pending_tribe_practice`, its `BandLeader` an `id`; `Tribe` gained `seat`, `practice` and `leaders_earned`, its `TribeLeader` `id` and `acting` (and lost `band`); `CityLeader` gained `id`. `CommandEventKind` gained `LeaderRose` and `LeaderPosted`, appended; a version-120 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 121;
 
 /// gzip level for the payload document.
 ///

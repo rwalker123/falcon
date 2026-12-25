@@ -1,5 +1,7 @@
 {
   "practice_threshold": 10.0,
+  "practice_growth_per_leader": 1.0,
+  "acting_leader_turns": 5,
   "practice_per_directed_build": 3.0,
   "practice_per_split": 3.0,
   "practice_per_herd_hex": 1.0,
