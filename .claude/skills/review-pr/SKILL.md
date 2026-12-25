@@ -104,6 +104,10 @@ the first time the whole workspace is tested for this PR. Start it with
 .claude/skills/review-pr/scripts/full_check.sh
 ```
 
+The script itself skips a PR that changes no file Rust can see (docs, most Godot
+scripts), by the same rule CI uses, and prints `SKIP`. Start it every time and let it
+decide.
+
 It runs **once per review**: it is not run again after the fixes, because marking the
 PR ready starts the full CI run on the fixed commit.
 
@@ -132,7 +136,8 @@ run in parallel and neither knows the other's count.
 
 **Wait for the full check to finish before presenting the report.** Its result belongs in
 the report, and a fix agent editing files while it runs would change what it is testing.
-State the result in one line (`Full check: 5292 tests, doc-tests and doc links pass`). Add
+State the result in one line (`Full check: tests, doc-tests and doc links pass`, or
+`Full check: skipped, no Rust-visible change`). Add
 each failure it printed to the merged manifest as a local finding: `"source": "local"`,
 `"severity": "Critical"`, `"assessment": "fix-needed"`, with the failing test or the dead
 link as its title.
@@ -277,7 +282,7 @@ box then reads "All checks have passed — N skipped" while the real build is st
 and keeps reading it if that build fails. The script's header says how the wait is bounded.
 
 - **Nothing to fix, or every fix declined** → no commit; mark ready straight away, provided
-  the full check passed.
+  the full check passed or was skipped.
 - **The run stopped on a problem** (a fix agent failed, the commit or push failed, a
   full-check failure was left unfixed, a question is open for the user) → leave the PR a draft. Marking ready is the signal that
   the review is finished.

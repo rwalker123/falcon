@@ -9,10 +9,20 @@
 # Each step's full output goes to a log; stdout carries a result line per step and, for a failed
 # step, only the lines that name the failure. Exits 1 if any step failed.
 #
+# A PR that changes no file Rust can see (docs, most Godot scripts) skips all three steps, by the
+# same rule CI uses to skip its Rust jobs: scripts/rust_ci_needed.sh. That script answers "run" when
+# it is given no paths, so a diff that cannot be read runs the check rather than skipping it.
+#
 # Usage: full_check.sh   (from anywhere inside the checkout under review)
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
+
+changed_paths="$(git -c core.quotePath=false diff --name-only --no-renames origin/main...HEAD)"
+if [[ "$(scripts/rust_ci_needed.sh <<<"$changed_paths")" == "false" ]]; then
+  echo "SKIP full check: this PR changes no file Rust can see"
+  exit 0
+fi
 
 if ! command -v cargo-nextest >/dev/null; then
   echo "cargo-nextest is not installed; run: brew install cargo-nextest" >&2
