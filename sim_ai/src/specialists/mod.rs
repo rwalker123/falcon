@@ -14,6 +14,7 @@ pub mod craft;
 pub mod dealings;
 pub mod food;
 pub mod land;
+pub mod leaders;
 pub mod scripted;
 pub mod targeting;
 pub mod war;
@@ -49,6 +50,8 @@ pub const SPECIALIST_SCRIPTED: SpecialistId = "scripted";
 pub const SPECIALIST_DEALINGS: SpecialistId = "dealings";
 /// The seat's bench auto-craft switch. Always on, like [`SPECIALIST_DEALINGS`].
 pub const SPECIALIST_CRAFT: SpecialistId = "craft";
+/// The seat's pick of a tribe's leader. Always on, like [`SPECIALIST_DEALINGS`].
+pub const SPECIALIST_LEADERS: SpecialistId = "leaders";
 /// Every specialist a `--disable` may name.
 pub const DISABLEABLE_SPECIALISTS: [SpecialistId; 2] = [SPECIALIST_FOOD, SPECIALIST_LAND];
 

@@ -32,7 +32,7 @@ hold · reconnect · resync, the seated `ask`, plus the unseated world-builder c
 link-backed and unasked answerers), `view.rs` (`SeatView`,
 `SeatMemory`, `Perception`), `geometry.rs` (the odd-r hex distance, restated), `profile.rs`
 (`AiProfile`, `Difficulty`, the file), `orchestrator/` (`Plan`, `RulesOrchestrator`, `triggers`), `specialists/`
-(the trait, `Food`, `Land`, `Dealings`, `Craft`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
+(the trait, `Food`, `Land`, `Dealings`, `Leaders`, `Craft`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
 `PassBrain`, and the `Composite` the scripted and utility brains are configurations of),
 `board.rs` (the demand board), `orders.rs` (the release of a chief-run row before a hand command), `instruments/` (`scoreboard.rs`, `decisions.rs`,
 `observations.rs`, the `Instruments` writer trio), `bench/` (`mod.rs` the harness,
@@ -155,7 +155,7 @@ was handed, not what it did.
 |---|---|---|---|
 | `PassBrain` | — | — | emits nothing (a unit struct, not a composite) |
 | `ScriptedBrain` | none (`Plan::pass_through`) | `Scripted` | `Arbiter::PassThrough` — every proposal accepted in order, raw = final |
-| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Craft`, `War` (always) | `Arbiter::Weighing` — the six steps |
+| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Leaders`, `Craft`, `War` (always) | `Arbiter::Weighing` — the six steps |
 
 **`observe`, then `decide`.** `Brain::observe` folds the frame in ahead of the observation
 record: `memory.observe` (sightings, arrivals, what every worked row realized) and **the land
@@ -1346,6 +1346,19 @@ the food floor (under, at), the carry and holdings bounds, the empty return, the
 accept/refuse threshold at ±goodwill, the cannot-cover refusal, the counter's reversed legs, and that
 only dealings addressed to the people are answered. The whole path over real sockets is
 `core_sim/tests/ai_dealings_scenario.rs` ("The scenario…" below).
+
+### `Leaders` (`specialists/leaders.rs`)
+
+**A tribe led by a stand-in is given a leader at once**, with `assign_leader <f> <leader_id>
+tribe=<id>`. The choice is the most experienced of the people's pool and the band leaders of THAT
+tribe's member bands (`snapshot.leaders`, own people only; a band's tribe is its `tribe_id`), ties to
+the lowest id, the sim's own rule. A band the choice leaves is named `fill=` the most experienced
+leader left in the pool; with an empty pool `fill` is omitted and the sim raises one. Tribes are
+ordered in id order, and a pool leader one order takes is not offered to the next. A settled tribe
+and the band posts get no order: experience has no effect on play, so moving people would be churn.
+
+It is a duty like `Dealings`: a `standing` proposal (`leaders:assign:<tribe>`, `Cost::default()`),
+always on and not in `DISABLEABLE_SPECIALISTS`. Unit-tested beside the rule.
 
 ### The land reading (`ground.rs`)
 

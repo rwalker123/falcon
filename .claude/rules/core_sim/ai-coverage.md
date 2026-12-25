@@ -32,6 +32,7 @@ field to `sim_schema/schemas/*.fbs`, carries one line in its body starting `AI:`
    - `War`: units, battles.
    - `Dealings`: answers to other peoples.
    - `Craft`: the bench.
+   - `Leaders`: which leader takes a tribe's post.
 
    A new kind of decision is a new specialist proposing, and the arbiter disposing
    (`ai-driver.md` → `Dealings`). It is never a branch in the composite.

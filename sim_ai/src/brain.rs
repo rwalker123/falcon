@@ -39,6 +39,7 @@ use crate::specialists::craft::Craft;
 use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
+use crate::specialists::leaders::Leaders;
 use crate::specialists::scripted::{ScriptError, Scripted};
 use crate::specialists::war::War;
 use crate::specialists::SearchEnd;
@@ -602,6 +603,8 @@ impl UtilityBrain {
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
         specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
+        // A duty, always on: a tribe under an acting leader is given one.
+        specialists.push(Box::new(Leaders::new(faction)));
         // A duty, always on: each band's bench auto-craft follows its food.
         specialists.push(Box::new(Craft::new(
             faction,
@@ -825,6 +828,7 @@ mod tests {
                 SPECIALIST_FOOD,
                 SPECIALIST_LAND,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_LEADERS,
                 crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::war::SPECIALIST_WAR
             ]
@@ -872,6 +876,7 @@ mod tests {
             vec![
                 SPECIALIST_FOOD,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_LEADERS,
                 crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::war::SPECIALIST_WAR
             ],
