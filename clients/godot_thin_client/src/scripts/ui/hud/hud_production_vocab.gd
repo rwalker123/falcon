@@ -164,8 +164,6 @@ const ROW_PHRASE_WIDTH := 130.0
 const STRIP_GLYPH_FONT_SIZE := 16
 ## The least font size anything drawn in the three panels may have.
 const MIN_FONT_SIZE := 11
-## Fewest tile columns a narrow rail is cut to.
-const TILE_COLUMNS_MIN := 2
 ## A bench row on a good's page: the share of the row the name and the doing words take, the fixed rate column,
 ## the Make button's slot, and the words.
 ## Metas a good-page row's cells wear, so a harness can read their columns.
@@ -183,6 +181,8 @@ const ROW_BUSY_FORMAT := "Busy with %s"
 const ROW_MORE_FORMAT := " +%d more"
 ## The chip on an order its chief queued, and its hover.
 const CHIEF_TAG_TEXT := "Chief"
+## The count of an order the chief queued is plain words: he sizes it, and a hover says so.
+const CHIEF_COUNT_TOOLTIP := "The chief sets this count"
 const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
 ## The benches list's sub-heading: "3 bands · 1 working".
 const BANDS_COUNT_ONE := "%d band"
@@ -291,7 +291,6 @@ const TILE_PICKED_BORDER_WIDTH := 2
 const TILE_PADDING_H := 4
 const TILE_PADDING_V := 6
 const GROUP_HEAD_FONT_SIZE := 11
-const GROUP_HEAD_TOP_MARGIN := 10
 const PANEL_PADDING := 12
 const SECTION_SEPARATION := 14
 const ROW_SEPARATION := 6
@@ -345,8 +344,10 @@ const ROW_CARET_WIDTH := 18.0
 const ROW_CARET_FONT_SIZE := 24
 const ROW_ICON_SIZE := 24.0
 const ROW_BAR_WIDTH := 80.0
-## The count column holds `- 0 of 13 +`: a stepper on every order row.
-const ROW_COUNT_WIDTH := 108.0
+## The count column holds `- 0 of 13 +`: a stepper on every order row. The words between the buttons have ONE width,
+## that of the widest figures a count shows, so the buttons stand at the same x on every row however many digits the
+## figures have (`ProductionOrderRow.count_width`).
+const ROW_COUNT_WIDEST := "999 of 999"
 const ROW_STEPPER_BUTTON := 24.0
 const ROW_STEPPER_SEPARATION := 2
 ## The ↑ and ✕ slots, each wide enough that one Make button (Make next) fills the pair.
@@ -458,11 +459,33 @@ const SECTION_HEAD_META := "production_section_head"
 const SECTION_BODY_META := "production_section_body"
 const SECTION_HEAD_HEIGHT := 32.0
 const GOODS_HEAD_TEXT := "Goods on hand"
-## Goods takes its natural height, at most this share of what the bodies have between them.
-const GOODS_BODY_MAX_SHARE := 0.5
-## The fewest bench rows a bench body is worth showing: with less room than two bodies of this, one section is open
-## at a time.
-const BENCH_BODY_MIN_ROWS := 4
+## ---- the goods column (left of the bench) ----
+## A goods tile is art, a count and a rate: no name, so it is narrow and every tile in a tab is the same size.
+const GOODS_TILE_WIDTH := 64.0
+## Tall enough for the art, the count and the `+n` line with the tile's padding.
+const GOODS_TILE_HEIGHT := 88.0
+const GOODS_TILE_COLUMNS := 4
+## The art is the tile's only label, so it is larger than a Make-page tile's.
+const GOODS_TILE_ICON_SIZE := 36.0
+## A good with no art prints its name in this size, two lines at most, where the art would be.
+const GOODS_TILE_NAME_FONT_SIZE := 11
+## The slim strip a folded goods column leaves: just its caret.
+const GOODS_FOLDED_WIDTH := 28.0
+## The hairline between the goods column and the bench.
+const GOODS_RULE_WIDTH := 1.0
+## Clear space on EACH side of the hairline, so neither column touches it.
+const GOODS_RULE_GAP := 12
+const GOODS_RULE_ALPHA := 0.5
+## The tabs' text, at this menu's body size.
+const GOODS_TAB_FONT_SIZE := 13
+const GOODS_TAB_PADDING_H := 4
+const GOODS_TAB_PADDING_V := 5
+const GOODS_TAB_UNDERLINE := 2
+const GOODS_TAB_SEPARATION := 8
+const GOODS_TAB_META := "production_goods_tab"
+## A tile's hover: the name, then what is held, then the rate.
+const GOODS_TIP_HELD_FORMAT := "%s on hand"
+const GOODS_TIP_RATE_FORMAT := "%s a turn"
 ## A scope's mark: in a section heading, and in a row, a picker entry or a back button.
 const SCOPE_ICON_HEAD := 20.0
 const SCOPE_ICON_ROW := 18.0

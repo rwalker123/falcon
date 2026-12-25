@@ -12,7 +12,7 @@ paths:
 
 `docs/plan_crafting_and_materials.md` §7 and issue #993. Production is a **map overlay channel**: while the
 map's overlay channel is Production, ONE menu (`ProductionMenu`) stands in the HUD's floating room — the bar, a
-Goods on hand section and a bench section — and the map carries the bench outlines. It replaced the free-floating
+Goods on hand column and a bench column — and the map carries the bench outlines. It replaced the free-floating
 Materials & Crafting panel, whose class, controller, stage surface and tests no longer exist.
 
 ## ONE SWITCH, AND LAUNCHERS THAT ASK FOR IT
@@ -57,28 +57,32 @@ the one disable is an item with no queueable recipe.
 
 ## The one menu (`ProductionMenu`)
 
-One card at the room's left edge, tops at the room's top, top to bottom: **the bar** (Production, previous /
-picker / next, the totals, ✕), the **Goods on hand** section, and the **bench section**. The rail, strip and
-detail panels it replaced are gone, with their widths and arrangements.
+One card at the room's left edge, tops at the room's top. The **bar** (Production, previous / picker / next, the
+totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** on the left, a hairline, and the
+**bench** on the right. The rail, strip and detail panels it replaced are gone, with their widths and arrangements.
 
-- **Width** is what the bench rows need at full (`PLACE_ROW_WIDTH` plus the card chrome), shrinking with the
-  room down to `MENU_MIN_WIDTH`. It never changes between views: the good's page and the Make page are one column
-  of `GOOD_CONTENT_WIDTH` inside it (`ProductionController._sync_widths`), the benches list is one column of cards.
-- **A section is a heading line and a body.** The heading (caret, optional mark, name at the title size) is one
-  press target that opens and closes the body. Goods says "Goods on hand" and never the scope's name; the bench
-  section's heading names what its body shows (the scope, a band, a good with its own art, or "What to make";
-  while a make step is open, the good being made). **The body prints no title of its own**, so no name appears
-  twice; a back button stays at the top of the body.
-- **Open or closed is remembered for the session** in `ProductionMenu.goods_open` / `bench_open` (static), across
-  closing the menu and changing village. Both start open.
-- **Headings and the bar never scroll away; the bodies scroll separately.** `ProductionMenu._fit` divides the room:
-  Goods takes its natural height up to `GOODS_BODY_MAX_SHARE` of what the bodies have between them, the bench takes
-  the rest, and the card is only as tall as its content, at most the room. Drag and drop and its edge scrolling run
-  in the bench body's own scroll.
-- **A short room opens one section at a time.** When the room between the bar and the headings cannot give each
-  body `BENCH_BODY_MIN_ROWS` bench rows, opening one closes the other, and the bench is the one open first.
-- **Clicking a good** shows its page in the bench section and opens that section if closed (`open_bench`); the goods
-  stay above with the picked tile marked.
+- **Width** is the goods column plus what the bench rows need at full (`PLACE_ROW_WIDTH` plus the card chrome),
+  shrinking with the room until the bench is `MENU_MIN_WIDTH`. It is the BENCH that shrinks, never the goods column
+  (the smallest room the harness makes, 1280x720 beside the band dock, is about 748 px against the 661 the open
+  column needs). The hairline has `GOODS_RULE_GAP` clear on each side, counted in `ProductionLayout.goods_span`.
+  `ProductionLayout.bench_content_width(menu_width, goods_open)` is the one answer to how wide the bench's content
+  is; `ProductionController._sync_widths` uses it for the place level and the one-column pages
+  (`GOOD_CONTENT_WIDTH`, the benches list). The width never changes between views.
+- **The goods column** is a fixed `ProductionLayout.goods_open_width()` (four `GOODS_TILE_WIDTH` tiles, their gaps
+  and a scroll gutter). Its heading (caret, "Goods on hand") is one press target that folds it to a slim strip
+  (`GOODS_FOLDED_WIDTH`) holding just the caret, with "Goods on hand" on its hover; the menu is that much narrower
+  and the bench keeps its width. The fold is remembered for the session in `ProductionMenu.goods_open` (static),
+  across closing the menu and changing village. Both headings stand on one height with their words centred, so they
+  read level. Goods says "Goods on hand" and never the scope's name.
+- **The bench column** has a heading that names what its body shows (the scope, a band, a good with its own art, or
+  "What to make"; while a make step is open, the good being made). It has no caret and is not a press target: the
+  bench is always open. **The body prints no title of its own**, so no name appears twice; a back button stays at
+  the top of the body.
+- **Each column scrolls on its own** and gets the full height between the bar and the card's foot. The card is the
+  taller column's natural height, at most the room (`ProductionMenu._fit`); goods' natural height is that of its
+  tallest tab, so switching tabs never resizes the card. `content_ceiling` is the bench body's budget. Drag and drop
+  and its edge scrolling run in the bench body's own scroll.
+- **Clicking a good** shows its page in the bench column beside the goods, with the picked tile marked.
 - **Scope marks** (`ProductionScope.mark_of_scope` / `mark_of_band` / `mark_control`, the one helper no surface
   bypasses): a band wears the art of ITS OWN `settlement_stage_id` (`StageSprites`), else its stage glyph; a tribe
   wears `chief`, except a city (`tribe_settlement_stage_id` = `city`), which keeps its stage art; the whole people
@@ -95,9 +99,17 @@ detail panels it replaced are gone, with their widths and arrangements.
 - **`ProductionModel`** is the one place a number is derived (all-static over the scope's bands and the
   `ProductionBook`), so rail, good view and place view cannot sum a thing two ways. Material lots for several
   bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch.
-- **Rail** (`ProductionRail`): every good the scope has a tile for under the ledger's own heads, in the Goods
-  body. The tile grid is as many columns as the menu's width holds at `TILE_MIN_WIDTH`;
-  `ProductionController._sync_widths` hands the width in and re-renders when a resize crosses a column count.
+- **Rail** (`ProductionRail`): a row of tabs under the goods heading, one per group the scope has in the ledger's
+  order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs look like the Band
+  panel's (plain text, the accent and an underline when active) and sit outside the scrolling tiles
+  (`ProductionMenu.mount_goods_tabs`). The active tab is remembered for the session by group id
+  (`ProductionRail.active_group`); a group the scope lacks shows the first one without forgetting the choice. A
+  CHANGE of the picked good to one in another group moves the tab to it; a snapshot re-render never moves it.
+- **A goods tile** is art (`GOODS_TILE_ICON_SIZE`), the count under it and the green `+n` line; no name. Its hover
+  is the name, then "N on hand", then "+n a turn" when something makes it. A good with no art prints its name small
+  where the art would be, so it is never blank. Every tile in a tab is `GOODS_TILE_WIDTH` x `GOODS_TILE_HEIGHT`.
+  `ProductionWidgets.tile` is shared with the What to make page and the good page, which keep their names (an empty
+  `name_text` leaves the name out). Materials with no art in the shipped data: grape, tea, tobacco.
 - **The bench section shows one of four views.** The **good view** (what the scope holds, what it makes each turn and
   where, what it is made from, which places could make it; the role line and a bench tool's benefit come from
   `ProductionRoles`, joined out of published fields — a join that finds nothing renders no line). The **place
@@ -145,7 +157,11 @@ detail panels it replaced are gone, with their widths and arrangements.
   through `ProductionWidgets.raise_to_floor`. The back control is a ghost button (`ProductionWidgets.back_button`)
   of at least `BACK_MIN_HEIGHT`, arrow larger than the name.
 - **An order the chief queued** (`by_chief` true) wears a "Chief" chip, else "Auto" when `auto`; an absent key reads
-  false.
+  false. **The chief sizes it**: its count is plain text (same column and text position as a stepper row's) with the
+  hover "The chief sets this count", and it has no X (the slot stays empty). Priority, the up arrow, open and close
+  and drag stay. He sizes his order to exactly the gear his jobs lack on every restaff, so an edited count was undone
+  at once and a removed order came straight back; a player who wants more starts an order of their own, which is a
+  separate row. The sim refuses the count and remove verbs for such an order.
 - **The whole menu describes one place.** Opening a bench (from the list or a good's benches) makes it the
   scope, so the bar, the goods and the bench section switch together, and the previous scope, picked good, a label
   and its mark are kept one level in `_return`. The back link (`_back_for`) restores that exactly; the good view links to the list it
@@ -155,8 +171,8 @@ detail panels it replaced are gone, with their widths and arrangements.
 - **The whole scope is named for the faction**: `ProductionScope.whole_label()` reads
   `FactionNames.name_of(PLAYER_FACTION_ID)` on every call as "<Name> faction", else "Entire faction", so the
   dropdown, titles and back links follow a name table that arrives late.
-- **`ProductionMenu`** is `AutoSizingPanel` (free-floating, `panel-framework.md`) but divides its height between
-  two scrolling bodies itself, since the base class fits one scroll; each body sits in a gutter margin
+- **`ProductionMenu`** is `AutoSizingPanel` (free-floating, `panel-framework.md`) but sizes its two scrolling
+  columns itself, since the base class fits one scroll; each body sits in a gutter margin
   (`SCROLL_GUTTER`) so the scroll bar never covers content.
 
 ## The bench is several orders at once, each with its own crew (#873)
@@ -185,8 +201,10 @@ says the state in the map legend's words and colours.
   × part fraction) / total`; count = made of total; status = the first part blocked at danger, named
   (`Spears: Short 1.2 bone`), else the longest part estimate when every unfinished part has a rate, else
   `Queued`. ↑ and ✕ act on the whole kit.
-- **The count column is a stepper on every order row**: `- 0 of 13 +`. Its buttons act without opening or closing
-  the row. An item's `−` is dead at `made + 1` (floor tooltip), as the order's ✕ is what stops one. A kit row
+- **The count column is a stepper on every order row the player owns**: `- 0 of 13 +`. The words between the buttons
+  have ONE width, that of `ROW_COUNT_WIDEST` ("999 of 999") measured from the font, and the column is sized from it
+  (`ProductionOrderRow.count_width`), so the buttons stand at the same x on every row however many digits the
+  figures have. Its buttons act without opening or closing the row. An item's `−` is dead at `made + 1` (floor tooltip), as the order's ✕ is what stops one. A kit row
   counts WHOLE kits, `kits_made` of `kits` (the name carries no `×N`), and its `−` is dead when `kits - 1 <=
   kits_made`; its buttons send `bench_kit_count <faction> <band> kit_order <id> count <n>`. The bar stays the
   fine-grained work fraction. At the narrow levels the stepper stays and the status text trims first.
@@ -322,10 +340,10 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionScope.gd` | The scope Dictionary, its dropdown entries, the walk, and the one scope-mark helper |
 | `ProductionStates.gd` | What an order is doing, read from the sim's two fields |
 | `ProductionRoles.gd` | The role line and tool benefit, joined out of published fields |
-| `ProductionLayout.gd` | Where the menu sits in the room (rect arithmetic) |
-| `ProductionMenu.gd` | The one menu: bar slot, the two sections' headings, their scrolling bodies, the remembered open state and the short-room rule |
+| `ProductionLayout.gd` | Where the menu sits in the room, the goods column's width and the bench content width (rect arithmetic) |
+| `ProductionMenu.gd` | The one menu: bar slot, the goods and bench columns with their headings and scrolling bodies, the remembered fold |
 | `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, counts, ✕ |
-| `ProductionRail.gd` | The goods tiles (the Goods section's body) |
+| `ProductionRail.gd` | The goods tabs and the active group's icon tiles (the goods column) |
 | `ProductionGoodView.gd` | The bench section's good view |
 | `ProductionPlaceView.gd` | The bench section's place view: heading, orders and kit orders, Make next; emits the verb signals |
 | `ProductionOrderRow.gd` | The one closed row (fixed columns, width levels, status words); all-static |

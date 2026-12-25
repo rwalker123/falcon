@@ -1,43 +1,51 @@
 class_name ProductionMenu
 extends AutoSizingPanel
 
-## **THE ONE PRODUCTION MENU** — the bar (scope, totals, close), a **Goods on hand** section and a **bench**
-## section, one card at the room's left edge. A free-floating card, so it is an `AutoSizingPanel`
-## (`panel-framework.md` → "the free-floating helper"), but its height is the SUM of two scrolling bodies, which the
-## base class's single-scroll fit cannot express, so `_fit` divides the room between them itself and sets the card's
-## height once.
+## **THE ONE PRODUCTION MENU** — the bar (scope, totals, close) across the top, and under it TWO COLUMNS: **Goods on
+## hand** on the left and the **bench** on the right, one card at the room's left edge. A free-floating card, so it is
+## an `AutoSizingPanel` (`panel-framework.md` → "the free-floating helper"), but its height is the taller of two
+## scrolling columns, which the base class's single-scroll fit cannot express, so `_fit` sizes the columns itself and
+## sets the card's height once.
 ##
-## **THE SECTIONS.** Each is a heading line (a caret, the name, an optional mark) that opens and closes its body; the
-## whole heading is the target. The headings and the bar are always visible and the bodies scroll separately. Goods
-## takes its natural height, at most `GOODS_BODY_MAX_SHARE` of what the bodies have between them, and the bench gets
-## the rest. The card is only as tall as its content, at most the room.
+## **THE COLUMNS.** Each is a heading line over its own scrolling body, and each body gets the full height between the
+## bar and the card's foot. The goods column has a fixed width (`ProductionLayout.goods_width`), a hairline divides it
+## from the bench, and the bench takes the rest of the menu: when the room narrows it is the bench that shrinks. The
+## card is as tall as the taller column's natural height, at most the room; goods' natural height is that of its
+## TALLEST tab (`ProductionRail`), so switching tabs never resizes the card.
 ##
-## **SHORT ROOMS OPEN ONE AT A TIME.** When the bodies' room cannot give each `BENCH_BODY_MIN_ROWS` bench rows,
-## opening one section closes the other, and the bench is the one open at first.
+## **GOODS CAN FOLD.** Its heading's caret folds the column to a slim strip holding just the caret, and the menu is
+## that much narrower (the bench keeps its width). The bench heading has no caret: the bench is always open.
 ##
-## **OPEN OR CLOSED IS REMEMBERED FOR THE SESSION** — static, so it survives the menu closing and a change of village.
+## **THE FOLD IS REMEMBERED FOR THE SESSION** — static, so it survives the menu closing and a change of village.
 
-## Both sections start open; these are the player's last choices (`reset_memory` for a harness).
+## The player turned the fold: the width of the menu changed, so the controller lays out and renders again.
+signal fold_toggled
+
+## Goods starts open; this is the player's last choice (`reset_memory` for a harness).
 static var goods_open: bool = true
-static var bench_open: bool = true
 
 static func reset_memory() -> void:
 	goods_open = true
-	bench_open = true
+	ProductionRail.reset_memory()
 
 var _card: PanelContainer = null
 var _column: VBoxContainer = null
 var _bar_slot: Control = null
+var _split: HBoxContainer = null
+var _goods_col: VBoxContainer = null
+var _bench_col: VBoxContainer = null
 var _goods_head: Control = null
 var _bench_head: Control = null
+var _tabs_slot: MarginContainer = null
 var _goods_scroll: ScrollContainer = null
 var _bench_scroll: ScrollContainer = null
 var _goods_body: VBoxContainer = null
 var _bench_body: VBoxContainer = null
 var _rect: Rect2 = Rect2()
 var _fit_pending: bool = false
-var _single: bool = false
-## What the bench body may use when it is shown alone or beside goods: handed to views that size to it.
+## Whether the goods column is drawn open: `goods_open`, as of the last `sync_goods`.
+var _shown: bool = true
+## What the bench body may use before it scrolls: handed to views that size to it.
 var _bench_room: float = 0.0
 var _bench_heading_icon: Callable = Callable()
 var _bench_heading_text: String = ""
@@ -50,6 +58,7 @@ func _ready() -> void:
 	# The menu eats its own clicks and only its own: a press on it must never also select the hex behind it.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	bottom_margin = 0.0
+	_shown = goods_open
 	_card = PanelContainer.new()
 	_card.name = "%sCard" % name
 	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -64,17 +73,47 @@ func _ready() -> void:
 	_bar_slot.name = "ProductionBar"
 	_bar_slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	_column.add_child(_bar_slot)
+	_split = HBoxContainer.new()
+	_split.name = "ProductionColumns"
+	_split.add_theme_constant_override("separation", HudProductionVocab.GOODS_RULE_GAP)
+	_column.add_child(_split)
+
+	_goods_col = _column_box("ProductionGoodsColumn")
+	_goods_col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_split.add_child(_goods_col)
 	_goods_head = _head_shell(HudProductionVocab.SECTION_GOODS)
-	_column.add_child(_goods_head)
+	_goods_col.add_child(_goods_head)
+	_tabs_slot = MarginContainer.new()
+	_tabs_slot.name = "ProductionGoodsTabsSlot"
+	_goods_col.add_child(_tabs_slot)
 	_goods_scroll = _scroll("ProductionGoodsScroll")
 	_goods_body = _body_in(_goods_scroll, "ProductionGoodsBody")
-	_column.add_child(_goods_scroll)
+	_goods_col.add_child(_goods_scroll)
+
+	var rule := ColorRect.new()
+	rule.name = "ProductionColumnRule"
+	rule.color = Color(HudStyle.LINE, HudProductionVocab.GOODS_RULE_ALPHA)
+	rule.custom_minimum_size.x = HudProductionVocab.GOODS_RULE_WIDTH
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_split.add_child(rule)
+
+	_bench_col = _column_box("ProductionBenchColumn")
+	_bench_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_split.add_child(_bench_col)
 	_bench_head = _head_shell(HudProductionVocab.SECTION_BENCH)
-	_column.add_child(_bench_head)
+	_bench_col.add_child(_bench_head)
 	_bench_scroll = _scroll("ProductionBenchScroll")
 	_bench_body = _body_in(_bench_scroll, "ProductionBenchBody")
-	_column.add_child(_bench_scroll)
-	_fill_head(_goods_head, HudProductionVocab.SECTION_GOODS, Callable(), HudProductionVocab.GOODS_HEAD_TEXT)
+	_bench_col.add_child(_bench_scroll)
+	_fill_goods_head()
+	_apply_goods_shown()
+
+func _column_box(box_name: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = box_name
+	box.add_theme_constant_override("separation", HudProductionVocab.MENU_SEPARATION)
+	box.size_flags_vertical = Control.SIZE_FILL
+	return box
 
 func _scroll(scroll_name: String) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
@@ -114,6 +153,10 @@ func mount_bar(content: Control) -> void:
 func mount_goods(content: Control) -> void:
 	_goods_body.add_child(content)
 
+## The goods tabs stand between the heading and the scrolling tiles, so they stay put while the tiles scroll.
+func mount_goods_tabs(content: Control) -> void:
+	_tabs_slot.add_child(content)
+
 func mount_bench(content: Control) -> void:
 	_bench_body.add_child(content)
 
@@ -126,6 +169,15 @@ func bench_scroll() -> ScrollContainer:
 func goods_scroll() -> ScrollContainer:
 	return _goods_scroll
 
+func goods_column() -> Control:
+	return _goods_col
+
+func bench_column() -> Control:
+	return _bench_col
+
+func tabs_slot() -> Control:
+	return _tabs_slot
+
 ## The scroll the bench view (and its drag-and-drop edge scrolling) lives in.
 func scroll() -> ScrollContainer:
 	return _bench_scroll
@@ -136,92 +188,104 @@ func head_of(section: String) -> Control:
 func bar_slot() -> Control:
 	return _bar_slot
 
-func is_open(section: String) -> bool:
-	return _effective_goods() if section == HudProductionVocab.SECTION_GOODS else _effective_bench()
-
-func single_mode() -> bool:
-	return _single
+## Whether the goods column is drawn open.
+func goods_shown() -> bool:
+	return _shown
 
 ## What the bench body may use before it scrolls, for a view that sizes to it.
 func content_ceiling() -> float:
 	if _bench_room > 0.0:
 		return _bench_room
-	return maxf(max_height - HudStyle.card_stylebox().get_minimum_size().y, 0.0) * HudProductionVocab.GOODS_BODY_MAX_SHARE
+	return maxf(max_height - HudStyle.card_stylebox().get_minimum_size().y, 0.0)
 
-## The bench section's heading: a factory for the page's mark (invalid for none, so a refresh can draw it again) and
+## The bench column's heading: a factory for the page's mark (invalid for none, so a refresh can draw it again) and
 ## its name. Rebuilt in place.
 func set_bench_heading(icon_factory: Callable, text: String) -> void:
 	if _bench_head == null:
 		return
 	_bench_heading_text = text
 	_bench_heading_icon = icon_factory
-	_fill_head(_bench_head, HudProductionVocab.SECTION_BENCH, icon_factory, text)
+	_fill_bench_head()
 
-func _fill_head(shell: Control, section: String, icon_factory: Callable, text: String) -> void:
+func _clear(shell: Control) -> void:
 	for child in shell.get_children():
 		shell.remove_child(child)
 		child.queue_free()
+
+## A heading's row: its parts centred on the line, so the two headings' words stand level.
+func _head_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	var caret := ProductionWidgets.label(
-		HudProductionVocab.ROW_CARET_OPEN if is_open(section) else HudProductionVocab.ROW_CARET_CLOSED,
-		HudProductionVocab.SECTION_CARET_FONT_SIZE, HudStyle.INK)
-	caret.custom_minimum_size = Vector2(HudProductionVocab.SECTION_CARET_WIDTH, 0.0)
-	caret.mouse_filter = Control.MOUSE_FILTER_PASS
-	caret.set_meta(HudProductionVocab.SECTION_CARET_META, section)
-	row.add_child(caret)
-	var icon: Control = icon_factory.call() if icon_factory.is_valid() else null
-	if icon != null:
-		icon.mouse_filter = Control.MOUSE_FILTER_PASS
-		row.add_child(icon)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	return row
+
+func _title(text: String, section: String) -> Label:
 	var words := ProductionWidgets.label(text, HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK)
 	words.clip_text = true
 	words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	words.custom_minimum_size = Vector2.ZERO
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_FILL
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_PASS
 	words.set_meta(HudProductionVocab.SECTION_TITLE_META, section)
-	row.add_child(words)
-	var shown := ProductionWidgets.hover_row(row, func() -> void: _toggle(section))
+	return words
+
+func _fill_bench_head() -> void:
+	_clear(_bench_head)
+	var row := _head_row()
+	var icon: Control = _bench_heading_icon.call() if _bench_heading_icon.is_valid() else null
+	if icon != null:
+		icon.mouse_filter = Control.MOUSE_FILTER_PASS
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon)
+	row.add_child(_title(_bench_heading_text, HudProductionVocab.SECTION_BENCH))
+	_bench_head.add_child(row)
+
+## The goods heading: the caret and the name, or just the caret (the name on its hover) when folded. The whole of it
+## is the press target.
+func _fill_goods_head() -> void:
+	_clear(_goods_head)
+	var row := _head_row()
+	var caret := ProductionWidgets.label(
+		HudProductionVocab.ROW_CARET_OPEN if _shown else HudProductionVocab.ROW_CARET_CLOSED,
+		HudProductionVocab.SECTION_CARET_FONT_SIZE, HudStyle.INK)
+	caret.custom_minimum_size = Vector2(HudProductionVocab.SECTION_CARET_WIDTH, 0.0)
+	caret.size_flags_vertical = Control.SIZE_FILL
+	caret.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caret.mouse_filter = Control.MOUSE_FILTER_PASS
+	caret.set_meta(HudProductionVocab.SECTION_CARET_META, HudProductionVocab.SECTION_GOODS)
+	row.add_child(caret)
+	if _shown:
+		row.add_child(_title(HudProductionVocab.GOODS_HEAD_TEXT, HudProductionVocab.SECTION_GOODS))
+	var shown := ProductionWidgets.hover_row(row, toggle_goods)
 	shown.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	shell.add_child(shown)
+	if not _shown:
+		shown.tooltip_text = HudProductionVocab.GOODS_HEAD_TEXT
+	_goods_head.add_child(shown)
 
-# ---- open and closed ----------------------------------------------------------------------------------
+# ---- fold ---------------------------------------------------------------------------------------------
 
-func _effective_goods() -> bool:
-	return goods_open and not (_single and bench_open)
+## The player pressed the goods heading.
+func toggle_goods() -> void:
+	goods_open = not goods_open
+	sync_goods()
+	fold_toggled.emit()
 
-func _effective_bench() -> bool:
-	return bench_open
-
-func _toggle(section: String) -> void:
-	var opening := not is_open(section)
-	if section == HudProductionVocab.SECTION_GOODS:
-		goods_open = opening
-		if opening and _single:
-			bench_open = false
-	else:
-		bench_open = opening
-		if opening and _single:
-			goods_open = false
-	_refresh_heads()
-	refit()
-
-## Open the bench (a good was picked, a page was asked for): closing goods when the room can hold only one.
-func open_bench() -> void:
-	if bench_open and _effective_bench():
+## Draw goods as `goods_open` says (a harness can reset the memory under a live menu).
+func sync_goods() -> void:
+	if goods_open == _shown:
 		return
-	bench_open = true
-	if _single:
-		goods_open = false
-	_refresh_heads()
-	refit()
+	_shown = goods_open
+	_fill_goods_head()
+	_apply_goods_shown()
+	_schedule_fit()
 
-func _refresh_heads() -> void:
-	_fill_head(_goods_head, HudProductionVocab.SECTION_GOODS, Callable(), HudProductionVocab.GOODS_HEAD_TEXT)
-	if _bench_heading_text != "":
-		_fill_head(_bench_head, HudProductionVocab.SECTION_BENCH, _bench_heading_icon, _bench_heading_text)
+func _apply_goods_shown() -> void:
+	_goods_col.custom_minimum_size.x = ProductionLayout.goods_width(_shown)
+	_tabs_slot.visible = _shown
+	_goods_scroll.visible = _shown
 
 # ---- placement and fit ----------------------------------------------------------------------------------
 
@@ -255,43 +319,34 @@ func _fit() -> void:
 	var separation := float(HudProductionVocab.MENU_SEPARATION)
 	var bar_h := maxf(_bar_slot.get_combined_minimum_size().y, _bar_slot_content_height())
 	_bar_slot.custom_minimum_size.y = bar_h
-	var heads_h := _goods_head.get_combined_minimum_size().y + _bench_head.get_combined_minimum_size().y
-	# Five children in the column, so four gaps, whichever bodies show.
-	var fixed := chrome.y + bar_h + heads_h + separation * 4.0
 	var room_h := minf(_rect.size.y, _height_ceiling())
-	var between := maxf(room_h - fixed, 0.0)
-	var min_body := float(HudProductionVocab.BENCH_BODY_MIN_ROWS) * (
-		HudProductionVocab.ORDER_ROW_HEIGHT + float(HudProductionVocab.ORDER_LIST_SEPARATION))
-	var was_single := _single
-	_single = between < 2.0 * min_body
-	if _single != was_single:
-		_refresh_heads()
-	var goods_natural := _goods_body.get_combined_minimum_size().y
+	# The bar and the columns are two children of the card's column, so one gap between them.
+	var body_room := maxf(room_h - chrome.y - bar_h - separation, 0.0)
+	# Both headings stand at one height (the taller one's), so their words sit level.
+	_goods_head.custom_minimum_size.y = HudProductionVocab.SECTION_HEAD_HEIGHT
+	_bench_head.custom_minimum_size.y = HudProductionVocab.SECTION_HEAD_HEIGHT
+	var head_h := maxf(_goods_head.get_combined_minimum_size().y, _bench_head.get_combined_minimum_size().y)
+	_goods_head.custom_minimum_size.y = head_h
+	_bench_head.custom_minimum_size.y = head_h
+	var goods_fixed := head_h
+	var goods_natural := 0.0
+	if _shown:
+		# Head, tabs and scroll: two gaps.
+		goods_fixed += _tabs_slot.get_combined_minimum_size().y + separation * 2.0
+		goods_natural = _goods_body.get_combined_minimum_size().y
+	var bench_fixed := head_h + separation
 	var bench_natural := _bench_body.get_combined_minimum_size().y
-	var show_goods := _effective_goods()
-	var show_bench := _effective_bench()
-	var goods_h := 0.0
-	var bench_h := 0.0
-	if show_goods and show_bench:
-		goods_h = minf(goods_natural, between * HudProductionVocab.GOODS_BODY_MAX_SHARE)
-		bench_h = minf(bench_natural, between - goods_h)
-		_bench_room = between - goods_h
-	elif show_goods:
-		goods_h = minf(goods_natural, between)
-	elif show_bench:
-		bench_h = minf(bench_natural, between)
-		_bench_room = between
-	_size_body(_goods_scroll, show_goods, goods_h, goods_natural)
-	_size_body(_bench_scroll, show_bench, bench_h, bench_natural)
-	# A closed body leaves its heading's gap out too.
-	var gaps := 4.0 - (0.0 if show_goods else 1.0) - (0.0 if show_bench else 1.0)
-	var total := chrome.y + bar_h + heads_h + goods_h + bench_h + separation * gaps
-	_apply_height(minf(total, room_h))
+	var column_h := minf(maxf(goods_fixed + goods_natural, bench_fixed + bench_natural), body_room)
+	_bench_room = maxf(body_room - bench_fixed, 0.0)
+	_split.custom_minimum_size.y = column_h
+	_size_body(_goods_scroll, _shown, column_h - goods_fixed, goods_natural)
+	_size_body(_bench_scroll, true, column_h - bench_fixed, bench_natural)
+	_apply_height(chrome.y + bar_h + separation + column_h)
 	position = _rect.position
 
 func _size_body(scroll: ScrollContainer, shown: bool, height: float, natural: float) -> void:
 	scroll.visible = shown
-	scroll.custom_minimum_size.y = height
+	scroll.custom_minimum_size.y = maxf(height, 0.0)
 	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	if natural > height + 0.5:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO

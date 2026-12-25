@@ -8,21 +8,47 @@ extends RefCounted
 ## and overlay, intersected with the gap between the two lateral columns. That is what keeps the menu clear of the
 ## band dock, the event bar, the selection card, the minimap and the turn orb without naming any.
 ##
-## The menu stands at the room's left edge, its top at the room's top. Its width is what the bench rows need at full
-## (`PLACE_ROW_WIDTH` plus the card chrome), shrunk with the room toward `MENU_MIN_WIDTH`; **it does not depend on the
-## view it shows** — a view that asks for more width lives inside it. The rest of the room is open map.
+## The menu stands at the room's left edge, its top at the room's top. Under its bar it is TWO COLUMNS: Goods on
+## hand (a fixed width, or a slim strip when folded) and the bench. Its width is the goods column plus what the bench
+## rows need at full (`PLACE_ROW_WIDTH`), shrunk with the room toward the goods column plus `MENU_MIN_WIDTH`; **it
+## does not depend on the view the bench shows** — a view that asks for more width lives inside it. The bench is the
+## column that gives way; the goods column never does. The rest of the room is open map.
 
 const KEY_MENU := "menu"
 
-## The card chrome and scroll gutter the menu spends outside its content.
+## The card chrome and scroll gutter the menu spends outside the bench's content.
 static func chrome_width() -> float:
 	return HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
 
+## The goods column's width: as many tiles across as `GOODS_TILE_COLUMNS`, their gaps, and the scroll gutter.
+static func goods_open_width() -> float:
+	var columns := float(HudProductionVocab.GOODS_TILE_COLUMNS)
+	return columns * HudProductionVocab.GOODS_TILE_WIDTH + (columns - 1.0) * HudProductionVocab.TILE_SEPARATION \
+		+ HudProductionVocab.SCROLL_GUTTER
+
+static func goods_width(goods_open: bool) -> float:
+	return goods_open_width() if goods_open else HudProductionVocab.GOODS_FOLDED_WIDTH
+
+## What the goods column, the hairline and the clear space on both sides of it take of the menu's width.
+static func goods_span(goods_open: bool) -> float:
+	return goods_width(goods_open) + HudProductionVocab.GOODS_RULE_WIDTH + 2.0 * HudProductionVocab.GOODS_RULE_GAP
+
+## THE ONE ANSWER to "how wide is the bench's content in a menu `menu_width` wide": nobody re-derives it.
+static func bench_content_width(menu_width: float, goods_open: bool) -> float:
+	return menu_width - chrome_width() - goods_span(goods_open)
+
+## The narrowest the menu goes with goods open or folded: the goods column beside a bench of `MENU_MIN_WIDTH`.
+static func menu_min_width(goods_open: bool) -> float:
+	return HudProductionVocab.MENU_MIN_WIDTH + goods_span(goods_open)
+
+## The menu's width at full: the goods column beside bench rows at their full width.
+static func menu_wanted_width(goods_open: bool) -> float:
+	return HudProductionVocab.PLACE_ROW_WIDTH + chrome_width() + goods_span(goods_open)
+
 ## `{menu}` in the room's own coordinate space; `Rect2()` for a room too small to hold anything.
-static func compute(room: Rect2) -> Dictionary:
+static func compute(room: Rect2, goods_open: bool) -> Dictionary:
 	var inner := room.grow(-HudProductionVocab.EDGE_MARGIN)
 	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
 		return {KEY_MENU: Rect2()}
-	var wanted := HudProductionVocab.PLACE_ROW_WIDTH + chrome_width()
-	var width := minf(maxf(wanted, HudProductionVocab.MENU_MIN_WIDTH), inner.size.x)
+	var width := minf(maxf(menu_wanted_width(goods_open), menu_min_width(goods_open)), inner.size.x)
 	return {KEY_MENU: Rect2(inner.position, Vector2(width, inner.size.y))}

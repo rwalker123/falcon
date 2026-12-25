@@ -471,44 +471,45 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		"status": status["text"], "status_ink": status["ink"], "status_tip": status["tip"],
 	}
 	if not is_part:
-		var buttons := _order_stepper(index, count, made)
-		spec["minus"] = buttons["minus"]
-		spec["plus"] = buttons["plus"]
+		# The chief sizes his own order (and puts it back if it is removed), so its count is plain words with no
+		# - or + and it has no X; the up arrow, the priority and the drag stay.
+		var by_chief := bool(order.get(HudCraftingVocab.ORDER_BY_CHIEF_KEY, false))
+		if by_chief:
+			spec["count_tip"] = HudProductionVocab.CHIEF_COUNT_TOOLTIP
+		else:
+			var buttons := _order_stepper(index, count, made)
+			spec["minus"] = buttons["minus"]
+			spec["plus"] = buttons["plus"]
 		if not first:
 			spec["up"] = _up_button(HudCraftingVocab.ORDER_RAISE_TOOLTIP, HudCraftingVocab.ORDER_RAISE_META, index,
 				func() -> void: _raise_item(index))
-		spec["remove"] = _remove_button(HudCraftingVocab.ORDER_REMOVE_TOOLTIP_DRAWN
-			if bool(order.get(HudCraftingVocab.ORDER_DRAWN_KEY, false)) else HudCraftingVocab.ORDER_REMOVE_TOOLTIP_UNDRAWN,
-			HudCraftingVocab.ORDER_REMOVE_META, index, func() -> void: order_remove_requested.emit(index))
+		if not by_chief:
+			spec["remove"] = _remove_button(HudCraftingVocab.ORDER_REMOVE_TOOLTIP_DRAWN
+				if bool(order.get(HudCraftingVocab.ORDER_DRAWN_KEY, false)) else HudCraftingVocab.ORDER_REMOVE_TOOLTIP_UNDRAWN,
+				HudCraftingVocab.ORDER_REMOVE_META, index, func() -> void: order_remove_requested.emit(index))
 	return spec
-
-## A stepper button for a row's count column.
-func _step_button(glyph: String, tooltip: String, on_press: Callable) -> Button:
-	var button := ProductionWidgets.glyph_button(glyph, tooltip, on_press)
-	button.custom_minimum_size = Vector2.ONE * HudProductionVocab.ROW_STEPPER_BUTTON
-	return button
 
 ## `−` and `+` for one order, addressing it by its published index. `−` is dead at `made + 1`: a count at or
 ## below `made` would finish the order, and stopping one is the ✕'s job.
 func _order_stepper(index: int, count: int, made: int) -> Dictionary:
-	var minus := _step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
+	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
 		func() -> void: order_count_changed.emit(index, count - 1))
 	minus.disabled = count - 1 <= made
 	minus.tooltip_text = HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP if minus.disabled else HudCraftingVocab.ORDER_COUNT_TOOLTIP
 	minus.set_meta(HudCraftingVocab.ORDER_DECREMENT_META, index)
-	var plus := _step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP,
+	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP,
 		func() -> void: order_count_changed.emit(index, count + 1))
 	plus.set_meta(HudCraftingVocab.ORDER_INCREMENT_META, index)
 	return {"minus": minus, "plus": plus}
 
 ## `−` and `+` for a kit order, in WHOLE kits. `−` is dead when it would ask for no more than are made.
 func _kit_stepper(kit_order: int, kits: int, kits_made: int) -> Dictionary:
-	var minus := _step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
+	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
 		func() -> void: kit_count_changed.emit(kit_order, kits - 1))
 	minus.disabled = kits - 1 <= kits_made
 	minus.tooltip_text = HudProductionVocab.KIT_COUNT_FLOOR_TOOLTIP if minus.disabled else HudProductionVocab.KIT_COUNT_TOOLTIP
 	minus.set_meta(HudProductionVocab.KIT_COUNT_MINUS_META, kit_order)
-	var plus := _step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudProductionVocab.KIT_COUNT_TOOLTIP,
+	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudProductionVocab.KIT_COUNT_TOOLTIP,
 		func() -> void: kit_count_changed.emit(kit_order, kits + 1))
 	plus.set_meta(HudProductionVocab.KIT_COUNT_PLUS_META, kit_order)
 	return {"minus": minus, "plus": plus}

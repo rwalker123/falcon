@@ -124,6 +124,8 @@ func _build_panels() -> void:
 	_rail = ProductionRail.new()
 	_rail.good_picked.connect(_on_good_picked)
 	_menu.mount_goods(_rail)
+	_menu.mount_goods_tabs(_rail.tabs())
+	_menu.fold_toggled.connect(render)
 
 	var holder := VBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -546,19 +548,18 @@ func refit() -> void:
 	if _sync_widths():
 		render()
 
-## Hand the menu's width to what lays out by it. True when that changed the tile columns or the bench rows' width
-## level, so the caller must re-render.
+## Hand the bench column's width to what lays out by it. True when that changed the bench rows' width level, so the
+## caller must re-render.
 func _sync_widths() -> bool:
 	if _last_rects.is_empty():
 		return false
 	var menu_w: float = (_last_rects[ProductionLayout.KEY_MENU] as Rect2).size.x
-	var place_level := ProductionOrderRow.level_for(menu_w - ProductionLayout.chrome_width())
-	var changed := ProductionRail.columns_for(menu_w) != ProductionRail.columns_for(_rail.panel_width) \
-		or place_level != _place_view.level
-	_rail.panel_width = menu_w
+	var content := ProductionLayout.bench_content_width(menu_w, _menu.goods_shown())
+	var place_level := ProductionOrderRow.level_for(content)
+	var changed := place_level != _place_view.level
 	# The good's page and the Make page are one column of GOOD_CONTENT_WIDTH: wider rooms leave them that wide, not
 	# stretched into rows with a hole in the middle.
-	var column := minf(HudProductionVocab.GOOD_CONTENT_WIDTH, menu_w - ProductionLayout.chrome_width())
+	var column := minf(HudProductionVocab.GOOD_CONTENT_WIDTH, content)
 	for view in [_good_view, _make_view]:
 		(view as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		(view as Control).custom_minimum_size.x = column
@@ -573,7 +574,9 @@ func _layout() -> void:
 	var origin := parent.get_global_rect().position if parent != null else Vector2.ZERO
 	_room.position = rect.position - origin
 	_room.size = rect.size
-	_last_rects = ProductionLayout.compute(Rect2(Vector2.ZERO, rect.size))
+	var local := Rect2(Vector2.ZERO, rect.size)
+	_menu.sync_goods()
+	_last_rects = ProductionLayout.compute(local, ProductionMenu.goods_open)
 	_menu.set_rect(_last_rects[ProductionLayout.KEY_MENU])
 
 func _on_stage_changed() -> void:
@@ -601,9 +604,6 @@ func _on_fold_toggled() -> void:
 func _on_good_picked(key: String) -> void:
 	_picked = "" if key == _picked and _open_entity == NO_ENTITY else key
 	_open_entity = NO_ENTITY
-	# A good's page shows in the bench section, which a pick opens.
-	if _picked != "":
-		_menu.open_bench()
 	render()
 
 ## **THE WHOLE MENU DESCRIBES ONE PLACE**: opening a bench makes it the scope, so the bar, the goods and the

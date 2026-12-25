@@ -123,11 +123,15 @@ static func hover_row(content: Control, on_press: Callable) -> Control:
 ## Set on a `hover_row` while a press on it could still end as a click; a drag clears it.
 const PRESS_ARMED_META := &"production_row_press_armed"
 
-## **A GOOD'S TILE** — its name, what the scope holds, and `+n` a turn when something makes it. The picked
-## tile wears a signal border and a faint wash. A press anywhere on it calls `on_press`.
+## **A GOOD'S TILE** — its art, its name, what the scope holds, and `+n` a turn when something makes it. The picked
+## tile wears a signal border and a faint wash. A press anywhere on it calls `on_press`. An empty `name_text` leaves
+## the name out (the goods rail names a tile by its hover); with no `icon` the name stands where the art would, at
+## `name_font_size`, held to the art's height so tiles with and without art are alike.
 static func tile(name_text: String, held_text: String, rate_text: String, picked: bool,
 		tooltip: String, on_press: Callable, held_color: Color = HudStyle.INK,
-		icon: Texture2D = null, sub_text: String = "", sub_color: Color = HudStyle.INK_FAINT) -> Control:
+		icon: Texture2D = null, sub_text: String = "", sub_color: Color = HudStyle.INK_FAINT,
+		icon_size: float = HudProductionVocab.TILE_ICON_SIZE,
+		name_font_size: int = HudProductionVocab.TILE_NAME_FONT_SIZE) -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(0.0, HudProductionVocab.TILE_MIN_HEIGHT)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -156,17 +160,21 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 		art.texture = icon
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.custom_minimum_size = Vector2(HudProductionVocab.TILE_ICON_SIZE, HudProductionVocab.TILE_ICON_SIZE)
+		art.custom_minimum_size = Vector2(icon_size, icon_size)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(art)
-	var name_label := label(name_text, HudProductionVocab.TILE_NAME_FONT_SIZE, HudStyle.INK_DIM)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Real goods have two-word names ("Earthmoving tools"), so a name wraps before it is ever cut.
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name_label.max_lines_visible = HudProductionVocab.TILE_NAME_MAX_LINES
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(name_label)
+	if name_text != "":
+		var name_label := label(name_text, name_font_size, HudStyle.INK_DIM)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# Real goods have two-word names ("Earthmoving tools"), so a name wraps before it is ever cut.
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.max_lines_visible = HudProductionVocab.TILE_NAME_MAX_LINES
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if icon == null:
+			name_label.custom_minimum_size.y = icon_size
+			name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		column.add_child(name_label)
 	var held_label := label(held_text, HudProductionVocab.TILE_HELD_FONT_SIZE, held_color)
 	held_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	held_label.mouse_filter = Control.MOUSE_FILTER_IGNORE

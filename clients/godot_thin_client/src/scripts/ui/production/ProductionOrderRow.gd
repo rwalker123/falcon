@@ -61,7 +61,7 @@ static func button_slot(level: int) -> float:
 ## The content width a level needs.
 static func min_width(level: int) -> float:
 	var widths: Array[float] = [HudProductionVocab.ROW_GRIP_WIDTH, HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_SIZE,
-		name_width(level), HudProductionVocab.ROW_COUNT_WIDTH, status_min(level),
+		name_width(level), count_width(), status_min(level),
 		button_slot(level), button_slot(level)]
 	if has_icon(level):
 		widths.append(HudProductionVocab.ROW_ICON_SIZE)
@@ -71,6 +71,45 @@ static func min_width(level: int) -> float:
 	for width in widths:
 		total += width
 	return total + float(widths.size() - 1) * float(separation(level))
+
+## The size a control asks for once it is in the tree: theme fonts and styles resolve there, and off the tree they
+## measure smaller. The probe is freed.
+static func _measured_in_tree(probe: Control) -> Vector2:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	root.add_child(probe)
+	var asked := probe.get_combined_minimum_size()
+	root.remove_child(probe)
+	probe.free()
+	return asked
+
+## The words between a count's buttons: wide enough for the widest figures, measured once from the font they are drawn
+## in, so no count ever moves a button.
+static var _count_words_width: float = -1.0
+
+static func count_words_width() -> float:
+	if _count_words_width < 0.0:
+		_count_words_width = ceilf(_measured_in_tree(ProductionWidgets.label(HudProductionVocab.ROW_COUNT_WIDEST,
+			HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK)).x)
+	return _count_words_width
+
+## The count column: both buttons, the gaps beside them and the words between.
+static func count_width() -> float:
+	return 2.0 * step_button_width() + 2.0 * float(HudProductionVocab.ROW_STEPPER_SEPARATION) + count_words_width()
+
+## A stepper button for a row's count column.
+static func step_button(glyph: String, tooltip: String, on_press: Callable) -> Button:
+	var button := ProductionWidgets.glyph_button(glyph, tooltip, on_press)
+	button.custom_minimum_size = Vector2.ONE * HudProductionVocab.ROW_STEPPER_BUTTON
+	return button
+
+static var _step_button_width: float = -1.0
+
+## How wide a stepper button really draws: its glyph and style can ask for more than `ROW_STEPPER_BUTTON`.
+static func step_button_width() -> float:
+	if _step_button_width < 0.0:
+		var probe := step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "", Callable())
+		_step_button_width = _measured_in_tree(probe).x
+	return _step_button_width
 
 ## The width the buttons' two slots (and an `action`) take together.
 static func action_width(level: int) -> float:
@@ -253,18 +292,23 @@ static func _count(spec: Dictionary) -> Control:
 		var words := ProductionWidgets.label(text, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK)
 		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if spec.has("count_tip"):
+			words.mouse_filter = Control.MOUSE_FILTER_PASS
+			words.tooltip_text = String(spec["count_tip"])
 		if spec.has("plus"):
 			var line := HBoxContainer.new()
 			line.add_theme_constant_override("separation", HudProductionVocab.ROW_STEPPER_SEPARATION)
 			line.mouse_filter = Control.MOUSE_FILTER_PASS
 			line.add_child(spec["minus"])
-			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			# One width for every figure, so the buttons stand where they stood as the digits grow.
+			words.custom_minimum_size.x = count_words_width()
+			words.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			line.add_child(words)
 			line.add_child(spec["plus"])
 			content = line
 		else:
 			content = words
-	var slot := _slot(HudProductionVocab.CELL_COUNT, HudProductionVocab.ROW_COUNT_WIDTH, content)
+	var slot := _slot(HudProductionVocab.CELL_COUNT, count_width(), content)
 	return slot
 
 ## The status text: takes what the fixed columns leave, trimmed with an ellipsis, in full on the hover.
