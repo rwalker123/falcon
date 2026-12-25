@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 71] = [
+const SIM_STATE_RESOURCES: [&str; 72] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -106,6 +106,9 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
     // — credits accumulate over turns and nothing rebuilds them.
     "Goodwill",
     "KnownGoodwill",
+    // How far each people trusts each other's promises, as its reasons — word accumulates over
+    // turns and nothing rebuilds it.
+    "PeoplesWord",
     // The treaties in force: a standing promise between two peoples, put back whole by a restore.
     "Treaties",
     // Every people's past trades: the feed keeps twenty turns, so this is the only record of an older
@@ -222,7 +225,7 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
 /// The second half is the load-bearing one, and it is why `HerdTelemetry`, `PowerGridState` and
 /// `SimulationMetrics` are not here despite each having a system that rebuilds it: `capture_snapshot`
 /// publishes all three within the same turn. See the comment on them in `SIM_STATE_RESOURCES`.
-const DERIVED_RESOURCES: [(&str, &str); 10] = [
+const DERIVED_RESOURCES: [(&str, &str); 11] = [
     // Filled by `reconcile_culture_layers` (Influence) and DRAINED by `advance_culture_splits`
     // (Population) the same turn, so it is empty at the end of every turn.
     ("CultureSplitQueue", "systems::advance_culture_splits"),
@@ -244,6 +247,7 @@ const DERIVED_RESOURCES: [(&str, &str); 10] = [
     // Cleared and refilled by `advance_band_movement` every turn (each travelling party's start and
     // target) and read only by `advance_war` in the same Population chain, so a restore never needs it.
     ("PartyMoves", "systems::advance_band_movement"),
+    ("MarchedThisTurn", "war::advance_war"),
     // Filled by `advance_expeditions` from its own sight sweep and DRAINED by
     // `advance_party_defection` later in the same Population chain, so it is empty at the end of
     // every turn — `ContactsThisTurn`'s shape.

@@ -30,6 +30,7 @@ use crate::{
     connections_config::{ConnectionsConfig, BUILTIN_CONNECTIONS_CONFIG},
     control_config::{ControlConfig, BUILTIN_CONTROL_CONFIG},
     demographics_config::{DemographicsConfig, BUILTIN_DEMOGRAPHICS_CONFIG},
+    diplomacy_config::{DiplomacyConfig, BUILTIN_DIPLOMACY_CONFIG},
     expedition_config::{ExpeditionConfig, BUILTIN_EXPEDITION_CONFIG},
     fauna_config::{FaunaConfig, BUILTIN_FAUNA_CONFIG},
     intensification::{LadderConfig, BUILTIN_INTENSIFICATION_LADDER},
@@ -202,6 +203,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             default_rel_path: "src/data/control_config.json",
             builtin_json: BUILTIN_CONTROL_CONFIG,
             validate: |json| erase(ControlConfig::from_json_str(json)),
+        },
+        ConfigOverrideKind::Diplomacy => ConfigKindSpec {
+            kind,
+            env_var: "DIPLOMACY_CONFIG_PATH",
+            default_rel_path: "src/data/diplomacy_config.json",
+            builtin_json: BUILTIN_DIPLOMACY_CONFIG,
+            validate: |json| erase(DiplomacyConfig::from_json_str(json)),
         },
     }
 }

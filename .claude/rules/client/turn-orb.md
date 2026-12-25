@@ -589,8 +589,8 @@ map and the orb cannot disagree about which ground kills.
 **A pending item addressed to the player is an attention row**, because the answer window is ONE turn and
 the orb is the only surface that reaches the player on the turn it opens.
 `AttentionController.build_dealing_attention` makes one row per RECEIVING band
-(`HudDealingsVocab.ATTENTION_KIND_DEALING`): `A people awaits your answer` (or `N peoples await your
-answer` when several wait on that band), detail `<their people> · <band>`, `warn`, **not `blocking`**
+(`HudDealingsVocab.ATTENTION_KIND_DEALING`): `A people is waiting for your answer` (or `N peoples are waiting for
+your answer` when several wait on that band), detail `<their people> · <band>`, `warn`, **not `blocking`**
 (silence is the sim's refusal, and the orb's job is to say what walking away costs, not to hold the turn).
 It is **non-locating** and carries its band as `ATTENTION_PANEL_SUBJECT`; the kind is on
 `ATTENTION_KINDS_WITH_A_PANEL`, so it wears `Open ▸`. Capped at `ATTENTION_MAX_ROWS` (3) with an overflow
@@ -676,6 +676,12 @@ say no is to move the band). The press reports `action: join`, and `Main.format_
 A pending question (`TurnOrbController` asks the stage for the fork; `CampStoryController` for the camp cards) takes the stage when it is empty and otherwise WAITS: an orb row and a count in the strip's `N waiting for you` pill. The fork keeps its `decision` row; the camp warning and At the gates raise generic `waiting:<surface id>` rows (`HudAttentionVocab.waiting_kind`), whose `Open` button brings the surface forward. An unanswered fork still blocks End Turn, and so does an unanswered At-the-gates question (one blocking `waiting:camp_gates` row per camp with an army at its gates, from `set_gates_attention`, on the stage or parked; the generic waiting row skips that id); a waiting camp WARNING does not. There is no held-fork chip, no `set_card_up` and no advance interceptor: End Turn is the orb's ordinary advance.
 
 **An answered row** is a green check, the title, `You chose: <answer>` and `Change ▸`. It has no section heading, is not counted in the badge, does not block, and is cleared when the turn changes. `TurnOrb.set_answered(rows)` draws it and `answer_change_requested(kind, subject)` is its button. Two kinds: `answered_decision` (the fork, from a pending fork whose wire key `answered_choice` is not empty; answering no longer removes the fork, the sim keeps it until the turn resolves) and `answered_camp:<surface id>` (`TurnOrbController.set_camp_answered`, fed by `CampStoryController.answers_changed`). `Change` reopens the card on the stage with the answer on record outlined (`HudStyle.outline_button`); a changed fork answer sends `answer_fork` again.
+
+**An answered row can carry one link of its own, drawn under it** (`_answered_block`, node `AnsweredLink`): the row's
+`ANSWERED_LINK_TEXT` / `ANSWERED_LINK_TOOLTIP` keys, pressed as `answer_link_requested(kind, subject)`. It sits below
+the row, not in it, because the row's texts clip and a second action beside `Change ▸` would cut them. Its one user is
+the camp story's *Call for help →* (`HudCampStoryVocab.HELP_ANSWERS`: Hold, Send out, recon), relayed as
+`TurnOrbController.answer_help_requested(surface_id, subject)` to `CampStoryController.call_for_help`.
 
 ## The battle caption (#850)
 

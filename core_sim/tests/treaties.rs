@@ -22,10 +22,10 @@ use core_sim::{
     recapture_snapshot_in_place, run_turn, scalar_from_f32, split_band_from_parent, trace_path,
     BandId, BandIdAllocator, BandTravel, Bundle, CommandEventKind, CommandEventLog, DealingAnswer,
     DealingId, DealingKind, EnvoyOutcome, Expedition, ExpeditionMission, ExpeditionPhase,
-    FactionId, GoodsLines, Goodwill, LaborAllocation, LadderConfig, LocalStore, PendingDealings,
-    PopulationCohort, ResidentBand, RoadRegistry, Scalar, SettleConfig, ShipmentTerms,
-    SimulationConfig, SimulationTick, SnapshotHistory, StartingUnit, Tile, TileRegistry, Treaties,
-    TreatyCarrier, TreatyTerms, ViewerFaction, FOOD, NEAR_ENOUGH_TO_KEEP,
+    FactionId, GoodsLines, Goodwill, KnownGoodwill, LaborAllocation, LadderConfig, LocalStore,
+    PendingDealings, PopulationCohort, ResidentBand, RoadRegistry, Scalar, SettleConfig,
+    ShipmentTerms, SimulationConfig, SimulationTick, SnapshotHistory, StartingUnit, Tile,
+    TileRegistry, Treaties, TreatyCarrier, TreatyTerms, ViewerFaction, FOOD, NEAR_ENOUGH_TO_KEEP,
 };
 use sim_runtime::{BundleRequest, TradeCargoItem, TreatyTermsRequest, FOOD_CARGO_KEY};
 
@@ -54,6 +54,8 @@ const BUNDLE_RETURN_HIDE: f32 = 1.0;
 /// Turns a treaty credit is run for, long enough to be near its settled value without being so
 /// long that the scene's bands starve.
 const CREDIT_TURNS: u32 = 30;
+/// Turns enough for the kept record to reach its cap many times over.
+const CAP_TURNS: u32 = 120;
 
 struct Scene {
     app: App,
@@ -722,13 +724,14 @@ fn ending_a_treaty_costs_the_breaker_the_others_goodwill_only() {
         },
         1,
     );
-    let broken_treaty = scene
-        .app
-        .world
-        .resource::<core_sim::DiplomacyConfigHandle>()
-        .get()
-        .goodwill
-        .broken_treaty;
+    let cost = core_sim::BreachCost::of(
+        &scene
+            .app
+            .world
+            .resource::<core_sim::DiplomacyConfigHandle>()
+            .get(),
+    );
+    let broken_treaty = cost.goodwill;
     let tick = scene.app.world.resource::<SimulationTick>().0;
     let ended =
         scene
@@ -736,16 +739,26 @@ fn ending_a_treaty_costs_the_breaker_the_others_goodwill_only() {
             .world
             .resource_scope(|world, mut treaties: bevy::prelude::Mut<Treaties>| {
                 world.resource_scope(|world, mut goodwill: bevy::prelude::Mut<Goodwill>| {
-                    let mut log = world.resource_mut::<CommandEventLog>();
-                    end_treaty(
-                        &mut treaties,
-                        &mut goodwill,
-                        &mut log,
-                        tick,
-                        SENDER_PEOPLE,
-                        RECEIVER_PEOPLE,
-                        broken_treaty,
-                        "ended",
+                    world.resource_scope(
+                        |world, mut word: bevy::prelude::Mut<core_sim::PeoplesWord>| {
+                            world.resource_scope(
+                                |world, mut known: bevy::prelude::Mut<core_sim::KnownGoodwill>| {
+                                    let mut log = world.resource_mut::<CommandEventLog>();
+                                    end_treaty(
+                                        &mut treaties,
+                                        &mut goodwill,
+                                        &mut word,
+                                        &mut known,
+                                        &mut log,
+                                        tick,
+                                        SENDER_PEOPLE,
+                                        RECEIVER_PEOPLE,
+                                        cost,
+                                        "ended",
+                                    )
+                                },
+                            )
+                        },
                     )
                 })
             });
@@ -853,6 +866,288 @@ fn a_treaty_credits_both_peoples_per_term_each_turn_and_settles_toward_the_fade_
     }
     // And it is bounded by where it settles.
     assert!(expected < steady / fade);
+}
+
+/// The word `holder` keeps of `about`.
+fn word(app: &App, holder: FactionId, about: FactionId) -> core_sim::WordEntry {
+    app.world
+        .resource::<core_sim::PeoplesWord>()
+        .get(holder, about)
+}
+
+/// The shipped `word` block.
+fn word_config(app: &App) -> core_sim::WordConfig {
+    app.world
+        .resource::<core_sim::DiplomacyConfigHandle>()
+        .get()
+        .word
+        .clone()
+}
+
+/// **A shipper's word of the short people fell by `unpaid_trade`, once; the short people's word of
+/// the shipper and every goodwill did not move; both peoples know it.**
+fn assert_unpaid_once(app: &App, shipper: FactionId, short: FactionId) {
+    let cost = word_config(app).unpaid_trade;
+    let entry = word(app, shipper, short);
+    assert!((entry.unpaid + cost).abs() < 1e-6, "{entry:?}");
+    // The treaty still stands, so each side keeps accruing its kept record; nothing else moves.
+    assert_eq!(entry.broken, 0.0);
+    let theirs = word(app, short, shipper);
+    assert_eq!((theirs.broken, theirs.unpaid), (0.0, 0.0));
+    let known = app.world.resource::<KnownGoodwill>();
+    for (viewer, other) in [(shipper, short), (short, shipper)] {
+        assert!(known.get(viewer, other).is_some(), "{viewer:?} knows");
+    }
+    let told = known.get(short, shipper).expect("the short people knows");
+    assert!((told.word.unpaid + cost).abs() < 1e-6);
+}
+
+/// **KEPT accrues each way once a turn however many terms stand, stops at the cap, never moves
+/// goodwill's own components, and a gift leaves the word alone.**
+#[test]
+fn a_standing_treaty_keeps_the_word_each_way_up_to_the_cap() {
+    let mut scene = scene(LINK_SPAN);
+    let config = word_config(&scene.app);
+    scene.app.world.resource_mut::<Treaties>().set(
+        SENDER_PEOPLE,
+        RECEIVER_PEOPLE,
+        TreatyTerms {
+            road_rights: true,
+            hospitality: true,
+            ..Default::default()
+        },
+        1,
+    );
+    run_turn(&mut scene.app);
+    for (holder, about) in [
+        (SENDER_PEOPLE, RECEIVER_PEOPLE),
+        (RECEIVER_PEOPLE, SENDER_PEOPLE),
+    ] {
+        let kept = word(&scene.app, holder, about).kept;
+        assert!(
+            (kept - config.kept_per_turn).abs() < 1e-6,
+            "one credit per pair per turn, not per term: {kept}"
+        );
+    }
+    for _ in 0..CAP_TURNS {
+        run_turn(&mut scene.app);
+    }
+    for (holder, about) in [
+        (SENDER_PEOPLE, RECEIVER_PEOPLE),
+        (RECEIVER_PEOPLE, SENDER_PEOPLE),
+    ] {
+        let kept = word(&scene.app, holder, about).kept;
+        assert!(
+            kept <= config.kept_cap + 1e-6 && kept > config.kept_cap * 0.9,
+            "{kept} sits at the cap {}",
+            config.kept_cap
+        );
+    }
+    // A gift credits goodwill and leaves the word alone.
+    let before = scene.app.world.resource::<core_sim::PeoplesWord>().clone();
+    scene.app.world.resource_mut::<Goodwill>().credit(
+        RECEIVER_PEOPLE,
+        SENDER_PEOPLE,
+        core_sim::GoodwillSource::Gift,
+        0.1,
+    );
+    assert_eq!(*scene.app.world.resource::<core_sim::PeoplesWord>(), before);
+}
+
+/// **With no treaty the word only fades**: a kept record decays proportionally and drops at zero.
+#[test]
+fn the_word_fades_toward_nothing_once_the_treaty_is_gone() {
+    let mut scene = scene(LINK_SPAN);
+    let fade = word_config(&scene.app).fade_per_turn;
+    scene
+        .app
+        .world
+        .resource_mut::<core_sim::PeoplesWord>()
+        .credit(
+            SENDER_PEOPLE,
+            RECEIVER_PEOPLE,
+            core_sim::WordSource::Unpaid,
+            -0.2,
+        );
+    let turns = 10;
+    for _ in 0..turns {
+        run_turn(&mut scene.app);
+    }
+    let got = word(&scene.app, SENDER_PEOPLE, RECEIVER_PEOPLE).unpaid;
+    let expected = -0.2 * (1.0 - fade).powi(turns);
+    assert!((got - expected).abs() < 1e-4, "{got} vs {expected}");
+}
+
+/// **A breach moves only the breaker's word, both peoples know it at once, and even a people at
+/// full kept record falls under the doubted line.** Asserted on the ENCODED frame: the other people's
+/// own row for the breaker carries the word, and a pair with a word and no goodwill is still a row.
+#[test]
+fn a_breach_costs_only_the_breakers_word_and_is_known_to_both_at_once() {
+    let mut scene = scene(LINK_SPAN);
+    let config = word_config(&scene.app);
+    scene.app.world.resource_mut::<Treaties>().set(
+        SENDER_PEOPLE,
+        RECEIVER_PEOPLE,
+        TreatyTerms {
+            road_rights: true,
+            ..Default::default()
+        },
+        1,
+    );
+    // The receiving people holds the breaker's kept record at its cap.
+    scene
+        .app
+        .world
+        .resource_mut::<core_sim::PeoplesWord>()
+        .credit(
+            RECEIVER_PEOPLE,
+            SENDER_PEOPLE,
+            core_sim::WordSource::Kept,
+            config.kept_cap,
+        );
+    let cost = core_sim::BreachCost::of(
+        &scene
+            .app
+            .world
+            .resource::<core_sim::DiplomacyConfigHandle>()
+            .get(),
+    );
+    let tick = scene.app.world.resource::<SimulationTick>().0;
+    scene
+        .app
+        .world
+        .resource_scope(|world, mut treaties: bevy::prelude::Mut<Treaties>| {
+            world.resource_scope(|world, mut goodwill: bevy::prelude::Mut<Goodwill>| {
+                world.resource_scope(
+                    |world, mut word: bevy::prelude::Mut<core_sim::PeoplesWord>| {
+                        world.resource_scope(
+                            |world, mut known: bevy::prelude::Mut<KnownGoodwill>| {
+                                let mut log = world.resource_mut::<CommandEventLog>();
+                                end_treaty(
+                                    &mut treaties,
+                                    &mut goodwill,
+                                    &mut word,
+                                    &mut known,
+                                    &mut log,
+                                    tick,
+                                    SENDER_PEOPLE,
+                                    RECEIVER_PEOPLE,
+                                    cost,
+                                    "ended",
+                                )
+                            },
+                        )
+                    },
+                )
+            })
+        })
+        .expect("a treaty to end");
+    let theirs = word(&scene.app, RECEIVER_PEOPLE, SENDER_PEOPLE);
+    assert!((theirs.broken + config.broken_treaty).abs() < 1e-6);
+    assert!(
+        theirs.total() < config.doubted_below,
+        "a full kept record does not outweigh a breach: {}",
+        theirs.total()
+    );
+    assert_eq!(
+        word(&scene.app, SENDER_PEOPLE, RECEIVER_PEOPLE),
+        Default::default(),
+        "the breaker's own word of the other did not move"
+    );
+    // Both peoples hold news of it, stamped now.
+    let known = scene.app.world.resource::<KnownGoodwill>();
+    for (viewer, other) in [
+        (SENDER_PEOPLE, RECEIVER_PEOPLE),
+        (RECEIVER_PEOPLE, SENDER_PEOPLE),
+    ] {
+        assert_eq!(known.get(viewer, other).expect("news").turn, tick);
+    }
+    // The encoded frame: the receiver's OWN row about the breaker has the word and no goodwill
+    // entry exists for the pair beyond the breach component; the breaker sees the carried news.
+    scene
+        .app
+        .world
+        .insert_resource(ViewerFaction(RECEIVER_PEOPLE));
+    recapture_snapshot_in_place(&mut scene.app.world);
+    let snapshot = scene
+        .app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope =
+        shadow_scale_flatbuffers::generated::shadow_scale::sim::root_as_envelope(bytes.as_ref())
+            .expect("a valid envelope");
+    let section = envelope
+        .payload_as_snapshot()
+        .expect("a snapshot")
+        .goodwill()
+        .expect("the goodwill section");
+    let own: Vec<_> = section.own().expect("own rows").iter().collect();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].otherFaction(), SENDER_PEOPLE.0);
+    assert!((own[0].wordBroken() + config.broken_treaty).abs() < 1e-5);
+    assert!((own[0].wordKept() - config.kept_cap).abs() < 1e-5);
+    assert!((own[0].wordTotal() - theirs.total()).abs() < 1e-5);
+    let cuts = section.cuts().expect("cuts");
+    assert!((cuts.wordDoubtedBelow() - config.doubted_below).abs() < 1e-6);
+    assert!((cuts.wordTrustedAbove() - config.trusted_above).abs() < 1e-6);
+}
+
+/// **A people holding a word record of another with no goodwill entry at all still publishes an own
+/// row** (the union of the two ledgers), and the word rides a checkpoint.
+#[test]
+fn a_word_with_no_goodwill_entry_is_still_an_own_row_and_round_trips_a_checkpoint() {
+    let mut scene = scene(LINK_SPAN);
+    scene
+        .app
+        .world
+        .resource_mut::<core_sim::PeoplesWord>()
+        .credit(
+            SENDER_PEOPLE,
+            RECEIVER_PEOPLE,
+            core_sim::WordSource::Unpaid,
+            -0.05,
+        );
+    scene
+        .app
+        .world
+        .insert_resource(ViewerFaction(SENDER_PEOPLE));
+    recapture_snapshot_in_place(&mut scene.app.world);
+    let snapshot = scene
+        .app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope =
+        shadow_scale_flatbuffers::generated::shadow_scale::sim::root_as_envelope(bytes.as_ref())
+            .expect("a valid envelope");
+    let own: Vec<_> = envelope
+        .payload_as_snapshot()
+        .expect("a snapshot")
+        .goodwill()
+        .expect("the goodwill section")
+        .own()
+        .expect("own rows")
+        .iter()
+        .collect();
+    assert_eq!(own.len(), 1, "a word with no goodwill is a row");
+    assert!((own[0].wordUnpaid() + 0.05).abs() < 1e-6);
+    assert_eq!(own[0].total(), 0.0);
+
+    let before = scene.app.world.resource::<core_sim::PeoplesWord>().clone();
+    let checkpoint = capture_sim_state(&scene.app.world);
+    scene
+        .app
+        .world
+        .insert_resource(core_sim::PeoplesWord::default());
+    restore_sim_state(&mut scene.app.world, &checkpoint);
+    assert_eq!(*scene.app.world.resource::<core_sim::PeoplesWord>(), before);
 }
 
 // =============================================================================================
@@ -1351,6 +1646,8 @@ fn a_receiver_short_of_the_bundles_return_fails_the_covered_part_with_no_goodwil
             .collect();
         assert_eq!(outcomes, vec!["failed"], "{people:?}");
     }
+    // Two whole bundles were covered and none could be paid: ONE unpaid shipment, not two.
+    assert_unpaid_once(&scene.app, SENDER_PEOPLE, RECEIVER_PEOPLE);
 }
 
 /// **A same-people shipment never reads a treaty**: bundles between two peoples do nothing to a

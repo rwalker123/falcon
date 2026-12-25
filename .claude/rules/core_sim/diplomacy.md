@@ -50,18 +50,26 @@ per-people hospitality and the foreign-road reading ("Treaties" below).
 | | `goodwill.per_term` | **0.002** | per treaty term in force per turn; finite, `>= 0` |
 | | `goodwill.broken_treaty` | **0.5** | the drop a breach costs; a fraction in `0..=1` |
 | | `goodwill.wary_below` / `friendly_above` | **−0.2 / 0.2** | the word cuts; each within `−1..=1`, `wary_below <= friendly_above` |
+| | `word.fade_per_turn` | **0.002** | proportional fade of every word component; a fraction in `0..=1` |
+| | `word.kept_per_turn` | **0.004** | the kept record's gain per pair per turn a treaty stands; finite, `>= 0` |
+| | `word.kept_cap` | **0.2** | the most the kept component may reach; a fraction in `0..=1` |
+| | `word.broken_treaty` | **0.5** | the drop a breach costs the breaker's word; a fraction in `0..=1` |
+| | `word.unpaid_trade` | **0.05** | the drop one unpaid shipment costs the short people's word; a fraction in `0..=1` |
+| | `word.doubted_below` / `trusted_above` | **−0.2 / 0.1** | the word cuts; each within `−1..=1`, `doubted_below <= trusted_above` |
 | | `roads.foreign_road_share` | **0.9** | a foreigner's share of a built road's payoff; a fraction in `0..=1` |
 | | `history.trade_history_len` | **100** | past trades kept per people (the oldest drops when the cap is passed); validated `>= 1` (at `0` every record would drop as it was written) |
 
 Loader `diplomacy_config.rs` on the shared boot seam (`config-loading.md`), env override
-`DIPLOMACY_CONFIG_PATH`, no hot-reload kind. **Every key is required and every table is closed**
+`DIPLOMACY_CONFIG_PATH`, no hot-reload kind; the `word.*` keys are stageable in the Workbench as the
+`diplomacy` kind. **Every key is required and every table is closed**
 (`deny_unknown_fields`; only the root accepts a `_comment`), so a missing or misspelled lever is a boot
 panic rather than a number nobody chose. Readers: `offer_wait_turns` (offers), `standing_link_min_rung`
 (the standing link) and, for goodwill, `fade_per_turn`, `per_load`, `per_person_stationed`,
 `per_link`, `wary_below` and `friendly_above`, and — read by treaties — `per_term`, `broken_treaty`
 and `roads.foreign_road_share`. All opening values are playtest dials. **No AI lever is here**: an AI
 is a player process and cannot read sim config, so its dealing levers (`return_fairness`,
-`food_runway_floor_turns`, `want_floor`, `treaty_goodwill`) live in `sim_ai/data/ai_profiles.json`.
+`food_runway_floor_turns`, `want_floor`, `treaty_goodwill`, `treaty_word`,
+`hostile_trade_factor`) live in `sim_ai/data/ai_profiles.json`.
 
 ## The pending item: `PendingDealings`
 
@@ -190,7 +198,8 @@ reply's addressee (the original sender) is told `"<receiver band> would give bac
 must still be `AwaitingOrders` (else the reply is withdrawn, told to the band that named the return);
 the carry check is re-run; the receiving band must still be there and **still hold the return** —
 otherwise the exchange **fails** `status=failed reason=receiver_short`, told to both, nothing moves, no
-goodwill, the party walks home with its cargo (`ShipmentReturned`). Otherwise it settles through
+goodwill, the party walks home with its cargo (`ShipmentReturned`), and the shipper's word of the
+receiver takes the unpaid cost (`dealings::record_unpaid_shipment`). Otherwise it settles through
 `settle_accepted_offer`, with goodwill credited **at that moment**. **Refuse** is `status=declined`: the
 party turns home with its own cargo, no goodwill, told to both. **Silence** expires it at
 `expires_turn` (`advance_dealings`, the offer's own arm: `status=expired`, the party walks home); a
@@ -266,8 +275,8 @@ through the standing answer and is never pending): if the receiver still holds t
 (`ShipmentIn`), draws the return out of the receiver (`ExchangeOut`), and the party turns `Returning`
 with the return (`ExchangeIn` on the fold-back); each side's goodwill rises by the worth of what it
 received, at settlement. **If the receiver no longer holds the return the exchange fails**: nothing
-lands, nothing is drawn, **no goodwill moves**, and the party walks home with its cargo
-(`ShipmentReturned`), `status=failed reason=receiver_short`, told to both. A failed launch (accept,
+lands, nothing is drawn, **no goodwill moves** (the shipper's word of the receiver takes the unpaid cost), and the party walks
+home with its cargo (`ShipmentReturned`), `status=failed reason=receiver_short`, told to both. A failed launch (accept,
 then the party cannot set out) is likewise a failure with no goodwill.
 
 ### Stage 1: a scout's pack
@@ -440,8 +449,9 @@ viewer as holder), `otherFaction` the people thought **about**, the six componen
 `reportedTurn` the **current tick** — it is live, because a people's opinion is its own to know. It is
 a different list from `goodwill` above (what others are *known* to think, carried news) and never
 carries another people's opinion. Two readers: a client shows "what we think of them", and an AI
-weighs a proposal on it (`worth_received × (1 + goodwill_toward_sender)`). A pair never credited has
-no row; a reader takes that as `0`.
+weighs a proposal on it (`worth_received × trade_factor`). A pair holding a goodwill entry, a word
+entry or both has a row (the union of the two ledgers); a pair with neither has none, and a reader
+takes that as `0`.
 
 **An offer's `partyWorkers` is published** (`Dealing::party_workers`, set where the offer is posted —
 a trade party's arrival and a scout's handover — from the party's available workers). It bounds the
@@ -449,6 +459,56 @@ return the party can walk home (`partyWorkers × carryPerWorker`), which the ans
 size one; a proposal's and counter's `partyWorkers` is the shipper's, as before (`SAVE_FORMAT_VERSION`
 42 carries it).
 
+
+## A people's word — promises kept, broken and unpaid (#1062)
+
+`word.rs`. `PeoplesWord` (`SimState`) is `BTreeMap<(holder, about), WordEntry>`, `WordEntry { kept,
+broken, unpaid }`, the word being their sum (`total`, never stored), `kept >= 0`, `broken` and
+`unpaid <= 0`. It is a separate ledger from goodwill: goodwill is how a people feels, the word is
+how far its promises are trusted, a gift moves only goodwill and no source of goodwill moves the
+word. `PeoplesWord::credit` is the one seam and follows `Goodwill::credit`'s rules (a self-pair,
+zero or non-finite amount is ignored; a credit that would leave the total outside `[-1, +1]` is
+scaled so the total lands on the bound). A people never dealt with has no entry and reads `0`.
+
+| Component | Credited by | Pair | Size |
+|---|---|---|---|
+| `kept` | `treaties::credit_treaty_goodwill`, before it refreshes `KnownGoodwill` | each people's word of the other, once per pair per turn however many terms stand | `word.kept_per_turn`, never lifting `kept` above `word.kept_cap` |
+| `broken` | `treaties::end_treaty` (every caller, withdrawing hospitality included) | the OTHER people's word of the breaker | `-word.broken_treaty` |
+| `unpaid` | the three paths below | the shipper's word of the people that could not pay | `-word.unpaid_trade`, once per failed shipment |
+
+A breach from a full kept record still lands under `word.doubted_below` (`broken_treaty` 0.5 against
+`kept_cap` 0.2). A silent dissolution (a people that no longer exists) and an amending proposal are
+not breaches. Everything fades proportionally by `word.fade_per_turn` once a turn
+(`word::fade_word`, `TurnStage::Influence` beside `fade_goodwill`); empty entries are dropped.
+
+**Unpaid** is a people that AGREED to pay for goods and could not when payment fell due. The three
+paths, each recording once per failed shipment (not per bundle) and never for a same-people dealing:
+
+- a treaty's agreed-trade bundles on arrival, `settle_treaty_bundles` (`systems/expeditions.rs`);
+- an accepted proposal or counter arriving to find the receiver short, `settle_agreed_trade`
+  (same file);
+- a reply taken after the receiver spent the return it named, `answer_reply`'s
+  `Resolution::ReceiverShort` (`dealings.rs`).
+
+Not covered: an answer refused because the answerer could not cover it at answering time (nothing
+was promised), a launch failure, a shipper lacking the goods. Goodwill does not move on any of these.
+
+**News.** `GoodwillNews` carries `word` beside the goodwill components, built by one constructor
+(`GoodwillNews::of`) at every site. A breach or an unpaid shipment is witnessed by both peoples:
+`word::witness` credits and records news both ways at once through `KnownGoodwill::record_witnessed`,
+which replaces an EQUAL turn (never an older over a newer); `record` is unchanged.
+
+**Wire.** `GoodwillState` gains `wordKept`, `wordBroken`, `wordUnpaid`, `wordTotal` and
+`GoodwillCutsState` gains `wordDoubtedBelow`, `wordTrustedAbove` (appended, off the config). The
+viewer's `own` rows are the union of both ledgers. `SAVE_FORMAT_VERSION` 119 carries `PeoplesWord`.
+New and ended peoples need nothing: like `Goodwill` the ledger is created lazily and never pruned.
+The seven word keys are Workbench levers: the `diplomacy` kind (`ConfigOverrideKind::Diplomacy`,
+proto `CONFIG_OVERRIDE_KIND_DIPLOMACY = 18`, env `DIPLOMACY_CONFIG_PATH`) with one row each in
+`tuning_manifest.json`. The goodwill keys are not in the manifest.
+
+**The AI** (`ai-driver.md` → "`Dealings`"): a treaty needs goodwill `>= treaty_goodwill` AND the
+word row's total `>= treaty_word`; trades follow goodwill through `trade_factor`; the word plays no
+part in trades.
 
 ## The trade history — what the sim keeps of past trades
 
@@ -541,7 +601,8 @@ an envoy (`send_envoy` with the new terms). The refusal leaves the dealing pendi
 
 `end_treaty <faction> <other_faction>` removes the treaty at once and **is a breach**
 (`treaties::end_treaty`): the other people's goodwill toward the breaker takes `-goodwill.broken_treaty`
-into the `breach` component; the breaker's own opinion does not move; both are told. **Withdrawing
+into the `breach` component and its word of the breaker takes `-word.broken_treaty` into `broken`
+("A people's word" below); the breaker's own opinion and word do not move; both are told. **Withdrawing
 hospitality from a people you hold a hospitality term with**
 (`set_hospitality … <other>`, below) is the same breach — it ends the whole treaty with the same
 drop. **A treaty dissolves silently, with no breach**, when either people stops existing
@@ -634,6 +695,7 @@ gains `treaty` (the proposal's full terms; empty on other kinds) and `carrier` (
 | `routes::foreign_road_tests`, `work_party::tests::a_foreign_road_shortens_the_walk…`, `resources::hospitality_admission_tests` | the foreign-road rule tile by tile, a path's weakest tile for its own walker, a real caller (`resolve_walk`), and `admits`'s precedence table |
 | `bin/server.rs` `tests::{an_envoy_launches…, a_hospitality_override_closing…, end_treaty_is…, a_treaty_proposed…}` | the handlers: the envoy's launch and refusals, an override closing to a partner breaks the treaty, `end_treaty`, `propose_treaty` and a treaty counter's reply path |
 | `sim_ai` `specialists::dealings::tests::a_treaty_proposal_is_accepted…` | the AI accepts a treaty at its goodwill threshold and refuses below it |
+| `tests/treaties.rs::{a_standing_treaty_keeps_the_word_each_way_up_to_the_cap, the_word_fades_toward_nothing_…, a_breach_costs_only_the_breakers_word_and_is_known_to_both_at_once, a_word_with_no_goodwill_entry_…}`; `stages.rs`, `dealings.rs`, `treaties.rs` receiver-short tests | kept accrues each way once per turn and stops at the cap; fade; a breach moves only the breaker's word, falls under the doubted cut from a full kept record, both peoples hold news the same turn and the encoded own row and cuts carry it; a word with no goodwill is still an own row; each unpaid path records once and moves no goodwill; a refused answer moves nothing; checkpoint |
 | `tests/sim_state_coverage.rs` | `PendingDealings` and `TradeHistory` are classified `SIM_STATE`; the config handle and metadata are `CONFIG` |
 
 ## See also

@@ -137,7 +137,7 @@ const CARGO_TERM_FORMAT := "%.1f %s"
 
 ## The Trade tab's middle section: what crossed this band's store this turn.
 const THIS_TURN_HEAD := "This turn"
-const EMPTY_HEAD := "Nothing crossed this turn."
+const EMPTY_HEAD := "Nothing came in or went out this turn."
 
 # ---- THE OVERFLOW PANEL ----------------------------------------------------------------------------
 const GOOD_SCOPE_TITLE_FORMAT := "%s across the network"
@@ -150,7 +150,7 @@ const VIA_FORMAT := "via %s"
 
 # ---- THE LINK RUNG ---------------------------------------------------------------------------------
 const OPEN_GROUND_WORD := "open ground"
-const OPEN_GROUND_TIP := "within the free reach, no road"
+const OPEN_GROUND_TIP := "Close enough to share without a road"
 const RUNG_HOLDS_FORMAT := "holds a link to %s"
 ## The icon a rung draws, keyed on the rung id's own name (the part after the branch's `route:`).
 const RUNG_ICON_PATH := "path"

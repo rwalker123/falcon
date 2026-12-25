@@ -869,6 +869,15 @@ work that needs organising, a war leader from fighting.
 - **Losing a camp shakes its people**: a one-off morale shock for the camp taken and for each warrior lost defending it.
 - **A unit's row remembers its last battle** and its full strength, so the order of battle shows how worn it is.
 
+### Holding and calling for help (#1049)
+
+- **Calling for help goes with holding.** On the gates card, Call for help with Hold selected confirms Hold and
+  opens the order of battle in help mode. With nothing or another answer selected it answers nothing.
+- **An answer does not take the call away.** The turn orb's answered row keeps Call for help for Hold, Send out and
+  Send recon. Move the band away and They mean no harm leave no camp to call for.
+- **Answering closes the order of battle.** It was opened only to pick who goes; calling again sends more.
+- **A unit on its way says whose call it answers**, and Turn back beside it cancels the walk.
+
 ## Decided: scouts and wounds
 
 - **A scout that follows an army is a recon party** (the player's word). It stands at its own sight range from the army
@@ -877,6 +886,10 @@ work that needs organising, a war leader from fighting.
 - **A seen recon party is a target.** It is sighted like an army (`kind` scouts, event `scouts_sighted`, Notable), can be
   chased and fought, breaks early (`war.scout_break_share`) and a broken party goes home, ending its follow. It also
   returns when the army is gone, lost, or its provisions will not cover the walk home; a recall ends it.
+- **Walking up to scouts is the army's turn.** An army attacks a recon party only on a turn it did not walk, from
+  within `war.contact_radius`; the party steps back in between, so at equal pace the army it follows does not catch it
+  unless it is hemmed in. Armies are different: two that meet in the open still fight the turn they meet.
+- **A rival army on its way to a camp ignores scouts.** It would only be led off its road.
 - **Wounded people are out for a while, and some are lost for good.** Battle and hunting wounds share one pool: out of
   work and fighting for `war.wound_heal_turns`, still eating; then `war.wound_disability_share` can never fight and
   `war.wound_invalid_share` of those can never work. A unit's strength counts only those who can fight.

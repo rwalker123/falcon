@@ -7235,6 +7235,12 @@ table GoodwillState {
   breach:float;
   total:float;
   reportedTurn:ulong;
+  // THE PEOPLE'S WORD (docs/plan_borders.md, "A people's word"): how far that people trusts the other's
+  // promises, as its reasons, and their sum. `wordKept` >= 0; `wordBroken` and `wordUnpaid` <= 0.
+  wordKept:float;
+  wordBroken:float;
+  wordUnpaid:float;
+  wordTotal:float;
 }
 
 // THE WORD CUTS - published once so the client never restates them: below `waryBelow` reads wary,
@@ -7242,6 +7248,9 @@ table GoodwillState {
 table GoodwillCutsState {
   waryBelow:float;
   friendlyAbove:float;
+  // The word cuts: below `wordDoubtedBelow` a word reads doubted, above `wordTrustedAbove` trusted.
+  wordDoubtedBelow:float;
+  wordTrustedAbove:float;
 }
 
 // `own` is the viewer's OWN live opinion of each other people (`otherFaction` is the one thought about,

@@ -25,6 +25,10 @@ fn create_rows<'a>(
                     breach: row.breach,
                     total: row.total,
                     reportedTurn: row.reported_turn,
+                    wordKept: row.word_kept,
+                    wordBroken: row.word_broken,
+                    wordUnpaid: row.word_unpaid,
+                    wordTotal: row.word_total,
                 },
             )
         })
@@ -41,6 +45,8 @@ fn create_cuts<'a>(
         &fb::GoodwillCutsStateArgs {
             waryBelow: cuts.wary_below,
             friendlyAbove: cuts.friendly_above,
+            wordDoubtedBelow: cuts.word_doubted_below,
+            wordTrustedAbove: cuts.word_trusted_above,
         },
     )
 }
@@ -115,6 +121,8 @@ fn decode_cuts(cuts: fb::GoodwillCutsState<'_>) -> GoodwillCutsState {
     GoodwillCutsState {
         wary_below: cuts.waryBelow(),
         friendly_above: cuts.friendlyAbove(),
+        word_doubted_below: cuts.wordDoubtedBelow(),
+        word_trusted_above: cuts.wordTrustedAbove(),
     }
 }
 
@@ -129,5 +137,9 @@ fn decode_row(row: fb::GoodwillState<'_>) -> GoodwillState {
         breach: row.breach(),
         total: row.total(),
         reported_turn: row.reportedTurn(),
+        word_kept: row.wordKept(),
+        word_broken: row.wordBroken(),
+        word_unpaid: row.wordUnpaid(),
+        word_total: row.wordTotal(),
     }
 }

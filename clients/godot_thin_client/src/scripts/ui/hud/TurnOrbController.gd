@@ -37,6 +37,8 @@ signal dealings_focus_requested(band_id: int)
 signal gates_focus_requested(band_id: int)
 ## An answered CAMP row's `Change ▸` (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
 signal answer_change_requested(surface_id: String, subject: int)
+## An answered CAMP row's "Call for help →" (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
+signal answer_help_requested(surface_id: String, subject: int)
 
 # --- Collaborators (handed in by HudLayer) ---
 var _turn_orb: TurnOrb = null
@@ -129,6 +131,8 @@ func _connect_turn_orb() -> void:
 		_turn_orb.supply_action_requested.connect(_on_turn_orb_supply_action)
 	if not _turn_orb.is_connected("answer_change_requested", Callable(self, "_on_answer_change_requested")):
 		_turn_orb.answer_change_requested.connect(_on_answer_change_requested)
+	if not _turn_orb.is_connected("answer_link_requested", Callable(self, "_on_answer_link_requested")):
+		_turn_orb.answer_link_requested.connect(_on_answer_link_requested)
 
 # ---- The Telling: the fork decision surface --------------------------------
 
@@ -638,6 +642,10 @@ func _on_fork_answer_selected(payload: Dictionary) -> void:
 		"beat_id": beat_id,
 		"choice_id": choice_id,
 	})
+
+func _on_answer_link_requested(kind: String, subject: int) -> void:
+	if HudAttentionVocab.is_answered_camp_kind(kind):
+		answer_help_requested.emit(HudAttentionVocab.answered_camp_surface(kind), subject)
 
 ## An answered row's `Change ▸`: the fork reopens on the stage with the answer on record outlined.
 func _on_answer_change_requested(kind: String, subject: int) -> void:

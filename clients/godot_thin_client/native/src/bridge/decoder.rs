@@ -933,14 +933,16 @@ fn decode_delta_against(
     }
     // `goodwill` and `treaties` are tables the codec always writes, with each part an "absent =
     // unchanged" Option, so they merge over the held dict part by part (see `goodwill_delta_dict`).
+    // HELD is the CACHED world's: `frame.dict` is this delta alone and never carries the section yet,
+    // so reading it there merged onto nothing and wiped the parts the delta left out.
     if let Some(goodwill) = delta.goodwill() {
-        let held = frame.dict.get("goodwill").and_then(|v| v.try_to().ok());
+        let held = cache.dict.get("goodwill").and_then(|v| v.try_to().ok());
         if let Some(merged) = goodwill_delta_dict(held, goodwill) {
             frame.insert_changed("goodwill", &merged);
         }
     }
     if let Some(treaties) = delta.treaties() {
-        let held = frame.dict.get("treaties").and_then(|v| v.try_to().ok());
+        let held = cache.dict.get("treaties").and_then(|v| v.try_to().ok());
         if let Some(merged) = treaties_delta_dict(held, treaties) {
             frame.insert_changed("treaties", &merged);
         }

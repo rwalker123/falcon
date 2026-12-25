@@ -218,8 +218,12 @@ func attack_walks() -> Array:
 func in_send_mode() -> bool:
 	return not _attack.is_empty() or not _help.is_empty()
 
-## Ends whichever send mode is on and drops its picks; the view stays open.
+## Ends whichever send mode is on and drops its picks. Attack leaves the view open; help closes it, since the view was opened
+## only to pick who goes.
 func leave_send() -> void:
+	if not _help.is_empty():
+		close()
+		return
 	_help = {}
 	_attack = {}
 	_send_picks = {}
@@ -237,7 +241,7 @@ func toggle_send(unit_id: int) -> void:
 	_render()
 
 ## The bar's button. Attack: one `unit_attack` per ticked leaf, then the mode ends (the units now read Chasing). Help: one
-## `unit_station` per ticked leaf, the mode stays and the picks are spent.
+## `unit_station` per ticked leaf, then the view closes (the call stays in reach on the card and the turn orb).
 func confirm_send() -> void:
 	if _send_picks.is_empty():
 		return
@@ -253,8 +257,7 @@ func confirm_send() -> void:
 	var band := int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0))
 	for id in _send_picks:
 		_send_station(int(id), band)
-	_send_picks = {}
-	_render()
+	leave_send()
 
 ## The mode's context over the live fields (`ArmySendPick.context_of` of the send part of the model).
 func _send_context() -> Dictionary:
@@ -457,7 +460,8 @@ func has_escape_step() -> bool:
 		return false
 	return _renaming or not _chooser.is_empty() or _muster.has_escape_step() or in_send_mode()
 
-## Esc: puts away what is open INSIDE the view (see `has_escape_step`). It never closes the view: that is the stage's Back.
+## Esc: puts away what is open INSIDE the view (see `has_escape_step`). Only help mode closes the
+## view with it; otherwise that is the stage's Back.
 func escape() -> void:
 	if _renaming:
 		_cancel_rename()
@@ -889,6 +893,7 @@ func _model() -> Dictionary:
 		"help": _help, "attack": _attack, "attack_walks": _attack_walks,
 		"attack_target": _sighted_army(int(_attack.get("enemy", 0))), "send_picks": _send_picks,
 		"muster": _muster.model(), "battle": _battle_of_selected(),
+		"threatened": ArmyStation.threatened_camps(_sighted, _bands_provider.call() if _bands_provider.is_valid() else []),
 	}
 
 ## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,

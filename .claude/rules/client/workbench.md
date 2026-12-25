@@ -389,6 +389,10 @@ The manifest's `fauna` kind (`FAUNA_CONFIG_PATH`, server `ConfigOverrideKind::Fa
 `drives` levers of the roaming skills: `/hunt/drive_engage_gain` (0.5, 0-2) and
 `/hunt/drive_full_head_count` (100, 10-600). The kind list is the manifest alone; no GDScript keeps its own.
 
+The manifest's `diplomacy` kind (`DIPLOMACY_CONFIG_PATH`, server `ConfigOverrideKind::Diplomacy`, proto
+`CONFIG_OVERRIDE_KIND_DIPLOMACY = 18`) carries the seven `/word/*` levers of a people's word
+(`diplomacy.md` → "A people's word"); the goodwill keys are not in it.
+
 ## A number field gives up keyboard focus itself, because the map cannot take it
 
 The map is not a focus-taking `Control`, so a click on it never moves GUI focus: a `SpinBox`'s

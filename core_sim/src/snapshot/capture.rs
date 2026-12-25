@@ -90,6 +90,8 @@ pub struct SnapshotContext<'w> {
     /// Every people's live opinion of every other — published as the viewer's OWN rows only (what
     /// its own people think), never another people's.
     pub goodwill: Option<Res<'w, crate::goodwill::Goodwill>>,
+    /// Every people's live word of every other — the word half of the viewer's OWN rows.
+    pub peoples_word: Option<Res<'w, crate::word::PeoplesWord>>,
     /// The diplomacy levers — the word cuts the goodwill rows are drawn with. `Option` on the same
     /// rule: a hand-rolled world reads the builtin.
     pub diplomacy_config: Option<Res<'w, crate::diplomacy_config::DiplomacyConfigHandle>>,
@@ -2929,6 +2931,7 @@ pub fn capture_snapshot(
         army_config,
         known_goodwill,
         goodwill,
+        peoples_word,
         diplomacy_config,
         faction_names,
         victory,
@@ -5011,6 +5014,7 @@ pub fn capture_snapshot(
                     .map(|battles| {
                         crate::snapshot::battles::unit_battle_readings(
                             battles,
+                            oob,
                             &combat_config.battle,
                         )
                     })
@@ -5127,7 +5131,12 @@ pub fn capture_snapshot(
         let own_goodwill_states = goodwill
             .as_deref()
             .map(|opinions| {
-                crate::snapshot::goodwill::own_goodwill_states(opinions, viewer, tick.0)
+                crate::snapshot::goodwill::own_goodwill_states(
+                    opinions,
+                    peoples_word.as_deref(),
+                    viewer,
+                    tick.0,
+                )
             })
             .unwrap_or_default();
         let goodwill_cuts_state = crate::snapshot::goodwill::goodwill_cuts(

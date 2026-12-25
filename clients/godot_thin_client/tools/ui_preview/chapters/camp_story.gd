@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 227
+const EXPECTED_CHECKPOINTS := 260
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -607,6 +607,47 @@ func _warning_answers_stand(story: CampStoryController, camp: Dictionary, band_i
 	h._assert_hud("standing: the recon party gone, the warning asks again and the answered row goes",
 		not story.warning_subject().is_empty() and orb._camp_answered.is_empty()
 		and story.threat_card() != null)
+	h._assert_hud("standing: with no word of a catch the card gives no reason",
+		story.threat_card().find_child("News", true, false) == null)
+	# Army 900 caught the party; the warning is about the army it was following.
+	var caught := [{"kind": HudEventVocab.KIND_BATTLE_ENDED, "tick": turn - 1, "faction": HudConst.PLAYER_FACTION_ID,
+		"label": "An army caught your recon party and scattered it",
+		"detail": "recon=1 unit=900 field=16,10 scattered=1 followed=%d" % StoryFx.ENEMY_UNIT}]
+	var other: Dictionary = (caught[0] as Dictionary).duplicate()
+	other["detail"] = "recon=1 unit=%d field=16,10 scattered=1 followed=900" % StoryFx.ENEMY_UNIT
+	story.ingest_events([other])
+	await h._settle()
+	h._assert_hud("standing: an army that caught recon sent after another army is not given its reason",
+		story.threat_card().find_child("News", true, false) == null)
+	story.ingest_events(caught)
+	await h._settle()
+	var news := story.threat_card().find_child("News", true, false) as Label
+	h._assert_hud("standing: the scattered recon party is the reason, first on the card (%s)" % (news.text if news != null else "none"),
+		news != null and news.text == "Your recon party was scattered." and news.get_index() == 1)
+	h._hud.order_of_battle().close()
+	await h._settle()
+	await h._save("camp_warning_recon_scattered")
+	story._on_scouts()
+	story.ingest_events(caught)
+	h._assert_hud("standing: answering spends the reason, and the same row again does not bring it back",
+		not story._recon_scattered.has(StoryFx.ENEMY_UNIT))
+	# News of an army that then stops closing is held a turn, and forgotten after.
+	story._recon_scattered[StoryFx.ENEMY_UNIT] = turn
+	var halted: Array = StoryFx.sighted(band_id, 3, false)
+	(halted[0] as Dictionary)["toward_band_name"] = ""
+	story._turn = turn + 1
+	story._sighted = halted
+	story._prune_answers()
+	var held: bool = story._recon_scattered.has(StoryFx.ENEMY_UNIT)
+	story._turn = turn + 2
+	story._prune_answers()
+	h._assert_hud("standing: the reason outlives a one-turn halt and is forgotten after it",
+		held and not story._recon_scattered.has(StoryFx.ENEMY_UNIT))
+	story._turn = turn
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	story._on_scouts()
+	story.change_answer(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT)
+	await h._settle()
 	# They mean no harm, then the army stops closing on the camp, then closes again.
 	story._on_ignore()
 	story.set_turn(turn + 1)
@@ -715,10 +756,89 @@ func _call_for_help(story: CampStoryController, camp: Dictionary, band_id: int) 
 	await h._settle()
 	h._assert_hud("help: the ticked link still opens help mode", oob.is_open() and not oob.help().is_empty())
 	oob.close()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	await h._settle()
+	await _hold_and_help(story, band_id, requests, walking)
+	await _help_from_warning_row(story, band_id, requests)
 	h._hud.update_sighted_armies([])
 	story.reset_world_state()
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	await h._settle()
+
+func _press(node: Node, button_name: String) -> void:
+	(node.find_child(button_name, true, false) as Button).pressed.emit()
+	await h._settle()
+
+## Holding and calling for help go together (#1049): selecting Hold leaves the card up, "Call for help →" then confirms Hold
+## AND opens help mode, and the answered row keeps the link.
+func _hold_and_help(story: CampStoryController, band_id: int, requests: Array, walking: Array) -> void:
+	var oob = h._hud.order_of_battle()
+	var stage: StageController = h._hud.stage()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	await _press(story.threat_card(), "Choice_%s" % HudCampStoryVocab.CHOICE_HOLD)
+	var card := story.threat_card()
+	h._assert_hud("hold: selecting Hold leaves the card up and answers nothing",
+		card != null and card.visible and stage.is_showing(HudStageVocab.ID_CAMP_GATES) and orb._camp_answered.is_empty())
+	var help := card.find_child("CallForHelp", true, false) as Button
+	var confirm := card.find_child("Confirm", true, false) as Button
+	h._assert_hud("hold: Call for help is a full button beside Confirm, inside the card",
+		help != null and not help.flat and help.get_index() == confirm.get_index() - 1
+		and card.get_global_rect().encloses(confirm.get_global_rect()))
+	await h._save("camp_gates_hold_help")
+	requests.clear()
+	await _press(card, "CallForHelp")
+	h._assert_hud("hold: Call for help confirms Hold",
+		String(story._answer_for(HudStageVocab.ID_CAMP_GATES, band_id).get("choice", "")) == HudCampStoryVocab.CHOICE_HOLD
+		and not stage.is_open(HudStageVocab.ID_CAMP_GATES) and not orb._turn_orb.has_blocking_entry())
+	h._assert_hud("hold: and opens the order of battle in help mode, showing",
+		requests.size() == 1 and stage.is_showing(HudStageVocab.ID_ARMY) and not oob.help().is_empty())
+	oob.close()
+	await h._settle()
+	orb._turn_orb.open_popover()
+	await h._settle()
+	var link := orb._turn_orb._popover.find_child("AnsweredLink", true, false) as Button
+	h._assert_hud("hold: the answered row carries the same link (%s)" % (link.text if link != null else "none"),
+		link != null and link.text == HudCampStoryVocab.HELP_LINK)
+	await h._save("camp_orb_hold_help")
+	h._hud.update_army(walking)
+	await h._settle()
+	link = orb._turn_orb._popover.find_child("AnsweredLink", true, false) as Button
+	h._assert_hud("hold: with a unit walking there the row's link is ticked",
+		link != null and link.text == HudCampStoryVocab.HELP_LINK_DONE)
+	requests.clear()
+	link.pressed.emit()
+	await h._settle()
+	h._assert_hud("hold: the row's link opens help mode for that camp and keeps the answer",
+		requests.size() == 1 and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and not oob.help().is_empty()
+		and orb._camp_answered.size() == 1)
+	oob.close()
+	# Moving away leaves no camp to help.
+	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+	story._on_choice(HudCampStoryVocab.CHOICE_MOVE)
+	h._assert_hud("hold: a Move answer's row has no help link", orb._camp_answered.size() == 1
+		and not (orb._camp_answered[0] as Dictionary).has(HudAttentionVocab.ANSWERED_LINK_TEXT))
+	h._hud._targeting.cancel_active_targeting()
+
+func _help_from_warning_row(story: CampStoryController, band_id: int, requests: Array) -> void:
+	var oob = h._hud.order_of_battle()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	story.reset_world_state()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	story._on_scouts()
+	await h._settle()
+	requests.clear()
+	orb._on_answer_link_requested(HudAttentionVocab.answered_camp_kind(HudStageVocab.ID_CAMP_WARNING), StoryFx.ENEMY_UNIT)
+	await h._settle()
+	h._assert_hud("recon: the answered warning's row calls for help with the army's turns (%s)" % [requests],
+		(orb._camp_answered[0] as Dictionary).has(HudAttentionVocab.ANSWERED_LINK_TEXT) and requests.size() == 1
+		and int(requests[0][HudArmyVocab.HELP_BAND_KEY]) == band_id and int(requests[0][HudArmyVocab.HELP_TURNS_KEY]) > 0)
+	oob.close()
+	story.change_answer(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT)
+	story._on_ignore()
+	h._assert_hud("recon: They mean no harm keeps no help link", orb._camp_answered.size() == 1
+		and not (orb._camp_answered[0] as Dictionary).has(HudAttentionVocab.ANSWERED_LINK_TEXT))
 
 func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	var battles: BattleController = h._hud.battles()
@@ -1156,8 +1276,6 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	h._assert_hud("troops: the box lines read 'Broken · all N fell last turn' and 'Held the camp · 4 fell this turn' (%s)"
 		% str(lines), lines.has("Broken · all %d fell last turn" % StoryFx.HOME_WARRIORS)
 		and lines.has("Held the camp · 4 fell this turn"))
-	h._assert_hud("troops: a broken box carries the cross and no 'Routed' word beside the bar",
-		panel.find_children("RoutedMark", "", true, false).is_empty())
 	var fell := {"has_battle": true, "routed": true, "fallen_last_battle": 9, "strength_last_battle": 12, "soldiers_want": 12, "last_battle_turn": 2,
 		"warriors": 3, "status": "home"}
 	h._assert_hud("troops: a battle three turns back reads 'Broken · 9 fell on turn 2'",
@@ -1166,6 +1284,44 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 		HudCampStoryVocab.troop_status(fell, 4) == "Broken · 9 fell last turn"
 		and HudCampStoryVocab.troop_status(fell, 3) == "Broken · 9 fell this turn"
 		and HudCampStoryVocab.troop_status(fell, 5) == "Broken · 9 fell on turn 2")
+	# A guard defending the camp it stands in carries the camp's battle.
+	var guard := {"id": 8, "status": "home", "kind": "guard", "level": 0, "battle": 5, "warriors": 10, "wounded": 2,
+		"fallen_last_battle": 1, "strength_last_battle": 10, "has_battle": false, "last_battle_turn": 0, "routed": false}
+	h._assert_hud("troops: a guard in a fight that goes on reads 'Defending the camp · 1 fallen'",
+		HudArmyVocab.shows_troops(guard, 9) and HudCampStoryVocab.troop_status(guard, 9) == "Defending the camp · 1 fallen")
+	h._assert_hud("troops: a guard defending its camp can still be sent at an army", ArmyTree.can_attack([], guard))
+	# A marching unit in its second battle: the turn on the wire is still the first one's.
+	var again := {"status": "engaged", "battle": 6, "has_battle": true, "last_battle_turn": 3, "left_home_turn": 1,
+		"fallen_last_battle": 2, "strength_last_battle": 10, "soldiers_want": 10, "warriors": 8, "routed": false}
+	var fighting := HudCampStoryVocab.troop_status(again, 9)
+	again["fallen_last_battle"] = 0
+	var unhurt := HudCampStoryVocab.troop_status(again, 9)
+	again.merge({"fallen_last_battle": 2, "routed": true}, true)
+	h._assert_hud("troops: a unit in a new fight never tells it with the old battle's turn ('%s', '%s', '%s')"
+		% [fighting, unhurt, HudCampStoryVocab.troop_status(again, 9)],
+		fighting == "2 fallen" and unhurt == "" and HudCampStoryVocab.troop_status(again, 9) == "Broken · 2 fallen")
+	guard.merge({"has_battle": true, "last_battle_turn": 8}, true)
+	h._assert_hud("troops: the turn the fight ends the guard reads 'Held the camp · 1 fell this turn'",
+		HudCampStoryVocab.troop_status(guard, 9) == "Held the camp · 1 fell this turn")
+	guard.merge({"fallen_last_battle": 0, "routed": true}, true)
+	h._assert_hud("troops: a guard that broke with nobody killed reads 'Broken · 2 wounded', and is not 'gone home'",
+		HudCampStoryVocab.troop_status(guard, 9) == "Broken · 2 wounded"
+		and HudCampStoryVocab.broken_tip(guard) == HudCampStoryVocab.TROOP_BROKEN_HOME_TIP)
+	# The whole detail column, on the guard that broke and was refilled the same turn: one word, one count of the dead.
+	guard.merge({"fallen_last_battle": 7, "soldiers_want": 10, "near_breaking": true, "fatigue": 0.15, "name": "Rushford tribe Guard"}, true)
+	var column := ArmyDetailColumn.new()
+	h.add_child(column)
+	column.build({"units": [guard], "unit": guard, "turn": 9})
+	var said: Array = []
+	for label in column.find_children("*", "Label", true, false):
+		said.append((label as Label).text)
+	h._assert_hud("troops: the detail column says 'Broken · 7 fell this turn' and '7 replaced from the bands' (%s)" % str(said),
+		said.has("Broken · 7 fell this turn") and said.has("7 replaced from the bands"))
+	h._assert_hud("troops: it never says Routed or Near breaking, nor the fight's tiredness, once the unit has broken",
+		not said.has("Routed") and not said.has(HudArmyVocab.READINESS_CHIP_NEAR_BREAKING) and not said.has("Tired 15%"))
+	column.queue_free()
+	guard["warriors"] = 6
+	h._assert_hud("troops: a guard still short of its want claims no replacements", HudCampStoryVocab.replaced(guard, 9) == 0)
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)

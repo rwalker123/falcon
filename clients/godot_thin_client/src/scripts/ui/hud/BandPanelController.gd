@@ -6623,7 +6623,8 @@ func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int
     var cap := _trade_carry_cap(band)
     if proposing:
         # The other side of the bargain: what we ask for. It is the other people's to hold, so it has
-        # no ceiling but the pack, and a proposal may give nothing (a request) or ask nothing (a gift).
+        # no ceiling but the pack. A proposal may give nothing (a request), but must ask for something:
+        # goods for nothing are the Gift mode's.
         sheet.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TRADE_YOU_ASK_SECTION))
         _mount_leg_editor(sheet, _propose_ask, band, HudDealingsVocab.TRADE_ASK_EMPTY)
     elif rows.is_empty():
@@ -6635,16 +6636,21 @@ func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int
     if _trade_destination == HudConst.NO_BAND_ID:
         reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION if proposing \
             else HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
+    if proposing and HudDealingsVocab.leg_is_empty(_propose_ask):
+        reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK)
     if mass <= 0.0:
         if not proposing:
             reasons.append(HudComposeVocab.TRADE_SEND_NEEDS_CARGO)
-        elif HudDealingsVocab.leg_is_empty(_propose_ask):
-            reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_TERMS)
     elif cap > 0.0 and mass > cap:
         reasons.append(HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON)
+    # The button keeps its mode's own name while it is off, so the reason reads against the right verb.
+    var face := HudDealingsVocab.TRADE_PROPOSE_BUTTON if proposing \
+        else (HudDealingsVocab.TRADE_SEND_OFFER_BUTTON \
+            if _trade_mode == HudDealingsVocab.TRADE_MODE_OFFER \
+        else HudComposeVocab.SEND_TRADE_EXPEDITION_BUTTON)
     if not reasons.is_empty():
         var reason := HudComposeVocab.TRADE_SEND_REASON_SEPARATOR.join(reasons)
-        sheet.add_child(_blocked_trade_send(reason))
+        sheet.add_child(_blocked_send_button(face, reason))
         var why := HudWidgets.alloc_hint_label(reason)
         why.add_theme_color_override("font_color", HudStyle.WARN)
         why.set_meta(TRADE_SEND_REASON_META, true)
@@ -6655,10 +6661,7 @@ func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int
         var manifest := _trade_manifest_lines(rows)
         var ask_rows := HudDealingsVocab.leg_rows(_propose_ask)
         var confirm := Button.new()
-        confirm.text = HudDealingsVocab.TRADE_PROPOSE_BUTTON if proposing \
-            else (HudDealingsVocab.TRADE_SEND_OFFER_BUTTON \
-                if _trade_mode == HudDealingsVocab.TRADE_MODE_OFFER \
-                else HudComposeVocab.SEND_TRADE_EXPEDITION_BUTTON)
+        confirm.text = face
         confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         confirm.tooltip_text = HudDealingsVocab.TRADE_PROPOSE_HINT if proposing \
             else HudComposeVocab.SEND_TRADE_EXPEDITION_HINT
