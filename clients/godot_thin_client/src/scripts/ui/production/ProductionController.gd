@@ -1,8 +1,8 @@
 class_name ProductionController
 extends RefCounted
 
-## **THE PRODUCTION OVERLAY'S CONTROLLER** — one group of three panels (top strip, goods rail, detail panel)
-## mounted in `HudLayer.floating_room`, open exactly while the Production channel is the active overlay.
+## **THE PRODUCTION OVERLAY'S CONTROLLER** — ONE menu (`ProductionMenu`: the bar, a Goods on hand section and a
+## bench section) mounted in `HudLayer.floating_room`, open exactly while the Production channel is the active overlay.
 ##
 ## **ONE SWITCH, NO SECOND FLAG.** `note_channel` is told the active overlay key; the group is open iff that
 ## key's registry row says `"panels": true` (`OverlayChannels.brings_panels`). Nothing here names the
@@ -15,7 +15,7 @@ extends RefCounted
 ##
 ## **THE ROOM IS THE STAGE'S** (`StageController.stage_rect`): the floating room pulled off the lateral
 ## columns and the bottom bar, which keeps the group clear of the band dock, event bar, selection card,
-## minimap and turn orb without naming any. The group HIDES while a stage surface shows and returns after.
+## minimap and turn orb without naming any. The menu HIDES while a stage surface shows and returns after.
 ## Layout arithmetic is `ProductionLayout`; the widgets are the `Production*` views, which this class
 ## feeds and never reaches into.
 ##
@@ -52,6 +52,9 @@ signal bench_remove_kit_requested(payload: Dictionary)
 signal bench_raise_kit_requested(payload: Dictionary)
 ## `bench_kit_count … kit_order <id> count <n>` — { faction, band_id, kit_order, count }.
 signal bench_kit_count_requested(payload: Dictionary)
+## `bench_move … (order <i> | kit_order <id>) priority <level> place <k>` — { faction, band_id, order | kit_order,
+## level, place }: a unit dropped into a priority group.
+signal bench_move_requested(payload: Dictionary)
 
 const NO_ENTITY := -1
 const ROOM_NAME := "ProductionRoom"
@@ -73,8 +76,7 @@ var _launch_scope: Dictionary = {}
 
 var _room: Control = null
 var _strip: ProductionStrip = null
-var _rail_panel: ProductionPanel = null
-var _detail_panel: ProductionPanel = null
+var _menu: ProductionMenu = null
 var _rail: ProductionRail = null
 var _good_view: ProductionGoodView = null
 var _place_view: ProductionPlaceView = null
@@ -85,11 +87,11 @@ var _make_open: bool = false
 var _make_entity: int = NO_ENTITY
 var _make_from_card: bool = false
 var _last_rects: Dictionary = {}
-## The width the shown detail view asks for (group arrangement), 0 for none.
-var _detail_want: float = 0.0
-## The step the detail panel's back link takes; set by `_back_for` on every render.
+## The step the bench section's back link takes; set by `_back_for` on every render.
 var _back_action: Callable = Callable()
-## Where a place was opened from, one level: `{scope, picked, label}`, or `{}`.
+## The mark the back link wears (its target's), set with `_back_action`.
+var _back_mark: Dictionary = {}
+## Where a place was opened from, one level: `{scope, picked, label, mark}`, or `{}`.
 var _return: Dictionary = {}
 
 func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, stage: StageController,
@@ -109,23 +111,20 @@ func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, st
 	_place_view.herd_label_for_id = herd_label_for_id
 
 func _build_panels() -> void:
+	_menu = ProductionMenu.new()
+	_menu.room_bounds = _room
+	_room.add_child(_menu)
 	_strip = ProductionStrip.new()
 	_strip.scope_chosen.connect(_on_scope_chosen)
 	_strip.walked.connect(_on_walked)
 	_strip.fold_toggled.connect(_on_fold_toggled)
 	_strip.close_requested.connect(func() -> void: close_requested.emit())
-	_room.add_child(_strip)
+	_menu.mount_bar(_strip)
 
-	_rail_panel = ProductionPanel.new("ProductionRailPanel", false)
-	_rail_panel.room_bounds = _room
-	_room.add_child(_rail_panel)
 	_rail = ProductionRail.new()
 	_rail.good_picked.connect(_on_good_picked)
-	_rail_panel.mount(_rail)
+	_menu.mount_goods(_rail)
 
-	_detail_panel = ProductionPanel.new("ProductionDetailPanel", false)
-	_detail_panel.room_bounds = _room
-	_room.add_child(_detail_panel)
 	var holder := VBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_good_view = ProductionGoodView.new()
@@ -133,8 +132,8 @@ func _build_panels() -> void:
 	_good_view.place_opened.connect(_on_place_opened)
 	_good_view.make_requested.connect(_on_make)
 	_good_view.view_changed.connect(render)
-	_good_view.fit_requested.connect(_detail_panel.refit)
-	_good_view.room_height = _detail_panel.content_ceiling
+	_good_view.fit_requested.connect(_menu.refit)
+	_good_view.room_height = _menu.content_ceiling
 	_good_view.back_requested.connect(_on_back_requested)
 	holder.add_child(_good_view)
 	_bench_list = ProductionBenchListView.new()
@@ -155,15 +154,17 @@ func _build_panels() -> void:
 	_place_view.kit_remove_requested.connect(_on_kit_remove)
 	_place_view.kit_raise_requested.connect(_on_kit_raise)
 	_place_view.kit_count_changed.connect(_on_kit_count)
+	_place_view.move_requested.connect(_on_move)
 	holder.add_child(_place_view)
 	_make_view = ProductionMakeListView.new()
 	_make_view.back_requested.connect(_on_back_requested)
 	_make_view.enqueue_requested.connect(_on_enqueue)
 	_make_view.kit_enqueue_requested.connect(_on_kit_enqueue)
 	_make_view.finished.connect(_on_make_finished)
-	_make_view.fit_requested.connect(_detail_panel.refit)
+	_make_view.fit_requested.connect(_menu.refit)
+	_make_view.heading_changed.connect(_on_make_heading_changed)
 	holder.add_child(_make_view)
-	_detail_panel.mount(holder)
+	_menu.mount_bench(holder)
 
 # ---- the one switch ---------------------------------------------------------------------------------
 
@@ -404,6 +405,19 @@ func _on_kit_count(kit_order: int, count: int) -> void:
 	if not payload.is_empty():
 		bench_kit_count_requested.emit(payload)
 
+## A drop: one order, or a whole kit order (`order` is `NO_ORDER` for a kit), into `level` at `place`.
+func _on_move(order: int, kit_order: int, level: String, place: int) -> void:
+	if place < 0 or (order < 0 and kit_order < 1):
+		return
+	var fields := {"level": level, "place": place}
+	if kit_order >= 1:
+		fields["kit_order"] = kit_order
+	else:
+		fields["order"] = order
+	var payload := _addressed(fields)
+	if not payload.is_empty():
+		bench_move_requested.emit(payload)
+
 # ---- rendering -------------------------------------------------------------------------------------
 
 func render() -> void:
@@ -416,48 +430,67 @@ func render() -> void:
 	_scope = ProductionScope.normalize(_scope, bands)
 	var members := _members(bands)
 	_layout()
-	_sync_widths(members)
+	_sync_widths()
 	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members))
 
 	var groups := ProductionModel.rail_groups(members, _book)
 	if _picked != "" and ProductionModel.good_in(groups, _picked).is_empty():
 		_picked = ""
-	_rail.render(groups, _picked, ProductionScope.name_of(_scope, bands))
-	_rail_panel.refit()
+	_rail.render(groups, _picked)
 
 	var shown_band := _shown_band(bands)
-	var has_detail := true
 	_good_view.visible = false
 	_place_view.visible = false
 	_bench_list.visible = false
 	var make_shown := false
+	# The bench section's heading names the page it holds; the page prints no title of its own.
+	var heading_text := ProductionScope.name_of(_scope, bands)
+	var heading_mark: Dictionary = ProductionScope.mark_of_scope(_scope, bands)
 	if _make_open and (shown_band.is_empty() or int(shown_band.get("entity", NO_ENTITY)) != _make_entity):
 		_close_make()
 	if not shown_band.is_empty() and _make_open:
 		make_shown = true
 		_make_view.content_width = HudProductionVocab.GOOD_CONTENT_WIDTH
-		_make_view.render(shown_band, _book, _make_back(bands, groups, shown_band))
+		_make_view.render(shown_band, _book, _make_back(bands, groups, shown_band), _back_mark)
+		heading_text = _make_view.heading_text()
+		heading_mark = {ProductionScope.MARK_TEXTURE: _make_view.heading_texture(), ProductionScope.MARK_GLYPH: ""}
 	elif not shown_band.is_empty():
 		_place_view.visible = true
-		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book)
+		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book, _back_mark)
+		heading_text = TribeRoster.band_label(shown_band)
+		heading_mark = ProductionScope.mark_of_band(shown_band)
 	elif _open_entity == NO_ENTITY and _picked != "":
 		_good_view.visible = true
-		_good_view.render(ProductionModel.good_in(groups, _picked), members, _book, _back_for(bands, groups, {}), str(_scope))
+		var good := ProductionModel.good_in(groups, _picked)
+		_good_view.render(good, members, _book, _back_for(bands, groups, {}), str(_scope), _back_mark)
+		heading_text = String(good.get(HudProductionVocab.GOOD_NAME, ""))
+		heading_mark = _good_mark(good)
 	elif not members.is_empty():
 		_good_view.reset_make()
 		# Several benches, no good picked: the benches themselves (tribe and city scopes tag the ones
 		# making something for the tribe).
 		_bench_list.visible = true
-		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book, ProductionScope.name_of(_scope, bands))
-	else:
-		has_detail = false
+		_bench_list.render(members, ProductionScope.is_tribe(_scope), _book)
 	# Set once, never false-then-true: a hide would take the search field's focus with it.
 	_make_view.visible = make_shown
-	_detail_panel.visible = has_detail
-	_detail_want = _want_for_view()
-	_layout()
-	_detail_panel.refit()
+	_set_heading(heading_text, heading_mark)
+	_menu.refit()
 	_push_focus(members, shown_band)
+
+## A good's own art as a mark (the goods have no stage glyph to fall back on).
+static func _good_mark(good: Dictionary) -> Dictionary:
+	return {ProductionScope.MARK_TEXTURE: ProductionWidgets.icon_for(String(good.get(HudProductionVocab.GOOD_ID, ""))),
+		ProductionScope.MARK_GLYPH: ""}
+
+func _set_heading(text: String, mark: Dictionary) -> void:
+	_menu.set_bench_heading(func() -> Control: return ProductionScope.mark_control(mark, HudProductionVocab.SCOPE_ICON_HEAD), text)
+
+## The make step opened or closed inside the page: the heading follows (the good being made, else "What to make").
+func _on_make_heading_changed() -> void:
+	if not _make_open:
+		return
+	_set_heading(_make_view.heading_text(),
+		{ProductionScope.MARK_TEXTURE: _make_view.heading_texture(), ProductionScope.MARK_GLYPH: ""})
 
 ## **THE BACK LINK**: where the detail panel drilled in from, as its label (`""` for none), with the step
 ## back left in `_back_action`. A place opened from the list or a good restores the scope and good it came
@@ -466,6 +499,7 @@ func render() -> void:
 ## one band has nowhere to go up to.
 func _back_for(bands: Array, groups: Array, shown_band: Dictionary) -> String:
 	_back_action = Callable()
+	_back_mark = {}
 	if not shown_band.is_empty():
 		if not _return.is_empty():
 			var back_to: Dictionary = _return
@@ -474,20 +508,25 @@ func _back_for(bands: Array, groups: Array, shown_band: Dictionary) -> String:
 				_picked = back_to["picked"]
 				_open_entity = NO_ENTITY
 				_return = {}
+			_back_mark = _return.get("mark", {})
 			return String(_return["label"])
 		if _open_entity != NO_ENTITY and _picked != "":
 			_back_action = func() -> void: _open_entity = NO_ENTITY
-			return String(ProductionModel.good_in(groups, _picked).get(HudProductionVocab.GOOD_NAME, ""))
+			var back_good := ProductionModel.good_in(groups, _picked)
+			_back_mark = _good_mark(back_good)
+			return String(back_good.get(HudProductionVocab.GOOD_NAME, ""))
 		if ProductionScope.is_band(_scope) and bands.size() > 1:
 			var tribe_id := TribeRoster.tribe_id_of(shown_band)
 			var up := ProductionScope.of_tribe(tribe_id) if tribe_id != HudTribeVocab.NO_TRIBE else ProductionScope.whole()
 			_back_action = func() -> void:
 				_scope = up
 				_open_entity = NO_ENTITY
+			_back_mark = ProductionScope.mark_of_scope(up, bands)
 			return ProductionScope.name_of(up, bands)
 		return ""
 	if _picked != "" and _open_entity == NO_ENTITY:
 		_back_action = func() -> void: _picked = ""
+		_back_mark = ProductionScope.mark_of_scope(_scope, bands)
 		return ProductionScope.name_of(_scope, bands)
 	return ""
 
@@ -503,49 +542,27 @@ func refit() -> void:
 	_room.visible = _stage == null or _stage.is_empty()
 	_layout()
 	# A width that crossed a column count or a view's two-column threshold re-flows its content, in place.
-	if _sync_widths(_members(_bands())):
+	if _sync_widths():
 		render()
 
-## The card chrome and scroll gutter a detail panel's width spends outside its content.
-static func _chrome_width() -> float:
-	return HudStyle.card_stylebox().get_minimum_size().x + HudProductionVocab.SCROLL_GUTTER
-
-## The panel width for `columns` columns of `column_width` content.
-static func _panel_width_for(columns: int, column_width: float) -> float:
-	return _chrome_width() + column_width * columns + HudProductionVocab.COLUMN_SEPARATION * (columns - 1)
-
-## Hand the panels' widths to what lays out by them. True when that changed a column count or a view's
-## shape, so the caller must re-render. Two columns exist only in the group arrangement, where the detail
-## room is wider than a one-column view; a bench's two columns are decided later, on whether it has both sides.
-func _sync_widths(members: Array) -> bool:
+## Hand the menu's width to what lays out by it. True when that changed the tile columns or the bench rows' width
+## level, so the caller must re-render.
+func _sync_widths() -> bool:
 	if _last_rects.is_empty():
 		return false
-	var rail_w: float = (_last_rects[ProductionLayout.KEY_RAIL] as Rect2).size.x
-	var room_w: float = (_last_rects[ProductionLayout.KEY_DETAIL_ROOM] as Rect2).size.x
-	var grouped: bool = bool(_last_rects[ProductionLayout.KEY_GROUP])
-	var detail_w: float = (_last_rects[ProductionLayout.KEY_DETAIL] as Rect2).size.x
-	var place_level := ProductionOrderRow.level_for(detail_w - _chrome_width())
-	var list_two: bool = grouped and members.size() > HudProductionVocab.LIST_ONE_COLUMN_BANDS \
-		and room_w >= _panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
-	var changed := ProductionRail.columns_for(rail_w) != ProductionRail.columns_for(_rail.panel_width) \
-		or place_level != _place_view.level or list_two != _bench_list.two_columns
-	_rail.panel_width = rail_w
+	var menu_w: float = (_last_rects[ProductionLayout.KEY_MENU] as Rect2).size.x
+	var place_level := ProductionOrderRow.level_for(menu_w - ProductionLayout.chrome_width())
+	var changed := ProductionRail.columns_for(menu_w) != ProductionRail.columns_for(_rail.panel_width) \
+		or place_level != _place_view.level
+	_rail.panel_width = menu_w
+	# The good's page and the Make page are one column of GOOD_CONTENT_WIDTH: wider rooms leave them that wide, not
+	# stretched into rows with a hole in the middle.
+	var column := minf(HudProductionVocab.GOOD_CONTENT_WIDTH, menu_w - ProductionLayout.chrome_width())
+	for view in [_good_view, _make_view]:
+		(view as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		(view as Control).custom_minimum_size.x = column
 	_place_view.level = place_level
-	_bench_list.two_columns = list_two
 	return changed
-
-## The detail panel's own width for the view it shows (the group arrangement only): one column of content for
-## a good, a bench's column or two when it has both sides, the cards' one or two.
-func _want_for_view() -> float:
-	if _good_view.visible:
-		return _panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
-	if _make_view.visible:
-		return _panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
-	if _place_view.visible:
-		return _panel_width_for(1, HudProductionVocab.PLACE_ROW_WIDTH)
-	if _bench_list.visible:
-		return _panel_width_for(2 if _bench_list.two_columns else 1, HudProductionVocab.LIST_CARD_WIDTH)
-	return 0.0
 
 func _layout() -> void:
 	var rect := _stage.stage_rect() if _stage != null else Rect2()
@@ -555,13 +572,8 @@ func _layout() -> void:
 	var origin := parent.get_global_rect().position if parent != null else Vector2.ZERO
 	_room.position = rect.position - origin
 	_room.size = rect.size
-	_last_rects = ProductionLayout.compute(Rect2(Vector2.ZERO, rect.size), _detail_want)
-	var strip_rect: Rect2 = _last_rects[ProductionLayout.KEY_STRIP]
-	_strip.position = strip_rect.position
-	_strip.custom_minimum_size = strip_rect.size
-	_strip.size = strip_rect.size
-	_rail_panel.set_rect(_last_rects[ProductionLayout.KEY_RAIL])
-	_detail_panel.set_rect(_last_rects[ProductionLayout.KEY_DETAIL])
+	_last_rects = ProductionLayout.compute(Rect2(Vector2.ZERO, rect.size))
+	_menu.set_rect(_last_rects[ProductionLayout.KEY_MENU])
 
 func _on_stage_changed() -> void:
 	if _active:
@@ -588,10 +600,13 @@ func _on_fold_toggled() -> void:
 func _on_good_picked(key: String) -> void:
 	_picked = "" if key == _picked and _open_entity == NO_ENTITY else key
 	_open_entity = NO_ENTITY
+	# A good's page shows in the bench section, which a pick opens.
+	if _picked != "":
+		_menu.open_bench()
 	render()
 
-## **ALL THREE PANELS DESCRIBE ONE PLACE**: opening a bench makes it the scope, so the strip, the rail and the
-## detail switch together, and what was on screen is kept (one level) for the back link to restore.
+## **THE WHOLE MENU DESCRIBES ONE PLACE**: opening a bench makes it the scope, so the bar, the goods and the
+## bench section switch together, and what was on screen is kept (one level) for the back link to restore.
 func _on_place_opened(entity: int) -> void:
 	if not (ProductionScope.is_band(_scope) and ProductionScope.entity_of(_scope) == entity):
 		var bands := _bands()
@@ -599,7 +614,10 @@ func _on_place_opened(entity: int) -> void:
 		if _picked != "":
 			var groups := ProductionModel.rail_groups(_members(bands), _book)
 			label = String(ProductionModel.good_in(groups, _picked).get(HudProductionVocab.GOOD_NAME, label))
-		_return = {"scope": _scope, "picked": _picked, "label": label}
+		var mark := ProductionScope.mark_of_scope(_scope, bands)
+		if _picked != "":
+			mark = _good_mark(ProductionModel.good_in(ProductionModel.rail_groups(_members(bands), _book), _picked))
+		_return = {"scope": _scope, "picked": _picked, "label": label, "mark": mark}
 		_scope = ProductionScope.of_band(entity)
 	_open_entity = entity
 	render()
@@ -615,6 +633,7 @@ func _make_back(bands: Array, groups: Array, shown_band: Dictionary) -> String:
 			inner.call()
 		return inner_label
 	_back_action = func() -> void: _close_make()
+	_back_mark = ProductionScope.mark_of_band(shown_band)
 	return TribeRoster.band_label(shown_band)
 
 ## Make on a band's bench: that band's "What to make" page.
@@ -658,16 +677,16 @@ func _on_back_requested() -> void:
 
 # ---- harness reads ---------------------------------------------------------------------------------
 
-## `{strip, rail, detail}` global rects of what is on screen right now — `Rect2()` for a hidden one.
+## `{menu}` global rect of what is on screen right now — empty while hidden.
 func screen_rects() -> Dictionary:
 	var out: Dictionary = {}
 	if _room == null or not _room.visible:
 		return out
-	out[ProductionLayout.KEY_STRIP] = _strip.get_global_rect()
-	out[ProductionLayout.KEY_RAIL] = _rail_panel.get_global_rect()
-	if _detail_panel.visible:
-		out[ProductionLayout.KEY_DETAIL] = _detail_panel.get_global_rect()
+	out[ProductionLayout.KEY_MENU] = _menu.get_global_rect()
 	return out
+
+func menu() -> ProductionMenu:
+	return _menu
 
 ## The scope's member bands, for a harness.
 func _members_for_harness() -> Array:

@@ -985,6 +985,20 @@ message BenchKitCountCommand {
   uint32 count = 4;
 }
 
+// MOVE ONE BENCH UNIT (a single order, or a whole kit order) to a priority group and a place in it:
+// the unit takes `level` and becomes the `place`-th unit (0-based, counted with the moved unit taken
+// out first) of that group in rank order; a `place` past the end is the end. `kit_order != 0` names a
+// kit order (ids start at 1) and `order` is then ignored; `kit_order == 0` names the single order at
+// queue index `order`.
+message BenchMoveCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  uint32 order = 3;
+  uint32 kit_order = 4;
+  string level = 5;      // "high" | "normal" | "low"
+  uint32 place = 6;
+}
+
 // Mark one band's CRAFTING BENCH with the player's own rank - `high` | `normal` | `low`.
 //
 // The bench's own verb rather than a `work_priority` token, because every other bench command
@@ -2156,5 +2170,7 @@ message CommandEnvelope {
     UnitOrderCommand unit_order = 109;
     // 109 is held by `unit_order`, so the whole-kit count takes 110 (append-only).
     BenchKitCountCommand bench_kit_count = 110;
+    // 110 is held by `bench_kit_count`, so the rank-aware bench move takes 111 (append-only).
+    BenchMoveCommand bench_move = 111;
   }
 }

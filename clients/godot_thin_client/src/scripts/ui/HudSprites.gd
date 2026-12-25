@@ -40,6 +40,7 @@ class_name HudSprites
 const SPRITE_DIR := "res://assets/icons/hud/"
 const SPRITE_PATHS := {
 	"cairn": SPRITE_DIR + "cairn.png",
+	"chief": SPRITE_DIR + "chief.png",
 	"storage_pit": SPRITE_DIR + "storage_pit.png",
 	"monument": SPRITE_DIR + "monument.png",
 	"forage": SPRITE_DIR + "forage.png",

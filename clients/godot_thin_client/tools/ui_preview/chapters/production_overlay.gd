@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 535
+const EXPECTED_CHECKPOINTS := 608
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -51,6 +51,10 @@ const BOTTOM_BAR_HEIGHT := 140.0
 ## The room the player's 3840x1050 window leaves beside a docked band panel, and the 1280-wide room's widths
 ## from before the wide stage existed (the narrow stage is untouched).
 const PLAYER_ROOM_WIDTH := 2690.0
+const BAND_STAGES := ["camp", "village", "town"]
+## A bottom reservation (a docked panel) that leaves the room too short for two bodies of four bench rows each.
+const SHORT_ROOM_RESERVE := 600.0
+const MANY_BANDS := 70
 const LEGACY_NARROW_RAIL := 240.0
 const LEGACY_NARROW_DETAIL := 288.0
 ## The sweep of room widths the continuity claim walks, across the nominal-to-wide threshold and past the caps.
@@ -88,6 +92,8 @@ func run(harness) -> void:
 	await _type_scale_states()
 	await _make_list_states()
 	await _order_row_states()
+	await _priority_group_states()
+	await _one_menu_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -113,6 +119,8 @@ func _band(index: int) -> Dictionary:
 	band["current_y"] = band["pos"][1]
 	band.erase("name")
 	BandFx.with_band_id(band)
+	# The settlement stage each band stands at, so its name wears that stage's art.
+	band["settlement_stage_id"] = BAND_STAGES[index % BAND_STAGES.size()]
 	var bench: Dictionary = band["bench"]
 	match index % 4:
 		0:
@@ -163,6 +171,23 @@ func _controller() -> ProductionController:
 func _rects() -> Dictionary:
 	return _controller().screen_rects()
 
+func _menu() -> ProductionMenu:
+	return _controller().menu()
+
+## What the bench section's body shows through: where rows must stay.
+func _detail_rect() -> Rect2:
+	return _menu().bench_scroll().get_global_rect()
+
+## The words of a section's heading line.
+func _heading_text(section: String) -> String:
+	for node in _menu().head_of(section).find_children("*", "Label", true, false):
+		if node.has_meta(HudProductionVocab.SECTION_TITLE_META):
+			return (node as Label).text
+	return ""
+
+func _bench_title() -> String:
+	return _heading_text(HudProductionVocab.SECTION_BENCH)
+
 # ---- one band ---------------------------------------------------------------------------------------
 
 func _opening_states() -> void:
@@ -175,8 +200,8 @@ func _opening_states() -> void:
 	h._assert_hud("a people with ONE band is scoped to that band",
 		ProductionScope.is_band(_controller().scope()))
 	var rects := _rects()
-	h._assert_hud("a band scope with nothing picked shows its own bench: strip, rail and detail all up",
-		rects.has("strip") and rects.has("rail") and rects.has("detail"))
+	h._assert_hud("a band scope with nothing picked shows its own bench in the one menu",
+		rects.has(ProductionLayout.KEY_MENU) and _controller().place_view().visible)
 	_assert_group_is_clean("one band")
 	await h._save("production_one_band")
 
@@ -356,87 +381,43 @@ func _close_and_stage_states() -> void:
 	await h._settle()
 	h._assert_hud("…and it returns afterwards, with the overlay still the one switch", _controller().is_showing())
 
-	# Clicks between the panels reach the map; clicks on a panel do not.
+	# A click beside the menu reaches the map; a click on the menu does not.
 	var rects := _rects()
 	var gap := _gap_point(rects)
 	h._assert_hud("precondition: open canvas reaches the map's input path, so the probe can see a miss",
 		await _press_reaches_map(_to_window(gap)))
-	h._assert_hud("a press between the strip and the panels reaches the map (at %s)" % gap,
+	h._assert_hud("a press beside the menu reaches the map (at %s)" % gap,
 		await _press_reaches_map(_to_window(gap)))
-	var on_rail: Rect2 = rects["rail"]
-	h._assert_hud("a press ON the rail does not", not await _press_reaches_map(_to_window(on_rail.get_center())))
-	if rects.has("detail"):
-		var on_detail: Rect2 = rects["detail"]
-		h._assert_hud("a press ON the detail panel does not",
-			not await _press_reaches_map(_to_window(on_detail.get_center())))
-	var on_strip: Rect2 = rects["strip"]
-	h._assert_hud("a press ON the strip does not", not await _press_reaches_map(_to_window(on_strip.get_center())))
+	var on_menu: Rect2 = rects[ProductionLayout.KEY_MENU]
+	h._assert_hud("a press ON the menu does not", not await _press_reaches_map(_to_window(on_menu.get_center())))
+	var on_bar: Rect2 = _menu().bar_slot().get_global_rect()
+	h._assert_hud("a press ON the bar does not", not await _press_reaches_map(_to_window(on_bar.get_center())))
 
 # ---- the layout, at the three window sizes -------------------------------------------------------------
 
 func _layout_claims() -> void:
+	var wanted := HudProductionVocab.PLACE_ROW_WIDTH + ProductionLayout.chrome_width()
+	var widths: Array[float] = []
 	for size in WINDOW_SIZES:
 		var room := Rect2(Vector2.ZERO, Vector2(size.x - LATERAL_COLUMNS_WIDTH, size.y - BOTTOM_BAR_HEIGHT))
 		var laid := ProductionLayout.compute(room)
-		var rail: Rect2 = laid["rail"]
-		var detail: Rect2 = laid["detail"]
-		var strip: Rect2 = laid["strip"]
+		var menu: Rect2 = laid[ProductionLayout.KEY_MENU]
 		var tag := "%dx%d" % [int(size.x), int(size.y)]
-		h._assert_hud("%s: strip, rail and detail are inside the room" % tag,
-			room.encloses(rail) and room.encloses(detail) and room.encloses(strip))
-		h._assert_hud("%s: no two of the three overlap" % tag,
-			not rail.intersects(detail) and not strip.intersects(rail) and not strip.intersects(detail))
-		h._assert_hud("%s: there is live map between the panels (%.0f px)" % [tag, detail.position.x - rail.end.x],
-			detail.position.x - rail.end.x > 0.0)
-	_wide_layout_claims()
-
-## The two arrangements, asked of the pure arithmetic. Below the group threshold the rects are the edge-anchored
-## ones; from it up the three panels read as ONE group: `PANEL_GAP` between each, tops equal, the detail panel's
-## left edge a function of the room alone, and what is left over open map on the right.
-func _wide_layout_claims() -> void:
-	var tight := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(1280.0 - LATERAL_COLUMNS_WIDTH, 720.0 - BOTTOM_BAR_HEIGHT)))
-	h._assert_hud("1280x720: narrower only because the room is short (rail %.1f, detail %.1f — the narrow split)"
-			% [(tight["rail"] as Rect2).size.x, (tight["detail"] as Rect2).size.x],
-		absf((tight["rail"] as Rect2).size.x - LEGACY_NARROW_RAIL) < 0.01
-			and absf((tight["detail"] as Rect2).size.x - LEGACY_NARROW_DETAIL) < 0.01 and not bool(tight["group"]))
-	var nominal := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(1920.0 - LATERAL_COLUMNS_WIDTH, 1080.0 - BOTTOM_BAR_HEIGHT)))
-	h._assert_hud("1920x1080: the nominal widths, edge-anchored (rail %.0f, detail %.0f)"
-			% [(nominal["rail"] as Rect2).size.x, (nominal["detail"] as Rect2).size.x],
-		is_equal_approx((nominal["rail"] as Rect2).size.x, HudProductionVocab.RAIL_WIDTH)
-			and is_equal_approx((nominal["detail"] as Rect2).size.x, HudProductionVocab.DETAIL_WIDTH) and not bool(nominal["group"]))
-	var gap := HudProductionVocab.PANEL_GAP
-	var wide := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)), 600.0)
-	var rail: Rect2 = wide["rail"]
-	var detail: Rect2 = wide["detail"]
-	var strip: Rect2 = wide["strip"]
-	h._assert_hud("3840x1050 room: one group — rail, strip, detail with %.0f px between each (%.1f, %.1f), tops equal"
-			% [gap, strip.position.x - rail.end.x, detail.position.x - strip.end.x],
-		bool(wide["group"]) and absf(strip.position.x - rail.end.x - gap) < 0.01
-			and absf(detail.position.x - strip.end.x - gap) < 0.01
-			and absf(rail.position.y - strip.position.y) < 0.01 and absf(rail.position.y - detail.position.y) < 0.01)
-	h._assert_hud("3840x1050 room: the strip is its fixed %.0f px, the rail grew to %.0f (cap %.0f), the detail panel is the %.0f it asked for"
-			% [HudProductionVocab.STRIP_WIDE_WIDTH, rail.size.x, HudProductionVocab.RAIL_MAX_WIDTH, detail.size.x],
-		is_equal_approx(strip.size.x, HudProductionVocab.STRIP_WIDE_WIDTH)
-			and rail.size.x > HudProductionVocab.RAIL_WIDTH and rail.size.x <= HudProductionVocab.RAIL_MAX_WIDTH + 0.01
-			and is_equal_approx(detail.size.x, 600.0))
-	h._assert_hud("3840x1050 room: open map on the right of the detail panel (%.0f px)" % [PLAYER_ROOM_WIDTH - 2.0 * HudProductionVocab.EDGE_MARGIN - detail.end.x],
-		detail.end.x < PLAYER_ROOM_WIDTH - 2.0 * HudProductionVocab.EDGE_MARGIN - 1.0)
-	var asked_other := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)), 900.0)
-	h._assert_hud("…and the detail panel's left edge, the strip and the rail do not move with the width the view asks for",
-		is_equal_approx((asked_other["detail"] as Rect2).position.x, detail.position.x)
-			and is_equal_approx((asked_other["strip"] as Rect2).position.x, strip.position.x)
-			and is_equal_approx((asked_other["rail"] as Rect2).size.x, rail.size.x))
-	# No jump where the group begins: the room just under it and just over it lay out the same detail edge.
-	var group_min := HudProductionVocab.RAIL_WIDTH + HudProductionVocab.STRIP_WIDE_WIDTH + HudProductionVocab.DETAIL_WIDTH + 2.0 * gap + 2.0 * HudProductionVocab.EDGE_MARGIN
-	var under := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(group_min - 1.0, 900.0)))
-	var over := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(group_min, 900.0)))
-	h._assert_hud("the group begins without a jump (detail edge %.1f -> %.1f, strip %.1f -> %.1f)"
-			% [(under["detail"] as Rect2).position.x, (over["detail"] as Rect2).position.x,
-				(under["strip"] as Rect2).position.x, (over["strip"] as Rect2).position.x],
-		absf((under["detail"] as Rect2).position.x - (over["detail"] as Rect2).position.x) <= 1.5
-			and absf((under["strip"] as Rect2).position.x - (over["strip"] as Rect2).position.x) <= 1.5
-			and not bool(under["group"]) and bool(over["group"]))
-	h._assert_hud("the three do not overlap in the group", not rail.intersects(detail) and not strip.intersects(rail) and not strip.intersects(detail))
+		widths.append(menu.size.x)
+		h._assert_hud("%s: the menu is inside the room" % tag, room.encloses(menu))
+		h._assert_hud("%s: the menu stands at the room's left edge, margin in (%.0f)" % [tag, menu.position.x],
+			is_equal_approx(menu.position.x, HudProductionVocab.EDGE_MARGIN) and is_equal_approx(menu.position.y, HudProductionVocab.EDGE_MARGIN))
+		h._assert_hud("%s: its width is what the bench rows need at full, shrunk only when the room is short (%.0f of %.0f)" % [tag, menu.size.x, wanted],
+			is_equal_approx(menu.size.x, minf(wanted, room.size.x - 2.0 * HudProductionVocab.EDGE_MARGIN)))
+		h._assert_hud("%s: …and never under the floor (%.0f)" % [tag, HudProductionVocab.MENU_MIN_WIDTH], menu.size.x >= HudProductionVocab.MENU_MIN_WIDTH)
+		h._assert_hud("%s: the map is open to the right of it" % tag, menu.end.x < room.end.x)
+	var big := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)))
+	h._assert_hud("3840x1050: the full-row width, one panel, the rest open map",
+		is_equal_approx((big[ProductionLayout.KEY_MENU] as Rect2).size.x, wanted))
+	var tiny := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(HudProductionVocab.MENU_MIN_WIDTH + 2.0 * HudProductionVocab.EDGE_MARGIN, 600.0)))
+	h._assert_hud("a room only the floor wide gives the menu the floor",
+		is_equal_approx((tiny[ProductionLayout.KEY_MENU] as Rect2).size.x, HudProductionVocab.MENU_MIN_WIDTH))
+	h._assert_hud("a room with no size gives no menu", (ProductionLayout.compute(Rect2())[ProductionLayout.KEY_MENU] as Rect2).size == Vector2.ZERO)
 
 # ---- the marks' model ----------------------------------------------------------------------------------
 
@@ -610,13 +591,10 @@ func _find_button_with_text(root: Node, text: String) -> Button:
 			return found
 	return null
 
-## A point on open map between the strip and the panels: below the strip, in the gap between rail and detail.
+## A point on open map: just right of the menu, halfway down it.
 func _gap_point(rects: Dictionary) -> Vector2:
-	var rail: Rect2 = rects["rail"]
-	var other: Rect2 = rects["detail"] if rects.has("detail") else rects["strip"]
-	if rects.has("detail"):
-		return Vector2((rail.end.x + other.position.x) * 0.5, rail.position.y + rail.size.y * 0.5)
-	return Vector2(rail.end.x + HudProductionVocab.MAP_GAP_MIN * 0.5, rail.get_center().y)
+	var menu: Rect2 = rects[ProductionLayout.KEY_MENU]
+	return Vector2(menu.end.x + HudProductionVocab.EDGE_MARGIN * 0.5, menu.position.y + menu.size.y * 0.5)
 
 func _press_reaches_map(window_point: Vector2) -> bool:
 	h._unhandled_press_seen = false
@@ -687,7 +665,7 @@ func _bench_control_states() -> void:
 	var start := _by_meta(view, HudCraftingVocab.PICKER_START_META, "Spears")
 	h._assert_hud("bench controls — a two-recipe suggestion's Queue opens the picker and sends nothing (%s)" % [lines],
 		lines.is_empty() and start != null)
-	var detail_scroll: ScrollContainer = _controller()._detail_panel.scroll()
+	var detail_scroll: ScrollContainer = _menu().scroll()
 	detail_scroll.scroll_vertical = int(detail_scroll.get_v_scroll_bar().max_value)
 	await h.get_tree().process_frame
 	var scrolled_to := detail_scroll.scroll_vertical
@@ -982,42 +960,32 @@ func _largest_row_void(root: Node) -> float:
 	return widest
 
 var _wide_left: float = -1.0
+var _wide_width: float = -1.0
 
-## What a view in the group arrangement must satisfy: `PANEL_GAP` each side of the strip, equal tops, one fixed left
-## edge for the detail panel across every view, a width within the view's own maximum, no overlap, and no row with a
-## void wider than `MAX_ROW_VOID`.
-func _wide_view_claims(tag: String, max_width: float) -> void:
-	var rects := _rects()
-	var rail: Rect2 = rects["rail"]
-	var strip: Rect2 = rects["strip"]
-	var detail: Rect2 = rects["detail"]
-	var gap := HudProductionVocab.PANEL_GAP
-	h._assert_hud("%s: rail, strip and detail are one group, %.0f px between each (%.1f, %.1f), tops equal"
-			% [tag, gap, strip.position.x - rail.end.x, detail.position.x - strip.end.x],
-		absf(strip.position.x - rail.end.x - gap) < EDGE_EPSILON and absf(detail.position.x - strip.end.x - gap) < EDGE_EPSILON
-			and absf(rail.position.y - strip.position.y) < EDGE_EPSILON and absf(rail.position.y - detail.position.y) < EDGE_EPSILON
-			and not rail.intersects(detail) and not strip.intersects(detail) and not strip.intersects(rail))
+## What a view in the wide window must satisfy: the menu's left edge and width are the same in every view, it is
+## the full-row width, and no row has a void wider than `MAX_ROW_VOID`.
+func _wide_view_claims(tag: String) -> void:
+	var menu: Rect2 = _rects()[ProductionLayout.KEY_MENU]
 	if _wide_left < 0.0:
-		_wide_left = detail.position.x
-	h._assert_hud("%s: the detail panel's left edge is the same x as in every other view (%.1f vs %.1f)" % [tag, detail.position.x, _wide_left],
-		absf(detail.position.x - _wide_left) < EDGE_EPSILON)
-	h._assert_hud("%s: the panel is no wider than its view needs (%.0f of at most %.0f)" % [tag, detail.size.x, max_width],
-		detail.size.x <= max_width + EDGE_EPSILON)
-	var gapmax := _largest_row_void(_controller()._detail_panel)
+		_wide_left = menu.position.x
+		_wide_width = menu.size.x
+	h._assert_hud("%s: the menu's left edge and width are the same in every view (%.1f x %.1f vs %.1f x %.1f)"
+			% [tag, menu.position.x, menu.size.x, _wide_left, _wide_width],
+		absf(menu.position.x - _wide_left) < EDGE_EPSILON and absf(menu.size.x - _wide_width) < EDGE_EPSILON)
+	h._assert_hud("%s: the menu is the full-row width (%.0f)" % [tag, menu.size.x],
+		absf(menu.size.x - (HudProductionVocab.PLACE_ROW_WIDTH + ProductionLayout.chrome_width())) < EDGE_EPSILON)
+	var gapmax := _largest_row_void(_menu().bench_body())
 	h._assert_hud("%s: no row has a void wider than %.0f px (widest %.0f in %s)" % [tag, HudProductionVocab.MAX_ROW_VOID, gapmax, _void_where],
 		gapmax <= HudProductionVocab.MAX_ROW_VOID)
 
 ## **THE WIDE WINDOW** — the player's 3840x1050 with the band dock on the left: every view in the group arrangement.
 func _wide_states() -> void:
 	_wide_left = -1.0
+	_wide_width = -1.0
 	var controller: ProductionController = h._hud.production()
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	h._hud.set_reserved_inset(RESERVER_LEFT, SIDE_LEFT, RESERVED_LEFT_WIDTH)
 	h._canvas_size = Vector2i(3840, 1050)
-	var good_max := ProductionController._panel_width_for(1, HudProductionVocab.GOOD_CONTENT_WIDTH)
-	var place_one := ProductionController._panel_width_for(1, HudProductionVocab.PLACE_ROW_WIDTH)
-	var list_one := ProductionController._panel_width_for(1, HudProductionVocab.LIST_CARD_WIDTH)
-	var list_two := ProductionController._panel_width_for(2, HudProductionVocab.LIST_CARD_WIDTH)
 	var band := FixturesProduction.busy_band(_fx)
 	var entity := int(band.get("entity", -1))
 	_feed([band], FixturesProduction.three_basket_book(_fx))
@@ -1027,8 +995,7 @@ func _wide_states() -> void:
 	controller._on_place_opened(entity)
 	await h._settle()
 	await h._settle()
-	var rects := _rects()
-	var rail: Rect2 = rects["rail"]
+	var rail: Rect2 = _rects()[ProductionLayout.KEY_MENU]
 	_assert_group_is_clean("wide window")
 	var grids := _controller().rail().find_children("*", "GridContainer", true, false)
 	var columns := (grids[0] as GridContainer).columns if not grids.is_empty() else 0
@@ -1037,13 +1004,13 @@ func _wide_states() -> void:
 	var view := _controller().place_view()
 	h._assert_hud("wide window: the page is ONE column and has no Kits section",
 		not _has_kits_section(view) and _by_meta(view, HudCraftingVocab.KIT_ORDER_BOX_META, CraftingFixtures.KIT_ORDER_ID) != null)
-	_wide_view_claims("wide place (one column)", place_one)
+	_wide_view_claims("wide place (one column)")
 	await h._save("production_wide_place")
 	await _open_make_list()
-	_wide_view_claims("wide make list", good_max)
+	_wide_view_claims("wide make list")
 	await h._save("production_wide_make_list")
 	await _open_tile("kit:" + CraftingFixtures.KIT_STALKING)
-	_wide_view_claims("wide make list with the kit step open", good_max)
+	_wide_view_claims("wide make list with the kit step open")
 	await h._save("production_wide_kit_picker")
 	controller._on_back_requested()
 
@@ -1062,7 +1029,7 @@ func _wide_states() -> void:
 	h._assert_hud("wide window: the good view is ONE column, with the Make picker open",
 		make != null and good_view.find_children("*", "HBoxContainer", false, false).size() <= 1 \
 			and not good_view.get_children().any(func(c: Node) -> bool: return c is HBoxContainer and c.get_child_count() == 2 and c.get_child(0) is VBoxContainer))
-	_wide_view_claims("wide good with the Make picker", good_max)
+	_wide_view_claims("wide good with the Make picker")
 	await h._save("production_wide_good")
 
 	var many := _bands(WHOLE_PEOPLE_BANDS, true)
@@ -1074,9 +1041,9 @@ func _wide_states() -> void:
 	await h._settle()
 	var list := _controller().bench_list()
 	var grids_in_list := list.find_children("*", "GridContainer", true, false)
-	h._assert_hud("wide window: 28 bands — the benches list runs two across (%d grids, visible %s, %s columns)" % [grids_in_list.size(), list.visible, (grids_in_list[0] as GridContainer).columns if not grids_in_list.is_empty() else -1],
-		list.visible and grids_in_list.size() == 1 and (grids_in_list[0] as GridContainer).columns == 2)
-	_wide_view_claims("wide benches list (28 bands)", list_two)
+	h._assert_hud("wide window: 28 bands — the benches list is one column of cards (%d grids, visible %s)" % [grids_in_list.size(), list.visible],
+		list.visible and grids_in_list.size() == 1 and (grids_in_list[0] as GridContainer).columns == 1)
+	_wide_view_claims("wide benches list (28 bands)")
 	await h._save("production_wide_whole_benches")
 	controller._on_good_picked(PICKED_GOOD)
 	await h._settle()
@@ -1084,7 +1051,7 @@ func _wide_states() -> void:
 	var make_button := _by_meta_any(_controller().good_view(), HudProductionVocab.BAND_MAKE_META)
 	if make_button != null:
 		await _press(make_button)
-	_wide_view_claims("wide good, several bands, Make picker open", good_max)
+	_wide_view_claims("wide good, several bands, Make picker open")
 	await h._save("production_wide_good_benches")
 	controller._picked = ""
 	controller._set_scope(ProductionScope.whole())
@@ -1097,7 +1064,7 @@ func _wide_states() -> void:
 	var three := _bands(3, true)
 	h._assert_hud("wide window: every card names its band",
 		three.all(func(b: Dictionary) -> bool: return _find_text(_controller().bench_list(), TribeRoster.band_label(b))))
-	_wide_view_claims("wide benches list (3 bands)", list_one)
+	_wide_view_claims("wide benches list (3 bands)")
 	await h._save("production_wide_list_3")
 	h._hud.set_reserved_inset(RESERVER_LEFT, SIDE_LEFT, 0.0)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
@@ -1114,12 +1081,8 @@ func _back_link(root: Node) -> Button:
 func _back_name(button: Button) -> String:
 	return String(button.get_meta(HudProductionVocab.BACK_META)) if button != null else "none"
 
-func _first_label_text(root: Node) -> String:
-	var labels := root.find_children("*", "Label", true, false)
-	return (labels[0] as Label).text if not labels.is_empty() else ""
-
 func _rail_title() -> String:
-	return _first_label_text(_controller().rail())
+	return _bench_title()
 
 func _navigation_states() -> void:
 	var player := HudConst.PLAYER_FACTION_ID
@@ -1141,11 +1104,11 @@ func _navigation_states() -> void:
 	await h._settle()
 	await h._settle()
 	var list := _controller().bench_list()
-	h._assert_hud("the entire-faction scope: the rail is titled with the scope's name (%s)" % _rail_title(),
+	h._assert_hud("the entire-faction scope: the bench section's heading is the scope's name (%s) and the goods heading says what it holds" % _rail_title(),
 		_rail_title() == ProductionScope.whole_label()
-			and _find_text(_controller().rail(), HudProductionVocab.RAIL_SUBTITLE))
-	h._assert_hud("…and the benches list is headed with it and counts its bands",
-		_first_label_text(list) == ProductionScope.whole_label()
+			and _heading_text(HudProductionVocab.SECTION_GOODS) == HudProductionVocab.GOODS_HEAD_TEXT)
+	h._assert_hud("…and the benches list counts its bands without printing the name again",
+		not _find_text(list, ProductionScope.whole_label())
 			and _find_text(list, ProductionBenchListView.summary_text(bands)) and _find_text(list, "6 bands"))
 	h._assert_hud("…the list has no back link (it is the scope itself)", _back_link(list) == null)
 	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
@@ -1167,9 +1130,8 @@ func _navigation_states() -> void:
 	h._assert_hud("opening a bench from the list scopes every panel to that band",
 		ProductionScope.is_band(_controller().scope()) and ProductionScope.entity_of(_controller().scope()) == entity
 			and _controller()._members_for_harness().size() == 1)
-	h._assert_hud("…the rail's title is the right panel's title (%s)" % _rail_title(),
-		_rail_title() == _first_label_text(place.get_children().filter(func(c: Node) -> bool: return c is Label)[0].get_parent())
-			or _rail_title() == TribeRoster.band_label(bands[4]))
+	h._assert_hud("…the bench heading names that band, and the page does not print the name again (%s)" % _rail_title(),
+		_rail_title() == TribeRoster.band_label(bands[4]) and not _find_text(place, TribeRoster.band_label(bands[4])))
 	h._assert_hud("…and the rail's figures are that band's (%s baskets, not the faction's %s)" % [band_baskets, whole_baskets],
 		band_baskets != whole_baskets and float(ProductionModel.good_in(ProductionModel.rail_groups(
 			_controller()._members_for_harness(), _controller()._book), PICKED_GOOD)["held"]) == band_baskets)
@@ -1392,6 +1354,13 @@ func _make_follows_held(view: Node) -> bool:
 
 # ---- the band picker: one Make for several bands --------------------------------------------------------
 
+func _picker_scroll(view: Node) -> ScrollContainer:
+	var row := _by_meta_any(view, HudProductionVocab.BAND_ROW_META)
+	var node: Node = row
+	while node != null and not (node is ScrollContainer):
+		node = node.get_parent()
+	return node as ScrollContainer
+
 func _picker_rows(view: Node) -> Array[Control]:
 	var rows: Array[Control] = []
 	for node in view.find_children("*", "Control", true, false):
@@ -1495,7 +1464,11 @@ func _band_picker_states() -> void:
 	await h._save("production_band_picker")
 	var picker := _by_meta_any(view, HudProductionVocab.BAND_PICKER_META)
 	var inside := true
+	var list_scroll := _picker_scroll(view)
 	for row in _picker_rows(view):
+		# A row scrolled out of the list's own window is clipped, not spilled.
+		if list_scroll != null and not list_scroll.get_global_rect().intersects(row.get_global_rect()):
+			continue
 		inside = inside and picker.get_global_rect().grow(EDGE_EPSILON).encloses(row.get_global_rect())
 	h._assert_hud("band picker: no row spills out of the picker", inside)
 	var small := _small_text_in(view)
@@ -1563,8 +1536,8 @@ func _band_picker_states() -> void:
 		for _i in range(3):
 			await h._settle()
 		var footer_rect: Rect2 = _by_meta_any(_controller().good_view(), HudProductionVocab.BAND_FOOTER_META).get_global_rect()
-		h._assert_hud("%dx%d, 8 bands: the whole Make footer is inside the visible panel (%s in %s)" % [int(size.x), int(size.y), footer_rect, _rects()["detail"]],
-			(_rects()["detail"] as Rect2).grow(EDGE_EPSILON).encloses(footer_rect))
+		h._assert_hud("%dx%d, 8 bands: the whole Make footer is inside the visible panel (%s in %s)" % [int(size.x), int(size.y), footer_rect, _detail_rect()],
+			(_detail_rect() as Rect2).grow(EDGE_EPSILON).encloses(footer_rect))
 		await _sweep("%dx%d band picker" % [int(size.x), int(size.y)])
 		await h._save("production_band_picker_%dx%d" % [int(size.x), int(size.y)])
 		controller._on_good_picked(PICKED_GOOD)
@@ -1589,7 +1562,7 @@ func _picker_at_70() -> void:
 			await h._settle()
 		var view := _controller().good_view()
 		var start := _by_meta_any(view, HudProductionVocab.BAND_START_META)
-		var detail: Rect2 = _rects()["detail"]
+		var detail: Rect2 = _detail_rect()
 		h._assert_hud("%s, 70 bands: the whole Make footer is inside the visible panel (%s in %s)" % [tag, start.get_global_rect(), detail],
 			start != null and detail.grow(EDGE_EPSILON).encloses(start.get_global_rect())
 				and detail.grow(EDGE_EPSILON).encloses(_by_meta_any(view, HudProductionVocab.BAND_FOOTER_META).get_global_rect()))
@@ -1776,7 +1749,7 @@ func _make_list_states() -> void:
 	controller.render()
 	await _open_make_list()
 	var tiles := _all_tile_keys()
-	var detail: Rect2 = _rects()["detail"]
+	var detail: Rect2 = _detail_rect()
 	var spill := false
 	for key in tiles:
 		var rect := _tile_of(key).get_global_rect()
@@ -1870,7 +1843,7 @@ func _order_row_states() -> void:
 		await h._settle()
 		await h._settle()
 		var view := _controller().place_view()
-		var detail: Rect2 = _rects()["detail"]
+		var detail: Rect2 = _detail_rect()
 		var item_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control
 		var kit_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
 		var loose_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
@@ -1912,9 +1885,19 @@ func _order_row_states() -> void:
 		var small := _small_text_in(view)
 		h._assert_hud("%s rows: nothing under the font floor (%s)" % [tag, small.slice(0, 3)], small.is_empty())
 		if tag == "3840x1050":
-			var bar: VScrollBar = _controller()._detail_panel.scroll().get_v_scroll_bar()
-			h._assert_hud("%s rows: eleven closed orders fit without scrolling (range %.0f of page %.0f)" % [tag, bar.max_value, bar.page],
-				bar.max_value - bar.page <= EDGE_EPSILON)
+			# With Goods put away the bench has the whole room, as the old detail panel had.
+			_menu()._toggle(HudProductionVocab.SECTION_GOODS)
+			await h._settle()
+			await h._settle()
+			var bar: VScrollBar = _menu().scroll().get_v_scroll_bar()
+			var heads_height := 0.0
+			for node in view.find_children("*", "Control", true, false):
+				if node.has_meta(HudProductionVocab.GROUP_HEAD_META):
+					heads_height += (node as Control).size.y
+			h._assert_hud("%s rows: with Goods put away the bench body shows at least eleven closed rows at once (page %.0f of %.0f, range %.0f)" % [tag, bar.page, 11.0 * HudProductionVocab.ORDER_ROW_HEIGHT, bar.max_value],
+				bar.page >= 11.0 * HudProductionVocab.ORDER_ROW_HEIGHT)
+			_menu()._toggle(HudProductionVocab.SECTION_GOODS)
+			await h._settle()
 		await h._save("production_rows_closed_%s" % tag)
 		# the count column: a stepper on every order row, kit rows in whole kits
 		var steppers_ok := true
@@ -2082,6 +2065,667 @@ func _count_text(row: Node) -> String:
 		return (node as Label).text
 	return ""
 
+# ---- priority groups and drag and drop ------------------------------------------------------------------
+
+## The pointer steps a drag takes, each a frame; the first moves well past the engine's drag threshold.
+const DRAG_STEPS := 6
+## How far inside a block's edge a drop point sits, so it is clearly on that boundary's side.
+const DROP_EDGE_INSET := 3.0
+const DRAG_FRAME_NAME := "production_drag_mid"
+
+## The busy band with its units spread across the priority groups: High: baskets (0) and traps (3); Normal: the kit
+## (parts 1, 2) and the sled (5); Low: clubs (4) and baskets (6). `low_empty` leaves Low with nothing in it.
+func _pband(low_empty: bool = false) -> Dictionary:
+	var band := FixturesProduction.busy_band(_fx)
+	var orders: Array = (band["bench"] as Dictionary)["orders"]
+	(orders[3] as Dictionary)["priority"] = "high"
+	(orders[6] as Dictionary)["priority"] = "low"
+	if low_empty:
+		(orders[4] as Dictionary)["priority"] = "normal"
+		(orders[6] as Dictionary)["priority"] = "normal"
+	return band
+
+func _show_band(band: Dictionary) -> ProductionPlaceView:
+	var controller := _controller()
+	_feed([band], FixturesProduction.three_basket_book(_fx))
+	controller._return = {}
+	controller._picked = ""
+	controller._set_scope(ProductionScope.of_band(int(band["entity"])))
+	await h._settle()
+	await h._settle()
+	return controller.place_view()
+
+## The unit rows top to bottom, as their keys.
+func _row_keys_in_order(view: Node) -> Array:
+	var rows: Array = []
+	for node in view.find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.ROW_KEY_META) and String(node.get_meta(HudProductionVocab.ROW_KEY_META)) != "" \
+				and _row_cell(node, HudProductionVocab.CELL_GRIP) != null and _row_cell(node, HudProductionVocab.CELL_GRIP).get_child_count() == 1:
+			rows.append(node)
+	rows.sort_custom(func(a: Control, b: Control) -> bool: return a.get_global_rect().position.y < b.get_global_rect().position.y)
+	var keys: Array = []
+	for row in rows:
+		keys.append(String((row as Control).get_meta(HudProductionVocab.ROW_KEY_META)))
+	return keys
+
+func _level_heads(view: Node) -> Array:
+	var heads: Array = []
+	for node in view.find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.GROUP_HEAD_META):
+			heads.append(node)
+	heads.sort_custom(func(a: Control, b: Control) -> bool: return a.get_global_rect().position.y < b.get_global_rect().position.y)
+	return heads
+
+func _block_of(row: Control) -> Control:
+	return row.get_parent().get_parent() as Control
+
+func _drop_line(view: Node) -> Control:
+	for node in view.find_children("*", "ColorRect", true, false):
+		if node.has_meta(HudProductionVocab.DROP_LINE_META):
+			return node as Control
+	return null
+
+func _motion(point: Vector2, previous: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.relative = point - previous
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	h.get_viewport().push_input(event)
+
+## Press on `from` (canvas coordinates) and drag to `to` in frames, leaving the button DOWN. The pointer has moved
+## well past the engine's threshold by the first step, so a drag starts exactly as it does for a player.
+func _drag_begin(from: Vector2, to: Vector2) -> void:
+	var viewport: Viewport = h.get_viewport()
+	var start := _to_window(from)
+	InputProbe.hover(viewport, start)
+	await h.get_tree().process_frame
+	InputProbe.press_left(viewport, start)
+	await h.get_tree().process_frame
+	var previous := start
+	var target := _to_window(to)
+	for step in range(1, DRAG_STEPS + 1):
+		var next := start.lerp(target, float(step) / float(DRAG_STEPS))
+		_motion(next, previous)
+		previous = next
+		await h.get_tree().process_frame
+	await h.get_tree().process_frame
+
+## **WHAT THE HARNESS CANNOT DRIVE.** The engine hit-tests a drag's hover and drop against the OPERATING SYSTEM's pointer,
+## which pushed events never move (`Viewport.get_mouse_position` stays on the real cursor), so a pushed drag starts and
+## runs for real but its target is never the point pushed. The target is therefore handed to the list's own engine
+## entry points (`_can_drop_data`, `_drop_data`) with the live drag's data, and the engine is asked only for what it
+## does reliably: starting the drag, the preview, the notifications and the release.
+func _drag_over(point: Vector2) -> bool:
+	var list: ProductionBenchGroups = _controller().place_view()._list
+	var data: Variant = h.get_viewport().gui_get_drag_data()
+	var accepted: bool = list._can_drop_data(point - list.get_global_rect().position, data)
+	await h.get_tree().process_frame
+	return accepted
+
+## The engine drops only where `can_drop` said yes.
+func _drag_drop(point: Vector2) -> void:
+	var list: ProductionBenchGroups = _controller().place_view()._list
+	var data: Variant = h.get_viewport().gui_get_drag_data()
+	var at := point - list.get_global_rect().position
+	if list._can_drop_data(at, data):
+		list._drop_data(at, data)
+	else:
+		# "Nothing to drop here": the engine's own release would drop wherever the REAL pointer is, which is no point
+		# this walk pushed, so the drag is spent here as it would be for a player releasing on a refused spot.
+		list._dropped = true
+
+func _drag_end(at: Vector2) -> void:
+	InputProbe.release_left(h.get_viewport(), _to_window(at))
+	await h._settle()
+
+## A whole drag, returning the command lines it sent.
+func _drag_lines(from: Vector2, to: Vector2) -> Array:
+	var recording := _begin_lines()
+	await _drag_begin(from, to)
+	await _drag_over(to)
+	_drag_drop(to)
+	await _drag_end(to)
+	return _end_lines(recording)
+
+func _top_of(block: Control) -> Vector2:
+	var rect := block.get_global_rect()
+	return Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + DROP_EDGE_INSET)
+
+func _foot_of(block: Control) -> Vector2:
+	var rect := block.get_global_rect()
+	return Vector2(rect.position.x + rect.size.x * 0.5, rect.end.y - DROP_EDGE_INSET)
+
+func _priority_group_states() -> void:
+	var controller := _controller()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	h._canvas_size = Vector2i(1920, 1080)
+	# The drag walk needs the whole bench in view: Goods on hand is put away for it, and back at the end.
+	if _menu().is_open(HudProductionVocab.SECTION_GOODS):
+		_menu()._toggle(HudProductionVocab.SECTION_GOODS)
+	var band := _pband()
+	var orders: Array = (band["bench"] as Dictionary)["orders"]
+	var faction := HudConst.PLAYER_FACTION_ID
+	var band_id := int(band["band_id"])
+	var keys := ProductionPlaceView._order_keys(orders)
+	var kit_key := ProductionPlaceView._kit_key(CraftingFixtures.KIT_ORDER_ID)
+	var view := await _show_band(band)
+	var line_prefix := "bench_move %d %d" % [faction, band_id]
+
+	# grouping: three headings, High then Normal then Low, each in queue order, however the priorities interleave
+	var visual := _row_keys_in_order(view)
+	var expected: Array = [keys[0], keys[3], kit_key, keys[5], keys[4], keys[6]]
+	h._assert_hud("groups: units sit High, Normal, Low, each in queue order (%s)" % [visual], visual == expected)
+	var heads := _level_heads(view)
+	var head_levels: Array = []
+	var head_text_ok := true
+	for head in heads:
+		head_levels.append(String(head.get_meta(HudProductionVocab.GROUP_HEAD_META)))
+		var words := (head as Control).find_children("*", "Label", true, false)
+		head_text_ok = head_text_ok and words.size() == 1 and (words[0] as Label).get_theme_font_size("font_size") >= HudProductionVocab.MIN_FONT_SIZE \
+			and (words[0] as Label).text == String(HudWorkVocab.WORK_PRIORITY_FACES[head_levels.back()])
+	h._assert_hud("groups: three slim headings High, Normal, Low, at least %d (%s)" % [HudProductionVocab.MIN_FONT_SIZE, head_levels],
+		head_levels == ["high", "normal", "low"] and head_text_ok)
+	h._assert_hud("groups: a row carries no High or Low chip (the heading says it)",
+		_by_meta_any(view, HudCraftingVocab.ORDER_PRIORITY_LINK_META) == null)
+	var raise_ok := _by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 0) == null
+	for index in [3, 4, 5, 6]:
+		raise_ok = raise_ok and _by_meta(view, HudCraftingVocab.ORDER_RAISE_META, index) != null
+	h._assert_hud("groups: the arrow is absent only on the first unit of High, and it is the stored index that names an order",
+		raise_ok and _by_meta(view, HudCraftingVocab.KIT_ORDER_RAISE_META, CraftingFixtures.KIT_ORDER_ID) != null)
+	var up_tip := (_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 5) as Button).tooltip_text
+	h._assert_hud("groups: the arrow's tooltip is few words (%s)" % up_tip, up_tip == HudCraftingVocab.ORDER_RAISE_TOOLTIP and up_tip.split(" ").size() <= 4)
+	var lines: Array = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 5))
+	h._assert_hud("groups: an arrow sends the STORED index (%s)" % [lines], lines == ["bench_raise %d %d order 5" % [faction, band_id]])
+
+	# the grip: on every unit row, dim at rest, bright on hover, the drag cursor
+	var sled_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	var grip_cell := _row_cell(sled_row, HudProductionVocab.CELL_GRIP)
+	var grip := grip_cell.get_child(0) as ProductionGrip if grip_cell != null and grip_cell.get_child_count() == 1 else null
+	h._assert_hud("groups: a unit row has a grip with the drag cursor", grip != null and grip.mouse_default_cursor_shape == Control.CURSOR_DRAG)
+	var dim_before: bool = grip != null and not grip._lit
+	InputProbe.hover(h.get_viewport(), _to_window(_press_point(sled_row)))
+	await h.get_tree().process_frame
+	h._assert_hud("groups: the grip is brighter while the pointer is on the row", dim_before and grip._lit)
+	InputProbe.hover(h.get_viewport(), _to_window(Vector2(2.0, 2.0)))
+	await h.get_tree().process_frame
+
+	# a drag within a group, mid-drag state, then the drop
+	var kit_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
+	var to := _top_of(_block_of(kit_row))
+	var recording := _begin_lines()
+	await _drag_begin(_press_point(sled_row), to)
+	await _drag_over(to)
+	var line := _drop_line(view)
+	h._assert_hud("drag: the engine's own drag is running, the source block dims, one bright line shows at the top of Normal",
+		h.get_viewport().gui_is_dragging() and absf(_block_of(sled_row).modulate.a - HudProductionVocab.DRAG_SOURCE_ALPHA) < 0.01
+			and line != null and line.visible and absf(line.get_global_rect().get_center().y - _block_of(kit_row).get_global_rect().position.y) <= DROP_EDGE_INSET)
+	await h._save(DRAG_FRAME_NAME)
+	_drag_drop(to)
+	await _drag_end(to)
+	lines = _end_lines(recording)
+	h._assert_hud("drag: within a group sends ONE line with the stored index and the group's place (%s)" % [lines],
+		lines == ["%s order 5 priority normal place 0" % line_prefix])
+	h._assert_hud("drag: the dim and the line are gone after the drop", not h.get_viewport().gui_is_dragging()
+		and _block_of(sled_row).modulate.a == 1.0 and not _drop_line(view).visible)
+	h._assert_hud("drag: a drop that changed nothing opened nothing", _open_row_key(view) == "")
+
+	# across groups, into the gap between two Low units
+	var traps_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
+	var clubs_row := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[4]) as Control
+	lines = await _drag_lines(_press_point(traps_row), _foot_of(_block_of(clubs_row)) + Vector2(0.0, DROP_EDGE_INSET))
+	h._assert_hud("drag: across groups sends the new level and the place counted without the moved unit (%s)" % [lines],
+		lines == ["%s order 3 priority low place 1" % line_prefix])
+
+	# a whole kit by its row, parts and details travel with it
+	view = await _show_band(band)
+	traps_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
+	kit_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
+	lines = await _drag_lines(_press_point(kit_row), _foot_of(_block_of(traps_row)) + Vector2(0.0, DROP_EDGE_INSET))
+	h._assert_hud("drag: a kit dragged by its row sends kit_order (%s)" % [lines], lines == ["%s kit_order %d priority high place 2" % [line_prefix, CraftingFixtures.KIT_ORDER_ID]])
+
+	# the same place, and outside the list: nothing is sent
+	view = await _show_band(band)
+	sled_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	kit_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
+	lines = await _drag_lines(_press_point(sled_row), _foot_of(_block_of(sled_row)) + Vector2(0.0, DROP_EDGE_INSET))
+	h._assert_hud("drag: dropping just below itself sends nothing (%s)" % [lines], lines.is_empty())
+	lines = await _drag_lines(_press_point(sled_row), _top_of(_block_of(sled_row)))
+	h._assert_hud("drag: dropping just above itself sends nothing (%s)" % [lines], lines.is_empty())
+	recording = _begin_lines()
+	await _drag_begin(_press_point(sled_row), _top_of(_block_of(sled_row)))
+	await _drag_over(_top_of(_block_of(sled_row)))
+	h._assert_hud("drag: no line is drawn where nothing would change", not _drop_line(view).visible)
+	await _drag_end(_top_of(_block_of(sled_row)))
+	_end_lines(recording)
+	var outside: Vector2 = _menu().head_of(HudProductionVocab.SECTION_GOODS).get_global_rect().get_center()
+	lines = await _drag_lines(_press_point(sled_row), outside)
+	h._assert_hud("drag: dropping outside the list sends nothing (%s)" % [lines], lines.is_empty())
+	h._assert_hud("drag: none of that opened a row", _open_row_key(view) == "")
+
+	# a button stays a button, a part is not draggable
+	var plus := _by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 5) as Control
+	await _drag_begin(plus.get_global_rect().get_center(), plus.get_global_rect().get_center() + Vector2(0.0, 120.0))
+	h._assert_hud("drag: a press that moves off a stepper button starts no drag", not h.get_viewport().gui_is_dragging())
+	await _drag_end(plus.get_global_rect().get_center() + Vector2(0.0, 120.0))
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+	var part_row := _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) as Control
+	h._assert_hud("drag: a part of an open kit has no grip", part_row != null and _row_cell(part_row, HudProductionVocab.CELL_GRIP).get_child_count() == 0)
+	await _drag_begin(_press_point(part_row), _press_point(part_row) + Vector2(0.0, 150.0))
+	h._assert_hud("drag: a part starts no drag", not h.get_viewport().gui_is_dragging())
+	await _drag_end(_press_point(part_row) + Vector2(0.0, 150.0))
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+
+	# the line never lands inside an open kit: pointer over its parts, the line sits at the block's top or foot
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+	kit_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
+	sled_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	var open_block := _block_of(kit_row)
+	part_row = _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) as Control
+	await _drag_begin(_press_point(sled_row), part_row.get_global_rect().get_center())
+	await _drag_over(part_row.get_global_rect().get_center())
+	line = _drop_line(view)
+	var line_y := line.get_global_rect().get_center().y
+	var block_rect := open_block.get_global_rect()
+	h._assert_hud("drag: over an open kit's parts the line sits on the block's edge, not inside it (line %.0f, block %.0f to %.0f)" % [line_y, block_rect.position.y, block_rect.end.y],
+		line.visible and (absf(line_y - block_rect.position.y) <= DROP_EDGE_INSET or absf(line_y - block_rect.end.y) <= DROP_EDGE_INSET))
+	await _drag_end(Vector2(2.0, 2.0))
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+
+	# Esc cancels the drag and does NOT also close the overlay
+	view = await _show_band(band)
+	sled_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	var closes_before := _close_requests
+	recording = _begin_lines()
+	await _drag_begin(_press_point(sled_row), _top_of(_block_of(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control)))
+	# `Main` reads Escape in `_unhandled_input`; the probe stands in for it and counts the Escapes that get that far.
+	var probe_source := GDScript.new()
+	probe_source.source_code = "extends Node\nvar seen := 0\nfunc _unhandled_input(event: InputEvent) -> void:\n\tif event is InputEventKey and (event as InputEventKey).pressed:\n\t\tseen += 1\n"
+	probe_source.reload()
+	var probe := Node.new()
+	probe.set_script(probe_source)
+	h.add_child(probe)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.physical_keycode = KEY_ESCAPE
+	escape.pressed = true
+	h.get_viewport().push_input(escape)
+	await h._settle()
+	var reached_main: int = probe.seen
+	h._assert_hud("esc: the drag is cancelled, the overlay stays open and the key never reaches `Main` (%d)" % reached_main,
+		not h.get_viewport().gui_is_dragging() and h._hud.is_production_open() and _close_requests == closes_before
+			and reached_main == 0)
+	h.get_viewport().push_input(escape)
+	await h._settle()
+	h._assert_hud("esc: with no drag the same key DOES reach `Main` (the probe works)", probe.seen == 1)
+	probe.queue_free()
+	await _drag_end(_top_of(_block_of(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control)))
+	lines = _end_lines(recording)
+	h._assert_hud("esc: a cancelled drag sends nothing and opens nothing (%s)" % [lines], lines.is_empty() and _open_row_key(view) == "")
+
+	# an empty group is a place to drop into
+	var empty_band := _pband(true)
+	view = await _show_band(empty_band)
+	heads = _level_heads(view)
+	h._assert_hud("groups: an empty Low still has its heading (%d headings)" % heads.size(), heads.size() == 3
+		and String(heads[2].get_meta(HudProductionVocab.GROUP_HEAD_META)) == "low")
+	traps_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
+	var low_head: Control = heads[2]
+	var foot := Vector2(low_head.get_global_rect().get_center().x, low_head.get_global_rect().end.y - DROP_EDGE_INSET)
+	recording = _begin_lines()
+	await _drag_begin(_press_point(traps_row), foot)
+	await _drag_over(foot)
+	line = _drop_line(view)
+	h._assert_hud("drag: the line shows directly under an empty group's heading", line.visible
+		and absf(line.get_global_rect().get_center().y - low_head.get_global_rect().end.y) <= DROP_EDGE_INSET + 1.0)
+	_drag_drop(foot)
+	await _drag_end(foot)
+	lines = _end_lines(recording)
+	h._assert_hud("drag: into an empty group sends place 0 (%s)" % [lines], lines == ["%s order 3 priority low place 0" % line_prefix])
+
+	# a snapshot mid-drag is held, then applied when the drag ends
+	view = await _show_band(band)
+	sled_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	kit_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
+	var list_before: Object = view._list
+	var reshuffled := _pband()
+	((reshuffled["bench"] as Dictionary)["orders"][3] as Dictionary)["priority"] = "normal"
+	recording = _begin_lines()
+	await _drag_begin(_press_point(sled_row), _top_of(_block_of(kit_row)))
+	_feed([reshuffled], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	h._assert_hud("snapshot: a refresh mid-drag does not rebuild the list under the cursor",
+		is_instance_valid(list_before) and view._list == list_before and h.get_viewport().gui_is_dragging()
+			and _row_keys_in_order(view) == expected)
+	await _drag_over(_top_of(_block_of(kit_row)))
+	_drag_drop(_top_of(_block_of(kit_row)))
+	await _drag_end(_top_of(_block_of(kit_row)))
+	lines = _end_lines(recording)
+	h._assert_hud("snapshot: the drop still lands on the order it was for (%s)" % [lines], lines == ["%s order 5 priority normal place 0" % line_prefix])
+	h._assert_hud("snapshot: the held refresh is applied when the drag ends (traps now Normal)",
+		_row_keys_in_order(view) == [keys[0], kit_key, keys[3], keys[5], keys[4], keys[6]])
+
+	# the dragged order gone, or its index naming another order: the drop sends nothing
+	view = await _show_band(band)
+	sled_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	kit_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key) as Control
+	var without_sled := _pband()
+	((without_sled["bench"] as Dictionary)["orders"] as Array).remove_at(5)
+	recording = _begin_lines()
+	await _drag_begin(_press_point(sled_row), _top_of(_block_of(kit_row)))
+	_feed([without_sled], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	await _drag_over(_top_of(_block_of(kit_row)))
+	_drag_drop(_top_of(_block_of(kit_row)))
+	await _drag_end(_top_of(_block_of(kit_row)))
+	lines = _end_lines(recording)
+	h._assert_hud("snapshot: a dragged order that is gone sends nothing (%s)" % [lines], lines.is_empty())
+
+	# the open row stays the same order after a move: two baskets orders, the later one open, the earlier moved past it
+	view = await _show_band(band)
+	var later_basket := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[6]) as Control
+	await _press(later_basket)
+	var first_basket := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control
+	later_basket = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[6]) as Control
+	var target := _foot_of(_block_of(later_basket))
+	lines = await _drag_lines(_press_point(first_basket), target)
+	h._assert_hud("open row: moving the earlier baskets order past the open one sends one line (%s)" % [lines],
+		lines == ["%s order 0 priority low place 2" % line_prefix])
+	h._assert_hud("open row: the open key is held until the queue answers, then follows its order (%s)" % [view._pending_open],
+		view._open_key == "0:baskets#1" and String(view._pending_open.get("to", "")) == "0:baskets#0")
+	var moved_orders: Array = (_pband()["bench"] as Dictionary)["orders"]
+	var moved_basket: Dictionary = moved_orders.pop_front()
+	moved_basket["priority"] = "low"
+	moved_orders.append(moved_basket)
+	var after := _pband()
+	(after["bench"] as Dictionary)["orders"] = moved_orders
+	_feed([after], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	var now_open := _open_block(view)
+	var hands_index := 5
+	h._assert_hud("open row: after the move arrives the SAME order (the later baskets) is the open one",
+		now_open != null and _by_meta(now_open, HudCraftingVocab.ORDER_INCREMENT_META, hands_index) != null and _open_row_key(view) == "0:baskets#0")
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, "0:baskets#0"))
+	h._assert_hud("open row: a plain click closes it again", _open_row_key(view) == "")
+
+	# STORED order is not RANK order: the two baskets orders sit in the queue as 0 (Low) and 6 (High), so the displayed
+	# first (High) is `#0` although it is stored second. A key counts in rank order.
+	var tangled := _pband()
+	var tangled_orders: Array = (tangled["bench"] as Dictionary)["orders"]
+	(tangled_orders[0] as Dictionary)["priority"] = "low"
+	(tangled_orders[6] as Dictionary)["priority"] = "high"
+	var tangled_keys := ProductionPlaceView._order_keys(tangled_orders)
+	h._assert_hud("rank keys: the High baskets order stored second is #0, the Low one stored first is #1 (%s, %s)" % [tangled_keys[6], tangled_keys[0]],
+		tangled_keys[6] == "0:baskets#0" and tangled_keys[0] == "0:baskets#1")
+	# a priority press: open the Low one (index 0), press High; stored first among the two, it becomes #0
+	view = await _show_band(tangled)
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, tangled_keys[0]))
+	lines = await _lines_from(_rung(view, HudWorkVocab.WORK_PRIORITY_HIGH))
+	h._assert_hud("rank keys: the High rung sends the stored index (%s)" % [lines], lines == ["bench_priority %d %d order 0 high" % [faction, band_id]])
+	h._assert_hud("rank keys: a priority press predicts the new key by rank order (%s)" % [view._pending_open],
+		String(view._pending_open.get("to", "")) == "0:baskets#0" and view._open_key == "0:baskets#1")
+	(tangled_orders[0] as Dictionary)["priority"] = "high"
+	_feed([tangled], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	h._assert_hud("rank keys: after the priority arrives the same order (index 0) is open",
+		_open_row_key(view) == "0:baskets#0" and _by_meta(_open_block(view), HudCraftingVocab.ORDER_INCREMENT_META, 0) != null)
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, "0:baskets#0"))
+	# the arrow: both High with the baskets orders adjacent in rank, the open one (stored 0) is passed by the other
+	var passed := _pband()
+	var passed_orders: Array = (passed["bench"] as Dictionary)["orders"]
+	(passed_orders[3] as Dictionary)["priority"] = "normal"
+	(passed_orders[6] as Dictionary)["priority"] = "high"
+	var passed_keys := ProductionPlaceView._order_keys(passed_orders)
+	view = await _show_band(passed)
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, passed_keys[0]))
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 6))
+	h._assert_hud("rank keys: the arrow on the second High unit sends its stored index (%s)" % [lines], lines == ["bench_raise %d %d order 6" % [faction, band_id]])
+	h._assert_hud("rank keys: the arrow predicts the open order is now #1 (%s)" % [view._pending_open],
+		passed_keys[0] == "0:baskets#0" and String(view._pending_open.get("to", "")) == "0:baskets#1")
+	var swapped: Array = passed_orders.duplicate()
+	var first_basket_order: Variant = swapped[0]
+	swapped[0] = swapped[6]
+	swapped[6] = first_basket_order
+	(passed["bench"] as Dictionary)["orders"] = swapped
+	_feed([passed], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	h._assert_hud("rank keys: after the arrow arrives the SAME order (now stored at 6) is the open one",
+		_open_row_key(view) == "0:baskets#1" and _by_meta(_open_block(view), HudCraftingVocab.ORDER_INCREMENT_META, 6) != null)
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, "0:baskets#1"))
+	_feed([band], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	_feed([band], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	if not _menu().is_open(HudProductionVocab.SECTION_GOODS):
+		_menu()._toggle(HudProductionVocab.SECTION_GOODS)
+		await h._settle()
+
+# ---- the one menu --------------------------------------------------------------------------------------
+
+func _marks_in(root: Node) -> Array[Control]:
+	var out: Array[Control] = []
+	for node in root.find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.SCOPE_ICON_META):
+			out.append(node as Control)
+	return out
+
+## The first mark's art in `root`, or null.
+func _mark_texture(root: Node) -> Texture2D:
+	for mark in _marks_in(root):
+		if mark is TextureRect:
+			return (mark as TextureRect).texture
+	return null
+
+func _iconed_items(picker: OptionButton) -> int:
+	var count := 0
+	for i in range(picker.item_count):
+		if picker.get_item_icon(i) != null:
+			count += 1
+	return count
+
+func _caret_text(section: String) -> String:
+	for node in _menu().head_of(section).find_children("*", "Label", true, false):
+		if node.has_meta(HudProductionVocab.SECTION_CARET_META):
+			return (node as Label).text
+	return ""
+
+func _section_visible(section: String) -> bool:
+	var scroll := _menu().goods_scroll() if section == HudProductionVocab.SECTION_GOODS else _menu().bench_scroll()
+	return scroll.is_visible_in_tree()
+
+func _one_menu_states() -> void:
+	var controller := _controller()
+	ProductionMenu.reset_memory()
+	h._canvas_size = Vector2i(1920, 1080)
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	_feed(_bands(6, true))
+	controller._return = {}
+	controller._picked = ""
+	controller._open_entity = -1
+	controller._close_make()
+	controller._set_scope(ProductionScope.whole())
+	_menu()._refresh_heads()
+	await h._settle()
+	await h._settle()
+	var goods := HudProductionVocab.SECTION_GOODS
+	var bench := HudProductionVocab.SECTION_BENCH
+	var menu := _menu()
+	# the order of the parts, top to bottom
+	var bar_rect := menu.bar_slot().get_global_rect()
+	var goods_head := menu.head_of(goods).get_global_rect()
+	var goods_body := menu.goods_scroll().get_global_rect()
+	var bench_head := menu.head_of(bench).get_global_rect()
+	var bench_body := menu.bench_scroll().get_global_rect()
+	h._assert_hud("one menu: the bar, Goods on hand, its body, the bench heading and its body, top to bottom",
+		bar_rect.end.y <= goods_head.position.y + EDGE_EPSILON and goods_head.end.y <= goods_body.position.y + EDGE_EPSILON
+			and goods_body.end.y <= bench_head.position.y + EDGE_EPSILON and bench_head.end.y <= bench_body.position.y + EDGE_EPSILON)
+	h._assert_hud("one menu: both sections start open, with a caret that says so",
+		menu.is_open(goods) and menu.is_open(bench) and _caret_text(goods) == HudProductionVocab.ROW_CARET_OPEN
+			and _caret_text(bench) == HudProductionVocab.ROW_CARET_OPEN)
+	h._assert_hud("one menu: the goods heading reads 'Goods on hand' and the bench heading names the scope (%s)" % _bench_title(),
+		_heading_text(goods) == HudProductionVocab.GOODS_HEAD_TEXT and _bench_title() == ProductionScope.whole_label())
+	h._assert_hud("one menu: the panels are one — the rail, the strip and the pages all sit inside the menu's card",
+		menu.is_ancestor_of(controller.rail()) and menu.is_ancestor_of(controller.strip())
+			and menu.is_ancestor_of(controller.bench_list()) and not _find_text(controller.rail(), HudProductionVocab.GOODS_HEAD_TEXT))
+	await h._save("production_menu_both_open")
+
+	# goods closed
+	await _press(menu.head_of(goods))
+	h._assert_hud("one menu: pressing the Goods heading closes it, and the bench takes the room (%s, %s)" % [_caret_text(goods), menu.goods_scroll().visible],
+		not menu.is_open(goods) and not _section_visible(goods) and _section_visible(bench) and _caret_text(goods) == HudProductionVocab.ROW_CARET_CLOSED)
+	await h._save("production_menu_goods_closed")
+	# remembered across closing the menu and changing village
+	_set_channel("")
+	await h._settle()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("one menu: closed Goods stays closed after the menu is closed and opened", not menu.is_open(goods) and menu.is_open(bench))
+	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
+	await h._settle()
+	h._assert_hud("one menu: …and after the scope changes", not menu.is_open(goods))
+	await _press(menu.head_of(goods))
+	h._assert_hud("one menu: pressing it again opens it", menu.is_open(goods) and _section_visible(goods))
+
+	# bench closed
+	await _press(menu.head_of(bench))
+	h._assert_hud("one menu: pressing the bench heading closes the bench; Goods stays", not menu.is_open(bench) and not _section_visible(bench) and _section_visible(goods))
+	await h._save("production_menu_bench_closed")
+	# a good clicked while the bench is closed opens it
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("one menu: clicking a good opens the bench section with the good's page, goods stay above",
+		menu.is_open(bench) and _section_visible(bench) and controller.good_view().visible and menu.is_open(goods))
+	var title_again := false
+	for label in controller.good_view().find_children("*", "Label", true, false):
+		title_again = title_again or ((label as Label).text == "Baskets" and (label as Label).label_settings == null
+			and (label as Label).get_theme_font_size("font_size") == HudProductionVocab.TITLE_FONT_SIZE)
+	h._assert_hud("one menu: the bench heading names the good (%s) and wears its art, and the page prints no title of its own" % _bench_title(),
+		_bench_title() == "Baskets" and _mark_texture(menu.head_of(bench)) == ProductionWidgets.icon_for("baskets") and not title_again)
+	await h._save("production_menu_good_page")
+
+	# the headings and bar never scroll away
+	_feed(_bands(MANY_BANDS, true))
+	controller._picked = ""
+	controller._set_scope(ProductionScope.whole())
+	await h._settle()
+	await h._settle()
+	var bar_before := menu.bar_slot().get_global_rect()
+	var bench_head_before := menu.head_of(bench).get_global_rect()
+	var goods_head_before := menu.head_of(goods).get_global_rect()
+	var scroll := menu.bench_scroll()
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await h._settle()
+	h._assert_hud("one menu: with %d benches the bench body scrolls (range %.0f)" % [MANY_BANDS, scroll.get_v_scroll_bar().max_value],
+		scroll.scroll_vertical > 0)
+	h._assert_hud("one menu: scrolled to the end, the bar and both headings have not moved",
+		menu.bar_slot().get_global_rect() == bar_before and menu.head_of(bench).get_global_rect() == bench_head_before
+			and menu.head_of(goods).get_global_rect() == goods_head_before)
+	scroll.scroll_vertical = 0
+	_feed(_bands(6, true))
+
+	# the icons: band, tribe, city, in every place
+	var bands := _controller()._bands()
+	controller._set_scope(ProductionScope.of_band(FIRST_ENTITY))
+	await h._settle()
+	await h._settle()
+	h._assert_hud("icons: a band's heading wears its stage's art (camp)", _mark_texture(menu.head_of(bench)) == StageSprites.for_stage("camp")
+		and StageSprites.for_stage("camp") != null)
+	var picker := _find_option_button(controller.strip())
+	h._assert_hud("icons: the scope picker's entries carry the marks (%d)" % (_iconed_items(picker) if picker != null else -1),
+		picker != null and _iconed_items(picker) >= 2)
+	h._assert_hud("icons: the closed face names a band inside a folded tribe and still wears its art (selected %d)" % (picker.selected if picker != null else -2),
+		picker != null and picker.selected == -1 and picker.icon == StageSprites.for_stage("camp"))
+	controller._set_scope(ProductionScope.of_band(FIRST_ENTITY + 1))
+	await h._settle()
+	h._assert_hud("icons: the next band is a village and wears that art, not its neighbour's",
+		_mark_texture(menu.head_of(bench)) == StageSprites.for_stage("village"))
+	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
+	await h._settle()
+	await h._settle()
+	h._assert_hud("icons: a tribe's heading wears the chief", HudSprites.for_mark_optional(HudProductionVocab.TRIBE_MARK_ID) != null
+		and _mark_texture(menu.head_of(bench)) == HudSprites.for_mark(HudProductionVocab.TRIBE_MARK_ID))
+	h._assert_hud("icons: each bench card names its band with the band's own art (%d marks for %d bands)" % [_marks_in(controller.bench_list()).size(), TRIBE_BANDS],
+		_marks_in(controller.bench_list()).size() == TRIBE_BANDS)
+	await h._save("production_menu_tribe")
+	var tribe_pick := _find_option_button(controller.strip())
+	h._assert_hud("icons: the tribe's entry in the picker is the chief", tribe_pick != null and tribe_pick.get_item_icon(tribe_pick.selected) == HudSprites.for_mark(HudProductionVocab.TRIBE_MARK_ID))
+	controller._on_place_opened(FIRST_ENTITY + 2)
+	await h._settle()
+	var back := _back_link(controller.place_view())
+	h._assert_hud("icons: the back button wears the chief of the tribe it returns to", back != null and back.icon == HudSprites.for_mark(HudProductionVocab.TRIBE_MARK_ID))
+	h._assert_hud("icons: the place's heading is that band's own art, once, with no title repeated in the page (%s)" % _bench_title(),
+		_mark_texture(menu.head_of(bench)) == StageSprites.for_stage("town") and not _find_text(controller.place_view(), _bench_title()))
+	controller._on_back_requested()
+	var city := _bands(6, true)
+	for band in city:
+		band["tribe_settlement_stage_id"] = "city"
+	_feed(city)
+	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
+	await h._settle()
+	await h._settle()
+	h._assert_hud("icons: a city keeps its stage art, not the chief", _mark_texture(menu.head_of(bench)) == StageSprites.for_stage("city"))
+	_feed(_bands(6, true))
+	controller._set_scope(ProductionScope.whole())
+	await h._settle()
+	h._assert_hud("icons: the whole people's heading has no mark", _marks_in(menu.head_of(bench)).is_empty())
+	# the band tick list
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	await _press(_by_meta_any(controller.good_view(), HudProductionVocab.BAND_MAKE_META))
+	await h._settle()
+	var rows := _picker_rows(controller.good_view())
+	var marked := rows.filter(func(row: Control) -> bool: return not _marks_in(row).is_empty())
+	h._assert_hud("icons: every row of the band tick list wears its band's art (%d of %d)" % [marked.size(), rows.size()], not rows.is_empty() and marked.size() == rows.size())
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+
+	# What to make: the heading names the page, and the page prints no second title
+	controller._set_scope(ProductionScope.of_band(FIRST_ENTITY))
+	controller._picked = ""
+	await h._settle()
+	await _open_make_list()
+	h._assert_hud("one menu: on What to make the bench heading says so (%s) and the page does not repeat it" % _bench_title(),
+		_bench_title() == "What to make" and not _find_text(controller.make_view(), "What to make"))
+	controller._on_back_requested()
+	await h._settle()
+
+	# short room: one section at a time, the bench first
+	h._hud.set_reserved_inset(RESERVER_BOTTOM, SIDE_BOTTOM, SHORT_ROOM_RESERVE)
+	ProductionMenu.reset_memory()
+	menu._refresh_heads()
+	controller._set_scope(ProductionScope.whole())
+	await h._settle()
+	await h._settle()
+	await h._settle()
+	h._assert_hud("short room: the menu fits one body, so it is in single mode, bench open and goods put away",
+		menu.single_mode() and _section_visible(bench) and not _section_visible(goods))
+	_assert_group_is_clean("short room")
+	await h._save("production_menu_short_room")
+	await _press(menu.head_of(goods))
+	h._assert_hud("short room: opening Goods closes the bench", _section_visible(goods) and not _section_visible(bench) and not menu.is_open(bench))
+	await _press(menu.head_of(bench))
+	h._assert_hud("short room: opening the bench closes Goods", _section_visible(bench) and not _section_visible(goods))
+	await _press(menu.head_of(goods))
+	controller._on_good_picked(PICKED_GOOD)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("short room: clicking a good opens its page and puts Goods away", _section_visible(bench) and not _section_visible(goods) and controller.good_view().visible)
+	controller._on_good_picked(PICKED_GOOD)
+	h._hud.set_reserved_inset(RESERVER_BOTTOM, SIDE_BOTTOM, 0.0)
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	ProductionMenu.reset_memory()
+	menu._refresh_heads()
+	await h._settle()
+	await h._settle()
+
 func _by_meta_any(root: Node, key: String) -> Control:
 	for node in root.find_children("*", "Control", true, false):
 		if node.has_meta(key):
@@ -2248,6 +2892,15 @@ func _by_meta_dead(root: Node, key: String, value: Variant) -> Button:
 func _rung(root: Node, level: String) -> Control:
 	return _by_meta(root, HudWorkVocab.WORK_PRIORITY_RUNG_META, level)
 
+## Where a press on `control` lands: its centre, except a bench row, whose centre can fall on a stepper button, so
+## a row is pressed on its name (a part of the row that is not a button).
+func _press_point(control: Control) -> Vector2:
+	if control.has_meta(HudProductionVocab.ROW_KEY_META):
+		var name_cell := _row_cell(control, HudProductionVocab.CELL_NAME)
+		if name_cell != null:
+			return name_cell.get_global_rect().get_center()
+	return control.get_global_rect().get_center()
+
 func _press(control: Control) -> void:
 	if control == null:
 		h._assert_hud("bench controls — the control to press was rendered", false)
@@ -2260,7 +2913,7 @@ func _press(control: Control) -> void:
 	if scroller != null:
 		(scroller as ScrollContainer).ensure_control_visible(control)
 		await h.get_tree().process_frame
-	var point := _to_window(control.get_global_rect().get_center())
+	var point := _to_window(_press_point(control))
 	InputProbe.hover(viewport, point)
 	await h.get_tree().process_frame
 	InputProbe.press_left(viewport, point)
@@ -2268,8 +2921,9 @@ func _press(control: Control) -> void:
 	InputProbe.release_left(viewport, point)
 	await h._settle()
 
-## Press `control` and return the command lines the HUD relayed, each through `Main`'s own formatter.
-func _lines_from(control: Control) -> Array:
+## Start recording the command lines the HUD relays, each through `Main`'s own formatter; `_end_lines` stops and
+## returns them.
+func _begin_lines() -> Dictionary:
 	var lines: Array = []
 	var taps: Array = []
 	var pairs := [
@@ -2284,16 +2938,25 @@ func _lines_from(control: Control) -> Array:
 		["bench_remove_kit_requested", MAIN_SCRIPT.format_bench_remove_kit],
 		["bench_raise_kit_requested", MAIN_SCRIPT.format_bench_raise_kit],
 		["bench_kit_count_requested", MAIN_SCRIPT.format_bench_kit_count],
+		["bench_move_requested", MAIN_SCRIPT.format_bench_move],
 	]
 	for pair in pairs:
 		var formatter: Callable = pair[1]
 		var tap := func(payload: Dictionary) -> void: lines.append(String(formatter.call(payload).get("line", "")))
 		h._hud.connect(String(pair[0]), tap)
 		taps.append([String(pair[0]), tap])
-	await _press(control)
-	for tap_pair in taps:
+	return {"lines": lines, "taps": taps}
+
+func _end_lines(recording: Dictionary) -> Array:
+	for tap_pair in recording["taps"]:
 		h._hud.disconnect(String(tap_pair[0]), tap_pair[1])
-	return lines
+	return recording["lines"]
+
+## Press `control` and return the command lines the HUD relayed, each through `Main`'s own formatter.
+func _lines_from(control: Control) -> Array:
+	var recording := _begin_lines()
+	await _press(control)
+	return _end_lines(recording)
 
 func _verb_lines(control: Control, _label: String) -> Array:
 	return await _lines_from(control)

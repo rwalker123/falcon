@@ -3,7 +3,8 @@ use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 use crate::commands::{
-    BandOrderAction, BandOrderRow, CityOrderAction, TribeOrderAction, UnitOrderAction,
+    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, TribeOrderAction,
+    UnitOrderAction,
 };
 
 /// Describes a runtime command verb, its aliases, and usage hint.
@@ -348,6 +349,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "Change a whole kit order's count: 'count' kits, and every part follows it. A part on the queue that has made at least 'count' is finished and leaves the queue (the materials it set aside go back to the store, its made stays on the kit); a part that finished earlier with fewer goes back on the queue inside the kit. Refused for an unknown kit order, a count below 1, or a count at or below the whole kits already made (the lowest made across the parts) - that would finish the order; use 'bench_remove_kit' to stop it. A single part's count cannot be set ('bench_order_count' refuses it).",
         usage: "bench_kit_count <faction_id> <band_id> kit_order <id> count <n>",
+    },
+    CommandVerbHelp {
+        verb: "bench_move",
+        aliases: &[],
+        summary: "Move one unit of a band's bench - a single order ('order <index>') or a whole kit order ('kit_order <id>') - to a priority group and a place in it. The unit takes that priority and becomes the 'place'-th unit (0 is first) of the group in rank order (High, Normal, Low, each in queue order), counted with the moved unit taken out first; a place past the end is the end. A kit order stays whole. Items in flight, set-aside piles and made are untouched. Refused for an unknown order or kit order, an 'order' that is a kit part (move the kit), or an unknown level. Moving a unit to where it already is changes nothing.",
+        usage: "bench_move <faction_id> <band_id> order <index>|kit_order <id> priority high|normal|low place <k>",
     },
     CommandVerbHelp {
         verb: "set_starting_loadout",
@@ -1895,6 +1902,44 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 kit_id,
                 kits: parse_u32(&kits, "bench_enqueue_kit kits")?,
                 recipes,
+            })
+        }
+        "bench_move" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let mut tail: Vec<&str> = parts.collect();
+            let order = take_named_token(&mut tail, "order", "bench_move order")?;
+            let kit_order = take_named_token(&mut tail, "kit_order", "bench_move kit order")?;
+            let target = match (order, kit_order) {
+                (Some(order), None) => {
+                    BenchMoveTarget::Order(parse_u32(&order, "bench_move order")?)
+                }
+                (None, Some(kit_order)) => {
+                    BenchMoveTarget::KitOrder(parse_u32(&kit_order, "bench_move kit order")?)
+                }
+                (Some(_), Some(_)) => {
+                    return Err(CommandParseError::UnexpectedToken("kit_order".to_string()))
+                }
+                (None, None) => return Err(CommandParseError::MissingArgument("order")),
+            };
+            let level = take_named_token(&mut tail, "priority", "bench_move priority")?
+                .ok_or(CommandParseError::MissingArgument("priority"))?
+                .to_ascii_lowercase();
+            let place = take_named_token(&mut tail, "place", "bench_move place")?
+                .ok_or(CommandParseError::MissingArgument("place"))?;
+            if let Some(extra) = tail.first() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::BenchMove {
+                faction_id: parse_u32(faction_str, "bench_move faction")?,
+                band_id: parse_u64(band_str, "bench_move band_id")?,
+                target,
+                level,
+                place: parse_u32(&place, "bench_move place")?,
             })
         }
         "bench_kit_count" => {
@@ -6473,6 +6518,26 @@ mod tests {
                     faction_id: 1,
                     band_id: 7,
                     kit_order: 3,
+                },
+            ),
+            (
+                "bench_move 1 7 order 2 priority high place 0",
+                CommandPayload::BenchMove {
+                    faction_id: 1,
+                    band_id: 7,
+                    target: BenchMoveTarget::Order(2),
+                    level: "high".to_string(),
+                    place: 0,
+                },
+            ),
+            (
+                "bench_move 1 7 kit_order 3 priority low place 4",
+                CommandPayload::BenchMove {
+                    faction_id: 1,
+                    band_id: 7,
+                    target: BenchMoveTarget::KitOrder(3),
+                    level: "low".to_string(),
+                    place: 4,
                 },
             ),
             (

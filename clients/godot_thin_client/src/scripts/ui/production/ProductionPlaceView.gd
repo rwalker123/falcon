@@ -24,6 +24,9 @@ signal kit_remove_requested(kit_order: int)
 signal kit_raise_requested(kit_order: int)
 ## How many whole kits a kit order asks for.
 signal kit_count_changed(kit_order: int, count: int)
+## A unit dropped into a priority group: `order` (a STORED index, or -1 for a kit), `kit_order` (0 for a single
+## order), the group's level word and the 0-based `place` among that group's units without the moved one.
+signal move_requested(order: int, kit_order: int, level: String, place: int)
 ## The bench's Make was pressed: the controller opens the band's "What to make" page.
 signal make_list_requested
 ## A picker or a row opened or closed: the controller re-renders against the band it already holds.
@@ -34,6 +37,15 @@ signal view_changed
 var _open_key: String = ""
 ## The band the open state belongs to; another band (a scope or page change) resets it.
 var _open_entity: int = ProductionScope.NO_ENTITY
+## The list (drag and drop lives in it), whether a drag is in flight, and the render held while it is: a snapshot
+## that arrives mid-drag must not rebuild the list under the cursor.
+var _list: ProductionBenchGroups
+var _dragging := false
+var _held: Array = []
+## `{to, signature}`: the open key a change in flight will have once the queue answers (see `_expect_open_key`).
+var _pending_open: Dictionary = {}
+## The orders of the last render, and the newest ones when a render is held: a drop is checked against them.
+var _orders_shown: Array = []
 ## The suggestion whose recipe picker is open (an item id, `""` for none) and the recipe lit in it.
 var _picker_item: String = ""
 var _picker_choice: String = ""
@@ -49,21 +61,29 @@ func _init() -> void:
 
 ## Forget which row is open (a scope or page change).
 func reset_state() -> void:
+	_pending_open = {}
 	_open_key = ""
 	_open_entity = ProductionScope.NO_ENTITY
 
 ## A band's place. `back_label` names the good it was opened from (`""` for none); `spare` is the idle
 ## count the labor UI already shows.
-func render(band: Dictionary, spare: int, back_label: String, book: ProductionBook) -> void:
+func render(band: Dictionary, spare: int, back_label: String, book: ProductionBook, back_mark: Dictionary = {}) -> void:
+	if _dragging:
+		_held = [band, spare, back_label, book, back_mark]
+		return
+	_orders_shown = ProductionStates.orders_of(band)
+	if not _pending_open.is_empty() and _queue_signature(_orders_shown) != String(_pending_open["signature"]):
+		_open_key = String(_pending_open["to"])
+		_pending_open = {}
 	_clear()
 	var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
 	if entity != _open_entity:
 		_open_key = ""
+		_pending_open = {}
 		_open_entity = entity
 	if back_label != "":
 		add_child(ProductionWidgets.back_button(back_label,
-			func() -> void: back_requested.emit()))
-	add_child(ProductionWidgets.label(TribeRoster.band_label(band), HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
+			func() -> void: back_requested.emit(), back_mark))
 	add_child(_bench(band, spare, book))
 	var suggested := _suggestions(band, book)
 	if suggested != null:
@@ -95,32 +115,87 @@ func _bench(band: Dictionary, spare: int, book: ProductionBook) -> Control:
 		section.add_child(ProductionWidgets.note(idle_sub))
 	elif auto_on and wait_reason != "":
 		section.add_child(ProductionWidgets.note(HudCraftingVocab.AUTO_WAIT_FORMAT % wait_reason))
+	if orders.is_empty():
+		return section
+	var units := _units_of(orders)
 	var keys := _order_keys(orders)
-	var boxed: Dictionary = {}
+	_list = ProductionBenchGroups.new()
+	_list.move_requested.connect(_on_list_move)
+	_list.drag_started.connect(func() -> void: _dragging = true)
+	_list.drag_finished.connect(_on_drag_finished)
+	for level in HudWorkVocab.WORK_PRIORITY_LEVELS:
+		_list.add_group(level, _group_head(level))
+		var shown := 0
+		for unit in units:
+			if unit["level"] != level:
+				continue
+			var row_and_block: Array
+			if unit["kind"] == UNIT_KIT:
+				row_and_block = _kit_block(int(unit["id"]), orders, keys, bench, band, book,
+					level == HudWorkVocab.WORK_PRIORITY_HIGH and shown == 0, unit)
+			else:
+				row_and_block = _item_block(int(unit["id"]), orders[int(unit["id"])], String(unit["key"]), bench, band, book,
+					level == HudWorkVocab.WORK_PRIORITY_HIGH and shown == 0, unit)
+			_list.add_unit(level, row_and_block[1], row_and_block[0], unit)
+			shown += 1
+	_list.finish()
+	section.add_child(_list)
+	return section
+
+const UNIT_ITEM := "item"
+const UNIT_KIT := "kit"
+
+## The bench's units in STORED order: each loose order, and each kit order once. A unit's level is its order's
+## priority (a kit's is its first part's: the parts of one kit share one).
+func _units_of(orders: Array) -> Array:
+	var keys := _order_keys(orders)
+	var units: Array = []
+	var seen: Dictionary = {}
 	for index in range(orders.size()):
 		if not (orders[index] is Dictionary):
 			continue
-		var kit_order := int((orders[index] as Dictionary).get(
-			HudCraftingVocab.ORDER_KIT_ORDER_KEY, HudCraftingVocab.NO_KIT_ORDER))
+		var order: Dictionary = orders[index]
+		var kit_order := int(order.get(HudCraftingVocab.ORDER_KIT_ORDER_KEY, HudCraftingVocab.NO_KIT_ORDER))
+		var level := HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL))
 		if kit_order == HudCraftingVocab.NO_KIT_ORDER:
-			section.add_child(_item_block(index, orders[index], keys[index], bench, band, book))
-		elif not boxed.has(kit_order):
-			boxed[kit_order] = true
-			section.add_child(_kit_block(kit_order, orders, keys, bench, band, book))
-	return section
+			units.append({"kind": UNIT_ITEM, "id": index, "key": keys[index], "level": level})
+		elif not seen.has(kit_order):
+			seen[kit_order] = true
+			units.append({"kind": UNIT_KIT, "id": kit_order, "key": _kit_key(kit_order), "level": level})
+	return units
 
-## The identity of each order across moves: a kit order is its published id, a loose order its recipe and which
-## of that recipe's orders it is, a part its kit order, recipe and which of those it is.
+## One slim heading: the level's face, in the panel's small-heading size. Always shown, so an empty group is a
+## place to drop into.
+func _group_head(level: String) -> Control:
+	var head := ProductionWidgets.label(String(HudWorkVocab.WORK_PRIORITY_FACES[level]), HudProductionVocab.CAP_FONT_SIZE,
+		HudStyle.INK_FAINT)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", HudProductionVocab.GROUP_HEAD_PAD_TOP)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.set_meta(HudProductionVocab.GROUP_HEAD_META, level)
+	pad.add_child(head)
+	return pad
+
+## The identity of each order across moves: a kit order is its published id, a loose order its recipe and which of
+## that recipe's orders it is IN RANK ORDER (the stable sort by priority the sim works the queue in, the order the
+## list shows), a part its kit order, recipe and which of those it is. Rank order is the only order the sim
+## guarantees: a move splices the unit into the stored queue wherever it likes, but where it stands among its
+## priority peers is exact.
 static func _order_keys(orders: Array) -> Array:
 	var keys: Array = []
+	keys.resize(orders.size())
 	var seen: Dictionary = {}
-	for order_variant in orders:
-		var order: Dictionary = order_variant if order_variant is Dictionary else {}
-		var kit_order := int(order.get(HudCraftingVocab.ORDER_KIT_ORDER_KEY, HudCraftingVocab.NO_KIT_ORDER))
-		var base := "%d:%s" % [kit_order, String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, ""))]
-		var nth := int(seen.get(base, 0))
-		seen[base] = nth + 1
-		keys.append("%s#%d" % [base, nth])
+	for level in HudWorkVocab.WORK_PRIORITY_LEVELS:
+		for index in range(orders.size()):
+			var order: Dictionary = orders[index] if orders[index] is Dictionary else {}
+			if HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL)) != level:
+				continue
+			var kit_order := int(order.get(HudCraftingVocab.ORDER_KIT_ORDER_KEY, HudCraftingVocab.NO_KIT_ORDER))
+			var base := "%d:%s" % [kit_order, String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, ""))]
+			var nth := int(seen.get(base, 0))
+			seen[base] = nth + 1
+			keys[index] = "%s#%d" % [base, nth]
 	return keys
 
 static func _kit_key(kit_order: int) -> String:
@@ -171,6 +246,161 @@ func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int)
 		head.add_child(button)
 	return head
 
+# ---- drop ------------------------------------------------------------------------------------------
+
+func _latest_orders() -> Array:
+	return ProductionStates.orders_of(_held[0]) if not _held.is_empty() else _orders_shown
+
+## A drop: checked against the NEWEST orders (a held snapshot may have removed or reshuffled the dragged one), then
+## sent as one `move_requested`. The open row is re-keyed to follow where its order will be.
+func _on_drag_finished() -> void:
+	_dragging = false
+	if _held.is_empty():
+		return
+	var held := _held
+	_held = []
+	render.call_deferred(held[0], held[1], held[2], held[3], held[4])
+
+func _on_list_move(unit: Dictionary, level: String, place: int) -> void:
+	var orders := _latest_orders()
+	var keys := _order_keys(orders)
+	var kit_order := HudCraftingVocab.NO_KIT_ORDER
+	var order := -1
+	if unit["kind"] == UNIT_KIT:
+		kit_order = int(unit["id"])
+		var found := false
+		for entry in orders:
+			if entry is Dictionary and int((entry as Dictionary).get(HudCraftingVocab.ORDER_KIT_ORDER_KEY,
+					HudCraftingVocab.NO_KIT_ORDER)) == kit_order:
+				found = true
+		if not found:
+			return
+	else:
+		order = int(unit["id"])
+		if order < 0 or order >= keys.size() or keys[order] != unit["key"]:
+			return
+	_expect_open_key(orders, func(units: Array) -> Array: return _after_move(units, unit, level, place))
+	move_requested.emit(order, kit_order, level, place)
+
+## **WHERE THE OPEN ROW'S KEY LANDS** once a change is applied. A key counts which of a recipe's orders an item is
+## in RANK order, so a change that moves one past another of its recipe swaps their keys. Each predictor returns the
+## units in their new rank order; `_predicted_open_key` re-counts.
+func _ranked(units: Array) -> Array:
+	var out: Array = []
+	for level in HudWorkVocab.WORK_PRIORITY_LEVELS:
+		for unit in units:
+			if unit["level"] == level:
+				out.append(unit)
+	return out
+
+static func _same_unit(a: Dictionary, b: Dictionary) -> bool:
+	return a["kind"] == b["kind"] and a["id"] == b["id"]
+
+## The open key the NEXT changed snapshot will use. It is applied only once the queue actually differs from the one the
+## change was made against (`_queue_signature`, which a turn's own progress also changes, so a snapshot that comes
+## before the sim's answer applies it early rather than never), so the screen between the press and the sim's answer still shows the
+## row that is open, not another that the old order would give the new key.
+func _expect_open_key(orders: Array, change: Callable) -> void:
+	_pending_open = {"to": _predicted_open_key(orders, change), "signature": _queue_signature(orders)}
+
+## A fingerprint of the whole queue: a swap of two same-recipe, same-priority orders still changes it.
+func _queue_signature(orders: Array) -> String:
+	return str(orders.hash())
+
+func _predicted_open_key(orders: Array, change: Callable) -> String:
+	if _open_key == "":
+		return ""
+	var units := _units_of(orders)
+	var open_unit: Dictionary = {}
+	for candidate in units:
+		if candidate["key"] == _open_key:
+			open_unit = candidate
+	if open_unit.is_empty() or open_unit["kind"] != UNIT_ITEM:
+		return _open_key
+	var ranked: Array = change.call(units)
+	var seen: Dictionary = {}
+	for candidate in ranked:
+		if candidate["kind"] != UNIT_ITEM:
+			continue
+		var base := String(candidate["key"]).rsplit("#", true, 1)[0]
+		var nth := int(seen.get(base, 0))
+		seen[base] = nth + 1
+		if _same_unit(candidate, open_unit):
+			return "%s#%d" % [base, nth]
+	return _open_key
+
+## `unit` dropped into `level` at `place` among that group's units without it: exact in rank order.
+func _after_move(units: Array, unit: Dictionary, level: String, place: int) -> Array:
+	var ranked := _ranked(units)
+	var moved: Dictionary = {}
+	for candidate in ranked:
+		if _same_unit(candidate, unit):
+			moved = candidate
+	ranked.erase(moved)
+	var start := 0
+	for candidate in ranked:
+		if HudWorkVocab.WORK_PRIORITY_LEVELS.find(String(candidate["level"])) < HudWorkVocab.WORK_PRIORITY_LEVELS.find(level):
+			start += 1
+	moved = moved.duplicate()
+	moved["level"] = level
+	var group_size := 0
+	for candidate in ranked:
+		if candidate["level"] == level:
+			group_size += 1
+	ranked.insert(start + mini(place, group_size), moved)
+	return ranked
+
+## The arrow: up one within the group, or from the top of a group into the bottom of the group above.
+func _after_raise(units: Array, unit: Dictionary) -> Array:
+	var ranked := _ranked(units)
+	var at := -1
+	for position in range(ranked.size()):
+		if _same_unit(ranked[position], unit):
+			at = position
+	if at < 0:
+		return ranked
+	var level := String(ranked[at]["level"])
+	if at > 0 and ranked[at - 1]["level"] == level:
+		var above: Dictionary = ranked[at - 1]
+		ranked[at - 1] = ranked[at]
+		ranked[at] = above
+		return ranked
+	var rank := HudWorkVocab.WORK_PRIORITY_LEVELS.find(level)
+	if rank <= 0:
+		return ranked
+	var moved: Dictionary = (ranked[at] as Dictionary).duplicate()
+	moved["level"] = HudWorkVocab.WORK_PRIORITY_LEVELS[rank - 1]
+	ranked.remove_at(at)
+	# the bottom of the group above: right before the first unit of a lower group (the old `at` is that spot)
+	ranked.insert(at, moved)
+	return ranked
+
+## A priority press: the unit takes `level` and the stable sort puts it where its stored place falls in that group.
+func _after_priority(units: Array, unit: Dictionary, level: String) -> Array:
+	for candidate in units:
+		if _same_unit(candidate, unit):
+			candidate["level"] = level
+	return _ranked(units)
+
+## Hooks the row buttons call BEFORE they emit: the open row is re-keyed to follow where its order will be.
+func _raise_item(index: int) -> void:
+	_follow_raise({"kind": UNIT_ITEM, "id": index})
+	order_raise_requested.emit(index)
+
+func _raise_kit(kit_order: int) -> void:
+	_follow_raise({"kind": UNIT_KIT, "id": kit_order})
+	kit_raise_requested.emit(kit_order)
+
+func _set_priority(index: int, level: String) -> void:
+	_follow_priority({"kind": UNIT_ITEM, "id": index}, level)
+	priority_requested.emit(index, level)
+
+func _follow_raise(unit: Dictionary) -> void:
+	_expect_open_key(_latest_orders(), func(units: Array) -> Array: return _after_raise(units, unit))
+
+func _follow_priority(unit: Dictionary, level: String) -> void:
+	_expect_open_key(_latest_orders(), func(units: Array) -> Array: return _after_priority(units, unit, level))
+
 # ---- one row design --------------------------------------------------------------------------------
 
 ## Press on a row: open it, or close it when it is the open one.
@@ -208,7 +438,7 @@ static func _order_icon(order: Dictionary, book: ProductionBook) -> Texture2D:
 ## **ONE ORDER, ONE ROW** (an item, or a part of a kit when `part_of` names its kit order): the spec the shared
 ## builder draws. `open` is the row's caret and whether its chips and buttons stand.
 func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, book: ProductionBook,
-		open: bool, part_of: int) -> Dictionary:
+		open: bool, part_of: int, first: bool = false) -> Dictionary:
 	var count := int(order.get(HudCraftingVocab.ORDER_COUNT_KEY, 0))
 	var made := int(order.get(HudCraftingVocab.ORDER_MADE_KEY, 0))
 	var status := ProductionOrderRow.order_status(order)
@@ -228,17 +458,10 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		var auto_chip := ProductionWidgets.chip(HudCraftingVocab.AUTO_TAG_TEXT, HudStyle.WARN)
 		auto_chip.set_meta(HudCraftingVocab.ORDER_AUTO_TAG_META, index)
 		chips.append(auto_chip)
-	var rank := HudWorkVocab.work_priority_of(
-		order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL))
-	if part_of == HudCraftingVocab.NO_KIT_ORDER and rank != HudWorkVocab.WORK_PRIORITY_NORMAL:
-		var rank_chip := ProductionWidgets.chip(String(HudWorkVocab.WORK_PRIORITY_FACES[rank]),
-			HudWorkVocab.work_priority_ink(rank))
-		rank_chip.set_meta(HudCraftingVocab.ORDER_PRIORITY_LINK_META, index)
-		chips.append(rank_chip)
 	var is_part := part_of != HudCraftingVocab.NO_KIT_ORDER
 	var spec := {
 		"key": key, "caret": ProductionOrderRow.CARET_NONE if is_part else _caret_of(open),
-		"dot": ProductionStates.state_of_order(order), "open": open, "part": is_part,
+		"dot": ProductionStates.state_of_order(order), "open": open, "part": is_part, "grip": not is_part,
 		"icon": _order_icon(order, book), "name": ProductionBenchRows.order_name(order, book),
 		"name_ink": HudStyle.INK_DIM if is_part else HudStyle.INK,
 		"name_tip": status["tip"] if is_part else "",
@@ -251,9 +474,9 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		var buttons := _order_stepper(index, count, made)
 		spec["minus"] = buttons["minus"]
 		spec["plus"] = buttons["plus"]
-		if index != HudCraftingVocab.ORDER_HEAD_INDEX:
+		if not first:
 			spec["up"] = _up_button(HudCraftingVocab.ORDER_RAISE_TOOLTIP, HudCraftingVocab.ORDER_RAISE_META, index,
-				func() -> void: order_raise_requested.emit(index))
+				func() -> void: _raise_item(index))
 		spec["remove"] = _remove_button(HudCraftingVocab.ORDER_REMOVE_TOOLTIP_DRAWN
 			if bool(order.get(HudCraftingVocab.ORDER_DRAWN_KEY, false)) else HudCraftingVocab.ORDER_REMOVE_TOOLTIP_UNDRAWN,
 			HudCraftingVocab.ORDER_REMOVE_META, index, func() -> void: order_remove_requested.emit(index))
@@ -290,22 +513,26 @@ func _kit_stepper(kit_order: int, kits: int, kits_made: int) -> Dictionary:
 	plus.set_meta(HudProductionVocab.KIT_COUNT_PLUS_META, kit_order)
 	return {"minus": minus, "plus": plus}
 
+## One loose order: `[row, block]`. `first` is the first unit of High, the one place ↑ has nowhere to go.
 func _item_block(index: int, order: Dictionary, key: String, bench: Dictionary, band: Dictionary,
-		book: ProductionBook) -> Control:
+		book: ProductionBook, first: bool, unit: Dictionary) -> Array:
 	var open := _open_key == key
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	column.add_child(ProductionOrderRow.line(_order_spec(index, order, key, band, book, open,
-		HudCraftingVocab.NO_KIT_ORDER), level, func() -> void: _toggle_top(key)))
+	var spec := _order_spec(index, order, key, band, book, open, HudCraftingVocab.NO_KIT_ORDER, first)
+	unit["name"] = spec["name"]
+	unit["icon"] = spec["icon"]
+	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key))
+	column.add_child(row)
 	if open:
 		column.add_child(_indented(_item_detail(index, order, bench, book)))
-	return ProductionOrderRow.block(column, open)
+	return [row, ProductionOrderRow.block(column, open)]
 
 ## The open part of an order or kit part, set in under the row by the caret and dot columns.
 func _indented(content: Control) -> Control:
 	var pad := MarginContainer.new()
-	var left := HudProductionVocab.ROW_CARET_WIDTH + HudProductionVocab.STATE_DOT_SIZE \
-		+ float(HudProductionVocab.ROW_SEPARATION) * float(HudProductionVocab.DETAIL_INDENT_COLUMNS)
+	var left := HudProductionVocab.ROW_GRIP_WIDTH + HudProductionVocab.ROW_CARET_WIDTH + HudProductionVocab.STATE_DOT_SIZE \
+		+ float(HudProductionVocab.ROW_SEPARATION) * float(HudProductionVocab.DETAIL_INDENT_COLUMNS + 1)
 	pad.add_theme_constant_override("margin_left", int(left))
 	pad.add_theme_constant_override("margin_bottom", HudProductionVocab.PLACE_ROW_PADDING_V)
 	pad.add_child(content)
@@ -334,7 +561,7 @@ func _item_detail(index: int, order: Dictionary, bench: Dictionary, book: Produc
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var picker := ProductionWidgets.raise_to_floor(HudWidgets.build_work_priority_picker(func(level_pick: String) -> void:
-		priority_requested.emit(index, HudWorkVocab.work_priority_of(level_pick)),
+		_set_priority(index, HudWorkVocab.work_priority_of(level_pick)),
 		HudWorkVocab.work_priority_of(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, HudWorkVocab.WORK_PRIORITY_NORMAL)),
 		false))
 	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -403,7 +630,7 @@ func _crew_words(order: Dictionary, book: ProductionBook) -> String:
 ## total, status: the first part blocked at danger (named), else the longest estimate when every unfinished part
 ## has a rate, else Queued. ↑ and ✕ act on the whole kit. Open, its parts follow as the same rows.
 func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, band: Dictionary,
-		book: ProductionBook) -> Control:
+		book: ProductionBook, first: bool, unit: Dictionary) -> Array:
 	var record := {}
 	for record_variant in bench.get(HudCraftingVocab.BENCH_KIT_ORDERS_KEY, []):
 		if record_variant is Dictionary and int((record_variant as Dictionary).get(
@@ -461,27 +688,29 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 	var kits_made := int(record.get(HudCraftingVocab.KIT_ORDER_KITS_MADE_KEY, 0))
 	var buttons := _kit_stepper(kit_order, kits, kits_made)
 	var spec := {
-		"key": key, "caret": _caret_of(open), "dot": dot, "open": open,
+		"key": key, "caret": _caret_of(open), "dot": dot, "open": open, "grip": true,
 		"icon": ProductionMakeListView.kit_icon(kit_id, need), "name": kit_name,
 		"bar": clampf(work_done / float(total), 0.0, 1.0) if total > 0 else 0.0, "bar_ink": HudStyle.SIGNAL,
 		"count": HudProductionVocab.ROW_COUNT_FORMAT % [kits_made, kits], "minus": buttons["minus"], "plus": buttons["plus"],
 		"status": status_text, "status_ink": status_ink, "status_tip": status_text,
 	}
-	var first_index: int = part_indices[0] if not part_indices.is_empty() else 0
-	if first_index != HudCraftingVocab.ORDER_HEAD_INDEX:
+	unit["name"] = kit_name
+	unit["icon"] = spec["icon"]
+	if not first:
 		spec["up"] = _up_button(HudCraftingVocab.KIT_ORDER_RAISE_TOOLTIP, HudCraftingVocab.KIT_ORDER_RAISE_META,
-			kit_order, func() -> void: kit_raise_requested.emit(kit_order))
+			kit_order, func() -> void: _raise_kit(kit_order))
 	spec["remove"] = _remove_button(HudCraftingVocab.KIT_ORDER_REMOVE_TOOLTIP, HudCraftingVocab.KIT_ORDER_REMOVE_META,
 		kit_order, func() -> void: kit_remove_requested.emit(kit_order))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	column.add_child(ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key)))
+	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key))
+	column.add_child(row)
 	if open:
 		for index in part_indices:
 			column.add_child(_part_row(kit_order, index, orders[index], keys[index], band, book))
 	var block := ProductionOrderRow.block(column, open)
 	block.set_meta(HudCraftingVocab.KIT_ORDER_BOX_META, kit_order)
-	return block
+	return [row, block]
 
 ## One part of an open kit: the same row, shifted right as a whole with a guide line down its left, its count
 ## as plain text, no ↑ or ✕ (their slots stay) and nothing to open: its full reason is on the hover.

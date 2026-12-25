@@ -453,7 +453,7 @@ const ORDER_COUNT_TOOLTIP := "Made / asked for. − and + change how many this o
 ## the ✕.
 const ORDER_COUNT_FLOOR_TOOLTIP := "Already at the fewest it can ask for — use ✕ to stop it."
 const ORDER_RAISE_GLYPH := "↑"
-const ORDER_RAISE_TOOLTIP := "Move this order up one place."
+const ORDER_RAISE_TOOLTIP := "Up one place."
 const ORDER_REMOVE_GLYPH := "✕"
 const ORDER_REMOVE_TOOLTIP_DRAWN := "Remove this order — its cut pile is lost."
 const ORDER_REMOVE_TOOLTIP_UNDRAWN := "Remove this order — nothing has been cut for it yet."
@@ -915,7 +915,7 @@ const KIT_PICKER_COUNT_INCREMENT := "+"
 const KIT_COUNT_MIN := 1
 
 # -- the grouped queue box
-const KIT_ORDER_RAISE_TOOLTIP := "Move the whole kit up one place."
+const KIT_ORDER_RAISE_TOOLTIP := "Up one place."
 const KIT_ORDER_REMOVE_TOOLTIP := "Take the whole kit off the bench — items already made stay in the store"
 
 # -- how a harness reaches them

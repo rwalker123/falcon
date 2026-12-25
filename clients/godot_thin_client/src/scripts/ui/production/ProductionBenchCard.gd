@@ -44,6 +44,9 @@ static func _head(band: Dictionary) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	var name_label := ProductionWidgets.label(TribeRoster.band_label(band), HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK)
+	var mark := ProductionScope.band_icon(band, HudProductionVocab.SCOPE_ICON_ROW)
+	if mark != null:
+		head.add_child(mark)
 	head.add_child(_ignore(name_label))
 	var crew := int(((band.get(HudCraftingVocab.BAND_BENCH_KEY, {}) as Dictionary)).get(HudCraftingVocab.BENCH_WORKERS_KEY, 0))
 	head.add_child(_ignore(ProductionWidgets.label(

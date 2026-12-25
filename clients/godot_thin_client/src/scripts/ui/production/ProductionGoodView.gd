@@ -50,7 +50,8 @@ func _init() -> void:
 	add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-func render(good: Dictionary, members: Array, book: ProductionBook, back_label: String = "", scope_key: String = "") -> void:
+func render(good: Dictionary, members: Array, book: ProductionBook, back_label: String = "", scope_key: String = "",
+		back_mark: Dictionary = {}) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -66,8 +67,10 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 	_good_key = String(good[HudProductionVocab.GOOD_KEY])
 	if back_label != "":
 		add_child(ProductionWidgets.back_button(back_label,
-			func() -> void: back_requested.emit()))
-	add_child(_title(good, book))
+			func() -> void: back_requested.emit(), back_mark))
+	var role_line := _title(good, book)
+	if role_line != null:
+		add_child(role_line)
 	var held := _held_section(good, members, book)
 	var make: Control = null
 	if members.size() == 1:
@@ -89,24 +92,22 @@ static func _present(sections: Array) -> Array:
 			out.append(section)
 	return out
 
+## The good's name is the bench section's heading, so only its role line (what it is for) is printed here.
 func _title(good: Dictionary, book: ProductionBook) -> Control:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 2)
-	column.add_child(ProductionWidgets.label(String(good[HudProductionVocab.GOOD_NAME]),
-		HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
 	var offer: Dictionary = good[HudProductionVocab.GOOD_OFFER]
-	if not offer.is_empty():
-		var role := ProductionRoles.role_line(offer, book)
-		if role != "":
-			var role_label := ProductionWidgets.label(role, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT)
-			role_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			role_label.custom_minimum_size = Vector2.ZERO
-			var benefit := ProductionRoles.tool_benefit(offer, book)
-			if not benefit.is_empty():
-				role_label.tooltip_text = String(benefit[HudProductionVocab.TOOLTIP])
-				role_label.mouse_filter = Control.MOUSE_FILTER_STOP
-			column.add_child(role_label)
-	return column
+	if offer.is_empty():
+		return null
+	var role := ProductionRoles.role_line(offer, book)
+	if role == "":
+		return null
+	var role_label := ProductionWidgets.label(role, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT)
+	role_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	role_label.custom_minimum_size = Vector2.ZERO
+	var benefit := ProductionRoles.tool_benefit(offer, book)
+	if not benefit.is_empty():
+		role_label.tooltip_text = String(benefit[HudProductionVocab.TOOLTIP])
+		role_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	return role_label
 
 # ---- held ------------------------------------------------------------------------------------------
 

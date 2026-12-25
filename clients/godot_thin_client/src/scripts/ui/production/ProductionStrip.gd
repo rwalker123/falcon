@@ -13,7 +13,8 @@ signal close_requested
 
 func _init() -> void:
 	name = "ProductionStrip"
-	add_theme_stylebox_override("panel", HudStyle.card_stylebox())
+	# The bar is the top of the menu's one card, so it draws no card of its own.
+	add_theme_stylebox_override("panel", HudStyle.empty_stylebox())
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 ## `bands` is the player's roster; `scope` the current scope; `benches` / `crafters` the scope's counts.
@@ -33,8 +34,9 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 		row.add_child(_scope_picker(bands, scope, fold_open))
 		row.add_child(_walker(HudProductionVocab.SCOPE_NEXT_GLYPH, HudProductionVocab.SCOPE_NEXT_TOOLTIP, 1))
 	else:
-		row.add_child(ProductionWidgets.label(ProductionScope.name_of(scope, bands),
-			HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
+		row.add_child(ProductionScope.with_icon(
+			ProductionScope.icon_control(scope, bands, HudProductionVocab.SCOPE_ICON_ROW),
+			ProductionWidgets.label(ProductionScope.name_of(scope, bands), HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM)))
 	if bands.size() <= 1:
 		var spacer := Control.new()
 		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -75,18 +77,29 @@ func _scope_picker(bands: Array, scope: Dictionary, fold_open: bool) -> OptionBu
 		var entry_scope := ProductionScope.of_entry(entry)
 		if ProductionScope.same(entry_scope, scope):
 			selected = i
-		picks.append({"label": String(entry[ProductionScope.KEY_LABEL]),
+		var glyph := ProductionScope.entry_glyph(entry_scope, bands)
+		picks.append({"label": ("%s %s" % [glyph, String(entry[ProductionScope.KEY_LABEL])]) if glyph != "" \
+			else String(entry[ProductionScope.KEY_LABEL]),
+			HudWidgets.MENU_ENTRY_ICON: ProductionScope.icon_texture(entry_scope, bands),
 			"on_pick": func() -> void: scope_chosen.emit(entry_scope)})
 	if TribePicker.has_tribe(bands):
 		# The tribe fold lives IN the dropdown, as its last entry — a bare triangle beside it said nothing.
 		picks.append({"label": HudProductionVocab.FOLD_HIDE_ENTRY if fold_open else HudProductionVocab.FOLD_SHOW_ENTRY,
 			"on_pick": func() -> void: fold_toggled.emit()})
-	var picker := HudWidgets.build_option_picker(picks, selected, ProductionScope.name_of(scope, bands),
+	var face_glyph := ProductionScope.entry_glyph(scope, bands)
+	var face := ProductionScope.name_of(scope, bands)
+	var picker := HudWidgets.build_option_picker(picks, selected, ("%s %s" % [face_glyph, face]) if face_glyph != "" else face,
 		HudProductionVocab.SCOPE_TOOLTIP)
 	# The scope picker takes what the strip has left, so the strip's counts sit tight beside it.
 	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	picker.custom_minimum_size.x = HudProductionVocab.SCOPE_PICKER_MIN_WIDTH
 	var popup := picker.get_popup()
+	# The closed face wears the named scope's mark whatever the entries hold (a band in a folded tribe has no entry).
+	var face_art := ProductionScope.icon_texture(scope, bands)
+	if face_art != null:
+		picker.icon = face_art
+	# The closed face's mark is drawn at the same size as the entries'.
+	picker.add_theme_constant_override("icon_max_width", int(HudProductionVocab.SCOPE_ICON_ROW))
 	for i in range(entries.size()):
 		var indent := int((entries[i] as Dictionary)[ProductionScope.KEY_INDENT])
 		if indent > 0:

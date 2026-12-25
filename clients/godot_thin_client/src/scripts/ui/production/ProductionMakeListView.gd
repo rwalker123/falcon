@@ -22,12 +22,15 @@ signal enqueue_requested(recipe_id: String, count: int)
 signal kit_enqueue_requested(kit_id: String, kits: int, recipe_ids: Array)
 ## The page re-rendered itself (a search, a step, a count): the panel holding it fits its height again.
 signal fit_requested
+## The page's name changed (a step opened or closed): the bench section's heading follows.
+signal heading_changed
 ## An order went out: the controller returns to the band's page.
 signal finished
 
 var _band: Dictionary = {}
 var _book: ProductionBook = null
 var _back_label: String = ""
+var _back_mark: Dictionary = {}
 var _search_text: String = ""
 ## The open make step's entry key (`""` for the list), the recipe lit, the good's count, the kit count and picks.
 var _step_key: String = ""
@@ -76,10 +79,11 @@ func _on_search_input(event: InputEvent) -> void:
 		_search.accept_event()
 
 ## The page for `band`. `back_label` names where Back leads from the list.
-func render(band: Dictionary, book: ProductionBook, back_label: String) -> void:
+func render(band: Dictionary, book: ProductionBook, back_label: String, back_mark: Dictionary = {}) -> void:
 	_band = band
 	_book = book
 	_back_label = back_label
+	_back_mark = back_mark
 	_render_header()
 	_render_body()
 
@@ -204,12 +208,24 @@ func _render_header() -> void:
 	_clear(_header)
 	var label := HudProductionVocab.MAKE_LIST_TITLE if _step_key != "" else _back_label
 	if label != "":
-		_header.add_child(ProductionWidgets.back_button(label, _on_back))
+		_header.add_child(ProductionWidgets.back_button(label, _on_back, {} if _step_key != "" else _back_mark))
+
+## **WHAT THE BENCH SECTION'S HEADING SAYS** while this page shows: "What to make", or the good being made once a
+## tile's step is open. The heading replaces the page's own title, so the page prints none.
+func heading_text() -> String:
 	if _step_key != "":
-		return
-	_header.add_child(ProductionWidgets.label(TribeRoster.band_label(_band), HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
-	_header.add_child(ProductionWidgets.label(HudProductionVocab.MAKE_LIST_TITLE, HudProductionVocab.NAME_FONT_SIZE,
-		HudStyle.INK_DIM))
+		var entry := _entry_for(_step_key)
+		if not entry.is_empty():
+			return String(entry["name"])
+	return HudProductionVocab.MAKE_LIST_TITLE
+
+## The mark for that heading: the good's own art while a step is open, none on the list.
+func heading_texture() -> Texture2D:
+	if _step_key != "":
+		var entry := _entry_for(_step_key)
+		if not entry.is_empty():
+			return entry["icon"]
+	return null
 
 func _on_back() -> void:
 	if _step_key == "":
@@ -218,6 +234,7 @@ func _on_back() -> void:
 	_close_step_state()
 	_render_header()
 	_render_body()
+	heading_changed.emit()
 	_restore_scroll.call_deferred()
 
 func _render_body() -> void:
@@ -286,6 +303,7 @@ func _open_step(key: String) -> void:
 	_step_key = key
 	_render_header()
 	_render_body()
+	heading_changed.emit()
 
 func _scroll_offset() -> int:
 	var scroller := _scroller()
@@ -309,7 +327,6 @@ func _step(entry: Dictionary) -> Control:
 	column.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	column.set_meta(HudProductionVocab.MAKE_STEP_META, String(entry["key"]))
 	if not bool(entry["can"]):
-		column.add_child(ProductionWidgets.label(String(entry["name"]), HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
 		var ink: Color = HudCraftingVocab.REASON_COLORS.get(String(entry["severity"]), HudCraftingVocab.REASON_COLOR_QUIET)
 		var why := ProductionWidgets.note(String(entry["reason"]), ink)
 		column.add_child(why)

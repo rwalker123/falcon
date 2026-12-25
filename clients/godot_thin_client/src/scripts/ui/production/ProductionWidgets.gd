@@ -78,12 +78,27 @@ static func hover_row(content: Control, on_press: Callable) -> Control:
 	row.mouse_entered.connect(func() -> void: row.add_theme_stylebox_override("panel", lit))
 	row.mouse_exited.connect(func() -> void: row.add_theme_stylebox_override("panel", rest))
 	row.add_child(content)
+	# A click is a press AND a release on the row with no drag between: the press arms it, a drag (the row's own
+	# `get_drag_data` disarms it) or a move past the engine's drag threshold spoils it.
+	var press_at := Vector2.ZERO
 	row.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
-				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			row.accept_event()
-			on_press.call_deferred())
+			if (event as InputEventMouseButton).pressed:
+				press_at = (event as InputEventMouseButton).position
+				row.set_meta(PRESS_ARMED_META, true)
+			elif bool(row.get_meta(PRESS_ARMED_META, false)):
+				row.set_meta(PRESS_ARMED_META, false)
+				if Rect2(Vector2.ZERO, row.size).has_point((event as InputEventMouseButton).position):
+					on_press.call_deferred()
+		elif event is InputEventMouseMotion and bool(row.get_meta(PRESS_ARMED_META, false)):
+			var travelled := ((event as InputEventMouseMotion).position - press_at).length()
+			if travelled > HudProductionVocab.CLICK_MOVE_TOLERANCE:
+				row.set_meta(PRESS_ARMED_META, false))
 	return row
+
+## Set on a `hover_row` while a press on it could still end as a click; a drag clears it.
+const PRESS_ARMED_META := &"production_row_press_armed"
 
 ## **A GOOD'S TILE** — its name, what the scope holds, and `+n` a turn when something makes it. The picked
 ## tile wears a signal border and a faint wash. A press anywhere on it calls `on_press`.
@@ -168,7 +183,7 @@ static func link(text: String, on_press: Callable, tooltip: String = "") -> Butt
 ## **THE BACK BUTTON** — a ghost button across the top of the detail panel: the switcher's arrow, then the name at
 ## `NAME_FONT_SIZE`, with a clear border and a hover. The arrow is its own label a size up so it is at least as tall as
 ## the capitals beside it. The name is on the button's `BACK_META` for a harness.
-static func back_button(name_text: String, on_press: Callable) -> Button:
+static func back_button(name_text: String, on_press: Callable, mark: Dictionary = {}) -> Button:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(0.0, HudProductionVocab.BACK_MIN_HEIGHT)
@@ -176,7 +191,17 @@ static func back_button(name_text: String, on_press: Callable) -> Button:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	# The words are the button's OWN text, so its border always wraps them: a row of labels measured before it
 	# is in the tree reports too little width and the name spills out of the box.
-	button.text = HudProductionVocab.BACK_FORMAT % name_text
+	var glyph := String(mark.get(ProductionScope.MARK_GLYPH, ""))
+	button.text = HudProductionVocab.BACK_FORMAT % ("%s %s" % [glyph, name_text] if glyph != "" else name_text)
+	var art: Variant = mark.get(ProductionScope.MARK_TEXTURE, null)
+	if art is Texture2D:
+		# The target's mark rides the button, drawn untinted.
+		button.icon = art
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		button.add_theme_constant_override("icon_max_width", int(HudProductionVocab.SCOPE_ICON_ROW))
+		button.add_theme_color_override("icon_normal_color", Color.WHITE)
+		button.add_theme_color_override("icon_hover_color", Color.WHITE)
+		button.add_theme_color_override("icon_pressed_color", Color.WHITE)
 	button.add_theme_font_size_override("font_size", HudProductionVocab.NAME_FONT_SIZE)
 	HudStyle.apply_button(button, "ghost")
 	button.set_meta(HudProductionVocab.BACK_META, name_text)

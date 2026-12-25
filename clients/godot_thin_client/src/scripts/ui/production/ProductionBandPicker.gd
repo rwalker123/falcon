@@ -206,6 +206,9 @@ static func _row(entry: Dictionary, ticked: bool, name_width: float, on_toggle: 
 	line.add_child(check)
 	var ink: Color = HudStyle.INK if can else HudStyle.INK_FAINT
 	var name_label := ProductionWidgets.label(TribeRoster.band_label(entry["band"]), HudProductionVocab.BODY_FONT_SIZE, ink)
+	var mark := ProductionScope.band_icon(entry["band"], HudProductionVocab.SCOPE_ICON_ROW)
+	if mark != null:
+		line.add_child(mark)
 	name_label.custom_minimum_size = Vector2(name_width, 0.0)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

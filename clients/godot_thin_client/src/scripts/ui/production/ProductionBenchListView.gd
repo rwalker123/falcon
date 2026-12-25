@@ -12,21 +12,17 @@ signal place_opened(entity: int)
 ## An idle card's "Make something": that band's "What to make" page.
 signal make_opened(entity: int)
 
-## More bands than one column holds, and the room for two; the controller sets it before a render.
-var two_columns: bool = false
-
 func _init() -> void:
 	name = "ProductionBenchListView"
 	add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-## `tribe_scope`: the scope is a tribe or city, so for-the-tribe tags and lines apply. `scope_name` heads the
-## list, with the band count and how many are working beneath it.
-func render(members: Array, tribe_scope: bool, book: ProductionBook, scope_name: String) -> void:
+## `tribe_scope`: the scope is a tribe or city, so for-the-tribe tags and lines apply. The band count and how many
+## are working head the list; the scope's name is the bench section's heading, so it is not printed here.
+func render(members: Array, tribe_scope: bool, book: ProductionBook) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	add_child(ProductionWidgets.label(scope_name, HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
 	add_child(ProductionWidgets.note(summary_text(members)))
 	# Bands with work first, then the idle ones, each group in roster order.
 	var busy: Array = []
@@ -35,7 +31,7 @@ func render(members: Array, tribe_scope: bool, book: ProductionBook, scope_name:
 		(busy if not ProductionStates.orders_of(band).is_empty() else idle).append(band)
 	# Cards flow in columns with the panel's width: two across when it is wide, one at nominal.
 	var grid := GridContainer.new()
-	grid.columns = 2 if two_columns else 1
+	grid.columns = 1
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", HudProductionVocab.COLUMN_SEPARATION)
 	grid.add_theme_constant_override("v_separation", HudProductionVocab.ROW_SEPARATION)

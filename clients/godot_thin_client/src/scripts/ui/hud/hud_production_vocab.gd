@@ -184,7 +184,6 @@ const CARD_CRAFTERS_ONE := "1 crafter"
 const CARD_MORE_FORMAT := "+%d more"
 const CARD_MAKE_SOMETHING := "Make something"
 ## The goods rail's line under its title (the scope's name).
-const RAIL_SUBTITLE := "Goods on hand"
 const INPUT_HELD_FORMAT := "%s of %s"
 const BENCH_ROW_FORMAT := "%s"
 const WITHOUT_NOUN := "crafters"
@@ -204,14 +203,6 @@ const LEGEND_ROW_LABEL := "label"
 const LEGEND_ROW_VALUE := "value_text"
 
 # ---- geometry ---------------------------------------------------------------------------------------
-## The group's nominal widths — what the panels are on any room that cannot spare more, shrunk only when
-## the room is short. A room wider than nominal + `MAP_GAP_WIDE` grows them inward, up to the caps.
-const RAIL_WIDTH := 400.0
-const DETAIL_WIDTH := 540.0
-const RAIL_MAX_WIDTH := 760.0
-const DETAIL_MAX_WIDTH := 1000.0
-## In the wide stage the strip is a fixed window between the rail and the detail panel.
-const STRIP_WIDE_WIDTH := 660.0
 ## Content widths (inside the card chrome) the detail views are sized to, in the wide stage: the good view's one
 ## column, one column of the bench, one column of the benches list's cards. Two columns add `COLUMN_SEPARATION`.
 const GOOD_CONTENT_WIDTH := 560.0
@@ -219,7 +210,6 @@ const GOOD_CONTENT_WIDTH := 560.0
 const PLACE_ROW_WIDTH := 780.0
 const LIST_CARD_WIDTH := 460.0
 ## Up to this many bands the benches list is one column of cards; beyond it, two when the room allows.
-const LIST_ONE_COLUMN_BANDS := 6
 ## The widest empty stretch between neighbouring things in a detail row (text extents, not box edges).
 const MAX_ROW_VOID := 200.0
 ## The column an order's or kit's name takes, so what follows it lines up row to row.
@@ -227,22 +217,16 @@ const NAME_COLUMN_WIDTH := 170.0
 ## A good-page bench row's fixed columns (name, what it is doing).
 const ROW_NAME_WIDTH := 120.0
 const ROW_DOING_WIDTH := 160.0
-const RAIL_MIN_WIDTH := 300.0
-const DETAIL_MIN_WIDTH := 360.0
-const STRIP_HEIGHT := 72.0
-const STRIP_MIN_WIDTH := 560.0
-const STRIP_MAX_WIDTH := 800.0
+## The menu's narrowest width: today's detail minimum, what a short room shrinks it to.
+const MENU_MIN_WIDTH := 360.0
 ## Clear space kept round the group inside its room, and between the strip and a panel.
 const EDGE_MARGIN := 12.0
-const PANEL_GAP := 12.0
 ## The least live map left between the two panels while the room can afford it.
-const MAP_GAP_MIN := 64.0
 ## Space between the two columns of a detail view.
 const COLUMN_SEPARATION := 16
 ## The narrowest a goods tile is drawn: the rail's column count is as many of these as its width holds.
 const TILE_MIN_WIDTH := 112.0
 ## A detail panel is no shorter than this, so a one-line good still reads as a card.
-const DETAIL_MIN_HEIGHT := 160.0
 
 ## Orders a bench card lists before it folds the rest into "+N more".
 const CARD_MAX_ORDERS := 3
@@ -339,8 +323,8 @@ const ROW_BUTTON_SLOT_COMPACT := 36.0
 const ROW_SEPARATION_COMPACT := 3
 ## The name column at each width level, and the least the status text keeps at that level.
 const ROW_NAME_FULL := 170.0
-const ROW_NAME_NO_BAR := 130.0
-const ROW_NAME_COMPACT := 66.0
+const ROW_NAME_NO_BAR := 110.0
+const ROW_NAME_COMPACT := 50.0
 const ROW_STATUS_FULL := 110.0
 const ROW_STATUS_NO_BAR := 80.0
 const ROW_STATUS_COMPACT := 24.0
@@ -405,3 +389,60 @@ const KIT_COUNT_MINUS_META := "production_kit_count_minus"
 const KIT_COUNT_PLUS_META := "production_kit_count_plus"
 const KIT_COUNT_FLOOR_TOOLTIP := "Kits already made stay; this is the fewest it can ask for."
 const KIT_COUNT_TOOLTIP := "How many kits this order asks for."
+
+## ---- priority groups and drag and drop ----------------------------------------------------------------
+## The grip at the far left of a draggable row: two columns of three dots, dim at rest and brighter on hover.
+const ROW_GRIP_WIDTH := 14.0
+const GRIP_DOT_RADIUS := 1.5
+const GRIP_COLUMNS := 2
+const GRIP_ROWS := 3
+const GRIP_DOT_COLUMN_GAP := 5.0
+const GRIP_DOT_ROW_GAP := 6.0
+const GRIP_TOOLTIP := "Drag to change priority or order."
+const CELL_GRIP := "grip"
+## The three slim headings a bench's list is grouped under, and the metadata that names each.
+const GROUP_HEAD_META := "production_group_head"
+const GROUP_HEAD_PAD_TOP := 6
+## The one bright line showing where a drop will land.
+const DROP_LINE_META := "production_drop_line"
+const DROP_LINE_HEIGHT := 3.0
+## While dragging: the source block's alpha, and the compact preview's width and offset from the cursor.
+const DRAG_SOURCE_ALPHA := 0.4
+const DRAG_PREVIEW_OFFSET := Vector2(14.0, 10.0)
+const DRAG_PREVIEW_PAD := 6
+## The list scrolls while the cursor is within this many pixels of the scroll area's top or bottom edge, at this speed.
+const DRAG_SCROLL_EDGE := 40.0
+const DRAG_SCROLL_SPEED := 500.0
+const DRAG_UNIT_MARK := "production_bench_unit"
+## A press that moves farther than this before it is released is not a click.
+const CLICK_MOVE_TOLERANCE := 10.0
+const DROP_LINE_Z := 20
+
+## ---- the one menu ----------------------------------------------------------------------------------
+## The menu's two sections: a heading line with a caret that opens and closes it, then a scrolling body.
+const SECTION_GOODS := "goods"
+const SECTION_BENCH := "bench"
+const SECTION_HEAD_META := "production_section_head"
+const SECTION_BODY_META := "production_section_body"
+const SECTION_HEAD_HEIGHT := 38.0
+const GOODS_HEAD_TEXT := "Goods on hand"
+## Goods takes its natural height, at most this share of what the bodies have between them.
+const GOODS_BODY_MAX_SHARE := 0.5
+## The fewest bench rows a bench body is worth showing: with less room than two bodies of this, one section is open
+## at a time.
+const BENCH_BODY_MIN_ROWS := 4
+## A scope's mark: in a section heading, and in a row, a picker entry or a back button.
+const SCOPE_ICON_HEAD := 22.0
+const SCOPE_ICON_ROW := 18.0
+const SCOPE_ICON_META := "production_scope_icon"
+## A stage glyph drawn in place of missing art is this share of the mark's box.
+const SCOPE_GLYPH_SCALE := 0.8
+## The mark a tribe wears (`HudSprites`).
+const TRIBE_MARK_ID := "chief"
+const SECTION_CARET_META := "production_section_caret"
+const SECTION_TITLE_META := "production_section_title"
+## The gap between the menu's parts (bar, headings, bodies).
+const MENU_SEPARATION := 6
+## A section caret is drawn larger than the bench rows' (24) to stand beside the 22 px heading, and kept in full ink open or closed.
+const SECTION_CARET_FONT_SIZE := 32
+const SECTION_CARET_WIDTH := 28.0

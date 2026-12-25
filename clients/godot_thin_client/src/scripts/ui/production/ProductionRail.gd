@@ -14,8 +14,8 @@ func _init() -> void:
 	add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-## The panel's width, handed in by the controller: the tile grid is as many columns as it holds.
-var panel_width: float = HudProductionVocab.RAIL_WIDTH
+## The menu's width, handed in by the controller: the tile grid is as many columns as it holds.
+var panel_width: float = HudProductionVocab.MENU_MIN_WIDTH
 
 ## How many tile columns a rail `width` wide holds — never fewer than `TILE_COLUMNS_MIN`.
 static func columns_for(width: float) -> int:
@@ -24,13 +24,12 @@ static func columns_for(width: float) -> int:
 	var fit := int(floorf((width - chrome + HudProductionVocab.TILE_SEPARATION) / step))
 	return maxi(fit, HudProductionVocab.TILE_COLUMNS_MIN)
 
-## `groups` is `ProductionModel.rail_groups`; `picked` the open good's key (`""` for none).
-func render(groups: Array, picked: String, title: String = "") -> void:
+## `groups` is `ProductionModel.rail_groups`; `picked` the open good's key (`""` for none). The section heading above
+## names it ("Goods on hand"), so the rail prints no title of its own.
+func render(groups: Array, picked: String) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	add_child(ProductionWidgets.label(title, HudProductionVocab.TITLE_FONT_SIZE, HudStyle.INK))
-	add_child(ProductionWidgets.note(HudProductionVocab.RAIL_SUBTITLE))
 	var first := false
 	for group_variant in groups:
 		var group: Dictionary = group_variant

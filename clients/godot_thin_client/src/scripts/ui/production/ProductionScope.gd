@@ -147,3 +147,94 @@ static func walk(scope: Dictionary, bands: Array, delta: int) -> Dictionary:
 		return of_tribe(TribeRoster.subject_tribe_id(subject))
 	# A lone-ward city (no tribe behind it) opens its one ward.
 	return of_band(int((subject[TribeRoster.SUBJECT_MEMBERS][0] as Dictionary).get("entity", NO_ENTITY)))
+
+# ---- the scope's mark -------------------------------------------------------------------------------
+## **THE ICON FOR A SCOPE, ONE HELPER — no surface picks its own.** A band wears its settlement stage's art
+## (`StageSprites.for_stage`, falling back to the stage's own glyph), so a camp shows a camp. A tribe wears the
+## `chief` mark, except a city, which keeps its stage art. The whole people has none. `mark_*` answers
+## `{texture, glyph}` (either may be empty), `icon_control` draws it, drawn untinted.
+
+const CITY_STAGE_ID := "city"
+const MARK_TEXTURE := "texture"
+const MARK_GLYPH := "glyph"
+
+static func no_mark() -> Dictionary:
+	return {MARK_TEXTURE: null, MARK_GLYPH: ""}
+
+## A band's own mark: the art of ITS stage (never its tribe's), else the stage's glyph.
+static func mark_of_band(band: Dictionary) -> Dictionary:
+	var art := StageSprites.for_stage(String(band.get("settlement_stage_id", "")).strip_edges())
+	return {MARK_TEXTURE: art, MARK_GLYPH: "" if art != null else String(band.get("settlement_stage_icon", "")).strip_edges()}
+
+## The tribe's own stage, from any member's published `tribe_settlement_stage_id`.
+static func tribe_stage_id(bands: Array, tribe_id: int) -> String:
+	for band in TribeRoster.members(bands, tribe_id):
+		var id := String((band as Dictionary).get("tribe_settlement_stage_id", "")).strip_edges()
+		if id != "":
+			return id
+	return ""
+
+static func mark_of_scope(scope: Dictionary, bands: Array) -> Dictionary:
+	match kind_of(scope):
+		KIND_BAND:
+			for band in members(scope, bands):
+				return mark_of_band(band)
+		KIND_TRIBE:
+			if tribe_stage_id(bands, tribe_of(scope)) == CITY_STAGE_ID:
+				return {MARK_TEXTURE: StageSprites.for_stage(CITY_STAGE_ID), MARK_GLYPH: ""}
+			return {MARK_TEXTURE: HudSprites.for_mark(HudProductionVocab.TRIBE_MARK_ID), MARK_GLYPH: ""}
+	return no_mark()
+
+static func has_mark(mark: Dictionary) -> bool:
+	return mark.get(MARK_TEXTURE, null) != null or String(mark.get(MARK_GLYPH, "")) != ""
+
+## The mark as a control `size` px square; `null` for none.
+static func mark_control(mark: Dictionary, size: float) -> Control:
+	var art: Variant = mark.get(MARK_TEXTURE, null)
+	if art is Texture2D:
+		var rect := TextureRect.new()
+		rect.texture = art
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.custom_minimum_size = Vector2.ONE * size
+		rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.set_meta(HudProductionVocab.SCOPE_ICON_META, true)
+		return rect
+	var glyph := String(mark.get(MARK_GLYPH, ""))
+	if glyph == "":
+		return null
+	var label := Label.new()
+	label.text = glyph
+	label.add_theme_font_size_override("font_size", int(size * HudProductionVocab.SCOPE_GLYPH_SCALE))
+	label.custom_minimum_size = Vector2.ONE * size
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.set_meta(HudProductionVocab.SCOPE_ICON_META, true)
+	return label
+
+static func icon_control(scope: Dictionary, bands: Array, size: float) -> Control:
+	return mark_control(mark_of_scope(scope, bands), size)
+
+static func band_icon(band: Dictionary, size: float) -> Control:
+	return mark_control(mark_of_band(band), size)
+
+## The mark wearing `text`: `[icon] text` as one row, or the text alone when there is no mark.
+static func with_icon(icon: Control, text: Control) -> Control:
+	if icon == null:
+		return text
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	row.add_child(text)
+	return row
+
+## A picker entry's glyph, for a mark that is a glyph and not art.
+static func entry_glyph(scope: Dictionary, bands: Array) -> String:
+	return String(mark_of_scope(scope, bands).get(MARK_GLYPH, ""))
+
+## A picker entry's art.
+static func icon_texture(scope: Dictionary, bands: Array) -> Texture2D:
+	return mark_of_scope(scope, bands).get(MARK_TEXTURE, null)

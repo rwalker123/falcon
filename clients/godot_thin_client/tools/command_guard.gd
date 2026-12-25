@@ -346,6 +346,8 @@ func _drive_bench_kit_orders() -> void:
 	crafting.kit_remove_requested.emit(BENCH_KIT_ORDER_ID)
 	crafting.kit_raise_requested.emit(BENCH_KIT_ORDER_ID)
 	crafting.kit_count_changed.emit(BENCH_KIT_ORDER_ID, BENCH_KIT_COUNT)
+	crafting.move_requested.emit(0, HudCraftingVocab.NO_KIT_ORDER, HudWorkVocab.WORK_PRIORITY_HIGH, 0)
+	crafting.move_requested.emit(-1, BENCH_KIT_ORDER_ID, HudWorkVocab.WORK_PRIORITY_LOW, 1)
 	await _settle()
 	_hud.production().note_channel("")
 	var faction := HudConst.PLAYER_FACTION_ID
@@ -368,6 +370,15 @@ func _drive_bench_kit_orders() -> void:
 	if not MAIN_SCRIPT.format_bench_kit_count({"faction": faction, "band_id": BAND_ID,
 			"kit_order": 0, "count": BENCH_KIT_COUNT}).is_empty():
 		_fail("bench_kit_count: a line was built for kit order 0, which is no kit order")
+	if not MAIN_SCRIPT.format_bench_move({"faction": faction, "band_id": BAND_ID, "order": 0,
+			"level": "urgent", "place": 0}).is_empty():
+		_fail("bench_move: a line was built for a priority word the sim does not know")
+	if not MAIN_SCRIPT.format_bench_move({"faction": faction, "band_id": BAND_ID, "order": 0,
+			"level": "high", "place": -1}).is_empty():
+		_fail("bench_move: a line was built for a negative place")
+	if not MAIN_SCRIPT.format_bench_move({"faction": faction, "band_id": BAND_ID, "kit_order": 0,
+			"level": "high", "place": 0}).is_empty():
+		_fail("bench_move: a line was built for neither an order nor a kit order")
 
 ## The kit the order is for, how many kits, and the one recipe per kit item.
 const BENCH_KIT_ID := "big_game"
@@ -1111,6 +1122,8 @@ func _connect_recorders() -> void:
 		_record("bench_raise_kit", p, MAIN_SCRIPT.format_bench_raise_kit(p)))
 	_hud.bench_kit_count_requested.connect(func(p: Dictionary) -> void:
 		_record("bench_kit_count", p, MAIN_SCRIPT.format_bench_kit_count(p)))
+	_hud.bench_move_requested.connect(func(p: Dictionary) -> void:
+		_record("bench_move", p, MAIN_SCRIPT.format_bench_move(p)))
 	# **THE SHIPMENT RECORDS ITS PILES BESIDE ITS LINE.** They are the only thing the emitted amounts
 	# mean anything against, and they are stated in the sim's own TICKS so the comparison is exact —
 	# see the header. The cargo ids are the sender's own store keys, which is what the parser rebuilds.
@@ -1584,6 +1597,8 @@ const EXPECTED_KINDS := {
 	"bench_remove_kit": 1,
 	"bench_raise_kit": 1,
 	"bench_kit_count": 1,
+	# TWO - a single order dropped into a priority group, and a whole kit order dropped into one.
+	"bench_move": 2,
 	# ONE EACH — the chief's proposal answered from the orb: Approve (band only) and Not now (band + build key).
 	"approve_proposal": 1,
 	"defer_proposal": 1,

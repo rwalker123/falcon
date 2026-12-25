@@ -6036,6 +6036,9 @@ const ONE_ITEM_MADE: u32 = 1;
 /// **ONE PLACE UP THE QUEUE** — what [`BandBench::raise_order`] moves an order by.
 const ONE_PLACE: usize = 1;
 
+/// **THE FIRST PLACE OF A PRIORITY GROUP** — index `0` among its units.
+const RANK_FIRST: usize = 0;
+
 /// **ONE KIT ORDER** — what [`BandBench::enqueue_kit`] adds to the issue counter.
 const ONE_KIT_ORDER: u32 = 1;
 
@@ -6107,10 +6110,10 @@ pub enum BenchQueueError {
     /// A count at or below what the order has already made — the edit would finish the order.
     /// Carries `made`. Removing the order is how an order is stopped.
     CountAtOrBelowMade { made: u32 },
-    /// The order is already at the head and cannot move up.
+    /// The order is first in the High group and cannot move up.
     AlreadyAtHead,
-    /// A single part of a kit order cannot be raised on its own — the kit's parts stay together;
-    /// the whole kit is raised with [`BandBench::raise_kit`].
+    /// A single part of a kit order cannot be moved or raised on its own — the kit's parts stay
+    /// together; the whole kit moves with [`BandBench::move_kit`] / [`BandBench::raise_kit`].
     KitPartCannotMove,
     /// No kit order has that id.
     NoSuchKitOrder { id: u32 },
@@ -6461,41 +6464,126 @@ impl BandBench {
         Ok(removed)
     }
 
-    /// **Move a whole kit order above the unit directly ahead of it** — a single order or another
-    /// whole kit block. Refused at the head of the queue.
+    /// **Every unit of the queue as its `[start, end)` range**, in stored order: a single order, or
+    /// a whole kit block.
+    fn unit_ranges(&self) -> Vec<(usize, usize)> {
+        let mut ranges = Vec::new();
+        let mut index = 0;
+        while index < self.orders.len() {
+            let (start, end) = self.unit_at(index);
+            ranges.push((start, end));
+            index = end;
+        }
+        ranges
+    }
+
+    /// **Put the unit at `[start, end)` at `priority`, as the `place`-th unit (0-based) of that
+    /// priority group**, counted with the moved unit taken out first. A `place` past the group's end
+    /// means its end; an empty group puts the unit at the back of the stored queue. The unit lands
+    /// only between units, so a kit block is never split; piles, items in flight and `made` ride the
+    /// orders untouched. Rank order is [`Self::ranked`]: priority, then stored order, so the unit's
+    /// rank place is what is stated here whatever the other groups' units sit around it.
+    fn place_unit(&mut self, start: usize, end: usize, priority: SourcePriority, place: usize) {
+        let mut block: Vec<BenchOrder> = self.orders.drain(start..end).collect();
+        for order in &mut block {
+            order.priority = priority;
+        }
+        let group: Vec<(usize, usize)> = self
+            .unit_ranges()
+            .into_iter()
+            .filter(|(first, _)| self.orders[*first].priority == priority)
+            .collect();
+        let at = match group.get(place) {
+            Some((first, _)) => *first,
+            None => group
+                .last()
+                .map_or(self.orders.len(), |(_, last_end)| *last_end),
+        };
+        self.orders.splice(at..at, block);
+    }
+
+    /// **Move the unit at `[start, end)` one place up in RANK ORDER**: above the unit ahead of it in
+    /// its own priority group; first in its group, it takes the next priority up (Low to Normal,
+    /// Normal to High, even when that group is empty) and becomes the LAST of that group. Refused
+    /// ([`BenchQueueError::AlreadyAtHead`]) only when it is first in High.
+    fn raise_unit(&mut self, start: usize, end: usize) -> Result<(), BenchQueueError> {
+        let priority = self.orders[start].priority;
+        let place = self
+            .unit_ranges()
+            .into_iter()
+            .take_while(|(first, _)| *first < start)
+            .filter(|(first, _)| self.orders[*first].priority == priority)
+            .count();
+        if place > RANK_FIRST {
+            self.place_unit(start, end, priority, place - ONE_PLACE);
+            return Ok(());
+        }
+        let next = match priority {
+            SourcePriority::Low => SourcePriority::Normal,
+            SourcePriority::Normal => SourcePriority::High,
+            SourcePriority::High => return Err(BenchQueueError::AlreadyAtHead),
+        };
+        self.place_unit(start, end, next, usize::MAX);
+        Ok(())
+    }
+
+    /// **Raise a whole kit order one place in rank order** - see [`Self::raise_unit`].
     pub fn raise_kit(&mut self, id: u32) -> Result<(), BenchQueueError> {
         let (start, end) = self
             .kit_block(id)
             .ok_or(BenchQueueError::NoSuchKitOrder { id })?;
-        if start == HEAD_ORDER {
-            return Err(BenchQueueError::AlreadyAtHead);
-        }
-        let (above_start, _) = self.unit_at(start - ONE_PLACE);
-        self.orders[above_start..end].rotate_left(start - above_start);
+        self.raise_unit(start, end)
+    }
+
+    /// **Move a whole kit order to `priority`, as the `place`-th unit of that group** - see
+    /// [`Self::place_unit`].
+    pub fn move_kit(
+        &mut self,
+        id: u32,
+        priority: SourcePriority,
+        place: usize,
+    ) -> Result<(), BenchQueueError> {
+        let (start, end) = self
+            .kit_block(id)
+            .ok_or(BenchQueueError::NoSuchKitOrder { id })?;
+        self.place_unit(start, end, priority, place);
         Ok(())
     }
 
-    /// **Move one order up one place.** Raising the second order makes it the head; the order it
-    /// displaces keeps its progress and its pile ([`BenchOrder`]) and resumes when it is worked again.
-    ///
-    /// **A plain order whose predecessor is a kit part jumps over that whole kit block** (the block
-    /// stays contiguous). **A kit part itself is refused** ([`BenchQueueError::KitPartCannotMove`]);
-    /// [`Self::raise_kit`] raises the whole kit.
+    /// **Move one single order to `priority`, as the `place`-th unit of that group.** A kit part is
+    /// refused ([`BenchQueueError::KitPartCannotMove`]): the kit moves whole, with [`Self::move_kit`].
+    pub fn move_order(
+        &mut self,
+        index: usize,
+        priority: SourcePriority,
+        place: usize,
+    ) -> Result<(), BenchQueueError> {
+        let len = self.orders.len();
+        let order = self
+            .orders
+            .get(index)
+            .ok_or(BenchQueueError::NoSuchOrder { len })?;
+        if order.kit_order != NOT_A_KIT_PART {
+            return Err(BenchQueueError::KitPartCannotMove);
+        }
+        self.place_unit(index, index + ONE_PLACE, priority, place);
+        Ok(())
+    }
+
+    /// **Move one order up one place in rank order** (see [`Self::raise_unit`]): above the unit ahead
+    /// of it in its priority group, or - first in its group - into the next priority up as the last of
+    /// it. The order it passes keeps its progress and its pile. **A kit part is refused**
+    /// ([`BenchQueueError::KitPartCannotMove`]); [`Self::raise_kit`] raises the whole kit.
     pub fn raise_order(&mut self, index: usize) -> Result<(), BenchQueueError> {
         if index >= self.orders.len() {
             return Err(BenchQueueError::NoSuchOrder {
                 len: self.orders.len(),
             });
         }
-        if index == HEAD_ORDER {
-            return Err(BenchQueueError::AlreadyAtHead);
-        }
         if self.orders[index].kit_order != NOT_A_KIT_PART {
             return Err(BenchQueueError::KitPartCannotMove);
         }
-        let (above_start, _) = self.unit_at(index - ONE_PLACE);
-        self.orders[above_start..=index].rotate_right(ONE_PLACE);
-        Ok(())
+        self.raise_unit(index, index + ONE_PLACE)
     }
 
     /// **AN ITEM OF THE ORDER AT `index` IS FINISHED** - count it against the order and take it out of
@@ -12057,6 +12145,11 @@ mod tests {
             ["spears#1", "sled#1", "plain", "traps#2"],
             "the kit jumped the single order"
         );
+        assert_eq!(bench.raise_kit(1), Ok(()), "first in Normal: up to High");
+        assert_eq!(
+            rank_shape(&bench),
+            ["spears#1", "sled#1", "plain", "traps#2"]
+        );
         assert_eq!(bench.raise_kit(1), Err(BenchQueueError::AlreadyAtHead));
         assert_eq!(
             bench.raise_kit(9),
@@ -12301,5 +12394,238 @@ mod tests {
         assert!(finish_one(&mut bench, 0));
         assert!(bench.kit_orders.is_empty());
         assert_eq!(bench.kits_made(1), None);
+    }
+
+    /// The queue in RANK order ([`BandBench::ranked`]) as `recipe[#kit]` words.
+    fn rank_shape(bench: &BandBench) -> Vec<String> {
+        let shape = queue_shape(bench);
+        bench
+            .ranked()
+            .into_iter()
+            .map(|i| shape[i].clone())
+            .collect()
+    }
+
+    /// **Every kit block is contiguous in the stored queue, and carries one priority.**
+    fn assert_blocks_whole(bench: &BandBench) {
+        for kit in &bench.kit_orders {
+            let at: Vec<usize> = (0..bench.orders.len())
+                .filter(|&i| bench.orders[i].kit_order == kit.id)
+                .collect();
+            assert!(
+                at.windows(2).all(|w| w[1] == w[0] + 1),
+                "kit {} is contiguous: {at:?}",
+                kit.id
+            );
+            assert!(
+                at.iter()
+                    .all(|&i| bench.orders[i].priority == bench.orders[at[0]].priority),
+                "kit {} shares one priority",
+                kit.id
+            );
+        }
+    }
+
+    /// A bench of single orders `a b c d` (Normal), for the move cases.
+    fn singles() -> BandBench {
+        let mut bench = BandBench::default();
+        for id in ["a", "b", "c", "d"] {
+            bench.enqueue(id, 1);
+        }
+        bench
+    }
+
+    /// Move the single order named `id` (its stored index changes with every move).
+    fn mv(bench: &mut BandBench, id: &str, priority: SourcePriority, place: usize) {
+        let index = bench.orders.iter().position(|o| o.recipe_id == id).unwrap();
+        bench.move_order(index, priority, place).unwrap();
+        assert_blocks_whole(bench);
+    }
+
+    /// **A move within a group, both ways, across groups, into an empty group and past the end.**
+    #[test]
+    fn move_places_a_unit_in_a_priority_group() {
+        use SourcePriority::{High, Low, Normal};
+        let mut bench = singles();
+        mv(&mut bench, "a", Normal, 2);
+        assert_eq!(
+            rank_shape(&bench),
+            ["b", "c", "a", "d"],
+            "down within the group"
+        );
+        mv(&mut bench, "a", Normal, 0);
+        assert_eq!(rank_shape(&bench), ["a", "b", "c", "d"], "and back up");
+        mv(&mut bench, "d", High, 0);
+        assert_eq!(
+            rank_shape(&bench),
+            ["d", "a", "b", "c"],
+            "into an empty group"
+        );
+        mv(&mut bench, "b", High, 0);
+        assert_eq!(
+            rank_shape(&bench),
+            ["b", "d", "a", "c"],
+            "to the front of a group"
+        );
+        mv(&mut bench, "b", Low, 9);
+        assert_eq!(
+            rank_shape(&bench),
+            ["d", "a", "c", "b"],
+            "into an empty Low group"
+        );
+        mv(&mut bench, "d", Normal, 9);
+        assert_eq!(
+            rank_shape(&bench),
+            ["a", "c", "d", "b"],
+            "past the end is the end"
+        );
+        mv(&mut bench, "d", Normal, 1);
+        assert_eq!(
+            rank_shape(&bench),
+            ["a", "d", "c", "b"],
+            "the place counts the moved unit out first"
+        );
+    }
+
+    /// **A kit block moves between and across singles whole, and a single dropped among kits never
+    /// splits one; interleaved priorities in the stored queue still rank by group.**
+    #[test]
+    fn move_keeps_kit_blocks_whole() {
+        use SourcePriority::{High, Normal};
+        let mut bench = BandBench::default();
+        bench.enqueue("a", 1);
+        bench
+            .enqueue_kit(KIT, 2, parts(&[("spears", 2), ("sled", 2)]))
+            .unwrap();
+        bench.enqueue("b", 1);
+        bench
+            .enqueue_kit("trapping", 2, parts(&[("traps", 2), ("nets", 2)]))
+            .unwrap();
+        bench.set_priority(0, High).unwrap();
+        bench.set_priority(4, High).unwrap();
+        assert_eq!(
+            rank_shape(&bench),
+            ["a", "traps#2", "nets#2", "spears#1", "sled#1", "b"],
+            "interleaved priorities in the stored queue rank by group, then stored order"
+        );
+        bench.move_kit(1, High, 1).unwrap();
+        assert_eq!(
+            rank_shape(&bench),
+            ["a", "spears#1", "sled#1", "traps#2", "nets#2", "b"],
+            "a kit lands between a single and a kit"
+        );
+        assert_blocks_whole(&bench);
+        mv(&mut bench, "b", High, 2);
+        assert_eq!(
+            rank_shape(&bench),
+            ["a", "spears#1", "sled#1", "b", "traps#2", "nets#2"],
+            "a single dropped among kits sits between the blocks"
+        );
+        bench.move_kit(2, Normal, 0).unwrap();
+        assert_eq!(
+            rank_shape(&bench),
+            ["a", "spears#1", "sled#1", "b", "traps#2", "nets#2"],
+            "moving down to Normal changes nothing here: the group order is the same"
+        );
+        assert_blocks_whole(&bench);
+    }
+
+    /// **Each refusal, and a move that changes nothing is accepted without changing anything.**
+    #[test]
+    fn move_refusals_and_the_quiet_no_op() {
+        use SourcePriority::Normal;
+        let mut bench = singles();
+        bench
+            .enqueue_kit(KIT, 2, parts(&[("spears", 2), ("sled", 2)]))
+            .unwrap();
+        assert_eq!(
+            bench.move_order(99, Normal, 0),
+            Err(BenchQueueError::NoSuchOrder { len: 6 })
+        );
+        assert_eq!(
+            bench.move_kit(9, Normal, 0),
+            Err(BenchQueueError::NoSuchKitOrder { id: 9 })
+        );
+        assert_eq!(
+            bench.move_order(4, Normal, 0),
+            Err(BenchQueueError::KitPartCannotMove)
+        );
+        let before = queue_shape(&bench);
+        bench.move_order(0, Normal, 0).unwrap();
+        bench.move_kit(1, Normal, 9).unwrap();
+        assert_eq!(queue_shape(&bench), before, "already there: nothing moved");
+    }
+
+    /// **Raise: within a group, across a group boundary (to the END of the next group up), and refused
+    /// only at the top of High. Made rides along.**
+    #[test]
+    fn raise_follows_rank_order() {
+        use SourcePriority::{High, Low, Normal};
+        let priority_of = |bench: &BandBench, id: &str| {
+            bench
+                .orders
+                .iter()
+                .find(|o| o.recipe_id == id)
+                .map(|o| o.priority)
+                .unwrap()
+        };
+        let index_of = |bench: &BandBench, id: &str| {
+            bench.orders.iter().position(|o| o.recipe_id == id).unwrap()
+        };
+        let mut bench = singles();
+        bench.set_priority(0, High).unwrap();
+        bench.set_priority(3, Low).unwrap();
+        bench.orders[1].made = 7;
+        assert_eq!(rank_shape(&bench), ["a", "b", "c", "d"]);
+        bench.raise_order(2).unwrap();
+        assert_eq!(rank_shape(&bench), ["a", "c", "b", "d"], "within Normal");
+        assert_eq!(priority_of(&bench, "c"), Normal);
+        let c = index_of(&bench, "c");
+        bench.raise_order(c).unwrap();
+        assert_eq!(
+            priority_of(&bench, "c"),
+            High,
+            "first in Normal: next priority up"
+        );
+        assert_eq!(rank_shape(&bench), ["a", "c", "b", "d"], "the LAST of High");
+        let c = index_of(&bench, "c");
+        bench.raise_order(c).unwrap();
+        assert_eq!(rank_shape(&bench), ["c", "a", "b", "d"], "within High");
+        let c = index_of(&bench, "c");
+        assert_eq!(bench.raise_order(c), Err(BenchQueueError::AlreadyAtHead));
+        let d = index_of(&bench, "d");
+        bench.raise_order(d).unwrap();
+        assert_eq!(
+            priority_of(&bench, "d"),
+            Normal,
+            "Low to Normal, last of it"
+        );
+        assert_eq!(rank_shape(&bench), ["c", "a", "b", "d"]);
+        assert_eq!(
+            bench.orders[index_of(&bench, "b")].made,
+            7,
+            "made is untouched"
+        );
+        assert_ne!(priority_of(&bench, "b"), Low);
+        assert_blocks_whole(&bench);
+    }
+
+    /// **A kit raised across a group boundary lands whole, as the last of the next group up.**
+    #[test]
+    fn raise_kit_crosses_a_group_whole() {
+        let mut bench = BandBench::default();
+        bench
+            .enqueue_kit(KIT, 2, parts(&[("spears", 2), ("sled", 2)]))
+            .unwrap();
+        bench.enqueue("a", 1);
+        bench.set_priority(2, SourcePriority::High).unwrap();
+        bench.raise_kit(1).unwrap();
+        assert_eq!(rank_shape(&bench), ["a", "spears#1", "sled#1"]);
+        assert!(bench
+            .orders
+            .iter()
+            .filter(|o| o.kit_order == 1)
+            .all(|o| o.priority == SourcePriority::High));
+        assert_blocks_whole(&bench);
     }
 }

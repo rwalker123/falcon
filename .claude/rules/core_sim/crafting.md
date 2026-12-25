@@ -540,8 +540,9 @@ one reading of "how many hands are at the bench".
   (a tool is live, or the material's `hand_working` rate is above zero). An order short of an input
   with nothing in flight is not workable and **takes nobody**.
 - **Rank order** - every per-order walk (staffing inputs, set-aside, shortfall forecast, material
-  income, muster) goes priority High to Low, then queue order (`BandBench::ranked`). `bench_raise`
-  still reorders the queue; it is the tie-break within a priority.
+  income, muster) goes priority High to Low, then queue order (`BandBench::ranked`). The stored queue
+  is never sorted by priority; queue order is the tie-break within a priority, and `bench_raise` /
+  `bench_move` (below) edit the rank order through the stored queue.
 - **An order carries its items in flight** (`BenchOrder::items`, oldest first): each is an
   `ItemInFlight { progress, drawn }`, `drawn` being what was set aside for that item with the grade
   fixed there (`DrawnInputs::at_tool` says whether the bench tool was in hand, and gates the wear
@@ -560,7 +561,8 @@ one reading of "how many hands are at the bench".
 | `bench_enqueue <f> <b> recipe <id> count <n>` | appends an order (Normal priority); restaffs the band | unknown recipe, unlearned craft, `count` 0 |
 | `bench_order_count <f> <b> order <i> count <n>` | sets one order's count | no order `i`, `count` 0, `count <= made` |
 | `bench_remove <f> <b> order <i>` | takes one order off, returning its set-aside | no order `i` |
-| `bench_raise <f> <b> order <i>` | swaps the order with the one above it | no order `i`, `i` is the head, `i` is a kit part |
+| `bench_raise <f> <b> order <i>` | rank-aware (`BandBench::raise_unit`): the unit moves above the unit ahead of it in its own priority group; first in its group, it takes the next priority up (Low to Normal, Normal to High, even into an empty group) and becomes the LAST of that group | no order `i`, `i` is first in High, `i` is a kit part |
+| `bench_move <f> <b> order <i>\|kit_order <id> priority high\|normal\|low place <k>` (proto 111) | `BandBench::move_order` / `move_kit`: the unit takes the level and becomes the `k`-th unit (0-based) of that group in rank order, counted with the moved unit taken out first; `k` past the end is the end; an empty group puts it at the back of the stored queue. Units are single orders or whole kit blocks, so a block is never split; piles, items in flight and `made` are untouched; the band is restaffed as after `bench_priority`. A move that changes nothing is accepted | no order `i`, no kit order `id`, `order i` is a kit part (move the kit), unknown level |
 | `bench_priority <f> <b> order <i> high\|normal\|low` | ranks one order (a kit part ranks its whole kit block) | no order `i`, unknown level |
 
 Every bench command restaffs the band so the snapshot shows the new crews at once. They are
@@ -1551,11 +1553,11 @@ worked like any order.
 
 **The invariant is that a kit order's parts stay contiguous**, kept by the editors:
 
-- `raise_order` on a **plain** order whose predecessor is a kit part jumps over that **whole** block
-  (`unit_at` finds it); on a **kit part** it is refused (`BenchQueueError::KitPartCannotMove`) — the kit
-  moves as one.
-- `raise_kit(id)` moves the whole block above the unit directly ahead (a single order, or another
-  kit's whole block); refused at the head.
+- `raise_order` on a **kit part** is refused (`BenchQueueError::KitPartCannotMove`) — the kit moves as
+  one. Both raises and both moves share `place_unit`, which lands a unit only between units (`unit_at`
+  finds a block), so a block stays contiguous whatever it passes.
+- `raise_kit(id)` is the same rank-aware raise for a whole block; refused only when it is first in High
+  (`BenchQueueError::AlreadyAtHead`).
 - `remove_kit(id)` removes every part and hands the parts back, and the command returns what each
   part had set aside for its items in flight, exactly as a single `remove_order` does (the command's
   event says `piles_returned`). A single part may still be removed or have its count edited (the well's
@@ -1800,7 +1802,7 @@ replay, when the faction's `knowledge` is already seeded. **The first replay ref
 (`factions[i].bench[k]: <the handler's sentence>`), because a later entry may depend on an earlier one.
 
 **The verbs that edit a queue are not entries** (`bench_order_count`, `bench_remove_order`,
-`bench_raise_order`, `bench_remove_kit`, `bench_raise_kit`, `bench_kit_count`, `bench_priority`, `bench_auto`,
+`bench_raise_order`, `bench_remove_kit`, `bench_raise_kit`, `bench_kit_count`, `bench_move`, `bench_priority`, `bench_auto`,
 `bench_auto_skip`). A
 scenario states the queue it wants.
 

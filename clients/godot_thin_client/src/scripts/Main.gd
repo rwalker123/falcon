@@ -492,6 +492,8 @@ func _ready() -> void:
             hud.connect("bench_raise_kit_requested", Callable(self, "_on_hud_bench_raise_kit"))
         if hud.has_signal("bench_kit_count_requested") and not hud.is_connected("bench_kit_count_requested", Callable(self, "_on_hud_bench_kit_count")):
             hud.connect("bench_kit_count_requested", Callable(self, "_on_hud_bench_kit_count"))
+        if hud.has_signal("bench_move_requested") and not hud.is_connected("bench_move_requested", Callable(self, "_on_hud_bench_move")):
+            hud.connect("bench_move_requested", Callable(self, "_on_hud_bench_move"))
         if hud.has_signal("set_starting_loadout_requested") and not hud.is_connected("set_starting_loadout_requested", Callable(self, "_on_hud_set_starting_loadout")):
             hud.connect("set_starting_loadout_requested", Callable(self, "_on_hud_set_starting_loadout"))
         if hud.has_signal("answer_fork_requested") and not hud.is_connected("answer_fork_requested", Callable(self, "_on_hud_answer_fork")):
@@ -2726,6 +2728,31 @@ static func format_bench_kit_count(payload: Dictionary) -> Dictionary:
         "message": "The kit order is now for %d." % count,
     }
 
+## **`bench_move <faction_id> <band_id> (order <i> | kit_order <id>) priority <high|normal|low> place <k>`** — drop
+## one unit (a single order or a whole kit) into a priority group. `place` is the 0-based position among that
+## group's units counted WITHOUT the moved one. `order` is the STORED index, never a displayed position.
+static func format_bench_move(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var place := int(payload.get("place", -1))
+    var level := String(payload.get("level", "")).strip_edges().to_lower()
+    if band_id == HudConst.NO_BAND_ID or place < 0 or not HudWorkVocab.WORK_PRIORITY_FACES.has(level):
+        return {}
+    var kit_order := int(payload.get("kit_order", 0))
+    var order := int(payload.get("order", -1))
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var face := String(HudWorkVocab.WORK_PRIORITY_FACES[level])
+    if kit_order >= 1:
+        return {
+            "line": "bench_move %d %d kit_order %d priority %s place %d" % [faction, band_id, kit_order, level, place],
+            "message": "Moved a whole kit to %s priority." % face.to_lower(),
+        }
+    if order < 0:
+        return {}
+    return {
+        "line": "bench_move %d %d order %d priority %s place %d" % [faction, band_id, order, level, place],
+        "message": "Moved that order to %s priority." % face.to_lower(),
+    }
+
 ## **RETIRED — `abandon_improvement` and its builder** (`docs/plan_standing_upkeep.md` §2.4). It
 ## existed to clear an assignment's STORED improvement, back when that field was the commitment; the
 ## build verb is DERIVED from the meter now, so there is no stored authority left to clear and a
@@ -3457,6 +3484,10 @@ func _on_hud_bench_remove_kit(payload: Dictionary) -> void:
 
 func _on_hud_bench_raise_kit(payload: Dictionary) -> void:
     _send_formatted_command(format_bench_raise_kit(payload))
+
+## Drop one bench unit into a priority group.
+func _on_hud_bench_move(payload: Dictionary) -> void:
+    _send_formatted_command(format_bench_move(payload))
 
 ## Change how many whole kits one kit order asks for.
 func _on_hud_bench_kit_count(payload: Dictionary) -> void:

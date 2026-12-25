@@ -13,7 +13,7 @@ extends RefCounted
 ## `spec` keys (all optional): `key` (the row's identity, for a harness), `caret` (`CARET_*`), `dot` (a
 ## `ProductionStates` state), `icon` (Texture2D), `name`, `name_ink`, `indent`, `chips` (Array of Control),
 ## `name_tip`, `bar` (0..1, absent = no bar), `bar_ink`, `bar_tip`, `count`, `status`, `status_ink`, `status_tip`,
-## `up` / `remove` (a ready Button, absent = an empty slot), `action` (one Control standing in for both button
+## `grip` (true = the far-left drag grip is drawn), `up` / `remove` (a ready Button, absent = an empty slot), `action` (one Control standing in for both button
 ## slots), `dim` (alpha).
 
 const CARET_NONE := 0
@@ -60,7 +60,7 @@ static func button_slot(level: int) -> float:
 
 ## The content width a level needs.
 static func min_width(level: int) -> float:
-	var widths: Array[float] = [HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_SIZE,
+	var widths: Array[float] = [HudProductionVocab.ROW_GRIP_WIDTH, HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_SIZE,
 		name_width(level), HudProductionVocab.ROW_COUNT_WIDTH, status_min(level),
 		button_slot(level), button_slot(level)]
 	if has_icon(level):
@@ -85,6 +85,8 @@ static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
 	row.custom_minimum_size.y = HudProductionVocab.ORDER_ROW_HEIGHT
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	var part := bool(spec.get("part", false))
+	var grip := ProductionGrip.new() if bool(spec.get("grip", false)) else null
+	row.add_child(_slot(HudProductionVocab.CELL_GRIP, HudProductionVocab.ROW_GRIP_WIDTH, grip))
 	if part:
 		row.add_child(_guide(separation(level)))
 	row.add_child(_caret(int(spec.get("caret", CARET_NONE))))
@@ -109,6 +111,9 @@ static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
 	if on_press.is_valid():
 		shown = ProductionWidgets.hover_row(row, on_press)
 		shown.tooltip_text = String(spec.get("row_tip", ""))
+		if grip != null:
+			shown.mouse_entered.connect(func() -> void: grip.set_lit(true))
+			shown.mouse_exited.connect(func() -> void: grip.set_lit(false))
 	shown.set_meta(HudProductionVocab.ROW_KEY_META, String(spec.get("key", "")))
 	return shown
 
