@@ -43,11 +43,8 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(spacer)
 
-	row.add_child(ProductionWidgets.label(
-		(HudProductionVocab.BENCHES_ONE if benches == 1 else HudProductionVocab.BENCHES_MANY) % benches,
-		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
-	row.add_child(ProductionWidgets.label(
-		(HudProductionVocab.CRAFTERS_ONE if crafters == 1 else HudProductionVocab.CRAFTERS_MANY) % crafters,
+	row.add_child(ProductionWidgets.benches_mark(benches))
+	row.add_child(ProductionWidgets.crafters_mark(crafters, HudProductionVocab.COUNT_MARK_SIZE,
 		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
 
 	var close := Button.new()

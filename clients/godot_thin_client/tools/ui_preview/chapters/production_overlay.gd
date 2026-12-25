@@ -1931,13 +1931,17 @@ func _order_row_states() -> void:
 		h._assert_hud("%s rows: no box and no WORKING, WAITING or QUEUED label, no Kits section" % tag,
 			not _find_text(view, "WORKING") and not _find_text(view, "WAITING") and not _find_text(view, "QUEUED")
 				and not _has_kits_section(view))
-		var head: Label = null
-		for node in view.find_children("*", "Label", true, false):
-			if node.has_meta(HudProductionVocab.PLACE_HEAD_META):
-				head = node
-		var one_line := head != null and head.get_line_count() == 1 and head.get_global_rect().end.x <= detail.end.x + EDGE_EPSILON
-		h._assert_hud("%s rows: the bench heading is one line inside the panel (%s)" % [tag, head.text if head != null else ""],
-			one_line and head.text.contains("spare") and (tag != "3840x1050" or head.text.begins_with("The bench")))
+		var head := _by_meta_any(view, HudProductionVocab.PLACE_HEAD_META)
+		var words: Array[String] = []
+		var wrapped := false
+		for node in head.find_children("*", "Label", true, false):
+			words.append((node as Label).text)
+			wrapped = wrapped or (node as Label).get_line_count() != 1
+		h._assert_hud("%s rows: the bench heading is one line inside the panel (%s)" % [tag, words],
+			not wrapped and head.get_global_rect().end.x <= detail.end.x + EDGE_EPSILON
+				and words.size() == 2 and words[0].is_valid_int() and words[1].ends_with("spare"))
+		_count_mark_claims(tag, head, [HudProductionVocab.CRAFTER_MARK])
+		_count_mark_claims("%s bar" % tag, _controller().strip(), [HudProductionVocab.BENCH_MARK, HudProductionVocab.CRAFTER_MARK])
 		var spill := false
 		for node in view.find_children("*", "Control", true, false):
 			if node.is_visible_in_tree() and (node as Control).get_global_rect().end.x > detail.end.x + EDGE_EPSILON:
@@ -2977,6 +2981,20 @@ func _recipe_cost_claims(label: String, root: Node) -> void:
 	h._assert_hud("%s — a small amount keeps its figure: 0.04 reads %s" % [label, ProductionWidgets.amount_text(0.04)],
 		ProductionWidgets.amount_text(0.04) == "0.04" and ProductionWidgets.amount_text(2.5) == "2.5"
 			and ProductionWidgets.amount_text(0.0) == HudProductionVocab.HELD_ZERO)
+
+## `root` carries exactly the `wanted` count marks, each with its own art, a figure, and the whole phrase on the hover.
+func _count_mark_claims(label: String, root: Node, wanted: Array) -> void:
+	var seen: Array = []
+	for node in root.find_children("*", "HBoxContainer", true, false):
+		if not node.has_meta(HudProductionVocab.COUNT_MARK_META):
+			continue
+		var mark := String(node.get_meta(HudProductionVocab.COUNT_MARK_META))
+		var art := node.get_child(0) as TextureRect
+		var figure := (node.get_child(1) as Label).text
+		if art != null and art.texture == HudSprites.for_mark(mark) and figure.is_valid_int() \
+				and (node as Control).tooltip_text.begins_with(figure + " " + mark):
+			seen.append(mark)
+	h._assert_hud("%s — benches and crafters are icons with a count, the words on the hover (%s)" % [label, seen], seen == wanted)
 
 func _by_meta(root: Node, key: String, value: Variant) -> Control:
 	for child in root.get_children():

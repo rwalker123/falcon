@@ -84,6 +84,9 @@ detail panels it replaced are gone, with their widths and arrangements.
   wears `chief`, except a city (`tribe_settlement_stage_id` = `city`), which keeps its stage art; the whole people
   has none. Marks are untinted, `SCOPE_ICON_HEAD` in headings and `SCOPE_ICON_ROW` elsewhere: the section headings,
   the scope picker's face and entries, the back button, the bench cards and the band tick list.
+- **Benches and crafters are counted by their marks** (`ProductionWidgets.count_mark`: art, figure, the whole phrase
+  on the hover) in the bar, the bench heading and the cards. `bench` is not `carpenters_bench`, a good of its own,
+  and `crafter` is not `workers`, the digger every other job wears.
 - **Scope** (`ProductionScope`, a small Dictionary): the whole people, a tribe (a city is its tribe's entry, as
   `TribePicker` lists it) or one band. The bar's dropdown lists exactly `TribePicker`'s entries with the
   whole people first; the arrows walk top-level entries, then a tribe's members once one is picked.
@@ -160,7 +163,7 @@ detail panels it replaced are gone, with their widths and arrangements.
 
 The sim staffs every order each turn from the idle hands, highest priority first, so the overlay never
 proposes a crew: there is no crew verb and no Crafters stepper. The heading is ONE line,
-`The bench · C crafters · S spare` (C = `bench.workers`, S the labor UI's `people_idle`), with the Auto switch
+`[bench] [crafter] C  S spare` (C = `bench.workers`, S the labor UI's `people_idle`), with the Auto switch
 and the one Make button on its right; `R of M orders running` and the set-aside total ride its hover. Narrow
 panels drop the caption, never wrap.
 

@@ -64,6 +64,29 @@ static func icon_for(good_id: String) -> Texture2D:
 		texture = HudSprites.for_mark_optional(id.trim_suffix("s"))
 	return texture
 
+## `[art] N`: how many benches or crafters, the mark standing for the noun and the whole phrase on the hover.
+static func count_mark(mark: String, count: int, one: String, many: String, icon_size: float, font_size: int, ink: Color) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.COUNT_MARK_GAP)
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# PASS, so the hover answers here and a press still reaches a card the mark sits on.
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.tooltip_text = (one if count == 1 else many) % count
+	row.set_meta(HudProductionVocab.COUNT_MARK_META, mark)
+	row.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(mark), "", icon_size, font_size))
+	var figure := label(str(count), font_size, ink)
+	figure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(figure)
+	return row
+
+static func benches_mark(count: int) -> Control:
+	return count_mark(HudProductionVocab.BENCH_MARK, count, HudProductionVocab.BENCHES_ONE, HudProductionVocab.BENCHES_MANY,
+		HudProductionVocab.COUNT_MARK_SIZE, HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM)
+
+static func crafters_mark(count: int, icon_size: float, font_size: int, ink: Color) -> Control:
+	return count_mark(HudProductionVocab.CRAFTER_MARK, count, HudProductionVocab.CRAFTERS_ONE, HudProductionVocab.CRAFTERS_MANY,
+		icon_size, font_size, ink)
+
 ## A row a player can press: `content` on a faint wash that lights on hover.
 static func hover_row(content: Control, on_press: Callable) -> Control:
 	var row := PanelContainer.new()

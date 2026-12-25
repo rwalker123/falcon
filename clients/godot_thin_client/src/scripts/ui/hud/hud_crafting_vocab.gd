@@ -415,8 +415,6 @@ const BENCH_TEACH_FORMAT := "Teaching %s — every one finished teaches it."
 ## **THE HEADER LINE** — `R of M orders running · C crafters · S spare`.
 const BENCH_ORDER_NOUN_ONE := "order"
 const BENCH_ORDER_NOUN_MANY := "orders"
-const BENCH_CRAFTER_NOUN_ONE := "crafter"
-const BENCH_CRAFTER_NOUN_MANY := "crafters"
 ## `3.2 set aside` and `2 lent to the hunt`, the sub line's trailing clauses.
 const ORDER_SET_ASIDE_FORMAT := "%s set aside"
 const ORDER_LENT_FORMAT := "%d lent to the hunt"

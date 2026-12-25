@@ -49,9 +49,8 @@ static func _head(band: Dictionary) -> Control:
 		head.add_child(mark)
 	head.add_child(_ignore(name_label))
 	var crew := int(((band.get(HudCraftingVocab.BAND_BENCH_KEY, {}) as Dictionary)).get(HudCraftingVocab.BENCH_WORKERS_KEY, 0))
-	head.add_child(_ignore(ProductionWidgets.label(
-		HudProductionVocab.CARD_CRAFTERS_ONE if crew == 1 else HudProductionVocab.CARD_CRAFTERS_FORMAT % crew,
-		HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM)))
+	head.add_child(ProductionWidgets.crafters_mark(crew, HudProductionVocab.COUNT_MARK_SMALL_SIZE,
+		HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	return head
 
 static func _order_line(order: Dictionary, book: ProductionBook) -> Control:

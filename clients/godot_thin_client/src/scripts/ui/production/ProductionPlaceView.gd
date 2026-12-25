@@ -201,7 +201,7 @@ static func _order_keys(orders: Array) -> Array:
 static func _kit_key(kit_order: int) -> String:
 	return "kit:%d" % kit_order
 
-## **THE BENCH HEADING, ONE LINE** — `The bench · 16 crafters · 72 spare`, the Auto switch and the one Make button
+## **THE BENCH HEADING, ONE LINE**: the bench mark, `[crafter] 16`, `72 spare`, the Auto switch and the one Make button
 ## on its right. How many orders run and the set-aside total ride the hover.
 func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int) -> Control:
 	var head := HBoxContainer.new()
@@ -211,17 +211,17 @@ func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int)
 		if order is Dictionary and _crew_of(order) > 0:
 			running += 1
 	var crafters := int(bench.get(HudCraftingVocab.BENCH_WORKERS_KEY, 0))
-	var noun := HudCraftingVocab.BENCH_CRAFTER_NOUN_ONE if crafters == 1 else HudCraftingVocab.BENCH_CRAFTER_NOUN_MANY
-	var compact := level == HudProductionVocab.ROW_LEVEL_COMPACT
-	var text := HudProductionVocab.BENCH_LINE_COMPACT_FORMAT % [crafters, noun, spare] if compact \
-		else HudProductionVocab.BENCH_LINE_FORMAT % [HudCraftingVocab.BENCH_HEAD, crafters, noun, spare]
-	var line := ProductionWidgets.label(text, HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK)
-	line.clip_text = true
-	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.custom_minimum_size = Vector2.ZERO
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudProductionVocab.BENCH_MARK), "",
+		HudProductionVocab.COUNT_MARK_SIZE, HudProductionVocab.NAME_FONT_SIZE))
+	line.add_child(ProductionWidgets.crafters_mark(crafters, HudProductionVocab.COUNT_MARK_SIZE,
+		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
+	line.add_child(ProductionWidgets.label(HudProductionVocab.BENCH_SPARE_FORMAT % spare,
+		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tip: Array[String] = []
+	var tip: Array[String] = [HudCraftingVocab.BENCH_HEAD]
 	if not orders.is_empty():
 		tip.append(HudProductionVocab.BENCH_RUNNING_FORMAT % [running, orders.size(),
 			HudCraftingVocab.BENCH_ORDER_NOUN_ONE if orders.size() == 1 else HudCraftingVocab.BENCH_ORDER_NOUN_MANY])

@@ -69,6 +69,13 @@ const BENCHES_ONE := "%d bench"
 const BENCHES_MANY := "%d benches"
 const CRAFTERS_ONE := "%d crafter"
 const CRAFTERS_MANY := "%d crafters"
+## The marks those two counts wear in place of the noun (`ProductionWidgets.count_mark`); the words are the hover.
+const BENCH_MARK := "bench"
+const CRAFTER_MARK := "crafter"
+const COUNT_MARK_SIZE := 20.0
+const COUNT_MARK_SMALL_SIZE := 16.0
+const COUNT_MARK_GAP := 4
+const COUNT_MARK_META := "production_count_mark"
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close production"
 
@@ -183,8 +190,6 @@ const BANDS_COUNT_MANY := "%d bands"
 const WORKING_COUNT_FORMAT := "%d working"
 const COUNT_JOIN := " · "
 ## A bench card: the crew line, the overflow line, and the idle card's button.
-const CARD_CRAFTERS_FORMAT := "%d crafters"
-const CARD_CRAFTERS_ONE := "1 crafter"
 const CARD_MORE_FORMAT := "+%d more"
 const CARD_MAKE_SOMETHING := "Make something"
 ## The goods rail's line under its title (the scope's name).
@@ -401,9 +406,8 @@ const DETAIL_CREW_NONE := "None yet"
 const DETAIL_CREW_SEPARATOR := " · "
 ## Kit parts' rows: what a part offers when opened.
 const DETAIL_INDENT_COLUMNS := 2
-## The bench heading, one line: `The bench · 16 crafters · 72 spare`; the compact form drops the caption.
-const BENCH_LINE_FORMAT := "%s · %d %s · %d spare"
-const BENCH_LINE_COMPACT_FORMAT := "%d %s · %d spare"
+## The bench heading, one line: the bench mark, the crafter mark and its count, then this.
+const BENCH_SPARE_FORMAT := "%d spare"
 const BENCH_RUNNING_FORMAT := "%d of %d %s running"
 const PLACE_HEAD_META := "production_place_head"
 
