@@ -77,7 +77,7 @@ const PARTY_WORKERS: u32 = 2;
 const CARGO_FOOD: f32 = 8.0;
 /// The faction the *destination* of a shipment belongs to. A different one, deliberately: it is the
 /// arc's own claim (faction is a property of the endpoint, never a branch) and it keeps the supply
-/// network — which pools **same-faction** bands — out of a test about a shipment.
+/// network — which links **same-faction** bands — out of a test about a shipment.
 const FOREIGN_FACTION: core_sim::FactionId = core_sim::FactionId(9);
 
 /// Every ledger term a band published this turn, read off the **exported snapshot** — the numbers a
@@ -218,6 +218,37 @@ fn permissive_settle() -> SettleConfig {
 /// measure is the balancing pass alone. The split's *own* transfer is
 /// `the_food_ledger_reconciles_when_a_band_splits_mid_window`'s subject.
 fn two_networked_bands(app: &mut bevy::prelude::App) -> (Entity, Entity) {
+    let (parent, child) = two_bands(app);
+    queue_delivery(app, parent, child, FOOD, DELIVERED_FOOD);
+    (parent, child)
+}
+
+/// What the fed band delivers (Logistics L1, #1075: a delivery is queued; the per-capita pooling is retired).
+const DELIVERED_FOOD: u32 = 150;
+/// And the hay it delivers where a fixture moves hay.
+const DELIVERED_HAY: u32 = 100;
+
+/// Queue `amount` of `good` from `from` to `to`, as the player's `supply_move` would.
+fn queue_delivery(app: &mut bevy::prelude::App, from: Entity, to: Entity, good: &str, amount: u32) {
+    let faction = app
+        .world
+        .get::<PopulationCohort>(from)
+        .expect("the sender")
+        .faction;
+    let (from_id, to_id) = (band_id(app, from), band_id(app, to));
+    core_sim::logistics_commands::apply_supply_move(
+        &mut app.world,
+        faction,
+        from_id,
+        to_id,
+        good,
+        amount,
+    )
+    .expect("the move is queued");
+}
+
+/// The two bands, the larders forced (the delivery is queued by the caller).
+fn two_bands(app: &mut bevy::prelude::App) -> (Entity, Entity) {
     let parent = first_band(app);
     stock_workers(app, parent);
     let settle = permissive_settle();
@@ -854,8 +885,8 @@ fn published_link_splits(app: &bevy::prelude::App, band: BandId) -> (LinkSplit, 
     )
 }
 
-/// Stock a band's `FODDER` store — the account that has always pooled and, until this arc, was never
-/// counted.
+/// Stock a band's `FODDER` store — the account a delivery moves as it does `FOOD`, and which was
+/// never counted until #548.
 fn set_hay(app: &mut bevy::prelude::App, band: Entity, hay: f32) {
     app.world
         .get_mut::<PopulationCohort>(band)
@@ -864,16 +895,17 @@ fn set_hay(app: &mut bevy::prelude::App, band: Entity, hay: f32) {
         .set(core_sim::FODDER, scalar_from_f32(hay));
 }
 
-/// **A fixture where one band both POOLS and RECEIVES A SHIPMENT on the same turn**, which is the
+/// **A fixture where one band both RECEIVES A DELIVERY and RECEIVES A SHIPMENT on the same turn** (the name keeps the retired pooling's), which is the
 /// only arrangement that can tell the two link kinds apart: the receiving band's row has to carry a
 /// non-zero figure on *each* arm, or an implementation that booked everything to one of them would
 /// still satisfy the identity.
 ///
-/// The hay rides along on the same pass — the balancer walks a band's whole store — so one turn
+/// The hay rides along on the same pass — a delivery moves any commodity — so one turn
 /// exercises all sixteen figures.
 fn a_pooling_and_shipping_turn(app: &mut bevy::prelude::App) -> (Entity, Entity) {
     let (fed, hungry) = two_networked_bands(app);
     set_hay(app, fed, FED_HAY);
+    queue_delivery(app, fed, hungry, core_sim::FODDER, DELIVERED_HAY);
     let hungry_id = band_id(app, hungry);
     let hungry_pos = {
         let tile = app
@@ -890,12 +922,12 @@ fn a_pooling_and_shipping_turn(app: &mut bevy::prelude::App) -> (Entity, Entity)
 
 /// ⛔ **THE ROWS SAY WHICH MECHANISM MOVED THE GOODS, AND THE TWO KINDS ARE THE WHOLE OF IT.**
 ///
-/// One turn in which the same band is pooled with a neighbour *and* handed a shipment. The receiving
+/// One turn in which the same band is delivered to by a neighbour *and* handed a shipment. The receiving
 /// band's food row therefore carries **both** arms, and the shipment's arm is pinned at the cargo it
-/// was loaded with — so a booking that folded a delivery into `local` (or pooling into `route`)
+/// was loaded with — so a booking that folded a delivery into `local` (or a delivery into `route`)
 /// fails on a magnitude and not merely on a sum.
 ///
-/// The hay account is asserted in the same breath: `balance_supply_networks` walks a band's whole
+/// The hay account is asserted in the same breath: a delivery moves any commodity in a band's
 /// store, so fodder crosses on the `local` arm exactly as food does. Its `route` arm is `0` because
 /// **this fixture's shipment carries no hay**, not because a shipment cannot — a manifest takes a
 /// `fodder` line (issue #590), and the hay route arm's own end-to-end claim lives in
@@ -910,7 +942,7 @@ fn both_accounts_state_which_link_moved_the_goods() {
     let (fed_food, fed_hay) = published_link_splits(&app, fed_id);
     let (hungry_food, hungry_hay) = published_link_splits(&app, hungry_id);
 
-    // --- the sender: pooling only, on both accounts ---------------------------------------------
+    // --- the sender: deliveries only, on both accounts ---------------------------------------------
     assert!(
         fed_food.local_sent > EPSILON && fed_hay.local_sent > EPSILON,
         "liveness: the fed band must have pooled BOTH accounts away (food {}, hay {})",
@@ -1061,7 +1093,7 @@ const LINK_ROUTE: u8 = 1;
 const DIRECTION_IN: u8 = 0;
 const DIRECTION_OUT: u8 = 1;
 /// The wire's cause codes this file reads.
-const CAUSE_POOLED: u8 = 0;
+const CAUSE_DELIVERED: u8 = 12;
 const CAUSE_DOWRY_OUT: u8 = 1;
 const CAUSE_DOWRY_IN: u8 = 2;
 const CAUSE_SHIPMENT_IN: u8 = 4;
@@ -1138,8 +1170,7 @@ fn published_crossings(app: &bevy::prelude::App, band: BandId) -> Vec<CrossingRo
 }
 
 /// ⛔ **THE ROWS ARE THE LEDGER, SPLIT FINER** — for each account, the published crossings summed
-/// per `(link, direction)` equal that account's four published arms. And a pooled row names nobody,
-/// wherever it appears.
+/// per `(link, direction)` equal that account's four published arms. And a `Delivered` row names the other band, and a retired `Pooled` row would name nobody, wherever it appears.
 fn assert_crossings_are_the_ledger(app: &bevy::prelude::App, band: BandId, label: &str) {
     let rows = published_crossings(app, band);
     let (food, hay) = published_link_splits(app, band);
@@ -1181,22 +1212,22 @@ fn assert_crossings_are_the_ledger(app: &bevy::prelude::App, band: BandId, label
             );
         }
     }
-    for row in rows.iter().filter(|row| row.cause == CAUSE_POOLED) {
-        assert_eq!(
-            (row.counterparty, row.party),
-            (0, 0),
-            "{label}: a pooled row never names a counterparty or a party: {row:?}"
+    for row in rows.iter().filter(|row| row.cause == CAUSE_DELIVERED) {
+        assert!(
+            row.counterparty != 0 && row.party == 0,
+            "{label}: a delivered row names the other band and no party: {row:?}"
         );
     }
 }
 
-/// **On a turn that pools AND lands a shipment, the rows add up to all sixteen arms**, the identity
+/// **On a turn with a delivery AND a landed shipment, the rows add up to all sixteen arms**, the identity
 /// still holds, and the shipment's row names the band that sent it and the party that carried it.
 #[test]
 fn the_crossings_add_up_to_the_ledger_on_a_pooling_and_shipping_turn() {
     let mut app = world();
     let (fed, hungry) = two_networked_bands(&mut app);
     set_hay(&mut app, fed, FED_HAY);
+    queue_delivery(&mut app, fed, hungry, core_sim::FODDER, DELIVERED_HAY);
     let (fed_id, hungry_id) = (band_id(&app, fed), band_id(&app, hungry));
     let hungry_pos = {
         let tile = app
@@ -1264,8 +1295,8 @@ fn the_crossings_add_up_to_the_ledger_on_a_pooling_and_shipping_turn() {
     assert!(
         published_crossings(&app, hungry_id)
             .iter()
-            .any(|row| row.cause == CAUSE_POOLED && row.direction == DIRECTION_IN),
-        "liveness: the receiver also pooled in on the same turn, so both arms are exercised"
+            .any(|row| row.cause == CAUSE_DELIVERED && row.direction == DIRECTION_IN),
+        "liveness: the receiver also took a delivery on the same turn, so both arms are exercised"
     );
 }
 
@@ -1387,9 +1418,8 @@ fn published_runway(app: &bevy::prelude::App, band: BandId) -> f32 {
     with_published_row(app, band, |row| row.turnsOfFood())
 }
 
-/// **The runway counts pooled food, and a command's refresh republishes the same runway** — it reads
-/// the cohort's per-turn crossings, never the accumulator the turn's reset clears, so a recapture
-/// cannot drop the pooled term and move the number.
+/// **A command's refresh republishes the same runway** after a delivery turn — it reads the cohort's
+/// per-turn state, never the accumulator the turn's reset clears.
 #[test]
 fn a_recapture_publishes_the_same_food_runway() {
     let mut app = world();
@@ -1400,8 +1430,8 @@ fn a_recapture_publishes_the_same_food_runway() {
     assert!(
         published_crossings(&app, hungry_id)
             .iter()
-            .any(|row| row.cause == CAUSE_POOLED && row.commodity == FOOD),
-        "liveness: the turn pooled food, so the runway carries a pooled term"
+            .any(|row| row.cause == CAUSE_DELIVERED && row.commodity == FOOD),
+        "liveness: the turn delivered food"
     );
     let before = [
         published_runway(&app, fed_id),

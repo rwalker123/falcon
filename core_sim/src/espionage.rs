@@ -2097,6 +2097,174 @@ fn determine_mission_outcome(
     outcome
 }
 
+#[derive(Deserialize)]
+struct EspionageAgentCatalog {
+    agents: Vec<EspionageAgentCatalogEntry>,
+}
+
+#[derive(Deserialize)]
+struct EspionageAgentCatalogEntry {
+    id: String,
+    name: String,
+    #[serde(default)]
+    stealth: Option<f32>,
+    #[serde(default)]
+    recon: Option<f32>,
+    #[serde(default)]
+    counter_intel: Option<f32>,
+    #[serde(default)]
+    tags: Option<Vec<String>>,
+    #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    generator: Option<EspionageAgentGeneratorEntry>,
+}
+
+#[derive(Deserialize)]
+struct EspionageMissionCatalog {
+    missions: Vec<EspionageMissionCatalogEntry>,
+}
+
+#[derive(Deserialize)]
+struct EspionageMissionCatalogEntry {
+    id: String,
+    name: String,
+    #[serde(default)]
+    kind: Option<EspionageMissionKind>,
+    #[serde(default)]
+    resolution_ticks: Option<u16>,
+    #[serde(default)]
+    base_success: Option<f32>,
+    #[serde(default)]
+    success_threshold: Option<f32>,
+    #[serde(default)]
+    stealth_weight: Option<f32>,
+    #[serde(default)]
+    recon_weight: Option<f32>,
+    #[serde(default)]
+    counter_intel_weight: Option<f32>,
+    #[serde(default)]
+    fidelity_gain: Option<f32>,
+    #[serde(default)]
+    suspicion_on_success: Option<f32>,
+    #[serde(default)]
+    suspicion_on_failure: Option<f32>,
+    #[serde(default)]
+    cell_gain_on_success: Option<u8>,
+    #[serde(default)]
+    countermeasure: Option<EspionageMissionCountermeasureEntry>,
+    #[serde(default)]
+    suspicion_relief: Option<f32>,
+    #[serde(default)]
+    fidelity_suppression: Option<f32>,
+    #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    target_tier_min: Option<u8>,
+    #[serde(default)]
+    target_tier_max: Option<u8>,
+    #[serde(default)]
+    generator: Option<EspionageMissionGeneratorEntry>,
+}
+
+#[derive(Deserialize, Clone)]
+struct EspionageMissionCountermeasureEntry {
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    potency: Option<f32>,
+    #[serde(default)]
+    upkeep: Option<f32>,
+    #[serde(default)]
+    duration_ticks: Option<u16>,
+}
+
+#[derive(Deserialize, Clone)]
+struct EspionageMissionGeneratorEntry {
+    #[serde(default = "default_true")]
+    enabled: bool,
+    #[serde(default)]
+    variant_count: u8,
+    #[serde(default)]
+    id_pattern: Option<String>,
+    #[serde(default)]
+    name_pool: Option<Vec<String>>,
+    #[serde(default)]
+    note_pool: Option<Vec<String>>,
+    #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    resolution_ticks: Option<GeneratorU16BandEntry>,
+    #[serde(default)]
+    base_success: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    success_threshold: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    fidelity_gain: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    suspicion_on_success: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    suspicion_on_failure: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    cell_gain_on_success: Option<GeneratorU8BandEntry>,
+    #[serde(default)]
+    suspicion_relief: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    fidelity_suppression: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    seed_offset: Option<u64>,
+}
+
+#[derive(Deserialize, Clone)]
+struct EspionageAgentGeneratorEntry {
+    #[serde(default = "default_true")]
+    enabled: bool,
+    #[serde(default)]
+    per_faction: u8,
+    #[serde(default)]
+    stealth: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    recon: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    counter_intel: Option<GeneratorStatBandEntry>,
+    #[serde(default)]
+    tags: Option<Vec<String>>,
+    #[serde(default)]
+    name_pool: Option<Vec<String>>,
+    #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    seed_offset: Option<u64>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+struct GeneratorStatBandEntry {
+    #[serde(default)]
+    min: Option<f32>,
+    #[serde(default)]
+    max: Option<f32>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+struct GeneratorU16BandEntry {
+    #[serde(default)]
+    min: Option<u16>,
+    #[serde(default)]
+    max: Option<u16>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+struct GeneratorU8BandEntry {
+    #[serde(default)]
+    min: Option<u8>,
+    #[serde(default)]
+    max: Option<u8>,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2750,172 +2918,4 @@ mod tests {
             );
         }
     }
-}
-
-#[derive(Deserialize)]
-struct EspionageAgentCatalog {
-    agents: Vec<EspionageAgentCatalogEntry>,
-}
-
-#[derive(Deserialize)]
-struct EspionageAgentCatalogEntry {
-    id: String,
-    name: String,
-    #[serde(default)]
-    stealth: Option<f32>,
-    #[serde(default)]
-    recon: Option<f32>,
-    #[serde(default)]
-    counter_intel: Option<f32>,
-    #[serde(default)]
-    tags: Option<Vec<String>>,
-    #[serde(default)]
-    note: Option<String>,
-    #[serde(default)]
-    generator: Option<EspionageAgentGeneratorEntry>,
-}
-
-#[derive(Deserialize)]
-struct EspionageMissionCatalog {
-    missions: Vec<EspionageMissionCatalogEntry>,
-}
-
-#[derive(Deserialize)]
-struct EspionageMissionCatalogEntry {
-    id: String,
-    name: String,
-    #[serde(default)]
-    kind: Option<EspionageMissionKind>,
-    #[serde(default)]
-    resolution_ticks: Option<u16>,
-    #[serde(default)]
-    base_success: Option<f32>,
-    #[serde(default)]
-    success_threshold: Option<f32>,
-    #[serde(default)]
-    stealth_weight: Option<f32>,
-    #[serde(default)]
-    recon_weight: Option<f32>,
-    #[serde(default)]
-    counter_intel_weight: Option<f32>,
-    #[serde(default)]
-    fidelity_gain: Option<f32>,
-    #[serde(default)]
-    suspicion_on_success: Option<f32>,
-    #[serde(default)]
-    suspicion_on_failure: Option<f32>,
-    #[serde(default)]
-    cell_gain_on_success: Option<u8>,
-    #[serde(default)]
-    countermeasure: Option<EspionageMissionCountermeasureEntry>,
-    #[serde(default)]
-    suspicion_relief: Option<f32>,
-    #[serde(default)]
-    fidelity_suppression: Option<f32>,
-    #[serde(default)]
-    note: Option<String>,
-    #[serde(default)]
-    target_tier_min: Option<u8>,
-    #[serde(default)]
-    target_tier_max: Option<u8>,
-    #[serde(default)]
-    generator: Option<EspionageMissionGeneratorEntry>,
-}
-
-#[derive(Deserialize, Clone)]
-struct EspionageMissionCountermeasureEntry {
-    #[serde(default)]
-    kind: Option<String>,
-    #[serde(default)]
-    potency: Option<f32>,
-    #[serde(default)]
-    upkeep: Option<f32>,
-    #[serde(default)]
-    duration_ticks: Option<u16>,
-}
-
-#[derive(Deserialize, Clone)]
-struct EspionageMissionGeneratorEntry {
-    #[serde(default = "default_true")]
-    enabled: bool,
-    #[serde(default)]
-    variant_count: u8,
-    #[serde(default)]
-    id_pattern: Option<String>,
-    #[serde(default)]
-    name_pool: Option<Vec<String>>,
-    #[serde(default)]
-    note_pool: Option<Vec<String>>,
-    #[serde(default)]
-    note: Option<String>,
-    #[serde(default)]
-    resolution_ticks: Option<GeneratorU16BandEntry>,
-    #[serde(default)]
-    base_success: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    success_threshold: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    fidelity_gain: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    suspicion_on_success: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    suspicion_on_failure: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    cell_gain_on_success: Option<GeneratorU8BandEntry>,
-    #[serde(default)]
-    suspicion_relief: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    fidelity_suppression: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    seed_offset: Option<u64>,
-}
-
-#[derive(Deserialize, Clone)]
-struct EspionageAgentGeneratorEntry {
-    #[serde(default = "default_true")]
-    enabled: bool,
-    #[serde(default)]
-    per_faction: u8,
-    #[serde(default)]
-    stealth: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    recon: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    counter_intel: Option<GeneratorStatBandEntry>,
-    #[serde(default)]
-    tags: Option<Vec<String>>,
-    #[serde(default)]
-    name_pool: Option<Vec<String>>,
-    #[serde(default)]
-    note: Option<String>,
-    #[serde(default)]
-    seed_offset: Option<u64>,
-}
-
-#[derive(Deserialize, Clone, Copy)]
-struct GeneratorStatBandEntry {
-    #[serde(default)]
-    min: Option<f32>,
-    #[serde(default)]
-    max: Option<f32>,
-}
-
-#[derive(Deserialize, Clone, Copy)]
-struct GeneratorU16BandEntry {
-    #[serde(default)]
-    min: Option<u16>,
-    #[serde(default)]
-    max: Option<u16>,
-}
-
-#[derive(Deserialize, Clone, Copy)]
-struct GeneratorU8BandEntry {
-    #[serde(default)]
-    min: Option<u8>,
-    #[serde(default)]
-    max: Option<u8>,
-}
-
-const fn default_true() -> bool {
-    true
 }

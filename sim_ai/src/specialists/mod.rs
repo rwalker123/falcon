@@ -16,6 +16,7 @@ pub mod food;
 pub mod land;
 pub mod leaders;
 pub mod scripted;
+pub mod supply;
 pub mod targeting;
 pub mod war;
 
@@ -50,6 +51,8 @@ pub const SPECIALIST_SCRIPTED: SpecialistId = "scripted";
 pub const SPECIALIST_DEALINGS: SpecialistId = "dealings";
 /// The seat's bench auto-craft switch. Always on, like [`SPECIALIST_DEALINGS`].
 pub const SPECIALIST_CRAFT: SpecialistId = "craft";
+/// The seat's fill of its leaderless bands' shortages. Always on, like [`SPECIALIST_CRAFT`].
+pub const SPECIALIST_SUPPLY: SpecialistId = "supply";
 /// The seat's pick of a tribe's leader. Always on, like [`SPECIALIST_DEALINGS`].
 pub const SPECIALIST_LEADERS: SpecialistId = "leaders";
 /// Every specialist a `--disable` may name.
@@ -250,6 +253,9 @@ pub enum Memo {
     /// `from` is where the band stands as the move is accepted — the tile it departs, which
     /// *better ground* will not walk it back onto while the memory holds it.
     Move { band: u64, target: Tile, from: Tile },
+    /// A move set by *rejoin* (`Land::rejoin`): remembered like [`Memo::Move`], and also marked as
+    /// a rejoin so only a rejoin target is continued as one.
+    Rejoin { band: u64, target: Tile, from: Tile },
     Split {
         band: u64,
         target: Tile,

@@ -93,10 +93,9 @@ const PAYLOAD_SUBJECT_NAME := "subject_name"
 ## `trapping`, so one row can be exhausted while the next is still free — the panel never re-derives
 ## it from the meter, which on a take is a sum over items no single row is bounded by.
 const PAYLOAD_KITS := "kits"
-## `[{id, label, color, units, load, carry_text, can_add}]` — one row per material this window may
+## `[{id, label, color, units, load, can_add}]` — one row per material this window may
 ## pick, in the published order, each already carrying its swatch so the legend and the recipe rows
-## cannot resolve a different one. `load` is the row's share of the carry bar; `carry_text` is what one
-## more unit costs, `""` where that goes without saying.
+## cannot resolve a different one. `load` is the row's share of the carry bar.
 const PAYLOAD_MATERIALS := "materials"
 ## `[{id, display_name, work, count, inputs}]` — the craftable recipes, reachable first, where
 ## `inputs` is `[{material_id, amount, color}]`.
@@ -121,6 +120,8 @@ const CARRY_KIT_LOAD := "kit_load"
 const CARRY_FOOD_LOAD := "food_load"
 ## The free room, signed — `StartingLoadoutController._free_room`, the same figure the orb reads.
 const CARRY_FREE := "free"
+## The lightest thing a `+` can add — what decides whether a remainder under one unit is printed.
+const CARRY_LIGHTEST := "lightest"
 ## ⛔ **THE SPLIT'S FOOD** — `{brought, share}` in load, or `{}` on a window that brings none. Drawn as
 ## one plain line under the meter, plus one amber hint while `brought` is under `share`: two lines at
 ## most, and the controller has already chosen between the wire's figure and the order's preview.
@@ -673,15 +674,7 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 	sub.clip_text = true
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	HudWidgets.set_label_tooltip(sub, sub_text)
-	# The weight is a label of its own after the clipping text: it never shrinks and never trims.
-	var sub_line := HBoxContainer.new()
-	sub_line.add_theme_constant_override("separation", 0)
-	sub_line.add_child(sub)
-	var weight := _caption(String(row.get("carry_text", "")), HudStyle.INK_FAINT,
-		HudLoadoutVocab.KIT_SUB_FONT_SIZE)
-	weight.set_meta(HudLoadoutVocab.KIT_WEIGHT_META, kit_id)
-	sub_line.add_child(weight)
-	face.add_child(sub_line)
+	face.add_child(sub)
 	line.add_child(face)
 
 	# The work's want, beside the stepper and only for a kit it wants: amber while the pick is under it.
@@ -793,7 +786,7 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 	var swatch := _swatch(row.get("color", HudStyle.INK_FAINT))
 	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(swatch)
-	# The name over its per-unit weight — the same two-line face a kit row has.
+	# The name alone.
 	var face := VBoxContainer.new()
 	face.add_theme_constant_override("separation", HudLoadoutVocab.KIT_FACE_SEPARATION)
 	face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -804,9 +797,6 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 	name_label.add_theme_color_override("font_color",
 		HudStyle.INK if units > 0 else HudStyle.INK_DIM)
 	face.add_child(name_label)
-	# What one more unit costs in carry, always.
-	face.add_child(_caption(String(row.get("carry_text", "")), HudStyle.INK_FAINT,
-		HudLoadoutVocab.KIT_SUB_FONT_SIZE))
 	line.add_child(face)
 	var units_label := _add_stepper(line, units, can_add,
 		func(next: int) -> void: material_units_changed.emit(material_id, next),
@@ -956,7 +946,8 @@ func _carry_meter(carry: Dictionary, materials: Array, food: Dictionary) -> Cont
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", HudLoadoutVocab.ROW_SEPARATION)
-	var free := _caption(HudLoadoutVocab.whole_free(remaining), HudStyle.INK,
+	var free := _caption(HudLoadoutVocab.free_room(remaining,
+		float(carry.get(CARRY_LIGHTEST, 0.0))), HudStyle.INK,
 		HudLoadoutVocab.FREE_FONT_SIZE)
 	free.set_meta(HudLoadoutVocab.CARRY_FREE_META, true)
 	top.add_child(free)

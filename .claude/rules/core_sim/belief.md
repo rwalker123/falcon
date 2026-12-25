@@ -121,7 +121,7 @@ proportional to tie, unreached and anchorless pay nothing, max not sum, lever 0)
 `ledger_credit` seam and `lesson_costs` entry (`messengers` **80**, discovery id **2025**,
 `messengers::MESSENGERS_DISCOVERY_ID`), learned by keeping far kin in touch and by deliveries between
 kin rather than by gatherings or the dead. It gates nothing here; what it unlocks (a longer kin
-relay, a slower tie drain, a wider free pooling reach) is `connections.md` -> "Messengers".
+relay, a slower tie drain, a wider free supply link reach) is `connections.md` -> "Messengers".
 
 ## The deaths source: where the band STANDS, never its home
 

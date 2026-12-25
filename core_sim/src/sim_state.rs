@@ -156,7 +156,7 @@ pub struct BandRecord {
     /// two-thirds of the way there at tick T, and dropping the remainder would re-time every
     /// demographic event after a restore.
     pub flow_accumulator: DemographicFlowAccumulator,
-    /// **Which supply network this band stood in, its own pooling links and the network's span**, as
+    /// **Which supply network this band stood in, its own supply links and the network's span**, as
     /// the last turn's `balance_supply_networks` left them. Recomputed every turn, so nothing a turn
     /// *steers* by — but the capture publishes it, and a restored world is captured before any turn
     /// runs (a load's first frame, a rollback's recapture). Dropped, that frame would draw every band
@@ -217,7 +217,7 @@ pub struct SimState {
     /// branch. **State, not derived** — for a stronger reason than the ties above it: a road is *in
     /// the ground* and outlives the bands that wore it in, so there is nothing to rebuild one
     /// **from**. A checkpoint that dropped it would restore a world whose roads had never been
-    /// walked, with every band's pooling silently back at the unrouted friction. Its
+    /// walked, with every band's links silently back at the unrouted reach. Its
     /// `RouteTrafficLog` twin is genuinely derived — written and drained inside one stage — and is
     /// deliberately not here, which is `ContactsThisTurn`'s arrangement exactly.
     pub roads: RoadRegistry,
@@ -374,6 +374,10 @@ pub struct SimState {
     /// fixed-store deposits, so a load's first frame needs the reading. Only `readings` and
     /// `on_books` ride; the within-turn `touched` scratch restores empty.
     pub books: crate::writing::FactionBooks,
+    /// **The logistics state (#1075)**: each people's "answer for me", the snoozed asks, the queued
+    /// moves not yet carried, and the open asks the last pass left (published, so a load's first
+    /// frame needs them).
+    pub logistics: crate::logistics::LogisticsState,
 
     // --- resources whose config is deliberately left behind ---
     /// The live crises, named by the archetype id each was seeded from. **Not the ledger itself**:
@@ -622,6 +626,10 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .get_resource::<crate::writing::FactionBooks>()
             .cloned()
             .unwrap_or_default(),
+        logistics: world
+            .get_resource::<crate::logistics::LogisticsState>()
+            .cloned()
+            .unwrap_or_default(),
         culture: world.resource::<CultureManager>().checkpoint(),
         influencers: world.resource::<InfluentialRoster>().checkpoint(),
         knowledge: world.resource::<KnowledgeLedger>().checkpoint(),
@@ -861,6 +869,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.herd_telemetry.clone());
     world.insert_resource(state.crisis_overlay.clone());
     world.insert_resource(state.books.clone());
+    world.insert_resource(state.logistics.clone());
 
     // --- pass 4c: resources whose config must NOT come from the checkpoint --------------------
     // `restore_checkpoint` writes state and leaves the config field alone, so each of these keeps

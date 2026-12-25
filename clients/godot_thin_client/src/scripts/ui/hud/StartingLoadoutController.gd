@@ -189,6 +189,8 @@ const BAND_FOOD_SHARE := "food_share"
 const BAND_FOOD_CARRIED := "food_carried"
 ## Whether the band's larder counts against its carry without yielding to goods (see the vocab key).
 const BAND_FOOD_FIXED := "food_fixed"
+## The goods allowance the server refuses above; absent on a hand-built preview band.
+const BAND_GOODS_ALLOWANCE := "goods_allowance"
 ## `[{kit, count}]` the band's work wants, High to Low then nearest (`HudLoadoutVocab.WORK_KIT_WANTS_KEY`).
 const BAND_WORK_WANTS := "work_wants"
 ## …and the PARENT band's own, same shape — read by the outfit note and the pill. Empty on a grant window.
@@ -353,6 +355,22 @@ func item_display_names() -> Dictionary:
 					HudLoadoutVocab.KIT_DISPLAY_NAME_KEY, ""))
 	return names
 
+## `{item_id: {"one": singular, "many": plural}}` for the counted nouns ("1 spear", "2 spears"). An item missing
+## either name is skipped: the sim refuses such an item, so there is nothing to dress up.
+func item_count_names() -> Dictionary:
+	var names := {}
+	var items: Variant = _equipment_config.get(HudLoadoutVocab.CONFIG_ITEMS_KEY, {})
+	if items is Dictionary:
+		for id in (items as Dictionary).keys():
+			var entry: Variant = (items as Dictionary)[id]
+			if not (entry is Dictionary):
+				continue
+			var one := String((entry as Dictionary).get(HudLoadoutVocab.ITEM_SINGULAR_NAME_KEY, ""))
+			var many := String((entry as Dictionary).get(HudLoadoutVocab.ITEM_PLURAL_NAME_KEY, ""))
+			if one != "" and many != "":
+				names[String(id)] = {HudStoresVocab.COUNT_NAME_ONE: one, HudStoresVocab.COUNT_NAME_MANY: many}
+	return names
+
 ## The recipe book — the ONE source of a recipe's input costs and work value. The picker never
 ## re-derives a cost from anywhere else.
 func set_recipes(recipes: Variant) -> void:
@@ -375,6 +393,7 @@ func _ingest_window(band_id: int, window: Dictionary, names: Dictionary) -> void
 	state[BAND_FOOD_SHARE] = float(window.get(HudLoadoutVocab.FOOD_SHARE_KEY, 0.0))
 	state[BAND_FOOD_CARRIED] = float(window.get(HudLoadoutVocab.FOOD_CARRIED_KEY, 0.0))
 	state[BAND_FOOD_FIXED] = bool(window.get(HudLoadoutVocab.FOOD_FIXED_KEY, false))
+	state[BAND_GOODS_ALLOWANCE] = float(window.get(HudLoadoutVocab.GOODS_ALLOWANCE_KEY, 0.0))
 	state[BAND_WORK_WANTS] = _want_rows(window.get(HudLoadoutVocab.WORK_KIT_WANTS_KEY, []))
 	state[BAND_PARENT_WORK_WANTS] = _want_rows(
 		window.get(HudLoadoutVocab.PARENT_WORK_KIT_WANTS_KEY, []))
@@ -758,6 +777,7 @@ func render() -> void:
 			StartingLoadoutPanel.CARRY_KIT_LOAD: _kit_load(band),
 			StartingLoadoutPanel.CARRY_FOOD_LOAD: food_brought_of(band),
 			StartingLoadoutPanel.CARRY_FREE: _free_room(band),
+			StartingLoadoutPanel.CARRY_LIGHTEST: _cheapest_unit_load(),
 		},
 		StartingLoadoutPanel.PAYLOAD_FOOD: _food_payload(band),
 		StartingLoadoutPanel.PAYLOAD_REFUSAL: _refusal_text(band),
@@ -779,14 +799,12 @@ func _food_payload(band: Dictionary) -> Dictionary:
 func _food_is_fixed(band: Dictionary) -> bool:
 	return bool(band.get(BAND_FOOD_FIXED, false))
 
-## ⛔ **THE GOODS ALLOWANCE — the cap the server refuses an order above.** A fixed larder counts
-## against the carry without yielding, so its goods get `carry_capacity − food_carried`; a splinter's
-## food fills what its goods leave, so its goods get the whole carry. Every `+` gate and the over
-## state read this, never the carry itself.
+## ⛔ **THE GOODS ALLOWANCE — the cap the server refuses an order above.** The wire's `goods_allowance`
+## is the cap on every window (a turn-one grant's opening allowance, a splinter's, a take's whole
+## carry); it is NOT the carry, which only the carry bar and the food preview read. Every `+` gate
+## and the over state read this.
 func _goods_allowance(band: Dictionary) -> float:
-	if _food_is_fixed(band):
-		return _carry_of(band) - float(band.get(BAND_FOOD_CARRIED, 0.0))
-	return _carry_of(band)
+	return float(band.get(BAND_GOODS_ALLOWANCE, 0.0))
 
 ## ⛔ **WHAT THE SPLIT BRINGS: THE WIRE'S, EXCEPT WHERE THE CARD IS AHEAD OF IT.** The sim re-resolves
 ## the food on every accepted order, and the food is a function of the goods LOAD alone — so while the
@@ -891,9 +909,6 @@ func _kit_rows(band: Dictionary) -> Array:
 			continue
 		var count := int(picks.get(kit_id, 0))
 		var uses_text := _joined_labels(uses, HudLoadoutVocab.KIT_USES_SEPARATOR, true)
-		var unit_load := _kit_unit_load(kit_id)
-		# **WHAT ONE MORE COSTS, always** — `carry_text` below, drawn as its own label at the end of the
-		# uses line so the row stays at two lines of copy and a long line cannot trim it.
 		var can_add := _kit_ceiling(band, kit_id) > count
 		var supply_bound := take and _take_kit_ceiling(band, kit_id) <= count
 		var row := {
@@ -906,7 +921,6 @@ func _kit_rows(band: Dictionary) -> Array:
 			"jobs_text": _joined_labels(entry.get(HudLoadoutVocab.KIT_JOBS_KEY, []),
 				HudLoadoutVocab.KIT_JOBS_SEPARATOR, false),
 			"uses_text": uses_text,
-			"carry_text": HudLoadoutVocab.KIT_CARRY_COST_FORMAT % HudLoadoutVocab.weight_text(unit_load),
 			"count": count,
 			"want": _kit_want(band, kit_id),
 			"can_add": can_add,
@@ -1029,10 +1043,8 @@ func _material_rows(band: Dictionary) -> Array:
 			"label": label,
 			"color": HudLoadoutVocab.swatch_color(index),
 			"units": units,
-			# This row's share of the carry bar, and what one more unit costs — always said.
+			# This row's share of the carry bar.
 			"load": float(units) * MaterialCarry.weight_of(material_id),
-			"carry_text": HudLoadoutVocab.CARRY_COST_FORMAT \
-				% HudLoadoutVocab.weight_text(MaterialCarry.weight_of(material_id)),
 			"can_add": can_add,
 		}
 		if take:
@@ -1427,7 +1439,8 @@ func _grant_detail(band: Dictionary) -> String:
 	if _grant_is_complete(band):
 		return HudLoadoutVocab.ATTENTION_DETAIL_READY
 	return HudLoadoutVocab.ATTENTION_DETAIL_CARRY_UNSPENT_FORMAT \
-		% HudLoadoutVocab.whole_free(maxf(_free_room(band), 0.0))
+		% HudLoadoutVocab.free_room(maxf(_free_room(band), 0.0),
+			_cheapest_unit_load())
 
 ## A TAKE's detail: what has been taken. **It named the home band until the row named its OWN**, which
 ## was the only way two identically-worded rows could be told apart; the subject's name does that job
@@ -1602,11 +1615,28 @@ func _outfit_payload(band: Dictionary, kit_rows: Array) -> Dictionary:
 	elif plan["picks"] == band[BAND_KIT_PICKS]:
 		enabled = false
 		tooltip = HudLoadoutVocab.OUTFIT_TOOLTIP_MATCHED
+	elif _wants_covered(band):
+		enabled = false
+		tooltip = HudLoadoutVocab.OUTFIT_TOOLTIP_COVERED
 	return {
 		StartingLoadoutPanel.OUTFIT_ENABLED: enabled,
 		StartingLoadoutPanel.OUTFIT_TOOLTIP: tooltip,
 		StartingLoadoutPanel.OUTFIT_NOTE: _outfit_note(band, kit_rows),
 	}
+
+## ⛔ **EVERY JOB HAS ITS KIT** — each kit the work wants is held at or above its want. The button
+## sets kits to the want exactly, so here it could only take kits away; it greys out rather than read
+## as "not fully outfitted". A kit the work does not want never counts against this.
+func _wants_covered(band: Dictionary) -> bool:
+	var held: Dictionary = band[BAND_KIT_PICKS]
+	for want_variant in band.get(BAND_WORK_WANTS, []):
+		var want: Dictionary = want_variant
+		var kit_id := String(want.get(HudLoadoutVocab.WANT_KIT_KEY, ""))
+		if _kit_uses(kit_id).is_empty():
+			continue
+		if int(held.get(kit_id, 0)) < int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0)):
+			return false
+	return true
 
 ## ⛔ **WHICH CAP STOPPED A WANT, as one sentence — or `""` when none did.** Only a kit the work wants
 ## whose count is under its want and whose `+` is shut counts. The home band's supply wins when both

@@ -570,6 +570,9 @@ fn idle_hands_never_wait_forever_behind_a_build_that_reads_short() {
     assert!(stuck.is_empty(), "{stuck:#?}");
 }
 
+/// Baskets of slack the basket-order bound allows for kit deliveries landing between the order's stamp and a capture.
+const DELIVERY_SLACK_BASKETS: u32 = 4;
+
 /// **THE BASKET ORDER IS SIZED TO THE KIT THE LISTED PATCHES LACK**: the crew the kit step sized it to never exceeds the
 /// crafters of the baskets the listed forage rows' steady crews still lack (their kitted steady heads, the reach crews,
 /// less the baskets on the shelf), and baskets get made.
@@ -594,8 +597,10 @@ fn the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made() {
                     .forage_reach
                     .saturating_sub(before.baskets_owned)
                     .max(state.forage_reach.saturating_sub(state.baskets_owned));
-                let bound =
-                    state.crafters_per_basket * missing.div_ceil(state.people_per_basket.max(1));
+                // A chief's spare kits are delivered to a chief that asked (L1, #1075), so the hands a row
+                // reaches move between the order's stamp and either capture by a few baskets' worth.
+                let bound = state.crafters_per_basket
+                    * (missing + DELIVERY_SLACK_BASKETS).div_ceil(state.people_per_basket.max(1));
                 if state.basket_wanted > bound {
                     over.push(format!(
                         "{name}: turn {} {}: the basket order is sized to {} crafters, the kit its {} listed foragers lack (of {} baskets owned) needs {bound}",

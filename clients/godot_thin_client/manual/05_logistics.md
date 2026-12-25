@@ -1,0 +1,60 @@
+# Logistics
+
+Food, fodder, materials and kit stay where they are made until someone moves them. Camps of your people that are in reach of each other can send goods the same turn, carried by the sending camp's workers.
+
+## Stores
+
+Every band has a **Stores** tab. It lists each good the band holds or uses, one row per good:
+
+- the **bar** shows what the band has; the **▼** marks what it will have in 5 turns at the rate it makes and uses it
+- the **line** on the bar is the band's goal, or for kit, the hands that carry it
+- the **status** says how it stands: *hungry · short 22*, *short 3*, *spare 68*, *lasts 8 turns*, *below goal*, *unused* or *kept up*
+
+Goods the band is short of come first, the most urgent at the top. In a bottom dock Stores is its own column; in a side dock it is a tab, with a badge counting what is short.
+
+## Moving goods between your bands
+
+A band with no leader is yours to run. It never asks for anything and never gives on its own: you move its goods.
+
+When a band is short, the turn orb says so (*Ashfell goes hungry next turn*), with a button for each way to cover it:
+
+- **Craft ›** when the band can make what it is short of from what it holds. It opens **⚒ Materials & Crafting** on that band.
+- **Supply ›** when a camp of yours in reach has some to give.
+
+When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
+
+Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
+
+- the left side lists what the band is short of
+- the right side lists every camp of yours in reach that has the selected good, with how much each can give without going short itself
+- set the amounts, or press **Fill** for one good or **Fill every need** for all of them, then **Move**
+
+Each camp can carry only so much in a turn: 12 for each worker, for every good it sends together. Goods are weighed as in any other carry, so a load of stone fills the packs faster than the same count of fibre (see Bands).
+
+## Chiefs
+
+A band with a chief keeps its own stores. Its chief sets a **goal** for each good, and his people work towards it.
+
+- **Setting a goal.** On the band's Stores tab, drag the goal line on a row, or select it and use ← → (Shift moves 5). Food and fodder goals are in turns of eating; materials and kit in units. The Work tab names the goal its orders are filling to; you set the goal on Stores.
+- **Kit goals.** Kit rows also show a fixed mark at the hands that carry it. The goal starts a little above the hands, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
+- **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first.
+- **What a chief gives.** He gives depending on how badly the other band needs it. To a band going hungry, he gives everything above a small safety margin. Otherwise, he gives only what is above his goal. He never gives away kit his workers are carrying.
+
+When no chief can cover an ask, it comes to you in the turn orb (*Mara asks for 9 food*):
+
+| Button | Does |
+|---|---|
+| **Give from** a band | Sends it from your closest band that can spare it |
+| **Supply…** | Opens the Supply sheet, so you choose who gives |
+| **Not now** | He won't ask again for 20 turns, unless things get worse for him |
+
+Leaving it unanswered is a no for this turn; the ask stays in the orb. Tick **Answer chiefs' asks for me** and your own bands answer chiefs' asks for you, keeping a safety margin.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Lanes beyond reach.** Goods travel past a camp's reach along trails and roads, taking turns on the way. *Not built.* (#1076)
+- **Stores you place.** Pits, granaries and depots that hold goods for your people as a whole. *Not built.* (#1077)
+- **Benches that make to the goal.** A chief's bench makes kit until his kit goal is met, before he asks anyone. *Not built.* (#1079)
+- **Your priorities.** Choose who is served first, and switch your people between peace and war footing. *Not built.* (#1099)

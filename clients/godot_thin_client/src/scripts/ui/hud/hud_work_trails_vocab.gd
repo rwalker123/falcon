@@ -64,7 +64,7 @@ const EYE_TOOLTIP := "Hold to see the map without the work overlay"
 const EYE_GLYPH := "◉"
 
 # ---- trade (docs/plan_work_trails.md "Trade") ----------------------------------------------------------
-## The Trade chip has no hands while only camps are pooling (pooling uses none); the glyph stands where the
+## The Trade chip has no hands while only camps are exchanging locally (a delivery's carriers are the Supply sheet's, not this chip's hands); the glyph stands where the
 ## hands figure would be, the same `⇄` the ledger's rows lead with.
 const TRADE_NO_HANDS_GLYPH := "⇄"
 ## One good's signed figure: `+1.2 food`, `−3 stone`. The minus is the typographic one.

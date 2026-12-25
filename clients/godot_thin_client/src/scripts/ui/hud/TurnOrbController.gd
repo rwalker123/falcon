@@ -25,6 +25,8 @@ signal narration_stopped
 signal advance_requested
 ## A chief-proposal button (Approve / Not now): `{action, band_id, faction, build_key}`.
 signal proposal_action_requested(payload: Dictionary)
+## A supply block's button or the `Answer chiefs' asks for me` box (Logistics L1): the payload `SupplyController` built.
+signal supply_action_requested(payload: Dictionary)
 # An orb row's "Jump →" — HudLayer wires this to AttentionController.on_turn_orb_focus (the band-routing handler).
 signal focus_requested(x: int, y: int, kind: String, subject: int)
 # A "a people awaits your answer" orb row was activated -- relayed to HudLayer, which brings the
@@ -125,6 +127,8 @@ func _connect_turn_orb() -> void:
 		_turn_orb.proposal_action_requested.connect(_on_turn_orb_proposal_action)
 	if not _turn_orb.is_connected("panel_requested", Callable(self, "_on_turn_orb_panel_requested")):
 		_turn_orb.panel_requested.connect(_on_turn_orb_panel_requested)
+	if not _turn_orb.is_connected("supply_action_requested", Callable(self, "_on_turn_orb_supply_action")):
+		_turn_orb.supply_action_requested.connect(_on_turn_orb_supply_action)
 	if not _turn_orb.is_connected("answer_change_requested", Callable(self, "_on_answer_change_requested")):
 		_turn_orb.answer_change_requested.connect(_on_answer_change_requested)
 	if not _turn_orb.is_connected("answer_link_requested", Callable(self, "_on_answer_link_requested")):
@@ -170,6 +174,14 @@ func set_battle_rows(rows: Array) -> void:
 
 ## The camps with an army at their gates and no answer yet: one BLOCKING row each, like the Telling fork's, so End Turn
 ## waits on them whether the card is on the stage, waiting or parked. Parking does not answer them.
+func set_supply_attention(rows: Array, option_visible: bool, option_checked: bool) -> void:
+	_supply_attention = rows
+	_turn_orb.set_supply_option(option_visible, option_checked)
+	_push_attention()
+
+## The SUPPLY half (`SupplyController.attention_rows`): short bands and chiefs' open asks.
+var _supply_attention: Array = []
+
 func set_gates_attention(rows: Array) -> void:
 	_gates_attention = rows
 	_push_attention()
@@ -353,6 +365,7 @@ func _push_attention() -> void:
 	attention.append_array(_knowledge_attention)
 	attention.append_array(_loadout_attention)
 	attention.append_array(_dealing_attention)
+	attention.append_array(_supply_attention)
 	attention.append_array(_pending_fork_attention())
 	attention.append_array(_gates_blocking_attention())
 	attention.append_array(_waiting_attention())
@@ -659,6 +672,9 @@ func note_unanswered_fork() -> void:
 ## retained handler.
 func _on_turn_orb_focus(x: int, y: int, kind: String, subject: int) -> void:
 	emit_signal("focus_requested", x, y, kind, subject)
+
+func _on_turn_orb_supply_action(payload: Dictionary) -> void:
+	supply_action_requested.emit(payload)
 
 func _on_turn_orb_proposal_action(payload: Dictionary) -> void:
 	proposal_action_requested.emit(payload)

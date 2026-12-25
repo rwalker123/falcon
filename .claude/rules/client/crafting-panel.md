@@ -612,6 +612,8 @@ and the panel's own two command signals relay back out through `HudLayer` to `Ma
 is the coordinator pattern `hud-modules.md` requires; a direct edge between the two controllers is
 the thing it exists to prevent.
 
+The turn orb's **Craft ›** reaches the bench the same way: `SupplyController.craft_requested(band)` → `HudLayer` → `CraftingPanelController.open_for` (open, never toggle, so a second press cannot close it).
+
 ## The subject is a BAND ENTITY, re-resolved every snapshot
 
 Holding the dict would freeze the bench's progress and the ledger's life the moment a turn ticked;

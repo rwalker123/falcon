@@ -9,7 +9,7 @@ extends RefCounted
 ## zone, its list popover and its hover card.
 ##
 ## **THE TAB IS ONE SCROLL OF THREE SECTIONS** (the dealings merge): `Waiting on an answer`
-## (`DealingsRoster`), `This turn` (this controller's own content: the network line, `⇄ Local exchange`
+## (`DealingsRoster`), `This turn` (this controller's own content: `⇄ Local exchange`
 ## and `⇄ Trade route`) and `History` (`TradeHistoryRoster`). Two of them are unbounded lists, so the
 ## tab scrolls -- which is also why the content is ONE tier: the SHORT tier existed only because the
 ## zone could not scroll, and it was chosen by measuring the zone's height. It, its measurement and the
@@ -42,7 +42,6 @@ const KIND_SCOPE_SEPARATOR := "|"
 const FULL_TIER_NAME := "TradeFullTier"
 const TAB_NAME := "TradeTab"
 const SECTIONS_NAME := "TradeSections"
-const NETWORK_LINE_NAME := "TradeNetworkLine"
 ## The meta a row carries naming what it opens / what it shows, for a harness to drive.
 const ROW_OPENS_META := &"trade_opens"
 const ROW_GOOD_META := &"trade_good"
@@ -213,7 +212,7 @@ static func _refill_road_section(root: Control, waiting: Control, band_id: int,
 		sections.add_child(fresh)
 		sections.move_child(fresh, index)
 
-## **THE `This turn` CONTENT**: the network line, `⇄ Local exchange` and `⇄ Trade route`, drawn in
+## **THE `This turn` CONTENT**: `⇄ Local exchange` and `⇄ Trade route`, drawn in
 ## full whatever the room (the tab scrolls). Its column is also what the list popover is sized and
 ## anchored against.
 func build(band: Dictionary) -> VBoxContainer:
@@ -227,7 +226,6 @@ func build(band: Dictionary) -> VBoxContainer:
 
 func _build_full_tier(band: Dictionary) -> VBoxContainer:
 	var tier := _tier_column(FULL_TIER_NAME)
-	tier.add_child(_build_network_line(band))
 	if not TradeLedger.has_trade(band):
 		_add_empty_state(tier)
 		return tier
@@ -279,40 +277,9 @@ func _rows_column() -> VBoxContainer:
 	rows.add_theme_constant_override("separation", HudTradeVocab.ROWS_SEPARATION)
 	return rows
 
-## `NETWORK  15 camps ›   within 6 tiles` — the camp count opens the camps panel; the span is the one
-## the links actually formed at (`supply_network_span_tiles`), never the config's free reach.
-func _build_network_line(band: Dictionary) -> PanelContainer:
-	var box := PanelContainer.new()
-	box.name = NETWORK_LINE_NAME
-	box.add_theme_stylebox_override("panel", _network_stylebox())
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudTradeVocab.ROW_SEPARATION)
-	box.add_child(row)
-	var key := HudWidgets.alloc_section_label(HudTradeVocab.NETWORK_KEY_WORD)
-	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(key)
-	var members := _members(band)
-	if members.is_empty():
-		row.add_child(_row_label(HudTradeVocab.NETWORK_NONE, HudStyle.INK_DIM))
-		return box
-	var camps := HudWidgets.build_inline_link(HudTradeVocab.NETWORK_CAMPS_FORMAT
-		% HudTradeVocab.count_text(members.size(), HudTradeVocab.CAMP_WORDS),
-		HudStyle.SIGNAL, func() -> void: open_list(KIND_CAMPS, box))
-	camps.add_theme_font_size_override("font_size", HudTradeVocab.ROW_FONT_SIZE)
-	camps.tooltip_text = HudTradeVocab.NETWORK_CAMPS_TOOLTIP
-	camps.set_meta(ROW_OPENS_META, KIND_CAMPS)
-	row.add_child(camps)
-	row.add_child(_spacer())
-	var span := TradeLedger.network_span(band)
-	row.add_child(_row_label(HudTradeVocab.NETWORK_SPAN_FORMAT
-		% HudTradeVocab.count_text(span, HudTradeVocab.TILE_WORDS) if span > 0
-		else HudTradeVocab.NETWORK_SPAN_SHARED, HudStyle.SIGNAL))
-	return box
-
 func _add_empty_state(tier: VBoxContainer) -> void:
 	var head := _row_label(HudTradeVocab.EMPTY_HEAD, HudStyle.INK_DIM)
 	tier.add_child(head)
-	tier.add_child(HudWidgets.alloc_hint_label(HudTradeVocab.EMPTY_BODY))
 
 ## One good's row: `Bone  6 ratings ····· ▲ 0.8`. Clicks open the camps panel scoped to the good;
 ## a material hovers to its rating piles.
@@ -528,18 +495,6 @@ func _chip_stylebox() -> StyleBoxFlat:
 	sb.content_margin_bottom = HudTradeVocab.CHIP_PADDING_V
 	return sb
 
-func _network_stylebox() -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = HudStyle.GROUND_2
-	sb.border_color = HudStyle.LINE_SOFT
-	sb.set_border_width_all(HudTradeVocab.NETWORK_BORDER_WIDTH)
-	sb.set_corner_radius_all(HudTradeVocab.NETWORK_CORNER_RADIUS)
-	sb.content_margin_left = HudTradeVocab.NETWORK_PADDING_H
-	sb.content_margin_right = HudTradeVocab.NETWORK_PADDING_H
-	sb.content_margin_top = HudTradeVocab.NETWORK_PADDING_V
-	sb.content_margin_bottom = HudTradeVocab.NETWORK_PADDING_V
-	return sb
-
 # ---- HOVER CARDS -----------------------------------------------------------------------------------
 
 ## A good's card: its name and pile count, then each pile — its rating chips and its own signed
@@ -660,25 +615,18 @@ func _mount(kind: String, band: Dictionary) -> void:
 	var title := ""
 	var count := ""
 	var summary := ""
-	if kind == KIND_CAMPS or kind.begins_with(KIND_CAMPS + KIND_SCOPE_SEPARATOR):
+	if kind.begins_with(KIND_CAMPS + KIND_SCOPE_SEPARATOR):
 		var members := _members(band)
 		var camps := TradeLedger.camp_rows(band, members, _band_labor.grid_width(),
 			_band_labor.wrap_horizontal())
 		count = HudTradeVocab.count_text(camps.size(), HudTradeVocab.CAMP_WORDS)
-		var scope := kind.substr(KIND_CAMPS.length() + KIND_SCOPE_SEPARATOR.length()) \
-			if kind != KIND_CAMPS else ""
-		if scope == "":
-			title = HudTradeVocab.CAMPS_TITLE
-			for camp in camps:
-				rows.append(_build_camp_row(camp))
-		else:
-			var scoped := TradeLedger.good_across_network(band, scope, camps)
-			title = HudTradeVocab.GOOD_SCOPE_TITLE_FORMAT % TradeLedger.commodity_label(scope)
-			summary = HudTradeVocab.GOOD_SCOPE_SUMMARY_FORMAT % [HudTradeVocab.count_text(
-				int(scoped[TradeLedger.SCOPED_MOVED]), HudTradeVocab.CAMP_WORDS), int(scoped[TradeLedger.SCOPED_EVEN])]
-			for camp in scoped[TradeLedger.SCOPED_ROWS]:
-				rows.append(_build_scoped_camp_row(camp))
-			rows.append(_build_lost_row(float(scoped[TradeLedger.SCOPED_LOST])))
+		var scope := kind.substr(KIND_CAMPS.length() + KIND_SCOPE_SEPARATOR.length())
+		var scoped := TradeLedger.good_across_network(band, scope, camps)
+		title = HudTradeVocab.GOOD_SCOPE_TITLE_FORMAT % TradeLedger.commodity_label(scope)
+		summary = HudTradeVocab.GOOD_SCOPE_SUMMARY_FORMAT % [HudTradeVocab.count_text(
+			int(scoped[TradeLedger.SCOPED_MOVED]), HudTradeVocab.CAMP_WORDS), int(scoped[TradeLedger.SCOPED_EVEN])]
+		for camp in scoped[TradeLedger.SCOPED_ROWS]:
+			rows.append(_build_scoped_camp_row(camp))
 	else:
 		# A folded direction's full list (`route_in` / `route_out`): one direction, so no sub-head.
 		var direction := HudTradeVocab.DIRECTION_IN if kind == KIND_ROUTE_IN \
@@ -705,31 +653,6 @@ func _mount(kind: String, band: Dictionary) -> void:
 	# …and again once the rows have laid out: the first placement measured them unsorted.
 	_place_after_layout()
 
-## An unscoped camp: `Barrowmere ····· ┄┄ trail  4 tiles`, a relay `Alderfen ····· via Barrowmere  6 tiles`.
-func _build_camp_row(camp: Dictionary) -> Control:
-	var shell := _row_shell(0, "")
-	var row: HBoxContainer = shell.get_child(0)
-	var is_self := bool(camp[TradeLedger.CAMP_IS_SELF])
-	row.add_child(_row_label(String(camp[TradeLedger.CAMP_NAME]), HudStyle.SIGNAL if is_self else HudStyle.INK))
-	row.add_child(_spacer())
-	if is_self:
-		row.add_child(_faint_label(HudTradeVocab.THIS_BAND_WORD))
-		return shell
-	var link: Control
-	if bool(camp[TradeLedger.CAMP_DIRECT]):
-		link = _build_rung_mark(String(camp[TradeLedger.CAMP_RUNG_ID]), true)
-	else:
-		link = _faint_label(HudTradeVocab.VIA_FORMAT % String(camp[TradeLedger.CAMP_VIA]))
-	# Two fixed columns, so the rungs and the distances line up down the list.
-	link.custom_minimum_size.x = HudTradeVocab.CAMP_LINK_COLUMN_WIDTH
-	row.add_child(link)
-	var distance := _faint_label(HudTradeVocab.count_text(int(camp[TradeLedger.CAMP_DISTANCE]),
-		HudTradeVocab.TILE_WORDS))
-	distance.custom_minimum_size.x = HudTradeVocab.CAMP_DISTANCE_COLUMN_WIDTH
-	distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(distance)
-	return shell
-
 ## A scoped camp: `Barrowmere ····· ┄┄  ▼ 3.4`, the band itself first, `even` last.
 func _build_scoped_camp_row(camp: Dictionary) -> Control:
 	var shell := _row_shell(0, "")
@@ -742,16 +665,7 @@ func _build_scoped_camp_row(camp: Dictionary) -> Control:
 	row.add_child(_net_label(float(camp[TradeLedger.SCOPED_NET])))
 	return shell
 
-## The friction row — what the distance ate, the one figure on the tab nobody received.
-func _build_lost_row(lost: float) -> Control:
-	var shell := _row_shell(0, "")
-	var row: HBoxContainer = shell.get_child(0)
-	row.add_child(_faint_label(HudTradeVocab.LOST_IN_TRANSIT))
-	row.add_child(_spacer())
-	row.add_child(_row_label("%.1f" % lost, HudStyle.INK_FAINT))
-	return shell
-
-## A link's rung as icon + word, hovering to what it is, how far it holds a link and its friction —
+## A link's rung as icon + word, hovering to what it is, how far it holds a link —
 ## read off the PUBLISHED rung table, never a copy. `""` is open ground.
 func _build_rung_mark(rung_id: String, with_word: bool) -> Control:
 	var mark := HBoxContainer.new()
@@ -769,8 +683,7 @@ func _build_rung_mark(rung_id: String, with_word: bool) -> Control:
 		else:
 			tip = "\n".join([HudRouteVocab.catalog_display_name(entry),
 				HudTradeVocab.RUNG_HOLDS_FORMAT % HudTradeVocab.count_text(
-					HudRouteVocab.catalog_link_span(entry), HudTradeVocab.TILE_WORDS),
-				HudTradeVocab.RUNG_FRICTION_FORMAT % HudRouteVocab.catalog_friction(entry)])
+					HudRouteVocab.catalog_link_span(entry), HudTradeVocab.TILE_WORDS)])
 	mark.tooltip_text = tip
 	if with_word:
 		mark.add_child(_faint_label(word))
@@ -942,11 +855,6 @@ func _search_root() -> Node:
 
 func _find_opens(node: Node, kind: String) -> Control:
 	if node.has_meta(ROW_OPENS_META) and String(node.get_meta(ROW_OPENS_META)) == kind:
-		# The network line's camps link names the camps list; the popover hangs from the LINE.
-		if node is Button:
-			var line := node.get_parent().get_parent()
-			if line is PanelContainer:
-				return line as Control
 		return node as Control
 	for child in node.get_children():
 		var found := _find_opens(child, kind)

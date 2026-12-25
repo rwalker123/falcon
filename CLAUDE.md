@@ -158,6 +158,9 @@ human owns the merge. Violating the rules below has cost real work.
   commits a PR collects while it is worked cost nothing. The `review-pr` skill marks the PR
   ready once its fixes are pushed, and that starts the one full CI run (build, tests,
   ai-bench); a later push to the ready PR cancels the run before it.
+- **While working, run only the tests that cover the code you changed**, with `cargo nextest run`
+  (how to choose them: `.claude/agents/server-dev.md` → Verify). The full workspace tests and the
+  doc-link check run once per PR, at the start of the `review-pr` skill.
 - Mention in summaries which document(s) were touched and why
 - Update the player manual or declare `Player manual: no change — <why>` in the PR body (CI checks it)
 - A PR adding a command verb or snapshot data carries an `AI: …` line in its body (CI checks it)

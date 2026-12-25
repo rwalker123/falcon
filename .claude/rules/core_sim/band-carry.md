@@ -59,7 +59,7 @@ goods leave with people:
 
 | where | what the cap bounds |
 |---|---|
-| the opening band's grant (turn one) | what it may **mint**: an ALLOWANCE (`carry.opening_goods_per_worker × workers`; a turn-one SPLINTER is NOT capped by it, only by its whole carry, and only its default outfit is fitted to it; capped by its carry **less its larder**) - game start is not a carry (`starting-loadout.md`). Pre-#1074 figures: its carry **less its larder**. The larder is **fixed** — there is nowhere to leave it — so it does not yield to goods: on the shipped 30-person band 17.85 × 7.0 ≈ 125 of carry, ≈ 77.7 of it larder, ≈ 47 for kits and materials — the old system's opening total (17 kit slots + 30 material points) |
+| the opening band's grant (turn one) | what it may **mint**: an ALLOWANCE (`carry.opening_goods_per_worker × workers`; a turn-one SPLINTER is capped by the same rule for its own workers and holds a fixed share of its parent's larder, like the parent; the opening band's is also capped by its carry **less its larder**) - game start is not a carry (`starting-loadout.md`). Pre-#1074 figures: its carry **less its larder**. The larder is **fixed** — there is nowhere to leave it — so it does not yield to goods: on the shipped 30-person band 17.85 × 7.0 ≈ 125 of carry, ≈ 77.7 of it larder, ≈ 47 for kits and materials — the old system's opening total (17 kit slots + 30 material points) |
 | a split | what the splinter walks out with. **Goods first, then food in the room left** — see below. `.claude/rules/core_sim/starting-loadout.md` owns the window arithmetic |
 | a long move | what the band keeps. See below |
 

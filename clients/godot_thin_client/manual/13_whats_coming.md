@@ -8,7 +8,7 @@ What comes after the city. *Not built:* leadership currently stops at the city. 
 
 - **Nations and confederations**, with tax in kind (#879, #869, #853)
 - **Provinces** under governors, once a nation is too big for one ruler (#947)
-- **One logistics network** for everything that moves: food, trade goods, materials, stores and army supplies (#955)
+- **One logistics network** for everything that moves: food, trade goods, materials, stores and army supplies. *Partly built:* camps in reach send goods to each other (see Logistics). (#955)
 - **Officials** fed from the nation's stores, and **money** in place of tax in kind (#856, #857)
 - **Highways and rail**, the top two kinds of road (#603)
 - **Borders**: a city claims the land it holds, and asks other peoples to recognise the claim. No one is ever stopped from entering; you tell a trespasser to leave, and act if they refuse (#1056)

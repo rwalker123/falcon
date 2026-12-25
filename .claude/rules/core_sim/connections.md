@@ -423,23 +423,24 @@ other radius in the sim is measured — see `campaign.md` → "The link is a rid
 implementation of the thing a shipment already gates on; now both riders sit on one object, which is
 what gives the route ladder an edge to attach a route to. Over that short distance a link is cheap
 enough to hold itself for free — that is what `reach_tiles` means — and a distant splinter still
-needs a party to walk goods to it.
+needs a party to walk goods to it. The link carries goods only when a delivery uses it
+(`logistics.md`); it moves nothing by itself.
 
 **It requires a live tie in either direction, not both**, which is the module's *"whether a rider
-requires mutuality is the rider's business"* being exercised for the first time: pooling is one
-undirected mechanism, and demanding both edges would make the commonest traffic in the game depend on
-two independent sight sweeps agreeing on the same turn. A **parked** tie (`NO_TIE`) pools nothing,
+requires mutuality is the rider's business"* being exercised for the first time: a supply link is
+undirected, and demanding both edges would make every delivery between two camps depend on two
+independent sight sweeps agreeing on the same turn. A **parked** tie (`NO_TIE`) forms no link,
 and a cohort with no `BandId` is not an endpoint at all.
 
 **It reads the ledger one stage early.** Supply runs in `TurnStage::Logistics` and
-`advance_connections` in `TurnStage::Visibility`, so the pooling pass sees the *previous* turn's
-contacts and nothing pools on the world's very first turn. That is accepted rather than fixed: bands
+`advance_connections` in `TurnStage::Visibility`, so the link pass sees the *previous* turn's
+contacts and no link forms on the world's very first turn. That is accepted rather than fixed: bands
 open with their own food, and two bands inside `reach_tiles` see each other every turn, so the tie is
 pinned at `FULL_TIE` from turn 2. Supply must not seed the ledger — the whole point of finding
 contact inside the sight sweep is that there is only one producer of it.
 
-**The link it reads is faction-blind; what it then pools over is not.** The rider equalizes larders
-for free only within one people (`supply::pools_freely`), because a stranger's larder draining into
+**The connection it reads is faction-blind; the supply link it forms is not.** A supply link joins
+two bands of one people only (`supply::pools_freely`), because a stranger's larder draining into
 yours because they camped nearby is not trade — that is a shipment's job, or a priced exchange's.
 This module's discipline is about the *edge*: no faction field on `ConnectionKey`, no faction branch
 in `connections.rs`. A rider's policy is the rider's.
@@ -505,7 +506,7 @@ live tie"* is a second answer free to drift.
   `None` when none holds — the launch gate's refusal, *"your people has never met band <id>"* — the id the command carried, never the band's name,
   which a people that never met it does not know. It is the
   one launch-knowledge question (`check_destination`, the station post). **It does not widen tie
-  strength**: the gatherings, the knowledge rider, supply pooling, defection, independence, station
+  strength**: the gatherings, the knowledge rider, the supply links, defection, independence, station
   reports and culture pressure keep reading the band's own edge.
 
 - **`edges_between(a, b)`** — the two directed edges as they stand, for a reader that folds them
@@ -627,14 +628,14 @@ switches the source off).
   `decay_per_turn_with_messengers` when the edge's OBSERVER band's people knows it (the edge carries
   no faction; `advance_connections` resolves the observer off the resident bands, an observer that is
   gone drains at the shipped rate). `decay_all` is the same with nobody knowing it.
-- **Free pooling reach** (`supply_network_config.json` -> `reach_tiles_with_messengers`, **4**), read
+- **Free supply link reach** (`supply_network_config.json` -> `reach_tiles_with_messengers`, **4**), read
   ONLY by `balance_supply_networks`' link test for a pair of that people: `campaign.md` -> Supply
   Network. Validated at load `reach_tiles <= reach_tiles_with_messengers` and, at boot where the
   ladder is in scope (`lib.rs`), `reach_tiles_with_messengers < routes::trail_reach_tiles(ladder)`
   (the trail rung's `holds_link_to_tiles`, 6), so messengers never gives every far pair a trail's
   link for free.
 
-A tribe's free pooling reach (`reach_tiles_in_tribe`, **5**) is the next rung up and is read by the same link
+A tribe's free supply link reach (`reach_tiles_in_tribe`, **5**) is the next rung up and is read by the same link
 test only, for a pair of bands in one tribe: it is validated `reach_tiles_with_messengers <=
 reach_tiles_in_tribe` and `reach_tiles_in_tribe < routes::trail_reach_tiles(ladder)` beside messengers' own
 (`leadership.md` -> "A tribe levies its bands").

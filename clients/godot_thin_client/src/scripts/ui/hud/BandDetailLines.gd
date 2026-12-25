@@ -791,7 +791,7 @@ func _band_food_line(unit_data: Dictionary, ctx: DetailFormat.Context) -> String
         # The headline "/turn" is the band's OWN steady net (`DetailFormat.band_net_food`) — income
         # (Gathered + Hunted, the realized average, so it does not swing turn-to-turn) minus what the
         # people eat and what raids take. The `⇄` transfer rows are itemized below a divider and are
-        # NOT summed in: pooling is lumpy and would read as income the camp does not earn.
+        # NOT summed in: a delivery is lumpy and would read as income the camp does not earn.
         var net := DetailFormat.band_net_food(unit_data)
         var net_hex := HudStyle.HEALTHY_HEX if net >= 0.0 else HudStyle.DANGER_HEX
         line += " · [color=#%s]%s[/color]" % [net_hex, SourceForecast.format_yield(net)]

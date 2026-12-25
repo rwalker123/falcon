@@ -15,7 +15,7 @@
 //! ## Why an xtask rather than a `RUSTDOCFLAGS=` line in CI
 //!
 //! The gate *is* the flag string plus the two scope arguments, and it has to be identical in CI,
-//! in the pre-commit hook, and when a developer runs it by hand to see what they broke. Three
+//! in the review-pr skill, and when a developer runs it by hand to see what they broke. Three
 //! copies of an env-var incantation drift, and the drift is invisible: a CI line that lost
 //! `--document-private-items` still passes, it just quietly stops checking a third of the repo.
 //! One command, one definition — the same reason `decode-guard` and `hotkey-guard` are commands

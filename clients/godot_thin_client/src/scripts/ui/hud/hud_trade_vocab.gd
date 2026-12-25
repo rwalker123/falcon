@@ -45,6 +45,10 @@ const DIRECTION_OUT := 1
 const LINK_LOCAL := 0
 const LINK_ROUTE := 1
 const CAUSE_POOLED := 0
+## A logistics delivery between bands (#1075): the local-exchange cause now that pooling is retired.
+const CAUSE_DELIVERED := 12
+## The causes the tab's local exchange and the map's gave/took ring read.
+const LOCAL_CAUSES: Array[int] = [CAUSE_POOLED, CAUSE_DELIVERED]
 const CAUSE_DOWRY_OUT := 1
 const CAUSE_DOWRY_IN := 2
 const CAUSE_SHIPMENT_OUT := 3
@@ -74,10 +78,10 @@ const CAUSE_LABELS := {
 }
 const EXCHANGE_CAUSES: Array[int] = [CAUSE_EXCHANGE_OUT, CAUSE_EXCHANGE_IN]
 
-## **WHAT COUNTS AS TRADE.** The Local arm is `pooled`; the Route arm is a shipment either way. A
+## **WHAT COUNTS AS TRADE.** The Local arm is `delivered` (and the retired `pooled`, still decodable from an old save); the Route arm is a shipment either way. A
 ## band's own party coming home, a party's launch larder and a split's dowry are NEVER on the tab —
 ## they are the band's own hunting and foraging (the Food popover's rows) and the split's own event.
-const TRADE_CAUSES: Array[int] = [CAUSE_POOLED, CAUSE_SHIPMENT_IN, CAUSE_SHIPMENT_OUT,
+const TRADE_CAUSES: Array[int] = [CAUSE_POOLED, CAUSE_DELIVERED, CAUSE_SHIPMENT_IN, CAUSE_SHIPMENT_OUT,
 	CAUSE_SHIPMENT_RETURNED, CAUSE_EXCHANGE_OUT, CAUSE_EXCHANGE_IN]
 const SHIPMENT_CAUSES: Array[int] = [CAUSE_SHIPMENT_IN, CAUSE_SHIPMENT_OUT, CAUSE_SHIPMENT_RETURNED,
 	CAUSE_EXCHANGE_OUT, CAUSE_EXCHANGE_IN]
@@ -96,18 +100,11 @@ const SHIPMENT_FOLD_TRIGGER := 4
 const SHIPMENT_FOLD_KEEP := 3
 
 # ---- WORDS -----------------------------------------------------------------------------------------
-const NETWORK_KEY_WORD := "Network"
 ## **EVERY COUNT ON THE TAB IS A `[one, many]` PAIR, read through `count_text`** — never a bare
 ## `"%d camps"`, which reads "1 camps". The pair is the word; `count_text` picks the half by the number.
 const CAMP_WORDS: Array[String] = ["%d camp", "%d camps"]
 const TILE_WORDS: Array[String] = ["%d tile", "%d tiles"]
 const RATING_WORDS: Array[String] = ["%d rating", "%d ratings"]
-const NETWORK_CAMPS_FORMAT := "%s ›"
-const NETWORK_SPAN_FORMAT := "within %s"
-## A network whose camps share one tile publishes a span of 0 — it is still a network.
-const NETWORK_SPAN_SHARED := "one camp's ground"
-const NETWORK_NONE := "not pooling"
-const NETWORK_CAMPS_TOOLTIP := "Every camp this band pools with"
 
 const GOOD_WORDS: Array[String] = ["%d good", "%d goods"]
 const SHIPMENT_WORDS: Array[String] = ["%d shipment", "%d shipments"]
@@ -141,10 +138,8 @@ const CARGO_TERM_FORMAT := "%.1f %s"
 ## The Trade tab's middle section: what crossed this band's store this turn.
 const THIS_TURN_HEAD := "This turn"
 const EMPTY_HEAD := "Nothing came in or went out this turn."
-const EMPTY_BODY := "Your camps share goods when one runs short. Shipments show here the turn they arrive or leave."
 
 # ---- THE OVERFLOW PANEL ----------------------------------------------------------------------------
-const CAMPS_TITLE := "The pooling network"
 const GOOD_SCOPE_TITLE_FORMAT := "%s across the network"
 ## `2 camps moved it; 2 sat even` — the first half is a `CAMP_WORDS` count.
 const GOOD_SCOPE_SUMMARY_FORMAT := "%s moved it; %d sat even"
@@ -152,13 +147,11 @@ const ROUTE_TITLE_IN := "Imports this turn"
 const ROUTE_TITLE_OUT := "Exports this turn"
 const THIS_BAND_WORD := "this band"
 const VIA_FORMAT := "via %s"
-const LOST_IN_TRANSIT := "lost on the way"
 
 # ---- THE LINK RUNG ---------------------------------------------------------------------------------
 const OPEN_GROUND_WORD := "open ground"
-const OPEN_GROUND_TIP := "Close enough to share without a road, but more is lost on the way"
+const OPEN_GROUND_TIP := "Close enough to share without a road"
 const RUNG_HOLDS_FORMAT := "holds a link to %s"
-const RUNG_FRICTION_FORMAT := "friction ×%.2f"
 ## The icon a rung draws, keyed on the rung id's own name (the part after the branch's `route:`).
 const RUNG_ICON_PATH := "path"
 const RUNG_ICON_TRAIL := "trail"
@@ -188,11 +181,6 @@ const ROWS_SEPARATION := 2
 const DIRECTION_INDENT := 10
 const SHIPMENT_INDENT := 22
 const CARGO_INDENT := 34
-## The network line's box padding.
-const NETWORK_PADDING_H := 8
-const NETWORK_PADDING_V := 5
-const NETWORK_CORNER_RADIUS := 2
-const NETWORK_BORDER_WIDTH := 1
 ## A rating chip's padding and rim.
 const CHIP_PADDING_H := 4
 const CHIP_PADDING_V := 0

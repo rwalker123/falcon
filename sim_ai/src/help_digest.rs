@@ -411,26 +411,6 @@ fn band_lines(
         signed1(tidy(net)),
         runway_words(band.turns_of_food)
     ));
-    // The runway walks this standing pooling term (`pooling_steady_net`), which is not in the net
-    // above: the client's FOOD OUTLOOK reads it, so a band fed or drained by its supply network
-    // reads a runway its own net does not explain. The line states that term and what the runway
-    // is with it, so a negative net beside an unlimited runway is not read as a contradiction.
-    if tidy(band.pooling_steady_net) != 0.0 {
-        let runway_clause = if band.turns_of_food >= NOT_FOOD_LIMITED_TURNS {
-            "the store is not running down (runway ∞)".to_owned()
-        } else {
-            format!("the runway is {}", runway_words(band.turns_of_food))
-        };
-        let flow = if band.pooling_steady_net > 0.0 {
-            "from the other bands"
-        } else {
-            "sent to the other bands"
-        };
-        lines.push(format!(
-            "  Supply network: {}/turn {flow}, not in the net above. With it, {runway_clause}.",
-            signed1(tidy(band.pooling_steady_net)),
-        ));
-    }
     if band.food_shortfall > 0.0 {
         lines.push(format!(
             "  Went hungry last turn by {} food.",
@@ -1017,34 +997,6 @@ mod tests {
             .populations
             .push(PopulationCohortState { faction: 1, ..band });
         report(&view, 1, &BTreeMap::new()).0
-    }
-
-    #[test]
-    fn supply_network_line_states_its_effect_on_the_runway() {
-        let fed = band_report(
-            PopulationCohortState {
-                pooling_steady_net: 1.14,
-                turns_of_food: NOT_FOOD_LIMITED_TURNS,
-                ..Default::default()
-            },
-            Default::default(),
-        );
-        assert!(
-            fed.contains("  Supply network: +1.1/turn from the other bands, not in the net above. With it, the store is not running down (runway ∞)."),
-            "{fed}"
-        );
-        let draining = band_report(
-            PopulationCohortState {
-                pooling_steady_net: -2.3,
-                turns_of_food: 4.0,
-                ..Default::default()
-            },
-            Default::default(),
-        );
-        assert!(
-            draining.contains("  Supply network: -2.3/turn sent to the other bands, not in the net above. With it, the runway is 4 turns."),
-            "{draining}"
-        );
     }
 
     #[test]

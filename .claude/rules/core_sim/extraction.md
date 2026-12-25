@@ -827,7 +827,7 @@ from the band's own store rather than from the ground it stands on.** Basalt, vo
 reg, fumarole and ash plain have never held timber; the #650 deletions add canyon badlands, high
 plateau, the crater fields and the sinkhole field, whose wood rows were 15–45 and could bootstrap the
 8-unit pile only over dozens of bare-handed turns. **No rung became unbuildable** — a band carries its
-`LocalStore` when it moves, and the supply network pools between linked camps — so what changed is
+`LocalStore` when it moves, and a linked camp can deliver wood (`logistics.md`) — so what changed is
 that four more rock bodies now ask for the trip the other five always asked for, which is the same
 ordering this section already states.
 

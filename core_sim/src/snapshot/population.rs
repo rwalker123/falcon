@@ -453,7 +453,6 @@ fn need_row_assessment(
     kit_levers: &BandKitLevers<'_>,
     hunt_crew_levers: &HuntCrewLevers<'_>,
     sources: &BuildSourceInputs<'_>,
-    pooling_steady: f32,
 ) -> Option<(crate::hunt_by_need::NeedAssessment, f32)> {
     let LaborTarget::Hunt { fauna_id, .. } = target else {
         return None;
@@ -475,7 +474,6 @@ fn need_row_assessment(
         is_expedition,
         herd,
         hunt_crew_levers.fauna,
-        pooling_steady,
     );
     with_hunt_curve(
         target,
@@ -701,7 +699,6 @@ pub(crate) fn band_turns_of_food(
     held: &crate::spoilage::HeldPreservation,
     stores: &crate::fixed_store::ReachableStores,
     is_expedition: bool,
-    pooling_steady: f32,
 ) -> f32 {
     let terms = food_terms_over(
         cohort,
@@ -712,7 +709,7 @@ pub(crate) fn band_turns_of_food(
         &|_| true,
         Some(stores),
     );
-    runway_over(pooling_steady, allocation, &terms)
+    runway_over(allocation, &terms)
 }
 
 /// **THE FOOD A KILL OF `kill_class` REPLACES, AS A RUNWAY** — the need clock's turns
@@ -727,10 +724,8 @@ pub(crate) fn kill_turns_of_food(
     held: &crate::spoilage::HeldPreservation,
     is_expedition: bool,
     kill_class: &str,
-    pooling_steady: f32,
 ) -> f32 {
     runway_over(
-        pooling_steady,
         allocation,
         &kill_food_terms(
             cohort,
@@ -743,11 +738,7 @@ pub(crate) fn kill_turns_of_food(
     )
 }
 
-fn runway_over(
-    standing_net: f32,
-    allocation: Option<&LaborAllocation>,
-    terms: &BandFoodTerms,
-) -> f32 {
+fn runway_over(allocation: Option<&LaborAllocation>, terms: &BandFoodTerms) -> f32 {
     if terms.demand.raw() <= 0 {
         NOT_FOOD_LIMITED_TURNS
     } else {
@@ -755,7 +746,6 @@ fn runway_over(
             terms.usable_larder,
             terms.demand.to_f32(),
             terms.steady_income,
-            standing_net,
             &merged_arrival_schedule(allocation),
             MealOrder::BeforeIncome,
         )
@@ -845,6 +835,26 @@ fn standing_yields(
         .map(|(_, yields)| yields)
 }
 
+/// **A BAND'S FOOD DEMAND AND STEADY INCOME, for the logistics forecast** (#1075) — the same two
+/// terms [`food_terms_over`] reads (the forward need counting the fed party, and Σ standing
+/// `eaten_realized`), without the larder side: logistics counts the stock itself.
+pub(crate) fn band_food_rates(
+    cohort: &PopulationCohort,
+    allocation: Option<&LaborAllocation>,
+    demographics: &DemographicsConfig,
+) -> (f32, f32) {
+    let demand = food_demand(
+        cohort.children,
+        cohort.working + cohort.fed_party_workers,
+        cohort.elders,
+        &demographics.consumption,
+    );
+    let income: f32 = allocation
+        .map(|a| standing_yields(a).map(|y| y.eaten_realized()).sum())
+        .unwrap_or(0.0);
+    (demand.to_f32(), income)
+}
+
 fn food_terms_over(
     cohort: &PopulationCohort,
     allocation: Option<&LaborAllocation>,
@@ -911,13 +921,6 @@ fn food_terms_over(
 ///    `realized` income, capped at the sentinel.
 /// 3. `net_drain <= 0` (net-positive, not food-limited): the [`NOT_FOOD_LIMITED_TURNS`] sentinel.
 ///
-/// **`standing_net` is a per-turn crossing projected as a RATE** — signed, and it may push the net
-/// income below zero, which is honest: a band pooling more away than it grows drains faster than its
-/// consumption alone says. It lands in **both** arms, because both are an income term: added to every
-/// turn of the arrival walk, and to `steady_income` in the smooth arm. Nothing clamps it; the walk's
-/// own floor at zero is the larder's, not the rate's. The food runway passes its pooled net here; the
-/// fodder runway folds its local net into `steady_income` and passes `0.0`.
-///
 /// **`meal` says whether the store is drawn BEFORE the turn's income lands** — see [`MealOrder`].
 /// The people's meal is, and that is what makes a band living hand-to-mouth read honestly: income
 /// that beats need on average does not feed a meal it arrives after.
@@ -925,26 +928,25 @@ pub(crate) fn larder_runway_turns(
     larder: f32,
     consumption: f32,
     steady_income: f32,
-    standing_net: f32,
     arrivals: &[f32],
     meal: MealOrder,
 ) -> f32 {
     let drain = consumption;
     let larder = larder.max(0.0);
     if meal == MealOrder::BeforeIncome {
-        return meal_first_runway(larder, drain, steady_income, standing_net, arrivals);
+        return meal_first_runway(larder, drain, steady_income, arrivals);
     }
     if !arrivals.is_empty() {
         let mut food = larder;
         for (turn, arrival) in arrivals.iter().enumerate() {
-            food = (food + arrival + standing_net - drain).max(0.0);
+            food = (food + arrival - drain).max(0.0);
             if food <= 0.0 {
                 // `turn` is 0-based over "turns from now", so the count is one more.
                 return (turn + 1) as f32;
             }
         }
     }
-    let net_drain = drain - (steady_income + standing_net);
+    let net_drain = drain - steady_income;
     if net_drain <= 0.0 {
         return NOT_FOOD_LIMITED_TURNS;
     }
@@ -952,43 +954,35 @@ pub(crate) fn larder_runway_turns(
 }
 
 /// **The runway when the meal comes before the take** ([`MealOrder::BeforeIncome`]) — in the sim's
-/// own order each turn: this turn's pooled net lands (pooling settles in Logistics, ahead of the
-/// meal), the meal is checked and eaten, then the turn's take lands.
+/// own order each turn: the meal is checked and eaten, then the turn's take lands.
 ///
 /// **The answer is the meals the store covers before the first it cannot, plus the fraction of that
 /// one it can** — `k + available_k / need`, where `available_k` is what the store holds at that
-/// meal. So a larder that cannot cover the very next meal (after pooling) reads under one turn, and
+/// meal. So a larder that cannot cover the very next meal reads under one turn, and
 /// an expedition with no income reads exactly `provisions / need`, the historical reading.
 ///
 /// Walked over the merged arrival schedule first; if the store survives it (or no source was
 /// projected — an empty schedule is *no data*), the same arithmetic in closed form on the steady
-/// income from the current larder: with `net = need − income − pooled`, the store holds
-/// `available_k = larder + pooled − k·net` at meal `k`, so the first short meal is
-/// `k = ⌊(larder + pooled − need) / net⌋ + 1` (or `0` if even the first meal is short). A
+/// income from the current larder: with `net = need − income`, the store holds
+/// `available_k = larder − k·net` at meal `k`, so the first short meal is
+/// `k = ⌊(larder − need) / net⌋ + 1` (or `0` if even the first meal is short). A
 /// `net ≤ 0` never runs short: the [`NOT_FOOD_LIMITED_TURNS`] sentinel.
-fn meal_first_runway(
-    larder: f32,
-    drain: f32,
-    steady_income: f32,
-    standing_net: f32,
-    arrivals: &[f32],
-) -> f32 {
+fn meal_first_runway(larder: f32, drain: f32, steady_income: f32, arrivals: &[f32]) -> f32 {
     if drain <= 0.0 {
         return NOT_FOOD_LIMITED_TURNS;
     }
     let mut food = larder;
     for (turn, arrival) in arrivals.iter().enumerate() {
-        food += standing_net;
         if food < drain {
             return (turn as f32 + food.max(0.0) / drain).min(NOT_FOOD_LIMITED_TURNS);
         }
         food = food - drain + arrival;
     }
-    let net_drain = drain - (steady_income + standing_net);
+    let net_drain = drain - steady_income;
     if net_drain <= 0.0 {
         return NOT_FOOD_LIMITED_TURNS;
     }
-    let first_meal = f64::from(larder) + f64::from(standing_net);
+    let first_meal = f64::from(larder);
     let (drain, net_drain) = (f64::from(drain), f64::from(net_drain));
     let short_meal = if first_meal < drain {
         0.0
@@ -1011,82 +1005,6 @@ pub(crate) enum MealOrder {
     /// The hay store. A pen's feed is settled inside the labor pass beside the Fields' harvest, so
     /// the turn's income and its draw meet in one step.
     WithIncome,
-}
-
-/// A runway with no standing crossing of its own — the fodder runway, which folds its local net into
-/// the income term instead.
-const NO_STANDING_NET: f32 = 0.0;
-
-/// ⛔ **THE STEADY POOLING TERM OF THE FOOD RUNWAY** - food per turn, signed, per band in a supply
-/// network. Pooling keeps per-capita larders level, so in steady state each band lives on its
-/// **share** of its network's net rather than on its own: a band fed by its neighbours reads fed, and
-/// one that feeds them reads drained, whatever this one turn's crossing happened to be.
-///
-/// ```text
-/// pooling_steady = share x network_net - own_net
-/// share          = the band's balancing weight (`cohort.total()`) / the network's weights summed
-/// net            = steady income (the runway's own `realized` sum) - demand (the runway's own)
-/// ```
-///
-/// Clamped to `throughput_per_turn` in magnitude, and an inflow is cut by `friction` (the receiver
-/// gets `1 - friction` of what is shipped). A band in no network has no entry and reads `0`. It
-/// replaces this turn's pooled crossing in the runways (the band's and the hunting need clock's) because a neighbour's whole-animal kill
-/// swings one turn's pooled crossing by several food while the network's drain is steady. Membership
-/// is a per-turn resource ([`SupplyNetworkMembership`]), so this is a capture pre-pass over every
-/// member and a recapture republishes the same value.
-pub(crate) fn pooling_steady_nets<'a>(
-    bands: impl Iterator<Item = (Entity, &'a PopulationCohort, Option<&'a LaborAllocation>)>,
-    membership: &SupplyNetworkMembership,
-    demographics: &DemographicsConfig,
-    supply: &crate::supply_network_config::SupplyNetworkConfig,
-) -> std::collections::HashMap<Entity, f32> {
-    struct Member {
-        weight: f32,
-        net: f32,
-    }
-    let members: std::collections::HashMap<Entity, Member> = bands
-        .map(|(entity, cohort, allocation)| {
-            let demand = food_demand(
-                cohort.children,
-                cohort.working + cohort.fed_party_workers,
-                cohort.elders,
-                &demographics.consumption,
-            )
-            .to_f32();
-            let income: f32 = allocation
-                .map(|a| standing_yields(a).map(|y| y.eaten_realized()).sum())
-                .unwrap_or(0.0);
-            (
-                entity,
-                Member {
-                    weight: cohort.total().to_f32(),
-                    net: income - demand,
-                },
-            )
-        })
-        .collect();
-    let mut steady = std::collections::HashMap::new();
-    for network in membership.network_members().into_values() {
-        let present: Vec<(Entity, &Member)> = network
-            .iter()
-            .filter_map(|entity| members.get(entity).map(|member| (*entity, member)))
-            .collect();
-        let total_weight: f32 = present.iter().map(|(_, member)| member.weight).sum();
-        if total_weight <= 0.0 {
-            continue;
-        }
-        let network_net: f32 = present.iter().map(|(_, member)| member.net).sum();
-        for (entity, member) in present {
-            let raw = member.weight / total_weight * network_net - member.net;
-            let limit = supply.throughput_per_turn;
-            let mut term = raw.clamp(-limit, limit);
-            if term > 0.0 {
-                term *= 1.0 - supply.friction;
-            }
-            steady.insert(entity, term);
-        }
-    }
-    steady
 }
 
 /// The band-wide merged arrival schedule: element-wise sum of every source's `arrivals`, so slot
@@ -1635,9 +1553,6 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) demographics: &'a DemographicsConfig,
     pub(crate) wellbeing: &'a crate::wellbeing_config::WellbeingConfig,
     pub(crate) supply_membership: &'a SupplyNetworkMembership,
-    /// **This band's steady pooling term** ([`pooling_steady_nets`]), `0` in no network and for a
-    /// party. Resolved once per capture over every member of its network.
-    pub(crate) pooling_steady: f32,
     /// **Every live band's name, by id** — what a crossing's counterparty publishes as, resolved
     /// once per capture. A foreign counterparty is on it too: the viewer may have no row for that
     /// band, which is why the name rides the crossing at all.
@@ -1673,6 +1588,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// [`band_loadout_windows`] — `None` for a band with nothing to outfit, which is every band on
     /// every turn after the windows shut.
     pub(crate) loadout_window: Option<BandLoadoutWindowState>,
+    /// **What the band's work would use of each item** against an unlimited shelf
+    /// ([`crate::staffing::WorkKitHands`]) - the kit need the stores rows quote.
+    pub(crate) work_kit_units: BTreeMap<String, u32>,
     /// **The band's belief-anchor reach region** — every tile it could stand on and still count as
     /// near its anchor, resolved at capture by [`crate::supply::WalkReach::region_around`], the same
     /// walk test the culture morale term reads. Empty with no anchor.
@@ -1709,6 +1627,10 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// **The improvements this band holds at its camp** (#708), one row per band-kind branch - see
     /// [`band_improvement_rows`]. Empty for a detached party.
     pub(crate) band_improvements: Vec<sim_schema::BandImprovementState>,
+    /// **The logistics levers** the stores rows are forecast with.
+    pub(crate) logistics: &'a crate::logistics_config::LogisticsConfig,
+    /// **This band's open asks** the last pass could not fill (a leader band's; empty otherwise).
+    pub(crate) open_asks: Vec<sim_schema::OpenAskState>,
     /// **What this band's stores preserve** (#708) - its drying rack and its people's nearby pit -
     /// resolved once per band at capture by [`crate::spoilage::PreservationScene::held_by`], so the
     /// runway, the rot forecast and the hunt meal all read the shelf lives the turn's rot did.
@@ -2261,7 +2183,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         demographics,
         wellbeing,
         supply_membership,
-        pooling_steady,
         band_names,
         work_range,
         pack_watch,
@@ -2275,10 +2196,13 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         craft_inputs,
         build_sources,
         loadout_window,
+        work_kit_units,
         heart,
         culture_pressures,
         mut band_orders,
         band_improvements,
+        logistics,
+        open_asks,
     } = inputs;
     let homeward: &[crate::work_party::HomewardWalk] =
         allocation.map_or(&[], |allocation| allocation.homeward.as_slice());
@@ -2743,7 +2667,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             &held_preservation,
             &reachable_stores,
             expedition.is_some(),
-            pooling_steady,
         )
     };
     // **THE MUSTER THE NEXT TURN WILL APPLY**, from the one function the labor pass applies
@@ -2870,7 +2793,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                             kit_levers,
                             hunt_crew_levers,
                             build_sources,
-                            pooling_steady,
                         )
                     } else {
                         None
@@ -3015,15 +2937,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // the people will want to eat), not `last_food_consumption`: `demand` is always resolvable,
     // where the actual debit is `0` before a band's first turn and short of demand in a famine.
     //
-    // ⛔ **THE STEADY POOLING SHARE IS A TERM OF THE RATE** (`pooling_steady`, from
-    // [`pooling_steady_nets`]): linked camps pool every turn, so a band sending food away empties
-    // sooner and a band receiving it lasts longer, and a runway blind to that contradicts the
-    // larder it counts down. The term is the band's share of its network's steady net less its own
-    // net, never this turn's lumpy `Pooled` crossing and never `local_net()` (which also carries a
-    // split's one-off dowry). It is the same basis `poolingSteadyNet` publishes and the hunting
-    // need clock reads, so the rate, the runway and the clock agree. It rides the cohort's per-band
-    // terms, so a recapture republishes the same runway.
-    //
     // ⛔ **A RESIDENT BAND'S LARDER IS READ LESS WHAT WILL ROT UNEATEN** (#706,
     // `crate::spoilage::rot_ahead`) — food rots at the END of its shelf life, so the larder is
     // walked forward through the same meal-then-rot turns the sim runs, at the forward `demand`, and
@@ -3042,8 +2955,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let roadwork_supplied = allocation.map(|a| a.last_roadwork_supplied).unwrap_or(0.0);
     // **WHAT CROSSED BETWEEN THIS BAND AND ANOTHER THIS TURN, BOTH ACCOUNTS**, split by
     // `TransferLink` — the per-turn ledgers `systems::publish_turn_transfers` copied onto the cohort
-    // immediately before this capture. Read here once, because three readings hang off them: the
-    // eight published figures, the summed pair a client falls back to, and the fodder runway below.
+    // immediately before this capture. Read here once, because two readings hang off them: the
+    // eight published figures and the summed pair a client falls back to. No runway reads them.
     let food_transfers = cohort.last_turn_food_transfers;
     let fodder_transfers = cohort.last_turn_fodder_transfers;
     let fodder_need = allocation.map(|a| a.last_fodder_need).unwrap_or(0.0);
@@ -3067,30 +2980,16 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // hay out at all are all *not limited* rather than a number of turns — the existing no-drain
     // sentinel, and deliberately not a second one to mean "cannot draw".
     //
-    // ⛔ **THE LOCAL NET IS A TERM OF THE RATE, AND WITHOUT IT THE RUNWAY CONTRADICTED THE STORE IT
-    // COUNTS DOWN.** Hay pools between linked camps every turn (`balance_supply_networks` walks the
-    // whole store), so a band on the receiving end watched `fodderStore` RISE under a runway that
-    // said it was draining, and the sending band the reverse. Netting the crossings into the income
-    // term is what makes the forecast agree with the trajectory a player can see, in both directions
-    // — a band that sends hay away every turn empties sooner, and says so.
-    //
-    // ⛔ **LOCAL CROSSINGS COUNT; ROUTE CROSSINGS DO NOT** — [`TransferLedger::local_net`], never
-    // `received() − sent()`. **A local crossing is a RATE**: two camps within reach pool every turn
-    // for as long as they stay there, which is precisely what a forecast projects. **A route
-    // crossing is an EVENT**: a shipment arrives once, and reading one delivery as a standing
-    // per-turn rate is the mistake arc #527 refused on the food side. The distinction costs nothing
-    // today — the fodder route arms are `0` while a shipment's manifest refuses hay — and is written
-    // now so the day fodder ships for real it does not quietly start annualising deliveries.
-    //
-    // **Read off the PER-TURN ledger on the cohort**, not the allocation's accumulator: the
-    // accumulator is cleared once the turn's capture has read it, so a recapture would recompute
-    // this runway with the term missing and the number would jump on any frame a command refreshed
-    // (issue #517's defect, one field over).
+    // ⛔ **NO TRANSFER TERM — DELIVERED HAY IS STOCK, NEVER A RATE.** Hay another band sends arrives
+    // through the logistics pass (`logistics_pass::advance_logistics`: a chief's asks, answer-for-me,
+    // the player's moves) as a one-off delivery into `fodderStore`, so the runway sees it once, in
+    // the store, exactly as the food runway sees a delivery in the larder. Projecting one delivery
+    // forward as a standing per-turn income is the mistake arc #527 refused on the food side; the
+    // food runway carries no crossing and neither does this one.
     let turns_of_fodder = larder_runway_turns(
         cohort.stores.get(FODDER).to_f32(),
         allocation.map(|a| a.last_fodder_drain).unwrap_or(0.0),
-        fodder_income + fodder_transfers.local_net(),
-        NO_STANDING_NET,
+        fodder_income,
         &[],
         MealOrder::WithIncome,
     );
@@ -3445,6 +3344,50 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         }
         _ => Vec::new(),
     };
+    // **THE STORES ROWS** (logistics L1): every good the band holds or wants, forecast by the one
+    // function the logistics pass fills its asks from. The hands are the take rows' settled kit lines
+    // read above, so the row and the ask cannot disagree.
+    let store_rows: Vec<sim_schema::StoreRowState> = match (expedition, allocation) {
+        (None, Some(alloc)) => {
+            let take_rows = row_gear
+                .iter()
+                .enumerate()
+                .flat_map(|(row, (_, _, kit_toe))| {
+                    kit_toe
+                        .iter()
+                        .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
+                });
+            let hands = crate::logistics_pass::kit_hands(
+                alloc,
+                &levied,
+                take_rows,
+                craft_inputs.equipment,
+                &work_kit_units,
+            );
+            crate::logistics_pass::band_goods(
+                &crate::logistics_pass::BandFacts {
+                    cohort,
+                    allocation: Some(alloc),
+                    wear: &kit,
+                    has_leader: leadership.is_some_and(|l| l.leader.is_some()),
+                    hands: &hands,
+                    bench,
+                },
+                &crate::logistics_pass::FigureConfigs {
+                    logistics,
+                    labor: build_sources.labor,
+                    demographics,
+                    equipment: craft_inputs.equipment,
+                    recipes: craft_inputs.recipes,
+                    materials: craft_inputs.materials,
+                },
+            )
+            .iter()
+            .map(crate::logistics_pass::store_row_state)
+            .collect()
+        }
+        _ => Vec::new(),
+    };
     let materials_free =
         crate::snapshot::crafting::materials_free(&queue_forecast, &cohort.stores, craft_inputs);
     if let Some(allocation) = allocation {
@@ -3604,6 +3547,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             craft_inputs.ladder,
             false,
         ),
+        store_rows,
+        open_asks,
         // The minimal TOE — the three kits' remaining condition and the three tiers they resolve to
         // (resolved above, off the band's own wear).
         kit_item_conditions,
@@ -3811,8 +3756,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .iter()
             .map(|crossing| transfer_crossing_state(crossing, craft_inputs.materials, band_names))
             .collect(),
-        // **THIS BAND'S OWN POOLING LINKS AND ITS NETWORK'S SPAN** — read off the per-turn
-        // membership the balancer wrote, which a recapture re-reads unchanged.
+        // **THIS BAND'S OWN SUPPLY LINKS (`pooling_links`, the name kept from the retired pooling) AND ITS
+        // NETWORK'S SPAN** — read off the per-turn membership the link pass wrote, which a recapture re-reads unchanged.
         pooling_links: supply_membership
             .pooling_links_of(entity)
             .iter()
@@ -3886,7 +3831,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         food_miscounted: cohort.last_food_miscounted,
         food_from_store: cohort.last_food_from_store,
         food_in_stores_in_reach: reachable_stores.total().to_f32(),
-        pooling_steady_net: pooling_steady,
         // **The band's stood-down parties, walking home** (#706) — read off the allocation, since
         // they outlive the rows that posted them.
         homeward_workers: homeward_totals.workers,
@@ -4451,6 +4395,8 @@ pub(crate) fn band_loadout_windows<'a>(
                 // so the goods room every reader takes (`carryCapacity − foodCarried`) is the
                 // opening allowance. A splinter publishes its true carry (its goods may use all
                 // of it, food yields), matching `OverCarry` exactly.
+                goods_allowance: window_people
+                    .map_or(0.0, |people| window.goods_allowance(people, carry).to_f32()),
                 carry_capacity: window_people.map_or_else(
                     || window.supply.struck_carry().unwrap_or_default().to_f32(),
                     |people| match window.supply {
@@ -4720,16 +4666,6 @@ mod tests {
         allocation: Option<&LaborAllocation>,
         expedition: Option<&Expedition>,
     ) -> PopulationCohortState {
-        captured_pooled(cohort, allocation, expedition, 0.0)
-    }
-
-    /// [`captured`] with the band's steady pooling term (food per turn, signed) stated.
-    fn captured_pooled(
-        cohort: &PopulationCohort,
-        allocation: Option<&LaborAllocation>,
-        expedition: Option<&Expedition>,
-        pooling_steady: f32,
-    ) -> PopulationCohortState {
         population_state(PopulationStateInputs {
             order_of_battle: None,
             camp_orders: None,
@@ -4760,10 +4696,13 @@ mod tests {
             reach: ReachReadout::default(),
             // No world, so no outfitting window either.
             loadout_window: None,
+            work_kit_units: BTreeMap::new(),
             heart: None,
             culture_pressures: Vec::new(),
             band_orders: Vec::new(),
             band_improvements: Vec::new(),
+            logistics: &crate::logistics_config::LogisticsConfig::default(),
+            open_asks: Vec::new(),
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,
@@ -4774,7 +4713,6 @@ mod tests {
             demographics: &DemographicsConfig::builtin(),
             wellbeing: &crate::wellbeing_config::WellbeingConfig::builtin(),
             supply_membership: &SupplyNetworkMembership::default(),
-            pooling_steady,
             band_names: &BandNameLookup::default(),
             work_range: 0,
             pack_watch: PackWatch::default(),
@@ -4963,7 +4901,7 @@ mod tests {
             "income must lengthen the runway: got {runway}, pessimistic {pessimistic}"
         );
         // Walk it by hand in the sim's own order — the meal is eaten BEFORE the turn's take lands.
-        let expected = brute_force_meal_first(TEST_LARDER, demand, per_turn, 0.0);
+        let expected = brute_force_meal_first(TEST_LARDER, demand, per_turn);
         assert!(
             (runway - expected).abs() < RUNWAY_TOLERANCE,
             "the reported runway must be the walked one: got {runway}, walked {expected}"
@@ -4975,53 +4913,18 @@ mod tests {
     /// How close the closed form must land to the walk (f32 arithmetic over many meals).
     const RUNWAY_TOLERANCE: f32 = 1e-2;
 
-    /// **The runway by brute force**, in the sim's order: pooled lands, the meal is checked and
+    /// **The runway by brute force**, in the sim's order: the meal is checked and
     /// eaten, the take lands. The answer is the meals covered plus the fraction of the first short
     /// one the store could feed — what [`larder_runway_turns`] claims to compute in closed form.
-    fn brute_force_meal_first(larder: f32, need: f32, income: f32, pooled: f32) -> f32 {
+    fn brute_force_meal_first(larder: f32, need: f32, income: f32) -> f32 {
         let mut food = f64::from(larder);
         for meal in 0..BRUTE_FORCE_MEALS {
-            food += f64::from(pooled);
             if food < f64::from(need) {
                 return (f64::from(meal) + food.max(0.0) / f64::from(need)) as f32;
             }
             food += f64::from(income) - f64::from(need);
         }
         NOT_FOOD_LIMITED_TURNS
-    }
-
-    /// **A pooled receiver is fed before it eats.** Pooling settles in Logistics, ahead of the meal,
-    /// so a larder of 3 against a need of 5 with 4 pooled in covers its next meal — and must not
-    /// read under one turn (a false "starving" alert). Its control: the same larder with nothing
-    /// pooled cannot cover the meal and reads its fraction of it.
-    #[test]
-    fn pooling_feeds_the_next_meal_before_the_runway_calls_it_short() {
-        const LARDER: f32 = 3.0;
-        const NEED: f32 = 5.0;
-        const POOLED_IN: f32 = 4.0;
-        const NO_INCOME: f32 = 0.0;
-        let pooled = larder_runway_turns(
-            LARDER,
-            NEED,
-            NO_INCOME,
-            POOLED_IN,
-            &[],
-            MealOrder::BeforeIncome,
-        );
-        assert!(
-            pooled >= 1.0,
-            "a pooled receiver covers its next meal: {pooled}"
-        );
-        assert!(
-            (pooled - brute_force_meal_first(LARDER, NEED, NO_INCOME, POOLED_IN)).abs()
-                < RUNWAY_TOLERANCE
-        );
-        let alone = larder_runway_turns(LARDER, NEED, NO_INCOME, 0.0, &[], MealOrder::BeforeIncome);
-        assert!(
-            alone < 1.0,
-            "without the pooling the next meal is short: {alone}"
-        );
-        assert!((alone - LARDER / NEED).abs() < RUNWAY_TOLERANCE);
     }
 
     /// **The smooth arm eats first too.** Need 1, income 0.95, larder 5: with the income landing
@@ -5034,8 +4937,8 @@ mod tests {
         const INCOME: f32 = 0.95;
         const LARDER: f32 = 5.0;
         const LONG_SCHEDULE: usize = 200;
-        let walked = brute_force_meal_first(LARDER, NEED, INCOME, 0.0);
-        let smooth = larder_runway_turns(LARDER, NEED, INCOME, 0.0, &[], MealOrder::BeforeIncome);
+        let walked = brute_force_meal_first(LARDER, NEED, INCOME);
+        let smooth = larder_runway_turns(LARDER, NEED, INCOME, &[], MealOrder::BeforeIncome);
         assert!(
             (smooth - walked).abs() < RUNWAY_TOLERANCE,
             "closed form {smooth} vs walk {walked}"
@@ -5049,7 +4952,6 @@ mod tests {
             LARDER,
             NEED,
             INCOME,
-            0.0,
             &vec![INCOME; LONG_SCHEDULE],
             MealOrder::BeforeIncome,
         );
@@ -5068,53 +4970,9 @@ mod tests {
         crate::components::TransferCrossing::goods(FOOD, direction, cause, amount)
     }
 
-    /// ⛔ **THE STEADY POOLING TERM MOVES THE RUNWAY, IN BOTH DIRECTIONS AND IN BOTH ARMS.** The same
-    /// band, the same income, once feeding its network a share of its demand and once fed by it: out
-    /// is shorter, in is longer, than the band that pools nothing. Asserted on the arrival walk (a
-    /// projected schedule) and on the smooth arm (no schedule), because the term is an income term in
-    /// each. (This turn's pooled crossing no longer enters; `a_turns_pooled_crossing_does_not_move_the_runway`.)
-    #[test]
-    fn the_steady_pooling_term_shortens_the_runway_out_and_lengthens_it_in() {
-        let base = cohort(TEST_LARDER);
-        let demand = demand_of(&base);
-        // Income covering a quarter of the drain, and a pooling term of a quarter either way: every
-        // arm stays food-limited, so the comparison is between three finite runways.
-        let per_turn = demand * 0.25;
-        let pooled = demand * 0.25;
-        for allocation in [
-            allocation_with(vec![per_turn; 40], per_turn),
-            allocation_with(Vec::new(), per_turn),
-        ] {
-            let runway = |term: f32| -> f32 {
-                captured_pooled(&base, Some(&allocation), None, term).turns_of_food
-            };
-            let (alone, out, into) = (runway(0.0), runway(-pooled), runway(pooled));
-            assert!(
-                out < alone && alone < into && into < NOT_FOOD_LIMITED_TURNS,
-                "pooled out < no pooling < pooled in: {out} / {alone} / {into} (schedule of {})",
-                allocation.last_yields[0].arrivals.len()
-            );
-        }
-    }
-
-    /// **This turn's pooled crossing is a one-turn swing and no longer a term of the runway.**
-    #[test]
-    fn a_turns_pooled_crossing_does_not_move_the_runway() {
-        use crate::components::{TransferCause, TransferDirection};
-        let base = cohort(TEST_LARDER);
-        let allocation = allocation_with(Vec::new(), demand_of(&base) * 0.25);
-        let alone = captured_runway(&base, Some(&allocation), None);
-        let mut band = base.clone();
-        band.last_turn_transfer_crossings = vec![food_crossing(
-            TransferCause::Pooled,
-            TransferDirection::Out,
-            demand_of(&base) * 4.0,
-        )];
-        assert_eq!(captured_runway(&band, Some(&allocation), None), alone);
-    }
-
-    /// **A dowry does not move the runway.** It rides the same local arm pooling does, but it is a
-    /// split's one-off, and a runway projects a rate — so only `Pooled` rows are its term.
+    /// **A dowry does not move the runway.** It rides the same local arm a delivery does, but it is a
+    /// split's one-off, and a runway projects a rate — so a dowry row is not its term (the food runway reads
+    /// no crossing at all since L1, #1075: a delivery lands as stock).
     #[test]
     fn a_dowry_turn_does_not_move_the_runway() {
         use crate::components::{TransferCause, TransferDirection};
@@ -5138,19 +4996,6 @@ mod tests {
         assert!(
             alone < NOT_FOOD_LIMITED_TURNS,
             "liveness: the runway is finite"
-        );
-    }
-
-    /// **Income plus a steady pooling inflow that covers demand is not food-limited**, exactly as
-    /// income alone covering it is.
-    #[test]
-    fn a_band_fed_by_its_pool_reports_the_not_food_limited_sentinel() {
-        let band = cohort(TEST_LARDER);
-        let demand = demand_of(&band);
-        let allocation = allocation_with(Vec::new(), demand * 0.5);
-        assert_eq!(
-            captured_pooled(&band, Some(&allocation), None, demand).turns_of_food,
-            NOT_FOOD_LIMITED_TURNS
         );
     }
 

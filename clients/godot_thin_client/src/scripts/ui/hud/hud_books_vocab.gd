@@ -3,7 +3,7 @@ class_name HudBooksVocab
 ## **THE BOOKS READOUT** (#712, Writing) — the words and readings behind the Food panel's
 ## `Books  N kept · room for M` popover row and the `Lost to miscount` row's explanation.
 ##
-## A people keeps "books" on its granaries and on the pooling routes goods moved along this turn, and can
+## A people keeps "books" on its granaries and on the supply routes goods moved along this turn, and can
 ## keep track of `books_room` of them (more once it learns writing). Past that a share of the food going
 ## through them goes missing. The sim publishes every figure on the faction's sedentarization entry
 ## (`books_kept` / `books_room` / `books_granaries` / `books_routes` / `books_miscount_share`); this

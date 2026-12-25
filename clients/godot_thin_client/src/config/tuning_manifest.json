@@ -1093,6 +1093,112 @@
       ]
     },
     {
+      "kind": "logistics",
+      "label": "Moving goods",
+      "env_var": "LOGISTICS_CONFIG_PATH",
+      "params": [
+        {
+          "pointer": "/look_ahead_turns",
+          "label": "Look ahead",
+          "type": "int",
+          "min": 1,
+          "max": 12,
+          "step": 1,
+          "default": 5,
+          "unit": "turns",
+          "hint": "How many turns ahead a band reads its stores when it decides it is short of something. Higher: bands ask for help sooner. Lower: they wait until the shortage is close."
+        },
+        {
+          "pointer": "/starving_turns",
+          "label": "Going hungry",
+          "type": "int",
+          "min": 1,
+          "max": 6,
+          "step": 1,
+          "default": 2,
+          "unit": "turns",
+          "hint": "A band whose food runs out within this many turns is going hungry, and its ask comes before every other."
+        },
+        {
+          "pointer": "/safety_turns/food",
+          "label": "Food kept back",
+          "type": "float",
+          "min": 0,
+          "max": 6,
+          "step": 0.5,
+          "default": 2,
+          "unit": "turns of use",
+          "hint": "Food a band keeps for itself, in turns of eating, before it gives any away. Higher: bands hold on to more. 0: a band gives away down to its goal."
+        },
+        {
+          "pointer": "/safety_turns/fodder",
+          "label": "Hay kept back",
+          "type": "float",
+          "min": 0,
+          "max": 6,
+          "step": 0.5,
+          "default": 2,
+          "unit": "turns of use",
+          "hint": "Hay a band keeps for its animals, in turns of feeding, before it gives any away."
+        },
+        {
+          "pointer": "/safety_turns/material",
+          "label": "Materials kept back",
+          "type": "float",
+          "min": 0,
+          "max": 6,
+          "step": 0.5,
+          "default": 1,
+          "unit": "turns of use",
+          "hint": "Materials a band keeps for its own work, in turns of use, before it gives any away."
+        },
+        {
+          "pointer": "/default_goal_turns_material",
+          "label": "Material goal",
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 5,
+          "unit": "turns of use",
+          "hint": "How much of a material a chief's band aims to hold when no order sets it, in turns of use."
+        },
+        {
+          "pointer": "/kit_wear_per_turn",
+          "label": "Gear wear",
+          "type": "float",
+          "min": 0,
+          "max": 0.3,
+          "step": 0.01,
+          "default": 0.05,
+          "unit": "per turn",
+          "hint": "The share of a band's gear it expects to wear out each turn when it sets a spare-gear goal. Higher: bands aim to hold more spares."
+        },
+        {
+          "pointer": "/bench_lead_turns",
+          "label": "Gear lead time",
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 5,
+          "unit": "turns",
+          "hint": "How many turns of wear a band's spare-gear goal covers. Higher: more spares held."
+        },
+        {
+          "pointer": "/not_now_turns",
+          "label": "Not now pause",
+          "type": "int",
+          "min": 1,
+          "max": 60,
+          "step": 1,
+          "default": 20,
+          "unit": "turns",
+          "hint": "How long an ask stays quiet after you tell it Not now. It returns early if things get worse."
+        }
+      ]
+    },
+    {
       "kind": "connections",
       "label": "Staying in touch",
       "env_var": "CONNECTIONS_CONFIG_PATH",

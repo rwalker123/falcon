@@ -116,7 +116,7 @@ leader and nothing earned.
 ## The `assign_leader` command
 
 `assign_leader <faction> <leader_id> band=<id>|tribe=<id> [fill=<leader_id>]`
-(`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 110;
+(`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 115;
 `CommandPayload::AssignLeader`; seat-gated by `faction`).
 
 - The target post's holder goes to the pool.
@@ -141,7 +141,7 @@ tribe proposals.
 ## Save, wire and the Telling
 
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
-  either (`SAVE_FORMAT_VERSION` 121).
+  either (`SAVE_FORMAT_VERSION` 122).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
   chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
   band's NEXT leader) and the four per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
@@ -547,7 +547,7 @@ staffable pools (`pool`); the reading `min(1, levied / (tribe_acting_full_share 
 `CloseInputs::acting` for every pair inside the tribe, so a tribe that levies keeps itself together at
 `tribe_weight_acting` points a turn.
 
-**A wider free pooling reach inside a tribe.** `supply_network_config.json` -> `reach_tiles_in_tribe` (**5**):
+**A wider free supply link reach inside a tribe.** `supply_network_config.json` -> `reach_tiles_in_tribe` (**5**):
 `balance_supply_networks`' link test gives a same-tribe pair `max(that pair's free reach, reach_tiles_in_tribe)`
 (roads still widen it). Read nowhere else. Validated at load `reach_tiles_with_messengers <=
 reach_tiles_in_tribe` and at boot `reach_tiles_in_tribe < routes::trail_reach_tiles(ladder)`, beside
@@ -648,7 +648,7 @@ are the same bands: there is no band half in, half out.
 
 A **ward** is a band of the city's people on the city's gathering place (one belief anchor) and
 **linked** to the other wards by the food-sharing link test, `supply::bands_link` (one function, read
-by `balance_supply_networks` for pooling and by the city for its ward set: the free reach a pair of one
+by `balance_supply_networks` for the supply links and by the city for its ward set: the free reach a pair of one
 tribe holds, `supply_network_config.reach_tiles_in_tribe` 5, widened by a trail or road to 6 / 10 / 16,
 and a live tie). Linked is re-read every turn (`city::linked_groups`, over `city::LinkWorld`), so a road
 that decays drops a ward (`WardLeft`). A band holding a `move_with_herd` hunt row is never a ward.

@@ -1,4 +1,4 @@
-//! **A STAGED `supply_network` TUNING OVERRIDE REACHES THE RESOURCE THE POOLING TEST READS**, and the
+//! **A STAGED `supply_network` TUNING OVERRIDE REACHES THE RESOURCE THE LINK TEST READS**, and the
 //! cross-config rule (`reach_tiles_with_messengers` under the trail's `holds_link_to_tiles`) is
 //! refused AT THE EDIT, from either side, rather than as a boot panic at the next New Game. Its own
 //! test binary: the override registry is process-global.

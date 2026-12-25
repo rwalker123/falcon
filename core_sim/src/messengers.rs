@@ -7,12 +7,12 @@
 //!
 //! | Practice | Credit | Lever (`intensification_ladder.json` -> `knowledge`) |
 //! |---|---|---|
-//! | Each turn any resident band holds a live two-way tie with a kin band standing farther than the free pooling reach | a flat amount per turn, once per people | `messengers_lesson_per_turn` |
+//! | Each turn any resident band holds a live two-way tie with a kin band standing farther than the free link reach | a flat amount per turn, once per people | `messengers_lesson_per_turn` |
 //! | A trade shipment or envoy arrives at a band of its OWN people | per tile walked, launch tile to arrival tile | `messengers_lesson_per_tile` |
 //!
 //! What it unlocks is a **value the stat takes** once the people knows it, never a multiplier, each
 //! in the config that owns the stat: `supply_network_config.json` -> `reach_tiles_with_messengers`
-//! (pooling only), `connections_config.json` -> `kin_relay.max_hops_with_messengers` and
+//! (the supply link test only), `connections_config.json` -> `kin_relay.max_hops_with_messengers` and
 //! `strength.decay_per_turn_with_messengers`.
 
 use std::collections::BTreeMap;

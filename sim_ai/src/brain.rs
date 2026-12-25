@@ -599,6 +599,7 @@ impl UtilityBrain {
                 faction,
                 profile.land,
                 profile.modifiers.expansionist,
+                profile.food.runway_floor_turns,
             )));
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
@@ -610,6 +611,11 @@ impl UtilityBrain {
             faction,
             profile.food.runway_floor_turns,
             profiles.tuning.craft_skip_after_turns,
+        )));
+        // A duty, always on: a leaderless band's shortage is filled from the people's other bands.
+        specialists.push(Box::new(crate::specialists::supply::Supply::new(
+            faction,
+            profile.supply,
         )));
         // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's
         // war goals.
@@ -830,6 +836,7 @@ mod tests {
                 SPECIALIST_DEALINGS,
                 crate::specialists::SPECIALIST_LEADERS,
                 crate::specialists::SPECIALIST_CRAFT,
+                crate::specialists::SPECIALIST_SUPPLY,
                 crate::specialists::war::SPECIALIST_WAR
             ]
         );
@@ -878,6 +885,7 @@ mod tests {
                 SPECIALIST_DEALINGS,
                 crate::specialists::SPECIALIST_LEADERS,
                 crate::specialists::SPECIALIST_CRAFT,
+                crate::specialists::SPECIALIST_SUPPLY,
                 crate::specialists::war::SPECIALIST_WAR
             ],
             "the dealings duty is never ablated"

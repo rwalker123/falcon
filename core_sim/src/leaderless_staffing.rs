@@ -138,9 +138,8 @@ pub struct FoodLedger {
     pub larder: f32,
     /// What the people eat each turn: the cohort's `food_demand` at its current brackets.
     pub need: f32,
-    /// **The food a turn that is not a sim-staffed source row**: the band's steady pooling net
-    /// (`snapshot::pooling_steady_nets`, the standing term the published runway adds) and each need
-    /// row at its `sustainable` rate, as `FoodFlow` reads it.
+    /// **The food a turn that is not a sim-staffed source row**: each need row at its `sustainable`
+    /// rate, as `FoodFlow` reads it.
     pub standing: f32,
 }
 
@@ -151,7 +150,6 @@ pub(crate) fn food_ledger_of(
     cohort: &crate::components::PopulationCohort,
     allocation: &LaborAllocation,
     demographics: &crate::demographics_config::DemographicsConfig,
-    pooling_steady: f32,
 ) -> FoodLedger {
     let need = crate::systems::food_demand(
         cohort.children,
@@ -170,43 +168,8 @@ pub(crate) fn food_ledger_of(
     FoodLedger {
         larder: cohort.stores.get(crate::components::FOOD).to_f32(),
         need,
-        standing: pooling_steady + need_rows,
+        standing: need_rows,
     }
-}
-
-/// **THE STEADY POOLING NET OF ONE BAND, read off a world** - the command path's twin of the turn's
-/// per-network pre-pass (`snapshot::pooling_steady_nets`), `0` in no network or with no membership.
-fn pooling_steady_of(world: &bevy::prelude::World, band: bevy::prelude::Entity) -> f32 {
-    let (Some(membership), Some(supply), Some(demographics)) = (
-        world.get_resource::<crate::supply::SupplyNetworkMembership>(),
-        world.get_resource::<crate::supply_network_config::SupplyNetworkConfigHandle>(),
-        world.get_resource::<crate::demographics_config::DemographicsConfigHandle>(),
-    ) else {
-        return NO_FOOD;
-    };
-    let bands: Vec<(
-        bevy::prelude::Entity,
-        &crate::components::PopulationCohort,
-        Option<&LaborAllocation>,
-    )> = world
-        .iter_entities()
-        .filter_map(|entity| {
-            Some((
-                entity.id(),
-                entity.get::<crate::components::PopulationCohort>()?,
-                entity.get::<LaborAllocation>(),
-            ))
-        })
-        .collect();
-    crate::snapshot::population::pooling_steady_nets(
-        bands.into_iter(),
-        membership,
-        &demographics.get(),
-        &supply.get(),
-    )
-    .get(&band)
-    .copied()
-    .unwrap_or(NO_FOOD)
 }
 
 impl FoodLedger {
@@ -2514,6 +2477,10 @@ pub const UNLIMITED_SHELF_UNITS: u32 = 1 << 20;
 #[derive(Debug, Clone, Default)]
 pub struct WorkKitPlan {
     pub wants: Vec<KitWant>,
+    /// Units of each equipment ITEM the crews of the run arm (`units_for` per row, summed over the
+    /// rows using the item, the scout row included) - what the band's work would use against an
+    /// unlimited shelf, the figure logistics reads a kit's need from.
+    pub item_units: BTreeMap<String, u32>,
     /// Every staffed row's keepers and hold and reach crews (passes 1 and 2) in the unlimited-shelf
     /// run - the crews the wants are read off - keyed by its target.
     pub crews: Vec<(LaborTarget, StaffedCrew)>,
@@ -2567,6 +2534,7 @@ pub fn work_kit_plan<'a>(
         &inputs.scouts,
     );
     let mut wants: BTreeMap<String, KitWant> = BTreeMap::new();
+    let mut item_units: BTreeMap<String, u32> = BTreeMap::new();
     // The Scout row wants one kit per kitted scout its range needs, ranked at its own Priority.
     if let Some(row) = allocation
         .assignments
@@ -2580,6 +2548,9 @@ pub fn work_kit_plan<'a>(
             .map(|(_, people)| units_for(scout.kitted, *people))
             .max()
             .unwrap_or(NOBODY);
+        for (item, people) in &inputs.scouts.kit_items {
+            *item_units.entry(item.to_string()).or_default() += units_for(scout.kitted, *people);
+        }
         if kits_needed > NOBODY {
             let kit = row.kit_choice(equipment);
             let want = wants
@@ -2596,6 +2567,9 @@ pub fn work_kit_plan<'a>(
         }
     }
     for ((row, kit), crew) in inputs.rows.iter().zip(&inputs.kits).zip(&staffed) {
+        for (item, people) in &row.kit_items {
+            *item_units.entry(item.to_string()).or_default() += units_for(crew.kitted, *people);
+        }
         let kits_needed = row
             .kit_items
             .iter()
@@ -2626,6 +2600,7 @@ pub fn work_kit_plan<'a>(
     });
     WorkKitPlan {
         wants,
+        item_units,
         crews: inputs.targets.into_iter().zip(staffed).collect(),
     }
 }
@@ -3757,12 +3732,7 @@ pub(crate) fn with_band_staffing_over<R>(
                 food: world
                     .get_resource::<crate::demographics_config::DemographicsConfigHandle>()
                     .map_or(FoodLedger::OFF, |demographics| {
-                        food_ledger_of(
-                            cohort,
-                            &allocation,
-                            &demographics.get(),
-                            pooling_steady_of(world, band),
-                        )
+                        food_ledger_of(cohort, &allocation, &demographics.get())
                     }),
                 levy: levy_of_band(world, band),
                 bench: &bench_plan,
@@ -3904,17 +3874,22 @@ fn restaff_band_inner(
     crate::staffing::refresh_band_work_kit_wants(world, band);
 }
 
-/// **WHAT THE WORK OF A BAND WITH NO LEADER WANTS IN KITS** (the outfitting window's wants), read off the same
-/// `work_kit_plan` main read; `crate::staffing::refresh_band_work_kit_wants` stores it.
-pub(crate) fn work_kit_wants(
+/// **WHAT THE WORK OF A BAND WITH NO LEADER WANTS IN KITS** (the outfitting window's wants, and the
+/// units of each item), read off the same `work_kit_plan` main read;
+/// `crate::staffing::band_work_kit_need` picks between the two plans.
+pub(crate) fn work_kit_need(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
-) -> Option<Vec<KitWant>> {
+) -> Option<crate::staffing::WorkKitNeed> {
     with_band_staffing(
         world,
         band,
         |staffing_world, allocation, _, pool, available| {
-            work_kit_plan(staffing_world, allocation, pool, available).wants
+            let plan = work_kit_plan(staffing_world, allocation, pool, available);
+            crate::staffing::WorkKitNeed {
+                wants: plan.wants,
+                item_units: plan.item_units,
+            }
         },
     )
 }
@@ -4754,7 +4729,7 @@ mod tests {
         assert_eq!(with[1].total(), 3);
     }
 
-    /// **POOLING AND NEED ROWS ARE INCOME**: a band fed by its network (a standing net above its
+    /// **DELIVERIES AND NEED ROWS ARE INCOME**: a band fed by its network (a standing net above its
     /// meal) does not read as starving, and keeps its builder.
     #[test]
     fn a_band_fed_by_its_network_keeps_its_builder() {

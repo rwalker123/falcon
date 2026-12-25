@@ -115,12 +115,15 @@ func _ready() -> void:
 
 	# Panel closed: a new reply raises the badge, and the badge reopens the panel.
 	report.close_panel()
-	_expect(not report._badge.visible, "no badge before a new reply")
+	_expect(report._badge.visible and report._badge.text == PlaytestReport.BADGE_IDLE_TEXT,
+		"closed panel leaves the reopen button up, idle wording")
 	_write(thread.path_join("004-claude.md"), "Done.")
 	await get_tree().create_timer(PlaytestReport.POLL_SECONDS * 2.5).timeout
-	_expect(report._badge.visible, "badge shown for a reply that landed while the panel was closed")
+	_expect(report._badge.visible and report._badge.text == PlaytestReport.BADGE_TEXT,
+		"badge reads as a reply for one that landed while the panel was closed")
 	report._badge.pressed.emit()
 	_expect(report.is_panel_open() and not report._badge.visible, "badge reopens the panel")
+	_expect(report._panel.offset_bottom == -PlaytestChatPanel.ORB_CLEARANCE, "panel ends above the turn orb")
 	_expect(PlaytestThread.next_seq(thread) == 5, "next sequence is 1 + highest present")
 
 	# ---- step script: real synthesized clicks, a missing target stops the run -------------------------

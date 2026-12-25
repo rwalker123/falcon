@@ -24,7 +24,7 @@ const LABEL := "label"
 const TOOLTIP := "tooltip"
 const DEFAULT := "default"
 
-## The exchange network — the lines between the player's pooling bands, the giver/taker ring on each,
+## The exchange network — the lines between the player's bands in reach, the giver/taker ring on each,
 ## and this turn's trade-route shipments (`ExchangeNetworkRenderer`).
 const TRADE_NETWORK := "trade_network"
 
@@ -32,8 +32,8 @@ const ROWS: Array[Dictionary] = [
 	{
 		KEY: TRADE_NETWORK,
 		LABEL: "Trade network",
-		TOOLTIP: "Lines between your camps that pool goods, a ring on each camp that gave (warm) or "
-			+ "took (cool) food this turn, and an arrow for each trade shipment",
+		TOOLTIP: "Lines between your camps that are in reach of each other, a ring on each camp that gave (warm) or "
+			+ "took (cool) food by delivery this turn, and an arrow for each trade shipment",
 		DEFAULT: true,
 	},
 ]

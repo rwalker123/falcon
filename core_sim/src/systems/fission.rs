@@ -638,9 +638,9 @@ pub fn split_band_from_parent_with(
     //
     // **The cause is [`TransferCause::DowryOut`] / [`TransferCause::DowryIn`], on the
     // `TransferLink::Local` arm**: a splinter is camped where its parent is and nothing carried the
-    // dowry anywhere — the same *standing together* crossing supply-network pooling is, and not the
+    // dowry anywhere — the same *standing together* crossing a logistics delivery is, and not the
     // route arm a party's pack takes. **Each end names the other** — the split is between two known
-    // bands, unlike the anonymous pool. Booked here, after the splinter's id exists, so the parent's
+    // bands, as a delivery's two ends are. Booked here, after the splinter's id exists, so the parent's
     // row can name it.
     let parent_band = world.get::<BandId>(parent).copied();
     let child_faction = child.faction;
@@ -834,6 +834,10 @@ pub fn split_band_from_parent_with(
         .get::<PopulationCohort>(child_entity)
         .map(|cohort| cohort.stores.get(crate::components::FOOD))
         .unwrap_or_else(scalar_zero);
+    // **THE PAIR LINKS NOW**, not at the turn's link pass: the full tie written above and the shared
+    // hex hold a link by the turn's own rule, and the capture after the command publishes it, so
+    // the parent is in reach of its splinter before End Turn.
+    crate::supply::rebuild_supply_links(world);
 
     Ok(SplitBand {
         band,
@@ -939,7 +943,7 @@ fn open_splinter_loadout_window(
             // A parent whose larder is fixed reads its own carry live; a parent that is itself a
             // splinter keeps a struck carry, recomputed to what its remaining workers carry.
             if let Some(window) = loadout.window_mut(parent_band) {
-                let carry_budget = (!window.food_is_fixed()).then_some(carry.parent_carry_after);
+                let carry_budget = window.dowry.is_some().then_some(carry.parent_carry_after);
                 window.supply = LoadoutSupply::Grant { carry_budget };
             }
             // **The rows open empty and are filled by an APPLY, not by an assignment** — the

@@ -1177,7 +1177,7 @@ renderer clears its own array at the head of every draw.
 |---|---|---|
 | `map_work_trails` | one band working six sources (both food webs plus a wood working), selected | row count and sort; the overstaffed pair's premises; the outline arcs per hex; the work bar's chips; the rate string |
 | `map_work_trails_busy` | twelve food sources (four overdrawing), a wood and a stone working sharing hexes, a far party, craft / roads / scouting / idle hands | every row; a shared hex wearing two kinds; the party row; the ring's kinds; the bar's chip count and placement clear of the minimap and the build stamp; `WorkTrailsLayer` processing; the attention marks and their state sentence on the hex card's rows; `MapView._add_hex_card_payload` builds the work rows, the hex rect and the avoid rect, and gives a remembered hex no work rows |
-| `map_trade_quiet` / `map_trade_focus` / `map_trade_pinned` / `map_trade_pooling_only` | a city of four wards pooling food and hide in, stone and bone out (plus a link to a camp the map does not show), one trade party in flight with stone, food and bone | the chip is on the bar with the party's hands; its sentence names stone and bone and the party's cargo and destination; links only to shown partners; dot direction follows each good's sign; every good flows in every state, each in its own colour; the camp's and the party's hex-card Trade rows; pooling alone adds no ring slice |
+| `map_trade_quiet` / `map_trade_focus` / `map_trade_pinned` / `map_trade_pooling_only` | a city of four wards exchanging locally, food and hide in, stone and bone out (fixture rows use the `pooled` cause, one of `LOCAL_CAUSES`) (plus a link to a camp the map does not show), one trade party in flight with stone, food and bone | the chip is on the bar with the party's hands; its sentence names stone and bone and the party's cargo and destination; links only to shown partners; dot direction follows each good's sign; every good flows in every state, each in its own colour; the camp's and the party's hex-card Trade rows; local exchange alone adds no ring slice |
 | `map_work_trails_focus` | the busy band with the food chip hovered | the highlight kind; every other kind dimmed, with the same dots as the normal state; pinning by a chip press and unpinning on a second |
 | `map_work_trails_eye` | the busy band with the eye held | `work_overlay_hidden`; outline, ring, trails and marks absent; the layer idle; deselecting turns the layer off |
 | `map_build_arc` | a rung in flight, a worked source with none, and a build the wire says is ROTTING | the build arc and its progress outline, the stalled red mark beside a plain source, and `building` / `build_progress` on the row |
@@ -1326,7 +1326,7 @@ exchange-network states (below) run after it.
 
 ### `map_exchange_network*` / `map_layers_popover` — the `trade_network` layer and its switch (issue #624)
 
-Three player camps pooling in one network (a giver, a taker, one netting under `EVEN_FLOOR`; one link
+Three player camps exchanging locally in one network (a giver, a taker, one netting under `EVEN_FLOOR`; one link
 on a road rung, two on open ground, each listed by BOTH ends) plus another people's camp a shipment
 reaches, with the giver selected — and a second shipment cancelled in camp (its whole cargo returned
 the same turn). The same frame is saved again in loam (`map_exchange_network_loam`, by re-applying the

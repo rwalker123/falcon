@@ -500,7 +500,7 @@ fn a_ward_uses_a_stores_of_another_ward_and_reads_a_headcount_share() {
             .unwrap()
     };
     let share = core_sim::fixed_store::reachable_food_in_world(&app.world, entity);
-    let owner_reads = {
+    let (owner_id, owner_reads) = {
         let owner = app
             .world
             .resource::<TileImprovementRegistry>()
@@ -514,7 +514,10 @@ fn a_ward_uses_a_stores_of_another_ward_and_reads_a_headcount_share() {
             .find(|(_, id)| **id == owner)
             .map(|(e, _)| e)
             .unwrap();
-        core_sim::fixed_store::reachable_food_in_world(&app.world, owner_entity)
+        (
+            owner,
+            core_sim::fixed_store::reachable_food_in_world(&app.world, owner_entity),
+        )
     };
     assert!(
         share > 0.0,
@@ -533,9 +536,11 @@ fn a_ward_uses_a_stores_of_another_ward_and_reads_a_headcount_share() {
         (share - total * city.share_of(south) as f32).abs() < 0.5,
         "{share} of {total}"
     );
+    // Wards eat from their own larders now (no per-capita pooling, L1 #1075), so their headcounts
+    // drift apart; each still reads exactly its own headcount share of the granary.
     assert!(
-        (owner_reads - share).abs() < 0.5,
-        "equal wards read equal shares"
+        (owner_reads - total * city.share_of(owner_id) as f32).abs() < 0.5,
+        "the owner ward reads its headcount share"
     );
 
     // Its meal draws from the granary: empty the larder, run the draw, and the meal ate stored food.
