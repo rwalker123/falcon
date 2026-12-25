@@ -12,13 +12,16 @@ const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 16
+const EXPECTED_CHECKPOINTS := 25
 
 const ASHFELL := 9101
 const THORNHOLLOW := 9102
 const COPPERMERE := 9103
 const MOORESIDE := 9104
 const TURN := 7
+const TARNSIDE := 9105
+const BRIGHTWATER := 9106
+const BONE_REASON := "Needs Bone-working"
 
 var h
 var _sent: Array = []
@@ -215,5 +218,76 @@ func run(harness) -> void:
 	h._assert_hud("…and the chief's ask", NodeQuery.has_label_containing(popover, "Mara asks for 9 food"))
 	h._assert_hud("…with Give from the closest band that can give", _texts(popover).contains("Give from Thornhollow") or _texts(popover).contains("Give from Mooreside"))
 	h._assert_hud("…and the standing answer box", _texts(popover).contains("Answer chiefs' asks for me"))
+	h._hud.turn_orb.toggle_popover()
+	await h._settle()
+
+	# ---- THE ORB'S SHORT ROW: Craft > and Supply > by what can actually be done (#1075 follow-up) ------------------
+	await _short_row_cases()
+
+## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
+func _spear_band(craftable: bool, giver: bool) -> Array:
+	var tarnside := _band(TARNSIDE, "Tarnside", "", [
+		_good("spear", "kit", 1.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0, 3.0, 2, 1, 1),
+	], [_link(BRIGHTWATER, 3)], {"craft_offers": [{
+		"recipe_id": "spear_bone", "output_item_id": "spear", "output_material_id": "", "available": craftable,
+		"suggested": true, "reason": "" if craftable else BONE_REASON}]})
+	var brightwater := _band(BRIGHTWATER, "Brightwater", "", [
+		_good("spear", "kit", 6.0 if giver else 0.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 0, 4]),
+	], [_link(TARNSIDE, 3)])
+	return [tarnside, brightwater]
+
+func _short_actions(roster: Array) -> Array:
+	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
+			return row["supply"]["actions"] as Array
+	return []
+
+func _labels(actions: Array) -> Array:
+	return actions.map(func(a): return String((a as Dictionary)["label"]))
+
+func _short_row_cases() -> void:
+	var craft_only := _short_actions(_spear_band(true, false))
+	h._assert_hud("craftable only: one Craft > button, primary (got %s)" % str(_labels(craft_only)),
+		_labels(craft_only) == [HudStoresVocab.ORB_CRAFT_BUTTON] and String(craft_only[0]["variant"]) == "primary")
+	var supply_only := _short_actions(_spear_band(false, true))
+	h._assert_hud("giver only: one Supply > button, primary (got %s)" % str(_labels(supply_only)),
+		_labels(supply_only) == [HudStoresVocab.ORB_SUPPLY_BUTTON] and String(supply_only[0]["variant"]) == "primary")
+	h._assert_hud("...naming the good the giver can give", String(supply_only[0]["payload"]["good"]) == "spear")
+	var both_roster := _spear_band(true, true)
+	var both := _short_actions(both_roster)
+	h._assert_hud("both: Craft ghost then Supply primary (got %s)" % str(_labels(both)),
+		_labels(both) == [HudStoresVocab.ORB_CRAFT_BUTTON, HudStoresVocab.ORB_SUPPLY_BUTTON]
+		and String(both[0]["variant"]) == "ghost" and String(both[1]["variant"]) == "primary")
+	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	await h._save("supply_orb_craft_and_supply")
+	var popover: Node = h._hud.turn_orb._popover
+	h._assert_hud("the orb draws both buttons side by side", _texts(popover).contains("Craft ›") and _texts(popover).contains("Supply ›"))
+	var neither_roster := _spear_band(false, false)
+	var neither := _short_actions(neither_roster)
+	h._assert_hud("neither: no buttons", neither.is_empty())
+	var detail := ""
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
+			detail = String(row["detail"])
+	h._assert_hud("...the detail carries the sim's reason (got '%s')" % detail,
+		detail == "Short 2 spears · %s" % BONE_REASON or detail == "Short 2 spear · %s" % BONE_REASON)
+	# The reason rides only when no button shows: the giver-only band's offer carries one too.
+	h._hud._supply.refresh(_spear_band(false, true), {"answer_for_me": false}, TURN)
+	var giver_detail := ""
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
+			giver_detail = String(row["detail"])
+	h._assert_hud("...and not while a button shows (got '%s')" % giver_detail,
+		giver_detail != "" and not giver_detail.contains(BONE_REASON))
+	# Pressing Craft emits the band the controller looked up, not a re-derivation.
+	h._hud._supply.refresh(both_roster, {"answer_for_me": false}, TURN)
+	var got: Array = []
+	h._hud._supply.craft_requested.connect(func(band: Dictionary) -> void: got.append(band))
+	h._hud._supply.on_orb_action(both[0]["payload"])
+	h._assert_hud("Craft emits craft_requested with that band",
+		got.size() == 1 and int((got[0] as Dictionary).get("band_id", -1)) == TARNSIDE)
 	h._hud.turn_orb.toggle_popover()
 	await h._settle()

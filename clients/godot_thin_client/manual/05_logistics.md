@@ -16,7 +16,14 @@ Goods the band is short of come first, the most urgent at the top. In a bottom d
 
 A band with no leader is yours to run. It never asks for anything and never gives on its own: you move its goods.
 
-When a band is short, the turn orb says so (*Ashfell goes hungry next turn*). Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
+When a band is short, the turn orb says so (*Ashfell goes hungry next turn*), with a button for each way to cover it:
+
+- **Craft ›** when the band can make what it is short of from what it holds. It opens **⚒ Materials & Crafting** on that band.
+- **Supply ›** when a camp of yours in reach has some to give.
+
+When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
+
+Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
 
 - the left side lists what the band is short of
 - the right side lists every camp of yours in reach that has the selected good, with how much each can give without going short itself

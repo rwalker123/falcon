@@ -1066,6 +1066,8 @@ func _ready() -> void:
     # bench has no open-at-item seam, so it opens as the header's `⚒` does.
     _bandorders.crafting_requested.connect(
         func(band: Dictionary) -> void: _crafting.open_for(band))
+    # The orb's Craft › opens the bench on that band (open, never toggle: a second press must not close it).
+    _supply.craft_requested.connect(func(band: Dictionary) -> void: _crafting.open_for(band))
     # The knowledge screen, on the same room and the same launch idiom. It takes `_topbar` as well,
     # that cluster being where the player-faction filter over the intensification vector lives.
     _knowledge = KnowledgePanelController.new()

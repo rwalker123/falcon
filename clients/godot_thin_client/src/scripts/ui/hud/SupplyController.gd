@@ -13,6 +13,8 @@ const MODE_SEND := SupplyPlan.MODE_SEND
 
 ## `{verb, faction, ...}`: see `Main.format_supply_command`.
 signal command_requested(payload: Dictionary)
+## The orb's Craft button: open the crafting panel on this band (`Hud` relays to `CraftingPanelController.open_for`).
+signal craft_requested(band: Dictionary)
 
 const VERB_MOVE := "supply_move"
 const VERB_FILL := "supply_fill"
@@ -22,6 +24,7 @@ const VERB_GOAL := "band_goal"
 
 ## An orb action's `action` word.
 const ACTION_SHEET := "sheet"
+const ACTION_CRAFT := "craft"
 const ACTION_NOT_NOW := "not_now"
 const ACTION_GIVE := "give"
 const ACTION_ANSWER := "answer_for_me"
@@ -196,13 +199,32 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 		title = HudStoresVocab.ORB_KIT_SHORT_FORMAT % [name, label]
 	else:
 		title = HudStoresVocab.ORB_RUNS_OUT_FORMAT % [name, label, runout]
+	var band_id := int(band.get("band_id", -1))
+	var craft_good := ""
+	var supply_good := ""
+	for row_variant in short:
+		var short_good := String((row_variant as Dictionary).get("good", ""))
+		if craft_good == "" and HudCraftingVocab.can_make(band, short_good):
+			craft_good = short_good
+		if supply_good == "" and SupplyPlan.has_giver(band, short_good, _bands):
+			supply_good = short_good
+	var both := craft_good != "" and supply_good != ""
+	var actions: Array = []
+	if craft_good != "":
+		actions.append(_action(HudStoresVocab.ORB_CRAFT_BUTTON, "ghost" if both else "primary", "", ACTION_CRAFT,
+			{"band_id": band_id, "good": craft_good}))
+	if supply_good != "":
+		actions.append(_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET,
+			{"band_id": band_id, "good": supply_good}))
 	var detail := HudStoresVocab.ORB_SUB_FORMAT % [int(worst.get("short", 0)), label]
+	if actions.is_empty():
+		var reason := HudCraftingVocab.make_reason(band, good)
+		if reason != "":
+			detail += HudStoresVocab.ORB_SUB_REASON_FORMAT % reason
 	if short.size() > 1:
 		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % (short.size() - 1)
-	var payload := {"band_id": int(band.get("band_id", -1)), "good": good}
 	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
-		"dots": _dots(short.slice(1)),
-		"actions": [_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET, payload)]})
+		"dots": _dots(short.slice(1)), "actions": actions})
 
 func _ask_row(band: Dictionary) -> Dictionary:
 	var asks := HudStoresVocab.live_asks(band, _turn)
@@ -275,6 +297,10 @@ func on_orb_action(payload: Dictionary) -> void:
 			var band := band_by_id(int(payload.get("band_id", -1)))
 			if not band.is_empty():
 				open_sheet(band, MODE_SUPPLY, String(payload.get("good", "")))
+		ACTION_CRAFT:
+			var craft_band := band_by_id(int(payload.get("band_id", -1)))
+			if not craft_band.is_empty():
+				craft_requested.emit(craft_band)
 		ACTION_NOT_NOW:
 			for good in payload.get("goods", []) as Array:
 				send_not_now(int(payload.get("band_id", -1)), String(good))
