@@ -3982,6 +3982,17 @@ pub fn capture_snapshot(
                         } else {
                             Default::default()
                         },
+                        requests: band_id
+                            .zip(logistics_state.as_deref())
+                            .and_then(|(band, state)| state.benches.get(band))
+                            .cloned()
+                            .unwrap_or_default(),
+                        making_for: band_id
+                            .zip(logistics_state.as_deref())
+                            .map(|(band, state)| {
+                                crate::logistics_pass::making_for(&state.benches, *band)
+                            })
+                            .unwrap_or_default(),
                         open_asks: if expedition.is_none()
                             && leadership.is_some_and(|l| l.leader.is_some())
                             && cohort.faction == viewer

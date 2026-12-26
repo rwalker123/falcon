@@ -1424,6 +1424,16 @@ the_tool_sits_ahead_of_the_first_suggestion_reading_its_material}`, off the enco
 `crafting_wire::a_bench_tool_that_pays_for_itself_is_published_with_its_turns`, and through auto-craft
 by `auto_craft::a_tool_that_pays_for_itself_is_auto_crafted_and_a_little_work_gets_none`.
 
+### A neighbour's request is a suggestion line (#1079)
+
+`SupplySource::Asked { band, purpose }` is a request that this bench make an item for another band
+(`BenchBrief.make_for`, via `craft_suggestions::asked_lines`: filled = what the band holds beyond the
+`keep` it holds for its own people). It is one more consumer in `suggestions_over`, and `sort_by_rank` orders by tier, then the band's own before a
+suggestion only neighbours asked for, then people (unchanged when nothing is asked). A leaderless bench's auto order for such a line opens at Low as a
+Neighbour order (spare-hands-only; it never makes `bench_has_room` false). `bench_orders_for_askers` shares an
+order's units out own demand, then tribe, then askers (published as `BenchOrder.forBands`); on a Neighbour order every
+unit is an asker's.
+
 ### Coming up - the kit that wears out before a new one could be made (#778)
 
 Design: `docs/plan_crafting_and_materials.md` -> "Coming up". The list is one list: an item that is

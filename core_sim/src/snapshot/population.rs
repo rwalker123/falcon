@@ -1602,6 +1602,10 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// **Kit units others in reach would give this chief band** (`BenchBrief::spares`), netted off
     /// its craft suggestions like queued units. Empty for a band with no leader.
     pub(crate) spares: BTreeMap<String, u32>,
+    /// **What the last pass told this band's bench** (`BenchBrief`): the neighbours' requests that it make kit for them (`make_for`) are source lines of its suggestions and the askers of its bench orders.
+    pub(crate) requests: crate::logistics::BenchBrief,
+    /// **What neighbours' benches are making for this band** (`logistics_pass::making_for`): `(item, maker, units)`.
+    pub(crate) making_for: Vec<(String, crate::components::BandId, u32)>,
     /// **What this band's stores preserve** (#708) - its drying rack and its people's nearby pit -
     /// resolved once per band at capture by [`crate::spoilage::PreservationScene::held_by`], so the
     /// runway, the rot forecast and the hunt meal all read the shelf lives the turn's rot did.
@@ -2184,6 +2188,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         logistics,
         open_asks,
         spares,
+        requests,
+        making_for,
     } = inputs;
     let homeward: &[crate::work_party::HomewardWalk] =
         allocation.map_or(&[], |allocation| allocation.homeward.as_slice());
@@ -3167,6 +3173,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                         .iter()
                         .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
                 });
+            let asked = crate::craft_suggestions::asked_lines(&requests, |item| {
+                kit.live_units(item, craft_inputs.equipment)
+            });
             let mut suggestions = crate::craft_suggestions::band_suggestions(
                 alloc,
                 &levied,
@@ -3178,6 +3187,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     equipment: craft_inputs.equipment,
                     tiers: &logistics.purpose_tiers,
                     spares: &spares,
+                    asked: &asked,
                 },
                 &kit,
                 Some(crate::craft_suggestions::ForecastInputs {
@@ -3278,6 +3288,22 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 );
                 for (order, share) in bench_state.orders.iter_mut().zip(shares) {
                     order.for_tribe = share;
+                }
+                // **And for which asking neighbours** (part F), after the band's own and the tribe's.
+                let askers = crate::craft_suggestions::bench_orders_for_askers(
+                    bench,
+                    craft_inputs.recipes,
+                    &demands,
+                    &requests.make_for,
+                );
+                for (order, served) in bench_state.orders.iter_mut().zip(askers) {
+                    order.for_bands = served
+                        .into_iter()
+                        .map(|(band, units)| sim_schema::BenchOrderForState {
+                            band_id: band.0,
+                            units,
+                        })
+                        .collect();
                 }
             }
             let mut states = crate::snapshot::crafting::craft_suggestion_states(suggestions);
@@ -3382,7 +3408,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 },
             )
             .iter()
-            .map(crate::logistics_pass::store_row_state)
+            .map(|figures| {
+                let mut row = crate::logistics_pass::store_row_state(figures);
+                if let Some((_, maker, units)) = making_for
+                    .iter()
+                    .find(|(item, _, _)| *item == figures.inputs.good)
+                {
+                    row.making = *units;
+                    row.maker_band = maker.0;
+                }
+                row
+            })
             .collect()
         }
         _ => Vec::new(),
@@ -4692,6 +4728,8 @@ mod tests {
             logistics: &crate::logistics_config::LogisticsConfig::default(),
             open_asks: Vec::new(),
             spares: BTreeMap::new(),
+            requests: Default::default(),
+            making_for: Vec::new(),
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,

@@ -625,6 +625,8 @@ fn bench_orders(
                     .unwrap_or_default(),
                 auto: order.auto,
                 by_chief: order.by_chief,
+                purpose: order.purpose.wire_code(),
+                for_bands: Vec::new(),
                 kit_order: order.kit_order,
                 priority: published_bench_priority(order.priority),
                 crew_at_tool: order.crew.at_tool,
@@ -923,6 +925,8 @@ const SUGGESTION_SOURCE_BUILD: &str = "build";
 /// is suggested (the line's `material` carries the craft id of the line the tool bounds, e.g.
 /// `tanning`, not a material id).
 const SUGGESTION_SOURCE_BENCH: &str = "bench";
+/// A neighbour's request that this band's bench make the item for it.
+const SUGGESTION_SOURCE_ASKED: &str = "asked";
 
 /// **THE CRAFT SUGGESTIONS ON THE WIRE** — numbers and join keys only; the client owns the words, as
 /// it does for the craft offers.
@@ -977,6 +981,11 @@ pub(crate) fn craft_suggestion_states(
                             state.kind = SUGGESTION_SOURCE_BUILD.to_string();
                             state.job = source.kind().to_string();
                             Some(source)
+                        }
+                        SupplySource::Asked { band, .. } => {
+                            state.kind = SUGGESTION_SOURCE_ASKED.to_string();
+                            state.asked_band = band.0;
+                            None
                         }
                         SupplySource::Bench { craft } => {
                             state.kind = SUGGESTION_SOURCE_BENCH.to_string();

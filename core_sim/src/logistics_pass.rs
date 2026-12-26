@@ -542,6 +542,29 @@ pub fn order_kind(good: &str) -> &str {
     }
 }
 
+/// `making` of a stores row nobody is making for.
+const NOTHING_MADE_FOR: u32 = 0;
+/// `maker_band` of a stores row nobody is making for.
+const NO_MAKER: u64 = 0;
+
+/// **WHAT NEIGHBOURS' BENCHES ARE MAKING FOR ONE BAND**, off every band's brief as the latest pass left them: `(item, maker,
+/// units)` per request that names `asker`.
+pub fn making_for(
+    benches: &BTreeMap<BandId, crate::logistics::BenchBrief>,
+    asker: BandId,
+) -> Vec<(String, BandId, u32)> {
+    benches
+        .iter()
+        .flat_map(|(maker, brief)| {
+            brief
+                .make_for
+                .iter()
+                .filter(move |request| request.for_band == asker)
+                .map(move |request| (request.item.clone(), *maker, request.units))
+        })
+        .collect()
+}
+
 /// **A forecast good as its published stores row.**
 pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
     let inputs = &figures.inputs;
@@ -564,6 +587,10 @@ pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
         give_slipping: figures.give_slipping,
         give_routine: figures.give_routine,
         people_without: figures.people_without,
+        committed: inputs.committed,
+        // Stamped by the capture, which holds every band's brief (`making_for`).
+        making: NOTHING_MADE_FOR,
+        maker_band: NO_MAKER,
     }
 }
 
@@ -624,6 +651,8 @@ struct Book {
     /// more than the item's `short`: the stock ask counts what his own bench has in flight, the open
     /// ask the player sees does not.
     stock_asks: BTreeMap<String, u32>,
+    /// The band's EXPLICIT stored goals (`LaborAllocation::goals`), in units: a request routed for it never takes it past one.
+    explicit_goals: BTreeMap<String, u32>,
 }
 
 impl Book {
@@ -652,6 +681,9 @@ struct Plan {
     delivered: BTreeMap<(BandId, String), u32>,
     /// The materials roster, for each material's carry weight.
     materials: std::sync::Arc<crate::materials_config::MaterialsConfig>,
+    /// **What last pass's makers were making for whom** `(maker, asker, item) -> (units, keep)`: a maker gives such an item down
+    /// to the `keep` it holds for its own people, ignoring its own spare goal ([`fill_ask`]).
+    making: BTreeMap<(BandId, BandId, String), (u32, u32)>,
 }
 
 impl Plan {
@@ -864,6 +896,10 @@ pub fn advance_logistics(world: &mut World) {
             carry_left: carry::band_carry_capacity(cohort, &carry).to_f32(),
             carry,
             stock_asks: BTreeMap::new(),
+            explicit_goals: world
+                .get::<LaborAllocation>(entity)
+                .map(|allocation| allocation.goals.clone())
+                .unwrap_or_default(),
         });
     }
     // The figure the snapshot's stores rows read, struck once with the one the asks are filled from.
@@ -890,8 +926,22 @@ pub fn advance_logistics(world: &mut World) {
         moves: Vec::new(),
         delivered: BTreeMap::new(),
         materials: materials.clone(),
+        making: BTreeMap::new(),
     };
 
+    // **Last pass's briefs, read before this pass replaces them**: the sticky maker and the delivery both need them.
+    let previous = world.resource::<LogisticsState>().benches.clone();
+    for (maker, brief) in &previous {
+        for request in &brief.make_for {
+            plan.making.insert(
+                (*maker, request.for_band, request.item.clone()),
+                (
+                    request.units,
+                    brief.keep.get(&request.item).copied().unwrap_or(0),
+                ),
+            );
+        }
+    }
     // The chiefs' stock asks (part D): a chief band with a link counts what its own bench has in flight
     // against the hands it will lack, and asks its neighbours for the rest before it makes it.
     for i in 0..plan.books.len() {
@@ -961,8 +1011,11 @@ pub fn advance_logistics(world: &mut World) {
             fill_ask(&mut plan, to, ask, false, &cfg);
         }
     }
+    // What no stock filled and the chief's own bench will not make in time goes to another bench (part F).
+    let routing = route_requests(world, &plan, &answering, &asks, &previous, &cfgs);
     // What the pass tells each bench (parts C and D), after every fill.
-    let benches = bench_briefs(&plan, &answering, &asks, &cfg);
+    let mut benches = bench_briefs(&plan, &answering, &asks, &cfg);
+    merge_requests(&mut benches, &plan, &routing.requests);
     // 5. What is still unfilled is an open ask to the player.
     let mut open: BTreeMap<FactionId, Vec<OpenAsk>> = BTreeMap::new();
     let mut state = world.resource_mut::<LogisticsState>();
@@ -975,7 +1028,12 @@ pub fn advance_logistics(world: &mut World) {
             .get(&(ask.band, ask.good.clone()))
             .copied()
             .unwrap_or(0);
-        let left = ask.want.saturating_sub(got);
+        let routed = routing
+            .self_starting
+            .get(&(ask.band, ask.good.clone()))
+            .copied()
+            .unwrap_or(0);
+        let left = ask.want.saturating_sub(got).saturating_sub(routed);
         if left == 0 {
             continue;
         }
@@ -1062,12 +1120,16 @@ fn fill_ask(plan: &mut Plan, to: usize, ask: &Ask, from_leaders: bool, cfg: &Log
         let Some(figures) = plan.books[from].goods.get(&ask.good) else {
             continue;
         };
-        let spare = giveable(
-            &figures.inputs,
-            plan.books[from].stock(&ask.good),
-            ask.urgency,
-            cfg,
-        );
+        let held = plan.books[from].stock(&ask.good);
+        let mut spare = giveable(&figures.inputs, held, ask.urgency, cfg);
+        // **A neighbour's bench made it for him**: the maker gives it down to what it keeps for its own people.
+        if let Some((units, keep)) =
+            plan.making
+                .get(&(plan.books[from].id, ask.band, ask.good.clone()))
+        {
+            let above_keep = (held - *keep as f32).max(0.0).floor() as u32;
+            spare = spare.max((*units).min(above_keep));
+        }
         plan.plan(from, to, &ask.good, left.min(spare));
     }
 }
@@ -1146,6 +1208,262 @@ fn bench_briefs(
         }
     }
     briefs
+}
+
+/// **WHERE THE CHIEFS' UNFILLED KIT ASKS WERE ROUTED** (part F).
+#[derive(Default)]
+struct Routing {
+    /// Per maker band, the requests pushed onto its brief this pass.
+    requests: BTreeMap<BandId, Vec<crate::logistics::MakeRequest>>,
+    /// Units routed to a bench that starts by itself (a chief's, or a leaderless one with auto on), per `(asker, item)`: they
+    /// come off the open ask the player sees.
+    self_starting: BTreeMap<(BandId, String), u32>,
+}
+
+/// **A CANDIDATE MAKER'S RANK**, smallest first: not last turn's maker, not self-starting, distance, camp position, band id.
+type MakerRank = (bool, bool, u32, (u32, u32), BandId);
+
+/// **WHAT THE PASS KNOWS OF A CANDIDATE MAKER'S BENCH.**
+struct MakerFacts {
+    /// Whether the bench starts an order by itself: a chief's, or one with auto-craft on.
+    self_starting: bool,
+    /// Per item a known recipe makes, the recipe.
+    recipe_of: BTreeMap<String, String>,
+    /// Items whose recipe can draw one item from the band's own stock now.
+    drawable: BTreeSet<String>,
+    /// Items the bench has an order for.
+    ordered: BTreeSet<String>,
+    has_room: bool,
+    /// Published idle hands plus the crafters at spare-only orders.
+    idle: u32,
+}
+
+fn maker_facts(world: &World, book: &Book, cfgs: &FigureConfigs<'_>) -> Option<MakerFacts> {
+    let bench = world.get::<BandBench>(book.entity)?;
+    let cohort = world.get::<PopulationCohort>(book.entity)?;
+    let wear = crate::auto_craft::band_wear(world, book.entity, cfgs.equipment);
+    let gear = crate::staffing::band_gear_crafters(world, book.faction, cfgs.recipes);
+    let drawable = gear
+        .recipe_of
+        .iter()
+        .filter(|(_, recipe_id)| {
+            crate::systems::recipe_is_drawable(
+                recipe_id,
+                &cohort.stores,
+                cfgs.recipes,
+                cfgs.materials,
+                cfgs.equipment,
+                &wear,
+            )
+        })
+        .map(|(item, _)| item.clone())
+        .collect();
+    let ordered = bench
+        .orders
+        .iter()
+        .filter_map(|order| cfgs.recipes.recipe(&order.recipe_id)?.row_key())
+        .map(str::to_string)
+        .collect();
+    let idle = BandWorkforce::resolve(
+        Some(cohort),
+        world.get::<LaborAllocation>(book.entity),
+        Some(bench),
+    )
+    .idle()
+        + bench.spare_crew_total();
+    Some(MakerFacts {
+        self_starting: book.has_leader || bench.auto,
+        recipe_of: gear.recipe_of,
+        drawable,
+        ordered,
+        has_room: crate::auto_craft::band_bench_has_room(world, book.entity),
+        idle,
+    })
+}
+
+/// **HANDS ALREADY PROMISED TO LAST PASS'S REQUESTS**: per maker, how many of the requests on its previous brief are still
+/// being asked (`still_asked`). Each holds one hand of that maker, so reusing the sticky maker adds nothing to what is
+/// spoken for and a new request cannot be promised the same hand.
+fn hands_spoken_for(
+    previous: &BTreeMap<BandId, crate::logistics::BenchBrief>,
+    still_asked: impl Fn(&crate::logistics::MakeRequest) -> bool,
+) -> BTreeMap<BandId, u32> {
+    previous
+        .iter()
+        .filter_map(|(maker, brief)| {
+            let held = brief
+                .make_for
+                .iter()
+                .filter(|request| still_asked(request))
+                .count() as u32;
+            (held > 0).then_some((*maker, held))
+        })
+        .collect()
+}
+
+/// **ROUTE WHAT STOCK COULD NOT FILL**, after steps 3 and 4: for each chief ask of a kit in priority order, `left = want - got`
+/// (a unit made last turn and delivered this pass is already in `got`), capped so stock + left never passes an explicit goal.
+/// One maker per `(asker, item)`: last turn's maker while it still has an order for the item or can draw one (room not
+/// required), then benches that start by themselves, then the closest, then camp position, then band id. A new maker must be
+/// a chief band (or a leaderless one when answer-for-me is on) in reach with a known recipe, an item drawable from its own
+/// stock, room and an idle hand not already spoken for this pass, and must not be short of the item for its own people.
+fn route_requests(
+    world: &World,
+    plan: &Plan,
+    answering: &BTreeMap<FactionId, bool>,
+    asks: &[Ask],
+    previous: &BTreeMap<BandId, crate::logistics::BenchBrief>,
+    cfgs: &FigureConfigs<'_>,
+) -> Routing {
+    let mut routing = Routing::default();
+    let mut facts: BTreeMap<usize, Option<MakerFacts>> = BTreeMap::new();
+    // What each ask still lacks after the stock fills: `None` for an ask that is no chief's kit ask.
+    let left_of = |ask: &Ask| -> Option<u32> {
+        let asker = &plan.books[plan.index[&ask.band]];
+        asker
+            .goods
+            .get(&ask.good)
+            .filter(|figures| figures.inputs.group == GoodGroup::Kit)?;
+        let got = plan
+            .delivered
+            .get(&(ask.band, ask.good.clone()))
+            .copied()
+            .unwrap_or(0);
+        let mut left = ask.want.saturating_sub(got);
+        if let Some(goal) = asker.explicit_goals.get(&ask.good) {
+            let held = (asker.stock(&ask.good).max(0.0).floor() as u32).min(*goal);
+            left = left.min(goal - held);
+        }
+        Some(left)
+    };
+    // **A hand already promised**: each of last pass's requests still being asked holds one hand of its maker, so reusing
+    // the sticky maker adds nothing to what is spoken for.
+    let mut spoken_for: BTreeMap<usize, u32> = hands_spoken_for(previous, |request| {
+        asks.iter().any(|ask| {
+            ask.band == request.for_band
+                && ask.good == request.item
+                && left_of(ask).is_some_and(|left| left > 0)
+        })
+    })
+    .into_iter()
+    .filter_map(|(maker, hands)| Some((*plan.index.get(&maker)?, hands)))
+    .collect();
+    for ask in asks {
+        let to = plan.index[&ask.band];
+        let asker = &plan.books[to];
+        let Some(left) = left_of(ask) else {
+            continue;
+        };
+        if left == 0 {
+            continue;
+        }
+        let sticky = previous.iter().find_map(|(maker, brief)| {
+            brief
+                .make_for
+                .iter()
+                .any(|r| r.for_band == ask.band && r.item == ask.good)
+                .then_some(*maker)
+        });
+        // (not sticky, not self-starting, distance, camp, band id), smallest first.
+        let mut eligible: Vec<(MakerRank, usize)> = Vec::new();
+        for (at, book) in plan.books.iter().enumerate() {
+            if at == to || book.faction != asker.faction {
+                continue;
+            }
+            let Some(distance) = plan.linked(asker.id, book.id) else {
+                continue;
+            };
+            if !book.has_leader && !answering[&book.faction] {
+                continue;
+            }
+            let maker = facts
+                .entry(at)
+                .or_insert_with(|| maker_facts(world, book, cfgs))
+                .as_ref();
+            let Some(maker) = maker else {
+                continue;
+            };
+            if !maker.recipe_of.contains_key(&ask.good) {
+                continue;
+            }
+            let is_sticky = sticky == Some(book.id);
+            let drawable = maker.drawable.contains(&ask.good);
+            let usable = if is_sticky {
+                drawable || maker.ordered.contains(&ask.good)
+            } else {
+                let own_short = book
+                    .goods
+                    .get(&ask.good)
+                    .is_some_and(|figures| figures.short > 0);
+                drawable
+                    && maker.has_room
+                    && maker.idle > spoken_for.get(&at).copied().unwrap_or(0)
+                    && !own_short
+            };
+            if usable {
+                eligible.push((
+                    (
+                        !is_sticky,
+                        !maker.self_starting,
+                        distance,
+                        (book.pos.x, book.pos.y),
+                        book.id,
+                    ),
+                    at,
+                ));
+            }
+        }
+        eligible.sort();
+        let Some(&((not_sticky, _, _, _, maker_id), at)) = eligible.first() else {
+            continue;
+        };
+        if not_sticky {
+            *spoken_for.entry(at).or_default() += 1;
+        }
+        routing
+            .requests
+            .entry(maker_id)
+            .or_default()
+            .push(crate::logistics::MakeRequest {
+                for_band: ask.band,
+                item: ask.good.clone(),
+                units: left,
+                people_without: ask.people_without,
+                purpose: ask.purpose,
+            });
+        if facts[&at].as_ref().is_some_and(|maker| maker.self_starting) {
+            *routing
+                .self_starting
+                .entry((ask.band, ask.good.clone()))
+                .or_default() += left;
+        }
+    }
+    routing
+}
+
+/// **PUT THE ROUTED REQUESTS ON THEIR MAKERS' BRIEFS**, with the `hands` and `keep` the maker holds for each requested item
+/// (its own figures: 0 for an item it has no hands for), leaderless makers included.
+fn merge_requests(
+    briefs: &mut BTreeMap<BandId, crate::logistics::BenchBrief>,
+    plan: &Plan,
+    requests: &BTreeMap<BandId, Vec<crate::logistics::MakeRequest>>,
+) {
+    for (maker, asked) in requests {
+        let book = &plan.books[plan.index[maker]];
+        let brief = briefs.entry(*maker).or_default();
+        for request in asked {
+            let (hands, keep) = book.goods.get(&request.item).map_or((0, 0), |figures| {
+                let inputs = &figures.inputs;
+                (
+                    crate::logistics::whole_units(inputs.hands),
+                    crate::logistics::whole_units(inputs.hands + inputs.breaking),
+                )
+            });
+            brief.hands.insert(request.item.clone(), hands);
+            brief.keep.insert(request.item.clone(), keep);
+            brief.make_for.push(request.clone());
+        }
+    }
 }
 
 /// What a sender hands over, taken off its store.
@@ -1347,6 +1665,7 @@ mod tests {
                 .carry
                 .clone(),
             stock_asks: BTreeMap::new(),
+            explicit_goals: BTreeMap::new(),
         }
     }
 
@@ -1376,6 +1695,7 @@ mod tests {
             moves: Vec::new(),
             delivered: BTreeMap::new(),
             materials: crate::materials_config::MaterialsConfig::builtin(),
+            making: BTreeMap::new(),
         };
         let mut carried = Vec::new();
         for (to, want) in [(1, first), (2, first)] {
@@ -1395,6 +1715,7 @@ mod tests {
             moves: Vec::new(),
             delivered: BTreeMap::new(),
             materials: crate::materials_config::MaterialsConfig::builtin(),
+            making: BTreeMap::new(),
         }
     }
 
@@ -1624,5 +1945,54 @@ mod tests {
                 "{material}: half built owes {rest} of {whole_pile}"
             );
         }
+    }
+
+    /// **A maker gives down to what it keeps for its own hands**, ignoring its own spare goal, for the units it was making
+    /// for the asker last pass (part F): at its hands, with a goal of 8 it gives nothing - until it was making them.
+    #[test]
+    fn a_maker_delivers_what_it_made_for_the_asker_down_to_its_hands() {
+        let cfg = LogisticsConfig::builtin().as_ref().clone();
+        let run = |making: bool| {
+            let mut plan = linked_plan(vec![
+                kit_book(1, 0.0, 6.0, 8.0, true, &cfg),
+                kit_book(2, 8.0, 6.0, 8.0, true, &cfg),
+            ]);
+            if making {
+                plan.making
+                    .insert((BandId(2), BandId(1), SPEARS.to_string()), (2, 6));
+            }
+            plan.books[0].stock_asks.insert(SPEARS.to_string(), 2);
+            one_pass(&mut plan, &cfg);
+            plan.delivered
+                .get(&(BandId(1), SPEARS.to_string()))
+                .copied()
+                .unwrap_or(0)
+        };
+        assert_eq!(
+            run(false),
+            0,
+            "liveness: with no request the goal holds the giver"
+        );
+        assert_eq!(run(true), 2, "the two it made go, leaving its six hands");
+    }
+
+    /// **A request still asked holds a hand of its maker; one that has ended holds none** (fix 4).
+    #[test]
+    fn only_requests_still_asked_hold_a_hand() {
+        let request = |band: u64| crate::logistics::MakeRequest {
+            for_band: BandId(band),
+            item: SPEARS.to_string(),
+            units: 1,
+            people_without: 1.0,
+            purpose: crate::logistics_config::Purpose::WorkGear,
+        };
+        let brief = crate::logistics::BenchBrief {
+            make_for: vec![request(3), request(4)],
+            ..Default::default()
+        };
+        let previous = BTreeMap::from([(BandId(1), brief)]);
+        let spoken = hands_spoken_for(&previous, |r| r.for_band == BandId(3));
+        assert_eq!(spoken, BTreeMap::from([(BandId(1), 1)]));
+        assert!(hands_spoken_for(&previous, |_| false).is_empty());
     }
 }

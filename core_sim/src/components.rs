@@ -6010,6 +6010,17 @@ pub enum ChiefOrderPurpose {
     Spare,
 }
 
+impl ChiefOrderPurpose {
+    /// The wire code of `BenchOrder.purpose`: `0` need (ordinary), `1` neighbour, `2` spare.
+    pub fn wire_code(self) -> u8 {
+        match self {
+            ChiefOrderPurpose::Need => 0,
+            ChiefOrderPurpose::Neighbour => 1,
+            ChiefOrderPurpose::Spare => 2,
+        }
+    }
+}
+
 /// **THE `kit_order` OF AN ORDER THAT BELONGS TO NO KIT ORDER.** Kit order ids start at `1`.
 pub const NOT_A_KIT_PART: u32 = 0;
 

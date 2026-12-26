@@ -146,3 +146,63 @@ fn a_giver_keeps_what_its_own_queue_needs() {
         "the order's bone is held back, the rest can go"
     );
 }
+
+/// **A build that is already drawing is not counted twice**: the declared build's whole remaining pile is `committed`, and
+/// the draw it made last turn raises only the row's SHOWN use - never `committed`, never the asked figures.
+#[test]
+fn a_build_already_drawing_is_counted_once() {
+    use core_sim::{
+        BuildDeclaration, BuildJob, BuildSource, LaborAllocation, LadderConfig, SourceKind,
+        TileImprovementRegistry,
+    };
+    const DRAW: f32 = 1.5;
+    let (mut app, _parent, child) = parent_and_child();
+    let ladder = LadderConfig::builtin();
+    let (branch, rung, material) = ladder
+        .branches_of(SourceKind::Tile)
+        .find_map(|branch| {
+            ladder.rungs_of(branch).into_iter().find_map(|rung| {
+                rung.build_materials()
+                    .next()
+                    .map(|(material, _)| (branch, rung.rung_id(), material.to_string()))
+            })
+        })
+        .expect("a tile rung asks for a material");
+    let tile = UVec2::new(3, 3);
+    let faction = app.world.get::<PopulationCohort>(child).unwrap().faction;
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(tile, branch, faction, None, &ladder);
+    app.world
+        .get_mut::<LaborAllocation>(child)
+        .expect("an allocation")
+        .builds = vec![BuildDeclaration {
+        source: BuildSource::Tile { tile, branch },
+        declared: BuildJob::Climb(rung),
+    }];
+    let row = |app: &App| {
+        world_band_goods(&app.world, child)
+            .remove(&material)
+            .expect("the build's material has a row")
+    };
+    let idle = row(&app);
+    assert!(
+        idle.inputs.committed > 0.0,
+        "liveness: the build owes a pile"
+    );
+    app.world
+        .get_mut::<LaborAllocation>(child)
+        .unwrap()
+        .last_build_material_draw
+        .insert(material.clone(), DRAW);
+    let drawing = row(&app);
+    assert_eq!(
+        drawing.inputs.committed, idle.inputs.committed,
+        "the draw is not added to the pile it comes out of"
+    );
+    assert_eq!(drawing.inputs.asked_use, idle.inputs.asked_use);
+    assert!(
+        drawing.inputs.use_per_turn > idle.inputs.use_per_turn,
+        "the row still SHOWS the draw"
+    );
+}

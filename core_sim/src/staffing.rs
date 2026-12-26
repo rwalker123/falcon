@@ -3494,6 +3494,35 @@ pub fn chief_committed_gear_lacks(
     .unwrap_or_default()
 }
 
+/// **WHAT A FACTION'S BAND KNOWS HOW TO MAKE**, as the chief's gear sizing and the pass's maker choice read it: per
+/// equipment item, the first recipe whose crafts the people know ([`crate::food_orders::GearCrafters`], no bench orders).
+pub fn band_gear_crafters(
+    world: &bevy::prelude::World,
+    faction: crate::FactionId,
+    recipes: &crate::recipes_config::RecipesConfig,
+) -> crate::food_orders::GearCrafters {
+    crate::food_orders::GearCrafters::of(
+        recipes,
+        &|craft: &str| match (
+            world.get_resource::<crate::DiscoveryProgressLedger>(),
+            world.get_resource::<crate::intensification::LadderConfigHandle>(),
+        ) {
+            (Some(ledger), Some(ladder)) => {
+                crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
+                    crate::intensification::knows(
+                        ledger,
+                        faction,
+                        id,
+                        ladder.get().knowledge.completion_threshold,
+                    )
+                })
+            }
+            _ => false,
+        },
+        None,
+    )
+}
+
 /// [`queue_chief_gear_orders`] for the world-reading paths (the command restaff, the offer gate's deals): the lack is
 /// read through [`with_band_staffing_over`] over `allocation` and `bench` as the deal will see them, and the orders are
 /// queued into `bench`.
@@ -3522,26 +3551,7 @@ pub(crate) fn queue_chief_gear(
             crate::materials_config::MaterialsConfig::builtin,
             crate::materials_config::MaterialsConfigHandle::get,
         );
-    let gear = crate::food_orders::GearCrafters::of(
-        &recipes,
-        &|craft: &str| match (
-            world.get_resource::<crate::DiscoveryProgressLedger>(),
-            world.get_resource::<crate::intensification::LadderConfigHandle>(),
-        ) {
-            (Some(ledger), Some(ladder)) => {
-                crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
-                    crate::intensification::knows(
-                        ledger,
-                        faction,
-                        id,
-                        ladder.get().knowledge.completion_threshold,
-                    )
-                })
-            }
-            _ => false,
-        },
-        None,
-    );
+    let gear = band_gear_crafters(world, faction, &recipes);
     let brief = crate::logistics_pass::band_brief(world, band);
     let idle_hands =
         crate::components::BandWorkforce::resolve(Some(cohort), Some(allocation), Some(&*bench))

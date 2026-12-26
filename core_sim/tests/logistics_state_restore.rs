@@ -123,3 +123,35 @@ fn a_save_round_trip_keeps_the_logistics_state_and_the_goals() {
         goals_of_first_band(&mut original).get(GOAL_KIND)
     );
 }
+
+/// **A bench order's purpose survives a checkpoint and a save**: a Neighbour order is worked by spare hands only, so losing
+/// the tag would turn it into an ordinary order.
+#[test]
+fn an_orders_purpose_survives_a_checkpoint_and_a_save() {
+    let mut app = a_world_with_logistics_set();
+    {
+        let mut query = app.world.query::<&mut core_sim::BandBench>();
+        let mut bench = query.iter_mut(&mut app.world).next().expect("a bench");
+        bench.enqueue_by_chief("spears_flint", 2);
+        let order = bench.orders.last_mut().expect("queued");
+        order.purpose = core_sim::ChiefOrderPurpose::Neighbour;
+        order.priority = core_sim::SourcePriority::Low;
+    }
+    let purposes = |app: &mut App| {
+        let mut query = app.world.query::<&core_sim::BandBench>();
+        query
+            .iter(&app.world)
+            .flat_map(|bench| bench.orders.iter().map(|o| o.purpose))
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        purposes(&mut app).contains(&core_sim::ChiefOrderPurpose::Neighbour),
+        "liveness: the fixture queued a Neighbour order"
+    );
+    let state = capture_sim_state(&app.world);
+    restore_sim_state(&mut app.world, &state);
+    assert!(purposes(&mut app).contains(&core_sim::ChiefOrderPurpose::Neighbour));
+    let blob = encode_save(&app.world).expect("the world encodes");
+    let (mut loaded, _) = load_save(&blob).expect("the save loads");
+    assert!(purposes(&mut loaded).contains(&core_sim::ChiefOrderPurpose::Neighbour));
+}

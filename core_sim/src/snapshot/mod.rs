@@ -1583,6 +1583,8 @@ mod tests {
             logistics: &crate::logistics_config::LogisticsConfig::default(),
             open_asks: Vec::new(),
             spares: Default::default(),
+            requests: Default::default(),
+            making_for: Vec::new(),
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,

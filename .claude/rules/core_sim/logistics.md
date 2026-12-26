@@ -59,6 +59,30 @@ moves goods.
   the people going without over the lines at that tier) and the asks (`priority_order`: hungry floor, tier,
   people going without). `SupplySource::purpose` names a line's purpose.
 
+## Make requests (#1079 part F)
+
+- After steps 3/4 the pass routes each chief's unfilled kit ask (`route_requests`): `left = want - got` (a unit
+  delivered this pass is already in `got`), capped so stock + left never passes an explicit goal. ONE maker per
+  (asker, item) per pass: last turn's maker while it still has an order for the item or can draw one (room not
+  required), then benches that start by themselves (a chief's, or auto-craft on), then closest, camp position, band
+  id. A new maker is a chief band, or a leaderless one only with answer-for-me on, with a known recipe, an item
+  drawable from its own stock, `bench_has_room`, an idle hand (published idle + `spare_crew_total`) not already
+  spoken for this pass, and not short of the item for its own people. A hand is spoken for by each of last pass's
+  requests on the maker's brief still being asked (`hands_spoken_for`), so reusing the sticky maker adds nothing.
+- The request is a `MakeRequest` on the maker's `BenchBrief.make_for`; `hands` / `keep` are filled for every
+  requested item. A request to a self-starting bench comes off the open ask the player sees; one to a leaderless
+  bench with auto off does not. Last pass's `make_for` is read before it is replaced (sticky maker, delivery).
+- Delivery: `fill_ask` lets the maker give an item it was making for the asker down to `keep` for those units,
+  ignoring its own spare goal (`Plan.making`).
+- Maker side: a chief's bench sizes a Neighbour order from the request (`chief_gear_sizings`); a leaderless bench
+  gets a `SupplySource::Asked` line (ranked by the request's purpose and people, after its own at the same rank), so
+  Make next shows it and auto-craft queues it at Low (spare-hands-only). A line's `filled` is what the band holds
+  beyond `keep` (the figure delivery gives down to, never `hands`). `auto_craft::sync_neighbour_orders` sizes that
+  order to the live request, less the parked units and the units on the shelf beyond `keep` (never under the items
+  in flight), and removes it when nothing is asked or in flight; the band's own going without turns it into a Need
+  order at Normal.
+- `making` / `makerBand` on the asker's stores row are read off every band's brief by `making_for`.
+
 ## Links
 
 `supply::form_links` is the one link rule: `balance_supply_networks` calls it each turn, and
@@ -85,11 +109,13 @@ and old saves; nothing writes it.
 Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, food/fodder); leader bands
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `supply_answer_for_me`, `band_goal`
 (`logistics_commands.rs`). Answer-for-me defaults on for AI factions, off for the human. `SimState.logistics`
-carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 123).
+carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 124).
 
 ## Wire
 
 `PopulationCohortState.storeRows` / `openAsks` (own bands only) and `FactionPolicyState.answerForMe`.
+Appended by #1079: `StoreRowState.committed`, `making`, `makerBand` (that order), `BenchOrder.purpose` and
+`forBands` (`BenchOrderFor { bandId, units }`), and `CraftSuggestionSource.askedBand` with kind word `asked`.
 `poolingSteadyNet` is retired (`deprecated` in the schema); the food runway has no pooling term.
 
 ## AI

@@ -263,9 +263,24 @@ fn fill_idle_bench(
     };
     match auto_pick(bench, suggestions, offers, &configs.recipes, drawable) {
         AutoPick::Queue {
-            recipe_id, count, ..
+            item,
+            recipe_id,
+            count,
         } => {
             bench.enqueue_auto(&recipe_id, count);
+            // **A line only a neighbour asked for opens at Low** and is worked by spare hands only (E's rule).
+            let only_asked = suggestions.iter().any(|suggestion| {
+                suggestion.item == item
+                    && suggestion.sources.iter().all(|line| line.source.is_asked())
+            });
+            if only_asked {
+                if let Some(order) = bench.orders.last_mut() {
+                    order.purpose = crate::components::ChiefOrderPurpose::Neighbour;
+                    order.priority = crate::staffing::opening_priority(
+                        crate::components::ChiefOrderPurpose::Neighbour,
+                    );
+                }
+            }
             true
         }
         AutoPick::TopUp { order, count } => {
@@ -366,7 +381,7 @@ fn bench_is_at_cap(bench: &BandBench, plan: &BenchPlan) -> bool {
     plan.orders
         .iter()
         .enumerate()
-        .filter(|(_, order)| order.workable)
+        .filter(|(index, order)| order.workable && !bench.orders[*index].is_spare_hands_only())
         .all(|(index, order)| bench.orders[index].crew.total() >= order.crew_cap)
 }
 
@@ -376,6 +391,16 @@ fn bench_is_at_cap(bench: &BandBench, plan: &BenchPlan) -> bool {
 /// cannot staff them. Whether the new order gets a crafter is the labor passes' decision.
 fn bench_has_room(bench: &BandBench, plan: &BenchPlan) -> bool {
     bench_is_at_cap(bench, plan)
+}
+
+/// **WHETHER A BAND'S BENCH HAS ROOM**, off the world (the pass asks it of a candidate maker): a spare-only order
+/// - a neighbour's or spare kit - never makes it false.
+pub fn band_bench_has_room(world: &World, band: Entity) -> bool {
+    let (Some(bench), Some(configs)) = (world.get::<BandBench>(band), FillConfigs::resolve(world))
+    else {
+        return false;
+    };
+    bench_has_room_in_world(world, band, bench, &configs)
 }
 
 /// The world-reading wrapper of [`bench_has_room`].
@@ -611,6 +636,11 @@ fn band_suggestions_and_offers(
     } else {
         Default::default()
     };
+    // Whoever asked this band's bench to make kit for them: a chief's and a leaderless one's alike.
+    let asked = crate::craft_suggestions::asked_lines(
+        &crate::logistics_pass::band_brief(world, band),
+        |item| wear.live_units(item, &configs.equipment),
+    );
     let mut suggestions = band_suggestions(
         allocation,
         &reading.levied,
@@ -622,6 +652,7 @@ fn band_suggestions_and_offers(
             equipment: &configs.equipment,
             tiers: &tiers,
             spares: &spares,
+            asked: &asked,
         },
         &wear,
         Some(ForecastInputs {
@@ -744,8 +775,110 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
     auto_craft_fill_in(world, band, Restaff::Command)
 }
 
+/// **END (OR RESIZE) A LEADERLESS BENCH'S NEIGHBOUR ORDERS** (#1079, part F): an auto order whose purpose is Neighbour is
+/// re-sized to the requests the last pass left on the band's brief (never under the items in flight, and less the finished
+/// units parked for delivery), and removed when nothing is asked and nothing is in flight. The band's own people short of the
+/// same item turn it into an ordinary Need order at Normal, as on a chief's bench. A player's own order is never touched
+/// (it is not an auto order), and a chief's neighbour orders are sized by `staffing::chief_gear_sizings`. Returns whether the
+/// bench changed.
+fn sync_neighbour_orders(world: &mut World, band: Entity) -> bool {
+    use crate::components::{ChiefOrderPurpose, NOT_A_KIT_PART};
+    let is_neighbour_auto = |order: &crate::components::BenchOrder| {
+        order.auto
+            && !order.by_chief
+            && order.purpose == ChiefOrderPurpose::Neighbour
+            && order.kit_order == NOT_A_KIT_PART
+    };
+    let Some(original) = world.get::<BandBench>(band) else {
+        return false;
+    };
+    if crate::staffing::band_has_a_leader(world, band)
+        || !original.orders.iter().any(is_neighbour_auto)
+    {
+        return false;
+    }
+    let Some(configs) = FillConfigs::resolve(world) else {
+        return false;
+    };
+    let brief = crate::logistics_pass::band_brief(world, band);
+    let wear = band_wear(world, band, &configs.equipment);
+    // The band's own going without, read with the neighbour orders off the queue.
+    let mut stripped = original.clone();
+    stripped.orders.retain(|order| !is_neighbour_auto(order));
+    let own_missing: BTreeMap<String, u32> =
+        band_suggestions_and_offers(world, band, &stripped, &configs)
+            .map(|(suggestions, _)| {
+                suggestions
+                    .into_iter()
+                    .map(|suggestion| {
+                        let missing: f32 = suggestion
+                            .sources
+                            .iter()
+                            .filter(|line| !line.source.is_asked())
+                            .map(|line| line.missing_units)
+                            .sum();
+                        (suggestion.item, missing.ceil() as u32)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    let mut bench = original.clone();
+    let mut kept = Vec::new();
+    for mut order in std::mem::take(&mut bench.orders) {
+        if !is_neighbour_auto(&order) {
+            kept.push(order);
+            continue;
+        }
+        let Some(item) = configs
+            .recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| recipe.row_key())
+            .map(str::to_string)
+        else {
+            kept.push(order);
+            continue;
+        };
+        let asked = brief.made_for_others(&item);
+        let parked = crate::craft_suggestions::parked_units(Some(original), &item) as u32;
+        // Finished units already on the shelf above what the band keeps for its own people are the asker's already.
+        let keep = brief.keep.get(&item).copied().unwrap_or_default();
+        let on_shelf = wear
+            .live_units(&item, &configs.equipment)
+            .saturating_sub(keep);
+        let asked = asked.saturating_sub(on_shelf);
+        let own = own_missing.get(&item).copied().unwrap_or_default();
+        let in_flight = order.items.len() as u32;
+        if own > 0 {
+            order.purpose = ChiefOrderPurpose::Need;
+            if order.priority == crate::staffing::opening_priority(ChiefOrderPurpose::Neighbour) {
+                order.priority = crate::staffing::opening_priority(ChiefOrderPurpose::Need);
+            }
+        }
+        let owed = (asked.saturating_sub(parked) + own).max(in_flight);
+        if owed == 0 {
+            continue;
+        }
+        order.count = order.made + owed;
+        kept.push(order);
+    }
+    bench.orders = kept;
+    if *original == bench {
+        return false;
+    }
+    if let Some(mut live) = world.get_mut::<BandBench>(band) {
+        *live = bench;
+    }
+    true
+}
+
 /// [`auto_craft_fill`], restaffing the way `during` says: a turn system restaffs mid-turn, a command as a command.
 fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool {
+    if sync_neighbour_orders(world, band) {
+        match during {
+            Restaff::Command => crate::staffing::restaff_band(world, band),
+            Restaff::MidTurn => crate::staffing::restaff_band_mid_turn(world, band),
+        }
+    }
     let Some(original) = world.get::<BandBench>(band) else {
         return false;
     };
@@ -925,10 +1058,16 @@ pub fn advance_auto_craft_after_bench(world: &mut World) {
 }
 
 fn fill_every_empty_auto_bench(world: &mut World) {
+    // A neighbour's order on a leaderless bench ends with its request even when the band's Auto switch has gone off.
     let bands: Vec<Entity> = world
         .query::<(Entity, &BandBench)>()
         .iter(world)
-        .filter(|(_, bench)| bench.auto)
+        .filter(|(_, bench)| {
+            bench.auto
+                || bench.orders.iter().any(|order| {
+                    order.auto && order.purpose == crate::components::ChiefOrderPurpose::Neighbour
+                })
+        })
         .map(|(entity, _)| entity)
         .collect();
     for band in bands {
