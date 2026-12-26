@@ -2372,7 +2372,7 @@ func _draw() -> void:
 	# neither renderer holds the other).
 	_secondary_markers.set_hidden_source_state(_band_overlays.hidden_source_state())
 	_secondary_markers.draw_secondary_overflow(radius, origin)
-	_living_marks.draw_names(_living_land.marks(), _band_markers.placed_labels(), radius, origin)
+	_living_marks.draw_labels(_living_land.marks(), _band_markers.placed_labels(), radius, origin)
 
 	_secondary_markers.draw_harvest_markers(radius, origin)
 	_secondary_markers.draw_scout_markers(radius, origin)
@@ -2624,8 +2624,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mark_input_handled()
 			return
 		if KeyboardArbiter.is_bare_key(event, KEY_N):
-			ClientSettings.set_map_toggle(MapToggles.LIVING_NAMES,
-				not ClientSettings.is_map_toggle_on(MapToggles.LIVING_NAMES))
+			var labels := MapToggles.next_labels(ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS),
+				ClientSettings.is_map_toggle_on(MapToggles.LIVING_NAMES))
+			for key in labels:
+				ClientSettings.set_map_toggle(key, labels[key])
 			_mark_input_handled()
 			return
 	if event is InputEventMouseButton:

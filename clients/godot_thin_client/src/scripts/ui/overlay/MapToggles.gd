@@ -31,7 +31,9 @@ const TRADE_NETWORK := "trade_network"
 const LIVING_LAND := "living_land"
 ## Whether anything in it moves.
 const LIVING_MOTION := "living_motion"
-## A name on everything it draws. **N** turns the same row on and off.
+## How many people are at work on each thing it draws.
+const LIVING_COUNTS := "living_counts"
+## A name on everything it draws. **N** steps through this row and the one above (`next_labels`).
 const LIVING_NAMES := "living_names"
 
 const ROWS: Array[Dictionary] = [
@@ -48,9 +50,15 @@ const ROWS: Array[Dictionary] = [
 		DEFAULT: true,
 	},
 	{
+		KEY: LIVING_COUNTS,
+		LABEL: "Worker counts (N)",
+		TOOLTIP: "How many people are working each place on the land",
+		DEFAULT: true,
+	},
+	{
 		KEY: LIVING_NAMES,
 		LABEL: "Names (N)",
-		TOOLTIP: "Name the plants, animals, wood and stone on the land, and count the people working each",
+		TOOLTIP: "Name the plants, animals, wood and stone on the land",
 		DEFAULT: false,
 	},
 	{
@@ -61,6 +69,10 @@ const ROWS: Array[Dictionary] = [
 		DEFAULT: true,
 	},
 ]
+
+## What **N** turns on next: counts, then counts and names, then neither.
+static func next_labels(counts: bool, names: bool) -> Dictionary:
+	return {LIVING_COUNTS: not names, LIVING_NAMES: counts and not names}
 
 ## The row for `key`, or an empty Dictionary for a key the registry does not hold.
 static func row_for(key: String) -> Dictionary:

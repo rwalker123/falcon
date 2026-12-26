@@ -18,8 +18,10 @@ const CANVAS := Vector2i(1600, 1000)
 const SETTLE_FRAMES := 6
 const COST_FRAMES := 120
 
-const COLS := 13
-const ROWS := 9
+## Far more ground than the board fills: the whole map is as far out as the view goes, so a small map
+## could never be seen small.
+const COLS := 40
+const ROWS := 27
 const PLAINS := 11
 const WOODLAND := 12
 const TAIGA := 13
@@ -41,7 +43,8 @@ func _ready() -> void:
 	_map.set_process_unhandled_input(false)
 	for key in [MapToggles.LIVING_LAND, MapToggles.LIVING_MOTION]:
 		ClientSettings.map_toggles[key] = true
-	ClientSettings.map_toggles[MapToggles.LIVING_NAMES] = false
+	for key in [MapToggles.LIVING_COUNTS, MapToggles.LIVING_NAMES]:
+		ClientSettings.map_toggles[key] = false
 	await get_tree().process_frame
 	var path := OS.get_environment("LIVING_SNAP")
 	if path == "":
@@ -180,11 +183,27 @@ func _board() -> void:
 	_look_at(Vector2(8.5, 2.0), 150.0)
 	await _shoot("living_board_close_top_right")
 	_look_at(Vector2(6.0, 4.0), 74.0)
+	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
+	_check_label_steps()
+	_toggle(MapToggles.LIVING_COUNTS, true)
+	await _shoot("living_board_counts")
+	_check_counts("with no names")
 	_toggle(MapToggles.LIVING_NAMES, true)
 	await _shoot("living_board_names")
+	_check_counts("with names")
+	_look_at(Vector2(6.0, 4.0), 48.0)
+	await _shoot("living_board_names_small")
+	_check_counts("at a common playing zoom")
 	_toggle(MapToggles.LIVING_NAMES, false)
+	await _shoot("living_board_counts_small")
+	_check_counts("with no names, at a common playing zoom")
+	_look_at(Vector2(6.0, 4.0), MapView.ICON_MIN_DETAIL_RADIUS * 1.25)
+	await _shoot("living_board_counts_far")
+	_check_counts("far out", 1.6)   # a hex this small is shorter than the counts of three jobs
+	_look_at(Vector2(6.0, 4.0), 74.0)
 	_map.selected_unit_id = _band_at(Vector2i(5, 5))
 	await _shoot("living_board_selected")
+	_check_counts("with their band selected")
 	_map.selected_unit_id = -1
 	await _check_still()
 	_look_at(Vector2(6.0, 4.0), 74.0)
@@ -222,6 +241,45 @@ func _check_markers() -> void:
 	_check("a step being built keeps its badge, on the plants", bool(tended["badged"]))
 	_check("a neighbour's field and pen are marked as theirs",
 		_map._living_land.foreign_land().size() == 2 * LivingLandLayer.FOREIGN_STRIDE)
+
+## The board opens on counts alone, and three presses of N come back round to them.
+func _check_label_steps() -> void:
+	var at := [MapToggles.default_for(MapToggles.LIVING_COUNTS), MapToggles.default_for(MapToggles.LIVING_NAMES)]
+	var seen := [at]
+	for i in 3:
+		var next := MapToggles.next_labels(at[0], at[1])
+		at = [next[MapToggles.LIVING_COUNTS], next[MapToggles.LIVING_NAMES]]
+		seen.append(at)
+	_check("N steps counts, counts and names, neither, counts: %s" % [seen],
+		seen == [[true, false], [true, true], [false, false], [true, false]])
+
+## Every worked source on the land says how many people are on it.
+func _check_counts(when: String, reach: float = 1.0) -> void:
+	var worked := 0
+	var bare := []
+	for badge in _map._band_overlays._deferred_source_badges:
+		var key := String(badge["key"])
+		if int(badge["crew"]) <= 0 or not _on_land(key):
+			continue
+		worked += 1
+		var label: Dictionary = _map._living_marks.labels_drawn.get(key, {})
+		if int(label.get("crew", 0)) != int(badge["crew"]) and not bool(_map.crew_on_land(key)["badged"]):
+			bare.append(key)
+	var covered := []
+	var strayed := []
+	var tags: Array = _map.source_badge_rects()
+	for key in _map._living_marks.labels_drawn:
+		var label: Dictionary = _map._living_marks.labels_drawn[key]
+		var box: Rect2 = label["box"]
+		if tags.any(func(tag: Rect2) -> bool: return tag.intersects(box)):
+			covered.append(key)
+		var hex := _map._hex_center_wrapped(label["tile"].x, label["tile"].y, _map.last_hex_radius, _map.last_origin)
+		if absf(box.get_center().y - hex.y) > _map.last_hex_radius * reach:
+			strayed.append("%s by %.2f" % [key, absf(box.get_center().y - hex.y) / _map.last_hex_radius])
+	_check("no label is under a tag %s, %s" % [when, covered], covered.is_empty())
+	_check("every label is on its own hex %s, %s" % [when, strayed], strayed.is_empty())
+	_check("all %d worked sources show their count %s, missing %s" % [worked, when, bare],
+		worked > 0 and bare.is_empty())
 
 func _on_land(key: String) -> bool:
 	return _map.living_anchor(key) != LivingLandLayer.NO_ANCHOR and _map.secondary_slot_of(key) < 0

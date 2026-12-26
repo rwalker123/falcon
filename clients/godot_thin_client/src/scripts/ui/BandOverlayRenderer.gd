@@ -937,6 +937,9 @@ func crew_on_land(key: String) -> Dictionary:
 		"badged": not entry.is_empty() and not _selected_source_keys.has(key)
 			and String(badge_rung(entry)[BADGE_RUNG_TEXT]) != ""}
 
+static func badge_font_size(radius: float) -> int:
+	return int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
+
 ## How far a build has come, along the foot of its badge. An icon carries this on the ring round it
 ## (`_draw_build_arc`), and a source drawn on the land has no ring.
 const BADGE_PROGRESS_HEIGHT := 3.0
@@ -1031,7 +1034,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null:
 		return
-	var font_size := int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
+	var font_size := badge_font_size(radius)
 	# The `⚒` is the symbols family's `craft` art, tinted the count's own ink, in the glyph's place:
 	# drawn before the number, the glyph dropped from the text (and kept as the fallback if it fails).
 	var crew_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT)

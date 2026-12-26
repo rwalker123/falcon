@@ -24,7 +24,7 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
 - **Another people's** fields and pens have a thin edge in their colour.
 
-Press **N** to name everything and count the hands at work on each. Your own fields and pens, and the wood and stone you have found, stay on ground you only remember. Herds and other people's land show only where you can see now.
+A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, and the wood and stone you have found, stay on ground you only remember. Herds and other people's land show only where you can see now.
 
 Icons still stand for wonders, sacred places and anything a crowded hex has no room to draw.
 
@@ -80,6 +80,7 @@ The **☰** button beside it opens **Map layers**:
 
 - **Living land** draws what each hex holds on the land. Off, everything shows as icons.
 - **Movement** lets the plants sway, the animals graze and people walk.
+- **Worker counts (N)** shows how many people work each place.
 - **Names (N)** names what is drawn.
 - **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
 
@@ -89,7 +90,7 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 
 ## View toggles
 
-**H** toggles the hex grid, **N** toggles names on the land, **T** toggles terrain textures, and **O** toggles ocean motion.
+**H** toggles the hex grid, **N** steps through worker counts, counts with names, and neither, **T** toggles terrain textures, and **O** toggles ocean motion.
 
 ## Coming later
 

@@ -19,7 +19,7 @@ land does not draw.
 | Script | Purpose |
 |--------|---------|
 | `ui/LivingLandLayer.gd` | The node behind `MapView`: hands the native engine the facts, draws its two buffers, answers the marker renderers |
-| `ui/LivingLandMarks.gd` | What `MapView` writes on top: the edge round another people's land, and the Names layer |
+| `ui/LivingLandMarks.gd` | What `MapView` writes on top: the edge round another people's land, and the labels (worker counts, names) |
 | `native/src/bridge/living_land.rs` | `LivingLandEngine`, the GDExtension class: rows in, packed MultiMesh buffers out |
 | `native/src/living_land/facts.rs` | Snapshot facts to one `HexInput` per hex: what may be shown where |
 | `native/src/living_land/compose.rs` | One hex's facts to a still scene: ground patches, props, who works there. Holds the species tables |
@@ -46,7 +46,17 @@ Everyone at work stands in the open. `open_ground` runs last in `compose`: what 
 away, and the one plant that stands for the rest moves to the nearest clear spot. Rock and buildings stay, so
 hunters come at the herd from the side without rock.
 
-A crew is drawn as a strength (light, steady, full), never as a head count. The count is on the Names layer.
+A crew is drawn as a strength (light, steady, full), never as a head count. The number is a label.
+
+## Labels: the count always finds a place
+
+**N** steps through worker counts (how the game opens), counts with names, and neither. They are two map
+layers, `living_counts` and `living_names`, and `MapToggles.next_labels` is the step.
+
+`LivingLandMarks` places worked land first. A label whose spot is taken looks up and down its own hex; when
+there is no room it drops the name, and only then does a count leave the hex. A name with no count is left out
+when its spot is taken. A source whose badge is up has its count there, so its label is the name alone, clear
+of the badge (`BADGE_ROOM`). The selected band's sources have no badge, so their labels carry the count.
 
 ## One question decides icon or land
 
