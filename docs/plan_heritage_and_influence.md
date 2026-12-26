@@ -72,23 +72,70 @@ to rebuild.
   and 70 above reuse the score's existing thresholds.
 - Rung names on the Influence ladder are provisional.
 
+### The Horde: roaming has a top of its own
+
+Settling climbs to town, city and nation. The Influence ladder stopped at Herd people, so roaming led
+nowhere and every people would have had to settle in the end. Decided:
+
+- **Roaming can win the game.** It is not a phase every people must leave.
+- **The roaming equal of a city is the Horde** (working name, #1175): many roaming bands under one
+  leader, moving across a region with their herds. It is as hard to reach as a city and counts the
+  same for Peopling the world. One people can hold cities and Hordes at once.
+- **It grows out of a roaming tribe** (#1177), as a city grows out of a tribe. Roaming bands can already
+  form one, at a gathering place on their round (`docs/plan_labor_at_scale.md` §How a chief emerges),
+  but everything a tribe then does is about a place.
+- **Above it sits a roaming nation** (#1176). Today's design needs at least one city to form a nation
+  (#879), which a people that only roams can never meet.
+
+How each forms, how big it is, how it moves and what it gives are open, in those three issues.
+
 ### The victories: specialists and one balanced win
 
 | Victory | Kind | What it measures |
 |---|---|---|
 | **Cultural** | specialist | one people's Influence winning over another's Heritage (below) |
-| **Diplomatic** | specialist | treaties and goodwill (#233), with Influence as what diplomacy spends |
-| **Military** | specialist | conquest: holding the other peoples' capitals |
+| **Diplomatic** | specialist | treaties and goodwill (#233), with Influence as what diplomacy spends; the end point is open (below) |
+| **Dominion** | specialist | power over other peoples: most of the world's other people, and half its claimed land, answer to you |
 | **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
-| **Legacy** | balanced | leading across the board: population, production, stability, Heritage and Influence |
+| **Peopling the world** | specialist | holding a set share of the world's harsh land as heartland or held land |
+| **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
 
-- **The manual's Hegemony was two victories.** Its "hold all opposing capitals" clause is the Military
-  victory; its share of population and production plus stability is the core of Legacy. Hegemony
-  retires as a name.
-- **Legacy counts Influence as well as Heritage.** If only Heritage fed the balanced win while
-  Influence fed Cultural and Diplomatic, Influence would be worth more. The balanced win rewards a
-  people that did some of everything.
+- **Hegemony retires.** Neither its "hold all opposing capitals" clause nor its share of population and
+  production is a victory of its own.
+- **Dominion is power over other peoples** (#1170), beaten or giving in because they know they would
+  lose. It replaces "hold all opposing capitals": a roaming people has no clear capital, and that rule
+  ends every war in a hunt for the last seat. It is won by holding both of these for a number of
+  turns; the numbers are opening guesses:
+  - **People:** two-thirds of the world's people who did not start as yours answer to you, as
+    conquered bands or as subject peoples. Your own growth counts on neither side.
+  - **Land:** half of all the claimed land in the world belongs to you or your subject peoples.
+- **A subject people answers to another and still runs itself** (#1178). It keeps its bands, leaders,
+  land and claims. Conquering a city ends its claim, which must be made again; a subject people's
+  claims count at once, at the risk of it breaking away.
+- **Dominion and Diplomatic are a pair:** both unite the world, one through power, the other by choice.
+- **Legacy is the well-rounded win** (#1169). A people can win it without being the best at anything.
+  It reads the specialist victories' own measures, so a player has no second set of numbers to
+  learn. The weakest area is the score, so a huge army never hides having no culture. It is won by
+  holding every area above a set share of the world for a number of turns. "Lead across the board",
+  the earlier wording, could only be won by a runaway leader.
+- **Peopling the world is mastery of the harshest land** (#1173). Living on fertile land is no
+  challenge, so only harsh land counts. It is won by holding 25% (an opening value) of all the
+  world's harsh land, added together across kinds, and more of it than any other people, for a number
+  of turns.
+  - **And not all from one kind:** at least 10% (an opening value) of the harsh land outside the map's
+    most common harsh kind, which is often tundra. It is measured against the land that is there, so
+    it can be met on any map; "no more than half from one kind" cannot on small ones.
+  - **Holding means heartland or held land**, the two stronger states of a claim
+    ([`docs/plan_borders.md`](plan_borders.md)); frontier does not count. Only a city claims, so a
+    city stands behind all of it. A Horde (above) counts the same. Land stops counting when they
+    leave it.
+  - **The city need not feed itself there.** Living on food carried in is the challenge, and a rival
+    can win by cutting the supply line.
+  - **Which land is harsh:** every hex already has a living rating (Hospitable, Fair, Harsh, Hostile)
+    from its terrain and temperature. The kinds that count are those whose terrain alone always rates
+    Harsh or worse, leaving out the one-off oddities (`BiomeNiche::Anomaly`: sinkholes, craters, cave
+    mouths). Land harsh only where it is very cold or hot does not count.
 - **Stewardship and Survival stay as the manual has them** until the crisis arc is designed; they are
   about the world's crises, not about a people.
 
@@ -122,8 +169,8 @@ use.
 - `victory.rs` knows `Hegemony`, `Ascension`, `Economic`, `Diplomatic`, `Stewardship` and `Survival`;
   `victory_config.json` enables Hegemony only. Hegemony's progress is
   `0.45 × population + 0.25 × morale + 0.2 × grid relief + 0.1 × surplus`, an absolute measure.
-  Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural kind and no Military
-  kind.
+  Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural, Dominion,
+  Legacy or Peopling the world kind.
 - `SedentarizationScore` and `MobilityScore` are per people (faction); the settlement stage is per
   band.
 
@@ -137,24 +184,44 @@ use.
   so a band cannot earn rungs standing still and then wander off with them.
 - **The victory measures** — the share or points rule for each victory, the Cultural contest's
   per-tie arithmetic, and the thresholds. Workbench levers once built.
+- **What a Diplomatic win looks like** (#836). "Treaties and goodwill" names no end point. The leading
+  candidate is **Union**: other peoples join yours by choice until most of the world is one
+  confederation. How that sits with confederating into a nation (#879) and with absorbing minor
+  peoples (#808) is part of the question.
+- **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
+  share of the world; what the military area reads now that Dominion counts people and land; whether
+  Peopling the world counts as an area; and whether the most well-rounded people takes a game that
+  reaches a final turn with no winner.
+- **Dominion's terms** (#1170): the turns; how people who did not start as yours are told apart once
+  bands merge and split; and whether bands that came over by choice count.
+- **Subject peoples** (#1178): what they owe, why they give in, and when they break away.
+- **Peopling the world's terms** (#1173): the turns; whether the 25% follows the number of rivals;
+  and how a Horde claims land.
+- **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design
+  beyond §The Horde.
 - **Which victories a default game enables.**
 
 ## Slices
 
-Proposed issues; none filed yet.
+The scores and ladders are filed under #831, the victories under #226.
 
-1. **Rename the scores to Heritage and Influence** — the sim's resources, wire fields, config files
+1. **Rename the scores to Heritage and Influence** (#832) — the sim's resources, wire fields, config files
    and client vocabulary; the faction page rows retitled; "From the dead" folded into Heritage's
    breakdown.
-2. **Per-band Heritage and Influence** — the open item above, settled first because both ladders read it.
-3. **The Heritage ladder** — the settlement stages gain a Heritage criterion; rungs 1 and 2 bonuses.
-4. **The Influence ladder** — the rungs, their names, rungs 1 and 2 bonuses.
-5. **Victory list rework** — split Hegemony into Military and Legacy; add Cultural; the relative
-   measures (updates #226–#229, rescopes #234).
+2. **Per-band Heritage and Influence** (#833) — the open item above, settled first because both
+   ladders read it.
+3. **The Heritage ladder** (#834) — the settlement stages gain a Heritage criterion; rungs 1 and 2
+   bonuses.
+4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses. Then the
+   roaming tribe (#1177), the Horde (#1175) and the roaming nation (#1176).
+5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
+   (#228), then a slice per victory: Dominion (#1170,
+   on subject peoples, #1178), Economic (#1171), Scientific (#1172),
+   Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).
-7. **The Diplomatic victory** — on treaties and goodwill (#233), spending Influence.
-8. **The faction page leads with victories** — progress per enabled victory, feeders as details.
+7. **The Diplomatic victory** — on treaties and goodwill (#233), spending Influence (#836).
+8. **The faction page leads with victories** (#230) — progress per enabled victory, feeders as details.
 
 ## See Also
 

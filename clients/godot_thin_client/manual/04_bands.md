@@ -77,4 +77,5 @@ People are not fixed to a band.
 *To do: these are designed but not yet in the game.*
 
 - **Risky expeditions.** Parties that get lost, run short of supplies, or never come back. *Not built:* every party returns today. (#216)
+- **The Horde.** A roaming people's equal of a city: many bands moving under one leader with their herds, and in time a roaming nation. *Not built:* only settled people can grow that large today. (#1177, #1175, #1176)
 - **Names and flags.** Rename your bands, and choose a flag at setup that flies beside them. *Not built.* (#635, #647)
