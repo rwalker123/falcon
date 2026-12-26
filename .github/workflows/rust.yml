@@ -10,7 +10,9 @@ name: Rust
 on:
   push:
     branches: [ "main" ]
-    paths-ignore: [ "**.md" ]
+    # The website's paths are here as well as in scripts/rust_ci_needed.sh, which is what skips the
+    # Rust jobs for a website-only PR. Keep the two lists the same.
+    paths-ignore: [ "**.md", "site/**", "scripts/site/**", ".github/workflows/site.yml" ]
   pull_request:
     branches: [ "main" ]
     types: [ opened, synchronize, reopened, ready_for_review ]
@@ -44,7 +46,8 @@ jobs:
   # Godot scripts, scenes and docs, and no Rust test can catch a change there — yet each ran the
   # full ~30-minute build and test. `scripts/rust_ci_needed.sh` decides from the PR's changed files;
   # it keeps a client file that Rust code names (several tests check GDScript against the sim) on
-  # the Rust side, and it fails toward running. `main` is never gated: every merge runs everything.
+  # the Rust side, and it fails toward running. `main` never asks it: a merge runs everything, unless it
+  # touches only markdown or the website (`paths-ignore` above).
   changes:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
