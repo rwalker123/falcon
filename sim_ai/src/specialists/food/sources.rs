@@ -4,7 +4,7 @@
 
 use sim_runtime::{
     ForagePatchState, HerdTelemetryState, KitOptionState, LaborAssignmentState,
-    PopulationCohortState, TerrainTags,
+    PopulationCohortState, TerrainTags, WarnSourceState, WARN_SOURCE_HERD, WARN_SOURCE_TILE,
 };
 
 use super::ledger::{regrowth_at, BEST_FLOOR};
@@ -279,6 +279,33 @@ pub(crate) fn worked_by_another_own_band(
     siblings.any(|other| bound_for(other, *tile) && (!mine || other.band_id < band.band_id))
 }
 
+/// **A source the seat promised to leave, or that soldiers hold against it, is not a source**
+/// (`docs/plan_warn_off.md` §2, §3): the sim refuses every player order to work it and ends the
+/// rows an automatic path opens, so no rule opens, restaffs or builds on it. `leave_promises` with
+/// this people as promiser, and `held_sources` with it as the people held against. Dropping or
+/// releasing a row on it stays allowed.
+pub(crate) fn barred_by_warn_off(view: &SeatView, faction: u32, key: &SourceKey) -> bool {
+    let warn = &view.snapshot.warn_off;
+    warn.leave_promises
+        .iter()
+        .any(|promise| promise.promiser == faction && key.names(&promise.source))
+        || warn
+            .held_sources
+            .iter()
+            .any(|held| held.against == faction && key.names(&held.source))
+}
+
+/// **Whether `key` is closed to `band`** — the one question every place that picks a source asks:
+/// another band of its own people works it ([`worked_by_another_own_band`]), or the seat promised to
+/// leave it or soldiers hold it against the seat ([`barred_by_warn_off`]).
+pub(crate) fn source_closed_to(
+    view: &SeatView,
+    band: &PopulationCohortState,
+    key: &SourceKey,
+) -> bool {
+    worked_by_another_own_band(view, band, key) || barred_by_warn_off(view, band.faction, key)
+}
+
 /// Whether `cohort` camps on `tile` or is walking to it.
 fn bound_for(cohort: &PopulationCohortState, tile: Tile) -> bool {
     band_tile(cohort) == tile
@@ -427,7 +454,7 @@ fn cluster_take_by(
             (view.is_discovered(tile)
                 && grid.distance(standing, tile) <= band.work_range
                 && !foreign_band_at(view, band.faction, tile)
-                && !worked_by_another_own_band(view, band, &key)
+                && !source_closed_to(view, band, &key)
                 && !is_dead(&key))
             .then(|| workable_patch_at(view, tile))
             .flatten()
@@ -594,7 +621,7 @@ pub(crate) fn herd_streams<'v>(
                 grid.distance(here, tile) <= memory.hunt_reach(band)
             };
             let key = SourceKey::Herd(herd.id.clone());
-            if !in_reach || is_dead(&key) || worked_by_another_own_band(view, band, &key) {
+            if !in_reach || is_dead(&key) || source_closed_to(view, band, &key) {
                 return None;
             }
             let curve = memory.crew_take(band.band_id, &herd.id)?;
@@ -778,7 +805,7 @@ pub(crate) fn cluster_sites<'v>(
             (view.is_discovered(tile)
                 && grid.distance(standing, tile) <= band.work_range
                 && !foreign_band_at(view, band.faction, tile)
-                && !worked_by_another_own_band(view, band, &key)
+                && !source_closed_to(view, band, &key)
                 && !is_dead(&key))
             .then(|| workable_patch_at(view, tile))
             .flatten()
@@ -942,6 +969,16 @@ impl SourceKey {
         match self {
             SourceKey::Patch(tile) => row_key(band_id, ROLE_FORAGE, tile.x, tile.y, ""),
             SourceKey::Herd(id) => row_key(band_id, ROLE_HUNT, 0, 0, id),
+        }
+    }
+
+    /// Whether this source is the one a warn-off record names (a tile, or a herd by id).
+    pub(crate) fn names(&self, source: &WarnSourceState) -> bool {
+        match self {
+            SourceKey::Patch(tile) => {
+                source.kind == WARN_SOURCE_TILE && source.x == tile.x && source.y == tile.y
+            }
+            SourceKey::Herd(id) => source.kind == WARN_SOURCE_HERD && source.herd_id == *id,
         }
     }
 

@@ -54,6 +54,8 @@ pub(super) struct UnitPass<'a> {
     pub recon_parties: &'a BTreeMap<BandId, Entity>,
     /// The units that walked this turn (`war::MarchedThisTurn`): they attack no recon party.
     pub marched: &'a std::collections::BTreeSet<UnitId>,
+    /// **Skirmishes this pass fought**, for the hostility system to read (the pass has no world).
+    pub skirmishes: &'a std::cell::RefCell<Vec<crate::hostility::SkirmishTrigger>>,
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.

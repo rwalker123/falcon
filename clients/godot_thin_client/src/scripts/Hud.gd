@@ -505,6 +505,7 @@ var _bandorders: BandOrdersController = null
 # connects to `begin_move_band`; a band's verbs go through `_bandpanel.dispatch_verb`). Constructed AFTER
 # `_bandpanel` — it dispatches into it and `_drawercompose`.
 var _drawer: SubjectDrawerController = null
+var _warn_off: WarnOffController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
 # of the turn-orb attention model from `TurnOrbController`: it PRODUCES the band/expedition rows
 # (`build_band_attention`, fed to `_turnorb.set_band_attention` from `update_band_alerts`) and ROUTES
@@ -1077,6 +1078,8 @@ func _ready() -> void:
     _order_of_battle.set_battle_group_provider(func(unit_id: int) -> Dictionary: return _battles.battle_group_of_unit(unit_id))
     _order_of_battle.battle_order_requested.connect(
         func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
+    _warn_off = WarnOffController.new(_band_labor, _bandpanel, _order_of_battle)
+    _order_of_battle.set_source_provider(_warn_off.source_target_at)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
@@ -1197,6 +1200,8 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
+    _drawer.warn_action_requested.connect(_warn_off.on_action)
+    _drawer.set_send_block(_warn_off.send_block)
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
@@ -1610,6 +1615,21 @@ func update_dealings(dealings_variant: Variant) -> void:
     _band_labor.set_dealings(dealings_variant)
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
+
+## **THE WARN-OFF SECTION** (#844) -- whole-section replace, reached BY NAME from `Main`. Re-renders the tile card
+## (its lines read it), the Peoples tab and the orb's dealing rows.
+func update_warn_off(section_variant: Variant) -> void:
+    _band_labor.set_warn_off(section_variant)
+    _turnorb.set_dealing_attention(_attention.build_dealing_attention())
+    _bandpanel.refresh_dealings()
+    _drawer.refresh_warn_off()
+
+## The people we promised to leave `source`, or -1: the break-promise gate's question, reached BY NAME from `Main`.
+func promised_to(source: Dictionary) -> int:
+    for row in _band_labor.warn_off().our_promises(HudConst.PLAYER_FACTION_ID):
+        if WarnOffState.same_source(row.get("source", {}), source):
+            return int(row.get("to", -1))
+    return -1
 
 ## **THE VIEWER'S TRADE HISTORY** -- one record per trade that ended, oldest first, a whole-section
 ## replace. A thin delegator because `Main` reaches it BY NAME through `_hud_invoke`. A frame that moves
@@ -2874,6 +2894,15 @@ func focus_panel_band() -> void:
 ## a bare `-1`: it is the whole of `show_band_work_tab`'s unknown-band case, and it has to sit below
 ## `BandPanelController.show_work_tab`'s own `>= 0` guard for that case to behave.
 const NO_BAND_ENTITY := -1
+
+## The event dock's `Go there` link on a warn-off row (#844): recentre the map on the source's place.
+func source_place_known(token: String) -> bool:
+    return _warn_off.place_of(HudWarnVocab.source_from_token(token)).x >= 0
+
+func show_source_place(token: String) -> void:
+    var at := _warn_off.place_of(HudWarnVocab.source_from_token(token))
+    if at.x >= 0:
+        alert_focus_requested.emit(at.x, at.y)
 
 ## **THE EVENT DOCK ASKS FOR A BAND'S WORK TAB** — the `Work tab` link on a row where the sim cut,
 ## dropped or narrowed one of that band's labor rows. `Main` relays `band_work_tab_requested` here;

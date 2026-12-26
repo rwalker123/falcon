@@ -452,33 +452,57 @@ fn raze(world: &mut World, camp: Entity, camp_faction: FactionId, war: &WarConfi
             .flat_map(|(_, _, alloc)| ownable_sources(alloc))
             .collect()
     };
-    let ladder = world.resource::<LadderConfigHandle>().get();
     for source in mine.difference(&still_theirs) {
         match source {
             OwnableSource::Patch(y, x) => {
-                if let Some(patch) = world
-                    .resource_mut::<ForageRegistry>()
-                    .patches
-                    .get_mut(&UVec2::new(*x, *y))
-                    .filter(|patch| patch.owner == Some(camp_faction))
-                {
-                    patch.set_ladder_position(crate::intensification::RUNG_UNSTARTED, &ladder);
-                    patch.owner = None;
-                }
+                wreck_patch(world, UVec2::new(*x, *y), Some(camp_faction));
             }
             OwnableSource::Herd(id) => {
-                if let Some(herd) = world
-                    .resource_mut::<crate::fauna::HerdRegistry>()
-                    .herds
-                    .iter_mut()
-                    .find(|herd| &herd.id == id && herd.owner == Some(camp_faction))
-                {
-                    herd.owner = None;
-                }
+                wreck_herd(world, id, Some(camp_faction));
             }
         }
     }
     burn
+}
+
+/// **Wreck a patch to wild ground**: its ladder position goes to unstarted and its ownership lapses
+/// with it. `only_of` restricts it to a patch that people owns (`None` wrecks whatever stands).
+/// The per-source body a razed camp and `unit_source raze` share.
+pub(crate) fn wreck_patch(world: &mut World, tile: UVec2, only_of: Option<FactionId>) {
+    let ladder = world.resource::<LadderConfigHandle>().get();
+    if let Some(patch) = world
+        .resource_mut::<ForageRegistry>()
+        .patches
+        .get_mut(&tile)
+        .filter(|patch| only_of.is_none_or(|faction| patch.owner == Some(faction)))
+    {
+        patch.set_ladder_position(crate::intensification::RUNG_UNSTARTED, &ladder);
+        patch.owner = None;
+        patch.builder_band = None;
+    }
+}
+
+/// **Set a herd loose and unowned**: a razed camp's herd loses its owner; with `only_of` `None` (a
+/// razed source) a penned or tamed herd goes wild whole, its pen gone and its ladder position back at
+/// unstarted.
+pub(crate) fn wreck_herd(world: &mut World, id: &str, only_of: Option<FactionId>) {
+    let ladder = world.resource::<LadderConfigHandle>().get();
+    let wild = only_of.is_none();
+    if let Some(herd) = world
+        .resource_mut::<crate::fauna::HerdRegistry>()
+        .herds
+        .iter_mut()
+        .find(|herd| herd.id == id && only_of.is_none_or(|faction| herd.owner == Some(faction)))
+    {
+        herd.owner = None;
+        herd.builder_band = None;
+        if wild {
+            herd.corralled_at = None;
+            herd.pen_site = None;
+            herd.pen_radius = 0;
+            herd.set_ladder_position(crate::intensification::RUNG_UNSTARTED, &ladder);
+        }
+    }
 }
 
 type FlipParams<'w, 's> = (

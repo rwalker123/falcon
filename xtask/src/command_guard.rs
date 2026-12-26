@@ -388,6 +388,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::ProposeTrade { band_id, .. }
         | CommandPayload::ProposeTreaty { band_id, .. }
         | CommandPayload::SendEnvoy { band_id, .. }
+        | CommandPayload::DemandLeave { band_id, .. }
+        | CommandPayload::OfferStay { band_id, .. }
+        | CommandPayload::ProposePeace { band_id, .. }
         | CommandPayload::SplitBand { band_id, .. } => *band_id,
         // ⛔ **A `build` LINE NAMES A BAND ONLY FOR A SOURCE KIND WITH NO WORK ROW** (the road
         // branch, arc #532): a patch's keeper is whoever is already foraging it, but a road has no
@@ -534,6 +537,7 @@ fn faction_addressed_failures(
                 DealingReply::Refuse => "refuse",
                 DealingReply::Counter { .. } => "counter",
                 DealingReply::CounterTerms { .. } => "counter_terms",
+                DealingReply::CounterStay { .. } => "counter_stay",
             };
             match map.get("expected_reply").and_then(Value::as_str) {
                 None => failures.push(missing(label, line, "expected_reply")),
@@ -653,6 +657,18 @@ fn diplomacy_field_failures(
             ..
         }
         | CommandPayload::SendEnvoy {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::DemandLeave {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::OfferStay {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::ProposePeace {
             destination_band_id,
             ..
         } => Some(*destination_band_id),

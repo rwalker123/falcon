@@ -50,7 +50,28 @@ fn dealing_state(
             dealing.party_workers,
         ),
     };
+    // A warn-off dealing's terms: the place a demand or stay offer is about, and the stay offer's own
+    // turns, parties, pay and whether it answers a demand. Every other kind carries none.
+    let warn_terms = dealing.warn.as_ref().map(|warn| &warn.terms);
+    let (source, stay) = match warn_terms {
+        Some(crate::warn_dealings::WarnTerms::Demand { source }) => {
+            (crate::snapshot::warn_off::source_state(source), None)
+        }
+        Some(crate::warn_dealings::WarnTerms::StayOffer(terms)) => (
+            crate::snapshot::warn_off::source_state(&terms.source),
+            Some(terms),
+        ),
+        _ => (crate::snapshot::warn_off::no_source(), None),
+    };
     DealingState {
+        source,
+        stay_turns: stay.map_or(0, |terms| terms.turns),
+        payer_faction: stay.map_or(0, |terms| terms.payer.0),
+        demander_faction: stay.map_or(0, |terms| terms.demander.0),
+        pay_goods: stay
+            .map(|terms| lines_state(&terms.goods))
+            .unwrap_or_default(),
+        answers_demand: stay.is_some_and(|terms| terms.answers_demand),
         id: dealing.id.0,
         kind: dealing.kind.as_str().to_string(),
         sender_faction: dealing.sender_faction.0,

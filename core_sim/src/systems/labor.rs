@@ -302,6 +302,12 @@ pub struct PerTileWorks<'w> {
     /// What practice credited each people this turn - every lesson the pass credits to the ledger
     /// is recorded here too (`crate::knowledge_practice`).
     pub practice: ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>,
+    /// The sources each people promised to leave: the chief's listing skips them
+    /// (`source_holders::SourceHolders`).
+    pub promises: Option<Res<'w, crate::warn_off::LeavePromises>>,
+    /// The soldiers holding sources against a people: the same keep-off as a promise
+    /// ([`crate::source_holders::SourceHolders::with_held`]).
+    pub order_of_battle: Option<Res<'w, crate::army::OrderOfBattle>>,
 }
 
 /// The config handles [`advance_labor_allocation`] reads, bundled into one `SystemParam` so the
@@ -6173,6 +6179,8 @@ pub fn advance_labor_allocation(
         visibility,
         cities,
         mut practice,
+        promises,
+        order_of_battle,
     } = per_tile;
     // # ⛔ THIS PASS MAY RUN ONCE PER LOGISTICS CLEAR, AND A SECOND RUN OVERSTATES THE KEEPING
     //
@@ -6387,7 +6395,9 @@ pub fn advance_labor_allocation(
             (parts.4.copied(), parts.1.faction, parts.2, camp)
         }),
         (grid_width, wrap_horizontal),
-    );
+    )
+    .with_promises(promises.as_deref().unwrap_or(&Default::default()))
+    .with_held(order_of_battle.as_deref());
     // **THE CHIEF ROWS A NEARER BAND TOOK THE SOURCE FROM AFTER THEIR OWN BAND HAD ALREADY RUN**: a
     // band settled earlier in band order cannot see a nearer band list a source later in the same
     // pass, so the nearer band names the rows to retire and they go once every band has run, before

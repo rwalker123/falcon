@@ -3,7 +3,8 @@
 Issue **#1056** (arc #695). Step 8 of the civilization ladder (`docs/plan_civilization_steps.md`,
 "the video's ladder", row 8): *a claimed boundary another polity can recognise or contest*. The
 demand that enforces a claim is **#844**'s; the dealings it rides on are
-`docs/plan_early_diplomacy.md`'s.
+`docs/plan_early_diplomacy.md`'s, and the demand's own design is
+`docs/plan_warn_off.md`.
 
 Status: **designed, not built.** Worked out with Ray on 2026-12-17. The open questions are at the
 end.

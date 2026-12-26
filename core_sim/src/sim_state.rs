@@ -270,6 +270,15 @@ pub struct SimState {
     /// a treaty is a standing promise, so a restore that dropped it would quietly cancel it for
     /// both peoples.
     pub treaties: crate::treaties::Treaties,
+    /// **Every hostility between two peoples** (`crate::hostility`). State: it gates what the two may
+    /// ask of each other and cools on a clock nothing rebuilds.
+    pub hostilities: crate::hostility::Hostilities,
+    /// **Demands a people refused or ignored** (`crate::warn_off`). State.
+    pub refused_demands: crate::warn_off::RefusedDemands,
+    /// **Promises to leave a source** (`crate::warn_off`). State: automatic staffing honors them.
+    pub leave_promises: crate::warn_off::LeavePromises,
+    /// **Pay-to-stay contracts** (`crate::warn_off`). State: the goods may already be walking.
+    pub stay_contracts: crate::warn_off::StayContracts,
     /// **Every people's past trades, newest last** (`crate::trade_history`). State: the event feed keeps
     /// twenty turns, so this is the only record of an older trade, and nothing rebuilds it.
     pub trade_history: crate::trade_history::TradeHistory,
@@ -564,6 +573,22 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .get_resource::<crate::treaties::Treaties>()
             .cloned()
             .unwrap_or_default(),
+        hostilities: world
+            .get_resource::<crate::hostility::Hostilities>()
+            .cloned()
+            .unwrap_or_default(),
+        refused_demands: world
+            .get_resource::<crate::warn_off::RefusedDemands>()
+            .cloned()
+            .unwrap_or_default(),
+        leave_promises: world
+            .get_resource::<crate::warn_off::LeavePromises>()
+            .cloned()
+            .unwrap_or_default(),
+        stay_contracts: world
+            .get_resource::<crate::warn_off::StayContracts>()
+            .cloned()
+            .unwrap_or_default(),
         trade_history: world
             .get_resource::<crate::trade_history::TradeHistory>()
             .cloned()
@@ -817,6 +842,10 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.known_goodwill.clone());
     world.insert_resource(state.peoples_word.clone());
     world.insert_resource(state.treaties.clone());
+    world.insert_resource(state.hostilities.clone());
+    world.insert_resource(state.refused_demands.clone());
+    world.insert_resource(state.leave_promises.clone());
+    world.insert_resource(state.stay_contracts.clone());
     world.insert_resource(state.trade_history.clone());
     world.insert_resource(state.faction_names.clone());
     world.insert_resource(state.factions.clone());

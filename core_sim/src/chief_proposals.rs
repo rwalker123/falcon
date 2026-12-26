@@ -760,6 +760,13 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
             }
         }
     });
+    // **A source this people promised to leave is no build's ground**: the chief offers nothing on it
+    // (`docs/plan_warn_off.md` §2), whichever trigger asks.
+    // Nor a source soldiers hold against it (`warn_soldiers::held_against`).
+    found.retain(|candidate| {
+        crate::warn_off::SourceRef::of_target(&candidate.target)
+            .is_none_or(|source| !crate::warn_off::promised_or_held(world, view.faction, &source))
+    });
     found
 }
 
@@ -1711,6 +1718,11 @@ pub fn approve_proposal(world: &mut World, faction: FactionId, band: BandId) -> 
         false
     };
     commit_approval(world, faction, band, &approval, declared)?;
+    // **A player's approval puts the band's hands on that source**: a promise to leave it is broken
+    // (`docs/plan_warn_off.md` §2), once the approval has stood.
+    if let Some(source) = crate::warn_off::SourceRef::of_target(&approval.candidate.target) {
+        crate::warn_dealings::break_promise_if_any(world, faction, &source);
+    }
     if let Some(entity) = resident_bands(world)
         .iter()
         .find(|view| view.id == band && view.faction == faction)

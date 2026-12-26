@@ -3835,9 +3835,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         leadership_from_stages: leadership.map_or(0.0, |l| l.from_stages as f32),
         // The treaty terms an envoy party will post on arrival; empty on every other row.
         envoy_terms: match expedition.and_then(|exp| exp.mission.shipment_terms()) {
-            Some(crate::components::ShipmentTerms::Envoy { proposed, .. }) => {
-                crate::snapshot::treaties::terms_state(proposed)
-            }
+            Some(crate::components::ShipmentTerms::Envoy {
+                errand: crate::warn_dealings::EnvoyErrand::Treaty(proposed),
+                ..
+            }) => crate::snapshot::treaties::terms_state(proposed),
             _ => Default::default(),
         },
         // **The long-move forecast is the shed the move would run**, from the same function — no

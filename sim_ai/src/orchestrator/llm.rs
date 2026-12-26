@@ -525,7 +525,9 @@ fn military_lines(
             unit.id,
             unit.warriors,
             unit.status,
-            if unit.target_band != 0 {
+            if unit.target_source.kind != sim_runtime::WARN_SOURCE_NONE {
+                ", on a source".to_owned()
+            } else if unit.target_band != 0 {
                 format!(", on band {}", unit.target_band)
             } else if unit.target_unit != 0 {
                 format!(", on army {}", unit.target_unit)

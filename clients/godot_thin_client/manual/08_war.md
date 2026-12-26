@@ -39,6 +39,18 @@ In the order of battle press **March on…** (the spear-tipped arrow at the top 
 
 When they arrive, they fight the camp's army and militia.
 
+## Sending soldiers at a source
+
+When another people works a source you told them to leave and they refused, or you are hostile to them, or you and they have a pay-to-stay deal, the tile card offers **Send soldiers…**. It is greyed, with the reason on hover, when you know no band of theirs to send them to. With a Squad it opens the order of battle's March chooser aimed at that source; with none, it opens the War party form of your lone band. Under a pay-to-stay deal the game asks first, because sending soldiers breaks your word.
+
+- **They scatter the crew.** On arrival the soldiers send every crew of that people on the source home with their hands. Anything left lying at the source is lost.
+- **If nobody is there**, nobody is attacked and nobody is hostile. The soldiers still hold the place.
+- **They go home on arrival** when the reason is gone: for example, a refused demand where the crew has since left.
+- **Then they hold the source.** A holding unit reads *Holding the land* (or *the <species>*) in the order of battle and eats from the food it carried. It goes home when that food would no longer cover the walk back. It follows a herd as it moves. If the herd strays onto a camp of that people, the soldiers wait beside the camp until it moves off.
+- **While they hold it**, the people cannot put anyone back on the source.
+- **Raze** (only where you may) destroys what is built on the source. **Take…** gives the source to a band you choose. **Recall** sends the soldiers home. You find them in the order of battle, on the holding unit's card.
+- **Scattering a crew makes you hostile.** The two peoples are then hostile. See **Other Peoples**.
+
 ## Battles
 
 A battle is fought over several rounds inside a turn, and can last several turns. Both sides take losses. Each side breaks when it has had enough, runs, or is pulled back. A group does not break until at least two of its people are down.
@@ -114,7 +126,7 @@ Units are drawn with military map symbols in their people's colour: a **rectangl
 
 Some rivals raid. A rival that raids and wants more ground picks a weaker band nearby that it has met, raises the war party that attack needs (in a tribe, it marches its Squad once the Squad has its soldiers), and after a win conquers the camp. A rival that holds its ground does not go looking for a fight.
 
-Any rival turns to war when an army comes within reach or its camp is attacked: it attacks a weaker army it sights and sends its Squad out against one at its gates. Once the danger has passed, or its own attack is over, it goes back to its usual ways.
+Any rival turns to war when an army comes within reach or its camp is attacked: it attacks a weaker army it sights and sends its Squad out against one at its gates. Once the danger has passed, or its own attack is over, it goes back to its usual ways. Either way the two peoples stay hostile until peace is made (see **Other Peoples**); a rival you have attacked will not trade or treat with you meanwhile.
 
 ## Wounds
 
@@ -136,10 +148,10 @@ An army that walks up to a recon party has used its turn: it can attack only on 
 
 - **Leaders from fighting.** War leaders come from battle, join a pool you assign from, age, and are succeeded without fuss; leaders get statistics. *Not built:* only a chief leads a unit. (#956)
 - **Supplies on the march.** Units supplied over your roads by one supply network. *Not built:* a unit lives on the food it carried. (#955)
+- **Others hear of an attack.** Other peoples hear when you attack a people and think less of you. *Not built:* only the people attacked reacts. (#954)
 - **Recruitment and replacements.** How soldiers are raised (volunteers, levy, conscription, paid soldiers); units short of fighters are refilled with trained recruits. *Not built:* a tribe levies up to its setting, and each turn a Squad short of its soldiers is refilled from its band's workers. (#957)
 - **National army.** A nation's army above the guards, with **Call up** and **Release**. *Not built.* (#858)
 - **Choosing defenders** when a battle starts. *Not built.* (#876)
-- **Consequences.** Attacking breaks treaties and costs goodwill with the people you attack and those who hear of it. *Not built.* (#954)
 - **Charges test nerve.** When fighters charge, the side they charge must hold its nerve before any blows: a braced line with long weapons stops the charge, and a surprised or flanked one breaks and can be chased down. *Not built:* a charge is an ordinary exchange of blows. (#1016)
 - **Combined arms.** Different kinds of fighters that work together. *Not built.* (#501)
 - **Walls, fortifications and sieges.** *Not built.* (#694)

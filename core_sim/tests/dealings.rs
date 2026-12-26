@@ -1163,6 +1163,7 @@ fn a_pending_dealing_round_trips_a_checkpoint() {
             goods_asked: LocalStore::new(),
             agreement: None,
             treaty: None,
+            warn: None,
             posted_turn: 0,
             expires_turn: 1,
         });

@@ -161,6 +161,7 @@ impl WorldSnapshot {
             goodwill,
             own_goodwill,
             goodwill_cuts,
+            warn_off,
         } = delta;
 
         // --- header, and the one scalar carried on every frame -----------------------------------
@@ -318,6 +319,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.goodwill, goodwill);
         replace_if_some(&mut self.own_goodwill, own_goodwill);
         replace_if_some(&mut self.goodwill_cuts, goodwill_cuts);
+        replace_if_some(&mut self.warn_off, warn_off);
 
         // --- the flattened `Option<Option<_>>` ---------------------------------------------------
         // The producer cannot say "cleared" (`capture.rs` flattens the whole-diff of an `Option`),
@@ -652,6 +654,7 @@ mod tests {
         delta.goodwill = Some(Vec::new());
         delta.own_goodwill = Some(Vec::new());
         delta.goodwill_cuts = Some(Default::default());
+        delta.warn_off = Some(Default::default());
 
         let mut applied = world.clone();
         applied.apply_delta(&delta).expect("applies");

@@ -13,16 +13,31 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 - **Propose a trade** needs a kept road all the way to the other people. You must ask for something; what you give for it is up to you.
 - **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**.
 - Each pair of peoples keeps a measure of goodwill.
+- Goodwill falls when a people demands that you leave a source of theirs, and falls further when they attack you or your camp.
 - Goodwill also shapes trade. A people on bad terms wants more for the same goods, and a friendly one asks less. A generous enough deal is still taken.
 - Each people's **word** is a separate record of whether it keeps its promises, kept both ways: theirs to you, yours to them.
   - A treaty that stands builds it slowly.
   - Ending a treaty breaks it badly.
+  - Working a source you promised to leave, or sending soldiers at a people you pay (or who pay you) to stay, breaks your word.
   - Not paying for a shipment you agreed to hurts it a little.
   - Gifts do not mend it.
   - It fades far more slowly than goodwill.
 - Other peoples refuse a treaty from a people whose word they doubt.
 - The Peoples tab shows both words under each people's name (**Their word** and **Our word**: trusted, untested or doubted). Hover one to see why.
 - The Faction page has a **Hospitality** switch. Open, your bands take in another people's leavers and host the parties it stations with you. Closed, they turn them away.
+
+## Warning others off
+
+When another people works a patch, herd or deposit you count as yours, you can tell them to leave, or offer to pay them to stay. The tile card names them under the source (*Brackfolk work here*) when your people can see the place.
+
+- **Tell them to leave…** sends an envoy (or goes by a kept road) with your demand. They can **Leave**, **Pay to stay…** or **Refuse**; silence is a refusal.
+- **Leave.** Their crew walks home and they promise not to work the source again. They lose nothing; you lose a little of their goodwill.
+- **Pay to stay…** offers goods for a number of turns. You can accept, counter or refuse it. The turns count from when the payment arrives; a payment that never arrives means no deal and costs word. Where a band of yours works the same source, you can offer it with no demand made.
+- **Your answer** to a demand, an offer to pay or an offer of peace waits on the Peoples tab and the turn orb, and counts toward the Peoples badge.
+- **After a refusal**, the tile card offers **Send soldiers…**. See **War**; sending them at someone you pay to stay breaks your word, so the game asks first.
+- **A promise holds both ways.** A people that promised to leave keeps off the source, and your own chief and crews keep off a source you promised to leave. If you work it anyway the game asks first (*You promised <People> to leave this. Working it breaks your word.*); going on breaks your word.
+- **Hostile.** After any attack the two peoples are hostile: treaties end and dealings they would refuse stop. A gift and an offer of peace stay open. An attack on a camp costs the people attacked some goodwill toward the attacker. The Peoples tab shows *Hostile since turn N*, who attacked first, and **Offer peace…** in place of **Propose a treaty**.
+- **Hostility ends** when they accept peace. It also ends by time, but only once the leader who started it is gone, and then only after a quiet spell since the last attack. With no leader to lose, a quiet spell alone ends it.
 
 ## Danger
 
@@ -41,7 +56,6 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 
 - **Peoples who make the first move.** Other peoples send gifts, offer trades, and propose or end treaties themselves. *Not built:* they only answer your dealings. (#829)
 - **Peaceful absorption.** A band drawn to a stronger, similar people is pulled, then asked, then made to join it. *Partly built:* the pull is measured and shown, but no band changes hands. (#821)
-- **Warning others off.** Demand that another people leave your herd or patch, or pay you to stay. *Not built.* (#844)
 - **More rival characters.** A wider cast of rivals, each playing in its own style. *Partly built:* personalities exist. (#958, #822)
 - **Raiders.** Hostile bands come for you when their own food runs thin. *Partly built:* raiding rivals attack, but their own hunger does not drive them yet. (#903, #369)
 - **Wolves to dogs.** A wolf that shadows your hunts comes to heel and hunts beside you. *Not built.* (#367)

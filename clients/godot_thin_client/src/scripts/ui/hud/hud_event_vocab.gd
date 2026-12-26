@@ -296,6 +296,14 @@ const RUNG_BY_KIND := {
 	# (the only per-row override matches a `key=value` fragment on ANY kind), so `side=lost` raids cannot be
 	# louder than `side=gained` ones.
 	KIND_CAMP_RAIDED: RUNG_NOTABLE,
+	# **WARN OFF A SOURCE** (#844): these two are Notable receipts, and an Alert only when the line is bad news for the
+	# viewer (a crew of OURS scattered, hostility someone else opened): `HudWarnVocab.is_bad_news`, read by the dock's
+	# `_resolve_rung`. A scatter WE did to them is not bad news. A hold ending, a raze and a take are Notable.
+	HudWarnVocab.KIND_HOSTILITY: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_SCATTERED: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_HOLD_ENDED: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_RAZED: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_TAKEN: RUNG_NOTABLE,
 	KIND_ARMY_SIGHTED: RUNG_NOTABLE,
 	KIND_SCOUTS_SIGHTED: RUNG_NOTABLE,
 	KIND_ARMY_CLOSING: RUNG_ALERT,
@@ -698,6 +706,11 @@ static func apply_palette() -> void:
 		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_HOSTILITY: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_SOURCE_SCATTERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_SOURCE_HOLD_ENDED: {"glyph": "⚔", "color": HudStyle.WARN},
+		HudWarnVocab.KIND_SOURCE_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_SOURCE_TAKEN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_ARMY_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},
@@ -910,6 +923,12 @@ const BAND_ID_TOKEN_LABELS := {
 ## label, `count` is why the label reads "Two children…" / "Four left…", and an `expedition` entity
 ## id was never for reading.
 const DETAIL_KEY_HIDDEN := {
+	# The warn-off lines (#844) say the unit, the place and the people in their LABEL; these are the join keys.
+	"unit": true,
+	"source": true,
+	"against": true,
+	"bands": true,
+	"opened": true,
 	"band": true,
 	"count": true,
 	"expedition": true,

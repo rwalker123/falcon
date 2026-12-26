@@ -700,6 +700,7 @@ gains `treaty` (the proposal's full terms; empty on other kinds) and `carrier` (
 
 ## See also
 
+- `.claude/rules/core_sim/warn-off.md` — demands, pay-to-stay, peace and hostility ride these dealings
 - `.claude/rules/core_sim/expeditions.md` → "A shipment is a party that WALKS IT" — the trade verb
   this extends
 - `.claude/rules/core_sim/factions.md` — the seat gate and the viewer-scoped sections

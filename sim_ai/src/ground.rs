@@ -37,7 +37,7 @@ use crate::profile::AiProfile;
 use crate::specialists::food::ledger::{regrowth_at, BEST_FLOOR};
 use crate::specialists::food::{
     foreign_band_at, herd_kit_id, is_walkable, kit_units_held, patch_per_worker_yield,
-    sustained_hands, workable_patch_at, worked_by_another_own_band, Climb, Food, SourceKey,
+    source_closed_to, sustained_hands, workable_patch_at, Climb, Food, SourceKey,
     HOE_BUILD_WORK_PER_WORKER,
 };
 use crate::view::{band_tile, SeatMemory, SeatView};
@@ -321,6 +321,32 @@ pub fn read_all(
         .collect()
 }
 
+/// **What a patch gives per turn at the Best floor's regrowth**, in provisions: the reading a site
+/// carries as `sustained_food`, and the price a pay-to-stay offer for the patch is judged on.
+pub(crate) fn patch_sustained_food(patch: &ForagePatchState) -> f32 {
+    regrowth_at(&patch.regrowth_samples, BEST_FLOOR) * patch.provisions_per_biomass
+}
+
+/// **What a herd gives per turn, and the crew that takes it**: the lesser of its regrowth line at
+/// the Best floor (clamped at zero: the low samples are the Allee decline) and what its best crew
+/// likely brings home off the sim's crew-take curve cached for `band`; `(0.0, 0)` with no curve.
+pub(crate) fn herd_sustained(
+    memory: &SeatMemory,
+    band: &PopulationCohortState,
+    herd: &HerdTelemetryState,
+) -> (f32, u32) {
+    let line =
+        regrowth_at(&herd.regrowth_samples, BEST_FLOOR).max(0.0) * herd.provisions_per_biomass;
+    let curve = memory.crew_take(band.band_id, &herd.id);
+    match curve.and_then(|curve| curve.best_crew()) {
+        Some(best) => {
+            let likely = curve.map_or(0.0, |curve| curve.likely(best));
+            (line.min(likely), best)
+        }
+        None => (0.0, 0),
+    }
+}
+
 /// `ceil(amount / per)` as a crew; `0` when either is nothing.
 fn crew_for(amount: f32, per: f32) -> u32 {
     if amount <= 0.0 || per <= 0.0 {
@@ -356,7 +382,7 @@ impl Reading {
                 (view.is_discovered(tile)
                     && is_walkable(view, tile)
                     && !foreign_band_at(view, faction, tile)
-                    && !worked_by_another_own_band(view, band, &SourceKey::Patch(tile)))
+                    && !source_closed_to(view, band, &SourceKey::Patch(tile)))
                 .then(|| workable_patch_at(view, tile))
                 .flatten()
             })
@@ -372,11 +398,7 @@ impl Reading {
                     let tile = Tile::new(herd.x, herd.y);
                     view.is_discovered(tile)
                         && !foreign_band_at(view, faction, tile)
-                        && !worked_by_another_own_band(
-                            view,
-                            band,
-                            &SourceKey::Herd(herd.id.clone()),
-                        )
+                        && !source_closed_to(view, band, &SourceKey::Herd(herd.id.clone()))
                 })
                 .map(|herd| herd_site(view, memory, band, herd))
                 // A herd the sim has not answered for stays in the reading at nothing, flagged,
@@ -824,8 +846,7 @@ impl Reading {
 /// The site a patch row is, read at `Food::rate`'s rate for `band` (`patch_per_worker_yield`).
 fn patch_site(memory: &SeatMemory, band: &PopulationCohortState, patch: &ForagePatchState) -> Site {
     let rate = patch_per_worker_yield(memory, band, patch);
-    let sustained_food =
-        regrowth_at(&patch.regrowth_samples, BEST_FLOOR) * patch.provisions_per_biomass;
+    let sustained_food = patch_sustained_food(patch);
     // The farmed quotes are the best committable crop's, through the selection *upgrade the
     // ground* declares with — the committed plant, else the largest share that may climb —
     // not the patch row's own `tended_yield` / `field_yield`, which are species-blind and read
@@ -888,19 +909,8 @@ fn herd_site(
     band: &PopulationCohortState,
     herd: &HerdTelemetryState,
 ) -> Site {
-    // A herd's low samples are negative (the Allee crash); at the Best floor the regrowth is
-    // what the herd gives, and nothing below zero is a take.
-    let line =
-        regrowth_at(&herd.regrowth_samples, BEST_FLOOR).max(0.0) * herd.provisions_per_biomass;
     let kit = herd_kit_id(view, herd);
-    let curve = memory.crew_take(band.band_id, &herd.id);
-    let (sustained_food, sustained_hands) = match curve.and_then(|curve| curve.best_crew()) {
-        Some(best) => {
-            let likely = curve.map_or(0.0, |curve| curve.likely(best));
-            (line.min(likely), best)
-        }
-        None => (0.0, 0),
-    };
+    let (sustained_food, sustained_hands) = herd_sustained(memory, band, herd);
     Site {
         x: herd.x,
         y: herd.y,
@@ -917,7 +927,7 @@ fn herd_site(
         field_hands_hoed: 0,
         kit_needed: Some(kit.to_owned()),
         kit_units_held: kit_units_held(view, band, kit),
-        unforecast: curve.is_none(),
+        unforecast: memory.crew_take(band.band_id, &herd.id).is_none(),
     }
 }
 

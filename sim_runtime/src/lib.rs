@@ -20,7 +20,7 @@ pub use commands::{
 pub use commands::{
     BandOrderAction, BandOrderRow, BundleRequest, CancelScope, CityOrderAction, CommandDecodeError,
     CommandEncodeError, CommandEnvelope, CommandPayload, ConfigOverrideKind, DealingReply,
-    OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
+    DealingSource, OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
     StartingMaterialAllocation, StrangersKind, TradeCargoItem, TreatyTermsRequest,
     TribeOrderAction, UnitOrderAction, FODDER_CARGO_KEY, FOOD_CARGO_KEY, MAX_PROTO_FRAME,
 };
@@ -384,6 +384,7 @@ pub mod knowledge {
                 goodwill: Vec::new(),
                 own_goodwill: Vec::new(),
                 goodwill_cuts: Default::default(),
+                warn_off: Default::default(),
                 tile_improvements: Vec::new(),
                 contact_lessons: Vec::new(),
                 deposits: Vec::new(),

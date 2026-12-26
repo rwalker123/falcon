@@ -346,6 +346,11 @@ impl TileImprovementRegistry {
         self.improvements.values()
     }
 
+    /// **Remove the improvement of `branch` on `tile`** outright (a razed one), handing it back.
+    pub fn remove(&mut self, tile: UVec2, branch: BranchId) -> Option<TileImprovement> {
+        self.improvements.remove(&Self::key(tile, branch))
+    }
+
     /// The band kind's improvements.
     pub fn bands(&self) -> &crate::band_improvement::BandImprovementRegistry {
         &self.bands

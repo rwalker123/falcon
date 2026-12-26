@@ -209,6 +209,9 @@ pub struct ExpeditionConfigs<'w> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct ExpeditionDealings<'w> {
     pub pending: Option<ResMut<'w, crate::dealings::PendingDealings>>,
+    /// **Who is hostile to whom**: a party that arrives at a people its own is hostile to, carrying anything
+    /// but a gift, walks home instead of posting.
+    pub hostilities: Option<Res<'w, crate::hostility::Hostilities>>,
     pub config: Option<Res<'w, crate::diplomacy_config::DiplomacyConfigHandle>>,
     /// **What peoples think of each other** — read when a party sights a foreign band, so the
     /// opinion it will carry home is the one standing at that sighting.
@@ -224,6 +227,10 @@ pub struct ExpeditionDealings<'w> {
     pub known_goodwill: Option<ResMut<'w, crate::goodwill::KnownGoodwill>>,
     /// **Every people's past trades** — a trade that settles or fails on arrival is written here.
     pub history: Option<ResMut<'w, crate::trade_history::TradeHistory>>,
+    /// **Pay-to-stay contracts** - a payment party's arrival starts its contract running.
+    pub contracts: Option<ResMut<'w, crate::warn_off::StayContracts>>,
+    /// **Demands refused or ignored** - cleared for a pair that agrees a contract.
+    pub refused: Option<ResMut<'w, crate::warn_off::RefusedDemands>>,
 }
 
 impl ExpeditionDealings<'_> {
@@ -398,6 +405,7 @@ fn post_scout_handover(
             goods_asked: crate::LocalStore::new(),
             agreement: None,
             treaty: None,
+            warn: None,
             posted_turn: handover.current_turn,
             expires_turn: handover.current_turn + u64::from(wait),
         });
@@ -434,6 +442,111 @@ struct AgreedArrival<'a> {
     carry: &'a crate::carry::CarryConfig,
     materials: &'a crate::materials_config::MaterialsConfig,
     current_turn: u64,
+}
+
+/// A pay-to-stay payment party that has reached the demander's camp.
+struct StayArrival {
+    host_entity: Entity,
+    destination: BandId,
+    faction: FactionId,
+    /// The people the host band belongs to.
+    receiver: Option<FactionId>,
+    home_band: Option<BandId>,
+    party_band: Option<BandId>,
+    contract: u64,
+    current_turn: u64,
+}
+
+/// **A pay-to-stay payment arrives** (`docs/plan_warn_off.md` §2): the goods are handed over, the
+/// contract starts to run `turns` turns from now (from the old contract's end when it replaces a
+/// running one on the same source) and every demand the demander had refused-on that source clears.
+/// The party walks home empty. A contract that is gone (hostility dropped it) owes nothing; a
+/// receiving band that is gone or no longer the demander's fails the payment: nothing lands, the
+/// goods walk home and the payer's word drops as an unpaid trade does.
+fn settle_stay_payment(
+    expedition: &mut Expedition,
+    bands: &mut Query<ExpeditionHomeBands, Without<Expedition>>,
+    dealings: &mut ExpeditionDealings,
+    event_log: &mut CommandEventLog,
+    arrival: StayArrival,
+) {
+    expedition.phase = ExpeditionPhase::Returning;
+    let Some(contract) = dealings
+        .contracts
+        .as_deref()
+        .and_then(|contracts| contracts.get(arrival.contract))
+        .cloned()
+    else {
+        return;
+    };
+    let ends = crate::dealings::DealingEnds {
+        sender_faction: contract.payer,
+        sender_band: arrival.home_band.unwrap_or(arrival.destination),
+        receiver_faction: contract.demander,
+        receiver_band: arrival.destination,
+    };
+    let host_ok = arrival.receiver == Some(contract.demander);
+    let sender = arrival.home_band.map(|band| TransferCounterparty {
+        band,
+        faction: arrival.faction,
+    });
+    let landed = host_ok
+        .then(|| {
+            bands
+                .get_mut(arrival.host_entity)
+                .ok()
+                .map(|(_, mut host, _, _, allocation, _, _)| {
+                    land_cargo_at_band(
+                        &mut expedition.cargo,
+                        &mut host,
+                        allocation.map(|allocation| allocation.into_inner()),
+                        sender,
+                        arrival.party_band,
+                    )
+                })
+        })
+        .flatten();
+    let Some(contracts) = dealings.contracts.as_deref_mut() else {
+        return;
+    };
+    if landed.is_none() {
+        contracts.remove(arrival.contract);
+        crate::warn_dealings::push_stay_events(
+            event_log,
+            arrival.current_turn,
+            &ends,
+            &contract,
+            crate::warn_dealings::StayEvent::PaymentFailed,
+        );
+        dealings.unpaid_shipment(contract.demander, contract.payer, arrival.current_turn);
+        return;
+    }
+    let started = contracts
+        .running_between(contract.payer, contract.demander, &contract.source)
+        .and_then(|old| contracts.remove(old))
+        .and_then(|old| match old.state {
+            crate::warn_off::StayState::Running { ends_turn } => Some(ends_turn),
+            crate::warn_off::StayState::AwaitingPayment { .. } => None,
+        })
+        .map_or(arrival.current_turn, |old_end| {
+            old_end.max(arrival.current_turn)
+        });
+    let ends_turn = started + u64::from(contract.turns);
+    if let Some(running) = contracts.get_mut(arrival.contract) {
+        running.state = crate::warn_off::StayState::Running { ends_turn };
+    }
+    if let Some(refused) = dealings.refused.as_deref_mut() {
+        let (demander, payer, source) =
+            (contract.demander, contract.payer, contract.source.clone());
+        refused.retain(|d, r, s| !(d == demander && r == payer && *s == source));
+    }
+    crate::warn_dealings::push_stay_events(
+        event_log,
+        arrival.current_turn,
+        &ends,
+        &contract,
+        crate::warn_dealings::StayEvent::Paid { ends_turn },
+    );
 }
 
 /// **An agreed trade arrives and settles at once**, because the return was agreed before the party
@@ -2613,9 +2726,10 @@ pub fn advance_expeditions(
                                 _ => false,
                             };
                             let envoy_errand = match mission.shipment_terms() {
-                                Some(ShipmentTerms::Envoy { proposed, .. }) => {
-                                    Some(proposed.clone())
-                                }
+                                Some(ShipmentTerms::Envoy {
+                                    errand: crate::warn_dealings::EnvoyErrand::Treaty(proposed),
+                                    ..
+                                }) => Some(proposed.clone()),
                                 _ => None,
                             };
                             let agreed = match mission.shipment_terms() {
@@ -2645,7 +2759,18 @@ pub fn advance_expeditions(
                                 }
                                 _ => None,
                             };
-                            if let Some(proposed) = envoy_errand {
+                            let hostile_arrival =
+                                receiver_faction.is_some_and(|receiver| {
+                                    !mission.passes_hostile_camp()
+                                        && configs.dealings.hostilities.as_deref().is_some_and(
+                                            |found| found.is_hostile(faction, receiver),
+                                        )
+                                });
+                            if hostile_arrival {
+                                // **Hostility closed the camp's door**: nothing is posted, the party
+                                // walks home with whatever it carried.
+                                expedition.phase = ExpeditionPhase::Returning;
+                            } else if let Some(proposed) = envoy_errand {
                                 // **An envoy posts its treaty proposal and waits in the camp** for
                                 // the answer. A world without the book (or a party without ids)
                                 // turns for home with nothing to say.
@@ -2682,6 +2807,35 @@ pub fn advance_expeditions(
                                     }
                                     _ => expedition.phase = ExpeditionPhase::Returning,
                                 }
+                            } else if matches!(
+                                mission.shipment_terms(),
+                                Some(ShipmentTerms::Envoy { .. })
+                            ) {
+                                // **A demand, a stay offer or a peace envoy stands in the camp**;
+                                // `warn_dealings::post_arrived_envoys` posts it this same turn,
+                                // after rechecking what it was sent about.
+                                expedition.phase = ExpeditionPhase::AwaitingOrders;
+                                expedition.announced = true;
+                                commands.entity(entity).remove::<BandTravel>();
+                            } else if let Some(ShipmentTerms::StayPayment { contract }) =
+                                mission.shipment_terms()
+                            {
+                                settle_stay_payment(
+                                    &mut expedition,
+                                    &mut bands,
+                                    &mut configs.dealings,
+                                    &mut event_log,
+                                    StayArrival {
+                                        host_entity,
+                                        destination,
+                                        faction,
+                                        receiver: receiver_faction,
+                                        home_band: home_band_id,
+                                        party_band,
+                                        contract: *contract,
+                                        current_turn,
+                                    },
+                                );
                             } else if bundles_consumed_cargo {
                                 // Everything the party carried was a bundle's: the payment rides
                                 // home with it.
@@ -2731,6 +2885,7 @@ pub fn advance_expeditions(
                                         goods_asked: crate::LocalStore::new(),
                                         agreement: None,
                                         treaty: None,
+                                        warn: None,
                                         posted_turn: current_turn,
                                         expires_turn: current_turn + u64::from(wait),
                                     });
@@ -2989,7 +3144,7 @@ pub fn advance_expeditions(
                     // it home. A counter the receiving people asked for rides with it into the book.
                     if let (
                         Some(ShipmentTerms::Envoy {
-                            proposed,
+                            errand,
                             outcome: Some(outcome),
                         }),
                         Some(sender_band),
@@ -3008,7 +3163,7 @@ pub fn advance_expeditions(
                                 receiver_faction: destination.faction,
                                 receiver_band: destination.band,
                             },
-                            proposed,
+                            errand,
                             outcome,
                         );
                     }

@@ -1391,3 +1391,11 @@ style table — amber `HUNT_DANGER_ACCENT` for the sighting, crimson `THREAT_ACC
 Both stay on the default channel (a pack is not a battle). Their detail is hidden like `army_sighted`'s: the label names the species, the place and the
 camp, and `herd=` / `species=` are ids. The Warrior card reads the matching per-cohort fields
 (`packs_in_sight`, `pack_closing`) — see `band-city-panel.md`.
+
+## The warn-off kinds (#844)
+
+`hostility`, `source_scattered`, `source_hold_ended`, `source_razed` and `source_taken` are in
+`HudEventVocab.RUNG_BY_KIND` and `KIND_STYLE`. A crew scattered and a people turning hostile are Alert
+rungs, a hold ending, a raze and a take are Notable. The detail keys `unit`, `source`, `against`, `bands` and
+`opened` are in `DETAIL_KEY_HIDDEN`: the sim composes the readable label itself and the dock only swaps
+`Faction N` for the people's name. The arc is `warn-off.md`.

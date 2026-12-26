@@ -326,6 +326,9 @@ signal band_work_tab_requested(band_id: int)
 ## An army-sighted row's `Attack` button: the sighted army's unit id, and the player's own unit (or, failing
 ## that, band) nearest it, so the picker can preselect one. Zero is "none".
 signal army_attack_requested(enemy_unit: int, near_unit: int, near_band: int)
+## A source-related warn-off row's `Go there` link (#844): the line's `source=` token (`tile:x,y` or `herd:<id>`). `Main`
+## relays it to the HUD, which owns the herd roster and the map jump. A hostility line names no place and has no link.
+signal source_place_requested(token: String)
 
 # ---- state -----------------------------------------------------------------
 var _dock_edge: int = DEFAULT_EDGE
@@ -606,6 +609,8 @@ func _resolve_rung(kind: String, detail: String) -> String:
 			else HudEventVocab.RUNG_ROUTINE
 	if HudEventVocab.is_notable_dealing_line(kind, detail):
 		return HudEventVocab.RUNG_NOTABLE
+	if HudWarnVocab.is_bad_news(kind, detail, HudConst.PLAYER_FACTION_ID):
+		return HudEventVocab.RUNG_ALERT
 	var token := _detail_status_key(detail)
 	if token != "":
 		return String(HudEventVocab.DETAIL_STATUS_STYLE[token]["rung"])
@@ -1440,6 +1445,9 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	var link_band := _work_tab_link_band(event)
 	if link_band != HudConst.NO_BAND_ID:
 		line.add_child(_make_work_tab_link(link_band))
+	var place_token := _detail_token(String(event["detail"]), HudWarnVocab.DETAIL_SOURCE_KEY)
+	if HudWarnVocab.KINDS.has(String(event.get("kind", ""))) and not HudWarnVocab.source_from_token(place_token).is_empty():
+		line.add_child(_make_place_link(place_token))
 	if _offers_attack(event):
 		line.add_child(_make_attack_link(event))
 		line.add_child(_make_keep_going_link(event))
@@ -1500,6 +1508,25 @@ func _make_attack_link(event: Dictionary) -> Button:
 		func() -> void: army_attack_requested.emit(enemy, near_unit, near_band))
 	link.name = "AttackLink"
 	link.tooltip_text = HudEventVocab.ARMY_SIGHTED_ATTACK_TOOLTIP
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
+
+## `(token: String) -> bool`: whether the HUD can place a source now (a herd only while it is in view), set by `Main`.
+var _place_known: Callable = Callable()
+
+func set_place_known(provider: Callable) -> void:
+	_place_known = provider
+
+func _make_place_link(token: String) -> Button:
+	var link := HudWidgets.build_inline_link(HudWarnVocab.PLACE_LINK_TEXT, HudStyle.SIGNAL,
+		func() -> void: source_place_requested.emit(token))
+	link.name = "PlaceLink"
+	link.tooltip_text = HudWarnVocab.PLACE_LINK_TIP
+	if _place_known.is_valid() and not bool(_place_known.call(token)):
+		link.disabled = true
+		link.tooltip_text = HudWarnVocab.PLACE_LINK_OUT_OF_VIEW
 	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
 	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	link.size_flags_horizontal = Control.SIZE_SHRINK_END

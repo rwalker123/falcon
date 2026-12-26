@@ -119,6 +119,50 @@ message AnswerDealingCommand {
   // The counter's FULL proposed terms; meaningful on COUNTER of a TREATY PROPOSAL only (a treaty
   // proposal carries terms, not legs, so give/ask stay empty there).
   optional TreatyTermsMsg counter_terms = 7;
+  // A PAY-TO-STAY COUNTER (docs/plan_warn_off.md section 2), on a demand or a stay offer: `counter_turns`
+  // present means COUNTER carries `counter_turns` turns for `pay` goods.
+  optional uint32 counter_turns = 8;
+  repeated TradeCargoItem pay = 9;
+}
+
+// A SOURCE A DEMAND OR A STAY OFFER NAMES (docs/plan_warn_off.md section 1): a herd by id when
+// `herd_id` is set, else the tile (`x`, `y`).
+message DealingSourceMsg {
+  optional string herd_id = 1;
+  uint32 x = 2;
+  uint32 y = 3;
+}
+
+// TELL ANOTHER PEOPLE TO LEAVE A SOURCE (docs/plan_warn_off.md section 2): over a standing link the
+// turn it is made, or with an envoy of `envoy_workers` hands when set. Fails closed.
+message DemandLeaveCommand {
+  uint32 faction_id = 1;
+  optional uint64 band_id = 2;
+  uint64 destination_band_id = 3;
+  DealingSourceMsg source = 4;
+  optional uint32 envoy_workers = 5;
+}
+
+// OFFER TO PAY TO STAY ON A SOURCE (docs/plan_warn_off.md section 2): the sender is the payer; `pay`
+// goods for `turns` turns. Over a standing link or with an envoy.
+message OfferStayCommand {
+  uint32 faction_id = 1;
+  optional uint64 band_id = 2;
+  uint64 destination_band_id = 3;
+  DealingSourceMsg source = 4;
+  uint32 turns = 5;
+  repeated TradeCargoItem pay = 6;
+  optional uint32 envoy_workers = 7;
+}
+
+// OFFER PEACE TO A PEOPLE HOSTILE TO THE SENDER'S (docs/plan_warn_off.md section 4): over a standing
+// link, or with an envoy of `envoy_workers` hands, which may carry `give` goods (envoy only).
+message ProposePeaceCommand {
+  uint32 faction_id = 1;
+  optional uint64 band_id = 2;
+  uint64 destination_band_id = 3;
+  optional uint32 envoy_workers = 4;
+  repeated TradeCargoItem give = 5;
 }
 
 // ONE STANDING EXCHANGE of an agreed trade (docs/plan_early_diplomacy.md §3): a shipment carrying
@@ -1099,7 +1143,7 @@ message WarriorSettingsCommand {
 message UnitOrderCommand {
   uint32 faction_id = 1;
   // "new", "resize", "disband", "rename", "orders", "request", "move", "station", "march", "attack", "recall",
-  // "victory", "war_party", "muster_add", "muster_rename", "muster_remove" or "muster_default".
+  // "victory", "war_party", "source", "muster_add", "muster_rename", "muster_remove" or "muster_default".
   string action = 2;
   // war_party: the band whose militia gives the people. station: the band the unit is stationed at.
   uint64 band_id = 3;
@@ -1135,6 +1179,11 @@ message UnitOrderCommand {
   uint32 muster_y = 18;
   // muster_rename, muster_remove, muster_default: the point acted on (`0` = none, for default).
   uint32 muster_id = 19;
+  // march, war_party: when set, the target is this SOURCE (docs/plan_warn_off.md section 3) of the
+  // people the target band (`band_id` for march, `target_band` for war_party) belongs to.
+  // source (action "source"): `item` is "raze" or "take"; `band_id` is the band that takes it (0 = the
+  // nearest band of the unit's people).
+  optional DealingSourceMsg source = 20;
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.
@@ -2218,5 +2267,9 @@ message CommandEnvelope {
     BenchKitCountCommand bench_kit_count = 115;
     // 115 is held by `bench_kit_count`, so the rank-aware bench move takes 116 (append-only).
     BenchMoveCommand bench_move = 116;
+    // 116 is held by `bench_move`, so warn-off's three verbs (issue #844) take 117-119 (append-only).
+    DemandLeaveCommand demand_leave = 117;
+    OfferStayCommand offer_stay = 118;
+    ProposePeaceCommand propose_peace = 119;
   }
 }

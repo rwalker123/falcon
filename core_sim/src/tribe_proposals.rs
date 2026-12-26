@@ -389,6 +389,15 @@ fn candidates(world: &mut World, id: TribeId) -> Vec<Candidate> {
     let members = resident_members(world, &tribe.members);
     let mut found = monument_candidates(world, &tribe, &members);
     found.extend(storage_candidates(world, &tribe, &members));
+    // The monument and the pits are works on a tile; a tile the tribe's people promised to leave is
+    // no ground to propose on (`docs/plan_warn_off.md` §2). A road is no source and stays.
+    found.retain(|candidate| {
+        !crate::warn_off::promised_or_held(
+            world,
+            tribe.faction,
+            &crate::warn_off::SourceRef::tile(candidate.tile),
+        )
+    });
     found.extend(road_candidates(world, id, &tribe, &members));
     found
 }

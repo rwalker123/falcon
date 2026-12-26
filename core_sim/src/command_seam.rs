@@ -661,6 +661,9 @@ fn apply_deposit_verb(
             format!("'{verb}' is not a build verb this ladder knows."),
         ));
     };
+    if let Some(reason) = held_build_refusal(world, faction, &target) {
+        return Err(deposit_refusal(reason, RefusalLog::FeedOnly));
+    }
     let declared =
         queue_build_on_working_bands(world, faction, &target, BuildJob::Climb(declared_rung));
     if declared == 0 {
@@ -673,6 +676,7 @@ fn apply_deposit_verb(
             RefusalLog::FeedOnly,
         ));
     }
+    break_promise_of_build(world, faction, &target);
     Ok(BuildDeclared {
         channel: CommandEventKind::Extraction,
         verb: verb.to_string(),
@@ -682,6 +686,25 @@ fn apply_deposit_verb(
             bands: declared,
         },
     })
+}
+
+/// **A build on a source soldiers hold against this people is refused first** (`warn_soldiers`):
+/// naming the soldiers' people and the place, and breaking no promise.
+fn held_build_refusal(world: &World, faction: FactionId, target: &LaborTarget) -> Option<String> {
+    BuildSource::of(target)
+        .and_then(|s| crate::warn_off::SourceRef::of_build(&s))
+        .and_then(|source| crate::warn_soldiers::held_refusal(world, faction, &source))
+}
+
+/// **A player's build that was accepted works its source**: a promise to leave that source is broken
+/// (`docs/plan_warn_off.md` §2). Called only once the order has succeeded, so a refused order breaks
+/// nothing.
+fn break_promise_of_build(world: &mut World, faction: FactionId, target: &LaborTarget) {
+    if let Some(source) =
+        BuildSource::of(target).and_then(|s| crate::warn_off::SourceRef::of_build(&s))
+    {
+        crate::warn_dealings::break_promise_if_any(world, faction, &source);
+    }
 }
 
 /// **DECLARE A BUILD - the one body behind `build <verb> ...`** (issue #175) and a scenario's
@@ -861,6 +884,9 @@ pub fn apply_build_rung(
             }
         },
     );
+    if let Some(reason) = held_build_refusal(world, faction, &target) {
+        return refuse(reason);
+    }
     let switched =
         queue_build_on_working_bands(world, faction, &target, BuildJob::Climb(rung.rung_id()));
     if switched == 0 {
@@ -874,6 +900,7 @@ pub fn apply_build_rung(
             format!("No band of yours works {label}. Assign a crew to it first, then {verb} it.")
         });
     }
+    break_promise_of_build(world, faction, &target);
     Ok(BuildDeclared {
         channel,
         verb,

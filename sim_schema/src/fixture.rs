@@ -1112,6 +1112,24 @@ fn seed_snapshot() -> WorldSnapshot {
         ..Default::default()
     });
     s.standing_links = rows();
+    // --- warn-off --------------------------------------------------------
+    // Every list seeded; a stay contract's pay carries material batches with readings, so the nested
+    // levels need elements too.
+    s.warn_off = crate::state::warn_off::WarnOffState {
+        hostilities: rows(),
+        refused_demands: rows(),
+        leave_promises: rows(),
+        stay_contracts: rows_of(crate::state::warn_off::StayContractState {
+            goods: seeded_terms().bundles[0].sent.clone(),
+            ..Default::default()
+        }),
+        foreign_workings: rows(),
+        held_sources: rows(),
+        ..Default::default()
+    };
+    for dealing in &mut s.dealings {
+        dealing.pay_goods = seeded_terms().bundles[0].sent.clone();
+    }
 
     // --- trade history ---------------------------------------------------
     // The viewer's people's past trades; each row carries two goods lists with material batches, so

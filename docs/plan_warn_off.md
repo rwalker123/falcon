@@ -1,0 +1,152 @@
+# Warn off — a demand, a scattered crew, and the hostility after
+
+Issue **#844** (arc #695). One people tells another to leave a source. Settled with Ray on
+2026-12-23. The dealings it rides on are `docs/plan_early_diplomacy.md`'s; the claims that later
+use it are `docs/plan_borders.md`'s ("Enforcement", "Pay to stay").
+
+## The shape
+
+| Step | What happens |
+|---|---|
+| **Demand** | "Take your workers off this source", addressed to the people working it |
+| **Answer** | **Leave**, **pay to stay**, or **refuse**. Silence is a refusal |
+| **Scatter** | After a refusal the demander may send soldiers. The crew runs home; nobody is hurt |
+| **Hold** | The soldiers stand on the source. They may **raze** it, or **take** it for their own people |
+| **Hostility** | Any attack makes the two peoples hostile until peace |
+
+## 1. The source, and who may be told
+
+- **A source is a tile or a herd.** A tile demand covers every row a people works on that hex
+  (gathering, digging, a tile improvement) and what it has built there. A herd is followed where it
+  walks. Roads are not a source.
+- **You must see them there.** The demander's map has the tile in sight now, and the other people
+  has staffed hands or an improvement on it. The refusal never says more than *you see nobody of
+  theirs working there*.
+- **One open demand per source** between two peoples. No demand is made of one's own people.
+- **It travels as a treaty proposal does**: over a standing link the turn it is made, else with an
+  envoy.
+
+## 2. The answers
+
+**Leave.** The people's rows on the source end, its declared build there is dropped and its party
+walks home. Its ownership of what stands there is released, so the improvement goes unkept and
+decays unless someone else takes it up. The people that left thinks less of the demander
+(`goodwill.complied_demand`).
+
+**Leaving is a promise with no end date.** Working that source again breaks it: the breaker's word
+drops as for a treaty (`word.broken_treaty`), and the demand reads as refused. **Only a player's own
+order can break it.** The sim's automatic staffing, a chief and a tribe leader all skip a promised
+source. A promise ends when the source is gone, when either people is, or when the two become hostile.
+
+**Pay to stay is a contract: *I pay X to stay Y turns*.**
+- X is a list of goods, Y a number of turns. Y opens at `stay.default_turns` and is part of the deal.
+- Either side may counter X or Y. A people may also offer a contract unasked, which is how one is
+  renewed.
+- Once agreed, the payer's party carries the goods over. **The turns count from the turn they
+  arrive.**
+- If the goods cannot be sent or never arrive there is no contract, and the payer's word drops
+  (`word.unpaid_trade`).
+- From the agreement to the last turn the crew is under the demander's promise. The demander cannot
+  demand that source again, and scattering that crew breaks its word as a treaty does.
+
+**Refuse**, or silence. The refusal stands while the refusing people still works the source.
+
+## 3. Scatter
+
+- **Soldiers are sent at the source**: a unit, or a band's war party.
+- **It needs a reason that stands**: a refused demand on that source, a broken promise to leave it,
+  or the two peoples already being hostile. A crew under a contract may also be scattered; that is
+  the breach above.
+- **On arrival every crew of that people there runs home.** Nobody is hurt and no battle opens. The
+  turn's take is lost, the rows end and the declared build is dropped. What is built stays standing.
+- **Soldiers hold the source** until they are recalled or run out of food. While they stand there
+  that people cannot put anyone back on it. Once they go, it can.
+- **The answer is soldiers.** A holding unit can be attacked, and meets another people's units, as
+  any army in the field does. A beaten one goes home.
+- A source on a camp's own hex is not a scatter target: march on the camp.
+  A herd that wanders onto one while soldiers are after it is waited for, beside the camp, while
+  their food lasts.
+
+**A holding unit's orders:**
+
+| Order | What it does |
+|---|---|
+| **Hold** (default) | Stand there |
+| **Raze** | Destroy everything built on the source: a patch or working drops to wild ground, a tile improvement is gone, a penned or tamed herd is loose and unowned |
+| **Take** | What is built becomes the soldiers' people's, rung and build progress as they stand. A named band of theirs opens a row there and staffs it with its own workers |
+
+## 4. Hostility
+
+- **One state per pair of peoples.** It begins with an attack: a scattered crew, an attack on a
+  camp, or a battle in the open. It records the turn, who started it, and **the leader who did**.
+- **The attacker** in a field battle is the side marching on the other people's camp or source; when
+  neither is, the side that was chasing.
+- **A scatter or a camp attack costs the attacker goodwill** with the people attacked
+  (`goodwill.attack`), once for each. How other peoples react is #954's.
+- **When it begins:** a treaty between them ends as the attacker's breach, open dealings between
+  them are withdrawn, and promises and contracts lapse.
+- **While it lasts:** no offer, trade proposal or treaty between them. A gift is still allowed.
+- **Peace** is a dealing either side sends, by road or envoy. An envoy may carry goods, handed over
+  when peace is accepted. Accepted, the hostility and every refusal between the two end.
+- **Time.** Hostility cools by itself after `hostility.cool_turns` without an attack, but only once
+  the leader who started it is gone. A people with no leader has no one to outlive, so it cools from
+  the last attack. No leader dies yet; ageing and succession are #956, which this asks through one
+  function.
+- War, truce and what envoys and stationed parties do in them are #1073's.
+
+## 5. Levers (`diplomacy_config.json`, opening values)
+
+| Key | Opening | Meaning |
+|---|---|---|
+| `goodwill.complied_demand` | **0.1** | what a people that leaves thinks less of the demander |
+| `goodwill.attack` | **0.4** | what each scatter or camp attack costs the attacker with the attacked |
+| `stay.default_turns` | **20** | the turns a pay-to-stay offer opens at |
+| `hostility.cool_turns` | **20** | turns without an attack before a leaderless hostility cools |
+
+## 6. The AI
+
+Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`targeting.rs`).
+
+- **Stronger.** Their force is the warriors of their visible bands (`ceil(size / war_people_per_warrior)`
+  each) plus the armies of theirs in sight (not scouts). Ours is what our bands can field. They are
+  stronger when theirs is over ours. A people with nothing in view is never stronger: the AI does not
+  give way to a people it cannot see. A **friend** is a people whose goodwill reaches
+  `dealings.treaty_goodwill`.
+- **Answering a demand.** `share` is the part of the working band's steady food (its rows' `realized_yield`, never one turn's take) the source gives.
+  - Under `demand_minor_share` (**0.15**): leave if the demander is stronger or a friend, else refuse.
+  - Otherwise, if the demander is not stronger: refuse.
+  - Otherwise: pay to stay when it holds goods to spare worth `stay_price_share` (**0.25**) of the
+    source's food over the turns; if not, leave. The turns are the demand's, else `stay.default_turns`.
+- **Answering a pay-to-stay offer.** Accept when the goods' worth to it, times its trade factor, is
+  at least `stay_price_share` of the source's sustained food over the turns (a source with no food
+  reading prices at nothing). A counter to its own offer is accepted when its surplus covers it.
+- **Making a demand.** Only a people that `will_raid`, so it never threatens what it would not do, with
+  no war goal and no demand of its own out. On a source another people works and a band of its own
+  works, giving at least `demand_want_share` (**0.25**) of that band's food, where the people is a
+  weaker one that is not a friend or hostile, has not refused or promised it already and holds no
+  contract for it. The largest share first, `demand_rest_turns` (**10**) apart.
+- **After a refusal** it scatters the crew: a home Squad holding the force wanted, else a lone band's
+  war party, marched at the source; hostility alone is reason enough, `demand_rest_turns` after the last
+  scatter. Never beside a war goal or with a unit away. It then takes the source for the band that works
+  it, once. **The unit keeps holding**: recalling it the same turn would let their crew walk back and be
+  scattered again, over and over. The sim sends it home when its food runs low. It recalls it earlier
+  when the plan gains a war goal, or when none of its bands works the source any more.
+- **Peace.** It accepts unless it is planning an attack on that people. It offers peace when the other
+  people is stronger, or it will not raid, once `peace_after_turns` (**10**) have passed since the
+  last attack and since its last offer.
+- It never opens a row on a source it promised to leave, or that soldiers hold against it.
+
+## 7. On screen
+
+- **The tile card names another people working there**, only where the map has it in sight, with
+  **Tell them to leave…**. After a refusal the same place offers **Send soldiers…**.
+- **A people can offer to pay to stay with no demand made.** Where a band of ours works the same
+  source, the card also offers **Pay to stay…** beside **Tell them to leave…**; a waiting offer
+  reads *You offered to pay <People> to stay* and carries no link.
+- **The answer waits in the Peoples tab** and on the turn orb: **Leave**, **Pay to stay…**,
+  **Refuse**.
+- **A holding unit** shows **Raze**, **Take** and **Recall** in the order of battle only; the tile
+  card links there. Take opens on the nearest band.
+- **The Peoples tab** shows *Hostile*, who began it and **Offer peace…**; promises to leave; and
+  contracts with their turns left.
+- **An order that would break a promise asks first.**

@@ -4095,6 +4095,171 @@ mod tests {
         );
     }
 
+    /// **A SOURCE THE SEAT PROMISED TO LEAVE, OR THAT SOLDIERS HOLD AGAINST IT, IS NOT A SOURCE**
+    /// (`docs/plan_warn_off.md` §2, §3) - not for `Food`'s source list, `Land`'s cluster reading nor
+    /// the land reading (`ground.rs`) - and a rule that still names it sends nothing. The same frame
+    /// without the promise shows the source in every one of them.
+    #[test]
+    fn a_promised_or_held_source_is_no_source_for_food_land_or_the_ground_reading() {
+        use sim_runtime::{HeldSourceState, LeavePromiseState, WarnSourceState};
+        let tile_source = |tile: Tile| WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_TILE,
+            x: tile.x,
+            y: tile.y,
+            herd_id: String::new(),
+        };
+        let herd_source = || WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_HERD,
+            herd_id: HERD_ID.to_owned(),
+            ..Default::default()
+        };
+        let promise = |source: WarnSourceState, promiser: u32| LeavePromiseState {
+            promiser,
+            to: FACTION + 1,
+            source,
+            turn: 1,
+        };
+        let held = |source: WarnSourceState, against: u32| HeldSourceState {
+            holder: FACTION + 1,
+            against,
+            source,
+            unit: 1,
+            since_turn: 1,
+        };
+        // Where each reading sees the patch and the herd.
+        let seen = |view: &SeatView| {
+            let memory = memory_forecasting(view);
+            let band = own_band(view);
+            let sources = food().reachable_sources(view, &memory, band);
+            let in_food = (
+                sources
+                    .iter()
+                    .any(|s| s.key == SourceKey::Patch(RICH_PATCH)),
+                sources.iter().any(|s| matches!(s.key, SourceKey::Herd(_))),
+            );
+            let cluster =
+                crate::specialists::food::cluster_take(view, &memory, band, HERE, 17, &|_| false);
+            let in_land = (
+                cluster.sites.iter().any(|(tile, _, _)| *tile == RICH_PATCH),
+                false,
+            );
+            let reading = Reading::read(view, &memory, band);
+            let in_ground = (
+                reading
+                    .sites
+                    .iter()
+                    .any(|site| site.herd_id.is_none() && Tile::new(site.x, site.y) == RICH_PATCH),
+                reading.sites.iter().any(|site| site.herd_id.is_some()),
+            );
+            (in_food, in_land, in_ground)
+        };
+        // The ground reading carries only sources that give food: the patch regrows.
+        let regrowing = |view: &mut SeatView| {
+            for patch in &mut view.snapshot.forage_patches {
+                patch.regrowth_samples = vec![0.0, 1.0, 0.0];
+            }
+        };
+        let open = a_view_with(regrowing);
+        let ((food_patch, food_herd), (land_patch, _), (ground_patch, ground_herd)) = seen(&open);
+        assert!(
+            food_patch && food_herd && land_patch && ground_patch && ground_herd,
+            "**LIVENESS**: without the promise every reading has the patch and the herd"
+        );
+        let barred = |edit: &dyn Fn(&mut sim_runtime::WarnOffState)| {
+            let view = a_view_with(|view| {
+                regrowing(view);
+                edit(&mut view.snapshot.warn_off);
+            });
+            seen(&view)
+        };
+        let gone = |readings: ((bool, bool), (bool, bool), (bool, bool)), patch: bool| {
+            let ((food_patch, food_herd), (land_patch, _), (ground_patch, ground_herd)) = readings;
+            if patch {
+                assert!(!food_patch && !land_patch && !ground_patch, "{readings:?}");
+                assert!(
+                    food_herd && ground_herd,
+                    "the herd is untouched: {readings:?}"
+                );
+            } else {
+                assert!(!food_herd && !ground_herd, "{readings:?}");
+                assert!(
+                    food_patch && land_patch && ground_patch,
+                    "the patch is untouched: {readings:?}"
+                );
+            }
+        };
+        gone(
+            barred(&|warn| {
+                warn.leave_promises = vec![promise(tile_source(RICH_PATCH), FACTION)];
+            }),
+            true,
+        );
+        gone(
+            barred(&|warn| {
+                warn.held_sources = vec![held(tile_source(RICH_PATCH), FACTION)];
+            }),
+            true,
+        );
+        gone(
+            barred(&|warn| {
+                warn.leave_promises = vec![promise(herd_source(), FACTION)];
+            }),
+            false,
+        );
+        gone(
+            barred(&|warn| {
+                warn.held_sources = vec![held(herd_source(), FACTION)];
+            }),
+            false,
+        );
+        // Another people's promise, or a hold against another people, bars nothing of ours.
+        let other = barred(&|warn| {
+            warn.leave_promises = vec![promise(tile_source(RICH_PATCH), FACTION + 1)];
+            warn.held_sources = vec![held(tile_source(RICH_PATCH), FACTION + 1)];
+        });
+        assert_eq!(other, seen(&open));
+    }
+
+    /// **No rule opens, restaffs or builds on a barred source**: the post-filter's reading of a
+    /// command, and that a stop on it stays allowed.
+    #[test]
+    fn a_command_on_a_barred_source_is_named_and_a_stop_is_not() {
+        use sim_runtime::{LeavePromiseState, WarnSourceState};
+        let view = a_view_with(|view| {
+            view.snapshot.warn_off.leave_promises = vec![LeavePromiseState {
+                promiser: FACTION,
+                to: FACTION + 1,
+                source: WarnSourceState {
+                    kind: sim_runtime::WARN_SOURCE_TILE,
+                    x: RICH_PATCH.x,
+                    y: RICH_PATCH.y,
+                    herd_id: String::new(),
+                },
+                turn: 1,
+            }];
+        });
+        let specialist = food();
+        let barred = specialist.assign(own_band(&view), &SourceKey::Patch(RICH_PATCH), 1);
+        let open = specialist.assign(own_band(&view), &SourceKey::Patch(NEAR_PATCH), 1);
+        let stop = specialist
+            .release(own_band(&view), &SourceKey::Patch(RICH_PATCH), 0)
+            .expect("a release");
+        assert!(Food::names_barred_source(&view, FACTION, &barred));
+        assert!(!Food::names_barred_source(&view, FACTION, &open));
+        assert!(!Food::names_barred_source(&view, FACTION, &stop));
+        let build = CommandPayload::BuildRung {
+            faction_id: FACTION,
+            band_id: None,
+            verb: "cultivate".to_owned(),
+            target_x: Some(RICH_PATCH.x),
+            target_y: Some(RICH_PATCH.y),
+            herd_id: None,
+            material: None,
+            branch: None,
+        };
+        assert!(Food::names_barred_source(&view, FACTION, &build));
+    }
+
     /// **A PATCH A SIBLING CAMPS ON OR WALKS TO IS THE SIBLING'S** - a band split to feed opens its
     /// row a turn or two after it arrives, so the parent must not take the patch meanwhile (bench
     /// seed 3, t5). Between two bands bound for one tile the lower band id keeps it.

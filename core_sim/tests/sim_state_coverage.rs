@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 72] = [
+const SIM_STATE_RESOURCES: [&str; 76] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -111,6 +111,12 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     "PeoplesWord",
     // The treaties in force: a standing promise between two peoples, put back whole by a restore.
     "Treaties",
+    // Which peoples are at war, since when and under whom: it gates dealings and cools on a clock.
+    "Hostilities",
+    // Demands refused, promises to leave a source and pay-to-stay contracts: each steers later turns.
+    "RefusedDemands",
+    "LeavePromises",
+    "StayContracts",
     // Every people's past trades: the feed keeps twenty turns, so this is the only record of an older
     // one, put back whole by a restore.
     "TradeHistory",
@@ -296,7 +302,12 @@ const WORLD_STATIC_RESOURCES: [&str; 17] = [
 ];
 
 /// Infrastructure, session-scoped, or not understood. The last three are the honest ones.
-const NOT_SIM_STATE_RESOURCES: [(&str, &str); 15] = [
+const NOT_SIM_STATE_RESOURCES: [(&str, &str); 16] = [
+    (
+        "SkirmishQueue",
+        "recon skirmishes the battle pass queued this turn; drained by the hostility system in the \
+         same turn, so it is empty at every turn boundary a checkpoint can be taken at",
+    ),
     (
         "WorldgenHerdRoster",
         "what `spawn_initial_herds` made, kept for the scenario export to find a worldgen herd that \

@@ -636,6 +636,17 @@
           "hint": "Extra lethality for a detached party. Never applied to a resident band."
         },
         {
+          "pointer": "/war/source_hold_turns",
+          "label": "Source hold turns",
+          "type": "float",
+          "min": 0,
+          "max": 40,
+          "step": 1,
+          "default": 10.0,
+          "unit": "turns",
+          "hint": "Turns of food soldiers sent at a source carry beyond the walk there and back: how long they can hold it. Low: they leave soon after scattering the crew. High: they hold it for long."
+        },
+        {
           "pointer": "/battle/rounds_per_turn",
           "label": "Rounds per turn",
           "type": "int",
@@ -1442,6 +1453,46 @@
           "step": 0.05,
           "default": 0.1,
           "hint": "A people whose word is over this reads as trusted."
+        },
+        {
+          "pointer": "/goodwill/complied_demand",
+          "label": "Left on demand",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.1,
+          "hint": "How much less a people thinks of the one that made it leave a source. High: a demand costs real standing."
+        },
+        {
+          "pointer": "/goodwill/attack",
+          "label": "Attack cost",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.4,
+          "hint": "How much less the people attacked thinks of the attacker, for each scatter or camp attack."
+        },
+        {
+          "pointer": "/stay/default_turns",
+          "label": "Pay-to-stay turns",
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "step": 1,
+          "default": 20,
+          "hint": "The turns a pay-to-stay offer opens at. Either side may change it in the deal."
+        },
+        {
+          "pointer": "/hostility/cool_turns",
+          "label": "Hostility cools after",
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "step": 1,
+          "default": 20,
+          "hint": "Turns without an attack before a hostility cools, once the leader who started it is gone."
         }
       ]
     }

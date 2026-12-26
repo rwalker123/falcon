@@ -806,3 +806,10 @@ beside the band's own `settlement_stage_*`, and `TribeClosenessState.settlement`
 of `tribe_weights` and each pair's `contribution` (`HudFormat.TRIBE_INPUT_KEYS` sums it into a pair's
 rate). `dict/subsistence.rs` no longer emits `stage` on a sedentarization entry. The Workbench manifest
 carries `/tribe_weight_settlement` as `Living by a settlement` (default 2.0).
+
+## The warn-off section (#844)
+
+`dict/dealings.rs` decodes `WarnOffSection` (`warn_off_to_dict`, with `warn_off_changed` for the delta) and
+the appended `DealingState` and goodwill fields; `dict/battles.rs` adds the unit's `target_source`,
+`can_raze`, `can_take` and `take_band`. A herd id is a string. An absent section on a delta means unchanged.
+The client's side is `warn-off.md`.

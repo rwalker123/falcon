@@ -49,6 +49,7 @@ pub const UNIT_ACTION_MARCH: &str = "march";
 pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
 pub const UNIT_ACTION_VICTORY: &str = "victory";
+pub const UNIT_ACTION_SOURCE: &str = "source";
 pub const UNIT_ACTION_MUSTER_ADD: &str = "muster_add";
 pub const UNIT_ACTION_MUSTER_RENAME: &str = "muster_rename";
 pub const UNIT_ACTION_MUSTER_REMOVE: &str = "muster_remove";
@@ -70,6 +71,9 @@ pub enum UnitOrderAction {
         target_band: u64,
         target_unit: u64,
         food_turns: Option<u32>,
+        /// **Send it at a source** instead (`docs/plan_warn_off.md` §3): `target_band` then names a
+        /// band of the people whose crew is to be scattered, and `target_unit` is 0.
+        source: Option<DealingSource>,
     },
     /// Set a Squad's want: the soldiers the levy is asked for.
     Resize { unit: u64, warriors: u32 },
@@ -105,6 +109,9 @@ pub enum UnitOrderAction {
         /// **Gather first** (`muster=<x>,<y>`): the hex the unit marches to and waits at until every
         /// unit given the same hex and target stands on it.
         muster: Option<(u32, u32)>,
+        /// **Send it at a source** (`docs/plan_warn_off.md` §3): `target_band` then names a band of
+        /// the people whose crew is to be scattered.
+        source: Option<DealingSource>,
     },
     /// **Send a unit at another people's army its people has sighted** (`unit_attack`): a drafted
     /// unit (at home it marches out, away it is retargeted) or a home guard (its warriors march
@@ -127,6 +134,14 @@ pub enum UnitOrderAction {
     Recall { unit: u64 },
     /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
     Victory { unit: u64, order: String },
+    /// **An order to a unit holding a source** (`unit_source`, `docs/plan_warn_off.md` §3): `order` is
+    /// `raze` or `take`; `band` names the band that takes it (`None` = the nearest band of the unit's
+    /// people).
+    Source {
+        unit: u64,
+        order: String,
+        band: Option<u64>,
+    },
 }
 
 /// The wire tokens of a [`CommandPayload::TribeOrder`]'s action.
@@ -279,6 +294,36 @@ pub enum CommandPayload {
     EndTreaty {
         faction: u32,
         other_faction: u32,
+    },
+    /// **Tell another people to leave a source** (`docs/plan_warn_off.md` §2): over a standing link
+    /// the turn it is made, or by an envoy of `envoy_workers` hands. Proto field 115.
+    DemandLeave {
+        faction_id: u32,
+        band_id: Option<u64>,
+        /// The addressed band's `BandId` — a durable id, never an entity.
+        destination_band_id: u64,
+        source: DealingSource,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer to pay to stay on a source**: the sender is the payer, `pay` goods for `turns` turns.
+    /// Over a standing link or by an envoy. Proto field 116.
+    OfferStay {
+        faction_id: u32,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        source: DealingSource,
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer peace** to a people hostile to the sender's: over a standing link, or by an envoy
+    /// that may carry `give` goods. Proto field 117.
+    ProposePeace {
+        faction_id: u32,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        envoy_workers: Option<u32>,
+        give: Vec<TradeCargoItem>,
     },
     AdjustCounterIntelBudget {
         faction: u32,
@@ -1712,6 +1757,46 @@ pub enum DealingReply {
     CounterTerms {
         terms: TreatyTermsRequest,
     },
+    /// **Answer a demand or a stay offer with a pay-to-stay offer**: stay `turns` turns for `pay`.
+    CounterStay {
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+    },
+}
+
+/// **A source a demand or a stay offer names** (`docs/plan_warn_off.md` §1): a tile or a herd.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DealingSource {
+    Tile { x: u32, y: u32 },
+    Herd { id: String },
+}
+
+impl DealingSource {
+    fn to_proto(&self) -> pb::DealingSourceMsg {
+        match self {
+            DealingSource::Tile { x, y } => pb::DealingSourceMsg {
+                herd_id: None,
+                x: *x,
+                y: *y,
+            },
+            DealingSource::Herd { id } => pb::DealingSourceMsg {
+                herd_id: Some(id.clone()),
+                x: 0,
+                y: 0,
+            },
+        }
+    }
+
+    fn from_proto(source: Option<pb::DealingSourceMsg>) -> Self {
+        let source = source.unwrap_or_default();
+        match source.herd_id {
+            Some(id) => DealingSource::Herd { id },
+            None => DealingSource::Tile {
+                x: source.x,
+                y: source.y,
+            },
+        }
+    }
 }
 
 /// **One standing exchange as a command names it**: a shipment carrying `give` is paid `ask`.
@@ -2356,12 +2441,13 @@ impl CommandEnvelope {
                 dealing_id,
                 reply,
             } => {
-                let (answer, returned, give, ask, counter_terms) = match reply {
+                let (answer, returned, give, ask, counter_terms, stay) = match reply {
                     DealingReply::Accept { returned } => (
                         pb::DealingAnswerKind::Accept,
                         cargo_to_proto(returned),
                         Vec::new(),
                         Vec::new(),
+                        None,
                         None,
                     ),
                     DealingReply::Refuse => (
@@ -2370,12 +2456,14 @@ impl CommandEnvelope {
                         Vec::new(),
                         Vec::new(),
                         None,
+                        None,
                     ),
                     DealingReply::Counter { give, ask } => (
                         pb::DealingAnswerKind::Counter,
                         Vec::new(),
                         cargo_to_proto(give),
                         cargo_to_proto(ask),
+                        None,
                         None,
                     ),
                     DealingReply::CounterTerms { terms } => (
@@ -2384,7 +2472,20 @@ impl CommandEnvelope {
                         Vec::new(),
                         Vec::new(),
                         Some(terms_to_proto(terms)),
+                        None,
                     ),
+                    DealingReply::CounterStay { turns, pay } => (
+                        pb::DealingAnswerKind::Counter,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        Some((*turns, cargo_to_proto(pay))),
+                    ),
+                };
+                let (counter_turns, pay) = match stay {
+                    Some((turns, pay)) => (Some(turns), pay),
+                    None => (None, Vec::new()),
                 };
                 pb::command_envelope::Command::AnswerDealing(pb::AnswerDealingCommand {
                     faction: *faction,
@@ -2394,6 +2495,8 @@ impl CommandEnvelope {
                     give,
                     ask,
                     counter_terms,
+                    counter_turns,
+                    pay,
                 })
             }
             CommandPayload::ProposeTrade {
@@ -2441,6 +2544,49 @@ impl CommandEnvelope {
             } => pb::command_envelope::Command::EndTreaty(pb::EndTreatyCommand {
                 faction: *faction,
                 other_faction: *other_faction,
+            }),
+            CommandPayload::DemandLeave {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                envoy_workers,
+            } => pb::command_envelope::Command::DemandLeave(pb::DemandLeaveCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                source: Some(source.to_proto()),
+                envoy_workers: *envoy_workers,
+            }),
+            CommandPayload::OfferStay {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                turns,
+                pay,
+                envoy_workers,
+            } => pb::command_envelope::Command::OfferStay(pb::OfferStayCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                source: Some(source.to_proto()),
+                turns: *turns,
+                pay: cargo_to_proto(pay),
+                envoy_workers: *envoy_workers,
+            }),
+            CommandPayload::ProposePeace {
+                faction_id,
+                band_id,
+                destination_band_id,
+                envoy_workers,
+                give,
+            } => pb::command_envelope::Command::ProposePeace(pb::ProposePeaceCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                envoy_workers: *envoy_workers,
+                give: cargo_to_proto(give),
             }),
             CommandPayload::AdjustCounterIntelBudget {
                 faction,
@@ -2936,6 +3082,7 @@ impl CommandEnvelope {
                         target_band,
                         target_unit,
                         food_turns,
+                        source,
                     } => {
                         cmd.action = UNIT_ACTION_WAR_PARTY.to_string();
                         cmd.band_id = *band_id;
@@ -2943,6 +3090,7 @@ impl CommandEnvelope {
                         cmd.target_band = *target_band;
                         cmd.target_unit = *target_unit;
                         cmd.count = *food_turns;
+                        cmd.source = source.as_ref().map(DealingSource::to_proto);
                     }
                     UnitOrderAction::Resize { unit, warriors } => {
                         cmd.action = UNIT_ACTION_RESIZE.to_string();
@@ -2993,12 +3141,14 @@ impl CommandEnvelope {
                         target_band,
                         food_turns,
                         muster,
+                        source,
                     } => {
                         cmd.action = UNIT_ACTION_MARCH.to_string();
                         cmd.unit = *unit;
                         cmd.band_id = *target_band;
                         cmd.count = *food_turns;
                         set_muster_hex(&mut cmd, *muster);
+                        cmd.source = source.as_ref().map(DealingSource::to_proto);
                     }
                     UnitOrderAction::Attack {
                         unit,
@@ -3036,6 +3186,12 @@ impl CommandEnvelope {
                         cmd.action = UNIT_ACTION_VICTORY.to_string();
                         cmd.unit = *unit;
                         cmd.item = order.clone();
+                    }
+                    UnitOrderAction::Source { unit, order, band } => {
+                        cmd.action = UNIT_ACTION_SOURCE.to_string();
+                        cmd.unit = *unit;
+                        cmd.item = order.clone();
+                        cmd.band_id = band.unwrap_or(0);
                     }
                 }
                 pb::command_envelope::Command::UnitOrder(cmd)
@@ -3579,15 +3735,21 @@ impl CommandEnvelope {
                         returned: cargo_from_proto(cmd.returned),
                     },
                     Ok(pb::DealingAnswerKind::Refuse) => DealingReply::Refuse,
-                    Ok(pb::DealingAnswerKind::Counter) => match cmd.counter_terms {
-                        Some(terms) => DealingReply::CounterTerms {
-                            terms: terms_from_proto(Some(terms)),
-                        },
-                        None => DealingReply::Counter {
-                            give: cargo_from_proto(cmd.give),
-                            ask: cargo_from_proto(cmd.ask),
-                        },
-                    },
+                    Ok(pb::DealingAnswerKind::Counter) => {
+                        match (cmd.counter_terms, cmd.counter_turns) {
+                            (_, Some(turns)) => DealingReply::CounterStay {
+                                turns,
+                                pay: cargo_from_proto(cmd.pay),
+                            },
+                            (Some(terms), None) => DealingReply::CounterTerms {
+                                terms: terms_from_proto(Some(terms)),
+                            },
+                            (None, None) => DealingReply::Counter {
+                                give: cargo_from_proto(cmd.give),
+                                ask: cargo_from_proto(cmd.ask),
+                            },
+                        }
+                    }
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "AnswerDealingCommand.answer",
@@ -3625,6 +3787,29 @@ impl CommandEnvelope {
             pb::command_envelope::Command::EndTreaty(cmd) => CommandPayload::EndTreaty {
                 faction: cmd.faction,
                 other_faction: cmd.other_faction,
+            },
+            pb::command_envelope::Command::DemandLeave(cmd) => CommandPayload::DemandLeave {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                source: DealingSource::from_proto(cmd.source),
+                envoy_workers: cmd.envoy_workers,
+            },
+            pb::command_envelope::Command::OfferStay(cmd) => CommandPayload::OfferStay {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                source: DealingSource::from_proto(cmd.source),
+                turns: cmd.turns,
+                pay: cargo_from_proto(cmd.pay),
+                envoy_workers: cmd.envoy_workers,
+            },
+            pb::command_envelope::Command::ProposePeace(cmd) => CommandPayload::ProposePeace {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                envoy_workers: cmd.envoy_workers,
+                give: cargo_from_proto(cmd.give),
             },
             pb::command_envelope::Command::AdjustCounterIntelBudget(cmd) => {
                 CommandPayload::AdjustCounterIntelBudget {
@@ -3987,6 +4172,9 @@ impl CommandEnvelope {
                         target_band: cmd.target_band,
                         target_unit: cmd.target_unit,
                         food_turns: cmd.count,
+                        source: cmd
+                            .source
+                            .map(|source| DealingSource::from_proto(Some(source))),
                     },
                     UNIT_ACTION_RESIZE => UnitOrderAction::Resize {
                         unit: cmd.unit,
@@ -4022,6 +4210,9 @@ impl CommandEnvelope {
                         target_band: cmd.band_id,
                         food_turns: cmd.count,
                         muster: muster_hex(&cmd),
+                        source: cmd
+                            .source
+                            .map(|source| DealingSource::from_proto(Some(source))),
                     },
                     UNIT_ACTION_ATTACK => UnitOrderAction::Attack {
                         unit: cmd.unit,
@@ -4047,6 +4238,11 @@ impl CommandEnvelope {
                     UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
                         unit: cmd.unit,
                         order: cmd.item,
+                    },
+                    UNIT_ACTION_SOURCE => UnitOrderAction::Source {
+                        unit: cmd.unit,
+                        order: cmd.item,
+                        band: (cmd.band_id != 0).then_some(cmd.band_id),
                     },
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
@@ -5742,6 +5938,69 @@ mod tests {
         }
     }
 
+    /// **The warn-off verbs survive the envelope**: both kinds of source, an envoy's party size, a
+    /// stay offer's turns and goods, peace with goods, and the pay-to-stay counter.
+    #[test]
+    fn the_warn_off_verbs_round_trip_through_the_envelope() {
+        let goods = vec![TradeCargoItem {
+            id: FOOD_CARGO_KEY.to_string(),
+            is_material: false,
+            amount: 4.0,
+        }];
+        for payload in [
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: Some(7),
+                destination_band_id: 12,
+                source: DealingSource::Tile { x: 3, y: 4 },
+                envoy_workers: None,
+            },
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: None,
+                destination_band_id: 12,
+                source: DealingSource::Herd {
+                    id: "herd-1".to_string(),
+                },
+                envoy_workers: Some(2),
+            },
+            CommandPayload::OfferStay {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                source: DealingSource::Tile { x: 0, y: 0 },
+                turns: 20,
+                pay: goods.clone(),
+                envoy_workers: Some(2),
+            },
+            CommandPayload::ProposePeace {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                envoy_workers: Some(2),
+                give: goods.clone(),
+            },
+            CommandPayload::AnswerDealing {
+                faction: 1,
+                dealing_id: 9,
+                reply: DealingReply::CounterStay {
+                    turns: 12,
+                    pay: goods,
+                },
+            },
+        ] {
+            let envelope = CommandEnvelope {
+                payload: payload.clone(),
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect("encode");
+            assert_eq!(
+                CommandEnvelope::decode(&bytes).expect("decode").payload,
+                payload
+            );
+        }
+    }
+
     /// The three save verbs survive the envelope, `request_id` and all — a reply that could not be
     /// correlated is a reply the client cannot show.
     #[test]
@@ -5805,6 +6064,9 @@ mod tests {
                     target_band: 9,
                     target_unit: 0,
                     food_turns: Some(4),
+                    source: Some(DealingSource::Herd {
+                        id: "herd-3".to_string(),
+                    }),
                 },
             },
             CommandPayload::UnitOrder {
@@ -5815,6 +6077,7 @@ mod tests {
                     target_band: 0,
                     target_unit: 17,
                     food_turns: None,
+                    source: None,
                 },
             },
             CommandPayload::UnitOrder {
@@ -5904,6 +6167,15 @@ mod tests {
                     target_band: 12,
                     food_turns: Some(6),
                     muster: Some((3, 0)),
+                    source: Some(DealingSource::Tile { x: 5, y: 6 }),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Source {
+                    unit: 4,
+                    order: "take".to_string(),
+                    band: Some(9),
                 },
             },
             CommandPayload::UnitOrder {

@@ -764,7 +764,7 @@ fn an_army_target_and_the_sighted_set_survive_a_checkpoint_and_a_save() {
         .units
         .get(&rig.mine)
         .expect("the unit is saved");
-    assert_eq!(unit.march.as_ref().map(|m| m.target), Some(target));
+    assert_eq!(unit.march.as_ref().map(|m| m.target.clone()), Some(target));
     assert!(payload.sim.sighted_armies.get(PLAYER, rig.theirs).is_some());
 }
 
@@ -2137,7 +2137,7 @@ fn a_chaser_whose_recon_party_scatters_marches_on_to_the_camp_it_left() {
     let march = march_of(&rig.app, rig.mine).unwrap();
     assert!(matches!(march.target, MarchTarget::Recon { .. }));
     assert_eq!(
-        march.resume.as_ref().map(|r| r.0),
+        march.resume.as_ref().map(|r| r.0.clone()),
         Some(MarchTarget::Band(rig.rival_id))
     );
     scatter(&mut rig, scout);

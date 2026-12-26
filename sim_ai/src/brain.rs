@@ -40,7 +40,9 @@ use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
 use crate::specialists::scripted::{ScriptError, Scripted};
+use crate::specialists::targeting::Targeting;
 use crate::specialists::war::War;
+use crate::specialists::warn_off::WarnOff;
 use crate::specialists::SearchEnd;
 use crate::specialists::{
     intent_key, Specialist, SpecialistId, DISABLEABLE_SPECIALISTS, SPECIALIST_FOOD, SPECIALIST_LAND,
@@ -602,7 +604,13 @@ impl UtilityBrain {
             )));
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
-        specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
+        let targeting =
+            Targeting::new(faction, profiles.tuning.war(), profile.modifiers.fight_odds);
+        specialists.push(Box::new(Dealings::new(
+            faction,
+            profile.dealings,
+            targeting,
+        )));
         // A duty, always on: each band's bench auto-craft follows its food.
         specialists.push(Box::new(Craft::new(
             faction,
@@ -620,6 +628,13 @@ impl UtilityBrain {
             faction,
             profile.modifiers,
             profiles.tuning.war(),
+        )));
+        // The warn-off: always on, its `raid` intents gated by `will_raid` at the arbiter.
+        specialists.push(Box::new(WarnOff::new(
+            faction,
+            profile.behaviors.will_raid,
+            profile.dealings,
+            targeting,
         )));
         let roster: Vec<SpecialistId> = specialists.iter().map(|s| s.id()).collect();
         let rules = RulesOrchestrator::new(
@@ -833,7 +848,8 @@ mod tests {
                 SPECIALIST_DEALINGS,
                 crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::SPECIALIST_SUPPLY,
-                crate::specialists::war::SPECIALIST_WAR
+                crate::specialists::war::SPECIALIST_WAR,
+                crate::specialists::SPECIALIST_WARN_OFF
             ]
         );
         let mut sink = VecSink::default();
@@ -881,7 +897,8 @@ mod tests {
                 SPECIALIST_DEALINGS,
                 crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::SPECIALIST_SUPPLY,
-                crate::specialists::war::SPECIALIST_WAR
+                crate::specialists::war::SPECIALIST_WAR,
+                crate::specialists::SPECIALIST_WARN_OFF
             ],
             "the dealings duty is never ablated"
         );

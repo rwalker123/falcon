@@ -740,6 +740,9 @@ func disarm_pick() -> void:
 ## **THE TARGET IS PICKED ON THE MAP.** The pick button arms the verb pick for the ticked Squads; the click on a
 ## band or an army commits (`_commit_march`), and a click on nothing posts a refusal and leaves the pick armed.
 func _on_chooser_pick() -> void:
+	if _chooser.has("source") and not Dictionary(_chooser.get("picked", {})).is_empty():
+		_commit_source_march()
+		return
 	if _chooser.is_empty() or Dictionary(_chooser.get("picked", {})).is_empty() or not _pick_arm.is_valid():
 		return
 	if _pick_is_armed():
@@ -748,6 +751,41 @@ func _on_chooser_pick() -> void:
 		return
 	_pick_arm.call(HudArmyVocab.PICK_MISSION_MARCH, _origin_band(), _commit_march)
 	_render()
+
+## **SEND SOLDIERS…** (#844): the March chooser already aimed at a source another people works. The target is
+## named and there is no map pick: Send emits one `unit_march … tile|herd` per ticked Squad, with the food and
+## muster the chooser already holds. `target_band` is a band of theirs the sim addresses the march to.
+func open_march_on_source(source: Dictionary, target_band: int, label: String) -> void:
+	open_view()
+	_open_chooser(HudArmyVocab.CHOOSER_MODE_MARCH)
+	_chooser["source"] = source
+	_chooser["target_band"] = target_band
+	_chooser["target_label"] = label
+	_render()
+
+func _commit_source_march() -> void:
+	var food_text := String(_chooser.get("food", "")).strip_edges()
+	var food := int(food_text) if food_text.is_valid_int() else 0
+	for id in _chooser.get("picked", {}):
+		var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_MARCH, HudArmyVocab.PAYLOAD_UNIT: int(id),
+			HudArmyVocab.PAYLOAD_TARGET: int(_chooser["target_band"]),
+			HudArmyVocab.PAYLOAD_SOURCE: _chooser["source"]}
+		if food > 0:
+			payload[HudArmyVocab.PAYLOAD_FOOD] = food
+		payload.merge(_muster.payload_for())
+		_relay(payload)
+	_chooser = {}
+	_render()
+
+## Whether the order of battle holds any Squad that can march (a people with none sends its lone band's war party).
+func has_squads() -> bool:
+	return not ArmyTree.squads_under(_units, ArmyTree.root_id(_units)).is_empty()
+
+## A provider `(tile: Vector2i) -> {band, source}` for a source another people works where a reason to march stands.
+var _source_provider: Callable = Callable()
+
+func set_source_provider(provider: Callable) -> void:
+	_source_provider = provider
 
 ## The banner's subject: the people's box, standing on the first of its bands.
 func _origin_band() -> Dictionary:
@@ -768,6 +806,11 @@ func _march_target_at(tile: Vector2i) -> Dictionary:
 	for target in _targets_provider.call() if _targets_provider.is_valid() else []:
 		if (target as Dictionary).get("tile", Vector2i(-1, -1)) == tile:
 			return {"band": int((target as Dictionary).get("band_id", HudConst.NO_BAND_ID))}
+	# Order: army, camp, then a source another people works (on a camp's hex it is the camp).
+	if _source_provider.is_valid():
+		var source_target: Dictionary = _source_provider.call(tile)
+		if not source_target.is_empty():
+			return source_target
 	return {}
 
 ## The map click: one `unit_march` / `unit_attack` per ticked Squad. Answers `PICK_COMMITTED` when the orders went, else the refusal.
@@ -787,6 +830,8 @@ func _commit_march(target: Dictionary) -> String:
 		else:
 			var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_MARCH, HudArmyVocab.PAYLOAD_UNIT: int(id),
 				HudArmyVocab.PAYLOAD_TARGET: int(found["band"])}
+			if found.has("source"):
+				payload[HudArmyVocab.PAYLOAD_SOURCE] = found["source"]
 			if food > 0:
 				payload[HudArmyVocab.PAYLOAD_FOOD] = food
 			payload.merge(_muster.payload_for())

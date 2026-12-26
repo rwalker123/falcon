@@ -22,6 +22,7 @@ use crate::dict::culture::{
 };
 use crate::dict::dealings::{
     dealings_to_array, goodwill_delta_dict, trade_history_to_array, treaties_delta_dict,
+    warn_off_changed, warn_off_to_dict,
 };
 use crate::dict::deposits::deposits_to_array;
 use crate::dict::economy::faction_inventory_to_array;
@@ -889,6 +890,13 @@ fn decode_delta_against(
     // "nothing pending / no treaty now". No emptiness gate.
     if let Some(dealings) = delta.dealings().and_then(|s| s.dealings()) {
         frame.insert_changed("dealings", &dealings_to_array(dealings));
+    }
+    // **WARN-OFF** (#844): one `Whole` in capture, so any list present restates every list and an absent
+    // section is "unchanged".
+    if let Some(warn_off) = delta.warnOff() {
+        if warn_off_changed(warn_off) {
+            frame.insert_changed("warn_off", &warn_off_to_dict(warn_off));
+        }
     }
     // The trade history is diffed whole by the sim: the list rides only when it moved, and
     // present-and-EMPTY means "no records now".
