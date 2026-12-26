@@ -5983,11 +5983,42 @@ pub struct BenchOrder {
     /// fill's. The player cannot change its count or remove it ([`BenchQueueError::ChiefsOrder`]):
     /// the chief re-sizes and re-queues it on every restaff. Its priority and place are the player's.
     pub by_chief: bool,
+    /// **WHY THE CHIEF HOLDS THIS ORDER** ([`ChiefOrderPurpose`]): `Need` for every order that is not
+    /// one of his two stock-keeping orders (a neighbour's gear, spare kit to his goal). The chief's
+    /// sizing sets it ([`crate::staffing::chief_gear_sizings`]); an order the Auto switch queued for
+    /// a real shortage never leaves `Need`. Saved with the order.
+    pub purpose: ChiefOrderPurpose,
     /// **THE KIT ORDER THIS ORDER IS A PART OF** ([`KitOrder::id`]); [`NOT_A_KIT_PART`] (`0`) for a
     /// plain order. The parts of one kit order stay contiguous on the queue
     /// ([`BandBench::enqueue_kit`]); every queue editor that moves or removes orders keeps that, and
     /// drops the [`KitOrder`] once nothing carries its id.
     pub kit_order: u32,
+}
+
+/// **WHY THE CHIEF HOLDS A GEAR ORDER** (`docs/plan_logistics.md` §3.2, #1079): the gear his own people
+/// lack, the gear a neighbour's chief asked his bench to make, or spare kit made up to his goal. Need
+/// orders open at the Normal priority; the other two open at Low and are worked by spare hands only
+/// ([`BenchOrder::is_spare_hands_only`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ChiefOrderPurpose {
+    /// Gear his own jobs' people go without, and every order that is not the chief's stock-keeping.
+    #[default]
+    Need,
+    /// Gear made for a neighbour band that asked (`BenchBrief::make_for`).
+    Neighbour,
+    /// Kit made up to the chief's goal for it, nobody lacking it yet.
+    Spare,
+}
+
+impl ChiefOrderPurpose {
+    /// The wire code of `BenchOrder.purpose`: `0` need (ordinary), `1` neighbour, `2` spare.
+    pub fn wire_code(self) -> u8 {
+        match self {
+            ChiefOrderPurpose::Need => 0,
+            ChiefOrderPurpose::Neighbour => 1,
+            ChiefOrderPurpose::Spare => 2,
+        }
+    }
 }
 
 /// **THE `kit_order` OF AN ORDER THAT BELONGS TO NO KIT ORDER.** Kit order ids start at `1`.
@@ -6071,8 +6102,16 @@ impl BenchOrder {
             lent_to_hunt: 0,
             auto: false,
             by_chief: false,
+            purpose: ChiefOrderPurpose::Need,
             kit_order: NOT_A_KIT_PART,
         }
+    }
+
+    /// **WHETHER ONLY HANDS WITH NOTHING ELSE TO DO MAY WORK THIS ORDER**: a Neighbour or Spare order
+    /// still at the Low priority it opened at. Both staffings deal it after every other site, from
+    /// the hands left over; the player raising it to Normal or High makes it an ordinary order.
+    pub fn is_spare_hands_only(&self) -> bool {
+        self.purpose != ChiefOrderPurpose::Need && self.priority == SourcePriority::Low
     }
 
     /// **Items this order still owes** — `count − made`, never below zero.
@@ -6672,7 +6711,17 @@ impl BandBench {
     /// **THE HANDS THE BENCH CLAIMS FROM THE BAND'S POOL** - the crews the deal seated on its
     /// orders. The chief's listing budget reads it.
     pub fn claimed_total(&self) -> u32 {
-        self.crew_total()
+        self.orders
+            .iter()
+            .filter(|order| !order.is_spare_hands_only())
+            .map(|order| order.crew.total())
+            .sum()
+    }
+
+    /// **THE HANDS AT SPARE-ONLY ORDERS** ([`BenchOrder::is_spare_hands_only`]): crafters that are
+    /// free for any other work the moment it appears, so the idle trigger counts them as idle.
+    pub fn spare_crew_total(&self) -> u32 {
+        self.crew_total() - self.claimed_total()
     }
 
     /// **THE HANDS THE BENCH HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - the sum of the orders'

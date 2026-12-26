@@ -900,6 +900,9 @@ The earlier check alone
   turns · ...`, then ` - 0.4 food a turn spoiling` where there is a food figure and ` (raises wood keep to
   13)` where there is a raise; a council reads `<Band>'s elders propose`. The phrase is the rung's
   `proposal_phrase` (`intensification_ladder.json`; absent: the verb and `label_fallback`).
+- **Crafters making only spares count as free** (`BandBench::spare_crew_total`, #1079): they open the offer as
+  idle hands do, but they are not idle, so they never add to `idle_turns` or to the idle count. With nobody
+  idle the words are `3 spare hands · Orrin proposes: ...`, at every escalation.
 - **Approve** (`approve_proposal <faction> <band>`): `chief_proposals::prepare_approval` re-runs the
   candidates (the offer may be stale) and refuses if the chosen build is gone. A band or tile build is then
   placed, and a forage patch's new row staged (`set_staffed_row`) and declared

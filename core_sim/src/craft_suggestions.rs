@@ -51,6 +51,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::components::BandId;
+use crate::logistics_config::{Purpose, PurposeTiers};
+
 use sim_schema::CraftOfferState;
 
 use crate::{
@@ -86,6 +89,9 @@ pub enum SupplySource {
     /// **The bench's own lined-up work on a material** - the reason a bench tool is suggested: making
     /// it pays for itself in bench time on the work queued or suggested against `craft`.
     Bench { craft: String },
+    /// **A neighbour chief's request** that this band's bench make `item` for him (#1079, part F): the asking band's
+    /// durable id, and the purpose the request ranks at.
+    Asked { band: BandId, purpose: Purpose },
 }
 
 impl SupplySource {
@@ -104,13 +110,31 @@ impl SupplySource {
         matches!(self, SupplySource::Build { .. })
     }
 
+    /// **WHY this consumer wants the item**: a declared build's line is a [`Purpose::Build`], the
+    /// warrior take row's the army's, every other consumer's work gear.
+    pub(crate) fn purpose(&self) -> Purpose {
+        match self {
+            SupplySource::Build { .. } => Purpose::Build,
+            SupplySource::Take { job, .. } if *job == WARRIOR_JOB => Purpose::ArmyGear,
+            SupplySource::Asked { purpose, .. } => *purpose,
+            _ => Purpose::WorkGear,
+        }
+    }
+
     /// **Whether a missing unit here costs build or keeping WORK.** The pools build and keep; a site
     /// crew keeps. A take row's kit buys attack, carry or reach — food, not work.
     fn adds_work(&self) -> bool {
         match self {
             SupplySource::Pool(_) | SupplySource::Site(_) | SupplySource::Build { .. } => true,
-            SupplySource::Take { .. } | SupplySource::Bench { .. } => false,
+            SupplySource::Take { .. } | SupplySource::Bench { .. } | SupplySource::Asked { .. } => {
+                false
+            }
         }
+    }
+
+    /// **Whether this line is a neighbour's request** rather than this band's own going without.
+    pub fn is_asked(&self) -> bool {
+        matches!(self, SupplySource::Asked { .. })
     }
 }
 
@@ -131,6 +155,9 @@ pub struct ToolShortfallLine {
     /// on a pool, a site crew and the bench's own line.
     pub for_tribe: bool,
 }
+
+/// The take row key of the warriors' row ([`LaborTarget::kind`]).
+const WARRIOR_JOB: &str = "warrior";
 
 /// **ONE CONSUMER GOING WITHOUT A SUGGESTED ITEM** — a row of [`CraftSuggestion::sources`].
 #[derive(Debug, Clone, PartialEq)]
@@ -293,7 +320,9 @@ impl SupplySource {
             SupplySource::Site(source) => site_keeping_jobs(source)
                 .iter()
                 .any(|job| jobs.contains(job)),
-            SupplySource::Build { .. } | SupplySource::Bench { .. } => false,
+            SupplySource::Build { .. }
+            | SupplySource::Bench { .. }
+            | SupplySource::Asked { .. } => false,
         }
     }
 }
@@ -621,7 +650,13 @@ pub fn band_suggestions<'a>(
     wear: &BandEquipment,
     forecast: Option<ForecastInputs<'_>>,
 ) -> Vec<CraftSuggestion> {
-    let SuggestionConfigs { recipes, equipment } = configs;
+    let SuggestionConfigs {
+        recipes,
+        equipment,
+        tiers,
+        spares,
+        asked,
+    } = configs;
     let lines = band_tool_shortfall_lines(allocation, levied, take_rows, equipment);
     let passes: Vec<&[ToolShortfallLine]> =
         std::iter::once(lines.as_slice()).chain(hunt_turn).collect();
@@ -635,7 +670,9 @@ pub fn band_suggestions<'a>(
             &inputs,
         )
     });
-    suggestions_over(&passes, bench, recipes, equipment, &upcoming)
+    suggestions_over(
+        &passes, bench, recipes, equipment, &upcoming, tiers, spares, asked,
+    )
 }
 
 /// **RANK WHAT TO MAKE NEXT** - see the module docs for every rule.
@@ -647,8 +684,9 @@ pub fn craft_suggestions(
     bench: Option<&BandBench>,
     recipes: &RecipesConfig,
     equipment: &EquipmentConfig,
+    tiers: &PurposeTiers,
 ) -> Vec<CraftSuggestion> {
-    craft_suggestions_over(&[lines], bench, recipes, equipment)
+    craft_suggestions_over(&[lines], bench, recipes, equipment, tiers)
 }
 
 /// **RANK WHAT TO MAKE NEXT OVER SEVERAL READINGS OF THE SAME BAND** - the standing turn's lines and
@@ -661,19 +699,40 @@ pub fn craft_suggestions_over(
     bench: Option<&BandBench>,
     recipes: &RecipesConfig,
     equipment: &EquipmentConfig,
+    tiers: &PurposeTiers,
 ) -> Vec<CraftSuggestion> {
-    suggestions_over(passes, bench, recipes, equipment, &BTreeMap::new())
+    suggestions_over(
+        passes,
+        bench,
+        recipes,
+        equipment,
+        &BTreeMap::new(),
+        tiers,
+        &BTreeMap::new(),
+        &[],
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn suggestions_over(
     passes: &[&[ToolShortfallLine]],
     bench: Option<&BandBench>,
     recipes: &RecipesConfig,
     equipment: &EquipmentConfig,
     upcoming: &WearForecast,
+    tiers: &PurposeTiers,
+    spares: &BTreeMap<String, u32>,
+    asked: &[AskedLine],
 ) -> Vec<CraftSuggestion> {
-    let by_item = winning_sources(passes, equipment);
-    suggestions_from(by_item, bench, recipes, upcoming)
+    let mut by_item = winning_sources(passes, equipment);
+    // A neighbour's request is one more consumer short of the item.
+    for line in asked.iter().filter(|line| line.units > line.filled) {
+        by_item
+            .entry(line.item.as_str())
+            .or_default()
+            .push(line.source_line());
+    }
+    suggestions_from(by_item, bench, recipes, upcoming, tiers, spares)
 }
 
 /// **EACH ITEM'S SOURCE LINES, off the pass whose shortfall is the larger** - the rule
@@ -803,6 +862,8 @@ fn suggestions_from(
     bench: Option<&BandBench>,
     recipes: &RecipesConfig,
     upcoming: &WearForecast,
+    tiers: &PurposeTiers,
+    spares: &BTreeMap<String, u32>,
 ) -> Vec<CraftSuggestion> {
     let mut items: BTreeMap<&str, Vec<SuggestionSourceLine>> = BTreeMap::new();
     for (item, forecast) in upcoming {
@@ -816,7 +877,9 @@ fn suggestions_from(
         .filter_map(|(item, sources)| {
             let missing: f32 = sources.iter().map(|line| line.missing_units).sum();
             let whole_shortfall = whole_shortfall(missing);
-            let queued = queued_units(bench, recipes, item);
+            // A spare a neighbour would give counts like a unit already coming from the bench.
+            let queued = queued_units(bench, recipes, item)
+                + spares.get(item).copied().unwrap_or_default() as f32;
             let current = (whole_shortfall - queued).ceil().max(NOTHING_TO_MAKE);
             let forecast = upcoming.get(item);
             let coming = forecast.map_or(NOTHING_TO_MAKE, |forecast| forecast.units as f32);
@@ -851,49 +914,57 @@ fn suggestions_from(
     // then what is only coming up, soonest to run out first. An item short in both places ranks at
     // its earliest position. Ties by item id, which the `BTreeMap` walk already put in order - a
     // stable sort keeps it.
-    suggestions.sort_by(|a, b| {
-        rank_of(a)
-            .partial_cmp(&rank_of(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    sort_by_rank(&mut suggestions, tiers);
     suggestions
 }
 
-/// **WHERE A SUGGESTION RANKS** - `(tier, key)`, smaller first. Tier 0 is any non-build shortage,
-/// keyed by the people going without it there (negated, so more first); tier 1 is build-only, keyed
-/// by the builders going without it (negated); tier 2 is coming up only, keyed by the turns until
-/// the unit in hand runs out.
-fn rank_of(suggestion: &CraftSuggestion) -> (u8, f32) {
+/// **WHERE A SUGGESTION RANKS** - `(tier, key)`, smaller first. A line's tier is its
+/// [`SupplySource::purpose`]'s tier ([`PurposeTiers`]); a suggestion ranks at the **smallest** tier
+/// among its lines, keyed by the people going without it over the lines AT that tier (negated, so
+/// more first). A suggestion with no line is only coming up: the coming-up tier, keyed by the turns
+/// until the unit in hand runs out. With the shipped tiers work and army gear are tier 0, a declared
+/// build's tier 1 and coming up tier 2, so an item short in both places ranks with the non-build lines.
+fn rank_of(suggestion: &CraftSuggestion, tiers: &PurposeTiers) -> (u8, f32) {
     if suggestion.sources.is_empty() {
-        return (COMING_UP_TIER, suggestion.expires_in_turns);
+        return (tiers.of(Purpose::ComingUp), suggestion.expires_in_turns);
     }
-    let non_build: f32 = suggestion
+    let tier_of = |line: &SuggestionSourceLine| tiers.of(line.source.purpose());
+    let tier = suggestion
         .sources
         .iter()
-        .filter(|line| !line.source.is_build())
+        .map(tier_of)
+        .min()
+        .unwrap_or_else(|| tiers.of(Purpose::ComingUp));
+    let people: f32 = suggestion
+        .sources
+        .iter()
+        .filter(|line| tier_of(line) == tier)
         .map(|line| line.workers_without)
         .sum();
-    if suggestion
-        .sources
-        .iter()
-        .any(|line| !line.source.is_build())
-    {
-        return (NON_BUILD_TIER, -non_build);
-    }
-    let build: f32 = suggestion
-        .sources
-        .iter()
-        .map(|line| line.workers_without)
-        .sum();
-    (BUILD_TIER, -build)
+    (tier, -people)
 }
 
-/// The tier of a suggestion short of something a non-build consumer needs.
-const NON_BUILD_TIER: u8 = 0;
-/// The tier of a suggestion short only for declared builds.
-const BUILD_TIER: u8 = 1;
-/// The tier of a suggestion that is only coming up: nothing is short of it today.
-const COMING_UP_TIER: u8 = 2;
+/// Sort a suggestion list by [`rank_of`]; a stable sort keeps the item-id order ties arrived in.
+fn sort_by_rank(suggestions: &mut [CraftSuggestion], tiers: &PurposeTiers) {
+    // **A suggestion only a neighbour asked for never outranks this band's own at the same tier.**
+    let only_asked = |suggestion: &CraftSuggestion| {
+        !suggestion.sources.is_empty()
+            && suggestion.sources.iter().all(|line| line.source.is_asked())
+    };
+    // The order is tier, then own before only-asked, then people: the same as before when nothing is asked.
+    suggestions.sort_by(|a, b| {
+        let ((tier_a, people_a), (tier_b, people_b)) = (rank_of(a, tiers), rank_of(b, tiers));
+        tier_a
+            .cmp(&tier_b)
+            .then_with(|| only_asked(a).cmp(&only_asked(b)))
+            .then_with(|| {
+                people_a
+                    .partial_cmp(&people_b)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    });
+}
+
 /// The `expiresInTurns` of an item with no wear forecast.
 const NO_FORECAST_TURNS: f32 = 0.0;
 /// The `leadTurns` of an item with no wear forecast.
@@ -974,6 +1045,82 @@ pub fn bench_orders_for_tribe(
             (overlap.max(NOTHING_TO_MAKE) / per_pass).ceil() as u32
         })
         .collect()
+}
+
+/// **WHICH ASKING BANDS EACH ORDER'S UNITS ARE MADE FOR** (#1079, part F), the sibling of [`bench_orders_for_tribe`] over the
+/// same line of units: the band's own demand first, then the tribe's, then the askers (`requests`, in request order), each up to
+/// the units it asked of the item. One entry per order, `(asking band, units)` in the order they are served; the tribe split's
+/// results are unchanged.
+pub fn bench_orders_for_askers(
+    bench: &BandBench,
+    recipes: &RecipesConfig,
+    demands: &BTreeMap<String, TribeDemand>,
+    requests: &[crate::logistics::MakeRequest],
+) -> Vec<Vec<(BandId, u32)>> {
+    let mut walked: BTreeMap<&str, f32> = BTreeMap::new();
+    bench
+        .orders
+        .iter()
+        .map(|order| {
+            let Some(recipe) = recipes.recipe(&order.recipe_id) else {
+                return Vec::new();
+            };
+            let Some((item, per_pass)) = recipe
+                .outputs
+                .iter()
+                .find_map(|output| output.equipment_id().map(|item| (item, output.amount)))
+            else {
+                return Vec::new();
+            };
+            let start = *walked
+                .entry(item)
+                .or_insert_with(|| parked_units(Some(bench), item));
+            let units = order.remaining() as f32 * per_pass;
+            walked.insert(item, start + units);
+            // Where the askers' places begin: after the band's own demand and the tribe's, whole.
+            // On a Neighbour order every unit is an asker's: the band's own demand takes no places on it.
+            let mut place = if order.purpose == crate::components::ChiefOrderPurpose::Neighbour {
+                start
+            } else {
+                demands
+                    .get(item)
+                    .map_or(NOTHING_TO_MAKE, |demand| demand.total)
+            };
+            let mut served = Vec::new();
+            for request in requests.iter().filter(|request| request.item == item) {
+                let from = place;
+                place += request.units as f32;
+                let overlap = (start + units).min(place) - start.max(from);
+                if overlap > NOTHING_TO_MAKE {
+                    served.push((request.for_band, (overlap / per_pass).ceil() as u32));
+                }
+            }
+            served
+        })
+        .collect()
+}
+
+/// **UNITS OF `item` ALREADY BEING MADE**: the items in flight on the bench's orders (each owes its
+/// recipe's output amount of the item) plus the finished units parked for delivery
+/// ([`parked_units`]). What a chief's stock ask counts as already his.
+pub fn units_in_flight(bench: Option<&BandBench>, recipes: &RecipesConfig, item: &str) -> f32 {
+    let started: f32 = bench.map_or(NOTHING_TO_MAKE, |bench| {
+        bench
+            .orders
+            .iter()
+            .filter_map(|order| {
+                let recipe = recipes.recipe(&order.recipe_id)?;
+                let per_pass: f32 = recipe
+                    .outputs
+                    .iter()
+                    .filter(|output| output.equipment_id() == Some(item))
+                    .map(|output| output.amount)
+                    .sum();
+                Some(order.items.len() as f32 * per_pass)
+            })
+            .sum()
+    });
+    started + parked_units(bench, item)
 }
 
 /// **UNITS OF `item` THE BENCH HAS FINISHED AND PARKED** on [`BandBench::finished`], stocked at the
@@ -1114,6 +1261,8 @@ pub fn build_material_suggestions_in_world(
     recipes: &RecipesConfig,
     bench: Option<&BandBench>,
     sources: &crate::take_claims::ClaimSources<'_>,
+    roads: &crate::routes::RoadRegistry,
+    tile_improvements: &crate::tile_improvement::TileImprovementRegistry,
 ) -> Vec<CraftSuggestion> {
     build_material_suggestions(
         allocation,
@@ -1127,6 +1276,8 @@ pub fn build_material_suggestions_in_world(
                     entry,
                     sources.forage,
                     sources.herds,
+                    roads,
+                    tile_improvements,
                     sources.deposits,
                     sources.ladder,
                 )
@@ -1158,9 +1309,37 @@ pub fn build_material_suggestions_in_world(
     )
 }
 
+/// **THE GOODS EVERY DECLARED BUILD STILL HAS TO DRAW, summed per material** - the piles
+/// [`build_material_suggestions_in_world`] reads, gross of stock.
+pub fn declared_build_piles(
+    allocation: &LaborAllocation,
+    forage: &crate::forage::ForageRegistry,
+    herds: &crate::fauna::HerdRegistry,
+    roads: &crate::routes::RoadRegistry,
+    tile_improvements: &crate::tile_improvement::TileImprovementRegistry,
+    deposits: &crate::extraction::DepositRegistry,
+    ladder: &crate::intensification::LadderConfig,
+) -> BTreeMap<String, f32> {
+    let mut piles: BTreeMap<String, f32> = BTreeMap::new();
+    for entry in allocation.builds.iter() {
+        for (material, pile) in crate::systems::remaining_build_materials(
+            entry,
+            forage,
+            herds,
+            roads,
+            tile_improvements,
+            deposits,
+            ladder,
+        ) {
+            *piles.entry(material).or_default() += pile;
+        }
+    }
+    piles
+}
+
 /// **WHAT THE BENCH'S QUEUE STILL OWES OF A MATERIAL** - `remaining × the recipe's output amount`,
 /// over the orders whose recipe makes it. The material twin of [`queued_units`].
-fn queued_material_units(
+pub fn queued_material_units(
     bench: Option<&BandBench>,
     recipes: &RecipesConfig,
     material: &str,
@@ -1188,13 +1367,10 @@ fn queued_material_units(
 pub fn merge_build_material_suggestions(
     suggestions: &mut Vec<CraftSuggestion>,
     extra: Vec<CraftSuggestion>,
+    tiers: &PurposeTiers,
 ) {
     suggestions.extend(extra);
-    suggestions.sort_by(|a, b| {
-        rank_of(a)
-            .partial_cmp(&rank_of(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    sort_by_rank(suggestions, tiers);
 }
 
 /// **WHAT THE BENCH-TOOL RULE READS BEYOND THE LIST** - the band's bench and ledger, the three
@@ -1397,6 +1573,73 @@ pub fn bench_tool_suggestions(
 pub struct SuggestionConfigs<'a> {
     pub recipes: &'a RecipesConfig,
     pub equipment: &'a EquipmentConfig,
+    /// The tier each purpose ranks at (`logistics_config.json` `purpose_tiers`).
+    pub tiers: &'a PurposeTiers,
+    /// **Kit units others in reach would give a chief band** (`BenchBrief::spares`): netted like
+    /// queued units, so his bench does not make what a neighbour is about to hand him. Empty for a
+    /// leaderless band.
+    pub spares: &'a BTreeMap<String, u32>,
+    /// **Neighbours' requests this band's bench make kit for them** (`BenchBrief::make_for`), as [`asked_lines`] reads
+    /// them: one [`SupplySource::Asked`] line each. Empty for a band nobody asked.
+    pub asked: &'a [AskedLine],
+}
+
+/// **ONE NEIGHBOUR'S REQUEST, AS A SOURCE LINE** (see [`SupplySource::Asked`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskedLine {
+    pub band: BandId,
+    pub item: String,
+    /// Units asked.
+    pub units: u32,
+    /// Units this band already holds beyond what its own hands keep: `min(units, max(0, live - hands))`.
+    pub filled: u32,
+    pub people_without: f32,
+    pub purpose: Purpose,
+}
+
+impl AskedLine {
+    fn source_line(&self) -> SuggestionSourceLine {
+        let missing = (self.units - self.filled) as f32;
+        SuggestionSourceLine {
+            source: SupplySource::Asked {
+                band: self.band,
+                purpose: self.purpose,
+            },
+            missing_units: missing,
+            workers_without: if self.units == 0 {
+                NOTHING_MISSING
+            } else {
+                self.people_without * missing / self.units as f32
+            },
+            work_per_turn: NO_WORK_RECOVERED,
+            for_tribe: false,
+        }
+    }
+}
+
+/// **A BRIEF'S REQUESTS AS [`AskedLine`]s**: each held against `live` (what the band holds of an item, whole units) less the
+/// `keep` the brief says its own people hold back.
+pub fn asked_lines(
+    brief: &crate::logistics::BenchBrief,
+    live: impl Fn(&str) -> u32,
+) -> Vec<AskedLine> {
+    brief
+        .make_for
+        .iter()
+        .map(|request| {
+            // What the band keeps for its own people (`keep`, the figure the delivery gives down to): a unit above it is the
+            // asker's already, so it is neither delivered nor made again.
+            let keep = brief.keep.get(&request.item).copied().unwrap_or_default();
+            AskedLine {
+                band: request.for_band,
+                item: request.item.clone(),
+                units: request.units,
+                filled: request.units.min(live(&request.item).saturating_sub(keep)),
+                people_without: request.people_without,
+                purpose: request.purpose,
+            }
+        })
+        .collect()
 }
 
 /// **WHAT A SUGGESTION'S FORECAST NEEDS BEYOND THE LINES** - the offers (the recipe the ledger marks
@@ -1611,6 +1854,8 @@ mod tests {
 
     const HOES: &str = "hoes";
     const SPEARS: &str = "spears";
+    const CLUBS: &str = "clubs";
+    const CLUBS_RECIPE: &str = "clubs";
     const HOES_RECIPE: &str = "hoes";
     const SLED_RECIPE: &str = "sled";
     const PATCH: UVec2 = UVec2::new(3, 4);
@@ -1640,6 +1885,72 @@ mod tests {
         }
     }
 
+    fn warrior_take() -> SupplySource {
+        SupplySource::Take {
+            job: WARRIOR_JOB,
+            source: None,
+            kit: String::new(),
+        }
+    }
+
+    /// Work gear short by 3, the warriors' clubs short by 4 and a declared build's gear short by 5.
+    fn work_army_and_build_lines() -> Vec<ToolShortfallLine> {
+        vec![
+            line(take("deer"), SPEARS, 3.0, 0.0),
+            line(warrior_take(), "clubs", 4.0, 0.0),
+            line(
+                SupplySource::Build {
+                    source: BuildSource::Patch(PATCH),
+                },
+                HOES,
+                5.0,
+                0.0,
+            ),
+        ]
+    }
+
+    fn ranked_items(tiers: &PurposeTiers) -> Vec<String> {
+        let (recipes, equipment) = configs();
+        craft_suggestions(
+            &work_army_and_build_lines(),
+            None,
+            &recipes,
+            &equipment,
+            tiers,
+        )
+        .into_iter()
+        .map(|suggestion| suggestion.item)
+        .collect()
+    }
+
+    /// **With the shipped tiers the order is today's**: work and army gear share a tier and rank by the
+    /// people going without (the clubs, 4 short, ahead of the spears, 3), and the build's gear follows
+    /// however many hands it lacks.
+    #[test]
+    fn shipped_tiers_rank_as_the_three_constants_did() {
+        assert_eq!(
+            ranked_items(&PurposeTiers::default()),
+            vec!["clubs", SPEARS, HOES]
+        );
+    }
+
+    /// **Raising the army's tier moves the clubs behind work gear** - the lever the tiers exist for.
+    #[test]
+    fn raising_the_army_gear_tier_moves_the_clubs_behind_work_gear() {
+        let tiers = PurposeTiers {
+            army_gear: 1,
+            build: 2,
+            coming_up: 3,
+            ..PurposeTiers::default()
+        };
+        assert_eq!(ranked_items(&tiers), vec![SPEARS, "clubs", HOES]);
+        let behind_builds = PurposeTiers {
+            army_gear: 2,
+            ..PurposeTiers::default()
+        };
+        assert_eq!(ranked_items(&behind_builds), vec![SPEARS, HOES, "clubs"]);
+    }
+
     /// **More people going without ranks first, whatever the item** — and a tie goes to the item id.
     #[test]
     fn ranks_by_workers_going_without_then_by_item_id() {
@@ -1659,7 +1970,8 @@ mod tests {
                 0.0,
             ),
         ];
-        let ranked = craft_suggestions(&lines, None, &recipes, &equipment);
+        let ranked =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         let order: Vec<&str> = ranked.iter().map(|s| s.item.as_str()).collect();
         assert_eq!(
             order,
@@ -1680,7 +1992,13 @@ mod tests {
             line(take("boar"), SPEARS, 1.0, 0.0),
             line(take("mammoth"), SPEARS, 5.0, 2.0),
         ];
-        let ranked = craft_suggestions_over(&[&standing, &hunt_turn], None, &recipes, &equipment);
+        let ranked = craft_suggestions_over(
+            &[&standing, &hunt_turn],
+            None,
+            &recipes,
+            &equipment,
+            &PurposeTiers::default(),
+        );
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].count, 4, "max(2, 1 + 3), not 2 + 4");
         assert_eq!(
@@ -1689,7 +2007,13 @@ mod tests {
             "the winning pass's sources are the ones listed"
         );
 
-        let alone = craft_suggestions_over(&[&standing], None, &recipes, &equipment);
+        let alone = craft_suggestions_over(
+            &[&standing],
+            None,
+            &recipes,
+            &equipment,
+            &PurposeTiers::default(),
+        );
         assert_eq!(alone[0].count, 2, "control: the standing pass alone");
     }
 
@@ -1709,7 +2033,8 @@ mod tests {
             ),
             line(take("deer"), SPEARS, 1.0, 0.0),
         ];
-        let ranked = craft_suggestions(&lines, None, &recipes, &equipment);
+        let ranked =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         let hoes = ranked
             .iter()
             .find(|s| s.item == HOES)
@@ -1741,18 +2066,31 @@ mod tests {
                 0.0,
             ),
         ];
-        let unqueued = craft_suggestions(&lines, None, &recipes, &equipment);
+        let unqueued =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         assert_eq!(unqueued[0].count, 3, "nothing queued: the whole shortfall");
 
         let mut bench = BandBench::default();
         let mut started = BenchOrder::new(HOES_RECIPE, 3);
         started.made = 1;
         bench.orders.push(started);
-        let netted = craft_suggestions(&lines, Some(&bench), &recipes, &equipment);
+        let netted = craft_suggestions(
+            &lines,
+            Some(&bench),
+            &recipes,
+            &equipment,
+            &PurposeTiers::default(),
+        );
         assert_eq!(netted[0].count, 1, "two still owed by the queue: 3 − 2");
 
         bench.enqueue(HOES_RECIPE, 1);
-        let covered = craft_suggestions(&lines, Some(&bench), &recipes, &equipment);
+        let covered = craft_suggestions(
+            &lines,
+            Some(&bench),
+            &recipes,
+            &equipment,
+            &PurposeTiers::default(),
+        );
         assert!(
             covered.is_empty(),
             "the queue owes all three — nothing to suggest"
@@ -1779,7 +2117,8 @@ mod tests {
             ),
             line(SupplySource::Pool(KitJob::Builders), HOES, 0.136, 1.0),
         ];
-        let ranked = craft_suggestions(&lines, None, &recipes, &equipment);
+        let ranked =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         assert_eq!(ranked.len(), 1, "the over-filled hoe line is not short");
         assert_eq!(ranked[0].count, 1, "0.3 + 0.7 is one tool, not two");
         assert_eq!(ranked[0].sources.len(), 2, "both pools are named");
@@ -1816,7 +2155,7 @@ mod tests {
             take_rows,
             &equipment,
         );
-        craft_suggestions(&lines, None, &recipes, &equipment)
+        craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default())
     }
 
     /// **A BUILD SHORT OF ITS TOOL IS A SUGGESTION NAMING THE BUILD.** Each declared build's line is
@@ -1878,7 +2217,8 @@ mod tests {
             line(SupplySource::Pool(KitJob::Roadwork), CROOK, 5.0, 0.0),
             line(take("deer"), SPEARS, 1.0, 0.0),
         ];
-        let ranked = craft_suggestions(&lines, None, &recipes, &equipment);
+        let ranked =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         let order: Vec<&str> = ranked.iter().map(|s| s.item.as_str()).collect();
         assert_eq!(
             order,
@@ -2155,7 +2495,8 @@ mod tests {
     fn suggested_work_on_the_material_counts_beside_the_queue() {
         let (recipes, equipment) = configs();
         let lines = [line(take("deer"), "sled", 3.0, 0.0)];
-        let suggestions = craft_suggestions(&lines, None, &recipes, &equipment);
+        let suggestions =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         assert_eq!(suggestions[0].count, 3);
         let out = with_bench_tools(
             suggestions,
@@ -2171,6 +2512,7 @@ mod tests {
             None,
             &recipes,
             &equipment,
+            &PurposeTiers::default(),
         );
         let out = with_bench_tools(one, &BandBench::default(), &BandEquipment::default());
         assert!(frame_of(&out).is_none(), "control: one sled does not");
@@ -2204,7 +2546,8 @@ mod tests {
             line(take("deer"), SPEARS, 3.0, 0.0),
             line(take("deer"), "sled", 1.0, 0.0),
         ];
-        let suggestions = craft_suggestions(&lines, None, &recipes, &equipment);
+        let suggestions =
+            craft_suggestions(&lines, None, &recipes, &equipment, &PurposeTiers::default());
         let order: Vec<&str> = suggestions.iter().map(|s| s.item.as_str()).collect();
         assert_eq!(
             order,
@@ -2222,6 +2565,165 @@ mod tests {
             queue_only.len(),
             1,
             "queue-only work: the tool ends the list"
+        );
+    }
+
+    /// **A neighbour's request is one more consumer short of the item** (part F): it is a suggestion with an `Asked` line,
+    /// held against what the band has beyond its own hands, ranked after the band's own at the same rank, and a band
+    /// nobody asked sees exactly the list it saw before.
+    #[test]
+    fn a_neighbours_request_is_an_asked_line_and_no_request_changes_nothing() {
+        let (recipes, equipment) = (RecipesConfig::builtin(), EquipmentConfig::builtin());
+        let tiers = crate::logistics_config::LogisticsConfig::builtin().purpose_tiers;
+        let own = vec![line(take("deer"), SPEARS, 3.0, 0.0)];
+        let run = |asked: &[AskedLine]| {
+            suggestions_over(
+                &[own.as_slice()],
+                None,
+                &recipes,
+                &equipment,
+                &BTreeMap::new(),
+                &tiers,
+                &BTreeMap::new(),
+                asked,
+            )
+        };
+        let baseline = craft_suggestions(&own, None, &recipes, &equipment, &tiers);
+        assert_eq!(run(&[]), baseline, "no request: the list is untouched");
+        let mut brief = crate::logistics::BenchBrief::default();
+        brief.hands.insert(CLUBS.to_string(), 2);
+        brief.keep.insert(CLUBS.to_string(), 2);
+        brief.make_for.push(crate::logistics::MakeRequest {
+            for_band: BandId(7),
+            item: CLUBS.to_string(),
+            units: 4,
+            people_without: 8.0,
+            purpose: Purpose::WorkGear,
+        });
+        // Holding 3 clubs with 2 kept for its own people, the band has 1 beyond them.
+        let asked = asked_lines(&brief, |_| 3);
+        assert_eq!(asked[0].filled, 1);
+        let out = run(&asked);
+        let clubs = out
+            .iter()
+            .find(|s| s.item == CLUBS)
+            .expect("the request is suggested");
+        assert_eq!(
+            clubs.count, 3,
+            "4 asked less the 1 already held beyond its hands"
+        );
+        assert!(matches!(
+            clubs.sources[..],
+            [SuggestionSourceLine {
+                source: SupplySource::Asked {
+                    band: BandId(7),
+                    ..
+                },
+                ..
+            }]
+        ));
+        assert!(
+            out.iter().any(|s| s.item == SPEARS),
+            "the band's own going without is still there"
+        );
+    }
+
+    /// **A unit between `hands` and `keep` is not the asker's** (fix 1): the delivery gives down to `keep`, so a unit the band
+    /// holds that is still inside `keep` (hands + breaking) is neither delivered nor counted as filled.
+    #[test]
+    fn a_unit_inside_keep_is_not_counted_as_held_for_the_asker() {
+        let mut brief = crate::logistics::BenchBrief::default();
+        brief.hands.insert(CLUBS.to_string(), 2);
+        brief.keep.insert(CLUBS.to_string(), 3);
+        brief.make_for.push(crate::logistics::MakeRequest {
+            for_band: BandId(7),
+            item: CLUBS.to_string(),
+            units: 4,
+            people_without: 8.0,
+            purpose: Purpose::WorkGear,
+        });
+        assert_eq!(asked_lines(&brief, |_| 3)[0].filled, 0, "3 held, 3 kept");
+        assert_eq!(asked_lines(&brief, |_| 4)[0].filled, 1, "one beyond keep");
+    }
+
+    /// **Own before only-asked, then people** (fix 3): a neighbour's 8 people never outrank the band's own 2 at one tier.
+    #[test]
+    fn an_only_asked_suggestion_ranks_behind_the_bands_own_whatever_the_people() {
+        let (recipes, equipment) = (RecipesConfig::builtin(), EquipmentConfig::builtin());
+        let tiers = crate::logistics_config::LogisticsConfig::builtin().purpose_tiers;
+        let own = vec![line(take("deer"), SPEARS, 0.5, 0.0)];
+        let asked = [AskedLine {
+            band: BandId(7),
+            item: CLUBS.to_string(),
+            units: 4,
+            filled: 0,
+            people_without: 8.0,
+            purpose: Purpose::WorkGear,
+        }];
+        let out = suggestions_over(
+            &[own.as_slice()],
+            None,
+            &recipes,
+            &equipment,
+            &BTreeMap::new(),
+            &tiers,
+            &BTreeMap::new(),
+            &asked,
+        );
+        let at = |item: &str| out.iter().position(|s| s.item == item).unwrap();
+        assert!(at(SPEARS) < at(CLUBS), "{out:?}");
+    }
+
+    /// **On a Neighbour order every unit is an asker's** (fix 5): the band's own demand takes no places on it.
+    #[test]
+    fn a_neighbour_order_serves_only_askers_whatever_the_bands_own_demand() {
+        let recipes = RecipesConfig::builtin();
+        let mut bench = BandBench::default();
+        bench.enqueue(CLUBS_RECIPE, 3);
+        bench.orders[0].purpose = crate::components::ChiefOrderPurpose::Neighbour;
+        let demands = BTreeMap::from([(
+            CLUBS.to_string(),
+            TribeDemand {
+                total: 2.0,
+                tribe: 0.0,
+            },
+        )]);
+        let request = crate::logistics::MakeRequest {
+            for_band: BandId(7),
+            item: CLUBS.to_string(),
+            units: 3,
+            people_without: 1.0,
+            purpose: Purpose::WorkGear,
+        };
+        let served = bench_orders_for_askers(&bench, &recipes, &demands, &[request]);
+        assert_eq!(served, vec![vec![(BandId(7), 3)]]);
+    }
+
+    /// **The order's units are shared out own demand first, then the tribe's, then the askers in request order.**
+    #[test]
+    fn an_orders_units_are_served_to_askers_after_the_bands_own() {
+        let recipes = RecipesConfig::builtin();
+        let mut bench = BandBench::default();
+        bench.enqueue(CLUBS_RECIPE, 5);
+        let demands = BTreeMap::from([(
+            CLUBS.to_string(),
+            TribeDemand {
+                total: 2.0,
+                tribe: 0.0,
+            },
+        )]);
+        let ask = |band, units| crate::logistics::MakeRequest {
+            for_band: BandId(band),
+            item: CLUBS.to_string(),
+            units,
+            people_without: 1.0,
+            purpose: Purpose::WorkGear,
+        };
+        let served = bench_orders_for_askers(&bench, &recipes, &demands, &[ask(7, 2), ask(8, 5)]);
+        assert_eq!(
+            served,
+            vec![vec![(BandId(7), 2), (BandId(8), 1)]],
+            "2 for the band itself, then 2 for the first asker, the last unit for the second"
         );
     }
 }

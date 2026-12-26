@@ -660,6 +660,11 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = entry.insert("give_slipping", i64::from(row.giveSlipping()));
             let _ = entry.insert("give_routine", i64::from(row.giveRoutine()));
             let _ = entry.insert("people_without", f64::from(row.peopleWithout()));
+            // MATERIAL units lined-up orders and builds will still draw; units a neighbour's bench is
+            // making for this band and that maker's durable band id (0 / 0 = nobody).
+            let _ = entry.insert("committed", f64::from(row.committed()));
+            let _ = entry.insert("making", i64::from(row.making()));
+            let _ = entry.insert("maker_band", row.makerBand() as i64);
             store_rows.push(&entry.to_variant());
         }
     }
@@ -1822,6 +1827,19 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = row.insert("lent_to_hunt", i64::from(order.lentToHunt()));
             // The items still to make (`count - made`) that are for the tribe's rows; `0` = none.
             let _ = row.insert("for_tribe", i64::from(order.forTribe()));
+            // WHY THE CHIEF QUEUED IT: 0 own need, 1 another band's request, 2 spare up to a goal.
+            let _ = row.insert("purpose", i64::from(order.purpose()));
+            // The asking bands the units still owed are made for (durable band ids).
+            let mut for_bands = VarArray::new();
+            if let Some(list) = order.forBands() {
+                for entry in list.iter() {
+                    let mut asked = VarDictionary::new();
+                    let _ = asked.insert("band_id", entry.bandId() as i64);
+                    let _ = asked.insert("units", i64::from(entry.units()));
+                    for_bands.push(&asked.to_variant());
+                }
+            }
+            let _ = row.insert("for_bands", &for_bands);
             bench_orders.push(&row.to_variant());
         }
     }
@@ -1920,6 +1938,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
                     let _ = entry.insert("work_per_turn", source.workPerTurn() as f64);
                     // This consumer is a tribe (levy) row.
                     let _ = entry.insert("for_tribe", source.forTribe());
+                    // The asking band's durable id on a kind "asked" line; 0 on every other kind.
+                    let _ = entry.insert("asked_band", source.askedBand() as i64);
                     sources.push(&entry.to_variant());
                 }
             }

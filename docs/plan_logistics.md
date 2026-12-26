@@ -679,6 +679,8 @@ than being supplied), and the network fills what labour does not.
 
 ### 6.2 Production
 
+*As built: declared builds rank by the builders going without (the build queue is gone), at the `build` purpose tier.*
+
 **A bench order or a build's material pile is a request at the holder doing the work.** Crafting
 and building still draw from the holder's own stock, and the network keeps that stock up. A
 workshop that is short of iron asks; one with surplus tools offers. Scarcity between a holder's

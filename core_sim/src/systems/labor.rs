@@ -357,6 +357,10 @@ pub struct LaborConfigs<'w> {
     /// settlement stage reached (`crate::leadership`). `Option`, like `demographics`: a hand-built test world that
     /// never installed it reads the builtin, which is the very file `include_str!` baked in.
     pub leadership: Option<Res<'w, crate::leadership_config::LeadershipConfigHandle>>,
+    /// **What the last logistics pass told each bench** (`LogisticsState::benches`): the chief's gear
+    /// orders are sized from his band's brief ([`crate::staffing::chief_gear_sizings`]). `Option`: a
+    /// hand-built test world installs none, which reads as nothing told.
+    pub logistics: Option<Res<'w, crate::logistics::LogisticsState>>,
 }
 
 /// **ONE DECLARED BUILD AS THIS TURN WORKS IT** — the crew staffing put on it, the legs it still has
@@ -5778,13 +5782,16 @@ fn head_ring_leg(
 
 /// **THE GOODS A DECLARED BUILD STILL HAS TO DRAW, PER MATERIAL** - the entry's pile times the share of
 /// its climb left (`pile x owed / width` per leg, the same legs and draw the settlement uses), so a
-/// pen 64% built owes 36% of its hurdles. A source this cannot lay legs for (a road or a tile
-/// improvement, whose registries the capture does not hold) is quoted its whole pile - the honest
-/// over-estimate - and a job that eats nothing (`set_herd_output`) owes nothing.
+/// pen 64% built owes 36% of its hurdles, and a half-laid road or a half-built tile improvement owes
+/// the rest of its pile (the caller passes the world's real registries). A source that has gone from
+/// its registry is quoted its whole pile - the honest over-estimate - and a job that eats nothing
+/// (`set_herd_output`) owes nothing.
 pub(crate) fn remaining_build_materials(
     entry: &BuildDeclaration,
     forage_registry: &ForageRegistry,
     registry: &HerdRegistry,
+    roads: &crate::routes::RoadRegistry,
+    tile_improvements: &crate::tile_improvement::TileImprovementRegistry,
     deposits: &crate::extraction::DepositRegistry,
     ladder: &LadderConfig,
 ) -> BTreeMap<String, f32> {
@@ -5795,8 +5802,8 @@ pub(crate) fn remaining_build_materials(
                 *rung,
                 forage_registry,
                 registry,
-                &crate::routes::RoadRegistry::default(),
-                &crate::tile_improvement::TileImprovementRegistry::default(),
+                roads,
+                tile_improvements,
                 deposits,
                 ladder,
             );
@@ -6631,6 +6638,17 @@ pub fn advance_labor_allocation(
         // without walking home (a walker the band does not have would count against next turn's pool).
         let committed_before =
             allocation.assigned_total() + bench_hands(&bench) + allocation.walking_home();
+        // **The hands with nothing to do, as the last staffing left them** - read before the sim-staffed
+        // rows and the bench are zeroed for this turn's deal: the idle hands, and the crews at
+        // spare-only orders (which any other work takes back).
+        let idle_hands_before = crate::components::BandWorkforce::resolve(
+            Some(&cohort),
+            Some(&allocation),
+            bench.as_deref(),
+        )
+        .idle()
+            + bench.as_deref().map_or(0, BandBench::spare_crew_total)
+            > 0;
         for row in allocation
             .assignments
             .iter_mut()
@@ -6963,8 +6981,29 @@ pub fn advance_labor_allocation(
                     &band_kit,
                     available,
                 );
-                if crate::staffing::queue_chief_gear_orders(live_bench, &recipes_cfg, &gear, &lacks)
-                {
+                let brief = band_id
+                    .zip(configs.logistics.as_deref())
+                    .map(|(id, state)| state.brief_of(id))
+                    .unwrap_or_default();
+                let facts = crate::staffing::GearFacts::strike(
+                    &gear,
+                    brief,
+                    &allocation,
+                    &band_kit,
+                    &cohort.stores,
+                    &recipes_cfg,
+                    &materials_cfg,
+                    &equipment_cfg,
+                    idle_hands_before,
+                );
+                if crate::staffing::queue_chief_gear_orders(
+                    live_bench,
+                    &recipes_cfg,
+                    &gear,
+                    &lacks,
+                    &facts,
+                    true,
+                ) {
                     bench_plan = crate::systems::bench_plan(
                         live_bench,
                         &cohort.stores,

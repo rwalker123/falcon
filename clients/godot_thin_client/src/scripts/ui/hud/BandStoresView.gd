@@ -5,7 +5,7 @@ class_name BandStoresView
 ## then FOOD AND FODDER / MATERIALS / KIT, one `StoreRowView` per good). On a bottom dock `FlowColumns` fills 30px rows down the
 ## strip and on into the next column; on a side dock the same blocks stack. Words and sizes are `HudStoresVocab`'s.
 ##
-## `callbacks`: `open(band, good)`, `send(band)`, `goal(band, good, value)`, `moved(band) -> [{good, text, tip}]`.
+## `callbacks`: `open(band, good)`, `send(band)`, `goal(band, good, value)`, `moved(band) -> [{good, text, tip}]`, `band_name(band_id) -> String` (a maker's name).
 
 static func build_zone(band: Dictionary, names: Dictionary, _turn: int, callbacks: Dictionary) -> VBoxContainer:
 	var col := HudWidgets.make_zone_column()
@@ -102,7 +102,10 @@ static func _group(col: VBoxContainer, band: Dictionary, title: String, rows: Ar
 		var good := String(row.get("good", ""))
 		var moved: Dictionary = moved_by_good.get(good, {})
 		var view := StoreRowView.new()
-		view.setup(row, leader, names, String(moved.get("text", "")), String(moved.get("tip", "")))
+		var maker := HudFormat.ANOTHER_BAND_NAME
+		if callbacks.has("band_name"):
+			maker = String((callbacks["band_name"] as Callable).call(int(row.get("maker_band", HudConst.NO_BAND_ID))))
+		view.setup(row, leader, names, String(moved.get("text", "")), String(moved.get("tip", "")), maker)
 		if callbacks.has("open"):
 			view.opened.connect(func(g: String) -> void: (callbacks["open"] as Callable).call(band, g))
 		if callbacks.has("goal"):

@@ -15302,6 +15302,24 @@
                 "material_id": "populations[0].bench.orders[0].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 92,
+                "units": 66
+              },
+              {
+                "band_id": 199,
+                "units": 37
+              },
+              {
+                "band_id": 26,
+                "units": 4
+              },
+              {
+                "band_id": 189,
+                "units": 71
+              }
+            ],
             "for_tribe": 15,
             "items_in_flight": 72,
             "kit_order": 146,
@@ -15310,6 +15328,7 @@
             "output_grade": "populations[0].bench.orders[0].output_grade",
             "priority": "high",
             "progress": 66.239998,
+            "purpose": 37,
             "rate_per_turn": 63.41,
             "recipe_id": "populations[0].bench.orders[0].recipe_id",
             "short_to_finish": [
@@ -15372,6 +15391,24 @@
                 "material_id": "populations[0].bench.orders[1].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 1,
+                "units": 75
+              },
+              {
+                "band_id": 158,
+                "units": 48
+              },
+              {
+                "band_id": 139,
+                "units": 161
+              },
+              {
+                "band_id": 32,
+                "units": 150
+              }
+            ],
             "for_tribe": 92,
             "items_in_flight": 191,
             "kit_order": 169,
@@ -15380,6 +15417,7 @@
             "output_grade": "populations[0].bench.orders[1].output_grade",
             "priority": "low",
             "progress": 75.010002,
+            "purpose": 26,
             "rate_per_turn": 58.560001,
             "recipe_id": "populations[0].bench.orders[1].recipe_id",
             "short_to_finish": [
@@ -15442,6 +15480,24 @@
                 "material_id": "populations[0].bench.orders[2].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 98,
+                "units": 172
+              },
+              {
+                "band_id": 77,
+                "units": 23
+              },
+              {
+                "band_id": 164,
+                "units": 18
+              },
+              {
+                "band_id": 71,
+                "units": 5
+              }
+            ],
             "for_tribe": 65,
             "items_in_flight": 114,
             "kit_order": 48,
@@ -15450,6 +15506,7 @@
             "output_grade": "populations[0].bench.orders[2].output_grade",
             "priority": "high",
             "progress": 22.700001,
+            "purpose": 35,
             "rate_per_turn": 69.940002,
             "recipe_id": "populations[0].bench.orders[2].recipe_id",
             "short_to_finish": [
@@ -15512,6 +15569,24 @@
                 "material_id": "populations[0].bench.orders[3].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 7,
+                "units": 109
+              },
+              {
+                "band_id": 20,
+                "units": 10
+              },
+              {
+                "band_id": 141,
+                "units": 7
+              },
+              {
+                "band_id": 26,
+                "units": 108
+              }
+            ],
             "for_tribe": 86,
             "items_in_flight": 9,
             "kit_order": 191,
@@ -15520,6 +15595,7 @@
             "output_grade": "populations[0].bench.orders[3].output_grade",
             "priority": "low",
             "progress": 7.24,
+            "purpose": 112,
             "rate_per_turn": 8.79,
             "recipe_id": "populations[0].bench.orders[3].recipe_id",
             "short_to_finish": [
@@ -15979,6 +16055,7 @@
           ],
           "sources": [
             {
+              "asked_band": 48,
               "fauna_id": "populations[0].craft_suggestions[0].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[0].craft_suggestions[0].sources[0].job",
@@ -15991,6 +16068,7 @@
               "workers_without": 66.580002
             },
             {
+              "asked_band": 197,
               "fauna_id": "populations[0].craft_suggestions[0].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[0].craft_suggestions[0].sources[1].job",
@@ -16003,6 +16081,7 @@
               "workers_without": 26.9
             },
             {
+              "asked_band": 34,
               "fauna_id": "populations[0].craft_suggestions[0].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[0].craft_suggestions[0].sources[2].job",
@@ -16015,6 +16094,7 @@
               "workers_without": 11.57
             },
             {
+              "asked_band": 151,
               "fauna_id": "populations[0].craft_suggestions[0].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[0].craft_suggestions[0].sources[3].job",
@@ -16069,6 +16149,7 @@
           ],
           "sources": [
             {
+              "asked_band": 115,
               "fauna_id": "populations[0].craft_suggestions[1].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[0].craft_suggestions[1].sources[0].job",
@@ -16081,6 +16162,7 @@
               "workers_without": 44.82
             },
             {
+              "asked_band": 86,
               "fauna_id": "populations[0].craft_suggestions[1].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[0].craft_suggestions[1].sources[1].job",
@@ -16093,6 +16175,7 @@
               "workers_without": 24.950001
             },
             {
+              "asked_band": 121,
               "fauna_id": "populations[0].craft_suggestions[1].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[0].craft_suggestions[1].sources[2].job",
@@ -16105,6 +16188,7 @@
               "workers_without": 55.669998
             },
             {
+              "asked_band": 12,
               "fauna_id": "populations[0].craft_suggestions[1].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[0].craft_suggestions[1].sources[3].job",
@@ -19443,6 +19527,7 @@
       ],
       "store_rows": [
         {
+          "committed": 26.469999,
           "forecast": 5.35,
           "give_hungry": 24,
           "give_routine": 35,
@@ -19453,6 +19538,8 @@
           "good": "populations[0].store_rows[0].good",
           "group": "populations[0].store_rows[0].group",
           "hands": 13.27,
+          "maker_band": 167,
+          "making": 38,
           "net": 14.69,
           "people_without": 10.18,
           "runout": 30.1,
@@ -19463,6 +19550,7 @@
           "use": 68.239998
         },
         {
+          "committed": 7.53,
           "forecast": 52.669998,
           "give_hungry": 135,
           "give_routine": 74,
@@ -19473,6 +19561,8 @@
           "good": "populations[0].store_rows[1].good",
           "group": "populations[0].store_rows[1].group",
           "hands": 86.760002,
+          "maker_band": 94,
+          "making": 167,
           "net": 102.900002,
           "people_without": 49.400002,
           "runout": 48.040001,
@@ -19483,6 +19573,7 @@
           "use": 48.959999
         },
         {
+          "committed": 43.18,
           "forecast": 30.83,
           "give_hungry": 22,
           "give_routine": 165,
@@ -19493,6 +19584,8 @@
           "good": "populations[0].store_rows[2].good",
           "group": "populations[0].store_rows[2].group",
           "hands": 33.110001,
+          "maker_band": 77,
+          "making": 188,
           "net": 20.16,
           "people_without": 10.88,
           "runout": 101.300003,
@@ -19503,6 +19596,7 @@
           "use": 78.150002
         },
         {
+          "committed": 70.470001,
           "forecast": 105.120003,
           "give_hungry": 53,
           "give_routine": 92,
@@ -19513,6 +19607,8 @@
           "good": "populations[0].store_rows[3].good",
           "group": "populations[0].store_rows[3].group",
           "hands": 82.419998,
+          "maker_band": 116,
+          "making": 133,
           "net": 102.589996,
           "people_without": 105.75,
           "runout": 8.94,
@@ -20213,6 +20309,24 @@
                 "material_id": "populations[1].bench.orders[0].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 97,
+                "units": 163
+              },
+              {
+                "band_id": 22,
+                "units": 104
+              },
+              {
+                "band_id": 163,
+                "units": 177
+              },
+              {
+                "band_id": 184,
+                "units": 70
+              }
+            ],
             "for_tribe": 84,
             "items_in_flight": 7,
             "kit_order": 161,
@@ -20221,6 +20335,7 @@
             "output_grade": "populations[1].bench.orders[0].output_grade",
             "priority": "low",
             "progress": 84.480003,
+            "purpose": 186,
             "rate_per_turn": 45.209999,
             "recipe_id": "populations[1].bench.orders[0].recipe_id",
             "short_to_finish": [
@@ -20283,6 +20398,24 @@
                 "material_id": "populations[1].bench.orders[1].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 180,
+                "units": 162
+              },
+              {
+                "band_id": 167,
+                "units": 117
+              },
+              {
+                "band_id": 194,
+                "units": 108
+              },
+              {
+                "band_id": 117,
+                "units": 191
+              }
+            ],
             "for_tribe": 95,
             "items_in_flight": 104,
             "kit_order": 186,
@@ -20291,6 +20424,7 @@
             "output_grade": "populations[1].bench.orders[1].output_grade",
             "priority": "high",
             "progress": 38.209999,
+            "purpose": 5,
             "rate_per_turn": 87.779999,
             "recipe_id": "populations[1].bench.orders[1].recipe_id",
             "short_to_finish": [
@@ -20353,6 +20487,24 @@
                 "material_id": "populations[1].bench.orders[2].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 15,
+                "units": 69
+              },
+              {
+                "band_id": 116,
+                "units": 74
+              },
+              {
+                "band_id": 133,
+                "units": 103
+              },
+              {
+                "band_id": 130,
+                "units": 52
+              }
+            ],
             "for_tribe": 14,
             "items_in_flight": 177,
             "kit_order": 159,
@@ -20361,6 +20513,7 @@
             "output_grade": "populations[1].bench.orders[2].output_grade",
             "priority": "low",
             "progress": 27.290001,
+            "purpose": 136,
             "rate_per_turn": 67.300003,
             "recipe_id": "populations[1].bench.orders[2].recipe_id",
             "short_to_finish": [
@@ -20423,6 +20576,24 @@
                 "material_id": "populations[1].bench.orders[3].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 170,
+                "units": 76
+              },
+              {
+                "band_id": 93,
+                "units": 159
+              },
+              {
+                "band_id": 156,
+                "units": 130
+              },
+              {
+                "band_id": 143,
+                "units": 69
+              }
+            ],
             "for_tribe": 161,
             "items_in_flight": 50,
             "kit_order": 40,
@@ -20431,6 +20602,7 @@
             "output_grade": "populations[1].bench.orders[3].output_grade",
             "priority": "high",
             "progress": 0.19,
+            "purpose": 139,
             "rate_per_turn": 14.91,
             "recipe_id": "populations[1].bench.orders[3].recipe_id",
             "short_to_finish": [
@@ -20890,6 +21062,7 @@
           ],
           "sources": [
             {
+              "asked_band": 101,
               "fauna_id": "populations[1].craft_suggestions[0].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[1].craft_suggestions[0].sources[0].job",
@@ -20902,6 +21075,7 @@
               "workers_without": 58.66
             },
             {
+              "asked_band": 56,
               "fauna_id": "populations[1].craft_suggestions[0].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[1].craft_suggestions[0].sources[1].job",
@@ -20914,6 +21088,7 @@
               "workers_without": 80.940002
             },
             {
+              "asked_band": 151,
               "fauna_id": "populations[1].craft_suggestions[0].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[1].craft_suggestions[0].sources[2].job",
@@ -20926,6 +21101,7 @@
               "workers_without": 77.43
             },
             {
+              "asked_band": 106,
               "fauna_id": "populations[1].craft_suggestions[0].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[1].craft_suggestions[0].sources[3].job",
@@ -20980,6 +21156,7 @@
           ],
           "sources": [
             {
+              "asked_band": 66,
               "fauna_id": "populations[1].craft_suggestions[1].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[1].craft_suggestions[1].sources[0].job",
@@ -20992,6 +21169,7 @@
               "workers_without": 51.419998
             },
             {
+              "asked_band": 111,
               "fauna_id": "populations[1].craft_suggestions[1].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[1].craft_suggestions[1].sources[1].job",
@@ -21004,6 +21182,7 @@
               "workers_without": 48.119999
             },
             {
+              "asked_band": 112,
               "fauna_id": "populations[1].craft_suggestions[1].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[1].craft_suggestions[1].sources[2].job",
@@ -21016,6 +21195,7 @@
               "workers_without": 103.510002
             },
             {
+              "asked_band": 109,
               "fauna_id": "populations[1].craft_suggestions[1].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[1].craft_suggestions[1].sources[3].job",
@@ -24245,6 +24425,7 @@
       ],
       "store_rows": [
         {
+          "committed": 109.120003,
           "forecast": 48.560001,
           "give_hungry": 59,
           "give_routine": 78,
@@ -24255,6 +24436,8 @@
           "good": "populations[1].store_rows[0].good",
           "group": "populations[1].store_rows[0].group",
           "hands": 53.599998,
+          "maker_band": 154,
+          "making": 27,
           "net": 38.68,
           "people_without": 53.650002,
           "runout": 61.099998,
@@ -24265,6 +24448,7 @@
           "use": 91.75
         },
         {
+          "committed": 42.790001,
           "forecast": 43.759998,
           "give_hungry": 124,
           "give_routine": 151,
@@ -24275,6 +24459,8 @@
           "good": "populations[1].store_rows[1].good",
           "group": "populations[1].store_rows[1].group",
           "hands": 23.23,
+          "maker_band": 171,
+          "making": 58,
           "net": 101.610001,
           "people_without": 33.080002,
           "runout": 57.32,
@@ -24285,6 +24471,7 @@
           "use": 91.940002
         },
         {
+          "committed": 43.439999,
           "forecast": 22.09,
           "give_hungry": 113,
           "give_routine": 176,
@@ -24295,6 +24482,8 @@
           "good": "populations[1].store_rows[2].good",
           "group": "populations[1].store_rows[2].group",
           "hands": 45.84,
+          "maker_band": 192,
+          "making": 97,
           "net": 61.459999,
           "people_without": 49.049999,
           "runout": 98.410004,
@@ -24305,6 +24494,7 @@
           "use": 47.349998
         },
         {
+          "committed": 70.360001,
           "forecast": 5.53,
           "give_hungry": 122,
           "give_routine": 81,
@@ -24315,6 +24505,8 @@
           "good": "populations[1].store_rows[3].good",
           "group": "populations[1].store_rows[3].group",
           "hands": 90.629997,
+          "maker_band": 153,
+          "making": 16,
           "net": 2.19,
           "people_without": 74.879997,
           "runout": 92.800003,
@@ -25036,6 +25228,24 @@
                 "material_id": "populations[2].bench.orders[0].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 94,
+                "units": 136
+              },
+              {
+                "band_id": 145,
+                "units": 75
+              },
+              {
+                "band_id": 200,
+                "units": 102
+              },
+              {
+                "band_id": 163,
+                "units": 185
+              }
+            ],
             "for_tribe": 181,
             "items_in_flight": 54,
             "kit_order": 156,
@@ -25044,6 +25254,7 @@
             "output_grade": "populations[2].bench.orders[0].output_grade",
             "priority": "high",
             "progress": 34.880001,
+            "purpose": 55,
             "rate_per_turn": 104.260002,
             "recipe_id": "populations[2].bench.orders[0].recipe_id",
             "short_to_finish": [
@@ -25106,6 +25317,24 @@
                 "material_id": "populations[2].bench.orders[1].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 107,
+                "units": 193
+              },
+              {
+                "band_id": 8,
+                "units": 150
+              },
+              {
+                "band_id": 145,
+                "units": 59
+              },
+              {
+                "band_id": 54,
+                "units": 88
+              }
+            ],
             "for_tribe": 90,
             "items_in_flight": 125,
             "kit_order": 187,
@@ -25114,6 +25343,7 @@
             "output_grade": "populations[2].bench.orders[1].output_grade",
             "priority": "low",
             "progress": 31.74,
+            "purpose": 60,
             "rate_per_turn": 53.16,
             "recipe_id": "populations[2].bench.orders[1].recipe_id",
             "short_to_finish": [
@@ -25176,6 +25406,24 @@
                 "material_id": "populations[2].bench.orders[2].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 96,
+                "units": 126
+              },
+              {
+                "band_id": 91,
+                "units": 193
+              },
+              {
+                "band_id": 94,
+                "units": 24
+              },
+              {
+                "band_id": 65,
+                "units": 195
+              }
+            ],
             "for_tribe": 179,
             "items_in_flight": 132,
             "kit_order": 22,
@@ -25184,6 +25432,7 @@
             "output_grade": "populations[2].bench.orders[2].output_grade",
             "priority": "high",
             "progress": 57.529999,
+            "purpose": 169,
             "rate_per_turn": 20.940001,
             "recipe_id": "populations[2].bench.orders[2].recipe_id",
             "short_to_finish": [
@@ -25246,6 +25495,24 @@
                 "material_id": "populations[2].bench.orders[3].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 53,
+                "units": 7
+              },
+              {
+                "band_id": 170,
+                "units": 76
+              },
+              {
+                "band_id": 79,
+                "units": 13
+              },
+              {
+                "band_id": 28,
+                "units": 186
+              }
+            ],
             "for_tribe": 120,
             "items_in_flight": 131,
             "kit_order": 85,
@@ -25254,6 +25521,7 @@
             "output_grade": "populations[2].bench.orders[3].output_grade",
             "priority": "low",
             "progress": 48.549999,
+            "purpose": 190,
             "rate_per_turn": 78.959999,
             "recipe_id": "populations[2].bench.orders[3].recipe_id",
             "short_to_finish": [
@@ -25713,6 +25981,7 @@
           ],
           "sources": [
             {
+              "asked_band": 86,
               "fauna_id": "populations[2].craft_suggestions[0].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[2].craft_suggestions[0].sources[0].job",
@@ -25725,6 +25994,7 @@
               "workers_without": 73.940002
             },
             {
+              "asked_band": 147,
               "fauna_id": "populations[2].craft_suggestions[0].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[2].craft_suggestions[0].sources[1].job",
@@ -25737,6 +26007,7 @@
               "workers_without": 98.029999
             },
             {
+              "asked_band": 36,
               "fauna_id": "populations[2].craft_suggestions[0].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[2].craft_suggestions[0].sources[2].job",
@@ -25749,6 +26020,7 @@
               "workers_without": 66.57
             },
             {
+              "asked_band": 153,
               "fauna_id": "populations[2].craft_suggestions[0].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[2].craft_suggestions[0].sources[3].job",
@@ -25803,6 +26075,7 @@
           ],
           "sources": [
             {
+              "asked_band": 25,
               "fauna_id": "populations[2].craft_suggestions[1].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[2].craft_suggestions[1].sources[0].job",
@@ -25815,6 +26088,7 @@
               "workers_without": 77.870003
             },
             {
+              "asked_band": 116,
               "fauna_id": "populations[2].craft_suggestions[1].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[2].craft_suggestions[1].sources[1].job",
@@ -25827,6 +26101,7 @@
               "workers_without": 81.860001
             },
             {
+              "asked_band": 27,
               "fauna_id": "populations[2].craft_suggestions[1].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[2].craft_suggestions[1].sources[2].job",
@@ -25839,6 +26114,7 @@
               "workers_without": 4.36
             },
             {
+              "asked_band": 94,
               "fauna_id": "populations[2].craft_suggestions[1].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[2].craft_suggestions[1].sources[3].job",
@@ -29177,6 +29453,7 @@
       ],
       "store_rows": [
         {
+          "committed": 7.99,
           "forecast": 6.68,
           "give_hungry": 6,
           "give_routine": 77,
@@ -29187,6 +29464,8 @@
           "good": "populations[2].store_rows[0].good",
           "group": "populations[2].store_rows[0].group",
           "hands": 71.279999,
+          "maker_band": 173,
+          "making": 12,
           "net": 10.51,
           "people_without": 87.269997,
           "runout": 111.949997,
@@ -29197,6 +29476,7 @@
           "use": 71.18
         },
         {
+          "committed": 76.839996,
           "forecast": 110.93,
           "give_hungry": 45,
           "give_routine": 108,
@@ -29207,6 +29487,8 @@
           "good": "populations[2].store_rows[1].good",
           "group": "populations[2].store_rows[1].group",
           "hands": 26.309999,
+          "maker_band": 132,
+          "making": 157,
           "net": 84.279999,
           "people_without": 103.459999,
           "runout": 46.869999,
@@ -29217,6 +29499,7 @@
           "use": 85.669998
         },
         {
+          "committed": 88.440002,
           "forecast": 63.799999,
           "give_hungry": 72,
           "give_routine": 187,
@@ -29227,6 +29510,8 @@
           "good": "populations[2].store_rows[2].good",
           "group": "populations[2].store_rows[2].group",
           "hands": 80.519997,
+          "maker_band": 15,
+          "making": 86,
           "net": 29.74,
           "people_without": 36.709999,
           "runout": 1.51,
@@ -29237,6 +29522,7 @@
           "use": 10.45
         },
         {
+          "committed": 53.740002,
           "forecast": 27.459999,
           "give_hungry": 31,
           "give_routine": 34,
@@ -29247,6 +29533,8 @@
           "good": "populations[2].store_rows[3].good",
           "group": "populations[2].store_rows[3].group",
           "hands": 34.189999,
+          "maker_band": 110,
+          "making": 103,
           "net": 72.07,
           "people_without": 111.410004,
           "runout": 8.99,
@@ -29947,6 +30235,24 @@
                 "material_id": "populations[3].bench.orders[0].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 67,
+                "units": 73
+              },
+              {
+                "band_id": 80,
+                "units": 86
+              },
+              {
+                "band_id": 121,
+                "units": 179
+              },
+              {
+                "band_id": 86,
+                "units": 176
+              }
+            ],
             "for_tribe": 2,
             "items_in_flight": 5,
             "kit_order": 139,
@@ -29955,6 +30261,7 @@
             "output_grade": "populations[3].bench.orders[0].output_grade",
             "priority": "low",
             "progress": 27.040001,
+            "purpose": 4,
             "rate_per_turn": 9.94,
             "recipe_id": "populations[3].bench.orders[0].recipe_id",
             "short_to_finish": [
@@ -30017,6 +30324,24 @@
                 "material_id": "populations[3].bench.orders[1].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 134,
+                "units": 160
+              },
+              {
+                "band_id": 1,
+                "units": 91
+              },
+              {
+                "band_id": 32,
+                "units": 78
+              },
+              {
+                "band_id": 155,
+                "units": 1
+              }
+            ],
             "for_tribe": 117,
             "items_in_flight": 142,
             "kit_order": 140,
@@ -30025,6 +30350,7 @@
             "output_grade": "populations[3].bench.orders[1].output_grade",
             "priority": "high",
             "progress": 50.779999,
+            "purpose": 151,
             "rate_per_turn": 14.16,
             "recipe_id": "populations[3].bench.orders[1].recipe_id",
             "short_to_finish": [
@@ -30087,6 +30413,24 @@
                 "material_id": "populations[3].bench.orders[2].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 13,
+                "units": 7
+              },
+              {
+                "band_id": 26,
+                "units": 156
+              },
+              {
+                "band_id": 111,
+                "units": 173
+              },
+              {
+                "band_id": 12,
+                "units": 162
+              }
+            ],
             "for_tribe": 120,
             "items_in_flight": 67,
             "kit_order": 141,
@@ -30095,6 +30439,7 @@
             "output_grade": "populations[3].bench.orders[2].output_grade",
             "priority": "low",
             "progress": 3.41,
+            "purpose": 174,
             "rate_per_turn": 95.279999,
             "recipe_id": "populations[3].bench.orders[2].recipe_id",
             "short_to_finish": [
@@ -30157,6 +30502,24 @@
                 "material_id": "populations[3].bench.orders[3].drawn_inputs[3].material_id"
               }
             ],
+            "for_bands": [
+              {
+                "band_id": 80,
+                "units": 94
+              },
+              {
+                "band_id": 11,
+                "units": 25
+              },
+              {
+                "band_id": 182,
+                "units": 192
+              },
+              {
+                "band_id": 113,
+                "units": 11
+              }
+            ],
             "for_tribe": 131,
             "items_in_flight": 188,
             "kit_order": 30,
@@ -30165,6 +30528,7 @@
             "output_grade": "populations[3].bench.orders[3].output_grade",
             "priority": "high",
             "progress": 91.550003,
+            "purpose": 25,
             "rate_per_turn": 101.5,
             "recipe_id": "populations[3].bench.orders[3].recipe_id",
             "short_to_finish": [
@@ -30624,6 +30988,7 @@
           ],
           "sources": [
             {
+              "asked_band": 67,
               "fauna_id": "populations[3].craft_suggestions[0].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[3].craft_suggestions[0].sources[0].job",
@@ -30636,6 +31001,7 @@
               "workers_without": 83.150002
             },
             {
+              "asked_band": 118,
               "fauna_id": "populations[3].craft_suggestions[0].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[3].craft_suggestions[0].sources[1].job",
@@ -30648,6 +31014,7 @@
               "workers_without": 89.360001
             },
             {
+              "asked_band": 17,
               "fauna_id": "populations[3].craft_suggestions[0].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[3].craft_suggestions[0].sources[2].job",
@@ -30660,6 +31027,7 @@
               "workers_without": 70.599998
             },
             {
+              "asked_band": 196,
               "fauna_id": "populations[3].craft_suggestions[0].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[3].craft_suggestions[0].sources[3].job",
@@ -30714,6 +31082,7 @@
           ],
           "sources": [
             {
+              "asked_band": 32,
               "fauna_id": "populations[3].craft_suggestions[1].sources[0].fauna_id",
               "for_tribe": true,
               "job": "populations[3].craft_suggestions[1].sources[0].job",
@@ -30726,6 +31095,7 @@
               "workers_without": 0.15
             },
             {
+              "asked_band": 85,
               "fauna_id": "populations[3].craft_suggestions[1].sources[1].fauna_id",
               "for_tribe": false,
               "job": "populations[3].craft_suggestions[1].sources[1].job",
@@ -30738,6 +31108,7 @@
               "workers_without": 38.810001
             },
             {
+              "asked_band": 98,
               "fauna_id": "populations[3].craft_suggestions[1].sources[2].fauna_id",
               "for_tribe": false,
               "job": "populations[3].craft_suggestions[1].sources[2].job",
@@ -30750,6 +31121,7 @@
               "workers_without": 80.839996
             },
             {
+              "asked_band": 159,
               "fauna_id": "populations[3].craft_suggestions[1].sources[3].fauna_id",
               "for_tribe": false,
               "job": "populations[3].craft_suggestions[1].sources[3].job",
@@ -33979,6 +34351,7 @@
       ],
       "store_rows": [
         {
+          "committed": 102.459999,
           "forecast": 49.669998,
           "give_hungry": 33,
           "give_routine": 56,
@@ -33989,6 +34362,8 @@
           "good": "populations[3].store_rows[0].good",
           "group": "populations[3].store_rows[0].group",
           "hands": 68.099998,
+          "maker_band": 16,
+          "making": 145,
           "net": 30.5,
           "people_without": 37.27,
           "runout": 52.610001,
@@ -33999,6 +34374,7 @@
           "use": 102.949997
         },
         {
+          "committed": 27.799999,
           "forecast": 3.59,
           "give_hungry": 82,
           "give_routine": 65,
@@ -34009,6 +34385,8 @@
           "good": "populations[3].store_rows[1].good",
           "group": "populations[3].store_rows[1].group",
           "hands": 79.589996,
+          "maker_band": 169,
+          "making": 152,
           "net": 87.889999,
           "people_without": 91.580002,
           "runout": 33.439999,
@@ -34019,6 +34397,7 @@
           "use": 10.88
         },
         {
+          "committed": 36.580002,
           "forecast": 19.16,
           "give_hungry": 91,
           "give_routine": 38,
@@ -34029,6 +34408,8 @@
           "good": "populations[3].store_rows[2].good",
           "group": "populations[3].store_rows[2].group",
           "hands": 81.919998,
+          "maker_band": 10,
+          "making": 35,
           "net": 65.379997,
           "people_without": 40.59,
           "runout": 58.880001,
@@ -34039,6 +34420,7 @@
           "use": 43.990002
         },
         {
+          "committed": 90.589996,
           "forecast": 10.74,
           "give_hungry": 156,
           "give_routine": 47,
@@ -34049,6 +34431,8 @@
           "good": "populations[3].store_rows[3].good",
           "group": "populations[3].store_rows[3].group",
           "hands": 51.549999,
+          "maker_band": 99,
+          "making": 154,
           "net": 15.81,
           "people_without": 5.34,
           "runout": 71.459999,

@@ -65,15 +65,18 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
     let Some(cohort) = world.get::<PopulationCohort>(entity) else {
         return BTreeMap::new();
     };
-    let hands = world_hands(world, entity, &equipment);
+    let kit = world_hands(world, entity, &equipment);
     let wear = crate::auto_craft::band_wear(world, entity, &equipment);
+    let build_piles = crate::logistics_pass::world_build_piles(world, entity, cohort.faction);
     let facts = BandFacts {
+        build_piles: &build_piles,
         cohort,
         allocation: world.get::<LaborAllocation>(entity),
         wear: &wear,
         has_leader: crate::staffing::band_has_a_leader(world, entity),
-        hands: &hands,
+        hands: &kit.hands,
         bench: world.get::<crate::components::BandBench>(entity),
+        army_hands: &kit.army,
     };
     band_goods(
         &facts,

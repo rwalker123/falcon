@@ -13,7 +13,7 @@ use std::{
 
 use crate::config_load::{load_config_from_env, ConfigLoadError};
 use bevy::prelude::Resource;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub const BUILTIN_LOGISTICS_CONFIG: &str = include_str!("data/logistics_config.json");
@@ -38,6 +38,58 @@ impl Default for SafetyTurns {
     }
 }
 
+/// **WHY A BAND ASKS FOR A GOOD** - what the goods are for. The tiers in [`PurposeTiers`] order
+/// asks of equal survival standing; a smaller tier is served first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Purpose {
+    /// Gear a band's own work crews use, and every food, fodder and material ask that is not a build's.
+    WorkGear,
+    /// The warriors' weapons.
+    ArmyGear,
+    /// Goods or gear only a declared build wants.
+    Build,
+    /// Kit that is only wearing out: nobody is without it yet.
+    ComingUp,
+}
+
+/// **The tier of each [`Purpose`], smaller first**, read by the craft suggestions' ranking and the
+/// ask order alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct PurposeTiers {
+    /// Tier of gear for the band's work crews.
+    pub work_gear: u8,
+    /// Tier of the warriors' weapons.
+    pub army_gear: u8,
+    /// Tier of a declared build's goods and gear.
+    pub build: u8,
+    /// Tier of kit that is only coming up short.
+    pub coming_up: u8,
+}
+
+impl Default for PurposeTiers {
+    fn default() -> Self {
+        Self {
+            work_gear: 0,
+            army_gear: 0,
+            build: 1,
+            coming_up: 2,
+        }
+    }
+}
+
+impl PurposeTiers {
+    /// The tier a purpose ranks at.
+    pub fn of(&self, purpose: Purpose) -> u8 {
+        match purpose {
+            Purpose::WorkGear => self.work_gear,
+            Purpose::ArmyGear => self.army_gear,
+            Purpose::Build => self.build,
+            Purpose::ComingUp => self.coming_up,
+        }
+    }
+}
+
 /// Root logistics configuration.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
@@ -56,6 +108,8 @@ pub struct LogisticsConfig {
     pub bench_lead_turns: u32,
     /// How long a "Not now" on a chief's ask hides it.
     pub not_now_turns: u32,
+    /// The tier of each purpose (smaller first): the craft suggestions' order and the asks' order.
+    pub purpose_tiers: PurposeTiers,
 }
 
 impl Default for LogisticsConfig {
@@ -68,6 +122,7 @@ impl Default for LogisticsConfig {
             kit_wear_per_turn: 0.05,
             bench_lead_turns: 5,
             not_now_turns: 20,
+            purpose_tiers: PurposeTiers::default(),
         }
     }
 }

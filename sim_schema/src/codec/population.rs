@@ -12,17 +12,17 @@ use crate::state::campaign::{OpeningKitDefaultState, OpeningMaterialDefaultState
 use crate::state::population::{
     AccessibleStockpileEntryState, AccessibleStockpileState, BandImprovementState,
     BandKitCrewState, BandKitTiersState, BandLoadoutSupplyRowState, BandLoadoutWindowState,
-    BandOrderState, BenchKitOrderState, BenchOrderState, BenchState, BreedingMemberState,
-    BreedingPeopleState, CharacteristicReadingState, ChiefProposalState, CohortStoreState,
-    CraftOfferState, CraftSuggestionSourceState, CraftSuggestionState, CulturePressureState,
-    DrawnInputState, EquipmentBatchState, GenerationState, HarvestTaskState, HeldStoreState,
-    KeepRaiseState, KeepingMealState, KeepingSpoilState, KitItemConditionState, KitNeedItemState,
-    KitNeedRecipeState, KitNeedState, KitToeLineState, LaborAssignmentState, MaterialAmountState,
-    MaterialBatchState, MaterialShortfallState, OpenAskState, PoolCrewLineState, PoolToeLineState,
-    PoolingLinkState, PopulationCohortState, PopulationDemographicsState, ScoutTaskState,
-    SettlementProgressState, SettlementStageViewState, SourcePriorityState, StorageSaveState,
-    StoreRowState, TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState,
-    TribeWorkState, WorkKitWantState,
+    BandOrderState, BenchKitOrderState, BenchOrderForState, BenchOrderState, BenchState,
+    BreedingMemberState, BreedingPeopleState, CharacteristicReadingState, ChiefProposalState,
+    CohortStoreState, CraftOfferState, CraftSuggestionSourceState, CraftSuggestionState,
+    CulturePressureState, DrawnInputState, EquipmentBatchState, GenerationState, HarvestTaskState,
+    HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState, KitItemConditionState,
+    KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState, LaborAssignmentState,
+    MaterialAmountState, MaterialBatchState, MaterialShortfallState, OpenAskState,
+    PoolCrewLineState, PoolToeLineState, PoolingLinkState, PopulationCohortState,
+    PopulationDemographicsState, ScoutTaskState, SettlementProgressState, SettlementStageViewState,
+    SourcePriorityState, StorageSaveState, StoreRowState, TransferCrossingState,
+    TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState, WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -1373,6 +1373,20 @@ fn create_bench_orders<'a>(
             let output_grade = builder.shared_string(&order.output_grade);
             let bench_tool = builder.shared_string(&order.bench_tool);
             let drawn_inputs = create_drawn_inputs(builder, &order.drawn_inputs);
+            let for_bands: Vec<_> = order
+                .for_bands
+                .iter()
+                .map(|row| {
+                    fb::BenchOrderFor::create(
+                        builder,
+                        &fb::BenchOrderForArgs {
+                            bandId: row.band_id,
+                            units: row.units,
+                        },
+                    )
+                })
+                .collect();
+            let for_bands = builder.create_vector(&for_bands);
             fb::BenchOrder::create(
                 builder,
                 &fb::BenchOrderArgs {
@@ -1386,6 +1400,8 @@ fn create_bench_orders<'a>(
                     shortToFinish: Some(short_to_finish),
                     auto: order.auto,
                     byChief: order.by_chief,
+                    purpose: order.purpose,
+                    forBands: Some(for_bands),
                     kitOrder: order.kit_order,
                     // Mapped rather than cast: the wire puts the DEFAULT at `0` while the shedding
                     // order runs Low -> Normal -> High.
@@ -1558,6 +1574,7 @@ fn create_craft_suggestions<'a>(
                             workersWithout: source.workers_without,
                             workPerTurn: source.work_per_turn,
                             forTribe: source.for_tribe,
+                            askedBand: source.asked_band,
                         },
                     )
                 })
@@ -1882,6 +1899,18 @@ fn decode_bench(bench: fb::BenchState<'_>) -> Result<BenchState, DecodeError> {
                             short_to_finish: decode_shortfalls(order.shortToFinish()),
                             auto: order.auto(),
                             by_chief: order.byChief(),
+                            purpose: order.purpose(),
+                            for_bands: order
+                                .forBands()
+                                .map(|rows| {
+                                    rows.iter()
+                                        .map(|row| BenchOrderForState {
+                                            band_id: row.bandId(),
+                                            units: row.units(),
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
                             kit_order: order.kitOrder(),
                             priority: to_state_source_priority(order.priority())?,
                             crew_at_tool: order.crewAtTool(),
@@ -2096,6 +2125,9 @@ fn decode_population(
             give_slipping: row.giveSlipping(),
             give_routine: row.giveRoutine(),
             people_without: row.peopleWithout(),
+            committed: row.committed(),
+            making: row.making(),
+            maker_band: row.makerBand(),
         }),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
             good: text(row.good()),
@@ -2303,6 +2335,7 @@ fn decode_population(
                     workers_without: source.workersWithout(),
                     work_per_turn: source.workPerTurn(),
                     for_tribe: source.forTribe(),
+                    asked_band: source.askedBand(),
                 }),
                 shortfalls: decode_shortfalls(suggestion.shortfalls()),
                 upcoming_count: suggestion.upcomingCount(),
@@ -2963,6 +2996,9 @@ fn create_store_rows<'a>(
                     giveSlipping: row.give_slipping,
                     giveRoutine: row.give_routine,
                     peopleWithout: row.people_without,
+                    committed: row.committed,
+                    making: row.making,
+                    makerBand: row.maker_band,
                 },
             )
         })

@@ -2193,6 +2193,11 @@ pub struct StoreRowState {
     pub give_slipping: u32,
     pub give_routine: u32,
     pub people_without: f32,
+    /// Material units the band's lined-up bench orders and declared builds will still draw, beyond the per-turn use; `0` for every other good.
+    pub committed: f32,
+    /// Units a neighbour's bench is making for this band, and whose (`BandId`); `0` / `0` for none.
+    pub making: u32,
+    pub maker_band: u64,
 }
 
 /// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].
@@ -2906,6 +2911,10 @@ pub struct BenchOrderState {
     /// The chief queued this order (always with `auto`), not the Auto switch.
     #[serde(default)]
     pub by_chief: bool,
+    /// Why the chief queued it: `0` ordinary, `1` neighbour, `2` spare (`ChiefOrderPurpose`).
+    pub purpose: u8,
+    /// The asking bands this order's owed units are made for, in the order they are served.
+    pub for_bands: Vec<BenchOrderForState>,
     /// **The kit order this order is a part of** ([`BenchKitOrderState::id`]); `0` for a plain
     /// order. A kit order's parts are contiguous in [`BenchState::orders`].
     #[serde(default)]
@@ -3010,7 +3019,7 @@ pub struct CraftSuggestionState {
 /// The `kind` / `job` / target keys are spelled as `snapshot.fbs`'s `CraftSuggestionSource` states.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct CraftSuggestionSourceState {
-    /// `"pool"` | `"site"` | `"take"` | `"build"` | `"bench"`.
+    /// `"pool"` | `"site"` | `"take"` | `"build"` | `"bench"` | `"asked"`.
     pub kind: String,
     /// The pool token, or the labor row's kind.
     pub job: String,
@@ -3028,6 +3037,16 @@ pub struct CraftSuggestionSourceState {
     /// builders are one.
     #[serde(default)]
     pub for_tribe: bool,
+    /// The asking band's durable id on a `"asked"` line; `0` on every other kind.
+    pub asked_band: u64,
+}
+
+/// **One asking band's units on a bench order** (`snapshot.fbs` `BenchOrderFor`) - a row of [`BenchOrderState::for_bands`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct BenchOrderForState {
+    /// The asker's durable `BandId`.
+    pub band_id: u64,
+    pub units: u32,
 }
 
 /// **One material of the pile a bench has already withdrawn** for the items in flight - a row of

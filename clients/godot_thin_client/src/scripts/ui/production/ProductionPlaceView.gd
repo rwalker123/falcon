@@ -53,6 +53,12 @@ var _picker_choice: String = ""
 var level: int = HudProductionVocab.ROW_LEVEL_FULL
 ## The herd-id → species label seam, handed in by the controller (a pen build names its species).
 var herd_label_for_id: Callable = Callable()
+## The content width the rows lay out in (the controller sets it with `level`): what decides, by measured text, whether
+## a row's marks or a Make next consequence go on a second line.
+var content_width: float = 0.0
+## The player's bands, set by the controller before a render: an asking band's id is named off them
+## (`HudFormat.band_name_for_id`, the one resolver).
+var bands: Array = []
 
 func _init() -> void:
 	name = "ProductionPlaceView"
@@ -450,6 +456,8 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		maxi(count - made, 0), TribeRoster.is_ward(band))
 	if mark != "":
 		chips.append(ProductionWidgets.label(mark, HudCraftingVocab.FOR_TRIBE_MARK_FONT_SIZE, HudStyle.INK_DIM))
+	if part_of == HudCraftingVocab.NO_KIT_ORDER:
+		chips.append_array(_asked_marks(order))
 	# The chief's own orders wear "Chief"; the bench's auto-craft ones wear "Auto". `by_chief` reads false when absent.
 	if bool(order.get(HudCraftingVocab.ORDER_BY_CHIEF_KEY, false)):
 		var chief := ProductionWidgets.chip(HudProductionVocab.CHIEF_TAG_TEXT, HudStyle.WARN)
@@ -494,6 +502,44 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 				HudCraftingVocab.ORDER_REMOVE_META, index, func() -> void: order_remove_requested.emit(index))
 	return spec
 
+## **WHO AN ORDER IS MADE FOR, AND WHY** (#1079), beside the `for the tribe` mark: `for Ashfell` / `for Ashfell +1` (a line
+## per band on the hover) and `spare`. A neighbour's or spare order standing at Low says only spare hands work it.
+func _asked_marks(order: Dictionary) -> Array:
+	var marks: Array = []
+	var purpose := int(order.get(HudCraftingVocab.ORDER_PURPOSE_KEY, HudCraftingVocab.ORDER_PURPOSE_OWN))
+	var low_tip := ""
+	if String(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, "")) == HudWorkVocab.WORK_PRIORITY_LOW \
+			and purpose == HudCraftingVocab.ORDER_PURPOSE_NEIGHBOUR:
+		low_tip = HudCraftingVocab.LOW_ONLY_SPARE_HANDS_TIP
+	var for_bands: Array = order.get(HudCraftingVocab.ORDER_FOR_BANDS_KEY, [])
+	if not for_bands.is_empty():
+		var lines: Array[String] = []
+		for entry in for_bands:
+			lines.append(HudCraftingVocab.FOR_BAND_TIP_LINE_FORMAT % [
+				int((entry as Dictionary).get(HudCraftingVocab.ORDER_FOR_BAND_UNITS_KEY, 0)),
+				HudFormat.band_name_for_id(bands, int((entry as Dictionary).get(HudCraftingVocab.ORDER_FOR_BAND_ID_KEY, 0)))])
+		var first_name := HudFormat.band_name_for_id(bands,
+			int((for_bands[0] as Dictionary).get(HudCraftingVocab.ORDER_FOR_BAND_ID_KEY, 0)))
+		var words := HudCraftingVocab.FOR_BAND_MARK_FORMAT % first_name if for_bands.size() == 1 \
+			else HudCraftingVocab.FOR_BAND_MARK_MORE_FORMAT % [first_name, for_bands.size() - 1]
+		var tip := HudCraftingVocab.SUGGESTION_TOOLTIP_SEPARATOR.join(lines)
+		if low_tip != "":
+			tip += HudCraftingVocab.SUGGESTION_TOOLTIP_SEPARATOR + low_tip
+		marks.append(_mark(words, tip))
+	if purpose == HudCraftingVocab.ORDER_PURPOSE_SPARE:
+		marks.append(_mark(HudCraftingVocab.SPARE_MARK, HudCraftingVocab.SPARE_MARK_TIP))
+	return marks
+
+## A durable band id's name, as the suggestion text wants it (`Callable(int) -> String`).
+func _band_name_of(band_id: int) -> String:
+	return HudFormat.band_name_for_id(bands, band_id)
+
+func _mark(words: String, tip: String) -> Label:
+	var mark := ProductionWidgets.label(words, HudCraftingVocab.FOR_TRIBE_MARK_FONT_SIZE, HudStyle.INK_DIM)
+	mark.tooltip_text = tip
+	mark.mouse_filter = Control.MOUSE_FILTER_PASS
+	return mark
+
 ## `−` and `+` for one order, addressing it by its published index. `−` is dead at `made + 1`: a count at or
 ## below `made` would finish the order, and stopping one is the ✕'s job.
 func _order_stepper(index: int, count: int, made: int) -> Dictionary:
@@ -528,7 +574,7 @@ func _item_block(index: int, order: Dictionary, key: String, bench: Dictionary, 
 	var spec := _order_spec(index, order, key, band, book, open, HudCraftingVocab.NO_KIT_ORDER, first)
 	unit["name"] = spec["name"]
 	unit["icon"] = spec["icon"]
-	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key))
+	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key), content_width)
 	column.add_child(row)
 	if open:
 		column.add_child(_indented(_item_detail(index, order, bench, book)))
@@ -709,7 +755,7 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 		kit_order, func() -> void: kit_remove_requested.emit(kit_order))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key))
+	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key), content_width)
 	column.add_child(row)
 	if open:
 		for index in part_indices:
@@ -722,7 +768,7 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 ## as plain text, no ↑ or ✕ (their slots stay) and nothing to open: its full reason is on the hover.
 func _part_row(kit_order: int, index: int, order: Dictionary, key: String, band: Dictionary,
 		book: ProductionBook) -> Control:
-	var row := ProductionOrderRow.line(_order_spec(index, order, key, band, book, false, kit_order), level, Callable())
+	var row := ProductionOrderRow.line(_order_spec(index, order, key, band, book, false, kit_order), level, Callable(), content_width)
 	row.set_meta(HudCraftingVocab.KIT_ORDER_PART_META, index)
 	return row
 
@@ -766,7 +812,7 @@ func _suggestion_row(suggestion: Dictionary, band: Dictionary, offers: Array, sk
 	var coming_up_only := ProductionSuggestionText.is_coming_up_only(suggestion)
 	var material := ProductionSuggestionText.is_material(offers)
 	var tip := ProductionSuggestionText.coming_up_tooltip(suggestion) if coming_up_only \
-		else ProductionSuggestionText.tooltip(suggestion, material, book)
+		else ProductionSuggestionText.tooltip(suggestion, material, book, _band_name_of)
 	var status: String
 	var ink: Color
 	if coming_up_only:
@@ -774,7 +820,7 @@ func _suggestion_row(suggestion: Dictionary, band: Dictionary, offers: Array, sk
 		status = ProductionSuggestionText.wear_out_text(suggestion)
 		ink = HudStyle.INK_DIM
 	else:
-		status = ProductionSuggestionText.consequence(suggestion, offers, book, herd_label_for_id)
+		status = ProductionSuggestionText.consequence(suggestion, offers, book, herd_label_for_id, _band_name_of)
 		var upcoming := int(suggestion.get(HudCraftingVocab.SUGGESTION_UPCOMING_COUNT_KEY, 0))
 		if upcoming > 0:
 			status += HudCraftingVocab.SUGGESTION_WEARING_OUT_NOTE_FORMAT % upcoming
@@ -801,11 +847,11 @@ func _suggestion_row(suggestion: Dictionary, band: Dictionary, offers: Array, sk
 	var spec := {
 		"key": item_id, "icon": ProductionWidgets.icon_for(item_id),
 		"name": HudCraftingVocab.SUGGESTION_TITLE_FORMAT % [ProductionSuggestionText.item_name(item_id, offers), count],
-		"chips": chips, "status": status, "status_ink": ink, "status_tip": tip,
+		"chips": chips, "status": status, "status_ink": ink, "status_tip": tip, "status_stack": true,
 		"action": _queue_button(item_id, count, offers),
 		"dim": HudCraftingVocab.AUTO_SKIPPED_DIM_ALPHA if skipped else 1.0,
 	}
-	var row := ProductionOrderRow.line(spec, level, Callable())
+	var row := ProductionOrderRow.line(spec, level, Callable(), content_width)
 	row.set_meta(HudCraftingVocab.SUGGESTION_META, item_id)
 	return row
 

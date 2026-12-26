@@ -218,7 +218,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 121 | Logistics L1 (#1075): `SimState` gained `logistics` (`LogisticsState`: answer-for-me, snoozes, queued moves, open asks) and `LaborAllocation` gained `goals` (a leader band's goals per good); `TransferCause` gained `Delivered`; a version-118 blob lacks them |
 /// | 122 | The chief's orders are told from the Auto fill's: `BenchOrder` gained `by_chief` (set where the chief queues the gear his crews lack, always with `auto`), which the wire publishes as `BenchOrder.byChief`. The bench rides `BandRecord::bench`, so a version-121 blob lacks it |
 /// | 123 | A kit order's count is the whole kit's: `KitOrder` lost `done` for `parts` (`KitPart { recipe_id, finished_made }`, one per item of the kit, what a finished and off-queue part made), so a raised kit count can put a finished part back with its `made`; `done` on the wire (`BenchKitOrder.done`) is their sum, and `BenchKitOrder.kitsMade` is the lowest made across the parts. The bench rides `BandRecord::bench`, so a version-122 blob does not decode |
-pub const SAVE_FORMAT_VERSION: u32 = 123;
+/// | 124 | What the logistics pass tells each bench (#1079): `LogisticsState` gained `benches` (`BenchBrief` per band: the spares neighbours would give, the kit goals, the hands and what a band keeps, the requests to make kit for others) and `BenchOrder` gained `purpose` (`ChiefOrderPurpose`: Need, Neighbour, Spare); a version-123 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 124;
 
 /// gzip level for the payload document.
 ///

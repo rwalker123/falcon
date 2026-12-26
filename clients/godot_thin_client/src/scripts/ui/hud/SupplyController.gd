@@ -81,6 +81,10 @@ func band_by_id(band_id: int) -> Dictionary:
 			return band as Dictionary
 	return {}
 
+## A band's display name by durable id (`HudFormat.band_name_for_id` over the bands this controller holds).
+func band_name_of(band_id: int) -> String:
+	return HudFormat.band_name_for_id(_bands, band_id)
+
 # ---- The sheet -----------------------------------------------------------------------------------------------
 
 func is_sheet_open() -> bool:
@@ -203,7 +207,9 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	var title := ""
 	if good == HudStoresVocab.GOOD_FOOD and HudStoresVocab.is_hungry(worst):
 		title = HudStoresVocab.ORB_HUNGRY_FORMAT % name
-	elif HudStoresVocab.is_kit(worst) or float(worst.get("runout", HudStoresVocab.NO_RUNOUT)) < 0.0:
+	elif HudStoresVocab.is_kit(worst) or float(worst.get("runout", HudStoresVocab.NO_RUNOUT)) < 0.0 \
+			or HudStoresVocab.is_committed(worst):
+		# A material its lined-up orders and builds still need reads `is short of`: `runout` counts the per-turn use alone.
 		title = HudStoresVocab.ORB_KIT_SHORT_FORMAT % [name, label]
 	else:
 		title = HudStoresVocab.ORB_RUNS_OUT_FORMAT % [name, label, runout]
@@ -251,7 +257,7 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	var detail := ""
 	if int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY:
 		detail = HudStoresVocab.ORB_ASK_SUB_HUNGRY_FORMAT % [band_name, label]
-	elif runout >= 0.0:
+	elif runout >= 0.0 and not HudStoresVocab.is_committed(HudStoresVocab.row_of(band, good)):
 		detail = HudStoresVocab.ORB_ASK_SUB_RUNOUT_FORMAT % [band_name, label, int(ceilf(runout))]
 	else:
 		detail = HudStoresVocab.ORB_ASK_SUB_NO_RUNOUT_FORMAT % [band_name, label]

@@ -20,7 +20,8 @@ var _held_value := -1
 var _dragging := false
 var _focused := false
 
-func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String, moved_tip: String) -> void:
+func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String, moved_tip: String,
+		maker_name: String = HudFormat.ANOTHER_BAND_NAME) -> void:
 	_row = row
 	_leader = leader
 	_names = names
@@ -31,7 +32,7 @@ func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String,
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	focus_mode = Control.FOCUS_ALL if leader else Control.FOCUS_NONE
-	var tip := HudStoresVocab.tip_text(row, names)
+	var tip := HudStoresVocab.tip_text(row, names, maker_name)
 	if moved_tip != "":
 		tip += " · this turn: " + moved_tip
 	tooltip_text = tip
@@ -97,16 +98,40 @@ func _draw() -> void:
 	var have_text := have if second == "" else "%s / %s" % [have, second]
 	draw_string(font, Vector2(x, baseline), have_text, HORIZONTAL_ALIGNMENT_LEFT, HudStoresVocab.HAVE_WIDTH, small, HudStyle.INK_DIM)
 	x += HudStoresVocab.HAVE_WIDTH + gap
-	if _moved_text != "":
+	var making_in_moved := false
+	if _moved_text == "" and HudStoresVocab.making_of(_row) > 0 and _held_value < 0:
+		var joined_width := font.get_string_size(HudStoresVocab.status_with_making(_row), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
+		var status_room := size.x - (x + HudStoresVocab.MOVED_WIDTH + gap) - HudStoresVocab.CHEVRON_WIDTH - gap
+		var bare_width := font.get_string_size(HudStoresVocab.status_text(_row), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
+		var making_width_need := font.get_string_size(HudStoresVocab.making_text(_row), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
+		var room_after := status_room - maxf(making_width_need - HudStoresVocab.MOVED_WIDTH, 0.0)
+		# The bare status must stay whole: where it cannot, the count reads on the tooltip alone.
+		making_in_moved = joined_width > status_room and bare_width <= room_after
+	if making_in_moved:
+		var making := HudStoresVocab.making_text(_row)
+		var making_width := font.get_string_size(making, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
+		draw_string(font, Vector2(x, baseline), making, HORIZONTAL_ALIGNMENT_LEFT, making_width, small, HudStyle.INK_DIM)
+		x += maxf(making_width - HudStoresVocab.MOVED_WIDTH, 0.0)
+	elif _moved_text != "":
 		draw_string(font, Vector2(x, baseline), _moved_text, HORIZONTAL_ALIGNMENT_LEFT, HudStoresVocab.MOVED_WIDTH, small,
 			HudStyle.HEALTHY if _moved_text.begins_with("+") else HudStyle.INK_DIM)
 	x += HudStoresVocab.MOVED_WIDTH + gap
 	var status := HudStoresVocab.keep_text(_row, _held_value, _names) if held else HudStoresVocab.status_text(_row)
+	if not held and HudStoresVocab.making_of(_row) > 0:
+		status = _status_with_making(font, status, size.x - x - HudStoresVocab.CHEVRON_WIDTH - gap, small)
 	var ink := HudStyle.SIGNAL if held else HudStoresVocab.status_color(_row)
 	draw_string(font, Vector2(x, baseline), status, HORIZONTAL_ALIGNMENT_LEFT,
 		size.x - x - HudStoresVocab.CHEVRON_WIDTH - gap, small, ink)
 	draw_string(font, Vector2(size.x - HudStoresVocab.CHEVRON_WIDTH, baseline), HudStoresVocab.CHEVRON,
 		HORIZONTAL_ALIGNMENT_LEFT, HudStoresVocab.CHEVRON_WIDTH, fs, HudStyle.INK_FAINT)
+
+## `short 3 · 2 being made` where the status cell holds it, else the bare status (the making count then reads on the
+## row's tooltip and in the second slot, which `_draw` has already filled or left empty).
+func _status_with_making(font: Font, status: String, room: float, font_size: int) -> String:
+	var joined := HudStoresVocab.status_with_making(_row)
+	if font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x <= room:
+		return joined
+	return status
 
 func _draw_bar() -> void:
 	var rect := _bar_rect()

@@ -119,6 +119,10 @@ const STATUS_SPARE_FORMAT := "spare %d"
 const STATUS_UNUSED_FORMAT := "%d unused"
 const STATUS_FALLING_FORMAT := "lasts %d turns"
 const STATUS_KEPT_UP_TEXT := "kept up"
+## The status gains what a neighbour is making (`short 3 · 2 being made`); the bare form is the fallback when
+## the status cell is too narrow to hold both.
+const STATUS_MAKING_JOIN_FORMAT := "%s · %s"
+const MAKING_FORMAT := "%d being made"
 const KEEP_TURNS_FORMAT := "keep %d turns · %d %s"
 const KEEP_UNITS_FORMAT := "keep %d %s"
 const KEEP_KIT_FORMAT := "keep %d · %d carried"
@@ -137,6 +141,12 @@ const TIP_SHORT_FORMAT := " · short %d"
 const TIP_RUNOUT_FORMAT := " · runs out in %d turns"
 const TIP_SPARE_FORMAT := " · %d to spare"
 const TIP_PEOPLE_FORMAT := " · %d people go without"
+## Each sentence below opens its own tooltip line, after the figures above.
+const TIP_LINE_JOIN := "\n"
+## A neighbour's bench is making `making` units for this band (`StoreRowState.making`, `maker_band`).
+const TIP_MAKING_FORMAT := "%s is making %d for this band."
+## Materials the band's lined-up orders and builds will still draw (`committed`), rounded up.
+const TIP_COMMITTED_FORMAT := "%d more needed to finish what is lined up."
 const HANDLE_TIP_FORMAT := "%s's goal for %s: drag, or use ← → (Shift ×5)"
 
 # ---- The sheet -------------------------------------------------------------------------------------------
@@ -239,6 +249,10 @@ static func is_hungry(row: Dictionary) -> bool:
 
 static func is_kit(row: Dictionary) -> bool:
     return String(row.get("group", "")) == GROUP_KIT
+
+## Does the row's good have materials its lined-up orders and builds will still draw (`committed`)?
+static func is_committed(row: Dictionary) -> bool:
+    return float(row.get("committed", 0.0)) > 0.0
 
 static func is_turns_good(good: String) -> bool:
     return good == GOOD_FOOD or good == GOOD_FODDER
@@ -391,8 +405,23 @@ static func keep_text(row: Dictionary, value: int, names: Dictionary = {}) -> St
             good_label(good, names)]
     return KEEP_UNITS_FORMAT % [value, good_label(good, names)]
 
-## The row's full sentence, the tooltip.
-static func tip_text(row: Dictionary, names: Dictionary = {}) -> String:
+## Units a neighbour's bench is making for the band (0 = nobody).
+static func making_of(row: Dictionary) -> int:
+    return int(row.get("making", 0))
+
+## `2 being made`, or `""` when nobody is making any.
+static func making_text(row: Dictionary) -> String:
+    var making := making_of(row)
+    return MAKING_FORMAT % making if making > 0 else ""
+
+## The status word with the making count joined on (`short 3 · 2 being made`).
+static func status_with_making(row: Dictionary) -> String:
+    var status := status_text(row)
+    var making := making_text(row)
+    return status if making == "" else STATUS_MAKING_JOIN_FORMAT % [status, making]
+
+## The row's full sentence, the tooltip. `maker_name` is the maker band's name (`HudFormat.ANOTHER_BAND_NAME` when unresolved).
+static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String = HudFormat.ANOTHER_BAND_NAME) -> String:
     var tip := TIP_HAVE_FORMAT % [good_title(String(row.get("good", "")), names),
         int(floorf(float(row.get("stock", 0.0))))]
     if float(row.get("use", 0.0)) > 0.0:
@@ -413,6 +442,11 @@ static func tip_text(row: Dictionary, names: Dictionary = {}) -> String:
         tip += TIP_SPARE_FORMAT % int(row.get("give_routine", 0))
     if float(row.get("people_without", 0.0)) >= 1.0:
         tip += TIP_PEOPLE_FORMAT % int(roundf(float(row.get("people_without", 0.0))))
+    if making_of(row) > 0:
+        tip += TIP_LINE_JOIN + TIP_MAKING_FORMAT % [maker_name, making_of(row)]
+    var committed := int(ceilf(float(row.get("committed", 0.0))))
+    if committed > 0:
+        tip += TIP_LINE_JOIN + TIP_COMMITTED_FORMAT % committed
     return tip
 
 ## The bar's full-width value on a row: fixed for a leader band's (so a drag does not rescale), flexible otherwise.

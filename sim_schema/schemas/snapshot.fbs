@@ -1885,6 +1885,13 @@ table StoreRowState {
   giveRoutine:uint = 0;
   // People who go without while the good is short (the priority input).
   peopleWithout:float = 0;
+  // MATERIAL units the band's lined-up bench orders and declared builds will still draw, beyond the
+  // per-turn use (what the pass asks for as a one-off need). 0 for every other good.
+  committed:float = 0;
+  // Units a neighbour's bench is making for this band (the requests the latest pass routed), and the
+  // maker's durable band id (`BandId`, never entity bits). 0 / 0 when nobody is making it.
+  making:uint = 0;
+  makerBand:ulong = 0;
 }
 
 // ONE OPEN ASK of a leader band - a row of `PopulationCohortState.openAsks`.
@@ -5646,6 +5653,19 @@ table BenchOrder {
   // switch. Always with `auto` true: `auto` means "the band's own sims queued it" (auto-craft or the
   // chief), `byChief` says which. Appended last.
   byChief:bool = false;
+  // WHY THE CHIEF QUEUED IT: 0 ordinary (the band's own need), 1 neighbour (made for another band's
+  // request), 2 spare (made up to a goal). A neighbour or spare order still at Low is worked by spare
+  // hands only. Appended after byChief.
+  purpose:ubyte = 0;
+  // THE ASKING BANDS this order's units still owed are made for: own demand first, then the tribe's,
+  // then askers in request order. Empty for an order nobody asked for.
+  forBands:[BenchOrderFor];
+}
+
+// ONE ASKING BAND'S UNITS ON A BENCH ORDER - a row of `BenchOrder.forBands`. `bandId` is the durable id.
+table BenchOrderFor {
+  bandId:ulong;
+  units:uint = 0;
 }
 
 // ONE WHOLE-KIT ORDER on the bench's queue (#780) - what `bench_enqueue_kit` queued. `done` is the
@@ -5730,6 +5750,8 @@ table CraftSuggestion {
 //                  ("scout" | "warrior") carries no target.
 //   kind "bench" — the bench's lined-up work on a craft line: why a bench tool is suggested. `material`
 //                  carries the CRAFT id of the line the tool bounds (e.g. `tanning`), not a material id; `job` and the target keys are empty.
+//   kind "asked" — a NEIGHBOUR'S REQUEST that this band's bench make the item for him: `askedBand` is the asker's
+//                  durable band id; `job`, `material` and the target keys are empty.
 //   kind "build" — a DECLARED BUILD whose builders are short of these tools (`buildToe` on the
 //                  source row). `job` + target keys name the build's source in the LaborAssignment
 //                  spelling ("forage" + targetX/Y | "hunt" + faunaId | "extract" + targetX/Y +
@@ -5747,6 +5769,9 @@ table CraftSuggestionSource {
   // This consumer is a levy row (a tribe's work on this band's list), or a declared build whose
   // builders are one. False on a pool, a site crew and the bench's own line.
   forTribe:bool = false;
+  // The asking band's durable id on a kind "asked" line (a neighbour's request that this band's bench
+  // make the item for it); 0 on every other kind.
+  askedBand:ulong = 0;
 }
 
 // ONE ROW PER RECIPE, ALWAYS — a row of PopulationCohortState.craftOffers.

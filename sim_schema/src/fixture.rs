@@ -521,6 +521,8 @@ fn seed_snapshot() -> WorldSnapshot {
             orders: rows_of(BenchOrderState {
                 short_to_finish: rows_of(MaterialShortfallState::default()),
                 drawn_inputs: rows_of(DrawnInputState::default()),
+                // The asking bands the order's units are made for (#1079) - a repeated field.
+                for_bands: rows_of(BenchOrderForState::default()),
                 ..Default::default()
             }),
             // The skipped item ids — a repeated string field, seeded so the guard decodes one.
