@@ -26,8 +26,8 @@ use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, check_leader_agreement, leader_threshold, recapture_snapshot_in_place,
     run_turn, BandId, BandLeadership, CommandConfig, CommandEventKind, CommandEventLog, FactionId,
-    LaborAllocation, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle, LeaderPost,
-    LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
+    LaborAllocation, LaborConfigHandle, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle,
+    LeaderPost, LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
     SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_runtime::{CommandRangeQuery, QueryPayload, QueryReply};
@@ -285,6 +285,16 @@ fn events(rig: &Rig, kind: CommandEventKind) -> Vec<String> {
         .collect()
 }
 
+fn details(rig: &Rig, kind: CommandEventKind) -> Vec<String> {
+    rig.app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.kind == kind)
+        .filter_map(|entry| entry.detail.clone())
+        .collect()
+}
+
 #[test]
 fn each_way_a_battle_ends_banks_its_points_and_the_price_raises_a_leader() {
     let config = CommandConfig::builtin();
@@ -523,6 +533,8 @@ fn a_death_is_drawn_the_same_every_time_and_shakes_only_that_battle() {
         "the unit's leader is gone"
     );
     assert_eq!(events(&rig, CommandEventKind::LeaderDied).len(), 1);
+    let died = details(&rig, CommandEventKind::LeaderDied);
+    assert!(died[0].starts_with("hex="), "it says where: {died:?}");
     assert_eq!(
         events(&run(), CommandEventKind::LeaderDied),
         events(&rig, CommandEventKind::LeaderDied)
@@ -722,7 +734,10 @@ fn an_unguarded_headquarters_is_overrun_and_a_guarded_one_holds_until_its_guard_
         .unwrap()
         .working;
     overrun_headquarters(&mut rig.app.world, &[taken]);
-    assert_eq!(events(&rig, CommandEventKind::HeadquartersOverrun).len(), 2);
+    let told = details(&rig, CommandEventKind::HeadquartersOverrun);
+    assert_eq!(told.len(), 2);
+    assert!(told.iter().any(|line| line.starts_with("side=owner ")));
+    assert!(told.iter().any(|line| line.starts_with("side=attacker ")));
     assert!(registry(&rig).get(leader).is_none(), "its leader dies");
     let cohort = rig
         .app
@@ -844,6 +859,14 @@ fn the_query_answers_what_the_battle_applies() {
     assert!(here.full.contains(&(at.x, at.y)));
     let far = ask(&mut rig, at.x, at.y + here.range * 2);
     assert_eq!(far.units_out, vec![squad.0]);
+    let pace = rig
+        .app
+        .world
+        .resource::<LaborConfigHandle>()
+        .get()
+        .band_move_tiles_per_turn;
+    assert_eq!(here.turns_away, 0);
+    assert_eq!(far.turns_away, (here.range * 2).div_ceil(pace));
     assert!(lead_of(&rig, squad) > 0.0);
 
     // A Squad's answer is what it would fight at with that leader: what it then does fight at.

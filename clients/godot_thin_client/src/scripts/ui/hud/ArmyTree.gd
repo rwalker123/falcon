@@ -317,7 +317,7 @@ static func root_status(units: Array, squad_word: String) -> String:
 	if away == 0:
 		return HudArmyVocab.ALL_HOME_TEXT
 	return HudArmyVocab.MARCHING_ONE_FORMAT % squad_word if away == 1 \
-		else HudArmyVocab.MARCHING_MANY_FORMAT % [away, squad_word]
+		else HudArmyVocab.MARCHING_MANY_FORMAT % [away, HudLeaderVocab.plural(squad_word)]
 
 ## The word of the smallest size (a Squad's `level_word`), read off any Squad in the list; `fallback` when none.
 static func squad_word(units: Array, fallback: String) -> String:
@@ -366,13 +366,17 @@ static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array
 		var unit: Dictionary = unit_variant
 		if is_root(unit):
 			continue
-		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0 and not is_emptied_guard(unit):
+		# A headquarters counts its own people on its hex, not the soldiers of the units under it.
+		var hq := ArmyLeadership.has_hq(unit)
+		var warriors := int(unit.get("hq_people" if hq else HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+		if warriors <= 0 and not is_emptied_guard(unit):
 			continue
-		if int(unit.get("x", -1)) != x or int(unit.get("y", -1)) != y:
+		var at := ArmyLeadership.hex_of(unit) if hq else Vector2i(int(unit.get("x", -1)), int(unit.get("y", -1)))
+		if at != Vector2i(x, y):
 			continue
 		rows.append({"side": HudArmyVocab.SIDE_OWN, "id": int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0)),
 			"name": String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
-			"warriors": int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)),
+			"warriors": warriors,
 			"level_word": String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")),
 			"status": String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)),
 			"unit": unit})

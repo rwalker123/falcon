@@ -836,6 +836,7 @@ fn answer_to_dict(answer: &QueryAnswer) -> VarDictionary {
                 i64::from(reply.enemy_distance.unwrap_or_default()),
             );
             let _ = dict.insert("help_percent", f64::from(reply.help_percent));
+            let _ = dict.insert("turns_away", i64::from(reply.turns_away));
         }
         Ok(QueryReply::WorldStatus(reply)) => {
             let _ = dict.insert("ok", true);

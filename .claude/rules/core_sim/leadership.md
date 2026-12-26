@@ -108,9 +108,10 @@ one leader per band.
 
 ### A vacated band post
 
-`leaders::fill_band_post`: the most experienced leader of the band's people in the pool, else a new
-Civic leader raised from that band with no experience, which counts in neither `leaders_earned` nor
-the bank. It runs at once, so a led band is never leaderless.
+`leaders::fill_band_post`: the pool leader of the band's people with the most Civic experience (ties
+to the most in all, `best_in`), so a Military Leader is taken last, else a new Civic leader raised
+from that band with no experience, which counts in neither `leaders_earned` nor the bank. It runs at
+once, so a led band is never leaderless.
 
 ### Bands that change hands or end
 
@@ -195,7 +196,7 @@ a headquarters' reach above it (`battles.md` -> "Headquarters").
 ## Save, wire and the Telling
 
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
-  either (`SAVE_FORMAT_VERSION` 122).
+  either (`SAVE_FORMAT_VERSION` 123).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
   chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
   band's NEXT leader) and the four per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
@@ -837,7 +838,7 @@ The file names neither a leader's kind nor anyone's name.
 | `bands[].leader: true` | the band opens with a leader (`apply_leaders`) | the band has no culture layer (`bands[j].leader`; a band has one by the time `finish_scenario` runs, so no test reaches it) |
 | `bands[].leader_experience` | that leader's experience; absent is untried | without `leader: true`, negative or not finite (`bands[j].leader_experience`) |
 | `bands[].leadership_practice` | the practice banked toward the band's next leader, the figure at load | negative or not finite (`bands[j].leadership_practice`) |
-| `factions[].leader_pool: [{ home, experience }]` | leaders waiting in the pool at load; `home` is a band id of this faction (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`) |
+| `factions[].leader_pool: [{ home, experience, kind }]` | leaders waiting in the pool at load; `home` is a band id of this faction, `kind` `civic` (absent) or `military` (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`) |
 
 **`leader: true`.** The setter runs in `finish_scenario` after the outfit and auto-craft replays and
 immediately before labor (a `band_order` entry needs a leader, and a led band's restaff runs its
@@ -854,7 +855,7 @@ band's own leader, with no feed line. **A pool leader counts as earned by the ho
 `leaders_earned` rises by one per entry, because that is what `BandLeadership::earn` does for every
 later leader a band raises, so the band's next one costs `leader_threshold` of the raised count (a
 band with `leader: true` and one pool leader pays for its third). A home band with no leader counts
-them the same way.
+them the same way. A `kind: "military"` entry is counted in `military_leaders_earned` instead.
 
 **`leadership_practice`** (`apply_leadership_practice`, on the finished world) replaces the bank: the
 figure is held as `from_builds`, the other three sources are zeroed, and `stages_paid` is raised to

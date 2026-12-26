@@ -99,8 +99,45 @@ pub struct PoolLeader {
     /// The scenario id of the band the leader was earned by: a band of this faction.
     #[schemars(extend("x-pick" = "band"))]
     pub home: String,
-    /// The leader's experience: at least 0.
+    /// The leader's experience, of their kind: at least 0.
     pub experience: f64,
+    /// What they were earned by. Absent: `civic`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<PoolLeaderKind>,
+}
+
+/// A waiting leader's kind, as a scenario spells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PoolLeaderKind {
+    /// Organising work.
+    Civic,
+    /// Fighting.
+    Military,
+}
+
+impl PoolLeaderKind {
+    fn specialty(self) -> LeaderSpecialty {
+        match self {
+            Self::Civic => LeaderSpecialty::Civic,
+            Self::Military => LeaderSpecialty::Military,
+        }
+    }
+
+    /// `None` for the kind an absent key means.
+    fn exported(specialty: LeaderSpecialty) -> Option<Self> {
+        match specialty {
+            LeaderSpecialty::Civic => None,
+            LeaderSpecialty::Military => Some(Self::Military),
+        }
+    }
+}
+
+impl PoolLeader {
+    fn specialty(&self) -> LeaderSpecialty {
+        self.kind
+            .map_or(LeaderSpecialty::Civic, PoolLeaderKind::specialty)
+    }
 }
 
 /// One band.
@@ -942,8 +979,8 @@ pub(super) fn apply_leaders(
 
 /// **The `leader_pool` setter**: each entry is a person minted into the faction's pool through
 /// [`LeaderRegistry::mint`], in file order and after the bands' own leaders. The home band has earned
-/// them, as it has a leader [`BandLeadership::earn`] paid for, so its `leaders_earned` (and the price
-/// of its next leader) rises by one each. No feed line is written.
+/// them, as it has a leader [`BandLeadership::earn`] paid for, so its count of that kind earned (and the
+/// price of its next one) rises by one each. No feed line is written.
 pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
     let tick = world.resource::<SimulationTick>().0;
     let map_seed = world.resource::<SimulationConfig>().map_seed;
@@ -963,14 +1000,17 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
                 },
                 NewLeader {
                     faction: faction_setup.faction,
-                    specialty: LeaderSpecialty::Civic,
+                    specialty: pooled.specialty(),
                     home: LeaderHome::Band(band),
                     experience: pooled.experience,
                     turn: tick,
                 },
             );
             if let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) {
-                leadership.leaders_earned += 1;
+                match pooled.specialty() {
+                    LeaderSpecialty::Civic => leadership.leaders_earned += 1,
+                    LeaderSpecialty::Military => leadership.military_leaders_earned += 1,
+                }
             }
         }
     }
@@ -1545,6 +1585,7 @@ fn export_leader_pool(
             Some(PoolLeader {
                 home: exported_home(ids, faction, home)?.to_string(),
                 experience: person.total_experience(),
+                kind: PoolLeaderKind::exported(person.specialty),
             })
         })
         .collect();
@@ -1552,17 +1593,30 @@ fn export_leader_pool(
         let Some(leadership) = world.get::<BandLeadership>(band.entity) else {
             continue;
         };
-        let reloaded = u32::from(leadership.leader.is_some())
-            + pool
-                .iter()
-                .filter(|pooled| pooled.home == band.scenario_id)
-                .count() as u32;
-        if reloaded != leadership.leaders_earned {
-            notes.push(format!(
-                "{}: it has earned {} leader(s) and reloads having earned {reloaded}, so its next \
-                 leader's price differs",
-                band.scenario_id, leadership.leaders_earned
-            ));
+        let waiting = |specialty: LeaderSpecialty| {
+            pool.iter()
+                .filter(|pooled| pooled.home == band.scenario_id && pooled.specialty() == specialty)
+                .count() as u32
+        };
+        for (earned, reloaded, who) in [
+            (
+                leadership.leaders_earned,
+                u32::from(leadership.leader.is_some()) + waiting(LeaderSpecialty::Civic),
+                "leader",
+            ),
+            (
+                leadership.military_leaders_earned,
+                waiting(LeaderSpecialty::Military),
+                "Military Leader",
+            ),
+        ] {
+            if reloaded != earned {
+                notes.push(format!(
+                    "{}: it has earned {earned} {who}(s) and reloads having earned {reloaded}, so \
+                     its next {who}'s price differs",
+                    band.scenario_id
+                ));
+            }
         }
     }
     (!pool.is_empty()).then_some(pool)

@@ -8,6 +8,7 @@ use sim_runtime::{query_error, CommandRangeQuery, CommandRangeReply, QueryReply}
 
 use crate::army::sighting::SightedArmies;
 use crate::army::UnitId;
+use crate::labor_config::LaborConfigHandle;
 use crate::leader_help::{config_of_world, reach_factor, view_of_world, HelpReach};
 use crate::leaders::LeaderId;
 use crate::orders::FactionId;
@@ -40,7 +41,7 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
             None => return failure(query_error::UNKNOWN_LEADER),
         }
     };
-    if found.headquarters.is_none() {
+    let Some(headquarters) = found.headquarters else {
         if !found.holds_soldiers() {
             return failure(query_error::NO_HEADQUARTERS);
         }
@@ -48,7 +49,7 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
             help_percent: view.help_under(unit, leader) * PERCENT,
             ..CommandRangeReply::default()
         }));
-    }
+    };
     let from = UVec2::new(ask.x, ask.y);
     let range = view.range_of(unit, leader);
     let distances = view.distances_from(faction, from, range);
@@ -57,8 +58,18 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
             .get(&hex)
             .map_or(0.0, |d| reach_factor(view.config, *d, range))
     };
+    let tiles_per_turn = world
+        .get_resource::<LaborConfigHandle>()
+        .map_or(1, |handle| handle.get().band_move_tiles_per_turn);
     let mut reply = CommandRangeReply {
         range,
+        turns_away: crate::army::station_walk_turns(
+            headquarters.tile,
+            from,
+            view.grid.width,
+            view.grid.wrap,
+            tiles_per_turn,
+        ),
         ..CommandRangeReply::default()
     };
     for hex in distances.keys() {
@@ -89,6 +100,7 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
         })
         .unwrap_or_default();
     reply.enemy_distance =
-        crate::snapshot::command::nearest_enemy(from, &enemies, view.grid.width, view.grid.wrap);
+        crate::snapshot::command::nearest_enemy(from, &enemies, view.grid.width, view.grid.wrap)
+            .filter(|distance| *distance <= view.config.exposed_tiles);
     QueryReply::CommandRange(Box::new(reply))
 }

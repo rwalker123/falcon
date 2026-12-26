@@ -87,11 +87,10 @@ pub(crate) fn fill_command(
         state.command_medium = view.medium_word(unit.faction);
         let near = nearest_enemy(at, enemies, width, wrap)
             .filter(|distance| *distance <= view.config.exposed_tiles);
-        if let Some(distance) =
-            near.filter(|_| !is_guarded(&view.standing, &guards, unit.faction, at))
-        {
-            state.hq_exposed = true;
+        if let Some(distance) = near {
+            state.hq_enemy_near = true;
             state.hq_enemy_distance = distance;
+            state.hq_exposed = !is_guarded(&view.standing, &guards, unit.faction, at);
         }
     }
 }

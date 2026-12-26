@@ -496,6 +496,7 @@ pub(crate) fn unit_states(
                 hq_exposed: false,
                 hq_enemy_distance: 0,
                 lost_leader: false,
+                hq_enemy_near: false,
             }
         })
         .collect();

@@ -39,7 +39,7 @@ static func spec_for(unit: Dictionary) -> Dictionary:
 		UnitSymbolRenderer.SPEC_BROKEN: bool(unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false)),
 		UnitSymbolRenderer.SPEC_IN_SIGHT: true,
 		UnitSymbolRenderer.SPEC_KIND: UnitSymbolRenderer.KIND_UNIT,
-		UnitSymbolRenderer.SPEC_COMMAND: false,
+		UnitSymbolRenderer.SPEC_COMMAND: ArmyLeadership.has_hq(unit),
 		UnitSymbolRenderer.SPEC_OUT_OF_SUPPLY: false,
 	}
 

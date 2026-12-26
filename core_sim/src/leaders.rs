@@ -120,6 +120,20 @@ pub fn most_experienced<'a>(leaders: impl IntoIterator<Item = &'a Leader>) -> Op
     })
 }
 
+/// **The best of `leaders` at one kind of work**: the most experience in `specialty`, then
+/// [`most_experienced`].
+pub fn best_in<'a>(
+    leaders: impl IntoIterator<Item = &'a Leader>,
+    specialty: LeaderSpecialty,
+) -> Option<&'a Leader> {
+    leaders.into_iter().max_by(|a, b| {
+        a.experience_in(specialty)
+            .total_cmp(&b.experience_in(specialty))
+            .then_with(|| a.total_experience().total_cmp(&b.total_experience()))
+            .then_with(|| b.id.cmp(&a.id))
+    })
+}
+
 /// How a new leader is named: the catalog's permutation under the map seed, indexed by leader id.
 #[derive(Clone, Copy)]
 pub struct LeaderNaming<'a> {
@@ -306,7 +320,7 @@ pub fn raise_first_band_leader(
     )
 }
 
-/// **FILL A VACATED BAND POST**: the most experienced leader of the band's people in the pool, else
+/// **FILL A VACATED BAND POST**: the pool leader of the band's people best at organising work, else
 /// a new Civic leader raised from the band with no experience (which counts neither in
 /// `leaders_earned` nor against the bank). A led band is never leaderless.
 pub fn fill_band_post(
@@ -318,7 +332,7 @@ pub fn fill_band_post(
     turn: u64,
 ) -> Option<BandLeader> {
     let kind = leadership.leader.as_ref()?.kind;
-    let pooled = most_experienced(registry.pool_of(faction)).map(|leader| leader.id);
+    let pooled = best_in(registry.pool_of(faction), LeaderSpecialty::Civic).map(|leader| leader.id);
     let id = pooled.unwrap_or_else(|| {
         registry.mint(
             naming,

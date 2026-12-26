@@ -10,9 +10,11 @@ const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 97
+const EXPECTED_CHECKPOINTS := 115
 
 const TURN := 7
 const TICK := TURN - 1
@@ -197,6 +199,8 @@ func run(harness) -> void:
 		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, _panel)))
 	h._hud.set_band_city_panel(_panel)
+	# No army from an earlier chapter: its units would be places on the sheet.
+	h._hud.update_army([])
 	h._hud.leader_command_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
 	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
@@ -211,6 +215,7 @@ func run(harness) -> void:
 	await _events()
 	await _stress()
 	await _ultrawide()
+	await _army_screens()
 
 	_controller().reset_world_state()
 	h._hud.update_band_alerts([])
@@ -653,3 +658,306 @@ func _ultrawide() -> void:
 		sheet.queue_free()
 		await h.get_tree().process_frame
 	viewport.queue_free()
+
+# ---- army leaders and headquarters (#956) -----------------------------------------------------------------------
+
+var _asks: Array = []
+var _army: Array = []
+var _army_leaders: Array = []
+var _orders: Array = []
+
+func _send_query(request_id: int, ask: Dictionary) -> bool:
+	_asks.append([request_id, ask])
+	return true
+
+## Answer every `command_range` question asked so far.
+func _answer_ranges() -> void:
+	var replies: Array = []
+	for entry in _asks:
+		var reply: Dictionary = Lead.answer(_army, entry[1])
+		reply["request_id"] = entry[0]
+		replies.append(reply)
+	_asks.clear()
+	h._hud.forecast_query().deliver(replies)
+	await _settle_twice()
+
+func _army_bands() -> Array:
+	var tribe := {"tribe_id": ArmyFx.TRIBE_ID, "tribe_name": "Reed", "tribe_member_bands": [Lead.CAMP_A, Lead.CAMP_B]}
+	var a := tribe.duplicate()
+	a.merge({"current_x": Lead.CAMP_HEX_A.x, "current_y": Lead.CAMP_HEX_A.y})
+	var b := tribe.duplicate()
+	b.merge({"current_x": Lead.CAMP_HEX_B.x, "current_y": Lead.CAMP_HEX_B.y})
+	return [_band(Lead.CAMP_A, "Pinewold", 0, "", a), _band(Lead.CAMP_B, "Thornbury", 0, "", b)]
+
+func _publish_army(units: Array, leaders: Array) -> void:
+	_army = units
+	_army_leaders = leaders
+	h._hud.update_leaders(leaders)
+	h._hud.update_army(units)
+	await _settle_twice()
+
+func _oob() -> OrderOfBattleController:
+	return h._hud.order_of_battle()
+
+func _find_named(node_name: String) -> Node:
+	var view := _oob().view_node()
+	return view.detail().find_child(node_name, true, false) if view != null and view.detail() != null else null
+
+## A guard of one Platoon: a Squad-and-headquarters world with one leader in the pool.
+func _guard_world() -> Array:
+	var units := Lead.tree(1, [3])
+	var leaders: Array = []
+	var squads := Lead.ids_at(units, 0)
+	Lead.post(units, leaders, squads[1], 14.0)
+	Lead.post(units, leaders, 0, 20.0, squads[0])
+	Lead.wire_helpers(units)
+	return [units, leaders]
+
+## Two Companies under a Battalion: leaders, a marching Platoon, one outlying camp, a lost leader.
+func _city_world() -> Array:
+	var units := Lead.tree(3, [3, 2, 2])
+	var leaders: Array = []
+	var battalion: int = Lead.ids_at(units, 3)[0]
+	var companies := Lead.ids_at(units, 2)
+	var platoons := Lead.ids_at(units, 1)
+	var squads := Lead.ids_at(units, 0)
+	Lead.post(units, leaders, battalion, 31.0)
+	Lead.post(units, leaders, companies[0], 22.0)
+	Lead.post(units, leaders, platoons[0], 16.0)
+	Lead.post(units, leaders, platoons[2], 12.0)
+	Lead.post(units, leaders, squads[0], 9.0)
+	Lead.post(units, leaders, 0, 18.0, platoons[1])
+	Lead.post(units, leaders, 0, 7.0, squads[2])
+	Lead.move_tree(units, platoons[1], Lead.FIELD_HEX, true)
+	Lead.move_tree(units, squads[squads.size() - 1], Lead.CAMP_HEX_B, false)
+	for unit in units:
+		if int(unit["id"]) == companies[1]:
+			unit["lost_leader"] = true
+	Lead.wire_helpers(units, {battalion: {squads[squads.size() - 1]: "fading", squads[squads.size() - 2]: "out"}})
+	return [units, leaders]
+
+func _army_screens() -> void:
+	h._hud.forecast_query().set_sender(_send_query)
+	if not h._hud.unit_order_requested.is_connected(_record_order):
+		h._hud.unit_order_requested.connect(_record_order)
+		h._hud.leader_command_requested.connect(_record_order)
+	_panel.visible = false
+	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
+	h._hud.update_band_alerts(_army_bands())
+	await _guard_frames()
+	await _city_frames()
+	await _level_frames()
+	await _map_frames()
+	await _feed_frames()
+	_oob().close()
+	_oob().map_view_controller().close()
+	h._hud.forecast_query().set_sender(Callable())
+	h._hud.update_army([])
+	h._hud.update_leaders([])
+	_panel.visible = true
+	await _settle_twice()
+
+func _record_order(payload: Dictionary) -> void:
+	_orders.append(payload)
+
+func _guard_frames() -> void:
+	var world := _guard_world()
+	await _publish_army(world[0], world[1])
+	var squads := Lead.ids_at(world[0], 0)
+	var platoon: int = Lead.ids_at(world[0], 1)[0]
+	_oob().open_view(squads[1])
+	await _settle_twice()
+	h._assert_hud("army: a led Squad shows its leader, percent and helper", _texts(_oob().view_node().detail())
+		.contains("Harn Oakfist") and _find_named(V.HELPERS_NAME) != null and _find_named("LeaderCard") == null)
+	await h._save("leaders_army_squad")
+	_oob().select_unit(platoon)
+	await _settle_twice()
+	h._assert_hud("army: a headquarters with no leader says so and names no range",
+		_texts(_oob().view_node().detail()).contains(V.HQ_NO_LEADER_SUB) and _find_named(V.RANGE_NAME) == null)
+	await h._save("leaders_army_headquarters_empty")
+	_controller().open_picker(LeaderRules.unit_key(platoon))
+	await _settle_twice()
+	h._assert_hud("picker: a unit opens with nobody chosen", _sheet().is_open() and _sheet_apply().disabled)
+	_press(_by_meta(_sheet(), V.ROW_META, 2))
+	await _settle_twice()
+	await _answer_ranges()
+	h._assert_hud("picker: the footer states the asked range", _texts(_sheet()).contains("Command range 4 hexes:"))
+	await h._save("leaders_army_picker")
+	_sheet_apply().pressed.emit()
+	h._assert_hud("picker: the command names the unit",
+		not _orders.is_empty() and Main_line(_orders[-1]) == "assign_leader 0 2 unit=%d" % platoon)
+	_controller().open_assign(2)
+	await _settle_twice()
+	h._assert_hud("assign: units are offered under EVERY ARMY", _texts(_sheet()).contains(V.CAP_EVERY_ARMY))
+	_press(_by_meta(_sheet(), V.PLACE_ROW_META, LeaderRules.unit_key(platoon)))
+	await _settle_twice()
+	await _answer_ranges()
+	await h._save("leaders_army_assign")
+	_sheet().close()
+
+func Main_line(payload: Dictionary) -> String:
+	if payload.has(HudArmyVocab.VERB_KEY):
+		return String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
+	return String(MAIN_SCRIPT.format_leader_command(payload).get("line", ""))
+
+func _city_frames() -> void:
+	var world := _city_world()
+	await _publish_army(world[0], world[1])
+	var units: Array = world[0]
+	var battalion: int = Lead.ids_at(units, 3)[0]
+	var companies := Lead.ids_at(units, 2)
+	_oob().open_view(battalion)
+	await _settle_twice()
+	h._assert_hud("army: a led headquarters shows its range and the split of its Squads",
+		_find_named(V.RANGE_NAME) != null and _texts(_oob().view_node().detail()).contains("too far"))
+	await h._save("leaders_army_city")
+	_oob().step_problem(1)
+	await _settle_twice()
+	await h._save("leaders_army_problem")
+	var close := _oob().view_node().find_child("Close", true, false) as Control
+	h._assert_hud("army: a named problem never pushes Close off the top bar",
+		_oob().view_node().card().get_global_rect().encloses(close.get_global_rect()))
+	var guarded: Dictionary = ArmyTree.index(units)[battalion]
+	guarded["hq_enemy_near"] = true
+	guarded["hq_enemy_distance"] = 2
+	_oob().select_unit(battalion)
+	await _settle_twice()
+	h._assert_hud("army: an enemy near a guarded headquarters is stated, not alarmed",
+		_texts(_oob().view_node().detail()).contains("Enemy 2 hexes away")
+		and not _texts(_oob().view_node().detail()).contains("to guard it"))
+	guarded["hq_enemy_near"] = false
+	guarded["hq_enemy_distance"] = 0
+	_oob().select_unit(battalion)
+	await _settle_twice()
+	# Station: the headquarters alone, then the whole unit.
+	_press(_find_named(HudArmyVocab.STATION_BUTTON_NAME))
+	await _settle_twice()
+	await _answer_ranges()
+	h._assert_hud("station: the camps and the units it can stand with are listed",
+		_sheet().is_open() and _texts(_sheet()).contains(V.STATION_CAP_CAMPS)
+		and _texts(_sheet()).contains(V.STATION_CAP_UNITS) and _texts(_sheet()).contains("in range"))
+	_press(_by_meta(_sheet(), V.STATION_ROW_META, {"band": Lead.CAMP_B}))
+	await _settle_twice()
+	await h._save("leaders_army_station")
+	_sheet_apply().pressed.emit()
+	h._assert_hud("station: headquarters only sends unit_headquarters band=",
+		Main_line(_orders[-1]) == "unit_headquarters 0 %d band=%d" % [battalion, Lead.CAMP_B])
+	_controller().open_fill(battalion)
+	await _settle_twice()
+	var placed := _all_meta(_sheet(), V.FILL_ROW_META).size()
+	h._assert_hud("fill: the free Military Leaders are offered the empty posts", placed == 2)
+	await h._save("leaders_army_fill")
+	var before := _orders.size()
+	_sheet_apply().pressed.emit()
+	h._assert_hud("fill: one assign_leader per pair", _orders.size() - before == placed)
+	h._hud.turn_orb.open_popover()
+	await _settle_twice()
+	h._assert_hud("orb: the lost leader is listed with Choose",
+		_orb_button(V.ORB_LOST_FORMAT % _unit_name(companies[1])) != null)
+	await h._save("leaders_army_orb")
+	h._hud.turn_orb.toggle_popover()
+	_controller().open_picker(LeaderRules.unit_key(companies[1]))
+	await _settle_twice()
+	await h._save("leaders_army_picker_company")
+	_sheet().close()
+
+## An Army: every level, 128 Squads; and the same at 3840x1050.
+func _level_frames() -> void:
+	var units := Lead.tree(7, [2, 2, 2, 2, 2, 2, 2])
+	var leaders: Array = []
+	for level in range(8):
+		Lead.post(units, leaders, Lead.ids_at(units, level)[0], 30.0 - level)
+	for n in range(6):
+		Lead.post(units, leaders, 0, 25.0 - n, Lead.ids_at(units, 0)[n])
+	Lead.wire_helpers(units)
+	await _publish_army(units, leaders)
+	_oob().open_view(Lead.ids_at(units, 7)[0])
+	await _settle_twice()
+	var chart: ArmyChart = _oob().view_node().chart()
+	chart.fit()
+	await _settle_twice()
+	await h._save("leaders_army_nation")
+	# The first of each level, unfolded: the whole size row.
+	_oob().open_view(Lead.ids_at(units, 0)[0])
+	await _settle_twice()
+	await h._save("leaders_army_levels")
+	var marks: Array = []
+	for level in range(8):
+		marks.append(ArmyTree.level_mark(level))
+	h._assert_hud("marks: the NATO row for levels 0..7", marks == HudArmyVocab.LEVEL_MARKS and marks.size() == 8)
+	_controller().open_assign(leaders.size())
+	await _settle_twice()
+	h._assert_hud("assign: 255 units stay behind closed armies",
+		_all_meta(_sheet(), V.PLACE_ROW_META).size() <= V.HELP_MOST_COUNT + Lead.ids_at(units, 7).size() + _army_bands().size())
+	await h._save("leaders_army_assign_nation")
+	_sheet().close()
+
+## The card on the map, and the move pick.
+func _map_frames() -> void:
+	var world := _city_world()
+	await _publish_army(world[0], world[1])
+	var battalion: int = Lead.ids_at(world[0], 3)[0]
+	var models: Array = []
+	var record := func(model: Dictionary) -> void: models.append(model)
+	h._hud.command_range_changed.connect(record)
+	_oob().open_view(battalion)
+	await _settle_twice()
+	_press(_find_named(V.SWAP_NAME))
+	await _settle_twice()
+	await _answer_ranges()
+	var card := _oob().map_view_controller().card()
+	h._assert_hud("map: Show on the map swaps to the card and draws the range", not _oob().is_open()
+		and card != null and card.is_visible_in_tree() and not models.is_empty()
+		and not (models[-1].get("full", []) as Array).is_empty()
+		and not (models[-1].get("amber", []) as Array).is_empty())
+	await h._save("leaders_army_map_card")
+	_press(card.find_child(V.MOVE_NAME, true, false))
+	await _settle_twice()
+	var targeting: TargetingController = h._hud._targeting
+	targeting.note_hover({"x": Lead.CAMP_HEX_B.x, "y": Lead.CAMP_HEX_B.y, "tags_mask": 0})
+	await h.get_tree().create_timer(0.3, true, false, true).timeout
+	await _answer_ranges()
+	h._assert_hud("move: the banner names the headquarters and the hovered range",
+		targeting.banner_text().contains("headquarters go?") and targeting.banner_text().contains("in range"))
+	await h._save("leaders_army_move")
+	var mover := _oob().map_view_controller()
+	mover.hover_move({"x": 1, "y": 1, "tags_mask": MapView.PASTURE_WATER_TAG})
+	h._assert_hud("move: water is refused",
+		mover.commit_move({TargetingController.PICK_TILE_KEY: Vector2i(1, 1)}) == V.MOVE_REFUSAL)
+	mover.hover_move({"x": 12, "y": 12, "tags_mask": 0})
+	mover.commit_move({TargetingController.PICK_TILE_KEY: Vector2i(12, 12)})
+	h._assert_hud("move: the click sends unit_headquarters at=",
+		Main_line(_orders[-1]) == "unit_headquarters 0 %d at=12,12" % battalion)
+	targeting.disarm_verb_picks()
+	mover.close()
+	h._hud.command_range_changed.disconnect(record)
+
+func _feed_frames() -> void:
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	await _settle_twice()
+	dock.ingest_events([
+		{"tick": TICK, "kind": "leader_died", "faction": 0, "seq": 8001,
+			"label": "Ilsa Dorne, who led 2nd Platoon, has died in battle",
+			"detail": "hex=11,7 leader=4 name=Ilsa Dorne unit=8 unit_name=2nd Platoon"},
+		{"tick": TICK, "kind": "headquarters_overrun", "faction": 0, "seq": 8002,
+			"label": "The headquarters of 1st Company is overrun",
+			"detail": "side=owner unit=3 unit_name=1st Company people=3 hex=14,10"},
+		{"tick": TICK, "kind": "headquarters_overrun", "faction": 0, "seq": 8003,
+			"label": "The enemy headquarters of Ashen Host is overrun",
+			"detail": "side=attacker unit=900 unit_name=Ashen Host people=4 hex=18,8"}])
+	await _settle_twice()
+	var rungs: Array = []
+	for event in dock._events:
+		rungs.append(event["rung"])
+	h._assert_hud("feed: a death and our overrun are alerts, theirs is notable",
+		rungs == [HudEventVocab.RUNG_ALERT, HudEventVocab.RUNG_ALERT, HudEventVocab.RUNG_NOTABLE])
+	await h._save("leaders_army_events")
+	dock.queue_free()
+	await _settle_twice()
+
+func _unit_name(unit_id: int) -> String:
+	for unit in _army:
+		if int(unit["id"]) == unit_id:
+			return String(unit["name"])
+	return ""

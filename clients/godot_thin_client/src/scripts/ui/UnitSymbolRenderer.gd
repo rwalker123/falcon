@@ -84,6 +84,7 @@ const KIND_SCOUTS := "scouts"
 const SIGHTED_KIND_KEY := "kind"
 const SIGHTED_KIND_SCOUTS := "scouts"
 const SIGHTED_KIND_ARMY := "army"
+const SIGHTED_KIND_HEADQUARTERS := "headquarters"
 ## An own scout party's published target: the sighted army it follows (0 = none).
 const PARTY_FOLLOW_KEY := HudExpeditionVocab.PARTY_FOLLOW_KEY
 ## The caption under a scout party's symbol: an own party that follows an army is Recon, a plain scout stays
@@ -269,16 +270,22 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		# The people's box and a guard above Squad size have no tile; every soldier-holding unit is placed.
 		if kind == HudArmyVocab.KIND_ROOT:
 			continue
-		var warriors := int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+		# **A HEADQUARTERS IS DRAWN AS ITS OWN PEOPLE WHERE IT STANDS**; one standing in a camp is part of the camp.
+		var hq := ArmyLeadership.has_hq(unit)
+		var warriors := int(unit.get("hq_people" if hq else HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 		if warriors <= 0:
 			continue
 		var id := int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0))
-		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
+		var tile := ArmyLeadership.hex_of(unit) if hq \
+			else Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
 		# A garrisoned unit is not drawn -- unless it is walking to a new station (#983): it defends no camp on the way, so
 		# it is a unit in the field, drawn on the tile it has reached (a container leaves the walk keys 0, so its leaves draw).
-		if HudArmyVocab.is_garrisoned(unit) and not ArmyStation.is_walking(unit):
+		if hq:
+			if int(unit.get("hq_turns_left", 0)) <= 0 and band_tiles.values().has(tile):
+				continue
+		elif HudArmyVocab.is_garrisoned(unit) and not ArmyStation.is_walking(unit):
 			continue
 		var spec := {
 			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN,
@@ -291,7 +298,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_WARRIORS: warriors,
 			SPEC_STRENGTH: ArmyTree.staffing_share(unit),
 			SPEC_READINESS: ArmyTree.readiness_tier([unit]),
-			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
+			SPEC_COMMAND: hq or not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
 			SPEC_OUT_OF_SUPPLY: (status == HudArmyVocab.STATUS_MARCHING or status == HudArmyVocab.STATUS_ARRIVED)
@@ -303,6 +310,10 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_BAND: band,
 		}
 		var target := _own_target_tile(unit, status, band, band_tiles, sighted_tiles)
+		if hq:
+			spec[SPEC_STRENGTH] = clampf(float(warriors) / float(maxi(int(unit.get("hq_want", warriors)), 1)), 0.0, 1.0)
+			if int(unit.get("hq_turns_left", 0)) > 0:
+				target = Vector2i(int(unit.get("hq_goal_x", tile.x)), int(unit.get("hq_goal_y", tile.y)))
 		if target != tile and target.x >= 0:
 			spec[SPEC_TARGET_TILE] = target
 		specs.append(spec)
@@ -334,7 +345,8 @@ static func sighted_spec(sight: Dictionary, turn: int, peak: int) -> Dictionary:
 		SPEC_NAME: CAPTION_THEIR_RECON if scouts else String(sight.get("unit_name", "")),
 		SPEC_WARRIORS: size,
 		SPEC_STRENGTH: clampf(float(floor_size) / float(maxi(peak, 1)), 0.0, 1.0),
-		SPEC_COMMAND: false, SPEC_BROKEN: false, SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false,
+		SPEC_COMMAND: String(sight.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_HEADQUARTERS, SPEC_BROKEN: false,
+		SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false,
 		SPEC_IN_SIGHT: bool(sight.get("in_sight", true)),
 		SPEC_TURNS_AGO: ArmyTree.turns_ago(sight, turn),
 		SPEC_MILITIA: false, SPEC_SCALE: 1.0, SPEC_BAND: 0,
@@ -796,8 +808,11 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 			caption = (TURNS_AGO_ONE if ago == 1 else TURNS_AGO_FORMAT % ago)
 		if caption != "":
 			var bar := half * BAR_HEIGHT_SHARE
-			_text(canvas, caption, Vector2(at.x, frame_bottom + BAR_GAP + bar + NAME_FONT_SIZE),
-				NAME_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+			# A headquarters' caption starts beside its staff, which would cross a centred one.
+			var staff := bool(spec.get(SPEC_COMMAND, false))
+			_text(canvas, caption, Vector2(at.x - half + STAFF_CAPTION_GAP if staff else at.x,
+				frame_bottom + BAR_GAP + bar + NAME_FONT_SIZE), NAME_FONT_SIZE,
+				HORIZONTAL_ALIGNMENT_LEFT if staff else HORIZONTAL_ALIGNMENT_CENTER)
 	var heading: Variant = spec.get(SPEC_HEADING, Vector2.ZERO)
 	if not bool(spec.get(SPEC_DECK, false)) and heading is Vector2 and (heading as Vector2) != Vector2.ZERO:
 		_draw_heading(canvas, at, half, heading as Vector2)
@@ -825,6 +840,7 @@ static func mark_bottom(spec: Dictionary, at: Vector2, half: float, mark: String
 			bottom = frame_top - dot_radius - PLATE_GAP
 	return bottom
 
+const STAFF_CAPTION_GAP := 5.0
 const EDGES_SOLID := 0
 const EDGES_BROKEN := 1
 const EDGES_DASHED := 2

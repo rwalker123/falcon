@@ -9,6 +9,15 @@ extends RefCounted
 ## optimistic write: the next snapshot says where everyone is.
 
 signal command_requested(payload: Dictionary)
+## A `unit_station` / `unit_headquarters` order from the station dialog (`HudArmyVocab.VERB_*`).
+signal order_requested(payload: Dictionary)
+## Show a unit in the order of battle; move its headquarters on the map.
+signal unit_requested(unit_id: int)
+signal move_requested(unit_id: int)
+## A `command_range` answer landed.
+signal range_answered
+## The leader or place rows moved.
+signal world_changed
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 
@@ -21,6 +30,10 @@ var _bands: Array = []
 var _places: Array = []
 var _by_key: Dictionary = {}
 var _by_id: Dictionary = {}
+var _units: Array = []
+var _query: ForecastQuery = null
+## Stamped into every `command_range` key: a snapshot that moved the army asks again.
+var _revision := 0
 
 var _tab_filter := V.TYPE_ALL
 var _tab_query := ""
@@ -45,23 +58,35 @@ func set_bands(player_bands: Array) -> void:
 	_bands = player_bands
 	_refresh_world()
 
+## The `army` section's units.
+func set_units(units: Array) -> void:
+	_units = units
+	_refresh_world()
+
+func set_query(query: ForecastQuery) -> void:
+	_query = query
+
 func reset_world_state() -> void:
 	close_sheet()
 	_leaders = []
 	_bands = []
+	_units = []
 	_tab_filter = V.TYPE_ALL
 	_tab_query = ""
 	_tab_highlight = V.NO_LEADER
 	_refresh_world()
 
 func _refresh_world() -> void:
+	_revision += 1
 	_places = LeaderRules.build_places(_bands)
+	_places.append_array(LeaderRules.unit_places(_units))
 	_by_key = LeaderRules.index_places(_places)
 	_by_id = LeaderRules.index_leaders(_leaders)
 	if _sheet != null:
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places)
+		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
 	if _orb != null:
 		_orb.set_leader_attention(needed_rows())
+	world_changed.emit()
 
 func leaders() -> Array:
 	return _leaders
@@ -77,7 +102,9 @@ func sheet() -> LeaderSheet:
 		var host: Node = _popover_host.call()
 		host.add_child(_sheet)
 		_sheet.apply_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places)
+		_sheet.order_requested.connect(func(payload: Dictionary) -> void: order_requested.emit(payload))
+		_sheet.set_range_query(range_view)
+		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
 	return _sheet
 
 func is_sheet_open() -> bool:
@@ -92,6 +119,59 @@ func open_picker(place_key: String) -> void:
 
 func open_assign(leader_id: int) -> void:
 	sheet().open_assign(leader_id)
+
+func open_fill(unit_id: int) -> void:
+	sheet().open_fill(unit_id)
+
+func open_station(unit_id: int, station: Dictionary) -> void:
+	sheet().open_station(unit_id, station)
+
+## Take a unit's leader out of the post.
+func send_to_pool(leader_id: int) -> void:
+	command_requested.emit(LeaderRules.pool_command(HudConst.PLAYER_FACTION_ID, leader_id))
+
+# ---- what the army's screens read ----------------------------------------------------------------------------------
+
+func leader_row(leader_id: int) -> Dictionary:
+	return _by_id.get(leader_id, {})
+
+func units() -> Array:
+	return _units
+
+func unit_place(unit_id: int) -> Dictionary:
+	return _by_key.get(LeaderRules.unit_key(unit_id), {})
+
+func at_home_in_unit(leader: Dictionary, unit_id: int) -> bool:
+	var place := unit_place(unit_id)
+	return not place.is_empty() and LeaderRules.at_home(leader, place, _places, _by_key)
+
+func free_military_count() -> int:
+	return ArmyLeadership.free_military(_leaders).size()
+
+func face_era(leader: Dictionary) -> int:
+	return LeaderRules.era_for(leader, _by_key)
+
+# ---- the command range question --------------------------------------------------------------------------------------
+
+const RANGE_SUBJECT_PREFIX := ForecastQuery.KIND_COMMAND_RANGE + ":"
+
+## **THE ONE WAY RANGE, REACH AND PERCENT ARE LEARNED**: `command_range` for `unit_id` under `leader_id` (0 = its
+## own) from `hex`, as a `ForecastQuery` view. Asked once per question and per snapshot.
+func range_view(unit_id: int, leader_id: int, hex: Vector2i) -> Dictionary:
+	if _query == null:
+		return {"state": ForecastQuery.STATE_PENDING, "answer": {}}
+	var subject := "%s%d:%d:%d,%d" % [RANGE_SUBJECT_PREFIX, unit_id, leader_id, hex.x, hex.y]
+	var key := "%s@%d" % [subject, _revision]
+	_query.ask(ForecastQuery.KIND_COMMAND_RANGE, subject, key, {"faction_id": HudConst.PLAYER_FACTION_ID,
+		"unit": unit_id, "leader": leader_id, "x": hex.x, "y": hex.y})
+	return _query.view(subject, key)
+
+func on_answered(subject: String) -> void:
+	if not subject.begins_with(RANGE_SUBJECT_PREFIX):
+		return
+	if _sheet != null:
+		_sheet.refresh_answers()
+	range_answered.emit()
 
 # ---- the leader block and the NEXT LEADER bar ------------------------------------------------------------------
 
@@ -190,7 +270,8 @@ func highlighted_row() -> Control:
 
 # ---- the turn orb ------------------------------------------------------------------------------------------------
 
-## One row per tribe or city whose leader only stands in.
+## One row per tribe or city whose leader only stands in, then the army's: a unit that lost its leader, a guard's
+## top headquarters with none while a Military Leader is free, and an exposed headquarters. None blocks.
 func needed_rows() -> Array:
 	var rows: Array = []
 	for place in _places:
@@ -203,9 +284,37 @@ func needed_rows() -> Array:
 			V.ORB_NEEDED_DETAIL_ONE % leader[V.KEY_NAME] if turns == 1
 				else V.ORB_NEEDED_DETAIL_FORMAT % [leader[V.KEY_NAME], turns],
 			int(place["id"]), V.CHOOSE_BUTTON))
+	var word := ArmyLeadership.soldier_word(_units)
+	for problem in ArmyLeadership.problems(_units, free_military_count()):
+		var unit: Dictionary = problem[ArmyLeadership.PROBLEM_UNIT]
+		var id := ArmyTree.id_of(unit)
+		var unit_name := String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+		match String(problem[ArmyLeadership.PROBLEM_TYPE]):
+			V.PROBLEM_LOST:
+				var path := ArmyLeadership.path_names(_units, id)
+				rows.append(_orb_row(V.ORB_LOST_KIND, HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+					V.ORB_LOST_FORMAT % unit_name,
+					V.JOIN.join(PackedStringArray(path)) if not path.is_empty()
+						else String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")),
+					id, V.CHOOSE_BUTTON if can_take(id) else V.ORB_SHOW))
+			V.PROBLEM_NONE:
+				rows.append(_orb_row(V.ORB_EMPTY_KIND, HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+					V.ORB_EMPTY_FORMAT % unit_name, V.ORB_EMPTY_DETAIL_FORMAT % V.plural(word), id,
+					V.CHOOSE_BUTTON if can_take(id) else V.ORB_SHOW))
+			V.PROBLEM_EXPOSED:
+				var near := int(unit.get("hq_enemy_distance", 0))
+				rows.append(_orb_row(V.ORB_EXPOSED_KIND, HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+					V.headquarters_name(unit_name),
+					V.ORB_EXPOSED_HERE_FORMAT % word if near == 0 else V.ORB_EXPOSED_DETAIL_FORMAT % [V.hexes(near), word],
+					id, V.MOVE_BUTTON_TEXT))
 	return rows
 
-## One row per leader who joined the pool this turn and is still in it.
+## Whether somebody can take a unit's post now.
+func can_take(unit_id: int) -> bool:
+	var place := unit_place(unit_id)
+	return not place.is_empty() and not _leaders.is_empty() and not ArmyLeadership.is_fixed(_units, place["unit"])
+
+## One row per leader who joined the pool this turn and is still in it. A Military Leader's opens the assign panel.
 func risen_rows(leader_ids: Array) -> Array:
 	var rows: Array = []
 	for id in leader_ids:
@@ -214,7 +323,8 @@ func risen_rows(leader_ids: Array) -> Array:
 			continue
 		rows.append(_orb_row(V.ORB_RISEN_KIND, HudAttentionVocab.ATTENTION_SEVERITY_INFO,
 			V.ORB_RISEN_FORMAT % [leader[V.KEY_NAME], leader[V.KEY_SPECIALTY_WORD]],
-			V.ORB_RISEN_DETAIL_FORMAT % leader[V.KEY_HOME_NAME], int(id), V.ORB_SEE))
+			V.ORB_RISEN_DETAIL_FORMAT % leader[V.KEY_HOME_NAME], int(id),
+			V.ORB_ASSIGN if String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY else V.ORB_SEE))
 	return rows
 
 static func _orb_row(kind: String, severity: String, label: String, detail: String, subject: int,
@@ -224,7 +334,17 @@ static func _orb_row(kind: String, severity: String, label: String, detail: Stri
 		HudAttentionVocab.ATTENTION_PANEL_SUBJECT: subject, HudAttentionVocab.ATTENTION_ACTION_TEXT: action}
 
 func on_orb_row(kind: String, subject: int) -> void:
-	if kind == V.ORB_NEEDED_KIND:
-		open_picker(LeaderRules.tribe_key(subject))
-	else:
-		show_in_tab(subject)
+	match kind:
+		V.ORB_NEEDED_KIND:
+			open_picker(LeaderRules.tribe_key(subject))
+		V.ORB_LOST_KIND, V.ORB_EMPTY_KIND:
+			unit_requested.emit(subject)
+			if can_take(subject):
+				open_picker(LeaderRules.unit_key(subject))
+		V.ORB_EXPOSED_KIND:
+			move_requested.emit(subject)
+		_:
+			if String(leader_row(subject).get(V.KEY_SPECIALTY, "")) == V.SPECIALTY_MILITARY:
+				open_assign(subject)
+			else:
+				show_in_tab(subject)

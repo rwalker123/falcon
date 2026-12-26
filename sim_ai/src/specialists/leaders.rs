@@ -1,7 +1,7 @@
 //! **`Leaders`** — the seat picks a leader for a tribe that only has an acting one. The choice is
-//! the most experienced of the pool and that tribe's band leaders (ties: the lowest id, the sim's
-//! `most_experienced` rule); a band it leaves is filled from the pool. Settled tribes and band posts
-//! are left as they are: experience has no effect on play, so moving people would be churn.
+//! the best organiser of the pool and that tribe's band leaders ([`best_organiser`]); a band it leaves
+//! is filled from the pool the same way. Settled tribes and band posts are left as they are:
+//! experience has no effect in those posts, so moving people would be churn.
 //!
 //! **Unit posts** are filled after that: each of the seat's own units with no leader that stands at
 //! home takes a pool leader, highest unit first, the most military experience first. A band's or a
@@ -42,11 +42,14 @@ fn at_home(unit: &UnitState) -> bool {
         && (!unit.has_headquarters || unit.hq_turns_left == 0)
 }
 
-/// The sim's "most experienced": the most total experience, ties to the lowest id.
-fn most_experienced<'a>(leaders: impl Iterator<Item = &'a LeaderState>) -> Option<&'a LeaderState> {
+/// The best at organising work: the most experience earned outside fighting, then in all. The tribe
+/// and band posts are ranked by it, so a Military Leader is left for the army.
+fn best_organiser<'a>(leaders: impl Iterator<Item = &'a LeaderState>) -> Option<&'a LeaderState> {
+    let organising = |leader: &LeaderState| leader.experience - leader.military_experience;
     leaders.max_by(|a, b| {
-        a.experience
-            .total_cmp(&b.experience)
+        organising(a)
+            .total_cmp(&organising(b))
+            .then_with(|| a.experience.total_cmp(&b.experience))
             .then_with(|| b.id.cmp(&a.id))
     })
 }
@@ -79,7 +82,7 @@ impl Leaders {
                 leader.post_kind == LEADER_POST_BAND
                     && members.iter().any(|band| band.band_id == leader.post_id)
             };
-            let Some(chosen) = most_experienced(view.snapshot.leaders.iter().filter(|leader| {
+            let Some(chosen) = best_organiser(view.snapshot.leaders.iter().filter(|leader| {
                 (leader.post_kind == LEADER_POST_POOL && !taken.contains(&leader.id))
                     || leads_member(leader)
             })) else {
@@ -88,7 +91,7 @@ impl Leaders {
             taken.insert(chosen.id);
             let fill = (chosen.post_kind == LEADER_POST_BAND)
                 .then(|| {
-                    most_experienced(view.snapshot.leaders.iter().filter(|leader| {
+                    best_organiser(view.snapshot.leaders.iter().filter(|leader| {
                         leader.post_kind == LEADER_POST_POOL && !taken.contains(&leader.id)
                     }))
                 })
@@ -106,7 +109,7 @@ impl Leaders {
                 score: DUTY_SCORE,
                 cost: Cost::default(),
                 reason: format!(
-                    "tribe {tribe} has an acting leader: {} has the most experience ({:.1})",
+                    "tribe {tribe} has an acting leader: {} is the best organiser (experience {:.1})",
                     chosen.name, chosen.experience
                 ),
                 memo: None,
@@ -276,6 +279,20 @@ mod tests {
     fn a_tie_goes_to_the_lowest_id() {
         let view = view(vec![leader(2, 4.0, Some(MEMBER)), leader(5, 4.0, None)]);
         assert_eq!(orders(&view), vec![assign(2, TRIBE, Some(5))]);
+    }
+
+    #[test]
+    fn a_general_is_left_for_the_army() {
+        let general = LeaderState {
+            military_experience: 50.0,
+            ..leader(3, 50.0, None)
+        };
+        let view = view(vec![
+            leader(1, 9.0, Some(OTHER_MEMBER)),
+            leader(2, 3.0, None),
+            general,
+        ]);
+        assert_eq!(orders(&view), vec![assign(1, TRIBE, Some(2))]);
     }
 
     #[test]

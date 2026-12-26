@@ -182,6 +182,10 @@ paths:
 
   - **The leader rows** (`leader_needed`, warn, from the snapshot; `leader_risen`, info, in the
     event half) and a row's own action word (`ATTENTION_ACTION_TEXT`): `leaders.md`.
+    The army's (`leader_unit_lost`, `leader_unit_none`, `leader_hq_exposed`, warn, never blocking) come
+    from the army rows: `Choose…` while somebody can take the post, else `Show`; `Move…` on an exposed
+    headquarters. A risen Military Leader's row reads `Assign…`. Every leader kind is listed in
+    `HudLeaderVocab.ORB_KINDS`, which is what routes its press.
 
   - **THE EVENT-DERIVED ROWS (`crew_handoff`, `gathering_held`, `leader_emerged`) ARE THEIR OWN HALF OF THE REGISTRY.**
     `AttentionController.event_attention()` returns the hand-off rows, the gathering rows, then the leader-emerged rows (read from `_band_labor.player_bands()` at push time);

@@ -142,6 +142,26 @@ func set_model(model: Dictionary) -> void:
 	_apply_view()
 	_flush_pending()
 
+## What a box says about its leader (`ArmyBox.build`'s `led`), `{}` with no leadership or for the people and a war
+## party. A selected headquarters with a leader marks the soldier units it reaches, or does not.
+func _leadership_look(units: Array, unit: Dictionary, selected: int) -> Dictionary:
+	var leadership: LeaderController = _model.get("leadership")
+	if leadership == null or ArmyTree.is_root(unit) or ArmyTree.is_war_party(unit):
+		return {}
+	var reach := ""
+	var head: Dictionary = ArmyTree.index(units).get(selected, {})
+	if ArmyLeadership.has_hq(head) and ArmyLeadership.leader_id(head) != HudLeaderVocab.NO_LEADER:
+		reach = String(ArmyLeadership.reach_under(units, selected).get(ArmyTree.id_of(unit), ""))
+	var problem := ""
+	for entry in _model.get("problems", []):
+		if ArmyTree.id_of(entry[ArmyLeadership.PROBLEM_UNIT]) == ArmyTree.id_of(unit) \
+				and String(entry[ArmyLeadership.PROBLEM_TYPE]) != "":
+			problem = String(entry[ArmyLeadership.PROBLEM_TYPE])
+			break
+	var leader: Dictionary = leadership.leader_row(ArmyLeadership.leader_id(unit))
+	return ArmyLeadership.box_look(unit, leader, reach, problem,
+		LeaderPortrait.ERA_EARLY if leader.is_empty() else leadership.face_era(leader))
+
 ## The send context of the model (`ArmySendPick.context_of`), `{}` outside attack and help mode.
 func _send_ctx() -> Dictionary:
 	return ArmySendPick.context_of(_model)
@@ -182,7 +202,7 @@ func _rebuild(units: Array, selected: int) -> void:
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
 			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
 			ArmyStation.mark_of(units, id, _model.get("bands", {})), _badge(units, id, ctx),
-			_send_look(units, id, ctx))
+			_send_look(units, id, ctx), _leadership_look(units, unit, selected))
 		box.position = rect.position
 		_canvas.add_child(box)
 		_box_rects[id] = rect

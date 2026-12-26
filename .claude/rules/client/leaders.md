@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/hud/{LeaderController,LeaderRules,LeaderSheet,LeaderBlock,LeaderTab,hud_leader_vocab}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{LeaderController,LeaderRules,LeaderSheet,LeaderBlock,LeaderTab,hud_leader_vocab,ArmyLeadership,ArmyLeaderCards,ArmyMapController}.gd"
   - "clients/godot_thin_client/native/src/dict/leaders.rs"
   - "clients/godot_thin_client/tools/ui_preview/chapters/leaders.gd"
 ---
@@ -13,6 +13,31 @@ player's own people, the whole list re-sent when it changes) and the cohort's `l
 `assign_leader <faction> <leader> band=<id>|tribe=<id> [fill=<leader>]`
 (`Main.format_leader_command`). There is no optimistic write: the sheet closes and the next snapshot
 says where everyone is.
+
+## Army leaders and headquarters
+
+**The client computes no range, reach or percent.** Unit rows carry them (`command_range`,
+`command_medium`, `help_percent`, `helpers[]`, `hq_*`), and a pair or a hex not on a row is asked with
+the `command_range` query through `LeaderController.range_view` (keyed by unit, leader, hex and a
+revision bumped whenever the rows move). Hex distance is the one geometry done here.
+
+- **Commands**: `assign_leader … unit=<id>|pool`, and `unit_headquarters <f> <unit>
+  at=<x>,<y>|band=<id>|with=<unit>`.
+- **Places**: every unit but the root and a war party is `u:<unit_id>`. Units are listed under EVERY
+  ARMY, not in the government tree.
+- **Field rule** (`ArmyLeadership.is_fixed`): a walking or fighting unit, or a marching one that has a
+  leader or nobody marching on its hex, cannot be chosen for.
+- **The fill strip** of a unit post defaults to **Nobody yet** (no `fill=`); a band post always fills.
+- **The sheet** has four modes: pick, assign, fill empty posts (one `assign_leader` per pair), and
+  where a headquarters stands (station rows ask `command_range` only while on screen).
+- **The map card** (`ArmyMapController`) is the detail column without Orders and Equipment. It draws
+  the selected headquarters' range and arms **Move…**, a verb pick with its own banner title; the
+  hover asks once the pointer rests on a hex and shows the walk (`turns_away`), the units in range
+  and any enemy near.
+- **Enemy near a headquarters** (`hq_enemy_near`, `hq_enemy_distance`): a dim line while its own
+  soldiers or camp guard it, amber when `hq_exposed`.
+- **A band's fill** (`LeaderRules.by_organising`) is in the sim's order: the most experience earned
+  outside fighting first, so Military Leaders come last.
 
 ## Order within a frame
 
@@ -66,6 +91,9 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 
 | Script | Purpose |
 |---|---|
+| `ui/hud/ArmyLeadership.gd` | Pure reads of the army rows: posts, the field rule, the problems, empty posts |
+| `ui/hud/ArmyLeaderCards.gd` | The leader, headquarters, command range and helper blocks of the detail column |
+| `ui/hud/ArmyMapController.gd` | The army unit card on the map, the headquarters move pick, the range model |
 | `ui/hud/LeaderController.gd` | Owns the leader rows, the sheet, the orb rows and the command |
 | `ui/hud/LeaderRules.gd` | Pure rules: places, at home, ordering, groups, fill choices |
 | `ui/hud/LeaderSheet.gd` | The picker and the assign panel |
@@ -76,4 +104,5 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 ## Gates
 
 `ui_preview`'s `leaders` chapter (including 110 places with 174 leaders, and the sheets at
-3840x1050) and `command_guard`'s `_drive_assign_leader` (the band, tribe and fill forms).
+3840x1050) and `command_guard`'s `_drive_assign_leader` (band, tribe, unit, pool and fill forms) and its
+`unit_headquarters` forms.

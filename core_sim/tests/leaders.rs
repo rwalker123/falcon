@@ -13,7 +13,7 @@ use bevy::prelude::{Entity, With};
 
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
-use core_sim::leaders::assign_leader;
+use core_sim::leaders::{assign_leader, LeaderNaming, NewLeader};
 use core_sim::save::{decode_save, encode_save};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::tribe_levy::tribe_work;
@@ -23,14 +23,17 @@ use core_sim::{
     BandName, BeliefRegistry, BeliefSource, BranchId, CommandEventKind, CommandEventLog,
     ConnectionKey, ConnectionLedger, CultureManager, CultureOwner, DiscoveryProgressLedger,
     FactionId, FoundingLines, LaborAllocation, LadderConfigHandle, LeaderHome, LeaderId,
-    LeaderKind, LeaderPost, LeaderRegistry, LeadershipConfig, LeadershipConfigHandle,
-    MaterialsConfig, PopulationCohort, ResidentBand, Sighting, SimulationConfig, SimulationTick,
-    SnapshotHistory, Tile, TileImprovementRegistry, Tribe, TribeId, TribeRegistry,
-    CULTURE_TRAIT_AXES, OPENING_MATERIAL_READING, RITUAL_DISCOVERY_ID,
+    LeaderKind, LeaderNameCatalogHandle, LeaderPost, LeaderRegistry, LeaderSpecialty,
+    LeadershipConfig, LeadershipConfigHandle, MaterialsConfig, PopulationCohort, ResidentBand,
+    Sighting, SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry,
+    Tribe, TribeId, TribeRegistry, CULTURE_TRAIT_AXES, OPENING_MATERIAL_READING,
+    RITUAL_DISCOVERY_ID,
 };
 
 const TEST_BAND_BASE: u64 = 9_000;
 const FIXTURE_TURN: u64 = 20;
+/// More fighting experience than any fixture leader has of every kind.
+const GENERAL_EXPERIENCE: f64 = 500.0;
 const PLACE: UVec2 = UVec2::new(10, 10);
 const TURNS_TO_FILL_BANK: usize = 40;
 const FACTION: FactionId = FactionId(0);
@@ -406,7 +409,7 @@ fn promoting_a_band_leader_to_the_tribe_refills_the_band_by_fill_or_the_best_in_
     assert_eq!(post_of(&app, strong), None);
     agree(&mut app);
 
-    // Without it: the most experienced in the pool.
+    // Without it: the pool leader with the most Civic experience, before a general.
     let Pair {
         mut app,
         one,
@@ -417,6 +420,21 @@ fn promoting_a_band_leader_to_the_tribe_refills_the_band_by_fill_or_the_best_in_
     let tribe = the_tribe(&app).id;
     let _weak = raise_a_pool_leader(&mut app, one);
     let strong = raise_a_pool_leader(&mut app, one);
+    let names = app.world.resource::<LeaderNameCatalogHandle>().get();
+    let map_seed = app.world.resource::<SimulationConfig>().map_seed;
+    app.world.resource_mut::<LeaderRegistry>().mint(
+        LeaderNaming {
+            catalog: &names,
+            map_seed,
+        },
+        NewLeader {
+            faction: FACTION,
+            specialty: LeaderSpecialty::Military,
+            home: LeaderHome::Tribe(tribe),
+            experience: GENERAL_EXPERIENCE,
+            turn: FIXTURE_TURN,
+        },
+    );
     assign(&mut app, second, LeaderPost::Tribe(tribe), None).expect("accepted");
     assert_eq!(holder(&app, two), Some(strong));
     agree(&mut app);

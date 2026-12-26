@@ -1089,10 +1089,12 @@ pub struct CommandRangeReply {
     pub units_in: Vec<u64>,
     pub units_fading: Vec<u64>,
     pub units_out: Vec<u64>,
-    /// The distance of the nearest enemy in sight.
+    /// The distance of the nearest enemy in sight, when it is near enough to expose a headquarters.
     pub enemy_distance: Option<u32>,
     /// A soldier unit's: the percent leaders would add to it in battle.
     pub help_percent: f32,
+    /// The turns its headquarters would walk to the hex.
+    pub turns_away: u32,
 }
 
 /// **THE DRY RUN OF THE REAL STAFFING** — *"if this band added (or re-stated) this row at this
@@ -4666,6 +4668,7 @@ impl QueryReplyEnvelope {
                     has_enemy: reply.enemy_distance.is_some(),
                     enemy_distance: reply.enemy_distance.unwrap_or_default(),
                     help_percent: reply.help_percent,
+                    turns_away: reply.turns_away,
                 })
             }
             QueryReply::WorldStatus(reply) => {
@@ -4875,6 +4878,7 @@ impl QueryReplyEnvelope {
                     units_out: reply.units_out,
                     enemy_distance: reply.has_enemy.then_some(reply.enemy_distance),
                     help_percent: reply.help_percent,
+                    turns_away: reply.turns_away,
                 }))
             }
             pb::query_reply_envelope::Reply::WorldStatus(reply) => {

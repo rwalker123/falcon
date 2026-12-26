@@ -7583,6 +7583,8 @@ table UnitState {
   hqEnemyDistance:uint;
   // Appended: its leader died in the post and nobody has taken it since.
   lostLeader:bool;
+  // Appended: an enemy in sight is near its headquarters, `hqEnemyDistance` hexes away, guarded or not.
+  hqEnemyNear:bool;
 }
 
 table UnitHelperState {

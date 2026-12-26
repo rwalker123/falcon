@@ -664,6 +664,7 @@ fn leaders_of_the_second_band() -> String {
     file["factions"][0]["leader_pool"] = serde_json::json!([
         { "home": second, "experience": 44.0 },
         { "home": second, "experience": 3.0 },
+        { "home": second, "experience": 12.0, "kind": "military" },
     ]);
     file.to_string()
 }
@@ -674,14 +675,16 @@ fn leaders_their_experience_the_pool_and_banked_practice_round_trip() {
     let text = leaders_of_the_second_band();
     let a = round_trips(&text, 0);
     let faction = &a["factions"][0];
-    assert_eq!(len_of(&a, "/factions/0/leader_pool"), 2);
+    assert_eq!(len_of(&a, "/factions/0/leader_pool"), 3);
+    assert_eq!(faction["leader_pool"][2]["kind"], "military");
+    assert!(faction["leader_pool"][0].get("kind").is_none());
     assert_eq!(faction["bands"][1]["leader_experience"], 31.0);
     assert!(faction["bands"][1]["leadership_practice"].as_f64() > Some(0.0));
 
-    // After a turn a third leader has risen, and the figures that moved are carried too.
+    // After a turn another leader has risen, and the figures that moved are carried too.
     let mut live = loaded(&text, 1);
     let (export, after, exported) = export_of(&mut live);
-    assert_eq!(len_of(&after, "/factions/0/leader_pool"), 3);
+    assert_eq!(len_of(&after, "/factions/0/leader_pool"), 4);
     let mut reloaded = loaded(&exported, 0);
     let people = |app: &mut App| {
         let banks: Vec<(f64, u32)> = {

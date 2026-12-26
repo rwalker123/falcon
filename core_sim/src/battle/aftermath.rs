@@ -136,6 +136,10 @@ fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], 
                 continue;
             }
             let unit_name = crate::army::orders::describe(world, loss.unit);
+            let hex = Standing::of_world(world)
+                .unit_tile(world.resource::<OrderOfBattle>(), loss.unit)
+                .map(|at| format!("hex={},{} ", at.x, at.y))
+                .unwrap_or_default();
             let Some(dead) = world.resource_mut::<LeaderRegistry>().die(leader) else {
                 continue;
             };
@@ -153,7 +157,7 @@ fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], 
                     dead.faction,
                     format!("{}, who led {unit_name}, has died in battle", dead.name),
                     Some(format!(
-                        "leader={} name={} unit={} unit_name={unit_name}",
+                        "{hex}leader={} name={} unit={} unit_name={unit_name}",
                         dead.id.0, dead.name, loss.unit.0
                     )),
                 ));

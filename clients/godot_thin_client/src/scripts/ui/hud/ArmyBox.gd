@@ -14,7 +14,8 @@ extends RefCounted
 ## that cannot be ticked draws no square), `dim` fades the contents of a box that cannot go, and `color` is the mode's ink
 ## for the square and the outline of a ticked box.
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
-		current_turn: int, place_mark: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {}) -> PanelContainer:
+		current_turn: int, place_mark: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {},
+		led: Dictionary = {}) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var mustering := MusterBook.status_text(unit)
 	var box := PanelContainer.new()
@@ -38,6 +39,14 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	if SoldierFillBar.is_empty_unit(unit) and not selected and not ticked:
 		style.border_color = HudStyle.WARN
 		border = HudArmyVocab.BOX_BORDER_EMPTY
+	# The selected headquarters' units: a tint and pale edge in full reach, an amber edge out of it.
+	var within := String(led.get("within", ""))
+	if not selected and not ticked:
+		if within == ArmyLeadership.REACH_IN:
+			style.bg_color = HudArmyVocab.BOX_IN_RANGE_BG
+			style.border_color = HudLeaderVocab.SPLIT_IN_COLOR
+		elif within != "" or bool(led.get("amber", false)):
+			style.border_color = HudStyle.WARN.darkened(HudArmyVocab.BOX_AMBER_DARKEN)
 	style.set_border_width_all(border)
 	style.set_corner_radius_all(HudArmyVocab.BOX_CORNER_RADIUS)
 	style.content_margin_left = HudArmyVocab.BOX_PADDING_H
@@ -70,11 +79,36 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.add_theme_font_size_override("font_size", HudArmyVocab.BOX_NAME_FONT_SIZE)
 	name_label.add_theme_color_override("font_color", HudStyle.INK)
-	head.add_child(name_label)
+	if led.is_empty():
+		head.add_child(name_label)
+	else:
+		var names := VBoxContainer.new()
+		names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		names.add_theme_constant_override("separation", 0)
+		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		names.add_child(name_label)
+		var sub := Label.new()
+		sub.name = "LeaderLine"
+		sub.text = String(led["sub"])
+		sub.clip_text = true
+		sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub.add_theme_font_size_override("font_size", HudArmyVocab.BOX_LEADER_FONT_SIZE)
+		sub.add_theme_color_override("font_color", HudStyle.WARN if bool(led["amber"]) else HudStyle.INK_DIM)
+		names.add_child(sub)
+		head.add_child(names)
 	var place := _place_mark(place_mark)
 	if place != null:
 		head.add_child(place)
-	var disc := InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.BOX_DISC_SIZE, true)
+	var disc: Control
+	if led.is_empty():
+		disc = InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.BOX_DISC_SIZE, true)
+	else:
+		var leader: Dictionary = led["leader"]
+		disc = LeaderPortrait.make(HudConst.PLAYER_FACTION_ID, leader.is_empty(), false,
+			String(leader.get(HudLeaderVocab.KEY_NAME, "")), int(led["era"]))
+		disc.custom_minimum_size = Vector2(HudArmyVocab.BOX_DISC_SIZE, HudArmyVocab.BOX_DISC_SIZE)
 	disc.name = "Portrait"
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -36,6 +36,10 @@ use crate::scalar::{scalar_from_f32, Scalar};
 
 const VERB: &str = "unit_headquarters";
 
+/// The `side=` of an overrun line: whether its reader lost the headquarters or took it.
+const SIDE_OWNER: &str = "owner";
+const SIDE_ATTACKER: &str = "attacker";
+
 /// Where a headquarters is making for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HeadquartersGoal {
@@ -234,11 +238,6 @@ fn walking(world: &World) -> Option<(MovementGrid, MovementTuning)> {
         },
         MovementTuning::from_labor(&labor.get()),
     ))
-}
-
-/// **The turns a headquarters still has to walk** to reach its goal.
-pub fn turns_left(from: UVec2, to: UVec2, width: u32, wrap: bool, tiles_per_turn: u32) -> u32 {
-    super::station_walk_turns(from, to, width, wrap, tiles_per_turn)
 }
 
 /// **Walk every headquarters one turn toward its goal**, by the step a band takes; water is not
@@ -614,10 +613,15 @@ fn overrun(world: &mut World, unit: UnitId, enemy: FactionId) {
         unit.0, headquarters.tile.x, headquarters.tile.y
     );
     if let Some(mut events) = world.get_resource_mut::<CommandEventLog>() {
-        for (people_of, label) in [
-            (faction, format!("The headquarters of {name} is overrun")),
+        for (people_of, side, label) in [
+            (
+                faction,
+                SIDE_OWNER,
+                format!("The headquarters of {name} is overrun"),
+            ),
             (
                 enemy,
+                SIDE_ATTACKER,
                 format!("The enemy headquarters of {name} is overrun"),
             ),
         ] {
@@ -626,7 +630,7 @@ fn overrun(world: &mut World, unit: UnitId, enemy: FactionId) {
                 CommandEventKind::HeadquartersOverrun,
                 people_of,
                 label,
-                Some(detail.clone()),
+                Some(format!("side={side} {detail}")),
             ));
         }
     }

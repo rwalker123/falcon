@@ -170,6 +170,8 @@ signal battle_panel_closed
 signal camp_story_map_changed(story: Dictionary)
 ## The muster points' map outline model, `{points, visible}` (`MusterController.map_changed`, relayed by the order of battle).
 signal muster_map_changed(model: Dictionary)
+## The selected headquarters' command range for the map (`ArmyMapController`; `{}` draws nothing).
+signal command_range_changed(model: Dictionary)
 ## One order-of-battle command (`unit_draft` / `unit_resize` / ... / `unit_move`): `{ verb, faction, ... }`,
 ## spelled by `Main.format_unit_order`. RELAYED from `OrderOfBattleController`.
 signal unit_order_requested(payload: Dictionary)
@@ -1021,6 +1023,21 @@ func _ready() -> void:
     # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
     _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
     _order_of_battle.muster_map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
+    _order_of_battle.command_range_changed.connect(func(model: Dictionary) -> void: command_range_changed.emit(model))
+    _order_of_battle.set_leader_controller(_leaders)
+    _order_of_battle.set_distance_provider(func(from: Vector2i, to: Vector2i) -> int:
+        return SourceForecast.hex_distance_wrapped(from.x, from.y, to.x, to.y, _band_labor.grid_width(),
+            _band_labor.wrap_horizontal()))
+    _order_of_battle.map_view_controller().set_pick_hooks(
+        func(band: Dictionary, mission: String, commit: Callable, hover: Callable) -> void:
+            _targeting.begin_verb_pick(band, mission, commit, hover),
+        func(mission: String) -> bool: return _targeting.is_verb_pick_armed(mission),
+        func(mission: String) -> void:
+            if _targeting.is_verb_pick_armed(mission):
+                _targeting.disarm_verb_picks(),
+        func() -> void: _targeting.refresh_hover())
+    _targeting.targeting_changed.connect(
+        func(_info: Dictionary) -> void: _order_of_battle.map_view_controller().on_targeting_changed())
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
     _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
     # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
@@ -1161,6 +1178,7 @@ func _ready() -> void:
     # the ONLY thing that tells a sheet to redraw. Both listen; whichever is not showing that subject
     # rebuilds into the same pixels.
     _drawercompose.set_forecast_query(_forecast_query)
+    _leaders.set_query(_forecast_query)
     _bandpanel.set_forecast_query(_forecast_query)
     # …and the OCCUPANTS DRAWER, which renders a launched denial party's `Collapse:` row off the same
     # seam. It is fanned out here rather than in `_drawer`'s own construction for the ordinary reason
@@ -1174,6 +1192,7 @@ func _ready() -> void:
         _drawercompose.refresh_compose_sheet(false)
         _bandpanel.rerender()
         _drawer.on_forecast_answered(subject)
+        _leaders.on_answered(subject)
         # The Deny pick's hover banner prices the herd under the pointer through the same seam.
         _targeting.refresh_hover())
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
@@ -1760,6 +1779,8 @@ func update_army_learning(learning: Variant) -> void:
         _refresh_knowledge_readouts()
 
 func update_army(units: Variant) -> void:
+    if units is Array:
+        _leaders.set_units(units)
     _order_of_battle.update_army(units)
     _battles.update_army(units)
     _camp_story.update_army(units)
@@ -1828,6 +1849,10 @@ func close_order_of_battle() -> void:
 ## mode); with none, Esc is the stage's Back.
 func order_of_battle_has_escape_step() -> bool:
     return _order_of_battle != null and _order_of_battle.has_escape_step()
+
+## A feed row's `Show` on an army event: the unit in the order of battle.
+func show_army_unit(unit_id: int) -> void:
+    _order_of_battle.open_view(unit_id)
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:

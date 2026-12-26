@@ -1,0 +1,1805 @@
+{
+  "name": "army_leaders_playtest",
+  "opening": false,
+  "note": "The army's leaders and headquarters with a battle coming. The file is war_city_playtest's city at war with three Military Leaders waiting in the pool: 26 experience (from Rushford), 14 (from Millstone) and 5 (from Foxhollow), and one Civic Leader (8, from Rushford) to take a ward. The Rushford City Guard is a Hundred of two units, 10 soldiers at Rushford and 6 at Millstone, and nobody leads it or them, so the turn orb asks for a leader on the first turn. Its headquarters stands at Rushford and takes 2 more people from the levy. Press B for the order of battle: choose leaders one by one or press Fill empty posts, look at the command range on the map, and move or station the headquarters. The rival marches on Millstone within the first ten turns: the unit there earns points toward its own leader, and its leader can die. Open it with scripts/run_stack.sh --scenario core_sim/scenarios/army_leaders_playtest.json.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 1,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "cultivation",
+        "herding",
+        "seed_selection",
+        "penning",
+        "worked_land",
+        "selective_breeding",
+        "tanning",
+        "weaving",
+        "bone_working",
+        "roadbuilding",
+        "paving",
+        "woodcraft",
+        "conservationism",
+        "quarrying",
+        "knapping",
+        "storage",
+        "herd_lore",
+        "travois",
+        "drives",
+        "ritual",
+        "messengers",
+        "granaries"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "food_stores:granary",
+            "at": [
+              13,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              9
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "home_aurochs"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "home_boar"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              16,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              18,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "east_aurochs"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "east_boar"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              11,
+              9
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              9,
+              11
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              9,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "west_aurochs"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "west_boar"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              13
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              16
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              16
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              11,
+              14
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              15,
+              14
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "south_aurochs"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "south_boar"
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "at": [
+            13,
+            11
+          ],
+          "size": 100,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "sledding": 80,
+              "stonework": 60,
+              "woodcutting": 40,
+              "tillage": 15,
+              "hurdling": 15
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6,
+              "clubs": 30,
+              "spears": 12
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "militia": 8,
+          "soldiers": 10
+        },
+        {
+          "id": "east",
+          "at": [
+            16,
+            11
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "sledding": 80,
+              "stonework": 60,
+              "woodcutting": 40,
+              "tillage": 15,
+              "hurdling": 15
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6,
+              "clubs": 14,
+              "spears": 6
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "militia": 6,
+          "soldiers": 6
+        },
+        {
+          "id": "west",
+          "at": [
+            10,
+            11
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "sledding": 80,
+              "stonework": 60,
+              "woodcutting": 40,
+              "tillage": 15,
+              "hurdling": 15
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6,
+              "clubs": 14,
+              "spears": 6
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "militia": 6
+        },
+        {
+          "id": "south",
+          "at": [
+            13,
+            14
+          ],
+          "size": 100,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "sledding": 80,
+              "stonework": 60,
+              "woodcutting": 40,
+              "tillage": 15,
+              "hurdling": 15
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6,
+              "clubs": 14,
+              "spears": 6
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "militia": 8
+        }
+      ],
+      "tribes": [
+        {
+          "bands": [
+            "home",
+            "east",
+            "west",
+            "south"
+          ],
+          "city": true
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "tile",
+            "workers": 4,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 13,
+            "target_y": 10,
+            "species": "food_stores"
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 10
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 9
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "home_aurochs"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "home_boar"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 10
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "target_x": 14,
+            "target_y": 10
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "target_x": 12,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "target_x": 14,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "target_x": 12,
+            "target_y": 9
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "herd_id": "home_aurochs"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "herd_id": "home_boar"
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "east",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 16,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 15,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 18,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "east_aurochs"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "east_boar"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 16,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "east",
+            "level": "high",
+            "target_x": 16,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "east",
+            "level": "high",
+            "target_x": 15,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "east",
+            "level": "high",
+            "target_x": 18,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "east",
+            "level": "high",
+            "herd_id": "east_aurochs"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "east",
+            "level": "high",
+            "herd_id": "east_boar"
+          }
+        },
+        {
+          "band_order": {
+            "band": "east",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "east",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "west",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 11,
+            "target_y": 9
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 9,
+            "target_y": 11
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 9,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "west_aurochs"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "west_boar"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 11,
+            "target_y": 9
+          }
+        },
+        {
+          "work_priority": {
+            "band": "west",
+            "level": "high",
+            "target_x": 11,
+            "target_y": 9
+          }
+        },
+        {
+          "work_priority": {
+            "band": "west",
+            "level": "high",
+            "target_x": 9,
+            "target_y": 11
+          }
+        },
+        {
+          "work_priority": {
+            "band": "west",
+            "level": "high",
+            "target_x": 9,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "west",
+            "level": "high",
+            "herd_id": "west_aurochs"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "west",
+            "level": "high",
+            "herd_id": "west_boar"
+          }
+        },
+        {
+          "band_order": {
+            "band": "west",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "west",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "south",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 13
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 16
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 16
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 11,
+            "target_y": 14
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 15,
+            "target_y": 14
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "south_aurochs"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "south_boar"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 13
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "target_x": 12,
+            "target_y": 13
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "target_x": 14,
+            "target_y": 16
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "target_x": 12,
+            "target_y": 16
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "target_x": 11,
+            "target_y": 14
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "target_x": 15,
+            "target_y": 14
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "herd_id": "south_aurochs"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "south",
+            "level": "high",
+            "herd_id": "south_boar"
+          }
+        },
+        {
+          "band_order": {
+            "band": "south",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "south",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": [],
+      "leader_pool": [
+        { "home": "home", "experience": 26.0, "kind": "military" },
+        { "home": "east", "experience": 14.0, "kind": "military" },
+        { "home": "south", "experience": 5.0, "kind": "military" },
+        { "home": "home", "experience": 8.0 }
+      ],
+      "army_sizes_learned": 1
+    },
+    {
+      "faction": 1,
+      "knowledge": [
+        "cultivation",
+        "herding",
+        "seed_selection",
+        "penning",
+        "worked_land",
+        "selective_breeding",
+        "tanning",
+        "weaving",
+        "bone_working",
+        "roadbuilding",
+        "paving",
+        "woodcraft",
+        "conservationism",
+        "quarrying",
+        "knapping",
+        "storage",
+        "herd_lore",
+        "travois",
+        "drives",
+        "ritual",
+        "messengers",
+        "granaries"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              23,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              23,
+              13
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              24,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "rival_aurochs"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "rival_boar"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "rival_sheep"
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              19,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              20,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              19,
+              11
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "rival2_aurochs"
+          }
+        },
+        {
+          "held": {
+            "rung": "animal:pen",
+            "herd": "rival2_boar"
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "rival",
+          "at": [
+            23,
+            11
+          ],
+          "size": 90,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "sledding": 80,
+              "stonework": 60,
+              "woodcutting": 40,
+              "tillage": 15,
+              "hurdling": 15
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6,
+              "clubs": 30,
+              "spears": 12
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "militia": 12,
+          "soldiers": 16
+        },
+        {
+          "id": "rival2",
+          "at": [
+            20,
+            13
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "sledding": 80,
+              "stonework": 60,
+              "woodcutting": 40,
+              "tillage": 15,
+              "hurdling": 15
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6,
+              "clubs": 14,
+              "spears": 6
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "militia": 10
+        }
+      ],
+      "tribes": [
+        {
+          "bands": [
+            "rival",
+            "rival2"
+          ]
+        }
+      ],
+      "labor": [
+        {
+          "band_order": {
+            "band": "rival",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 23,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 23,
+            "target_y": 13
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 24,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "rival_aurochs"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "rival_boar"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "rival_sheep"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 23,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival",
+            "level": "high",
+            "target_x": 23,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival",
+            "level": "high",
+            "target_x": 23,
+            "target_y": 13
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival",
+            "level": "high",
+            "target_x": 24,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival",
+            "level": "high",
+            "herd_id": "rival_aurochs"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival",
+            "level": "high",
+            "herd_id": "rival_boar"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival",
+            "level": "high",
+            "herd_id": "rival_sheep"
+          }
+        },
+        {
+          "band_order": {
+            "band": "rival",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "rival",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "rival2",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival2",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 19,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival2",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 20,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival2",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 19,
+            "target_y": 11
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival2",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "rival2_aurochs"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival2",
+            "role": "hunt",
+            "workers": 8,
+            "take_species": [],
+            "move_with_herd": false,
+            "fauna_id": "rival2_boar"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival2",
+            "role": "forage",
+            "workers": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 19,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival2",
+            "level": "high",
+            "target_x": 19,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival2",
+            "level": "high",
+            "target_x": 20,
+            "target_y": 12
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival2",
+            "level": "high",
+            "target_x": 19,
+            "target_y": 11
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival2",
+            "level": "high",
+            "herd_id": "rival2_aurochs"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "rival2",
+            "level": "high",
+            "herd_id": "rival2_boar"
+          }
+        },
+        {
+          "band_order": {
+            "band": "rival2",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "rival2",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [
+    {
+      "at": [
+        13,
+        11
+      ],
+      "belief": 40.0
+    }
+  ],
+  "herds": [
+    {
+      "id": "home_aurochs",
+      "species": "aurochs",
+      "at": [
+        12,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "home_boar",
+      "species": "boar",
+      "at": [
+        14,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "east_aurochs",
+      "species": "aurochs",
+      "at": [
+        17,
+        10
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "east_boar",
+      "species": "boar",
+      "at": [
+        16,
+        12
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "west_aurochs",
+      "species": "aurochs",
+      "at": [
+        10,
+        13
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "west_boar",
+      "species": "boar",
+      "at": [
+        9,
+        12
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "south_aurochs",
+      "species": "aurochs",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "south_boar",
+      "species": "boar",
+      "at": [
+        14,
+        14
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "rival_aurochs",
+      "species": "aurochs",
+      "at": [
+        23,
+        10
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "rival_boar",
+      "species": "boar",
+      "at": [
+        22,
+        12
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "rival_sheep",
+      "species": "wild_sheep",
+      "at": [
+        21,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "rival2_aurochs",
+      "species": "aurochs",
+      "at": [
+        21,
+        13
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "rival2_boar",
+      "species": "boar",
+      "at": [
+        20,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "placed"
+    },
+    {
+      "id": "gone_wild_sheep_11_11",
+      "species": "wild_sheep",
+      "at": [
+        11,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    },
+    {
+      "id": "gone_boar_11_9",
+      "species": "boar",
+      "at": [
+        11,
+        9
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    },
+    {
+      "id": "gone_rabbit_23_10",
+      "species": "rabbit",
+      "at": [
+        23,
+        10
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    },
+    {
+      "id": "gone_wild_sheep_13_15",
+      "species": "wild_sheep",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    }
+  ],
+  "deposits": [],
+  "config": {
+    "settlement_stage": {
+      "stages": [
+        {
+          "id": "nomadic",
+          "label": "Nomadic band",
+          "icon": "\u26fa",
+          "criteria": {
+            "min_size": 0
+          }
+        },
+        {
+          "id": "camp",
+          "label": "Seasonal camp",
+          "icon": "\ud83d\uded6",
+          "criteria": {
+            "min_size": 50
+          }
+        },
+        {
+          "id": "village",
+          "label": "Village",
+          "icon": "\ud83c\udfd8\ufe0f",
+          "criteria": {
+            "min_size": 100
+          }
+        },
+        {
+          "id": "town",
+          "label": "Town",
+          "icon": "\ud83c\udfdb\ufe0f",
+          "criteria": {
+            "min_size": 150,
+            "min_store_rung": "food_stores:storage_pit"
+          }
+        },
+        {
+          "id": "city",
+          "label": "City",
+          "icon": "\ud83c\udfd9\ufe0f",
+          "criteria": {
+            "min_size": 300,
+            "min_store_rung": "food_stores:granary",
+            "min_food": 600.0,
+            "min_belief": 30.0
+          },
+          "announce": true
+        }
+      ]
+    }
+  },
+  "rivals": [
+    {
+      "faction": 1,
+      "profile": "rover",
+      "difficulty": "hard"
+    }
+  ]
+}

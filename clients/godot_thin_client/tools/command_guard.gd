@@ -340,6 +340,30 @@ func _drive_assign_leader() -> void:
 	if not MAIN_SCRIPT.format_leader_command({HudLeaderVocab.CMD_FACTION: FACTION,
 			HudLeaderVocab.CMD_LEADER: LEADER_FREE}).is_empty():
 		_fail("assign_leader: a line was built with no post")
+	# The army forms (#956): a unit post, the pool, and the headquarters verb's three targets.
+	var unit_post := {HudLeaderVocab.CMD_FACTION: FACTION, HudLeaderVocab.CMD_LEADER: LEADER_FREE,
+		HudLeaderVocab.CMD_UNIT: LEADER_UNIT_ID}
+	var filled := unit_post.duplicate()
+	filled[HudLeaderVocab.CMD_FILL] = LEADER_STAND_IN
+	for entry in [["assign_leader %d %d unit=%d" % [FACTION, LEADER_FREE, LEADER_UNIT_ID], unit_post],
+			["assign_leader %d %d unit=%d fill=%d" % [FACTION, LEADER_FREE, LEADER_UNIT_ID, LEADER_STAND_IN], filled],
+			["assign_leader %d %d pool" % [FACTION, LEADER_FREE], LeaderRules.pool_command(FACTION, LEADER_FREE)]]:
+		var line := String(MAIN_SCRIPT.format_leader_command(entry[1]).get("line", ""))
+		if line != String(entry[0]):
+			_fail("assign_leader: sent `%s`, wanted `%s`" % [line, entry[0]])
+	var head := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_HEADQUARTERS, "faction": FACTION,
+		HudArmyVocab.PAYLOAD_UNIT: LEADER_UNIT_ID}
+	for entry in [["unit_headquarters %d %d at=4,9", {HudArmyVocab.PAYLOAD_X: 4, HudArmyVocab.PAYLOAD_Y: 9}],
+			["unit_headquarters %d %d band=0", {HudArmyVocab.PAYLOAD_BAND: 0}],
+			["unit_headquarters %d %d with=12", {HudArmyVocab.PAYLOAD_WITH: 12}]]:
+		var payload := head.duplicate()
+		payload.merge(entry[1], true)
+		var want_line := String(entry[0]) % [FACTION, LEADER_UNIT_ID]
+		var sent := String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
+		if sent != want_line:
+			_fail("unit_headquarters: sent `%s`, wanted `%s`" % [sent, want_line])
+	if not MAIN_SCRIPT.format_unit_order(head).is_empty():
+		_fail("unit_headquarters: a line was built with nowhere to go")
 
 ## **THE BENCH QUEUE'S FOUR VERBS** (`docs/plan_crafting_and_materials.md` §7 → "The queue") —
 ## `bench_enqueue`, `bench_order_count`, `bench_remove`, `bench_raise`, each naming the band by its
@@ -1423,6 +1447,7 @@ func _record(kind: String, payload: Dictionary, formatted: Dictionary,
 	_emitted.append(entry)
 
 ## `_drive_assign_leader`'s tribe and leaders.
+const LEADER_UNIT_ID := 7
 const LEADER_TRIBE_ID := 7
 const LEADER_STAND_IN := 41
 const LEADER_FREE := 42

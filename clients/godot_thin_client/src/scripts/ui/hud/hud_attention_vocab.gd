@@ -322,7 +322,8 @@ const ATTENTION_ACTION_TEXT := "action_text"
 const ATTENTION_KINDS_WITH_A_PANEL: Array[String] = [ATTENTION_KIND_DECISION,
     ATTENTION_KIND_KNOWLEDGE_LEARNED, ATTENTION_KIND_OPENING_LOADOUT,
     ATTENTION_KIND_LOADOUT_KIT_SHORT, HudDealingsVocab.ATTENTION_KIND_DEALING,
-    HudLeaderVocab.ORB_NEEDED_KIND, HudLeaderVocab.ORB_RISEN_KIND]
+    HudLeaderVocab.ORB_NEEDED_KIND, HudLeaderVocab.ORB_RISEN_KIND,
+    HudLeaderVocab.ORB_LOST_KIND, HudLeaderVocab.ORB_EMPTY_KIND, HudLeaderVocab.ORB_EXPOSED_KIND]
 
 ## **SATISFIED / COMPLETE** — a standing requirement the player has finished meeting, drawn in
 ## `HudStyle.READY`. It ranks BELOW `info` (see `TurnOrb.SEVERITY_RANK`), so a row wearing it never

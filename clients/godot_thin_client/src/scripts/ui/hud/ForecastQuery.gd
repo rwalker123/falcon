@@ -59,6 +59,9 @@ const KIND_FORAGE_CREW_TAKE := "forage_crew_take"
 ## The ask names its source the way the work-party ask does (`source_kind` + address). Keyed on the
 ## Priority and Max beside the curve's terms, so changing either on the sheet re-asks.
 const KIND_STAFFING_PREVIEW := "staffing_preview"
+## **A HEADQUARTERS' COMMAND RANGE** (#956): `{faction_id, unit, leader (0 = its own), x, y}`; the client never
+## works out range, reach or percent itself (`LeaderController.range_view`).
+const KIND_COMMAND_RANGE := "command_range"
 
 # ---- what a sheet gets back -----------------------------------------------------------------------
 

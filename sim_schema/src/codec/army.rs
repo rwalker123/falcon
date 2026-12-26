@@ -139,6 +139,7 @@ fn create_units<'a>(
                     hqExposed: unit.hq_exposed,
                     hqEnemyDistance: unit.hq_enemy_distance,
                     lostLeader: unit.lost_leader,
+                    hqEnemyNear: unit.hq_enemy_near,
                 },
             )
         })
@@ -345,6 +346,7 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         hq_exposed: unit.hqExposed(),
         hq_enemy_distance: unit.hqEnemyDistance(),
         lost_leader: unit.lostLeader(),
+        hq_enemy_near: unit.hqEnemyNear(),
     }
 }
 

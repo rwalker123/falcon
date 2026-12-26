@@ -1,18 +1,26 @@
 class_name LeaderSheet
 extends Control
 
-## **THE LEADER SHEET** (#956, `.claude/rules/client/leaders.md`): one modal card over a scrim in two modes -
-## the picker ("Who leads X?") and the assign panel ("Where should X lead?") - with one fill strip and footer
-## for both. Built once per open (so the search field keeps focus); the list, strip and footer are rebuilt
+## **THE LEADER SHEET** (#956, `.claude/rules/client/leaders.md`): one modal card over a scrim in four modes -
+## the picker ("Who leads X?"), the assign panel ("Where should X lead?"), an army's "Fill empty posts" and a
+## headquarters' "Where should X stand?" - with one fill strip and footer. Built once per open (so the search field keeps focus); the list, strip and footer are rebuilt
 ## on every choice and every snapshot, the list's scroll kept. The rules are `LeaderRules`', the words
 ## `HudLeaderVocab`'s. It sends nothing: it emits `apply_requested` and closes; the next snapshot is truth.
 
 signal apply_requested(payload: Dictionary)
+## A `unit_station` / `unit_headquarters` order (`HudArmyVocab.VERB_*`), from the station dialog.
+signal order_requested(payload: Dictionary)
 signal closed
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 const MODE_PICK := "pick"
 const MODE_ASSIGN := "assign"
+const MODE_FILL := "fill"
+const MODE_STATION := "station"
+const FILTER_LEVEL_PREFIX := "level:"
+const CHOICE_BAND := "band"
+const CHOICE_WITH := "with"
+const STATION_WHOLE := "whole"
 
 var _mode := MODE_PICK
 ## Picker: the place key. Assign: the leader id.
@@ -33,6 +41,16 @@ var _places: Array = []
 var _by_key: Dictionary = {}
 var _by_id: Dictionary = {}
 var _max_exp := 1
+var _units: Array = []
+## `Callable(unit_id, leader_id, hex) -> ForecastQuery view`: the `command_range` question.
+var _range: Callable = Callable()
+## The unit the fill and station dialogs are about.
+var _subject := 0
+## Station: `{bands, walks, rows}` from the order of battle, the pick `{band|with: id}` and Headquarters only / whole.
+var _station: Dictionary = {}
+var _choice: Dictionary = {}
+## Where each on-screen station row's figure goes: `{label, asks, row}`.
+var _asks: Array = []
 
 var _card: PanelContainer = null
 var _head: VBoxContainer = null
@@ -62,16 +80,24 @@ func target() -> String:
 	return _target
 
 ## The world this sheet draws. Re-renders an open sheet; one whose subject has gone closes.
-func set_world(faction: int, leaders: Array, places: Array) -> void:
+func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -> void:
 	_faction = faction
 	_leaders = leaders
 	_places = places
+	_units = units
 	_by_key = LeaderRules.index_places(places)
 	_by_id = LeaderRules.index_leaders(leaders)
 	_max_exp = LeaderRules.max_experience(leaders)
 	if not visible:
 		return
-	var gone := not _by_key.has(_place_key) if _mode == MODE_PICK else not _by_id.has(_leader_id)
+	var gone := false
+	match _mode:
+		MODE_PICK:
+			gone = not _by_key.has(_place_key)
+		MODE_ASSIGN:
+			gone = not _by_id.has(_leader_id)
+		_:
+			gone = not _by_key.has(LeaderRules.unit_key(_subject))
 	if gone:
 		close()
 		return
@@ -82,7 +108,9 @@ func open_pick(place_key: String) -> void:
 		return
 	_mode = MODE_PICK
 	_place_key = place_key
-	_pick = LeaderRules.default_pick(_by_key[place_key], _leaders, _places)
+	# A unit's picker opens with nobody chosen.
+	_pick = V.NO_LEADER if _is_unit_pick() else LeaderRules.default_pick(_by_key[place_key], _leaders, _places)
+	_query = ""
 	_open()
 
 func open_assign(leader_id: int) -> void:
@@ -94,6 +122,55 @@ func open_assign(leader_id: int) -> void:
 	_query = ""
 	_open_groups = {}
 	_open()
+
+func set_range_query(range_view: Callable) -> void:
+	_range = range_view
+
+## A `command_range` answer landed: the footer and the station rows read it again.
+func refresh_answers() -> void:
+	if not visible:
+		return
+	if _mode == MODE_STATION:
+		_fill_station_answers()
+	elif _mode == MODE_PICK or _mode == MODE_ASSIGN:
+		_render_footer()
+
+func open_fill(unit_id: int) -> void:
+	if not _by_key.has(LeaderRules.unit_key(unit_id)):
+		return
+	_mode = MODE_FILL
+	_subject = unit_id
+	_open()
+
+## `station`: `{bands: {id: {label, x, y}}, rows: ArmyStation.chooser_rows}`.
+func open_station(unit_id: int, station: Dictionary) -> void:
+	if not _by_key.has(LeaderRules.unit_key(unit_id)):
+		return
+	_mode = MODE_STATION
+	_subject = unit_id
+	_station = station
+	_choice = {}
+	_query = ""
+	_open()
+
+func subject() -> int:
+	return _subject
+
+func choice() -> Dictionary:
+	return _choice
+
+func choose(picked: Dictionary) -> void:
+	_choice = picked
+	_render_list(true)
+
+func _is_unit_pick() -> bool:
+	return _mode == MODE_PICK and _by_key.has(_place_key) and _by_key[_place_key]["kind"] == V.TYPE_UNIT
+
+func _subject_unit() -> Dictionary:
+	return (_by_key.get(LeaderRules.unit_key(_subject), {}) as Dictionary).get("unit", {})
+
+func _soldier_word() -> String:
+	return ArmyLeadership.soldier_word(_units)
 
 func close() -> void:
 	if not visible:
@@ -149,9 +226,14 @@ func _build_chrome() -> void:
 	_card.add_child(column)
 	_head = VBoxContainer.new()
 	column.add_child(_head)
-	if _mode == MODE_ASSIGN:
+	if _mode == MODE_ASSIGN or _mode == MODE_STATION or _is_unit_pick():
 		var search := LineEdit.new()
-		search.placeholder_text = V.ASSIGN_SEARCH_PLACEHOLDER
+		search.placeholder_text = V.ASSIGN_UNIT_SEARCH if _mode == MODE_ASSIGN and not _units.is_empty() \
+			else V.ASSIGN_SEARCH_PLACEHOLDER
+		if _mode == MODE_STATION:
+			search.placeholder_text = V.STATION_SEARCH
+		elif _mode == MODE_PICK:
+			search.placeholder_text = V.PICK_SEARCH_PLACEHOLDER
 		search.set_meta(V.SEARCH_META, true)
 		HudStyle.apply_line_edit(search)
 		search.text_changed.connect(func(text: String) -> void:
@@ -169,6 +251,7 @@ func _build_chrome() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", V.TIGHT_GAP)
 	_scroll.add_child(_list)
+	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _ask_visible())
 	_fill_box = VBoxContainer.new()
 	column.add_child(_fill_box)
 	_footer = HBoxContainer.new()
@@ -180,7 +263,7 @@ func _build_chrome() -> void:
 func _fit_card() -> void:
 	if not is_instance_valid(_card):
 		return
-	var height := V.PICK_SHEET_HEIGHT if _mode == MODE_PICK else V.ASSIGN_SHEET_HEIGHT
+	var height := V.PICK_SHEET_HEIGHT if _mode == MODE_PICK and not _is_unit_pick() else V.ASSIGN_SHEET_HEIGHT
 	_card.custom_minimum_size = Vector2(minf(V.SHEET_WIDTH, size.x - V.SHEET_MARGIN * 2.0),
 		minf(height, size.y - V.SHEET_MARGIN * 2.0))
 
@@ -196,7 +279,19 @@ func _render_head() -> void:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_theme_constant_override("separation", V.TIGHT_GAP)
-	if _mode == MODE_PICK:
+	if _mode == MODE_FILL or _mode == MODE_STATION:
+		var unit := _subject_unit()
+		var title := V.FILL_DIALOG_TITLE_FORMAT % unit.get(HudArmyVocab.UNIT_NAME_KEY, "")
+		var sub_text := V.FILL_DIALOG_SUB
+		if _mode == MODE_STATION:
+			var whole := _filter == STATION_WHOLE
+			title = V.STATION_TITLE_FORMAT % (unit.get(HudArmyVocab.UNIT_NAME_KEY, "") if whole \
+				else ArmyLeadership.title_of(unit))
+			sub_text = V.STATION_SUB_FORMAT % V.hexes(int(unit.get("command_range", 0))) \
+				if ArmyLeadership.leader_id(unit) != V.NO_LEADER else V.STATION_NO_RANGE_SUB
+		words.add_child(_clipped(title, V.TITLE_FONT_SIZE, HudStyle.INK))
+		words.add_child(_clipped(sub_text, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
+	elif _mode == MODE_PICK:
 		var place: Dictionary = _by_key[_place_key]
 		words.add_child(_clipped(V.PICK_TITLE_FORMAT % place["name"], V.TITLE_FONT_SIZE, HudStyle.INK))
 		var now := _now_line(place)
@@ -211,6 +306,9 @@ func _render_head() -> void:
 		var held := LeaderRules.held_key(leader)
 		if _by_key.has(held):
 			sub += V.ASSIGN_SUB_LEADS_FORMAT % _by_key[held]["name"]
+		if String(leader[V.KEY_HOME_NAME]) == "":
+			sub = V.ASSIGN_SUB_FORMAT.get_slice(" · from", 0) % [leader[V.KEY_SPECIALTY_WORD],
+				LeaderRules.experience(leader)]
 		words.add_child(_clipped(sub, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
 	row.add_child(words)
 	var close_button := _button(V.CLOSE_GLYPH, "ghost", close)
@@ -221,6 +319,11 @@ func _render_head() -> void:
 	_head.add_child(row)
 
 func _now_line(place: Dictionary) -> String:
+	if place["kind"] == V.TYPE_UNIT:
+		if _is_field(place):
+			return V.PICK_FIELD_SUB
+		if not _by_id.has(int(place["leader"])):
+			return V.PICK_NO_LEADER_SUB
 	if not _by_id.has(int(place["leader"])):
 		return ""
 	var current: Dictionary = _by_id[int(place["leader"])]
@@ -234,8 +337,14 @@ func _now_line(place: Dictionary) -> String:
 func _render_chips() -> void:
 	_empty(_chips)
 	var entries: Array = []
-	if _mode == MODE_PICK:
-		entries = LeaderRules.kind_chips(LeaderRules.pick_candidates(_by_key[_place_key], _leaders))
+	if _mode == MODE_FILL:
+		return
+	if _mode == MODE_STATION:
+		var unit := _subject_unit()
+		entries = [{"kind": V.TYPE_ALL, "label": V.STATION_HQ_ONLY},
+			{"kind": STATION_WHOLE, "label": V.STATION_WHOLE_FORMAT % unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")}]
+	elif _mode == MODE_PICK:
+		entries = LeaderRules.kind_chips(_candidates(_by_key[_place_key]))
 	else:
 		var places := LeaderRules.assignable(_by_id[_leader_id], _places)
 		entries.append({"kind": V.TYPE_ALL, "label": V.CHIP_ALL_FORMAT % places.size()})
@@ -243,10 +352,17 @@ func _render_chips() -> void:
 			var count := places.filter(func(p): return p["kind"] == kind).size()
 			if count > 0:
 				entries.append({"kind": kind, "label": V.CHIP_KIND_FORMAT % [V.TYPE_LABELS[kind], count]})
+		for level in _levels(places):
+			var of_level: Array = places.filter(func(p): return p["kind"] == V.TYPE_UNIT and p["level"] == level)
+			entries.append({"kind": FILTER_LEVEL_PREFIX + str(level),
+				"label": V.CHIP_KIND_FORMAT % [V.plural(String(of_level[0]["level_word"])), of_level.size()]})
 	for entry in entries:
 		var kind := String(entry["kind"])
 		var chip := _button(String(entry["label"]), "primary" if kind == _filter else "ghost", func() -> void:
 			_filter = kind
+			if _mode == MODE_STATION:
+				_choice = {}
+				_render_head()
 			_render_chips()
 			_render_list(false))
 		chip.set_meta(V.CHIP_META, kind)
@@ -258,10 +374,17 @@ func _render_chips() -> void:
 func _render_list(keep_scroll: bool) -> void:
 	var offset := _scroll.scroll_vertical
 	_empty(_list)
-	if _mode == MODE_PICK:
-		_pick_list()
-	else:
-		_assign_list()
+	_asks = []
+	match _mode:
+		MODE_PICK:
+			_pick_list()
+		MODE_ASSIGN:
+			_assign_list()
+		MODE_FILL:
+			_fill_list()
+		MODE_STATION:
+			_station_list()
+			_ask_after_layout.call_deferred()
 	_render_fill()
 	_render_footer()
 	if keep_scroll:
@@ -286,12 +409,42 @@ func _restore_scroll(offset: int) -> void:
 
 # ---- the picker's list ------------------------------------------------------------------------------------------
 
+func _is_field(place: Dictionary) -> bool:
+	return place["kind"] == V.TYPE_UNIT and ArmyLeadership.is_marching(place["unit"])
+
+## Who the picker offers: everyone but the settled holder; in the field only those marching on the same hex.
+func _candidates(place: Dictionary) -> Array:
+	var out := LeaderRules.pick_candidates(place, _leaders)
+	if _is_field(place):
+		var near := ArmyLeadership.party(_units, place["unit"])
+		out = out.filter(func(l): return near.has(int(l[V.KEY_ID])))
+	return out
+
+## Why `leader` cannot be moved now (`""` when they can): the unit they lead is marching or fighting.
+func _leader_stuck(leader: Dictionary) -> String:
+	var held: Dictionary = _by_key.get(LeaderRules.held_key(leader), {})
+	if held.is_empty() or held["kind"] != V.TYPE_UNIT:
+		return ""
+	var unit: Dictionary = held["unit"]
+	if ArmyLeadership.in_battle(unit):
+		return V.ROW_IN_BATTLE
+	if ArmyLeadership.is_walking(unit) or ArmyLeadership.is_marching(unit):
+		return V.ROW_MARCHING
+	return ""
+
 func _pick_list() -> void:
 	var place: Dictionary = _by_key[_place_key]
-	var shown := LeaderRules.pick_candidates(place, _leaders)
+	var shown := _candidates(place)
 	if _filter != V.TYPE_ALL:
 		shown = shown.filter(func(l): return String(l[V.KEY_SPECIALTY]) == _filter)
-	for group in LeaderRules.pick_groups(place, shown, _places):
+	var needle := _query.strip_edges().to_lower()
+	if needle != "":
+		shown = shown.filter(func(l): return String(l[V.KEY_NAME]).to_lower().contains(needle))
+	var groups := LeaderRules.unit_pick_groups(place, shown, _places, _is_field(place)) if _is_unit_pick() \
+		else LeaderRules.pick_groups(place, shown, _places)
+	if _is_unit_pick() and groups.is_empty():
+		_list.add_child(_cap(V.PICK_NOBODY))
+	for group in groups:
 		_list.add_child(_cap("%s  %d" % [group["label"], (group["rows"] as Array).size()]))
 		for leader in group["rows"]:
 			_list.add_child(_pick_row(place, leader))
@@ -303,6 +456,10 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 		_fill = V.NO_LEADER
 		_render_list(true))
 	row.set_meta(V.ROW_META, id)
+	var stuck := _leader_stuck(leader) if _is_unit_pick() and not _is_field(place) else ""
+	if stuck != "":
+		row.disabled = true
+		row.modulate.a = V.UNPICKABLE_ALPHA
 	var line := _row_line(row)
 	line.add_child(_face(leader, V.PICK_PORTRAIT))
 	var who := _stack(V.PICK_NAME_WIDTH)
@@ -316,8 +473,24 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 	where.add_child(_clipped(V.FROM_FORMAT % leader[V.KEY_HOME_NAME] + (V.AT_HOME if home else ""),
 		V.SMALL_FONT_SIZE, HudStyle.HEALTHY if home else HudStyle.INK_DIM))
 	line.add_child(where)
-	line.add_child(_experience(leader))
+	var current: Dictionary = _by_id.get(int(place["leader"]), {})
+	if stuck != "":
+		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	elif _is_unit_pick() and not current.is_empty():
+		line.add_child(_difference(leader, current))
+	else:
+		line.add_child(_experience(leader))
 	return row
+
+## The experience difference a move would make against the holder (an empty post counts as none).
+func _difference(leader: Dictionary, current: Dictionary) -> Label:
+	var diff := LeaderRules.experience(leader) - (LeaderRules.experience(current) if not current.is_empty() else 0)
+	var text := V.DIFF_SAME
+	if diff > 0:
+		text = V.DIFF_MORE_FORMAT % diff
+	elif diff < 0:
+		text = V.DIFF_LESS_FORMAT % -diff
+	return _label(text, V.SMALL_FONT_SIZE, HudStyle.HEALTHY if diff > 0 else HudStyle.INK_DIM)
 
 func _experience(leader: Dictionary) -> Control:
 	var column := _stack(V.PICK_EXP_WIDTH)
@@ -351,12 +524,17 @@ func _assign_list() -> void:
 	var needle := _query.strip_edges().to_lower()
 	if needle != "" or _filter != V.TYPE_ALL:
 		var found := places.filter(func(p):
-			if _filter != V.TYPE_ALL and p["kind"] != _filter:
+			if _filter.begins_with(FILTER_LEVEL_PREFIX):
+				if p["kind"] != V.TYPE_UNIT or str(p["level"]) != _filter.trim_prefix(FILTER_LEVEL_PREFIX):
+					return false
+			elif _filter != V.TYPE_ALL and p["kind"] != _filter:
 				return false
 			if needle == "":
 				return true
 			var current: Dictionary = _by_id.get(int(p["leader"]), {})
-			return String(p["name"]).to_lower().contains(needle) \
+			var path := " ".join(PackedStringArray(ArmyLeadership.path_names(_units, int(p["id"])))) \
+				if p["kind"] == V.TYPE_UNIT else ""
+			return (String(p["name"]) + " " + path).to_lower().contains(needle) \
 				or String(current.get(V.KEY_NAME, "")).to_lower().contains(needle))
 		if found.is_empty():
 			_list.add_child(_cap(V.CAP_NONE_FOUND))
@@ -367,7 +545,9 @@ func _assign_list() -> void:
 		return
 	_section(leader, V.CAP_NEEDS, LeaderRules.needs_leader(leader, places))
 	_section(leader, V.CAP_HELP, LeaderRules.help_most(leader, places, _by_id, _places))
-	_list.add_child(_cap("%s  %d" % [V.CAP_EVERYWHERE, places.size()]))
+	var civic := places.filter(func(p): return p["kind"] != V.TYPE_UNIT)
+	if not civic.is_empty():
+		_list.add_child(_cap("%s  %d" % [V.CAP_EVERYWHERE, civic.size()]))
 	for root in LeaderRules.roots(leader, _places):
 		if root["kind"] == V.TYPE_BAND:
 			if places.has(root):
@@ -380,6 +560,127 @@ func _assign_list() -> void:
 				_list.add_child(_place_row(leader, root, false, V.ASSIGN_TREE_INDENT))
 			for kid in kids:
 				_list.add_child(_place_row(leader, kid, false, V.ASSIGN_TREE_INDENT))
+	var armies := _places.filter(func(p): return p["kind"] == V.TYPE_UNIT and p["parent"] == "")
+	if armies.is_empty():
+		return
+	_list.add_child(_cap("%s  %d" % [V.CAP_EVERY_ARMY, armies.size()]))
+	for army in armies:
+		var key := String(army["key"])
+		var opened := _open_groups.has(key)
+		_list.add_child(_army_row(army, opened))
+		if not opened:
+			continue
+		for entry in _tree_below(army):
+			if places.has(entry[0]):
+				_list.add_child(_place_row(leader, entry[0], false, V.ASSIGN_TREE_INDENT * float(entry[1])))
+
+## `[[place, depth]]` for a unit and everything under it, depth first.
+func _tree_below(place: Dictionary) -> Array:
+	var out: Array = [[place, 1]]
+	var frontier: Array = [[place, 1]]
+	while not frontier.is_empty():
+		var at: Array = frontier.pop_back()
+		var kids := LeaderRules.children(String(at[0]["key"]), _places)
+		var index := out.find(at)
+		for i in range(kids.size()):
+			var entry := [kids[i], int(at[1]) + 1]
+			out.insert(index + 1 + i, entry)
+			frontier.append(entry)
+	return out
+
+func _army_row(army: Dictionary, opened: bool) -> Control:
+	var key := String(army["key"])
+	var row := _row_button(false, V.ASSIGN_GROUP_HEIGHT, func() -> void:
+		if _open_groups.has(key):
+			_open_groups.erase(key)
+		else:
+			_open_groups[key] = true
+		_render_list(true))
+	row.set_meta(V.GROUP_ROW_META, key)
+	var line := _row_line(row)
+	var arrow := _label(V.ARROW_OPEN if opened else V.ARROW_CLOSED, V.BODY_FONT_SIZE, HudStyle.INK_DIM)
+	arrow.custom_minimum_size.x = V.ARROW_WIDTH
+	line.add_child(arrow)
+	var title := _clipped(String(army["name"]), V.BODY_FONT_SIZE, HudStyle.INK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(title)
+	line.add_child(_label(V.UNIT_GROUP_FORMAT % [army["level_word"],
+		V.counted(ArmyLeadership.soldiers_under(_units, int(army["id"])).size(), _soldier_word())],
+		V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	return row
+
+func _levels(places: Array) -> Array:
+	var seen := {}
+	for place in places:
+		if place["kind"] == V.TYPE_UNIT:
+			seen[place["level"]] = true
+	var out := seen.keys()
+	out.sort()
+	out.reverse()
+	return out
+
+func _symbol(unit: Dictionary) -> Control:
+	var symbol := ArmySymbol.make(unit)
+	symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return symbol
+
+## A unit's row in the assign panel: its symbol, name and place, who leads it, and the experience difference.
+func _unit_row(leader: Dictionary, place: Dictionary, with_path: bool, indent: float) -> Control:
+	var key := String(place["key"])
+	var unit: Dictionary = place["unit"]
+	var stuck := ""
+	if ArmyLeadership.in_battle(unit):
+		stuck = V.ROW_IN_BATTLE
+	elif ArmyLeadership.is_walking(unit) or (ArmyLeadership.is_marching(unit) \
+			and not ArmyLeadership.party(_units, unit).has(int(leader[V.KEY_ID]))):
+		stuck = V.ROW_MARCHING
+	elif _leader_stuck(leader) != "" and not ArmyLeadership.party(_units, unit).has(int(leader[V.KEY_ID])):
+		stuck = _leader_stuck(leader)
+	var row := _row_button(key == _target, V.ASSIGN_ROW_HEIGHT, func() -> void:
+		_target = key
+		_fill = V.NO_LEADER
+		_render_list(true))
+	row.disabled = stuck != ""
+	if stuck != "":
+		row.modulate.a = V.UNPICKABLE_ALPHA
+	row.set_meta(V.PLACE_ROW_META, key)
+	var line := _row_line(row)
+	line.offset_left = V.ROW_PADDING + indent
+	line.add_child(_symbol(unit))
+	var who := _stack(maxf(V.UNIT_NAME_WIDTH - indent, V.UNIT_SYMBOL_WIDTH))
+	who.add_child(_clipped(String(place["name"]), V.BODY_FONT_SIZE, HudStyle.INK))
+	var sub := String(place["level_word"])
+	if ArmyLeadership.has_hq(unit):
+		sub += " " + V.HEADQUARTERS_WORD
+	if with_path:
+		for name in ArmyLeadership.path_names(_units, int(place["id"])):
+			sub += V.JOIN + String(name)
+	var home := LeaderRules.at_home(leader, place, _places, _by_key)
+	who.add_child(_clipped(sub + (V.AT_HOME if home else ""), V.SMALL_FONT_SIZE,
+		HudStyle.HEALTHY if home else HudStyle.INK_DIM))
+	line.add_child(who)
+	var current: Dictionary = _by_id.get(int(place["leader"]), {})
+	if current.is_empty():
+		var gap := Control.new()
+		gap.custom_minimum_size.x = V.ASSIGN_WHO_PORTRAIT_SLOT
+		line.add_child(gap)
+	else:
+		line.add_child(_face(current, V.ASSIGN_PORTRAIT))
+	var holder := _stack(0.0)
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.add_child(_clipped(String(current.get(V.KEY_NAME, V.UNIT_NO_LEADER)), V.BODY_FONT_SIZE, HudStyle.INK))
+	if not current.is_empty():
+		holder.add_child(_clipped(_kind_experience(current), V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	line.add_child(holder)
+	if stuck != "":
+		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	else:
+		line.add_child(_difference(leader, current))
+	return row
+
+func _kind_experience(leader: Dictionary) -> String:
+	return V.WHO_EXP_FORMAT % [V.SPECIALTY_CHIPS.get(leader[V.KEY_SPECIALTY], leader[V.KEY_SPECIALTY_WORD]),
+		LeaderRules.experience(leader)]
 
 func _section(leader: Dictionary, title: String, rows: Array) -> void:
 	if rows.is_empty():
@@ -417,6 +718,8 @@ func _group_row(leader: Dictionary, root: Dictionary, count: int) -> Control:
 
 ## `with_parent` names the tribe / city after the title on a row shown outside its branch.
 func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent: float) -> Control:
+	if place["kind"] == V.TYPE_UNIT:
+		return _unit_row(leader, place, with_parent, indent)
 	var key := String(place["key"])
 	var can := LeaderRules.pickable(place)
 	var row := _row_button(key == _target, V.ASSIGN_ROW_HEIGHT, func() -> void:
@@ -489,6 +792,8 @@ func _choices() -> Dictionary:
 
 func _render_fill() -> void:
 	_empty(_fill_box)
+	if _mode == MODE_FILL or _mode == MODE_STATION:
+		return
 	var choices := _choices()
 	if choices.is_empty():
 		return
@@ -499,18 +804,22 @@ func _render_fill() -> void:
 	_fill_box.add_child(_clipped(V.FILL_TITLE_FORMAT % [from["name"], _chosen()[1][V.KEY_NAME]], V.BODY_FONT_SIZE,
 		HudStyle.INK))
 	var shown: Array = list if _fill_all else list.slice(0, V.FILL_TOP)
-	if not _fill_all and chosen > 0 and not shown.any(func(l): return int(l[V.KEY_ID]) == chosen):
+	if not _fill_all and chosen > 0 and not shown.is_empty() and not shown.any(func(l): return int(l[V.KEY_ID]) == chosen):
 		shown[shown.size() - 1] = _by_id[chosen]
 	var flow := HFlowContainer.new()
 	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var width := V.FILL_CHIP_WIDE if _fill_all else V.FILL_CHIP_WIDTH
+	# A unit may be left without a leader, and that is the first choice offered.
+	if bool(choices.get("nobody", false)):
+		flow.add_child(_fill_chip(V.FILL_NOBODY, _boxed(Control.new(), V.FILL_PORTRAIT), V.FILL_NOBODY_NAME,
+			V.FILL_NOBODY_AWAY_SUB if bool(choices.get("away", false)) else V.FILL_NOBODY_SUB, width, chosen))
 	for leader in shown:
 		var home := LeaderRules.at_home(leader, from, _places, _by_key)
 		var sub := V.FILL_SUB_FORMAT % [V.SPECIALTY_CHIPS.get(leader[V.KEY_SPECIALTY],
 			leader[V.KEY_SPECIALTY_WORD]), LeaderRules.experience(leader)] + (V.HOME_SHORT if home else "")
 		flow.add_child(_fill_chip(int(leader[V.KEY_ID]), _face(leader, V.FILL_PORTRAIT),
 			String(leader[V.KEY_NAME]), sub, width, chosen))
-	if list.is_empty():
+	if list.is_empty() and not bool(choices.get("nobody", false)):
 		flow.add_child(_fill_chip(V.FILL_NEW, _boxed(LeaderPortrait.make(_faction, true, false), V.FILL_PORTRAIT),
 			V.FILL_NEW_NAME, V.FILL_NEW_SUB, V.FILL_CHIP_WIDE, chosen))
 	if _fill_all:
@@ -552,8 +861,8 @@ func _fill_chip(id: int, face: Control, title: String, sub: String, width: float
 
 func _render_footer() -> void:
 	_empty(_footer)
-	var pair := _chosen()
-	var result := _label(_result_line(pair), V.BODY_FONT_SIZE, HudStyle.INK_DIM)
+	var pair := _chosen() if _mode == MODE_PICK or _mode == MODE_ASSIGN else []
+	var result := _label(_footer_text(pair), V.BODY_FONT_SIZE, HudStyle.INK_DIM)
 	result.set_meta(V.RESULT_META, true)
 	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -561,15 +870,83 @@ func _render_footer() -> void:
 	var not_now := _button(V.NOT_NOW, "ghost", close)
 	not_now.set_meta(V.NOT_NOW_META, true)
 	_footer.add_child(not_now)
-	if _mode == MODE_ASSIGN and pair.is_empty():
-		return
-	var face_text := V.PICK_CHOOSE
-	if not pair.is_empty():
-		face_text = V.MAKE_FORMAT % [pair[1][V.KEY_NAME], pair[0]["title"]]
-	var apply := _button(face_text, "primary", _apply)
-	apply.disabled = pair.is_empty()
+	var face_text := ""
+	var enabled := true
+	var act := _apply
+	match _mode:
+		MODE_FILL:
+			var moves := _fill_moves()
+			if moves.is_empty():
+				return
+			face_text = V.FILL_PLACE_ONE if moves.size() == 1 else V.FILL_PLACE_FORMAT % moves.size()
+			act = _apply_fill
+		MODE_STATION:
+			enabled = not _choice.is_empty()
+			face_text = V.STATION_GO_NONE
+			if _choice.has(CHOICE_BAND):
+				face_text = V.STATION_GO_FORMAT % _band_label(int(_choice[CHOICE_BAND]))
+			elif _choice.has(CHOICE_WITH):
+				face_text = V.STATION_WITH_GO_FORMAT % _by_key.get(LeaderRules.unit_key(int(_choice[CHOICE_WITH])),
+					{}).get("name", "")
+			act = _apply_station
+		_:
+			if _mode == MODE_ASSIGN and pair.is_empty():
+				return
+			enabled = not pair.is_empty()
+			var unit_target: bool = _is_unit_pick() or (not pair.is_empty() and pair[0]["kind"] == V.TYPE_UNIT)
+			face_text = V.PUT_IN_CHARGE_NONE if unit_target else V.PICK_CHOOSE
+			if not pair.is_empty():
+				face_text = V.PUT_IN_CHARGE_FORMAT % pair[1][V.KEY_NAME] if unit_target \
+					else V.MAKE_FORMAT % [pair[1][V.KEY_NAME], pair[0]["title"]]
+	var apply := _button(face_text, "primary", act)
+	apply.disabled = not enabled
 	apply.set_meta(V.APPLY_META, true)
 	_footer.add_child(apply)
+
+func _footer_text(pair: Array) -> String:
+	match _mode:
+		MODE_FILL:
+			var left := ArmyLeadership.empty_posts(_units, _subject).size() - _fill_moves().size()
+			if left <= 0:
+				return V.FILL_LEFT_NONE
+			return V.FILL_LEFT_ONE if left == 1 else V.FILL_LEFT_FORMAT % left
+		MODE_STATION:
+			if _choice.is_empty():
+				return V.STATION_PICK
+			return V.STATION_STAY_FORMAT % V.plural(_soldier_word()) if _filter != STATION_WHOLE else ""
+	if not pair.is_empty() and pair[0]["kind"] == V.TYPE_UNIT:
+		return _unit_result(pair)
+	if _is_unit_pick():
+		return V.PICK_ONE
+	return _result_line(pair)
+
+## What the chosen pair would do, ASKED: the percent a soldier unit would fight at, or a headquarters' range and
+## who is in it. Blank until the answer lands.
+func _unit_result(pair: Array) -> String:
+	var place: Dictionary = pair[0]
+	var unit: Dictionary = place["unit"]
+	if not _range.is_valid():
+		return ""
+	var view: Dictionary = _range.call(int(place["id"]), int(pair[1][V.KEY_ID]), ArmyLeadership.hex_of(unit))
+	if String(view.get("state", "")) != ForecastQuery.STATE_READY:
+		return ""
+	var answer: Dictionary = view["answer"]
+	var text := ""
+	if ArmyLeadership.has_hq(unit):
+		var whole: int = (answer.get("units_in", []) as Array).size()
+		var total: int = whole + (answer.get("units_fading", []) as Array).size() \
+			+ (answer.get("units_out", []) as Array).size()
+		var counted := V.FOOT_ALL_FORMAT % V.counted(total, _soldier_word()) if whole == total \
+			else V.FOOT_SOME_FORMAT % [whole, V.counted(total, _soldier_word())]
+		text = V.FOOT_RANGE_FORMAT % [V.hexes(int(answer.get("range", 0))), counted]
+	else:
+		text = V.FOOT_BATTLE_FORMAT % roundi(float(answer.get("help_percent", 0.0)))
+	var current: Dictionary = _by_id.get(int(place["leader"]), {})
+	var choices := _choices()
+	if not current.is_empty() and (choices.is_empty() \
+			or LeaderRules.fill_of(choices, _fill) != int(current[V.KEY_ID])):
+		text += " " + V.RESULT_POOL_FORMAT % current[V.KEY_NAME]
+	return text
 
 ## The assign panel's consequence line; the picker says it in its head instead.
 func _result_line(pair: Array) -> String:
@@ -597,6 +974,234 @@ func _apply() -> void:
 	var payload := LeaderRules.command(_faction, int(pair[1][V.KEY_ID]), pair[0], fill)
 	close()
 	apply_requested.emit(payload)
+
+# ---- fill empty posts ----------------------------------------------------------------------------------------------
+
+## `[[post unit, leader]]`: free Military Leaders by experience into the empty posts in camp, biggest unit first.
+func _fill_moves() -> Array:
+	var free := ArmyLeadership.free_military(_leaders)
+	var posts := ArmyLeadership.empty_posts(_units, _subject)
+	var out: Array = []
+	for i in range(mini(free.size(), posts.size())):
+		out.append([posts[i], free[i]])
+	return out
+
+func _fill_list() -> void:
+	var moves := _fill_moves()
+	_list.add_child(_cap("%s  %d" % [V.FILL_DIALOG_CAP, moves.size()]))
+	for move in moves:
+		var unit: Dictionary = move[0]
+		var leader: Dictionary = move[1]
+		var row := _row_button(false, V.UNIT_ROW_HEIGHT, func() -> void: pass)
+		row.set_meta(V.FILL_ROW_META, ArmyTree.id_of(unit))
+		var line := _row_line(row)
+		line.add_child(_symbol(unit))
+		var who := _stack(V.UNIT_NAME_WIDTH)
+		who.add_child(_clipped(String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")), V.BODY_FONT_SIZE, HudStyle.INK))
+		var sub := String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))
+		if ArmyLeadership.has_hq(unit):
+			sub += " " + V.HEADQUARTERS_WORD
+		for name in ArmyLeadership.path_names(_units, ArmyTree.id_of(unit)):
+			sub += V.JOIN + String(name)
+		who.add_child(_clipped(sub, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+		line.add_child(who)
+		line.add_child(_face(leader, V.ASSIGN_PORTRAIT))
+		var holder := _stack(0.0)
+		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		holder.add_child(_clipped(String(leader[V.KEY_NAME]), V.BODY_FONT_SIZE, HudStyle.INK))
+		holder.add_child(_clipped(_kind_experience(leader), V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+		line.add_child(holder)
+		line.add_child(_difference(leader, {}))
+		_list.add_child(row)
+
+func _apply_fill() -> void:
+	var moves := _fill_moves()
+	close()
+	for move in moves:
+		apply_requested.emit(LeaderRules.command(_faction, int(move[1][V.KEY_ID]),
+			{"kind": V.TYPE_UNIT, "id": ArmyTree.id_of(move[0])}, V.NO_LEADER))
+
+# ---- where a headquarters stands -------------------------------------------------------------------------------
+
+func _band(band_id: int) -> Dictionary:
+	return (_station.get("bands", {}) as Dictionary).get(band_id, {})
+
+func _band_label(band_id: int) -> String:
+	return String(_band(band_id).get("label", ""))
+
+func _band_hex(band_id: int) -> Vector2i:
+	var band := _band(band_id)
+	return Vector2i(int(band.get("x", -1)), int(band.get("y", -1)))
+
+## The headquarters above (and, moving the whole unit, at) the subject that have a leader.
+func _chain_headquarters() -> Array:
+	var out: Array = []
+	var chain := ArmyTree.chain_above(ArmyTree.index(_units), _subject)
+	for unit in chain:
+		if ArmyLeadership.has_hq(unit) and ArmyLeadership.leader_id(unit) != V.NO_LEADER:
+			out.append(unit)
+	return out
+
+func _station_list() -> void:
+	var unit := _subject_unit()
+	var whole := _filter == STATION_WHOLE
+	var needle := _query.strip_edges().to_lower()
+	var rows: Array = (_station.get("rows", []) as Array).filter(func(r):
+		return needle == "" or String(r["label"]).to_lower().contains(needle))
+	_list.add_child(_cap("%s  %d" % [V.STATION_CAP_CAMPS, rows.size()]))
+	var at := ArmyLeadership.hex_of(unit)
+	for entry in rows:
+		var band_id := int(entry["band"])
+		var here: bool = ArmyLeadership.hq_in_camp(unit) and at == _band_hex(band_id)
+		var sub := String(entry["walk"])
+		if not whole:
+			sub = V.STATION_HERE_NOW if here else _here_text(at, _band_hex(band_id))
+		var asks: Array = []
+		if not whole:
+			asks.append([_subject, _band_hex(band_id)])
+		else:
+			for above in _chain_headquarters():
+				asks.append([ArmyTree.id_of(above), ArmyLeadership.hex_of(above)])
+		var off := here and not whole
+		_station_row({CHOICE_BAND: band_id}, String(entry["label"]), sub, off, asks,
+			_band_hex(band_id), not whole)
+	if whole:
+		return
+	var beside := _units_beside()
+	if beside.is_empty():
+		return
+	_list.add_child(_cap("%s  %d" % [V.STATION_CAP_UNITS, beside.size()]))
+	for other in beside:
+		var hex := ArmyLeadership.hex_of(other)
+		var title := ArmyLeadership.title_of(other)
+		# A Squad further down is named with the unit it belongs to.
+		var parent := int(other.get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
+		if parent != _subject:
+			title += V.JOIN + String(ArmyTree.index(_units).get(parent, {}).get(HudArmyVocab.UNIT_NAME_KEY, ""))
+		_station_row({CHOICE_WITH: ArmyTree.id_of(other)}, title, _here_text(at, hex), false,
+			[[_subject, hex]], hex, true)
+
+## One row per unit directly below; for units of units, their soldier units that are away or stationed out.
+func _units_beside() -> Array:
+	var kids := ArmyTree.children_of(_units, _subject)
+	var out: Array = []
+	for kid in kids:
+		if ArmyTree.holds_soldiers(kid):
+			out.append(kid)
+			continue
+		out.append(kid)
+		for squad in ArmyTree.squads_under(_units, ArmyTree.id_of(kid)):
+			if ArmyLeadership.is_marching(squad) or ArmyLeadership.hex_of(squad) != ArmyLeadership.hex_of(kid):
+				out.append(squad)
+	return out
+
+## A place's second line before its answer lands: only the headquarters' own hex is known.
+func _here_text(from: Vector2i, to: Vector2i) -> String:
+	return V.STATION_HERE if from == to else ""
+
+## A place's second line from its answer: the walk there, and an enemy near it.
+static func _place_text(before: String, answer: Dictionary) -> String:
+	var parts: Array[String] = []
+	if before != "":
+		parts.append(before)
+	else:
+		parts.append(V.STATION_AWAY_FORMAT % V.turns(int(answer.get("turns_away", 0))))
+	if bool(answer.get("has_enemy", false)):
+		var near := int(answer.get("enemy_distance", 0))
+		parts.append(V.STATION_ENEMY_HERE if near == 0 else V.STATION_ENEMY_FORMAT % V.hexes(near))
+	return V.JOIN.join(parts)
+
+## `own`: the figure is the subject's own "X of Y in range"; else how many headquarters above reach the camp.
+func _station_row(pick_value: Dictionary, title: String, sub: String, off: bool, asks: Array, hex: Vector2i,
+		own: bool) -> void:
+	var row := _row_button(_choice == pick_value, V.UNIT_ROW_HEIGHT, func() -> void: choose(pick_value))
+	row.disabled = off
+	if off:
+		row.modulate.a = V.UNPICKABLE_ALPHA
+	row.set_meta(V.STATION_ROW_META, pick_value)
+	var line := _row_line(row)
+	var who := _stack(0.0)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.add_child(_clipped(title, V.BODY_FONT_SIZE, HudStyle.INK))
+	var place := _clipped(sub, V.SMALL_FONT_SIZE, HudStyle.INK_DIM)
+	who.add_child(place)
+	line.add_child(who)
+	var figure := _label("", V.SMALL_FONT_SIZE, HudStyle.INK_DIM)
+	figure.name = "Figure"
+	line.add_child(figure)
+	_list.add_child(row)
+	if not asks.is_empty():
+		_asks.append({"label": figure, "asks": asks, "row": row, "hex": hex, "own": own, "asked": false,
+			"place": place, "sub": sub})
+
+func _ask_after_layout() -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	_ask_visible()
+
+## Ask for the rows on screen only; the rest are asked as they scroll in.
+func _ask_visible() -> void:
+	if _mode != MODE_STATION or not is_instance_valid(_scroll):
+		return
+	var view := _scroll.get_global_rect()
+	for entry in _asks:
+		if is_instance_valid(entry["row"]) and view.intersects((entry["row"] as Control).get_global_rect()):
+			entry["asked"] = true
+	_fill_station_answers()
+
+func _fill_station_answers() -> void:
+	if not _range.is_valid():
+		return
+	for entry in _asks:
+		if not bool(entry["asked"]) or not is_instance_valid(entry["label"]):
+			continue
+		var within := 0
+		var count := 0
+		var ready := true
+		var total := 0
+		for ask in entry["asks"]:
+			var at: Vector2i = entry["hex"] if bool(entry["own"]) else ask[1]
+			var view: Dictionary = _range.call(int(ask[0]), 0, at)
+			if String(view.get("state", "")) != ForecastQuery.STATE_READY:
+				ready = false
+				continue
+			var answer: Dictionary = view["answer"]
+			if bool(entry["own"]):
+				(entry["place"] as Label).text = _place_text(String(entry["sub"]), answer)
+				within = (answer.get("units_in", []) as Array).size()
+				total = within + (answer.get("units_fading", []) as Array).size() \
+					+ (answer.get("units_out", []) as Array).size()
+			else:
+				count += 1
+				if (answer.get("full", []) as Array).has(entry["hex"]):
+					within += 1
+		if not ready or (bool(entry["own"]) and _subject_leaderless()):
+			continue
+		(entry["label"] as Label).text = V.STATION_IN_RANGE_FORMAT % [within, V.counted(total, _soldier_word())] \
+			if bool(entry["own"]) else V.STATION_HQ_RANGE_FORMAT % [within, count]
+
+## A headquarters nobody leads reaches nobody, so its places state no range.
+func _subject_leaderless() -> bool:
+	return ArmyLeadership.leader_id(ArmyTree.index(_units).get(_subject, {})) == V.NO_LEADER
+
+func _apply_station() -> void:
+	if _choice.is_empty():
+		return
+	var unit := _subject
+	var picked := _choice.duplicate()
+	var whole := _filter == STATION_WHOLE
+	close()
+	if picked.has(CHOICE_WITH):
+		order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_HEADQUARTERS, HudArmyVocab.PAYLOAD_UNIT: unit,
+			HudArmyVocab.PAYLOAD_WITH: int(picked[CHOICE_WITH])})
+		return
+	var band := int(picked[CHOICE_BAND])
+	if whole:
+		order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_STATION, HudArmyVocab.PAYLOAD_UNIT: unit,
+			HudArmyVocab.PAYLOAD_BAND: band})
+	order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_HEADQUARTERS, HudArmyVocab.PAYLOAD_UNIT: unit,
+		HudArmyVocab.PAYLOAD_BAND: band})
 
 # ---- widgets -----------------------------------------------------------------------------------------------------
 

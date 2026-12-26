@@ -1377,14 +1377,21 @@ only dealings addressed to the people are answered. The whole path over real soc
 ### `Leaders` (`specialists/leaders.rs`)
 
 **A tribe led by a stand-in is given a leader at once**, with `assign_leader <f> <leader_id>
-tribe=<id>`. The choice is the most experienced of the people's pool and the band leaders of THAT
-tribe's member bands (`snapshot.leaders`, own people only; a band's tribe is its `tribe_id`), ties to
-the lowest id, the sim's own rule. A band the choice leaves is named `fill=` the most experienced
-leader left in the pool; with an empty pool `fill` is omitted and the sim raises one. Tribes are
-ordered in id order, and a pool leader one order takes is not offered to the next. A settled tribe
-and the band posts get no order: experience has no effect on play, so moving people would be churn.
+tribe=<id>`. The choice is the best organiser (`best_organiser`: the most experience earned outside
+fighting, then in all, then the lowest id, so a Military Leader is left for the army) of the people's
+pool and the band leaders of THAT tribe's member bands (`snapshot.leaders`, own people only; a band's
+tribe is its `tribe_id`). A band the choice leaves is named `fill=` the best organiser left in the
+pool, the sim's own rule for a vacated band post; with an empty pool `fill` is omitted and the sim
+raises one. Tribes are ordered in id order, and a pool leader one order takes is not offered to the
+next. A settled tribe and the band posts get no order: experience has no effect in those posts, so
+moving people would be churn.
 
-It is a duty like `Dealings`: a `standing` proposal (`leaders:assign:<tribe>`, `Cost::default()`),
+**Then its empty unit posts are filled** (`unit_posts`): each own unit with no leader that stands at
+home takes a pool leader with `assign_leader <f> <leader_id> unit=<id>`, highest unit first, most
+military experience first. A unit in the field is left alone and `unit_headquarters` is never sent.
+
+It is a duty like `Dealings`: a `standing` proposal (`leaders:assign:<tribe>`, `leaders:unit:<unit>`,
+`Cost::default()`),
 always on and not in `DISABLEABLE_SPECIALISTS`. Unit-tested beside the rule.
 
 ### The land reading (`ground.rs`)

@@ -15,12 +15,38 @@ const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 const BAND_KEY_FORMAT := "b:%d"
 const TRIBE_KEY_FORMAT := "t:%d"
 const CITY_KEY_FORMAT := "c:%d"
+const UNIT_KEY_FORMAT := "u:%d"
 
 static func band_key(band_id: int) -> String:
 	return BAND_KEY_FORMAT % band_id
 
 static func tribe_key(tribe_id: int) -> String:
 	return TRIBE_KEY_FORMAT % tribe_id
+
+static func unit_key(unit_id: int) -> String:
+	return UNIT_KEY_FORMAT % unit_id
+
+## A place per unit of the army that may hold a leader: every unit but the people's box and a war party.
+static func unit_places(units: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var by_id := ArmyTree.index(units)
+	for unit in units:
+		var entry: Dictionary = unit
+		if ArmyTree.is_root(entry) or ArmyTree.is_war_party(entry):
+			continue
+		var parent := int(entry.get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
+		var parent_unit: Dictionary = by_id.get(parent, {})
+		var id := ArmyTree.id_of(entry)
+		out.append({"key": unit_key(id), "kind": V.TYPE_UNIT, "id": id,
+			"name": String(entry.get(HudArmyVocab.UNIT_NAME_KEY, "")),
+			"parent": "" if parent_unit.is_empty() or ArmyTree.is_root(parent_unit) else unit_key(parent),
+			"leader": ArmyLeadership.leader_id(entry), "acting": false, "turns": 0, "earned": true,
+			"practice": 0.0, "need": 0.0, "title": "", "city_id": HudTribeVocab.NO_CITY, "band": {}, "members": 1,
+			"level": int(entry.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)),
+			"level_word": String(entry.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")), "unit": entry,
+			"tribe": int(entry.get(HudArmyVocab.UNIT_TRIBE_KEY, HudTribeVocab.NO_TRIBE))
+				if bool(entry.get(HudArmyVocab.UNIT_HAS_TRIBE_KEY, false)) else HudTribeVocab.NO_TRIBE})
+	return out
 
 ## Every place of the player's people, in the tree's order: each city, then each tribe (each followed by its
 ## bands), then each band in neither. `bands` are the player's resident cohorts.
@@ -111,6 +137,8 @@ static func held_key(leader: Dictionary) -> String:
 			return band_key(int(leader[V.KEY_POST_ID]))
 		V.POST_TRIBE:
 			return tribe_key(int(leader[V.KEY_POST_ID]))
+		V.POST_UNIT:
+			return unit_key(int(leader[V.KEY_POST_ID]))
 	return ""
 
 ## The place key of the leader's home.
@@ -119,6 +147,8 @@ static func home_key(leader: Dictionary, places: Array) -> String:
 	match int(leader.get(V.KEY_HOME_KIND, V.HOME_BAND)):
 		V.HOME_TRIBE:
 			return tribe_key(id)
+		V.HOME_UNIT:
+			return unit_key(id)
 		V.HOME_CITY:
 			for place in places:
 				if place["kind"] == V.TYPE_CITY and int(place["city_id"]) == id:
@@ -132,13 +162,34 @@ static func at_home(leader: Dictionary, place: Dictionary, places: Array, by_key
 	var home := home_key(leader, places)
 	if home == String(place["key"]):
 		return true
+	if place["kind"] == V.TYPE_UNIT:
+		return _at_home_in_unit(home, place, by_key)
 	if by_key.has(home) and String((by_key[home] as Dictionary)["parent"]) == String(place["key"]):
 		return true
 	return String(place["parent"]) != "" and String(place["parent"]) == home
 
+## A unit post is home to a leader earned in that unit, above or below it in its chain, or by the tribe, city or
+## band its guard serves.
+static func _at_home_in_unit(home: String, place: Dictionary, by_key: Dictionary) -> bool:
+	if is_within(home, String(place["key"]), by_key) or is_within(String(place["key"]), home, by_key):
+		return true
+	var tribe := int(place.get("tribe", HudTribeVocab.NO_TRIBE))
+	if tribe == HudTribeVocab.NO_TRIBE or not by_key.has(home):
+		return false
+	if home == tribe_key(tribe):
+		return true
+	return String((by_key[home] as Dictionary)["parent"]) == tribe_key(tribe)
+
 ## Is the place `key` `of` or below it?
 static func is_within(key: String, of: String, by_key: Dictionary) -> bool:
-	return key == of or (by_key.has(key) and String((by_key[key] as Dictionary)["parent"]) == of)
+	var cursor := key
+	var guard := by_key.size()
+	while guard >= 0 and cursor != "":
+		if cursor == of:
+			return true
+		cursor = String((by_key.get(cursor, {}) as Dictionary).get("parent", ""))
+		guard -= 1
+	return false
 
 ## Most experienced first, ties to the lower id.
 static func by_experience(a: Dictionary, b: Dictionary) -> bool:
@@ -168,6 +219,49 @@ static func pick_candidates(place: Dictionary, leaders: Array) -> Array:
 	if bool(place["acting"]):
 		return leaders.duplicate()
 	return leaders.filter(func(l): return int(l[V.KEY_ID]) != int(place["leader"]))
+
+## Military first, then by experience: the order of a unit's picker.
+static func by_military(a: Dictionary, b: Dictionary) -> bool:
+	var ma := String(a[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY
+	if ma != (String(b[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY):
+		return ma
+	return by_experience(a, b)
+
+## A band's fill, in the order the sim fills one: the most experience earned outside fighting, then in all.
+static func by_organising(a: Dictionary, b: Dictionary) -> bool:
+	var org_a := _organising(a)
+	var org_b := _organising(b)
+	if is_equal_approx(org_a, org_b):
+		return by_experience(a, b)
+	return org_a > org_b
+
+static func _organising(leader: Dictionary) -> float:
+	return float(leader.get(V.KEY_EXPERIENCE, 0.0)) - float(leader.get(V.KEY_MILITARY_EXPERIENCE, 0.0))
+
+## A unit's picker: MARCHING WITH THEM in the field, else IN THE POOL / LEADING ITS UNITS / LEADING ELSEWHERE.
+static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, field: bool) -> Array:
+	var by_key := index_places(places)
+	var free: Array = []
+	var under: Array = []
+	var other: Array = []
+	for leader in shown:
+		var held := held_key(leader)
+		if held == "":
+			free.append(leader)
+		elif is_within(held, String(place["key"]), by_key):
+			under.append(leader)
+		else:
+			other.append(leader)
+	var groups := [[V.PICK_GROUP_MARCHING, shown.duplicate()]] if field \
+		else [[V.PICK_GROUP_POOL, free], [V.PICK_GROUP_UNITS, under], [V.PICK_GROUP_ELSEWHERE, other]]
+	var out: Array = []
+	for group in groups:
+		var rows: Array = group[1]
+		if rows.is_empty():
+			continue
+		rows.sort_custom(by_military)
+		out.append({"label": group[0], "rows": rows})
+	return out
 
 ## `[{label, rows}]`: LEADING ITS BANDS / WARDS, IN THE POOL, LEADING ELSEWHERE; empty groups left out.
 static func pick_groups(place: Dictionary, shown: Array, places: Array) -> Array:
@@ -201,29 +295,39 @@ static func default_pick(place: Dictionary, leaders: Array, places: Array) -> in
 			return int(leader[V.KEY_ID])
 	return int(free[0][V.KEY_ID]) if not free.is_empty() else V.NO_LEADER
 
-## **THE BAND POST LEFT BEHIND**: `{from, list}` when `leader` leads a band other than `target`, else `{}`.
-## `list` is every leader the command may name as `fill` - the pool, plus the target's settled holder, who is
-## in the pool once displaced - best first. An empty list means the sim raises someone new.
+## **THE POST LEFT BEHIND**: `{from, list, nobody}` when `leader` leads a band or a unit other than `target`, else
+## `{}`. `list` is every leader the command may name as `fill` - the pool, plus the target's settled holder, who is in
+## the pool once displaced - best first. A BAND post is always filled (an empty list means the sim raises someone
+## new); a UNIT post may stay empty (`nobody`), and one away from home can only do that.
 static func fill_choices(target: Dictionary, leader: Dictionary, leaders: Array, places: Array) -> Dictionary:
 	var held := held_key(leader)
 	var by_key := index_places(places)
-	if held == "" or held == String(target["key"]) or not by_key.has(held) \
-			or (by_key[held] as Dictionary)["kind"] != V.TYPE_BAND:
+	if held == "" or held == String(target["key"]) or not by_key.has(held):
+		return {}
+	var from: Dictionary = by_key[held]
+	var is_unit: bool = from["kind"] == V.TYPE_UNIT
+	if not is_unit and from["kind"] != V.TYPE_BAND:
 		return {}
 	var list := pool(leaders)
 	if int(target["leader"]) != V.NO_LEADER and not bool(target["acting"]):
 		for other in leaders:
 			if int(other[V.KEY_ID]) == int(target["leader"]) and int(other[V.KEY_ID]) != int(leader[V.KEY_ID]):
 				list.append(other)
-	list.sort_custom(by_experience)
-	return {"from": by_key[held], "list": list}
+	list.sort_custom(by_military if is_unit else by_organising)
+	var away := is_unit and (ArmyLeadership.is_marching(from["unit"]) or ArmyLeadership.is_walking(from["unit"]))
+	if away:
+		list = []
+	return {"from": from, "list": list, "nobody": is_unit, "away": away}
 
-## The fill the strip shows chosen: the player's pick while it is still offered, else the best, else new.
+## The fill the strip shows chosen: the player's pick while it is still offered, else (a unit) nobody, or (a band)
+## the best, else someone new.
 static func fill_of(choices: Dictionary, picked: int) -> int:
 	var list: Array = choices.get("list", [])
 	for leader in list:
 		if int(leader[V.KEY_ID]) == picked:
 			return picked
+	if bool(choices.get("nobody", false)):
+		return V.FILL_NOBODY
 	return int(list[0][V.KEY_ID]) if not list.is_empty() else V.FILL_NEW
 
 ## The places `leader` can be sent to: every one but the post they hold.
@@ -243,10 +347,26 @@ static func needs_leader(leader: Dictionary, places: Array) -> Array:
 static func help_most(leader: Dictionary, places: Array, leaders_by_id: Dictionary, all_places: Array) -> Array:
 	var by_key := index_places(all_places)
 	var mine := experience(leader)
+	var military := String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY
+	# A Military Leader is offered units first (empty posts, biggest first), anyone else the bands and governments.
 	var out := places.filter(func(p):
+		if p["kind"] == V.TYPE_UNIT:
+			if not military or ArmyLeadership.is_marching(p["unit"]) or ArmyLeadership.is_walking(p["unit"]):
+				return false
+			if int(p["leader"]) == V.NO_LEADER:
+				return true
+		elif military:
+			return false
 		return pickable(p) and not bool(p["acting"]) and leaders_by_id.has(int(p["leader"])) \
 			and mine > experience(leaders_by_id[int(p["leader"])]))
 	out.sort_custom(func(a, b) -> bool:
+		var empty_a := int(a["leader"]) == V.NO_LEADER
+		if empty_a != (int(b["leader"]) == V.NO_LEADER):
+			return empty_a
+		if empty_a and int(a["level"]) != int(b["level"]):
+			return int(a["level"]) > int(b["level"])
+		if empty_a:
+			return String(a["key"]) < String(b["key"])
 		var home_a := at_home(leader, a, all_places, by_key)
 		if home_a != at_home(leader, b, all_places, by_key):
 			return home_a
@@ -263,7 +383,7 @@ static func roots(leader: Dictionary, places: Array) -> Array:
 	var home: Array = []
 	var rest: Array = []
 	for place in places:
-		if String(place["parent"]) != "":
+		if String(place["parent"]) != "" or place["kind"] == V.TYPE_UNIT:
 			continue
 		(home if at_home(leader, place, places, by_key) else rest).append(place)
 	return home + rest
@@ -284,6 +404,8 @@ static func where(leader: Dictionary, by_key: Dictionary) -> String:
 	if not by_key.has(held):
 		return V.WHERE_POOL
 	var place: Dictionary = by_key[held]
+	if place["kind"] == V.TYPE_UNIT:
+		return V.LEADS_UNIT_FORMAT % ArmyLeadership.title_of(place["unit"])
 	return V.WHERE_POST_FORMAT % [V.cap(String(place["title"])), place["name"]]
 
 ## The Leaders tab's two groups over `leaders` matching the kind chip and the search text (name, home or the
@@ -326,7 +448,16 @@ static func kind_chips(leaders: Array) -> Array:
 ## `assign_leader` for `leader` into `target`; `fill` only when the strip offered a real leader.
 static func command(faction: int, leader_id: int, target: Dictionary, fill: int) -> Dictionary:
 	var payload := {V.CMD_FACTION: faction, V.CMD_LEADER: leader_id}
-	payload[V.CMD_BAND if target["kind"] == V.TYPE_BAND else V.CMD_TRIBE] = int(target["id"])
+	var key := V.CMD_TRIBE
+	if target["kind"] == V.TYPE_BAND:
+		key = V.CMD_BAND
+	elif target["kind"] == V.TYPE_UNIT:
+		key = V.CMD_UNIT
+	payload[key] = int(target["id"])
 	if fill > 0:
 		payload[V.CMD_FILL] = fill
 	return payload
+
+## `assign_leader` taking `leader_id` out of a unit's post.
+static func pool_command(faction: int, leader_id: int) -> Dictionary:
+	return {V.CMD_FACTION: faction, V.CMD_LEADER: leader_id, V.CMD_POOL: true}

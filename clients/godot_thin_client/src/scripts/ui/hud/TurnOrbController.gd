@@ -612,7 +612,7 @@ func _on_turn_orb_panel_requested(kind: String, subject: int) -> void:
 	if HudAttentionVocab.is_waiting_kind(kind):
 		_stage.bring_forward(HudAttentionVocab.waiting_surface(kind))
 		return
-	if kind == HudLeaderVocab.ORB_NEEDED_KIND or kind == HudLeaderVocab.ORB_RISEN_KIND:
+	if HudLeaderVocab.ORB_KINDS.has(kind):
 		leader_row_requested.emit(kind, subject)
 		return
 	if kind == HudDealingsVocab.ATTENTION_KIND_DEALING:

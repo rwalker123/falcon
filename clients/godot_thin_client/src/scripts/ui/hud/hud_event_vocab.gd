@@ -38,6 +38,10 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 ## since an unknown kind that defaulted to Alert would interrupt for anything the sim ever adds.
 const DEFAULT_RUNG := RUNG_ROUTINE
 
+## An army event's `hex=x,y` token, and the `side=` of an overrun headquarters the reader took.
+const HEX_TOKEN := "hex="
+const OVERRUN_SIDE_ATTACKER := "attacker"
+
 # ---- the three channels ----------------------------------------------------
 const CHANNEL_WORLD := "world"
 const CHANNEL_SYSTEM := "system"
@@ -286,6 +290,8 @@ const IGNORED_KINDS := {
 ##     or losing a person is the plainest such change there is — while a person having a birthday is
 ##     not, however consequential the bracket it moves them into.
 const RUNG_BY_KIND := {
+	HudLeaderVocab.EVENT_DIED: RUNG_ALERT,
+	HudLeaderVocab.EVENT_OVERRUN: RUNG_ALERT,
 	# Alert — violence, an investment lost, and the client's own faults.
 	KIND_BATTLE_STARTED: RUNG_ALERT,
 	KIND_BATTLE_GROUP_BROKE: RUNG_ALERT,
