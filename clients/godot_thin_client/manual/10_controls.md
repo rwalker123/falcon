@@ -10,7 +10,18 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | Q / E | Zoom out / in |
 | Mouse wheel | Zoom at the cursor |
 | Right or middle drag | Pan |
+| Trackpad | Two-finger swipe to pan, pinch to zoom |
+| Click the minimap | Jump there |
 | C | Fit the map |
+
+## Selecting on the map
+
+| Control | Action |
+|---|---|
+| Click a tile | Select what is on it |
+| Click it again | Step to the next thing there |
+| Point at a tile | Show its card |
+| Right-click while choosing a target | Cancel |
 
 ## View
 
@@ -32,6 +43,23 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | V | Victory standings |
 | ` | Workbench (see **Modding**) |
 | I | Inspector (a developer panel) |
+
+## Changing amounts
+
+| Where | Control | Action |
+|---|---|---|
+| Production and Supply | Click − or + | Change by 1, or by 10 with Shift |
+| A store's goal, once selected | Arrow keys | Move by 1, or by 5 with Shift |
+| The harvest floor, once clicked | Arrow keys | Move by 1%, or by 5% with Shift |
+| The harvest floor, once clicked | Home / End | Leave nothing standing / leave everything |
+
+## Order of battle
+
+| Control | Action |
+|---|---|
+| Drag, or two-finger swipe | Pan |
+| Mouse wheel, or pinch | Zoom |
+| Double-click a muster point's name | Rename it |
 
 ## Escape
 
