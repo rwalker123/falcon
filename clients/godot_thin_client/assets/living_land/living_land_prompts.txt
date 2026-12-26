@@ -1,0 +1,383 @@
+# Living land: the prompts behind the art
+#
+# `atlas.webp` and `ground.webp` are packed from these sheets and clips by the three scripts in
+# `scripts/living_land/`, run in order: cut_walks.py, turn_poses.py, build_atlas.py. Each takes the source
+# folder, laid out by the names below. The sheets and clips are not in the repo (about 200 MB); the
+# originals are in the Leonardo account that made them.
+#
+# To add a plant or an animal: generate a sheet with a neighbour's prompt and an existing sheet as its
+# reference image, add its cells to SHEETS in build_atlas.py (an animal also needs a walk clip), then add the
+# species to PLANTS or BEASTS in `native/src/living_land/compose.rs`.
+#
+# Sheets: google/gemini-nano-banana-3, 2048 x 2048, complexity HIGH, prompt enhance off, transparent (the
+# ground sheet is not). Clips: seedance-1.0-pro-fast, 960 x 960, 4 seconds, prompt enhance off, starting
+# from a still laid out from the sheets.
+
+
+== art/plants.png ==
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: hand-painted strategy game map miniatures (like Civilization VI terrain features),
+painterly with crisp readable silhouettes, rich saturated natural colour, no black outlines, soft light from
+the top-left, high three-quarter bird's-eye camera at about 50 degrees, every object seen from the same
+camera. Subject: clumps of wild food plants as they grow on the ground. Row 1: a golden stand of wild emmer
+wheat with heavy ears; a clump of tall pale seed grasses; a dense clump of green reeds and brown cattails;
+wild rice stalks growing out of a small patch of water. Row 2: a leafy patch of wild tuber plants with purple
+tubers half exposed in soil; a berry bush covered in dark purple berries; a hazel shrub with nuts; a low
+tangle of green pea vines with pods. Row 3: a clump of broad-leaf tobacco plants with pink flowers; a stand of
+blue flowering flax; a group of tall sunflowers; a loose clump of green hay meadow grass with small
+wildflowers. Row 4: a scatter of large pale seashells and mussels on wet sand; a clump of brown-capped
+mushrooms; a low cactus with desert gourds; a small patch of water with lily pads and pink lotus.
+
+
+== art/timber.png ==
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: hand-painted strategy game map miniatures (like Civilization VI terrain features),
+painterly with crisp readable silhouettes, rich saturated natural colour, no black outlines, soft light from
+the top-left, high three-quarter bird's-eye camera at about 50 degrees, every object seen from the same
+camera. Subject: timber and stone found on wild land. Row 1: a single full round oak tree; a pair of broadleaf
+trees of different heights; a tall dark conifer; a dead bare grey snag tree. Row 2: fallen dead logs and
+branches lying on the ground; two fresh-cut tree stumps with an axe-cut face; a coppice stool, a low stump
+with many straight new shoots growing from it; a neat stack of cut logs held by stakes. Row 3: a few small
+grey stones scattered; a low weathered grey rock outcrop; a group of large grey boulders; a tall jagged grey
+stone crag, the biggest object. Row 4: a small open stone quarry cut into rock with stepped pale faces and
+loose blocks; a pile of squared pale stone blocks; a heap of broken rubble; a pale limestone cliff face with
+cut ledges.
+
+
+== art/fauna.png ==
+
+Game asset sprite sheet, 16 separate animals in a strict 4 columns by 4 rows grid, one single animal centred
+in each equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no
+ground, no cast shadow. Style: hand-painted strategy game map miniatures (like Civilization VI animals),
+painterly with crisp readable silhouettes, slightly chunky proportions so they read when tiny, natural colour
+with a bright rim of light on the back, no black outlines, soft light from the top-left, high three-quarter
+bird's-eye camera at about 40 degrees. All animals face right. Column order in every row: animal A standing
+with head up, animal A grazing with head down to the ground, animal B standing with head up, animal B grazing
+with head down to the ground. Row 1: A is a wild boar, B is a dark brown aurochs bull with long horns. Row 2:
+A is a red deer stag with antlers, B is a tan wild horse with dark mane. Row 3: A is a red and brown jungle
+fowl rooster, B is a pale speckled forest grouse. Row 4: A is a grey wolf (standing, then walking with head
+low), B is a woolly cream-coloured sheep.
+
+
+== art/works.png ==
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: hand-painted strategy game map miniatures (like Civilization VI improvements and city
+buildings), painterly with crisp readable silhouettes, rich saturated natural colour, no black outlines, soft
+light from the top-left, high three-quarter bird's-eye camera at about 50 degrees, every object seen from the
+same camera. Subject: buildings and works of an early people. Row 1: a round stone-age hut with a thatched
+straw roof; a hide tent on wooden poles; a longhouse with a thatched roof; a small village cluster of four
+timber houses with red clay roofs. Row 2: a wooden barn with a thatched roof and hay; a round raised granary
+on stilts; a stone windmill tower WITHOUT any sails, with a wooden axle hub facing the viewer; four windmill
+sails alone, a flat front-on cross of four lattice sails with cream canvas, perfectly centred. Row 3: a timber
+watermill house beside a stone race WITHOUT its wheel; a wooden water wheel alone, flat front-on, perfectly
+circular and centred; a sawmill shed open on one side with logs and planks; a brick kiln with a tall chimney.
+Row 4: a mine entrance framed with timber in a rocky mound, with a rail cart of ore; a wooden mine headframe
+tower with a pulley wheel; a drying rack with fish and hides; a stone campfire ring with logs, unlit.
+
+
+== art/ground.png ==
+
+Texture sheet for a painterly strategy game map: a strict 3 columns by 3 rows grid of nine equal square ground
+textures, each filling its square completely edge to edge, no gaps, no borders, no text. Camera looks
+perfectly straight down, orthographic, flat even light, no vignette, no horizon. Hand-painted, rich natural
+colour, detail dense and even from edge to edge. Row 1: rows of young bright green crop seedlings on dark
+soil, neat diagonal rows; ripe golden wheat field in neat diagonal rows; freshly ploughed dark brown furrows,
+diagonal. Row 2: hand-dug garden beds, irregular small plots of mixed leafy green plants separated by narrow
+bare earth paths; short lush green pasture grass, grazed and even, with a few tiny flowers; trampled bare
+earth yard with straw scattered. Row 3: pale quarry floor of flat cut stone and gravel with tool marks; forest
+clearing of wood chips, sawdust and leaf litter; dark mine spoil, broken grey rock and coal-black gravel.
+
+
+== art/people.png ==
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: hand-painted strategy game map miniatures (like Civilization VI units and
+improvements), painterly with crisp readable silhouettes, chunky proportions so they read when tiny, rich
+natural colour, no black outlines, soft light from the top-left, high three-quarter bird's-eye camera at about
+45 degrees, every object seen from the same camera. Subject: stone-age people at work and their small works.
+People wear simple hide and woven clothes. Row 1: a gatherer bending down to pick plants with a basket on the
+back; a hunter standing with a long spear; a woodcutter mid-swing raising a stone axe overhead; the same
+woodcutter with the axe swung down low. Row 2: a quarry worker raising a stone maul overhead; the same quarry
+worker with the maul struck down; a herder standing with a tall crook; a porter walking to the right carrying
+a full basket on the back. Row 3: a straight section of woven wattle hurdle fence, seen level and horizontal;
+the same wattle fence section but turned diagonally, running from lower left to upper right; a wooden hand
+cart full of sacks facing right; a bundle of three golden wheat sheaves standing in a stook. Row 4: a small
+fruit tree with red apples; a clay storage pit with a woven lid; a tall standing stone monument with carved
+marks and offerings; an ox pulling a wooden plough, facing right.
+
+
+== art/plants2.png ==
+
+A new game asset sprite sheet in exactly the same painted style, camera angle, scale and lighting as the
+reference sheets: 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own equal cell
+with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate, no cast
+shadow. Row 1: a cotton bush with open white cotton bolls; a low rounded tea shrub with bright new leaves; a
+low cushion of arctic greens with round leaves; a clump of brown-green kelp fronds in a small patch of sea
+water. Row 2: a low cloudberry patch with orange berries; a clump of alpine herbs with magenta flowers; a grey
+rock crusted with pale green lichen; a date palm with hanging dates. Row 3: a wild grapevine sprawling over a
+stump with purple grapes; a small fig tree with purple figs; a spreading chestnut tree with spiky husks; a
+thorny mesquite tree with hanging pods. Row 4: a clump of blue-green sea kale on pebbles; two fish leaping
+from a small ring of rippling water; a stone-age woman bending to pick plants with a basket on her arm; a
+stone-age woman working the ground with a wooden hoe.
+
+
+== art/extra.png ==
+
+A new game asset sprite sheet in exactly the same painted style, camera angle, scale and lighting as the
+reference sheets: 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own equal cell
+with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate, no cast
+shadow. Row 1: a stone-age hunter in pale cream hide clothes crouching low and stalking to the right with a
+long spear held level; a stone-age hunter in pale cream hide clothes leaning back about to throw a long spear
+to the right; a rounded haystack; a sparse patch of thin wild emmer wheat, separate uneven stalks of different
+heights with gaps between them, clearly growing wild. Row 2: a wide low ridge of broken grey bedrock with
+loose slabs at its base, much wider than tall; a wide cluster of three weathered mossy boulders half sunk in
+the ground; a tilted stack of flat split grey slabs; a big broad broken grey rock knoll with fallen blocks
+around its foot, wider than tall. Row 3: a cluster of three white-barked birch trees; a gnarled broad old oak;
+a tight group of four dark conifers of different heights; two small young trees with undergrowth. Row 4: a
+brown wild hen standing level, side view facing right; a small red junglefowl rooster with mostly brown body,
+standing level, side view facing right; one timber-framed house with a red clay roof; a larger two-storey
+timber-framed town house with a red clay roof.
+
+
+== art/haul.png ==
+
+A new game asset sprite sheet in exactly the same painted style, camera angle, scale and lighting as the
+reference sheets: 4 separate objects in a strict 2 columns by 2 rows grid, each centred in its own equal cell
+with generous empty margin, nothing touching another cell, no text, no grid lines, no ground, no cast shadow.
+Every subject faces RIGHT, seen from the side and slightly above, whole body visible with all legs clearly
+visible and separated. Top left: a stone-age man in pale cream hide clothes walking to the right in mid-stride
+with a big woven basket of goods on his back, both hands on the shoulder strap, no stick. Top right: a stone-
+age woman in pale cream hide clothes with a long dark braid, walking to the right in mid-stride, carrying a
+tied bundle of firewood on her back, both arms holding the strap. Bottom left: one brown ox in side view
+walking to the right, harnessed by a wooden yoke and two shafts to a small two-wheeled wooden cart behind it
+loaded with sacks, one large solid round wheel fully visible. Bottom right: one brown ox in side view walking
+to the right pulling a simple wooden ard plough behind it.
+
+
+== walk/beasts.mp4 ==
+
+2D game sprite animation, looping walk cycle. The four animals each walk in place on the spot at a calm steady
+pace, as if on a treadmill, all facing right. Legs step naturally in a correct four-beat walk, each hoof
+lifting, swinging forward and planting, heads nodding slightly. Each animal stays exactly in its own position,
+same size, same side view, bodies level with no hopping. Plain flat solid green background, locked static
+camera, no zoom, no pan, no shadows, no ground, no text. Same painted outlined art style throughout.
+
+
+== walk/folk.mp4 ==
+
+2D game sprite animation, looping walk cycle. The man with the basket and the woman with firewood each walk in
+place on the spot at a calm steady pace, as if on a treadmill, facing right, legs passing each other naturally
+left then right, arms still holding the straps, no hopping. Below, the two brown oxen walk in place on the
+spot at a slow steady four-beat walk facing right, legs stepping naturally; the cart's wheel turns steadily,
+the plough stays attached. Everyone stays exactly in their own position, same size, same side view, bodies
+level. Plain flat solid green background, locked static camera, no zoom, no pan, no shadows, no ground, no
+text. Same painted outlined art style throughout.
+
+
+== walk/small.mp4 ==
+
+2D game sprite animation, looping walk cycle. The wolf walks in place on the spot at a calm steady four-beat
+walk as if on a treadmill, facing right. The hen, the rooster and the grouse each walk in place on the spot at
+a calm steady pace, facing right, two legs stepping one after the other, feet lifting and planting, heads
+bobbing gently forward and back. Wings stay folded. Each one stays exactly in its own position, same size,
+same side view, bodies level with no hopping. Plain flat solid green background, locked static camera, no
+zoom, no pan, no shadows, no ground, no text. Same painted outlined art style throughout.
+
+
+== walk/folk2.mp4 ==
+
+2D game sprite animation, looping walk cycle. The two people each walk in place on the spot at a calm steady
+pace, as if on a treadmill, facing right, legs passing each other naturally left then right. The woman's
+bundle of brown branches stays strapped flat across her back the whole time and never changes; both of her
+hands stay up at her shoulders gripping the straps the whole time, exactly as in the first frame; her hands
+are empty and hold nothing else. The man's basket stays on his back, his hands stay on the strap. Only their
+legs move. No new objects appear. Below, the two brown oxen walk in place slowly. Everyone stays exactly in
+their own position, same size, same side view, bodies level with no hopping. Plain flat solid green
+background, locked static camera, no zoom, no shadows, no ground, no text. Same painted outlined art style
+throughout.
+
+
+== art/haul2.png ==
+
+A game asset sprite sheet in exactly the same painted outlined style, colours, camera height and lighting as
+the reference sheet, showing the SAME characters from the reference seen from the front and from behind. 6
+separate objects in a strict 2 columns by 3 rows grid, each centred in its own equal cell with generous empty
+margin, nothing touching another cell, no text, no grid lines, no ground, no cast shadow, camera slightly
+above. Row 1 left: the bearded man with the basket on his back, walking TOWARD the viewer, front view, mid-
+step, both hands on the straps, basket partly visible behind his shoulders. Row 1 right: the same man walking
+AWAY from the viewer, back view, mid-step, the whole woven basket visible on his back. Row 2 left: the dark-
+braided woman with the bundle of brown branches across her back, walking TOWARD the viewer, front view, mid-
+step, both hands at her shoulders on the straps. Row 2 right: the same woman walking AWAY from the viewer,
+back view, mid-step, the bundle of branches visible across her back. Row 3 left: the brown ox pulling the
+loaded two-wheeled wooden cart, coming TOWARD the viewer, front view, ox in front, cart with sacks behind it.
+Row 3 right: the same ox and cart going AWAY from the viewer, back view, cart with sacks nearest, both wheels
+visible, ox ahead of it.
+
+
+== walk/front.mp4 ==
+
+2D game sprite animation, looping walk cycle. All four people walk in place on the spot at a calm steady pace,
+as if on a treadmill. The two on the left face the viewer the whole time and are seen from the front; the two
+on the right face away the whole time and are seen from behind. Nobody turns around. Only their legs move,
+stepping left then right, knees lifting gently; their hands stay at the shoulder straps, the basket and the
+bundle of branches stay fixed on their backs and never change. Heads stay level with no hopping. No new
+objects appear. Everyone stays exactly in their own position and keeps the same size. Plain flat solid green
+background, locked static camera, no zoom, no shadows, no ground, no text. Same painted outlined art style
+throughout.
+
+
+== walk/mix.mp4 ==
+
+2D game sprite animation, looping. Top row: the ox and cart on the left walks in place toward the viewer, the
+ox and cart on the right walks in place away from the viewer, as if on a treadmill, slow steady steps, wheels
+turning, never turning around, staying exactly in position and the same size. Bottom row: the man with the axe
+swings the axe down to the right to chop low in front of him, bending at the waist, then lifts it back
+overhead, again and again in a steady rhythm; the man with the stone hammer swings the hammer down to the
+right to strike low in front of him, bending at the waist, then lifts it back overhead, again and again in a
+steady rhythm. Their feet stay planted in the same place, same body size, no other objects appear, no sparks,
+no debris. Plain flat solid green background, locked static camera, no zoom, no shadows, no ground, no text.
+Same painted outlined art style throughout.
+
+
+== art/turn1.png ==
+
+Turnaround sprite sheet of the SAME eight animals shown in the reference images, in exactly the same painted
+outlined style, colours, markings, proportions, camera height and lighting. 16 separate animals in a strict 4
+columns by 4 rows grid, each centred in its own equal cell with generous empty margin, nothing touching
+another cell, no text, no grid lines, no ground, no cast shadow. Every animal stands still, calm, head up, all
+feet on the ground, seen from slightly above. Each animal appears twice, side by side, at the same scale. The
+first picture is the animal turned mostly toward the viewer: a steep three-quarter front view, its chest and
+face toward us and its body strongly foreshortened, nose pointing down and to the RIGHT, halfway between the
+reference pose and a front view. The second picture is a straight front view: the animal faces the viewer
+head-on, symmetrical, nose pointing straight at us, the body hidden behind the chest. Row 1: boar turned
+three-quarter front right; boar head-on front; dark brown aurochs bull with long horns three-quarter front
+right; aurochs head-on front. Row 2: red deer stag with antlers three-quarter front right; stag head-on front;
+tan wild horse with dark mane three-quarter front right; horse head-on front. Row 3: grey wolf three-quarter
+front right; wolf head-on front; brown hen three-quarter front right; hen head-on front. Row 4: red and brown
+rooster three-quarter front right; rooster head-on front; speckled grouse three-quarter front right; grouse
+head-on front.
+
+
+== art/turn2.png ==
+
+Turnaround sprite sheet of the SAME characters shown in the reference sheets, in exactly the same painted
+outlined style, colours, clothes, proportions, camera height and lighting, showing the angles halfway between
+the side view and the front or back view. 9 separate objects in a strict 3 columns by 3 rows grid, each
+centred in its own equal cell with generous empty margin, nothing touching another cell, no text, no grid
+lines, no ground, no cast shadow, seen from slightly above. Row 1: the bearded man with the big woven basket
+on his back walking diagonally TOWARD the viewer and to the RIGHT, three-quarter front view; the same man
+walking diagonally AWAY from the viewer and to the RIGHT, three-quarter back view with the basket nearest; the
+brown ox pulling a simple wooden ard plough, coming diagonally TOWARD the viewer and to the RIGHT, three-
+quarter front view. Row 2: the woman with a long dark braid and a bundle of brown branches across her back
+walking diagonally TOWARD the viewer and to the RIGHT, three-quarter front view; the same woman walking
+diagonally AWAY from the viewer and to the RIGHT, three-quarter back view with the bundle nearest; the same
+brown ox pulling the wooden ard plough, straight front view, coming head-on toward the viewer, plough mostly
+hidden behind the ox. Row 3: the brown ox pulling the two-wheeled wooden cart loaded with sacks, coming
+diagonally TOWARD the viewer and to the RIGHT, three-quarter front view, ox nearest; the same ox and cart
+going diagonally AWAY from the viewer and to the RIGHT, three-quarter back view, cart nearest and ox ahead to
+the upper right; the bearded man with the basket on his back, straight front view, standing still.
+
+
+== art/turn3.png ==
+
+The reference sheet shows eight animals, each in two poses: a side pose and a head-on front pose. Draw the
+MISSING pose in the middle of the turn between those two, for the same eight animals, in exactly the same
+painted outlined style, colours, markings, size, camera height and lighting. 8 separate animals in a strict 4
+columns by 2 rows layout, each centred in its own cell with generous empty margin, nothing touching another
+cell, no text, no grid lines, no ground, no cast shadow. In this new pose each animal has turned its whole
+body almost to face the viewer, only about 30 degrees away from the head-on view. BOTH eyes are clearly
+visible. The face points toward the viewer and slightly to the viewer's RIGHT. The chest fills the middle of
+the picture with the two front legs side by side in front. The rest of the body is strongly foreshortened:
+only a short strip of flank and one hind leg show behind the chest, on the LEFT side. The whole silhouette is
+NARROW and taller than it is wide, only slightly wider than the head-on pose. Do NOT repeat the side pose and
+do NOT repeat the symmetrical head-on pose. Calm, standing still, all feet on the ground. Row 1, left to
+right: boar; dark brown aurochs bull with long horns; red deer stag with antlers; tan wild horse with dark
+mane. Row 2, left to right: grey wolf; brown hen; red and brown rooster; speckled grouse.
+
+
+== art/herd1.png ==
+
+Turnaround sprite sheet of four NEW animals in exactly the same painted outlined style, proportions, camera
+height and lighting as the animals in the reference images. 16 separate pictures in a strict 4 columns by 4
+rows grid, each centred in its own equal cell with generous empty margin, nothing touching another cell, no
+text, no grid lines, no ground, no cast shadow, seen from slightly above. Each ROW is one animal drawn four
+times at the same scale with identical colours and markings. Column 1: pure side view facing RIGHT, standing
+calm, head up, all four legs visible. Column 2: the same side view facing RIGHT, head lowered to the ground
+grazing. Column 3: turned halfway toward the viewer, a steep three-quarter front view, chest and face toward
+us, body strongly foreshortened, nose pointing down and to the RIGHT. Column 4: straight front view, head-on,
+symmetrical, nose pointing at us, body hidden behind the chest. Row 1: a huge shaggy dark brown woolly mammoth
+with long curved ivory tusks. Row 2: a grey-brown wild reindeer with pale neck and branching antlers. Row 3: a
+large dark brown elk (moose-sized wapiti) with a pale rump, dark mane and very tall wide antlers. Row 4: a
+saiga-like steppe antelope, sandy tan, short ringed upright horns and a swollen drooping nose.
+
+
+== art/herd2.png ==
+
+Turnaround sprite sheet of four NEW animals in exactly the same painted outlined style, proportions, camera
+height and lighting as the animals in the reference images. 16 separate pictures in a strict 4 columns by 4
+rows grid, each centred in its own equal cell with generous empty margin, nothing touching another cell, no
+text, no grid lines, no ground, no cast shadow, seen from slightly above. Each ROW is one animal drawn four
+times at the same scale with identical colours and markings. Column 1: pure side view facing RIGHT, standing
+calm, head up, all four legs visible. Column 2: the same side view facing RIGHT, head lowered to the ground
+grazing. Column 3: turned halfway toward the viewer, a steep three-quarter front view, chest and face toward
+us, body strongly foreshortened, nose pointing down and to the RIGHT. Column 4: straight front view, head-on,
+symmetrical, nose pointing at us, body hidden behind the chest. Row 1: a marsh antelope (lechwe), rich
+chestnut coat, white belly, dark front legs, long lyre-shaped ringed horns. Row 2: a shaggy grey-brown wild
+mountain goat with a beard and short backswept horns. Row 3: a stocky wild sheep, woolly cream-brown fleece,
+thick curled horns. Row 4: a slender desert gazelle, pale fawn with a dark side stripe and white belly, slim
+curved horns.
+
+
+== art/herd3.png ==
+
+Turnaround sprite sheet of four NEW animals in exactly the same painted outlined style, proportions, camera
+height and lighting as the animals in the reference images. 16 separate pictures in a strict 4 columns by 4
+rows grid, each centred in its own equal cell with generous empty margin, nothing touching another cell, no
+text, no grid lines, no ground, no cast shadow, seen from slightly above. Each ROW is one animal drawn four
+times at the same scale with identical colours and markings. Column 1: pure side view facing RIGHT, calm, head
+up. Column 2: the same side view facing RIGHT, head lowered to the ground. Column 3: turned halfway toward the
+viewer, a steep three-quarter front view, chest and face toward us, body strongly foreshortened, nose pointing
+down and to the RIGHT. Column 4: straight front view, head-on, symmetrical, nose pointing at us, body hidden
+behind the chest. Row 1: a stocky alpine ibex, grey-brown, with huge thick backward-curving ridged horns. Row
+2: a brown wild rabbit on all fours with upright ears and a white tail. Row 3: a white snow hare on all fours,
+long black-tipped ears, long hind legs. Row 4: a plump spotted grey seal lying on its belly, flippers at its
+sides, in column 1 its head raised, in column 2 its head resting on the ground.
+
+
+== walk/herdA.mp4 ==
+
+2D game sprite animation, looping walk cycle. The four animals (mammoth, reindeer, elk, steppe antelope) each
+walk in place on the spot at a calm steady pace, as if on a treadmill, all facing right. Legs step naturally
+in a correct four-beat walk, each foot lifting, swinging forward and planting, heads nodding slightly. Each
+animal stays exactly in its own position, same size, same side view, bodies level with no hopping. Plain flat
+solid green background, locked static camera, no zoom, no pan, no shadows, no ground, no text. Same painted
+outlined art style throughout.
+
+
+== walk/herdB.mp4 ==
+
+2D game sprite animation, looping walk cycle. The four animals (marsh antelope, mountain goat, wild sheep,
+gazelle) each walk in place on the spot at a calm steady pace, as if on a treadmill, all facing right. Legs
+step naturally in a correct four-beat walk, each hoof lifting, swinging forward and planting, heads nodding
+slightly. Each animal stays exactly in its own position, same size, same side view, bodies level with no
+hopping. Plain flat solid green background, locked static camera, no zoom, no pan, no shadows, no ground, no
+text. Same painted outlined art style throughout.
+
+
+== walk/herdC.mp4 ==
+
+2D game sprite animation, looping movement cycle, everyone facing right and staying on the spot as if on a
+treadmill. Top left: the ibex walks in place with a calm four-beat walk. Top right: the brown rabbit moves in
+place with a slow gentle lolloping crawl, front paws reaching forward then the hind legs drawing up under it,
+staying low to the ground. Bottom left: the white hare does the same slow low crawl in place. Bottom right:
+the grey seal shuffles in place on its belly, front flippers pulling back in turn, body rippling slightly.
+Each animal stays exactly in its own position, same size, same side view, no jumping. Plain flat solid green
+background, locked static camera, no zoom, no pan, no shadows, no ground, no text. Same painted outlined art
+style throughout.

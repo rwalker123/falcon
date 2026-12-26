@@ -1977,9 +1977,9 @@ units**, complete at its stored `corral_cost`; the pen under construction), `cor
   Plus the forecast pair `huntPolicyCeilings`' **corral** row / `rungQuotes[animal:pen].foodYield` (see
   "Pre-commit Yield Forecast"). See "Intensification display snapshot" under Cultivation for the
   plant-side + faction-knowledge fields.
-- **Follow-up (final Phase-1 slice):** the **client _rendering_ for both ladders** — cultivation +
+- **The client _rendering_ for both ladders** — cultivation +
   Cultivation-knowledge + tended-patch on the plant side, and domestication + Herding-knowledge +
-  corral on the animal side — is the last remaining client-dev slice (the data is now all on the wire).
+  corral on the animal side — is drawn in the panels and on the map (`.claude/rules/client/living-land.md`).
   **Phase 1b of the managed-population arc rides with it:** the `penFedFraction` starving warning and
   the corrected policy hints. Its third item — the pen's `penUpkeep` as a *negative* row in the band's
   food ledger — is **retired**: there is no such row, because a pen takes nothing from the larder. The

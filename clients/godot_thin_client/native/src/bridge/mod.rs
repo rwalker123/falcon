@@ -4,10 +4,12 @@
 pub(crate) mod command;
 pub(crate) mod command_link;
 pub(crate) mod decoder;
+pub(crate) mod living_land;
 pub(crate) mod query;
 pub(crate) mod script_host;
 pub(crate) mod variant;
 
 pub use command::CommandBridge;
 pub use decoder::SnapshotDecoder;
+pub use living_land::LivingLandEngine;
 pub use script_host::ScriptHostBridge;

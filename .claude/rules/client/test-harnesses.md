@@ -36,6 +36,7 @@ keeps two worktrees adding states to different harnesses off the same file.
 | `harness-ui-preview.md` | The HUD PNG walk, its chapters, its frame/`PASS` tally | `ui_preview.gd`, `ui_preview/**` |
 | `harness-band-panel.md` | The Band/City panel walk, the denial-raid and recall arcs, and `command_guard`'s shared kit roster | `band_panel_preview.gd`, `command_guard.gd`, `ui_preview/chapters/band_expedition.gd` |
 | `harness-map-probes.md` | `map_preview` marker states, `blend_probe` edge blending | `map_preview.gd`, `blend_probe.gd` |
+| `living-land.md` | `living_land_preview`, the map with its contents drawn on the land | `living_land_preview.gd` |
 | `harness-menu-workbench.md` | `MenuShell`, the workbench, the shell budget gate | `menu_preview.gd`, `workbench_*.gd` |
 | `harness-headless-guards.md` | The `--headless` decode/field/alias guards | `decode_guard.gd` + the five other `tools/*_guard.gd`/`.tscn` pairs it lists |
 | `harness-live-seat.md` | `live_seat_probe` — the ONE harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |

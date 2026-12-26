@@ -1,0 +1,1766 @@
+//! **One hex's numbers → its scenery.** A pure function: no hand-placed scenes, and no state.
+//!
+//! **THE COMPASS — position carries meaning and never changes.** Back left is wood, back right is
+//! stone, the front is food plants, the middle is animals or the camp. A hex holding only one worked
+//! thing gives it the whole hex; a hex holding several gives each its own quarter, because nothing on
+//! a hex may hide another thing on it.
+//!
+//! Every section draws from its **own** random stream, so a change in one (a wood pile running down)
+//! never reshuffles another.
+
+use super::atlas::{Atlas, Loop, Still};
+use super::motion::{hex_seed, name_seed, Rng};
+use super::neighbour;
+
+/// The six edges, in the order [`neighbour`] walks them.
+pub const SIDES: usize = 6;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    East,
+    SouthEast,
+    SouthWest,
+    West,
+    NorthWest,
+    NorthEast,
+}
+const ALL_SIDES: [Side; SIDES] = [
+    Side::East,
+    Side::SouthEast,
+    Side::SouthWest,
+    Side::West,
+    Side::NorthWest,
+    Side::NorthEast,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd)]
+pub enum PlantRung {
+    Wild,
+    Tended,
+    Farm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WoodRung {
+    Deadfall,
+    Felling,
+    Coppice,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoneRung {
+    Gathering,
+    Quarry,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keep {
+    Wild,
+    Tamed,
+    Penned,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd)]
+pub enum CampSize {
+    Nomadic,
+    Camp,
+    Village,
+    Town,
+    City,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plants {
+    /// Species ids, the one being gathered or grown first.
+    pub species: Vec<String>,
+    /// Standing stock as a share of what the ground carries.
+    pub fill: f32,
+    pub rung: PlantRung,
+    pub workers: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Deposit<R> {
+    pub capacity: f32,
+    pub stock: f32,
+    pub rung: R,
+    pub workers: u32,
+}
+
+impl<R> Deposit<R> {
+    fn left(&self) -> f32 {
+        if self.capacity > 0.0 {
+            (self.stock / self.capacity).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HerdInput {
+    pub id: String,
+    /// The client's species key (`FoodIcons.species_key_for`).
+    pub species: String,
+    pub head: f32,
+    pub keep: Keep,
+    /// Hunters on a wild herd, keepers on a kept one.
+    pub workers: u32,
+}
+
+/// One tile of a pen's footprint. A pen is fenced round the outside of the whole footprint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PenTile {
+    /// One bit per [`Side`] that is the outside of the pen.
+    pub fence: u8,
+    /// Animals of the penned herd grazing on this tile, when it is not the herd's own: species, head.
+    pub grazing: Option<(String, f32)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct HexInput {
+    pub col: i32,
+    pub row: i32,
+    /// In sight now. Remembered ground is drawn in the mist's colour.
+    pub seen: bool,
+    /// Conifers instead of broadleaves.
+    pub cold: bool,
+    /// Plants here stand in water, so nothing is laid on the ground.
+    pub water: bool,
+    pub plants: Option<Plants>,
+    pub wood: Option<Deposit<WoodRung>>,
+    pub stone: Option<Deposit<StoneRung>>,
+    pub herds: Vec<HerdInput>,
+    pub pen: Option<PenTile>,
+    pub camp: Option<CampSize>,
+}
+
+// ---- what comes out ----
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Decal {
+    pub patch: u16,
+    pub x: f32,
+    pub y: f32,
+    /// In hex diameters.
+    pub size: f32,
+    pub spin: f32,
+    pub shade: f32,
+    pub alpha: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rank {
+    /// Carries the hex's meaning: grows as you zoom out so it still reads.
+    Hero,
+    /// Fades out when the hex gets small.
+    Minor,
+    /// Part of a fence: never scales, or its lengths would come apart.
+    Fence,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prop {
+    pub still: Still,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub squeeze: (f32, f32),
+    pub flip: bool,
+    pub sways: bool,
+    pub shade: f32,
+    pub rank: Rank,
+    pub seed: f32,
+    /// Draw order offset from `y`.
+    pub lift: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Act {
+    /// Stoops or stands over one job, shifting a little.
+    Work(Still),
+    /// A spear: slightly larger, because a hunter stands alone.
+    Hunt(Still),
+    Chop(Loop),
+    Dig(Loop),
+    Fire,
+    Smoke(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Actor {
+    pub act: Act,
+    pub x: f32,
+    pub y: f32,
+    pub flip: bool,
+    pub seed: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HerdSpec {
+    pub id: String,
+    pub beast: &'static Beast,
+    pub x: f32,
+    pub y: f32,
+    pub count: usize,
+    pub size: f32,
+    /// Half width, then top and bottom, of the ground it stands about on.
+    pub area: [f32; 3],
+    /// Someone is working it, so it is livelier.
+    pub busy: bool,
+    pub seed: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkKind {
+    Plants,
+    Wood,
+    Stone,
+    /// Index into the hex's herds.
+    Herd(usize),
+}
+
+/// Where a name, or a warning, about one thing on the hex goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub kind: MarkKind,
+    pub x: f32,
+    pub y: f32,
+    /// Only named close up: background trees and pebbles.
+    pub minor: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Scene {
+    pub decals: Vec<Decal>,
+    pub props: Vec<Prop>,
+    pub actors: Vec<Actor>,
+    pub herds: Vec<HerdSpec>,
+    pub marks: Vec<Mark>,
+}
+
+// ---- the species tables ----
+
+/// Which painted plant stands for each flora species.
+const PLANTS: &[(&str, &str)] = &[
+    ("wild_emmer", "emmer"),
+    ("seed_grasses", "grass"),
+    ("reed_and_root", "reeds"),
+    ("cattail", "reeds"),
+    ("wild_rice", "rice"),
+    ("wild_tubers", "tuber"),
+    ("berry_scrub", "berry"),
+    ("hazel", "hazel"),
+    ("wild_pulses", "pulses"),
+    ("tobacco", "tobacco"),
+    ("flax", "flax"),
+    ("sunflower", "sunflower"),
+    ("hay_grass", "hay"),
+    ("shellfish_beds", "shells"),
+    ("cave_fungi", "fungi"),
+    ("desert_gourd", "gourd"),
+    ("cotton", "cotton"),
+    ("tea", "tea"),
+    ("arctic_greens", "greens"),
+    ("kelp", "kelp"),
+    ("cloudberry", "cloudberry"),
+    ("alpine_herbs", "herbs"),
+    ("rock_tripe", "lichen"),
+    ("date_palm", "palm"),
+    ("grapevine", "grape"),
+    ("wild_fig", "fig"),
+    ("chestnut", "chestnut"),
+    ("mesquite", "mesquite"),
+    ("sea_kale", "seakale"),
+    ("river_fish", "fish"),
+    ("wild_orchard", "apple"),
+    ("oak_mast", "oak"),
+    ("pine_nut", "conifer"),
+];
+const TREES: &[&str] = &[
+    "oak", "conifer", "apple", "chestnut", "fig", "palm", "mesquite",
+];
+const CEREALS: &[&str] = &["emmer", "grass", "rice"];
+/// Painted with water or stone at their foot, so the wind must not move them.
+const ROOTED: &[&str] = &["shells", "lichen", "fish"];
+const HAY: &str = "hay";
+
+pub fn plant_sprite(species: &str) -> Option<&'static str> {
+    PLANTS.iter().find(|p| p.0 == species).map(|p| p.1)
+}
+
+pub fn is_tree(species: &str) -> bool {
+    plant_sprite(species).is_some_and(|s| TREES.contains(&s))
+}
+
+/// How one animal looks and carries itself.
+#[derive(Debug, PartialEq)]
+pub struct Beast {
+    pub key: &'static str,
+    /// First is the lone male of a mixed flock, last is everyone else.
+    pub sprites: &'static [&'static str],
+    /// Longest side, in hex radii.
+    pub size: f32,
+    /// Loops of its walk per second.
+    pub cadence: f32,
+    /// Most drawn at once in the wild.
+    pub most: usize,
+    /// Least room between two of them.
+    pub room: f32,
+    /// Leaps in the water instead of walking the ground.
+    pub swims: bool,
+}
+
+const fn beast(
+    key: &'static str,
+    sprites: &'static [&'static str],
+    size: f32,
+    cadence: f32,
+    most: usize,
+) -> Beast {
+    const ROOM: f32 = 0.26;
+    const SMALL_ROOM: f32 = 0.19;
+    const SMALL: f32 = 0.25;
+    Beast {
+        key,
+        sprites,
+        size,
+        cadence,
+        most,
+        room: if size < SMALL { SMALL_ROOM } else { ROOM },
+        swims: false,
+    }
+}
+
+static BEASTS: &[Beast] = &[
+    beast("mammoth", &["mammoth"], 0.64, 0.6, 4),
+    beast("aurochs", &["aurochs"], 0.46, 0.8, 7),
+    beast("bison", &["aurochs"], 0.46, 0.8, 7),
+    beast("buffalo", &["aurochs"], 0.46, 0.8, 7),
+    beast("elk", &["elk"], 0.48, 0.85, 6),
+    beast("horse", &["horse"], 0.44, 0.8, 7),
+    beast("reindeer", &["reindeer"], 0.42, 0.9, 7),
+    beast("caribou", &["reindeer"], 0.42, 0.9, 7),
+    beast("deer", &["deer"], 0.42, 0.95, 7),
+    beast("marsh grazer", &["marsh"], 0.4, 0.95, 7),
+    beast("steppe runner", &["runner"], 0.37, 1.0, 7),
+    beast("ibex", &["ibex"], 0.38, 0.95, 7),
+    beast("goat", &["goat"], 0.36, 0.95, 7),
+    beast("sheep", &["sheep"], 0.36, 0.95, 7),
+    beast("gazelle", &["gazelle"], 0.36, 1.05, 7),
+    beast("wolf", &["wolf"], 0.36, 1.0, 6),
+    beast("seal", &["seal"], 0.36, 0.7, 6),
+    beast("boar", &["boar"], 0.35, 0.95, 7),
+    beast("fowl", &["cock", "hen"], 0.21, 1.6, 8),
+    beast("grouse", &["grouse"], 0.2, 1.6, 8),
+    beast("hare", &["hare"], 0.19, 1.3, 8),
+    beast("rabbit", &["rabbit"], 0.18, 1.3, 8),
+    Beast {
+        swims: true,
+        ..beast("catfish", &["fish"], 0.36, 1.0, 3)
+    },
+];
+
+pub fn beast_for(species: &str) -> Option<&'static Beast> {
+    BEASTS.iter().find(|b| b.key == species)
+}
+
+/// How many animals stand for a herd: more for a bigger herd, but by its logarithm, so a hundred head
+/// reads as "many" without a hundred sprites.
+fn drawn_head(head: f32) -> usize {
+    const FIRST: f32 = 0.9;
+    const PER_DOUBLING: f32 = 0.95;
+    ((FIRST + PER_DOUBLING * (head.max(0.0) + 1.0).log2()).round() as usize).max(1)
+}
+
+/// Light, steady, full: a strength, never a head count.
+fn crew(workers: u32) -> usize {
+    match workers {
+        0 => 0,
+        1..=2 => 1,
+        3..=5 => 2,
+        _ => 3,
+    }
+}
+
+// ---- layout tables: (x, y) or (x, y, size) in hex radii ----
+
+/// Deposits smaller than these are not worth a tree or a stone on the map.
+const LEAST_WOOD: f32 = 90.0;
+const LEAST_STONE: f32 = 100.0;
+/// Capacity at which the drawn rock steps up from pebbles to boulders to a knoll to a big knoll.
+const STONE_TIERS: [f32; 3] = [500.0, 1200.0, 2000.0];
+const STONE_SIZE: [f32; 4] = [0.36, 0.5, 0.72, 0.98];
+const STONE_Y: [f32; 4] = [-0.2, -0.18, -0.08, 0.0];
+const STONE_MARK: [f32; 4] = [0.36, 0.5, 0.56, 0.74];
+const STONE_ART: [&[&str]; 4] = [
+    &["outcrop", "pebbles", "slabs"],
+    &["boulders", "mossrock", "slabs", "ridge"],
+    &["knoll"],
+    &["knoll"],
+];
+/// Capacity at which wood is a pair of trees, and at which it fills the hex.
+const COPSE: f32 = 180.0;
+const FOREST: f32 = 400.0;
+const NAMED_WOOD: f32 = 600.0;
+const FOREST_SPOTS: [(f32, f32); 5] = [
+    (-0.46, -0.34),
+    (0.02, -0.42),
+    (0.46, -0.26),
+    (-0.58, 0.1),
+    (-0.12, -0.04),
+];
+const BROADLEAF: &[&str] = &["oak", "trees", "birch", "gnarled", "saplings"];
+const CONIFER: &[&str] = &["conifer", "conifers", "conifer"];
+const COPPICE_SPOTS: [(f32, f32); 7] = [
+    (-0.5, -0.3),
+    (-0.14, -0.38),
+    (0.24, -0.32),
+    (0.58, -0.18),
+    (-0.62, 0.08),
+    (-0.22, -0.02),
+    (0.44, 0.14),
+];
+const COPPICE_CORNER: [(f32, f32); 3] = [(-0.68, -0.24), (-0.42, -0.42), (-0.36, -0.12)];
+/// Stands of wild plants. Which one a hex gets is seeded, so no two neighbours look stamped.
+const STANDS: [[(f32, f32); 7]; 5] = [
+    [
+        (0.02, 0.34),
+        (-0.36, 0.4),
+        (0.36, 0.44),
+        (-0.16, 0.62),
+        (0.2, 0.64),
+        (-0.54, 0.16),
+        (0.54, 0.18),
+    ],
+    [
+        (-0.3, 0.3),
+        (-0.52, 0.44),
+        (-0.08, 0.44),
+        (-0.34, 0.6),
+        (0.14, 0.62),
+        (0.42, 0.5),
+        (-0.6, 0.12),
+    ],
+    [
+        (0.28, 0.28),
+        (0.52, 0.42),
+        (0.04, 0.42),
+        (0.3, 0.58),
+        (-0.2, 0.6),
+        (-0.48, 0.44),
+        (0.62, 0.14),
+    ],
+    [
+        (-0.06, 0.54),
+        (0.22, 0.42),
+        (-0.34, 0.46),
+        (0.46, 0.24),
+        (-0.56, 0.22),
+        (0.12, 0.22),
+        (-0.2, 0.26),
+    ],
+    [
+        (-0.44, 0.34),
+        (0.42, 0.3),
+        (-0.22, 0.54),
+        (0.24, 0.52),
+        (-0.62, 0.14),
+        (0.6, 0.1),
+        (0.0, 0.66),
+    ],
+];
+/// The stand squeezed along the front edge, when a camp has the middle.
+const DOORSTEP: [(f32, f32); 4] = [(-0.34, 0.7), (0.34, 0.7), (0.0, 0.84), (0.64, 0.46)];
+const GARDEN_ROWS: [(f32, f32); 8] = [
+    (-0.46, 0.02),
+    (-0.14, -0.08),
+    (0.2, -0.02),
+    (0.5, 0.06),
+    (-0.5, 0.36),
+    (-0.16, 0.32),
+    (0.18, 0.38),
+    (0.46, 0.34),
+];
+const GARDEN_FRONT: [(f32, f32); 5] = [
+    (-0.44, 0.34),
+    (-0.14, 0.42),
+    (0.18, 0.4),
+    (0.46, 0.32),
+    (0.02, 0.62),
+];
+const HAY_ROWS: [(f32, f32); 6] = [
+    (-0.5, -0.06),
+    (-0.18, -0.16),
+    (0.16, -0.1),
+    (0.5, -0.02),
+    (-0.56, 0.26),
+    (-0.24, 0.2),
+];
+
+type Placed = (&'static str, f32, f32, f32);
+const NOMADS: &[Placed] = &[
+    ("tent", -0.34, -0.02, 0.5),
+    ("tent", 0.36, -0.04, 0.46),
+    ("rack", 0.02, -0.3, 0.36),
+];
+const CAMP: &[Placed] = &[
+    ("hut", -0.32, 0.0, 0.56),
+    ("hut", 0.32, -0.06, 0.52),
+    ("tent", 0.5, 0.34, 0.42),
+    ("tent", -0.52, 0.38, 0.4),
+    ("rack", 0.02, -0.3, 0.38),
+];
+const VILLAGE: &[Placed] = &[
+    ("longhouse", 0.18, -0.18, 0.8),
+    ("hut", -0.46, -0.12, 0.52),
+    ("hut", -0.52, 0.34, 0.5),
+    ("hut", 0.56, 0.3, 0.5),
+    ("granary", -0.12, -0.4, 0.44),
+    ("monument", 0.2, 0.46, 0.4),
+];
+const TOWN: &[Placed] = &[
+    ("townhouse", 0.02, -0.26, 0.62),
+    ("house", -0.46, -0.24, 0.5),
+    ("house", 0.5, -0.2, 0.5),
+    ("townhouse", -0.52, 0.24, 0.58),
+    ("house", 0.56, 0.28, 0.5),
+    ("house", -0.1, 0.5, 0.48),
+    ("monument", 0.16, 0.2, 0.4),
+    ("granary", 0.24, 0.58, 0.36),
+];
+/// What a city adds to a town.
+const CITY_MORE: &[Placed] = &[
+    ("townhouse", -0.24, -0.56, 0.5),
+    ("townhouse", 0.3, -0.6, 0.5),
+    ("house", 0.76, 0.02, 0.44),
+    ("house", -0.76, 0.0, 0.44),
+];
+const TOWN_SMOKE: [(f32, f32, f32); 3] =
+    [(0.1, -0.84, 0.35), (-0.38, -0.68, 0.3), (-0.42, -0.3, 0.35)];
+
+/// Full-hex patches overlap their neighbours' by this, so two fields meet without a seam.
+const FULL_PATCH: f32 = 1.045;
+/// The furrows on the field art run at this angle; planted rows follow them.
+const FURROW: f32 = 0.66;
+const TURN_THIRD: f32 = std::f32::consts::FRAC_PI_3;
+/// Crops stay inside this share of the hex, so a field's edge is ground.
+const CROP_EDGE: f32 = 0.84;
+/// Golden ratio's fraction: spreads the gaps of a half-grown field evenly.
+const EVEN: f32 = 0.618;
+
+/// 1 on the edge of a pointy-top hex.
+fn hex_distance(x: f32, y: f32) -> f32 {
+    (x.abs() * 1.155).max(x.abs() * 0.577 + y.abs())
+}
+
+/// Neighbouring hexes always get different numbers 0..3, so two fields never line up.
+fn three_coloring(col: i32, row: i32) -> i32 {
+    ((col - ((row - (row & 1)) >> 1)) - row).rem_euclid(3)
+}
+
+struct Builder<'a> {
+    atlas: &'a Atlas,
+    out: Scene,
+    rng: Rng,
+    seed: u32,
+    /// Where this section's props begin.
+    begun: usize,
+}
+
+impl Builder<'_> {
+    /// Start a section on its own random stream.
+    fn section(&mut self, name: &str) {
+        self.rng = Rng::new(self.seed ^ name_seed(name));
+        self.begun = self.out.props.len();
+    }
+
+    fn prop(&mut self, name: &str, x: f32, y: f32, size: f32) -> &mut Prop {
+        let (flip, seed) = (self.rng.coin(), self.rng.unit() * 9.0);
+        self.out.props.push(Prop {
+            still: self.atlas.still(name),
+            x,
+            y,
+            size,
+            squeeze: (1.0, 1.0),
+            flip,
+            sways: false,
+            shade: 1.0,
+            rank: Rank::Minor,
+            seed,
+            lift: 0.0,
+        });
+        self.out.props.last_mut().expect("just pushed")
+    }
+
+    /// Built things keep the light on the side they were painted with, so they never mirror.
+    fn built(&mut self, name: &str, x: f32, y: f32, size: f32) -> &mut Prop {
+        let p = self.prop(name, x, y, size);
+        p.flip = false;
+        p
+    }
+
+    fn tree(&mut self, name: &str, x: f32, y: f32, size: f32) -> &mut Prop {
+        let p = self.prop(name, x, y, size);
+        p.sways = true;
+        p
+    }
+
+    fn act(&mut self, act: Act, x: f32, y: f32, flip: bool) {
+        let seed = self.rng.unit() * 20.0;
+        self.out.actors.push(Actor {
+            act,
+            x,
+            y,
+            flip,
+            seed,
+        });
+    }
+
+    fn work(&mut self, name: &str, x: f32, y: f32, flip: bool) {
+        let still = self.atlas.still(name);
+        self.act(Act::Work(still), x, y, flip);
+    }
+
+    fn chop(&mut self, x: f32, y: f32, flip: bool) {
+        let strip = self.atlas.strip("chop");
+        self.act(Act::Chop(strip), x, y, flip);
+        let ahead = if flip { -0.065 } else { 0.065 };
+        self.prop("stumps", x + ahead, y + 0.06, 0.13);
+    }
+
+    fn dig(&mut self, x: f32, y: f32, flip: bool) {
+        let strip = self.atlas.strip("dig");
+        self.act(Act::Dig(strip), x, y, flip);
+        let ahead = if flip { -0.06 } else { 0.06 };
+        self.prop("rubble", x + ahead, y + 0.03, 0.12);
+    }
+
+    /// Name what this section drew. A mark takes its icon off the map, so something must be left to see
+    /// from far out, where background props are hidden: the biggest one stands for the rest.
+    fn mark(&mut self, kind: MarkKind, x: f32, y: f32, minor: bool) {
+        let drawn = &mut self.out.props[self.begun..];
+        if !minor && drawn.iter().all(|p| p.rank == Rank::Minor) {
+            if let Some(p) = drawn.iter_mut().max_by(|a, b| a.size.total_cmp(&b.size)) {
+                p.rank = Rank::Hero;
+            }
+        }
+        self.out.marks.push(Mark { kind, x, y, minor });
+    }
+
+    fn decal(&mut self, name: &str, x: f32, y: f32, size: f32, alpha: f32) -> &mut Decal {
+        self.out.decals.push(Decal {
+            patch: self.atlas.patch(name),
+            x,
+            y,
+            size,
+            spin: 0.0,
+            shade: 1.0,
+            alpha,
+        });
+        self.out.decals.last_mut().expect("just pushed")
+    }
+
+    /// Trodden earth: people wear the ground, and this says "worked" when nobody is drawn.
+    fn worn(&mut self, x: f32, y: f32, size: f32, alpha: f32) {
+        let spin = self.rng.index(SIDES) as f32 * TURN_THIRD;
+        self.decal("yard", x, y, size, alpha).spin = spin;
+    }
+}
+
+/// What shares the hex, which decides whether each thing gets the hex or a quarter of it.
+struct Company {
+    camp: bool,
+    pen: bool,
+    herds: usize,
+    tilled: bool,
+    grows: bool,
+    built_wood: bool,
+    built_stone: bool,
+}
+
+impl Company {
+    fn of(h: &HexInput) -> Self {
+        let rung = h.plants.as_ref().map(|p| p.rung);
+        Self {
+            camp: h.camp.is_some(),
+            pen: h.pen.is_some(),
+            herds: h.herds.len(),
+            tilled: rung.is_some_and(|r| r != PlantRung::Wild),
+            grows: rung.is_some(),
+            built_wood: h.wood.is_some_and(|w| w.rung != WoodRung::Deadfall),
+            built_stone: h.stone.is_some_and(|s| s.rung != StoneRung::Gathering),
+        }
+    }
+
+    fn alone(&self) -> bool {
+        !self.camp && !self.pen && self.herds == 0 && !self.grows
+    }
+}
+
+pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
+    let seed = hex_seed(h.col, h.row);
+    let mut b = Builder {
+        atlas,
+        out: Scene::default(),
+        rng: Rng::new(seed),
+        seed,
+        begun: 0,
+    };
+    let with = Company::of(h);
+    let spin = three_coloring(h.col, h.row) as f32 * TURN_THIRD;
+    // Ground first, so a yard or a quarry floor lies on the field and not under it.
+    let mut kept_clear: Vec<(f32, f32, f32)> = Vec::new();
+    if let (false, Some(p)) = (h.water, &h.plants) {
+        ground_of(&mut b, p, &with, spin);
+    }
+    if let Some(p) = &h.pen {
+        b.section("pen");
+        pasture(&mut b, p, spin);
+    }
+    if let Some(size) = h.camp {
+        b.section("camp");
+        camp(&mut b, size, animals_here(h));
+        kept_clear.push((0.0, 0.0, 0.72));
+    }
+    if let Some(d) = &h.stone {
+        b.section("stone");
+        stone(&mut b, d, &with, &mut kept_clear);
+    }
+    if let Some(d) = &h.wood {
+        b.section("wood");
+        wood(&mut b, d, h.cold, &with, &mut kept_clear);
+    }
+    b.section("herds");
+    herds(&mut b, h, &with, &mut kept_clear);
+    if let Some(p) = &h.plants {
+        b.section("plants");
+        plants(&mut b, p, &with, spin, &kept_clear);
+    }
+    if h.water {
+        b.out.decals.clear();
+    }
+    b.out
+}
+
+fn lead_of(p: &Plants) -> (&'static str, Option<&'static str>) {
+    let drawn: Vec<_> = p.species.iter().filter_map(|s| plant_sprite(s)).collect();
+    let lead = drawn.first().copied().unwrap_or(HAY);
+    let second = drawn
+        .iter()
+        .find(|s| **s != lead && !TREES.contains(s))
+        .copied();
+    (lead, second)
+}
+
+fn ground_of(b: &mut Builder, p: &Plants, with: &Company, spin: f32) {
+    b.section("ground");
+    let (lead, _) = lead_of(p);
+    let tone = 0.92 + b.rng.unit() * 0.14;
+    match p.rung {
+        PlantRung::Farm => {
+            let cereal = CEREALS.contains(&lead);
+            let kind = match lead {
+                _ if cereal => "gold",
+                HAY => "pasture",
+                _ => "plough",
+            };
+            let d = b.decal(kind, 0.0, 0.0, FULL_PATCH, 1.0);
+            (d.spin, d.shade) = (spin, tone);
+            if cereal && p.fill < 0.95 {
+                b.decal("plough", 0.0, 0.0, FULL_PATCH, 1.0 - p.fill).spin = spin;
+            }
+        }
+        PlantRung::Tended if lead == HAY => {
+            b.decal("meadow", 0.0, 0.06, 1.05, 1.0);
+        }
+        PlantRung::Tended if with.camp || with.herds > 0 || with.pen => {
+            b.decal("garden", 0.0, 0.4, 0.66, 1.0).spin = spin;
+        }
+        PlantRung::Tended => {
+            b.decal("garden", 0.0, 0.1, 0.98, 1.0).spin = spin;
+        }
+        PlantRung::Wild => {
+            let turn = b.rng.index(SIDES) as f32 * TURN_THIRD;
+            b.decal("meadow", 0.0, 0.2, 0.98, 0.3 + 0.65 * p.fill).spin = turn;
+        }
+    }
+}
+
+/// Where a camp keeps its animals: the front of its yard on either side, then behind the houses. A
+/// house that stands on a taken side makes way, because anything behind a village is hidden by it.
+const YARD: [(f32, f32); MOST_HERDS] = [(0.46, 0.24), (-0.46, 0.24), (0.0, -0.62)];
+/// Kept animals are drawn a little smaller than wild ones, and smaller again among houses.
+const KEPT: f32 = 0.88;
+const IN_CAMP: f32 = 0.8;
+/// Room a group has in the yard: either side, and how far back and forward.
+const YARD_AREA: [f32; 3] = [0.2, -0.14, 0.1];
+/// A house nearer than this to a yard spot stands on it.
+const YARD_REACH: f32 = 0.2;
+
+/// Groups of animals standing on this hex: its own herds, or its share of a neighbour's pen.
+fn animals_here(h: &HexInput) -> usize {
+    let own = h
+        .herds
+        .iter()
+        .filter(|herd| beast_for(&herd.species).is_some())
+        .count();
+    let grazing = h.pen.as_ref().is_some_and(|p| p.grazing.is_some());
+    (own + grazing as usize).min(MOST_HERDS)
+}
+
+fn camp(b: &mut Builder, size: CampSize, animals: usize) {
+    b.decal("yard", 0.0, 0.02, 1.08, 1.0);
+    let (houses, more): (&[Placed], &[Placed]) = match size {
+        CampSize::Nomadic => (NOMADS, &[]),
+        CampSize::Camp => (CAMP, &[]),
+        CampSize::Village => (VILLAGE, &[]),
+        CampSize::Town => (TOWN, &[]),
+        CampSize::City => (TOWN, CITY_MORE),
+    };
+    for (i, (name, x, y, z)) in houses.iter().chain(more).enumerate() {
+        let in_the_yard = |spot: &(f32, f32)| (x - spot.0).hypot(y - spot.1) < YARD_REACH;
+        if YARD[..animals].iter().any(in_the_yard) {
+            continue;
+        }
+        let p = b.built(name, *x, *y, *z);
+        p.flip = *name == "tent" && *x < 0.0;
+        if i == 0 {
+            p.rank = Rank::Hero;
+        }
+    }
+    if size >= CampSize::Town {
+        for (x, y, z) in TOWN_SMOKE {
+            b.act(Act::Smoke(z), x, y, false);
+        }
+    } else {
+        b.act(Act::Fire, -0.02, 0.32, false);
+    }
+}
+
+fn stone(
+    b: &mut Builder,
+    d: &Deposit<StoneRung>,
+    with: &Company,
+    clear: &mut Vec<(f32, f32, f32)>,
+) {
+    let left = d.left();
+    if d.rung == StoneRung::Quarry {
+        if with.alone() && !with.built_wood {
+            b.decal("stonefloor", 0.12, -0.02, 1.02, 1.0);
+            b.built("quarry", 0.3, 0.0, 0.6 + 0.38 * left).rank = Rank::Hero;
+            if left > 0.3 {
+                b.built("blocks", -0.36, 0.04, 0.42);
+            } else {
+                b.prop("rubble", -0.36, 0.04, 0.4);
+            }
+            b.prop("rubble", 0.54, 0.38, 0.36);
+            let spots = [
+                (-0.02, 0.3, false),
+                (0.32, 0.44, true),
+                (-0.28, 0.46, false),
+            ];
+            for (x, y, flip) in spots.into_iter().take(crew(d.workers)) {
+                b.dig(x, y, flip);
+            }
+            b.mark(MarkKind::Stone, 0.3, -0.76, false);
+        } else {
+            let back = if with.camp { -0.2 } else { 0.0 };
+            b.decal("stonefloor", 0.46, -0.2 + back, 0.6, 1.0);
+            b.built("quarry", 0.5, -0.16 + back, 0.4 + 0.14 * left).rank = Rank::Hero;
+            b.built("blocks", 0.2, -0.12 + back, 0.22);
+            if d.workers > 0 {
+                b.dig(0.34, 0.08 + back, false);
+            }
+            clear.push((0.46, -0.16, 0.44));
+            b.mark(MarkKind::Stone, 0.48, -0.66 + back, false);
+        }
+        return;
+    }
+    if d.capacity < LEAST_STONE {
+        return;
+    }
+    let tier = STONE_TIERS.iter().filter(|t| d.capacity >= **t).count();
+    if with.camp || with.tilled || with.pen || with.built_wood {
+        // Someone else has the hex: the stone shows at its corner of the edge.
+        b.prop("outcrop", 0.62, -0.42, 0.24 + 0.04 * tier as f32);
+        if d.workers > 0 {
+            b.worn(0.5, -0.3, 0.4, 0.8);
+            b.dig(0.4, -0.24, false);
+        }
+        clear.push((0.6, -0.42, 0.24));
+        b.mark(MarkKind::Stone, 0.6, -0.7, d.workers == 0);
+        return;
+    }
+    let (x, y) = (
+        0.38 + b.rng.jitter(0.13),
+        STONE_Y[tier] + b.rng.jitter(0.09),
+    );
+    let kind = STONE_ART[tier][b.rng.index(STONE_ART[tier].len())];
+    let vary = 0.9 + b.rng.unit() * 0.2;
+    if d.workers > 0 {
+        b.worn(x - 0.1, y + 0.16, 0.85, 0.9);
+    }
+    let kind = if left < 0.35 { "rubble" } else { kind };
+    let wide = if kind == "ridge" { 1.2 } else { 1.0 };
+    let shrink = if with.herds > 0 || with.grows {
+        0.86
+    } else {
+        1.0
+    };
+    let size = STONE_SIZE[tier] * wide * vary * (0.72 + 0.28 * left) * shrink;
+    b.prop(kind, x, y, size).rank = if tier > 1 || d.workers > 0 {
+        Rank::Hero
+    } else {
+        Rank::Minor
+    };
+    if tier == STONE_TIERS.len() && left > 0.35 {
+        b.prop("ridge", x - 0.42, y + 0.1, 0.5);
+    }
+    if d.workers > 0 {
+        b.prop("rubble", x - 0.42, y + 0.14, 0.26);
+        let spots = [(-0.34, 0.34), (0.02, 0.4), (0.34, 0.22)];
+        for (i, (dx, dy)) in spots.into_iter().take(crew(d.workers)).enumerate() {
+            b.dig(x + dx, y + dy, i > 1);
+        }
+    }
+    b.mark(
+        MarkKind::Stone,
+        x,
+        y - STONE_MARK[tier],
+        tier < 1 && d.workers == 0,
+    );
+}
+
+fn wood(
+    b: &mut Builder,
+    d: &Deposit<WoodRung>,
+    cold: bool,
+    with: &Company,
+    clear: &mut Vec<(f32, f32, f32)>,
+) {
+    let left = d.left();
+    let trees = if cold { CONIFER } else { BROADLEAF };
+    let alone = with.alone() && !with.built_stone;
+    let back = if with.camp { -0.18 } else { 0.0 };
+    match d.rung {
+        WoodRung::Coppice if alone => {
+            b.decal("chips", 0.0, 0.0, 1.0, 1.0);
+            let standing = (COPPICE_SPOTS.len() as f32 * left).ceil() as usize;
+            for (i, (x, y)) in COPPICE_SPOTS.into_iter().enumerate() {
+                let (dx, dy) = (b.rng.jitter(0.04), b.rng.jitter(0.03));
+                let up = i < standing;
+                let kind = if up { "coppice" } else { "stumps" };
+                b.prop(kind, x + dx, y + dy, if up { 0.42 } else { 0.24 })
+                    .sways = up;
+            }
+            b.built("logs", 0.14, 0.44, 0.44).rank = Rank::Hero;
+            if d.workers > 0 {
+                b.chop(-0.3, 0.42, false);
+            }
+            b.mark(MarkKind::Wood, 0.0, -0.78, false);
+        }
+        WoodRung::Coppice => {
+            b.decal("chips", -0.46, -0.22 + back, 0.6, 1.0);
+            let standing = (COPPICE_CORNER.len() as f32 * left).ceil() as usize;
+            for (i, (x, y)) in COPPICE_CORNER.into_iter().enumerate() {
+                let up = i < standing;
+                let kind = if up { "coppice" } else { "stumps" };
+                b.prop(kind, x, y + back, if up { 0.32 } else { 0.2 }).sways = up;
+            }
+            b.built("logs", -0.6, 0.02 + back, 0.26).rank = Rank::Hero;
+            if d.workers > 0 {
+                b.chop(-0.34, 0.06 + back, true);
+            }
+            clear.push((-0.5, -0.18, 0.42));
+            b.mark(MarkKind::Wood, -0.5, -0.76 + back, false);
+        }
+        WoodRung::Felling if alone => {
+            b.decal("chips", -0.06, 0.0, 1.0, 1.0);
+            let (first, second) = (left > 0.6, left > 0.25);
+            let kind = if first {
+                trees[trees.len() - 2]
+            } else {
+                "stumps"
+            };
+            b.prop(kind, -0.56, -0.22, if first { 0.62 } else { 0.32 })
+                .sways = first;
+            let kind = if second { trees[0] } else { "stumps" };
+            b.prop(kind, 0.52, -0.3, if second { 0.6 } else { 0.32 })
+                .sways = second;
+            for (x, y, z) in [(-0.12, -0.18, 0.36), (0.3, 0.0, 0.32), (-0.44, 0.14, 0.3)] {
+                b.prop("stumps", x, y, z);
+            }
+            b.built("logs", 0.38, 0.42, 0.44).rank = Rank::Hero;
+            let spots = [(-0.04, 0.34, false), (-0.46, 0.46, true)];
+            for (x, y, flip) in spots.into_iter().take(crew(d.workers)) {
+                b.chop(x, y, flip);
+            }
+            b.mark(MarkKind::Wood, 0.0, -0.8, false);
+        }
+        WoodRung::Felling => {
+            b.decal("chips", -0.44, -0.22 + back, 0.6, 1.0);
+            let up = left > 0.3;
+            let kind = if up { trees[0] } else { "stumps" };
+            b.prop(kind, -0.64, -0.28 + back, if up { 0.42 } else { 0.26 })
+                .sways = up;
+            b.prop("stumps", -0.34, -0.38 + back, 0.24);
+            b.prop("stumps", -0.36, -0.14 + back, 0.22);
+            b.built("logs", -0.58, 0.02 + back, 0.28).rank = Rank::Hero;
+            if d.workers > 0 {
+                b.chop(-0.3, 0.06 + back, true);
+            }
+            clear.push((-0.5, -0.18, 0.42));
+            b.mark(MarkKind::Wood, -0.56, -0.78 + back, false);
+        }
+        WoodRung::Deadfall if d.capacity < LEAST_WOOD => {}
+        WoodRung::Deadfall if with.camp || with.tilled || with.pen => {
+            let kind = trees[b.rng.index(trees.len())];
+            let up = left > 0.2;
+            b.prop(
+                if up { kind } else { "stumps" },
+                -0.64,
+                -0.4,
+                if up { 0.36 } else { 0.22 },
+            )
+            .sways = up;
+            if d.workers > 0 {
+                b.prop("deadfall", -0.56, -0.24, 0.3);
+                b.chop(-0.42, -0.2, true);
+            }
+            clear.push((-0.62, -0.42, 0.24));
+            b.mark(MarkKind::Wood, -0.62, -0.78, d.workers == 0);
+        }
+        WoodRung::Deadfall => wild_wood(b, d, trees, with),
+    }
+}
+
+fn wild_wood(
+    b: &mut Builder,
+    d: &Deposit<WoodRung>,
+    trees: &'static [&'static str],
+    with: &Company,
+) {
+    let left = d.left();
+    let deep = d.capacity >= FOREST;
+    let (x0, y0) = (-0.44 + b.rng.jitter(0.12), -0.32 + b.rng.jitter(0.1));
+    if d.workers > 0 {
+        b.worn(x0, y0 + 0.2, 0.8, 0.9);
+    }
+    // One share of the trees comes down for each share of the wood taken.
+    let stand = |b: &mut Builder, x: f32, y: f32, gone: bool, size: f32| {
+        let kind = trees[b.rng.index(trees.len())];
+        let vary = 0.88 + b.rng.unit() * 0.26;
+        if gone {
+            b.prop("stumps", x, y, 0.3);
+        } else {
+            b.tree(kind, x, y, size * vary);
+        }
+    };
+    if deep {
+        if left < 0.75 {
+            b.decal("chips", 0.0, 0.0, 1.02, (1.25 - left * 1.25).min(1.0));
+        }
+        let count = FOREST_SPOTS.len() as f32;
+        for (i, (x, y)) in FOREST_SPOTS.into_iter().enumerate() {
+            // The middle is the herd's when there is one.
+            if with.herds > 0 && i == FOREST_SPOTS.len() - 1 {
+                continue;
+            }
+            let (dx, dy) = (b.rng.jitter(0.07), b.rng.jitter(0.05));
+            let gone = (i as f32 + 0.5) / count > left + 0.08;
+            stand(b, x + dx, y + dy, gone, 0.58);
+        }
+    } else {
+        let count = if d.capacity >= COPSE { 2 } else { 1 };
+        let size = if d.capacity < 120.0 { 0.44 } else { 0.54 };
+        for i in 0..count {
+            let (dx, dy) = (0.26 + b.rng.unit() * 0.1, b.rng.jitter(0.14));
+            let gone = (i as f32 + 0.5) / count as f32 > left + 0.15;
+            stand(b, x0 + i as f32 * dx, y0 - i as f32 * dy, gone, size);
+        }
+    }
+    if d.workers > 0 {
+        b.prop("deadfall", x0 - 0.12, y0 + 0.16, 0.34);
+        b.chop(x0 + 0.06, y0 + 0.34, true);
+    }
+    let top = if deep { -0.86 } else { y0 - 0.62 };
+    b.mark(
+        MarkKind::Wood,
+        x0 + 0.1,
+        top,
+        d.capacity < NAMED_WOOD && d.workers == 0,
+    );
+}
+
+/// The most herds one hex draws. The caller says how many more there are.
+pub const MOST_HERDS: usize = 3;
+
+fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f32, f32)>) {
+    let known: Vec<(usize, &HerdInput, &'static Beast)> = h
+        .herds
+        .iter()
+        .enumerate()
+        .filter_map(|(i, herd)| beast_for(&herd.species).map(|beast| (i, herd, beast)))
+        .take(MOST_HERDS)
+        .collect();
+    let several = known.len() > 1;
+    let kept = known.iter().any(|k| k.1.keep != Keep::Wild);
+    let crowded = with.camp || with.built_wood || with.built_stone || with.tilled;
+    for (place, (index, herd, beast)) in known.iter().enumerate() {
+        let coin = if b.rng.coin() { 1.0 } else { -1.0 };
+        let yard = YARD[place];
+        let side = if with.camp {
+            -yard.0.signum()
+        } else if with.grows {
+            -1.0
+        } else {
+            coin
+        };
+        let hunted = herd.keep == Keep::Wild && herd.workers > 0;
+        let (cx, cy) = match (known.len(), place) {
+            _ if with.camp => yard,
+            (1, _) if herd.keep == Keep::Penned => (0.0, 0.1),
+            (1, _) if with.grows => (0.0, -0.1),
+            (1, _) => (0.0, 0.08),
+            (2, 0) => (-0.38, -0.02),
+            (2, _) => (0.38, -0.02),
+            (_, 0) => (-0.42, -0.24),
+            (_, 1) => (0.42, -0.24),
+            _ => (0.0, 0.26),
+        };
+        let mut most = beast.most;
+        let mut size = beast.size;
+        let area = match herd.keep {
+            _ if with.camp => YARD_AREA,
+            Keep::Penned if several => [0.3, -0.12, 0.2],
+            Keep::Penned => [0.5, -0.34, 0.36],
+            _ if several => [0.27, -0.2, 0.24],
+            _ if crowded => [0.34, -0.16, 0.22],
+            Keep::Tamed => [0.46, -0.2, 0.3],
+            Keep::Wild if hunted => [0.38, -0.24, 0.28],
+            Keep::Wild => [0.5, -0.24, 0.28],
+        };
+        if crowded || several {
+            most = most.min(4);
+        }
+        if with.camp {
+            most = 3;
+            size *= IN_CAMP;
+        }
+        if herd.keep != Keep::Wild {
+            most = most.min(6);
+            size *= KEPT;
+        }
+        if herd.keep == Keep::Tamed {
+            b.worn(
+                cx,
+                cy + 0.1,
+                if several || crowded { 0.7 } else { 1.0 },
+                0.9,
+            );
+            if !crowded && !several {
+                b.built("rack", 0.6, -0.16, 0.34);
+            }
+        }
+        if hunted {
+            b.worn(cx + side * 0.6, cy + 0.2, 0.55, 0.9);
+            let spots = [("stalk", 0.68, 0.28), ("throw", 0.56, -0.06)];
+            for (name, dx, dy) in spots.into_iter().take(crew(herd.workers)) {
+                let still = b.atlas.still(name);
+                b.act(Act::Hunt(still), cx + side * dx, cy + dy, side > 0.0);
+            }
+        }
+        if herd.keep != Keep::Wild && herd.workers > 0 {
+            let (x, y) = match herd.keep {
+                _ if with.camp => (cx + side * 0.32, cy + 0.2),
+                Keep::Penned => (cx - 0.3, 0.66),
+                _ => (cx + 0.5, cy + 0.36),
+            };
+            b.work("herder", x, y, true);
+        }
+        if crowded || with.pen {
+            clear.push((cx, cy, 0.4));
+        }
+        b.out.herds.push(HerdSpec {
+            id: herd.id.clone(),
+            beast,
+            x: cx - if hunted { side * 0.24 } else { 0.0 },
+            y: cy,
+            count: drawn_head(herd.head).min(most),
+            size,
+            area,
+            busy: hunted || herd.keep != Keep::Wild,
+            seed: name_seed(&herd.id),
+        });
+        let over = if with.camp { 0.44 } else { 0.66 };
+        b.mark(MarkKind::Herd(*index), cx, cy - over, false);
+    }
+    // The rest of a big pen: a few of the same herd on each of its other tiles.
+    if let Some((species, head)) = h.pen.as_ref().and_then(|p| p.grazing.as_ref()) {
+        if let (false, Some(beast)) = (kept, beast_for(species)) {
+            let (x, y, area) = if with.camp {
+                let (x, y) = YARD[known.len().min(MOST_HERDS - 1)];
+                (x, y, YARD_AREA)
+            } else {
+                (0.0, 0.08, [0.42, -0.26, 0.26])
+            };
+            b.out.herds.push(HerdSpec {
+                id: format!("{species}@{},{}", h.col, h.row),
+                beast,
+                x,
+                y,
+                count: drawn_head(*head).min(3),
+                size: beast.size * KEPT,
+                area,
+                busy: false,
+                seed: b.seed,
+            });
+            if crowded {
+                clear.push((0.0, 0.08, 0.4));
+            }
+        }
+    }
+}
+
+/// The pen's fence, set just inside the hex edge so it never crosses into the neighbour.
+const FENCE_AT: f32 = 0.93;
+const FENCE_SIZE: f32 = 0.44;
+/// Lengths of hurdle per slanting edge.
+const HURDLES: usize = 2;
+/// The two upright edges run straight away from you, so each is one row of end posts seen from the end.
+const FENCE_END_SIZE: f32 = 1.21;
+/// A pen's grass reaches under its fence.
+const PEN_PATCH: f32 = 1.10;
+/// The grass laid over a shared edge, so a pen of many hexes is one meadow.
+const PEN_BRIDGE: f32 = 0.66;
+
+fn pasture(b: &mut Builder, p: &PenTile, spin: f32) {
+    b.decal("pasture", 0.0, 0.0, PEN_PATCH, 1.0).spin = spin;
+    let half_width = super::HEX_WIDTH * 0.5;
+    let corner = |i: usize| -> (f32, f32) {
+        let (x, y) = [
+            (half_width, 0.5),
+            (0.0, 1.0),
+            (-half_width, 0.5),
+            (-half_width, -0.5),
+            (0.0, -1.0),
+            (half_width, -0.5),
+        ][i % SIDES];
+        (x * FENCE_AT, y * FENCE_AT)
+    };
+    for (i, side) in ALL_SIDES.into_iter().enumerate() {
+        // Edge `i` runs from corner `i - 1` to corner `i`, clockwise from the east.
+        let (from, to) = (corner(i + SIDES - 1), corner(i));
+        if p.fence & (1 << i) == 0 {
+            let (x, y) = ((from.0 + to.0) * 0.5, (from.1 + to.1) * 0.5);
+            b.decal("pasture", x / FENCE_AT, y / FENCE_AT, PEN_BRIDGE, 1.0);
+            continue;
+        }
+        if matches!(side, Side::East | Side::West) {
+            let row = b.built("fence_end", from.0, from.1.max(to.1), FENCE_END_SIZE);
+            row.rank = Rank::Fence;
+            row.flip = side == Side::East;
+            continue;
+        }
+        for k in 0..HURDLES {
+            let at = |f: f32| (from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+            let (s, e) = (
+                at(k as f32 / HURDLES as f32),
+                at((k + 1) as f32 / HURDLES as f32),
+            );
+            let foot = s.1.max(e.1);
+            let hurdle = b.built("fence2", (s.0 + e.0) * 0.5, foot, FENCE_SIZE);
+            hurdle.rank = Rank::Fence;
+            hurdle.flip = !matches!(side, Side::NorthWest | Side::SouthEast);
+            hurdle.lift = (s.1 + e.1) * 0.5 - foot;
+        }
+    }
+}
+
+/// Which sides of each tile of a pen are its outside.
+pub fn fence_sides(col: i32, row: i32, inside: impl Fn(i32, i32) -> bool) -> u8 {
+    (0..SIDES)
+        .filter(|side| {
+            let (c, r) = neighbour(col, row, *side);
+            !inside(c, r)
+        })
+        .fold(0, |mask, side| mask | 1 << side)
+}
+
+fn plants(b: &mut Builder, p: &Plants, with: &Company, spin: f32, clear: &[(f32, f32, f32)]) {
+    let (lead, second) = lead_of(p);
+    let free = |x: f32, y: f32| {
+        clear
+            .iter()
+            .all(|(cx, cy, r)| (x - cx).hypot((y - cy) * 1.2) >= *r)
+    };
+    match p.rung {
+        PlantRung::Farm => {
+            farm(b, p, lead, spin, &free);
+            b.mark(
+                MarkKind::Plants,
+                0.0,
+                if with.camp { 0.5 } else { -0.5 },
+                false,
+            );
+        }
+        PlantRung::Tended => tended(b, p, lead, second, with, &free),
+        PlantRung::Wild => gathering_ground(b, p, lead, second, with, &free),
+    }
+}
+
+fn farm(
+    b: &mut Builder,
+    p: &Plants,
+    lead: &'static str,
+    spin: f32,
+    free: &dyn Fn(f32, f32) -> bool,
+) {
+    let cereal = CEREALS.contains(&lead);
+    if cereal {
+        for _ in 0..1 + b.rng.index(3) {
+            let (x, y) = (-0.5 + b.rng.unit(), 0.44 + b.rng.unit() * 0.18);
+            if free(x, y) {
+                b.prop("sheaves", x, y, 0.24);
+            }
+        }
+    } else if lead == HAY {
+        for (x, y) in [(-0.1, 0.02), (0.4, 0.2), (-0.44, 0.36), (0.1, 0.5)] {
+            let (dx, dy) = (b.rng.jitter(0.06), b.rng.jitter(0.05));
+            if free(x, y) {
+                b.built("haystack", x + dx, y + dy, 0.32);
+            }
+        }
+    } else {
+        // Plants follow the furrows, and stop short of anything else standing on the hex.
+        let tree = TREES.contains(&lead);
+        let (gap_u, gap_v, size) = if tree {
+            (0.46, 0.44, 0.4)
+        } else {
+            (0.27, 0.3, 0.27)
+        };
+        let (sin, cos) = (spin - FURROW).sin_cos();
+        let mut planted = 0;
+        let mut v = -0.75;
+        while v <= 0.76 {
+            let mut u = -0.78;
+            while u <= 0.8 {
+                let (x, y) = (u * cos - v * sin, u * sin + v * cos + 0.08);
+                if hex_distance(x, y - 0.06) <= CROP_EDGE && free(x, y) {
+                    let grown = (planted as f32 * EVEN).fract() <= p.fill + 0.05;
+                    planted += 1;
+                    if grown {
+                        b.tree(lead, x, y, size);
+                    }
+                }
+                u += gap_u;
+            }
+            v += gap_v;
+        }
+    }
+    let spots = [(0.44, 0.4), (-0.5, 0.3), (0.1, 0.62)];
+    let first = b.rng.index(spots.len());
+    let mut hands = crew(p.workers).min(2);
+    for i in 0..spots.len() {
+        let (x, y) = spots[(first + i) % spots.len()];
+        if hands > 0 && free(x, y) {
+            b.work("hoe", x, y, x > 0.0);
+            hands -= 1;
+        }
+    }
+}
+
+fn tended(
+    b: &mut Builder,
+    p: &Plants,
+    lead: &'static str,
+    second: Option<&'static str>,
+    with: &Company,
+    free: &dyn Fn(f32, f32) -> bool,
+) {
+    let shared = with.camp || with.herds > 0 || with.pen;
+    if lead == HAY {
+        b.worn(0.3, 0.36, 0.6, 0.9);
+        for (x, y) in HAY_ROWS {
+            let (dx, dy) = (b.rng.jitter(0.05), b.rng.jitter(0.04));
+            if free(x, y) {
+                b.tree(HAY, x + dx, y + dy, 0.36);
+            }
+        }
+        for (x, y) in [(0.26, 0.26), (0.52, 0.4), (-0.06, 0.5)] {
+            if free(x, y) {
+                b.built("haystack", x, y, 0.34);
+            }
+        }
+    } else {
+        let rows: &[(f32, f32)] = if shared { &GARDEN_FRONT } else { &GARDEN_ROWS };
+        let tree = TREES.contains(&lead);
+        for (i, (x, y)) in rows.iter().enumerate() {
+            let up = i as f32 / (rows.len() as f32) < p.fill + 0.15;
+            if !up || !(free(*x, *y) || shared) || (tree && i % 2 == 1) {
+                continue;
+            }
+            let kind = if i == 3 { second.unwrap_or(lead) } else { lead };
+            let size = if tree { 0.46 } else { 0.33 };
+            b.tree(kind, *x, *y, size).sways = !ROOTED.contains(&kind);
+        }
+    }
+    let hands = crew(p.workers);
+    if hands > 0 {
+        b.work("hoe", -0.26, 0.64, false);
+    }
+    if hands > 1 {
+        b.work("gather", 0.5, 0.62, true);
+    }
+    b.mark(
+        MarkKind::Plants,
+        0.0,
+        if shared { 0.1 } else { -0.5 },
+        false,
+    );
+}
+
+fn gathering_ground(
+    b: &mut Builder,
+    p: &Plants,
+    lead: &'static str,
+    second: Option<&'static str>,
+    with: &Company,
+    free: &dyn Fn(f32, f32) -> bool,
+) {
+    let stand = &STANDS[b.rng.index(STANDS.len())];
+    let spots: &[(f32, f32)] = if with.camp { &DOORSTEP } else { stand };
+    let small = if with.camp { 0.72 } else { 1.0 };
+    let wild = if lead == "emmer" { "emmerwild" } else { lead };
+    let lead_size = |s: &str| if TREES.contains(&s) { 0.5 } else { 0.44 };
+    if p.workers > 0 {
+        b.worn(0.5, 0.42, 0.5, 0.9);
+    }
+    if p.fill < 0.6 {
+        b.worn(0.0, 0.36, 0.95, 1.0 - p.fill);
+    }
+    let count = spots.len() as f32;
+    for (i, (x, y)) in spots.iter().enumerate() {
+        let (dx, dy) = (b.rng.jitter(0.05), b.rng.jitter(0.04));
+        let vary = 0.8 + b.rng.unit() * 0.36;
+        let kind = if i == 4 { second.unwrap_or(wild) } else { wild };
+        let size = lead_size(kind) * vary * small;
+        if !with.camp && !free(*x, *y) {
+            continue;
+        }
+        let gone = i > 0 && (i as f32 + 0.5) / count > p.fill + 0.1;
+        if gone {
+            // Cut stubs, so "used up" never looks like "nothing here".
+            if p.fill < 0.6 {
+                let stub = b.prop(kind, x + dx, y + dy, size * 0.7);
+                stub.squeeze = (1.0, 0.32);
+                stub.shade = 0.62;
+            }
+            continue;
+        }
+        let q = b.tree(kind, x + dx, y + dy, size);
+        q.sways = !ROOTED.contains(&kind);
+        if i == 0 {
+            q.rank = Rank::Hero;
+        }
+    }
+    let spots = if with.herds > 0 || with.camp {
+        [(0.5, 0.56), (0.3, 0.72)]
+    } else {
+        [(0.42, 0.5), (-0.7, 0.34)]
+    };
+    for (i, (x, y)) in spots.into_iter().take(crew(p.workers)).enumerate() {
+        b.work(if i == 0 { "gather" } else { "gather2" }, x, y, x > 0.0);
+    }
+    b.mark(
+        MarkKind::Plants,
+        0.0,
+        if with.camp { 0.4 } else { -0.16 },
+        false,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex() -> HexInput {
+        HexInput {
+            col: 12,
+            row: 7,
+            seen: true,
+            ..Default::default()
+        }
+    }
+
+    fn plants(rung: PlantRung, fill: f32) -> Option<Plants> {
+        Some(Plants {
+            species: vec!["berry_scrub".into(), "wild_tubers".into()],
+            fill,
+            rung,
+            workers: 4,
+        })
+    }
+
+    fn herd(id: &str, species: &str, keep: Keep) -> HerdInput {
+        HerdInput {
+            id: id.into(),
+            species: species.into(),
+            head: 40.0,
+            keep,
+            workers: 0,
+        }
+    }
+
+    #[test]
+    fn every_plant_and_beast_named_here_is_painted() {
+        let atlas = Atlas::bundled();
+        for (_, sprite) in PLANTS {
+            assert!(atlas.has_still(sprite), "{sprite}");
+        }
+        for beast in BEASTS {
+            for name in beast.sprites {
+                assert!(atlas.has_still(name), "{name}");
+                if !beast.swims {
+                    assert!(atlas.walker(name).stride(1.0) > 0.0, "{name} cannot walk");
+                }
+            }
+        }
+    }
+
+    /// Walks every rung of every branch, in company and alone, so a name the atlas does not hold
+    /// (`Atlas::still` panics) cannot ship.
+    #[test]
+    fn every_combination_of_things_on_a_hex_composes() {
+        let atlas = Atlas::bundled();
+        let camps = [
+            None,
+            Some(CampSize::Nomadic),
+            Some(CampSize::Camp),
+            Some(CampSize::Village),
+            Some(CampSize::Town),
+            Some(CampSize::City),
+        ];
+        let rungs = [
+            None,
+            plants(PlantRung::Wild, 0.4),
+            plants(PlantRung::Tended, 0.9),
+            plants(PlantRung::Farm, 0.7),
+        ];
+        let woods = [
+            None,
+            Some(WoodRung::Deadfall),
+            Some(WoodRung::Felling),
+            Some(WoodRung::Coppice),
+        ];
+        let stones = [None, Some(StoneRung::Gathering), Some(StoneRung::Quarry)];
+        for camp in camps {
+            for plants in &rungs {
+                for wood in woods {
+                    for stone in stones {
+                        for capacity in [120.0, 300.0, 900.0, 2500.0] {
+                            for herds in 0..=4 {
+                                let h = HexInput {
+                                    camp,
+                                    plants: plants.clone(),
+                                    wood: wood.map(|rung| Deposit {
+                                        capacity,
+                                        stock: capacity * 0.3,
+                                        rung,
+                                        workers: 7,
+                                    }),
+                                    stone: stone.map(|rung| Deposit {
+                                        capacity,
+                                        stock: capacity,
+                                        rung,
+                                        workers: 7,
+                                    }),
+                                    herds: (0..herds)
+                                        .map(|i| herd(&format!("h{i}"), "deer", Keep::Wild))
+                                        .collect(),
+                                    ..hex()
+                                };
+                                let s = compose(&h, &atlas);
+                                let named = |k| s.marks.iter().any(|m| m.kind == k);
+                                assert_eq!(named(MarkKind::Plants), plants.is_some());
+                                assert_eq!(named(MarkKind::Wood), wood.is_some());
+                                assert_eq!(named(MarkKind::Stone), stone.is_some());
+                                assert_eq!(s.herds.len(), herds.min(MOST_HERDS));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The promise the old icons kept and this must too: standing on a farm hides nobody.
+    #[test]
+    fn a_farmed_hex_still_shows_the_wild_herd_the_wood_and_the_stone_on_it() {
+        let atlas = Atlas::bundled();
+        let h = HexInput {
+            plants: plants(PlantRung::Farm, 1.0),
+            wood: Some(Deposit {
+                capacity: 300.0,
+                stock: 300.0,
+                rung: WoodRung::Deadfall,
+                workers: 0,
+            }),
+            stone: Some(Deposit {
+                capacity: 900.0,
+                stock: 900.0,
+                rung: StoneRung::Quarry,
+                workers: 2,
+            }),
+            herds: vec![herd("a", "boar", Keep::Wild)],
+            ..hex()
+        };
+        let s = compose(&h, &atlas);
+        assert_eq!(s.marks.len(), 4);
+        assert_eq!(s.herds.len(), 1);
+        let quarry = atlas.still("quarry");
+        assert!(s.props.iter().any(|p| p.still == quarry));
+    }
+
+    #[test]
+    fn a_running_down_wood_never_moves_the_plants() {
+        let atlas = Atlas::bundled();
+        let at = |stock| {
+            let h = HexInput {
+                plants: plants(PlantRung::Wild, 1.0),
+                wood: Some(Deposit {
+                    capacity: 300.0,
+                    stock,
+                    rung: WoodRung::Deadfall,
+                    workers: 0,
+                }),
+                ..hex()
+            };
+            let berry = atlas.still("berry");
+            compose(&h, &atlas)
+                .props
+                .into_iter()
+                .filter(|p| p.still == berry)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(at(300.0), at(20.0));
+    }
+
+    #[test]
+    fn emptier_ground_shows_fewer_plants_but_never_none() {
+        let atlas = Atlas::bundled();
+        let up = |fill| {
+            let h = HexInput {
+                plants: plants(PlantRung::Wild, fill),
+                ..hex()
+            };
+            compose(&h, &atlas).props.iter().filter(|p| p.sways).count()
+        };
+        assert!(up(1.0) > up(0.5));
+        assert!(up(0.5) > up(0.0));
+        assert!(up(0.0) >= 1);
+    }
+
+    #[test]
+    fn nobody_is_drawn_working_where_nobody_works() {
+        let atlas = Atlas::bundled();
+        let mut h = HexInput {
+            plants: plants(PlantRung::Farm, 1.0),
+            wood: Some(Deposit {
+                capacity: 900.0,
+                stock: 900.0,
+                rung: WoodRung::Felling,
+                workers: 0,
+            }),
+            herds: vec![herd("a", "boar", Keep::Tamed)],
+            ..hex()
+        };
+        h.plants.as_mut().unwrap().workers = 0;
+        assert!(compose(&h, &atlas).actors.is_empty());
+    }
+
+    #[test]
+    fn a_pen_is_fenced_round_the_outside_of_its_whole_footprint() {
+        // A one-ring pen: the middle tile has no fence, and each of the six round it fences three sides.
+        let middle = (10, 10);
+        let ring: Vec<_> = (0..SIDES).map(|s| neighbour(10, 10, s)).collect();
+        let inside = |c, r| (c, r) == middle || ring.contains(&(c, r));
+        assert_eq!(fence_sides(10, 10, inside), 0);
+        for (c, r) in &ring {
+            assert_eq!(fence_sides(*c, *r, inside).count_ones(), 3);
+        }
+        assert_eq!(fence_sides(4, 4, |c, r| (c, r) == (4, 4)), 0b11_1111);
+    }
+
+    /// The game's own species files, so a species added there without a painting fails here.
+    fn game_data(file: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../core_sim/src/data")
+            .join(file);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_house_makes_way_for_each_herd_in_a_camp() {
+        let atlas = Atlas::bundled();
+        for size in [
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ] {
+            let houses = |herds: usize| {
+                let h = HexInput {
+                    camp: Some(size),
+                    herds: (0..herds)
+                        .map(|i| herd(&format!("h{i}"), "goat", Keep::Penned))
+                        .collect(),
+                    ..HexInput::default()
+                };
+                let s = compose(&h, &atlas);
+                for spec in &s.herds {
+                    let covered = s
+                        .props
+                        .iter()
+                        .any(|p| p.y > spec.y && (p.x - spec.x).hypot(p.y - spec.y) < YARD_REACH);
+                    assert!(
+                        !covered || spec.y < 0.0,
+                        "a house hides a herd in a {size:?}"
+                    );
+                }
+                s.props.len()
+            };
+            assert_eq!(houses(1), houses(0) - 1);
+            assert_eq!(houses(2), houses(0) - 2);
+        }
+    }
+
+    #[test]
+    fn every_plant_and_animal_in_the_game_is_painted() {
+        let flora = game_data("flora_config.json");
+        for id in flora["species"].as_object().unwrap().keys() {
+            assert!(plant_sprite(id).is_some(), "no painting for the plant {id}");
+        }
+        let fauna = game_data("fauna_config.json");
+        for (id, row) in fauna["species"].as_object().unwrap() {
+            // The client names a herd's species by the keyword in its display name (`FoodIcons`).
+            let name = row["display_name"].as_str().unwrap().to_lowercase();
+            assert!(
+                BEASTS.iter().any(|b| name.contains(b.key)),
+                "no painting for the animal {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn neighbours_never_share_a_field_direction() {
+        for row in 0..6 {
+            for col in 0..6 {
+                for side in 0..SIDES {
+                    let (c, r) = neighbour(col, row, side);
+                    assert_ne!(three_coloring(col, row), three_coloring(c, r));
+                }
+            }
+        }
+    }
+}

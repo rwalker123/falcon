@@ -163,6 +163,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `interface-scale.md` | The Options interface-scale slider: the UI scales, the map counter-scales to hold still | `ui_scaler.gd`, `ClientSettings.gd`, `MenuShell.gd`, `MapView.gd` |
 | `keyboard-arbiter.md` | Who owns the keyboard: the registry of every gameplay key, the three-owner arbiter, exact matching, and the focus release it depends on | `KeyboardArbiter.gd`, `TextEntryFocus.gd`, `MapView.gd`, `Main.gd`, `MenuShell.gd` |
 | `map-markers.md` | The layered hex-icon stack UX | `BandMarkerRenderer.gd`, `SecondaryMarkerRenderer.gd` |
+| `living-land.md` | What a hex holds drawn into the hex instead of as icons: plants, animals, wood, stone, fields, pens and camps, and the one question that decides icon or land | `LivingLandLayer.gd`, `LivingLandMarks.gd`, `native/src/living_land/**`, `assets/living_land/**` |
 | `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the tile card's road readout, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
 | `extraction-workings.md` | The workings on the ground: the tile card's per-material rows, the two compose sheets, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
 | `band-orders.md` | The chief's standing orders: the Work tab's orders group, the stone / wood / Food / Fodder sheets, the hunt and gather sheets' chief strips, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersView.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
@@ -267,6 +268,7 @@ shown build can never go stale.
 | `H` | Toggle hex grid lines |
 | `F` | Toggle fog of war (server-owned — see `.claude/rules/client/fog-of-war.md`) |
 | `T` | Toggle terrain textures |
+| `N` | Toggle names on the living land (see `.claude/rules/client/living-land.md`) |
 | `O` | Toggle ocean motion (chop + shore pulse) — a look-dev aid |
 | `I` | Hide/show inspector |
 | `` ` `` | Hide/show the Workbench, the designer surface (**hidden by default**) — see `.claude/rules/client/workbench.md` |

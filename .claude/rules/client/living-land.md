@@ -1,0 +1,97 @@
+---
+paths:
+  - "clients/godot_thin_client/src/scripts/ui/{LivingLandLayer,LivingLandMarks}.gd"
+  - "clients/godot_thin_client/native/src/living_land/**"
+  - "clients/godot_thin_client/native/src/bridge/living_land.rs"
+  - "clients/godot_thin_client/assets/living_land/**"
+  - "clients/godot_thin_client/tools/living_land_preview.gd"
+  - "scripts/living_land/**"
+---
+
+# The living land
+
+What a hex holds is drawn into the hex: plants, animals, trees, rock, fields, pens and camps, with people
+at work and carrying goods home. It is the default look of the map. An icon is drawn only for what the
+land does not draw.
+
+## Key scripts
+
+| Script | Purpose |
+|--------|---------|
+| `ui/LivingLandLayer.gd` | The node behind `MapView`: hands the native engine the facts, draws its two buffers, answers the marker renderers |
+| `ui/LivingLandMarks.gd` | What `MapView` writes on top: the edge round another people's land, and the Names layer |
+| `native/src/bridge/living_land.rs` | `LivingLandEngine`, the GDExtension class: rows in, packed MultiMesh buffers out |
+| `native/src/living_land/facts.rs` | Snapshot facts to one `HexInput` per hex: what may be shown where |
+| `native/src/living_land/compose.rs` | One hex's facts to a still scene: ground patches, props, who works there. Holds the species tables |
+| `native/src/living_land/world.rs` | The whole map: diffs scenes between turns, fades, zoom, sorting, the frame's instances |
+| `native/src/living_land/{herd,motion,traffic,lanes}.rs` | Animals that walk, turn and graze; people hauling along their lanes |
+| `native/src/living_land/{atlas,draw}.rs` | The packed art's index, and one sprite to one instance |
+| `assets/living_land/*.gdshader` | One shader per buffer: `ground` lays patches flat, `sprite` picks the cell and sways it |
+| `tools/living_land_preview.gd` | The board of every state, with checks; `LIVING_SNAP` renders an exported map and prints its cost |
+| `scripts/living_land/*.py` | Sheets and clips to `atlas.webp`, `ground.webp`, `atlas.json` |
+
+## What is shown where
+
+- **Wild plants** show where a food site is marked, or where someone gathers, on ground in sight.
+- **Your own fields and pens, and wood and stone,** stay on remembered ground, in the mist's tint.
+- **Herds, camps and another people's fields** show only in sight.
+- **Another people's field or pen** gets a thin edge in their colour (`foreign_land`).
+- **A pen** is one meadow with one fence round its whole footprint, across the map's seam too.
+- **A camp** is a place when its band has the hex to itself. Bands sharing a hex keep their tokens, since a
+  token is how one is picked out. Below `BAND_NAME_PILL_MIN_RADIUS` every band keeps its token, because a few
+  huts cannot be found at that size.
+- **Water** takes no ground patch.
+
+A crew is drawn as a strength (light, steady, full), never as a head count. The count is on the Names layer.
+
+## One question decides icon or land
+
+`LivingLandLayer.anchor_of(key)` answers where the land draws a source, in hex radii from the centre, or
+`NO_ANCHOR`. The keys are the secondary markers' own. `SecondaryMarkerRenderer` gives no slot to a source
+with an anchor, and `BandOverlayRenderer` hangs that source's badge on the anchor. So a source is never
+drawn twice and never lost, and a fourth herd on a hex keeps its icon by falling through.
+
+On drawn land a badge appears only for what the picture cannot say: a step ready, a build under way, a
+stalled build, a pen's size tier.
+A build's progress is a bar along the badge's foot, since there is no ring round an icon to carry it.
+
+A mark takes its icon off the map, so what it names must be visible at every zoom an icon was. `Builder::mark`
+makes the biggest prop of its section a `Hero` when the section has none; `Minor` props fade out far away.
+Below `ICON_MIN_DETAIL_RADIUS`, `MapView.living_anchor` answers `NO_ANCHOR`, so nothing hangs on the land there.
+
+A camp stays on the ground when an army stands on its hex, and the deck still lists it as a card: the cards
+say who is there.
+
+The land is part of the terrain art. A colour channel, terrain textures off, or the **Living land** layer
+switched off all bring every icon back.
+
+## Drawing
+
+Two `MultiMesh`es with a roads quad between them: ground patches, then roads, then figures. A field covers
+the road the terrain shader painted, so the same shader compiled with `ROADS_ONLY` draws the roads again on
+covered hexes only.
+
+The layer moves on its own `_process` and never asks `MapView` to redraw. `sync` runs inside
+`MapView._draw`, before any marker is placed, so the anchors are this frame's.
+
+Buffers are padded to a power of two, so a `MultiMesh` is not reallocated each frame.
+
+With **Movement** off the clock stands still, so anything timed would never finish. `World::come_to_rest`
+puts everything new in place at once, and the zoom fades snap.
+
+`MapView.reset_world_state` resets the layer, so nothing walks in from the last world.
+
+`_stale` is the one rebuild flag. Anything the picture is made from calls `refresh`.
+
+## Adding a species
+
+A new plant needs a row in `PLANTS` and a cell in the atlas; a new animal needs `BEASTS`, a cell and a walk
+clip. `every_plant_and_animal_in_the_game_is_painted` reads `core_sim`'s own config and fails until it has
+one. The prompts are in `assets/living_land/living_land_prompts.txt`. The atlas index is compiled into the
+extension, so run `cargo xtask godot-build` and re-import after `build_atlas.py`.
+
+## See also
+
+- `map-markers.md`: the icons, their slots and the band tokens
+- `overlay-channels.md`: badges, worked rings and the map-layer switches
+- `roads.md`: the road pass

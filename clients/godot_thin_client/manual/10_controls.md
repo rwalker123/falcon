@@ -17,6 +17,7 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | Key | Action |
 |---|---|
 | H | Hex grid on/off |
+| N | Names on the land on/off |
 | T | Terrain textures on/off |
 | O | Ocean motion on/off |
 | F | Fog of war on/off (only when alone in the world) |

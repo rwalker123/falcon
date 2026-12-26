@@ -12,6 +12,22 @@
 
 The zoom rail beside the minimap has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed are set in **Options**.
 
+## What the land shows
+
+What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps.
+
+- **Food plants** look like what they are. A patch thins out as it is used up, and cut stubs mark what was taken.
+- **Tended ground** shows garden beds. **A farm** covers its hex in rows of its crop.
+- **A tamed herd** has worn ground and a herder. **A penned herd** stands on grass with a fence round all the land the pen covers.
+- **Wood and stone** show as trees and rock. Felling leaves stumps and logs, and a quarry cuts into the rock.
+- **Camps** grow from tents to huts, a village, a town and a city.
+- **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
+- **Another people's** fields and pens have a thin edge in their colour.
+
+Press **N** to name everything and count the hands at work on each. Your own fields and pens, and the wood and stone you have found, stay on ground you only remember. Herds and other people's land show only where you can see now.
+
+Icons still stand for wonders, sacred places and anything a crowded hex has no room to draw.
+
 ## Selecting
 
 Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each army, then each herd, then the land itself. An army shows as one line per people, and clicking yours opens the order of battle.
@@ -60,7 +76,12 @@ Choose an overlay from the **◐** menu on the minimap. The button beside it ope
 | Moisture & Rain Shadows | Wet and dry ground, and the dry lee of mountains |
 | Production | Where things are made: each bench outlined on the map, with panels listing your goods and benches (see **Materials and crafting**) |
 
-Under **Map layers**, **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
+The **☰** button beside it opens **Map layers**:
+
+- **Living land** draws what each hex holds on the land. Off, everything shows as icons.
+- **Movement** lets the plants sway, the animals graze and people walk.
+- **Names (N)** names what is drawn.
+- **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
 
 ## Wondrous sites
 
@@ -68,7 +89,7 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 
 ## View toggles
 
-**H** toggles the hex grid, **T** toggles terrain textures, and **O** toggles ocean motion.
+**H** toggles the hex grid, **N** toggles names on the land, **T** toggles terrain textures, and **O** toggles ocean motion.
 
 ## Coming later
 

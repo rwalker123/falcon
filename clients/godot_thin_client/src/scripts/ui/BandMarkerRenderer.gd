@@ -309,6 +309,10 @@ func _reserve_name_pills(by_tile: Dictionary, order: Array, radius: float, origi
 		# The same footprint, minus the centre it was measured from — see `name_pill_offset`.
 		_label_offsets[tile] = Rect2(footprint.position - center, footprint.size)
 
+## The screen rects of the nameplates this pass has placed, for a later label to keep clear of.
+func placed_labels() -> Array[Rect2]:
+	return _label_rects
+
 ## `order`, with the selected band's tile moved to the front — the ONE reordering the cull does, and
 ## it touches label placement only (the caller still draws tokens in `order`).
 func _label_priority_order(by_tile: Dictionary, order: Array) -> Array:
@@ -367,9 +371,11 @@ func _draw_band_stack(group: Array, radius: float, origin: Vector2, phase: int =
 	for j in range(back_to_draw):
 		var depth := back_to_draw - j   # furthest (largest offset) drawn first
 		var offset := _view.BAND_STACK_CARD_STEP * radius * float(depth)
-		_draw_band_token(back_bands[j], center + offset, back_radius, true)
+		if not _view.living_land_draws_camp(group_tile, int((back_bands[j] as Dictionary).get("entity", -1))):
+			_draw_band_token(back_bands[j], center + offset, back_radius, true)
 	# Active top card at base position.
-	_draw_band_token(active, center, token_radius, false)
+	if not _view.living_land_draws_camp(group_tile, int(active.get("entity", -1))):
+		_draw_band_token(active, center, token_radius, false)
 	_draw_band_decorations(active, center, token_radius, radius, origin)
 
 ## Active band reads by brightness alone (full-color top card over darkened back cards); the hex selection outline still marks the

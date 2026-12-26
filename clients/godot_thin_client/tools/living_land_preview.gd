@@ -1,0 +1,359 @@
+extends Node2D
+
+## Dev-only preview of the living land (`LivingLandLayer`), through the real MapView. FROM THE REPO ROOT:
+##
+##   scripts/preview.sh res://tools/living_land_preview.tscn
+##
+## Without a map it lays out one board holding every rung of every ladder, alone and sharing a hex, plus
+## fog, each camp size, a pen and a neighbour's field, and saves `ui_preview_out/living_*.png`. The exit
+## status is the verdict: it checks that an icon is gone exactly where its subject is drawn.
+##
+## `LIVING_SNAP=<exported map json>` renders that map instead (`LIVING_AT=col,row`, `LIVING_RADII=45,96`,
+## `LIVING_OUT=<dir>`) and prints what a frame costs.
+
+const MAP_VIEW := preload("res://src/scripts/MapView.gd")
+const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
+const OUT_DIR := "res://ui_preview_out"
+const CANVAS := Vector2i(1600, 1000)
+const SETTLE_FRAMES := 6
+const COST_FRAMES := 120
+
+const COLS := 13
+const ROWS := 9
+const PLAINS := 11
+const WOODLAND := 12
+const TAIGA := 13
+const HILLS := 24
+const SEA := 1
+const RIVAL := 3
+const BAND := 71
+const CHANNEL := "sentiment"
+
+var _map: MapView = null
+var _failures := 0
+
+func _ready() -> void:
+	get_window().size = CANVAS
+	DirAccess.make_dir_absolute(OUT_DIR)
+	_map = MAP_VIEW.new()
+	add_child(_map)
+	_map.set_fow_enabled(false)
+	_map.set_process_unhandled_input(false)
+	for key in [MapToggles.LIVING_LAND, MapToggles.LIVING_MOTION]:
+		ClientSettings.map_toggles[key] = true
+	ClientSettings.map_toggles[MapToggles.LIVING_NAMES] = false
+	await get_tree().process_frame
+	var path := OS.get_environment("LIVING_SNAP")
+	if path == "":
+		await _board()
+	else:
+		await _real_map(path)
+	get_tree().quit(1 if _failures > 0 else 0)
+
+func _settle() -> void:
+	_map.queue_redraw()
+	for i in SETTLE_FRAMES:
+		await get_tree().process_frame
+	RenderingServer.force_draw()
+
+func _look_at(tile: Vector2, radius: float) -> void:
+	_map.settle_layout()
+	_map.set_zoom_factor(radius / _map.base_hex_radius)
+	_map.settle_layout()
+	var r := _map.last_hex_radius
+	var spot := Vector2(sqrt(3.0) * (tile.x + 0.5 * (int(tile.y) & 1)), 1.5 * tile.y) * r
+	_map.pan_offset = _map._get_adjusted_viewport_size() * 0.5 - _map.last_base_origin - spot
+
+func _shoot(title: String, folder: String = OUT_DIR) -> void:
+	await _settle()
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, title])
+	print("living_land_preview: saved ", title, ".png  hex ", snappedf(_map.last_hex_radius, 0.1), " px")
+
+func _check(what: String, ok: bool) -> void:
+	print("living_land_preview: ", "ok   " if ok else "FAIL ", what)
+	if not ok:
+		_failures += 1
+
+# ---- a real map ----------------------------------------------------------------------------------
+
+func _real_map(path: String) -> void:
+	var snap: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	for section in ["herds", "forage_patches"]:
+		for row in snap[section]:   # an export writes no owner as null, the decoder as `has_owner`
+			row["has_owner"] = row.get("owner") != null
+			row["owner"] = int(row["owner"]) if row["has_owner"] else 0
+	var folder := OS.get_environment("LIVING_OUT")
+	var at := OS.get_environment("LIVING_AT").split_floats(",")
+	var size := OS.get_environment("LIVING_SIZE").split_floats(",")
+	if size.size() == 2:
+		get_window().size = Vector2i(int(size[0]), int(size[1]))
+	_map.set_fow_enabled(OS.get_environment("LIVING_FOG") != "")
+	var began := Time.get_ticks_usec()
+	_map.display_snapshot(snap)
+	print("living_land_preview: snapshot %.1f ms" % ((Time.get_ticks_usec() - began) / 1000.0))
+	began = Time.get_ticks_usec()
+	_map._living_land._rebuild()
+	print("living_land_preview: picture %.1f ms" % ((Time.get_ticks_usec() - began) / 1000.0))
+	for radius in OS.get_environment("LIVING_RADII").split_floats(","):
+		await get_tree().process_frame
+		_look_at(Vector2(at[0], at[1]), radius)
+		await _settle()
+		var spent := 0
+		for i in COST_FRAMES:
+			began = Time.get_ticks_usec()
+			_map._living_land._process(1.0 / 60.0)
+			spent += Time.get_ticks_usec() - began
+		print("living_land_preview: %.0f px, %s instances, %.2f ms a frame" % [_map.last_hex_radius,
+			_map._living_land._engine.counts(), spent / 1000.0 / COST_FRAMES])
+		await _shoot("real_%d" % int(radius), folder)
+		await _print_frame_time("on ")
+		_toggle(MapToggles.LIVING_LAND, false)
+		await _print_frame_time("off")
+		_toggle(MapToggles.LIVING_LAND, true)
+
+## A whole frame's time with the display's own limit off, so the graphics card's share is in it.
+func _print_frame_time(state: String) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await _settle()
+	var began := Time.get_ticks_usec()
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+	var spent := (Time.get_ticks_usec() - began) / 1000.0 / COST_FRAMES
+	print("living_land_preview: land %s  %.2f ms a frame" % [state, spent])
+
+# ---- the board -----------------------------------------------------------------------------------
+
+
+## One entry per hex: `[column, row, what is there]`. Every kind of thing the land can show is here once
+## alone, and the crowded hexes are the ones where a thing is most likely to hide another.
+const BOARD := [
+	[1, 1, {"wood": 600.0, "crew": 4}],
+	[2, 1, {"wood": 600.0, "rung": "forestry:felling", "crew": 6}],
+	[3, 1, {"wood": 600.0, "rung": "forestry:felling", "left": 0.2}],
+	[4, 1, {"wood": 450.0, "rung": "forestry:coppice", "crew": 3}],
+	[6, 1, {"stone": 200.0}],
+	[7, 1, {"stone": 900.0, "crew": 3}],
+	[8, 1, {"stone": 2500.0, "crew": 6}],
+	[9, 1, {"stone": 2500.0, "rung": "extraction:quarry", "crew": 6}],
+	[10, 1, {"stone": 2500.0, "rung": "extraction:quarry", "left": 0.2}],
+	[1, 3, {"grow": "berry_scrub", "site": true}],
+	[2, 3, {"grow": "berry_scrub", "crew": 4, "fill": 0.45, "building": 0.42}],
+	[3, 3, {"grow": "wild_tubers", "plant": "plant:tended", "crew": 4}],
+	[4, 3, {"grow": "hay_grass", "plant": "plant:tended", "crew": 2}],
+	[5, 3, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4}],
+	[6, 3, {"grow": "wild_emmer", "plant": "plant:farm", "fill": 0.5}],
+	[7, 3, {"grow": "wild_pulses", "plant": "plant:farm", "crew": 4}],
+	[8, 3, {"grow": "hay_grass", "plant": "plant:farm", "crew": 2}],
+	[9, 3, {"grow": "wild_orchard", "plant": "plant:farm", "crew": 2}],
+	[10, 3, {"grow": "flax", "plant": "plant:farm", "owner": RIVAL}],
+	[11, 3, {"grow": "kelp", "site": true, "sea": true}],
+	[1, 5, {"camp": "nomadic", "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
+	[3, 5, {"camp": "camp", "stone": 900.0}],
+	[5, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling"}],
+	[7, 5, {"camp": "town", "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2}],
+	[9, 5, {"camp": "city", "herds": ["Aurochs", "Junglefowl"]}],
+	[11, 5, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4, "wood": 600.0,
+		"rung": "forestry:felling", "stone": 2500.0, "stone_rung": "extraction:quarry", "herd": "Red Deer"}],
+	[0, 7, {"herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
+	[2, 7, {"herd": "Steppe Runners", "herd_rung": "animal:pastoral", "hunters": 2}],
+	[5, 7, {"herd": "Wild Goats", "herd_rung": "animal:pen", "pen": 1, "hunters": 2}],
+	[8, 7, {"herd": "Aurochs", "herd_rung": "animal:pen", "pen": 0, "owner": RIVAL}],
+	[10, 7, {"herds": ["Red Deer", "Marsh Grazers", "Snow Hares", "Wolf Pack"]}],
+	[12, 7, {"herds": ["Woolly Mammoths", "Junglefowl"], "grow": "berry_scrub", "site": true}],
+]
+
+func _board() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+	_look_at(Vector2(6.0, 4.0), 74.0)
+	await _shoot("living_board")
+	_check_markers()
+	_look_at(Vector2(6.0, 4.0), 27.0)
+	await _shoot("living_board_far")
+	_look_at(Vector2(9.5, 6.0), 150.0)
+	await _shoot("living_board_close_right")
+	_look_at(Vector2(2.5, 6.0), 150.0)
+	await _shoot("living_board_close_left")
+	_look_at(Vector2(2.5, 2.0), 150.0)
+	await _shoot("living_board_close_top_left")
+	_look_at(Vector2(8.5, 2.0), 150.0)
+	await _shoot("living_board_close_top_right")
+	_look_at(Vector2(6.0, 4.0), 74.0)
+	_toggle(MapToggles.LIVING_NAMES, true)
+	await _shoot("living_board_names")
+	_toggle(MapToggles.LIVING_NAMES, false)
+	_map.selected_unit_id = _band_at(Vector2i(5, 5))
+	await _shoot("living_board_selected")
+	_map.selected_unit_id = -1
+	await _check_still()
+	_look_at(Vector2(6.0, 4.0), 74.0)
+	await _check_fog()
+	await _check_icons_return()
+
+func _toggle(key: String, on: bool) -> void:
+	ClientSettings.map_toggles[key] = on   # never the setter: it writes the player's own file
+	_map.queue_redraw()
+
+## An icon is gone exactly where its subject stands on the land.
+func _check_markers() -> void:
+	_check("the living land is on screen", _map._living_land.active())
+	for entry in BOARD:
+		var tile := Vector2i(entry[0], entry[1])
+		var here: Dictionary = entry[2]
+		if here.has("grow"):
+			var key := _map.secondary_food_key(tile.x, tile.y)
+			_check("plants at %s are drawn, not iconed" % tile, _on_land(key))
+		for material in ["wood", "stone"]:
+			if here.has(material) and here.has("crew"):
+				_check("%s at %s is drawn, not iconed" % [material, tile],
+					_on_land(_map.secondary_working_key(tile.x, tile.y, material)))
+		if here.has("camp"):
+			_check("the %s at %s is drawn" % [here["camp"], tile],
+				_map.living_land_draws_camp(tile, _band_at(tile)))
+	var shown := 0
+	for herd in _map.herds:
+		var key: String = _map.secondary_herd_key(String(herd["id"]))
+		shown += 1 if _on_land(key) else 0
+		_check("%s has one of the two" % herd["id"], _on_land(key) != (_map.secondary_slot_of(key) >= 0))
+	_check("only the fourth herd on a hex keeps its icon (%d of %d drawn)" % [shown, _map.herds.size()],
+		shown == _map.herds.size() - 1)
+	var tended := _map.crew_on_land(_map.secondary_food_key(2, 3))
+	_check("a step being built keeps its badge, on the plants", bool(tended["badged"]))
+	_check("a neighbour's field and pen are marked as theirs",
+		_map._living_land.foreign_land().size() == 2 * LivingLandLayer.FOREIGN_STRIDE)
+
+func _on_land(key: String) -> bool:
+	return _map.living_anchor(key) != LivingLandLayer.NO_ANCHOR and _map.secondary_slot_of(key) < 0
+
+func _band_at(tile: Vector2i) -> int:
+	return BAND + tile.x
+
+## Movement off, then a turn: what is new has no icon, so it must already be standing there.
+func _check_still() -> void:
+	_toggle(MapToggles.LIVING_MOTION, false)
+	var snap := _board_snapshot()
+	var pos := Vector2i(6, 6)
+	for band in snap["populations"]:
+		if int(band["entity"]) == _band_at(Vector2i(7, 5)):
+			band["current_x"] = pos.x
+			band["current_y"] = pos.y
+	_look_at(Vector2(6.0, 4.0), 20.0)
+	await _settle()
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
+	await _settle()
+	_look_at(Vector2(6.0, 4.0), 74.0)
+	await _shoot("living_board_still")
+	var drawn: int = _map._living_land._engine.counts().y
+	_toggle(MapToggles.LIVING_MOTION, true)
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+	# The still map has everything the moving one has but the people hauling between hexes.
+	var moving: int = _map._living_land._engine.counts().y
+	_check("a turn taken with Movement off is all there (%d of %d)" % [drawn, moving], drawn > moving * 0.9)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
+func _check_fog() -> void:
+	const HALF := 0.5
+	var snap := _board_snapshot()
+	var raster := PackedFloat32Array()
+	for row in ROWS:
+		for col in COLS:
+			raster.append(1.0 if col < 7 else HALF if col < 11 else 0.0)
+	snap["overlays"]["channels"]["visibility"] = {"raw": raster, "normalized": raster, "label": "Visibility"}
+	_map.set_fow_enabled(true)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
+	await _shoot("living_board_fog")
+	_check("our own field stays in the mist", _map.living_anchor(_map.secondary_food_key(8, 3)) != LivingLandLayer.NO_ANCHOR)
+	_check("a neighbour's does not", _map.living_anchor(_map.secondary_food_key(10, 3)) == LivingLandLayer.NO_ANCHOR)
+	_check("nothing shows on unknown ground", _map.living_anchor(_map.secondary_food_key(11, 5)) == LivingLandLayer.NO_ANCHOR)
+	_map.set_fow_enabled(false)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
+func _check_icons_return() -> void:
+	var key := _map.secondary_food_key(1, 3)
+	_toggle(MapToggles.LIVING_LAND, false)
+	await _shoot("living_board_off")
+	_check("turned off, the icons are back", _map.secondary_slot_of(key) >= 0 and not _map._living_land.active())
+	_toggle(MapToggles.LIVING_LAND, true)
+	_map.set_overlay_channel(CHANNEL)
+	await _settle()
+	_check("a colour channel brings the icons back", _map.secondary_slot_of(key) >= 0)
+	_map.set_overlay_channel("")
+	await _settle()
+	_check("and the land returns after it", _map.secondary_slot_of(key) < 0)
+
+func _board_snapshot() -> Dictionary:
+	var terrain := PackedInt32Array()
+	for row in ROWS:
+		for col in COLS:
+			terrain.append(TAIGA if col == 4 and row < 3 else HILLS if row < 2 else PLAINS)
+	var heat := PackedFloat32Array()
+	heat.resize(terrain.size())
+	var patches := []
+	var deposits := []
+	var herds := []
+	var sites := []
+	var bands := []
+	var work := []
+	for entry in BOARD:
+		var at := {"x": entry[0], "y": entry[1]}
+		var here: Dictionary = entry[2]
+		var crew := int(here.get("crew", 0))
+		var owned := {"has_owner": true, "owner": int(here.get("owner", HudConst.PLAYER_FACTION_ID))}
+		if here.has("sea"):
+			terrain[at["y"] * COLS + at["x"]] = SEA
+		if here.has("grow"):
+			var rung := String(here.get("plant", "plant:wild"))
+			var kept := rung != "plant:wild"
+			patches.append(at.merged({"biomass": 100.0 * float(here.get("fill", 1.0)), "carrying_capacity": 100.0,
+				"tile_capacity": 100.0, "current_rung": rung,
+				"committed_species": here["grow"] if kept else "",
+				"is_cultivated": kept, "is_field": rung == "plant:farm",
+				"cultivation_progress": 1.0 if kept else float(here.get("building", 0.0)),
+				"builders_staffed": 2 if here.has("building") else 0, "builders_kitted": 2, "builders_cap": 2,
+				"composition": [{"species": here["grow"], "display_name": String(here["grow"]).capitalize()},
+					{"species": "wild_tubers", "display_name": "Wild Tubers"}]}).merged(
+						owned if kept else {"has_owner": false}))
+			if crew > 0:
+				work.append({"kind": "forage", "workers": crew, "target_x": at["x"], "target_y": at["y"],
+					"improvement": "cultivate" if here.has("building") else ""})
+		if here.has("site"):
+			sites.append(at.merged({"module": "berry_patch", "kind": "forage", "terrain_id": PLAINS}))
+		for material in ["wood", "stone"]:
+			if not here.has(material):
+				continue
+			var gathering := "forestry:deadfall" if material == "wood" else "extraction:gathering"
+			var rung := String(here.get("stone_rung" if material == "stone" and here.has("wood") else "rung", gathering))
+			deposits.append({"tile_x": at["x"], "tile_y": at["y"], "material": material,
+				"capacity": here[material], "stock": here[material] * float(here.get("left", 1.0)), "rung": rung})
+			if crew > 0:
+				work.append({"kind": "extract", "material": material, "workers": crew,
+					"target_x": at["x"], "target_y": at["y"]})
+		var names: Array = here.get("herds", [here["herd"]] if here.has("herd") else [])
+		for label in names:
+			var id := "herd_%s_%d_%d" % [String(label).to_snake_case(), at["x"], at["y"]]
+			var rung := String(here.get("herd_rung", "animal:wild"))
+			herds.append(at.merged({"id": id, "label": label, "species": label, "biomass": 3000.0,
+				"body_mass": 60.0, "carrying_capacity": 3000.0, "current_rung": rung, "huntable": true,
+				"pen_radius": int(here.get("pen", 0)), "pen_fed_fraction": 1.0,
+				"domestication": 0.0 if rung == "animal:wild" else 1.0, "corralled": rung == "animal:pen"}).merged(
+					owned if rung != "animal:wild" else {"has_owner": false}))
+			if here.has("hunters"):
+				work.append({"kind": "hunt", "workers": here["hunters"], "fauna_id": id,
+					"target_x": at["x"], "target_y": at["y"]})
+		if here.has("camp"):
+			var tile := Vector2i(at["x"], at["y"])
+			bands.append({"entity": _band_at(tile), "name": String(here["camp"]).capitalize(),
+				"faction": HudConst.PLAYER_FACTION_ID, "current_x": tile.x, "current_y": tile.y, "size": 40,
+				"settlement_stage_id": here["camp"], "settlement_stage_icon": "🛖",
+				"turns_of_food": 12.0, "labor_assignments": []})
+	bands[2]["labor_assignments"] = work
+	return {"grid": {"width": COLS, "height": ROWS, "wrap_horizontal": false},
+		"overlays": {"terrain": terrain, "channels": {CHANNEL: {"raw": heat, "normalized": heat, "label": "Test"}}}, "populations": bands, "herds": herds, "forage_patches": patches,
+		"deposits": deposits, "food_modules": sites, "routes": _road()}
+
+## A road straight through the farms, which must not swallow it.
+func _road() -> Array:
+	var road := []
+	for col in range(1, 12):
+		road.append({"tile_x": col, "tile_y": 3, "rung": "route:dirt_road", "build_fraction": 1.0})
+	return road

@@ -1,0 +1,308 @@
+class_name LivingLandLayer
+extends Node2D
+
+## **THE LIVING LAND** — plants, trees, rock, animals, people and camps drawn into the map itself. This
+## node feeds the native `LivingLandEngine` what the client knows and puts its instances on screen; what
+## is drawn where is decided in `native/src/living_land/` and explained in
+## `.claude/rules/client/living-land.md`.
+##
+## It sits behind `MapView`'s own marks and in front of the terrain quad, as three layers: ground
+## patches, the roads that cross them, and everything that stands up.
+##
+## `MapView._draw` calls `sync` so a pan or zoom never lags; between those, `_process` moves what moves.
+
+const SPRITE_SHADER := preload("res://assets/living_land/living_land_sprite.gdshader")
+const GROUND_SHADER := preload("res://assets/living_land/living_land_ground.gdshader")
+const ATLAS := preload("res://assets/living_land/atlas.webp")
+const GROUND := preload("res://assets/living_land/ground.webp")
+const RoadsQuad := preload("res://src/scripts/TerrainBlendQuad.gd")
+
+## `anchor_of`'s answer for a thing this layer does not draw.
+const NO_ANCHOR := Vector2(INF, INF)
+## Far bigger than any map, so an instance buffer is never measured to decide whether it is on screen.
+const EVERYWHERE := 1.0e6
+const UNIT_SQUARE := 1.0
+const NO_FACTION := -1
+const FOREIGN_STRIDE := 3
+const KIND_PLANTS := "plants"
+const KIND_HERD := "herd"
+const KIND_WOOD := "wood"
+
+var _view: MapView = null
+var _engine: LivingLandEngine = null
+var _ground: MultiMeshInstance2D = null
+var _figures: MultiMeshInstance2D = null
+var _roads: Node2D = null
+var _roads_material: ShaderMaterial = null
+var _clock := 0.0
+var _delta := 0.0
+var _stale := true
+var _grid := Vector2i.ZERO
+## The layout the last frame was worked out for, so `sync` skips a frame that is already right.
+var _shown_at: Array = []
+var _covers_ground := false
+var _marks: Array = []
+var _anchors: Dictionary = {}      # secondary marker key -> Vector2 from the hex centre, in hex radii
+var _camps: Dictionary = {}        # tile -> entity of the band whose camp is drawn there
+var _foreign: PackedInt32Array = PackedInt32Array()
+
+func setup(view: MapView) -> void:
+	_view = view
+	name = "LivingLandLayer"
+	show_behind_parent = true
+	visible = false
+	_engine = LivingLandEngine.new()
+	_engine.set_player(HudConst.PLAYER_FACTION_ID)
+	var l := _engine.layout()
+	_ground = _instances(GROUND_SHADER, {"patches": GROUND,
+		"patch_grid": Vector2(l["patch_cols"], l["patch_rows"])})
+	_roads = RoadsQuad.new()
+	_roads.visible = false
+	add_child(_roads)
+	_figures = _instances(SPRITE_SHADER, {"atlas": ATLAS,
+		"atlas_size": Vector2(l["width"], l["height"]),
+		"still_grid": Vector2(l["cell"], l["cols"]),
+		"walk_grid": Vector3(l["walk_cell"], l["walk_cols"], l["walk_top"])})
+
+func _instances(shader: Shader, uniforms: Dictionary) -> MultiMeshInstance2D:
+	var square := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2.ZERO, Vector2(UNIT_SQUARE, 0.0),
+		Vector2(UNIT_SQUARE, UNIT_SQUARE), Vector2(0.0, UNIT_SQUARE)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	square.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_2D
+	many.use_colors = true
+	many.use_custom_data = true
+	many.mesh = square
+	many.custom_aabb = AABB(Vector3.ONE * -EVERYWHERE, Vector3.ONE * EVERYWHERE * 2.0)
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for uniform in uniforms:
+		material.set_shader_parameter(uniform, uniforms[uniform])
+	var node := MultiMeshInstance2D.new()
+	node.multimesh = many
+	node.material = material
+	add_child(node)
+	return node
+
+# ---- what the map hands over ---------------------------------------------------------------------
+
+func take_patches(rows: Array) -> void:
+	_engine.set_patches(rows)
+	_stale = true
+
+func take_deposits(rows: Array) -> void:
+	_engine.set_deposits(rows)
+	_stale = true
+
+## Leave this world: the next picture opens as it stands, and nothing walks in from the last one.
+func reset_world_state() -> void:
+	_engine.forget()
+	take_patches([])
+	take_deposits([])
+
+## Something the picture is made from has changed.
+func refresh() -> void:
+	_stale = true
+
+# ---- what the marker renderers ask ---------------------------------------------------------------
+
+## Is the living land on screen? It is part of the terrain art, so a colour channel or plain terrain
+## brings the icons back.
+func active() -> bool:
+	return visible
+
+## Where this layer draws the thing a secondary marker stands for, from its hex centre in hex radii, or
+## `NO_ANCHOR` when the marker is still needed.
+func anchor_of(key: String) -> Vector2:
+	return _anchors.get(key, NO_ANCHOR) if visible else NO_ANCHOR
+
+## Is this band's camp drawn as a place on the map? Too far out for its name, a few huts are lost in the
+## ground and the token is still how you find it.
+func draws_camp(tile: Vector2i, entity: int) -> bool:
+	return visible and _view.last_hex_radius >= MapView.BAND_NAME_PILL_MIN_RADIUS \
+		and int(_camps.get(tile, -1)) == entity
+
+## `{kind, tile, key, at, minor, seen, herd | species}` for everything drawn that has a name.
+func marks() -> Array:
+	return _marks if visible else []
+
+## Column, row and faction of each hex another people works, three at a time.
+func foreign_land() -> PackedInt32Array:
+	return _foreign if visible else PackedInt32Array()
+
+# ---- drawing -------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if not visible or _moves_off():
+		return
+	_clock += delta
+	_delta = delta
+	_view.settle_layout()
+	_frame(_view.last_hex_radius, _view.last_origin, _view._get_adjusted_viewport_size())
+
+## Called by `MapView._draw` with the layout it is about to draw at, before any marker is placed.
+func sync(radius: float, origin: Vector2, viewport_size: Vector2, art_showing: bool) -> void:
+	visible = art_showing and ClientSettings.is_map_toggle_on(MapToggles.LIVING_LAND)
+	if not visible:
+		return
+	if _stale:
+		_rebuild()
+	if _shown_at != [radius, origin, viewport_size, _moves_off()]:
+		_delta = 0.0
+		_frame(radius, origin, viewport_size)
+	_lay_roads(viewport_size)
+
+func _moves_off() -> bool:
+	return not ClientSettings.is_map_toggle_on(MapToggles.LIVING_MOTION)
+
+func _frame(radius: float, origin: Vector2, viewport_size: Vector2) -> void:
+	if _stale:
+		_rebuild()
+	_shown_at = [radius, origin, viewport_size, _moves_off()]
+	_engine.frame(Rect2(-origin / radius, viewport_size / radius), radius, _clock, _delta, _moves_off())
+	var counts := _engine.counts()
+	_fill(_ground, _engine.ground_buffer(), counts.x, radius, origin)
+	_fill(_figures, _engine.figure_buffer(), counts.y, radius, origin)
+	(_figures.material as ShaderMaterial).set_shader_parameter("clock", _clock)
+
+func _fill(node: MultiMeshInstance2D, buffer: PackedFloat32Array, count: int, radius: float,
+		origin: Vector2) -> void:
+	node.position = origin
+	node.scale = Vector2(radius, radius)
+	var many := node.multimesh
+	var room := buffer.size() / LivingLandEngine.INSTANCE_FLOATS
+	if many.instance_count != room:
+		many.instance_count = room
+	many.visible_instance_count = count
+	many.buffer = buffer
+
+func _lay_roads(viewport_size: Vector2) -> void:
+	_roads.visible = _covers_ground and not _view.road_tile_lookup.is_empty()
+	if not _roads.visible:
+		return
+	_view.push_terrain_uniforms(_roads_material)
+	_roads.set_rect_size(viewport_size)
+
+# ---- the picture ---------------------------------------------------------------------------------
+
+func _rebuild() -> void:
+	_stale = false
+	_shown_at = []
+	var grid := Vector2i(_view.grid_width, _view.grid_height)
+	if grid != _grid:
+		_engine.forget()
+		_grid = grid
+	_engine.set_grid(grid.x, grid.y, _view._wrap_horizontal, _view.terrain_ids())
+	_engine.set_sight(_view._visibility_array() if _view._fow_enabled else PackedFloat32Array(),
+		MapView.FOW_EXPLORED_THRESHOLD, MapView.FOW_VISIBLE_THRESHOLD)
+	_engine.set_mist(_view.mist_tint())
+	var sites: Array[Vector2i] = []
+	sites.assign(_view.food_site_lookup.keys())
+	_engine.set_sites(sites)
+	_engine.set_herds(_herd_rows())
+	_camps = _camps_alone()
+	_engine.set_people(_camp_rows(), _work_rows())
+	_engine.rebuild(_clock)
+	_marks = _engine.marks()
+	_foreign = _engine.foreign_land()
+	_index_anchors()
+	_cover_roads()
+
+func _herd_rows() -> Array:
+	var rows := []
+	for herd in _view.herds:
+		rows.append({"id": String(herd.get("id", "")),
+			"species_key": FoodIcons.species_key_for(String(herd.get("label", herd.get("id", "")))),
+			"x": int(herd.get("x", -1)), "y": int(herd.get("y", -1)),
+			"biomass": herd.get("biomass", 0.0), "body_mass": herd.get("body_mass", 0.0),
+			"current_rung": String(herd.get("current_rung", "")),
+			"has_owner": bool(herd.get("has_owner", false)),
+			"owner": int(herd.get("owner", NO_FACTION)),
+			"pen_radius": int(herd.get("pen_radius", 0))})
+	return rows
+
+## A camp is drawn as a place when its band has the hex to itself; bands that share a hex keep their
+## tokens, because a token is how one of them is picked out.
+func _camps_alone() -> Dictionary:
+	var by_tile := {}
+	for unit in _view.units:
+		if bool(unit.get("is_expedition", false)) or _view._unit_hidden_by_fog(unit):
+			continue
+		var pos := Array(unit.get("pos", []))
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		if not _view._is_tile_visible(tile.x, tile.y):
+			continue
+		if not by_tile.has(tile):
+			by_tile[tile] = []
+		(by_tile[tile] as Array).append(unit)
+	var alone := {}
+	for tile in by_tile:
+		if (by_tile[tile] as Array).size() == 1:
+			alone[tile] = int((by_tile[tile][0] as Dictionary).get("entity", -1))
+	return alone
+
+func _camp_rows() -> Array:
+	var rows := []
+	for unit in _view.units:
+		var pos := Array(unit.get("pos", []))
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		if int(_camps.get(tile, -1)) == int(unit.get("entity", -1)):
+			rows.append({"x": tile.x, "y": tile.y,
+				"stage": String(HudFormat.settlement_stage_view(unit)["id"])})
+	return rows
+
+func _work_rows() -> Array:
+	var rows := []
+	for unit in _view.units:
+		if not HudConst.is_player_unit(unit) or bool(unit.get("is_expedition", false)):
+			continue
+		var pos := Array(unit.get("pos", []))
+		if pos.size() != 2:
+			continue
+		for entry in Array(unit.get("labor_assignments", [])):
+			if int(entry.get("workers", 0)) <= 0:
+				continue
+			var herd := _view._herd_by_id(String(entry.get("fauna_id", "")))
+			rows.append({"kind": String(entry.get("kind", "")).to_lower(),
+				"material": String(entry.get("material", "")),
+				"species": String(entry.get("species", "")),
+				"fauna_id": String(entry.get("fauna_id", "")),
+				"workers": int(entry["workers"]),
+				"target_x": int(herd.get("x", entry.get("target_x", -1))),
+				"target_y": int(herd.get("y", entry.get("target_y", -1))),
+				"camp_x": int(pos[0]), "camp_y": int(pos[1])})
+	return rows
+
+func _index_anchors() -> void:
+	_anchors.clear()
+	for mark in _marks:
+		var tile: Vector2i = mark["tile"]
+		var key := ""
+		match String(mark["kind"]):
+			KIND_PLANTS:
+				key = _view.secondary_food_key(tile.x, tile.y)
+			KIND_HERD:
+				key = _view.secondary_herd_key(String(mark["herd"]))
+			var material:
+				key = _view.secondary_working_key(tile.x, tile.y, material)
+		mark["key"] = key
+		_anchors[key] = mark["at"]
+
+func _cover_roads() -> void:
+	var covered := _engine.covered()
+	_covers_ground = covered.count(0) < covered.size()
+	if not _covers_ground:
+		return
+	if _roads_material == null:
+		_roads_material = _view.roads_only_material()
+		_roads.material = _roads_material
+	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_R8, covered)
+	_roads_material.set_shader_parameter("covered_map", ImageTexture.create_from_image(image))

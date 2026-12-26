@@ -1,0 +1,513 @@
+//! **What the client knows → one [`HexInput`] per hex.** This is where fog, ownership and "is this
+//! worth drawing" are decided, so [`super::compose`] only ever sees what may be shown.
+//!
+//! - Wild plants show where the client marks a gathering ground, or where someone gathers. Every other
+//!   hex has plants on it too, and drawing them all would say nothing.
+//! - Animals and wild plants need the hex in sight. Wood, stone and the player's own fields and pens
+//!   stay on remembered ground, in the mist.
+
+use std::collections::{HashMap, HashSet};
+
+use super::compose::{
+    fence_sides, is_tree, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile, PlantRung, Plants,
+    StoneRung, WoodRung,
+};
+use super::hex_distance;
+use super::traffic::Hex;
+use super::world::Supply;
+
+/// Terrain ids (`sim_schema::TerrainType`) under water.
+const WATER: [i32; 6] = [0, 1, 2, 3, 4, 37];
+/// Terrain ids whose trees are conifers.
+const COLD: [i32; 9] = [13, 14, 20, 21, 22, 23, 24, 25, 26];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd)]
+pub enum Sight {
+    #[default]
+    Unknown,
+    Remembered,
+    Seen,
+}
+
+#[derive(Clone, Debug)]
+pub struct Patch {
+    pub at: Hex,
+    /// Species ids, biggest share first.
+    pub species: Vec<String>,
+    /// The crop a tended or farmed patch is given over to.
+    pub grown: Option<String>,
+    pub fill: f32,
+    pub rung: PlantRung,
+    pub owner: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Ladder {
+    Wood(WoodRung),
+    Stone(StoneRung),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Working {
+    pub at: Hex,
+    pub capacity: f32,
+    pub stock: f32,
+    pub ladder: Ladder,
+}
+
+#[derive(Clone, Debug)]
+pub struct HerdFact {
+    pub id: String,
+    /// The client's species key.
+    pub species: String,
+    pub at: Hex,
+    pub head: f32,
+    pub keep: Keep,
+    pub owner: Option<i32>,
+    /// Rings of the pen round its site.
+    pub pen: Option<(Hex, i32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CampFact {
+    pub at: Hex,
+    pub size: CampSize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Job {
+    /// Species id asked for, or empty.
+    Gather(String),
+    /// Herd id.
+    Hunt(String),
+    Wood,
+    Stone,
+}
+
+#[derive(Clone, Debug)]
+pub struct Work {
+    pub at: Hex,
+    pub job: Job,
+    pub workers: u32,
+    pub camp: Hex,
+}
+
+/// Everything one picture of the map is made from.
+#[derive(Default)]
+pub struct Facts {
+    pub size: Hex,
+    pub wraps: bool,
+    pub terrain: Vec<i32>,
+    pub sight: Vec<Sight>,
+    pub player: i32,
+    pub patches: Vec<Patch>,
+    pub sites: Vec<Hex>,
+    pub workings: Vec<Working>,
+    pub herds: Vec<HerdFact>,
+    pub camps: Vec<CampFact>,
+    pub work: Vec<Work>,
+}
+
+/// Land another people works: its hex, and whose it is.
+pub type Foreign = (Hex, i32);
+
+pub struct Picture {
+    pub hexes: Vec<HexInput>,
+    pub supplies: Vec<Supply>,
+    pub foreign: Vec<Foreign>,
+}
+
+impl Facts {
+    fn index(&self, (col, row): Hex) -> Option<usize> {
+        let inside = (0..self.size.0).contains(&col) && (0..self.size.1).contains(&row);
+        inside.then(|| (row * self.size.0 + col) as usize)
+    }
+
+    fn terrain_at(&self, at: Hex) -> Option<i32> {
+        self.terrain.get(self.index(at)?).copied()
+    }
+
+    /// No sight raster at all means nothing is hidden.
+    fn sight_at(&self, at: Hex) -> Sight {
+        match self.index(at) {
+            Some(_) if self.sight.is_empty() => Sight::Seen,
+            Some(i) => self.sight.get(i).copied().unwrap_or_default(),
+            None => Sight::Unknown,
+        }
+    }
+
+    pub fn water(&self) -> Vec<bool> {
+        self.terrain.iter().map(|t| WATER.contains(t)).collect()
+    }
+
+    /// Kept here: ours, or in sight.
+    fn shows(&self, at: Hex, owner: Option<i32>) -> bool {
+        match self.sight_at(at) {
+            Sight::Seen => true,
+            Sight::Remembered => owner == Some(self.player),
+            Sight::Unknown => false,
+        }
+    }
+
+    fn foreign_owner(&self, owner: Option<i32>) -> Option<i32> {
+        owner.filter(|o| *o != self.player)
+    }
+
+    /// The dry tiles of a pen.
+    fn footprint(&self, site: Hex, rings: i32) -> HashSet<Hex> {
+        let mut out = HashSet::new();
+        for row in site.1 - rings..=site.1 + rings {
+            for col in site.0 - rings..=site.0 + rings {
+                if hex_distance(site, (col, row)) > rings {
+                    continue;
+                }
+                let at = (self.wrap(col), row);
+                if self.terrain_at(at).is_some_and(|t| !WATER.contains(&t)) {
+                    out.insert(at);
+                }
+            }
+        }
+        out
+    }
+
+    fn wrap(&self, col: i32) -> i32 {
+        if self.wraps && self.size.0 > 0 {
+            col.rem_euclid(self.size.0)
+        } else {
+            col
+        }
+    }
+
+    pub fn picture(&self) -> Picture {
+        let mut board = Board {
+            facts: self,
+            hexes: HashMap::new(),
+        };
+        let mut foreign: HashMap<Hex, i32> = HashMap::new();
+
+        let sites: HashSet<Hex> = self.sites.iter().copied().collect();
+        let mut gathering: HashMap<Hex, (u32, &str)> = HashMap::new();
+        let mut hunting: HashMap<&str, u32> = HashMap::new();
+        let mut cutting: HashMap<(Hex, bool), u32> = HashMap::new();
+        for w in &self.work {
+            match &w.job {
+                Job::Gather(species) => {
+                    let known = gathering.entry(w.at).or_insert((0, ""));
+                    known.0 += w.workers;
+                    if known.1.is_empty() {
+                        known.1 = species;
+                    }
+                }
+                Job::Hunt(id) => *hunting.entry(id).or_default() += w.workers,
+                Job::Wood => *cutting.entry((w.at, true)).or_default() += w.workers,
+                Job::Stone => *cutting.entry((w.at, false)).or_default() += w.workers,
+            }
+        }
+
+        for p in &self.patches {
+            let (workers, wanted) = gathering.get(&p.at).copied().unwrap_or((0, ""));
+            let kept = p.rung > PlantRung::Wild;
+            let shown = if kept {
+                self.shows(p.at, p.owner)
+            } else {
+                self.sight_at(p.at) == Sight::Seen && (workers > 0 || sites.contains(&p.at))
+            };
+            if !shown || p.species.is_empty() {
+                continue;
+            }
+            if let (true, Some(owner)) = (kept, self.foreign_owner(p.owner)) {
+                foreign.insert(p.at, owner);
+            }
+            let lead = p.grown.as_deref().unwrap_or(wanted);
+            board.at(p.at).plants = Some(Plants {
+                species: lead_first(&p.species, lead),
+                fill: p.fill,
+                rung: p.rung,
+                workers,
+            });
+        }
+
+        for d in &self.workings {
+            if self.sight_at(d.at) == Sight::Unknown {
+                continue;
+            }
+            let wood = matches!(d.ladder, Ladder::Wood(_));
+            let workers = cutting.get(&(d.at, wood)).copied().unwrap_or(0);
+            let hex = board.at(d.at);
+            let (capacity, stock) = (d.capacity, d.stock);
+            match d.ladder {
+                Ladder::Wood(rung) => {
+                    hex.wood = Some(Deposit {
+                        capacity,
+                        stock,
+                        rung,
+                        workers,
+                    });
+                }
+                Ladder::Stone(rung) => {
+                    hex.stone = Some(Deposit {
+                        capacity,
+                        stock,
+                        rung,
+                        workers,
+                    });
+                }
+            }
+        }
+
+        for h in &self.herds {
+            if let Some((site, rings)) = h.pen {
+                self.fence_off(h, site, rings, &mut board, &mut foreign);
+            }
+            if self.sight_at(h.at) != Sight::Seen {
+                continue;
+            }
+            if let (true, Some(owner)) = (h.keep != Keep::Wild, self.foreign_owner(h.owner)) {
+                foreign.insert(h.at, owner);
+            }
+            board.at(h.at).herds.push(HerdInput {
+                id: h.id.clone(),
+                species: h.species.clone(),
+                head: h.head,
+                keep: h.keep,
+                workers: hunting.get(h.id.as_str()).copied().unwrap_or(0),
+            });
+        }
+
+        for c in &self.camps {
+            if self.sight_at(c.at) == Sight::Seen {
+                board.at(c.at).camp = Some(c.size);
+            }
+        }
+
+        let mut hexes: Vec<HexInput> = board.hexes.into_values().collect();
+        hexes.sort_unstable_by_key(|h| (h.row, h.col));
+        let mut foreign: Vec<Foreign> = foreign.into_iter().collect();
+        foreign.sort_unstable_by_key(|(at, _)| (at.1, at.0));
+        Picture {
+            hexes,
+            supplies: self.supplies(),
+            foreign,
+        }
+    }
+
+    fn fence_off(
+        &self,
+        h: &HerdFact,
+        site: Hex,
+        rings: i32,
+        board: &mut Board,
+        foreign: &mut HashMap<Hex, i32>,
+    ) {
+        let tiles = self.footprint(site, rings);
+        let share = h.head / tiles.len().max(1) as f32;
+        for at in &tiles {
+            if !self.shows(*at, h.owner) {
+                continue;
+            }
+            if let Some(owner) = self.foreign_owner(h.owner) {
+                foreign.insert(*at, owner);
+            }
+            let fence = fence_sides(at.0, at.1, |c, r| tiles.contains(&(self.wrap(c), r)));
+            let grazing = (*at != h.at).then(|| (h.species.clone(), share));
+            board.at(*at).pen = Some(PenTile { fence, grazing });
+        }
+    }
+
+    /// Where carriers walk from: each worked hex once per camp.
+    fn supplies(&self) -> Vec<Supply> {
+        let mut out: Vec<Supply> = Vec::new();
+        for w in &self.work {
+            let s = Supply {
+                site: w.at,
+                camp: w.camp,
+            };
+            if w.workers > 0 && self.sight_at(w.at) == Sight::Seen && !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        out
+    }
+}
+
+struct Board<'a> {
+    facts: &'a Facts,
+    hexes: HashMap<Hex, HexInput>,
+}
+
+impl Board<'_> {
+    fn at(&mut self, at: Hex) -> &mut HexInput {
+        let facts = self.facts;
+        self.hexes.entry(at).or_insert_with(|| {
+            let terrain = facts.terrain_at(at).unwrap_or(-1);
+            HexInput {
+                col: at.0,
+                row: at.1,
+                seen: facts.sight_at(at) == Sight::Seen,
+                cold: COLD.contains(&terrain),
+                water: WATER.contains(&terrain),
+                ..Default::default()
+            }
+        })
+    }
+}
+
+/// The species with the one that names the ground at the front: what is grown or asked for, else the
+/// first that is not a tree, because a tree here would read as wood.
+fn lead_first(species: &[String], wanted: &str) -> Vec<String> {
+    let lead = species
+        .iter()
+        .position(|s| s == wanted)
+        .or_else(|| species.iter().position(|s| !is_tree(s)))
+        .unwrap_or(0);
+    let mut out = species.to_vec();
+    out[..=lead].rotate_right(1);
+    // What is grown may have crowded out the wild mix it is no longer listed in.
+    if !wanted.is_empty() && out[0] != wanted {
+        out.insert(0, wanted.to_owned());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LAND: i32 = 10;
+    const W: i32 = 20;
+    const H: i32 = 12;
+
+    fn facts(sight: Sight) -> Facts {
+        let n = (W * H) as usize;
+        Facts {
+            size: (W, H),
+            wraps: true,
+            terrain: vec![LAND; n],
+            sight: vec![sight; n],
+            ..Default::default()
+        }
+    }
+
+    fn patch(at: Hex, rung: PlantRung, owner: Option<i32>) -> Patch {
+        Patch {
+            at,
+            species: vec!["oak_mast".into(), "hazel".into()],
+            grown: None,
+            fill: 1.0,
+            rung,
+            owner,
+        }
+    }
+
+    fn penned(site: Hex, rings: i32, owner: i32) -> HerdFact {
+        HerdFact {
+            id: "goats".into(),
+            species: "goat".into(),
+            at: site,
+            head: 70.0,
+            keep: Keep::Penned,
+            owner: Some(owner),
+            pen: Some((site, rings)),
+        }
+    }
+
+    #[test]
+    fn wild_plants_show_only_on_gathering_grounds_and_where_people_gather() {
+        let mut f = facts(Sight::Seen);
+        f.patches = (0..4)
+            .map(|c| patch((c, 0), PlantRung::Wild, None))
+            .collect();
+        f.sites = vec![(1, 0)];
+        f.work = vec![Work {
+            at: (2, 0),
+            job: Job::Gather("oak_mast".into()),
+            workers: 3,
+            camp: (9, 9),
+        }];
+        let shown = f.picture().hexes;
+        assert_eq!(shown.iter().map(|h| h.col).collect::<Vec<_>>(), [1, 2]);
+        let lead = |i: usize| shown[i].plants.as_ref().unwrap().species[0].clone();
+        assert_eq!(lead(0), "hazel", "a tree does not name a gathering ground");
+        assert_eq!(lead(1), "oak_mast", "unless it is what they gather");
+    }
+
+    #[test]
+    fn mist_keeps_wood_and_our_own_fields_and_hides_the_rest() {
+        let mut f = facts(Sight::Remembered);
+        f.player = 1;
+        f.sites = vec![(1, 0)];
+        f.patches = vec![
+            patch((1, 0), PlantRung::Wild, None),
+            patch((2, 0), PlantRung::Farm, Some(1)),
+            patch((3, 0), PlantRung::Farm, Some(2)),
+        ];
+        f.workings = vec![Working {
+            at: (4, 0),
+            capacity: 600.0,
+            stock: 600.0,
+            ladder: Ladder::Wood(WoodRung::Deadfall),
+        }];
+        f.herds = vec![HerdFact {
+            keep: Keep::Wild,
+            pen: None,
+            ..penned((5, 0), 0, 2)
+        }];
+        f.camps = vec![CampFact {
+            at: (6, 0),
+            size: CampSize::Camp,
+        }];
+        let shown = f.picture().hexes;
+        assert_eq!(shown.iter().map(|h| h.col).collect::<Vec<_>>(), [2, 4]);
+        assert!(shown.iter().all(|h| !h.seen));
+        f.sight.clear();
+        assert_eq!(f.picture().hexes.len(), 6, "no fog hides nothing");
+    }
+
+    #[test]
+    fn a_pen_across_the_seam_is_one_pen() {
+        let mut f = facts(Sight::Seen);
+        f.herds = vec![penned((0, 5), 1, 0)];
+        let shown = f.picture().hexes;
+        assert_eq!(shown.len(), 7);
+        let fences: u32 = shown
+            .iter()
+            .map(|h| h.pen.as_ref().unwrap().fence.count_ones())
+            .sum();
+        assert_eq!(fences, 18, "a ring of seven has eighteen outside edges");
+        let own = shown.iter().find(|h| (h.col, h.row) == (0, 5)).unwrap();
+        assert!(own.pen.as_ref().unwrap().grazing.is_none());
+        assert_eq!(own.herds.len(), 1);
+    }
+
+    #[test]
+    fn another_peoples_land_is_named_as_theirs() {
+        let mut f = facts(Sight::Seen);
+        f.patches = vec![
+            patch((2, 0), PlantRung::Farm, Some(0)),
+            patch((3, 0), PlantRung::Tended, Some(4)),
+        ];
+        f.herds = vec![penned((8, 5), 0, 7)];
+        assert_eq!(f.picture().foreign, [((3, 0), 4), ((8, 5), 7)]);
+    }
+
+    #[test]
+    fn two_crews_on_one_hex_are_one_crew_and_one_path() {
+        let mut f = facts(Sight::Seen);
+        f.workings = vec![Working {
+            at: (4, 4),
+            capacity: 2000.0,
+            stock: 900.0,
+            ladder: Ladder::Stone(StoneRung::Quarry),
+        }];
+        let cut = |workers| Work {
+            at: (4, 4),
+            job: Job::Stone,
+            workers,
+            camp: (8, 4),
+        };
+        f.work = vec![cut(2), cut(5)];
+        let p = f.picture();
+        assert_eq!(p.hexes[0].stone.unwrap().workers, 7);
+        assert_eq!(p.supplies.len(), 1);
+    }
+}

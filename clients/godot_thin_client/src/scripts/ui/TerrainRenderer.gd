@@ -646,6 +646,23 @@ func shader_active() -> bool:
 	return _terrain_blend_ready and TerrainTextureManager.use_edge_blending \
 		and _view.terrain_art_showing() and _has_terrain_textures()
 
+## A material that draws the roads alone, clear everywhere else (`ROADS_ONLY` in the shader): the living
+## land lays it over the fields it draws. Built from the same source, so the two cannot differ.
+func roads_only_material() -> ShaderMaterial:
+	const HEADER := "shader_type canvas_item;"
+	var shader := Shader.new()
+	shader.code = _terrain_blend_material.shader.code.replace(HEADER, HEADER + "\n#define ROADS_ONLY\n")
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+## Copy what the terrain quad is drawn with this frame. Off the map there is no road, so no fill either.
+func push_uniforms_to(material: ShaderMaterial) -> void:
+	for uniform in _terrain_blend_material.shader.get_shader_uniform_list():
+		var key: StringName = uniform["name"]
+		material.set_shader_parameter(key, _terrain_blend_material.get_shader_parameter(key))
+	material.set_shader_parameter("bg_color", Color.TRANSPARENT)
+
 func update_shader_quad(radius: float, origin: Vector2, viewport_size: Vector2) -> void:
 	## Push the exact hex-layout + blend uniforms (so terrain aligns with grid/markers), size the quad
 	## to the usable rect (bounds the shader to the area beside the Inspector strip), and show it.

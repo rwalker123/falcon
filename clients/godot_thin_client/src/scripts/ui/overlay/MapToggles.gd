@@ -27,8 +27,32 @@ const DEFAULT := "default"
 ## The exchange network — the lines between the player's bands in reach, the giver/taker ring on each,
 ## and this turn's trade-route shipments (`ExchangeNetworkRenderer`).
 const TRADE_NETWORK := "trade_network"
+## Plants, animals, wood, stone and camps drawn on the land instead of as icons (`LivingLandLayer`).
+const LIVING_LAND := "living_land"
+## Whether anything in it moves.
+const LIVING_MOTION := "living_motion"
+## A name on everything it draws. **N** turns the same row on and off.
+const LIVING_NAMES := "living_names"
 
 const ROWS: Array[Dictionary] = [
+	{
+		KEY: LIVING_LAND,
+		LABEL: "Living land",
+		TOOLTIP: "Draw plants, animals, wood, stone and camps on the land. Off shows them as icons",
+		DEFAULT: true,
+	},
+	{
+		KEY: LIVING_MOTION,
+		LABEL: "Movement",
+		TOOLTIP: "Let the plants sway, the animals graze and people walk home with goods",
+		DEFAULT: true,
+	},
+	{
+		KEY: LIVING_NAMES,
+		LABEL: "Names (N)",
+		TOOLTIP: "Name the plants, animals, wood and stone on the land, and count the people working each",
+		DEFAULT: false,
+	},
 	{
 		KEY: TRADE_NETWORK,
 		LABEL: "Trade network",

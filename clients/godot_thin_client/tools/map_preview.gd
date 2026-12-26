@@ -790,6 +790,9 @@ func _ready() -> void:
 	# default here is safe at any point before UI is built: `HudStyle`/`MapView` and the vocabulary
 	# modules are all re-derived by `apply`, and nothing on screen has read a colour yet.
 	HudPalette.apply(HudPalette.DEFAULT_THEME)
+	# THE ICONS ARE THIS HARNESS'S SUBJECT: slots, plates and rings. The living land draws most of the same
+	# things into the ground and takes their icons down, and `living_land_preview` is where that is checked.
+	ClientSettings.map_toggles[MapToggles.LIVING_LAND] = false
 	# And STATE THE INPUT CONDITION — the third of the same family, the treatment `blend_probe` already
 	# carries. This harness renders in a REAL window, so `MapView._unhandled_input` picks up the OS
 	# cursor and draws a faint HOVER hex outline into whichever frame happens to be rendering when the
@@ -7660,7 +7663,7 @@ func _exchange_network_states() -> void:
 	# STATE THE TOGGLE CONDITION: the autoload loaded the developer's real prefs, and a player who
 	# switched the layer off would otherwise render this whole state blank. Assigned directly, never
 	# through the setter, which would save over the player's own file.
-	ClientSettings.map_toggles = {}
+	ClientSettings.map_toggles = {MapToggles.LIVING_LAND: false}
 	_map.set_fow_enabled(false)
 	_map.set_labor_pending({})
 	_map.enable_terrain_textures(false)
@@ -7772,7 +7775,7 @@ func _exchange_network_states() -> void:
 	_assert_map("map layers — pressing it again closes it (%s)" % str(picker.open_popover_kind()),
 		picker.open_popover_kind() == OverlayPicker.POPOVER_NONE)
 
-	ClientSettings.map_toggles = {}
+	ClientSettings.map_toggles = {MapToggles.LIVING_LAND: false}
 	ClientSettings.config_path_override = ""
 	ClientSettings.changed.emit()
 	await _set_canvas(DEFAULT_CANVAS_SIZE)

@@ -12,6 +12,11 @@ paths:
 
 # Map markers (MapView hex-icon stack UX)
 
+**An icon stands only for what the living land does not draw.** With that layer on, which is the default, a
+source with a living anchor takes no slot, and a band alone on its hex draws no token
+(`living-land.md` → "One question decides icon or land"). Everything below describes the icons themselves:
+what is left over with the layer on, and the whole map with it off.
+
 Co-located hex markers no longer overlap at the hex center. Markers split into two
 classes by their source array (not a predicate): **PRIMARY** = player bands, drawn by
 `MapView._draw_primary_bands` over the `units`/`populations` array; **SECONDARY** = herds /
