@@ -4,8 +4,8 @@
 use crate::codec::dealings::{create_goods, decode_goods};
 use crate::codec::{map_rows, text, FbBuilder};
 use crate::state::warn_off::{
-    ForeignWorkingState, HostilityState, LeavePromiseState, RefusedDemandState, StayContractState,
-    WarnOffState, WarnSourceState,
+    ForeignWorkingState, HeldSourceState, HostilityState, LeavePromiseState, RefusedDemandState,
+    StayContractState, WarnOffState, WarnSourceState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -135,6 +135,24 @@ fn create_state<'a>(
         })
         .collect();
     let workings = builder.create_vector(&workings);
+    let held: Vec<_> = state
+        .held_sources
+        .iter()
+        .map(|row| {
+            let source = create_source(builder, &row.source);
+            fb::HeldSourceState::create(
+                builder,
+                &fb::HeldSourceStateArgs {
+                    holder: row.holder,
+                    against: row.against,
+                    source: Some(source),
+                    unit: row.unit,
+                    sinceTurn: row.since_turn,
+                },
+            )
+        })
+        .collect();
+    let held = builder.create_vector(&held);
     fb::WarnOffSectionArgs {
         hostilities: Some(hostilities),
         refusedDemands: Some(refused),
@@ -142,6 +160,7 @@ fn create_state<'a>(
         stayContracts: Some(contracts),
         foreignWorkings: Some(workings),
         stayDefaultTurns: state.stay_default_turns,
+        heldSources: Some(held),
     }
 }
 
@@ -210,6 +229,13 @@ fn decode_state(section: fb::WarnOffSection<'_>) -> WarnOffState {
             band: row.band(),
         }),
         stay_default_turns: section.stayDefaultTurns(),
+        held_sources: map_rows(section.heldSources(), |row| HeldSourceState {
+            holder: row.holder(),
+            against: row.against(),
+            source: decode_source(row.source()),
+            unit: row.unit(),
+            since_turn: row.sinceTurn(),
+        }),
     }
 }
 

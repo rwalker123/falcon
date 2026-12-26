@@ -161,6 +161,7 @@ mod visibility_systems;
 pub mod war;
 pub mod warn_dealings;
 pub mod warn_off;
+pub mod warn_soldiers;
 mod wellbeing_config;
 pub mod word;
 pub mod work_party;

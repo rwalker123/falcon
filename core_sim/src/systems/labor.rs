@@ -305,6 +305,9 @@ pub struct PerTileWorks<'w> {
     /// The sources each people promised to leave: the chief's listing skips them
     /// (`source_holders::SourceHolders`).
     pub promises: Option<Res<'w, crate::warn_off::LeavePromises>>,
+    /// The soldiers holding sources against a people: the same keep-off as a promise
+    /// ([`crate::source_holders::SourceHolders::with_held`]).
+    pub order_of_battle: Option<Res<'w, crate::army::OrderOfBattle>>,
 }
 
 /// The config handles [`advance_labor_allocation`] reads, bundled into one `SystemParam` so the
@@ -6177,6 +6180,7 @@ pub fn advance_labor_allocation(
         cities,
         mut practice,
         promises,
+        order_of_battle,
     } = per_tile;
     // # ⛔ THIS PASS MAY RUN ONCE PER LOGISTICS CLEAR, AND A SECOND RUN OVERSTATES THE KEEPING
     //
@@ -6392,7 +6396,8 @@ pub fn advance_labor_allocation(
         }),
         (grid_width, wrap_horizontal),
     )
-    .with_promises(promises.as_deref().unwrap_or(&Default::default()));
+    .with_promises(promises.as_deref().unwrap_or(&Default::default()))
+    .with_held(order_of_battle.as_deref());
     // **THE CHIEF ROWS A NEARER BAND TOOK THE SOURCE FROM AFTER THEIR OWN BAND HAD ALREADY RUN**: a
     // band settled earlier in band order cannot see a nearer band list a source later in the same
     // pass, so the nearer band names the rows to retire and they go once every band has run, before

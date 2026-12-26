@@ -1118,7 +1118,7 @@ message WarriorSettingsCommand {
 message UnitOrderCommand {
   uint32 faction_id = 1;
   // "new", "resize", "disband", "rename", "orders", "request", "move", "station", "march", "attack", "recall",
-  // "victory", "war_party", "muster_add", "muster_rename", "muster_remove" or "muster_default".
+  // "victory", "war_party", "source", "muster_add", "muster_rename", "muster_remove" or "muster_default".
   string action = 2;
   // war_party: the band whose militia gives the people. station: the band the unit is stationed at.
   uint64 band_id = 3;
@@ -1154,6 +1154,11 @@ message UnitOrderCommand {
   uint32 muster_y = 18;
   // muster_rename, muster_remove, muster_default: the point acted on (`0` = none, for default).
   uint32 muster_id = 19;
+  // march, war_party: when set, the target is this SOURCE (docs/plan_warn_off.md section 3) of the
+  // people the target band (`band_id` for march, `target_band` for war_party) belongs to.
+  // source (action "source"): `item` is "raze" or "take"; `band_id` is the band that takes it (0 = the
+  // nearest band of the unit's people).
+  optional DealingSourceMsg source = 20;
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.

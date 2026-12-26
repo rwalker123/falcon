@@ -88,6 +88,16 @@ pub struct ForeignWorkingState {
     pub band: u64,
 }
 
+/// **One source soldiers hold**, seen by the holding people and the people held against only.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct HeldSourceState {
+    pub holder: u32,
+    pub against: u32,
+    pub source: WarnSourceState,
+    pub unit: u64,
+    pub since_turn: u64,
+}
+
 /// **The warn-off section**, restated whole when any list moves.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct WarnOffState {
@@ -98,4 +108,6 @@ pub struct WarnOffState {
     pub foreign_workings: Vec<ForeignWorkingState>,
     /// `diplomacy.stay.default_turns`, echoed so a client never restates it.
     pub stay_default_turns: u32,
+    /// Sources soldiers hold, for the holder and the people held against only.
+    pub held_sources: Vec<HeldSourceState>,
 }

@@ -391,14 +391,13 @@ fn candidates(world: &mut World, id: TribeId) -> Vec<Candidate> {
     found.extend(storage_candidates(world, &tribe, &members));
     // The monument and the pits are works on a tile; a tile the tribe's people promised to leave is
     // no ground to propose on (`docs/plan_warn_off.md` §2). A road is no source and stays.
-    if let Some(promises) = world.get_resource::<crate::warn_off::LeavePromises>() {
-        found.retain(|candidate| {
-            !promises.promised_by(
-                tribe.faction,
-                &crate::warn_off::SourceRef::tile(candidate.tile),
-            )
-        });
-    }
+    found.retain(|candidate| {
+        !crate::warn_off::promised_or_held(
+            world,
+            tribe.faction,
+            &crate::warn_off::SourceRef::tile(candidate.tile),
+        )
+    });
     found.extend(road_candidates(world, id, &tribe, &members));
     found
 }

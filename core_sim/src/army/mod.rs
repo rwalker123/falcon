@@ -186,6 +186,11 @@ pub enum MarchPhase {
     /// The party stands on its home camp's tile and nothing moves it; its people may see it
     /// there (`army_sighted`, status `assembling`). Not a holding phase: it is not in a battle.
     Assembling { since_turn: u64 },
+    /// **Holding a source** (`docs/plan_warn_off.md` §3): the unit stands ON the source it scattered
+    /// a crew from. `since_turn` is the turn it began to hold. Not `is_holding()` (a battle or its
+    /// aftermath): a holding unit eats, can be recalled or retargeted, and is in contact with other
+    /// peoples' armies like any unit in the field.
+    HoldingSource { since_turn: u64 },
 }
 
 impl MarchPhase {
@@ -208,7 +213,13 @@ impl MarchPhase {
                 | MarchPhase::Arrived
                 | MarchPhase::AtGates { .. }
                 | MarchPhase::Returning
+                | MarchPhase::HoldingSource { .. }
         )
+    }
+
+    /// Whether the unit stands on the source it holds.
+    pub fn is_holding_source(self) -> bool {
+        matches!(self, MarchPhase::HoldingSource { .. })
     }
 
     /// The wire word of the unit's status while away.
@@ -221,12 +232,17 @@ impl MarchPhase {
             MarchPhase::Engaged | MarchPhase::Meeting { .. } => "engaged",
             MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
             MarchPhase::Assembling { .. } => "assembling",
+            MarchPhase::HoldingSource { .. } => STATUS_HOLDING,
         }
     }
 }
 
-/// **What an away unit is sent at**: a rival band's camp, or another people's army it sighted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The wire word of a unit that holds a source.
+pub const STATUS_HOLDING: &str = "holding";
+
+/// **What an away unit is sent at**: a rival band's camp, another people's army it sighted, or a
+/// source another people works.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MarchTarget {
     /// A band, by durable id; the party walks to the camp's current tile.
     Band(BandId),
@@ -235,29 +251,45 @@ pub enum MarchTarget {
     /// Another people's recon party (a scout party following an army), chased at its CURRENT tile
     /// each turn. `party` is the party's durable `BandId`.
     Recon { faction: FactionId, party: BandId },
+    /// **A source another people works** (`docs/plan_warn_off.md` §3): `faction` is the people whose
+    /// crew is to be scattered. The unit halts ON the source (a herd's current tile) and holds it.
+    Source {
+        faction: FactionId,
+        source: crate::warn_off::SourceRef,
+    },
 }
 
 impl MarchTarget {
     /// The band this march is against, when it is against one.
-    pub fn band(self) -> Option<BandId> {
+    pub fn band(&self) -> Option<BandId> {
         match self {
-            MarchTarget::Band(band) => Some(band),
-            MarchTarget::Army { .. } | MarchTarget::Recon { .. } => None,
+            MarchTarget::Band(band) => Some(*band),
+            MarchTarget::Army { .. } | MarchTarget::Recon { .. } | MarchTarget::Source { .. } => {
+                None
+            }
         }
     }
 
     /// The enemy unit this march chases, when it chases one.
-    pub fn army_unit(self) -> Option<UnitId> {
+    pub fn army_unit(&self) -> Option<UnitId> {
         match self {
-            MarchTarget::Army { unit, .. } => Some(unit),
-            MarchTarget::Band(_) | MarchTarget::Recon { .. } => None,
+            MarchTarget::Army { unit, .. } => Some(*unit),
+            MarchTarget::Band(_) | MarchTarget::Recon { .. } | MarchTarget::Source { .. } => None,
         }
     }
 
     /// The recon party this march chases, when it chases one.
-    pub fn recon_party(self) -> Option<BandId> {
+    pub fn recon_party(&self) -> Option<BandId> {
         match self {
-            MarchTarget::Recon { party, .. } => Some(party),
+            MarchTarget::Recon { party, .. } => Some(*party),
+            _ => None,
+        }
+    }
+
+    /// The people and source this march is against, when it is against a source.
+    pub fn source(&self) -> Option<(FactionId, &crate::warn_off::SourceRef)> {
+        match self {
+            MarchTarget::Source { faction, source } => Some((*faction, source)),
             _ => None,
         }
     }
@@ -283,6 +315,19 @@ pub struct UnitMarch {
     /// **Heading for where the target was last reported** (`sighting::last_reported_tile`): set when a
     /// mustered group sets off for an army that is out of sight, cleared the turn it is in sight again.
     pub by_report: bool,
+    /// **What the crew this unit scattered at its source was doing** (the ended row with the most
+    /// hands), so a `take` opens that row and not whatever else the tile holds. Set by the scatter,
+    /// kept across a field fight's resume, cleared by a new order.
+    #[serde(default)]
+    pub crew: Option<ScatteredCrew>,
+}
+
+/// **The row a scattered crew worked**, as the assign order that would reopen it: the role and, for
+/// a deposit its material, for a tile improvement its branch, for a patch its committed species.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScatteredCrew {
+    pub role: String,
+    pub species: Option<String>,
 }
 
 /// The wire word of a unit that is gathering at its muster hex (walking there or waiting).

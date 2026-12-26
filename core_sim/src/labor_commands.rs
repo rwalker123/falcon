@@ -1088,6 +1088,16 @@ pub fn apply_assign_labor(
     // **A STAFFED ROW IS NEVER UNSTAFFED BY A COUNT** (#871): its count is the player's Max and `0`
     // means no Max; `stop_labor` ends the row.
     let unstaffing = workers == 0 && !target.is_need_row() && !target.is_staffed();
+    // **A source soldiers hold against this people cannot be worked** (`warn_soldiers::held_against`):
+    // refused first, naming the soldiers' people and the place, and no promise is broken. Taking
+    // hands off it is never refused.
+    if !unstaffing {
+        if let Some(reason) = crate::warn_off::SourceRef::of_target(&target)
+            .and_then(|source| crate::warn_soldiers::held_refusal(world, faction, &source))
+        {
+            return Err(refused(event_kind, format!("assign_labor: {reason}")));
+        }
+    }
     let staffing_a_standing_pool = matches!(
         target,
         LaborTarget::Roadwork | LaborTarget::Tile { .. } | LaborTarget::Band { .. }

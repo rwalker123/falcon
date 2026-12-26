@@ -208,6 +208,30 @@ pub struct DealingsLevers {
     /// `max(1 + goodwill, this)`, so no opinion makes a trade impossible; a lopsided enough deal
     /// still clears a hostile people. In `(0, 1]`.
     pub hostile_trade_factor: f32,
+    /// Consumed by `Dealings` on a demand to leave a source (`docs/plan_warn_off.md` §6): the share
+    /// of the working band's food income the source gives, under which the source is a minor one
+    /// and is left to a demander that is stronger or a friend (refused to any other). A fraction in
+    /// `0..=1`.
+    pub demand_minor_share: f32,
+    /// Consumed by `Dealings` on a demand and a pay-to-stay offer: the share of the source's food
+    /// over the contract's turns that staying is priced at. A people pays that much to stay and
+    /// asks that much to let a people stay. A fraction in `0..=1`.
+    pub stay_price_share: f32,
+    /// Consumed by `WarnOff` when it demands: the share of one of this people's bands' food income
+    /// a source another people also works must give before the people wants it. A fraction in
+    /// `0..=1`.
+    pub demand_want_share: f32,
+    /// Consumed by `WarnOff`: the turns between two demands this people makes, and between two
+    /// scatters under hostility alone. `>= 1`.
+    pub demand_rest_turns: u32,
+    /// Consumed by `WarnOff` when it offers peace: the turns a hostility goes without an attack
+    /// before this people offers peace, and the turns between its offers. `>= 1`.
+    pub peace_after_turns: u32,
+    /// Consumed by `WarnOff` when it demands or offers peace: the hands of the envoy the dealing
+    /// travels with. A demand or an offer of peace goes over a standing link (a kept road the whole
+    /// way between two bands) or with an envoy; a band seldom has the road, so the seat sends the
+    /// envoy and only from a band with that many working-age hands. `>= 1`.
+    pub envoy_workers: u32,
 }
 
 /// Consumed by `Supply`: the duty that stands in for the retired pooling (#1075) — levelling the
@@ -607,6 +631,28 @@ impl AiProfiles {
                     "profile `{id}`: dealings.hostile_trade_factor = {hostile} is not in (0, 1]"
                 ));
             }
+            for (key, share) in [
+                ("demand_minor_share", profile.dealings.demand_minor_share),
+                ("stay_price_share", profile.dealings.stay_price_share),
+                ("demand_want_share", profile.dealings.demand_want_share),
+            ] {
+                if !share.is_finite() || !(0.0..=1.0).contains(&share) {
+                    return invalid(format!(
+                        "profile `{id}`: dealings.{key} = {share} is not a fraction from 0 to 1"
+                    ));
+                }
+            }
+            for (key, turns) in [
+                ("demand_rest_turns", profile.dealings.demand_rest_turns),
+                ("peace_after_turns", profile.dealings.peace_after_turns),
+                ("envoy_workers", profile.dealings.envoy_workers),
+            ] {
+                if turns == 0 {
+                    return invalid(format!(
+                        "profile `{id}`: dealings.{key} = 0 is not a number of turns of at least 1"
+                    ));
+                }
+            }
             if profile.supply.level_min_units == 0 {
                 return invalid(format!(
                     "profile `{id}`: supply.level_min_units = 0 is not a whole unit of at least 1"
@@ -735,9 +781,24 @@ mod tests {
             ("treaty_word", -1.5),
             ("hostile_trade_factor", 0.0),
             ("hostile_trade_factor", 1.5),
+            ("demand_minor_share", 1.5),
+            ("demand_minor_share", -0.1),
+            ("stay_price_share", 1.5),
+            ("stay_price_share", -0.1),
+            ("demand_want_share", 1.5),
+            ("demand_want_share", -0.1),
         ] {
             let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
             document["profiles"]["forager"]["dealings"][key] = serde_json::json!(value);
+            let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
+            assert!(
+                matches!(err, ProfileError::Invalid(ref detail) if detail.contains(key)),
+                "{key}: {err}"
+            );
+        }
+        for key in ["demand_rest_turns", "peace_after_turns", "envoy_workers"] {
+            let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
+            document["profiles"]["forager"]["dealings"][key] = serde_json::json!(0);
             let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
             assert!(
                 matches!(err, ProfileError::Invalid(ref detail) if detail.contains(key)),

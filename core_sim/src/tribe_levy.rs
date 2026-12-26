@@ -1151,6 +1151,16 @@ pub fn tribe_work(
             );
         }
     }
+    // **A tile soldiers hold against this people is no ground for its works** (`warn_soldiers`).
+    if !is_road {
+        if let Some(reason) = crate::warn_soldiers::held_refusal(
+            world,
+            faction,
+            &crate::warn_off::SourceRef::tile(tile),
+        ) {
+            return refuse("source_held", reason);
+        }
+    }
     if let Some(rung) = rung {
         let def = ladder.rung(rung).clone();
         let gate = if is_road {

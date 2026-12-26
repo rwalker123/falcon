@@ -95,6 +95,23 @@ pub struct UnitState {
     /// The tick the unit's current (or latest) trip away began (`0` = never left); kept once home.
     #[serde(default)]
     pub left_home_turn: u64,
+    /// The source the unit marches on or holds (`kind` 0 = none).
+    #[serde(default)]
+    pub target_source: crate::state::warn_off::WarnSourceState,
+    /// The people whose crew is scattered at `target_source` (valid when `has_target_source_faction`).
+    #[serde(default)]
+    pub target_source_faction: u32,
+    #[serde(default)]
+    pub has_target_source_faction: bool,
+    /// Whether `unit_source raze` would be accepted now.
+    #[serde(default)]
+    pub can_raze: bool,
+    /// Whether `unit_source take` would be accepted now.
+    #[serde(default)]
+    pub can_take: bool,
+    /// The band `unit_source take` defaults to (`0` = none).
+    #[serde(default)]
+    pub take_band: u64,
     /// Whether the unit has fought a battle (`last_battle_turn` may be turn 0).
     #[serde(default)]
     pub has_battle: bool,

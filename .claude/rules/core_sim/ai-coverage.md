@@ -32,6 +32,7 @@ field to `sim_schema/schemas/*.fbs`, carries one line in its body starting `AI:`
    - `War`: units, battles.
    - `Dealings`: answers to other peoples.
    - `Craft`: the bench.
+   - `WarnOff`: demanding another people off a source, scattering and taking it, peace.
 
    A new kind of decision is a new specialist proposing, and the arbiter disposing
    (`ai-driver.md` → `Dealings`). It is never a branch in the composite.
@@ -50,13 +51,18 @@ espionage tooling, `scout`, `follow_herd` and `forage`.
 
 | Area | Verbs |
 |---|---|
-| Diplomacy | `propose_treaty`, `send_envoy`, `end_treaty`, `demand_leave`, `offer_stay`, `propose_peace`, `propose_trade`, `send_trade_expedition`, `set_hospitality`, `set_accept_own_gifts` |
+| Diplomacy | `propose_treaty`, `send_envoy`, `end_treaty`, `offer_stay`, `propose_trade`, `send_trade_expedition`, `set_hospitality`, `set_accept_own_gifts` |
 | Tribe and city | `tribe_work`, `tribe_levy`, `tribe_scout`, `tribe_proposal`, `city_focus`, `city_join` |
 | Battle | `warrior_settings`, `battle_order`, `unit_orders`, `unit_new`, `unit_disband`, `unit_move` |
 | Herds and land | `extend_pen`, `set_herd_output`, `abandon`, `abandon_working`, `unqueue`, `upkeep_mode` |
 | Parties | `send_expedition`, `recall_expedition`, `station_expedition`, `send_denial_raid` |
 | Bench by hand | `bench_enqueue`, `bench_enqueue_kit`, `bench_priority`, `bench_order_count`, `bench_remove`, `bench_raise` (auto-craft covers the bench) |
 | Narrative | `answer_fork` |
+
+The warn-off verbs are used (`ai-driver.md` → `WarnOff`, `Dealings`): `demand_leave`, `propose_peace`
+and `unit_march` / `war_party` at a source and `unit_source take` are sent by `WarnOff`; the answers
+`answer_dealing accept | refuse | counter_stay` are `Dealings`'. `offer_stay` is not sent: the AI pays
+to stay only as the counter to a demand. `unit_source raze` is not sent either.
 
 Of the `build` rungs, the AI declares the plant climbs `cultivate` and `sow` itself, and storage
 for a band with no chief (`ai-driver.md` → `Food`). It declares no pen or corral, road or

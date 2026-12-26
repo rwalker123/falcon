@@ -4912,6 +4912,13 @@ pub fn capture_snapshot(
                                         wounded: crate::wounds::whole_people(
                                             cohort.wounds.wounded_warriors(),
                                         ),
+                                        rows: allocation
+                                            .assignments
+                                            .iter()
+                                            .filter_map(|row| {
+                                                crate::warn_off::SourceRef::of_target(&row.target)
+                                            })
+                                            .collect(),
                                         warriors: allocation
                                             .workers_on(&crate::components::LaborTarget::Warrior),
                                         stock: band_equipment
@@ -5029,6 +5036,52 @@ pub fn capture_snapshot(
                         ))
                     })
                     .collect();
+                // **WHAT THE VIEWER'S HOLDING UNITS STAND ON**: whether a raze has anything to wreck
+                // (the verb's own `built_on`, over the same registries) and where the source stands.
+                let shared_deposits = |against: FactionId| {
+                    crate::warn_soldiers::deposits_worked_by_others(
+                        populations
+                            .iter()
+                            .filter(|(_, _, _, _, expedition, band_id, ..)| {
+                                expedition.is_none() && band_id.is_some()
+                            })
+                            .filter_map(|(_, cohort, allocation, ..)| {
+                                Some((cohort.faction, allocation?))
+                            }),
+                        against,
+                    )
+                };
+                let held_readings: std::collections::BTreeMap<
+                    crate::army::UnitId,
+                    crate::snapshot::army::HeldReading,
+                > = crate::warn_soldiers::held_sources(oob)
+                    .into_iter()
+                    .filter(|held| held.holder == viewer)
+                    .map(|held| {
+                        let tile = match &held.source {
+                            crate::warn_off::SourceRef::Tile { x, y } => Some(UVec2::new(*x, *y)),
+                            crate::warn_off::SourceRef::Herd { id } => herd_registry
+                                .herds
+                                .iter()
+                                .find(|herd| herd.id == *id)
+                                .map(|herd| herd.position()),
+                        };
+                        let can_raze = !crate::warn_soldiers::built_on_registries(
+                            Some(&*forage_registry),
+                            Some(&*deposits),
+                            Some(&*tile_improvements),
+                            Some(&*herd_registry),
+                            &shared_deposits(held.against),
+                            held.against,
+                            &held.source,
+                        )
+                        .is_empty();
+                        (
+                            held.unit,
+                            crate::snapshot::army::HeldReading { can_raze, tile },
+                        )
+                    })
+                    .collect();
                 let army_person = creatures.get().person();
                 let army_tuning = combat_config.tuning();
                 let in_battle = battles
@@ -5059,6 +5112,7 @@ pub fn capture_snapshot(
                         tuning: &army_tuning,
                         war: &combat_config.war,
                         station_plan: &station_plan,
+                        holds: &held_readings,
                     },
                 )
             })
@@ -5182,6 +5236,10 @@ pub fn capture_snapshot(
                 .filter(|row| row.faction != viewer.0)
                 .map(|row| row.band_id)
                 .collect();
+            state.held_sources = order_of_battle
+                .as_deref()
+                .map(|oob| crate::snapshot::warn_off::held_source_states(oob, viewer))
+                .unwrap_or_default();
             state.foreign_workings = crate::snapshot::warn_off::foreign_working_states(
                 viewer,
                 populations.iter().filter_map(

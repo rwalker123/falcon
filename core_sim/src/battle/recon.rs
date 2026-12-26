@@ -61,7 +61,7 @@ pub(super) fn resolve_recon_skirmishes(
             .units
             .get(&chaser.unit)
             .and_then(|u| u.march.as_ref())
-            .map(|m| m.target)
+            .map(|m| m.target.clone())
         else {
             continue;
         };

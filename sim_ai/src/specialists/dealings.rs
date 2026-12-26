@@ -26,6 +26,13 @@
 //!   AND its word record of the proposer is at least `dealings.treaty_word`, refused otherwise. The terms are not weighed: a people that likes you enough takes road
 //!   rights, hospitality and agreed trade as written. No AI counters, proposes or ends a treaty.
 //!
+//! - **A warn-off dealing** (`docs/plan_warn_off.md` §6): a **demand** to leave a source is
+//!   answered by the share of the working band's food income the source gives
+//!   (`dealings.demand_minor_share`) and the strength of the demander — leave, refuse, or pay to
+//!   stay from the surplus (`CounterStay`); a **pay-to-stay offer** is accepted when what it pays
+//!   is worth, to this people, at least `dealings.stay_price_share` of the source's sustained food
+//!   over the turns; **peace** is accepted unless the plan is attacking that people.
+//!
 //! **A duty, not a bid.** An answer spends no worker and claims no row, band or move, so it is a
 //! standing proposal (`Proposal::standing`): paid first, before any bid is weighed, and never
 //! outscored by one. The intent is `dealings:answer:<id>`; the `reason` carries the worth numbers,
@@ -41,12 +48,15 @@ use std::collections::BTreeMap;
 
 use sim_runtime::{
     worth, CommandPayload, DealingGoodsState, DealingReply, DealingState, GoodAmount,
-    PopulationCohortState, TradeCargoItem, FIXED_POINT_SCALE, FODDER_CARGO_KEY, FOOD_CARGO_KEY,
+    PopulationCohortState, TradeCargoItem, WarnSourceState, FIXED_POINT_SCALE, FODDER_CARGO_KEY,
+    FOOD_CARGO_KEY, WARN_SOURCE_HERD, WARN_SOURCE_TILE,
 };
 
+use super::targeting::{is_friend, Targeting};
+use super::warn_off::income_share;
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, SPECIALIST_DEALINGS};
-use crate::ground::GroundReadings;
-use crate::orchestrator::Plan;
+use crate::ground::{herd_sustained, patch_sustained_food, GroundReadings};
+use crate::orchestrator::{Plan, WarAim};
 use crate::profile::DealingsLevers;
 use crate::view::{SeatMemory, SeatView};
 
@@ -62,6 +72,10 @@ pub const KIND_OFFER: &str = "offer";
 pub const KIND_PROPOSAL: &str = "proposal";
 pub const KIND_COUNTER: &str = "counter";
 pub const KIND_TREATY_PROPOSAL: &str = "treaty_proposal";
+/// The warn-off dealing kinds (`DealingState::kind`).
+pub const KIND_DEMAND: &str = "demand";
+pub const KIND_STAY_OFFER: &str = "stay_offer";
+pub const KIND_PEACE: &str = "peace";
 
 /// One unit of food is the load currency's numéraire (`carry.rs`): every other good's weight is
 /// stated against it.
@@ -292,14 +306,58 @@ fn covers(held: &Bundle, leg: &Bundle) -> bool {
         .all(|good| held.amount(good) >= leg.amount(good))
 }
 
+/// **The load of the goods a return may be paid from**: every good held, food only when `allow_food`.
+fn surplus_load(held: &Bundle, weights: &Weights, allow_food: bool) -> f32 {
+    held.goods()
+        .into_iter()
+        .filter(|good| allow_food || *good != Good::Food)
+        .map(|good| weights.of_good(&good) * held.amount(&good))
+        .sum()
+}
+
+/// A bundle as cargo lines, for the log.
+fn bundle_items(bundle: &Bundle) -> Vec<TradeCargoItem> {
+    bundle
+        .goods()
+        .into_iter()
+        .filter(|good| bundle.amount(good) > 0.0)
+        .map(|good| match good {
+            Good::Food => TradeCargoItem {
+                id: FOOD_CARGO_KEY.to_owned(),
+                is_material: false,
+                amount: bundle.amount(&good),
+            },
+            Good::Fodder => TradeCargoItem {
+                id: FODDER_CARGO_KEY.to_owned(),
+                is_material: false,
+                amount: bundle.amount(&good),
+            },
+            Good::Material(id) => {
+                let amount = bundle.amount(&Good::Material(id.clone()));
+                TradeCargoItem {
+                    id,
+                    is_material: true,
+                    amount,
+                }
+            }
+        })
+        .collect()
+}
+
 pub struct Dealings {
     faction: u32,
     levers: DealingsLevers,
+    /// The shared strength reading: who is stronger than this people.
+    targeting: Targeting,
 }
 
 impl Dealings {
-    pub fn new(faction: u32, levers: DealingsLevers) -> Self {
-        Self { faction, levers }
+    pub fn new(faction: u32, levers: DealingsLevers, targeting: Targeting) -> Self {
+        Self {
+            faction,
+            levers,
+            targeting,
+        }
     }
 
     /// This people's live opinion of `other`, `0` where it holds none (`snapshot.own_goodwill` has
@@ -330,7 +388,13 @@ impl Dealings {
         (1.0 + goodwill).max(self.levers.hostile_trade_factor)
     }
 
-    fn answer(&self, view: &SeatView, dealing: &DealingState) -> Option<Proposal> {
+    fn answer(
+        &self,
+        view: &SeatView,
+        plan: &Plan,
+        memory: &SeatMemory,
+        dealing: &DealingState,
+    ) -> Option<Proposal> {
         let band = view
             .own_bands(self.faction)
             .find(|band| band.band_id == dealing.receiver_band)?;
@@ -340,6 +404,9 @@ impl Dealings {
             KIND_OFFER => self.answer_offer(view, dealing, band, &held, &weights),
             KIND_PROPOSAL | KIND_COUNTER => self.answer_terms(view, dealing, &held, &weights),
             KIND_TREATY_PROPOSAL => self.answer_treaty(view, dealing),
+            KIND_DEMAND => self.answer_demand(view, dealing, band, &held, &weights),
+            KIND_STAY_OFFER => self.answer_stay_offer(view, memory, dealing, band, &held, &weights),
+            KIND_PEACE => self.answer_peace(view, plan, dealing),
             _ => return None,
         };
         let commands = vec![CommandPayload::AnswerDealing {
@@ -471,6 +538,196 @@ impl Dealings {
         (reply, reason)
     }
 
+    /// **The turns a stay contract runs**: the dealing's own, else `diplomacy.stay.default_turns`
+    /// off the frame's warn-off section.
+    fn stay_turns(view: &SeatView, dealing: &DealingState) -> u32 {
+        if dealing.stay_turns > 0 {
+            dealing.stay_turns
+        } else {
+            view.snapshot.warn_off.stay_default_turns
+        }
+    }
+
+    /// **A source's food per turn as a pay-to-stay price reads it**: a patch's Best-floor
+    /// regrowth, a herd's sustained line off the crew-take curve cached for `band`
+    /// ([`patch_sustained_food`], [`herd_sustained`] — the reading `ground.rs` sites carry); `0`
+    /// for a deposit, a source the frame does not carry, or a herd with no curve.
+    fn sustained_food(
+        view: &SeatView,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+        source: &WarnSourceState,
+    ) -> f32 {
+        match source.kind {
+            WARN_SOURCE_TILE => view
+                .patch_at(crate::geometry::Tile::new(source.x, source.y))
+                .map_or(0.0, patch_sustained_food),
+            WARN_SOURCE_HERD => view
+                .snapshot
+                .herds
+                .iter()
+                .find(|herd| herd.id == source.herd_id)
+                .map_or(0.0, |herd| herd_sustained(memory, band, herd).0),
+            _ => 0.0,
+        }
+    }
+
+    /// **A demand to leave a source**: by the share of the working band's food the source gives
+    /// and who the demander is. A minor source is left to a stronger people or a friend and
+    /// refused to any other; a source that matters is refused to a people that is not stronger, and
+    /// to a stronger one it is paid for from the surplus, or left when the surplus cannot reach the
+    /// price.
+    fn answer_demand(
+        &self,
+        view: &SeatView,
+        dealing: &DealingState,
+        band: &PopulationCohortState,
+        held: &Bundle,
+        weights: &Weights,
+    ) -> (DealingReply, String) {
+        let demander = dealing.sender_faction;
+        let share = income_share(band, &dealing.source);
+        let stronger = self.targeting.is_stronger(view, demander);
+        let friend = is_friend(view, demander, self.levers.treaty_goodwill);
+        let leave = || DealingReply::Accept {
+            returned: Vec::new(),
+        };
+        let head = format!(
+            "demand {}: source gives {:.3} of band {}'s steady food (minor under {:.3}); faction {} {}{}",
+            dealing.id,
+            share,
+            band.band_id,
+            self.levers.demand_minor_share,
+            demander,
+            if stronger { "stronger" } else { "not stronger" },
+            if friend { ", a friend" } else { "" },
+        );
+        if share < self.levers.demand_minor_share {
+            return if stronger || friend {
+                (leave(), format!("{head}: leave"))
+            } else {
+                (DealingReply::Refuse, format!("{head}: refuse"))
+            };
+        }
+        if !stronger {
+            return (DealingReply::Refuse, format!("{head}: refuse"));
+        }
+        let turns = Self::stay_turns(view, dealing);
+        let food = crate::specialists::warn_off::food_on_source(band, &dealing.source);
+        let price = self.levers.stay_price_share * food * turns as f32;
+        let allow_food = band.turns_of_food >= self.levers.food_runway_floor_turns;
+        if turns == 0 || price <= 0.0 || surplus_load(held, weights, allow_food) < price {
+            return (
+                leave(),
+                format!("{head}: leave (the surplus cannot reach a stay price of {price:.3})"),
+            );
+        }
+        let pay = size_return(held, weights, price, f32::INFINITY, allow_food);
+        let reason = format!(
+            "{head}: pay to stay {turns} turns, price {:.3} x {food:.3} x {turns} = {price:.3}: {}",
+            self.levers.stay_price_share,
+            cargo_text(&pay),
+        );
+        (DealingReply::CounterStay { turns, pay }, reason)
+    }
+
+    /// **An offer to pay to stay on a source.** This people judges it as a demander: accepted
+    /// when what it pays is worth to this people, times its trade factor, at least
+    /// `stay_price_share` of the source's sustained food over the turns. When this people is the
+    /// payer (a counter to its own offer) it accepts only when its surplus covers the pay.
+    fn answer_stay_offer(
+        &self,
+        view: &SeatView,
+        memory: &SeatMemory,
+        dealing: &DealingState,
+        band: &PopulationCohortState,
+        held: &Bundle,
+        weights: &Weights,
+    ) -> (DealingReply, String) {
+        let pay = Bundle::of_goods(&dealing.pay_goods);
+        let turns = Self::stay_turns(view, dealing);
+        let accept_or_refuse = |accept: bool| {
+            if accept {
+                DealingReply::Accept {
+                    returned: Vec::new(),
+                }
+            } else {
+                DealingReply::Refuse
+            }
+        };
+        if dealing.payer_faction == self.faction {
+            let allow_food = band.turns_of_food >= self.levers.food_runway_floor_turns;
+            let covered = covers(held, &pay) && (allow_food || pay.food <= 0.0);
+            let reason = format!(
+                "stay offer {}: we pay {} for {turns} turns, surplus {}: {}",
+                dealing.id,
+                cargo_text(&bundle_items(&pay)),
+                if covered {
+                    "covers it"
+                } else {
+                    "does not cover it"
+                },
+                if covered { "accept" } else { "refuse" },
+            );
+            return (accept_or_refuse(covered), reason);
+        }
+        let goodwill = Self::goodwill_toward(view, dealing.sender_faction);
+        let factor = self.trade_factor(goodwill);
+        let worth_paid = worth_of(&pay, held, weights) * factor;
+        let sustained = Self::sustained_food(view, memory, band, &dealing.source);
+        let price = self.levers.stay_price_share * sustained * turns as f32;
+        let accept = worth_paid >= price;
+        let reason = format!(
+            "stay offer {}: pay worth {:.3} x trade factor {:.2} (goodwill {:+.3}) = {:.3} {} price {:.3} \
+             ({:.3} x sustained food {:.3} x {turns} turns): {}",
+            dealing.id,
+            worth_of(&pay, held, weights),
+            factor,
+            goodwill,
+            worth_paid,
+            if accept { ">=" } else { "<" },
+            price,
+            self.levers.stay_price_share,
+            sustained,
+            if accept { "accept" } else { "refuse" },
+        );
+        (accept_or_refuse(accept), reason)
+    }
+
+    /// **Peace** is accepted, unless the plan's war goal is an attack on a band of that people.
+    fn answer_peace(
+        &self,
+        view: &SeatView,
+        plan: &Plan,
+        dealing: &DealingState,
+    ) -> (DealingReply, String) {
+        let attacking = plan.war_goals().is_some_and(|goals| match goals.aim {
+            WarAim::Attack { band } => view
+                .band(band)
+                .is_some_and(|target| target.faction == dealing.sender_faction),
+            WarAim::Defend => false,
+        });
+        let reply = if attacking {
+            DealingReply::Refuse
+        } else {
+            DealingReply::Accept {
+                returned: Vec::new(),
+            }
+        };
+        let reason = format!(
+            "peace {}: faction {} {}: {}",
+            dealing.id,
+            dealing.sender_faction,
+            if attacking {
+                "is the plan's target"
+            } else {
+                "is not the plan's target"
+            },
+            if attacking { "refuse" } else { "accept" },
+        );
+        (reply, reason)
+    }
+
     fn answer_terms(
         &self,
         view: &SeatView,
@@ -529,8 +786,8 @@ impl Specialist for Dealings {
     fn propose(
         &mut self,
         view: &SeatView,
-        _plan: &Plan,
-        _memory: &SeatMemory,
+        plan: &Plan,
+        memory: &SeatMemory,
         _ground: &GroundReadings,
     ) -> Proposals {
         let proposals = view
@@ -538,7 +795,7 @@ impl Specialist for Dealings {
             .dealings
             .iter()
             .filter(|dealing| dealing.receiver_faction == self.faction)
-            .filter_map(|dealing| self.answer(view, dealing))
+            .filter_map(|dealing| self.answer(view, plan, memory, dealing))
             .collect();
         Proposals {
             proposals,
@@ -550,6 +807,7 @@ impl Specialist for Dealings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profile::AiProfiles;
     use sim_runtime::{
         CohortStoreState, GoodwillState, MaterialBatchState, MaterialDefState, WorldSnapshot,
     };
@@ -565,6 +823,10 @@ mod tests {
     const PER_WORKER_CARRY: f32 = 7.0;
     /// The opening `dealings.want_floor`.
     const WANT_FLOOR: f32 = 0.1;
+    /// The opening `dealings.demand_minor_share` and `dealings.stay_price_share`.
+    const DEMAND_MINOR_SHARE: f32 = 0.15;
+    const STAY_PRICE_SHARE: f32 = 0.25;
+    const FIGHT_ODDS: f32 = 1.5;
 
     fn levers() -> DealingsLevers {
         DealingsLevers {
@@ -574,7 +836,17 @@ mod tests {
             treaty_goodwill: 0.2,
             treaty_word: -0.2,
             hostile_trade_factor: 0.25,
+            demand_minor_share: DEMAND_MINOR_SHARE,
+            stay_price_share: STAY_PRICE_SHARE,
+            demand_want_share: 0.25,
+            demand_rest_turns: 10,
+            peace_after_turns: 10,
+            envoy_workers: 1,
         }
+    }
+
+    fn targeting() -> Targeting {
+        Targeting::new(FACTION, AiProfiles::builtin().tuning.war(), FIGHT_ODDS)
     }
 
     fn materials(rows: &[(&str, f32)]) -> Vec<MaterialBatchState> {
@@ -733,7 +1005,7 @@ mod tests {
     }
 
     fn propose(view: &SeatView) -> Vec<Proposal> {
-        Dealings::new(FACTION, levers())
+        Dealings::new(FACTION, levers(), targeting())
             .propose(
                 view,
                 &Plan::pass_through(0),
@@ -923,6 +1195,7 @@ mod tests {
                 return_fairness: 0.5,
                 ..levers()
             },
+            targeting(),
         );
         let proposals = half
             .propose(
@@ -939,6 +1212,7 @@ mod tests {
                 return_fairness: 0.0,
                 ..levers()
             },
+            targeting(),
         );
         let proposals = none
             .propose(
@@ -1174,6 +1448,7 @@ mod tests {
                 want_floor: 0.0,
                 ..levers()
             },
+            targeting(),
         )
         .propose(
             &view,
@@ -1220,5 +1495,468 @@ mod tests {
         offer.terms = "offer".to_owned();
         let proposals = propose(&view(band, vec![offer], 0.0));
         assert!(!returned(&proposals[0]).is_empty());
+    }
+
+    // ---- Warn-off dealings (`docs/plan_warn_off.md` §6) ----
+
+    const SOURCE_X: u32 = 4;
+    const SOURCE_Y: u32 = 2;
+    /// A demander's band of 50 people fields `ceil(50 / people_per_warrior)` = 10 warriors.
+    const DEMANDER_PEOPLE: u32 = 50;
+    /// Our band fields this many: under the demander's force, so it is stronger.
+    const WEAK_FORCE: u32 = 5;
+    /// Our band fields this many: over it, so the demander is not stronger.
+    const STRONG_FORCE: u32 = 20;
+    /// The steady food of the working band (its rows' `realized_yield` summed), so a row's yield reads
+    /// directly as a share.
+    const FOOD_INCOME: f32 = 2.0;
+    const STAY_DEFAULT_TURNS: u32 = 20;
+
+    fn tile_source() -> WarnSourceState {
+        WarnSourceState {
+            kind: WARN_SOURCE_TILE,
+            x: SOURCE_X,
+            y: SOURCE_Y,
+            herd_id: String::new(),
+        }
+    }
+
+    fn a_demand(id: u64) -> DealingState {
+        DealingState {
+            id,
+            kind: KIND_DEMAND.to_owned(),
+            sender_faction: SENDER,
+            sender_band: SENDER_BAND,
+            receiver_faction: FACTION,
+            receiver_band: AI_BAND,
+            turns_left: 3,
+            source: tile_source(),
+            ..Default::default()
+        }
+    }
+
+    fn a_stay_offer(id: u64, pay: DealingGoodsState, turns: u32) -> DealingState {
+        DealingState {
+            id,
+            kind: KIND_STAY_OFFER.to_owned(),
+            sender_faction: SENDER,
+            sender_band: SENDER_BAND,
+            receiver_faction: FACTION,
+            receiver_band: AI_BAND,
+            turns_left: 3,
+            source: tile_source(),
+            stay_turns: turns,
+            payer_faction: SENDER,
+            demander_faction: FACTION,
+            pay_goods: pay,
+            ..Default::default()
+        }
+    }
+
+    fn a_peace(id: u64) -> DealingState {
+        DealingState {
+            id,
+            kind: KIND_PEACE.to_owned(),
+            sender_faction: SENDER,
+            sender_band: SENDER_BAND,
+            receiver_faction: FACTION,
+            receiver_band: AI_BAND,
+            turns_left: 3,
+            ..Default::default()
+        }
+    }
+
+    /// The frame of a demand: our band works the source with a forage row yielding `row_yield` of
+    /// a `FOOD_INCOME` income, holds 40 food at runway 30, and fields `force`; the demander has a
+    /// band of `DEMANDER_PEOPLE` in view when `seen`.
+    fn demand_view(
+        row_yield: f32,
+        force: u32,
+        seen: bool,
+        goodwill: f32,
+        dealing: DealingState,
+    ) -> SeatView {
+        let mut band = ai_band(40.0, 0.0, &[], 30.0);
+        band.food_income = FOOD_INCOME;
+        band.war_party_max = force;
+        // The steady yield (`realized_yield`) is what a share reads; this turn's take is zero, as a
+        // hunt's is between kills, to show it is not what is read.
+        band.labor_assignments = vec![
+            sim_runtime::LaborAssignmentState {
+                kind: "forage".to_owned(),
+                workers: 3,
+                target_x: SOURCE_X,
+                target_y: SOURCE_Y,
+                actual_yield: 0.0,
+                realized_yield: row_yield,
+                ..Default::default()
+            },
+            sim_runtime::LaborAssignmentState {
+                kind: "forage".to_owned(),
+                workers: 3,
+                target_x: SOURCE_X + 10,
+                target_y: SOURCE_Y,
+                realized_yield: FOOD_INCOME - row_yield,
+                ..Default::default()
+            },
+        ];
+        let mut view = view(band, vec![dealing], goodwill);
+        if seen {
+            view.snapshot.populations.push(PopulationCohortState {
+                faction: SENDER,
+                band_id: SENDER_BAND,
+                size: DEMANDER_PEOPLE,
+                ..Default::default()
+            });
+        }
+        view.snapshot.warn_off.stay_default_turns = STAY_DEFAULT_TURNS;
+        view
+    }
+
+    /// The steady yield of a row that gives `share` of the band's food.
+    fn yield_for(share: f32) -> f32 {
+        share * FOOD_INCOME
+    }
+
+    fn leaves() -> DealingReply {
+        DealingReply::Accept {
+            returned: Vec::new(),
+        }
+    }
+
+    fn answer_of(view: &SeatView) -> DealingReply {
+        let proposals = propose(view);
+        assert_eq!(proposals.len(), 1, "{proposals:?}");
+        assert!(proposals[0].standing, "an answer is a duty");
+        reply_of(&proposals[0]).clone()
+    }
+
+    /// **A minor source** (under `demand_minor_share`, 0.15 of the working band's food): left to a
+    /// stronger demander and to a friend, refused to any other; the edge itself is not minor.
+    #[test]
+    fn a_minor_source_is_left_to_the_stronger_or_a_friend_and_refused_to_the_rest() {
+        let under = yield_for(DEMAND_MINOR_SHARE) - 0.01;
+        // Stronger (5 vs 10): leaves.
+        assert_eq!(
+            answer_of(&demand_view(under, WEAK_FORCE, true, 0.0, a_demand(1))),
+            leaves()
+        );
+        // Not stronger and no friend: refuses.
+        assert_eq!(
+            answer_of(&demand_view(under, STRONG_FORCE, true, 0.0, a_demand(1))),
+            DealingReply::Refuse
+        );
+        // Not stronger but a friend (goodwill at the treaty threshold): leaves.
+        assert_eq!(
+            answer_of(&demand_view(under, STRONG_FORCE, true, 0.2, a_demand(1))),
+            leaves()
+        );
+        assert_eq!(
+            answer_of(&demand_view(under, STRONG_FORCE, true, 0.19, a_demand(1))),
+            DealingReply::Refuse,
+            "just short of a friend"
+        );
+        // A source we hold no row on gives nothing: minor, so the same answers.
+        let mut idle = demand_view(under, WEAK_FORCE, true, 0.0, a_demand(1));
+        idle.snapshot.populations[0].labor_assignments.clear();
+        assert_eq!(answer_of(&idle), leaves());
+        // At the edge the source is no longer minor: a weaker demander is refused, and a stronger
+        // one is not simply left to.
+        let at = yield_for(DEMAND_MINOR_SHARE);
+        assert_eq!(
+            answer_of(&demand_view(at, STRONG_FORCE, true, 0.9, a_demand(1))),
+            DealingReply::Refuse,
+            "a friend does not get a source that matters"
+        );
+        assert!(matches!(
+            answer_of(&demand_view(at, WEAK_FORCE, true, 0.0, a_demand(1))),
+            DealingReply::CounterStay { .. }
+        ));
+    }
+
+    /// **A source that matters, to a people that is stronger, is paid for from the surplus**: the
+    /// counter names the dealing's turns (the default when it names none) and a load of
+    /// `stay_price_share x food x turns`, and its reason says so.
+    #[test]
+    fn a_source_that_matters_to_a_stronger_people_is_paid_for_to_stay() {
+        // 0.6 food a turn over 20 default turns: 0.25 x 0.6 x 20 = 3.0 of food, off the 40 held.
+        let view = demand_view(0.6, WEAK_FORCE, true, 0.0, a_demand(5));
+        let proposals = propose(&view);
+        let DealingReply::CounterStay { turns, pay } = reply_of(&proposals[0]).clone() else {
+            panic!("a counter expected: {}", proposals[0].reason);
+        };
+        assert_eq!(turns, STAY_DEFAULT_TURNS);
+        assert_eq!(pay.len(), 1, "{pay:?}");
+        assert_eq!(pay[0].id, FOOD_CARGO_KEY);
+        assert!((pay[0].amount - 3.0).abs() < 0.011, "{pay:?}");
+        assert!(
+            proposals[0].reason.contains("pay to stay"),
+            "{}",
+            proposals[0].reason
+        );
+        // The dealing's own turns win over the default: 10 turns halves the price.
+        let mut ten = a_demand(5);
+        ten.stay_turns = 10;
+        let proposals = propose(&demand_view(0.6, WEAK_FORCE, true, 0.0, ten));
+        let DealingReply::CounterStay { turns, pay } = reply_of(&proposals[0]).clone() else {
+            panic!("a counter expected");
+        };
+        assert_eq!(turns, 10);
+        assert!((pay[0].amount - 1.5).abs() < 0.011, "{pay:?}");
+        // Liveness: the same frame with a weaker demander is refused, not countered.
+        assert_eq!(
+            answer_of(&demand_view(0.6, STRONG_FORCE, true, 0.0, a_demand(5))),
+            DealingReply::Refuse
+        );
+    }
+
+    /// **It pays only when the surplus covers the price**, else it leaves: a band holding 2.9 of
+    /// the 3.0 asked leaves, 3.0 pays; a band under the runway floor names no food, so it leaves
+    /// with only food to give.
+    #[test]
+    fn it_pays_only_when_the_surplus_covers_the_price_and_leaves_otherwise() {
+        let counter_with = |food: f32, runway: f32| {
+            let mut view = demand_view(0.6, WEAK_FORCE, true, 0.0, a_demand(5));
+            let band = &mut view.snapshot.populations[0];
+            band.stores[0].quantity = (food * FIXED_POINT_SCALE as f32) as i64;
+            band.turns_of_food = runway;
+            answer_of(&view)
+        };
+        assert!(matches!(
+            counter_with(3.0, 30.0),
+            DealingReply::CounterStay { .. }
+        ));
+        assert_eq!(counter_with(2.9, 30.0), leaves());
+        // Plenty of food but under the runway floor (10): none may be named, so it leaves.
+        assert_eq!(counter_with(40.0, 9.0), leaves());
+        assert!(matches!(
+            counter_with(40.0, 10.0),
+            DealingReply::CounterStay { .. }
+        ));
+    }
+
+    /// **A demander it cannot see is not given way to**: no band or army of theirs in view means no
+    /// force shown, so it is not stronger.
+    #[test]
+    fn an_unseen_demander_is_not_given_way_to() {
+        let under = yield_for(DEMAND_MINOR_SHARE) - 0.01;
+        for row in [under, 0.6] {
+            assert_eq!(
+                answer_of(&demand_view(row, WEAK_FORCE, false, 0.0, a_demand(1))),
+                DealingReply::Refuse,
+                "yield {row}"
+            );
+        }
+        // Seen, the same frame gives way: the band is what made the people stronger.
+        assert_eq!(
+            answer_of(&demand_view(under, WEAK_FORCE, true, 0.0, a_demand(1))),
+            leaves()
+        );
+        // Its army in sight counts as force even with no band in view.
+        let mut army = demand_view(under, WEAK_FORCE, false, 0.0, a_demand(1));
+        army.snapshot.sighted_armies = vec![sim_runtime::SightedArmyState {
+            unit: 9,
+            faction: SENDER,
+            in_sight: true,
+            size_low: 20,
+            size_high: 20,
+            kind: "army".to_owned(),
+            ..Default::default()
+        }];
+        assert_eq!(answer_of(&army), leaves());
+    }
+
+    fn a_patch(sustained_per_turn: f32) -> sim_runtime::ForagePatchState {
+        sim_runtime::ForagePatchState {
+            x: SOURCE_X,
+            y: SOURCE_Y,
+            // Sample 1 of 3 is the regrowth at the Best floor (half the carrying capacity).
+            regrowth_samples: vec![0.0, sustained_per_turn, 0.0],
+            provisions_per_biomass: 1.0,
+            ..Default::default()
+        }
+    }
+
+    fn stay_view(pay_hide: f32, goodwill: f32, turns: u32) -> SeatView {
+        let band = ai_band(40.0, 0.0, &[], 30.0);
+        let offer = a_stay_offer(7, goods(0.0, 0.0, &[("hide", pay_hide)]), turns);
+        let mut view = view(band, vec![offer], goodwill);
+        view.snapshot.forage_patches = vec![a_patch(2.0)];
+        view.snapshot.warn_off.stay_default_turns = STAY_DEFAULT_TURNS;
+        view
+    }
+
+    /// **A pay-to-stay offer is judged as a demander**: what it pays, times the trade factor, against
+    /// `stay_price_share x sustained food x turns` — here 0.25 x 2.0 x 10 = 5.0 — at and either side.
+    #[test]
+    fn a_stay_offer_is_accepted_at_the_price_and_refused_under_it() {
+        // Hide is worth its amount to a band holding none, at goodwill 0 (factor 1).
+        assert_eq!(answer_of(&stay_view(5.0, 0.0, 10)), leaves());
+        assert_eq!(answer_of(&stay_view(4.9, 0.0, 10)), DealingReply::Refuse);
+        // Goodwill 0.5 is a factor of 1.5: 3.4 x 1.5 = 5.1 clears it, 3.3 x 1.5 = 4.95 does not.
+        assert_eq!(answer_of(&stay_view(3.4, 0.5, 10)), leaves());
+        assert_eq!(answer_of(&stay_view(3.3, 0.5, 10)), DealingReply::Refuse);
+        // The turns scale the price; none named reads the default (20 turns: 10.0).
+        assert_eq!(answer_of(&stay_view(9.9, 0.0, 0)), DealingReply::Refuse);
+        assert_eq!(answer_of(&stay_view(10.0, 0.0, 0)), leaves());
+    }
+
+    /// **A source with no food reading prices at nothing**, so any offer for it is accepted: a
+    /// deposit, or a tile the frame carries no patch for.
+    #[test]
+    fn a_stay_offer_for_a_source_with_no_food_reading_is_accepted() {
+        let mut view = stay_view(0.5, 0.0, 10);
+        view.snapshot.forage_patches.clear();
+        assert_eq!(answer_of(&view), leaves());
+    }
+
+    /// **A herd is priced off the crew-take curve cached for the band**: with none it has no food
+    /// reading and the offer is taken.
+    #[test]
+    fn a_stay_offer_for_a_herd_with_no_curve_is_accepted() {
+        let band = ai_band(40.0, 0.0, &[], 30.0);
+        let mut offer = a_stay_offer(7, goods(0.0, 0.0, &[("hide", 0.1)]), 10);
+        offer.source = WarnSourceState {
+            kind: WARN_SOURCE_HERD,
+            herd_id: "herd_1".to_owned(),
+            ..Default::default()
+        };
+        let mut view = view(band, vec![offer], 0.0);
+        view.snapshot.herds = vec![sim_runtime::HerdTelemetryState {
+            id: "herd_1".to_owned(),
+            regrowth_samples: vec![0.0, 2.0, 0.0],
+            provisions_per_biomass: 1.0,
+            ..Default::default()
+        }];
+        assert_eq!(answer_of(&view), leaves());
+    }
+
+    /// **When this people is the payer** (a counter to its own offer), it accepts only when its
+    /// surplus covers what is asked: the goods held, and no food under the runway floor.
+    #[test]
+    fn a_stay_counter_to_our_own_offer_is_accepted_only_when_the_surplus_covers_it() {
+        let counter = |pay: DealingGoodsState| {
+            let mut dealing = a_stay_offer(8, pay, 10);
+            dealing.payer_faction = FACTION;
+            dealing.demander_faction = SENDER;
+            dealing
+        };
+        let reply = |held_food: f32, runway: f32, pay: DealingGoodsState| {
+            let band = ai_band(held_food, 0.0, &[("bone", 5.0)], runway);
+            answer_of(&view(band, vec![counter(pay)], 0.0))
+        };
+        assert_eq!(reply(40.0, 30.0, goods(5.0, 0.0, &[])), leaves());
+        assert_eq!(reply(4.0, 30.0, goods(5.0, 0.0, &[])), DealingReply::Refuse);
+        assert_eq!(
+            reply(40.0, 9.0, goods(5.0, 0.0, &[])),
+            DealingReply::Refuse,
+            "no food under the runway floor"
+        );
+        assert_eq!(
+            reply(40.0, 9.0, goods(0.0, 0.0, &[("bone", 5.0)])),
+            leaves()
+        );
+        assert_eq!(
+            reply(40.0, 30.0, goods(0.0, 0.0, &[("bone", 5.1)])),
+            DealingReply::Refuse
+        );
+    }
+
+    /// **Peace is accepted**, unless the plan attacks a band of that people.
+    #[test]
+    fn peace_is_accepted_unless_the_plan_attacks_that_people() {
+        use crate::orchestrator::{Goals, WarGoals};
+        let modifiers = AiProfiles::builtin().profile("rover").unwrap().modifiers;
+        let reply_under = |view: &SeatView, plan: &Plan| {
+            let proposals = Dealings::new(FACTION, levers(), targeting())
+                .propose(view, plan, &SeatMemory::default(), &GroundReadings::new())
+                .proposals;
+            reply_of(&proposals[0]).clone()
+        };
+        let plan_of = |aim: WarAim| {
+            let mut plan = Plan::pass_through(0);
+            plan.goals.insert(
+                crate::specialists::war::SPECIALIST_WAR,
+                Goals::War(WarGoals::of_people(aim, 4, &modifiers)),
+            );
+            plan
+        };
+        let seen = demand_view(0.0, STRONG_FORCE, true, 0.0, a_peace(3));
+        assert_eq!(reply_under(&seen, &Plan::pass_through(0)), leaves());
+        assert_eq!(
+            reply_under(&seen, &plan_of(WarAim::Defend)),
+            leaves(),
+            "a defence is no attack"
+        );
+        assert_eq!(
+            reply_under(&seen, &plan_of(WarAim::Attack { band: SENDER_BAND })),
+            DealingReply::Refuse,
+            "an attack on a band of theirs"
+        );
+        // Another people's band is the target: the offer stands.
+        let mut other = demand_view(0.0, STRONG_FORCE, true, 0.0, a_peace(3));
+        other.snapshot.populations.push(PopulationCohortState {
+            faction: SENDER + 1,
+            band_id: SENDER_BAND + 1,
+            size: DEMANDER_PEOPLE,
+            ..Default::default()
+        });
+        assert_eq!(
+            reply_under(
+                &other,
+                &plan_of(WarAim::Attack {
+                    band: SENDER_BAND + 1
+                })
+            ),
+            leaves()
+        );
+    }
+
+    /// **The share and the price read the steady yield**: a hunt row that landed nothing this turn but
+    /// realizes 1.0 of a band's 2.0 is a source that matters (paid for, off the steady 1.0), and one
+    /// big kill on a poor herd (steady 0.1 of 2.0, 5.0 landed) is minor.
+    #[test]
+    fn the_answer_and_the_price_read_the_steady_yield_not_one_turns_take() {
+        let herd_demand = |realized: f32, taken: f32| {
+            let mut dealing = a_demand(9);
+            dealing.source = WarnSourceState {
+                kind: WARN_SOURCE_HERD,
+                herd_id: "herd_1".to_owned(),
+                ..Default::default()
+            };
+            let mut view = demand_view(0.0, WEAK_FORCE, true, 0.0, dealing);
+            view.snapshot.populations[0].labor_assignments = vec![
+                sim_runtime::LaborAssignmentState {
+                    kind: "hunt".to_owned(),
+                    workers: 3,
+                    fauna_id: "herd_1".to_owned(),
+                    realized_yield: realized,
+                    actual_yield: taken,
+                    ..Default::default()
+                },
+                sim_runtime::LaborAssignmentState {
+                    kind: "forage".to_owned(),
+                    workers: 3,
+                    target_x: SOURCE_X + 10,
+                    target_y: SOURCE_Y,
+                    realized_yield: FOOD_INCOME - realized,
+                    ..Default::default()
+                },
+            ];
+            view.snapshot.populations[0].food_income = taken + FOOD_INCOME - realized;
+            view
+        };
+        // A wait turn: steady 1.0 of 2.0, so it matters: a counter priced at 0.25 x 1.0 x 20 = 5.0.
+        let proposals = propose(&herd_demand(1.0, 0.0));
+        let DealingReply::CounterStay { pay, .. } = reply_of(&proposals[0]).clone() else {
+            panic!("a counter expected: {}", proposals[0].reason);
+        };
+        assert!((pay[0].amount - 5.0).abs() < 0.011, "{pay:?}");
+        // A kill turn on a poor herd: minor, so a stronger demander is simply left to.
+        assert_eq!(answer_of(&herd_demand(0.1, 5.0)), leaves());
+        // And a weaker demander is refused either way.
+        let mut strong = herd_demand(1.0, 0.0);
+        strong.snapshot.populations[0].war_party_max = STRONG_FORCE;
+        assert_eq!(answer_of(&strong), DealingReply::Refuse);
     }
 }

@@ -4,10 +4,12 @@ paths:
   - "core_sim/src/warn_dealings.rs"
   - "core_sim/src/hostility.rs"
   - "core_sim/src/source_holders.rs"
+  - "core_sim/src/warn_soldiers.rs"
   - "core_sim/src/snapshot/warn_off.rs"
   - "core_sim/tests/warn_off_state.rs"
   - "core_sim/tests/warn_off_dealings.rs"
   - "core_sim/tests/warn_off_wire.rs"
+  - "core_sim/tests/warn_off_soldiers.rs"
   - "sim_schema/src/state/warn_off.rs"
   - "sim_schema/src/codec/warn_off.rs"
 ---
@@ -94,6 +96,7 @@ decoder tells them apart).
 | `leavePromises` | the promiser and the people promised to |
 | `stayContracts` | the payer and the demander |
 | `foreignWorkings` | any viewer, for each source it has in sight now (the tile, or the tile a herd stands on; fog off counts as in sight) that ANOTHER people works: source, tile, people, and the band id only when that band's own row is already published to the viewer, else `0`. Never hands, rungs, progress or yields |
+| `heldSources` | the holder and the people held against: `{ holder, against, source, unit, sinceTurn }` per unit holding a source |
 | `stayDefaultTurns` | everyone: `diplomacy.stay.default_turns`, echoed so a client never restates it |
 
 `DealingState` gained `source` (kind 0 none, 1 tile, 2 herd), `stayTurns`, `payerFaction`,
@@ -101,10 +104,76 @@ decoder tells them apart).
 `snapshot/warn_off.rs` builds the section; foreign workings are one pass over the bands' rows and the
 owners, never `works_source` per tile.
 
+## Soldiers sent at a source (`warn_soldiers.rs`)
+
+A unit is sent with `unit_march <f> <unit> <band> tile <x> <y> | herd <id> [food=] [muster=]` or
+`war_party <f> <band> <count> <band> tile <x> <y> | herd <id> [food=]` (exactly one target;
+`MarchTarget::Source { faction, source }`, `faction` the people whose crew is scattered). Both verbs
+share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival.
+
+- **The reason.** A refused demand on the source, a standing hostility, or a pay-to-stay contract with
+  the sender (either state). None: refused "ask them to leave first" (`NO_REASON`). A refused demand on a
+  tile needs no sighting of the source; every other reason needs the source in sight now and worked by that
+  people (`NOBODY_THERE` wording). A herd is always in sight when ordered. Refused: a source on the hex of
+  any camp of that people ("march on the camp"), the sender's own people, an unknown herd, off the map.
+  A refused demand is dropped by `advance_warn_off` the turn its refuser no longer works the source, so a
+  march on a demand alone goes home on arrival if the crews left.
+- **Food.** The default is the march's own default plus `war.source_hold_turns`, bounded by the carry;
+  `food=` overrides. A holding unit turns home the turn food no longer covers the walk home plus one turn
+  (no desertion); the feed line says it left for want of food.
+- **Arrival.** The unit halts ON the tile (no gates). `advance_war` runs `arrive_at_sources` AFTER the steps
+  and `stop_at_contact`, beside `announce_at_gates`: every living `Marching` unit whose target is a source and
+  whose party stands on the source's tile that turn (a herd's tile where it is now) goes through
+  `arrive_at_source`, the turn it gets there. A unit in contact with an enemy army that turn does not scatter
+  that turn. The reason must still stand (else home),
+  then every staffed row, party and declared build of that people on the source ends (`warn_dealings::
+  end_rows_on_source`, the body `apply_leave` shares, crews walk home, hands kept, nobody hurt, load lying at
+  the source lost, packs on the road kept), no promise is recorded and ownership stays. **`advance_war` runs
+  before `advance_labor_allocation`, so the scatter turn's take is lost.** A stay contract with the sender
+  breaks the sender's word (`word.broken_treaty`) before hostility ends it. `open_hostility(.., Scatter)` with
+  the unit's war leader opens once per scatter; nobody there means no attack, hostility or goodwill and the
+  unit still holds. Feed lines to both peoples: `source_scattered` with `status=scattered|empty unit= source=
+  faction= against= [bands=] [reason=] [count=]`; `source_hold_ended` with `status=left|...`.
+- **Holding** is `MarchPhase::HoldingSource { since_turn }` (wire status `holding`; not `is_holding()`).
+  It eats, can be recalled or retargeted, follows a herd (it walks after it and stays `HoldingSource` with the
+  same `since_turn` when it ends the turn on the herd's tile: no second scatter, no feed line, still held; it
+  drops to `Marching` only when it cannot catch up or contact halts it; herd dead: home),
+  and is eligible for field contact with `returning: false`. A winner resumes marching on the source and
+  holds again; a beaten unit goes home. `hostility::field_attacker` scores a side marching on or holding the
+  other's source as the attacker. `make_peace` sends home every unit of either people marching on or
+  holding a source of the other (`send_home_between`).
+- **While held** (`held_against(world, faction, source) -> Option<holder>`) the people cannot put anyone
+  back: every player order that calls `break_promise_if_any` is refused first (`held_refusal`: "soldiers of
+  Faction N hold <place>; you cannot work it until they leave."), breaking no promise. Automatic paths stay
+  off through the same `source_holders` seam as promises (`SourceHolders::with_held`,
+  `warn_off::promised_or_held`); chief and tribe proposal candidates filter it; `advance_warn_off` quietly
+  ends rows on a source a people promised to leave or that is held against it (`end_rows_on_barred_sources`;
+  the promise is not broken, no word cost).
+- **Raze and take** (`unit_source <f> <unit> raze | take [band=<id>]`, `UnitOrderAction::Source`): refused
+  unless the unit is the sender's and holding; the unit keeps holding. They act on what the scattered people
+  owns on the source. Raze (`wreck`) puts a patch or deposit working back to wild ground, removes the tile
+  improvement, looses a penned or tamed herd unowned (the bodies `army/victory.rs` razes with); refused
+  "nothing is built there" when nothing. A raised deposit counts as built only while no resident band of
+  another people than the scattered one works it (`deposits_worked_by_others`; the capture's `canRaze` reads
+  the same). Take (`take_source`) makes everything built the sender's people's at
+  the rung and progress it stands, then the named band (default `pick_take_band`: a band of theirs already
+  working the source, lowest id, else the one whose camp is nearest, ties to the lowest `BandId`) opens an
+  ordinary player row and is restaffed. The row is what the scattered crew was doing (`UnitMarch.crew`, the
+  ended row with the most hands, kept across a field fight's resume, cleared on retarget, saved); with
+  nothing remembered, what is built (improvement, owned patch, raised deposit), then a wild patch, then a
+  deposit. A never-renewing dig is retried at `NEVER_RENEWING_DIG_CREW`. When the take transfers but opens
+  no row, the reply names why. Allowed with nothing built; `band=` must be a resident band of the sender's. No extra goodwill.
+  Feed: `source_razed`, `source_taken`.
+- **Wire.** `UnitState` appends `targetSource` (`WarnSourceState`), `targetSourceFaction` +
+  `hasTargetSourceFaction`, `canRaze` (something of the scattered people's is built there), `canTake`
+  (the unit holds) and `takeBand` (the band `take` defaults to, `pick_take_band`; 0 = none). Sighted armies publish status `holding` and
+  never the target. `WarnOffSection.heldSources` is above.
+
 ## Config levers
 
 | File | Key | Opening | Meaning |
 |---|---|---|---|
+| `src/data/combat_config.json` | `war.source_hold_turns` | **10** | turns of hold the default food of a march on a source covers (finite, `>= 0`; Workbench row `/war/source_hold_turns`) |
 | `src/data/diplomacy_config.json` | `stay.default_turns` | **20** | the turns a pay-to-stay offer opens at |
 | | `hostility.cool_turns` | **20** | turns without an attack before a leaderless hostility cools |
 | | `goodwill.complied_demand` | **0.1** | what leaving on demand costs the demander's goodwill |
@@ -115,7 +184,10 @@ owners, never `works_source` per tile.
 `tests/warn_off_state.rs` (the books, `works_source`, hostility, cooling), `tests/warn_off_dealings.rs`
 (the answers, contracts, promise breaking, `apply_leave`), `tests/warn_off_wire.rs` (every table on the
 ENCODED frame: scoping, a working out of sight absent, a hidden band's id `0`, the delta dropping an
-ended row, the `stay.default_turns` echo).
+ended row, the `stay.default_turns` echo). `tests/warn_off_soldiers.rs` (the reason gate, scatter and
+its lost take, goodwill once, contract breach, the victim's refusal, food out, peace, retarget, raze, take,
+a checkpoint mid-hold, the wire on the encoded frame, the promised-source invariant); the chief's side
+is in `tests/one_band_per_source.rs`.
 
 ## See also
 

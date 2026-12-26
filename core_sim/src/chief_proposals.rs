@@ -762,12 +762,11 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
     });
     // **A source this people promised to leave is no build's ground**: the chief offers nothing on it
     // (`docs/plan_warn_off.md` §2), whichever trigger asks.
-    if let Some(promises) = world.get_resource::<crate::warn_off::LeavePromises>() {
-        found.retain(|candidate| {
-            crate::warn_off::SourceRef::of_target(&candidate.target)
-                .is_none_or(|source| !promises.promised_by(view.faction, &source))
-        });
-    }
+    // Nor a source soldiers hold against it (`warn_soldiers::held_against`).
+    found.retain(|candidate| {
+        crate::warn_off::SourceRef::of_target(&candidate.target)
+            .is_none_or(|source| !crate::warn_off::promised_or_held(world, view.faction, &source))
+    });
     found
 }
 

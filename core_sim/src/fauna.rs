@@ -6322,14 +6322,32 @@ pub fn drop_holding_and_cancel_ring(
     band: Entity,
     target: &crate::components::LaborTarget,
 ) -> bool {
+    drop_holding_and_cancel_ring_losing(world, band, target, false)
+}
+
+/// [`drop_holding_and_cancel_ring`], optionally **losing the load lying at the source**
+/// (`lose_load`): a crew scattered by soldiers (`docs/plan_warn_off.md` §3) walks home with its
+/// hands, but what it had gathered and not yet carried stays and is lost. Packs already on the road
+/// keep theirs.
+pub fn drop_holding_and_cancel_ring_losing(
+    world: &mut World,
+    band: Entity,
+    target: &crate::components::LaborTarget,
+    lose_load: bool,
+) -> bool {
     let Some(mut allocation) = world.get_mut::<crate::components::LaborAllocation>(band) else {
         return false;
     };
     let entry = crate::components::BuildSource::of(target)
         .and_then(|source| allocation.build_declaration(&source).cloned());
-    let Some(row) = allocation.drop_source_row(target) else {
+    let Some(mut row) = allocation.drop_source_row(target) else {
         return false;
     };
+    if lose_load {
+        if let Some(party) = row.party.as_mut() {
+            party.load.clear();
+        }
+    }
     // **The holding's work party is stood down to walk home** — see `drop_source_row`.
     crate::systems::bring_the_dropped_party_home(world, band, &row);
     cancel_dropped_rings(&mut world.resource_mut::<HerdRegistry>(), entry.as_slice());

@@ -7531,6 +7531,16 @@ table UnitState {
   musterOf:uint = 0;
   // Appended: the tick the unit's current (or latest) trip away began (0 = never left); kept once home.
   leftHomeTurn:ulong = 0;
+  // Appended (docs/plan_warn_off.md, #844): the source a unit marches on or holds (kind 0 = none), the people
+  // whose crew is scattered there (valid when `hasTargetSourceFaction`: faction 0 is real), whether `unit_source
+  // raze` / `take` would be accepted now (the unit holds a source with something of the scattered people's to
+  // act on / the unit holds a source), and the band `take` defaults to (0 = none).
+  targetSource:WarnSourceState;
+  targetSourceFaction:uint = 0;
+  hasTargetSourceFaction:bool = false;
+  canRaze:bool = false;
+  canTake:bool = false;
+  takeBand:ulong = 0;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after
@@ -7781,6 +7791,18 @@ table WarnOffSection {
   foreignWorkings:[ForeignWorkingState];
   // `diplomacy.stay.default_turns`, echoed so a client never restates it.
   stayDefaultTurns:uint;
+  // Appended (#844): sources soldiers hold, seen by the holding people and the people held against only.
+  heldSources:[HeldSourceState];
+}
+
+// ONE SOURCE SOLDIERS HOLD: `holder` is the people whose unit stands on it, `against` the people that cannot
+// put anyone back, `unit` the holding unit's id and `sinceTurn` the turn it began holding.
+table HeldSourceState {
+  holder:uint;
+  against:uint;
+  source:WarnSourceState;
+  unit:ulong;
+  sinceTurn:ulong;
 }
 
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------

@@ -354,3 +354,13 @@ impl StayContracts {
             .collect()
     }
 }
+
+/// **Is `source` off limits to `faction`'s automatic paths?** Promised away by it, or held against it
+/// by soldiers ([`crate::warn_soldiers::held_against`]). The world-reading twin of the labor pass's
+/// [`crate::source_holders::SourceHolders`] set, for the proposal candidates.
+pub fn promised_or_held(world: &World, faction: FactionId, source: &SourceRef) -> bool {
+    world
+        .get_resource::<LeavePromises>()
+        .is_some_and(|promises| promises.promised_by(faction, source))
+        || crate::warn_soldiers::held_against(world, faction, source).is_some()
+}

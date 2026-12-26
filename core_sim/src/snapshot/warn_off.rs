@@ -11,9 +11,9 @@ use crate::{
     warn_off::{LeavePromises, RefusedDemands, SourceRef, StayContracts, StayState},
 };
 use sim_runtime::{
-    ForeignWorkingState, HostilityState, LeavePromiseState, RefusedDemandState, StayContractState,
-    WarnOffState, WarnSourceState, STAY_STATE_AWAITING_PAYMENT, STAY_STATE_RUNNING,
-    WARN_SOURCE_HERD, WARN_SOURCE_NONE, WARN_SOURCE_TILE,
+    ForeignWorkingState, HeldSourceState, HostilityState, LeavePromiseState, RefusedDemandState,
+    StayContractState, WarnOffState, WarnSourceState, STAY_STATE_AWAITING_PAYMENT,
+    STAY_STATE_RUNNING, WARN_SOURCE_HERD, WARN_SOURCE_NONE, WARN_SOURCE_TILE,
 };
 
 /// **A source on the wire**: a tile by its coordinates, a herd by its id.
@@ -31,6 +31,25 @@ pub(crate) fn source_state(source: &SourceRef) -> WarnSourceState {
             ..Default::default()
         },
     }
+}
+
+/// **The sources soldiers hold that the viewer's people is a side of**: its own units' holds and
+/// the holds against it. A third people's are theirs to know.
+pub(crate) fn held_source_states(
+    oob: &crate::army::OrderOfBattle,
+    viewer: FactionId,
+) -> Vec<HeldSourceState> {
+    crate::warn_soldiers::held_sources(oob)
+        .into_iter()
+        .filter(|held| held.holder == viewer || held.against == viewer)
+        .map(|held| HeldSourceState {
+            holder: held.holder.0,
+            against: held.against.0,
+            source: source_state(&held.source),
+            unit: held.unit.0,
+            since_turn: held.since_turn,
+        })
+        .collect()
 }
 
 /// The "no source" reading a peace dealing carries.
@@ -123,6 +142,7 @@ pub(crate) fn book_states(
             })
             .collect(),
         foreign_workings: Vec::new(),
+        held_sources: Vec::new(),
         stay_default_turns,
     }
 }

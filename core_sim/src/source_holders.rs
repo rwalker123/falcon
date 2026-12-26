@@ -117,6 +117,20 @@ impl SourceHolders {
         self
     }
 
+    /// These holdings plus the sources soldiers hold against each people
+    /// ([`crate::warn_soldiers::held_sources`]): off limits to every automatic path exactly as a
+    /// promised one is, through the same set - there is no second seam. The hold lifts with the unit.
+    pub fn with_held(mut self, oob: Option<&crate::army::OrderOfBattle>) -> Self {
+        if let Some(oob) = oob {
+            self.promised.extend(
+                crate::warn_soldiers::held_sources(oob)
+                    .into_iter()
+                    .map(|held| (held.against, held.source)),
+            );
+        }
+        self
+    }
+
     /// The holdings of `bands` (a band with no durable id holds nothing here).
     pub fn from_bands<'a>(
         bands: impl IntoIterator<
@@ -181,6 +195,7 @@ impl SourceHolders {
             (width, wrap),
         )
         .with_promises(&promises)
+        .with_held(world.get_resource::<crate::army::OrderOfBattle>())
     }
 
     /// These holdings plus the sources a scenario load has reserved (a reservation is a player row of

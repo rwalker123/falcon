@@ -269,6 +269,8 @@ pub fn open_hostility(
 pub fn make_peace(world: &mut World, a: FactionId, b: FactionId) -> bool {
     let tick = world.resource::<SimulationTick>().0;
     let ended = world.resource_mut::<Hostilities>().end(a, b).is_some();
+    // Peace sends home every unit of either people marching on or holding a source of the other.
+    crate::warn_soldiers::send_home_between(world, a, b);
     world
         .resource_mut::<RefusedDemands>()
         .retain(|demander, refuser, _| {
@@ -309,7 +311,7 @@ fn band_peoples(world: &mut World) -> BTreeMap<BandId, FactionId> {
 
 /// The war leader of `unit`: a war party's is its home band's leader, a guard's or Squad's the
 /// tribe's.
-fn leader_of_unit(
+pub(crate) fn leader_of_unit(
     world: &mut World,
     oob: &OrderOfBattle,
     unit: crate::army::UnitId,
@@ -352,7 +354,7 @@ struct Attack {
 
 /// **The attacker of a field battle**: the side whose march targets the other people's band, else
 /// the side chasing the other's army or recon party, else the side the battle names.
-fn field_attacker(
+pub fn field_attacker(
     battle: &crate::battle::Battle,
     oob: &OrderOfBattle,
     peoples: &BTreeMap<BandId, FactionId>,
@@ -376,7 +378,7 @@ fn field_attacker(
                     .get(unit)?
                     .march
                     .as_ref()
-                    .map(|march| march.target)
+                    .map(|march| march.target.clone())
             })
             .map(|target| match target {
                 MarchTarget::Band(band) => match peoples.get(&band) {
@@ -386,6 +388,15 @@ fn field_attacker(
                 MarchTarget::Army { faction: other, .. }
                 | MarchTarget::Recon { faction: other, .. } => {
                     u8::from(other != faction && factions.contains(&other))
+                }
+                // A side marching on (or holding) the other people's source is the attacker, as with a
+                // camp.
+                MarchTarget::Source { faction: other, .. } => {
+                    if other != faction && factions.contains(&other) {
+                        2
+                    } else {
+                        0
+                    }
                 }
             })
             .max()
@@ -617,4 +628,6 @@ pub fn advance_warn_off(world: &mut World) {
         world.resource_mut::<Hostilities>().end(a, b);
         end_lines(world, tick, a, b, "cooled");
     }
+    // No row of a people stands on a source it promised to leave or that soldiers hold against it.
+    crate::warn_soldiers::end_rows_on_barred_sources(world);
 }

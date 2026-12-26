@@ -456,7 +456,7 @@ fn push_promise_line(
 // ------------------------------------------------------------------------------------------------
 
 /// Whether `faction`'s map has `source` in sight now: the tile itself, or the tile a herd stands on.
-fn sees_source_now(world: &World, faction: FactionId, source: &SourceRef) -> bool {
+pub(crate) fn sees_source_now(world: &World, faction: FactionId, source: &SourceRef) -> bool {
     let tile = match source {
         SourceRef::Tile { x, y } => Some(UVec2::new(*x, *y)),
         SourceRef::Herd { id } => world
@@ -1646,43 +1646,49 @@ fn diplomacy_config(world: &World) -> std::sync::Arc<DiplomacyConfig> {
         .map_or_else(DiplomacyConfig::builtin, DiplomacyConfigHandle::get)
 }
 
-/// **Leave a source** (`docs/plan_warn_off.md` §2): every labor row of `leaver`'s people on it ends
-/// (all resident bands; a tile covers forage, extract and tile rows, a herd its hunt rows), the
-/// declared builds go with the rows, a detached raiding party of theirs after the herd turns for
-/// home, and ownership of what stands there is released (`ForagePatch::owner`, `Herd::owner`: the
-/// rung and progress stay as they were). A tile improvement's `faction` is not optional, so it
-/// stays as it is and [`works_source`] stops counting it while the leave promise stands. A leave
-/// promise is recorded and the leaver's goodwill toward the demander takes `goodwill.complied_demand`.
-pub fn apply_leave(
+/// **End every row a people has on a source** - the body `apply_leave` and a scatter share
+/// (`docs/plan_warn_off.md` §2, §3). Every labor row of `people` on the source ends (all resident
+/// bands; a tile covers forage, extract and tile rows, a herd its hunt rows), the chief's roster
+/// entries and declared builds go with them, a detached raiding party after the herd turns for home
+/// and the people's own tribe works on the tile are dropped (the levy pass re-adds a row for every
+/// work every pass, so a work left on the list would put the people back on the source). With
+/// `lose_load`, what a far row had gathered and not yet carried is lost. Ownership, promises and
+/// goodwill are the caller's. Returns the bands that lost a row; the caller restaffs them once its
+/// own bookkeeping stands.
+pub(crate) fn end_rows_on_source(
     world: &mut World,
-    leaver: FactionId,
-    demander: FactionId,
+    people: FactionId,
     source: &SourceRef,
-    tick: u64,
-) {
+    lose_load: bool,
+) -> Vec<Entity> {
     // Every row of the people on the source, band by band.
     let mut bands =
         world.query_filtered::<(Entity, &PopulationCohort, &LaborAllocation), With<ResidentBand>>();
-    let rows: Vec<(Entity, Vec<LaborTarget>)> = bands
+    let rows: Vec<(Entity, Vec<LaborTarget>, bool)> = bands
         .iter(world)
-        .filter(|(_, cohort, _)| cohort.faction == leaver)
+        .filter(|(_, cohort, _)| cohort.faction == people)
         .map(|(entity, _, allocation)| {
-            let targets = allocation
+            let targets: Vec<LaborTarget> = allocation
                 .assignments
                 .iter()
                 .filter(|row| SourceRef::of_target(&row.target).as_ref() == Some(source))
                 .map(|row| row.target.clone())
                 .collect();
-            (entity, targets)
+            // A declared build with no row left still ends.
+            let build = allocation
+                .builds
+                .iter()
+                .any(|entry| SourceRef::of_build(&entry.source).as_ref() == Some(source));
+            (entity, targets, build)
         })
         .collect();
     let mut affected: Vec<Entity> = Vec::new();
-    for (band, targets) in rows {
-        if targets.is_empty() {
+    for (band, targets, has_build) in rows {
+        if targets.is_empty() && !has_build {
             continue;
         }
         for target in targets {
-            crate::fauna::drop_holding_and_cancel_ring(world, band, &target);
+            crate::fauna::drop_holding_and_cancel_ring_losing(world, band, &target, lose_load);
             // The chief's roster and the hand-over mark name the row by its source key; a dropped
             // row leaves neither behind.
             if let (Some(key), Some(mut allocation)) = (
@@ -1711,22 +1717,38 @@ pub fn apply_leave(
     if let SourceRef::Herd { id } = source {
         let mut parties = world.query::<(&PopulationCohort, &mut Expedition)>();
         for (cohort, mut expedition) in parties.iter_mut(world) {
-            if cohort.faction == leaver
+            if cohort.faction == people
                 && matches!(&expedition.mission, ExpeditionMission::Deny { fauna_id, .. } if fauna_id == id)
             {
                 expedition.phase = ExpeditionPhase::Returning;
             }
         }
     }
+    if let SourceRef::Tile { x, y } = source {
+        crate::tribe_levy::drop_works_on_tile(world, people, UVec2::new(*x, *y));
+    }
+    affected
+}
+
+/// **Leave a source** (`docs/plan_warn_off.md` §2): every labor row of `leaver`'s people on it ends
+/// (all resident bands; a tile covers forage, extract and tile rows, a herd its hunt rows), the
+/// declared builds go with the rows, a detached raiding party of theirs after the herd turns for
+/// home, and ownership of what stands there is released (`ForagePatch::owner`, `Herd::owner`: the
+/// rung and progress stay as they were). A tile improvement's `faction` is not optional, so it
+/// stays as it is and [`works_source`] stops counting it while the leave promise stands. A leave
+/// promise is recorded and the leaver's goodwill toward the demander takes `goodwill.complied_demand`.
+pub fn apply_leave(
+    world: &mut World,
+    leaver: FactionId,
+    demander: FactionId,
+    source: &SourceRef,
+    tick: u64,
+) {
+    let affected = end_rows_on_source(world, leaver, source, false);
     release_ownership(world, leaver, source);
     world
         .resource_mut::<LeavePromises>()
         .record(leaver, demander, source.clone(), tick);
-    // **The tribe's own works on the tile go too**: the levy pass re-adds a row for every work every
-    // pass, so a work left on the list would put the people back on the source.
-    if let SourceRef::Tile { x, y } = source {
-        crate::tribe_levy::drop_works_on_tile(world, leaver, UVec2::new(*x, *y));
-    }
     // **The freed hands are restaffed by the ordinary command restaff**, after the promise stands so
     // the managing passes skip the source.
     for band in affected {
@@ -1789,6 +1811,33 @@ fn release_ownership(world: &mut World, leaver: FactionId, source: &SourceRef) {
     }
 }
 
+/// **A people's word drops as for a broken treaty** (`word.broken_treaty`), witnessed by the people
+/// wronged. The cost a broken promise and a scattered contract share.
+pub(crate) fn break_word(world: &mut World, breaker: FactionId, wronged: FactionId, tick: u64) {
+    if !(world.contains_resource::<PeoplesWord>()
+        && world.contains_resource::<Goodwill>()
+        && world.contains_resource::<KnownGoodwill>())
+    {
+        return;
+    }
+    let cost = diplomacy_config(world).word.broken_treaty;
+    world.resource_scope(|world, mut word: Mut<PeoplesWord>| {
+        world.resource_scope(|world, mut known: Mut<KnownGoodwill>| {
+            let goodwill = world.resource::<Goodwill>();
+            crate::word::witness(
+                &mut word,
+                goodwill,
+                &mut known,
+                wronged,
+                breaker,
+                crate::word::WordSource::Broken,
+                -cost,
+                tick,
+            );
+        });
+    });
+}
+
 /// **A player's own order works a source its people promised to leave: the promise is broken.**
 /// For each promise by `faction` on `source`: it is removed, the breaker's word drops as a broken
 /// treaty does (`word.broken_treaty`, witnessed by both peoples) and the demand reads as refused.
@@ -1807,7 +1856,6 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
         return 0;
     }
     let tick = world.resource::<SimulationTick>().0;
-    let cost = diplomacy_config(world).word.broken_treaty;
     for to in &broken {
         world
             .resource_mut::<LeavePromises>()
@@ -1815,26 +1863,7 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
         world
             .resource_mut::<RefusedDemands>()
             .record(*to, faction, source.clone(), tick);
-        if world.contains_resource::<PeoplesWord>()
-            && world.contains_resource::<Goodwill>()
-            && world.contains_resource::<KnownGoodwill>()
-        {
-            world.resource_scope(|world, mut word: Mut<PeoplesWord>| {
-                world.resource_scope(|world, mut known: Mut<KnownGoodwill>| {
-                    let goodwill = world.resource::<Goodwill>();
-                    crate::word::witness(
-                        &mut word,
-                        goodwill,
-                        &mut known,
-                        *to,
-                        faction,
-                        crate::word::WordSource::Broken,
-                        -cost,
-                        tick,
-                    );
-                });
-            });
-        }
+        break_word(world, faction, *to, tick);
         let mut log = world.resource_mut::<CommandEventLog>();
         push_promise_line(
             &mut log,

@@ -1907,6 +1907,23 @@ pub enum CommandEventKind {
     /// **Two peoples became hostile, or stopped being** (`hostility`): one line per people,
     /// `status=opened|cooled|peace`. Appended after [`Self::BattleWitnessed`].
     Hostility,
+    /// **Soldiers reached a source** (`warn_soldiers::scatter`): the crew of the people sent against
+    /// was scattered, or nobody was there. One line to each people (the sender's alone when nobody
+    /// was there), detail `status=scattered|empty unit= source= faction= against= [bands=]`.
+    /// Appended after [`Self::Hostility`].
+    SourceScattered,
+    /// **A unit left the source it held** (`warn_soldiers::tell_hold_ended`): detail `status=left
+    /// reason=food|recalled|... unit= source= faction= against=`, told to both peoples. Appended after
+    /// [`Self::SourceScattered`].
+    SourceHoldEnded,
+    /// **A holding unit razed what stood on its source** (`unit_source raze`): detail `status=razed
+    /// unit= source= faction= against= count=`, told to both peoples. Appended after
+    /// [`Self::SourceHoldEnded`].
+    SourceRazed,
+    /// **A holding unit took what stood on its source** (`unit_source take`): detail `status=taken
+    /// unit= source= faction= against= count= band= opened=`, told to both peoples. Appended after
+    /// [`Self::SourceRazed`].
+    SourceTaken,
 }
 
 impl CommandEventKind {
@@ -1982,6 +1999,10 @@ impl CommandEventKind {
             CommandEventKind::PredatorClosing => "predator_closing",
             CommandEventKind::BattleWitnessed => "battle_witnessed",
             CommandEventKind::Hostility => "hostility",
+            CommandEventKind::SourceScattered => "source_scattered",
+            CommandEventKind::SourceHoldEnded => "source_hold_ended",
+            CommandEventKind::SourceRazed => "source_razed",
+            CommandEventKind::SourceTaken => "source_taken",
         }
     }
 }

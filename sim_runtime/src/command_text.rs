@@ -436,8 +436,8 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "war_party",
         aliases: &[],
-        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp or a sighted enemy army with `food=<turns>` of food (default: the walk there and back, the turn assembling, plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people, or an army your people has sighted (`unit=<enemy_unit_id>`, the same sighting as `unit_attack`).",
-        usage: "war_party <faction_id> <band_id> <count> <target_band_id | unit=<enemy_unit_id>> [food=<turns>]",
+        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp or a sighted enemy army with `food=<turns>` of food (default: the walk there and back, the turn assembling, plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people, or an army your people has sighted (`unit=<enemy_unit_id>`, the same sighting as `unit_attack`). `tile <x> <y>` or `herd <id>` after the band sends it at that source of the band's people, as `unit_march` does.",
+        usage: "war_party <faction_id> <band_id> <count> <target_band_id [tile <x> <y> | herd <herd_id>] | unit=<enemy_unit_id>> [food=<turns>]",
     },
     CommandVerbHelp {
         verb: "unit_resize",
@@ -484,8 +484,8 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "unit_march",
         aliases: &[],
-        summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
-        usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>] [muster=<x>,<y>]",
+        summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people. Naming `tile <x> <y>` or `herd <id>` after the band sends the unit at that SOURCE of the band's people instead: it scatters their crew on arrival and holds the source (needs a refused demand, a broken promise, hostility or their pay-to-stay contract with you).",
+        usage: "unit_march <faction_id> <unit_id> <target_band_id> [tile <x> <y> | herd <herd_id>] [food=<turns>] [muster=<x>,<y>]",
     },
     CommandVerbHelp {
         verb: "unit_attack",
@@ -528,6 +528,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "ORDER A UNIT THAT TOOK A CAMP: `raid` takes goods and captives within its pack, `raze` raids then burns the stores and wrecks what is built, `conquer` takes the band over to your people with unrest, `withdraw` goes home. With no order the unit raids after a wait.",
         usage: "unit_victory <faction_id> <unit_id> raid|raze|conquer|withdraw",
+    },
+    CommandVerbHelp {
+        verb: "unit_source",
+        aliases: &[],
+        summary: "ORDER A UNIT HOLDING A SOURCE it scattered a crew from: `raze` wrecks what the scattered people built there (a patch or working goes to wild ground, a tile improvement is removed, a penned or tamed herd is set loose); `take` makes what is built there your people's and opens a row on it for the named band (default: your band nearest the source). The unit keeps holding after either. Giving neither order just holds.",
+        usage: "unit_source <faction_id> <unit_id> raze | take [band=<band_id>]",
     },
     CommandVerbHelp {
         verb: "battle_order",
@@ -726,6 +732,12 @@ const MUSTER_WORD_NONE: &str = "none";
 const UNIT_KEY_UNIT: &str = "unit";
 /// The orders a unit that took a camp may be given.
 const UNIT_VICTORY_WORDS: [&str; 4] = ["raid", "raze", "conquer", "withdraw"];
+/// The two orders a unit holding a source takes (`unit_source`).
+const UNIT_SOURCE_WORDS: [&str; 2] = ["raze", UNIT_SOURCE_TAKE];
+/// The `unit_source` order that takes what stands on the source for the unit's people.
+const UNIT_SOURCE_TAKE: &str = "take";
+/// The `band=<id>` key a `unit_source take` names its band with.
+const UNIT_KEY_BAND: &str = "band";
 /// The `warrior_settings` key naming the army's defence share.
 const WARRIOR_KEY_DEFENCE: &str = "defence";
 /// The `warrior_settings` key naming the militia call.
@@ -2274,7 +2286,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
         }
         "unit_new" | "war_party" | "unit_resize" | "unit_disband" | "unit_rename"
         | "unit_orders" | "unit_request" | "unit_move" | "unit_station" | "unit_march"
-        | "unit_attack" | "unit_recall" | "unit_victory" => {
+        | "unit_attack" | "unit_recall" | "unit_victory" | "unit_source" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
@@ -2307,13 +2319,23 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         Some(unit) => (0, parse_u64(unit, "war_party target unit")?),
                         None => (parse_u64(target, "war_party target band")?, 0),
                     };
+                    let rest: Vec<&str> = parts.by_ref().collect();
+                    let (source, used) = parse_optional_source(&rest, "war_party")?;
+                    if source.is_some() && target_unit != 0 {
+                        return Err(CommandParseError::UnexpectedArgument(
+                            "war_party: a unit target takes no source".to_string(),
+                        ));
+                    }
                     let mut food_turns = None;
-                    if let Some(token) = parts.next() {
+                    if let Some(token) = rest.get(used) {
                         let value = token
                             .strip_prefix(UNIT_KEY_FOOD)
                             .and_then(|rest| rest.strip_prefix('='))
                             .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
                         food_turns = Some(parse_u32(value, "war_party food")?);
+                    }
+                    if let Some(extra) = rest.get(used + 1) {
+                        return Err(CommandParseError::UnexpectedToken((*extra).to_string()));
                     }
                     UnitOrderAction::WarParty {
                         band_id: first_id,
@@ -2321,6 +2343,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         target_band,
                         target_unit,
                         food_turns,
+                        source,
                     }
                 }
                 "unit_resize" => UnitOrderAction::Resize {
@@ -2409,12 +2432,16 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                             .ok_or(CommandParseError::MissingArgument("target_band_id"))?,
                         "unit_march target band",
                     )?;
-                    let (food_turns, muster) = parse_march_tokens(&mut parts, true)?;
+                    let rest: Vec<&str> = parts.by_ref().collect();
+                    let (source, used) = parse_optional_source(&rest, "unit_march")?;
+                    let (food_turns, muster) =
+                        parse_march_tokens(&mut rest[used..].iter().copied(), true)?;
                     UnitOrderAction::March {
                         unit: first_id,
                         target_band,
                         food_turns,
                         muster,
+                        source,
                     }
                 }
                 "unit_attack" => {
@@ -2442,6 +2469,31 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         "unit_victory order",
                     )?,
                 },
+                "unit_source" => {
+                    let order = parse_word(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("raze|take"))?,
+                        &UNIT_SOURCE_WORDS,
+                        "unit_source order",
+                    )?;
+                    let mut band = None;
+                    if let Some(token) = parts.next() {
+                        let value = token
+                            .strip_prefix(UNIT_KEY_BAND)
+                            .and_then(|rest| rest.strip_prefix('='))
+                            .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
+                        if order != UNIT_SOURCE_TAKE {
+                            return Err(CommandParseError::UnexpectedToken(token.to_string()));
+                        }
+                        band = Some(parse_u64(value, "unit_source band")?);
+                    }
+                    UnitOrderAction::Source {
+                        unit: first_id,
+                        order,
+                        band,
+                    }
+                }
                 "unit_station" => UnitOrderAction::Station {
                     unit: first_id,
                     band: parse_u64(
@@ -3388,6 +3440,21 @@ fn parse_pay(
     }
 }
 
+/// **A source a march names after its target band**, when the next token is `tile` or `herd`: the
+/// source and how many tokens it used (`0` when the tokens name none).
+fn parse_optional_source(
+    tokens: &[&str],
+    verb: &'static str,
+) -> Result<(Option<crate::commands::DealingSource>, usize), CommandParseError> {
+    match tokens.first().map(|token| token.to_ascii_lowercase()) {
+        Some(word) if word == "tile" || word == "herd" => {
+            let (source, used) = parse_source(tokens, verb)?;
+            Ok((Some(source), used))
+        }
+        _ => Ok((None, 0)),
+    }
+}
+
 fn push_source(line: &mut String, source: &crate::commands::DealingSource) {
     match source {
         crate::commands::DealingSource::Tile { x, y } => line.push_str(&format!(" tile {x} {y}")),
@@ -4196,6 +4263,7 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 target_band,
                 target_unit,
                 food_turns,
+                source,
             } => {
                 let mut line = if *target_unit != 0 {
                     format!(
@@ -4204,6 +4272,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 } else {
                     format!("war_party {faction_id} {band_id} {count} {target_band}")
                 };
+                if let Some(source) = source {
+                    push_source(&mut line, source);
+                }
                 if let Some(turns) = food_turns {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
@@ -4255,8 +4326,12 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 target_band,
                 food_turns,
                 muster,
+                source,
             } => {
                 let mut line = format!("unit_march {faction_id} {unit} {target_band}");
+                if let Some(source) = source {
+                    push_source(&mut line, source);
+                }
                 if let Some(turns) = food_turns {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
@@ -4286,6 +4361,13 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             UnitOrderAction::Recall { unit } => format!("unit_recall {faction_id} {unit}"),
             UnitOrderAction::Victory { unit, order } => {
                 format!("unit_victory {faction_id} {unit} {order}")
+            }
+            UnitOrderAction::Source { unit, order, band } => {
+                let mut line = format!("unit_source {faction_id} {unit} {order}");
+                if let Some(band) = band {
+                    line.push_str(&format!(" {UNIT_KEY_BAND}={band}"));
+                }
+                line
             }
         },
         CommandPayload::BattleOrder {
@@ -7415,6 +7497,58 @@ mod tests {
                         target_band: 12,
                         food_turns: Some(6),
                         muster: None,
+                        source: None,
+                    },
+                },
+            ),
+            (
+                "unit_march 1 4 12 tile 3 4 food=6 muster=1,2",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::March {
+                        unit: 4,
+                        target_band: 12,
+                        food_turns: Some(6),
+                        muster: Some((1, 2)),
+                        source: Some(crate::commands::DealingSource::Tile { x: 3, y: 4 }),
+                    },
+                },
+            ),
+            (
+                "war_party 1 7 5 9 herd herd-3 food=4",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::WarParty {
+                        band_id: 7,
+                        count: 5,
+                        target_band: 9,
+                        target_unit: 0,
+                        food_turns: Some(4),
+                        source: Some(crate::commands::DealingSource::Herd {
+                            id: "herd-3".to_string(),
+                        }),
+                    },
+                },
+            ),
+            (
+                "unit_source 1 4 raze",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Source {
+                        unit: 4,
+                        order: "raze".to_string(),
+                        band: None,
+                    },
+                },
+            ),
+            (
+                "unit_source 1 4 take band=9",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Source {
+                        unit: 4,
+                        order: "take".to_string(),
+                        band: Some(9),
                     },
                 },
             ),
@@ -7438,6 +7572,7 @@ mod tests {
                         target_band: 12,
                         food_turns: None,
                         muster: None,
+                        source: None,
                     },
                 },
             ),

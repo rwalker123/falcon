@@ -49,6 +49,7 @@ pub const UNIT_ACTION_MARCH: &str = "march";
 pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
 pub const UNIT_ACTION_VICTORY: &str = "victory";
+pub const UNIT_ACTION_SOURCE: &str = "source";
 pub const UNIT_ACTION_MUSTER_ADD: &str = "muster_add";
 pub const UNIT_ACTION_MUSTER_RENAME: &str = "muster_rename";
 pub const UNIT_ACTION_MUSTER_REMOVE: &str = "muster_remove";
@@ -70,6 +71,9 @@ pub enum UnitOrderAction {
         target_band: u64,
         target_unit: u64,
         food_turns: Option<u32>,
+        /// **Send it at a source** instead (`docs/plan_warn_off.md` §3): `target_band` then names a
+        /// band of the people whose crew is to be scattered, and `target_unit` is 0.
+        source: Option<DealingSource>,
     },
     /// Set a Squad's want: the soldiers the levy is asked for.
     Resize { unit: u64, warriors: u32 },
@@ -105,6 +109,9 @@ pub enum UnitOrderAction {
         /// **Gather first** (`muster=<x>,<y>`): the hex the unit marches to and waits at until every
         /// unit given the same hex and target stands on it.
         muster: Option<(u32, u32)>,
+        /// **Send it at a source** (`docs/plan_warn_off.md` §3): `target_band` then names a band of
+        /// the people whose crew is to be scattered.
+        source: Option<DealingSource>,
     },
     /// **Send a unit at another people's army its people has sighted** (`unit_attack`): a drafted
     /// unit (at home it marches out, away it is retargeted) or a home guard (its warriors march
@@ -127,6 +134,14 @@ pub enum UnitOrderAction {
     Recall { unit: u64 },
     /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
     Victory { unit: u64, order: String },
+    /// **An order to a unit holding a source** (`unit_source`, `docs/plan_warn_off.md` §3): `order` is
+    /// `raze` or `take`; `band` names the band that takes it (`None` = the nearest band of the unit's
+    /// people).
+    Source {
+        unit: u64,
+        order: String,
+        band: Option<u64>,
+    },
 }
 
 /// The wire tokens of a [`CommandPayload::TribeOrder`]'s action.
@@ -3010,6 +3025,7 @@ impl CommandEnvelope {
                         target_band,
                         target_unit,
                         food_turns,
+                        source,
                     } => {
                         cmd.action = UNIT_ACTION_WAR_PARTY.to_string();
                         cmd.band_id = *band_id;
@@ -3017,6 +3033,7 @@ impl CommandEnvelope {
                         cmd.target_band = *target_band;
                         cmd.target_unit = *target_unit;
                         cmd.count = *food_turns;
+                        cmd.source = source.as_ref().map(DealingSource::to_proto);
                     }
                     UnitOrderAction::Resize { unit, warriors } => {
                         cmd.action = UNIT_ACTION_RESIZE.to_string();
@@ -3067,12 +3084,14 @@ impl CommandEnvelope {
                         target_band,
                         food_turns,
                         muster,
+                        source,
                     } => {
                         cmd.action = UNIT_ACTION_MARCH.to_string();
                         cmd.unit = *unit;
                         cmd.band_id = *target_band;
                         cmd.count = *food_turns;
                         set_muster_hex(&mut cmd, *muster);
+                        cmd.source = source.as_ref().map(DealingSource::to_proto);
                     }
                     UnitOrderAction::Attack {
                         unit,
@@ -3110,6 +3129,12 @@ impl CommandEnvelope {
                         cmd.action = UNIT_ACTION_VICTORY.to_string();
                         cmd.unit = *unit;
                         cmd.item = order.clone();
+                    }
+                    UnitOrderAction::Source { unit, order, band } => {
+                        cmd.action = UNIT_ACTION_SOURCE.to_string();
+                        cmd.unit = *unit;
+                        cmd.item = order.clone();
+                        cmd.band_id = band.unwrap_or(0);
                     }
                 }
                 pb::command_envelope::Command::UnitOrder(cmd)
@@ -4073,6 +4098,9 @@ impl CommandEnvelope {
                         target_band: cmd.target_band,
                         target_unit: cmd.target_unit,
                         food_turns: cmd.count,
+                        source: cmd
+                            .source
+                            .map(|source| DealingSource::from_proto(Some(source))),
                     },
                     UNIT_ACTION_RESIZE => UnitOrderAction::Resize {
                         unit: cmd.unit,
@@ -4108,6 +4136,9 @@ impl CommandEnvelope {
                         target_band: cmd.band_id,
                         food_turns: cmd.count,
                         muster: muster_hex(&cmd),
+                        source: cmd
+                            .source
+                            .map(|source| DealingSource::from_proto(Some(source))),
                     },
                     UNIT_ACTION_ATTACK => UnitOrderAction::Attack {
                         unit: cmd.unit,
@@ -4133,6 +4164,11 @@ impl CommandEnvelope {
                     UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
                         unit: cmd.unit,
                         order: cmd.item,
+                    },
+                    UNIT_ACTION_SOURCE => UnitOrderAction::Source {
+                        unit: cmd.unit,
+                        order: cmd.item,
+                        band: (cmd.band_id != 0).then_some(cmd.band_id),
                     },
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
@@ -5954,6 +5990,9 @@ mod tests {
                     target_band: 9,
                     target_unit: 0,
                     food_turns: Some(4),
+                    source: Some(DealingSource::Herd {
+                        id: "herd-3".to_string(),
+                    }),
                 },
             },
             CommandPayload::UnitOrder {
@@ -5964,6 +6003,7 @@ mod tests {
                     target_band: 0,
                     target_unit: 17,
                     food_turns: None,
+                    source: None,
                 },
             },
             CommandPayload::UnitOrder {
@@ -6053,6 +6093,15 @@ mod tests {
                     target_band: 12,
                     food_turns: Some(6),
                     muster: Some((3, 0)),
+                    source: Some(DealingSource::Tile { x: 5, y: 6 }),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Source {
+                    unit: 4,
+                    order: "take".to_string(),
+                    band: Some(9),
                 },
             },
             CommandPayload::UnitOrder {

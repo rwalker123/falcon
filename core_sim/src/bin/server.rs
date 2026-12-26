@@ -5065,6 +5065,22 @@ fn handle_send_denial_raid(
     ) else {
         return;
     };
+    // **A herd soldiers hold against this people cannot be raided**: refused first, no promise broken.
+    if let Some(reason) = core_sim::warn_soldiers::held_refusal(
+        &app.world,
+        faction,
+        &core_sim::warn_off::SourceRef::Herd {
+            id: fauna_id.clone(),
+        },
+    ) {
+        emit_command_failure(
+            app,
+            CommandEventKind::ExpeditionSent,
+            faction,
+            format!("send_denial_raid: {reason}"),
+        );
+        return;
+    }
     let Some(outfit) = outfit_raiding_party(
         app,
         faction,
@@ -7569,14 +7585,16 @@ fn handle_unit_order(
             count,
             target_band,
             target_unit,
+            source,
             food_turns,
-        } => core_sim::army::march::apply_war_party(
+        } => core_sim::army::march::apply_war_party_on(
             world,
             faction,
             *band_id,
             *count,
             *target_band,
             *target_unit,
+            source.as_ref().map(source_ref_of),
             *food_turns,
         ),
         UnitOrderAction::Resize { unit, warriors } => {
@@ -7613,16 +7631,21 @@ fn handle_unit_order(
         UnitOrderAction::March {
             unit,
             target_band,
+            source,
             food_turns,
             muster,
-        } => core_sim::army::march::apply_unit_march(
+        } => core_sim::army::march::apply_unit_march_on(
             world,
             faction,
             *unit,
             *target_band,
+            source.as_ref().map(source_ref_of),
             *food_turns,
             *muster,
         ),
+        UnitOrderAction::Source { unit, order, band } => {
+            core_sim::army::march::apply_unit_source(world, faction, *unit, order, *band)
+        }
         UnitOrderAction::Attack {
             unit,
             enemy_unit,
@@ -10152,6 +10175,10 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::PredatorClosing => "Predator closing",
         CommandEventKind::BattleWitnessed => "Battle witnessed",
         CommandEventKind::Hostility => "Hostility",
+        CommandEventKind::SourceScattered => "Source scattered",
+        CommandEventKind::SourceHoldEnded => "Source left",
+        CommandEventKind::SourceRazed => "Source razed",
+        CommandEventKind::SourceTaken => "Source taken",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -15063,6 +15090,7 @@ mod tests {
                 count: 1,
                 target_band: 0,
                 target_unit: 0,
+                source: None,
                 food_turns: None,
             },
         );

@@ -103,33 +103,48 @@ source. A promise ends when the source is gone, when either people is, or when t
 
 ## 6. The AI
 
-Levers in `ai_profiles.json`. Strength is read as `War` reads it (`targeting.rs`).
+Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`targeting.rs`).
 
-- **Answering a demand.** `share` is the part of the working band's food income the source gives.
+- **Stronger.** Their force is the warriors of their visible bands (`ceil(size / war_people_per_warrior)`
+  each) plus the armies of theirs in sight (not scouts). Ours is what our bands can field. They are
+  stronger when theirs is over ours. A people with nothing in view is never stronger: the AI does not
+  give way to a people it cannot see. A **friend** is a people whose goodwill reaches
+  `dealings.treaty_goodwill`.
+- **Answering a demand.** `share` is the part of the working band's steady food (its rows' `realized_yield`, never one turn's take) the source gives.
   - Under `demand_minor_share` (**0.15**): leave if the demander is stronger or a friend, else refuse.
   - Otherwise, if the demander is not stronger: refuse.
   - Otherwise: pay to stay when it holds goods to spare worth `stay_price_share` (**0.25**) of the
-    source's yield over the turns; if not, leave.
+    source's food over the turns; if not, leave. The turns are the demand's, else `stay.default_turns`.
 - **Answering a pay-to-stay offer.** Accept when the goods' worth to it, times its trade factor, is
-  at least `stay_price_share` of the source's yield over the turns.
-- **Making one.** Only a people that `will_raid`, so it never threatens what it would not do: on a
-  source a band of its own works, giving at least `demand_want_share` (**0.25**) of that band's food,
-  where it sees a weaker people that is not a friend. One at a time, `demand_rest_turns` (**10**)
-  apart.
-- **After a refusal** it scatters the crew, takes the source for the band that works it, and recalls
-  the unit.
-- **Peace.** It accepts unless it is planning an attack on that people. It offers peace when it is
-  the weaker side, or will not raid, after `peace_after_turns` (**10**).
-- It never opens a row on a source it promised to leave.
+  at least `stay_price_share` of the source's sustained food over the turns (a source with no food
+  reading prices at nothing). A counter to its own offer is accepted when its surplus covers it.
+- **Making a demand.** Only a people that `will_raid`, so it never threatens what it would not do, with
+  no war goal and no demand of its own out. On a source another people works and a band of its own
+  works, giving at least `demand_want_share` (**0.25**) of that band's food, where the people is a
+  weaker one that is not a friend or hostile, has not refused or promised it already and holds no
+  contract for it. The largest share first, `demand_rest_turns` (**10**) apart.
+- **After a refusal** it scatters the crew: a home Squad holding the force wanted, else a lone band's
+  war party, marched at the source; hostility alone is reason enough, `demand_rest_turns` after the last
+  scatter. Never beside a war goal or with a unit away. It then takes the source for the band that works
+  it, once. **The unit keeps holding**: recalling it the same turn would let their crew walk back and be
+  scattered again, over and over. The sim sends it home when its food runs low. It recalls it earlier
+  when the plan gains a war goal, or when none of its bands works the source any more.
+- **Peace.** It accepts unless it is planning an attack on that people. It offers peace when the other
+  people is stronger, or it will not raid, once `peace_after_turns` (**10**) have passed since the
+  last attack and since its last offer.
+- It never opens a row on a source it promised to leave, or that soldiers hold against it.
 
 ## 7. On screen
 
 - **The tile card names another people working there**, only where the map has it in sight, with
   **Tell them to leave…**. After a refusal the same place offers **Send soldiers…**.
+- **A people can offer to pay to stay with no demand made.** Where a band of ours works the same
+  source, the card also offers **Pay to stay…** beside **Tell them to leave…**; a waiting offer
+  reads *You offered to pay <People> to stay* and carries no link.
 - **The answer waits in the Peoples tab** and on the turn orb: **Leave**, **Pay to stay…**,
   **Refuse**.
-- **A holding unit** shows **Raze**, **Take** and **Recall** in the order of battle and on the tile
-  card. Take opens on the nearest band.
+- **A holding unit** shows **Raze**, **Take** and **Recall** in the order of battle only; the tile
+  card links there. Take opens on the nearest band.
 - **The Peoples tab** shows *Hostile*, who began it and **Offer peace…**; promises to leave; and
   contracts with their turns left.
 - **An order that would break a promise asks first.**
