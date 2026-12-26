@@ -1969,7 +1969,7 @@ eight were picked to span `stay` / `split_local` / `split_far` / `short`; the si
 no `split_local` start at all. **Regenerate the entry in the PR that moves it, with the numbers
 in the PR body**. The CI job `ai-bench` (`.github/workflows/rust.yml`) runs `--check` with the
 shipped seats on every non-draft PR that changes a file Rust can see, and on `main` at each
-release, release-built on Linux (a draft PR runs it when marked ready); before it existed the
+release and twice a month, release-built on Linux (a draft PR runs it when marked ready); before it existed the
 ratchet was on-demand, and a PR that skipped the rewrite left the next one to inherit violations
 it did not cause — the entry drifted across #734 to #764, and again at #824.
 

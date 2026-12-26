@@ -9,14 +9,18 @@ name: Rust
 # file. The one markdown check — the hub banner/blurb sync — lives in docs.yml for that reason.
 #
 # ⛔ A MERGE TO `main` DOES NOT RUN THIS. The PR already ran it, and a second full run per merge was
-# 40% of all Actions minutes. `main` runs it in two cases:
+# 40% of all Actions minutes. `main` runs it in three cases:
 #   - a release: `scripts/release_build.sh` and release.yml start it on the branch they published
 #     (`workflow_dispatch`; also `gh workflow run rust.yml`);
 #   - a merge that changes one of the files under `push: paths` below. Those are what the Rust cache
 #     key is made of, and PRs can restore only a cache saved on `main` (see pr-build), so without
 #     this run every PR after a dependency or toolchain change would compile everything from
-#     scratch. Any other merge has nothing to save: rust-cache skips the save when the key matches.
+#     scratch. Any other merge has nothing to save: rust-cache skips the save when the key matches;
+#   - the 1st and 15th of each month (`schedule`), so `main` is never untested for long when
+#     releases are rare, and so a cache GitHub evicted (it drops one unused for 7 days) comes back.
 on:
+  schedule:
+  - cron: "17 9 1,15 * *"
   workflow_dispatch:
   push:
     branches: [ "main" ]
@@ -115,7 +119,7 @@ jobs:
     # `main`, but only under the same key — and rust-cache's default key is the job id. No run on
     # `main` is a `pr-build`, so with the default every PR found "No cache found" and compiled all
     # ~500 dependencies from scratch. `stable` is push-build's key: main saves it whenever
-    # the key changes (`push: paths` above), and the PR reads it. A PR does not save (`save-if`): its cache would be readable only
+    # the key changes or the cache is gone (`on:` above), and the PR reads it. A PR does not save (`save-if`): its cache would be readable only
     # by itself and would count against the repo's cache quota, evicting main's.
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
@@ -209,7 +213,8 @@ jobs:
           --out "$RUNNER_TEMP/bench" \
           --check sim_ai/bench/baselines.json
 
-  # The full build outside a PR: a release, or a merge that changes the cache key (see `on:`).
+  # The full build outside a PR: a release, the schedule, or a merge that changes the cache key
+  # (see `on:`).
   push-build:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
