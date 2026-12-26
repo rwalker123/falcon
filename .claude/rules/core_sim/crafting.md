@@ -1230,6 +1230,21 @@ projection against `advance_crafting`'s own progress on both halves.
 **An item already in flight keeps its order running** even where the store could not set aside a
 *second* item — the gate is on starting an item, not on progressing one.
 
+## What the bench takes in is a RATE, beside what it makes
+
+`systems::crafting::bench_input_rate` is the input half of `bench_material_rate`: per material, the
+store's loss per turn at the pace the crew works. The real draw is a whole item's inputs on the turn
+it is started, so the raw figure reads nothing for turns and then all of it. Both functions walk
+`running_orders`, so the made and used halves of one bench cannot describe different orders.
+
+- **Only items not yet started count.** An item in flight has its inputs set aside, so an order's
+  passes per turn are capped at `remaining() - items.len()`, and an order whose last items are all in
+  hand uses nothing.
+- **The amount is the draw's own** (`required`, after the tool's material saving), in the store's
+  units; the tool-holders' share of the pace pays the tool's price and the bare hands' share theirs.
+
+Pinned against the store's real loss by `core_sim/tests/bench_input_rate.rs`.
+
 ## The three per-world catalogues, plus the learned one
 
 `SubsistenceSection` gains `materials` (id, craft, axes **in declared order**, hand-workability and
