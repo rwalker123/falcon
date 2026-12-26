@@ -283,7 +283,7 @@ func needed_rows() -> Array:
 			V.ORB_NEEDED_FORMAT % place["name"],
 			V.ORB_NEEDED_DETAIL_ONE % leader[V.KEY_NAME] if turns == 1
 				else V.ORB_NEEDED_DETAIL_FORMAT % [leader[V.KEY_NAME], turns],
-			int(place["id"]), V.CHOOSE_BUTTON))
+			int(place["id"]), V.REPLACE_BUTTON))
 	var word := ArmyLeadership.soldier_word(_units)
 	for problem in ArmyLeadership.problems(_units, free_military_count()):
 		var unit: Dictionary = problem[ArmyLeadership.PROBLEM_UNIT]

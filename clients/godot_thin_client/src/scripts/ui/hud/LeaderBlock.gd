@@ -7,8 +7,8 @@ extends RefCounted
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 
-## A settled post reads `Title · Civic Leader` with a `Change…`; a stand-in reads `Leads until you choose`,
-## the turns left and a primary `Choose…`; no leader reads `No leader yet` and carries no button. `lines` are
+## A settled post reads `Title · Civic Leader` with a `Replace…`; a stand-in reads the turns
+## left before they take the post and a primary `Replace…`; no leader reads `No leader yet` and carries no button. `lines` are
 ## the extra text lines under the sub line (`[{text, color}]`), the band's reach among them.
 static func build(view: Dictionary, on_press: Callable, lines: Array = [], tooltip: String = "") -> Control:
 	var block := HBoxContainer.new()
@@ -23,12 +23,11 @@ static func build(view: Dictionary, on_press: Callable, lines: Array = [], toolt
 	var acting := bool(view.get("acting", false))
 	block.add_child(LeaderPortrait.make(int(view.get("faction", HudConst.PLAYER_FACTION_ID)), empty,
 		bool(view.get("council", false)), leader_name, int(view.get("era", LeaderPortrait.ERA_EARLY))))
-	var sub := V.BLOCK_ACTING_SUB if acting else V.BLOCK_SUB_FORMAT % [V.cap(String(view.get("title", ""))),
-		String(view.get("kind_word", ""))]
 	var body := "[color=#%s]%s[/color]" % [HudStyle.INK.to_html(false),
 		V.NO_LEADER_NAME if empty else leader_name]
-	if not empty:
-		body += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false), sub]
+	if not empty and not acting:
+		body += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false),
+			V.BLOCK_SUB_FORMAT % [V.cap(String(view.get("title", ""))), String(view.get("kind_word", ""))]]
 	if acting:
 		var turns := int(view.get("turns", 0))
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.WARN.to_html(false),
@@ -49,7 +48,7 @@ static func build(view: Dictionary, on_press: Callable, lines: Array = [], toolt
 	block.add_child(text)
 	if not empty:
 		var button := Button.new()
-		button.text = V.CHOOSE_BUTTON if acting else V.CHANGE_BUTTON
+		button.text = V.REPLACE_BUTTON
 		button.focus_mode = Control.FOCUS_NONE
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		HudStyle.apply_button(button, "primary" if acting else "ghost")

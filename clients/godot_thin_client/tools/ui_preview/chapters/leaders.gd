@@ -266,7 +266,7 @@ func _band_block() -> void:
 	await _settle_twice()
 	var text := _block_texts()
 	h._assert_hud("the block names the leader (%s)" % text, text.contains("Sela") and text.contains("Chief · Civic Leader"))
-	h._assert_hud("...with its Change button and reach line", text.contains("Change…") and text.contains("45"))
+	h._assert_hud("...with its Replace button and reach line", text.contains("Replace…") and text.contains("45"))
 	var banks := _all_meta(_panel, V.BANK_META)
 	h._assert_hud("...and the NEXT LEADER bar reads 6 of 20",
 		not banks.is_empty() and _texts(banks[0]).contains("NEXT LEADER") and _texts(banks[0]).contains("6 of 20"))
@@ -283,15 +283,15 @@ func _tribe_and_city() -> void:
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
 	var text := _block_texts()
-	h._assert_hud("acting: leads until you choose (%s)" % text,
-		text.contains("Leads until you choose") and text.contains("Takes the post in 3 turns") and text.contains("Choose…"))
+	h._assert_hud("acting: the turns left and Replace (%s)" % text,
+		text.contains("Takes the post in 3 turns") and text.contains("Replace…"))
 	await h._save("leaders_tribe_acting")
 	_publish(_leaders(false), _roster(false))
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
 	text = _block_texts()
-	h._assert_hud("settled: title and Change (%s)" % text,
-		text.contains("Hale") and text.contains("Paramount chief · Civic Leader") and text.contains("Change…"))
+	h._assert_hud("settled: title and Replace (%s)" % text,
+		text.contains("Hale") and text.contains("Paramount chief · Civic Leader") and text.contains("Replace…"))
 	await h._save("leaders_tribe_settled")
 	h._hud._bandpanel.render_city(CITY_ID)
 	await _settle_twice()
@@ -309,7 +309,7 @@ func _picker() -> void:
 	await _settle_twice()
 	var sheet := _sheet()
 	var text := _texts(sheet)
-	h._assert_hud("Choose… opens the picker", sheet.is_open() and text.contains("Who leads Reedwater tribe?"))
+	h._assert_hud("Replace… opens the picker", sheet.is_open() and text.contains("Who leads Reedwater tribe?"))
 	h._assert_hud("...saying who stands in", text.contains("Orrin leads until you choose, and still leads Netherford"))
 	h._assert_hud("...grouped", text.contains("LEADING ITS BANDS") and text.contains("IN THE POOL")
 		and text.contains("LEADING ELSEWHERE"))
@@ -504,13 +504,13 @@ func _orb() -> void:
 	var needed := _orb_button("Reedwater tribe needs a leader")
 	var risen := _orb_button("Corin, Civic Leader")
 	h._assert_hud("the orb asks for the tribe's leader", needed != null
-		and _texts(needed).contains("Orrin takes the post in 3 turns") and _texts(needed).contains("Choose…"))
+		and _texts(needed).contains("Orrin takes the post in 3 turns") and _texts(needed).contains("Replace…"))
 	h._assert_hud("...and announces the leader who rose", risen != null
 		and _texts(risen).contains("joined the pool") and _texts(risen).contains("See"))
 	await h._save("leaders_orb")
 	needed.pressed.emit()
 	await _settle_twice()
-	h._assert_hud("Choose… opens the tribe's picker", _sheet().is_open()
+	h._assert_hud("Replace… opens the tribe's picker", _sheet().is_open()
 		and _texts(_sheet()).contains("Who leads Reedwater tribe?"))
 	_sheet().close()
 	h._hud.turn_orb.open_popover()

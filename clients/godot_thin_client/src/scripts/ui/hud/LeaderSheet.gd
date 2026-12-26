@@ -752,9 +752,7 @@ func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.add_child(_clipped(String(current.get(V.KEY_NAME, V.NO_LEADER_NAME)), V.BODY_FONT_SIZE, HudStyle.INK))
 	var holder_sub := ""
-	if bool(place["acting"]):
-		holder_sub = V.BLOCK_ACTING_SUB
-	elif not current.is_empty():
+	if not current.is_empty():
 		holder_sub = V.WHO_EXP_FORMAT % [current[V.KEY_SPECIALTY_WORD], LeaderRules.experience(current)]
 	elif not bool(place["earned"]):
 		holder_sub = V.EARNS_FIRST_FORMAT % [int(floor(minf(place["practice"], place["need"]))),

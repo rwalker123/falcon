@@ -38,7 +38,7 @@ A led band keeps earning. **Next leader** under the leader on the Band tab shows
 
 ## Choosing and moving leaders
 
-- **Change…** beside a leader, on the Band, Tribe or City tab, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
+- **Replace…** beside a leader, on the Band, Tribe or City tab, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
 - The **Leaders** tab on the Faction page lists everyone. **Assign** or **Move** opens **Where should … lead?**, with the places that need a leader and where they would help most.
 - When your pick leaves a band, you choose who takes it over. With the pool empty, **someone new** steps up, very inexperienced.
 - A band can be given a leader once it has earned its first.
@@ -46,7 +46,7 @@ A led band keeps earning. **Next leader** under the leader on the Band tab shows
 
 ## A new tribe's leader
 
-When a tribe forms, one of its band leaders stands in until you choose. **Choose…** on the Tribe tab or the turn orb settles it; after the turns shown, the stand-in takes the post. You can keep ending turns while you decide.
+When a tribe forms, one of its band leaders stands in until you choose. **Replace…** on the Tribe tab or the turn orb settles it; after the turns shown, the stand-in takes the post. You can keep ending turns while you decide.
 
 ## Tribes and cities
 

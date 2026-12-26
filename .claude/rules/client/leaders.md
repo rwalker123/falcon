@@ -27,6 +27,8 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   ARMY, not in the government tree.
 - **Field rule** (`ArmyLeadership.is_fixed`): a walking or fighting unit, or a marching one that has a
   leader or nobody marching on its hex, cannot be chosen for.
+- **The button** reads `Replace…` wherever somebody holds the post, a stand-in included, and
+  `Choose…` on an empty one.
 - **The fill strip** of a unit post defaults to **Nobody yet** (no `fill=`); a band post always fills.
 - **The sheet** has four modes: pick, assign, fill empty posts (one `assign_leader` per pair), and
   where a headquarters stands (station rows ask `command_range` only while on screen).

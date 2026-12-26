@@ -32,7 +32,7 @@ The **Army** tab of your people's page (a fourth column beside Work and Parties 
 ## Army leaders
 
 - **Fighting makes them.** A unit that fights long enough raises a **Military Leader**, who joins your pool with everyone else. The bar under a Squad's leader shows how close its next one is. A militia or a war party earns toward its camp's band.
-- **You choose who leads.** **Choose…** or **Change…** on a unit's leader opens the list; **Assign** on the Leaders tab works from the leader's side. A unit keeps no leader until you give it one, and you can **Send to the pool** to take one back. A unit in the field can only be taken over by a leader marching with it.
+- **You choose who leads.** **Choose…** on an empty post, or **Replace…** beside a unit's leader, opens the list; **Assign** on the Leaders tab works from the leader's side. A unit keeps no leader until you give it one, and you can **Send to the pool** to take one back. A unit in the field can only be taken over by a leader marching with it.
 - **What they give.** A leader makes every Squad under them fight better, more with more experience and more at home. The help from higher units adds up, and each level further up gives less.
 - **Danger.** A leader can die in battle. The Squad is shaken until the battle ends and the unit is marked **Lost its leader** until someone takes the post.
 - **Fill empty posts…** places your most experienced free Military Leaders in the empty posts of a unit, biggest first.

@@ -66,10 +66,9 @@ const SPECIALTY_CHIPS := {"civic": "Civic", "military": "Military"}
 
 # ---- the leader block -----------------------------------------------------------------------------------------
 const BLOCK_SUB_FORMAT := "%s · %s"
-const BLOCK_ACTING_SUB := "Leads until you choose"
 const BLOCK_TURNS_FORMAT := "Takes the post in %d turns"
 const BLOCK_TURNS_ONE := "Takes the post in 1 turn"
-const CHANGE_BUTTON := "Change…"
+const REPLACE_BUTTON := "Replace…"
 const CHOOSE_BUTTON := "Choose…"
 const NO_LEADER_NAME := "No leader yet"
 

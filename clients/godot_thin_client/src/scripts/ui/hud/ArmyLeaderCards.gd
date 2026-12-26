@@ -119,7 +119,7 @@ static func leader_block(ctx: Dictionary, act: Callable) -> Control:
 	row.add_child(words)
 	var fixed := ArmyLeadership.is_fixed(units, unit)
 	if not fixed:
-		var choose := _button(V.CHOOSE_UNIT_NAME, V.CHOOSE_BUTTON if leader.is_empty() else V.CHANGE_BUTTON,
+		var choose := _button(V.CHOOSE_UNIT_NAME, V.CHOOSE_BUTTON if leader.is_empty() else V.REPLACE_BUTTON,
 			"primary" if leader.is_empty() else "ghost", func() -> void: act.call(ACT_CHOOSE, id))
 		row.add_child(choose)
 	var note := ""
