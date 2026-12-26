@@ -472,7 +472,7 @@ const ORDER_NAME_WITH_LABEL_FORMAT := "%s (%s)"
 const ORDER_MADE_OF_COUNT_FORMAT := "%d/%d"
 const ORDER_COUNT_DECREMENT := "−"
 const ORDER_COUNT_INCREMENT := "+"
-const ORDER_COUNT_TOOLTIP := "Made / asked for. − and + change how many this order asks for."
+const ORDER_COUNT_TOOLTIP := "Made / asked for. − and + change how many this order asks for.\n" + HudProductionVocab.COUNT_SHIFT_HINT
 ## `−` is dead at `made + 1`: the server refuses a count that would finish the order — removing it is
 ## the ✕.
 const ORDER_COUNT_FLOOR_TOOLTIP := "Already at the fewest it can ask for — use ✕ to stop it."

@@ -97,8 +97,8 @@ static func count_width() -> float:
 	return 2.0 * step_button_width() + 2.0 * float(HudProductionVocab.ROW_STEPPER_SEPARATION) + count_words_width()
 
 ## A stepper button for a row's count column.
-static func step_button(glyph: String, tooltip: String, on_press: Callable) -> Button:
-	var button := ProductionWidgets.glyph_button(glyph, tooltip, on_press)
+static func step_button(glyph: String, tooltip: String, value: int, direction: int, least: int, on_count: Callable) -> Button:
+	var button := ProductionWidgets.count_button(glyph, tooltip, value, direction, least, on_count)
 	button.custom_minimum_size = Vector2.ONE * HudProductionVocab.ROW_STEPPER_BUTTON
 	return button
 
@@ -107,7 +107,7 @@ static var _step_button_width: float = -1.0
 ## How wide a stepper button really draws: its glyph and style can ask for more than `ROW_STEPPER_BUTTON`.
 static func step_button_width() -> float:
 	if _step_button_width < 0.0:
-		var probe := step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "", Callable())
+		var probe := step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, "", 0, 1, 0, Callable())
 		_step_button_width = _measured_in_tree(probe).x
 	return _step_button_width
 

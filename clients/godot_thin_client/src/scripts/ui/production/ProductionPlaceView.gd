@@ -492,25 +492,25 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 ## `−` and `+` for one order, addressing it by its published index. `−` is dead at `made + 1`: a count at or
 ## below `made` would finish the order, and stopping one is the ✕'s job.
 func _order_stepper(index: int, count: int, made: int) -> Dictionary:
-	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
-		func() -> void: order_count_changed.emit(index, count - 1))
+	var on_count := func(asked: int) -> void: order_count_changed.emit(index, asked)
+	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "", count, -1, made + 1, on_count)
 	minus.disabled = count - 1 <= made
 	minus.tooltip_text = HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP if minus.disabled else HudCraftingVocab.ORDER_COUNT_TOOLTIP
 	minus.set_meta(HudCraftingVocab.ORDER_DECREMENT_META, index)
 	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP,
-		func() -> void: order_count_changed.emit(index, count + 1))
+		count, 1, made + 1, on_count)
 	plus.set_meta(HudCraftingVocab.ORDER_INCREMENT_META, index)
 	return {"minus": minus, "plus": plus}
 
 ## `−` and `+` for a kit order, in WHOLE kits. `−` is dead when it would ask for no more than are made.
 func _kit_stepper(kit_order: int, kits: int, kits_made: int) -> Dictionary:
-	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "",
-		func() -> void: kit_count_changed.emit(kit_order, kits - 1))
+	var on_count := func(asked: int) -> void: kit_count_changed.emit(kit_order, asked)
+	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "", kits, -1, kits_made + 1, on_count)
 	minus.disabled = kits - 1 <= kits_made
 	minus.tooltip_text = HudProductionVocab.KIT_COUNT_FLOOR_TOOLTIP if minus.disabled else HudProductionVocab.KIT_COUNT_TOOLTIP
 	minus.set_meta(HudProductionVocab.KIT_COUNT_MINUS_META, kit_order)
 	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudProductionVocab.KIT_COUNT_TOOLTIP,
-		func() -> void: kit_count_changed.emit(kit_order, kits + 1))
+		kits, 1, kits_made + 1, on_count)
 	plus.set_meta(HudProductionVocab.KIT_COUNT_PLUS_META, kit_order)
 	return {"minus": minus, "plus": plus}
 

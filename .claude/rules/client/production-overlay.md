@@ -204,6 +204,9 @@ says the state in the map legend's words and colours.
   × part fraction) / total`; count = made of total; status = the first part blocked at danger, named
   (`Spears: Short 1.2 bone`), else the longest part estimate when every unfinished part has a rate, else
   `Queued`. ↑ and ✕ act on the whole kit.
+- **Shift and a click moves a count by ten** (`COUNT_STEP_SHIFT`), on every `−` and `+` in Production: item and kit
+  rows, both make pickers' footers and the kit picker's head. All of them are `ProductionWidgets.count_button`, which
+  reads Shift off the click's own event and stops at the count's floor, so a Shift-click near the floor lands on it.
 - **The count column is a stepper on every order row the player owns**: `- 0 of 13 +`. The words between the buttons
   have ONE width, that of `ROW_COUNT_WIDEST` ("999 of 999") measured from the font, and the column is sized from it
   (`ProductionOrderRow.count_width`), so the buttons stand at the same x on every row however many digits the

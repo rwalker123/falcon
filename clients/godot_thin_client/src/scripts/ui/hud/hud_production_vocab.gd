@@ -421,11 +421,14 @@ const OPEN_BLOCK_FILL_ALPHA := 0.09
 const OPEN_BLOCK_EDGE_WIDTH := 3
 const OPEN_BLOCK_PAD_V := 4
 const OPEN_BLOCK_META := "production_open_block"
+## What Shift and a click on any count's − or + moves it by, and the words that say so on hover.
+const COUNT_STEP_SHIFT := 10
+const COUNT_SHIFT_HINT := "Shift-click to change it by %d." % COUNT_STEP_SHIFT
 ## The stepper's buttons on a kit row (whole kits), by kit order.
 const KIT_COUNT_MINUS_META := "production_kit_count_minus"
 const KIT_COUNT_PLUS_META := "production_kit_count_plus"
 const KIT_COUNT_FLOOR_TOOLTIP := "Kits already made stay; this is the fewest it can ask for."
-const KIT_COUNT_TOOLTIP := "How many kits this order asks for."
+const KIT_COUNT_TOOLTIP := "How many kits this order asks for.\n" + COUNT_SHIFT_HINT
 
 ## ---- priority groups and drag and drop ----------------------------------------------------------------
 ## The grip at the far left of a draggable row: two columns of three dots, dim at rest and brighter on hover.

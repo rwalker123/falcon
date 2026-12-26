@@ -805,6 +805,12 @@ func _kit_and_make_states() -> void:
 	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_PLUS_META, kit))
 	h._assert_hud("kits — + twice reads three kits",
 		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
+	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_PLUS_META, kit), true)
+	h._assert_hud("kits — Shift and a click on + adds ten",
+		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3 + HudProductionVocab.COUNT_STEP_SHIFT) != null)
+	await _press(_by_meta(view, HudCraftingVocab.KIT_PICKER_MINUS_META, kit), true)
+	h._assert_hud("kits — …and on − takes ten off",
+		_by_meta(view, HudCraftingVocab.KIT_PICKER_FACE_META, 3) != null)
 	h._hud.production().refresh_snapshot()
 	await h._settle()
 	h._assert_hud("kits — a refresh keeps the open picker and its count",
@@ -2131,6 +2137,21 @@ func _order_row_states() -> void:
 			h._assert_hud("%s rows: a kit's - sends one kit lower (%s)" % [tag, lines],
 				lines == ["bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, CraftingFixtures.KIT_ORDER_ID,
 					CraftingFixtures.KIT_ORDER_KITS - 1]])
+			# Shift steps by ten, and never under the fewest an order may ask for
+			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4), true)
+			h._assert_hud("%s rows: Shift and a click on + adds ten (%s)" % [tag, lines],
+				lines == ["bench_order_count %d %d order 4 count %d" % [faction, band_id, 2 + HudProductionVocab.COUNT_STEP_SHIFT]])
+			var stepped: Dictionary = ProductionStates.orders_of(band)[6]
+			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_DECREMENT_META, 6), true)
+			h._assert_hud("%s rows: Shift and a click on - stops at one more than is made (%s)" % [tag, lines],
+				lines == ["bench_order_count %d %d order 6 count %d" % [faction, band_id, int(stepped[HudCraftingVocab.ORDER_MADE_KEY]) + 1]])
+			lines = await _lines_from(_by_meta(view, HudProductionVocab.KIT_COUNT_PLUS_META, CraftingFixtures.KIT_ORDER_ID), true)
+			h._assert_hud("%s rows: Shift and a click on a kit's + adds ten kits (%s)" % [tag, lines],
+				lines == ["bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, CraftingFixtures.KIT_ORDER_ID,
+					CraftingFixtures.KIT_ORDER_KITS + HudProductionVocab.COUNT_STEP_SHIFT]])
+			lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_INCREMENT_META, 4))
+			h._assert_hud("%s rows: the next plain click is one again (%s)" % [tag, lines],
+				lines == ["bench_order_count %d %d order 4 count 3" % [faction, band_id]])
 			h._assert_hud("%s rows: pressing a stepper did not open or close any row" % tag, _open_row_key(view) == "")
 		# open and close, one at a time, in one lighter block with a coloured left edge
 		h._assert_hud("%s rows: with nothing open there is no open block" % tag, _count_meta(view, HudProductionVocab.OPEN_BLOCK_META) == 0)
@@ -3396,7 +3417,7 @@ func _press_point(control: Control) -> Vector2:
 			return name_cell.get_global_rect().get_center()
 	return control.get_global_rect().get_center()
 
-func _press(control: Control) -> void:
+func _press(control: Control, shift: bool = false) -> void:
 	if control == null:
 		h._assert_hud("bench controls — the control to press was rendered", false)
 		return
@@ -3411,9 +3432,9 @@ func _press(control: Control) -> void:
 	var point := _to_window(_press_point(control))
 	InputProbe.hover(viewport, point)
 	await h.get_tree().process_frame
-	InputProbe.press_left(viewport, point)
+	InputProbe.press_left(viewport, point, shift)
 	await h.get_tree().process_frame
-	InputProbe.release_left(viewport, point)
+	InputProbe.release_left(viewport, point, shift)
 	await h._settle()
 
 ## Start recording the command lines the HUD relays, each through `Main`'s own formatter; `_end_lines` stops and
@@ -3448,9 +3469,9 @@ func _end_lines(recording: Dictionary) -> Array:
 	return recording["lines"]
 
 ## Press `control` and return the command lines the HUD relayed, each through `Main`'s own formatter.
-func _lines_from(control: Control) -> Array:
+func _lines_from(control: Control, shift: bool = false) -> Array:
 	var recording := _begin_lines()
-	await _press(control)
+	await _press(control, shift)
 	return _end_lines(recording)
 
 func _verb_lines(control: Control, _label: String) -> Array:
