@@ -1599,6 +1599,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) logistics: &'a crate::logistics_config::LogisticsConfig,
     /// **This band's open asks** the last pass could not fill (a leader band's; empty otherwise).
     pub(crate) open_asks: Vec<sim_schema::OpenAskState>,
+    /// **Kit units others in reach would give this chief band** (`BenchBrief::spares`), netted off
+    /// its craft suggestions like queued units. Empty for a band with no leader.
+    pub(crate) spares: BTreeMap<String, u32>,
     /// **What this band's stores preserve** (#708) - its drying rack and its people's nearby pit -
     /// resolved once per band at capture by [`crate::spoilage::PreservationScene::held_by`], so the
     /// runway, the rot forecast and the hunt meal all read the shelf lives the turn's rot did.
@@ -2180,6 +2183,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         band_improvements,
         logistics,
         open_asks,
+        spares,
     } = inputs;
     let homeward: &[crate::work_party::HomewardWalk] =
         allocation.map_or(&[], |allocation| allocation.homeward.as_slice());
@@ -3173,6 +3177,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     recipes: craft_inputs.recipes,
                     equipment: craft_inputs.equipment,
                     tiers: &logistics.purpose_tiers,
+                    spares: &spares,
                 },
                 &kit,
                 Some(crate::craft_suggestions::ForecastInputs {
@@ -3330,18 +3335,20 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // read above, so the row and the ask cannot disagree.
     let store_rows: Vec<sim_schema::StoreRowState> = match (expedition, allocation) {
         (None, Some(alloc)) => {
-            let take_rows = row_gear
+            let take_rows: Vec<(usize, &str, f32, f32)> = row_gear
                 .iter()
                 .enumerate()
                 .flat_map(|(row, (_, _, kit_toe))| {
                     kit_toe
                         .iter()
                         .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
-                });
+                })
+                .collect();
+            let army = crate::logistics_pass::army_hands(alloc, take_rows.iter().copied());
             let hands = crate::logistics_pass::kit_hands(
                 alloc,
                 &levied,
-                take_rows,
+                take_rows.iter().copied(),
                 craft_inputs.equipment,
                 &work_kit_units,
             );
@@ -3363,6 +3370,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     has_leader: leadership.is_some_and(|l| l.leader.is_some()),
                     hands: &hands,
                     bench,
+                    army_hands: &army,
                 },
                 &crate::logistics_pass::FigureConfigs {
                     logistics,
@@ -4683,6 +4691,7 @@ mod tests {
             band_improvements: Vec::new(),
             logistics: &crate::logistics_config::LogisticsConfig::default(),
             open_asks: Vec::new(),
+            spares: BTreeMap::new(),
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,

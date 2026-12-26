@@ -1407,6 +1407,56 @@ fn a_chief_with_idle_hands_proposes_storage_and_declares_nothing() {
     );
 }
 
+/// **Crafters making only spares are free for a build**: with every spare hand on a Spare order the
+/// chief still offers one, worded as spare hands rather than idle or wasted ones; the same crew on an order
+/// somebody needs is busy, and the idle offer is gone.
+#[test]
+fn hands_making_only_spares_still_draw_a_proposal() {
+    let offer_with = |purpose: core_sim::ChiefOrderPurpose| {
+        let (mut app, band) = chief_world(true, true, SPARE_HANDS, 0);
+        // Every hand the hunt leaves over, so nobody is idle beside the bench.
+        let free = core_sim::BandWorkforce::resolve(
+            app.world.get::<PopulationCohort>(band),
+            app.world.get::<LaborAllocation>(band),
+            None,
+        )
+        .idle();
+        let mut order = core_sim::BenchOrder::new("spears", free);
+        order.auto = true;
+        order.by_chief = true;
+        order.purpose = purpose;
+        order.priority = core_sim::SourcePriority::Low;
+        order.crew = core_sim::BenchCrew {
+            at_tool: 0,
+            by_hand: free,
+        };
+        app.world.entity_mut(band).insert(core_sim::BandBench {
+            orders: vec![order],
+            ..Default::default()
+        });
+        app.world
+            .run_system_once(core_sim::chief_proposals::advance_chief_proposals);
+        (free, published_offer(&mut app).0)
+    };
+    let (free, spare) = offer_with(core_sim::ChiefOrderPurpose::Spare);
+    let offer = spare.first().expect("spare crafters are free for a build");
+    assert!(
+        offer
+            .text
+            .starts_with(&format!("{} spare hands \u{b7} Orrin proposes: ", free)),
+        "{}",
+        offer.text
+    );
+    let (_, needed) = offer_with(core_sim::ChiefOrderPurpose::Need);
+    assert!(
+        needed
+            .iter()
+            .all(|offer| offer.text.starts_with("Food spoiling")),
+        "the same crew on needed gear is busy: {:?}",
+        needed.iter().map(|offer| &offer.text).collect::<Vec<_>>()
+    );
+}
+
 /// **The ranking puts food first, most food first**, and a build with no food figure follows: with the
 /// storage lesson the proposal is the storage rung that saves the most; without it (control) the only
 /// candidate is a monument, which names no food.

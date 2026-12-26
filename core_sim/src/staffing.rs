@@ -152,6 +152,9 @@ pub struct StaffRowInput<'a> {
     /// kit is the bench tool (one unit arms one crafter) and a bare hand works only where the
     /// material has a `hand_working` rate.
     pub is_bench: bool,
+    /// **A BENCH ORDER ONLY SPARE HANDS MAY WORK** ([`crate::components::BenchOrder::is_spare_hands_only`]): dealt after every
+    /// other site, from the hands left over, never ahead of one.
+    pub spare_hands_only: bool,
     /// A build whose rung asks for no tool: every builder counts as kitted.
     pub kitless: bool,
     /// The tile the row's or build's hands stand on, when it is tile-bound.
@@ -688,6 +691,7 @@ fn scout_arming_input(plan: &ScoutPlan) -> StaffRowInput<'static> {
         distance: NOBODY,
         is_build: false,
         is_bench: false,
+        spare_hands_only: false,
         kitless: false,
         tile: None,
         whole_hands: false,
@@ -791,8 +795,12 @@ fn deal_closest_first(
     for &i in order.iter().filter(|&&i| !rows[i].levy) {
         let row = &rows[i];
         if row.is_bench {
-            let own = ledger.cap_left[i].saturating_sub(reserved[i]);
-            fund_crafting_heads(rows, &mut ledger, shelf, i, own);
+            // A spare-only order waits for the end of the deal (below); the crafters a food site's missing kit
+            // reserved on it are still dealt in that site's slot, as for any bench order.
+            if !row.spare_hands_only {
+                let own = ledger.cap_left[i].saturating_sub(reserved[i]);
+                fund_crafting_heads(rows, &mut ledger, shelf, i, own);
+            }
             continue;
         }
         // A food site is dealt WHOLE: the crafters of the kit its steady crew lacks, then the steady crew.
@@ -800,6 +808,14 @@ fn deal_closest_first(
             deal_gear_slices(rows, &mut ledger, shelf, &mut reserved, i);
         }
         fund_site(rows, &mut ledger, shelf, i);
+    }
+    // ## Last: the orders only spare hands may work (a neighbour's gear, spare kit to the chief's goal), from
+    // the hands every other site left, in the order's own rank.
+    for &i in order
+        .iter()
+        .filter(|&&i| rows[i].is_bench && rows[i].spare_hands_only && !rows[i].levy)
+    {
+        fund_crafting_heads(rows, &mut ledger, shelf, i, u32::MAX);
     }
     Dealt {
         levy_left: ledger.levy_budget,
@@ -1657,6 +1673,9 @@ pub struct BenchStaffed {
     pub cap: u32,
     /// The order's rank.
     pub priority: SourcePriority,
+    /// Only spare hands may work it ([`crate::components::BenchOrder::is_spare_hands_only`]): its crew
+    /// is the first the settle trim takes back.
+    pub spare_hands_only: bool,
 }
 
 impl StaffedBand {
@@ -1769,6 +1788,7 @@ pub fn staff_rows<'a>(
             crew: crate::components::BenchCrew::default(),
             cap: 0,
             priority: world.bench.orders[order].priority,
+            spare_hands_only: world.bench.orders[order].spare_hands_only,
         })
         .collect();
     for (offset, &order) in inputs.bench_orders.iter().enumerate() {
@@ -1973,8 +1993,9 @@ fn trim_one_hand(
     };
     let levy_build =
         |source: &BuildSource| crate::tribe_levy::build_is_levied(levied, allocation, source);
-    // (priority, levy first, last tier first, farthest first, index): the least.
+    // (a spare-only crew first, priority, levy first, last tier first, farthest first, index): the least.
     type Key = (
+        Reverse<bool>,
         SourcePriority,
         Reverse<bool>,
         Reverse<u8>,
@@ -1994,6 +2015,7 @@ fn trim_one_hand(
             let distance = staffed.row_distance.get(index).copied().unwrap_or(NOBODY);
             consider(
                 (
+                    Reverse(false),
                     priority_of(target),
                     Reverse(levy_row(target)),
                     Reverse(staffed.row_tier.get(index).copied().unwrap_or(TIER_STEADY)),
@@ -2009,6 +2031,7 @@ fn trim_one_hand(
             let distance = staffed.build_distance.get(index).copied().unwrap_or(NOBODY);
             consider(
                 (
+                    Reverse(false),
                     build_site_priority(allocation, source),
                     Reverse(levy_build(source)),
                     Reverse(staffed.build_tier),
@@ -2024,6 +2047,7 @@ fn trim_one_hand(
             // A bench order stands at camp: distance 0.
             consider(
                 (
+                    Reverse(order.spare_hands_only),
                     order.priority,
                     Reverse(false),
                     Reverse(staffed.bench_tier),
@@ -2318,6 +2342,7 @@ fn build_staff_inputs<'a>(
             distance: NOBODY,
             is_build: false,
             is_bench: false,
+            spare_hands_only: false,
             kitless: false,
             tile: crate::systems::party_source_position(&target, sources.herds),
             whole_hands: false,
@@ -2471,6 +2496,7 @@ fn bench_inputs<'a>(world: &StaffingWorld<'a>, rows: &mut Vec<StaffRowInput<'a>>
             distance: NOBODY,
             is_build: false,
             is_bench: true,
+            spare_hands_only: plan.spare_hands_only,
             whole_hands: false,
             sustained: None,
             levy: false,
@@ -2599,6 +2625,7 @@ fn build_inputs<'a>(
             distance,
             is_build: true,
             is_bench: false,
+            spare_hands_only: false,
             kitless: toe.tools().is_empty(),
             tile,
             whole_hands: false,
@@ -2987,6 +3014,7 @@ pub(crate) fn probe_source(
         distance: NOBODY,
         is_build: false,
         is_bench: false,
+        spare_hands_only: false,
         kitless: false,
         tile: None,
         whole_hands: false,
@@ -3246,23 +3274,224 @@ pub fn committed_gear_lacks<'a>(
         .collect()
 }
 
-/// **THE CHIEF QUEUES THE GEAR HIS JOBS LACK, BEFORE THE DEAL**: a bench order for every item in `lacks`, sized to the
-/// whole lack and queued by [`crate::auto_craft::ensure_gear_order`] whether or not the band's auto-craft is on (the job
-/// is his). An item no known recipe makes queues nothing. Returns whether the bench changed.
+/// **WHAT THE PASS AND THE BAND'S OWN FIGURES TELL THE CHIEF'S GEAR SIZING**, per item a known recipe
+/// makes: struck by [`GearFacts::strike`] from the band's saved brief, its stored goals, its live kit
+/// and what its stock can draw. Plain values, so [`chief_gear_sizings`] is pure.
+#[derive(Debug, Clone, Default)]
+pub struct GearFacts {
+    /// What the last pass told the bench (empty: nothing told).
+    pub brief: crate::logistics::BenchBrief,
+    /// The band's EXPLICIT stored goals ([`LaborAllocation::goals`]), in units.
+    pub goals: BTreeMap<String, u32>,
+    /// Live units the band holds, per item.
+    pub live: BTreeMap<String, u32>,
+    /// Items whose recipe can draw one item from the band's stock right now.
+    pub drawable: std::collections::BTreeSet<String>,
+    /// Whether the band has hands with nothing to do (the last staffing's idle plus the crews at
+    /// spare-only orders).
+    pub idle_hands: bool,
+}
+
+impl GearFacts {
+    /// Strike the facts for every item `gear` has a recipe for.
+    #[allow(clippy::too_many_arguments)] // one band's kit, stock, three tables and its brief
+    pub fn strike(
+        gear: &crate::food_orders::GearCrafters,
+        brief: crate::logistics::BenchBrief,
+        allocation: &LaborAllocation,
+        band_kit: &BandEquipment,
+        store: &crate::components::LocalStore,
+        recipes: &crate::recipes_config::RecipesConfig,
+        materials: &crate::materials_config::MaterialsConfig,
+        equipment: &crate::equipment_config::EquipmentConfig,
+        idle_hands: bool,
+    ) -> Self {
+        let mut facts = Self {
+            brief,
+            goals: allocation.goals.clone(),
+            idle_hands,
+            ..Self::default()
+        };
+        for (item, recipe_id) in &gear.recipe_of {
+            facts
+                .live
+                .insert(item.clone(), band_kit.live_units(item, equipment));
+            if crate::systems::recipe_is_drawable(
+                recipe_id, store, recipes, materials, equipment, band_kit,
+            ) {
+                facts.drawable.insert(item.clone());
+            }
+        }
+        facts
+    }
+}
+
+/// **WHAT THE CHIEF'S ORDER FOR ONE ITEM IS SIZED TO** (#1079, part E): his own people's need, what a
+/// neighbour asked of his bench, or spare kit made up to his goal. The order is sized to
+/// `need + neighbour`, or to `spare` when both are 0.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GearSizing {
+    pub need: u32,
+    pub neighbour: u32,
+    pub spare: u32,
+}
+
+impl GearSizing {
+    /// The units the order owes.
+    pub fn units(&self) -> u32 {
+        if self.need + self.neighbour > NOBODY {
+            self.need + self.neighbour
+        } else {
+            self.spare
+        }
+    }
+
+    /// Why the order exists: need first, then a neighbour's, else spare.
+    pub fn purpose(&self) -> crate::components::ChiefOrderPurpose {
+        use crate::components::ChiefOrderPurpose;
+        if self.need > NOBODY {
+            ChiefOrderPurpose::Need
+        } else if self.neighbour > NOBODY {
+            ChiefOrderPurpose::Neighbour
+        } else {
+            ChiefOrderPurpose::Spare
+        }
+    }
+}
+
+/// **THE PRIORITY A CHIEF'S ORDER OPENS AT**: Normal for a need, Low for the two stock-keeping orders,
+/// which only hands with nothing else to do work ([`crate::components::BenchOrder::is_spare_hands_only`]).
+pub fn opening_priority(purpose: crate::components::ChiefOrderPurpose) -> SourcePriority {
+    match purpose {
+        crate::components::ChiefOrderPurpose::Need => SourcePriority::Normal,
+        crate::components::ChiefOrderPurpose::Neighbour
+        | crate::components::ChiefOrderPurpose::Spare => SourcePriority::Low,
+    }
+}
+
+/// **THE ONE FUNCTION THAT SIZES THE CHIEF'S GEAR ORDERS** - the labor pass and [`queue_chief_gear`]
+/// both call it. For every item a known recipe makes:
+///
+/// - `need = max(committed lack, hands - live)`: people going without are need, whoever they are; then
+///   capped at `goal - live` when the band has an EXPLICIT stored goal, then less the spares
+///   neighbours would give;
+/// - `neighbour = units neighbours asked of this bench, less max(0, live - keep)` (the same `keep` the
+///   delivery gives down to, so a made item is neither undelivered nor re-made);
+/// - `spare = max(0, kit goal - live)`, only when this item's need and neighbour are 0, no item on this
+///   bench has a neighbour's order, one item can be drawn from stock now, and the band has idle hands
+///   or the Spare order already stands.
+pub fn chief_gear_sizings(
+    gear: &crate::food_orders::GearCrafters,
+    lacks: &BTreeMap<Arc<str>, u32>,
+    facts: &GearFacts,
+    bench: &crate::components::BandBench,
+) -> BTreeMap<String, GearSizing> {
+    use crate::components::ChiefOrderPurpose;
+    let brief = &facts.brief;
+    let mut sizings: BTreeMap<String, GearSizing> = gear
+        .recipe_of
+        .keys()
+        .map(|item| {
+            let live = facts.live.get(item).copied().unwrap_or(NOBODY);
+            let lack = lacks.get(item.as_str()).copied().unwrap_or(NOBODY);
+            let hands = brief.hands.get(item).copied().unwrap_or(NOBODY);
+            let mut need = lack.max(hands.saturating_sub(live));
+            if let Some(goal) = facts.goals.get(item) {
+                need = need.min(goal.saturating_sub(live));
+            }
+            need = need.saturating_sub(brief.spares.get(item).copied().unwrap_or(NOBODY));
+            let keep = brief.keep.get(item).copied().unwrap_or(NOBODY);
+            let neighbour = brief
+                .made_for_others(item)
+                .saturating_sub(live.saturating_sub(keep));
+            (
+                item.clone(),
+                GearSizing {
+                    need,
+                    neighbour,
+                    spare: NOBODY,
+                },
+            )
+        })
+        .collect();
+    let any_neighbour = sizings.values().any(|sizing| sizing.neighbour > NOBODY);
+    for (item, sizing) in &mut sizings {
+        if sizing.need > NOBODY || sizing.neighbour > NOBODY || any_neighbour {
+            continue;
+        }
+        let live = facts.live.get(item).copied().unwrap_or(NOBODY);
+        let standing = bench.orders.iter().any(|order| {
+            order.by_chief && order.purpose == ChiefOrderPurpose::Spare && {
+                gear.recipe_of.get(item) == Some(&order.recipe_id)
+            }
+        });
+        if facts.drawable.contains(item) && (facts.idle_hands || standing) {
+            sizing.spare = brief
+                .kit_goals
+                .get(item)
+                .copied()
+                .unwrap_or(NOBODY)
+                .saturating_sub(live);
+        }
+    }
+    sizings
+}
+
+/// **THE CHIEF QUEUES THE GEAR HIS JOBS LACK, BEFORE THE DEAL**: a bench order for every item a known recipe makes, sized by
+/// [`chief_gear_sizings`] and queued by [`crate::auto_craft::ensure_gear_order`] whether or not the band's auto-craft is on
+/// (the job is his). An item no known recipe makes queues nothing. `resize_autos` says whether an Auto-fill order on an item
+/// the chief has nothing to size is cut to what is in flight (the labor pass does; a command's restaff with nothing lacking
+/// leaves it standing). Returns whether the bench changed.
 pub fn queue_chief_gear_orders(
     bench: &mut crate::components::BandBench,
     recipes: &crate::recipes_config::RecipesConfig,
     gear: &crate::food_orders::GearCrafters,
     lacks: &BTreeMap<Arc<str>, u32>,
+    facts: &GearFacts,
+    resize_autos: bool,
 ) -> bool {
+    let sizings = chief_gear_sizings(gear, lacks, facts, bench);
     let mut changed = false;
     // Every item a known recipe makes, not only the ones lacking: an item nobody lacks any more cuts its order to
     // what is already in flight, so no crafter is held for kit nobody needs.
     for (item, recipe_id) in &gear.recipe_of {
-        let lack = lacks.get(&**item).copied().unwrap_or(NOBODY);
-        changed |= crate::auto_craft::ensure_gear_order(bench, recipes, item, recipe_id, lack);
+        let sizing = sizings.get(item).copied().unwrap_or_default();
+        let chiefs_own = bench
+            .orders
+            .iter()
+            .any(|order| order.by_chief && gear.recipe_of.get(item) == Some(&order.recipe_id));
+        if !resize_autos && sizing.units() == 0 && !chiefs_own {
+            continue;
+        }
+        changed |= crate::auto_craft::ensure_gear_order(bench, recipes, item, recipe_id, sizing);
     }
     changed
+}
+
+/// **THE UNITS OF GEAR A CHIEF BAND'S JOBS LACK**, read off the world as the band stands (the pass's
+/// [`crate::auto_craft::band_gear_lacks`] starts here).
+pub fn chief_committed_gear_lacks(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+) -> BTreeMap<Arc<str>, u32> {
+    let Some(allocation) = world.get::<LaborAllocation>(band) else {
+        return BTreeMap::new();
+    };
+    let bench = world.get::<crate::components::BandBench>(band);
+    with_band_staffing_over(
+        world,
+        band,
+        allocation.clone(),
+        bench,
+        None,
+        false,
+        false,
+        None,
+        |staffing, allocation, band_kit, _pool, available| {
+            committed_gear_lacks(staffing, allocation, band_kit, available)
+        },
+    )
+    .unwrap_or_default()
 }
 
 /// [`queue_chief_gear_orders`] for the world-reading paths (the command restaff, the offer gate's deals): the lack is
@@ -3281,29 +3510,17 @@ pub(crate) fn queue_chief_gear(
         return false;
     };
     let faction = cohort.faction;
-    let Some(lacks) = with_band_staffing_over(
-        world,
-        band,
-        allocation.clone(),
-        Some(&*bench),
-        workers,
-        commit_floor,
-        workers.is_some(),
-        staged_improvements,
-        |staffing, allocation, band_kit, _pool, available| {
-            committed_gear_lacks(staffing, allocation, band_kit, available)
-        },
-    ) else {
-        return false;
-    };
-    if lacks.is_empty() {
-        return false;
-    }
     let recipes = world
         .get_resource::<crate::recipes_config::RecipesConfigHandle>()
         .map_or_else(
             crate::recipes_config::RecipesConfig::builtin,
             crate::recipes_config::RecipesConfigHandle::get,
+        );
+    let materials = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map_or_else(
+            crate::materials_config::MaterialsConfig::builtin,
+            crate::materials_config::MaterialsConfigHandle::get,
         );
     let gear = crate::food_orders::GearCrafters::of(
         &recipes,
@@ -3325,7 +3542,43 @@ pub(crate) fn queue_chief_gear(
         },
         None,
     );
-    queue_chief_gear_orders(bench, &recipes, &gear, &lacks)
+    let brief = crate::logistics_pass::band_brief(world, band);
+    let idle_hands =
+        crate::components::BandWorkforce::resolve(Some(cohort), Some(allocation), Some(&*bench))
+            .idle()
+            + bench.spare_crew_total()
+            > NOBODY;
+    let Some((lacks, facts)) = with_band_staffing_over(
+        world,
+        band,
+        allocation.clone(),
+        Some(&*bench),
+        workers,
+        commit_floor,
+        workers.is_some(),
+        staged_improvements,
+        |staffing, allocation, band_kit, _pool, available| {
+            let equipment = staffing.sources.equipment;
+            (
+                committed_gear_lacks(staffing, allocation, band_kit, available),
+                GearFacts::strike(
+                    &gear,
+                    brief,
+                    allocation,
+                    band_kit,
+                    &cohort.stores,
+                    &recipes,
+                    &materials,
+                    equipment,
+                    idle_hands,
+                ),
+            )
+        },
+    ) else {
+        return false;
+    };
+    let resize_autos = !lacks.is_empty();
+    queue_chief_gear_orders(bench, &recipes, &gear, &lacks, &facts, resize_autos)
 }
 
 /// **THE GATE IS THE DEAL**: whether the band, with `allocation` (its own plus the build an offer would declare), crews
@@ -4356,6 +4609,7 @@ mod tests {
             distance: 0,
             is_build: false,
             is_bench: false,
+            spare_hands_only: false,
             kitless: false,
             tile: None,
             whole_hands: false,
@@ -4479,6 +4733,7 @@ mod tests {
             distance: 0,
             is_build: true,
             is_bench: false,
+            spare_hands_only: false,
             kitless: true,
             tile,
             whole_hands: false,
@@ -4946,4 +5201,213 @@ mod tests {
     // -----------------------------------------------------------------------------------------
     // The kit step
     // -----------------------------------------------------------------------------------------
+
+    // ---- #1079 part E: the chief's need, neighbour and spare orders ----
+
+    mod chief_orders {
+        use super::*;
+        use crate::components::{BandBench, ChiefOrderPurpose};
+        use crate::logistics::MakeRequest;
+
+        const ITEM: &str = "spears";
+        const RECIPE: &str = "spears";
+
+        fn gear() -> crate::food_orders::GearCrafters {
+            let mut gear = crate::food_orders::GearCrafters::default();
+            gear.recipe_of.insert(ITEM.to_string(), RECIPE.to_string());
+            gear
+        }
+
+        fn facts(live: u32) -> GearFacts {
+            GearFacts {
+                live: BTreeMap::from([(ITEM.to_string(), live)]),
+                drawable: std::collections::BTreeSet::from([ITEM.to_string()]),
+                idle_hands: true,
+                ..GearFacts::default()
+            }
+        }
+
+        fn sized(lack: u32, facts: &GearFacts, bench: &BandBench) -> GearSizing {
+            let lacks: BTreeMap<Arc<str>, u32> = if lack > 0 {
+                BTreeMap::from([(Arc::from(ITEM), lack)])
+            } else {
+                BTreeMap::new()
+            };
+            chief_gear_sizings(&gear(), &lacks, facts, bench)[ITEM]
+        }
+
+        fn request(units: u32) -> MakeRequest {
+            MakeRequest {
+                for_band: BandId(9),
+                item: ITEM.to_string(),
+                units,
+                people_without: 4.0,
+                purpose: crate::logistics_config::Purpose::WorkGear,
+            }
+        }
+
+        /// People going without are need, whoever they are: the hands the brief names beyond the live
+        /// units, even when no listed job lacks them.
+        #[test]
+        fn people_going_without_are_need_and_spares_are_netted() {
+            let mut f = facts(2);
+            f.brief.hands.insert(ITEM.to_string(), 6);
+            assert_eq!(sized(0, &f, &BandBench::default()).need, 4);
+            f.brief.spares.insert(ITEM.to_string(), 3);
+            assert_eq!(
+                sized(0, &f, &BandBench::default()).need,
+                1,
+                "less the spares"
+            );
+            f.brief.spares.insert(ITEM.to_string(), 4);
+            assert_eq!(
+                sized(0, &f, &BandBench::default()).units(),
+                0,
+                "a neighbour covering the need leaves the bench nothing to queue"
+            );
+        }
+
+        /// An explicit goal below the hands stops the bench there; a default goal does not cap.
+        #[test]
+        fn an_explicit_goal_caps_the_need() {
+            let mut f = facts(2);
+            f.brief.hands.insert(ITEM.to_string(), 8);
+            f.goals.insert(ITEM.to_string(), 5);
+            assert_eq!(sized(0, &f, &BandBench::default()).need, 3);
+            f.goals.insert(ITEM.to_string(), 2);
+            assert_eq!(sized(0, &f, &BandBench::default()).units(), 0);
+        }
+
+        /// A neighbour's request is made to the units above what this band keeps.
+        #[test]
+        fn a_neighbours_request_is_made_above_what_the_band_keeps() {
+            let mut f = facts(5);
+            f.brief.keep.insert(ITEM.to_string(), 4);
+            f.brief.make_for.push(request(3));
+            let sizing = sized(0, &f, &BandBench::default());
+            assert_eq!(
+                (sizing.neighbour, sizing.purpose()),
+                (2, ChiefOrderPurpose::Neighbour)
+            );
+            f.live.insert(ITEM.to_string(), 4);
+            assert_eq!(sized(0, &f, &BandBench::default()).neighbour, 3);
+        }
+
+        /// Spare kit: to the goal, only with idle hands (or a standing order), a drawable item, and no
+        /// need or neighbour order anywhere on the bench.
+        #[test]
+        fn spare_kit_is_made_to_the_goal_only_when_nothing_else_is_asked() {
+            let mut f = facts(6);
+            f.brief.kit_goals.insert(ITEM.to_string(), 8);
+            let sizing = sized(0, &f, &BandBench::default());
+            assert_eq!(
+                (sizing.spare, sizing.purpose()),
+                (2, ChiefOrderPurpose::Spare)
+            );
+            f.idle_hands = false;
+            assert_eq!(
+                sized(0, &f, &BandBench::default()).spare,
+                0,
+                "no idle hands, none made"
+            );
+            let mut standing = BandBench::default();
+            let mut order = crate::components::BenchOrder::new(RECIPE, 2);
+            order.auto = true;
+            order.by_chief = true;
+            order.purpose = ChiefOrderPurpose::Spare;
+            standing.orders.push(order);
+            assert_eq!(
+                sized(0, &f, &standing).spare,
+                2,
+                "a standing order keeps going"
+            );
+            f.idle_hands = true;
+            f.live.insert(ITEM.to_string(), 8);
+            assert_eq!(
+                sized(0, &f, &BandBench::default()).spare,
+                0,
+                "stops at the goal"
+            );
+            f.live.insert(ITEM.to_string(), 6);
+            f.drawable.clear();
+            assert_eq!(
+                sized(0, &f, &BandBench::default()).spare,
+                0,
+                "nothing to draw"
+            );
+            f.drawable.insert(ITEM.to_string());
+            assert_eq!(
+                sized(3, &f, &BandBench::default()).spare,
+                0,
+                "a need leaves no spare"
+            );
+        }
+
+        /// The order opens at Normal for a need and at Low otherwise; a need arriving turns a spare
+        /// order to Normal, a player's changed priority is left alone.
+        #[test]
+        fn the_order_opens_low_for_spare_and_flips_with_its_purpose() {
+            let recipes = crate::recipes_config::RecipesConfig::builtin();
+            let mut f = facts(6);
+            f.brief.kit_goals.insert(ITEM.to_string(), 8);
+            let mut bench = BandBench::default();
+            let lacks = BTreeMap::new();
+            assert!(queue_chief_gear_orders(
+                &mut bench,
+                &recipes,
+                &gear(),
+                &lacks,
+                &f,
+                true
+            ));
+            let order = &bench.orders[0];
+            assert_eq!(
+                (order.purpose, order.priority, order.remaining()),
+                (ChiefOrderPurpose::Spare, SourcePriority::Low, 2)
+            );
+            assert!(order.is_spare_hands_only());
+            // A need arrives.
+            f.brief.hands.insert(ITEM.to_string(), 9);
+            assert!(queue_chief_gear_orders(
+                &mut bench,
+                &recipes,
+                &gear(),
+                &lacks,
+                &f,
+                true
+            ));
+            let order = &bench.orders[0];
+            assert_eq!(
+                (order.purpose, order.priority, order.remaining()),
+                (ChiefOrderPurpose::Need, SourcePriority::Normal, 3)
+            );
+            assert!(!order.is_spare_hands_only());
+            // The player raised a Spare order: it stays where they put it when the purpose flips.
+            let mut bench = BandBench::default();
+            f.brief.hands.clear();
+            queue_chief_gear_orders(&mut bench, &recipes, &gear(), &lacks, &f, true);
+            bench.orders[0].priority = SourcePriority::High;
+            f.brief.hands.insert(ITEM.to_string(), 9);
+            queue_chief_gear_orders(&mut bench, &recipes, &gear(), &lacks, &f, true);
+            assert_eq!(bench.orders[0].priority, SourcePriority::High);
+        }
+
+        /// An order the Auto fill queued for a real shortage is never turned into a Low order, even
+        /// when the sizing is only a neighbour's or a spare.
+        #[test]
+        fn an_auto_fills_order_is_never_made_low() {
+            let recipes = crate::recipes_config::RecipesConfig::builtin();
+            let mut bench = BandBench::default();
+            bench.enqueue_auto(RECIPE, 4);
+            let mut f = facts(6);
+            f.brief.kit_goals.insert(ITEM.to_string(), 9);
+            queue_chief_gear_orders(&mut bench, &recipes, &gear(), &BTreeMap::new(), &f, true);
+            let order = &bench.orders[0];
+            assert_eq!(
+                (order.purpose, order.priority),
+                (ChiefOrderPurpose::Need, SourcePriority::Normal)
+            );
+            assert!(!order.is_spare_hands_only());
+        }
+    }
 }

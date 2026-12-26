@@ -49,6 +49,9 @@ pub struct BandFacts<'a> {
     /// What the band's declared builds still have to draw, per material, gross of stock
     /// ([`crate::craft_suggestions::declared_build_piles`]).
     pub build_piles: &'a BTreeMap<String, f32>,
+    /// Units of each item the band's warriors want (the warrior take row's weapon line,
+    /// [`army_hands`]): a kit ask only they make is an army-gear ask.
+    pub army_hands: &'a BTreeMap<String, f32>,
 }
 
 /// The configs the figures read.
@@ -139,13 +142,37 @@ pub fn kit_hands<'a>(
     hands
 }
 
+/// **THE UNITS OF EACH ITEM THE BAND'S WARRIORS WANT**: the `required` of the take rows' kit lines that
+/// stand on the Warrior row (`take_rows` are `(row, item, required, filled)`, row indices into
+/// `allocation.assignments`).
+pub fn army_hands<'a>(
+    allocation: &LaborAllocation,
+    take_rows: impl IntoIterator<Item = (usize, &'a str, f32, f32)>,
+) -> BTreeMap<String, f32> {
+    let mut wanted: BTreeMap<String, f32> = BTreeMap::new();
+    for (row, item, required, _) in take_rows {
+        let is_warrior = allocation.assignments.get(row).is_some_and(|assignment| {
+            matches!(assignment.target, crate::components::LaborTarget::Warrior)
+        });
+        if is_warrior {
+            *wanted.entry(item.to_string()).or_default() += required;
+        }
+    }
+    wanted
+}
+
+/// **WHAT A BAND'S WORKERS WANT OF EACH KIT ITEM**: all of it, and the warriors' share.
+#[derive(Debug, Clone, Default)]
+pub struct KitHands {
+    /// [`kit_hands`]: units per item.
+    pub hands: BTreeMap<String, f32>,
+    /// [`army_hands`]: the part of it that is the warriors'.
+    pub army: BTreeMap<String, f32>,
+}
+
 /// **A BAND'S HANDS, STRUCK OFF THE WORLD** - the work's plan ([`crate::staffing::band_work_kit_need`])
 /// beside the take rows' gear settled on the claims, exactly as auto-craft's suggestions read it.
-pub fn world_hands(
-    world: &World,
-    band: Entity,
-    equipment: &EquipmentConfig,
-) -> BTreeMap<String, f32> {
+pub fn world_hands(world: &World, band: Entity, equipment: &EquipmentConfig) -> KitHands {
     let plan_units = crate::staffing::band_work_kit_need(world, band)
         .map(|need| need.item_units)
         .unwrap_or_default();
@@ -158,12 +185,12 @@ pub fn world_hands_over(
     band: Entity,
     equipment: &EquipmentConfig,
     plan_units: &BTreeMap<String, u32>,
-) -> BTreeMap<String, f32> {
+) -> KitHands {
     let (Some(cohort), Some(allocation)) = (
         world.get::<PopulationCohort>(band),
         world.get::<LaborAllocation>(band),
     ) else {
-        return BTreeMap::new();
+        return KitHands::default();
     };
     let wear = crate::auto_craft::band_wear(world, band, equipment);
     let bench = world.get::<BandBench>(band);
@@ -172,13 +199,26 @@ pub fn world_hands_over(
         row_claims_with_idle(sources, allocation, &wear, idle)
     });
     let gear = take_row_gear(equipment, allocation, &claims, &wear);
-    let take_rows = gear.iter().enumerate().flat_map(|(row, gear)| {
-        gear.toe
-            .iter()
-            .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
-    });
+    let take_rows: Vec<(usize, &str, f32, f32)> = gear
+        .iter()
+        .enumerate()
+        .flat_map(|(row, gear)| {
+            gear.toe
+                .iter()
+                .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
+        })
+        .collect();
     let levied = crate::auto_craft::levied_builds_of(world, band);
-    kit_hands(allocation, &levied, take_rows, equipment, plan_units)
+    KitHands {
+        army: army_hands(allocation, take_rows.iter().copied()),
+        hands: kit_hands(
+            allocation,
+            &levied,
+            take_rows.iter().copied(),
+            equipment,
+            plan_units,
+        ),
+    }
 }
 
 /// **WHAT A BAND'S DECLARED BUILDS STILL HAVE TO DRAW**, off the world's claim sources: the input
@@ -205,6 +245,18 @@ pub fn world_build_piles(world: &World, band: Entity, faction: FactionId) -> BTr
             sources.ladder,
         )
     })
+}
+
+/// **WHAT THE LAST PASS TOLD A BAND'S BENCH**: its saved [`crate::logistics::BenchBrief`], empty for a
+/// band the pass told nothing (and for a world with no logistics state).
+pub fn band_brief(world: &World, band: Entity) -> crate::logistics::BenchBrief {
+    let (Some(id), Some(state)) = (
+        world.get::<BandId>(band),
+        world.get_resource::<LogisticsState>(),
+    ) else {
+        return Default::default();
+    };
+    state.brief_of(*id)
 }
 
 /// What a band makes of a material per turn: every row's yield of it.
@@ -236,6 +288,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         hands,
         bench,
         build_piles,
+        army_hands,
     } = facts;
     let people = cohort.total().to_f32();
     let orders = &cfgs.labor.band_orders;
@@ -276,6 +329,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                     breaking: f32,
                     committed: f32,
                     build_hands: f32,
+                    army: f32,
                     asked: (f32, f32)| {
         let goal = goal(good, group, asked.0, hands);
         goods.push(forecast_good(
@@ -297,6 +351,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                 people,
                 committed,
                 build_hands,
+                army_hands: army,
                 asked_use: asked.0,
                 asked_net: asked.1,
             },
@@ -316,6 +371,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         0.0,
         cfg.safety_turns.food,
         1.0,
+        0.0,
         0.0,
         0.0,
         0.0,
@@ -340,6 +396,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             0.0,
             cfg.safety_turns.fodder,
             1.0,
+            0.0,
             0.0,
             0.0,
             0.0,
@@ -381,7 +438,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         cfgs.materials,
         cfgs.equipment,
         wear,
-        |_| false,
+        |order| order.purpose == crate::components::ChiefOrderPurpose::Spare,
     );
     let committed_of = |material: &str| -> f32 {
         let bench_draw = bench_need.get(material).copied().unwrap_or(0.0);
@@ -421,6 +478,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             1.0,
             0.0,
             committed_of(&material),
+            0.0,
             0.0,
             (asked_use, made - asked_use),
         );
@@ -468,6 +526,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                     .map(|line| line.required)
                     .sum()
             }),
+            army_hands.get(&item).copied().unwrap_or(0.0),
             (wear_units, made_units - wear_units),
         );
     }
@@ -561,6 +620,10 @@ struct Book {
     moved: BTreeMap<String, f32>,
     carry_left: f32,
     carry: CarryConfig,
+    /// **What this chief's steps 3 and 4 fill each kit item up to** (`want_stock`, #1079 part D), where it is
+    /// more than the item's `short`: the stock ask counts what his own bench has in flight, the open
+    /// ask the player sees does not.
+    stock_asks: BTreeMap<String, u32>,
 }
 
 impl Book {
@@ -679,11 +742,21 @@ impl Plan {
 fn asks_of(books: &[Book], tiers: &crate::logistics::PurposeTiers) -> Vec<Ask> {
     let mut asks = Vec::new();
     for book in books.iter().filter(|b| b.has_leader) {
-        for figures in book.goods.values().filter(|f| f.short > 0) {
+        for figures in book.goods.values() {
+            let want_stock = book
+                .stock_asks
+                .get(&figures.inputs.good)
+                .copied()
+                .unwrap_or(0)
+                .max(figures.short);
+            if want_stock == 0 {
+                continue;
+            }
             asks.push(Ask {
                 band: book.id,
                 good: figures.inputs.good.clone(),
                 want: figures.short,
+                want_stock,
                 urgency: figures.urgency,
                 runout: figures.runout,
                 people_without: figures.people_without,
@@ -761,7 +834,7 @@ pub fn advance_logistics(world: &mut World) {
         let plan_units = crate::staffing::band_work_kit_need(world, entity)
             .map(|need| need.item_units)
             .unwrap_or_default();
-        let hands = world_hands_over(world, entity, &equipment, &plan_units);
+        let kit = world_hands_over(world, entity, &equipment, &plan_units);
         planned.push((id, plan_units));
         let wear = crate::auto_craft::band_wear(world, entity, &equipment);
         let build_piles = world_build_piles(world, entity, cohort.faction);
@@ -770,9 +843,10 @@ pub fn advance_logistics(world: &mut World) {
             allocation: world.get::<LaborAllocation>(entity),
             wear: &wear,
             has_leader,
-            hands: &hands,
+            hands: &kit.hands,
             bench: world.get::<BandBench>(entity),
             build_piles: &build_piles,
+            army_hands: &kit.army,
         };
         let goods = band_goods(&facts, &cfgs)
             .into_iter()
@@ -789,6 +863,7 @@ pub fn advance_logistics(world: &mut World) {
             moved: BTreeMap::new(),
             carry_left: carry::band_carry_capacity(cohort, &carry).to_f32(),
             carry,
+            stock_asks: BTreeMap::new(),
         });
     }
     // The figure the snapshot's stores rows read, struck once with the one the asks are filled from.
@@ -816,6 +891,38 @@ pub fn advance_logistics(world: &mut World) {
         delivered: BTreeMap::new(),
         materials: materials.clone(),
     };
+
+    // The chiefs' stock asks (part D): a chief band with a link counts what its own bench has in flight
+    // against the hands it will lack, and asks its neighbours for the rest before it makes it.
+    for i in 0..plan.books.len() {
+        let id = plan.books[i].id;
+        let linked = plan.links.keys().any(|(from, _)| *from == id);
+        if !plan.books[i].has_leader || !linked {
+            continue;
+        }
+        let entity = plan.books[i].entity;
+        let lacks = crate::auto_craft::band_gear_lacks(world, entity);
+        let bench = world.get::<BandBench>(entity);
+        let mut stock_asks = BTreeMap::new();
+        for figures in plan.books[i]
+            .goods
+            .values()
+            .filter(|figures| figures.inputs.group == GoodGroup::Kit)
+        {
+            let inputs = &figures.inputs;
+            let in_flight =
+                crate::craft_suggestions::units_in_flight(bench, &recipes, &inputs.good);
+            let by_stock = crate::logistics::whole_units(
+                inputs.hands - (inputs.stock - inputs.breaking) - in_flight,
+            );
+            let by_lacks = lacks.get(&inputs.good).copied().unwrap_or(0);
+            let want_stock = by_stock.max(by_lacks).max(figures.short);
+            if want_stock > figures.short {
+                stock_asks.insert(inputs.good.clone(), want_stock);
+            }
+        }
+        plan.books[i].stock_asks = stock_asks;
+    }
 
     // 2. The player's queued moves, in command order.
     let queued = std::mem::take(&mut world.resource_mut::<LogisticsState>().queued);
@@ -854,9 +961,12 @@ pub fn advance_logistics(world: &mut World) {
             fill_ask(&mut plan, to, ask, false, &cfg);
         }
     }
+    // What the pass tells each bench (parts C and D), after every fill.
+    let benches = bench_briefs(&plan, &answering, &asks, &cfg);
     // 5. What is still unfilled is an open ask to the player.
     let mut open: BTreeMap<FactionId, Vec<OpenAsk>> = BTreeMap::new();
     let mut state = world.resource_mut::<LogisticsState>();
+    state.benches = benches;
     for ask in &asks {
         let to = plan.index[&ask.band];
         let book = &plan.books[to];
@@ -945,7 +1055,7 @@ fn fill_ask(plan: &mut Plan, to: usize, ask: &Ask, from_leaders: bool, cfg: &Log
             .get(&(ask.band, ask.good.clone()))
             .copied()
             .unwrap_or(0);
-        let left = ask.want.saturating_sub(got);
+        let left = ask.want_stock.saturating_sub(got);
         if left == 0 {
             return;
         }
@@ -960,6 +1070,82 @@ fn fill_ask(plan: &mut Plan, to: usize, ask: &Ask, from_leaders: bool, cfg: &Log
         );
         plan.plan(from, to, &ask.good, left.min(spare));
     }
+}
+
+/// **WHAT THE PASS TELLS EACH BAND'S BENCH** ([`crate::logistics::BenchBrief`]), struck after every fill:
+/// a chief band's per-item `hands` / `keep` / goal, and the `spares` its neighbours would give it - the
+/// sum of what its willing givers in reach (chiefs, and leaderless bands when answer-for-me is on) could
+/// still give at the slipping urgency on their post-move stock, but 0 for an item whose own stock ask was
+/// not filled in full this pass (so nothing waits on a spare that did not come; the bench makes it).
+/// A band whose brief is empty is absent.
+fn bench_briefs(
+    plan: &Plan,
+    answering: &BTreeMap<FactionId, bool>,
+    asks: &[Ask],
+    cfg: &LogisticsConfig,
+) -> BTreeMap<BandId, crate::logistics::BenchBrief> {
+    let mut briefs = BTreeMap::new();
+    for (at, book) in plan.books.iter().enumerate().filter(|(_, b)| b.has_leader) {
+        let mut brief = crate::logistics::BenchBrief::default();
+        let mut givers = plan.givers(at, true);
+        if answering[&book.faction] {
+            givers.extend(plan.givers(at, false));
+        }
+        for figures in book
+            .goods
+            .values()
+            .filter(|figures| figures.inputs.group == GoodGroup::Kit)
+        {
+            let inputs = &figures.inputs;
+            if let Some(goal) = inputs.goal_units.filter(|goal| *goal > 0.0) {
+                brief
+                    .kit_goals
+                    .insert(inputs.good.clone(), goal.round() as u32);
+            }
+            if inputs.hands <= 0.0 {
+                continue;
+            }
+            brief.hands.insert(
+                inputs.good.clone(),
+                crate::logistics::whole_units(inputs.hands),
+            );
+            brief.keep.insert(
+                inputs.good.clone(),
+                crate::logistics::whole_units(inputs.hands + inputs.breaking),
+            );
+            let wanted = asks
+                .iter()
+                .find(|ask| ask.band == book.id && ask.good == inputs.good)
+                .map_or(0, |ask| ask.want_stock);
+            let got = plan
+                .delivered
+                .get(&(book.id, inputs.good.clone()))
+                .copied()
+                .unwrap_or(0);
+            if got < wanted {
+                continue;
+            }
+            let spare: u32 = givers
+                .iter()
+                .filter_map(|&from| {
+                    let held = plan.books[from].goods.get(&inputs.good)?;
+                    Some(giveable(
+                        &held.inputs,
+                        plan.books[from].stock(&inputs.good),
+                        Urgency::Slipping,
+                        cfg,
+                    ))
+                })
+                .sum();
+            if spare > 0 {
+                brief.spares.insert(inputs.good.clone(), spare);
+            }
+        }
+        if !brief.is_empty() {
+            briefs.insert(book.id, brief);
+        }
+    }
+    briefs
 }
 
 /// What a sender hands over, taken off its store.
@@ -1140,6 +1326,7 @@ mod tests {
             people: 20.0,
             committed: 0.0,
             build_hands: 0.0,
+            army_hands: 0.0,
             asked_use: 5.0,
             asked_net: 0.0,
         }
@@ -1159,6 +1346,7 @@ mod tests {
             carry: crate::expedition_config::ExpeditionConfig::builtin()
                 .carry
                 .clone(),
+            stock_asks: BTreeMap::new(),
         }
     }
 
@@ -1240,5 +1428,201 @@ mod tests {
         let mut plan = plan_of(books);
         let amount = plan.queued_cap(0, 1, QueuedKind::Move, FOOD, 100, &cfg);
         assert_eq!(plan.plan(0, 1, FOOD, amount), 100, "a move sends the stock");
+    }
+
+    const SPEARS: &str = "spears";
+
+    /// A chief's (or leaderless) spears row: `hands` wanted, `stock` held, a goal of `goal`.
+    fn kit_book(
+        id: u64,
+        stock: f32,
+        hands: f32,
+        goal: f32,
+        leader: bool,
+        cfg: &LogisticsConfig,
+    ) -> Book {
+        let inputs = GoodInputs {
+            good: SPEARS.to_string(),
+            group: GoodGroup::Kit,
+            is_larder: false,
+            stock,
+            use_per_turn: 0.0,
+            net: 0.0,
+            hands,
+            breaking: 0.0,
+            safety_turns: 0.0,
+            has_leader: leader,
+            goal_units: leader.then_some(goal),
+            goal_in_turns: false,
+            goal_value: goal as u32,
+            workers_per_unit: 4.0,
+            people: 20.0,
+            committed: 0.0,
+            build_hands: 0.0,
+            army_hands: 0.0,
+            asked_use: 0.0,
+            asked_net: 0.0,
+        };
+        let mut book = book(id, 0.0, leader, cfg);
+        book.goods = BTreeMap::from([(SPEARS.to_string(), forecast_good(inputs, cfg))]);
+        book
+    }
+
+    fn linked_plan(books: Vec<Book>) -> Plan {
+        let mut plan = plan_of(books);
+        let ids: Vec<BandId> = plan.books.iter().map(|b| b.id).collect();
+        for a in &ids {
+            for b in &ids {
+                if a != b {
+                    plan.links.insert((*a, *b), 1);
+                }
+            }
+        }
+        plan
+    }
+
+    fn one_pass(
+        plan: &mut Plan,
+        cfg: &LogisticsConfig,
+    ) -> BTreeMap<BandId, crate::logistics::BenchBrief> {
+        let asks = asks_of(&plan.books, &cfg.purpose_tiers);
+        for ask in &asks {
+            let to = plan.index[&ask.band];
+            fill_ask(plan, to, ask, true, cfg);
+        }
+        let answering = BTreeMap::from([(FactionId(0), false)]);
+        bench_briefs(plan, &answering, &asks, cfg)
+    }
+
+    /// **The pass tells a chief's bench what its neighbour would give** (test 2): with 4 beyond the
+    /// neighbour's goal the spares read 4, and the brief carries the hands, the keep and the goal.
+    #[test]
+    fn a_chiefs_brief_names_the_spares_his_neighbour_would_give() {
+        let cfg = LogisticsConfig::builtin().as_ref().clone();
+        let mut plan = linked_plan(vec![
+            kit_book(1, 6.0, 6.0, 8.0, true, &cfg),
+            kit_book(2, 12.0, 6.0, 8.0, true, &cfg),
+        ]);
+        let briefs = one_pass(&mut plan, &cfg);
+        let brief = &briefs[&BandId(1)];
+        assert_eq!(brief.spares[SPEARS], 4);
+        assert_eq!(brief.hands[SPEARS], 6);
+        assert_eq!(brief.keep[SPEARS], 6);
+        assert_eq!(brief.kit_goals[SPEARS], 8);
+        assert!(
+            !briefs[&BandId(2)].spares.contains_key(SPEARS),
+            "nobody has spares for the giver"
+        );
+    }
+
+    /// **The stock ask is filled, and a neighbour's spares then read what is left** (test 2, next pass):
+    /// short 4 with the bench output counted, the chief still asks `want_stock` 4 and is given them.
+    #[test]
+    fn the_stock_ask_is_filled_from_a_neighbours_spares_before_the_bench_makes_them() {
+        let cfg = LogisticsConfig::builtin().as_ref().clone();
+        let mut plan = linked_plan(vec![
+            kit_book(1, 2.0, 6.0, 8.0, true, &cfg),
+            kit_book(2, 14.0, 6.0, 8.0, true, &cfg),
+        ]);
+        // His bench started 4: the look-ahead counts them, so he is not short - but his stock ask is.
+        plan.books[0].goods.get_mut(SPEARS).unwrap().short = 0;
+        plan.books[0].stock_asks.insert(SPEARS.to_string(), 4);
+        let briefs = one_pass(&mut plan, &cfg);
+        assert_eq!(plan.delivered[&(BandId(1), SPEARS.to_string())], 4);
+        assert_eq!(plan.books[0].stock(SPEARS), 6.0);
+        assert_eq!(
+            briefs[&BandId(1)].spares[SPEARS],
+            2,
+            "what the giver still has beyond its goal"
+        );
+    }
+
+    /// **A giver that cannot deliver means no spares** (test 3): no carry left, the ask is not filled,
+    /// the brief names no spare and the bench makes them next turn - no deadlock.
+    #[test]
+    fn an_unfilled_stock_ask_withdraws_the_spares() {
+        let cfg = LogisticsConfig::builtin().as_ref().clone();
+        let mut plan = linked_plan(vec![
+            kit_book(1, 2.0, 6.0, 8.0, true, &cfg),
+            kit_book(2, 14.0, 6.0, 8.0, true, &cfg),
+        ]);
+        plan.books[1].carry_left = 0.0;
+        let briefs = one_pass(&mut plan, &cfg);
+        assert!(
+            plan.delivered.is_empty(),
+            "liveness: nothing could be carried"
+        );
+        assert!(
+            briefs
+                .get(&BandId(1))
+                .is_none_or(|brief| !brief.spares.contains_key(SPEARS)),
+            "no spare is promised that did not come"
+        );
+        assert_eq!(
+            briefs[&BandId(1)].hands[SPEARS],
+            6,
+            "the hands are still told"
+        );
+    }
+
+    /// **A half-built tile improvement owes only the rest of its pile** (the road's shape): the pile a
+    /// declaration reads falls as the improvement's position climbs.
+    #[test]
+    fn a_part_built_tile_improvement_commits_only_the_rest_of_its_pile() {
+        use crate::components::{BuildDeclaration, BuildJob, BuildSource};
+        let ladder = crate::intensification::LadderConfig::builtin();
+        let (branch, rung) = ladder
+            .branches_of(crate::intensification::SourceKind::Tile)
+            .find_map(|branch| {
+                ladder
+                    .rungs_of(branch)
+                    .into_iter()
+                    .find(|rung| rung.build_materials().next().is_some())
+                    .map(|rung| (branch, rung.rung_id()))
+            })
+            .expect("a tile rung asks for materials");
+        let tile = UVec2::new(3, 3);
+        let allocation = LaborAllocation {
+            builds: vec![BuildDeclaration {
+                source: BuildSource::Tile { tile, branch },
+                declared: BuildJob::Climb(rung),
+            }],
+            ..LaborAllocation::default()
+        };
+        let forage = crate::forage::ForageRegistry::default();
+        let herds = crate::fauna::HerdRegistry::default();
+        let roads = crate::routes::RoadRegistry::default();
+        let deposits = crate::extraction::DepositRegistry::default();
+        let mut improvements = crate::tile_improvement::TileImprovementRegistry::default();
+        improvements.place_owned(tile, branch, FactionId(0), None, &ladder);
+        let piles = |improvements: &crate::tile_improvement::TileImprovementRegistry| {
+            crate::craft_suggestions::declared_build_piles(
+                &allocation,
+                &forage,
+                &herds,
+                &roads,
+                improvements,
+                &deposits,
+                &ladder,
+            )
+        };
+        let whole = piles(&improvements);
+        assert!(
+            !whole.is_empty(),
+            "liveness: the unstarted build owes a pile"
+        );
+        let (base, width) = crate::tile_improvement::tile_rung_span(rung, &ladder);
+        improvements
+            .get_mut(tile, branch)
+            .expect("placed")
+            .set_position(base + width * 0.5, &ladder);
+        let half = piles(&improvements);
+        for (material, whole_pile) in &whole {
+            let rest = half.get(material).copied().unwrap_or(0.0);
+            assert!(
+                rest < *whole_pile && rest > 0.0,
+                "{material}: half built owes {rest} of {whole_pile}"
+            );
+        }
     }
 }

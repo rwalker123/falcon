@@ -21,15 +21,17 @@
 //! recipe an item is queued with is the offer the crafting ledger marks `suggested` for it — the
 //! recipe the panel's Queue button sends.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 
 use crate::staffing::Restaff;
 use crate::{
     components::{BandBench, BandEquipment, Expedition, LaborAllocation, PopulationCohort},
     craft_suggestions::{
-        band_suggestions, bench_tool_suggestions, build_material_suggestions_in_world,
-        merge_build_material_suggestions, take_row_gear, BenchToolInputs, CraftSuggestion,
-        ForecastInputs, SuggestionConfigs,
+        band_suggestions, band_tool_shortfall_lines, bench_tool_suggestions,
+        build_material_suggestions_in_world, merge_build_material_suggestions, take_row_gear,
+        BenchToolInputs, CraftSuggestion, ForecastInputs, SuggestionConfigs,
     },
     equipment_config::{EquipmentConfig, EquipmentConfigHandle},
     intensification::LadderConfigHandle,
@@ -274,17 +276,23 @@ fn fill_idle_bench(
     }
 }
 
-/// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
-/// it needs, queued as an auto order tagged `by_chief` (the only caller is the chief): no order on the item's row queues one for `lack`; an
-/// auto order that is no kit part is sized to owe exactly `lack` (grown or cut, never under its items in flight); a player's order or a kit part is left alone
-/// (the row is theirs, as in [`auto_pick`]). A row holding both a player's order and an auto one is sized by the auto
-/// one, wherever each stands in the queue. Returns whether the bench changed.
+/// **THE CHIEF'S GEAR ORDER FOR ONE ITEM** - the bench order for `item` (made by `recipe_id`) sized by the chief's
+/// [`GearSizing`] (his people's need, a neighbour's request, or spare kit to his goal), queued as an auto order tagged
+/// `by_chief` (the only caller is the chief): no order on the item's row queues one for the sized units; an
+/// auto order that is no kit part is sized to owe exactly them (grown or cut, never under its items in flight); a player's
+/// order or a kit part is left alone (the row is theirs, as in [`auto_pick`]). A row holding both a player's order and an
+/// auto one is sized by the auto one, wherever each stands in the queue.
+///
+/// **The purpose follows the sizing**: a Need order opens at Normal, a Neighbour or Spare one at Low (worked by spare hands
+/// only); when it flips the priority flips with it, but only if it still equals the one the old purpose set (the player may
+/// have changed it). **An order the Auto switch queued (not the chief's) is sized by the need alone and never turned into a
+/// Low order**: it was queued for a real shortage. Returns whether the bench changed.
 pub fn ensure_gear_order(
     bench: &mut BandBench,
     recipes: &RecipesConfig,
     item: &str,
     recipe_id: &str,
-    lack: u32,
+    sizing: crate::staffing::GearSizing,
 ) -> bool {
     let makes_item = |order: &crate::components::BenchOrder| {
         recipes
@@ -301,9 +309,12 @@ pub fn ensure_gear_order(
         .position(|order| makes_item(order) && is_sized_here(order))
         .or_else(|| bench.orders.iter().position(makes_item));
     match on_row {
-        None if lack == 0 => false,
+        None if sizing.units() == 0 => false,
         None => {
-            bench.enqueue_by_chief(recipe_id, lack);
+            bench.enqueue_by_chief(recipe_id, sizing.units());
+            let order = bench.orders.last_mut().expect("the order was just queued");
+            order.purpose = sizing.purpose();
+            order.priority = crate::staffing::opening_priority(order.purpose);
             true
         }
         Some(index) => {
@@ -311,16 +322,31 @@ pub fn ensure_gear_order(
             if !is_sized_here(order) {
                 return false;
             }
-            // **Sized to the kit the jobs lack NOW, in both directions**: the order owes exactly `lack` more items
+            // **Sized to the gear wanted NOW, in both directions**: the order owes exactly the sized units more
             // (never fewer than the ones already in flight, whose set-aside pile is spent), so a lack that fell
             // since the order was queued (a row the chief no longer lists, gear that has been made) shrinks the
             // order and its crew cap with it instead of holding crafters for kit nobody lacks.
-            let owed = lack.max(order.items.len() as u32);
-            if order.remaining() == owed {
-                return false;
+            let (units, purpose) = if order.by_chief {
+                (sizing.units(), sizing.purpose())
+            } else {
+                (sizing.need, crate::components::ChiefOrderPurpose::Need)
+            };
+            let owed = units.max(order.items.len() as u32);
+            let mut changed = false;
+            if order.remaining() != owed {
+                order.count = order.made + owed;
+                changed = true;
             }
-            order.count = order.made + owed;
-            true
+            // An order that owes nothing keeps the purpose it had; one that owes something takes the sized one.
+            if units > 0 && order.purpose != purpose {
+                let opened_at = crate::staffing::opening_priority(order.purpose);
+                if order.priority == opened_at {
+                    order.priority = crate::staffing::opening_priority(purpose);
+                }
+                order.purpose = purpose;
+                changed = true;
+            }
+            changed
         }
     }
 }
@@ -434,6 +460,101 @@ pub fn auto_wait_reason(inputs: &AutoWaitInputs) -> String {
     }
 }
 
+/// **A BAND'S TAKE ROWS' GEAR, SETTLED**, with the builds its tribe levies it for and the hunt-turn
+/// pass: the one reading the suggestions ([`band_suggestions_and_offers`]) and the chief's gear lacks
+/// ([`band_gear_lacks`]) are both struck from.
+struct TakeGearReading {
+    gear: Vec<crate::craft_suggestions::TakeRowGear>,
+    levied: crate::tribe_levy::LeviedBuilds,
+    hunt_turn: Option<Vec<crate::craft_suggestions::ToolShortfallLine>>,
+}
+
+impl TakeGearReading {
+    /// The take rows' kit lines `(row, item, required, filled)`.
+    fn take_rows(&self) -> impl Iterator<Item = (usize, &str, f32, f32)> {
+        self.gear.iter().enumerate().flat_map(|(row, gear)| {
+            gear.toe
+                .iter()
+                .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
+        })
+    }
+}
+
+fn band_take_gear(
+    world: &World,
+    band: Entity,
+    cohort: &PopulationCohort,
+    allocation: &LaborAllocation,
+    bench: &BandBench,
+    wear: &BandEquipment,
+    configs: &FillConfigs,
+) -> TakeGearReading {
+    // The asks follow the band's idle hands, as the snapshot reads them.
+    let idle =
+        crate::components::BandWorkforce::resolve(Some(cohort), Some(allocation), Some(bench))
+            .idle();
+    let claims = with_world_sources(world, cohort.faction, |sources| {
+        row_claims_with_idle(sources, allocation, wear, idle)
+    });
+    let gear = take_row_gear(&configs.equipment, allocation, &claims, wear);
+    // **The hunt-turn pass**, so a kit a going-out hunt crew is short of is in the list auto-craft
+    // works down exactly as it is in the panel's (`snapshot::population::hunt_turn_lines`).
+    let levied = levied_builds_of(world, band);
+    let hunt_turn = hunt_turn_pass(world, cohort, allocation, &levied, bench, wear, configs);
+    TakeGearReading {
+        gear,
+        levied,
+        hunt_turn,
+    }
+}
+
+/// **THE UNITS OF EACH KIT ITEM A CHIEF BAND'S JOBS LACK, BEFORE ANY NETTING** (#1079, part D): per
+/// item, the larger of the chief's own committed lack ([`crate::staffing::chief_committed_gear_lacks`])
+/// and the whole shortfall of the winning suggestion lines ([`TribeDemand::total`], struck before the
+/// queue or a neighbour's spare nets it), less what his bench already has in flight. By construction
+/// this is what the spare-netting of the bench side can withhold, so anything withheld is asked of the
+/// neighbours next pass.
+pub fn band_gear_lacks(world: &World, band: Entity) -> BTreeMap<String, u32> {
+    let mut lacks: BTreeMap<String, f32> = BTreeMap::new();
+    for (item, lack) in crate::staffing::chief_committed_gear_lacks(world, band) {
+        lacks.insert(item.to_string(), lack as f32);
+    }
+    let bench = world.get::<BandBench>(band);
+    let (Some(configs), Some(cohort), Some(allocation), Some(bench)) = (
+        FillConfigs::resolve(world),
+        world.get::<PopulationCohort>(band),
+        world.get::<LaborAllocation>(band),
+        bench,
+    ) else {
+        return BTreeMap::new();
+    };
+    let wear = band_wear(world, band, &configs.equipment);
+    let reading = band_take_gear(world, band, cohort, allocation, bench, &wear, &configs);
+    let lines = band_tool_shortfall_lines(
+        allocation,
+        &reading.levied,
+        reading.take_rows(),
+        &configs.equipment,
+    );
+    let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
+        std::iter::once(lines.as_slice())
+            .chain(reading.hunt_turn.as_deref())
+            .collect();
+    for (item, demand) in crate::craft_suggestions::tribe_demands(&passes, &configs.equipment) {
+        let slot = lacks.entry(item).or_default();
+        *slot = slot.max(demand.total);
+    }
+    lacks
+        .into_iter()
+        .filter_map(|(item, lack)| {
+            let in_flight =
+                crate::craft_suggestions::units_in_flight(Some(bench), &configs.recipes, &item);
+            let left = (lack - in_flight).ceil();
+            (left > 0.0).then_some((item, left as u32))
+        })
+        .collect()
+}
+
 /// **A BAND'S SUGGESTIONS AND OFFERS, EXACTLY AS THE SNAPSHOT READS THEM** — `None` for a band the
 /// snapshot publishes none for (a detached party), or a world missing what the readout needs.
 fn band_suggestions_and_offers(
@@ -448,23 +569,7 @@ fn band_suggestions_and_offers(
     let cohort = world.get::<PopulationCohort>(band)?;
     let allocation = world.get::<LaborAllocation>(band)?;
     let wear = band_wear(world, band, &configs.equipment);
-    // The asks follow the band's idle hands, as the snapshot reads them.
-    let idle =
-        crate::components::BandWorkforce::resolve(Some(cohort), Some(allocation), Some(bench))
-            .idle();
-    let claims = with_world_sources(world, cohort.faction, |sources| {
-        row_claims_with_idle(sources, allocation, &wear, idle)
-    });
-    let gear = take_row_gear(&configs.equipment, allocation, &claims, &wear);
-    let take_rows = gear.iter().enumerate().flat_map(|(row, gear)| {
-        gear.toe
-            .iter()
-            .map(move |line| (row, line.item_id.as_str(), line.required, line.filled))
-    });
-    // **The hunt-turn pass**, so a kit a going-out hunt crew is short of is in the list auto-craft
-    // works down exactly as it is in the panel's (`snapshot::population::hunt_turn_lines`).
-    let levied = levied_builds_of(world, band);
-    let hunt_turn = hunt_turn_pass(world, cohort, allocation, &levied, bench, &wear, configs);
+    let reading = band_take_gear(world, band, cohort, allocation, bench, &wear, configs);
     let ladder = world.get_resource::<LadderConfigHandle>()?.get();
     let labor = world.get_resource::<crate::LaborConfigHandle>()?.get();
     let expedition = world.get_resource::<crate::ExpeditionConfigHandle>()?.get();
@@ -499,16 +604,24 @@ fn band_suggestions_and_offers(
         .get_resource::<crate::logistics_config::LogisticsConfigHandle>()?
         .get();
     let tiers = logistics.purpose_tiers;
+    // A chief band nets the kit neighbours would give him like queued units; a leaderless band's
+    // suggestions read nothing the pass told it.
+    let spares = if crate::staffing::band_has_a_leader(world, band) {
+        crate::logistics_pass::band_brief(world, band).spares
+    } else {
+        Default::default()
+    };
     let mut suggestions = band_suggestions(
         allocation,
-        &levied,
-        take_rows,
-        hunt_turn.as_deref(),
+        &reading.levied,
+        reading.take_rows(),
+        reading.hunt_turn.as_deref(),
         Some(bench),
         SuggestionConfigs {
             recipes: &configs.recipes,
             equipment: &configs.equipment,
             tiers: &tiers,
+            spares: &spares,
         },
         &wear,
         Some(ForecastInputs {

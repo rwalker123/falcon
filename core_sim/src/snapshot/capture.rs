@@ -3973,6 +3973,15 @@ pub fn capture_snapshot(
                             hearts.as_deref().and_then(|ledger| ledger.reading(*band))
                         }),
                         logistics: &logistics_cfg,
+                        spares: if leadership.is_some_and(|l| l.leader.is_some()) {
+                            band_id
+                                .zip(logistics_state.as_deref())
+                                .and_then(|(band, state)| state.benches.get(band))
+                                .map(|brief| brief.spares.clone())
+                                .unwrap_or_default()
+                        } else {
+                            Default::default()
+                        },
                         open_asks: if expedition.is_none()
                             && leadership.is_some_and(|l| l.leader.is_some())
                             && cohort.faction == viewer

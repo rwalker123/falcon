@@ -319,7 +319,13 @@ impl GearCrafters {
                     .insert(item.to_string(), recipe_id.to_string());
             }
         }
-        for order in bench.map_or(&[][..], |bench| bench.orders.as_slice()) {
+        // The crew at a spare-only order is free for any other work (`BandBench::claimed_total`), so it
+        // is no claim on the listing's pool and no seat the listed sources' crafters may take.
+        for order in bench
+            .map_or(&[][..], |bench| bench.orders.as_slice())
+            .iter()
+            .filter(|order| !order.is_spare_hands_only())
+        {
             let Some(item) = recipes
                 .recipe(&order.recipe_id)
                 .and_then(|recipe| recipe.output_equipment_id())

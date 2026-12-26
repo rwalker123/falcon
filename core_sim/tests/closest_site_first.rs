@@ -50,6 +50,7 @@ fn site(distance: u32) -> StaffRowInput<'static> {
         distance,
         is_build: false,
         is_bench: false,
+        spare_hands_only: false,
         kitless: false,
         tile: None,
         whole_hands: false,
@@ -113,6 +114,32 @@ fn the_farthest_site_gets_nothing_when_the_hands_run_out() {
 fn a_bench_order_at_camp_is_crewed_in_full_before_any_work_site() {
     let rows = [site(1), bench_order(BENCH_CAP)];
     assert_eq!(deal(&rows, BENCH_CAP + 2), vec![2, BENCH_CAP]);
+}
+
+/// **A SPARE-ONLY BENCH ORDER IS DEALT LAST** (#1079): at camp and Low it would be dealt ahead of the band's other
+/// Low sites; as a neighbour's or spare order it takes only the hands every site left.
+#[test]
+fn a_spare_only_bench_order_is_dealt_after_every_site() {
+    let low = |row: StaffRowInput<'static>| StaffRowInput {
+        priority: SourcePriority::Low,
+        ..row
+    };
+    let order = |spare| StaffRowInput {
+        spare_hands_only: spare,
+        ..low(bench_order(BENCH_CAP))
+    };
+    let rows = |spare| [low(site(1)), order(spare)];
+    assert_eq!(
+        deal(&rows(false), STEADY_CREW),
+        vec![0, BENCH_CAP.min(STEADY_CREW)],
+        "liveness: an ordinary Low order takes the camp hands first"
+    );
+    assert_eq!(deal(&rows(true), STEADY_CREW), vec![STEADY_CREW, 0]);
+    assert_eq!(
+        deal(&rows(true), STEADY_CREW + 2),
+        vec![STEADY_CREW, 2],
+        "it works with the hands left over"
+    );
 }
 
 #[test]

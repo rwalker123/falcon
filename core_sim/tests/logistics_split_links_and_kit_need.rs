@@ -296,6 +296,7 @@ fn a_leaderless_bands_kit_short_is_what_its_work_would_use_not_what_is_seated() 
         &equipment,
         &Default::default(),
     )
+    .hands
     .get(SPEARS)
     .copied()
     .unwrap_or(0.0) as u32;

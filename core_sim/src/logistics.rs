@@ -37,6 +37,12 @@ const WHOLE_UNIT_TOLERANCE: f32 = 1e-3;
 /// dust never reads as a runout.
 const NO_FLOW: f32 = 1e-6;
 
+/// **A FIGURE IN WHOLE UNITS, ROUNDED UP**, float dust (a thousandth over a whole number) not counted
+/// as a unit: the `ceil` every ask and brief figure is stated in.
+pub fn whole_units(figure: f32) -> u32 {
+    (figure - WHOLE_UNIT_TOLERANCE).ceil().max(0.0) as u32
+}
+
 /// What a good with no run-out publishes on the wire (`StoreRowState.runout`).
 pub const NO_RUNOUT: f32 = -1.0;
 
@@ -167,6 +173,8 @@ pub struct GoodInputs {
     pub asked_net: f32,
     /// A kit's hands that only declared builds want (their builders' lines). `0` for any other good.
     pub build_hands: f32,
+    /// A kit's hands that are warriors' (the warrior take row's weapon line). `0` for any other good.
+    pub army_hands: f32,
 }
 
 impl GoodInputs {
@@ -316,10 +324,13 @@ fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose
         return Purpose::WorkGear;
     }
     if inputs.is_kit() {
-        let only_builds =
-            inputs.hands > NO_FLOW && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.hands;
+        let wanted = inputs.hands > NO_FLOW;
+        let only_builds = wanted && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.hands;
+        let only_warriors = wanted && inputs.army_hands + WHOLE_UNIT_TOLERANCE >= inputs.hands;
         return if only_builds {
             Purpose::Build
+        } else if only_warriors {
+            Purpose::ArmyGear
         } else {
             Purpose::WorkGear
         };
@@ -457,6 +468,10 @@ pub struct Ask {
     /// Why the asker wants it; its tier (`LogisticsConfig::purpose_tiers`) ranks the ask after the
     /// survival floor and before the people going without.
     pub purpose: Purpose,
+    /// **What the asker's steps 3 and 4 fill up to**: `want` for every good but a chief's kit, whose
+    /// stock ask counts what his own bench has in flight less (`want_stock >= want`,
+    /// `docs/plan_logistics.md` §3.2). The open ask the player sees is still `want`.
+    pub want_stock: u32,
     /// The asker's camp, the last tie-break before the band number so that a band's number never
     /// decides who is served (two camps swapping numbers serve alike).
     pub at: (u32, u32),
@@ -514,6 +529,58 @@ pub struct QueuedMove {
     pub amount: u32,
 }
 
+/// **ONE CHIEF'S REQUEST THAT A NEIGHBOUR'S BENCH MAKE KIT FOR HIM** (#1079, part F): what no stock
+/// fills and his own bench will not make in time. Held on the maker's [`BenchBrief`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MakeRequest {
+    /// The asker, who is given the kit when it is made.
+    pub for_band: BandId,
+    pub item: String,
+    pub units: u32,
+    /// People of the asker going without the item: the request's rank.
+    pub people_without: f32,
+    pub purpose: Purpose,
+}
+
+/// **WHAT THE LAST PASS TOLD ONE BAND'S BENCH** (`LogisticsState::benches`): saved, because commands
+/// between turns restaff the bench and read it. Rebuilt by every pass; a band whose brief is empty is
+/// absent, and an absent brief reads as nothing told - the bench's own need only.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BenchBrief {
+    /// Kit units other bands in reach would give this chief, per item (netted off his bench's need).
+    pub spares: BTreeMap<String, u32>,
+    /// A chief band's goal per kit item, in units: what his spare kit is made up to.
+    pub kit_goals: BTreeMap<String, u32>,
+    /// Per kit item a chief band has hands for (or one a neighbour asked of it): `ceil(hands)`.
+    pub hands: BTreeMap<String, u32>,
+    /// Per the same items: `ceil(hands + breaking)`, the units the band keeps. A neighbour's kit made
+    /// here is delivered down to this figure and counted as made for him above it, so a made item is
+    /// never neither delivered nor re-made.
+    pub keep: BTreeMap<String, u32>,
+    /// What neighbours asked this band's bench to make for them.
+    pub make_for: Vec<MakeRequest>,
+}
+
+impl BenchBrief {
+    /// Nothing told: such a brief is not stored.
+    pub fn is_empty(&self) -> bool {
+        self.spares.is_empty()
+            && self.kit_goals.is_empty()
+            && self.hands.is_empty()
+            && self.keep.is_empty()
+            && self.make_for.is_empty()
+    }
+
+    /// Units a neighbour asked this bench to make of `item`, over every request.
+    pub fn made_for_others(&self, item: &str) -> u32 {
+        self.make_for
+            .iter()
+            .filter(|request| request.item == item)
+            .map(|request| request.units)
+            .sum()
+    }
+}
+
 /// One chief's unfilled ask, as published (`OpenAskState`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OpenAsk {
@@ -538,6 +605,16 @@ pub struct LogisticsState {
     pub queued: Vec<QueuedMove>,
     /// The chiefs' asks the pass could not fill, per faction.
     pub open_asks: BTreeMap<FactionId, Vec<OpenAsk>>,
+    /// **What the pass told each band's bench** (#1079), rebuilt by every pass; bands with an empty
+    /// brief are absent.
+    pub benches: BTreeMap<BandId, BenchBrief>,
+}
+
+impl LogisticsState {
+    /// The brief a band's bench reads: empty for a band the pass told nothing.
+    pub fn brief_of(&self, band: BandId) -> BenchBrief {
+        self.benches.get(&band).cloned().unwrap_or_default()
+    }
 }
 
 #[cfg(test)]
@@ -567,6 +644,7 @@ mod tests {
             people: 20.0,
             committed: 0.0,
             build_hands: 0.0,
+            army_hands: 0.0,
             asked_use: use_per_turn,
             asked_net: net,
         }
@@ -647,6 +725,7 @@ mod tests {
             people: 20.0,
             committed: 0.0,
             build_hands: 0.0,
+            army_hands: 0.0,
             asked_use: wear,
             asked_net: -wear,
         }
@@ -772,6 +851,7 @@ mod tests {
             band: BandId(band),
             good: FOOD.to_string(),
             want: 1,
+            want_stock: 1,
             urgency,
             runout,
             people_without: people,
@@ -817,6 +897,7 @@ mod tests {
             people: 10.0,
             committed,
             build_hands: 0.0,
+            army_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
         }
@@ -846,6 +927,7 @@ mod tests {
             band: BandId(band),
             good: "x".to_string(),
             want: 1,
+            want_stock: 1,
             urgency: Urgency::Slipping,
             runout: None,
             people_without: if purpose == Purpose::Build { 9.0 } else { 1.0 },
@@ -886,5 +968,32 @@ mod tests {
         let mut giver = stone;
         giver.stock = 10.0;
         assert_eq!(giveable(&giver, 10.0, Urgency::Slipping, &cfg), 9);
+    }
+
+    /// **A kit only the warriors want is an army-gear ask**; one a build or a mixed crew wants is not.
+    #[test]
+    fn a_kit_only_warriors_want_is_army_gear() {
+        let cfg = cfg();
+        let mut clubs = kit(0.0, 6.0, 0.0);
+        clubs.good = "clubs".to_string();
+        clubs.army_hands = 6.0;
+        assert_eq!(
+            forecast_good(clubs.clone(), &cfg).purpose,
+            Purpose::ArmyGear
+        );
+        // Warriors and workers both want it: work gear.
+        clubs.army_hands = 2.0;
+        assert_eq!(
+            forecast_good(clubs.clone(), &cfg).purpose,
+            Purpose::WorkGear
+        );
+        // A build's hands win over an army that is not the whole want.
+        clubs.army_hands = 0.0;
+        clubs.build_hands = 6.0;
+        assert_eq!(forecast_good(clubs, &cfg).purpose, Purpose::Build);
+        // Nothing short: no purpose to speak of.
+        let mut held = kit(6.0, 6.0, 0.0);
+        held.army_hands = 6.0;
+        assert_eq!(forecast_good(held, &cfg).purpose, Purpose::WorkGear);
     }
 }

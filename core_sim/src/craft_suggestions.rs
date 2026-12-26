@@ -640,6 +640,7 @@ pub fn band_suggestions<'a>(
         recipes,
         equipment,
         tiers,
+        spares,
     } = configs;
     let lines = band_tool_shortfall_lines(allocation, levied, take_rows, equipment);
     let passes: Vec<&[ToolShortfallLine]> =
@@ -654,7 +655,7 @@ pub fn band_suggestions<'a>(
             &inputs,
         )
     });
-    suggestions_over(&passes, bench, recipes, equipment, &upcoming, tiers)
+    suggestions_over(&passes, bench, recipes, equipment, &upcoming, tiers, spares)
 }
 
 /// **RANK WHAT TO MAKE NEXT** - see the module docs for every rule.
@@ -683,7 +684,15 @@ pub fn craft_suggestions_over(
     equipment: &EquipmentConfig,
     tiers: &PurposeTiers,
 ) -> Vec<CraftSuggestion> {
-    suggestions_over(passes, bench, recipes, equipment, &BTreeMap::new(), tiers)
+    suggestions_over(
+        passes,
+        bench,
+        recipes,
+        equipment,
+        &BTreeMap::new(),
+        tiers,
+        &BTreeMap::new(),
+    )
 }
 
 fn suggestions_over(
@@ -693,9 +702,10 @@ fn suggestions_over(
     equipment: &EquipmentConfig,
     upcoming: &WearForecast,
     tiers: &PurposeTiers,
+    spares: &BTreeMap<String, u32>,
 ) -> Vec<CraftSuggestion> {
     let by_item = winning_sources(passes, equipment);
-    suggestions_from(by_item, bench, recipes, upcoming, tiers)
+    suggestions_from(by_item, bench, recipes, upcoming, tiers, spares)
 }
 
 /// **EACH ITEM'S SOURCE LINES, off the pass whose shortfall is the larger** - the rule
@@ -826,6 +836,7 @@ fn suggestions_from(
     recipes: &RecipesConfig,
     upcoming: &WearForecast,
     tiers: &PurposeTiers,
+    spares: &BTreeMap<String, u32>,
 ) -> Vec<CraftSuggestion> {
     let mut items: BTreeMap<&str, Vec<SuggestionSourceLine>> = BTreeMap::new();
     for (item, forecast) in upcoming {
@@ -839,7 +850,9 @@ fn suggestions_from(
         .filter_map(|(item, sources)| {
             let missing: f32 = sources.iter().map(|line| line.missing_units).sum();
             let whole_shortfall = whole_shortfall(missing);
-            let queued = queued_units(bench, recipes, item);
+            // A spare a neighbour would give counts like a unit already coming from the bench.
+            let queued = queued_units(bench, recipes, item)
+                + spares.get(item).copied().unwrap_or_default() as f32;
             let current = (whole_shortfall - queued).ceil().max(NOTHING_TO_MAKE);
             let forecast = upcoming.get(item);
             let coming = forecast.map_or(NOTHING_TO_MAKE, |forecast| forecast.units as f32);
@@ -993,6 +1006,29 @@ pub fn bench_orders_for_tribe(
             (overlap.max(NOTHING_TO_MAKE) / per_pass).ceil() as u32
         })
         .collect()
+}
+
+/// **UNITS OF `item` ALREADY BEING MADE**: the items in flight on the bench's orders (each owes its
+/// recipe's output amount of the item) plus the finished units parked for delivery
+/// ([`parked_units`]). What a chief's stock ask counts as already his.
+pub fn units_in_flight(bench: Option<&BandBench>, recipes: &RecipesConfig, item: &str) -> f32 {
+    let started: f32 = bench.map_or(NOTHING_TO_MAKE, |bench| {
+        bench
+            .orders
+            .iter()
+            .filter_map(|order| {
+                let recipe = recipes.recipe(&order.recipe_id)?;
+                let per_pass: f32 = recipe
+                    .outputs
+                    .iter()
+                    .filter(|output| output.equipment_id() == Some(item))
+                    .map(|output| output.amount)
+                    .sum();
+                Some(order.items.len() as f32 * per_pass)
+            })
+            .sum()
+    });
+    started + parked_units(bench, item)
 }
 
 /// **UNITS OF `item` THE BENCH HAS FINISHED AND PARKED** on [`BandBench::finished`], stocked at the
@@ -1447,6 +1483,10 @@ pub struct SuggestionConfigs<'a> {
     pub equipment: &'a EquipmentConfig,
     /// The tier each purpose ranks at (`logistics_config.json` `purpose_tiers`).
     pub tiers: &'a PurposeTiers,
+    /// **Kit units others in reach would give a chief band** (`BenchBrief::spares`): netted like
+    /// queued units, so his bench does not make what a neighbour is about to hand him. Empty for a
+    /// leaderless band.
+    pub spares: &'a BTreeMap<String, u32>,
 }
 
 /// **WHAT A SUGGESTION'S FORECAST NEEDS BEYOND THE LINES** - the offers (the recipe the ledger marks
@@ -1688,6 +1728,72 @@ mod tests {
             source: Some(BuildSource::Herd(fauna.to_string())),
             kit: "big_game".to_string(),
         }
+    }
+
+    fn warrior_take() -> SupplySource {
+        SupplySource::Take {
+            job: WARRIOR_JOB,
+            source: None,
+            kit: String::new(),
+        }
+    }
+
+    /// Work gear short by 3, the warriors' clubs short by 4 and a declared build's gear short by 5.
+    fn work_army_and_build_lines() -> Vec<ToolShortfallLine> {
+        vec![
+            line(take("deer"), SPEARS, 3.0, 0.0),
+            line(warrior_take(), "clubs", 4.0, 0.0),
+            line(
+                SupplySource::Build {
+                    source: BuildSource::Patch(PATCH),
+                },
+                HOES,
+                5.0,
+                0.0,
+            ),
+        ]
+    }
+
+    fn ranked_items(tiers: &PurposeTiers) -> Vec<String> {
+        let (recipes, equipment) = configs();
+        craft_suggestions(
+            &work_army_and_build_lines(),
+            None,
+            &recipes,
+            &equipment,
+            tiers,
+        )
+        .into_iter()
+        .map(|suggestion| suggestion.item)
+        .collect()
+    }
+
+    /// **With the shipped tiers the order is today's**: work and army gear share a tier and rank by the
+    /// people going without (the clubs, 4 short, ahead of the spears, 3), and the build's gear follows
+    /// however many hands it lacks.
+    #[test]
+    fn shipped_tiers_rank_as_the_three_constants_did() {
+        assert_eq!(
+            ranked_items(&PurposeTiers::default()),
+            vec!["clubs", SPEARS, HOES]
+        );
+    }
+
+    /// **Raising the army's tier moves the clubs behind work gear** - the lever the tiers exist for.
+    #[test]
+    fn raising_the_army_gear_tier_moves_the_clubs_behind_work_gear() {
+        let tiers = PurposeTiers {
+            army_gear: 1,
+            build: 2,
+            coming_up: 3,
+            ..PurposeTiers::default()
+        };
+        assert_eq!(ranked_items(&tiers), vec![SPEARS, "clubs", HOES]);
+        let behind_builds = PurposeTiers {
+            army_gear: 2,
+            ..PurposeTiers::default()
+        };
+        assert_eq!(ranked_items(&behind_builds), vec![SPEARS, HOES, "clubs"]);
     }
 
     /// **More people going without ranks first, whatever the item** — and a tie goes to the item id.

@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 
-use core_sim::logistics::{LogisticsState, QueuedKind, QueuedMove, Snooze};
+use core_sim::logistics::{BenchBrief, LogisticsState, QueuedKind, QueuedMove, Snooze};
 use core_sim::save::{encode_save, load_save};
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
@@ -40,6 +40,20 @@ fn a_world_with_logistics_set() -> App {
             urgency: core_sim::logistics::Urgency::Slipping,
             short: 4,
         });
+        // What the pass told band 1's bench: saved, because commands between turns restaff from it.
+        let mut brief = BenchBrief::default();
+        brief.spares.insert("spears".to_string(), 3);
+        brief.kit_goals.insert("spears".to_string(), 8);
+        brief.hands.insert("spears".to_string(), 6);
+        brief.keep.insert("spears".to_string(), 7);
+        brief.make_for.push(core_sim::logistics::MakeRequest {
+            for_band: BandId(2),
+            item: "spears".to_string(),
+            units: 2,
+            people_without: 8.0,
+            purpose: core_sim::logistics::Purpose::WorkGear,
+        });
+        state.benches.insert(BandId(1), brief);
         state.queued.push(QueuedMove {
             kind: QueuedKind::Move,
             faction: FACTION,
@@ -82,6 +96,10 @@ fn a_checkpoint_round_trip_keeps_the_logistics_state_and_the_goals() {
     restore_sim_state(&mut app.world, &state);
 
     assert_eq!(app.world.resource::<LogisticsState>(), &before);
+    assert!(
+        !app.world.resource::<LogisticsState>().benches.is_empty(),
+        "liveness: the briefs came back"
+    );
     assert_eq!(
         goals_of_first_band(&mut app).get(GOAL_KIND),
         Some(&GOAL_UNITS)
@@ -96,6 +114,10 @@ fn a_save_round_trip_keeps_the_logistics_state_and_the_goals() {
     let (mut loaded, _) = load_save(&blob).expect("the save loads");
 
     assert_eq!(loaded.world.resource::<LogisticsState>(), &before);
+    assert!(
+        !loaded.world.resource::<LogisticsState>().benches.is_empty(),
+        "liveness: the briefs survived the save"
+    );
     assert_eq!(
         goals_of_first_band(&mut loaded).get(GOAL_KIND),
         goals_of_first_band(&mut original).get(GOAL_KIND)
