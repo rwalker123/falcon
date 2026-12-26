@@ -4,8 +4,7 @@
 #
 # A PR needs Rust CI unless EVERY changed path is one no Rust code can see:
 #   - markdown anywhere (no Rust code reads a `.md` file; docs.yml covers the hub sync);
-#   - the website: `site/`, `scripts/site/` and its deploy workflow (site.yml). The same three paths
-#     are in rust.yml's push `paths-ignore`, which keeps a website-only merge from building too;
+#   - the website: `site/`, `scripts/site/` and its deploy workflow (site.yml);
 #   - a Godot client file (clients/godot_thin_client/) that is not the Rust native extension, not
 #     client config or a golden/test fixture, and that no `.rs` file names.
 #
