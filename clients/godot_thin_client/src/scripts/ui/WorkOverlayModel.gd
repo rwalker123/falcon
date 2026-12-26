@@ -54,6 +54,8 @@ const KIND_WANTED := "wanted"
 const KIND_HAS_WANTED := "has_wanted"
 const KIND_RATE_TEXT := "rate_text"
 const KIND_TOOLTIP := "tooltip"
+## True when the chip's figure is a loss (the food chip's net below nothing): the bar draws it in the warning ink.
+const KIND_RATE_WARN := "rate_warn"
 const KIND_BUILDS := "builds"
 ## Text the chip shows in place of the hands figure ("" = the hands figure); Trade has no hands while only camps pool.
 const KIND_HANDS_TEXT := "hands_text"
@@ -192,7 +194,8 @@ static func build_kinds(band: Dictionary, rows: Array) -> Array[Dictionary]:
 
 	var out: Array[Dictionary] = []
 	if food_hands > 0:
-		out.append(_kind(HudWorkTrailsVocab.KIND_FOOD, food_hands, food_wanted, true, food_rates, 0))
+		out.append(_kind(HudWorkTrailsVocab.KIND_FOOD, food_hands, food_wanted, true, food_rates, 0,
+			HudStoresVocab.row_of(band, HudStoresVocab.GOOD_FOOD)))
 	var material_ids: Array = material_hands.keys()
 	material_ids.sort()
 	for material_id in material_ids:
@@ -219,8 +222,10 @@ static func _add_rates(into: Dictionary, row: Dictionary) -> void:
 		var id := String(account[ACCOUNT_ID])
 		into[id] = float(into.get(id, 0.0)) + float(account[ACCOUNT_RATE])
 
+## `larder` is the band's own `provisions` store row (`{}` for a band whose stores the viewer does not hold): the food chip then
+## shows the larder's NET, so it agrees with the Stores tab's trend arrow, and its tooltip states what is brought in and what is eaten.
 static func _kind(kind_id: String, hands: int, wanted: int, has_wanted: bool, rates: Dictionary,
-		builds: int) -> Dictionary:
+		builds: int, larder: Dictionary = {}) -> Dictionary:
 	var label := kind_label(kind_id)
 	var rate_parts: Array[String] = []
 	# The main account first (the kind's own id), then every by-product in id order.
@@ -233,10 +238,25 @@ static func _kind(kind_id: String, hands: int, wanted: int, has_wanted: bool, ra
 		if float(rates[id]) >= RATE_MIN:
 			rate_parts.append(HudWorkTrailsVocab.CHIP_RATE_FORMAT % [_format_rate(float(rates[id])), id])
 	var chip_rate := ""
+	var rate_warn := false
+	var brings_eats := ""
+	if kind_id == HudWorkTrailsVocab.KIND_FOOD and not larder.is_empty():
+		var net := float(larder.get("net", 0.0))
+		var eats := float(larder.get("use", 0.0))
+		var food_word := HudStoresVocab.GOOD_FOOD_LABEL
+		rate_warn = net < 0.0
+		rate_parts.clear()
+		# By-products only: the main account's figure is the net, stated in the chip and the sentence below.
+		for id in ids:
+			if id != kind_id and float(rates[id]) >= RATE_MIN:
+				rate_parts.append(HudWorkTrailsVocab.CHIP_RATE_FORMAT % [_format_rate(float(rates[id])), id])
+		chip_rate = (HudWorkTrailsVocab.CHIP_RATE_NEGATIVE_FORMAT if rate_warn else HudWorkTrailsVocab.CHIP_RATE_FORMAT) \
+			% [_format_rate(net), food_word]
+		brings_eats = HudWorkTrailsVocab.TOOLTIP_BRINGS_EATS_FORMAT % [_format_rate(net + eats), food_word, _format_rate(eats)]
 	if kind_id == HudWorkTrailsVocab.KIND_BUILD:
 		chip_rate = HudWorkTrailsVocab.CHIP_BUILDS_ONE if builds == 1 \
 			else HudWorkTrailsVocab.CHIP_BUILDS_FORMAT % builds
-	elif not rate_parts.is_empty():
+	elif chip_rate == "" and not rate_parts.is_empty():
 		chip_rate = rate_parts[0]
 	var parts: Array[String] = [label]
 	if has_wanted and wanted > hands:
@@ -246,6 +266,8 @@ static func _kind(kind_id: String, hands: int, wanted: int, has_wanted: bool, ra
 			else HudWorkTrailsVocab.TOOLTIP_HANDS_FORMAT % hands)
 	if kind_id == HudWorkTrailsVocab.KIND_BUILD and builds > 0:
 		parts.append(HudWorkTrailsVocab.TOOLTIP_BUILDS_FORMAT % builds)
+	if brings_eats != "":
+		parts.append(brings_eats)
 	if not rate_parts.is_empty():
 		parts.append(HudWorkTrailsVocab.TOOLTIP_RATES_FORMAT % HudWorkTrailsVocab.TOOLTIP_RATE_JOIN.join(
 			PackedStringArray(rate_parts)))
@@ -254,7 +276,7 @@ static func _kind(kind_id: String, hands: int, wanted: int, has_wanted: bool, ra
 	return {
 		KIND_ID: kind_id, KIND_LABEL: label, KIND_COLOR: kind_color(kind_id),
 		KIND_HANDS: hands, KIND_WANTED: wanted, KIND_HAS_WANTED: has_wanted and wanted > 0,
-		KIND_RATE_TEXT: chip_rate, KIND_BUILDS: builds,
+		KIND_RATE_TEXT: chip_rate, KIND_RATE_WARN: rate_warn, KIND_BUILDS: builds,
 		KIND_TOOLTIP: HudWorkTrailsVocab.TOOLTIP_SEPARATOR.join(PackedStringArray(parts)),
 	}
 

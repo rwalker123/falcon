@@ -53,6 +53,8 @@ const HEAD_TITLE := "STORES"
 const SUMMARY_SHORT_FORMAT := "%d short"
 const SUMMARY_BELOW_FORMAT := "%d below goal"
 const SUMMARY_KEPT_FORMAT := "%d kept up"
+## Only filling rows remain (nothing short, below goal or kept up): `3 filling`.
+const SUMMARY_FILLING_FORMAT := "%d filling"
 const SUMMARY_JOIN := " · "
 const SUMMARY_ALL_FORMAT := "all %d kept up"
 const SEND_PADDING_V := 2
@@ -125,6 +127,8 @@ const KIT_GOAL_MIN := 0
 const STATUS_HUNGRY_FORMAT := "hungry · short %d"
 const STATUS_SHORT_FORMAT := "short %d"
 const STATUS_BELOW_GOAL_TEXT := "below goal"
+## A below-goal row whose forecast is rising: it is on its way up, so it reads calmly.
+const STATUS_FILLING_TEXT := "filling"
 const STATUS_SPARE_FORMAT := "spare %d"
 const STATUS_UNUSED_FORMAT := "%d unused"
 const STATUS_FALLING_FORMAT := "lasts %d turns"
@@ -221,6 +225,8 @@ const SHEET_LEFT_WIDTH := 190.0
 const SHEET_TITLE_SUPPLY_FORMAT := "Supply · %s"
 const SHEET_TITLE_SEND_FORMAT := "Send · %s"
 const LEFT_SHORT_HEAD := "SHORT OF"
+## The left list's head when no good is short (only the one the player opened is listed).
+const LEFT_GOOD_HEAD := "GOOD"
 const LEFT_SPARE_HEAD := "CAN SPARE"
 const TAKE_HEAD_FORMAT := "TAKE %s FROM"
 const SEND_HEAD_FORMAT := "SEND %s TO"
@@ -228,6 +234,8 @@ const HEAD_HUNGRY_FORMAT := "%s is short of %d %s · hungry next turn"
 const HEAD_SHORT_FORMAT := "%s is short of %d %s · runs out in %d turns"
 const HEAD_SHORT_NO_RUNOUT_FORMAT := "%s is short of %d %s"
 const HEAD_COVERED_FORMAT := "%s is not short of %s"
+## A good below its goal but not short: `Lowfen is 77 food below its goal`.
+const HEAD_BELOW_FORMAT := "%s is %d %s below its goal"
 const HEAD_SEND_FORMAT := "%s can spare %d %s"
 const OUT_OF_REACH_ONE := "1 more band is out of reach"
 const OUT_OF_REACH_MANY := "%d more bands are out of reach"
@@ -246,6 +254,8 @@ const CHIEF_TIP := "Has a leader: gives only what is above its goal"
 const FILL_GOOD_FORMAT := "Fill %s"
 const FILL_ALL := "Fill every need"
 const FILL_NO_GIVER_FORMAT := "No band in reach has %s to give."
+## `Fill <good>` greyed because nothing is wanted: `Lowfen needs no food.`
+const FILL_NOT_NEEDED_FORMAT := "%s needs no %s."
 const FILL_NO_TAKER_FORMAT := "No band in reach needs %s."
 const FILL_ALL_NO_GIVER := "No band in reach has anything to give."
 const FILL_ALL_NO_TAKER := "No band in reach needs what you can spare."
@@ -396,7 +406,32 @@ static func partition(band: Dictionary) -> Dictionary:
 
 ## A drawn row the band is below its goal on: `below goal` on the wire, and not one the queued moves already cover.
 static func is_below_goal(row: Dictionary) -> bool:
-    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_BELOW_GOAL and not is_covered(row)
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_BELOW_GOAL and not is_covered(row) and not is_filling(row)
+
+## Below its goal and climbing: the forecast stands `TREND_MIN_UNITS` above the stock (`trend` > 0), so the row needs nothing
+## from the player -- it reads `filling`, not `below goal`.
+static func is_filling(row: Dictionary) -> bool:
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_BELOW_GOAL and not is_covered(row) and trend(row) > 0
+
+## How many of a partition's DRAWN, not-short rows are filling.
+static func filling_count(parts: Dictionary) -> int:
+    var count := 0
+    for group in (parts["groups"] as Dictionary).values():
+        for row in group as Array:
+            if is_filling(row as Dictionary):
+                count += 1
+    return count
+
+## **HOW MUCH THE ROW STILL WANTS**, the one figure the Supply sheet's head, planned bar and fill read: what is still short when
+## it is short; else what lifts it to its goal, `ceil(goal - stock) - coming`; else `0`.
+static func wanted_of(row: Dictionary) -> int:
+    if is_short(row):
+        return still_short(row)
+    return maxi(int(ceilf(float(row.get("goal", 0.0)) - float(row.get("stock", 0.0)))) - coming_of(row), 0)
+
+## The order kind that holds a good: the larder's `provisions` is the `food` order, every other good is its own kind.
+static func order_kind_of_good(good: String) -> String:
+    return HudOrdersVocab.KIND_FOOD if good == GOOD_FOOD else good
 
 ## How many of a partition's DRAWN, not-short rows are below goal.
 static func below_goal_count(parts: Dictionary) -> int:
@@ -407,18 +442,21 @@ static func below_goal_count(parts: Dictionary) -> int:
                 count += 1
     return count
 
-## `2 short · 6 below goal · 9 kept up`, a zero part left out; `all 17 kept up` only when nothing is short or below goal.
-static func summary_text(drawn: int, short: int, below: int = 0) -> String:
-    if short <= 0 and below <= 0:
+## `2 short · 6 below goal · 9 kept up`, a zero part left out; a filling row is none of them. `all 17 kept up` only when every
+## drawn row is kept up; `3 filling` when nothing else is left to say.
+static func summary_text(drawn: int, short: int, below: int = 0, filling: int = 0) -> String:
+    if short <= 0 and below <= 0 and filling <= 0:
         return SUMMARY_ALL_FORMAT % drawn
     var parts: Array[String] = []
     if short > 0:
         parts.append(SUMMARY_SHORT_FORMAT % short)
     if below > 0:
         parts.append(SUMMARY_BELOW_FORMAT % below)
-    var kept := drawn - short - below
+    var kept := drawn - short - below - filling
     if kept > 0:
         parts.append(SUMMARY_KEPT_FORMAT % kept)
+    if parts.is_empty() and filling > 0:
+        parts.append(SUMMARY_FILLING_FORMAT % filling)
     return SUMMARY_JOIN.join(parts)
 
 ## The summary's ink: the worst short row's colour, else amber while anything is below goal, else green.
@@ -473,6 +511,8 @@ static func good_title(good: String, names: Dictionary = {}) -> String:
 static func status_color(row: Dictionary) -> Color:
     if is_covered(row):
         return HudStyle.HEALTHY
+    if is_filling(row):
+        return HudStyle.INK_DIM
     match int(row.get("status", STATUS_KEPT_UP)):
         STATUS_HUNGRY:
             return HudStyle.DANGER
@@ -488,6 +528,8 @@ static func status_color(row: Dictionary) -> Color:
 static func status_text(row: Dictionary) -> String:
     if is_covered(row):
         return COMING_FORMAT % coming_of(row)
+    if is_filling(row):
+        return STATUS_FILLING_TEXT
     var short := still_short(row)
     match int(row.get("status", STATUS_KEPT_UP)):
         STATUS_HUNGRY:

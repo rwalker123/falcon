@@ -3824,6 +3824,10 @@ func set_army_units_provider(provider: Callable) -> void:
 func set_item_display_names(names: Dictionary) -> void:
     _item_display_names = names
 
+## The roster's item names, as the Work tab's order lines word them (the order sheets read the same).
+func item_display_names() -> Dictionary:
+    return _item_display_names
+
 ## A SITE's short keeping tools, named — off its own `upkeep_toe` lines and the roster's names, `""`
 ## while the roster has not arrived (the generic sentence stands).
 func _site_short_tool_names(source: Dictionary) -> String:
@@ -8803,7 +8807,8 @@ func _stores_callbacks() -> Dictionary:
     if _supply == null:
         return {}
     return {
-        "open": func(band: Dictionary, good: String) -> void: _supply.open_sheet(band, SupplyController.MODE_SUPPLY, good),
+        "open": func(band: Dictionary, good: String) -> void: _supply.open_row(band, good, _open_order_sheet),
+        "leads": func(band: Dictionary, good: String) -> bool: return _supply.row_leads(band, good),
         "send": func(band: Dictionary) -> void: _supply.open_sheet(band, SupplyController.MODE_SEND, ""),
         "goal": func(band: Dictionary, good: String, value: int) -> void: _supply.send_goal(band, good, value),
         "moved": func(band: Dictionary) -> Array: return _supply.moved_this_turn(band),
@@ -8812,6 +8817,11 @@ func _stores_callbacks() -> Dictionary:
     }
 
 var _supply: SupplyController = null
+
+## A Stores row's order outcome: the same sheet the Work tab's order opens.
+func _open_order_sheet(band: Dictionary, kind: String) -> void:
+    if _orders != null:
+        _orders.open_sheet(band, kind)
 
 func set_supply(controller: SupplyController) -> void:
     _supply = controller

@@ -5,7 +5,7 @@ class_name BandStoresView
 ## then FOOD AND FODDER / MATERIALS / KIT, one `StoreRowView` per good). On a bottom dock `FlowColumns` fills 30px rows down the
 ## strip and on into the next column; on a side dock the same blocks stack. Words and sizes are `HudStoresVocab`'s.
 ##
-## `callbacks`: `open(band, good)`, `send(band)`, `goal(band, good, value)`, `moved(band) -> [{good, text, tip}]`, `band_name(band_id) -> String` (a maker's name), `count_names() -> Dictionary` (the hover's counted nouns).
+## `callbacks`: `open(band, good)`, `leads(band, good) -> bool` (does a press on the row go anywhere; absent = yes), `send(band)`, `goal(band, good, value)`, `moved(band) -> [{good, text, tip}]`, `band_name(band_id) -> String` (a maker's name), `count_names() -> Dictionary` (the hover's counted nouns).
 
 static func build_zone(band: Dictionary, names: Dictionary, _turn: int, callbacks: Dictionary) -> VBoxContainer:
 	var col := HudWidgets.make_zone_column()
@@ -60,7 +60,8 @@ static func _moved_by_good(band: Dictionary, callbacks: Dictionary) -> Dictionar
 ## The head: STORES, the summary, and (on a chiefless band with something to spare) the Send… button, all on the head's one line.
 static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: Dictionary) -> Control:
 	var short := (parts["short"] as Array).size()
-	var summary := HudStoresVocab.summary_text(int(parts["drawn"]), short, HudStoresVocab.below_goal_count(parts))
+	var summary := HudStoresVocab.summary_text(int(parts["drawn"]), short, HudStoresVocab.below_goal_count(parts),
+		HudStoresVocab.filling_count(parts))
 	var head := HudWidgets.zone_head(HudStoresVocab.HEAD_TITLE, summary, null, HudStoresVocab.summary_color(parts))
 	if not leader and callbacks.has("send") and _has_spare(band):
 		var send := Button.new()
@@ -94,8 +95,10 @@ static func _group(col: VBoxContainer, band: Dictionary, title: String, rows: Ar
 		if callbacks.has("band_name"):
 			maker = String((callbacks["band_name"] as Callable).call(int(row.get("maker_band", HudConst.NO_BAND_ID))))
 		var count_names: Dictionary = (callbacks["count_names"] as Callable).call() if callbacks.has("count_names") else {}
+		var leads: bool = (callbacks["leads"] as Callable).call(band, good) if callbacks.has("leads") \
+			else callbacks.has("open")
 		view.setup(row, leader, names, String(moved.get("text", "")), String(moved.get("tip", "")), maker, columns,
-			count_names)
+			count_names, leads)
 		if callbacks.has("open"):
 			view.opened.connect(func(g: String) -> void: (callbacks["open"] as Callable).call(band, g))
 		if callbacks.has("goal"):

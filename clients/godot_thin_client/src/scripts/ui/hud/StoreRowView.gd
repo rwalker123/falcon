@@ -27,11 +27,15 @@ var _scale := 1.0
 var _held_value := -1
 var _dragging := false
 var _focused := false
+## Does a press on the row go anywhere (`SupplyController.row_leads`)? A row that leads nowhere draws no `›`, takes no pointer cursor
+## and does nothing on click / Enter; its goal handle, tooltip and keys are unchanged.
+var _leads := true
 
 func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String, moved_tip: String,
 		maker_name: String = HudFormat.ANOTHER_BAND_NAME, columns: Dictionary = {},
-		count_names: Dictionary = {}) -> void:
+		count_names: Dictionary = {}, leads: bool = true) -> void:
 	_row = row
+	_leads = leads
 	_leader = leader
 	_names = names
 	_count_names = count_names
@@ -42,7 +46,7 @@ func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String,
 	custom_minimum_size = Vector2(0.0, HudStoresVocab.ROW_HEIGHT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_default_cursor_shape = _rest_cursor()
 	focus_mode = Control.FOCUS_ALL if leader else Control.FOCUS_NONE
 	var tip := HudStoresVocab.tip_text(row, names, maker_name)
 	if moved_tip != "":
@@ -56,6 +60,12 @@ func setup(row: Dictionary, leader: bool, names: Dictionary, moved_text: String,
 		_focused = false
 		_held_value = -1
 		queue_redraw())
+
+func leads() -> bool:
+	return _leads
+
+func _rest_cursor() -> Control.CursorShape:
+	return Control.CURSOR_POINTING_HAND if _leads else Control.CURSOR_ARROW
 
 func good() -> String:
 	return String(_row.get("good", ""))
@@ -203,10 +213,10 @@ func _get_tooltip(at_position: Vector2) -> String:
 		return HudStoresVocab.hands_tip(_row, _names, _count_names)
 	return tooltip_text
 
-## A leader row's handle takes the horizontal-resize cursor; the rest of the row is a pointing hand. `get_cursor_shape` is not
+## A leader row's handle takes the horizontal-resize cursor; the rest of the row is a pointing hand where the row leads somewhere. `get_cursor_shape` is not
 ## overridable from script, so the row's default shape follows the pointer instead.
 func _follow_cursor(pos: Vector2) -> void:
-	mouse_default_cursor_shape = Control.CURSOR_HSIZE if _dragging or _over_handle(pos) else Control.CURSOR_POINTING_HAND
+	mouse_default_cursor_shape = Control.CURSOR_HSIZE if _dragging or _over_handle(pos) else _rest_cursor()
 
 # ---- Drawing ----------------------------------------------------------------------------------------------
 
@@ -260,7 +270,7 @@ func _draw() -> void:
 				draw_string(font, Vector2(moved_x, baseline), making, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small, HudStyle.INK_DIM)
 	var ink := HudStyle.SIGNAL if held else HudStoresVocab.status_color(_row)
 	draw_string(font, Vector2(status_origin, baseline), status, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small, ink)
-	if not held:
+	if not held and _leads:
 		draw_string(font, Vector2(size.x - HudStoresVocab.CHEVRON_WIDTH, baseline), HudStoresVocab.CHEVRON,
 			HORIZONTAL_ALIGNMENT_LEFT, HudStoresVocab.CHEVRON_WIDTH, fs, HudStyle.INK_FAINT)
 
@@ -337,7 +347,7 @@ func _gui_input(event: InputEvent) -> void:
 				_dragging = true
 				grab_focus()
 				_drag_to(button.position)
-			else:
+			elif _leads:
 				opened.emit(good())
 			accept_event()
 		elif _dragging:
@@ -361,7 +371,8 @@ func _handle_key(key: InputEventKey) -> void:
 		KEY_LEFT, KEY_DOWN:
 			delta = -1
 		KEY_ENTER, KEY_SPACE:
-			opened.emit(good())
+			if _leads:
+				opened.emit(good())
 			accept_event()
 			return
 	if delta != 0:

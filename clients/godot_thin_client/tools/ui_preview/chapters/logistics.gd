@@ -13,7 +13,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const StubInspector := preload("res://tools/ui_preview/stub_inspector.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 103
+const EXPECTED_CHECKPOINTS := 146
 
 const ASHFELL := 9101
 const THORNHOLLOW := 9102
@@ -227,6 +227,7 @@ func run(harness) -> void:
 	_send_path_cases(roster)
 	await _queued_cases()
 	await _clean_up_cases()
+	await _below_goal_cases()
 
 ## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
 func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
@@ -890,3 +891,289 @@ func _crowded_band(names: Dictionary) -> Array:
 		rows.append(_good(kits[i], "kit", 6.0, 0.0, 0.0, 6.0 if i % 2 == 0 else 3.0, -1.0, 8.0, 8, 7.0, 2 if i == 1 else 0,
 			1 if i == 1 else 6, 1 if i == 1 else 2))
 	return rows
+
+# ---- BELOW GOAL LEADS SOMEWHERE, AND THE WORK BAR SHOWS FOOD AFTER EATING (#1079) ------------------------------------
+## Lowfen is a leader band at food 95 of 172 with the larder falling (-0.717 a turn; the band eats 6.625), so its row reads
+## `below goal`. Its other rows are one of each click outcome.
+const LOWFEN := 9201
+const LOWFEN_FOOD_NET := -0.717
+const LOWFEN_FOOD_USE := 6.625
+
+func _lowfen_order(kind: String, owned: bool = true) -> Dictionary:
+	return {"kind": kind, "target": 26, "priority": "high", "chief_owned": owned, "draw": 6.5, "on_hand": 95.0,
+		"has_site": false, "site_x": 0, "site_y": 0, "sustainable": 8.0, "has_consumers": true,
+		"hold_heads": 13, "hold_wanted": 25, "refill_heads": 0, "refill_wanted": 0, "take": 3.9, "limit": "hands"}
+
+func _lowfen(food_order_owned: bool = true) -> Dictionary:
+	var rows := [
+		# below goal and falling, with a food order -> the order's sheet
+		_good("provisions", "food", 95.0, LOWFEN_FOOD_USE, LOWFEN_FOOD_NET, 94.0, -1.0, 172.0, 26, 0.0, 0, 2, 2),
+		# short, nobody in reach can give -> the Supply sheet anyway
+		_good("stone", "material", 3.0, 3.0, -1.0, 0.0, 3.0, 0.0, 0, 0.0, 6, 1, 1),
+		# a kit row below goal that the band can make -> the Production overlay
+		_good("baskets", "kit", 3.0, 0.0, 0.0, 3.0, -1.0, 8.0, 8, 7.0, 0, 2, 2),
+		# below goal, no order, not a kit, a band in reach can give -> the Supply sheet
+		_good("hide", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 30.0, 30, 0.0, 0, 2, 2),
+		# below goal, no order, nobody can give -> nowhere
+		_good("wood", "material", 10.0, 1.0, 0.0, 9.0, -1.0, 40.0, 40, 0.0, 0, 2, 2),
+		# filling (forecast rising) -> nowhere, though it has a fodder order
+		_good("fodder", "food", 5.0, 2.0, 0.0, 9.0, -1.0, 40.0, 20, 0.0, 0, 2, 2),
+	]
+	return _band(LOWFEN, "Lowfen", "Wren", rows, [_link(MOORESIDE, 3)], {
+		"band_orders": [_lowfen_order("food", food_order_owned), _lowfen_order("fodder")],
+		"craft_offers": [{"recipe_id": "basket_weave", "output_item_id": "baskets", "output_material_id": "",
+			"available": true, "suggested": true, "reason": ""}]})
+
+func _tab_rows() -> Control:
+	return _panel().block_host(BandCityPanel.ZONE_STORES, null)
+
+func _press_row(zone: Control, good: String) -> void:
+	var view := _row_for(zone, good)
+	_mouse(view, float(HudStoresVocab.ROW_PADDING) + 2.0, view.size.y * 0.5, true)
+
+func _nothing_open() -> bool:
+	return not h._hud._supply.is_sheet_open() and not h._hud.is_compose_sheet_open() and not h._hud.is_production_open()
+
+func _close_everything() -> void:
+	h._hud._supply.close_sheet()
+	h._hud._drawercompose.close_compose_sheet()
+
+func _below_goal_cases() -> void:
+	var panel: BandCityPanel = _panel()
+	var bandpanel = h._hud._bandpanel
+	var lowfen := _lowfen()
+	var mooreside: Dictionary = _roster()[3]
+	var bands := [lowfen, mooreside]
+	h._hud._supply.refresh(bands, {"answer_for_me": false}, TURN)
+	h._hud.update_band_alerts(bands)
+	panel.set_dock(SIDE_LEFT)
+	bandpanel.render_band(lowfen)
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	await h._settle()
+	await h._settle()
+	await h._save("stores_below_goal")
+	var zone := _tab_rows()
+	var food_row: Dictionary = lowfen["store_rows"][0]
+	var fodder_row: Dictionary = lowfen["store_rows"][5]
+	# ---- A. filling vs below goal ---------------------------------------------------------------------------------
+	h._assert_hud("below goal: a falling larder under its goal reads `below goal` in amber",
+		HudStoresVocab.status_text(food_row) == "below goal" and HudStoresVocab.status_color(food_row) == HudStyle.WARN
+		and HudStoresVocab.is_below_goal(food_row) and not HudStoresVocab.is_filling(food_row))
+	h._assert_hud("filling: a rising row under its goal reads `filling` in dim ink and is not below goal",
+		HudStoresVocab.status_text(fodder_row) == "filling" and HudStoresVocab.status_color(fodder_row) == HudStyle.INK_DIM
+		and HudStoresVocab.is_filling(fodder_row) and not HudStoresVocab.is_below_goal(fodder_row))
+	var parts := HudStoresVocab.partition(lowfen)
+	h._assert_hud("summary: 1 short, 4 below goal, 1 filling left out and no `kept up` (got `%s`)"
+			% HudStoresVocab.summary_text(int(parts["drawn"]), 1, 4, 1),
+		HudStoresVocab.summary_text(6, 1, 4, 1) == "1 short · 4 below goal"
+		and HudStoresVocab.below_goal_count(parts) == 4 and HudStoresVocab.filling_count(parts) == 1)
+	h._assert_hud("summary: only filling rows left reads `2 filling`; all kept up still reads `all 5 kept up`",
+		HudStoresVocab.summary_text(2, 0, 0, 2) == "2 filling" and HudStoresVocab.summary_text(5, 0, 0, 0) == "all 5 kept up"
+		and HudStoresVocab.summary_text(14, 0, 0, 2) == "12 kept up")
+	h._assert_hud("summary: the head's ink is healthy with nothing short or below goal, amber with a below-goal row",
+		HudStoresVocab.summary_color({"short": [], "groups": {"food": [fodder_row], "material": [], "kit": []}}) == HudStyle.HEALTHY
+		and HudStoresVocab.summary_color(parts) != HudStyle.HEALTHY)
+	h._assert_hud("the status joins the making count on a filling row (`filling · 2 being made`)",
+		HudStoresVocab.status_with_making(_queued_making(fodder_row.duplicate(), 2)) == "filling · 2 being made")
+	# ---- B. what a click does, driving the real rows ---------------------------------------------------------------
+	_close_everything()
+	_press_row(zone, "stone")
+	h._assert_hud("click: a short row opens the Supply sheet on it, though nobody can give",
+		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "stone")
+	_close_everything()
+	_press_row(zone, "provisions")
+	h._assert_hud("click: below goal with a chief's food order opens that order's sheet, not the Supply sheet",
+		not h._hud._supply.is_sheet_open() and h._hud.is_compose_sheet_open()
+		and int(h._hud._drawercompose._order_sheet_band) == int(lowfen["entity"]))
+	await h._settle()
+	var order_text := _texts(h._hud._drawercompose._compose_sheet)
+	await h._save("stores_below_goal_order_sheet")
+	h._assert_hud("click: the food order sheet says the food falls (got `%s`)" % order_text.substr(0, 400),
+		order_text.contains("Food falls 2.60 a turn"))
+	var sheet_line := _state_line_text(h._hud._drawercompose._compose_sheet)
+	h._assert_hud("click: the food order sheet states what holds it up, under the chief's box (got `%s`)" % sheet_line,
+		sheet_line == "Falling — 12 hands short of keeping up"
+		and order_text.find("Falling — 12 hands short of keeping up") < order_text.find("Lowfen eats 6.5 food a turn."))
+	_close_everything()
+	_press_row(zone, "hide")
+	h._assert_hud("click: below goal, no order, not a kit, a band in reach can give -> the Supply sheet on it",
+		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "hide" and not h._hud.is_compose_sheet_open())
+	await h._settle()
+	await h._save("supply_sheet_below_goal")
+	var sheet: SupplySheet = h._hud._supply.sheet()
+	var sheet_text := _texts(sheet)
+	h._assert_hud("sheet: a below-goal good heads `Lowfen is 16 hide below its goal` (got `%s`)" % sheet_text.substr(0, 200),
+		sheet_text.contains("Lowfen is 16 hide below its goal") and not sheet_text.contains("Nothing is short"))
+	# Only hide is listed on the left, reading `below goal`; stone is short, so it is listed first.
+	h._assert_hud("sheet: the short good is listed first, the opened good after it, reading `below goal`",
+		sheet_text.find("short 6") >= 0 and sheet_text.find("short 6") < sheet_text.find("below goal"))
+	h._assert_hud("sheet: the opened good stays picked though stone is short", sheet.good() == "hide")
+	var fill_hide: Button = _find_all_meta(sheet, "supply_fill_good")[0]
+	fill_hide.pressed.emit()
+	await h._settle()
+	h._assert_hud("sheet: Fill hide plans the 16 up to the goal (got %s)" % str(sheet.amounts()),
+		SupplyPlan.planned_total(sheet.amounts(), "hide") == 16)
+	await h._save("supply_sheet_below_goal_filled")
+	# Fill every need stays the SHORT goods only: with stone in reach it plans the stone and leaves the below-goal hide alone.
+	var stone_giver := _roster()[3] as Dictionary
+	(stone_giver["store_rows"] as Array).append(_good("stone", "material", 20.0, 0.0, 0.0, 20.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [10, 10, 10]))
+	sheet.open(LOWFEN, SupplyController.MODE_SUPPLY, "hide", [lowfen, stone_giver])
+	await h._settle()
+	var fill_all_btn: Button = _find_all_meta(sheet, "supply_fill_all")[0]
+	fill_all_btn.pressed.emit()
+	await h._settle()
+	h._assert_hud("sheet: Fill every need plans the short stone (6) and leaves the below-goal hide alone (%s)" % str(sheet.amounts()),
+		SupplyPlan.planned_total(sheet.amounts(), "stone") == 6 and SupplyPlan.planned_total(sheet.amounts(), "hide") == 0
+		and SupplyPlan.left_goods(lowfen, SupplyPlan.MODE_SUPPLY).size() == 1)
+	# Fill disabled with nothing wanted says so, not "no band has any to give".
+	var lone := _lowfen()
+	(lone["store_rows"][3] as Dictionary)["stock"] = 40.0
+	(lone["store_rows"][3] as Dictionary)["status"] = HudStoresVocab.STATUS_KEPT_UP
+	sheet.open(LOWFEN, SupplyController.MODE_SUPPLY, "hide", [lone, mooreside])
+	await h._settle()
+	var no_need: Button = _find_all_meta(sheet, "supply_fill_good")[0]
+	h._assert_hud("sheet: Fill hide greyed because nothing is wanted says `Lowfen needs no hide.` (got `%s`)" % no_need.tooltip_text,
+		no_need.disabled and no_need.tooltip_text == "Lowfen needs no hide."
+		and _texts(sheet).contains("Lowfen is not short of hide"))
+	h._assert_hud("sheet: a good at goal heads in plain ink, not amber",
+		_find_head_ink(sheet) == HudStyle.INK)
+	_close_everything()
+	_press_row(zone, "wood")
+	h._assert_hud("click: below goal, no order, nobody can give -> nothing opens", _nothing_open())
+	_press_row(zone, "fodder")
+	h._assert_hud("click: a filling row does not open its fodder order -> nothing opens", _nothing_open())
+	var wood_view := _row_for(zone, "wood")
+	var hide_view := _row_for(zone, "hide")
+	h._assert_hud("click: a row that leads nowhere has no pointer cursor and keeps its chevron column; one that leads has both",
+		not wood_view.leads() and wood_view.mouse_default_cursor_shape == Control.CURSOR_ARROW
+		and hide_view.leads() and hide_view.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND
+		and is_equal_approx(float(wood_view._geometry()["status_x"]), float(hide_view._geometry()["status_x"])))
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	wood_view._focused = true
+	wood_view._gui_input(enter)
+	h._assert_hud("click: Enter on a row that leads nowhere does nothing", _nothing_open())
+	wood_view._focused = false
+	h._assert_hud("click: the resolver answers supply / order / craft / nothing by the five rules",
+		SupplyController.row_outcome(lowfen, "stone", bands) == "supply"
+		and SupplyController.row_outcome(lowfen, "provisions", bands) == "order"
+		and SupplyController.row_outcome(lowfen, "baskets", bands) == "craft"
+		and SupplyController.row_outcome(lowfen, "hide", bands) == "supply"
+		and SupplyController.row_outcome(lowfen, "wood", bands) == "nothing"
+		and SupplyController.row_outcome(lowfen, "fodder", bands) == "nothing")
+	h._assert_hud("click: a released food order still leads to its sheet",
+		SupplyController.row_outcome(_lowfen(false), "provisions", bands) == "order")
+	await h._save("stores_below_goal_no_chevron")
+	var opens: Array = []
+	var counter := func() -> void: opens.append(true)
+	h._hud.production_open_requested.connect(counter)
+	_press_row(zone, "baskets")
+	await h._settle()
+	h._hud.production_open_requested.disconnect(counter)
+	h._assert_hud("click: a kit row below goal that the band can make asks the Production overlay to open, and no sheet opens",
+		opens.size() == 1 and not h._hud._supply.is_sheet_open() and not h._hud.is_compose_sheet_open())
+
+	_order_cases()
+
+	# ---- D. the work bar's food chip ----------------------------------------------------------------------------------
+	var food_source := {
+		WorkOverlayModel.ROW_KEY: "herd:1", WorkOverlayModel.ROW_JOB: SourceForecast.LABOR_KIND_HUNT,
+		WorkOverlayModel.ROW_RING_KIND: "food", WorkOverlayModel.ROW_WORKERS: 13, WorkOverlayModel.ROW_WANTED: 25,
+		WorkOverlayModel.ROW_ACCOUNTS: [{WorkOverlayModel.ACCOUNT_ID: "food", WorkOverlayModel.ACCOUNT_RATE: 5.908,
+			WorkOverlayModel.ACCOUNT_MAIN: true}, {WorkOverlayModel.ACCOUNT_ID: "fodder", WorkOverlayModel.ACCOUNT_RATE: 0.4,
+			WorkOverlayModel.ACCOUNT_MAIN: false}],
+	}
+	var kinds := WorkOverlayModel.build_kinds(lowfen, [food_source])
+	var chip: Dictionary = kinds[0]
+	h._assert_hud("work bar: the food chip shows the larder's net, `−0.72 food` (got `%s`)" % chip[WorkOverlayModel.KIND_RATE_TEXT],
+		String(chip[WorkOverlayModel.KIND_RATE_TEXT]) == "−0.72 food" and bool(chip[WorkOverlayModel.KIND_RATE_WARN]))
+	h._assert_hud("work bar: the tooltip states both halves and the by-product (got `%s`)" % chip[WorkOverlayModel.KIND_TOOLTIP],
+		String(chip[WorkOverlayModel.KIND_TOOLTIP]).contains("Brings in 5.91 food a turn · eats 6.62")
+		and String(chip[WorkOverlayModel.KIND_TOOLTIP]).contains("+0.40 fodder a turn"))
+	var rising := _lowfen()
+	(rising["store_rows"][0] as Dictionary)["net"] = 2.1
+	var rising_chip: Dictionary = WorkOverlayModel.build_kinds(rising, [food_source])[0]
+	h._assert_hud("work bar: a rising larder reads `+2.1`-style, not warned (got `%s`)" % rising_chip[WorkOverlayModel.KIND_RATE_TEXT],
+		String(rising_chip[WorkOverlayModel.KIND_RATE_TEXT]) == "+2.10 food" and not bool(rising_chip[WorkOverlayModel.KIND_RATE_WARN]))
+	var foreign := _band(9300, "Elsewhere", "", [], [])
+	var foreign_chip: Dictionary = WorkOverlayModel.build_kinds(foreign, [food_source])[0]
+	h._assert_hud("work bar: a band with no store row keeps the old chip (got `%s`)" % foreign_chip[WorkOverlayModel.KIND_RATE_TEXT],
+		String(foreign_chip[WorkOverlayModel.KIND_RATE_TEXT]) == "+5.91 food" and not bool(foreign_chip[WorkOverlayModel.KIND_RATE_WARN]))
+	var bar := WorkBar.new()
+	bar.setup(h)
+	bar.update_model("Lowfen", null, kinds)
+	bar.place(Rect2(Vector2.ZERO, h.get_viewport().get_visible_rect().size))
+	await h._settle()
+	await h._save("work_bar_food_after_eating")
+	h._assert_hud("work bar: the chip draws in the warning ink", bar._chip_parts[0]["rate"].get_theme_color("font_color") == HudStyle.WARN)
+	bar.canvas_layer.queue_free()
+	await h._settle()
+
+## The text of the order sheet's state line (`BandOrdersSheets.add_state_line`), `""` when it has none.
+func _state_line_text(root: Node) -> String:
+	for node in _find_all_meta(root, BandOrdersSheets.META_STATE_LINE):
+		return String(node.get_meta(BandOrdersSheets.META_STATE_LINE))
+	return ""
+
+## The state line an order wears on its sheet, built through the sheet's own helper on a scratch column.
+func _line_for(band: Dictionary, order: Dictionary) -> Dictionary:
+	var column := VBoxContainer.new()
+	h.add_child(column)
+	BandOrdersSheets.add_state_line(column, {"band": band, "item_names": {"baskets": "Baskets"}}, order)
+	var out := {"text": _state_line_text(column), "tip": ""}
+	for node in _find_all_meta(column, BandOrdersSheets.META_STATE_LINE):
+		out["tip"] = (node as Control).tooltip_text
+	column.queue_free()
+	return out
+
+func _order_cases() -> void:
+	var band := _lowfen()
+	var base := _lowfen_order("food")
+	base["hold_heads"] = 25
+	base["take"] = 7.0
+	var slow := base.duplicate()
+	slow["refill_wanted"] = 4
+	slow["refill_heads"] = 2
+	var hands_slow := _line_for(band, slow)
+	h._assert_hud("order sheet line: hands-limited, not falling (got `%s`)" % hands_slow["text"],
+		hands_slow["text"] == "Refilling slowly — 2 hands short" and hands_slow["tip"] == "The band has no more hands to send.")
+	var falling := _line_for(band, _lowfen_order("food"))
+	h._assert_hud("order sheet line: hands-limited, falling (got `%s`)" % falling["text"],
+		falling["text"] == "Falling — 12 hands short of keeping up")
+	var kit := base.duplicate()
+	kit["limit"] = "kit"
+	kit["limit_item"] = "baskets"
+	kit["limit_count"] = 7
+	kit["refill_wanted"] = 4
+	kit["on_hand"] = 10.0
+	var kit_line := _line_for(band, kit)
+	h._assert_hud("order sheet line: kit-limited (got `%s` / `%s`)" % [kit_line["text"], kit_line["tip"]],
+		kit_line["text"] == "Holding — short 7 baskets to refill" and kit_line["tip"] == "Hands are free, but the band has no more baskets to give them.")
+	var land := base.duplicate()
+	land["limit"] = "land"
+	land["land_gives"] = 4.2
+	land["refill_wanted"] = 4
+	land["on_hand"] = 10.0
+	var land_line := _line_for(band, land)
+	h._assert_hud("order sheet line: land-limited (got `%s`)" % land_line["text"],
+		land_line["text"] == "Holding — the patches near camp give 4.2 a turn at most"
+		and land_line["tip"] == "More hands would not bring in more: the sites in reach give no more than this.")
+	var at_target := base.duplicate()
+	at_target["limit"] = ""
+	at_target["on_hand"] = 500.0
+	at_target["refill_wanted"] = 0
+	var target_line := _line_for(band, at_target)
+	h._assert_hud("order sheet line: at target (got `%s`)" % target_line["text"], target_line["text"] == "At target")
+	var released := _line_for(band, _lowfen_order("food", false))
+	h._assert_hud("order sheet line: a released order shows no state line (got `%s`)" % released["text"], released["text"] == "")
+
+func _queued_making(row: Dictionary, making: int) -> Dictionary:
+	row["making"] = making
+	return row
+
+## The ink of the Supply sheet's head sentence (the label carrying `supply_head`).
+func _find_head_ink(sheet: Node) -> Color:
+	for node in _find_all_meta(sheet, "supply_head"):
+		return (node as Label).get_theme_color("font_color")
+	return Color.TRANSPARENT

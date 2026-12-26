@@ -6323,8 +6323,32 @@ are in `tribe-panel.md` -> "A city on screen".
   chip all match the rows. Preview fixtures use the wire's name, never the player's.
 - There is no legend and no forecast mark. A head holds STORES, the summary and, on a chiefless band
   with something to spare, `Send…`, all on one line. The summary leaves out a part that is zero
-  (`2 short · 6 below goal · 9 kept up`); `all 17 kept up` only when nothing is short or below goal.
-  Below goal counts drawn rows only and never a covered row.
+  (`2 short · 6 below goal · 9 kept up`); `all 17 kept up` only when nothing is short, below goal
+  or filling. Below goal counts drawn rows only and never a covered row. A **filling** row
+  (`HudStoresVocab.is_filling`: status below goal, not covered, `trend > 0`) is neither below goal
+  nor kept up: it reads `filling` in `INK_DIM`, the summary leaves it out, and when only filling rows
+  remain the summary says `N filling`.
+- **A press on a row goes where `SupplyController.row_outcome` says**, first match: short ->
+  Supply sheet (whether or not anyone can give); below goal (not filling) and the chief holds an
+  order for the good -> that order's sheet (`BandOrdersController.open_sheet`; the larder's order
+  kind is `food`, `HudStoresVocab.order_kind_of_good`; a released order still opens); below goal
+  and a kit the band can make -> the Production overlay (`craft_requested`); a band in reach can
+  give (`SupplyPlan.has_giver`) -> Supply sheet; else nothing. The panel's `leads` callback tells
+  `StoreRowView` which: a row that leads nowhere draws no `›` (the column keeps its width), takes
+  the arrow cursor and ignores click and Enter; the goal handle, keys and tooltip are unchanged.
+  Every order sheet (food, fodder, materials) wears the Work tab's state line right under the
+  chief's box (`BandOrdersSheets.add_state_line`: `HudOrdersVocab.state_of` judged against the
+  Stores goal, its tone's ink, its `tip` on hover), so the click names what holds the order up
+  (`Falling — 12 hands short of keeping up`). A released order has no line; a state with no words
+  adds none. `ctx.item_names` is the roster's names (`BandPanelController.item_display_names`).
+- **The Supply sheet on a good that is not short** (reached through the last rule): the opened
+  good stays picked in supply mode while other goods are short, and is listed after the short ones
+  reading `below goal` / `filling`. `HudStoresVocab.wanted_of` is the one "how much" (still short;
+  else `ceil(goal - stock) - coming`, floored at 0) for the head (`%s is %d %s below its goal`), the
+  planned bar, `SupplyPlan.fill_supply` and `is_covered`. At or above goal the head is the plain
+  `is not short of` line in `INK`. `Fill <good>` greyed with nothing wanted says `%s needs no %s.`;
+  `Fill every need` plans the short goods only (`SupplyPlan.left_goods`; the left list is
+  `listed_goods`). Send mode is unchanged.
 - A small triangle after the figure points up or down when the forecast stands `TREND_MIN_UNITS`
   off the stock. A leader band's kit row reads `have / goal` like every leader row; a chiefless
   band has no goals and its kit rows read `have / hands` (`hands` is the units its workers need).

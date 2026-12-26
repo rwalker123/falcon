@@ -112,6 +112,46 @@ func sheet() -> SupplySheet:
 func open_sheet(band: Dictionary, mode: String, good: String) -> void:
 	sheet().open(int(band.get("band_id", -1)), mode, good, _bands)
 
+# ---- What a press on a Stores row does ------------------------------------------------------------------------
+
+## `row_outcome`'s answers.
+const OUTCOME_SUPPLY := "supply"
+const OUTCOME_ORDER := "order"
+const OUTCOME_CRAFT := "craft"
+const OUTCOME_NOTHING := "nothing"
+
+## **WHERE A PRESS ON A STORES ROW GOES**, in this order: a short row opens the Supply sheet (whether or not anybody can give); a row
+## below its goal and not filling opens the chief's order for that good, else the Production overlay when the band can make it;
+## else the Supply sheet when a band in reach can give the good; else nowhere. Pure: it reads the band, the own bands in reach.
+static func row_outcome(band: Dictionary, good: String, bands: Array) -> String:
+	var row := HudStoresVocab.row_of(band, good)
+	if row.is_empty():
+		return OUTCOME_NOTHING
+	if HudStoresVocab.is_short(row):
+		return OUTCOME_SUPPLY
+	if HudStoresVocab.is_below_goal(row):
+		if not HudOrdersVocab.order_of(band, HudStoresVocab.order_kind_of_good(good)).is_empty():
+			return OUTCOME_ORDER
+		if HudStoresVocab.is_kit(row) and HudCraftingVocab.can_make(band, good):
+			return OUTCOME_CRAFT
+	if SupplyPlan.has_giver(band, good, bands):
+		return OUTCOME_SUPPLY
+	return OUTCOME_NOTHING
+
+## Does a press on this band's row for `good` go anywhere (the row draws its `›` and pointer only if so)?
+func row_leads(band: Dictionary, good: String) -> bool:
+	return row_outcome(band, good, _bands) != OUTCOME_NOTHING
+
+## Carry out `row_outcome`. `open_order` is `BandOrdersController.open_sheet` (`band, kind`).
+func open_row(band: Dictionary, good: String, open_order: Callable) -> void:
+	match row_outcome(band, good, _bands):
+		OUTCOME_SUPPLY:
+			open_sheet(band, MODE_SUPPLY, good)
+		OUTCOME_ORDER:
+			open_order.call(band, HudStoresVocab.order_kind_of_good(good))
+		OUTCOME_CRAFT:
+			craft_requested.emit(band)
+
 func _on_sheet_move(moves: Array) -> void:
 	for move in moves:
 		send_move(int((move as Dictionary)["from"]), int((move as Dictionary)["to"]),
