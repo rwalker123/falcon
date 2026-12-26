@@ -98,7 +98,7 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 | **Military** | specialist | conquest: holding the other peoples' capitals |
 | **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
-| **Peopling the world** | specialist | cities or Hordes in a set share of the world's harshest kinds of land |
+| **Peopling the world** | specialist | holding a set share of the world's harsh land as heartland or held land |
 | **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
 
 - **The manual's Hegemony was two victories.** Its "hold all opposing capitals" clause is the Military
@@ -110,13 +110,19 @@ How each forms, how big it is, how it moves and what it gives are open, in those
   holding every area above a set share of the world for a number of turns. "Lead across the board",
   the earlier wording, could only be won by a runaway leader.
 - **Peopling the world is mastery of the harshest land** (#1173). Living on fertile land is no
-  challenge, so only the harshest kinds of land count, and a people needs a set percentage of them.
-  A band is not enough: each needs a city there, or a Horde (below). A land stops counting when they
-  leave it. It is won by holding that percentage, and more of those lands than any other people, for
-  a number of turns. Every hex already has a living rating (Hospitable, Fair, Harsh, Hostile) from
-  its terrain and temperature. The kinds that count are those whose terrain alone always rates Harsh
-  or worse and that exist on the map, leaving out the one-off oddities (`BiomeNiche::Anomaly`:
-  sinkholes, craters, cave mouths). Land harsh only where it is very cold or hot does not count.
+  challenge, so only harsh land counts. It is won by holding 25% (an opening value) of all the
+  world's harsh land, added together across kinds, and more of it than any other people, for a number
+  of turns.
+  - **Holding means heartland or held land**, the two stronger states of a claim
+    ([`docs/plan_borders.md`](plan_borders.md)); frontier does not count. Only a city claims, so a
+    city stands behind all of it. A Horde (above) counts the same. Land stops counting when they
+    leave it.
+  - **The city need not feed itself there.** Living on food carried in is the challenge, and a rival
+    can win by cutting the supply line.
+  - **Which land is harsh:** every hex already has a living rating (Hospitable, Fair, Harsh, Hostile)
+    from its terrain and temperature. The kinds that count are those whose terrain alone always rates
+    Harsh or worse, leaving out the one-off oddities (`BiomeNiche::Anomaly`: sinkholes, craters, cave
+    mouths). Land harsh only where it is very cold or hot does not count.
 - **Stewardship and Survival stay as the manual has them** until the crisis arc is designed; they are
   about the world's crises, not about a people.
 
@@ -172,9 +178,9 @@ use.
 - **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
   share of the world; whether Peopling the world counts as an area; and whether the most well-rounded
   people takes a game that reaches a final turn with no winner.
-- **Peopling the world's terms** (#1173): the percentage (opening at half) and the turns, both
-  playtest levers; what puts a city in a land; and whether a city can be fed there or lives on food
-  carried in.
+- **Peopling the world's terms** (#1173): the turns; how much must come from more than one kind of
+  land, since tundra can be most of a small map's harsh land; whether the percentage follows the
+  number of rivals; and how a Horde claims land.
 - **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design beyond §The Horde.
 - **Which victories a default game enables.**
 
