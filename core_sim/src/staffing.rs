@@ -969,10 +969,31 @@ fn people_per_unit(row: &StaffRowInput<'_>, item: &Arc<str>) -> u32 {
         .map_or(AT_LEAST_ONE_HAND, |(_, people)| *people)
 }
 
+/// **THE HEADS A FOOD SITE'S OWN CREW IS STILL OWED THAT ARE NOT BARE**: its keepers and the heads the shelf arms,
+/// read by dealing the site on a copy of the ledger and the shelf - the one function the crew deal runs, so the
+/// reserve and the crew cannot disagree (the shelf's kit capacity of a multi-item kit is its scarcest item, the
+/// site's Max and the pool bound it). A site that cannot work bare and arms nobody owes none.
+fn unbare_heads_owed(
+    rows: &[StaffRowInput<'_>],
+    ledger: &Ledger,
+    shelf: &BTreeMap<Arc<str>, u32>,
+    site: usize,
+) -> u32 {
+    let mut ledger = ledger.clone();
+    let mut shelf = shelf.clone();
+    let seated = ledger.out[site];
+    fund_site(rows, &mut ledger, &mut shelf, site);
+    let dealt = ledger.out[site];
+    (dealt.keepers + dealt.kitted).saturating_sub(seated.keepers + seated.kitted)
+}
+
 /// **THE KIT CRAFTERS OF A FOOD SITE'S SLOT**: for each item of the site's kit its steady crew would want armed and the
 /// shelf (as the sites before it left it) cannot, the crafters of the bench orders making that item -
 /// `crafters_per_item` for each missing unit, up to what [`reserve_site_gear`] set aside on each order - are dealt before
-/// the site's own crew, so they come off the hands the site's bare gatherers would have been.
+/// the site's own crew. **They come off the hands the site's bare heads would have been, never off a head the site's own
+/// crew is owed unbare** ([`unbare_heads_owed`]): a crafter is seated only while the pool left after it still covers the
+/// site's keepers and the heads the shelf arms, so a standing armed party is never cut to seat the crafters of the kit
+/// its larger crew lacks.
 fn deal_gear_slices(
     rows: &[StaffRowInput<'_>],
     ledger: &mut Ledger,
@@ -993,7 +1014,20 @@ fn deal_gear_slices(
             let wanted = missing
                 .saturating_mul(bench.crafters_per_item)
                 .min(reserved[order]);
-            let seated = fund_crafting_heads(rows, ledger, shelf, order, wanted);
+            let mut seated = NOBODY;
+            while seated < wanted {
+                let owed = unbare_heads_owed(rows, ledger, shelf, site);
+                let mut trial = ledger.clone();
+                let mut trial_shelf = shelf.clone();
+                if fund_crafting_heads(rows, &mut trial, &mut trial_shelf, order, 1) == NOBODY
+                    || trial.pool_left < owed
+                {
+                    break;
+                }
+                *ledger = trial;
+                *shelf = trial_shelf;
+                seated += 1;
+            }
             reserved[order] -= seated;
             missing = missing.saturating_sub(units_for(seated, bench.crafters_per_item));
         }
@@ -1025,6 +1059,7 @@ enum HeadKind {
 }
 
 /// The deal's running state: each row's crew so far, the pool and each row's room under its Max.
+#[derive(Clone)]
 struct Ledger {
     /// Which inputs are levy rows (dealt from [`Self::levy_budget`]).
     levy: Vec<bool>,
@@ -1901,7 +1936,12 @@ fn settle_trim(
 /// group, or the same group and farther) still holds hands: the hands already walking home cover
 /// that shortfall as they arrive; any shortfall past them is met by recalling the farthest row's
 /// hands (they walk home, or are freed, and the closer site is dealt them next turn). No hand is
-/// recalled that no closer site is short of.
+/// recalled that no closer site is short of. **A levy row is neither side of the recall**: the
+/// guard's Warrior row and any row dealt from the tribe's levy budget are a set-count army dealt
+/// ahead of the list, so a hand recalled from one goes straight back to it next turn (the recall
+/// would only strip the guard, never deliver the hand), and such a row's own shortfall is no
+/// closer-site want. The scout row is kept apart from `rows` and is never touched. The settle trim
+/// ([`trim_one_hand`]) still cuts levy heads first when the band is over-committed.
 fn recall_for_short_sites(
     allocation: &LaborAllocation,
     staffed: &mut StaffedBand,
@@ -1914,11 +1954,19 @@ fn recall_for_short_sites(
             .find(|row| row.target.same_source(target))
             .map_or(SourcePriority::default(), |row| row.priority)
     };
+    let levy_row = |target: &LaborTarget| {
+        matches!(target, LaborTarget::Warrior)
+            || allocation
+                .assignments
+                .iter()
+                .any(|row| row.for_tribe.is_some() && row.target.same_source(target))
+    };
     loop {
         let sites: Vec<(usize, SourcePriority, (u8, u32))> = staffed
             .rows
             .iter()
             .enumerate()
+            .filter(|(_, (target, _))| !levy_row(target))
             .map(|(index, (target, _))| {
                 let distance = staffed.row_distance.get(index).copied().unwrap_or(NOBODY);
                 let tier = staffed.row_tier.get(index).copied().unwrap_or(TIER_STEADY);
@@ -5206,6 +5254,74 @@ mod tests {
         ));
         assert_eq!(staffed.rows[0].1.total(), 0, "the levy head went");
         assert_eq!(staffed.rows[1].1.total(), 1, "the band's own head stayed");
+    }
+
+    /// The recall frees hands for closer short sites; a guard's or levied row's hand goes straight
+    /// back to its row, so the recall takes from the next work site instead and never strips the guard.
+    #[test]
+    fn the_recall_leaves_a_levy_row_whole_and_takes_from_the_far_work_row() {
+        use crate::components::{LaborAllocation, LaborTarget};
+        use crate::ladder_ids::BranchId;
+        const GUARD: u32 = 8;
+        const FAR_CREW: u32 = 4;
+        const SHORT_SITE_CREW: u32 = 5;
+        const NEAR_DISTANCE: u32 = 1;
+        const FAR_DISTANCE: u32 = 6;
+        let branch = BranchId::new("food_stores");
+        let short_site = LaborTarget::Tile {
+            tile: UVec2::new(1, 1),
+            branch,
+        };
+        let far_site = LaborTarget::Tile {
+            tile: UVec2::new(9, 9),
+            branch,
+        };
+        let mut allocation = LaborAllocation::default();
+        allocation.set_staffed_row(short_site.clone(), None, None);
+        allocation.set_staffed_row(far_site.clone(), None, None);
+        allocation.set_staffed_row(LaborTarget::Warrior, None, None);
+        let crew = |total: u32, useful: u32| StaffedCrew {
+            bare: total,
+            useful_crew: useful,
+            ..StaffedCrew::default()
+        };
+        let staffed_with = || StaffedBand {
+            rows: vec![
+                (short_site.clone(), crew(0, SHORT_SITE_CREW)),
+                (far_site.clone(), crew(FAR_CREW, FAR_CREW)),
+                (LaborTarget::Warrior, crew(GUARD, GUARD)),
+            ],
+            row_distance: vec![NEAR_DISTANCE, FAR_DISTANCE, NEAR_DISTANCE - 1],
+            row_tier: vec![
+                TIER_SHORT_WORKED_FOOD,
+                TIER_SHORT_NEW_FOOD,
+                TIER_SHORT_OTHER,
+            ],
+            ..StaffedBand::default()
+        };
+        let mut staffed = staffed_with();
+        recall_for_short_sites(&allocation, &mut staffed, NOBODY);
+        assert_eq!(staffed.rows[2].1.total(), GUARD, "the guard keeps its row");
+        assert_eq!(
+            staffed.rows[1].1.total(),
+            NOBODY,
+            "the far work row gave its hands"
+        );
+        // The guard row marked as a tribe's levy row is exempt the same way.
+        allocation
+            .assignments
+            .iter_mut()
+            .find(|row| row.target.same_source(&far_site))
+            .unwrap()
+            .for_tribe = Some(crate::tribe::TribeId(0));
+        let mut staffed = staffed_with();
+        recall_for_short_sites(&allocation, &mut staffed, NOBODY);
+        assert_eq!(
+            staffed.rows[1].1.total(),
+            FAR_CREW,
+            "a levied row keeps its hands"
+        );
+        assert_eq!(staffed.rows[2].1.total(), GUARD, "the guard keeps its row");
     }
 
     // -----------------------------------------------------------------------------------------

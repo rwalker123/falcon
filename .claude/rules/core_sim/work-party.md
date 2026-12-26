@@ -148,7 +148,17 @@ wants armed (`units_for(hold_crew, people per unit)`) less what the shelf still 
 times the recipe's `crafters_per_item`, taken from the bench orders making that item (`gear_makes`), each up to its crew
 cap, kitted then bare. Then the site's own crew is dealt (below). Gear is not a tier ahead of every site, and inside a
 site it still comes before the bare hands, so a site's crafters may come off the bare gatherers it would otherwise have
-had. The chief sizes the gear order to the whole lack of his listed rows and builds (`committed_gear_lacks`); the deal
+had. **They never come off a head the site's crew is owed unbare**: a crafter is seated only while the pool left after
+it still covers the site's keepers and the heads its shelf arms (`staffing::unbare_heads_owed`, the crew deal run on a
+copy of the ledger and the shelf, so a multi-item kit counts only as far as its scarcest item and a crafter's own tool
+comes off the same shelf). A far hunt standing armed with nine spears whose steady crew rises to fourteen keeps its nine
+hunters; the crafters of the five spears it lacks take what the pool has left, and the hunters nobody can arm are the
+crafters' hands. A site that arms nobody holds nothing back. Pinned by
+`closest_site_first::{a_far_hunts_gear_crafters_never_displace_the_hunters_the_shelf_arms,
+an_ample_pool_deals_the_gear_slot_whole_as_before,
+a_hunt_the_shelf_arms_for_nobody_holds_nothing_back,
+raising_the_food_goal_leaves_the_armed_far_party_hunting_and_the_food_coming}`.
+The chief sizes the gear order to the whole lack of his listed rows and builds (`committed_gear_lacks`); the deal
 attributes that lack site by site, closest first, and what an order's crew holds past the sites' lacks (the gear a
 declared build wants, a player's surplus) is dealt as the order's own site, last. A bench order that makes no food site's
 kit (a loom, a bone awl, a build's tool) and a store (a keep-on-hand extract row) are not food sites.
@@ -275,6 +285,18 @@ Pinned by `tests/closest_site_first.rs`.
 is not free for the row that was just given it. The crews are applied to a copy and, while the
 hands committed (rows, bench, walkers) exceed the people the band has, one hand comes off the farthest site of the lowest priority group (a row cannot be shrunk below its party without cutting more hands loose; see the settle trim above).
 `work_party_caravan::a_far_party_the_staffing_shrinks_walks_its_cut_hands_home_and_commits_no_hand_twice`.
+
+**The recall for short sites never touches a levy row.** After the trim, a site short of its steady
+crew while a lower-ranked row holds hands is met by the hands already walking home and then by
+recalling the farthest row's hands (`staffing::recall_for_short_sites`), so the closer site is dealt
+them next turn. The guard's Warrior row, and any row dealt from the tribe's levy budget, are a
+set-count army dealt ahead of the list: a hand recalled from one goes straight back to it, so the
+recall would strip the guard and deliver nothing. Such a row is neither the row hands are recalled
+from nor a short site hands are recalled for; the farthest-row pick moves on to the next work site.
+The scout row lives outside the staffed rows and is never touched. The settle trim above is a
+different case and still cuts levy heads first when the band is over-committed.
+`staffing::tests::the_recall_leaves_a_levy_row_whole_and_takes_from_the_far_work_row`,
+`war::a_camp_battle_at_home_leaves_the_guards_row_at_its_want`.
 
 **Sim-staffed crews never block a player-set order.** They are what is left after the player's own
 orders, so every ceiling a player-set crew clamps against counts them as available:
